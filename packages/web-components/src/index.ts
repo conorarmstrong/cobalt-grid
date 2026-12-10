@@ -790,19 +790,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const layout = computeLayout(state, 150);
     this.layout = layout;
     const floating = this.hasAttribute('floating-filters');
-    const headerRows = floating ? 2 : 1;
-    const headerHeight = this.header.el.offsetHeight || headerRows * FALLBACK_HEADER;
-    const bodyHeight = Math.max(0, height - headerHeight);
-    this.bodyHeight = bodyHeight;
-
-    const virt = this.engine.getVirtualizer();
-    const rowCount = state.visibleRows.length;
-    const total = rowCount === 0 ? 0 : virt.getRowOffset(rowCount - 1) + virt.getRowHeight(rowCount - 1);
     const vp = this.viewportEl;
-    const scale = computeRowScale(total, bodyHeight, vp.scrollTop);
-    this.scale = scale;
-    const rowRange = virt.computeViewport(scale.virtualTop, 0, bodyHeight || 1, width).rowRange;
-
     // Column virtualisation: the centre zone through the core's axis virtualiser
     const axisKey = [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns];
     if (axisKey.some((v, i) => v !== this.colAxisKey[i])) {
@@ -816,7 +804,20 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     const rowWidth = Math.max(layout.totalWidth, width);
     const rects = state.selectionRanges.map(normalizeRect);
+    // The header goes first so its real height, which a theme or the filter row changes, sizes the body
     this.header.update({ state, layout, centerVisible, rowWidth, floatingFilters: floating, menuEnabled: true });
+    const headerRows = floating ? 2 : 1;
+    const headerHeight = this.header.el.offsetHeight || headerRows * FALLBACK_HEADER;
+    const bodyHeight = Math.max(0, height - headerHeight);
+    this.bodyHeight = bodyHeight;
+
+    const virt = this.engine.getVirtualizer();
+    const rowCount = state.visibleRows.length;
+    const total = rowCount === 0 ? 0 : virt.getRowOffset(rowCount - 1) + virt.getRowHeight(rowCount - 1);
+    const scale = computeRowScale(total, bodyHeight, vp.scrollTop);
+    this.scale = scale;
+    const rowRange = virt.computeViewport(scale.virtualTop, 0, bodyHeight || 1, width).rowRange;
+
     this.body.update({
       state,
       layout,
