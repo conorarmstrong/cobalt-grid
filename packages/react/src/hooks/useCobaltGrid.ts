@@ -12,6 +12,7 @@ import {
   coercePastedValue,
   serializeRangeToTSV,
   validateGridRows,
+  revalidateGridRows,
   type CellMutation,
   type CellRange,
   type CellUpdate,
@@ -184,11 +185,25 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     [formulaEngine, getRawFormulaOrValue, options.enableFormulas, provider]
   );
 
-  const runValidation = useCallback(() => {
+  // With rowIds, only those rows are re-validated and merged into the current errors.
+  // Without, every row is validated. Validators only receive their own row, so a
+  // changed row is the unit of invalidation.
+  const runValidation = useCallback((rowIds?: RowId[]) => {
     const s = engine.getState();
     const hasValidators = s.columns.some((c) => c.validators && c.validators.length > 0);
     if (!hasValidators) {
       if (Object.keys(s.validationErrors).length > 0) engine.setValidationErrors({});
+      return;
+    }
+    if (rowIds) {
+      const changed: GridRow<T>[] = [];
+      for (const id of new Set(rowIds)) {
+        const row = engine.getRowById(id);
+        if (row) changed.push(row);
+      }
+      engine.setValidationErrors(
+        revalidateGridRows(s.validationErrors, changed, s.columns, (row, col) => getCellValue(row, col))
+      );
       return;
     }
     const errors = validateGridRows(s.rawRows, s.columns, (row, col) => getCellValue(row, col));
@@ -219,7 +234,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         summary: `${label} (${String(rowId)}.${colKey})`,
         changes: [mutation],
       });
-      runValidation();
+      runValidation([rowId]);
       notifyChanged([mutation], 'edit');
     },
     [audit, engine, history, notifyChanged, runValidation]
@@ -251,7 +266,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           summary: `Smart filled ${mutations.length} cells`,
           changes: mutations,
         });
-        runValidation();
+        runValidation(mutations.map((m) => m.rowId));
         notifyChanged(mutations, 'fill');
       }
     },
@@ -296,7 +311,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           summary: `Pasted ${mutations.length} cells`,
           changes: mutations,
         });
-        runValidation();
+        runValidation(mutations.map((m) => m.rowId));
         notifyChanged(mutations, 'paste');
       }
     },
@@ -341,7 +356,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         summary: `${label}: ${mutations.length} cells`,
         changes: mutations,
       });
-      runValidation();
+      runValidation(mutations.map((m) => m.rowId));
       notifyChanged(mutations, 'clear');
     },
     [audit, engine, history, notifyChanged, runValidation]
@@ -362,7 +377,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       summary: `Undo: ${entry.label}`,
       changes: entry.mutations,
     });
-    runValidation();
+    runValidation(entry.mutations.map((m) => m.rowId));
     notifyChanged(entry.mutations, 'undo');
   }, [audit, engine, history, notifyChanged, runValidation]);
 
@@ -378,7 +393,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       summary: `Redo: ${entry.label}`,
       changes: entry.mutations,
     });
-    runValidation();
+    runValidation(entry.mutations.map((m) => m.rowId));
     notifyChanged(entry.mutations, 'redo');
   }, [audit, engine, history, notifyChanged, runValidation]);
 
