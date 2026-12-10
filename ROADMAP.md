@@ -137,6 +137,7 @@ Goal: remove the items under "Known limits" in the README and "Trade-offs" in th
 | 4.12 | Validation cost | Validators run over every row after each edit. | An edit validates only the rows it changed. |
 | 4.13 | Triage the feature matrix | `docs/FEATURE_MATRIX.md` marks 43 AG Grid features as missing and 37 as partial. Most have no roadmap item. The largest groups are a side bar with tool panels, an advanced filter builder, full-row and batch editing, group footers and grand totals, Excel export styling, and row class and style callbacks. | Each missing feature is either given a roadmap item or listed under "Not planned" with a reason. The AG Grid facts in the matrix marked as not confirmed are checked by hand. |
 | 4.14 | Read-only aggregate cells in trees | With tree aggregation on, a parent cell that shows an aggregate can still be edited, and the edit writes to the parent's own value. | Aggregate cells on parent rows are read-only. |
+| 4.15 | Workbook with sheet tabs | Multi-sheet `.xlsx` files can be read and written, but the grid shows one sheet and formulas cannot reach another. | A `CobaltWorkbook` component shows Excel-style tabs to add, rename, duplicate, delete and reorder sheets. Formulas work across sheets. Each sheet keeps its own scroll position, selection, sort and filters. |
 
 ## Phase 5: Grow adoption
 

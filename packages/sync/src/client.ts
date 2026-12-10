@@ -177,7 +177,7 @@ export class SyncClient<T = Record<string, unknown>> {
   /** Applied operations whose change event has not come back yet. */
   private awaiting: Array<{ seq: number; key: string; column?: string; value?: WireScalar }> = [];
   private maxOps = Infinity;
-  private idleWaiters: Array<() => void> = [];
+  private idleWaiters: Array<{ resolve: () => void; reject: (err: Error) => void }> = [];
 
   // Inbound.
   private followGen = 0;
@@ -276,6 +276,9 @@ export class SyncClient<T = Record<string, unknown>> {
       this.reconnectTimer = null;
     }
     for (const w of Array.from(this.wakers)) w();
+    const waiters = this.idleWaiters;
+    this.idleWaiters = [];
+    for (const w of waiters) w.reject(new Error('The client was stopped with operations still pending'));
     this.setStatus('stopped');
   }
 
@@ -289,10 +292,10 @@ export class SyncClient<T = Record<string, unknown>> {
     }
   }
 
-  /** Resolves when no operation is queued or in flight. */
+  /** Resolves when no operation is queued or in flight. Rejects if the client is stopped first. */
   flush(): Promise<void> {
     if (!this.inflight && this.queue.length === 0) return Promise.resolve();
-    return new Promise((resolve) => this.idleWaiters.push(resolve));
+    return new Promise((resolve, reject) => this.idleWaiters.push({ resolve, reject }));
   }
 
   // ==================== LOCAL EDITS ====================
@@ -761,7 +764,7 @@ export class SyncClient<T = Record<string, unknown>> {
     const awaitEvent = seq !== null && seq > this.lastSeq;
     switch (op.op) {
       case 'set':
-        if (awaitEvent) this.awaiting.push({ seq, key, column: op.column, value: r.value ?? op.value });
+        if (awaitEvent) this.awaiting.push({ seq, key, column: op.column, value: r.value !== undefined ? r.value : op.value });
         break;
       case 'add':
         if (!awaitEvent && row && row.pendingAdd) {
@@ -895,6 +898,8 @@ export class SyncClient<T = Record<string, unknown>> {
     const token = {} as { sub: PushSubscription };
     const current = () => this.session === token && gen === this.followGen;
     this.session = token;
+    // Armed before the stream opens, so one that never opens is retried too
+    this.armWatchdog(gen, token);
     try {
       token.sub = this.transport.subscribe!(
         this.lastSeq,
@@ -931,7 +936,7 @@ export class SyncClient<T = Record<string, unknown>> {
         { clientId: this.clientId }
       );
     } catch (err) {
-      this.session = null;
+      this.closeSession();
       this.fail(toError(err));
     }
   }
@@ -1348,7 +1353,7 @@ export class SyncClient<T = Record<string, unknown>> {
     if (this.inflight || this.queue.length > 0) return;
     const waiters = this.idleWaiters;
     this.idleWaiters = [];
-    for (const w of waiters) w();
+    for (const w of waiters) w.resolve();
   }
 
   private setStatus(status: SyncStatus): void {

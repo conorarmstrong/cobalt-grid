@@ -75,6 +75,7 @@ Arrow Up from the first body row, with no modifier, moves to the last of these r
 | Enter, Space | Column band | Collapse or expand the band, when it has more than one column. |
 | Enter, F2 | Floating filter cell | Move focus into the filter input or select. |
 | Escape | Inside a floating filter input | Return focus to the floating filter cell. The filter stays applied. |
+| Escape | Any header row | Return to the active cell. |
 | Tab, Shift + Tab | Any header row | Leave the grid. Focus returns to the body cells. |
 
 Focus follows a column that you move, so a repeated Ctrl + Shift + Right keeps moving the same column. Resizing and moving scroll the cell into view.

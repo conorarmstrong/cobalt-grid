@@ -122,6 +122,42 @@ describe('optimistic edits', () => {
   });
 });
 
+describe('results and stopping', () => {
+  it('shows a null the server stored in place of the typed value', async () => {
+    const h = makeHarness();
+    await h.start();
+    const send = h.transport.sendMutation.bind(h.transport);
+    h.transport.sendMutation = async (m) => {
+      const res = await send(m);
+      const first = res.results[0];
+      if (first.status === 'applied') first.value = null;
+      return res;
+    };
+    h.edit('r001', 'note', '   ');
+    await h.run(10);
+    expect(h.client.pendingCount).toBe(0);
+    expect(h.cell('r001', 'note')).toBeNull();
+  });
+
+  it('rejects a waiting flush when stopped with operations pending', async () => {
+    const h = makeHarness();
+    await h.start();
+    h.transport.mutationFault = () => new TransportError('network', 'down');
+    h.edit('r001', 'name', 'x');
+    let outcome = 'waiting';
+    h.client.flush().then(
+      () => (outcome = 'resolved'),
+      () => (outcome = 'rejected')
+    );
+    await h.run(10);
+    expect(outcome).toBe('waiting');
+    h.client.stop();
+    await h.run(10);
+    expect(outcome).toBe('rejected');
+    expect(h.client.pendingCount).toBe(1);
+  });
+});
+
 describe('rejection and rollback', () => {
   it('rolls a rejected edit back to the confirmed value', async () => {
     const h = makeHarness();
@@ -408,6 +444,16 @@ describe('reconnecting a push stream', () => {
     await h.run(2000);
     expect(h.transport.closedStreams).toBeGreaterThan(0);
     await h.run(1500);
+    expect(h.transport.subscribeCalls).toHaveLength(2);
+  });
+
+  it('reconnects when a stream never opens', async () => {
+    const h = makeHarness({ push: true });
+    await h.start();
+    await h.run(59_000);
+    expect(h.transport.subscribeCalls).toHaveLength(1);
+    await h.run(3000);
+    expect(h.transport.closedStreams).toBe(1);
     expect(h.transport.subscribeCalls).toHaveLength(2);
   });
 

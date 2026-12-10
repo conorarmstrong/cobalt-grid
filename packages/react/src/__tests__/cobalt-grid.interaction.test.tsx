@@ -1874,6 +1874,25 @@ describe('CobaltGrid header keyboard focus', () => {
     expect(rowOrder(m)).toEqual([2, 4, 5]);
   });
 
+  it('Escape leaves the header for the active cell', () => {
+    const m = mount();
+    toHeader(m);
+    press(viewport(m), 'Escape');
+    expect(qa(m.container, '.cg-header-focused')).toHaveLength(0);
+    expect(activeId(m)).toBe(q(m.container, '.cg-cell-active')?.id);
+  });
+
+  it('band focus stays on its band when the first column of the band moves', () => {
+    const m = mount({ columns: BANDED });
+    toHeader(m);
+    press(viewport(m), 'ArrowUp');
+    act(() => m.api.engine.moveColumn('qty', 'pct', 'after'));
+    const band = activeId(m);
+    expect(document.getElementById(band!)?.textContent).toContain('Figures');
+    press(viewport(m), 'ArrowRight');
+    expect(activeId(m)).toBe(band);
+  });
+
   it('a body click clears header focus', () => {
     const m = mount();
     toHeader(m);

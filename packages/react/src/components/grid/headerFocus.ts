@@ -66,7 +66,16 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
     'header',
     ...(opts.showFloatingFilters ? (['filter'] as const) : []),
   ];
-  const ci = focus ? opts.layout.columns.findIndex((c) => c.key === focus.key) : -1;
+  let ci = focus ? opts.layout.columns.findIndex((c) => c.key === focus.key) : -1;
+  // The focused column may no longer start its band after a move, so use the band's start
+  if (focus?.level === 'band' && ci >= 0) {
+    for (const start of bandStarts(opts.layout).reverse()) {
+      if (start <= ci) {
+        ci = start;
+        break;
+      }
+    }
+  }
   const target: HeaderFocusTarget | null =
     focus && ci >= 0 && levels.includes(focus.level) ? { level: focus.level, ci } : null;
 
@@ -198,6 +207,9 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
         }
         return swallow();
       }
+      case 'Escape':
+        setFocus(null);
+        return swallow();
       case 'Tab':
         setFocus(null);
         return true; // focus leaves the grid
