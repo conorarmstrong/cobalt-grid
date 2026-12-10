@@ -4,6 +4,7 @@ import path from 'node:path';
 export default defineConfig({
   resolve: {
     alias: {
+      '@cobalt-grid/react/styles.css': path.resolve(__dirname, 'packages/react/src/styles/cobalt-grid.css'),
       '@cobalt-grid/core': path.resolve(__dirname, 'packages/core/src/index.ts'),
       '@cobalt-grid/react': path.resolve(__dirname, 'packages/react/src/index.ts'),
       '@cobalt-grid/web-components': path.resolve(__dirname, 'packages/web-components/src/index.ts'),

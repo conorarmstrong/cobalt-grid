@@ -33,5 +33,5 @@ const rows: Line[] = [
 ];
 
 export function App() {
-  return <CobaltGrid<Line> rows={rows} columns={columns} showFormulaBar enableCharts={false} height={280} />;
+  return <CobaltGrid<Line> rows={rows} columns={columns} showToolbar={false} showFormulaBar enableCharts={false} height={280} />;
 }
