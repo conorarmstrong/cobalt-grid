@@ -32,6 +32,7 @@ import {
   type RowContext,
 } from './grid/GridRow.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
+import { useHeaderFocus } from './grid/headerFocus.js';
 import { ColumnMenu, ColumnsPanel, MenuList, Popover, type MenuEntry } from './grid/Menus.js';
 import { Icon } from './grid/icons.js';
 import {
@@ -797,6 +798,21 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     window.addEventListener('mouseup', onUp);
   };
 
+  const headerNav = useHeaderFocus<T>({
+    ctx: headerCtx,
+    gridId,
+    layout,
+    stateRef,
+    showFloatingFilters,
+    enableColumnMenu,
+    collapsedGroups,
+    activeCell: state.activeCell,
+    announce: setAnnouncement,
+    focusGrid,
+    scrollToCell,
+    selectCell,
+  });
+
   // ---------- Pointer interaction (delegated from the body) ----------
   const dragMode = useRef<'select' | 'fill' | null>(null);
   const fillSource = useRef<CellRange | null>(null);
@@ -956,6 +972,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- Keyboard ----------
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (headerNav.onKeyDown(e)) return;
     if (e.target !== e.currentTarget && isFormField(e.target)) return;
     const s = stateRef.current;
     if (s.editingCell) return;
@@ -1502,7 +1519,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           aria-colcount={layout.columns.length}
           aria-multiselectable="true"
           aria-busy={showLoading || undefined}
-          aria-activedescendant={state.activeCell ? `${gridId}-active` : undefined}
+          aria-activedescendant={headerNav.activeId ?? (state.activeCell ? `${gridId}-active` : undefined)}
           style={{ '--cg-viewport-width': `${viewport.width}px` } as React.CSSProperties}
           onScroll={onScroll}
           onKeyDown={onKeyDown}
@@ -1520,6 +1537,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               enableColumnMenu={enableColumnMenu}
               collapsedGroups={collapsedGroups}
               ctx={headerCtx}
+              gridId={gridId}
+              headerFocus={headerNav.target}
             />
             {state.pinnedTopRows.length > 0 && (
               <div className="cg-pinned-rows cg-pinned-rows-top">

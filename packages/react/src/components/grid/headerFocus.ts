@@ -1,0 +1,236 @@
+import { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import type { GridState } from '@cobalt-grid/core';
+import type { HeaderContext } from './Header.js';
+import type { ColumnLayout } from './layout.js';
+
+/** The rows a keyboard user can reach above the body, top to bottom. */
+export type HeaderLevel = 'band' | 'header' | 'filter';
+
+/** Where header focus sits, as a column index in the current layout. */
+export interface HeaderFocusTarget {
+  level: HeaderLevel;
+  ci: number;
+}
+
+/** Pixels added or removed by one Alt + Shift + Left or Right press. */
+export const RESIZE_STEP = 10;
+
+/** Id of a header cell, used by `aria-activedescendant`. A band uses its first column. */
+export const headerCellId = (gridId: string, level: HeaderLevel, ci: number): string =>
+  `${gridId}-hdr-${level}-${ci}`;
+
+export interface HeaderFocusOptions<T> {
+  ctx: HeaderContext<T>;
+  gridId: string;
+  layout: ColumnLayout<T>;
+  stateRef: React.MutableRefObject<GridState<T>>;
+  showFloatingFilters: boolean;
+  enableColumnMenu: boolean;
+  collapsedGroups: Record<string, boolean>;
+  activeCell: GridState<T>['activeCell'];
+  announce: (text: string) => void;
+  focusGrid: () => void;
+  scrollToCell: (rowIndex: number, colIndex: number) => void;
+  selectCell: (rowIndex: number, colIndex: number) => void;
+}
+
+/** Column index where each band starts. Bands never cross a pinned zone. */
+function bandStarts<T>(layout: ColumnLayout<T>): number[] {
+  const starts: number[] = [];
+  const zoneOf = (ci: number) => (ci < layout.leftCount ? 0 : ci >= layout.centerEnd ? 2 : 1);
+  for (let ci = 0; ci < layout.columns.length; ci++) {
+    const prev = ci > 0 ? layout.columns[ci - 1] : null;
+    const same =
+      prev && (prev.groupHeader ?? '') === (layout.columns[ci].groupHeader ?? '') && zoneOf(ci - 1) === zoneOf(ci);
+    if (!same) starts.push(ci);
+  }
+  return starts;
+}
+
+/**
+ * Keyboard focus for the header rows. Header cells join the grid's
+ * `aria-activedescendant` model: the scrolling body keeps DOM focus and this
+ * hook tracks which header cell is the active descendant.
+ */
+export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
+  // Focus is stored by column key so it follows a column that moves.
+  const [focus, setFocus] = useState<{ level: HeaderLevel; key: string } | null>(null);
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
+
+  const levels: HeaderLevel[] = [
+    ...(opts.layout.columns.some((c) => c.groupHeader) ? (['band'] as const) : []),
+    'header',
+    ...(opts.showFloatingFilters ? (['filter'] as const) : []),
+  ];
+  const ci = focus ? opts.layout.columns.findIndex((c) => c.key === focus.key) : -1;
+  const target: HeaderFocusTarget | null =
+    focus && ci >= 0 && levels.includes(focus.level) ? { level: focus.level, ci } : null;
+
+  // A click or move in the body hands focus back to the cells
+  useEffect(() => {
+    setFocus(null);
+  }, [opts.activeCell]);
+
+  useEffect(() => {
+    if (target) optsRef.current.scrollToCell(-1, target.ci);
+  }, [target?.level, target?.ci]);
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>): boolean => {
+    const o = optsRef.current;
+    const s = o.stateRef.current;
+    const f = focusRef.current;
+    const key = e.key;
+
+    if (e.target !== e.currentTarget) {
+      // Escape inside a floating filter input returns focus to its cell
+      const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-filter-col]') : null;
+      if (key === 'Escape' && el?.dataset.filterCol) {
+        e.preventDefault();
+        setFocus({ level: 'filter', key: el.dataset.filterCol });
+        o.focusGrid();
+        return true;
+      }
+      return false;
+    }
+    if (s.editingCell) return false;
+
+    const mod = e.metaKey || e.ctrlKey;
+    const lay = o.layout;
+    const lvls = levels;
+
+    if (!f || !target) {
+      // Arrow up from the first row enters the header, at the same column
+      const a = s.activeCell;
+      if (key === 'ArrowUp' && !mod && !e.altKey && !e.shiftKey && a && a.rowIndex === 0) {
+        const col = lay.columns[a.colIndex];
+        if (!col) return false;
+        e.preventDefault();
+        setFocus({ level: lvls[lvls.length - 1], key: col.key });
+        return true;
+      }
+      return false;
+    }
+
+    const col = lay.columns[target.ci];
+    const n = lay.columns.length;
+    const starts = target.level === 'band' ? bandStarts(lay) : null;
+    const goTo = (next: number) => {
+      const c = lay.columns[next];
+      if (c) setFocus({ level: target.level, key: c.key });
+    };
+    const step = (dir: 1 | -1) => {
+      if (starts) goTo(starts[starts.indexOf(target.ci) + dir] ?? target.ci);
+      else goTo(Math.max(0, Math.min(n - 1, target.ci + dir)));
+    };
+    const swallow = () => {
+      e.preventDefault();
+      return true;
+    };
+    const lower = key.toLowerCase();
+    if (mod && (lower === 'z' || lower === 'y')) return false;
+
+    // Resize and move
+    if ((key === 'ArrowLeft' || key === 'ArrowRight') && target.level === 'header') {
+      const dir = key === 'ArrowRight' ? 1 : -1;
+      if (e.altKey && e.shiftKey && !mod) {
+        if (col.resizable !== false) {
+          o.ctx.engine.setColumnWidth(col.key, lay.widths[target.ci] + dir * RESIZE_STEP);
+          const st = o.ctx.engine.getState();
+          o.announce(
+            o.ctx.t('announceColumnResized', { col: col.title, n: st.columnWidths[col.key] ?? lay.widths[target.ci] })
+          );
+        }
+        return swallow();
+      }
+      if (mod && e.shiftKey && !e.altKey) {
+        const other = lay.columns[target.ci + dir];
+        if (col.reorderable !== false && other) {
+          o.ctx.engine.moveColumn(col.key, other.key, dir > 0 ? 'after' : 'before');
+          const pos = o.ctx.engine.getState().visibleColumns.findIndex((c) => c.key === col.key) + 1;
+          o.announce(o.ctx.t('announceColumnMoved', { col: col.title, n: pos }));
+        }
+        return swallow();
+      }
+    }
+
+    // Column menu
+    if (key === 'ContextMenu' || (key === 'F10' && e.shiftKey) || (key === 'ArrowDown' && e.altKey)) {
+      if (target.level !== 'band' && o.enableColumnMenu && !col.suppressMenu) {
+        const el = document.getElementById(headerCellId(o.gridId, target.level, target.ci));
+        const rect = el?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
+        o.ctx.openMenu(col, rect, target.level === 'filter' ? 'filter' : 'general');
+      }
+      return swallow();
+    }
+
+    // Move between cells
+    switch (key) {
+      case 'ArrowLeft':
+        step(-1);
+        return swallow();
+      case 'ArrowRight':
+        step(1);
+        return swallow();
+      case 'Home':
+        goTo(starts ? starts[0] : 0);
+        return swallow();
+      case 'End':
+        goTo(starts ? starts[starts.length - 1] : n - 1);
+        return swallow();
+      case 'ArrowUp': {
+        const lvl = lvls[Math.max(0, lvls.indexOf(target.level) - 1)];
+        const at = lvl === 'band' ? [...bandStarts(lay)].reverse().find((x) => x <= target.ci) ?? 0 : target.ci;
+        setFocus({ level: lvl, key: lay.columns[at].key });
+        return swallow();
+      }
+      case 'ArrowDown': {
+        const idx = lvls.indexOf(target.level);
+        if (idx < lvls.length - 1) setFocus({ level: lvls[idx + 1], key: col.key });
+        else if (s.visibleRows.length > 0) {
+          setFocus(null);
+          o.selectCell(0, target.ci);
+        }
+        return swallow();
+      }
+      case 'Tab':
+        setFocus(null);
+        return true; // focus leaves the grid
+      default:
+        break;
+    }
+
+    // Act on the focused cell
+    if (key === 'Enter' || key === ' ' || key === 'F2') {
+      if (target.level === 'header' && key !== 'F2') {
+        if (col.sortable !== false) o.ctx.engine.toggleSort(col.key, e.shiftKey || mod);
+      } else if (target.level === 'band' && key !== 'F2') {
+        const name = col.groupHeader ?? '';
+        const keys = s.columns.filter((c) => c.groupHeader === name).map((c) => c.key);
+        if (name && keys.length > 1) {
+          const collapsing = !o.collapsedGroups[name];
+          o.ctx.toggleGroupBand(name, keys);
+          o.announce(o.ctx.t(collapsing ? 'announceGroupCollapsed' : 'announceGroupExpanded', { group: name }));
+        }
+      } else if (target.level === 'filter' && key !== ' ') {
+        document
+          .getElementById(headerCellId(o.gridId, 'filter', target.ci))
+          ?.querySelector<HTMLElement>('input, select')
+          ?.focus();
+      }
+      return swallow();
+    }
+
+    // Keep body shortcuts, such as typing or Delete, from acting on the hidden active cell
+    return true;
+  };
+
+  return {
+    target,
+    onKeyDown,
+    activeId: target ? headerCellId(opts.gridId, target.level, target.ci) : undefined,
+  };
+}

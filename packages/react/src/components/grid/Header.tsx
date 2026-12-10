@@ -9,6 +9,7 @@ import {
 } from './layout.js';
 import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
+import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
 
 export const COLUMN_DRAG_MIME = 'application/x-cg-column';
 
@@ -32,6 +33,8 @@ export interface HeaderProps<T> {
   enableColumnMenu: boolean;
   collapsedGroups: Record<string, boolean>;
   ctx: HeaderContext<T>;
+  gridId: string;
+  headerFocus: HeaderFocusTarget | null;
 }
 
 /**
@@ -182,6 +185,8 @@ function HeaderInner<T>({
   enableColumnMenu,
   collapsedGroups,
   ctx,
+  gridId,
+  headerFocus,
 }: HeaderProps<T>) {
   const { engine, t } = ctx;
   const [dropTarget, setDropTarget] = useState<{ key: string; side: 'before' | 'after' } | null>(null);
@@ -221,10 +226,11 @@ function HeaderInner<T>({
     return (
       <div
         key={col.key}
+        id={headerCellId(gridId, 'header', ci)}
         role="columnheader"
         aria-colindex={ci + 1}
         aria-sort={sortItem ? (sortItem.direction === 'asc' ? 'ascending' : 'descending') : sortable ? 'none' : undefined}
-        className={`cg-header-cell${cls}${numeric ? ' cg-header-right' : ''}${sortItem ? ' cg-header-sorted' : ''}${isDrop ? ` cg-drop-${dropTarget?.side}` : ''}${col.headerClass ? ` ${col.headerClass}` : ''}`}
+        className={`cg-header-cell${cls}${numeric ? ' cg-header-right' : ''}${sortItem ? ' cg-header-sorted' : ''}${isDrop ? ` cg-drop-${dropTarget?.side}` : ''}${col.headerClass ? ` ${col.headerClass}` : ''}${headerFocus?.level === 'header' && headerFocus.ci === ci ? ' cg-header-focused' : ''}`}
         style={style}
         title={col.description ?? col.title}
         data-col-key={col.key}
@@ -332,7 +338,15 @@ function HeaderInner<T>({
     const { style, cls } = zoneStyle(ci);
     const filterable = col.filterable !== false && col.dataType !== 'sparkline';
     return (
-      <div key={col.key} className={`cg-floating-filter-cell${cls}`} style={style}>
+      <div
+        key={col.key}
+        id={headerCellId(gridId, 'filter', ci)}
+        role="gridcell"
+        aria-colindex={ci + 1}
+        data-filter-col={col.key}
+        className={`cg-floating-filter-cell${cls}${headerFocus?.level === 'filter' && headerFocus.ci === ci ? ' cg-header-focused' : ''}`}
+        style={style}
+      >
         {filterable && (
           <FloatingFilter col={col} filter={state.filters.find((f) => f.colKey === col.key)} ctx={ctx} />
         )}
@@ -408,8 +422,9 @@ function HeaderInner<T>({
       return (
         <div
           key={`${band.name}-${band.first}`}
+          id={headerCellId(gridId, 'band', band.first)}
           role="columnheader"
-          className={`cg-header-cell cg-header-band${cls}${band.name ? '' : ' cg-header-band-empty'}`}
+          className={`cg-header-cell cg-header-band${cls}${band.name ? '' : ' cg-header-band-empty'}${headerFocus?.level === 'band' && headerFocus.ci === band.first ? ' cg-header-focused' : ''}`}
           style={{ ...style, width: band.width }}
           aria-expanded={collapsible ? !collapsed : undefined}
           onClick={collapsible ? () => ctx.toggleGroupBand(band.name, keys) : undefined}
@@ -468,7 +483,7 @@ function HeaderInner<T>({
         {zones(renderHeaderCell)}
       </div>
       {showFloatingFilters && (
-        <div className="cg-header-row cg-floating-filter-row" role="presentation">
+        <div className="cg-header-row cg-floating-filter-row" role="row">
           {leading('cg-floating-filter-cell')}
           {zones(renderFilterCell)}
         </div>
