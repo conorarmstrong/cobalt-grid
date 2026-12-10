@@ -1174,8 +1174,12 @@ function tokenizeFormat(sec: string): FmtToken[] {
 }
 
 function formatDateTokens(serial: number, toks: FmtToken[]): string {
+  let total = Math.round((serial - Math.floor(serial)) * 86400);
+  if (total >= 86400) {
+    serial = Math.floor(serial) + 1;
+    total -= 86400;
+  }
   const ymd = serialToYMD(serial);
-  const total = Math.round((serial - Math.floor(serial)) * 86400);
   const secs = total % 60;
   const mins = Math.floor(total / 60) % 60;
   const hours = Math.floor(total / 3600) % 24;

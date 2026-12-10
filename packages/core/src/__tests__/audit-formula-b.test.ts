@@ -25,4 +25,8 @@ describe('audit formula b', () => {
     expect(ev('=NETWORKDAYS(0,1E12)')).toBe('#NUM!');
     expect(Date.now() - t).toBeLessThan(500);
   });
+
+  it('TEXT carries a rounded 24:00:00 into the date', () => {
+    expect(ev('=TEXT(45000.999999999,"yyyy-mm-dd hh:mm:ss")')).toBe('2023-03-16 00:00:00');
+  });
 });
