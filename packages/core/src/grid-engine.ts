@@ -871,7 +871,13 @@ export class GridEngine<T = Record<string, unknown>> {
     return result;
   }
 
-  private writeCell(row: GridRow<T>, col: ColumnDef<T>, value: unknown): GridRow<T> {
+  private writeCell(source: GridRow<T>, col: ColumnDef<T>, value: unknown): GridRow<T> {
+    // A written value replaces any formula held for the cell, otherwise the formula still wins on screen
+    let row = source;
+    if (row.formulas && col.key in row.formulas) {
+      const { [col.key]: _dropped, ...rest } = row.formulas;
+      row = { ...row, formulas: rest };
+    }
     if (col.valueSetter) return { ...row, data: col.valueSetter(row, value) };
     const field: string = col.field ?? col.key;
     const data = row.data as Record<string, unknown>;
