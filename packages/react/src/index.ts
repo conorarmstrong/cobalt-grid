@@ -1,3 +1,5 @@
+'use client';
+
 export * from './components/CobaltGrid.js';
 export type { CobaltGridAutoTheme, CobaltGridThemeSetting } from './components/autoTheme.js';
 export * from './components/Sparkline.js';

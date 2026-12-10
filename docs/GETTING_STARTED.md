@@ -18,7 +18,8 @@ This guide takes you from an empty page to a grid with editing, filtering, group
 12. [The server-side row model](#the-server-side-row-model)
 13. [Import and export](#import-and-export)
 14. [The custom element](#the-custom-element)
-15. [Known limits](#known-limits)
+15. [Server-side rendering](#server-side-rendering)
+16. [Known limits](#known-limits)
 
 ## Install
 
@@ -1033,6 +1034,10 @@ Page:
 Two cautions. The element reads its table once, when it is added to the page and has no columns. Swapping new rows into an element that is already on the page does nothing, so replace the whole element, for example with `hx-swap="outerHTML"` targeting it, or call `grid.hydrateFromHtmlTable(table)` yourself. And `currency` cells are parsed after stripping `$`, commas and spaces, so `$2.50` becomes the number 2.5, while a currency such as `£2.50` would stay text.
 
 For data that is not in a table, set `src="/orders.json"`. The response can be an array of objects, or `{ "columns": [...], "rows": [...] }`.
+
+## Server-side rendering
+
+The React grid renders on the server and hydrates without warnings. See [Server-side rendering](SSR.md) for what the server sends, the Next.js App Router setup and the custom element on the server.
 
 ## Known limits
 

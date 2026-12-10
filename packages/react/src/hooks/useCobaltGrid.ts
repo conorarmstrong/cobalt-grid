@@ -79,7 +79,12 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const auditRef = useRef<AuditGovernanceManager | null>(null);
 
   if (!engineRef.current) {
-    const eng = new GridEngine<T>(options);
+    // A server render never shows fetched blocks, so it must not start the fetch.
+    const serverSide =
+      options.serverSide && typeof window === 'undefined'
+        ? { ...options.serverSide, getRows: () => new Promise<never>(() => undefined) }
+        : options.serverSide;
+    const eng = new GridEngine<T>(serverSide === options.serverSide ? options : { ...options, serverSide });
     eng.registerPipelineHook(createEnterprisePipelineHook<T>());
     engineRef.current = eng;
   }
