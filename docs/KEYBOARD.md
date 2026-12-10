@@ -153,6 +153,8 @@ What is pasted:
 - Cells that are not editable, and group or detail rows, are skipped. Cells whose value would not change are skipped.
 - One undo step labelled Paste, and one `onCellValueChanged` call with source `'paste'`.
 
+The right-click menu has Insert row above, Insert row below and Delete rows after the clipboard items. Each is one undo step. Delete rows removes the checked rows when the clicked row is one of them, and only the clicked row otherwise. The row items do not appear on group or detail rows.
+
 The right-click menu offers Copy, Copy with headers, Cut and Paste as well. They go through `navigator.clipboard`, so they need a secure context, and Paste asks the browser for permission to read the clipboard.
 
 ## Fill
@@ -193,7 +195,7 @@ Space on a boolean cell toggles it when the column is editable. If that does not
 | Ctrl + Shift + Z | Redo. |
 | Ctrl + Y | Redo. |
 
-History covers cell edits, formula bar edits, paste, cut, clear, fill and boolean toggles, and the toolbar buttons do the same. It holds 100 steps by default (`maxUndoHistory`). It does not cover row adds, removes, moves or transactions.
+History covers cell edits, formula bar edits, paste, cut, clear, fill and boolean toggles, and the toolbar buttons do the same. It holds 100 steps by default (`maxUndoHistory`). It also covers row adds, removes and moves made through the engine API, a row drag or the context menu. Undo puts a removed row back at its old position with its data and formulas, and selects it. Changes from `@cobalt-grid/sync` and other remote sources, and `applyTransaction` with its default source, are never recorded.
 
 ## Mouse: body
 

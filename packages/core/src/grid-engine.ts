@@ -883,6 +883,31 @@ export class GridEngine<T = Record<string, unknown>> {
     return normalized;
   }
 
+  /**
+   * Put rows back at known positions, for example to undo a remove. `index` is the
+   * position in `rawRows` after the change, as in `RowsChangedEvent.added`. Rows are
+   * placed in ascending index order. Fires one `onRowsChanged` event.
+   */
+  public insertRows(entries: Array<{ row: GridRow<T>; index: number }>, source = 'api'): void {
+    if (entries.length === 0) return;
+    this.assertUniqueKeys(
+      entries.map((e) => e.row),
+      this.getRowIndexMap()
+    );
+    const sorted = entries.slice().sort((a, b) => a.index - b.index);
+    const next = this.state.rawRows.slice();
+    const added: Array<{ row: GridRow<T>; index: number }> = [];
+    for (const { row, index } of sorted) {
+      const at = index < 0 || index > next.length ? next.length : index;
+      next.splice(at, 0, row);
+      added.push({ row, index: at });
+    }
+    this.state.rawRows = next;
+    this.touchData();
+    this.recompute(true, 'rows');
+    this.emitRowsChanged({ source, added, removed: [], moved: [], replaced: [] });
+  }
+
   public removeRows(rowIds: RowId[], source = 'api'): void {
     const idSet = new Set(rowIds);
     const removed: Array<{ row: GridRow<T>; index: number }> = [];

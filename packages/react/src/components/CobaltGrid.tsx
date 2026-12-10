@@ -211,6 +211,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     copyRangeToTSV,
     pasteTSVAt,
     clearRanges,
+    insertRow,
+    deleteRows,
     undo,
     redo,
     canUndo,
@@ -1347,6 +1349,17 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       },
       { label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => clearRanges(s.selectionRanges) },
     ];
+    const menuRow = s.visibleRows[rowIndex];
+    if (menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail') {
+      const rawAt = s.rawRows.findIndex((r) => r.id === menuRow.id);
+      const doomed = s.selectedRowIds.has(menuRow.id) ? Array.from(s.selectedRowIds) : [menuRow.id];
+      items.push(
+        { kind: 'separator' },
+        { label: t('insertRowAbove'), onSelect: () => insertRow(rawAt) },
+        { label: t('insertRowBelow'), onSelect: () => insertRow(rawAt + 1) },
+        { label: t('deleteRows'), icon: 'trash', onSelect: () => deleteRows(doomed) }
+      );
+    }
     if (enableCharts) {
       items.push({ kind: 'separator' }, { label: t('chartRange'), icon: 'chart', onSelect: () => setChartState({ open: true, type: 'bar' }) });
     }

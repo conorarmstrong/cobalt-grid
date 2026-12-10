@@ -279,7 +279,9 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `copyRangeToTSV` | `(range: CellRange, includeHeaders?: boolean) => string` | Evaluated values as tab-separated text. |
 | `pasteTSVAt` | `(startRowIndex: number, startColIndex: number, tsvText: string) => void` | Pastes a matrix at a position. Skips non-editable cells, group rows and detail rows. Values are coerced by column type. |
 | `clearRanges` | `(ranges: CellRange[], label?: string) => void` | Blanks editable cells as one undoable step. `false` for boolean columns, `null` otherwise. |
-| `undo` | `() => void` | Undoes the last history entry. |
+| `insertRow` | `(index?: number) => RowId \| null` | Adds a blank row at a position in `rawRows`, at the end when omitted, with source `'ui'`. One undoable step. Returns the new key, or `null` if the engine refused it. |
+| `deleteRows` | `(rowIds: RowId[]) => void` | Removes rows with source `'ui'`. One undoable step. |
+| `undo` | `() => void` | Undoes the last history entry, including row adds, removes and moves. See [Undoing row changes](#undoing-row-changes). |
 | `redo` | `() => void` | Redoes it. |
 | `canUndo` | `boolean` | Whether an undo entry exists at the time of the render. |
 | `canRedo` | `boolean` | Likewise for redo. |
@@ -369,6 +371,25 @@ Every row has a `RowId`, a string or a number. It comes from `getRowId`, a `Grid
 | `RowsChangedEvent<T>` | `source: string`, `added: Array<{ row, index }>`, `removed: Array<{ row, index }>`, `moved: Array<{ rowId, fromIndex, toIndex }>`, `replaced: Array<{ oldId, newId }>`. Positions are into `rawRows`. `added` indexes are after the change and `removed` indexes are before it. |
 
 `source` is `'api'` for direct engine calls, `'transaction'` for `applyTransaction`, `'drag'` for a row drag in the React grid, or the value you pass. One call gives one event. Inside `engine.batch` events are held until the outermost batch has been applied, then delivered in order. `setRows` replaces the whole data set and does not fire. Cell edits do not fire; use `onCellValueChanged`.
+
+### Undoing row changes
+
+`useCobaltGrid` records row adds, removes and moves as undo steps beside cell edits. This covers `addRow`, `removeRows`, `moveRow`, a row drag (source `'drag'`), the context menu (source `'ui'`) and `applyTransaction` with a custom `source`. One engine event is one step, so removing three rows is one undo.
+
+Undo puts removed rows back at their original positions with their data and formulas. It removes added rows and moves moved rows back. Redo repeats the change. Restored rows are selected and the active cell moves to the first of them. After a row goes away the active cell is kept inside the grid.
+
+Undo and redo fire `onRowsChanged` with source `'undo'` or `'redo'`. They also write `'undo'` and `'redo'` audit entries. They do not fire `onCellValueChanged` unless the step also holds cell edits.
+
+These never enter the undo stack:
+
+- Changes with a remote source, as `isRemoteRowSource` reports: `'cobalt-sync'` (what `@cobalt-grid/sync` uses), `'remote'` and `'remote:...'`.
+- The steps undo and redo make themselves (sources `'undo'` and `'redo'`).
+- `applyTransaction` with the default source `'transaction'`, so streaming data does not fill history. Pass your own `source` to make a transaction undoable.
+- Re-keying with `replaceRowId`. History follows the new key instead.
+
+`setRows` does not fire and does not clear history. A row restored by undo is skipped when its key is already in use.
+
+`engine.insertRows(entries: Array<{ row: GridRow<T>, index: number }>, source?: string)` puts rows back at known positions, in ascending index order, and fires one `onRowsChanged` event. It throws `RowKeyError` for a repeated key when `strictRowKeys` is on.
 
 ### SerializedGridState
 
@@ -708,7 +729,11 @@ Undo and redo stacks of cell mutations. It records and returns entries. It does 
 | `clear` | `() => void` | Empties both stacks. |
 | `replaceRowId` | `(oldId: RowId, newId: RowId) => number` | Points every undo and redo mutation at the new key. Returns how many mutations changed. `useCobaltGrid` calls it when `engine.replaceRowId` runs. |
 
-`HistoryEntry` is `{ id, label, timestamp, mutations: CellMutation[] }`.
+| `pushRows` | `(label: string, rowChanges: RowChange[], mutations?: CellMutation[]) => HistoryEntry \| null` | Adds a step made of row adds, removes or moves, with any cell edits that go with it. Returns `null` for an empty list. |
+
+`HistoryEntry` is `{ id, label, timestamp, mutations: CellMutation[], rowChanges?: RowChange[] }`. `RowChange` is `{ kind: 'add' \| 'remove', row: GridRow, index: number }` or `{ kind: 'move', rowId, fromIndex, toIndex }`. Indexes are positions in `rawRows`: after the change for adds, before it for removes. `replaceRowId` also rewrites rows held in `rowChanges`.
+
+`isRemoteRowSource(source: string): boolean` is true for `'cobalt-sync'`, `'remote'` and any source starting `'remote:'`.
 
 ## AuditGovernanceManager
 
@@ -727,7 +752,7 @@ An append-only log of edits plus a review workflow for proposed changes, such as
 
 `GovernedProposal`: `id`, `actorLabel`, `summary`, `changes: Array<{ rowId, colKey, before, after }>`, `status: 'pending' \| 'approved' \| 'rejected' \| 'rolled-back'`, `createdAt`.
 
-`AuditEntry`: `id`, `timestamp`, `actor: 'user' \| 'ai' \| 'system'`, `actorLabel?`, `action`, `summary`, `changes`, `approved?`, `rolledBack?`. `action` is one of `'cell-edit'`, `'batch-edit'`, `'row-add'`, `'row-delete'`, `'formula-edit'`, `'paste'`, `'fill'`, `'undo'`, `'redo'`, `'ai-proposal'`, `'ai-approved'`, `'ai-rejected'`, `'ai-rolled-back'`. The grid records edits, formula edits, paste, fill, clear (as `'batch-edit'`), undo and redo. Row add and delete are not logged by the grid.
+`AuditEntry`: `id`, `timestamp`, `actor: 'user' \| 'ai' \| 'system'`, `actorLabel?`, `action`, `summary`, `changes`, `approved?`, `rolledBack?`. `action` is one of `'cell-edit'`, `'batch-edit'`, `'row-add'`, `'row-delete'`, `'formula-edit'`, `'paste'`, `'fill'`, `'undo'`, `'redo'`, `'ai-proposal'`, `'ai-approved'`, `'ai-rejected'`, `'ai-rolled-back'`. The grid records edits, formula edits, paste, fill, clear (as `'batch-edit'`), undo and redo. Row adds, removes and moves are logged as `'row-add'`, `'row-delete'` and `'row-move'`, with an empty `changes` list.
 
 The `applyChange` callback is yours. If you pass `engine.updateCell`, the change does not enter undo history. Use `api.commitCellEdit` if you want history and an extra audit entry.
 
@@ -1027,6 +1052,9 @@ The toolbar's `aria-label` ("Grid toolbar"), the formula input's `aria-label` ("
 | `cut` | Cut |
 | `paste` | Paste |
 | `clearCells` | Clear cells |
+| `insertRowAbove` | Insert row above |
+| `insertRowBelow` | Insert row below |
+| `deleteRows` | Delete rows |
 | `chartRange` | Chart selection |
 | `groupPanelHint` | Drag a column header here to group rows |
 | `selectAllRows` | Select all rows |
