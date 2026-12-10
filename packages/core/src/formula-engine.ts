@@ -2875,6 +2875,9 @@ interface EvalCtx {
   memo: Map<number, unknown> | null;
 }
 
+/** Built-in functions that give a new result on every call. */
+export const VOLATILE_FUNCTIONS: readonly string[] = ['NOW', 'TODAY', 'RAND', 'RANDBETWEEN'];
+
 const MEMO_COL_SPAN = 67_108_864; // 2^26, keeps row * span + col a safe integer
 
 function firstError(args: unknown[]): FormulaError | null {
@@ -2903,9 +2906,23 @@ export class FormulaEngine {
   /** memo shared across evaluate() calls while a pass is open */
   private passMemo: Map<number, unknown> | null = null;
   private passProvider: FormulaCellProvider | null = null;
+  private volatileNames = new Set<string>(VOLATILE_FUNCTIONS);
 
-  public registerFunction(name: string, fn: FormulaFunction): void {
-    this.functions[name.toUpperCase()] = fn;
+  /**
+   * Counters for callers that cache results. `evaluations` counts formula bodies evaluated,
+   * `volatile` counts calls to a volatile function, `unsafe` counts results that depend on the
+   * evaluation path (a circular reference or a chain too deep), and `functionsVersion` changes
+   * when a function is registered.
+   */
+  public readonly stats = { evaluations: 0, volatile: 0, unsafe: 0, functionsVersion: 0 };
+
+  /** Pass `volatile: true` for a function whose result can change between calls with the same arguments. */
+  public registerFunction(name: string, fn: FormulaFunction, options?: { volatile?: boolean }): void {
+    const key = name.toUpperCase();
+    this.functions[key] = fn;
+    if (options?.volatile) this.volatileNames.add(key);
+    else if (!VOLATILE_FUNCTIONS.includes(key)) this.volatileNames.delete(key);
+    this.stats.functionsVersion++;
   }
 
   public getRegisteredFunctions(): string[] {
@@ -2985,6 +3002,51 @@ export class FormulaEngine {
     return Array.from(deps);
   }
 
+  /**
+   * The cells and ranges a formula reads, as zero based bounds. A range is one entry, not one
+   * entry per cell, so a formula over a whole column stays cheap to describe.
+   */
+  public extractReferences(formula: string): {
+    cells: Array<{ row: number; col: number }>;
+    ranges: Array<{ r1: number; r2: number; c1: number; c2: number }>;
+  } {
+    const cells: Array<{ row: number; col: number }> = [];
+    const ranges: Array<{ r1: number; r2: number; c1: number; c2: number }> = [];
+    const visit = (node: ASTNode): void => {
+      switch (node.type) {
+        case 'Cell':
+          cells.push({ row: node.ref.row, col: node.ref.col });
+          break;
+        case 'Range':
+          ranges.push({
+            r1: Math.min(node.start.row, node.end.row),
+            r2: Math.max(node.start.row, node.end.row),
+            c1: Math.min(node.start.col, node.end.col),
+            c2: Math.max(node.start.col, node.end.col),
+          });
+          break;
+        case 'Unary':
+        case 'Percent':
+          visit(node.expr);
+          break;
+        case 'Binary':
+          visit(node.left);
+          visit(node.right);
+          break;
+        case 'Call':
+          for (const arg of node.args) visit(arg);
+          break;
+        case 'Array':
+          for (const row of node.rows) for (const item of row) visit(item);
+          break;
+        default:
+          break;
+      }
+    };
+    visit(this.parse(formula));
+    return { cells, ranges };
+  }
+
   public updateDependencies(row: number, col: number, formula: string | undefined): void {
     const key = cellKey(row, col);
     // Remove old edges
@@ -3039,11 +3101,15 @@ export class FormulaEngine {
     formula: string,
     provider: FormulaCellProvider,
     origin?: { row: number; col: number },
-    visiting = new Set<string>()
+    visiting = new Set<string>(),
+    collect?: Map<number, unknown>
   ): unknown {
     if (!formula.startsWith('=')) return formula;
     let memo: Map<number, unknown> | null = null;
-    if (this.passMemo) {
+    if (collect) {
+      // The caller wants every formula cell result, keyed by row * 2^26 + col
+      memo = collect;
+    } else if (this.passMemo) {
       if (this.passProvider !== provider) {
         this.passMemo.clear();
         this.passProvider = provider;
@@ -3058,8 +3124,10 @@ export class FormulaEngine {
 
   private evalFormula(formula: string, cx: EvalCtx, origin?: { row: number; col: number }): unknown {
     const originKey = origin ? cellKey(origin.row, origin.col) : null;
+    this.stats.evaluations++;
     if (originKey !== null) {
       if (cx.visiting.has(originKey)) {
+        this.stats.unsafe++;
         return new FormulaError('#CIRC!', `Circular reference at ${originKey}`);
       }
       cx.visiting.add(originKey);
@@ -3073,6 +3141,7 @@ export class FormulaEngine {
     } catch (err) {
       if (isFormulaError(err)) return err;
       if (err instanceof RangeError) {
+        this.stats.unsafe++;
         return new FormulaError('#ERROR!', 'Formula dependency chain too deep');
       }
       return new FormulaError('#ERROR!', err instanceof Error ? err.message : String(err));
@@ -3096,6 +3165,7 @@ export class FormulaEngine {
       if (hit !== undefined || cx.memo.has(memoKey)) return hit;
     }
     if (cx.visiting.size > 0 && cx.visiting.has(cellKey(row, col))) {
+      this.stats.unsafe++;
       return new FormulaError('#CIRC!', `Circular reference at ${cellKey(row, col)}`);
     }
     if (!cx.memo) cx.memo = new Map();
@@ -3177,6 +3247,7 @@ export class FormulaEngine {
     const fn = this.functions[node.name];
     if (!fn) return new FormulaError('#NAME?', `Unknown function: ${node.name}`);
     const builtin = BUILTIN_FORMULA_FUNCTIONS[node.name] === fn;
+    if (this.volatileNames.has(node.name)) this.stats.volatile++;
     try {
       if (builtin) {
         const lazy = LAZY[node.name];
