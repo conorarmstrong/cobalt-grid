@@ -10,10 +10,6 @@ const ROWS = 40;
 const COLS = 13;
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-// BUG: in Firefox the grid never receives copy or cut events from Ctrl+C or Ctrl+X, so copying a range does nothing.
-// Firefox only fires them when the focused element is editable or text is selected, and the grid body is neither.
-const FIREFOX_COPY_BUG = 'Firefox does not fire copy or cut events on the grid body, so Ctrl+C and Ctrl+X do nothing';
-
 test.describe('range selection by mouse', () => {
   test.beforeEach(async ({ page }) => {
     await openDemo(page, '');
@@ -201,8 +197,7 @@ test.describe('copy and paste', () => {
     await openDemo(page, '');
   });
 
-  test('copy then paste moves a value between cells', async ({ page, browserName }) => {
-    test.fixme(browserName === 'firefox', FIREFOX_COPY_BUG);
+  test('copy then paste moves a value between cells', async ({ page }) => {
     const source = await textOf(page, 0, OWNER);
     await activate(page, 0, OWNER);
     await page.keyboard.press(`${MOD}+c`);
@@ -211,8 +206,7 @@ test.describe('copy and paste', () => {
     await expect.poll(() => textOf(page, 9, OWNER)).toBe(source);
   });
 
-  test('a copied block pastes at the top-left of the selection', async ({ page, browserName }) => {
-    test.fixme(browserName === 'firefox', FIREFOX_COPY_BUG);
+  test('a copied block pastes at the top-left of the selection', async ({ page }) => {
     const a = [await textOf(page, 0, OWNER), await textOf(page, 1, OWNER)];
     await activate(page, 0, OWNER);
     await cell(page, 1, OWNER).click({ modifiers: ['Shift'] });
@@ -242,8 +236,7 @@ test.describe('copy and paste', () => {
     expect(await textOf(page, 4, OWNER)).toBe('Everyone');
   });
 
-  test('Ctrl+X cuts the cell', async ({ page, browserName }) => {
-    test.fixme(browserName === 'firefox', FIREFOX_COPY_BUG);
+  test('Ctrl+X cuts the cell', async ({ page }) => {
     await activate(page, 15, OWNER);
     const original = await textOf(page, 15, OWNER);
     await page.keyboard.press(`${MOD}+x`);

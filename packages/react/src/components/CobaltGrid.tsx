@@ -35,6 +35,7 @@ import {
 } from './grid/GridRow.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
 import { useHeaderFocus } from './grid/headerFocus.js';
+import { useClipboardKeys } from './grid/clipboardKeys.js';
 import { ColumnMenu, ColumnsPanel, MenuList, Popover, type MenuEntry } from './grid/Menus.js';
 import { Icon } from './grid/icons.js';
 import {
@@ -986,6 +987,20 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   };
 
   // ---------- Keyboard ----------
+  const clipboardKeys = useClipboardKeys({
+    read: () => {
+      const s = stateRef.current;
+      const range = s.selectionRanges[s.selectionRanges.length - 1];
+      return range ? { text: copyRangeToTSV(range, false), html: rangeToHtml(range) } : null;
+    },
+    onCut: () => {
+      const s = stateRef.current;
+      const range = s.selectionRanges[s.selectionRanges.length - 1];
+      if (range) clearRanges([range], 'Cut');
+    },
+    onPasteText: pasteText,
+  });
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (headerNav.onKeyDown(e)) return;
     if (e.target !== e.currentTarget && isFormField(e.target)) return;
@@ -997,6 +1012,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const rCount = s.visibleRows.length;
     const cCount = s.visibleColumns.length;
 
+    if (mod && !e.shiftKey && !e.altKey && (lower === 'c' || lower === 'x' || lower === 'v')) {
+      // Firefox sends no clipboard event to the grid body, so fall back if none arrives
+      clipboardKeys.arm(lower);
+      return;
+    }
     if (mod && lower === 'z') {
       e.preventDefault();
       if (e.shiftKey) redo();
@@ -1176,6 +1196,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const s = stateRef.current;
     const range = s.selectionRanges[s.selectionRanges.length - 1];
     if (!range) return;
+    clipboardKeys.disarm(cut ? 'x' : 'c');
     e.preventDefault();
     e.clipboardData.setData('text/plain', copyRangeToTSV(range, false));
     e.clipboardData.setData('text/html', rangeToHtml(range));
@@ -1184,6 +1205,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   const onPaste = (e: React.ClipboardEvent) => {
     if (e.target !== e.currentTarget && isFormField(e.target)) return;
+    clipboardKeys.disarm('v');
     e.preventDefault();
     pasteText(e.clipboardData.getData('text/plain'));
   };
