@@ -16,7 +16,9 @@
     "typecheck": "npm run typecheck --workspace=@cobalt-grid/core && npm run typecheck --workspace=@cobalt-grid/react && npm run typecheck --workspace=@cobalt-grid/web-components && npm run typecheck --workspace=@cobalt-grid/sync && npm run typecheck --workspace=@cobalt-grid/demos",
     "bench": "node scripts/benchmark.mjs",
     "test:conformance": "node --test tools/protocol-conformance/",
-    "preview": "npm run preview --workspace=@cobalt-grid/demos"
+    "preview": "npm run preview --workspace=@cobalt-grid/demos",
+    "lint": "eslint .",
+    "format:check": "prettier --check eslint.config.js .prettierrc.json apps/demos/src/main.tsx apps/demos/src/styles.css apps/demos/vite.config.ts packages/core/src/index.ts packages/core/src/__tests__/stage8.test.ts packages/react/src/index.ts packages/react/src/components/Sparkline.tsx packages/react/src/components/grid/locale.ts packages/web-components/src/__tests__/stage6.test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
@@ -28,7 +30,14 @@
     "react-dom": "^19.0.0",
     "typescript": "^5.7.2",
     "vite": "^6.0.6",
-    "vitest": "^2.1.8"
+    "vitest": "^2.1.8",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript-eslint": "^8.75.0"
   },
   "engines": {
     "node": ">=20.0.0"
@@ -42,5 +51,6 @@
   "homepage": "https://github.com/conorarmstrong/cobalt-grid#readme",
   "bugs": {
     "url": "https://github.com/conorarmstrong/cobalt-grid/issues"
-  }
+  },
+  "type": "module"
 }
