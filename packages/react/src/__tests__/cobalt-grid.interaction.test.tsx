@@ -1524,6 +1524,18 @@ describe('CobaltGrid popovers (column menu)', () => {
     expect(popover()).toBeNull();
   });
 
+  it('Escape returns focus to a toolbar button that never took focus on click (Safari)', () => {
+    const m = mount();
+    const btn = qa(m.container, '.cg-toolbar button').find((b) => b.textContent?.includes('Columns')) as HTMLElement;
+    mouse(btn, 'click');
+    expect(popover()).not.toBeNull();
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(popover()).toBeNull();
+    expect(document.activeElement).toBe(btn);
+  });
+
   it('an outside mousedown closes the popover', () => {
     const m = mount();
     mouse(q(header(m, 'qty'), '.cg-header-menu-btn') as HTMLElement, 'click');

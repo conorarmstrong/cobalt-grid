@@ -153,8 +153,8 @@ function escapeHtml(text: string): string {
 type PopoverState<T> =
   | { kind: 'column'; x: number; y: number; column: ColumnDef<T>; tab: 'general' | 'filter' }
   | { kind: 'context'; x: number; y: number; rowIndex: number; colIndex: number }
-  | { kind: 'export'; x: number; y: number }
-  | { kind: 'columns'; x: number; y: number }
+  | { kind: 'export'; x: number; y: number; opener?: HTMLElement }
+  | { kind: 'columns'; x: number; y: number; opener?: HTMLElement }
   | null;
 
 export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T>) {
@@ -1458,7 +1458,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               aria-haspopup="dialog"
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
-                setPopover({ kind: 'columns', x: r.right, y: r.bottom + 4 });
+                setPopover({ kind: 'columns', x: r.right, y: r.bottom + 4, opener: e.currentTarget });
               }}
             >
               <Icon name="columns" />
@@ -1473,7 +1473,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               aria-haspopup="menu"
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
-                setPopover({ kind: 'export', x: r.right, y: r.bottom + 4 });
+                setPopover({ kind: 'export', x: r.right, y: r.bottom + 4, opener: e.currentTarget });
               }}
             >
               <Icon name="download" />
@@ -1703,7 +1703,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </Popover>
       )}
       {popover?.kind === 'export' && (
-        <Popover x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('export')} returnFocus={focusGrid}>
+        <Popover x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('export')} returnFocus={() => (popover.opener?.isConnected ? popover.opener.focus() : focusGrid())}>
           <MenuList
             items={[
               { label: t('exportXlsx'), icon: 'download', onSelect: () => exportAs('xlsx') },
@@ -1728,7 +1728,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </Popover>
       )}
       {popover?.kind === 'columns' && (
-        <Popover x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('columns')} returnFocus={focusGrid}>
+        <Popover x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('columns')} returnFocus={() => (popover.opener?.isConnected ? popover.opener.focus() : focusGrid())}>
           <ColumnsPanel engine={engine} state={state} t={t} />
         </Popover>
       )}
