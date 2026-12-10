@@ -51,6 +51,7 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `theme` | `CobaltGridTheme` | `'obsidian'` | One of `'obsidian'`, `'alpine'`, `'liquid-glass'`, `'compact-terminal'`, `'high-contrast'`, `'midnight'`, `'paper'`. Adds the class `cg-theme-<name>` to the root. |
 | `height` | `number \| string` | `540` | Root height. A number is pixels. A string is used as a CSS value. |
 | `className` | `string` | `''` | Extra class names on the root element. Not applied to popovers, which render in a portal. |
+| `dir` | `'ltr' \| 'rtl' \| 'auto'` | `'ltr'` | Layout direction. `'rtl'` mirrors the grid. `'auto'` follows the `dir` attribute of the document and updates when it changes. See [Right-to-left layout](#right-to-left-layout). |
 | `style` | `React.CSSProperties` | none | Inline style on the root, merged after `height`. Also copied onto popovers, so `--cg-*` overrides placed here reach menus. |
 | `showToolbar` | `boolean` | `true` | Search box, undo and redo, chart toggle, columns panel and export menu. |
 | `showFormulaBar` | `boolean` | `false` | Address box and input that mirror the active cell. Enter commits, Escape reverts. |
@@ -80,6 +81,23 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `onRowDoubleClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | On double click of a body cell. |
 | `onRowMoved` | `(movedRowId: RowId, targetRowId: RowId) => void` | none | After a row is dropped on another row with `enableRowDrag`, once `engine.moveRow` has moved it. |
 | `onRowsChanged` | `(event: RowsChangedEvent<T>) => void` | none | After rows are added, removed, moved or re-keyed, whatever the cause: the engine API, a transaction, or a row drag (source `'drag'`). Cell edits are not reported here. See [Row keys and row events](#row-keys-and-row-events). |
+
+### Right-to-left layout
+
+Set `dir="rtl"` for a mirrored grid. `dir="auto"` reads the `dir` attribute on `<html>`, or on `<body>` when `<html>` has none, and follows later changes. The grid sets `dir` on its root and on its popovers, so menus inherit it.
+
+What mirrors:
+
+- Column order runs right to left. The first column sits at the right edge.
+- Pinned left becomes pinned start, on the right. Pinned right becomes pinned end, on the left. The values `'left'` and `'right'` in `pinned` keep their names and mean start and end.
+- Arrow Left and Arrow Right swap. Home and End still go to the first and last column. See [Keyboard](KEYBOARD.md).
+- Column resize and move mirror, by drag and by keyboard.
+- The fill handle, range edges, tree indentation, group chevrons, the group panel, the toolbar and the status bar mirror.
+- Menus open on the correct side of their anchor and clamp to the window.
+
+Columns with `dataType` `number`, `currency` or `percent` stay left to right inside their cells. They sit at the end side of the cell.
+
+Scroll positions follow the browser. In right-to-left, `scrollLeft` is zero at the right edge and negative towards the left in current browsers. The grid turns it into a distance from the start edge, and also copes with older browsers that count the other way, so the column virtualisation behaves the same in both directions. Your own code that sets `scrollLeft` on the viewport must use the browser's sign. Prefer `api.scrollToCell`.
 
 ### Props inherited from GridOptions
 
