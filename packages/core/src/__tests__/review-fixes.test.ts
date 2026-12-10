@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
 const cols = [{ key: 'a', title: 'A', editable: true }, { key: 'b', title: 'B' }];
 const mk = (o = {}) => new GridEngine({ columns: cols as any, rows: [{ id: 1, a: 3 }, { id: 2, a: 2 }, { id: 3, a: 1 }], getRowId: (d: any) => d.id, ...o });
-describe('probe', () => {
+describe('review fixes', () => {
   it('commit over held value is not overwritten later', async () => {
     const e = mk();
     e.setEditingCell({ rowIndex: 0, colIndex: 0 });
@@ -12,7 +12,7 @@ describe('probe', () => {
     await Promise.resolve(); await Promise.resolve();
     expect((e.getRowById(1)!.data as any).a).toBe(50);
   });
-  it('hold released when editing cell lost by removal', () => {
+  it('releases the hold when the open editor row is removed', () => {
     const e = mk();
     e.setSortModel([{ colKey: 'a', direction: 'asc' }] as any);
     e.setEditingCell({ rowIndex: 0, colIndex: 0 });
