@@ -9,3 +9,6 @@ export * from './io-engine.js';
 export * from './migrations.js';
 export * from './ai-and-formatting.js';
 export * from './views-and-plugins.js';
+export * from './workbook.js';
+export * from './workbook-references.js';
+export * from './workbook-provider.js';
