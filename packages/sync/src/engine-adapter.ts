@@ -1,4 +1,6 @@
 import type {
+  ChangeReason,
+  ChangeTarget,
   GridRow,
   RowId,
   RowsChangedEvent,
@@ -17,6 +19,10 @@ export interface SyncEngine<T = Record<string, unknown>> {
   moveRow(fromRowId: RowId, toRowId: RowId, source?: string): boolean;
   replaceRowId(oldId: RowId, newId: RowId, source?: string): boolean;
   onRowsChanged(listener: (event: RowsChangedEvent<T>) => void): () => void;
+  /** Present on an engine that shows pending and rejected changes. */
+  markPending?(target: ChangeTarget): void;
+  confirmChange?(target: ChangeTarget): void;
+  rejectChange?(target: ChangeTarget, reason: ChangeReason, restore?: { value: unknown }): void;
   /** Present when the engine has a server-side row model. */
   refreshServerSide?(): void;
 }
@@ -161,6 +167,21 @@ export class EngineAdapter<T = Record<string, unknown>> {
 
   replaceAll(rows: Array<{ key: string; data: Record<string, unknown> }>): void {
     this.engine.setRows(rows.map((r) => this.toRow(r.key, r.data)));
+  }
+
+  /** Show a cell (with `column`) or a row as waiting for the server. */
+  markPending(key: string, column?: string): void {
+    this.engine.markPending?.({ rowId: key, colKey: column });
+  }
+
+  /** The server accepted it. */
+  confirm(key: string, column?: string): void {
+    this.engine.confirmChange?.({ rowId: key, colKey: column });
+  }
+
+  /** The server refused it. The reason is the protocol error code and message. */
+  reject(key: string, reason: ChangeReason, column?: string): void {
+    this.engine.rejectChange?.({ rowId: key, colKey: column }, reason);
   }
 
   /** Ask a server-side engine to refetch what it holds. */

@@ -323,6 +323,7 @@ export class SyncClient<T = Record<string, unknown>> {
       const before = this.toWire(col, ch.before);
       if (sameValue(value, before)) continue;
       this.queue.push({ op: 'set', key, column: ch.colKey, value, before, baseVersion: row.version });
+      this.adapter?.markPending(key, ch.colKey);
     }
     this.pump();
   }
@@ -374,6 +375,7 @@ export class SyncClient<T = Record<string, unknown>> {
     if (temporary) op.temporary = true;
     if (afterKey !== undefined) op.afterKey = afterKey;
     this.queue.push(op);
+    this.adapter?.markPending(key);
     this.pump();
     return key;
   }
@@ -453,6 +455,7 @@ export class SyncClient<T = Record<string, unknown>> {
     if (!this.hasPending(key)) op.baseVersion = row.version;
     if (this.mode === 'rows') this.adapter!.move(key, afterKey);
     this.queue.push(op);
+    this.adapter?.markPending(key);
     this.pump();
     return true;
   }
@@ -757,6 +760,7 @@ export class SyncClient<T = Record<string, unknown>> {
   private onApplied(op: Operation, r: OperationResult, seq: number | null, touched: Set<string>): void {
     if (op.op === 'add' && r.tempKey !== undefined && r.tempKey !== r.key) this.replaceKey(r.tempKey, r.key);
     const key = this.realKey(r.key);
+    this.confirmOp(op, key, r.tempKey);
     const row = this.rows.get(key);
     const awaitEvent = seq !== null && seq > this.lastSeq;
     switch (op.op) {
@@ -785,6 +789,18 @@ export class SyncClient<T = Record<string, unknown>> {
     touched.add(key);
   }
 
+  /** An operation was accepted. Clear its pending mark unless a later one for the same target is queued. */
+  private confirmOp(op: Operation, key: string, tempKey?: string): void {
+    if (!this.adapter) return;
+    const column = op.op === 'set' ? op.column : undefined;
+    const waiting = this.queue.some(
+      (q) => q.key === key && (column === undefined ? q.op !== 'set' : q.op === 'set' && q.column === column)
+    );
+    if (waiting) return;
+    this.adapter.confirm(key, column);
+    if (tempKey !== undefined && tempKey !== key) this.adapter.confirm(tempKey, column);
+  }
+
   private onRejected(op: Operation, r: OperationResult, touched: Set<string>): void {
     const error: RejectedError = r.error
       ? { code: r.error.code, message: r.error.message, column: r.error.column }
@@ -798,6 +814,7 @@ export class SyncClient<T = Record<string, unknown>> {
     }
     this.emit({ type: 'rejected', operation: op, error, current: r.current });
     if (this.mode === 'blocks') this.invalidateQueued = true;
+    this.adapter?.reject(key, { code: error.code, message: error.message }, op.op === 'set' ? op.column : undefined);
 
     switch (op.op) {
       case 'set': {
@@ -824,6 +841,7 @@ export class SyncClient<T = Record<string, unknown>> {
               before: row.values[op.column] ?? null,
               baseVersion: row.version,
             });
+            this.adapter?.markPending(key, op.column);
           }
         }
         break;

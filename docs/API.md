@@ -406,6 +406,7 @@ Returned by `serializeState`. Fields: `version` (currently `1`), `columnOrder`, 
 | `selectionRanges` | `CellRange[]` | Cell ranges. The last one is the current range. |
 | `editingCell` | `CellAddress \| null` | The cell being edited. |
 | `validationErrors` | `Record<string, ValidationResult>` | Keyed by `validationCellKey(rowId, colKey)`, which is `<rowId>::<colKey>`. |
+| `pendingChanges` | `PendingChangesState` | Optimistic changes a server has not accepted, and the reasons for refused ones. See [Pending, confirmed and rejected changes](#pending-confirmed-and-rejected-changes). |
 | `totalRowCount` | `number` | Rows before filtering. In server-side mode, the server's `totalRows`. |
 | `filteredRowCount` | `number` | Rows after filtering. |
 | `reorderHeld` | `boolean` | True while changed rows are held out of place. See [Deferred reordering](#deferred-reordering). |
@@ -540,6 +541,36 @@ Selection follows the row. After every row or column recompute, the engine re-re
 
 The React grid also holds the viewport still. When rows are inserted or removed above the viewport, the row at the top stays where it is on screen. This does not apply at the very top, after a sort, filter, search or page change, when that row is gone, or when scroll scaling is active.
 
+
+### Pending, confirmed and rejected changes
+
+An optimistic change is shown at once but is not final until a server accepts it. The engine only records the state. Whatever talks to the server calls these methods. `@cobalt-grid/sync` does so for every change it queues.
+
+A `ChangeTarget` is `{ rowId, colKey? }`. With `colKey` it names a cell. Without it, a whole row.
+
+| Method | Signature | Description |
+| --- | --- | --- |
+| `markPending` | `(target: ChangeTarget) => void` | The change is waiting for the server. Clears an earlier rejection for the target. |
+| `confirmChange` | `(target: ChangeTarget) => void` | The server accepted it. Clears the pending mark and any rejection. |
+| `rejectChange` | `(target: ChangeTarget, reason: ChangeReason, restore?: { value: unknown }) => void` | The server refused it. Clears the pending mark and records the reason. With `restore` and a cell target, the server value is written back to the cell. |
+| `clearRejection` | `(target: ChangeTarget) => void` | Forgets the recorded reason. |
+
+`ChangeReason` is `{ code?: string; message: string }`. `code` is the protocol error code, such as `validation_failed`.
+
+`GridState.pendingChanges` is a `PendingChangesState`:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `cells` | `Record<string, true>` | Pending cells, keyed `<rowId>::<colKey>`. |
+| `rows` | `Record<string, true>` | Pending rows, keyed by row id. |
+| `rejections` | `Record<string, ChangeRejection>` | The latest refusal for a cell (`<rowId>::<colKey>`) or a row (row id). A `ChangeRejection` is a `ChangeReason` plus `rowId`, `colKey` and `seq`. A refused row add stays here after the row is removed. |
+| `rejectionSeq` | `number` | Counts rejections. The latest has this `seq`. |
+
+`changeKey(rowId, colKey?)` builds the keys. `replaceRowId` carries the marks to the new id.
+
+The React grid draws these states. A pending cell gets `cg-cell-pending` and `aria-busy="true"`, plus text for screen readers from the `changePending` key. A pending row gets `cg-row-pending` and `aria-busy`. A rejected cell gets `cg-cell-rejected`, a corner marker and the reason as its `title`. A rejected row gets `cg-row-rejected`. Every rejection is announced through the live region with `announceChangeRejected`. The colour of the pending marks is `--cg-pending`. See [Theming](THEMING.md).
+
+`@cobalt-grid/sync` marks a cell pending when an edit is queued and a row pending when an add or move is queued. It confirms on acknowledgement, unless a later change to the same target is still queued. It rejects with the protocol `error.code` and `error.message` of the operation, or `bad_request` and the transport message when the whole request fails. A rejected add is removed from the engine and its reason is kept under the row key. A conflict the `onConflict` option resolves with `overwrite` is pending again. The custom element does not expose these states yet.
 
 ### Grouping, tree, pivot and master-detail
 
@@ -984,7 +1015,7 @@ If the element contains a `<table>` and has no columns yet, it reads it in `conn
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, and `announceFiltered` takes `{n}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, and `changeRejected` and `announceChangeRejected` take `{message}`.
 
 The toolbar's `aria-label` ("Grid toolbar"), the formula input's `aria-label` ("Formula"), the chart drawer including its legend and text alternative, and the Kanban, Gantt and calendar views use fixed English text and are not covered by `localeText`. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -1083,6 +1114,9 @@ The toolbar's `aria-label` ("Grid toolbar"), the formula input's `aria-label` ("
 | `announceColumnResized` | {col} width {n} pixels |
 | `announceGroupCollapsed` | {group} collapsed |
 | `announceGroupExpanded` | {group} expanded |
+| `changePending` | Saving |
+| `changeRejected` | Rejected: {message} |
+| `announceChangeRejected` | Change rejected: {message} |
 | `ascending` | ascending |
 | `descending` | descending |
 
