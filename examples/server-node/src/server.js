@@ -29,6 +29,7 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
  *
  * @param {object} [options]
  * @param {string} [options.dbPath]        SQLite file. Default ':memory:'.
+ * @param {string} [options.databaseUrl]   PostgreSQL connection string. When set, Postgres is used and dbPath is ignored.
  * @param {boolean} [options.conformance]  Add the cg_conformance table and POST /conformance/reset. Test servers only.
  * @param {number} [options.heartbeatMs]   Heartbeat interval for SSE and WebSocket. Default 20000.
  * @param {number} [options.historyKeep]   Change events kept per table. Default 5000.
@@ -39,6 +40,7 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 export function createServer(options = {}) {
   const {
     dbPath = ':memory:',
+    databaseUrl,
     conformance = false,
     heartbeatMs = 20000,
     historyKeep,
@@ -49,7 +51,7 @@ export function createServer(options = {}) {
 
   const tables = [ordersTable];
   if (conformance) tables.push(conformanceTable);
-  const store = new Store({ path: dbPath, tables, historyKeep });
+  const store = new Store({ path: dbPath, databaseUrl, tables, historyKeep });
   const closers = new Set();
 
   const baseHeaders = {};
@@ -127,10 +129,10 @@ export function createServer(options = {}) {
   }
 
   // Send every event after `last`, calling send for each. Returns the new last seq, or null after a reset.
-  function drain(t, last, sendEvent, sendReset) {
+  async function drain(t, last, sendEvent, sendReset) {
     let cursor = last;
     for (;;) {
-      const r = store.changesSince(t, cursor, store.limits.maxChanges);
+      const r = await store.changesSince(t, cursor, store.limits.maxChanges);
       if (r.type === 'reset') {
         sendReset(r);
         return null;
@@ -141,37 +143,74 @@ export function createServer(options = {}) {
     }
   }
 
+  // Run fn one at a time. A call made while it runs makes it run once more, so no wake-up is lost
+  // and two drains never overlap.
+  function oneAtATime(fn) {
+    let busy = false;
+    let again = false;
+    return async () => {
+      if (busy) {
+        again = true;
+        return;
+      }
+      busy = true;
+      try {
+        do {
+          again = false;
+          await fn();
+        } while (again);
+      } catch (err) {
+        log('internal error', err);
+      } finally {
+        busy = false;
+      }
+    };
+  }
+
   // Routes
 
-  function handleChanges(req, res, url, t) {
+  async function handleChanges(req, res, url, t) {
     const since = intParam(url, 'since');
     const wait = Math.min(intParam(url, 'wait', { fallback: 0 }), store.limits.maxWait);
     const limit = Math.min(intParam(url, 'limit', { min: 1, fallback: store.limits.maxChanges }), store.limits.maxChanges);
-    const first = store.changesSince(t, since, limit);
+    const first = await store.changesSince(t, since, limit);
     if (first.type === 'reset' || first.events.length > 0 || wait === 0) {
       sendJson(res, 200, first);
       return;
     }
     let timer;
-    const finish = (body) => {
+    let done = false;
+    const abort = () => {
+      done = true;
       clearTimeout(timer);
       off();
       closers.delete(abort);
+    };
+    const finish = (body) => {
+      if (done) return;
+      abort();
       sendJson(res, 200, body);
     };
-    const off = store.onChange((name) => {
-      if (name !== t.name) return;
-      const r = store.changesSince(t, since, limit);
+    const check = oneAtATime(async () => {
+      if (done) return;
+      const r = await store.changesSince(t, since, limit);
       if (r.type === 'reset' || r.events.length > 0) finish(r);
     });
-    const abort = () => {
-      clearTimeout(timer);
-      off();
-      closers.delete(abort);
-    };
+    const off = store.onChange((name) => name === t.name && check());
     closers.add(abort);
-    timer = setTimeout(() => finish(store.changesSince(t, since, limit)), wait * 1000);
+    timer = setTimeout(async () => {
+      try {
+        if (!done) finish(await store.changesSince(t, since, limit));
+      } catch (err) {
+        if (!done) {
+          abort();
+          sendError(res, err);
+        }
+      }
+    }, wait * 1000);
     res.on('close', abort);
+    // A change may have landed while the first read ran.
+    check();
   }
 
   function handleSse(req, res, url, t) {
@@ -201,9 +240,9 @@ export function createServer(options = {}) {
       stop();
       res.end();
     };
-    const pump = () => {
+    const pump = oneAtATime(async () => {
       if (last === null) return;
-      last = drain(
+      last = await drain(
         t,
         last,
         (e) => write('change', e, e.seq),
@@ -213,9 +252,14 @@ export function createServer(options = {}) {
           res.end();
         },
       );
-    };
+    });
     const off = store.onChange((name) => name === t.name && pump());
-    const beat = setInterval(() => write('heartbeat', { type: 'heartbeat', seq: store.state(t.name).seq }), heartbeatMs);
+    const beat = setInterval(() => {
+      store.state(t.name).then(
+        (st) => write('heartbeat', { type: 'heartbeat', seq: st.seq }),
+        (err) => log('internal error', err),
+      );
+    }, heartbeatMs);
     closers.add(closer);
     res.on('close', stop);
     pump();
@@ -236,7 +280,7 @@ export function createServer(options = {}) {
       checkMethod(req, ['POST']);
       req.resume();
       const t = store.getTable(conformanceTable.name);
-      sendJson(res, 200, { type: 'resetDone', table: t.name, seq: store.resetFixture(t) });
+      sendJson(res, 200, { type: 'resetDone', table: t.name, seq: await store.resetFixture(t) });
       return;
     }
 
@@ -246,20 +290,20 @@ export function createServer(options = {}) {
 
     if (action === undefined) {
       checkMethod(req, ['GET']);
-      sendJson(res, 200, store.tableInfo(t));
+      sendJson(res, 200, await store.tableInfo(t));
     } else if (action === 'blocks') {
       checkMethod(req, ['POST']);
       const body = await readJson(req);
       if (body.type !== 'blockRequest') throw badRequest('type must be blockRequest');
       if (body.table !== t.name) throw badRequest('table in the body does not match the path');
-      sendJson(res, 200, store.blocks(t, body));
+      sendJson(res, 200, await store.blocks(t, body));
     } else if (action === 'mutations') {
       checkMethod(req, ['POST']);
       const body = await readJson(req);
-      sendJson(res, 200, store.mutate(t, body).result);
+      sendJson(res, 200, (await store.mutate(t, body)).result);
     } else if (action === 'changes') {
       checkMethod(req, ['GET']);
-      handleChanges(req, res, url, t);
+      await handleChanges(req, res, url, t);
     } else if (action === 'events') {
       checkMethod(req, ['GET']);
       handleSse(req, res, url, t);
@@ -368,12 +412,17 @@ export function createServer(options = {}) {
   function handleSocket(ws, t) {
     let last = null;
     const send = (msg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg));
-    const pump = () => {
+    const pump = oneAtATime(async () => {
       if (last === null) return;
-      last = drain(t, last, send, send);
-    };
+      last = await drain(t, last, send, send);
+    });
     const off = store.onChange((name) => name === t.name && pump());
-    const beat = setInterval(() => send({ type: 'heartbeat', seq: store.state(t.name).seq }), heartbeatMs);
+    const beat = setInterval(() => {
+      store.state(t.name).then(
+        (st) => send({ type: 'heartbeat', seq: st.seq }),
+        (err) => log('internal error', err),
+      );
+    }, heartbeatMs);
     const stop = () => {
       clearInterval(beat);
       off();
@@ -387,7 +436,13 @@ export function createServer(options = {}) {
     ws.on('close', stop);
     ws.on('error', stop);
 
+    // Messages are handled in arrival order, so a reply never overtakes an earlier one.
+    let inbox = Promise.resolve();
     ws.on('message', (data, isBinary) => {
+      inbox = inbox.then(() => onMessage(data, isBinary)).catch((err) => log('internal error', err));
+    });
+
+    async function onMessage(data, isBinary) {
       let msg;
       try {
         if (isBinary) throw new Error('binary');
@@ -410,7 +465,7 @@ export function createServer(options = {}) {
       } else if (msg.type === 'mutation') {
         const mutationId = typeof msg.mutationId === 'string' ? msg.mutationId : undefined;
         try {
-          send(store.mutate(t, msg).result);
+          send((await store.mutate(t, msg)).result);
         } catch (err) {
           if (err instanceof RequestError) send(errorBody(err.code, err.message, mutationId));
           else {
@@ -421,13 +476,14 @@ export function createServer(options = {}) {
       } else {
         ws.close(4400, 'unknown type');
       }
-    });
+    }
   }
 
   return {
     server,
     store,
-    listen(port = 0, host = '127.0.0.1') {
+    async listen(port = 0, host = '127.0.0.1') {
+      await store.init();
       return new Promise((resolve) => {
         server.listen(port, host, () => resolve(server.address().port));
       });
@@ -437,8 +493,7 @@ export function createServer(options = {}) {
       return new Promise((resolve) => {
         wss.close();
         server.close(() => {
-          store.close();
-          resolve();
+          store.close().then(resolve, resolve);
         });
         server.closeAllConnections();
       });

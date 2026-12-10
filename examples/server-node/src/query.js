@@ -2,6 +2,7 @@
 // Column keys are looked up in the table's allow-list and replaced by stored column names (c0, c1, ...).
 // Operators are looked up in OPERATORS. No request text is ever joined into the SQL string.
 
+import { sqliteDialect } from './db/dialects.js';
 import { badRequest, tooLarge } from './errors.js';
 import { charLength, foldAscii, isProtocolInt, matchesType } from './values.js';
 
@@ -35,8 +36,8 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const emptySql = (c) => (c.type === 'text' ? `(${c.sql} IS NULL OR ${c.sql} = '')` : `(${c.sql} IS NULL)`);
 const nonEmptySql = (c) => (c.type === 'text' ? `(${c.sql} IS NOT NULL AND ${c.sql} <> '')` : `(${c.sql} IS NOT NULL)`);
 
-/** A request value as a bound parameter. SQLite has no boolean, so it stores 1 and 0. */
-export const toParam = (v) => (typeof v === 'boolean' ? (v ? 1 : 0) : v);
+/** A request value as a bound parameter for SQLite. See the dialects for other databases. */
+export const toParam = sqliteDialect.param;
 
 function checkValue(c, v, what) {
   if (v === null || !matchesType(c.type, v)) {
@@ -44,10 +45,10 @@ function checkValue(c, v, what) {
   }
 }
 
-function filterSql(c, f) {
+function filterSql(c, f, d) {
   const op = f.operator;
   const sensitive = c.type === 'text' && f.caseSensitive === true;
-  const cell = c.type === 'text' && !sensitive ? `lower(${c.sql})` : c.sql;
+  const cell = c.type === 'text' ? (sensitive ? d.exact(c.sql) : d.lower(c.sql)) : c.sql;
   const fold = (v) => (c.type === 'text' && !sensitive ? foldAscii(v) : v);
 
   switch (op) {
@@ -68,7 +69,7 @@ function filterSql(c, f) {
         if (m === null) hasNull = true;
         else {
           checkValue(c, m, `${op} member`);
-          members.push(toParam(m));
+          members.push(d.param(m));
         }
       }
       const marks = members.map(() => '?').join(', ');
@@ -76,7 +77,7 @@ function filterSql(c, f) {
         const parts = [];
         if (hasNull) parts.push(emptySql(c));
         if (members.length) parts.push(`(${nonEmptySql(c)} AND ${c.sql} IN (${marks}))`);
-        return { sql: parts.length ? `(${parts.join(' OR ')})` : '0', params: members };
+        return { sql: parts.length ? `(${parts.join(' OR ')})` : '1 = 0', params: members };
       }
       const parts = [];
       if (!hasNull) parts.push(emptySql(c));
@@ -92,19 +93,19 @@ function filterSql(c, f) {
 
   switch (op) {
     case 'contains':
-      return { sql: `(${ne}instr(${cell}, ?) > 0)`, params: [fold(value)] };
+      return { sql: `(${ne}${d.find(cell)} > 0)`, params: [fold(value)] };
     case 'notContains':
-      return { sql: `(${ne}instr(${cell}, ?) = 0)`, params: [fold(value)] };
+      return { sql: `(${ne}${d.find(cell)} = 0)`, params: [fold(value)] };
     case 'startsWith':
       return { sql: `(${ne}substr(${cell}, 1, ?) = ?)`, params: [charLength(value), fold(value)] };
     case 'endsWith':
       return value === ''
         ? { sql: `(${nonEmptySql(c)})`, params: [] }
-        : { sql: `(${ne}substr(${cell}, -?) = ?)`, params: [charLength(value), fold(value)] };
+        : { sql: `(${ne}${d.suffix(cell)} = ?)`, params: [charLength(value), fold(value)] };
     case 'equals':
-      return { sql: `(${ne}${cell} = ?)`, params: [toParam(fold(value))] };
+      return { sql: `(${ne}${cell} = ?)`, params: [d.param(fold(value))] };
     case 'notEquals':
-      return { sql: `(${nonEmptySql(c)} AND ${cell} <> ?)`, params: [toParam(fold(value))] };
+      return { sql: `(${nonEmptySql(c)} AND ${cell} <> ?)`, params: [d.param(fold(value))] };
     case 'gt':
     case 'gte':
     case 'lt':
@@ -121,14 +122,14 @@ function filterSql(c, f) {
   }
 }
 
-function searchTextSql(c) {
+function searchTextSql(c, d) {
   switch (c.type) {
     case 'text':
-      return `lower(${c.sql})`;
+      return d.lower(c.sql);
     case 'number':
-      return `cg_numtext(${c.sql})`;
+      return d.numText(c.sql);
     case 'boolean':
-      return `(CASE ${c.sql} WHEN 1 THEN 'true' WHEN 0 THEN 'false' END)`;
+      return d.boolText(c.sql);
     default:
       return c.sql;
   }
@@ -138,7 +139,7 @@ function searchTextSql(c) {
  * Validate a blockRequest body and build its SQL pieces.
  * Returns { where, params, order }. where is '' or ' WHERE ...'. order is ' ORDER BY ...'.
  */
-export function buildBlockQuery(t, body, limits) {
+export function buildBlockQuery(t, body, limits, d = sqliteDialect) {
   const { startRow, endRow, sortModel, filters, quickSearch, groupColumns } = body;
   if (!isProtocolInt(startRow) || !isProtocolInt(endRow)) throw badRequest('startRow and endRow must be integers from 0');
   if (endRow <= startRow) throw badRequest('endRow must be greater than startRow');
@@ -164,7 +165,7 @@ export function buildBlockQuery(t, body, limits) {
     if (nulls !== 'first' && nulls !== 'last') throw badRequest('nullsPosition must be first or last');
     // Empty cells sit at one end whatever the direction. Then the value, then natural order.
     order.push(`CASE WHEN ${emptySql(c)} THEN 1 ELSE 0 END ${nulls === 'first' ? 'DESC' : 'ASC'}`);
-    order.push(`${c.type === 'text' ? `lower(${c.sql})` : c.sql} ${item.direction === 'asc' ? 'ASC' : 'DESC'}`);
+    order.push(`${c.type === 'text' ? d.lower(c.sql) : c.sql} ${item.direction === 'asc' ? 'ASC' : 'DESC'}`);
   }
   order.push('pos ASC');
 
@@ -183,7 +184,7 @@ export function buildBlockQuery(t, body, limits) {
     if (f.caseSensitive !== undefined && typeof f.caseSensitive !== 'boolean') {
       throw badRequest('caseSensitive must be a boolean');
     }
-    const { sql, params: p } = filterSql(c, f);
+    const { sql, params: p } = filterSql(c, f, d);
     conds.push(sql);
     params.push(...p);
   }
@@ -192,10 +193,10 @@ export function buildBlockQuery(t, body, limits) {
   const searchable = t.cols.filter((c) => c.searchable);
   for (const token of tokens) {
     if (!searchable.length) {
-      conds.push('0');
+      conds.push('1 = 0');
       continue;
     }
-    conds.push(`(${searchable.map((c) => `instr(${searchTextSql(c)}, ?) > 0`).join(' OR ')})`);
+    conds.push(`(${searchable.map((c) => `${d.find(searchTextSql(c, d))} > 0`).join(' OR ')})`);
     for (let i = 0; i < searchable.length; i += 1) params.push(token);
   }
 
