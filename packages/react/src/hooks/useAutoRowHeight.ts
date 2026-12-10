@@ -118,9 +118,15 @@ export function useAutoRowHeight<T>(opts: UseAutoRowHeightOptions<T>): AutoRowHe
       engine.setRowHeightResolver(null);
       return;
     }
+    // The hook anchors the scroll position itself; the browser must not do it a second time
+    const scroller = viewportRef.current;
+    if (scroller) scroller.style.overflowAnchor = 'none';
     engine.setRowHeightResolver((row) => (row.kind === 'group' || row.kind === 'detail' ? undefined : cache.get(row.id)));
-    return () => engine.setRowHeightResolver(null);
-  }, [engine, enabled, cache]);
+    return () => {
+      engine.setRowHeightResolver(null);
+      if (scroller) scroller.style.overflowAnchor = '';
+    };
+  }, [engine, enabled, cache, viewportRef]);
 
   // Font changes make every measurement stale
   useEffect(() => {

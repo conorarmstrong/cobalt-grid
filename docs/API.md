@@ -64,6 +64,7 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
 | `rowHeight` | `number` | theme default | Row height in px. Falls back to `defaultRowHeight`, then 28 for `compact-terminal`, then 36. Applied live. |
+| `measureRow` | `RowMeasurer<T>` | DOM measurer | Replaces the function that measures a rendered row for [automatic row height](#automatic-row-height). For tests, where there is no layout. |
 | `autoMergeColumns` | `string[]` | none | Column keys whose vertically adjacent identical values are merged into one tall cell. |
 | `loading` | `boolean` | `false` | Shows a loading overlay. For data you fetch yourself. Server-side mode shows its own overlay until the first block arrives. |
 | `localeText` | `Partial<LocaleText>` | none | Overrides for UI strings. See [localeText keys](#localetext-keys). |
@@ -90,6 +91,7 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `pinnedTopRows` | `Array<T \| GridRow<T>>` | none | Live. A new array identity calls `engine.setPinnedTopRows`. |
 | `pinnedBottomRows` | `Array<T \| GridRow<T>>` | none | Live. A new array identity calls `engine.setPinnedBottomRows`. |
 | `defaultRowHeight` | `number` | `36` | Live through `rowHeight`. Minimum 12 in the engine. |
+| `autoHeight` | `boolean` | `false` | Size rows to fit every column that sets `wrapText: true`. A column's own `autoHeight` overrides it. See [automatic row height](#automatic-row-height). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
 | `getRowId` | `(data: T, index: number) => RowId` | `data.id`, else `row-<index>` | Read once at creation. Used by both row models. |
 | `strictRowKeys` | `boolean` | `false` | Read once at creation. Throws `RowKeyError` for a row with no real key and for a repeated key. See [Row keys and row events](#row-keys-and-row-events). |
@@ -188,8 +190,48 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `headerClass` | `string` | none | Extra class on the header cell. |
 | `description` | `string` | none | Header `title` text. Falls back to `title`. |
 | `flashOnChange` | `boolean` | `false` | Flash the cell when its value changes. Green when the number rises or stays level, red when it falls. 0.9 s. |
+| `wrapText` | `boolean` | `false` | Wrap long text onto several lines. The row keeps its height and clips the overflow, unless the column also takes part in automatic height. |
+| `autoHeight` | `boolean` | none | Size each row to fit this column. Implies `wrapText` unless `wrapText` is `false`. Overrides the grid option. |
 | `filterType` | `'text' \| 'number' \| 'date' \| 'set'` | from `dataType` | Which filter UI to offer. |
 | `suppressMenu` | `boolean` | `false` | Hides the menu button and the header right-click menu. |
+
+### Automatic row height
+
+A column takes part when it sets `autoHeight: true`, or when the grid option `autoHeight` is on and the column sets `wrapText: true`. A column with `wrapText: false` never takes part. When no visible column takes part, nothing changes and rows stay at the uniform height.
+
+```tsx
+<CobaltGrid
+  rows={rows}
+  columns={[
+    { key: 'id', title: 'ID', pinned: 'left' },
+    { key: 'note', title: 'Note', width: 260, autoHeight: true },
+  ]}
+/>
+```
+
+How it works:
+- Rendered rows are measured after each render, and again when the content resizes, with a `ResizeObserver`. Row height is the tallest taking-part cell, never below the row height.
+- Heights are cached by row id. A height is re-measured when the value of a taking-part column, the width of a taking-part column, the font or the row height changes. Until then a stale height serves as the estimate.
+- Rows that have not been measured use the row height as their estimate. When rows above the first visible row are measured, the grid moves `scrollTop` by the difference so the visible rows stay put. This also works on very tall grids with scroll scaling.
+- A row with its own `height` keeps it. Group, detail and pinned rows are not measured.
+- The browser's own scroll anchoring is turned off on the viewport while this is active.
+
+Limits:
+- Only rendered cells are measured. A taking-part column that is scrolled out horizontally counts once it has been on screen.
+- Server-side row model grids are not measured.
+- Merged and spanned cells are not measured.
+- Cells with a custom renderer are measured by their first element, so the renderer should let that element size itself.
+
+`measureRow` replaces the DOM measurer. It receives the row element and the row, its index and the taking-part columns, and returns the needed height per column key, or `null`.
+
+```ts
+type RowMeasurer<T> = (
+  rowEl: HTMLElement,
+  ctx: { row: GridRow<T>; rowIndex: number; columns: ColumnDef<T>[] }
+) => Map<ColumnKey, number> | null;
+```
+
+The core exports the pieces: `isAutoHeightColumn`, `isWrapColumn`, `RowHeightCache`, `rowValueSignature`, `virtualToScrollTop` and `scrollTopToVirtual`. The React package exports `useAutoRowHeight` and `measureRowFromDom`.
 
 Using `colSpan`, `rowSpan` or `autoMergeColumns` switches off column virtualisation, because a span may start off screen. Spans are not resolved in server-side mode.
 
@@ -577,6 +619,8 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | --- | --- | --- |
 | `setViewportWidth` | `(width: number) => void` | Width available to columns. Drives `flex`. The React component calls it for you. |
 | `setDefaultRowHeight` | `(height: number) => void` | Minimum 12. |
+| `setRowHeightResolver` | `(resolver: ((row: GridRow<T>, index: number) => number \| undefined) \| null) => void` | Supplies measured row heights. A row's own `height` wins. `null` restores the uniform fast path. Ignored in server-side mode. |
+| `refreshRowHeights` | `() => void` | Rebuilds the row offsets from the resolver and notifies listeners, with no filter or sort work. |
 | `getDefaultRowHeight` | `() => number` | Current default. |
 | `getColumnWidth` | `(colKey: ColumnKey) => number` | Resolved width, then explicit width, then the default. |
 
