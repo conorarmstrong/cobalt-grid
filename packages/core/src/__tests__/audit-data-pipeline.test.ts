@@ -15,3 +15,12 @@ describe('formatCellValue blanks', () => {
     });
   }
 });
+
+describe('formatCellValue string booleans', () => {
+  it('renders false-like strings as false', () => {
+    for (const v of ['false', 'FALSE', '0', 'no']) {
+      expect(formatCellValue(v, row, col('boolean'))).toBe('false');
+    }
+    expect(formatCellValue('true', row, col('boolean'))).toBe('true');
+  });
+});

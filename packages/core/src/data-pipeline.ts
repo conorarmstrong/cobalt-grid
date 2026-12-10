@@ -94,6 +94,11 @@ export function formatCellValue<T = Record<string, unknown>>(
       return d.toISOString().slice(0, 10);
     }
     case 'boolean':
+      if (typeof value === 'string') {
+        return ['', 'false', '0', 'no', 'n', 'off'].includes(value.trim().toLowerCase())
+          ? 'false'
+          : 'true';
+      }
       return value ? 'true' : 'false';
     default:
       return String(value);
