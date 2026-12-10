@@ -963,7 +963,7 @@ describe('regressions found by fuzzing', () => {
     const src = validWorkbook(false);
     const lay = layoutOf(src);
     const b = src.slice();
-    new DataView(b.buffer).setUint32(lay.central[0] + 42, b.length - 3, true);
+    for (const c of lay.central) new DataView(b.buffer).setUint32(c + 42, b.length - 3, true);
     const res = await settle('local offset', () => importFromXlsx(b));
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.message).toMatch(/Invalid XLSX/);
