@@ -277,6 +277,8 @@ Both writers have no dependencies and produce a `Uint8Array`.
 
 **PDF writer.** It writes PDF 1.4 by hand: a catalogue, a page tree, two base-14 Helvetica fonts, and one content stream per page. Because Helvetica is not embedded, it uses built-in width tables to fit text and clips with an ellipsis. Text is encoded as WinAnsi, so characters beyond Latin-1 and common punctuation print as `?`. Rows paginate with a repeated header, tables with more than six columns switch to landscape, and the byte offsets in the cross-reference table are computed from the string lengths. That works because the content stream is pure ASCII.
 
+With `PdfExportOptions.font` the writer embeds a TrueType font instead. `pdf-font.ts` parses the table directory, `cmap` (formats 0, 4, 6 and 12), `head`, `hhea`, `maxp`, `hmtx`, `loca` and `glyf`. Text is encoded as glyph indexes in 2-byte hex strings, and widths come from `hmtx`. The font is subset by keeping the used glyphs and their composite components and emptying the rest, so glyph indexes do not change and `CIDToGIDMap` is Identity. The font file is binary, so the file is built as a string with one character per byte and converted at the end. The font stream is stored uncompressed. There is no shaping: right-to-left and complex scripts are out of scope.
+
 ## Trade-offs
 
 These are the places where a choice has a cost you should know about.
