@@ -28,6 +28,8 @@ export interface PopoverProps {
   alignRight?: boolean;
   children: React.ReactNode;
   label?: string;
+  /** Called on close when focus should go back to the grid. A focused toolbar button is preferred. */
+  returnFocus?: () => void;
 }
 
 /**
@@ -44,8 +46,11 @@ export const Popover: React.FC<PopoverProps> = ({
   alignRight,
   children,
   label,
+  returnFocus,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
+  const returnFocusRef = useRef(returnFocus);
+  returnFocusRef.current = returnFocus;
   const [pos, setPos] = useState<{ left: number; top: number; ready: boolean }>({
     left: x,
     top: y,
@@ -63,6 +68,33 @@ export const Popover: React.FC<PopoverProps> = ({
     if (top + rect.height > window.innerHeight - margin) top = window.innerHeight - rect.height - margin;
     setPos({ left: Math.max(margin, left), top: Math.max(margin, top), ready: true });
   }, [x, y, alignRight]);
+
+  // Remember what had focus, and give it back on close unless focus has moved on to something else.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const active = document.activeElement;
+    const opener =
+      active instanceof HTMLElement && el && !el.contains(active) && active.classList.contains('cg-btn')
+        ? active
+        : null;
+    return () => {
+      const now = document.activeElement;
+      if (now && now !== document.body && !(el && el.contains(now))) return;
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+      else returnFocusRef.current?.();
+    };
+  }, []);
+
+  // Move focus in once the popover is visible. A hidden element cannot take focus.
+  useEffect(() => {
+    const el = ref.current;
+    if (!pos.ready || !el || el.contains(document.activeElement)) return;
+    const target =
+      el.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)') ??
+      el.querySelector<HTMLElement>('input:not([type="checkbox"]):not(:disabled), select:not(:disabled)') ??
+      el.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)');
+    target?.focus({ preventScroll: true });
+  }, [pos.ready]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -118,21 +150,50 @@ export type MenuEntry =
     }
   | { kind: 'separator' };
 
-export const MenuList: React.FC<{ items: MenuEntry[]; onDone: () => void }> = ({ items, onDone }) => {
+export const MenuList: React.FC<{
+  items: MenuEntry[];
+  onDone: () => void;
+  /** Let Shift+Tab leave the list, for a menu that has controls before it */
+  allowShiftTab?: boolean;
+}> = ({ items, onDone, allowShiftTab }) => {
   const ref = useRef<HTMLDivElement | null>(null);
+  const typed = useRef({ text: '', at: 0 });
 
   useEffect(() => {
     ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
   }, []);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+    if (e.key === 'Tab') {
+      if (e.shiftKey && allowShiftTab) return;
+      e.preventDefault();
+      onDone();
+      return;
+    }
+    const typeAhead = e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (!typeAhead && e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
     const buttons = Array.from(
       ref.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []
     );
     if (buttons.length === 0) return;
     const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (typeAhead) {
+      const now = Date.now();
+      const buf = typed.current;
+      buf.text = now - buf.at > 600 ? e.key.toLowerCase() : buf.text + e.key.toLowerCase();
+      buf.at = now;
+      // A repeated single letter cycles, a longer prefix searches from the current item
+      const from = buf.text.length === 1 ? idx + 1 : idx;
+      for (let n = 0; n < buttons.length; n++) {
+        const b = buttons[(from + n) % buttons.length];
+        if (b.textContent?.trim().toLowerCase().startsWith(buf.text)) {
+          b.focus();
+          return;
+        }
+      }
+      return;
+    }
     let next: number;
     if (e.key === 'ArrowDown') next = (idx + 1) % buttons.length;
     else if (e.key === 'ArrowUp') next = (idx - 1 + buttons.length) % buttons.length;
@@ -630,7 +691,7 @@ export function ColumnMenu<T>({
           </button>
         ))}
       </div>
-      {tab === 'general' && <MenuList items={items} onDone={onClose} />}
+      {tab === 'general' && <MenuList items={items} onDone={onClose} allowShiftTab />}
       {tab === 'filter' && <FilterPanel column={column} engine={engine} state={state} t={t} />}
       {tab === 'columns' && <ColumnsPanel engine={engine} state={state} t={t} />}
     </div>

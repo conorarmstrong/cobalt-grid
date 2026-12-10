@@ -239,9 +239,13 @@ The column menu, cell menu, export menu and columns panel open as popovers.
 | Arrow Down, Arrow Up | Next or previous item. Wraps around. |
 | Home, End | First or last item. |
 | Enter, Space | Run the focused item. |
-| Tab | Move through the controls in the popover, such as the tabs and the filter inputs. |
+| Letter keys | Type-ahead. Focus moves to the next item whose label starts with what you typed. |
+| Tab | In a menu list, close the menu. In the filter panel and the columns panel, move through the controls, such as the tabs and the inputs. |
+| Shift + Tab | In the column menu, move back to its tabs. In the cell menu and the export menu, close the menu. |
 
-The first enabled item takes focus when a menu opens. A click outside the popover, or a resize of the window, also closes it. After a cell menu action, focus returns to the grid.
+The first enabled item takes focus when a menu opens. In the columns panel and the filter panel, the first input takes focus. A click outside the popover, or a resize of the window, also closes it.
+
+When a popover closes, focus returns to where it came from. The export menu and the columns panel return it to their toolbar button. The column menu and the cell menu return it to the grid, so a header cell that was focused stays focused.
 
 ## What the keyboard cannot do
 

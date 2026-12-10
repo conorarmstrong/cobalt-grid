@@ -1656,7 +1656,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       </div>
 
       {popover?.kind === 'column' && (
-        <Popover x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title}>
+        <Popover x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title} returnFocus={focusGrid}>
           <ColumnMenu
             column={popover.column}
             engine={engine}
@@ -1670,7 +1670,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </Popover>
       )}
       {popover?.kind === 'context' && (
-        <Popover x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style}>
+        <Popover x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} returnFocus={focusGrid}>
           <MenuList
             items={buildContextItems(popover.rowIndex, popover.colIndex)}
             onDone={() => {
@@ -1681,7 +1681,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </Popover>
       )}
       {popover?.kind === 'export' && (
-        <Popover x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('export')}>
+        <Popover x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('export')} returnFocus={focusGrid}>
           <MenuList
             items={[
               { label: t('exportXlsx'), icon: 'download', onSelect: () => exportAs('xlsx') },
@@ -1706,7 +1706,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </Popover>
       )}
       {popover?.kind === 'columns' && (
-        <Popover x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('columns')}>
+        <Popover x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('columns')} returnFocus={focusGrid}>
           <ColumnsPanel engine={engine} state={state} t={t} />
         </Popover>
       )}

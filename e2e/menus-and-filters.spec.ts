@@ -23,9 +23,7 @@ test.describe('column menu', () => {
     await expect(page.locator('.cg-popover')).toHaveCount(0);
   });
 
-  // BUG: the column menu does not move focus to its first item when it opens, although
-  // docs/KEYBOARD.md says it does. Focus stays on the header button, so ArrowDown never reaches the menu.
-  test.fixme('moves focus to the first item when it opens', async ({ page }) => {
+  test('moves focus to the first item when it opens', async ({ page }) => {
     await openColumnMenu(page, 'arr');
     await expect(page.getByRole('menuitem').first()).toBeFocused();
   });
@@ -35,8 +33,7 @@ test.describe('column menu', () => {
     await expect(page.getByRole('menuitem', { name: 'Sort ascending' })).toBeVisible();
   });
 
-  // BUG: same cause as above, the menu never receives focus, so the arrow keys, Home and End do nothing.
-  test.fixme('arrow keys move through the items and wrap', async ({ page }) => {
+  test('arrow keys move through the items and wrap', async ({ page }) => {
     await openColumnMenu(page, 'arr');
     const items = page.getByRole('menuitem');
     const count = await items.count();
@@ -95,6 +92,54 @@ test.describe('column menu', () => {
     await expect(page.getByRole('menuitem', { name: /^Copy(?! with)/ })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('.cg-popover')).toHaveCount(0);
+  });
+
+  test('the cell context menu focuses its first item and returns focus to the grid', async ({ page }) => {
+    await cell(page, 2, 3).click({ button: 'right' });
+    await expect(page.getByRole('menuitem').first()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.cg-popover')).toHaveCount(0);
+    await expect(viewport(page)).toBeFocused();
+  });
+
+  test('Tab closes the column menu and focus returns to the grid', async ({ page }) => {
+    await openColumnMenu(page, 'arr');
+    await expect(page.getByRole('menuitem').first()).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('.cg-popover')).toHaveCount(0);
+    await expect(viewport(page)).toBeFocused();
+  });
+
+  test('type-ahead moves to the matching item', async ({ page }) => {
+    await openColumnMenu(page, 'arr');
+    await page.keyboard.press('h');
+    await expect(page.getByRole('menuitem', { name: /^Hide/ })).toBeFocused();
+  });
+});
+
+test.describe('toolbar popovers', () => {
+  test.beforeEach(async ({ page }) => {
+    await openDemo(page, '');
+  });
+
+  test('the export menu focuses its first item and returns focus to the button', async ({ page }) => {
+    const btn = page.getByRole('button', { name: 'Export' });
+    await btn.click();
+    await expect(page.getByRole('menuitem').first()).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByRole('menuitem').last()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.cg-popover')).toHaveCount(0);
+    await expect(btn).toBeFocused();
+  });
+
+  test('the columns panel focuses its search box and Escape returns focus to the button', async ({ page }) => {
+    const btn = page.getByRole('button', { name: /^Columns/ });
+    await btn.click();
+    await expect(page.getByLabel('Search columns')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.cg-popover')).toHaveCount(0);
+    await expect(btn).toBeFocused();
   });
 });
 
