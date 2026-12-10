@@ -1,0 +1,1271 @@
+import type { CellMutation, ServerBlockRequest, ServerBlockResponse, ServerDataSource } from '@cobalt-grid/core';
+import { Backoff, type BackoffOptions } from './backoff.js';
+import { EngineAdapter, type SyncEngine } from './engine-adapter.js';
+import { TransportError } from './errors.js';
+import type {
+  BlockResponse,
+  ChangeEntry,
+  ChangeEvent,
+  ChangesReply,
+  Mutation,
+  MutationResult,
+  Operation,
+  OperationResult,
+  ResetReply,
+  TableColumn,
+  TableInfo,
+  WireScalar,
+  WireValues,
+} from './protocol.js';
+import { defaultTimers, type Timers } from './timers.js';
+import type { PushSubscription, Transport } from './transport.js';
+
+export type SyncStatus = 'idle' | 'loading' | 'live' | 'offline' | 'error' | 'stopped';
+
+/** Where rows live. `rows`: in the engine, all loaded by the client. `blocks`: in a server-side row model. */
+export type SyncMode = 'rows' | 'blocks';
+
+export interface RejectedError {
+  code: string;
+  message: string;
+  column?: string;
+}
+
+export interface ConflictInfo {
+  key: string;
+  column: string;
+  /** The value the user tried to save. */
+  value: WireScalar;
+  /** The value the user saw before the edit. */
+  before: WireScalar;
+  current: { version: number; values: WireValues };
+}
+
+export type SyncEvent =
+  | { type: 'status'; status: SyncStatus }
+  /** A change made by someone else was applied. Own changes never raise this. */
+  | { type: 'remote'; event: ChangeEvent }
+  | { type: 'rejected'; operation: Operation; error: RejectedError; current?: { version: number; values: WireValues } }
+  | { type: 'resync'; reason: 'expired' | 'ahead' }
+  /** Rows held by a server-side row model are out of date. */
+  | { type: 'invalidate' }
+  | { type: 'error'; error: Error };
+
+export interface SyncClientOptions<T = Record<string, unknown>> {
+  transport: Transport;
+  table: string;
+  /** Needed in `rows` mode. In `blocks` mode it is only asked to refresh. */
+  engine?: SyncEngine<T>;
+  /** Default: `rows` when an engine is given, otherwise `blocks`. */
+  mode?: SyncMode;
+  /** One running client. Default: a random id. */
+  clientId?: string;
+  /** Row key for a new row. Default: a random UUID. */
+  generateKey?: () => string;
+  /**
+   * Row data field that holds the key. Default `id`, which is what the server-side row
+   * model reads. Pass null to leave it out.
+   */
+  rowIdField?: string | null;
+  /** What to do with a `version_conflict`. Default: discard the edit and show the server value. */
+  onConflict?: (info: ConflictInfo) => 'discard' | 'overwrite';
+  /** Milliseconds between polls when long polling is off. Default 2000. */
+  pollIntervalMs?: number;
+  /** Close and reconnect a push stream that is silent this long. Default 60000. */
+  silenceTimeoutMs?: number;
+  /** Tries to read a consistent set of blocks before giving up. Default 5. */
+  maxLoadAttempts?: number;
+  backoff?: BackoffOptions;
+  timers?: Timers;
+  random?: () => number;
+}
+
+interface MirrorRow {
+  version: number;
+  /** Confirmed values, or for a row not yet accepted, the values it was added with. */
+  values: WireValues;
+  pendingAdd: boolean;
+  pendingRemove: boolean;
+}
+
+interface Inflight {
+  mutationId: string;
+  ops: Operation[];
+}
+
+export interface ServerDataSourceOptions {
+  blockSize?: number;
+  maxCachedBlocks?: number;
+}
+
+let keyCounter = 0;
+function randomId(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  keyCounter++;
+  return `cg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${keyCounter}`;
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if ((a === null || a === undefined) && (b === null || b === undefined)) return true;
+  return false;
+}
+
+function isTemp(key: string): boolean {
+  return key.startsWith('tmp:');
+}
+
+/**
+ * Keeps a grid in step with a server that speaks docs/PROTOCOL.md.
+ *
+ * - Local edits go in through `applyLocalChanges` (cells) and `addRow`, `removeRow`,
+ *   `moveRow` (rows). Each is shown at once and queued as an optimistic operation.
+ * - One mutation is in flight at a time. Its operations are accepted or rejected one by one.
+ *   A rejected operation is rolled back. A lost reply is resent with the same mutation id.
+ * - Pushed changes arrive in `seq` order, each once. A gap triggers a catch-up over HTTP.
+ *   A `reset` reloads the rows and puts pending values back on top.
+ */
+export class SyncClient<T = Record<string, unknown>> {
+  readonly clientId: string;
+  readonly table: string;
+  readonly mode: SyncMode;
+
+  private readonly transport: Transport;
+  private readonly adapter: EngineAdapter<T> | null;
+  private readonly timers: Timers;
+  private readonly idField: string | null;
+  private readonly makeKey: () => string;
+  private readonly onConflict?: (info: ConflictInfo) => 'discard' | 'overwrite';
+  private readonly pollIntervalMs: number;
+  private readonly silenceTimeoutMs: number;
+  private readonly maxLoadAttempts: number;
+  private readonly sendBackoff: Backoff;
+  private readonly followBackoff: Backoff;
+  private readonly loadBackoff: Backoff;
+  private readonly listeners = new Set<(e: SyncEvent) => void>();
+
+  private info: TableInfo | null = null;
+  private status: SyncStatus = 'idle';
+  private running = false;
+  private paused = false;
+
+  // Mirror of what the server holds, plus our own unconfirmed rows.
+  private rows = new Map<string, MirrorRow>();
+  /** Server order of the rows. `rows` mode only. */
+  private order: string[] = [];
+  private orderDirty = false;
+  private lastSeq = 0;
+  private ownMaxSeq = 0;
+  private held = new Map<number, ChangeEvent>();
+  private invalidateQueued = false;
+
+  // Outbound.
+  private queue: Operation[] = [];
+  private inflight: Inflight | null = null;
+  private sendTimer: unknown = null;
+  private nextMutationId = 1;
+  private nextTempKey = 1;
+  private tempMap = new Map<string, string>();
+  /** Applied operations whose change event has not come back yet. */
+  private awaiting: Array<{ seq: number; key: string; column?: string; value?: WireScalar }> = [];
+  private maxOps = Infinity;
+  private idleWaiters: Array<() => void> = [];
+
+  // Inbound.
+  private followGen = 0;
+  private session: { sub: PushSubscription } | null = null;
+  private watchdog: unknown = null;
+  private reconnectTimer: unknown = null;
+  private catchingUp = false;
+  private resyncing = false;
+  private wakers = new Set<() => void>();
+
+  constructor(options: SyncClientOptions<T>) {
+    this.transport = options.transport;
+    this.table = options.table;
+    this.mode = options.mode ?? (options.engine ? 'rows' : 'blocks');
+    if (this.mode === 'rows' && !options.engine) {
+      throw new Error('SyncClient in rows mode needs an engine');
+    }
+    this.adapter = options.engine ? new EngineAdapter<T>(options.engine) : null;
+    this.clientId = options.clientId ?? randomId();
+    this.makeKey = options.generateKey ?? randomId;
+    this.idField = options.rowIdField === undefined ? 'id' : options.rowIdField;
+    this.onConflict = options.onConflict;
+    this.pollIntervalMs = options.pollIntervalMs ?? 2000;
+    this.silenceTimeoutMs = options.silenceTimeoutMs ?? 60_000;
+    this.maxLoadAttempts = options.maxLoadAttempts ?? 5;
+    this.timers = options.timers ?? defaultTimers;
+    this.sendBackoff = new Backoff({ ...options.backoff, random: options.random ?? options.backoff?.random });
+    this.followBackoff = new Backoff({ ...options.backoff, random: options.random ?? options.backoff?.random });
+    this.loadBackoff = new Backoff({ ...options.backoff, random: options.random ?? options.backoff?.random });
+  }
+
+  // ==================== PUBLIC STATE ====================
+
+  get lastAppliedSeq(): number {
+    return this.lastSeq;
+  }
+
+  get currentStatus(): SyncStatus {
+    return this.status;
+  }
+
+  get tableInfo(): TableInfo | null {
+    return this.info;
+  }
+
+  /** Operations not yet accepted or rejected, sent or not. */
+  get pendingCount(): number {
+    return this.queue.length + (this.inflight?.ops.length ?? 0);
+  }
+
+  subscribe(listener: (e: SyncEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  // ==================== LIFECYCLE ====================
+
+  /**
+   * Fetch table information, load the rows (in `rows` mode), then follow changes.
+   * Resolves once the first load has finished. Retries with backoff on a failed request.
+   * Rejects on an error that a retry cannot fix, such as a missing table.
+   */
+  async start(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    this.paused = false;
+    try {
+      await this.load(false);
+    } catch (err) {
+      this.running = false;
+      throw err;
+    }
+    if (!this.running) return;
+    this.startFollowing();
+    this.kick();
+  }
+
+  /** Stop following and sending. Pending operations are kept. `start` begins again. */
+  stop(): void {
+    this.running = false;
+    this.followGen++;
+    this.closeSession();
+    if (this.sendTimer !== null) {
+      this.timers.clearTimeout(this.sendTimer);
+      this.sendTimer = null;
+    }
+    if (this.reconnectTimer !== null) {
+      this.timers.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    for (const w of Array.from(this.wakers)) w();
+    this.setStatus('stopped');
+  }
+
+  /** Continue after an `unauthorized` error, once credentials are fixed. */
+  resume(): void {
+    if (!this.paused) return;
+    this.paused = false;
+    if (this.running) {
+      this.startFollowing();
+      this.kick();
+    }
+  }
+
+  /** Resolves when no operation is queued or in flight. */
+  flush(): Promise<void> {
+    if (!this.inflight && this.queue.length === 0) return Promise.resolve();
+    return new Promise((resolve) => this.idleWaiters.push(resolve));
+  }
+
+  // ==================== LOCAL EDITS ====================
+
+  /**
+   * Record cell edits that the grid has already shown. Wire this to `onCellValueChanged`:
+   * it delivers `CellMutation[]` with `rowId`, `colKey`, `before` and `after`.
+   * Edits to a row the client does not hold, or a column the table does not have, are
+   * ignored. An edit to a column the server marks read-only is put back at once.
+   */
+  applyLocalChanges(changes: CellMutation[], _source?: string): void {
+    for (const ch of changes) {
+      const key = String(ch.rowId);
+      const row = this.rows.get(key);
+      if (!row) continue;
+      const col = this.info?.columns.find((c) => c.key === ch.colKey);
+      if (this.info && !col) continue;
+      if (col && !col.editable) {
+        this.emit({
+          type: 'rejected',
+          operation: { op: 'set', key, column: col.key, value: null, before: null, baseVersion: row.version },
+          error: { code: 'forbidden', message: `${col.key} is read-only`, column: col.key },
+        });
+        this.refreshRow(key);
+        continue;
+      }
+      const value = this.toWire(col, ch.after);
+      const before = this.toWire(col, ch.before);
+      if (sameValue(value, before)) continue;
+      this.queue.push({ op: 'set', key, column: ch.colKey, value, before, baseVersion: row.version });
+    }
+    this.pump();
+  }
+
+  /**
+   * Add a row now and send it. Returns its key. In `rows` mode the row is inserted straight
+   * after `afterKey`: absent or unknown means the end, null the start. A table whose
+   * `keyMode` is `server` gets a temporary key that is swapped for the real one in place.
+   */
+  addRow(values: Record<string, unknown>, options: { key?: string; afterKey?: string | null } = {}): string {
+    const temporary = options.key === undefined && this.info?.keyMode === 'server';
+    const key = options.key ?? (temporary ? `tmp:${this.nextTempKey++}` : this.makeKey());
+    const wire: WireValues = {};
+    for (const [k, v] of Object.entries(values)) {
+      if (k === this.idField && !this.info?.columns.some((c) => c.key === k)) continue;
+      wire[k] = this.toWire(this.info?.columns.find((c) => c.key === k), v);
+    }
+    this.rows.set(key, { version: 1, values: wire, pendingAdd: true, pendingRemove: false });
+    if (this.mode === 'rows') {
+      this.adapter!.insert(key, this.displayData(key), options.afterKey);
+    }
+    const op: Operation = { op: 'add', key, values: { ...wire } };
+    if (temporary) op.temporary = true;
+    if (options.afterKey !== undefined) op.afterKey = options.afterKey;
+    this.queue.push(op);
+    this.pump();
+    return key;
+  }
+
+  /** Delete a row now and send it. Returns false when the client does not hold the row. */
+  removeRow(rowId: string | number): boolean {
+    const key = this.realKey(String(rowId));
+    const row = this.rows.get(key);
+    if (!row || row.pendingRemove) return false;
+    if (row.pendingAdd && this.queue.some((o) => o.op === 'add' && o.key === key)) {
+      // Never sent: forget it.
+      this.queue = this.queue.filter((o) => o.key !== key);
+      this.rows.delete(key);
+      if (this.mode === 'rows') this.adapter!.remove(key);
+      this.resolveIdle();
+      return true;
+    }
+    const op: Operation = { op: 'remove', key };
+    if (!this.hasPending(key)) op.baseVersion = row.version;
+    row.pendingRemove = true;
+    if (this.mode === 'rows') this.adapter!.remove(key);
+    this.queue.push(op);
+    this.pump();
+    return true;
+  }
+
+  /**
+   * Move a row so it sits straight after `afterKey`, or first when null. This is the
+   * `afterKey` of the protocol: the key of the row that will sit directly before it.
+   */
+  moveRow(rowId: string | number, afterKey: string | null): boolean {
+    const key = this.realKey(String(rowId));
+    const row = this.rows.get(key);
+    if (!row || row.pendingRemove) return false;
+    const op: Operation = { op: 'move', key, afterKey };
+    if (!this.hasPending(key)) op.baseVersion = row.version;
+    if (this.mode === 'rows') this.adapter!.move(key, afterKey);
+    this.queue.push(op);
+    this.pump();
+    return true;
+  }
+
+  // ==================== SERVER-SIDE ROW MODEL ====================
+
+  /**
+   * A data source for the engine's server-side row model. Blocks are fetched over the
+   * transport. Rows get `id` set to the row key, unless `rowIdField` says otherwise, and
+   * pending edits are laid over them. Add `serverSide: client.createServerDataSource()`
+   * to the engine options, and subscribe to `invalidate` events to refresh.
+   */
+  createServerDataSource(options: ServerDataSourceOptions = {}): ServerDataSource<T> {
+    const limit = this.info?.limits.maxBlockSize ?? 100;
+    const blockSize = Math.min(options.blockSize ?? 100, limit);
+    return {
+      blockSize,
+      maxCachedBlocks: options.maxCachedBlocks,
+      getRows: async (request: ServerBlockRequest): Promise<ServerBlockResponse<T>> => {
+        const res = await this.transport.getBlock({
+          type: 'blockRequest',
+          table: this.table,
+          startRow: request.startRow,
+          endRow: request.endRow,
+          sortModel: request.sortModel.map((s) => ({
+            colKey: s.colKey,
+            direction: s.direction,
+            ...(s.nullsPosition ? { nullsPosition: s.nullsPosition } : {}),
+          })),
+          filters: request.filters.map((f) => ({ ...f }) as never),
+          quickSearch: request.quickSearch,
+          groupColumns: request.groupColumns,
+        });
+        const out: T[] = [];
+        for (const r of res.rows) {
+          const held = this.rows.get(r.key);
+          if (!held || r.version >= held.version) {
+            this.rows.set(r.key, {
+              version: r.version,
+              values: { ...r.values },
+              pendingAdd: false,
+              pendingRemove: held?.pendingRemove ?? false,
+            });
+          }
+          out.push(this.displayData(r.key) as T);
+        }
+        return { rows: out, totalRows: res.totalRows };
+      },
+    };
+  }
+
+  // ==================== LOADING ====================
+
+  private async load(isResync: boolean): Promise<void> {
+    this.setStatus('loading');
+    const backoff = this.loadBackoff;
+    for (;;) {
+      try {
+        const info = await this.transport.getTableInfo();
+        if (info.protocol !== 1) {
+          throw new TransportError('unsupported_version', `Server speaks protocol ${info.protocol}`, { fatal: true });
+        }
+        this.info = info;
+        this.maxOps = Math.min(this.maxOps, info.limits.maxOperations);
+        if (this.mode === 'rows') {
+          await this.loadAllRows(info);
+        } else {
+          this.rows.clear();
+          this.lastSeq = info.seq;
+          this.invalidateNow();
+        }
+        this.held.clear();
+        backoff.success();
+        this.followBackoff.success();
+        this.setStatus('live');
+        return;
+      } catch (err) {
+        if (!this.running && !isResync) throw err;
+        const e = toError(err);
+        if (e instanceof TransportError && !e.retryable) {
+          this.fail(e);
+          throw e;
+        }
+        this.setStatus('offline');
+        const delay = backoff.failure(e instanceof TransportError ? e.retryAfter : undefined);
+        await this.sleep(delay);
+        if (!this.running) throw new TransportError('closed', 'The client was stopped');
+      }
+    }
+  }
+
+  private async loadAllRows(info: TableInfo): Promise<void> {
+    const size = info.limits.maxBlockSize;
+    for (let attempt = 0; attempt < this.maxLoadAttempts; attempt++) {
+      const pages: BlockResponse[] = [];
+      let total = Infinity;
+      let seq = -1;
+      let stable = true;
+      for (let start = 0; start < total; start += size) {
+        const res = await this.transport.getBlock({
+          type: 'blockRequest',
+          table: this.table,
+          startRow: start,
+          endRow: start + size,
+          sortModel: [],
+          filters: [],
+          quickSearch: '',
+          groupColumns: [],
+        });
+        if (seq === -1) seq = res.seq;
+        // Rows can shift between pages if the table changes while we read it.
+        if (res.seq !== seq) {
+          stable = false;
+          break;
+        }
+        total = res.totalRows;
+        pages.push(res);
+      }
+      if (!stable) continue;
+      this.installRows(pages, seq);
+      return;
+    }
+    throw new TransportError('unavailable', 'The table kept changing while it was being loaded');
+  }
+
+  /** Replace what we hold with a fresh read, then put pending work back on top. */
+  private installRows(pages: BlockResponse[], seq: number): void {
+    const old = this.rows;
+    const next = new Map<string, MirrorRow>();
+    const order: string[] = [];
+    for (const page of pages) {
+      for (const r of page.rows) {
+        next.set(r.key, {
+          version: r.version,
+          values: { ...r.values },
+          pendingAdd: false,
+          pendingRemove: old.get(r.key)?.pendingRemove ?? false,
+        });
+        order.push(r.key);
+      }
+    }
+    // A row we added that the server has not answered for yet stays. One it has answered for
+    // arrives with its change event, or is already in the read.
+    const unanswered = new Set<string>();
+    for (const op of this.allOps()) if (op.op === 'add') unanswered.add(op.key);
+    for (const [key, row] of old) {
+      if (row.pendingAdd && !next.has(key) && unanswered.has(key)) next.set(key, row);
+    }
+    this.rows = next;
+    this.order = order;
+    this.lastSeq = seq;
+    this.awaiting = this.awaiting.filter((a) => a.seq > seq);
+    this.orderDirty = false;
+    const keys = this.displayKeys();
+    this.adapter!.replaceAll(keys.map((key) => ({ key, data: this.displayData(key) })));
+  }
+
+  // ==================== OUTBOUND ====================
+
+  /** Send what is waiting, resending an unanswered mutation first. */
+  private kick(): void {
+    if (this.inflight && this.sendTimer === null) this.send();
+    else this.pump();
+  }
+
+  private pump(): void {
+    if (!this.running || this.paused || !this.info) return;
+    if (this.inflight) return;
+    if (this.queue.length === 0) {
+      this.resolveIdle();
+      return;
+    }
+    const n = Math.max(1, Math.min(this.queue.length, this.maxOps));
+    const ops = this.queue.splice(0, n);
+    this.inflight = { mutationId: String(this.nextMutationId++), ops };
+    this.send();
+  }
+
+  private send(): void {
+    const inflight = this.inflight;
+    if (!inflight || this.paused) return;
+    const mutation: Mutation = {
+      type: 'mutation',
+      table: this.table,
+      clientId: this.clientId,
+      mutationId: inflight.mutationId,
+      operations: inflight.ops,
+    };
+    this.transport.sendMutation(mutation).then(
+      (res) => {
+        if (this.inflight !== inflight) return;
+        if (res.mutationId !== inflight.mutationId || !Array.isArray(res.results)) {
+          this.onSendError(inflight, new TransportError('bad_response', 'Unexpected mutation reply', { status: 200 }));
+          return;
+        }
+        this.sendBackoff.success();
+        this.processResult(inflight, res);
+      },
+      (err) => {
+        if (this.inflight !== inflight) return;
+        this.onSendError(inflight, toError(err));
+      }
+    );
+  }
+
+  private onSendError(inflight: Inflight, err: Error): void {
+    if (!(err instanceof TransportError)) {
+      this.failInflight(inflight, err);
+      return;
+    }
+    if (err.code === 'closed' && !this.running) return;
+    if (err.code === 'too_large' && inflight.ops.length > 1) {
+      // Nothing was stored for a refused envelope, so a smaller mutation gets a new id.
+      this.maxOps = Math.max(1, Math.floor(inflight.ops.length / 2));
+      this.queue.unshift(...inflight.ops);
+      this.inflight = null;
+      this.pump();
+      return;
+    }
+    if (err.code === 'unauthorized') {
+      this.paused = true;
+      this.fail(err);
+      return;
+    }
+    if (err.retryable) {
+      this.setStatus('offline');
+      const delay = this.sendBackoff.failure(err.retryAfter);
+      this.sendTimer = this.timers.setTimeout(() => {
+        this.sendTimer = null;
+        if (this.inflight === inflight) this.send();
+      }, delay);
+      return;
+    }
+    this.failInflight(inflight, err);
+  }
+
+  /** The whole request failed for a reason a resend cannot fix. Roll every operation back. */
+  private failInflight(inflight: Inflight, err: Error): void {
+    this.emit({ type: 'error', error: err });
+    const code = err instanceof TransportError ? err.code : 'bad_request';
+    const results: OperationResult[] = inflight.ops.map((op, index) => ({
+      index,
+      op: op.op,
+      status: 'rejected',
+      key: op.key,
+      error: { code: code === 'forbidden' ? 'forbidden' : 'bad_request', message: err.message },
+    }));
+    this.processResult(inflight, {
+      type: 'mutationResult',
+      table: this.table,
+      clientId: this.clientId,
+      mutationId: inflight.mutationId,
+      seq: null,
+      results,
+    });
+  }
+
+  private processResult(inflight: Inflight, res: MutationResult): void {
+    if (res.seq !== null && res.seq > this.ownMaxSeq) this.ownMaxSeq = res.seq;
+    const touched = new Set<string>();
+    inflight.ops.forEach((op, i) => {
+      const r = res.results[i];
+      if (r && r.status === 'applied') {
+        this.onApplied(op, r, res.seq, touched);
+      } else {
+        const result: OperationResult = r ?? {
+          index: i,
+          op: op.op,
+          status: 'rejected',
+          key: op.key,
+          error: { code: 'bad_request', message: 'The server sent no result for this operation' },
+        };
+        this.onRejected(op, result, touched);
+      }
+    });
+    this.setStatus('live');
+    this.inflight = null;
+    for (const key of touched) this.refreshRow(key);
+    this.settleOrder();
+    this.flushInvalidate();
+    this.pump();
+  }
+
+  /**
+   * An applied result tells us the operation worked and what the server stored. It does
+   * not move the confirmed state: other clients' changes may sit between our last applied
+   * seq and this one, and confirmed state only moves in seq order. Until our own change
+   * event comes back, the stored value is kept in `awaiting` so the cell does not flicker.
+   */
+  private onApplied(op: Operation, r: OperationResult, seq: number | null, touched: Set<string>): void {
+    if (op.op === 'add' && r.tempKey !== undefined && r.tempKey !== r.key) this.replaceKey(r.tempKey, r.key);
+    const key = this.realKey(r.key);
+    const row = this.rows.get(key);
+    const awaitEvent = seq !== null && seq > this.lastSeq;
+    switch (op.op) {
+      case 'set':
+        if (awaitEvent) this.awaiting.push({ seq, key, column: op.column, value: r.value ?? op.value });
+        break;
+      case 'add':
+        if (!awaitEvent && row && row.pendingAdd) {
+          // A reload already read past this change and did not find the row, so it is gone.
+          this.rows.delete(key);
+          if (this.mode === 'rows') this.adapter!.remove(key);
+          break;
+        }
+        if (row && row.pendingAdd && r.values) row.values = { ...r.values };
+        if (awaitEvent) this.awaiting.push({ seq, key });
+        if (this.mode === 'rows') this.orderDirty = true;
+        else this.invalidateQueued = true;
+        break;
+      case 'remove':
+      case 'move':
+        if (awaitEvent) this.awaiting.push({ seq, key });
+        if (this.mode === 'rows') this.orderDirty = true;
+        else this.invalidateQueued = true;
+        break;
+    }
+    touched.add(key);
+  }
+
+  private onRejected(op: Operation, r: OperationResult, touched: Set<string>): void {
+    const error: RejectedError = r.error
+      ? { code: r.error.code, message: r.error.message, column: r.error.column }
+      : { code: 'bad_request', message: 'Rejected' };
+    const key = this.realKey(r.key);
+    const row = this.rows.get(key);
+    if (r.current && row && r.current.version > row.version) {
+      // A snapshot of the row at that version covers every event up to it for this row.
+      row.version = r.current.version;
+      row.values = { ...row.values, ...r.current.values };
+    }
+    this.emit({ type: 'rejected', operation: op, error, current: r.current });
+    if (this.mode === 'blocks') this.invalidateQueued = true;
+
+    switch (op.op) {
+      case 'set': {
+        // `unknown_row` leaves the row alone: if it is gone, its remove event is on the way.
+        if (!row) break;
+        // Edits queued behind this one assumed it would work. Re-base them on what is confirmed.
+        for (const q of this.queue) {
+          if (q.op === 'set' && q.key === key && q.column === op.column) q.before = row.values[op.column] ?? null;
+        }
+        if (error.code === 'version_conflict' && r.current && this.onConflict) {
+          const choice = this.onConflict({
+            key,
+            column: op.column,
+            value: op.value,
+            before: op.before,
+            current: r.current,
+          });
+          if (choice === 'overwrite') {
+            this.queue.unshift({
+              op: 'set',
+              key,
+              column: op.column,
+              value: op.value,
+              before: row.values[op.column] ?? null,
+              baseVersion: row.version,
+            });
+          }
+        }
+        break;
+      }
+      case 'add':
+        if (row) {
+          this.rows.delete(key);
+          if (this.mode === 'rows') this.adapter!.remove(key);
+          this.queue = this.queue.filter((q) => q.key !== key);
+        }
+        break;
+      case 'remove':
+        if (error.code !== 'unknown_row' && row) {
+          row.pendingRemove = false;
+          if (this.mode === 'rows' && !this.adapter!.has(key)) {
+            this.adapter!.insert(key, this.displayData(key), undefined);
+          }
+          this.orderDirty = true;
+        }
+        break;
+      case 'move':
+        this.orderDirty = true;
+        break;
+    }
+    touched.add(key);
+  }
+
+  // ==================== INBOUND: FOLLOWING ====================
+
+  private startFollowing(): void {
+    if (!this.running || this.paused) return;
+    this.followGen++;
+    this.closeSession();
+    const gen = this.followGen;
+    if (this.transport.subscribe) this.connect(gen);
+    else void this.pollLoop(gen);
+  }
+
+  private async pollLoop(gen: number): Promise<void> {
+    while (gen === this.followGen && this.running) {
+      const info = this.info!;
+      const wait = info.features.longPoll ? info.limits.maxWait : 0;
+      try {
+        const reply = await this.transport.getChanges(this.lastSeq, { wait });
+        if (gen !== this.followGen) return;
+        this.followBackoff.success();
+        this.setStatus('live');
+        if (reply.type === 'reset') {
+          await this.resync(reply);
+          return;
+        }
+        this.applyReply(reply);
+        if (reply.hasMore) continue;
+        if (wait === 0) await this.sleep(this.pollIntervalMs);
+      } catch (err) {
+        if (gen !== this.followGen) return;
+        const e = toError(err);
+        if (this.isFollowFatal(e)) return;
+        this.setStatus('offline');
+        await this.sleep(this.followBackoff.failure(e instanceof TransportError ? e.retryAfter : undefined));
+      }
+    }
+  }
+
+  private connect(gen: number): void {
+    if (gen !== this.followGen || !this.running) return;
+    const token = {} as { sub: PushSubscription };
+    const current = () => this.session === token && gen === this.followGen;
+    this.session = token;
+    try {
+      token.sub = this.transport.subscribe!(
+        this.lastSeq,
+        {
+          onOpen: () => {
+            if (!current()) return;
+            this.followBackoff.success();
+            this.setStatus('live');
+            this.armWatchdog(gen, token);
+          },
+          onChange: (ev) => {
+            if (!current()) return;
+            this.armWatchdog(gen, token);
+            this.followBackoff.success();
+            this.receive(ev);
+            this.afterBatch();
+          },
+          onReset: (reset) => {
+            if (!current()) return;
+            this.closeSession();
+            void this.resync(reset);
+          },
+          onHeartbeat: (seq) => {
+            if (!current()) return;
+            this.armWatchdog(gen, token);
+            if (seq > this.lastSeq) void this.catchUp(gen);
+          },
+          onClose: (err) => {
+            if (!current()) return;
+            this.closeSession();
+            this.reconnect(gen, err);
+          },
+        },
+        { clientId: this.clientId }
+      );
+    } catch (err) {
+      this.session = null;
+      this.fail(toError(err));
+    }
+  }
+
+  private reconnect(gen: number, err?: TransportError): void {
+    if (err && this.isFollowFatal(err)) return;
+    this.setStatus('offline');
+    const delay = this.followBackoff.failure(err?.retryAfter);
+    this.reconnectTimer = this.timers.setTimeout(() => {
+      this.reconnectTimer = null;
+      this.connect(gen);
+    }, delay);
+  }
+
+  private armWatchdog(gen: number, token: { sub: PushSubscription }): void {
+    if (this.watchdog !== null) this.timers.clearTimeout(this.watchdog);
+    this.watchdog = this.timers.setTimeout(() => {
+      this.watchdog = null;
+      if (this.session !== token || gen !== this.followGen) return;
+      this.closeSession();
+      this.reconnect(gen, new TransportError('timeout', 'The change stream went silent'));
+    }, this.silenceTimeoutMs);
+  }
+
+  private closeSession(): void {
+    if (this.watchdog !== null) {
+      this.timers.clearTimeout(this.watchdog);
+      this.watchdog = null;
+    }
+    const s = this.session;
+    this.session = null;
+    s?.sub?.close();
+  }
+
+  /** Returns true when following cannot continue without help. */
+  private isFollowFatal(err: Error): boolean {
+    if (!(err instanceof TransportError)) return false;
+    if (err.code === 'unauthorized') {
+      this.paused = true;
+      this.fail(err);
+      return true;
+    }
+    if (!err.retryable) {
+      this.fail(err);
+      return true;
+    }
+    return false;
+  }
+
+  /** Ask for the changes after `lastSeq` over HTTP, as many rounds as it takes. */
+  private async catchUp(gen: number): Promise<void> {
+    if (this.catchingUp) return;
+    this.catchingUp = true;
+    try {
+      for (;;) {
+        const reply = await this.transport.getChanges(this.lastSeq, { wait: 0 });
+        if (gen !== this.followGen) return;
+        if (reply.type === 'reset') {
+          this.closeSession();
+          await this.resync(reply);
+          return;
+        }
+        this.applyReply(reply);
+        if (!reply.hasMore) return;
+      }
+    } catch (err) {
+      if (gen !== this.followGen) return;
+      // Let the stream reconnect from lastSeq: the server replays what we missed.
+      const e = toError(err);
+      if (this.session) {
+        this.closeSession();
+        this.reconnect(gen, e instanceof TransportError ? e : undefined);
+      }
+    } finally {
+      this.catchingUp = false;
+    }
+  }
+
+  private applyReply(reply: ChangesReply): void {
+    for (const ev of reply.events) this.receive(ev);
+    this.afterBatch();
+  }
+
+  /** Apply one change event in order, each exactly once. */
+  private receive(ev: ChangeEvent): void {
+    if (this.resyncing) return;
+    if (ev.seq <= this.lastSeq) return;
+    if (ev.seq > this.lastSeq + 1) {
+      this.held.set(ev.seq, ev);
+      void this.catchUp(this.followGen);
+      return;
+    }
+    this.applyEvent(ev);
+    this.lastSeq = ev.seq;
+    for (;;) {
+      const nextEv = this.held.get(this.lastSeq + 1);
+      if (!nextEv) break;
+      this.held.delete(nextEv.seq);
+      this.applyEvent(nextEv);
+      this.lastSeq = nextEv.seq;
+    }
+    this.pruneAwaiting();
+    for (const seq of Array.from(this.held.keys())) if (seq <= this.lastSeq) this.held.delete(seq);
+  }
+
+  private afterBatch(): void {
+    this.settleOrder();
+    this.flushInvalidate();
+  }
+
+  private flushInvalidate(): void {
+    if (this.invalidateQueued) {
+      this.invalidateQueued = false;
+      this.invalidateNow();
+    }
+  }
+
+  private pruneAwaiting(): void {
+    if (this.awaiting.length === 0) return;
+    const keys = new Set<string>();
+    this.awaiting = this.awaiting.filter((a) => {
+      if (a.seq > this.lastSeq) return true;
+      keys.add(a.key);
+      return false;
+    });
+    for (const k of keys) this.refreshRow(k);
+  }
+
+  private async resync(reset: ResetReply): Promise<void> {
+    if (this.resyncing) return;
+    this.resyncing = true;
+    this.followGen++;
+    this.closeSession();
+    this.held.clear();
+    if (reset.reason === 'ahead') this.ownMaxSeq = 0;
+    this.emit({ type: 'resync', reason: reset.reason });
+    try {
+      await this.load(true);
+    } catch {
+      this.resyncing = false;
+      return;
+    }
+    this.resyncing = false;
+    this.startFollowing();
+    this.settleOrder();
+  }
+
+  // ==================== INBOUND: APPLYING ====================
+
+  private applyEvent(ev: ChangeEvent): void {
+    const own = ev.clientId === this.clientId;
+    const touched = new Set<string>();
+    for (const entry of ev.entries) this.applyEntry(entry, own, touched);
+    for (const key of touched) this.refreshRow(key);
+    if (!own && ev.entries.length > 0) this.emit({ type: 'remote', event: ev });
+  }
+
+  private applyEntry(entry: ChangeEntry, own: boolean, touched: Set<string>): void {
+    if (this.mode === 'blocks') {
+      this.applyEntryToBlocks(entry, own);
+      return;
+    }
+    const structuralBusy = this.structuralPending();
+    switch (entry.kind) {
+      case 'add': {
+        if (own && entry.tempKey !== undefined && entry.tempKey !== entry.key) {
+          this.replaceKey(entry.tempKey, entry.key);
+        }
+        const row = this.rows.get(entry.key);
+        if (row && !row.pendingAdd && row.version >= entry.version) break;
+        if (row) {
+          row.values = { ...entry.values };
+          row.version = entry.version;
+          row.pendingAdd = false;
+        } else {
+          this.rows.set(entry.key, {
+            version: entry.version,
+            values: { ...entry.values },
+            pendingAdd: false,
+            pendingRemove: false,
+          });
+        }
+        this.placeInOrder(entry.key, entry.afterKey);
+        const held = this.rows.get(entry.key)!;
+        if (!held.pendingRemove && !this.adapter!.has(entry.key)) {
+          this.adapter!.insert(entry.key, this.displayData(entry.key), entry.afterKey);
+        }
+        if (own || structuralBusy) this.orderDirty = true;
+        touched.add(entry.key);
+        break;
+      }
+      case 'update': {
+        const row = this.rows.get(entry.key);
+        if (!row || entry.version <= row.version) break;
+        row.version = entry.version;
+        Object.assign(row.values, entry.fields);
+        touched.add(entry.key);
+        break;
+      }
+      case 'remove': {
+        const i = this.order.indexOf(entry.key);
+        if (i >= 0) this.order.splice(i, 1);
+        if (this.rows.delete(entry.key) && this.adapter!.has(entry.key)) this.adapter!.remove(entry.key);
+        if (own || structuralBusy) this.orderDirty = true;
+        break;
+      }
+      case 'move': {
+        const row = this.rows.get(entry.key);
+        if (!row) break;
+        if (entry.version > row.version) row.version = entry.version;
+        this.placeInOrder(entry.key, entry.afterKey);
+        if (!row.pendingRemove && this.adapter!.has(entry.key)) this.adapter!.move(entry.key, entry.afterKey);
+        if (own || structuralBusy) this.orderDirty = true;
+        break;
+      }
+    }
+  }
+
+  private applyEntryToBlocks(entry: ChangeEntry, own: boolean): void {
+    const row = this.rows.get(entry.key);
+    switch (entry.kind) {
+      case 'update':
+        if (row && entry.version > row.version) {
+          row.version = entry.version;
+          Object.assign(row.values, entry.fields);
+          if (!own) this.invalidateQueued = true;
+        }
+        break;
+      case 'move':
+        if (row && entry.version > row.version) row.version = entry.version;
+        this.invalidateQueued = true;
+        break;
+      case 'add':
+        if (own && entry.tempKey !== undefined && entry.tempKey !== entry.key) {
+          this.replaceKey(entry.tempKey, entry.key);
+        }
+        this.invalidateQueued = true;
+        break;
+      case 'remove':
+        this.rows.delete(entry.key);
+        this.invalidateQueued = true;
+        break;
+    }
+  }
+
+  private placeInOrder(key: string, afterKey: string | null): void {
+    const cur = this.order.indexOf(key);
+    if (cur >= 0) this.order.splice(cur, 1);
+    if (afterKey === null) {
+      this.order.unshift(key);
+      return;
+    }
+    const at = this.order.indexOf(afterKey);
+    if (at < 0) this.order.push(key);
+    else this.order.splice(at + 1, 0, key);
+  }
+
+  // ==================== ORDER ====================
+
+  /** The keys in the order the grid should show: server order, then pending adds and moves on top. */
+  private displayKeys(): string[] {
+    const list = this.order.filter((k) => {
+      const r = this.rows.get(k);
+      return r !== undefined && !r.pendingRemove;
+    });
+    const listed = new Set(list);
+    const place = (key: string, afterKey: string | null | undefined) => {
+      const cur = list.indexOf(key);
+      if (cur >= 0) list.splice(cur, 1);
+      if (afterKey === null) list.unshift(key);
+      else {
+        const at = afterKey === undefined ? -1 : list.indexOf(afterKey);
+        if (at < 0) list.push(key);
+        else list.splice(at + 1, 0, key);
+      }
+      listed.add(key);
+    };
+    for (const op of this.allOps()) {
+      if (op.op === 'add') {
+        const row = this.rows.get(op.key);
+        if (row && !row.pendingRemove && !listed.has(op.key)) place(op.key, op.afterKey);
+      } else if (op.op === 'move' && listed.has(op.key)) {
+        place(op.key, op.afterKey);
+      }
+    }
+    // Rows we hold that are in neither list (an add whose event came before its result).
+    for (const [key, row] of this.rows) if (!listed.has(key) && !row.pendingRemove) list.push(key);
+    return list;
+  }
+
+  /** Once nothing structural is pending and our own changes have come back, make the engine match. */
+  private settleOrder(): void {
+    if (this.mode !== 'rows' || !this.orderDirty) return;
+    if (this.structuralPending() || this.lastSeq < this.ownMaxSeq) return;
+    this.orderDirty = false;
+    const want = this.displayKeys();
+    const have = this.adapter!.keys();
+    let same = want.length === have.length;
+    for (let i = 0; same && i < want.length; i++) if (want[i] !== have[i]) same = false;
+    if (!same) this.adapter!.reorder(want);
+  }
+
+  // ==================== ROW HELPERS ====================
+
+  private *allOps(): Generator<Operation> {
+    if (this.inflight) yield* this.inflight.ops;
+    yield* this.queue;
+  }
+
+  private hasPending(key: string): boolean {
+    for (const op of this.allOps()) if (op.key === key) return true;
+    return this.awaiting.some((a) => a.key === key);
+  }
+
+  private structuralPending(): boolean {
+    for (const op of this.allOps()) if (op.op !== 'set') return true;
+    return false;
+  }
+
+  /** Confirmed values with pending cell edits laid on top. */
+  private displayData(key: string): Record<string, unknown> {
+    const row = this.rows.get(key);
+    const data: Record<string, unknown> = { ...(row?.values ?? {}) };
+    if (row) {
+      for (const col of this.info?.columns ?? []) if (!(col.key in data)) data[col.key] = null;
+      for (const a of this.awaiting) if (a.key === key && a.column !== undefined) data[a.column] = a.value;
+      for (const op of this.allOps()) if (op.op === 'set' && op.key === key) data[op.column] = op.value;
+    }
+    if (this.idField) data[this.idField] = key;
+    return data;
+  }
+
+  /** Make the engine show what the mirror says, touching only cells that differ. */
+  private refreshRow(key: string): void {
+    if (this.mode !== 'rows') return;
+    const row = this.rows.get(key);
+    if (!row || row.pendingRemove) return;
+    const current = this.adapter!.getData(key);
+    if (!current) return;
+    const want = this.displayData(key);
+    const diff: Record<string, unknown> = {};
+    let changed = false;
+    for (const k of Object.keys(want)) {
+      if (!sameValue(current[k], want[k])) {
+        diff[k] = want[k];
+        changed = true;
+      }
+    }
+    if (changed) this.adapter!.patch(key, diff);
+  }
+
+  private realKey(key: string): string {
+    return this.tempMap.get(key) ?? key;
+  }
+
+  /** Give a temporary key its real name everywhere we hold it. */
+  private replaceKey(tempKey: string, key: string): void {
+    this.tempMap.set(tempKey, key);
+    const row = this.rows.get(tempKey);
+    // A reload can read the real row before the result for its add arrives. Keep that one.
+    const readFirst = this.rows.has(key);
+    if (row) {
+      this.rows.delete(tempKey);
+      if (!readFirst) this.rows.set(key, row);
+    }
+    for (const op of this.queue) {
+      if (op.key === tempKey) op.key = key;
+      if ((op.op === 'add' || op.op === 'move') && op.afterKey === tempKey) op.afterKey = key;
+    }
+    if (this.mode !== 'rows') return;
+    if (readFirst) this.adapter!.remove(tempKey);
+    else this.adapter!.replaceKey(tempKey, key, this.idField);
+  }
+
+  private toWire(col: TableColumn | undefined, value: unknown): WireScalar {
+    if (value === undefined || value === null) return null;
+    if (value instanceof Date) {
+      const iso = value.toISOString();
+      return col?.type === 'date' ? iso.slice(0, 10) : iso;
+    }
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
+    return String(value);
+  }
+
+  // ==================== MISC ====================
+
+  private invalidateNow(): void {
+    this.adapter?.invalidate();
+    this.emit({ type: 'invalidate' });
+  }
+
+  private resolveIdle(): void {
+    if (this.inflight || this.queue.length > 0) return;
+    const waiters = this.idleWaiters;
+    this.idleWaiters = [];
+    for (const w of waiters) w();
+  }
+
+  private setStatus(status: SyncStatus): void {
+    // Stay in the error state until `resume` is called.
+    if (this.paused && status !== 'error' && status !== 'stopped') return;
+    if (this.status === status) return;
+    this.status = status;
+    this.emit({ type: 'status', status });
+  }
+
+  private fail(err: Error): void {
+    this.setStatus('error');
+    this.emit({ type: 'error', error: err });
+  }
+
+  private emit(e: SyncEvent): void {
+    for (const l of Array.from(this.listeners)) l(e);
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const wake = () => {
+        this.timers.clearTimeout(handle);
+        this.wakers.delete(wake);
+        resolve();
+      };
+      const handle = this.timers.setTimeout(wake, ms);
+      this.wakers.add(wake);
+    });
+  }
+}
+
+function toError(err: unknown): Error {
+  if (err instanceof Error) return err;
+  return new Error(String(err));
+}

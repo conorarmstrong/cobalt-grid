@@ -1,0 +1,128 @@
+# @cobalt-grid/sync
+
+Live data for [Cobalt Grid](../../README.md). It keeps a grid in step with a server that speaks the [live data protocol](../../docs/PROTOCOL.md). Edits show at once and are sent in the background. The server accepts or rejects each one. Changes made by other people arrive in order and are applied to the grid. Its only dependency is `@cobalt-grid/core`, and it works with a `GridEngine` alone, so the React grid and the `<cobalt-grid>` element can both use it.
+
+```ts
+import { GridEngine } from '@cobalt-grid/core';
+import { HttpTransport, SyncClient } from '@cobalt-grid/sync';
+
+const engine = new GridEngine({ columns });
+const client = new SyncClient({
+  table: 'orders',
+  engine,
+  transport: new HttpTransport({
+    baseUrl: 'https://example.com/grid',
+    table: 'orders',
+    headers: () => ({ Authorization: `Bearer ${getToken()}` }),
+  }),
+});
+
+await client.start();
+
+// Wire the grid's edit callback to the client.
+// With React, pass this as `onCellValueChanged` to `useCobaltGrid`.
+const onCellValueChanged = (changes, source) => client.applyLocalChanges(changes, source);
+```
+
+## What it does
+
+| Behaviour | How |
+| --- | --- |
+| Optimistic edits | `applyLocalChanges`, `addRow`, `removeRow` and `moveRow` queue an operation and show the result at once. |
+| Client mutation ids | Each mutation gets the next id from a counter: `"1"`, `"2"`, and so on. |
+| One in flight | Edits made while a mutation is out queue up and go together in the next one. |
+| Acknowledgement | An applied result clears the pending operation. The value the server stored is shown until its change event arrives. |
+| Rollback | A rejected operation is removed and the cell shows the confirmed value again. A rejected add removes the row. A rejected remove brings it back. |
+| Echo suppression | Your own change events move the confirmed state but raise no `remote` event. |
+| Lost replies | A mutation with no answer is resent with the same id. The server returns the stored result and does not apply it twice. |
+| Ordering | Events apply in `seq` order, each once. Duplicates are ignored. |
+| Gaps | An event that skips ahead, or a heartbeat that is ahead, makes the client ask for the changes since its last applied `seq`. |
+| Resync | On a `reset` the client reloads the rows, keeps its queue, and puts pending values back on top. |
+| Reconnect | Failed requests and dropped streams retry after 1 second, doubling to 30 seconds, with 20 percent jitter. `Retry-After` is honoured. |
+| Temporary keys | For a table with `keyMode: "server"`, `addRow` uses a `tmp:` key. The real key replaces it in place. Edits queued behind it follow. |
+
+## Local edits
+
+The engine's `onCellValueChanged` delivers `CellMutation[]`: `rowId`, `colKey`, `before` and `after`. The grid has already applied them. `applyLocalChanges` records them and sends them. An edit to a column the server marks read-only is put back at once and reported as a `rejected` event.
+
+The engine has no row callbacks, so row changes go through the client, which also applies them to the engine:
+
+```ts
+const key = client.addRow({ name: 'New' }, { afterKey: 'r002' });
+client.moveRow(key, null); // first place
+client.removeRow('r005');
+```
+
+Positions are `afterKey` values: the key of the row that will sit directly before it, or `null` for the first place.
+
+Row data in the engine holds one field per protocol column, named by the column key, plus `id` set to the row key. Pass `rowIdField: null` to leave `id` out. Dotted `field` paths are not supported.
+
+## Conflicts
+
+A `version_conflict` shows the server value by default. To send the edit again from the current version, pass `onConflict`:
+
+```ts
+new SyncClient({ ..., onConflict: (info) => 'overwrite' }); // or 'discard'
+```
+
+To ask the user, return `'discard'`, show both values from `info`, and call `applyLocalChanges` again if they choose theirs.
+
+## Events
+
+```ts
+const off = client.subscribe((e) => {
+  if (e.type === 'rejected') toast(e.error.message);
+  if (e.type === 'remote') flashCells(e.event);
+});
+```
+
+| Event | When |
+| --- | --- |
+| `status` | `idle`, `loading`, `live`, `offline`, `error` or `stopped`. |
+| `remote` | A change by someone else was applied. |
+| `rejected` | An operation was rejected. Carries the operation, the error and the current row on a conflict. |
+| `resync` | The history expired or the client was ahead, and the rows are being reloaded. |
+| `invalidate` | Rows held by a server-side row model are out of date. |
+| `error` | A failure that needs attention, such as `unauthorized`. After that, fix credentials and call `resume()`. |
+
+## Transports
+
+A `Transport` carries the protocol messages. There are three.
+
+| Class | Receives changes by | Notes |
+| --- | --- | --- |
+| `HttpTransport` | Polling | The baseline. Every server supports it. Long polls when the server allows. |
+| `SseTransport` | Server-Sent Events | Reads and mutations use HTTP. A `token` option goes in the query string, because `EventSource` cannot set headers. |
+| `WebSocketTransport` | WebSocket | Sends mutations over the socket when it is open, and over HTTP otherwise. Offers the `cobalt-grid.v1` subprotocol. |
+
+Every constructor takes `baseUrl` and `table`. `fetch`, `eventSource` and `webSocket` are injectable, as are the timers, so tests need no network and no real time:
+
+```ts
+new SseTransport({ baseUrl, table, fetch: fakeFetch, eventSource: FakeEventSource, timers });
+```
+
+## Server-side row model
+
+For a table too large to load, give the engine a data source from the client:
+
+```ts
+const client = new SyncClient({ table: 'orders', transport, mode: 'blocks' });
+await client.start();
+const engine = new GridEngine({ columns, serverSide: client.createServerDataSource() });
+client.subscribe((e) => e.type === 'invalidate' && engine.refreshServerSide());
+```
+
+Blocks are fetched through the transport. Rows come back with `id` set to the key, and pending edits are laid over them. Updates by others are applied to the client's copy of loaded rows. The client raises `invalidate` when a row is added, removed or moved, or when a loaded row changes. If you pass an `engine` as well, the client calls its `refreshServerSide` for you. In this mode `addRow`, `removeRow` and `moveRow` queue the operation but do not touch the engine.
+
+## Limits
+
+- Natural order only. `rows` mode loads the whole table in natural order and leaves sorting and filtering to the engine.
+- Replacing a temporary key removes and re-adds the engine row at the same index, so selection and expansion on the temporary id are lost.
+- Only text, number, boolean and date cells travel. `Date` values are sent as `YYYY-MM-DD` for date columns.
+- Presence is not implemented.
+
+## Tests
+
+Run `npm test` from the repository root. `src/__tests__/reference-server.ts` is an in-memory server that follows the protocol. `convergence.test.ts` drives several clients against it with random edits, row adds, removes and moves, dropped, duplicated and delayed messages, link outages and expired history, then checks every client matches the server. The generator is seeded. A failure names the seed and reproduces on every run. Set `SYNC_SEEDS` and `SYNC_STEPS` to run more, and `SYNC_TRACE=1` for a log of each failing run.
+
+MIT licensed.
