@@ -313,9 +313,14 @@ function trailingNumberSeries(values: unknown[]): SeriesFn | null {
   const re = /^(.*?)(\d+)$/;
   const matches = (values as string[]).map((s) => re.exec(s));
   if (matches.some((m) => m === null)) return null;
-  const prefix = matches[0]![1];
+  let prefix = matches[0]![1];
   if (matches.some((m) => m![1] !== prefix)) return null;
-  const nums = matches.map((m) => Number(m![2]));
+  // A bare leading minus is a sign, not text: '-3' is the number -3.
+  const sign = prefix === '-' ? -1 : 1;
+  if (sign < 0) prefix = '';
+  const nums = matches.map((m) => sign * Number(m![2]));
+  // Digit runs past 2^53 lose precision as numbers, so leave them to plain repetition.
+  if (nums.some((n) => !Number.isSafeInteger(n))) return null;
   const digits = matches[0]![2];
   const width = digits.length > 1 && digits.startsWith('0') ? digits.length : 0;
   const step = nums.length === 1 ? 1 : constantStep(nums);
@@ -522,6 +527,8 @@ export function parseClipboardMatrix(text: string): string[][] {
 
 const CURRENCY_SYMBOLS = /[$€£¥₹]/g;
 
+const MONTH_NAME = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)\b/i;
+
 function parseDateInput(raw: string): string | null {
   const s = raw.trim();
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s) ?? /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(s);
@@ -535,10 +542,12 @@ function parseDateInput(raw: string): string | null {
     [m, d, y] = [Number(us[1]), Number(us[2]), Number(us[3])];
   } else if (/^\d{4}-\d{2}-\d{2}[T ]/.test(s)) {
     const t = new Date(s);
-    return Number.isNaN(t.getTime()) ? null : t.toISOString().slice(0, 10);
+    if (Number.isNaN(t.getTime())) return null;
+    // Without a zone the text is local time, so keep its own calendar date.
+    return /(Z|[+-]\d{2}(:?\d{2})?)$/i.test(s) ? t.toISOString().slice(0, 10) : s.slice(0, 10);
   } else {
     const t = new Date(s);
-    if (Number.isNaN(t.getTime()) || !/[a-z]/i.test(s)) return null;
+    if (Number.isNaN(t.getTime()) || !MONTH_NAME.test(s)) return null;
     [y, m, d] = [t.getFullYear(), t.getMonth() + 1, t.getDate()];
   }
   const check = new Date(Date.UTC(y, m - 1, d));
