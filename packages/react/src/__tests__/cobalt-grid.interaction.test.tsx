@@ -1936,3 +1936,74 @@ describe('row lifecycle', () => {
     );
   });
 });
+
+describe('CobaltGrid selection and viewport follow the row', () => {
+  it('keeps the active cell on its record when rows arrive above it', () => {
+    const m = mount();
+    act(() => {
+      m.api.engine.setActiveCell({ rowIndex: 2, colIndex: 1 });
+    });
+    act(() => {
+      m.api.engine.applyTransaction({ add: [{ id: 90, name: 'Top' }], addIndex: 0 });
+    });
+    expect(active(m)).toEqual([3, 1]);
+    expect(state(m).activeCell?.rowId).toBe(3);
+  });
+
+  it('closes the editor when its row is removed', () => {
+    const m = mount();
+    act(() => {
+      m.api.startEditing(1, 0);
+    });
+    expect(state(m).editingCell?.rowId).toBe(2);
+    act(() => {
+      m.api.engine.applyTransaction({ remove: [2] });
+    });
+    expect(state(m).editingCell).toBeNull();
+  });
+
+  it('holds the top visible row in place when rows are inserted or removed above', () => {
+    const m = mount({ rows: makeRows(200) });
+    const el = viewport(m);
+    const virt = m.api.engine.getVirtualizer();
+    const top = virt.getRowOffset(50) + 7;
+    act(() => {
+      el.scrollTop = top;
+      el.dispatchEvent(new Event('scroll'));
+    });
+    const h = virt.getRowHeight(0);
+    act(() => {
+      m.api.engine.applyTransaction({
+        add: [
+          { id: 901, name: 'a' },
+          { id: 902, name: 'b' },
+          { id: 903, name: 'c' },
+        ],
+        addIndex: 0,
+      });
+    });
+    expect(el.scrollTop).toBe(top + 3 * h);
+    act(() => {
+      m.api.engine.applyTransaction({ remove: [901, 902, 903, 1, 2] });
+    });
+    expect(el.scrollTop).toBe(top - 2 * h);
+  });
+
+  it('does not move the scroll position at the top or after a sort', () => {
+    const m = mount({ rows: makeRows(200) });
+    const el = viewport(m);
+    act(() => {
+      m.api.engine.applyTransaction({ add: [{ id: 901, name: 'a' }], addIndex: 0 });
+    });
+    expect(el.scrollTop).toBe(0);
+    const top = m.api.engine.getVirtualizer().getRowOffset(40);
+    act(() => {
+      el.scrollTop = top;
+      el.dispatchEvent(new Event('scroll'));
+    });
+    act(() => {
+      m.api.engine.setSortModel([{ colKey: 'name', direction: 'desc' }]);
+    });
+    expect(el.scrollTop).toBe(top);
+  });
+});

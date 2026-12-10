@@ -46,6 +46,7 @@ import {
   normalizeRect,
   rowRangeKey,
 } from './grid/layout.js';
+import { useScrollAnchor } from './grid/useScrollAnchor.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 
 export type CobaltGridTheme =
@@ -329,6 +330,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight]
   );
+
+  useScrollAnchor(viewportRef, virtualizer, state, scaled);
 
   const scaleRef = useRef({ scaled, scaleRatio, bodyViewHeight, virtualTop });
   scaleRef.current = { scaled, scaleRatio, bodyViewHeight, virtualTop };
