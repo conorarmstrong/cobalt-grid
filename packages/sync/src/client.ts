@@ -513,8 +513,12 @@ export class SyncClient<T = Record<string, unknown>> {
         order.push(r.key);
       }
     }
+    // A row we added that the server has not answered for yet stays. One it has answered for
+    // arrives with its change event, or is already in the read.
+    const unanswered = new Set<string>();
+    for (const op of this.allOps()) if (op.op === 'add') unanswered.add(op.key);
     for (const [key, row] of old) {
-      if (row.pendingAdd && !next.has(key)) next.set(key, row);
+      if (row.pendingAdd && !next.has(key) && unanswered.has(key)) next.set(key, row);
     }
     this.rows = next;
     this.order = order;
@@ -667,6 +671,12 @@ export class SyncClient<T = Record<string, unknown>> {
         if (awaitEvent) this.awaiting.push({ seq, key, column: op.column, value: r.value ?? op.value });
         break;
       case 'add':
+        if (!awaitEvent && row && row.pendingAdd) {
+          // A reload already read past this change and did not find the row, so it is gone.
+          this.rows.delete(key);
+          if (this.mode === 'rows') this.adapter!.remove(key);
+          break;
+        }
         if (row && row.pendingAdd && r.values) row.values = { ...r.values };
         if (awaitEvent) this.awaiting.push({ seq, key });
         if (this.mode === 'rows') this.orderDirty = true;
@@ -698,10 +708,7 @@ export class SyncClient<T = Record<string, unknown>> {
 
     switch (op.op) {
       case 'set': {
-        if (error.code === 'unknown_row') {
-          this.dropRow(key);
-          break;
-        }
+        // `unknown_row` leaves the row alone: if it is gone, its remove event is on the way.
         if (!row) break;
         // Edits queued behind this one assumed it would work. Re-base them on what is confirmed.
         for (const q of this.queue) {
@@ -736,9 +743,7 @@ export class SyncClient<T = Record<string, unknown>> {
         }
         break;
       case 'remove':
-        if (error.code === 'unknown_row') {
-          this.dropRow(key);
-        } else if (row) {
+        if (error.code !== 'unknown_row' && row) {
           row.pendingRemove = false;
           if (this.mode === 'rows' && !this.adapter!.has(key)) {
             this.adapter!.insert(key, this.displayData(key), undefined);
@@ -747,7 +752,6 @@ export class SyncClient<T = Record<string, unknown>> {
         }
         break;
       case 'move':
-        if (error.code === 'unknown_row') this.dropRow(key);
         this.orderDirty = true;
         break;
     }
@@ -998,7 +1002,9 @@ export class SyncClient<T = Record<string, unknown>> {
     const structuralBusy = this.structuralPending();
     switch (entry.kind) {
       case 'add': {
-        if (entry.tempKey !== undefined && entry.tempKey !== entry.key) this.replaceKey(entry.tempKey, entry.key);
+        if (own && entry.tempKey !== undefined && entry.tempKey !== entry.key) {
+          this.replaceKey(entry.tempKey, entry.key);
+        }
         const row = this.rows.get(entry.key);
         if (row && !row.pendingAdd && row.version >= entry.version) break;
         if (row) {
@@ -1064,7 +1070,9 @@ export class SyncClient<T = Record<string, unknown>> {
         this.invalidateQueued = true;
         break;
       case 'add':
-        if (entry.tempKey !== undefined && entry.tempKey !== entry.key) this.replaceKey(entry.tempKey, entry.key);
+        if (own && entry.tempKey !== undefined && entry.tempKey !== entry.key) {
+          this.replaceKey(entry.tempKey, entry.key);
+        }
         this.invalidateQueued = true;
         break;
       case 'remove':
@@ -1180,14 +1188,6 @@ export class SyncClient<T = Record<string, unknown>> {
     if (changed) this.adapter!.patch(key, diff);
   }
 
-  private dropRow(key: string): void {
-    this.rows.delete(key);
-    const i = this.order.indexOf(key);
-    if (i >= 0) this.order.splice(i, 1);
-    this.queue = this.queue.filter((q) => q.key !== key);
-    if (this.mode === 'rows' && this.adapter!.has(key)) this.adapter!.remove(key);
-  }
-
   private realKey(key: string): string {
     return this.tempMap.get(key) ?? key;
   }
@@ -1196,15 +1196,19 @@ export class SyncClient<T = Record<string, unknown>> {
   private replaceKey(tempKey: string, key: string): void {
     this.tempMap.set(tempKey, key);
     const row = this.rows.get(tempKey);
+    // A reload can read the real row before the result for its add arrives. Keep that one.
+    const readFirst = this.rows.has(key);
     if (row) {
       this.rows.delete(tempKey);
-      this.rows.set(key, row);
+      if (!readFirst) this.rows.set(key, row);
     }
     for (const op of this.queue) {
       if (op.key === tempKey) op.key = key;
       if ((op.op === 'add' || op.op === 'move') && op.afterKey === tempKey) op.afterKey = key;
     }
-    if (this.mode === 'rows') this.adapter!.replaceKey(tempKey, key, this.idField);
+    if (this.mode !== 'rows') return;
+    if (readFirst) this.adapter!.remove(tempKey);
+    else this.adapter!.replaceKey(tempKey, key, this.idField);
   }
 
   private toWire(col: TableColumn | undefined, value: unknown): WireScalar {
