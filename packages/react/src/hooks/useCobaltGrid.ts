@@ -48,6 +48,8 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   canRedo: boolean;
   /** Becomes true once any formula cell has been evaluated */
   formulaSeen: { current: boolean };
+  /** Changes when a formula result in this row may have changed, so a row can skip drawing again */
+  rowDataTick: (row: GridRow<T>) => number;
 }
 
 export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridOptions<T> {
@@ -502,5 +504,6 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     canUndo: history.canUndo(),
     canRedo: history.canRedo(),
     formulaSeen: formulaSeenRef,
+    rowDataTick: (row) => (stable ? sheet.rowVersion(row.id) : state.dataVersion),
   };
 }

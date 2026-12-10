@@ -519,8 +519,20 @@ export class GridEngine<T = Record<string, unknown>> {
       });
     }
 
+    // Keep the previous identities when nothing changed, so a data edit does not invalidate
+    // memoised layout and rows downstream
+    const prevCols = s.visibleColumns;
+    if (prevCols.length === visibleColumns.length && prevCols.every((c, i) => c === visibleColumns[i])) {
+      visibleColumns = prevCols;
+    }
+    const prevWidths = s.resolvedWidths;
+    const widthKeys = Object.keys(resolved);
+    if (widthKeys.length === Object.keys(prevWidths).length && widthKeys.every((k) => prevWidths[k] === resolved[k])) {
+      s.resolvedWidths = prevWidths;
+    } else {
+      s.resolvedWidths = resolved;
+    }
     s.visibleColumns = visibleColumns;
-    s.resolvedWidths = resolved;
 
     this.virtualizer.updateColumns(
       visibleColumns,

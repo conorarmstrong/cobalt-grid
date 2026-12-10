@@ -217,6 +217,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     canUndo,
     canRedo,
     formulaSeen,
+    rowDataTick,
   } = hook;
 
   const gridId = useId();
@@ -1245,7 +1246,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- Render rows ----------
   const slotCount = Math.max(8, Math.ceil((rowRange.items.length + 2) / 8) * 8);
-  const dataTick = formulaSeen.current ? state.dataVersion : 0;
+  const formulasSeen = formulaSeen.current;
   const editing = state.editingCell;
   const fillRow = enableFillHandle && currentRect && !editing ? currentRect.r1 : -1;
   const fillColIndex = currentRect ? currentRect.c1 : -1;
@@ -1271,7 +1272,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         selected={row ? state.selectedRowIds.has(row.id) : false}
         dragOver={row ? dragOverRowId === row.id : false}
         masterExpanded={row ? state.expandedMasterRows.has(row.id) : false}
-        dataTick={dataTick}
+        dataTick={formulasSeen && row ? rowDataTick(row) : 0}
         errorTick={state.validationErrors}
         spanTick={spanMap}
         ctx={rowCtx}
