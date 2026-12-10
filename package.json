@@ -18,7 +18,10 @@
     "test:conformance": "node --test tools/protocol-conformance/",
     "preview": "npm run preview --workspace=@cobalt-grid/demos",
     "lint": "eslint .",
-    "format:check": "prettier --check eslint.config.js .prettierrc.json apps/demos/src/main.tsx apps/demos/src/styles.css apps/demos/vite.config.ts packages/core/src/index.ts packages/core/src/__tests__/stage8.test.ts packages/react/src/index.ts packages/react/src/components/Sparkline.tsx packages/react/src/components/grid/locale.ts packages/web-components/src/__tests__/stage6.test.ts"
+    "format:check": "prettier --check eslint.config.js .prettierrc.json apps/demos/src/main.tsx apps/demos/src/styles.css apps/demos/vite.config.ts packages/core/src/index.ts packages/core/src/__tests__/stage8.test.ts packages/react/src/index.ts packages/react/src/components/Sparkline.tsx packages/react/src/components/grid/locale.ts packages/web-components/src/__tests__/stage6.test.ts",
+    "test:coverage": "vitest run --coverage",
+    "check:packages": "node scripts/check-packages.mjs",
+    "smoke:consumer": "node scripts/smoke-consumer.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
@@ -37,7 +40,10 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "prettier": "^3.10.2",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.75.0",
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@vitest/coverage-v8": "^2.1.9",
+    "publint": "^0.3.25"
   },
   "engines": {
     "node": ">=20.0.0"

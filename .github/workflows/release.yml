@@ -1,0 +1,77 @@
+name: Release
+
+# Publishes @cobalt-grid/core, react and web-components to npm.
+# Runs only for a version tag such as v1.1.0. It never runs on a branch push,
+# a pull request or a manual dispatch.
+#
+# One-off setup:
+# 1. Add an npm automation token as the repository secret NPM_TOKEN.
+# 2. Optional: create an environment named `npm` with required reviewers.
+#    That adds a manual approval step before anything is published.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # Second guard on top of the trigger: only a real tag, never a branch.
+    if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      # Required for npm provenance.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Require the tag commit to be on main
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - name: Require the tag to match every package version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          for pkg in core react web-components; do
+            version=$(node -p "require('./packages/$pkg/package.json').version")
+            if [ "$version" != "$tag" ]; then
+              echo "Tag v$tag does not match packages/$pkg version $version" >&2
+              exit 1
+            fi
+          done
+
+      - run: npm ci
+      - run: npm run build:packages
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run check:packages
+      - run: npm run smoke:consumer
+
+      # Dependency order: core first, then the packages that depend on it.
+      # A version with a hyphen, such as 1.1.0-rc.1, goes to the `next` tag.
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+            *-*) dist_tag=next ;;
+            *) dist_tag=latest ;;
+          esac
+          for pkg in core react web-components; do
+            npm publish --workspace="@cobalt-grid/$pkg" --provenance --access public --tag "$dist_tag"
+          done

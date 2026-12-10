@@ -23,7 +23,23 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      - run: npm run lint --if-present
       - run: npm run build
       - run: npm run typecheck
-      - run: npm test
+      - run: npm run test:coverage
       - run: npm run bench
+
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:packages
+      # Packs each package, then runs publint and attw on the tarballs.
+      - run: npm run check:packages
+      # Installs the tarballs into a fresh Vite React app and builds it.
+      - run: npm run smoke:consumer
