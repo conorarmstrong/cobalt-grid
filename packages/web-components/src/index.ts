@@ -384,7 +384,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.mountShell();
     const col = this.engine.getState().visibleColumns.find((c) => c.key === colKey);
     if (!col) return;
-    const cell = this.header.el.querySelector<HTMLElement>(`[data-col-key="${CSS.escape(colKey)}"]`);
+    const cell = Array.from(this.header.el.querySelectorAll<HTMLElement>('[data-col-key]')).find((h) => h.dataset.colKey === colKey);
     const r = (cell ?? this.gridEl).getBoundingClientRect();
     this.menu.openColumnMenu(col, { x: r.left, y: r.bottom });
   }
