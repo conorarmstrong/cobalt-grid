@@ -17,6 +17,7 @@ import {
   type ColumnLayout,
 } from './layout.js';
 import type { Translate } from './locale.js';
+import { RemoteCursorMarks, cursorsForColumn, type RemoteCursor } from './remoteCursors.js';
 
 export type EditMove = 'down' | 'up' | 'right' | 'left' | null;
 
@@ -97,6 +98,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   /** Identity of the span map */
   spanTick: unknown;
   pinned?: 'top' | 'bottom';
+  /** Other users' cursors on this row */
+  remote?: readonly RemoteCursor[];
   ctx: RowContext<T>;
 }
 
@@ -298,6 +301,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     dragOver,
     masterExpanded,
     pinned,
+    remote,
     ctx,
   } = props;
 
@@ -450,6 +454,9 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     const validation = interactive ? ctx.getValidation(row, col) : undefined;
     if (validation) cls += validation.severity === 'warning' ? ' cg-cell-warning' : ' cg-cell-invalid';
 
+    const marks = interactive ? cursorsForColumn(remote, col.key) : null;
+    if (marks) cls += ' cg-cell-remote';
+
     let title: string | undefined = validation?.message;
     if (!title && col.tooltip) title = col.tooltip(value, row);
 
@@ -571,6 +578,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       >
         {flash}
         {content}
+        {marks && <RemoteCursorMarks cursors={marks} t={ctx.t} />}
         {fillCol === ci && !isEditing && (
           <span className="cg-fill-handle" data-fill="1" title={ctx.t('fillHandle')} />
         )}

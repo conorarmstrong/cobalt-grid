@@ -99,4 +99,7 @@ export const fr: LocaleText = {
   descending: 'décroissant',
   toolbarLabel: 'Barre d’outils de la grille',
   formulaLabel: 'Formule',
+  remoteCursorOn: '{name} est sur cette cellule',
+  remoteCursorsJoined: '{names} a rejoint',
+  remoteCursorsLeft: '{names} est parti',
 };

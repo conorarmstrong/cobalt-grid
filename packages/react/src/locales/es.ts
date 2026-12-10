@@ -99,4 +99,7 @@ export const es: LocaleText = {
   descending: 'descendente',
   toolbarLabel: 'Barra de herramientas de la cuadrícula',
   formulaLabel: 'Fórmula',
+  remoteCursorOn: '{name} está en esta celda',
+  remoteCursorsJoined: '{names} se ha unido',
+  remoteCursorsLeft: '{names} se ha ido',
 };

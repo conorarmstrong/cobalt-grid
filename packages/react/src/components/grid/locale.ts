@@ -100,6 +100,9 @@ export const DEFAULT_LOCALE_TEXT = {
   descending: 'descending',
   toolbarLabel: 'Grid toolbar',
   formulaLabel: 'Formula',
+  remoteCursorOn: '{name} is on this cell',
+  remoteCursorsJoined: '{names} joined',
+  remoteCursorsLeft: '{names} left',
 } as const;
 
 export type LocaleKey = keyof typeof DEFAULT_LOCALE_TEXT;

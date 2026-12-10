@@ -99,4 +99,7 @@ export const de: LocaleText = {
   descending: 'absteigend',
   toolbarLabel: 'Symbolleiste des Rasters',
   formulaLabel: 'Formel',
+  remoteCursorOn: '{name} ist in dieser Zelle',
+  remoteCursorsJoined: '{names} beigetreten',
+  remoteCursorsLeft: '{names} gegangen',
 };
