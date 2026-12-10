@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { importFromCSV, importFromXlsx } from '../io-engine.js';
+import { exportToXlsxBytes, importFromCSV, importFromXlsx } from '../io-engine.js';
+import type { ColumnDef, GridRow } from '../types.js';
 
 function crc32(buf: Uint8Array): number {
   let crc = ~0;
@@ -113,5 +114,18 @@ describe('audit: duplicate headers', () => {
     const r = importFromCSV('Name,Name\nA,B');
     expect(r.headers).toEqual(['Name', 'Name_2']);
     expect(r.records).toEqual([{ Name: 'A', Name_2: 'B' }]);
+  });
+
+  it('XLSX gives three distinct keys for a, a, a_2', async () => {
+    const cols = [
+      { key: 'a', title: 'a' },
+      { key: 'b', title: 'a' },
+      { key: 'c', title: 'a_2' },
+    ] as ColumnDef[];
+    const rows = [{ id: '1', data: { a: 1, b: 2, c: 3 } }] as GridRow<Record<string, unknown>>[];
+    const wb = await importFromXlsx(exportToXlsxBytes(rows, cols));
+    const sheet = wb.sheets[0];
+    expect(new Set(sheet.headers).size).toBe(3);
+    expect(Object.values(sheet.rows[0])).toEqual([1, 2, 3]);
   });
 });

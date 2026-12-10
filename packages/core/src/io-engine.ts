@@ -1507,14 +1507,12 @@ function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean): Xlsx
   let headers: string[];
   let dataRows: unknown[][];
   if (headerRow && firstIdx >= 0) {
-    const seen = new Map<string, number>();
-    headers = matrix[firstIdx].map((v, i) => {
-      const base = v === null || v === undefined ? '' : String(v).trim();
-      const h = base || `col_${i}`;
-      const n = (seen.get(h) ?? 0) + 1;
-      seen.set(h, n);
-      return n > 1 ? `${h}_${n}` : h;
-    });
+    headers = uniqueHeaders(
+      matrix[firstIdx].map((v, i) => {
+        const base = v === null || v === undefined ? '' : String(v).trim();
+        return base || `col_${i}`;
+      })
+    );
     // Formulas in the file count the header rows. Shift them up so that, as in the
     // grid, row 1 is the first data row (the exact inverse of the export).
     const offset = firstIdx + 1;
