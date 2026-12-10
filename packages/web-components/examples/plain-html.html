@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Cobalt Grid in plain HTML</title>
+  </head>
+  <body>
+    <!-- Build first: npm run build:bundle. Serve the package folder over http, not file://. -->
+    <script type="module">
+      import { defineCobaltGridElement } from '../dist/cobalt-grid.bundle.js';
+      defineCobaltGridElement();
+    </script>
+
+    <cobalt-grid theme="alpine" editable style="display:block;height:300px">
+      <table>
+        <thead>
+          <tr>
+            <th data-key="product">Product</th>
+            <th data-key="price" data-type="currency">Price</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-id="p1"><td>Alpha</td><td>$120</td></tr>
+          <tr data-id="p2"><td>Beta</td><td>$250</td></tr>
+        </tbody>
+      </table>
+    </cobalt-grid>
+  </body>
+</html>

@@ -10,18 +10,21 @@
   "scripts": {
     "build": "npm run build --workspace=@cobalt-grid/core && npm run build --workspace=@cobalt-grid/react && npm run build --workspace=@cobalt-grid/web-components && npm run build --workspace=@cobalt-grid/demos",
     "build:packages": "npm run build --workspace=@cobalt-grid/core && npm run build --workspace=@cobalt-grid/react && npm run build --workspace=@cobalt-grid/web-components",
+    "build:bundle": "npm run build --workspace=@cobalt-grid/core && npm run build --workspace=@cobalt-grid/web-components",
     "dev": "npm run dev --workspace=@cobalt-grid/demos",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "npm run typecheck --workspace=@cobalt-grid/core && npm run typecheck --workspace=@cobalt-grid/react && npm run typecheck --workspace=@cobalt-grid/web-components && npm run typecheck --workspace=@cobalt-grid/demos",
     "bench": "node scripts/benchmark.mjs",
-    "preview": "npm run preview --workspace=@cobalt-grid/demos"
+    "preview": "npm run preview --workspace=@cobalt-grid/demos",
+    "size": "node scripts/size.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.25.12",
     "jsdom": "^25.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
