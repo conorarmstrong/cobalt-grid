@@ -47,6 +47,7 @@ import {
   rowRangeKey,
 } from './grid/layout.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
+import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
 
 export type CobaltGridTheme =
   | 'obsidian'
@@ -81,7 +82,8 @@ export interface ContextMenuParams<T = Record<string, unknown>> {
 
 export interface CobaltGridProps<T = Record<string, unknown>> extends Omit<GridOptions<T>, 'columns'> {
   columns: CobaltGridColumn<T>[];
-  theme?: CobaltGridTheme;
+  /** A theme name, `'auto'`, or `{ light, dark }` to follow the system setting */
+  theme?: CobaltGridThemeSetting;
   height?: number | string;
   className?: string;
   /** Inline style for the root; a good place for `--cg-*` variable overrides */
@@ -192,8 +194,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     ...gridOptions
   } = props;
 
+  const resolvedTheme = useResolvedTheme(theme);
   const effectiveRowHeight =
-    rowHeight ?? gridOptions.defaultRowHeight ?? THEME_ROW_HEIGHT[theme] ?? 36;
+    rowHeight ?? gridOptions.defaultRowHeight ?? THEME_ROW_HEIGHT[resolvedTheme] ?? 36;
 
   const hook = useCobaltGrid<T>({
     ...(gridOptions as GridOptions<T>),
@@ -220,7 +223,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   const gridId = useId();
   const t = useMemo(() => createTranslator(localeText), [localeText]);
-  const themeClass = `cg-theme-${theme}`;
+  const themeClass = themeClassFor(theme);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -1385,7 +1388,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       ref={rootRef}
       className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}`}
       style={rootStyle}
-      data-theme={theme}
+      data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
     >
       {showToolbar && (
         <div className="cg-toolbar" role="toolbar" aria-label={t('toolbarLabel')}>

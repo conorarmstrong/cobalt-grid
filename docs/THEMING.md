@@ -430,7 +430,43 @@ shadcn/ui puts the `dark` class on `html`. Menus in the portal sit under `body`,
 
 ## Following the system light or dark setting
 
-There are two supported routes. Both read `prefers-color-scheme`.
+The built-in option is the simplest. The two routes after it are patterns for cases it does not cover. All of them read `prefers-color-scheme`.
+
+### Built-in automatic theme
+
+Pass `'auto'`, or an object with a light and a dark theme name.
+
+```tsx
+import { CobaltGrid, type CobaltGridColumn } from '@cobalt-grid/react';
+import '@cobalt-grid/react/styles.css';
+
+interface Row { id: number; name: string }
+
+const columns: CobaltGridColumn<Row>[] = [{ key: 'name', title: 'Name' }];
+const rows: Row[] = [{ id: 1, name: 'Aoife' }];
+
+export function Automatic() {
+  return (
+    <>
+      <CobaltGrid<Row> rows={rows} columns={columns} theme="auto" height={200} />
+      <CobaltGrid<Row> rows={rows} columns={columns} theme={{ light: 'paper', dark: 'midnight' }} height={200} />
+    </>
+  );
+}
+```
+
+`'auto'` means `{ light: 'alpine', dark: 'obsidian' }`. Any two of the seven themes work.
+
+How it works:
+
+- The root gets the classes `cg-auto`, `cg-auto-light-<name>` and `cg-auto-dark-<name>`. The stylesheet applies each theme's variables inside a `prefers-color-scheme` media query, so the browser chooses before first paint. There is no script, no flash, and server rendering is correct for every user.
+- The same classes go on the wrapper of every portalled menu, so popovers match the grid. See [Popovers in portals](ARCHITECTURE.md#popovers-in-portals).
+- The browser re-evaluates the query when the system setting changes, so the colours switch live.
+- A small hook also follows the setting, for the one thing CSS cannot change: the row height. A pair that includes `compact-terminal` switches between 28 px and 36 px with the colours. On the server it assumes light, then corrects on the client.
+- `data-theme` on the root is `auto`. The `cg-theme-<name>` class is not present.
+- Inline variables from the `style` prop apply in both modes.
+
+The blocks in the stylesheet between `auto-themes:start` and `auto-themes:end` are copies of the theme blocks. A test fails if they drift apart.
 
 ### With the theme prop
 
@@ -490,8 +526,9 @@ This works with the current stylesheet. The `theme` prop defaults to `obsidian`,
     --cg-border: #e6e9ee;
     --cg-border-strong: #d3d8e0;
     --cg-text: #12161f;
-    --cg-text-muted: #667085;
+    --cg-text-muted: #5f6b80;
     --cg-accent: #2563eb;
+    --cg-accent-contrast: #ffffff;
     --cg-accent-soft: rgba(37, 99, 235, 0.12);
     --cg-range-bg: rgba(37, 99, 235, 0.09);
     --cg-success: #059669;
@@ -529,7 +566,7 @@ Why the selector applies:
 - `.cg-vars.cg-theme-obsidian` has two classes, so it beats `.cg-vars` whatever the load order.
 - The popover wrapper has `cg-vars` and the same theme class, so menus switch with the grid. A `.cg-root` selector would miss them.
 - Dark systems keep the obsidian values, because the media query does not match.
-- Variables that `alpine` does not set, such as `--cg-accent-contrast`, keep their obsidian values, which is also what `alpine` does.
+- Variables that `alpine` does not set keep their obsidian values, which is also what `alpine` does.
 
 Limits of this route:
 
@@ -643,7 +680,7 @@ The `sparkline` renderer draws an `<svg>` with `aria-label="Sparkline"` and no c
 
 ## The custom element
 
-`<cobalt-grid>` does not use `styles.css`. Its styles live inside its shadow root, and its variable set is smaller. It has five themes through the `theme` attribute: `obsidian`, `alpine`, `liquid-glass`, `compact-terminal` and `high-contrast`. There is no `midnight` or `paper`.
+`<cobalt-grid>` does not use `styles.css`. Its styles live inside its shadow root, and its variable set is smaller. It has five themes through the `theme` attribute: `obsidian`, `alpine`, `liquid-glass`, `compact-terminal` and `high-contrast`. There is no `midnight` or `paper`. `theme="auto"` follows the system setting: alpine colours in a light system and obsidian colours in a dark one. It uses a media query inside the shadow root, so it switches live with no script. The pair is fixed, and there are no separate attributes for the light and dark names.
 
 | Variable | Controls |
 | --- | --- |

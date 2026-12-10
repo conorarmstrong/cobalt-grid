@@ -15,6 +15,7 @@ import {
 
 export type WebComponentTheme =
   | 'obsidian'
+  | 'auto'
   | 'alpine'
   | 'liquid-glass'
   | 'compact-terminal'
@@ -43,6 +44,18 @@ const SHADOW_STYLES = `
   --cg-muted: #64748b;
   --cg-accent: #2563eb;
   --cg-hover: rgba(37, 99, 235, 0.08);
+}
+@media (prefers-color-scheme: light) {
+  :host([theme="auto"]) {
+    --cg-bg: #ffffff;
+    --cg-surface: #f8fafc;
+    --cg-header: #f1f5f9;
+    --cg-border: #e2e8f0;
+    --cg-text: #0f172a;
+    --cg-muted: #64748b;
+    --cg-accent: #2563eb;
+    --cg-hover: rgba(37, 99, 235, 0.08);
+  }
 }
 :host([theme="liquid-glass"]) {
   --cg-bg: rgba(15, 23, 42, 0.52);
