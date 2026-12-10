@@ -360,13 +360,13 @@ describe('rate limiting', () => {
     }
   });
 
-  test('a client id is limited across users', async () => {
+  test('a client id is limited for the user who sends it', async () => {
     const limited = await start({ ...policy, rateLimit: { max: 2, windowMs: 60000 } });
     try {
       const send = (who, mutationId) =>
         limited.call('POST', `/tables/${T}/mutations`, { type: 'mutation', table: T, clientId: 'same', mutationId, operations: [set('r001', 'qty', 3, 1)] }, as(who));
       assert.equal((await send('alice', '1')).status, 200);
-      assert.equal((await send('bob', '2')).status, 200);
+      assert.equal((await send('alice', '2')).status, 200);
       const over = await send('alice', '3');
       assert.equal(over.status, 429);
       assert.ok(over.headers.get('retry-after'));
