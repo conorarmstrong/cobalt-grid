@@ -717,7 +717,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const rows = this.state.rawRows;
     for (let i = 0; i < rows.length && seen.size + dates.size < limit; i++) {
       const v = getCellValue(rows[i], col);
-      if (v === null || v === undefined || v === '') hasBlank = true;
+      if (v === null || v === undefined || v === '' || v !== v) hasBlank = true;
       else if (v instanceof Date) {
         const time = v.getTime();
         if (time === time && !dates.has(time)) dates.set(time, v);
@@ -846,7 +846,7 @@ export class GridEngine<T = Record<string, unknown>> {
       if (tx.addIndex === undefined || tx.addIndex < 0 || tx.addIndex >= next.length) {
         for (const r of added) next.push(r);
       } else {
-        next.splice(tx.addIndex, 0, ...added);
+        next = next.slice(0, tx.addIndex).concat(added, next.slice(tx.addIndex));
       }
       result.added = added;
     }
