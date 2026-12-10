@@ -14,7 +14,7 @@ You type references as `A1` text. The default in the React grid and the custom e
 | `$A$1`, `$A1`, `A$1` | Absolute in the column, the row or both. Stays fixed when filled. |
 | `A1:B5` | A range. Binds its two corners and includes every record between them in the underlying data order. |
 
-- When you type a formula, `A` is the first visible column and row `1` is the first visible row. Rows loaded from your data count in data order and columns in definition order.
+- When you type a formula, `A` is the first visible column and row `1` is the first visible record. Group headers, detail panels and loading rows take no number. Rows loaded from your data count in data order and columns in definition order.
 - The stored form is `[row|column]`, for example `=[r2|qty]*2`. The grid shows `A1` text for the current view. A record that is off screen stays in the stored form.
 - A reference to a removed row or column gives `#REF!`, and so does a range with a missing corner.
 - A reference past the last row gives `#REF!`. The end of a range past the last row is clamped to the last row.
