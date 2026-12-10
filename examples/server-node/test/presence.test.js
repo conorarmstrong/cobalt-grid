@@ -144,7 +144,8 @@ describe('presence over WebSocket and SSE', () => {
   });
 
   test('an event stream delivers presence', async () => {
-    const res = await fetch(`${s.base}/tables/${T}/events?since=0`, { headers: as('bob') });
+    const seq = (await s.call('GET', `/tables/${T}`, undefined, as('bob'))).body.seq;
+    const res = await fetch(`${s.base}/tables/${T}/events?since=${seq}`, { headers: as('bob') });
     const reader = res.body.getReader();
     await post('alice', msg('ca', cell('r003', 'name')));
     let text = '';
