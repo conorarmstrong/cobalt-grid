@@ -207,7 +207,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const col = s.columns.find((c) => c.key === colKey);
       if (!row || !col) return;
 
-      const before = getCellValue(row, col);
+      const before = row.formulas?.[col.key] ?? getCellValue(row, col);
       if (before === nextValue) return;
 
       engine.updateCell(rowId, colKey, nextValue);
@@ -237,7 +237,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         const col = s.visibleColumns[item.colIndex];
         if (!row || !col || row.kind === 'group' || row.kind === 'detail') continue;
         if (!isEditable(col, row)) continue;
-        const before = getCellValue(row, col);
+        const before = row.formulas?.[col.key] ?? getCellValue(row, col);
         updates.push({ rowId: row.id, colKey: col.key, value: item.value });
         mutations.push({ rowId: row.id, colKey: col.key, before, after: item.value });
       }
@@ -280,7 +280,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           const col = s.visibleColumns[startColIndex + dc];
           if (!col || !isEditable(col, row)) return;
           const coerced = coercePastedValue(rawStr, col);
-          const before = getCellValue(row, col);
+          const before = row.formulas?.[col.key] ?? getCellValue(row, col);
           if (before === coerced) return;
           updates.push({ rowId: row.id, colKey: col.key, value: coerced });
           mutations.push({ rowId: row.id, colKey: col.key, before, after: coerced });
@@ -323,7 +323,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
             const key = `${String(row.id)}\u0000${col.key}`;
             if (seen.has(key)) continue;
             seen.add(key);
-            const before = getCellValue(row, col);
+            const before = row.formulas?.[col.key] ?? getCellValue(row, col);
             if (before === null || before === undefined || before === '') continue;
             const after = col.dataType === 'boolean' ? false : null;
             if (before === after) continue;
