@@ -228,3 +228,16 @@ describe('shiftFormulaReferences', () => {
     expect(shiftFormulaReferences('=SUM($A:$A)+SUM($1:$1)', 1, 1, true)).toBe('=SUM($B:$B)+SUM($2:$2)');
   });
 });
+
+describe('dependency tracking at scale', () => {
+  it('finds the cells affected by an edit in a column of whole column formulas quickly', () => {
+    const fe = new FormulaEngine();
+    const n = 20000;
+    for (let r = 0; r < n; r++) fe.updateDependencies(r, 1, `=A${r + 1}/SUM(A:A)`);
+    const start = performance.now();
+    const affected = fe.getAffectedCells(0, 0);
+    const ms = performance.now() - start;
+    expect(affected.length).toBe(n);
+    expect(ms).toBeLessThan(1000);
+  });
+});

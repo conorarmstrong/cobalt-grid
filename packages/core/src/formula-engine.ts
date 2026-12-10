@@ -3063,6 +3063,8 @@ export class FormulaEngine {
   private volatileCells = new Set<string>();
   /** whole row and whole column references per cell, which cannot be listed one cell at a time */
   private wholeRefs = new Map<string, WholeRef[]>();
+  /** the same references grouped by bounds, so many formulas sharing one reference cost one check per edit */
+  private wholeIndex = new Map<string, { ref: WholeRef; origins: Set<string> }>();
 
   public registerFunction(name: string, fn: FormulaFunction): void {
     this.functions[name.toUpperCase()] = fn;
@@ -3205,10 +3207,23 @@ export class FormulaEngine {
     }
   }
 
+  private dropWholeRefs(key: string): void {
+    const old = this.wholeRefs.get(key);
+    if (!old) return;
+    this.wholeRefs.delete(key);
+    for (const w of old) {
+      const id = `${w.sheet?.toLowerCase() ?? ''}|${w.row1}|${w.col1}|${w.row2}|${w.col2}`;
+      const entry = this.wholeIndex.get(id);
+      if (!entry) continue;
+      entry.origins.delete(key);
+      if (entry.origins.size === 0) this.wholeIndex.delete(id);
+    }
+  }
+
   public updateDependencies(row: number, col: number, formula: string | undefined): void {
     const key = cellKey(row, col);
     this.volatileCells.delete(key);
-    this.wholeRefs.delete(key);
+    this.dropWholeRefs(key);
     // Remove old edges
     const oldDeps = this.dependencies.get(key);
     if (oldDeps) {
@@ -3224,7 +3239,15 @@ export class FormulaEngine {
       const nextDeps = new Set(this.extractDependencies(formula));
       if (this.isVolatile(formula)) this.volatileCells.add(key);
       const whole = this.extractWholeReferences(formula);
-      if (whole.length > 0) this.wholeRefs.set(key, whole);
+      if (whole.length > 0) {
+        this.wholeRefs.set(key, whole);
+        for (const w of whole) {
+          const id = `${w.sheet?.toLowerCase() ?? ''}|${w.row1}|${w.col1}|${w.row2}|${w.col2}`;
+          let entry = this.wholeIndex.get(id);
+          if (!entry) this.wholeIndex.set(id, (entry = { ref: w, origins: new Set() }));
+          entry.origins.add(key);
+        }
+      }
       this.dependencies.set(key, nextDeps);
       for (const dep of nextDeps) {
         if (!this.dependents.has(dep)) this.dependents.set(dep, new Set());
@@ -3247,22 +3270,23 @@ export class FormulaEngine {
     const order: string[] = [];
 
     const covering = (k: string): string[] => {
-      if (this.wholeRefs.size === 0) return [];
+      if (this.wholeIndex.size === 0) return [];
       const at = k.lastIndexOf('!');
       const from = at < 0 ? undefined : k.slice(0, at);
       const [r, c] = (at < 0 ? k : k.slice(at + 1)).split(':').map(Number);
       const out: string[] = [];
-      for (const [origin, refs] of this.wholeRefs) {
-        if (refs.some((w) => w.sheet?.toLowerCase() === from && r >= w.row1 && r <= w.row2 && c >= w.col1 && c <= w.col2)) {
-          out.push(origin);
+      for (const { ref: w, origins } of this.wholeIndex.values()) {
+        if (w.sheet?.toLowerCase() === from && r >= w.row1 && r <= w.row2 && c >= w.col1 && c <= w.col2) {
+          for (const o of origins) out.push(o);
         }
       }
       return out;
     };
 
     const dfs = (k: string): void => {
-      const all = new Set<string>(this.dependents.get(k));
-      for (const o of covering(k)) all.add(o);
+      const direct = this.dependents.get(k);
+      const extra = covering(k);
+      const all: Iterable<string> = extra.length === 0 ? direct ?? [] : new Set<string>([...(direct ?? []), ...extra]);
       for (const dep of all) {
         if (!visited.has(dep)) {
           visited.add(dep);
