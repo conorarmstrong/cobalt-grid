@@ -762,8 +762,6 @@ export function applyNaturalLanguageQuery<T = Record<string, unknown>>(
       if (saved) {
         engine.setPagination(saved);
         savedPagination.delete(engine);
-      } else {
-        engine.setPagination({ enabled: false });
       }
       actions.unshift({ type: 'clear', summary: 'Removed the row limit.' });
     }
