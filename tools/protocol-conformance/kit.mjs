@@ -217,7 +217,7 @@ test(2, 'tableInfo has protocol 1, keyMode both, seq S and the fixture columns',
   eq(got, COLUMNS, 'columns');
 });
 
-test(3, 'limits are at least the minimums and features has five booleans', async (c) => {
+test(3, 'limits are at least the minimums and features has five booleans, and grouping when present', async (c) => {
   const { limits, features } = await c.info();
   for (const k of ['maxBlockSize', 'maxOperations', 'maxChanges']) {
     ok(Number.isSafeInteger(limits?.[k]) && limits[k] >= 100, `limits.${k} must be an integer of at least 100, got ${show(limits?.[k])}`);
@@ -226,6 +226,7 @@ test(3, 'limits are at least the minimums and features has five booleans', async
   for (const k of ['longPoll', 'sse', 'websocket', 'presence', 'regex']) {
     eq(typeof features?.[k], 'boolean', `features.${k} type`);
   }
+  if (features.grouping !== undefined) eq(typeof features.grouping, 'boolean', 'features.grouping type');
 });
 
 test(4, 'unknown table returns 404 not_found', async (c) => {
@@ -407,9 +408,16 @@ test(23, 'quick search follows the token rules', async (c) => {
   eq(await c.keys(0, 50, { quickSearch: '   ' }), range(1, 50), 'blank search');
 });
 
-test(24, 'groupColumns is checked and otherwise ignored', async (c) => {
-  eq(await c.keys(0, 50, { groupColumns: ['status'] }), await c.keys(0, 50), 'grouped keys');
+test(24, 'an unknown group column returns 400, and a server without grouping refuses grouped requests', async (c) => {
   expectError(await c.block(0, 50, { groupColumns: ['nope'] }), 400, 'bad_request', 'unknown group column');
+  const { features } = await c.info();
+  if (features.grouping === true) return;
+  const cases = [
+    ['groupColumns status', { groupColumns: ['status'] }],
+    ['groupKeys with no groupColumns', { groupKeys: ['open'] }],
+    ['aggregates', { aggregates: [{ colKey: 'qty', fn: 'sum' }] }],
+  ];
+  for (const [label, extra] of cases) expectError(await c.block(0, 50, extra), 400, 'bad_request', label);
 });
 
 test(25, 'unknown columns, unknown operators and bad operator or value types return 400', async (c) => {
@@ -859,6 +867,174 @@ test(68, 'a long poll held across a fixture reset replies reset', async (c) => {
   subset(res.json, { type: 'reset', reason: 'expired', seq: resetSeq }, 'held reply');
   ok(took < 1500, `held reply took ${took} ms, expected an early reply`);
 });
+
+// Grouping. These run only when features.grouping is true.
+
+const SKIP_GROUPING = 'skipped, features.grouping is not true';
+const grouping = (fn) => async (c, run) => {
+  if ((await c.info()).features.grouping !== true) return SKIP_GROUPING;
+  return fn(c, run);
+};
+
+const byStatus = { groupColumns: ['status'] };
+const brief = (b) => b.groups.map((g) => [g.key, g.count]);
+const GROUPS_BY_STATUS = [['closed', 15], ['held', 15], ['open', 15], [null, 5]];
+
+async function groupsOk(c, startRow, endRow, extra = {}) {
+  const b = await c.blockOk(startRow, endRow, extra);
+  eq(b.rows, [], 'rows at a group level');
+  ok(Array.isArray(b.groups), `groups is an array, got ${show(b.groups)}`);
+  return b;
+}
+
+/** Each case must return 400 bad_request. Failures are gathered into one message. */
+async function expectAll400(c, cases) {
+  const failures = [];
+  for (const [label, extra] of cases) {
+    try {
+      expectError(await c.block(0, 10, extra), 400, 'bad_request', label);
+    } catch (e) {
+      failures.push(e.message);
+    }
+  }
+  if (failures.length) fail(failures.join(' | '));
+}
+
+test(69, 'a group level returns groups with counts, in order, and no rows', grouping(async (c) => {
+  const b = await groupsOk(c, 0, 10, byStatus);
+  eq(b.totalRows, 4, 'totalRows');
+  eq(b.seq, c.S, 'seq');
+  eq(brief(b), GROUPS_BY_STATUS, 'groups');
+  ok(b.groups.every((g) => !('aggregates' in g)), 'groups have no aggregates member');
+}));
+
+test(70, 'groups follow a sort on the group column, empty last by default', grouping(async (c) => {
+  const desc = await groupsOk(c, 0, 10, { ...byStatus, sortModel: [{ colKey: 'status', direction: 'desc' }] });
+  eq(desc.groups.map((g) => g.key), ['open', 'held', 'closed', null], 'status desc');
+  const first = await groupsOk(c, 0, 10, { ...byStatus, sortModel: [{ colKey: 'status', direction: 'asc', nullsPosition: 'first' }] });
+  eq(first.groups.map((g) => g.key), [null, 'closed', 'held', 'open'], 'status asc, nulls first');
+  const other = await groupsOk(c, 0, 10, { ...byStatus, sortModel: [{ colKey: 'qty', direction: 'desc' }] });
+  eq(brief(other), GROUPS_BY_STATUS, 'sort on qty');
+}));
+
+test(71, 'a group level is paged with startRow and endRow', grouping(async (c) => {
+  const page = await groupsOk(c, 1, 3, byStatus);
+  eq(brief(page), [['held', 15], ['open', 15]], 'groups 1 to 3');
+  eq(page.totalRows, 4, 'totalRows');
+  const past = await groupsOk(c, 10, 20, byStatus);
+  eq(past.groups, [], 'groups past the end');
+  eq(past.totalRows, 4, 'totalRows past the end');
+}));
+
+test(72, 'a boolean column groups false before true', grouping(async (c) => {
+  eq(brief(await groupsOk(c, 0, 10, { groupColumns: ['active'] })), [[false, 25], [true, 25]], 'groups');
+}));
+
+test(73, 'the innermost level returns leaf rows with no groups member', grouping(async (c) => {
+  const b = await c.blockOk(0, 50, { ...byStatus, groupKeys: ['held'] });
+  ok(!('groups' in b), 'no groups member');
+  eq(b.totalRows, 15, 'totalRows');
+  eq(b.rows.map((r) => r.key), where(hasStatus('held')), 'keys');
+  eq(Object.keys(b.rows[0]).sort(), ['key', 'values', 'version'], 'row members');
+  eq(await c.keys(0, 3, { ...byStatus, groupKeys: ['held'], sortModel: [{ colKey: 'qty', direction: 'desc' }] }), ['r047', 'r044', 'r041'], 'sorted keys');
+}));
+
+test(74, 'the null group holds the rows with an empty group value', grouping(async (c) => {
+  const b = await c.blockOk(0, 50, { ...byStatus, groupKeys: [null] });
+  eq(b.totalRows, 5, 'totalRows');
+  eq(b.rows.map((r) => r.key), ['r010', 'r020', 'r030', 'r040', 'r050'], 'keys');
+}));
+
+test(75, 'two group columns open one level at a time', grouping(async (c) => {
+  const two = { groupColumns: ['status', 'active'] };
+  eq(brief(await groupsOk(c, 0, 10, two)), GROUPS_BY_STATUS, 'level 0');
+  eq(brief(await groupsOk(c, 0, 10, { ...two, groupKeys: ['open'] })), [[false, 7], [true, 8]], 'level 1');
+  const leaf = await c.blockOk(0, 50, { ...two, groupKeys: ['open', true] });
+  eq(leaf.totalRows, 8, 'leaf totalRows');
+  eq(leaf.rows.map((r) => r.key), ['r003', 'r009', 'r015', 'r021', 'r027', 'r033', 'r039', 'r045'], 'leaf keys');
+}));
+
+test(76, 'filters apply at every level and empty groups are left out', grouping(async (c) => {
+  const filters = [f('active', 'equals', { value: true })];
+  const b = await groupsOk(c, 0, 10, { ...byStatus, filters });
+  eq(brief(b), [['closed', 9], ['held', 8], ['open', 8]], 'groups');
+  eq(b.totalRows, 3, 'totalRows');
+  eq((await c.blockOk(0, 50, { ...byStatus, filters, groupKeys: ['held'] })).totalRows, 8, 'leaf totalRows');
+}));
+
+test(77, 'quick search applies at the group level', grouping(async (c) => {
+  eq(brief(await groupsOk(c, 0, 10, { ...byStatus, quickSearch: 'held' })), [['held', 15]], 'groups');
+}));
+
+test(78, 'aggregates are returned per group, by column key', grouping(async (c) => {
+  const a = await groupsOk(c, 0, 10, {
+    ...byStatus,
+    aggregates: [{ colKey: 'qty', fn: 'sum' }, { colKey: 'amount', fn: 'max' }, { colKey: 'due', fn: 'count' }],
+  });
+  eq(a.groups[0].aggregates, { qty: 375, amount: 122.5, due: 15 }, 'closed');
+  eq(a.groups[3].aggregates, { qty: 150, amount: 125, due: 5 }, 'null group');
+  const b = await groupsOk(c, 0, 10, { ...byStatus, aggregates: [{ colKey: 'qty', fn: 'avg' }, { colKey: 'due', fn: 'min' }] });
+  eq(b.groups[0].aggregates, { qty: 25, due: '2026-03-01' }, 'closed avg and min');
+}));
+
+test(79, 'bad aggregates return 400', grouping(async (c) => {
+  const q = (aggregates) => ({ ...byStatus, aggregates });
+  await expectAll400(c, [
+    ['unknown function', q([{ colKey: 'qty', fn: 'median' }])],
+    ['sum on name', q([{ colKey: 'name', fn: 'sum' }])],
+    ['min on name', q([{ colKey: 'name', fn: 'min' }])],
+    ['unknown column', q([{ colKey: 'nope', fn: 'count' }])],
+    ['same column twice', q([{ colKey: 'qty', fn: 'sum' }, { colKey: 'qty', fn: 'max' }])],
+    ['not an array', q('qty')],
+  ]);
+}));
+
+test(80, 'bad group paths return 400', grouping(async (c) => {
+  await expectAll400(c, [
+    ['groupKeys longer than groupColumns', { ...byStatus, groupKeys: ['open', true] }],
+    ['groupKeys not an array', { ...byStatus, groupKeys: 'open' }],
+    ['wrong type', { ...byStatus, groupKeys: [5] }],
+    ['empty string key', { ...byStatus, groupKeys: [''] }],
+    ['groupKeys without groupColumns', { groupKeys: ['open'] }],
+  ]);
+}));
+
+test(81, 'a path that names no group returns an empty reply', grouping(async (c) => {
+  const two = { groupColumns: ['status', 'active'] };
+  const g = await c.blockOk(0, 10, { ...two, groupKeys: ['nonesuch'] });
+  eq(g.groups, [], 'groups');
+  eq(g.totalRows, 0, 'totalRows');
+  const l = await c.blockOk(0, 10, { ...two, groupKeys: ['nonesuch', true] });
+  eq(l.rows, [], 'rows');
+  eq(l.totalRows, 0, 'leaf totalRows');
+}));
+
+test(82, 'group counts follow set, add and remove', grouping(async (c) => {
+  const open = async () => (await c.blockOk(0, 50, { ...byStatus, groupKeys: ['open'] })).totalRows;
+  expectApplied((await c.mutateOk([set('r001', 'status', 'open', 'closed', 1)])).results[0], 'set');
+  let b = await groupsOk(c, 0, 10, byStatus);
+  eq(brief(b), [['closed', 14], ['held', 15], ['open', 16], [null, 5]], 'after set');
+  eq(b.seq, c.S + 1, 'seq after set');
+  eq(await open(), 16, 'open leaf count after set');
+  expectApplied((await c.mutateOk([add('k-1', { status: 'held' })])).results[0], 'add');
+  b = await groupsOk(c, 0, 10, byStatus);
+  eq(brief(b), [['closed', 14], ['held', 16], ['open', 16], [null, 5]], 'after add');
+  eq(b.seq, c.S + 2, 'seq after add');
+  expectApplied((await c.mutateOk([{ op: 'remove', key: 'r003' }])).results[0], 'remove');
+  b = await groupsOk(c, 0, 10, byStatus);
+  eq(brief(b), [['closed', 14], ['held', 16], ['open', 15], [null, 5]], 'after remove');
+  eq(b.seq, c.S + 3, 'seq after remove');
+  eq(await open(), 15, 'open leaf count after remove');
+}));
+
+test(83, 'each group count equals the total of its leaf request', grouping(async (c) => {
+  const b = await groupsOk(c, 0, 10, byStatus);
+  eq(b.groups.reduce((n, g) => n + g.count, 0), 50, 'sum of counts');
+  for (const g of b.groups) {
+    const leaf = await c.blockOk(0, 50, { ...byStatus, groupKeys: [g.key] });
+    eq(leaf.totalRows, g.count, `leaf totalRows for ${show(g.key)}`);
+  }
+}));
 
 // ---------- runner ----------
 

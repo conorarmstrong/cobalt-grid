@@ -13,20 +13,21 @@ The words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119. A 
 3. [Encoding rules](#encoding-rules)
 4. [Table information](#table-information)
 5. [Reading rows](#reading-rows)
-6. [Writing: the mutation](#writing-the-mutation)
-7. [Mutation results](#mutation-results)
-8. [Pushed changes](#pushed-changes)
-9. [Ordering, gaps and resync](#ordering-gaps-and-resync)
-10. [Idempotent replay](#idempotent-replay)
-11. [Client behaviour](#client-behaviour)
-12. [Presence (optional)](#presence-optional)
-13. [Request errors](#request-errors)
-14. [Binding: HTTP with polling](#binding-http-with-polling)
-15. [Binding: Server-Sent Events (optional)](#binding-server-sent-events-optional)
-16. [Binding: WebSocket (optional)](#binding-websocket-optional)
-17. [Security requirements](#security-requirements)
-18. [Conformance](#conformance)
-19. [Decisions](#decisions)
+6. [Grouping (optional)](#grouping-optional)
+7. [Writing: the mutation](#writing-the-mutation)
+8. [Mutation results](#mutation-results)
+9. [Pushed changes](#pushed-changes)
+10. [Ordering, gaps and resync](#ordering-gaps-and-resync)
+11. [Idempotent replay](#idempotent-replay)
+12. [Client behaviour](#client-behaviour)
+13. [Presence (optional)](#presence-optional)
+14. [Request errors](#request-errors)
+15. [Binding: HTTP with polling](#binding-http-with-polling)
+16. [Binding: Server-Sent Events (optional)](#binding-server-sent-events-optional)
+17. [Binding: WebSocket (optional)](#binding-websocket-optional)
+18. [Security requirements](#security-requirements)
+19. [Conformance](#conformance)
+20. [Decisions](#decisions)
 
 ## Overview
 
@@ -175,7 +176,7 @@ Column object:
 | `maxChanges` | integer | yes | Most events in one `changes` reply. At least `100`. |
 | `maxWait` | integer | yes | Longest long-poll wait in seconds, `0` to `30`. `0` means no long polling. |
 
-`features`, every field a boolean and required: `longPoll`, `sse`, `websocket`, `presence`, `regex`.
+`features`, every field a boolean. These five are required: `longPoll`, `sse`, `websocket`, `presence`, `regex`. `grouping` is optional and means `false` when absent, so a server written before server-side grouping stays valid. See [Grouping (optional)](#grouping-optional).
 
 ```json
 {
@@ -210,7 +211,9 @@ The block request and response carry exactly the fields of `ServerBlockRequest` 
 | `sortModel` | array of sort items | yes | `ServerBlockRequest.sortModel`. May be empty. |
 | `filters` | array of filters | yes | `ServerBlockRequest.filters`. May be empty. |
 | `quickSearch` | string | yes | `ServerBlockRequest.quickSearch`. May be `""`. |
-| `groupColumns` | array of column keys | yes | `ServerBlockRequest.groupColumns`. May be empty. |
+| `groupColumns` | array of column keys | yes | `ServerBlockRequest.groupColumns`. May be empty. Non-empty only with `features.grouping`. |
+| `groupKeys` | array of group values | no | `ServerBlockRequest.groupKeys`. The path of the group being opened. Default `[]`. Only with `features.grouping`. |
+| `aggregates` | array of aggregate items | no | `ServerBlockRequest.aggregates`. Default `[]`. Only with `features.grouping`. |
 
 Sort item, as `SortModelItem`:
 
@@ -300,7 +303,11 @@ Rules that go with the table:
 
 ### Group columns
 
-`groupColumns` carries the grid's group columns. In version 1 the server MUST check each key against the visible columns, answering `400 bad_request` for an unknown one, and MUST otherwise ignore the field and return flat rows. Grouped responses are planned for a later version (roadmap item 3.16).
+`groupColumns` carries the grid's group columns, outermost first. A server MUST check each key against the visible columns and answer `400 bad_request` for an unknown one.
+
+A server with `features.grouping` of `false`, or with no `grouping` field, MUST answer a request with a non-empty `groupColumns`, a non-empty `groupKeys` or a non-empty `aggregates` with `400 bad_request`. It MUST NOT ignore them and return flat rows, because the client would then show rows it believes are grouped. A client MUST send `groupColumns: []` to such a server and leave grouping to the grid, which groups the rows it holds.
+
+Servers that support grouping follow [Grouping (optional)](#grouping-optional).
 
 ### blockResponse
 
@@ -312,7 +319,8 @@ Rules that go with the table:
 | `endRow` | integer | yes | Echoes the request. |
 | `totalRows` | integer | yes | `ServerBlockResponse.totalRows`: rows passing the filters and search. |
 | `seq` | integer | yes | The sequence number this read reflects. |
-| `rows` | array of row objects | yes | `ServerBlockResponse.rows`. |
+| `rows` | array of row objects | yes | `ServerBlockResponse.rows`. Empty when `groups` is present. |
+| `groups` | array of group objects | no | Present only when the request opened a group level. See [Grouping (optional)](#grouping-optional). |
 
 Row object:
 
@@ -324,7 +332,7 @@ Row object:
 
 Rules:
 
-- `rows` holds exactly `max(0, min(endRow, totalRows) - startRow)` rows, in order.
+- Without `groups`, `rows` holds exactly `max(0, min(endRow, totalRows) - startRow)` rows, in order. With `groups`, `rows` is `[]` and `groups` holds that many group objects.
 - The rows, `totalRows` and `seq` MUST come from one consistent read. The rows reflect every change up to and including `seq` and none after it. A database transaction around the read is enough.
 - `endRow - startRow` greater than `limits.maxBlockSize` is a `413 too_large`. The server does not clamp.
 
@@ -344,6 +352,76 @@ A client maps a response onto `ServerBlockResponse` by turning each row object i
   ]
 }
 ```
+
+## Grouping (optional)
+
+Grouping is optional. A server that supports it sets `features.grouping: true`. Version 1 stays version 1: the new request and response fields are optional and a server without the feature rejects them, as [Group columns](#group-columns) says.
+
+The client opens one level at a time. It does not ask for the rows of a group it has not expanded. A block request names the group columns and a path into them, and the reply is either the groups at that level or, at the innermost level, the leaf rows.
+
+### Request fields
+
+| Field | Meaning |
+| --- | --- |
+| `groupColumns` | The columns to group by, outermost first. Each MUST be a visible column. |
+| `groupKeys` | The group values on the way down, one per level already opened. `[]` asks for the outermost level. A value is a scalar of the column's type, or `null` for the group of empty cells. |
+| `aggregates` | Optional. Items of `{ "colKey": "qty", "fn": "sum" }`. |
+
+The level asked for is `groupKeys.length`.
+
+- When `groupKeys.length` is less than `groupColumns.length`, the reply holds the groups of `groupColumns[groupKeys.length]` inside the group named by the path.
+- When it is equal, the reply holds the leaf rows of that innermost group, as an ungrouped reply does.
+- When it is greater, or `groupKeys` is not an array, or a value has the wrong JSON type for its column, the server answers `400 bad_request`. So does a `groupKeys` that is not empty when `groupColumns` is empty. An empty string is not a valid text group key, because empty cells form the `null` group.
+- A path that names no group is not an error. The reply is empty, with `totalRows: 0`. Another client may have just removed that group.
+
+`aggregates` items have a column key and a function: `sum`, `avg`, `min`, `max` or `count`. `sum` and `avg` need a `number` column. `min` and `max` need a `number` or `date` column. `count` takes any column and counts cells that are not empty. A column MAY appear once. Anything else is a `400 bad_request`. A server ignores `aggregates` when the request asks for leaf rows.
+
+### Group objects
+
+When the request asks for a group level, the reply carries `groups` and `rows` is `[]`. A group object has:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `key` | scalar or `null` | yes | The group value. Cells that are `null`, or `""` in a text column, form one group with key `null`. Other values are compared exactly, so `"Open"` and `"open"` are two groups. |
+| `count` | integer | yes | The number of leaf rows under the group that pass the filters and search. Always at least `1`. |
+| `aggregates` | object | no | One entry per requested item, by column key. `null` where no cell was eligible. Present when the request had `aggregates`. |
+
+Only groups with at least one passing row are listed.
+
+```json
+{
+  "type": "blockResponse",
+  "table": "orders",
+  "startRow": 0,
+  "endRow": 100,
+  "totalRows": 3,
+  "seq": 1042,
+  "rows": [],
+  "groups": [
+    { "key": "Acme", "count": 12, "aggregates": { "total": 1830.5 } },
+    { "key": "Borealis", "count": 7, "aggregates": { "total": 902 } },
+    { "key": null, "count": 2, "aggregates": { "total": null } }
+  ]
+}
+```
+
+### Totals, order and paging at each level
+
+- `totalRows` is the number of items at the level asked for: groups at a group level, leaf rows at the innermost level. It is the number the client pages through with `startRow` and `endRow`, and `limits.maxBlockSize` applies to the slice at every level.
+- Filters and quick search apply at every level, with the rules above, before rows are grouped. A group's `count` is the number of leaf rows under it that pass them. A group none of whose rows pass is absent.
+- Groups at a level are ordered by the first `sortModel` item whose `colKey` is the group column of that level, in its direction and with its `nullsPosition`. With no such item they are ascending, with the `null` group last. The ordering is the one in [Sorting](#sorting). Groups that tie after case folding are ordered by their exact values by code point, so the order is total.
+- Sort items on other columns order the leaf rows only, and apply at the innermost level. Ties keep natural order, as always.
+- The rows, groups, counts and `seq` of one reply MUST come from one consistent read, as for flat blocks.
+
+### Pushed changes and group counts
+
+Change events are the same with or without grouping. A client that holds grouped data keeps it current like this:
+
+- An `add` or `remove` entry changes the count of every group on the path of the row, one per level, and can create or remove a group. The client marks the groups on that path stale, from the outermost level down to the leaf rows.
+- An `update` entry that changes a group column moves a row from one path to another. The client marks both paths stale.
+- An `update` entry that changes a column used by an aggregate, a filter or the search, or a column of the sort, can change counts, aggregates or order. The client marks the affected paths stale, or all of them when it cannot tell which.
+- A `move` entry changes nothing at a group level. It can reorder leaf rows when the sort is empty.
+- A stale group keeps showing its old counts and rows until the client asks again. The server needs no special handling.
 
 ## Writing: the mutation
 
@@ -998,7 +1076,7 @@ The protocol takes sorts, filters, searches and edits from the browser. Treat ev
 
 1. MUST authenticate every request in every binding, including SSE and WebSocket, before reading or writing.
 2. MUST authorise per table, per row and per column. Rows a caller may not see are left out of `totalRows`, blocks and change events. When a change makes a row visible to a caller who could not see it before, that caller's change event carries it as an `add` entry with the whole row. When a change hides a row from a caller, that caller's event carries a `remove` entry. Presence entries for rows or columns a caller may not see are left out of that caller's `presenceList` and pushed presence. Columns a caller may not see are left out of `tableInfo`, `values`, `fields` and `current`. A `set`, `add`, `remove` or `move` the caller may not make is rejected with `forbidden`.
-3. MUST check every column key in `sortModel`, `filters`, `groupColumns`, `set` and `add` against an allow-list of the table's visible columns, and every operator against the operator table for that column's type, before building a query. Column keys MUST NOT be pasted into SQL. Map them to known column names.
+3. MUST check every column key in `sortModel`, `filters`, `groupColumns`, `aggregates`, `set` and `add` against an allow-list of the table's visible columns, and every operator against the operator table for that column's type, before building a query. Column keys MUST NOT be pasted into SQL. Map them to known column names.
 4. MUST pass every value from the client, filter values, search tokens, cell values and keys, to the database as a bound parameter. Strings built from client input MUST NOT be concatenated into SQL. When translating `contains`, `startsWith` and `endsWith` to `LIKE`, escape `%`, `_` and the escape character in the value.
 5. MUST enforce `limits.maxBlockSize` and `limits.maxOperations`, and SHOULD cap request bodies, for example at 1 MiB, with `413 too_large`.
 6. SHOULD rate limit per user and per client id, answering `429 rate_limited` with `Retry-After`.
@@ -1079,7 +1157,7 @@ Each line is a MUST that the kit tests. The kit calls the reset endpoint before 
 
 1. `POST {base}/conformance/reset` returns `200` with a `resetDone` whose `table` is `cg_conformance` and whose `seq` is an integer.
 2. `GET {base}/tables/cg_conformance` returns `200` with a `tableInfo` that has `protocol: 1`, `keyMode: "both"`, `seq` equal to `S`, and `columns` equal to the fixture columns, in order, with the types and flags in the fixture table.
-3. `tableInfo.limits.maxBlockSize`, `maxOperations` and `maxChanges` are each at least `100`. `maxWait` is between `0` and `30`. `features` has the five booleans.
+3. `tableInfo.limits.maxBlockSize`, `maxOperations` and `maxChanges` are each at least `100`. `maxWait` is between `0` and `30`. `features` has the five booleans, and `grouping` is a boolean when present.
 4. `GET {base}/tables/no_such_table` returns `404` with an `error` of code `not_found`.
 5. A request with `Cobalt-Protocol: 2` returns `400` with an `error` of code `unsupported_version`.
 6. A request without a `Cobalt-Protocol` header succeeds as version 1.
@@ -1132,7 +1210,7 @@ Each line is a MUST that the kit tests. The kit calls the reset endpoint before 
     | `status equals "held"` and `qty lt 20` | `r002`, `r005`, `r008`, `r011`, `r014`, `r017` |
 
 23. Quick search `"row 01 held"` gives keys `r011`, `r014`, `r017`. Quick search `"  HELD  "` gives the 15 `held` rows. Quick search `"c-04"` gives `r040` to `r049`. Quick search `"   "` gives all 50.
-24. `groupColumns: ["status"]` returns the same keys as without it. `groupColumns: ["nope"]` returns `400 bad_request`.
+24. `groupColumns: ["nope"]` returns `400 bad_request`. With `features.grouping` false or absent, each of `groupColumns: ["status"]`, `groupColumns: []` with `groupKeys: ["open"]`, and `aggregates: [{ "colKey": "qty", "fn": "sum" }]` returns `400 bad_request`.
 25. A sort or filter on an unknown column, an unknown operator, `contains` on `qty`, `between` on `name`, or `qty equals "10"` each return `400 bad_request`.
 26. With `features.regex: false`, a `regex` filter returns `400 bad_request`. With `features.regex: true`, `name regex "^row 0[12]"` gives `r010` to `r029`.
 
@@ -1187,6 +1265,26 @@ Each line is a MUST that the kit tests. The kit calls the reset endpoint before 
 67. A `set`, a `remove` and a `move` on key `tmp:zzz`, which no `add` in the mutation created, are each rejected with `unknown_row`.
 68. If `limits.maxWait` is at least 2, a fixture reset sent while changes since the current `seq` is held with `wait=2` makes that request reply with a `reset`, not `changes`.
 
+**Grouping** (tests 69 to 83 run only when `features.grouping` is `true`, and the kit reports them as skipped otherwise)
+
+Every request below has `groupKeys: []` unless it says otherwise. A group is written as `key count`. "Natural order" is the seed order.
+
+69. `groupColumns: ["status"]`, block `0` to `10`, returns `totalRows: 4`, `rows: []`, `seq: S`, and `groups` in this order: `closed 15`, `held 15`, `open 15`, `null 5`. No group has an `aggregates` member.
+70. With `groupColumns: ["status"]`, sort `status desc` gives the keys `open`, `held`, `closed`, `null`. Sort `status asc` with `nullsPosition: "first"` gives `null`, `closed`, `held`, `open`. Sort `qty desc` leaves the order of test 69.
+71. With test 69's request, block `1` to `3` returns the groups `held` and `open` and `totalRows: 4`. Block `10` to `20` returns `groups: []` and `totalRows: 4`.
+72. `groupColumns: ["active"]` returns `false 25`, then `true 25`.
+73. `groupColumns: ["status"]` with `groupKeys: ["held"]`, block `0` to `50`, returns no `groups` member, `totalRows: 15` and the 15 `held` keys in natural order, each as a row object. With sort `qty desc`, block `0` to `3` returns `r047`, `r044`, `r041`.
+74. `groupColumns: ["status"]` with `groupKeys: [null]` returns `totalRows: 5` and keys `r010`, `r020`, `r030`, `r040`, `r050`.
+75. `groupColumns: ["status", "active"]` returns the same four groups as test 69. With `groupKeys: ["open"]` it returns `false 7` and `true 8`. With `groupKeys: ["open", true]` it returns `totalRows: 8` and the leaf keys `r003`, `r009`, `r015`, `r021`, `r027`, `r033`, `r039`, `r045`.
+76. With `groupColumns: ["status"]` and the filter `active equals true`, the groups are `closed 9`, `held 8`, `open 8`, with no `null` group, and `totalRows: 3`. With `groupKeys: ["held"]` and the same filter, `totalRows` is `8`.
+77. With `groupColumns: ["status"]` and quick search `"held"`, the only group is `held 15`.
+78. With `groupColumns: ["status"]` and `aggregates` of `qty sum`, `amount max` and `due count`, group `closed` has `aggregates` `{ "qty": 375, "amount": 122.5, "due": 15 }` and group `null` has `{ "qty": 150, "amount": 125, "due": 5 }`. With `aggregates` of `qty avg` and `due min`, group `closed` has `{ "qty": 25, "due": "2026-03-01" }`.
+79. Each of these aggregate requests returns `400 bad_request`: an unknown function, `sum` on `name`, `min` on `name`, an unknown column, the same column twice, and `aggregates` that is not an array.
+80. Each of these returns `400 bad_request`: `groupKeys` longer than `groupColumns`, `groupKeys` that is not an array, `groupKeys: [5]` for `status`, `groupKeys: [""]` for `status`, and `groupKeys: ["open"]` with `groupColumns: []`.
+81. `groupColumns: ["status", "active"]` with `groupKeys: ["nonesuch"]` returns `200` with `groups: []` and `totalRows: 0`. With `groupKeys: ["nonesuch", true]` it returns `rows: []` and `totalRows: 0`.
+82. With `groupColumns: ["status"]`, three mutations in turn give these groups. A `set` of `r001` `status` to `"open"`: `closed 14`, `held 15`, `open 16`, `null 5`, `seq: S+1`. Then an `add` of `k-1` with `status` `"held"`: `held 16`, `seq: S+2`. Then a `remove` of `r003`: `open 15`, `seq: S+3`. After each, `groupKeys: ["open"]` returns `totalRows` equal to the `open` count.
+83. With `groupColumns: ["status"]`, the `count` of each group equals `totalRows` of the leaf request for its key, and the counts add up to `50`.
+
 ## Decisions
 
 These are judgement calls made in writing version 1. Each was picked for being simple to build and test.
@@ -1202,7 +1300,9 @@ These are judgement calls made in writing version 1. Each was picked for being s
 - **Removed keys are retired.** A key is never reused for a different row. Without this, an edit made against a removed row could pass the version check on a new row that happens to share its key and version. The cost is a table of removed keys on the server.
 - **Block reads use `POST`.** Filters and sorts are nested structures that do not fit a query string cleanly. The read changes nothing, and every reply carries `Cache-Control: no-store`.
 - **HTTP status reflects the request, not the operations.** A mutation with rejected operations is still a `200`. The per-operation results carry the outcome. A `reset` is also a `200`.
-- **`groupColumns` is checked and ignored.** The grid sends it today but builds no group rows from server data. Grouped replies wait for roadmap item 3.16.
+- **Grouping is a feature flag, and a server without it refuses.** `features.grouping` is optional and false when absent, so servers written before it stay valid version 1 servers. They MUST answer grouped requests with `400 bad_request` instead of ignoring them, so a client never shows flat rows as if they were grouped. The grid checks the flag and groups client-side when it is off.
+- **Groups open one level at a time.** The client asks for the groups of one level, then the groups or rows under the one the user expands. A reply never nests. This keeps every reply the same size as a flat block and makes each level pageable.
+- **Group keys are exact values, empty cells are `null`.** Equality is the same as for `equals` with `caseSensitive: true`, and `""` in a text column is empty. One rule for every language, and no separate way to name the group of blanks.
 - **`regex` is optional.** SQLite has no regex by default, and patterns can hang a backtracking engine. Servers opt in.
 - **`compoundFilter` is not part of version 1.** The grid does not send it today.
 - **Reads stay on HTTP in every binding.** SSE and WebSocket only add faster delivery of changes, and for WebSocket a way to send mutations. A server can add them without touching the read path.

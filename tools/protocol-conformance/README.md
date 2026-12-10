@@ -1,6 +1,6 @@
 # Protocol conformance kit
 
-Checks a server against the [live data protocol](../../docs/PROTOCOL.md). It runs every line of the conformance checklist, numbers 1 to 68, using only the HTTP polling binding, the fixture table `cg_conformance` and the reset endpoint.
+Checks a server against the [live data protocol](../../docs/PROTOCOL.md). It runs every line of the conformance checklist, numbers 1 to 83, using only the HTTP polling binding, the fixture table `cg_conformance` and the reset endpoint.
 
 It has no dependencies. You need Node 20 or later.
 
@@ -33,7 +33,7 @@ SKIP  63  long poll waits, then replies early when a change arrives
 66 passed, 1 failed, 1 skipped, 68 run
 ```
 
-The exit code is 0 when nothing failed, 1 when a test failed and 2 for bad arguments. A skip is not a failure. Only tests 63 and 68 can skip, when `limits.maxWait` is below 2.
+The exit code is 0 when nothing failed, 1 when a test failed and 2 for bad arguments. A skip is not a failure. Tests 63 and 68 skip when `limits.maxWait` is below 2. Tests 69 to 83 skip when `tableInfo.features.grouping` is not `true`.
 
 Each test calls the reset endpoint first and uses a fresh client id. Test 7 reads every reply from the whole run, so it runs last and covers only the tests you chose.
 
@@ -63,6 +63,7 @@ node tools/protocol-conformance/run.mjs --url http://localhost:8080
 | `reset-keeps-seq` | A fixture reset leaves `seq` where it was. | 61, 65, 68 |
 | `reuse-keys` | A removed key can be added again. | 66 |
 | `stale-long-poll` | A held long poll that a reset overtakes still answers `changes`. | 68 |
+| `groups-ignore-filters` | Group counts ignore the filters and quick search. | 76, 77 |
 
 ## Self-test
 
@@ -77,7 +78,7 @@ This starts the reference server on a free port, and checks that the kit passes 
 | File | Contents |
 | --- | --- |
 | `run.mjs` | Command line entry point. |
-| `kit.mjs` | The 68 tests and the runner. |
+| `kit.mjs` | The 83 tests and the runner. |
 | `fixture.mjs` | The fixture columns and seed rows, written from the protocol page. |
 | `reference-server.mjs` | The reference server and its broken modes. |
 | `selftest.test.mjs` | The self-test. |
