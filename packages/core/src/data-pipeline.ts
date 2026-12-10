@@ -51,6 +51,15 @@ export function formatCellValue<T = Record<string, unknown>>(
   if (value === null || value === undefined) {
     return '';
   }
+  if (
+    typeof value === 'string' &&
+    value.trim() === '' &&
+    (column.dataType === 'currency' ||
+      column.dataType === 'percent' ||
+      column.dataType === 'number')
+  ) {
+    return '';
+  }
   switch (column.dataType) {
     case 'currency': {
       const num = Number(value);
@@ -85,6 +94,11 @@ export function formatCellValue<T = Record<string, unknown>>(
       return d.toISOString().slice(0, 10);
     }
     case 'boolean':
+      if (typeof value === 'string') {
+        return ['', 'false', '0', 'no', 'n', 'off'].includes(value.trim().toLowerCase())
+          ? 'false'
+          : 'true';
+      }
       return value ? 'true' : 'false';
     default:
       return String(value);
