@@ -313,9 +313,12 @@ function trailingNumberSeries(values: unknown[]): SeriesFn | null {
   const re = /^(.*?)(\d+)$/;
   const matches = (values as string[]).map((s) => re.exec(s));
   if (matches.some((m) => m === null)) return null;
-  const prefix = matches[0]![1];
+  let prefix = matches[0]![1];
   if (matches.some((m) => m![1] !== prefix)) return null;
-  const nums = matches.map((m) => Number(m![2]));
+  // A bare leading minus is a sign, not text: '-3' is the number -3.
+  const sign = prefix === '-' ? -1 : 1;
+  if (sign < 0) prefix = '';
+  const nums = matches.map((m) => sign * Number(m![2]));
   const digits = matches[0]![2];
   const width = digits.length > 1 && digits.startsWith('0') ? digits.length : 0;
   const step = nums.length === 1 ? 1 : constantStep(nums);
