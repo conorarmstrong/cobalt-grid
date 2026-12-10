@@ -39,4 +39,14 @@ describe('audit: date paste', () => {
       expect(coercePastedValue(s, dateCol)).toBe(s);
     }
   });
+
+  it('keeps the calendar date of a zone-less datetime east of UTC', () => {
+    process.env.TZ = 'Europe/Helsinki';
+    expect(coercePastedValue('2024-03-05T00:30:00', dateCol)).toBe('2024-03-05');
+  });
+
+  it('keeps the calendar date of a zone-less datetime west of UTC', () => {
+    process.env.TZ = 'America/Los_Angeles';
+    expect(coercePastedValue('2024-03-05T23:30:00', dateCol)).toBe('2024-03-05');
+  });
 });

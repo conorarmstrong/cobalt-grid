@@ -542,7 +542,9 @@ function parseDateInput(raw: string): string | null {
     [m, d, y] = [Number(us[1]), Number(us[2]), Number(us[3])];
   } else if (/^\d{4}-\d{2}-\d{2}[T ]/.test(s)) {
     const t = new Date(s);
-    return Number.isNaN(t.getTime()) ? null : t.toISOString().slice(0, 10);
+    if (Number.isNaN(t.getTime())) return null;
+    // Without a zone the text is local time, so keep its own calendar date.
+    return /(Z|[+-]\d{2}(:?\d{2})?)$/i.test(s) ? t.toISOString().slice(0, 10) : s.slice(0, 10);
   } else {
     const t = new Date(s);
     if (Number.isNaN(t.getTime()) || !MONTH_NAME.test(s)) return null;
