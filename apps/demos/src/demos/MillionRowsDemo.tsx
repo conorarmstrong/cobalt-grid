@@ -110,6 +110,8 @@ export const MillionRowsDemo: React.FC = () => {
     generate(size);
     const pending = timers.current;
     return () => {
+      // runId is a counter, not a DOM ref, so reading it at cleanup is intended.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       runId.current++;
       pending.forEach(clearTimeout);
       pending.clear();
