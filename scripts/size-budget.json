@@ -1,0 +1,5 @@
+{
+  "core": { "minified": 173500, "gzip": 58300 },
+  "react": { "minified": 245000, "gzip": 80500 },
+  "web-components": { "minified": 140400, "gzip": 46000 }
+}
