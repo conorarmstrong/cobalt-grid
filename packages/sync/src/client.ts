@@ -496,7 +496,8 @@ export class SyncClient<T = Record<string, unknown>> {
       getRows: async (request: ServerBlockRequest): Promise<ServerBlockResponse<T>> => {
         // Group only when the server says it can. Otherwise ask for flat rows and let the grid cope.
         const grouped = request.groupColumns.length > 0 && this.info?.features.grouping === true;
-        const aggregates = grouped ? (request.aggregates ?? []) : [];
+        // A server answers 400 to an aggregate it cannot compute, so only send the ones it can
+        const aggregates = grouped ? (request.aggregates ?? []).filter((a) => this.canAggregate(String(a.colKey), a.fn)) : [];
         this.view = {
           sort: new Set(request.sortModel.map((s) => String(s.colKey))),
           filter: new Set(request.filters.map((f) => String(f.colKey))),
@@ -1246,6 +1247,15 @@ export class SyncClient<T = Record<string, unknown>> {
         if (this.view.group.length === 0) this.invalidateQueued = true;
         break;
     }
+  }
+
+  /** Can the server compute `fn` over this column? Mirrors the aggregate rules in docs/PROTOCOL.md. */
+  private canAggregate(colKey: string, fn: string): boolean {
+    const col = this.info?.columns.find((c) => c.key === colKey);
+    if (!col) return false;
+    if (fn === 'sum' || fn === 'avg') return col.type === 'number';
+    if (fn === 'min' || fn === 'max') return col.type === 'number' || col.type === 'date';
+    return fn === 'count';
   }
 
   /** The group values of a row, outermost group column first. Empty cells are null, as on the wire. */

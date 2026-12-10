@@ -66,6 +66,30 @@ describe('sync with server-side groups', () => {
     engine.destroy();
   });
 
+  it('leaves out aggregates the server cannot compute', async () => {
+    const sim = new Sim();
+    const server = new ReferenceServer({ rows: 9, grouping: true, seedNote: groupOf });
+    const client = new SyncClient({ transport: new FakeTransport(server), table: 'items', mode: 'blocks', clientId: 'me', timers: sim.timers, random: () => 0.5, pollIntervalMs: 1000 });
+    const p = client.start();
+    await sim.runFor(50);
+    await p;
+    const engine = new GridEngine<Record<string, unknown>>({
+      columns: [
+        { key: 'name', title: 'Name', aggFunc: 'sum' },
+        { key: 'qty', title: 'Qty', aggFunc: 'sum' },
+        { key: 'ghost', title: 'Ghost', aggFunc: 'max' },
+        { key: 'note', title: 'Note' },
+      ],
+      serverSide: client.createServerDataSource({ blockSize: 3 }),
+      getRowId: (d) => String(d.id),
+      grouping: { columns: ['note'] },
+    });
+    client.attachEngine(engine);
+    await sim.runFor(10);
+    expect(server.blockLog[0].aggregates).toEqual([{ colKey: 'qty', fn: 'sum' }]);
+    engine.destroy();
+  });
+
   it('opens a group with its path and shows its rows with their keys', async () => {
     const { rows, open, asked, engine } = await setup();
     asked();
