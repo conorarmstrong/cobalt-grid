@@ -8,6 +8,7 @@ import { WebSocketServer } from 'ws';
 import { RequestError, badRequest, errorBody, notFound, tooLarge } from './errors.js';
 import { RateLimiter, StreamTokens } from './limits.js';
 import { ANONYMOUS, toUser } from './policy.js';
+import { PresenceHub } from './presence.js';
 import { Store } from './store.js';
 import { conformanceTable, ordersTable } from './tables.js';
 import { isProtocolInt } from './values.js';
@@ -48,6 +49,7 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
  *        Requests allowed per user, per client id and per address for failed sign-ins in each window. Default: off.
  * @param {number} [options.maxBodyBytes]  Largest request body and WebSocket frame. Default 1 MiB.
  * @param {number} [options.streamTokenTtlMs] Life of a stream token. Default and ceiling 60000.
+ * @param {number} [options.presenceTtlMs] Life of a presence entry after it was last received. Default 30000.
  */
 export function createServer(options = {}) {
   const {
@@ -63,6 +65,7 @@ export function createServer(options = {}) {
     rateLimit = null,
     maxBodyBytes = DEFAULT_MAX_BODY,
     streamTokenTtlMs = 60000,
+    presenceTtlMs,
     log = (...args) => console.error(...args),
   } = options;
 
@@ -73,6 +76,7 @@ export function createServer(options = {}) {
   const limiter = rateLimit ? new RateLimiter(rateLimit) : null;
   const streamTokens = new StreamTokens({ ttlMs: streamTokenTtlMs });
   const closers = new Set();
+  const presence = new PresenceHub({ ttlMs: presenceTtlMs });
 
   const baseHeaders = {};
   if (corsOrigin) {
@@ -209,6 +213,45 @@ export function createServer(options = {}) {
     };
   }
 
+
+  // Presence. Entries for a row or column the caller may not read are left out of what the caller gets.
+  function presenceBody(t, body) {
+    if (body.type !== 'presence') throw badRequest('type must be presence');
+    if (body.table !== t.name) throw badRequest('table in the body does not match the path');
+    if (typeof body.clientId !== 'string' || !ID_PATTERN.test(body.clientId)) throw badRequest('clientId is missing or not valid');
+    const c = body.cell;
+    if (c !== null && !(isObject(c) && typeof c.key === 'string' && typeof c.column === 'string' && t.byKey.has(c.column))) {
+      throw badRequest('cell must be null or an object with a key and a known column');
+    }
+    return body;
+  }
+
+  async function mayShow(t, acc, msg) {
+    if (msg.cell === null) return true;
+    if (!acc.view.byKey.has(msg.cell.column)) return false;
+    if (!acc.rowRules) return true;
+    const row = await store.getRow(store.db, t, msg.cell.key);
+    return row !== null && acc.canRead(row.values);
+  }
+
+  async function presenceList(t, acc, clientId) {
+    const entries = [];
+    for (const msg of presence.list(t.name, clientId)) if (await mayShow(t, acc, msg)) entries.push(msg);
+    return { type: 'presenceList', table: t.name, entries };
+  }
+
+  // Send each accepted presence message for table t to `send`, for a caller with access acc.
+  function onPresence(t, acc, clientId, send) {
+    return presence.subscribe(async (msg) => {
+      if (msg.table !== t.name || msg.clientId === clientId) return;
+      try {
+        if (await mayShow(t, acc, msg)) send(msg);
+      } catch (err) {
+        log('internal error', err);
+      }
+    });
+  }
+
   // Routes
 
   async function handleChanges(req, res, url, t, acc) {
@@ -276,6 +319,7 @@ export function createServer(options = {}) {
     const stop = () => {
       clearInterval(beat);
       off();
+      offPresence();
       closers.delete(closer);
     };
     const closer = () => {
@@ -297,6 +341,8 @@ export function createServer(options = {}) {
       );
     });
     const off = store.onChange((name) => name === t.name && pump());
+    // The stream does not know its client id, so the client drops its own entries.
+    const offPresence = onPresence(t, acc, null, (msg) => write('presence', msg));
     const beat = setInterval(() => {
       store.state(t.name).then(
         (st) => write('heartbeat', { type: 'heartbeat', seq: st.seq }),
@@ -329,6 +375,7 @@ export function createServer(options = {}) {
       checkMethod(req, ['POST']);
       req.resume();
       const t = store.getTable(conformanceTable.name);
+      presence.clearTable(t.name);
       sendJson(res, 200, { type: 'resetDone', table: t.name, seq: await store.resetFixture(t) });
       return;
     }
@@ -360,6 +407,17 @@ export function createServer(options = {}) {
     } else if (action === 'events') {
       checkMethod(req, ['GET']);
       handleSse(req, res, url, t, acc);
+    } else if (action === 'presence') {
+      checkMethod(req, ['GET', 'POST']);
+      if (req.method === 'GET') {
+        const clientId = url.searchParams.get('clientId');
+        if (clientId === null || !ID_PATTERN.test(clientId)) throw badRequest('clientId is required and must be a valid client id');
+        sendJson(res, 200, await presenceList(t, acc, clientId));
+      } else {
+        const body = presenceBody(t, await readJson(req));
+        presence.set(t.name, user, body);
+        sendJson(res, 200, await presenceList(t, acc, body.clientId));
+      }
     } else if (action === 'socket') {
       checkMethod(req, ['GET']);
       throw badRequest('this path needs a WebSocket upgrade');
@@ -482,6 +540,7 @@ export function createServer(options = {}) {
       last = await drain(t, acc, last, send, send);
     });
     const off = store.onChange((name) => name === t.name && pump());
+    let offPresence = () => {};
     const beat = setInterval(() => {
       store.state(t.name).then(
         (st) => send({ type: 'heartbeat', seq: st.seq }),
@@ -491,6 +550,7 @@ export function createServer(options = {}) {
     const stop = () => {
       clearInterval(beat);
       off();
+      offPresence();
       closers.delete(closer);
     };
     const closer = () => {
@@ -526,7 +586,19 @@ export function createServer(options = {}) {
           return;
         }
         last = msg.since;
+        offPresence();
+        offPresence = onPresence(t, acc, msg.clientId, send);
         pump();
+      } else if (msg.type === 'presence') {
+        try {
+          presenceBody(t, msg);
+        } catch {
+          ws.close(4400, 'bad presence');
+          return;
+        }
+        // Presence is lossy, so a caller over the limit is ignored rather than answered.
+        if (limiter?.take(authenticate ? `user:${acc.user.id}` : address)) return;
+        presence.set(t.name, acc.user, msg);
       } else if (msg.type === 'mutation') {
         const mutationId = typeof msg.mutationId === 'string' ? msg.mutationId : undefined;
         try {

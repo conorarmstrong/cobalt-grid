@@ -17,7 +17,7 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isTemp = (k) => k.startsWith('tmp:');
 const keyLength = (k) => charLength(k);
 
-export const FEATURES = Object.freeze({ longPoll: true, sse: true, websocket: true, presence: false, regex: false });
+export const FEATURES = Object.freeze({ longPoll: true, sse: true, websocket: true, presence: true, regex: false });
 
 export class Store {
   /**

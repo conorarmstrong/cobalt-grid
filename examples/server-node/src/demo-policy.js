@@ -17,7 +17,7 @@ const OWNERS = {
   'Harbour & Co': 'bob',
 };
 
-const USERS = { 'alice-secret': { id: 'alice' }, 'bob-secret': { id: 'bob' } };
+const USERS = { 'alice-secret': { id: 'alice', name: 'Alice' }, 'bob-secret': { id: 'bob', name: 'Bob' } };
 
 export const demoPolicy = {
   authenticate(req) {
