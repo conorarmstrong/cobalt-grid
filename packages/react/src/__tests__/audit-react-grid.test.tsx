@@ -199,4 +199,26 @@ describe('audit react grid', () => {
     }
   });
 
+  it('single-value paste fill keeps a value containing a tab intact', () => {
+    const m = mount();
+    act(() => m.api.engine.updateCells([{ rowId: 1, colKey: 'name', value: 'a\tb' }]));
+    clickCell(m, 0, 0);
+    const vp = viewport(m);
+    const copy = new Event('copy', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
+    const store: Record<string, string> = {};
+    copy.clipboardData = { setData: (k: string, v: string) => (store[k] = v), getData: (k: string) => store[k] ?? '' };
+    act(() => {
+      vp.dispatchEvent(copy);
+    });
+    expect(store['text/plain']).toBe('"a\tb"');
+    clickCell(m, 1, 0);
+    clickCell(m, 2, 0, { shift: true });
+    const paste = new Event('paste', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
+    paste.clipboardData = { getData: () => store['text/plain'] };
+    act(() => {
+      vp.dispatchEvent(paste);
+    });
+    expect(data(m, 2).name).toBe('a\tb');
+    expect(data(m, 3).name).toBe('a\tb');
+  });
 });
