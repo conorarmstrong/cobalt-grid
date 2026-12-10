@@ -300,7 +300,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       };
       columns.forEach((col, cIdx) => {
         const text = cells[cIdx]?.textContent?.trim() ?? '';
-        if (col.dataType === 'number' || col.dataType === 'currency') {
+        if (text !== '' && (col.dataType === 'number' || col.dataType === 'currency')) {
           const n = Number(text.replace(/[$,\s]/g, ''));
           rec[col.key] = Number.isNaN(n) ? text : n;
         } else {
