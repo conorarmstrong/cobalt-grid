@@ -1,0 +1,390 @@
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import type {
+  ColumnFilter,
+  ColumnKey,
+  GridEngine,
+  GridOptions,
+  GridState,
+  GroupingState,
+  PaginationState,
+  PinPosition,
+  PivotConfig,
+  RowId,
+  SortModelItem,
+} from '@cobalt-grid/core';
+
+/** Column layout state that can be controlled together. */
+export interface CobaltColumnState {
+  /** Every column key, in display order */
+  columnOrder: ColumnKey[];
+  /** Pixel width per column key */
+  columnWidths: Record<ColumnKey, number>;
+  /** Keys of the hidden columns */
+  hiddenColumns: ColumnKey[];
+  /** Pinned side per column key. `null` or a missing key means not pinned. */
+  pinnedColumns: Record<ColumnKey, PinPosition>;
+}
+
+/** The parts of grouping that `onGroupingChange` reports. Expanded groups have their own prop. */
+export type CobaltGroupingChange = Pick<GroupingState, 'columns'> & { defaultExpanded: boolean };
+
+/**
+ * Props that make grid state controlled. A piece of state is controlled when its value
+ * prop and its change callback are both given. With only the value, it stays an initial
+ * value, as before. With only the callback, the grid owns the state and still reports it.
+ */
+export interface CobaltGridControlledProps {
+  /** Controlled with `sortModel` */
+  onSortModelChange?: (sortModel: SortModelItem[]) => void;
+  /** Controlled with `filters` */
+  onFiltersChange?: (filters: ColumnFilter[]) => void;
+  /** Controlled with `quickSearch` */
+  onQuickSearchChange?: (quickSearch: string) => void;
+  /** Controlled with `grouping`. Only `columns` and `defaultExpanded` are controlled. */
+  onGroupingChange?: (grouping: CobaltGroupingChange) => void;
+  /** Controlled with `pivot` */
+  onPivotChange?: (pivot: PivotConfig) => void;
+  /** Controlled with `pagination` */
+  onPaginationChange?: (pagination: PaginationState) => void;
+  /** Column order, widths, pinning and visibility. Fields you leave out are not controlled. */
+  columnState?: Partial<CobaltColumnState>;
+  onColumnStateChange?: (columnState: CobaltColumnState) => void;
+  /** Selected row ids. Controlled with `onSelectionChanged`. */
+  selectedRowIds?: RowId[];
+  onSelectionChanged?: (selectedRowIds: RowId[]) => void;
+  /** Expanded state per group key. Controlled with `onExpandedGroupsChange`. */
+  expandedGroups?: Record<string, boolean>;
+  onExpandedGroupsChange?: (expandedGroups: Record<string, boolean>) => void;
+}
+
+type ControlledProps<T> = CobaltGridControlledProps &
+  Pick<GridOptions<T>, 'sortModel' | 'filters' | 'quickSearch' | 'grouping' | 'pivot' | 'pagination'>;
+
+interface Slice<T> {
+  /** The value prop, as the caller wrote it */
+  prop: unknown;
+  onChange: ((value: unknown) => void) | undefined;
+  /** Engine references the slice reads from. Unchanged references mean an unchanged slice. */
+  deps: (s: GridState<T>) => readonly unknown[];
+  read: (s: GridState<T>) => unknown;
+  /** Fill the fields a partial prop leaves out from the current value */
+  complete: (prop: unknown, current: unknown) => unknown;
+  write: (e: GridEngine<T>, target: unknown) => void;
+  equal: (a: unknown, b: unknown) => boolean;
+  /** Shape handed to the callback */
+  out: (value: unknown) => unknown;
+}
+
+interface SliceSpec<T, V, P> {
+  prop: P | undefined;
+  onChange: ((value: never) => void) | undefined;
+  deps: (s: GridState<T>) => readonly unknown[];
+  read: (s: GridState<T>) => V;
+  complete?: (prop: P, current: V) => V;
+  write: (e: GridEngine<T>, target: V) => void;
+  equal?: (a: V, b: V) => boolean;
+  out?: (value: V) => unknown;
+}
+
+function slice<T, V, P = V>(spec: SliceSpec<T, V, P>): Slice<T> {
+  return {
+    prop: spec.prop,
+    onChange: spec.onChange as Slice<T>['onChange'],
+    deps: spec.deps,
+    read: spec.read,
+    complete: (spec.complete ?? ((p: P) => p as unknown as V)) as Slice<T>['complete'],
+    write: spec.write as Slice<T>['write'],
+    equal: (spec.equal ?? valueEqual) as Slice<T>['equal'],
+    out: (spec.out ?? ((v: V) => v)) as Slice<T>['out'],
+  };
+}
+
+/** Structural equality for the plain data the grid state is made of. */
+export function valueEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (a instanceof Date || b instanceof Date) {
+    return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+  }
+  const arrA = Array.isArray(a);
+  if (arrA !== Array.isArray(b)) return false;
+  if (arrA) {
+    const x = a as unknown[];
+    const y = b as unknown[];
+    if (x.length !== y.length) return false;
+    for (let i = 0; i < x.length; i++) if (!valueEqual(x[i], y[i])) return false;
+    return true;
+  }
+  const ra = a as Record<string, unknown>;
+  const rb = b as Record<string, unknown>;
+  const ka = Object.keys(ra).filter((k) => ra[k] !== undefined);
+  const kb = Object.keys(rb).filter((k) => rb[k] !== undefined);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) if (!valueEqual(ra[k], rb[k])) return false;
+  return true;
+}
+
+function setEqual<V>(a: ReadonlySet<V>, b: ReadonlySet<V>): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const v of a) if (!b.has(v)) return false;
+  return true;
+}
+
+function pinnedEqual(a: Record<ColumnKey, PinPosition>, b: Record<ColumnKey, PinPosition>): boolean {
+  if (a === b) return true;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if ((a[k] ?? null) !== (b[k] ?? null)) return false;
+  }
+  return true;
+}
+
+interface InternalColumnState {
+  columnOrder: ColumnKey[];
+  columnWidths: Record<ColumnKey, number>;
+  hiddenColumns: Set<ColumnKey>;
+  pinnedColumns: Record<ColumnKey, PinPosition>;
+}
+
+function columnStateEqual(a: InternalColumnState, b: InternalColumnState): boolean {
+  return (
+    valueEqual(a.columnOrder, b.columnOrder) &&
+    valueEqual(a.columnWidths, b.columnWidths) &&
+    setEqual(a.hiddenColumns, b.hiddenColumns) &&
+    pinnedEqual(a.pinnedColumns, b.pinnedColumns)
+  );
+}
+
+function buildSlices<T>(props: ControlledProps<T>): Slice<T>[] {
+  return [
+    slice<T, SortModelItem[]>({
+      prop: props.sortModel,
+      onChange: props.onSortModelChange,
+      deps: (s) => [s.sortModel],
+      read: (s) => s.sortModel,
+      write: (e, v) => e.setSortModel(v),
+    }),
+    slice<T, ColumnFilter[]>({
+      prop: props.filters,
+      onChange: props.onFiltersChange,
+      deps: (s) => [s.filters],
+      read: (s) => s.filters,
+      write: (e, v) => e.setFilters(v),
+    }),
+    slice<T, string>({
+      prop: props.quickSearch,
+      onChange: props.onQuickSearchChange,
+      deps: (s) => [s.quickSearch],
+      read: (s) => s.quickSearch,
+      write: (e, v) => e.setQuickSearch(v),
+    }),
+    slice<T, CobaltGroupingChange, Partial<GroupingState>>({
+      prop: props.grouping,
+      onChange: props.onGroupingChange,
+      deps: (s) => [s.grouping.columns, s.grouping.defaultExpanded],
+      read: (s) => ({ columns: s.grouping.columns, defaultExpanded: s.grouping.defaultExpanded ?? true }),
+      complete: (p, cur) => ({
+        columns: p.columns ?? cur.columns,
+        defaultExpanded: p.defaultExpanded ?? cur.defaultExpanded,
+      }),
+      write: (e, v) => e.setGrouping({ columns: v.columns, defaultExpanded: v.defaultExpanded }),
+    }),
+    slice<T, Record<string, boolean>>({
+      prop: props.expandedGroups,
+      onChange: props.onExpandedGroupsChange,
+      deps: (s) => [s.grouping.expandedGroups],
+      read: (s) => s.grouping.expandedGroups,
+      write: (e, v) => e.setGrouping({ expandedGroups: v }),
+    }),
+    slice<T, PivotConfig, Partial<PivotConfig>>({
+      prop: props.pivot,
+      onChange: props.onPivotChange,
+      deps: (s) => [s.pivot],
+      read: (s) => s.pivot,
+      complete: (p, cur) => ({ ...cur, ...p }),
+      write: (e, v) => e.setPivot(v),
+    }),
+    slice<T, PaginationState, Partial<PaginationState>>({
+      prop: props.pagination,
+      onChange: props.onPaginationChange,
+      deps: (s) => [s.pagination],
+      read: (s) => s.pagination,
+      complete: (p, cur) => ({ ...cur, ...p }),
+      write: (e, v) => e.setPagination(v),
+    }),
+    slice<T, InternalColumnState, Partial<CobaltColumnState>>({
+      prop: props.columnState,
+      onChange: props.onColumnStateChange,
+      deps: (s) => [s.columnOrder, s.columnWidths, s.hiddenColumns, s.pinnedColumns],
+      read: (s) => ({
+        columnOrder: s.columnOrder,
+        columnWidths: s.columnWidths,
+        hiddenColumns: s.hiddenColumns,
+        pinnedColumns: s.pinnedColumns,
+      }),
+      complete: (p, cur) => ({
+        columnOrder: p.columnOrder ?? cur.columnOrder,
+        columnWidths: p.columnWidths ? { ...cur.columnWidths, ...p.columnWidths } : cur.columnWidths,
+        hiddenColumns: p.hiddenColumns ? new Set(p.hiddenColumns) : cur.hiddenColumns,
+        pinnedColumns: p.pinnedColumns ?? cur.pinnedColumns,
+      }),
+      write: (e, v) =>
+        e.restoreState({
+          columnOrder: v.columnOrder,
+          columnWidths: v.columnWidths,
+          userSizedColumns: Object.keys(v.columnWidths),
+          hiddenColumns: Array.from(v.hiddenColumns),
+          pinnedColumns: v.pinnedColumns,
+        }),
+      equal: columnStateEqual,
+      out: (v) => ({
+        columnOrder: [...v.columnOrder],
+        columnWidths: { ...v.columnWidths },
+        hiddenColumns: Array.from(v.hiddenColumns),
+        pinnedColumns: { ...v.pinnedColumns },
+      }),
+    }),
+    slice<T, Set<RowId>, RowId[]>({
+      prop: props.selectedRowIds,
+      onChange: props.onSelectionChanged,
+      deps: (s) => [s.selectedRowIds],
+      read: (s) => s.selectedRowIds,
+      complete: (p) => new Set(p),
+      write: (e, v) => e.setSelectedRowIds(v),
+      equal: setEqual,
+      out: (v) => Array.from(v),
+    }),
+  ];
+}
+
+interface Track {
+  /** Last value seen on the engine, per slice */
+  last: unknown[];
+  deps: Array<readonly unknown[]>;
+  /** The target we last wrote, and what the engine held afterwards (it may clamp) */
+  writtenTarget: unknown[];
+  writtenResult: unknown[];
+  propSeen: unknown[];
+  busy: boolean;
+}
+
+const isControlled = <T>(s: Slice<T>): boolean => s.prop !== undefined && s.onChange !== undefined;
+
+function sameDeps(a: readonly unknown[] | undefined, b: readonly unknown[]): boolean {
+  if (!a || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * Makes grid state controllable. A controlled slice follows its prop and, when the user
+ * or the engine API asks for a change, reports it through the callback and puts the
+ * engine back to the prop. An uncontrolled slice keeps its own value and still reports.
+ * A new but equal prop (compared by value) does nothing to the engine.
+ */
+export function useControlledGridState<T>(engine: GridEngine<T>, props: ControlledProps<T>): void {
+  const slices = buildSlices(props);
+  const slicesRef = useRef(slices);
+  slicesRef.current = slices;
+  const trackRef = useRef<Track | null>(null);
+
+  const getTrack = (): Track => {
+    if (!trackRef.current) {
+      const state = engine.getState();
+      trackRef.current = {
+        last: slices.map((s) => s.read(state)),
+        deps: slices.map((s) => s.deps(state)),
+        writtenTarget: [],
+        writtenResult: [],
+        propSeen: [],
+        busy: false,
+      };
+    }
+    return trackRef.current;
+  };
+
+  /** Write every controlled slice that has drifted from its prop. Returns whether anything was written. */
+  const reconcile = (track: Track): void => {
+    const current = slicesRef.current;
+    for (let pass = 0; pass < 2; pass++) {
+      const written: number[] = [];
+      engine.batch(() => {
+        current.forEach((s, i) => {
+          if (!isControlled(s)) return;
+          const cur = s.read(engine.getState());
+          const target = s.complete(s.prop, cur);
+          if (s.equal(cur, target)) return;
+          // The engine can clamp a value (a page past the end). Leave that result alone.
+          const wt = track.writtenTarget[i];
+          if (wt !== undefined && s.equal(wt, target) && s.equal(cur, track.writtenResult[i])) return;
+          s.write(engine, target);
+          track.writtenTarget[i] = target;
+          written.push(i);
+        });
+      });
+      if (written.length === 0) return;
+      for (const i of written) track.writtenResult[i] = current[i].read(engine.getState());
+    }
+  };
+
+  const refresh = (track: Track): void => {
+    const state = engine.getState();
+    slicesRef.current.forEach((s, i) => {
+      const d = s.deps(state);
+      if (sameDeps(track.deps[i], d)) return;
+      track.deps[i] = d;
+      track.last[i] = s.read(state);
+    });
+  };
+
+  // Apply prop changes before paint
+  useLayoutEffect(() => {
+    const track = getTrack();
+    const current = slicesRef.current;
+    let changed = false;
+    current.forEach((s, i) => {
+      if (!isControlled(s) || track.propSeen[i] === s.prop) return;
+      track.propSeen[i] = s.prop;
+      changed = true;
+    });
+    if (!changed) return;
+    track.busy = true;
+    try {
+      reconcile(track);
+      refresh(track);
+    } finally {
+      track.busy = false;
+    }
+    // Props are read through the ref, so this runs after every render by design.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+
+  // Report engine changes, and undo them for controlled slices
+  useEffect(() => {
+    return engine.subscribe((state) => {
+      const track = getTrack();
+      if (track.busy) return;
+      const current = slicesRef.current;
+      const changes: Array<{ s: Slice<T>; value: unknown }> = [];
+      current.forEach((s, i) => {
+        const d = s.deps(state);
+        if (sameDeps(track.deps[i], d)) return;
+        track.deps[i] = d;
+        const value = s.read(state);
+        const moved = !s.equal(value, track.last[i]);
+        track.last[i] = value;
+        if (moved && s.onChange) changes.push({ s, value });
+      });
+      if (changes.length === 0) return;
+      track.busy = true;
+      try {
+        reconcile(track);
+        refresh(track);
+      } finally {
+        track.busy = false;
+      }
+      for (const { s, value } of changes) s.onChange?.(s.out(value));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine]);
+}

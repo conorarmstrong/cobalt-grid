@@ -25,6 +25,7 @@ import {
   type RowsChangedEvent,
 } from '@cobalt-grid/core';
 import { useCobaltGrid, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
+import { useControlledGridState, type CobaltGridControlledProps } from '../hooks/useControlledGridState.js';
 import { IntegratedChart, type ChartDatum, type ChartSeries, type ChartType } from './IntegratedChart.js';
 import {
   GridRowView,
@@ -79,7 +80,9 @@ export interface ContextMenuParams<T = Record<string, unknown>> {
   api: CobaltGridApi<T>;
 }
 
-export interface CobaltGridProps<T = Record<string, unknown>> extends Omit<GridOptions<T>, 'columns'> {
+export interface CobaltGridProps<T = Record<string, unknown>>
+  extends Omit<GridOptions<T>, 'columns'>,
+    CobaltGridControlledProps {
   columns: CobaltGridColumn<T>[];
   theme?: CobaltGridTheme;
   height?: number | string;
@@ -113,7 +116,6 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends Omit<GridO
   onGridReady?: (api: CobaltGridApi<T>) => void;
   apiRef?: React.MutableRefObject<CobaltGridApi<T> | null>;
   onCellValueChanged?: (changes: CellMutation[], source: string) => void;
-  onSelectionChanged?: (selectedRowIds: RowId[]) => void;
   onRowClicked?: (row: GridRow<T>, rowIndex: number) => void;
   onRowDoubleClicked?: (row: GridRow<T>, rowIndex: number) => void;
   /** Fired after a row is dragged to a new position (`enableRowDrag`) */
@@ -184,7 +186,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onGridReady,
     apiRef,
     onCellValueChanged,
-    onSelectionChanged,
     onRowClicked,
     onRowDoubleClicked,
     onRowMoved,
@@ -217,6 +218,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     canRedo,
     formulaSeen,
   } = hook;
+
+  useControlledGridState(engine, props);
 
   const gridId = useId();
   const t = useMemo(() => createTranslator(localeText), [localeText]);
@@ -662,17 +665,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [api, apiRef, onGridReady]);
 
   // ---------- Notifications ----------
-  const selectionCb = useRef(onSelectionChanged);
-  selectionCb.current = onSelectionChanged;
-  const firstSelection = useRef(true);
-  useEffect(() => {
-    if (firstSelection.current) {
-      firstSelection.current = false;
-      return;
-    }
-    selectionCb.current?.(Array.from(state.selectedRowIds));
-  }, [state.selectedRowIds]);
-
   const firstAnnounce = useRef(true);
   useEffect(() => {
     if (firstAnnounce.current) {
