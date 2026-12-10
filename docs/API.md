@@ -352,7 +352,7 @@ Cost is one pass over the tree. `sum`, `avg`, `min`, `max` and `count` merge chi
 
 | Type | Fields |
 | --- | --- |
-| `CellAddress` | `rowIndex`, `colIndex`, `rowId?`, `colKey?`. Indexes are into `visibleRows` and `visibleColumns`. |
+| `CellAddress` | `rowIndex`, `colIndex`, `rowId?`, `colKey?`. Indexes are into `visibleRows` and `visibleColumns`. The engine fills `rowId` and `colKey` when you set an address, and keeps the indexes in step with them. See [selection follows the row](#selection-and-editing-state). |
 | `CellRange` | `start: CellAddress`, `end: CellAddress`. Either corner may be larger. |
 | `CellUpdate` | `rowId`, `colKey`, `value`. |
 | `CellMutation` | `rowId`, `colKey`, `before`, `after`. |
@@ -522,6 +522,20 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `selectAllRows` | `(selected: boolean) => void` | Selects every non-group, non-detail row across all pages, or clears. |
 | `setSelectedRowIds` | `(rowIds: Iterable<RowId>) => void` | Replaces the selection. |
 | `setValidationErrors` | `(errors: Record<string, ValidationResult>) => void` | Replaces the error map. |
+
+Selection follows the row. After every row or column recompute, the engine re-resolves the active cell, the editing cell and every range from `rowId` and `colKey` to new indexes. An insert, a remove, a sort, a filter, a column move or a pushed change keeps each address on the same record and column. The rules:
+
+- The active cell whose row or column has gone moves to the nearest valid index. It is cleared when no rows or columns remain.
+- The editing cell whose row or column has gone is cleared, which closes the editor.
+- A range is two corners, and each corner follows its own record. The range is the rectangle between the two corners in the new order. If the rows between them are no longer contiguous, it still spans corner to corner and covers whatever sits between them now.
+- A range with one lost corner moves that corner to the nearest valid index. A range with both corners lost is dropped.
+- Rows that leave the current page count as gone.
+- The server-side row model is not re-anchored, because its rows load in blocks.
+
+`setActiveCell`, `setSelectionRanges` and `setEditingCell` fill a missing `rowId` or `colKey` from the indexes, so addresses you pass in without them still follow the row. `selectedRowIds` was always keyed by id.
+
+The React grid also holds the viewport still. When rows are inserted or removed above the viewport, the row at the top stays where it is on screen. This does not apply at the very top, after a sort, filter, search or page change, when that row is gone, or when scroll scaling is active.
+
 
 ### Grouping, tree, pivot and master-detail
 
