@@ -1044,5 +1044,4 @@ For data that is not in a table, set `src="/orders.json"`. The response can be a
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.
 - Tree data has no aggregation up the tree.
 - Server-side grids are read-only and cannot group, pivot or paginate.
-- Header sorting, the column menu and resizing are pointer only. See [Keyboard and mouse](KEYBOARD.md#what-the-keyboard-cannot-do).
 - Cells are one line tall. Text is clipped with an ellipsis, and there is no wrapping or automatic row height.

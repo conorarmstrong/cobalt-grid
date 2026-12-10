@@ -1688,3 +1688,197 @@ describe('CobaltGrid props synchronisation', () => {
     expect(m.container.innerHTML).toBe('');
   });
 });
+
+describe('CobaltGrid header keyboard focus', () => {
+  const activeId = (m: Mounted) => viewport(m).getAttribute('aria-activedescendant');
+  const toHeader = (m: Mounted, ci = 1) => {
+    clickCell(m, 0, ci);
+    press(viewport(m), 'ArrowUp');
+  };
+  const liveText = (m: Mounted) => q(m.container, '.cg-sr-only')?.textContent;
+  const BANDED: CobaltGridColumn<Rec>[] = [
+    { key: 'name', title: 'Name', width: 120 },
+    { key: 'qty', title: 'Qty', dataType: 'number', width: 100, groupHeader: 'Figures' },
+    { key: 'pct', title: 'Pct', dataType: 'percent', width: 100, groupHeader: 'Figures' },
+  ];
+
+  it('arrow up from the first row focuses the header cell, arrow down returns', () => {
+    const m = mount();
+    toHeader(m);
+    expect(activeId(m)).toBe(header(m, 'qty').id);
+    expect(header(m, 'qty').classList.contains('cg-header-focused')).toBe(true);
+    press(viewport(m), 'ArrowRight');
+    expect(activeId(m)).toBe(header(m, 'pct').id);
+    press(viewport(m), 'End');
+    expect(activeId(m)).toBe(header(m, 'ro').id);
+    press(viewport(m), 'Home');
+    expect(activeId(m)).toBe(header(m, 'name').id);
+    press(viewport(m), 'ArrowDown');
+    expect(active(m)).toEqual([0, 0]);
+    expect(activeId(m)).toBe(q(m.container, '.cg-cell-active')?.id);
+  });
+
+  it('arrow up does not enter the header from lower rows or with Shift', () => {
+    const m = mount();
+    clickCell(m, 1, 1);
+    press(viewport(m), 'ArrowUp');
+    expect(active(m)).toEqual([0, 1]);
+    press(viewport(m), 'ArrowUp', { shift: true });
+    expect(activeId(m)).toBe(q(m.container, '.cg-cell-active')?.id);
+  });
+
+  it('Enter and Space sort, Shift adds a column to the sort and the change is announced', () => {
+    const m = mount();
+    toHeader(m);
+    press(viewport(m), 'Enter');
+    expect(state(m).sortModel).toEqual([{ colKey: 'qty', direction: 'asc' }]);
+    expect(liveText(m)).toBe('Sorted by Qty ascending');
+    press(viewport(m), ' ');
+    expect(state(m).sortModel).toEqual([{ colKey: 'qty', direction: 'desc' }]);
+    press(viewport(m), 'ArrowLeft');
+    press(viewport(m), 'Enter', { shift: true });
+    expect(state(m).sortModel.map((s) => s.colKey)).toEqual(['qty', 'name']);
+    expect(activeId(m)).toBe(header(m, 'name').id);
+  });
+
+  it('keys do not edit or clear the hidden active cell', () => {
+    const m = mount();
+    toHeader(m, 0);
+    press(viewport(m), 'F2');
+    press(viewport(m), 'a');
+    press(viewport(m), 'Delete');
+    expect(state(m).editingCell).toBeNull();
+    expect(data(m, 1).name).toBe('Alice');
+  });
+
+  it('Alt + Shift + arrows resize and announce the width', () => {
+    const m = mount();
+    toHeader(m);
+    press(viewport(m), 'ArrowRight', { alt: true, shift: true });
+    expect(state(m).columnWidths['qty']).toBe(110);
+    expect(liveText(m)).toBe('Qty width 110 pixels');
+    press(viewport(m), 'ArrowLeft', { alt: true, shift: true });
+    press(viewport(m), 'ArrowLeft', { alt: true, shift: true });
+    expect(state(m).columnWidths['qty']).toBe(90);
+  });
+
+  it('resizing is limited by minWidth and ignored when resizable is false', () => {
+    const m = mount({
+      columns: [
+        { key: 'name', title: 'Name', width: 120, minWidth: 115 },
+        { key: 'qty', title: 'Qty', width: 100, resizable: false },
+      ],
+    });
+    toHeader(m, 0);
+    press(viewport(m), 'ArrowLeft', { alt: true, shift: true });
+    expect(state(m).columnWidths['name']).toBe(115);
+    press(viewport(m), 'ArrowRight');
+    press(viewport(m), 'ArrowRight', { alt: true, shift: true });
+    expect(state(m).columnWidths['qty']).toBe(100);
+  });
+
+  it('Ctrl + Shift + arrows move the column and announce its position', () => {
+    const m = mount();
+    toHeader(m);
+    press(viewport(m), 'ArrowRight', { ctrl: true, shift: true });
+    expect(state(m).visibleColumns.map((c) => c.key)).toEqual(['name', 'pct', 'qty', 'done', 'ro']);
+    expect(liveText(m)).toBe('Moved Qty to position 3');
+    expect(activeId(m)).toBe(header(m, 'qty').id);
+    press(viewport(m), 'ArrowLeft', { meta: true, shift: true });
+    press(viewport(m), 'ArrowLeft', { meta: true, shift: true });
+    expect(state(m).visibleColumns.map((c) => c.key)).toEqual(['qty', 'name', 'pct', 'done', 'ro']);
+    press(viewport(m), 'ArrowLeft', { ctrl: true, shift: true });
+    expect(state(m).visibleColumns[0].key).toBe('qty');
+  });
+
+  it('reorderable false stops the move', () => {
+    const m = mount({ columns: [{ ...COLUMNS[0], reorderable: false }, COLUMNS[1]] });
+    toHeader(m, 0);
+    press(viewport(m), 'ArrowRight', { ctrl: true, shift: true });
+    expect(state(m).visibleColumns.map((c) => c.key)).toEqual(['name', 'qty']);
+  });
+
+  it('Alt + Down and Shift + F10 open the column menu', () => {
+    const m = mount();
+    toHeader(m);
+    press(viewport(m), 'ArrowDown', { alt: true });
+    expect(q(document.body, '.cg-popover')).not.toBeNull();
+    press(q(document.body, '.cg-popover') as HTMLElement, 'Escape');
+    expect(q(document.body, '.cg-popover')).toBeNull();
+    press(viewport(m), 'F10', { shift: true });
+    expect(q(document.body, '.cg-popover')).not.toBeNull();
+  });
+
+  it('the menu stays closed when enableColumnMenu is off', () => {
+    const m = mount({ enableColumnMenu: false });
+    toHeader(m);
+    press(viewport(m), 'ContextMenu');
+    expect(q(document.body, '.cg-popover')).toBeNull();
+  });
+
+  it('Tab leaves the grid and hands focus back to the cells', () => {
+    const m = mount();
+    toHeader(m);
+    const ev = press(viewport(m), 'Tab');
+    expect(ev.defaultPrevented).toBe(false);
+    expect(activeId(m)).toBe(q(m.container, '.cg-cell-active')?.id);
+  });
+
+  it('column group bands sit above the header and Enter collapses them', () => {
+    const m = mount({ columns: BANDED });
+    toHeader(m, 1);
+    press(viewport(m), 'ArrowUp');
+    const band = q(m.container, '.cg-header-band[aria-expanded]') as HTMLElement;
+    expect(activeId(m)).toBe(band.id);
+    press(viewport(m), 'ArrowRight');
+    expect(activeId(m)).toBe(band.id);
+    press(viewport(m), 'Home');
+    expect(activeId(m)).not.toBe(band.id);
+    press(viewport(m), 'End');
+    expect(activeId(m)).toBe(band.id);
+    press(viewport(m), 'Enter');
+    expect(band.getAttribute('aria-expanded')).toBe('false');
+    expect(state(m).visibleColumns.map((c) => c.key)).toEqual(['name', 'qty']);
+    expect(liveText(m)).toBe('Figures collapsed');
+    press(viewport(m), ' ');
+    expect(liveText(m)).toBe('Figures expanded');
+    press(viewport(m), 'ArrowDown');
+    expect(activeId(m)).toBe(header(m, 'qty').id);
+  });
+
+  it('the floating filter row is the last stop before the body', () => {
+    const m = mount({ showFloatingFilters: true });
+    toHeader(m);
+    const cellEl = q(m.container, '[data-filter-col="qty"]') as HTMLElement;
+    expect(activeId(m)).toBe(cellEl.id);
+    expect(cellEl.getAttribute('role')).toBe('gridcell');
+    press(viewport(m), 'ArrowUp');
+    expect(activeId(m)).toBe(header(m, 'qty').id);
+    press(viewport(m), 'ArrowDown');
+    press(viewport(m), 'ArrowDown');
+    expect(active(m)).toEqual([0, 1]);
+  });
+
+  it('Enter focuses the floating filter input and Escape comes back', () => {
+    const m = mount({ showFloatingFilters: true });
+    toHeader(m);
+    press(viewport(m), 'Enter');
+    const input = q<HTMLInputElement>(m.container, 'input[aria-label="Filter Qty"]') as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    setValue(input, '>25');
+    press(input, 'ArrowUp');
+    expect(document.activeElement).toBe(input);
+    press(input, 'Escape');
+    expect(document.activeElement).toBe(viewport(m));
+    expect(activeId(m)).toBe((q(m.container, '[data-filter-col="qty"]') as HTMLElement).id);
+    expect(rowOrder(m)).toEqual([2, 4, 5]);
+  });
+
+  it('a body click clears header focus', () => {
+    const m = mount();
+    toHeader(m);
+    clickCell(m, 2, 2);
+    expect(activeId(m)).toBe(q(m.container, '.cg-cell-active')?.id);
+    expect(qa(m.container, '.cg-header-focused')).toHaveLength(0);
+  });
+});
