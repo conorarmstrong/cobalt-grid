@@ -60,6 +60,8 @@ export function heldRows<T>(
 ): GridRow<T>[] {
   if (hold.memoRows && hold.memoRaw === raw) return hold.memoRows;
 
+  // Forget rows that have gone, so one that comes back is treated as new
+  for (const id of hold.known) if (!index.has(id)) hold.known.delete(id);
   const fresh: GridRow<T>[] = [];
   for (const r of raw) if (!hold.known.has(r.id)) fresh.push(r);
   if (fresh.length > 0) {
