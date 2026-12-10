@@ -254,16 +254,27 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.render();
   }
 
+  private appliedQs: string | null = null;
+  private appliedPagination = '';
+
   private syncAttributes(): void {
+    // Apply an attribute only when it changed, so runtime state is not reverted
     const qs = this.getAttribute('quick-search');
-    if (qs !== null && qs !== this.engine.getState().quickSearch) {
-      this.engine.setQuickSearch(qs);
+    if (qs !== this.appliedQs) {
+      this.appliedQs = qs;
+      if (qs !== null && qs !== this.engine.getState().quickSearch) {
+        this.engine.setQuickSearch(qs);
+      }
     }
     const pag = this.hasAttribute('pagination');
     const pageSize = Number(this.getAttribute('page-size')) || 50;
-    const curPag = this.engine.getState().pagination;
-    if (curPag.enabled !== pag || curPag.pageSize !== pageSize) {
-      this.engine.setPagination({ enabled: pag, pageSize });
+    const pagKey = `${pag}:${pageSize}`;
+    if (pagKey !== this.appliedPagination) {
+      this.appliedPagination = pagKey;
+      const curPag = this.engine.getState().pagination;
+      if (curPag.enabled !== pag || curPag.pageSize !== pageSize) {
+        this.engine.setPagination({ enabled: pag, pageSize });
+      }
     }
   }
 
