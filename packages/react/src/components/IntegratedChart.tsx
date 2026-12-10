@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import { areaPath, barRects, baselineY, buildDomain, linePoints, pieShares, scaleY, type PlotBox } from './chartMath.js';
 

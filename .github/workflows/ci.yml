@@ -45,3 +45,17 @@ jobs:
       - run: npm run check:packages
       # Installs the tarballs into a fresh Vite React app and builds it.
       - run: npm run smoke:consumer
+
+  smoke-next:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:packages
+      # Installs the tarballs into a fresh Next.js App Router project and
+      # runs next build. Kept apart because the install is slow.
+      - run: npm run smoke:consumer:next
