@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { computeSmartFill, coercePastedValue, type CellRange, type ColumnDef } from '../index';
 
 const range = (r1: number, c1: number, r2: number, c2: number): CellRange => ({
@@ -24,5 +24,19 @@ describe('audit: smart fill of numeric strings', () => {
     const out = fillDown(['ID9007199254740993'], 2);
     expect(out).not.toContain('ID9007199254740992');
     expect(out).toEqual(['ID9007199254740993', 'ID9007199254740993']);
+  });
+});
+
+describe('audit: date paste', () => {
+  const origTZ = process.env.TZ;
+  afterEach(() => {
+    if (origTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = origTZ;
+  });
+
+  it('leaves letters-plus-digits text unchanged', () => {
+    for (const s of ['Room 5', 'foo 12', 'Item 3', 'x 2020']) {
+      expect(coercePastedValue(s, dateCol)).toBe(s);
+    }
   });
 });

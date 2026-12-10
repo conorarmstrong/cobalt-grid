@@ -527,6 +527,8 @@ export function parseClipboardMatrix(text: string): string[][] {
 
 const CURRENCY_SYMBOLS = /[$€£¥₹]/g;
 
+const MONTH_NAME = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)\b/i;
+
 function parseDateInput(raw: string): string | null {
   const s = raw.trim();
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s) ?? /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(s);
@@ -543,7 +545,7 @@ function parseDateInput(raw: string): string | null {
     return Number.isNaN(t.getTime()) ? null : t.toISOString().slice(0, 10);
   } else {
     const t = new Date(s);
-    if (Number.isNaN(t.getTime()) || !/[a-z]/i.test(s)) return null;
+    if (Number.isNaN(t.getTime()) || !MONTH_NAME.test(s)) return null;
     [y, m, d] = [t.getFullYear(), t.getMonth() + 1, t.getDate()];
   }
   const check = new Date(Date.UTC(y, m - 1, d));
