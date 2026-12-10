@@ -133,7 +133,7 @@ export const MenuList: React.FC<{ items: MenuEntry[]; onDone: () => void }> = ({
     );
     if (buttons.length === 0) return;
     const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    let next = idx;
+    let next: number;
     if (e.key === 'ArrowDown') next = (idx + 1) % buttons.length;
     else if (e.key === 'ArrowUp') next = (idx - 1 + buttons.length) % buttons.length;
     else if (e.key === 'Home') next = 0;
