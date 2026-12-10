@@ -76,3 +76,22 @@ describe('tree aggregate cells', () => {
     expect(m.api.engine.getState().editingCell).toMatchObject({ rowIndex: 0, colIndex: 1 });
   });
 });
+
+describe('tree aggregate cells and bulk writes', () => {
+  const pos = (rowIndex: number, colIndex: number) => ({ rowIndex, colIndex });
+  const sizeOf = (api: CobaltGridApi<Rec>, id: string) => (api.engine.getRowById(id)?.data as Rec).size;
+
+  it('clearRanges skips the aggregate cell on a parent row', () => {
+    const m = mount(true);
+    act(() => m.api.clearRanges([{ start: pos(0, 0), end: pos(2, 1) }]));
+    expect(sizeOf(m.api, 'a')).toBe(100);
+    expect(sizeOf(m.api, 'b')).toBeNull();
+  });
+
+  it('paste skips the aggregate cell on a parent row', () => {
+    const m = mount(true);
+    act(() => m.api.pasteTSVAt(0, 0, 'X\t7\nY\t8'));
+    expect(sizeOf(m.api, 'a')).toBe(100);
+    expect(sizeOf(m.api, 'b')).toBe(8);
+  });
+});
