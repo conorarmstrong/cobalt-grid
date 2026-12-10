@@ -258,6 +258,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (headerRef.current) ro.observe(headerRef.current);
     if (bottomRef.current) ro.observe(bottomRef.current);
     return () => ro.disconnect();
+    // The boolean is the intended trigger, so the expression stays inline.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.pinnedBottomRows.length > 0]);
 
   // ---------- Layout ----------
