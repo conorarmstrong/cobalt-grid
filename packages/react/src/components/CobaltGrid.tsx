@@ -12,6 +12,7 @@ import {
   getCellValue,
   parseClipboardMatrix,
   resolveCellSpans,
+  serializeRangeToTSV,
   validationCellKey,
   type CellAddress,
   type CellMutation,
@@ -509,7 +510,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const single = matrix.length === 1 && matrix[0].length === 1;
       if (single && (rect.r1 > rect.r0 || rect.c1 > rect.c0)) {
         // One copied value fills the whole target range
-        const line = new Array(rect.c1 - rect.c0 + 1).fill(matrix[0][0]).join('\t');
+        const cellText = serializeRangeToTSV(
+          { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } },
+          () => matrix[0][0]
+        );
+        const line = new Array(rect.c1 - rect.c0 + 1).fill(cellText).join('\t');
         const block = new Array(Math.min(rect.r1 - rect.r0 + 1, 50_000)).fill(line).join('\n');
         pasteTSVAt(rect.r0, rect.c0, block);
       } else {
@@ -1286,8 +1291,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         icon: 'cut',
         shortcut: k('X'),
         onSelect: () => {
-          write(copyRangeToTSV(range, false));
-          clearRanges([range], 'Cut');
+          const text = copyRangeToTSV(range, false);
+          // Only clear once the clipboard holds the data
+          navigator.clipboard
+            ?.writeText(text)
+            .then(() => clearRanges([range], 'Cut'))
+            .catch(() => undefined);
         },
       },
       {
@@ -1437,7 +1446,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               if (e.key === 'Enter' && active) {
                 const row = stateRef.current.visibleRows[active.rowIndex];
                 const col = stateRef.current.visibleColumns[active.colIndex];
-                if (row && col) commitCellEdit(row.id, col.key, coerceInput(col, formulaBarValue), 'Formula Bar Edit');
+                const editable =
+                  row &&
+                  col &&
+                  row.kind !== 'group' &&
+                  row.kind !== 'detail' &&
+                  !stateRef.current.serverSide.enabled &&
+                  (typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable));
+                if (row && col && editable) {
+                  commitCellEdit(row.id, col.key, coerceInput(col, formulaBarValue), 'Formula Bar Edit');
+                }
                 focusGrid();
               } else if (e.key === 'Escape') {
                 const raw = active ? getRawFormulaOrValue(active.rowIndex, active.colIndex) : '';
