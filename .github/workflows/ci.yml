@@ -29,6 +29,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:coverage
       - run: npm run bench
+      # Compares against scripts/bench-baseline.json using ratios to a calibration case. One Node version is enough.
+      - run: npm run bench:compare
+        if: matrix.node == 22
       - run: npm run test:conformance
 
   packages:
@@ -59,3 +62,20 @@ jobs:
       # Installs the tarballs into a fresh Next.js App Router project and
       # runs next build. Kept apart because the install is slow.
       - run: npm run smoke:consumer:next
+
+  render-bench:
+    # Informational. Shared runners are too noisy to fail a build on frame times.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run bench:render | tee render-bench.md
+      - name: Add the table to the job summary
+        run: sed -n '/^### Rendering benchmark/,$p' render-bench.md >> "$GITHUB_STEP_SUMMARY"

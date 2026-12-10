@@ -1,6 +1,7 @@
 // Cobalt Grid benchmark suite.
 //   npm run build:packages && npm run bench            (console table)
 //   node scripts/benchmark.mjs --md                    (Markdown table for the README)
+//   node scripts/benchmark.mjs --json                  (machine-readable, used by scripts/bench-compare.mjs)
 // Each case is warmed up once, then run several times; the median is reported.
 import { performance } from 'node:perf_hooks';
 import os from 'node:os';
@@ -15,6 +16,8 @@ import {
 } from '../packages/core/dist/index.js';
 
 const MARKDOWN = process.argv.includes('--md');
+const JSON_OUT = process.argv.includes('--json');
+const QUIET = MARKDOWN || JSON_OUT;
 const results = [];
 
 function bench(label, fn, { runs = 7, setup } = {}) {
@@ -28,8 +31,8 @@ function bench(label, fn, { runs = 7, setup } = {}) {
   }
   times.sort((a, b) => a - b);
   const median = times[Math.floor(times.length / 2)];
-  results.push({ label, median });
-  if (!MARKDOWN) console.log(`${label.padEnd(58)} ${median.toFixed(2).padStart(9)} ms`);
+  results.push({ label, median, min: times[0] });
+  if (!QUIET) console.log(`${label.padEnd(58)} ${median.toFixed(2).padStart(9)} ms`);
 }
 
 const REGIONS = ['EMEA', 'AMER', 'APAC', 'LATAM'];
@@ -70,7 +73,17 @@ const newEngine = (data = rows) => {
   return engine;
 };
 
-if (!MARKDOWN) console.log(`\n=== Cobalt Grid benchmark: ${N.toLocaleString()} rows x ${columns.length} columns ===\n`);
+if (!QUIET) console.log(`\n=== Cobalt Grid benchmark: ${N.toLocaleString()} rows x ${columns.length} columns ===\n`);
+
+// Calibration case for scripts/bench-compare.mjs. It is plain JavaScript that does not touch the engine, so
+// dividing every other case by it cancels most of the difference in speed between machines.
+const CALIBRATION_LABEL = 'Calibration: sort 200,000 objects';
+bench(CALIBRATION_LABEL, () => {
+  const items = new Array(200_000);
+  for (let i = 0; i < items.length; i++) items[i] = { k: (i * 7919) % 200_003, v: i };
+  items.sort((a, b) => a.k - b.k);
+  return items[0].v;
+});
 
 bench('Create engine (100k rows)', () => newEngine());
 
@@ -155,10 +168,20 @@ bench('Sort 1,000,000 rows by a number column', (e) => e.setSortModel([{ colKey:
   setup: () => newEngine(million),
 });
 
-if (MARKDOWN) {
+if (JSON_OUT) {
+  console.log(
+    JSON.stringify({
+      schema: 1,
+      calibration: CALIBRATION_LABEL,
+      node: process.version,
+      cpu: os.cpus()[0].model,
+      cases: results.map(({ label, median, min }) => ({ label, median, min })),
+    })
+  );
+} else if (MARKDOWN) {
   console.log('| Operation | Median time |');
   console.log('| --- | ---: |');
-  for (const r of results) {
+  for (const r of results.filter((x) => x.label !== CALIBRATION_LABEL)) {
     const ms = r.median < 10 ? r.median.toFixed(2) : r.median.toFixed(1);
     console.log(`| ${r.label} | ${ms} ms |`);
   }

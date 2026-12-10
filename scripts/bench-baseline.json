@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "note": "Generated on an Apple M3 Max while other work was running on the machine. Regenerate on a quiet machine with: npm run bench:compare -- --update",
+  "generated": "2026-12-10T21:47:48.381Z",
+  "attempts": 3,
+  "calibration": "Calibration: sort 200,000 objects",
+  "node": "v26.13.1",
+  "cpu": "Apple M3 Max",
+  "cases": [
+    {
+      "label": "Calibration: sort 200,000 objects",
+      "min": 25.105792000000008
+    },
+    {
+      "label": "Create engine (100k rows)",
+      "min": 1.299208999999962
+    },
+    {
+      "label": "Sort by a number column",
+      "min": 14.841874999999959
+    },
+    {
+      "label": "Sort by a text column (100k distinct values)",
+      "min": 77.79412500000001
+    },
+    {
+      "label": "Sort by two columns (text, then number)",
+      "min": 17.767458000000033
+    },
+    {
+      "label": "Filter: revenue >= 25000",
+      "min": 1.9278340000000753
+    },
+    {
+      "label": "Quick search across all columns (first keystroke)",
+      "min": 44.97741700000006
+    },
+    {
+      "label": "Quick search across all columns (next keystroke)",
+      "min": 6.494499999999789
+    },
+    {
+      "label": "Group by two columns with sum aggregates",
+      "min": 6.090666000000056
+    },
+    {
+      "label": "Pivot: region x quarter, sum of revenue",
+      "min": 32.22262499999988
+    },
+    {
+      "label": "Edit one cell while sorted by another column",
+      "min": 3.682832999999846
+    },
+    {
+      "label": "Apply 1,000 row updates in one transaction",
+      "min": 3.6081249999997453
+    },
+    {
+      "label": "Resize a column",
+      "min": 0.0030839999999443535
+    },
+    {
+      "label": "Virtualizer: 1,000 viewport queries over 1M rows",
+      "min": 0.17983300000014424
+    },
+    {
+      "label": "Formula engine: 10,000 evaluations",
+      "min": 3.788915999999972
+    },
+    {
+      "label": "Export 10,000 rows to CSV",
+      "min": 4.130749999999807
+    },
+    {
+      "label": "Export 10,000 rows to .xlsx",
+      "min": 26.925958999999693
+    },
+    {
+      "label": "Create engine (1,000,000 rows)",
+      "min": 21.417167000000063
+    },
+    {
+      "label": "Sort 1,000,000 rows by a number column",
+      "min": 194.25808400000005
+    }
+  ]
+}
