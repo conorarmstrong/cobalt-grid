@@ -292,7 +292,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       return { key, title, dataType, sortable: true, filterable: true, editable };
     });
 
-    const bodyRows = Array.from(table.querySelectorAll('tbody tr'));
+    const bodyRows = Array.from(table.querySelectorAll('tbody tr')).filter((tr) => tr.querySelector('td'));
     const rows = bodyRows.map((tr, rIdx) => {
       const cells = Array.from(tr.querySelectorAll('td'));
       const rec: Record<string, unknown> = {
