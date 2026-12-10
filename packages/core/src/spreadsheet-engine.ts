@@ -75,6 +75,23 @@ export class HistoryManager {
     return entry;
   }
 
+  /**
+   * Point every undo and redo step at a new row key, so history survives
+   * `GridEngine.replaceRowId`. Returns how many mutations were rewritten.
+   */
+  public replaceRowId(oldId: RowId, newId: RowId): number {
+    let count = 0;
+    for (const entry of [...this.undoStack, ...this.redoStack]) {
+      for (const m of entry.mutations) {
+        if (m.rowId === oldId) {
+          m.rowId = newId;
+          count++;
+        }
+      }
+    }
+    return count;
+  }
+
   public clear(): void {
     this.undoStack = [];
     this.redoStack = [];

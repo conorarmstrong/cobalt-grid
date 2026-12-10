@@ -357,18 +357,75 @@ export interface RowTransaction<T = Record<string, unknown>> {
   remove?: RowId[];
   /** Shallow-merge `update` payloads into existing row data instead of replacing */
   merge?: boolean;
+  /**
+   * Treat an `add` whose key already exists as an update of that row, so replaying
+   * the same transaction is harmless. Honours `merge`. A key repeated inside `add`
+   * is also folded into one row. Off by default.
+   */
+  upsert?: boolean;
+  /** Reported on the `onRowsChanged` event. Defaults to `'transaction'`. */
+  source?: string;
 }
 
 export interface RowTransactionResult<T = Record<string, unknown>> {
   added: GridRow<T>[];
+  /** Rows changed by `update`, plus adds that `upsert` turned into updates */
   updated: GridRow<T>[];
   removed: GridRow<T>[];
+  /** Keys in `update` that matched no row. Those payloads were dropped. */
+  unmatchedUpdates: RowId[];
+  /** Keys in `remove` that matched no row */
+  unmatchedRemoves: RowId[];
+}
+
+/** Why a row was refused by strict key mode, or by `replaceRowId`. */
+export type RowKeyErrorCode = 'missing-key' | 'duplicate-key';
+
+/** Thrown when a row has no real key or a key is already taken. Nothing is changed. */
+export class RowKeyError extends Error {
+  public readonly code: RowKeyErrorCode;
+  /** The repeated key. Absent for `missing-key`. */
+  public readonly rowId?: RowId;
+  /** Position in the input the offending row came from. Absent when not known. */
+  public readonly index?: number;
+
+  constructor(code: RowKeyErrorCode, message: string, rowId?: RowId, index?: number) {
+    super(message);
+    this.name = 'RowKeyError';
+    this.code = code;
+    this.rowId = rowId;
+    this.index = index;
+  }
+}
+
+/**
+ * One batch of row lifecycle changes. Cell edits are not reported here; those go
+ * through `onCellValueChanged`.
+ */
+export interface RowsChangedEvent<T = Record<string, unknown>> {
+  /** What caused the change: `'api'`, `'transaction'`, `'drag'`, or a value you passed in */
+  source: string;
+  /** Rows now in the grid. `index` is the position in `rawRows` after the change. */
+  added: Array<{ row: GridRow<T>; index: number }>;
+  /** Rows gone from the grid. `index` is the position in `rawRows` before the change. */
+  removed: Array<{ row: GridRow<T>; index: number }>;
+  /** Rows reordered in `rawRows` */
+  moved: Array<{ rowId: RowId; fromIndex: number; toIndex: number }>;
+  /** Keys swapped by `replaceRowId` */
+  replaced: Array<{ oldId: RowId; newId: RowId }>;
 }
 
 export interface GridOptions<T = Record<string, unknown>> {
   rows?: Array<T | GridRow<T>>;
   columns: ColumnDef<T>[];
   getRowId?: (data: T, index: number) => RowId;
+  /**
+   * Refuse rows with no real key and rows whose key is already in use, by throwing a
+   * `RowKeyError`. A real key comes from `getRowId`, a `GridRow` id, or an `id` field;
+   * the positional `row-N` fallback is not one. Pinned rows are not checked.
+   * Off by default.
+   */
+  strictRowKeys?: boolean;
   pinnedTopRows?: Array<T | GridRow<T>>;
   pinnedBottomRows?: Array<T | GridRow<T>>;
   defaultRowHeight?: number;
