@@ -38,4 +38,14 @@ describe('review fixes', () => {
     const n2 = qa(el, '.body .row').length;
     expect(n1).toBe(n2);
   });
+  it('leaves no floating filter on a column with filterable false', () => {
+    const el = document.createElement('cobalt-grid') as CobaltGridElement<Row>;
+    el.setAttribute('floating-filters', '');
+    document.body.appendChild(el);
+    el.columns = [{ key: 'a', title: 'A', filterable: false }, { key: 'b', title: 'B' }];
+    el.rows = [{ id: 1, a: 'x', b: 'y' }];
+    sizeViewport(el, 600, 300);
+    expect(qa(el, '.frow .fc input, .frow .fc select').length).toBe(1);
+    expect(qa(el, '.frow .fc').length).toBe(2);
+  });
 });

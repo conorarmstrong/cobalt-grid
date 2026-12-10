@@ -69,7 +69,7 @@ export class MenuController<T extends Record<string, unknown>> {
 
     const body = el('div');
     body.appendChild(menu);
-    if (col.filterable !== false) {
+    if (col.filterable !== false && col.dataType !== 'sparkline') {
       body.appendChild(el('div', 'sep', { role: 'separator' }));
       body.appendChild(buildFilterPanel(this.ctx, col));
     }

@@ -30,7 +30,8 @@ interface HeaderCell {
 
 interface FilterCell {
   el: HTMLElement;
-  input: HTMLInputElement | HTMLSelectElement;
+  /** Null for a column that cannot be filtered */
+  input: HTMLInputElement | HTMLSelectElement | null;
   /** Text this cell last wrote to the engine, so typing is not overwritten by the echo */
   applied: string;
 }
@@ -233,6 +234,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
     setAttr(cell.el, 'aria-colindex', info.ci + 1);
     this.position(cell.el, info, center);
     const inner = cell.input;
+    if (!inner) return cell.el;
     if (inner instanceof HTMLSelectElement) {
       const single = filter?.operator === 'in' && Array.isArray(filter.value) && filter.value.length === 1 ? String(filter.value[0]) : '';
       const want = isOpaqueFilter(filter) && !single ? '__multi' : single;
@@ -253,6 +255,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
   private createFilterCell(col: ColumnDef<T>): FilterCell {
     const { ctx } = this;
     const node = el('div', 'hc fc', { role: 'gridcell' });
+    if (col.filterable === false || col.dataType === 'sparkline') return { el: node, input: null, applied: '' };
     const label = `${ctx.t('filter')} ${col.title}`;
     if (col.options && (col.dataType === 'badge' || col.dataType === 'select')) {
       const select = el('select', undefined, { 'aria-label': label });
