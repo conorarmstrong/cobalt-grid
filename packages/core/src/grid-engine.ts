@@ -7,6 +7,7 @@ import {
   type QuickSearchCache,
 } from './data-pipeline.js';
 import { ServerSideRowModel } from './enterprise-engine.js';
+import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
 import {
   CellAddress,
   CellRange,
@@ -437,10 +438,38 @@ export class GridEngine<T = Record<string, unknown>> {
     if (scope !== 'columns') this.recomputeRows();
     // Columns run after rows because pivot hooks derive columns from the row pass
     this.recomputeColumns();
+    this.reanchorSelection();
 
     if (notify) {
       this.emit();
     }
+  }
+
+  private anchoredRows: GridRow<T>[] | null = null;
+  private anchoredCols: ColumnDef<T>[] | null = null;
+
+  /**
+   * Keep the active cell, the editing cell and the selection ranges on the same
+   * records and columns after rows or columns changed. See reanchorSelection.
+   * Skipped for the server-side model, whose rows load in blocks.
+   */
+  private reanchorSelection(): void {
+    const s = this.state;
+    if (this.ssrm) return;
+    if (this.anchoredRows === s.visibleRows && this.anchoredCols === s.visibleColumns) return;
+    this.anchoredRows = s.visibleRows;
+    this.anchoredCols = s.visibleColumns;
+    if (!s.activeCell && !s.editingCell && s.selectionRanges.length === 0) return;
+    const out = reanchorSelection({
+      activeCell: s.activeCell,
+      editingCell: s.editingCell,
+      selectionRanges: s.selectionRanges,
+      rows: s.visibleRows,
+      cols: s.visibleColumns,
+    });
+    s.activeCell = out.activeCell;
+    s.editingCell = out.editingCell;
+    s.selectionRanges = out.selectionRanges;
   }
 
   private pinOf(col: ColumnDef<T>): PinPosition {
@@ -1465,21 +1494,27 @@ export class GridEngine<T = Record<string, unknown>> {
 
   // ==================== SELECTION & EDITING STATE ====================
 
+  /** Fill rowId and colKey from the indexes so the address follows its row and column. */
+  private fill(address: CellAddress): CellAddress {
+    return fillAddress(address, this.state.visibleRows, this.state.visibleColumns);
+  }
+
   public setActiveCell(address: CellAddress | null): void {
-    this.state.activeCell = address;
-    if (address) {
-      this.state.selectionRanges = [{ start: address, end: address }];
+    const filled = address ? this.fill(address) : null;
+    this.state.activeCell = filled;
+    if (filled) {
+      this.state.selectionRanges = [{ start: filled, end: filled }];
     }
     this.emit();
   }
 
   public setSelectionRanges(ranges: CellRange[]): void {
-    this.state.selectionRanges = ranges;
+    this.state.selectionRanges = fillRanges(ranges, this.state.visibleRows, this.state.visibleColumns);
     this.emit();
   }
 
   public setEditingCell(address: CellAddress | null): void {
-    this.state.editingCell = address;
+    this.state.editingCell = address ? this.fill(address) : null;
     this.emit();
   }
 
