@@ -978,5 +978,9 @@ The toolbar's `aria-label` ("Grid toolbar"), the formula input's `aria-label` ("
 | `announceSorted` | Sorted by {col} {dir} |
 | `announceSortCleared` | Sort cleared |
 | `announceFiltered` | {n} rows shown |
+| `announceColumnMoved` | Moved {col} to position {n} |
+| `announceColumnResized` | {col} width {n} pixels |
+| `announceGroupCollapsed` | {group} collapsed |
+| `announceGroupExpanded` | {group} expanded |
 | `ascending` | ascending |
 | `descending` | descending |

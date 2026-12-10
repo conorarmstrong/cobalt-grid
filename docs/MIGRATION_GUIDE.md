@@ -279,7 +279,6 @@ These are gaps in Cobalt Grid compared with what a migration might use. Each is 
 - **Per-cell styles in exports.** XLSX export writes number formats, a styled header, widths and outline levels. It does not write cell colours or fonts from `cellStyle` or `cellClass`.
 - **Several chart series.** "Chart selection" draws one value column against one label column, up to 24 points.
 - **Removing built-in menu items.** `getContextMenuItems` only adds entries.
-- **Keyboard-operable headers.** Sorting, the column menu and resizing are pointer only. See [Keyboard and mouse](KEYBOARD.md#what-the-keyboard-cannot-do).
 - **Right-to-left layout.**
 - **Formulas that reference stable cells.** References are positional. See [Formulas](GETTING_STARTED.md#formulas).
 - **Typed dot-path fields.** `field` is typed `keyof T & string`, so a nested path needs a cast, and edits to a nested field need a `valueSetter`.

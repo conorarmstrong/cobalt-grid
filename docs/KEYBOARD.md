@@ -10,17 +10,18 @@ Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [
 
 1. [Focus](#focus)
 2. [Navigation](#navigation)
-3. [Selecting cells](#selecting-cells)
-4. [Editing](#editing)
-5. [Clipboard](#clipboard)
-6. [Fill](#fill)
-7. [Rows, groups and trees](#rows-groups-and-trees)
-8. [Undo and redo](#undo-and-redo)
-9. [Mouse: body](#mouse-body)
-10. [Mouse: headers](#mouse-headers)
-11. [Menus and popovers](#menus-and-popovers)
-12. [What the keyboard cannot do](#what-the-keyboard-cannot-do)
-13. [Accessibility semantics](#accessibility-semantics)
+3. [Header navigation](#header-navigation)
+4. [Selecting cells](#selecting-cells)
+5. [Editing](#editing)
+6. [Clipboard](#clipboard)
+7. [Fill](#fill)
+8. [Rows, groups and trees](#rows-groups-and-trees)
+9. [Undo and redo](#undo-and-redo)
+10. [Mouse: body](#mouse-body)
+11. [Mouse: headers](#mouse-headers)
+12. [Menus and popovers](#menus-and-popovers)
+13. [What the keyboard cannot do](#what-the-keyboard-cannot-do)
+14. [Accessibility semantics](#accessibility-semantics)
 
 ## Focus
 
@@ -45,7 +46,44 @@ With no active cell, an arrow key activates the first rendered row, first column
 
 Tab at the very last cell, and Shift + Tab at the first, are not intercepted, so focus leaves the grid. Moving the active cell scrolls it into view.
 
+Arrow Up from the first row moves into the header. See [Header navigation](#header-navigation).
+
 The jumps go to the grid's edges. They do not stop at the edge of a block of data as a spreadsheet does.
+
+## Header navigation
+
+Header cells share the grid's focus model. The scrolling body keeps DOM focus, and `aria-activedescendant` points at the focused header cell, the same way it points at the active cell in the body. Only one of the two is current at a time.
+
+The rows above the body, from top to bottom:
+
+1. Column group bands, when any column has a `groupHeader`.
+2. The header row.
+3. The floating filter row, when `showFloatingFilters` is on.
+
+Arrow Up from the first body row, with no modifier, moves to the last of these rows in the same column. Arrow Up and Arrow Down then move between rows. Arrow Down from the last row returns to the first body row in the same column. Clicking a body cell, or moving the active cell by any means, hands focus back to the body.
+
+| Key | Context | Action |
+| --- | --- | --- |
+| Left, Right | Any header row | Previous or next cell. A band cell is one stop, and a band does not cross into a different pinned zone. The grid stops at its edges. |
+| Home, End | Any header row | First or last cell of the row. |
+| Up, Down | Any header row | Move to the row above or below. |
+| Enter, Space | Header cell | Sort: ascending, then descending, then off. Does nothing when `sortable` is `false`. |
+| Shift, Ctrl or Cmd + Enter or Space | Header cell | Add the column to a multi-column sort, or change its direction within it. |
+| Alt + Shift + Left, Right | Header cell | Narrow or widen the column by 10 px. The width stays within `minWidth` and `maxWidth`. Does nothing when `resizable` is `false`. |
+| Ctrl or Cmd + Shift + Left, Right | Header cell | Move the column one place left or right. Does nothing when `reorderable` is `false`. A column moved across a pinned edge joins that zone. |
+| Alt + Down, Shift + F10, Menu key | Header cell or floating filter cell | Open the column menu below the cell. The floating filter cell opens it on the filter tab. Needs `enableColumnMenu`, and the column must not set `suppressMenu`. |
+| Enter, Space | Column band | Collapse or expand the band, when it has more than one column. |
+| Enter, F2 | Floating filter cell | Move focus into the filter input or select. |
+| Escape | Inside a floating filter input | Return focus to the floating filter cell. The filter stays applied. |
+| Tab, Shift + Tab | Any header row | Leave the grid. Focus returns to the body cells. |
+
+Focus follows a column that you move, so a repeated Ctrl + Shift + Right keeps moving the same column. Resizing and moving scroll the cell into view.
+
+Other keys do nothing while a header cell is focused. In particular, typing, Enter, F2 and Delete do not reach the body cell that was active before. Ctrl + Z and Ctrl + Y still undo and redo.
+
+The grid announces results through the live region. Sorting uses the existing sort messages. Moving, resizing and collapsing a band use `announceColumnMoved`, `announceColumnResized`, `announceGroupCollapsed` and `announceGroupExpanded`. See [Accessibility semantics](#accessibility-semantics).
+
+Typing in a floating filter input is left to the input, so Arrow Up and Arrow Down there move the text cursor, not the grid focus. Press Escape first.
 
 ## Selecting cells
 
@@ -211,14 +249,11 @@ These actions are pointer only. Use the API from your own controls when keyboard
 
 | Action | Alternative |
 | --- | --- |
-| Sort a column from its header | Call `api.engine.toggleSort(key)` or `setSortModel` from a button you provide. |
-| Open the column menu, filter, pin, hide or autosize | The toolbar Columns panel opens with Tab and Enter and shows and hides columns. Pinning, autosize and the filter tab need the API: `engine.setColumnPinned`, `api.autoSizeColumns`, `engine.setColumnFilter`. |
-| Resize or reorder columns | `engine.setColumnWidth`, `engine.moveColumn`. |
+| Autosize a column to its content | Choose Autosize in the column menu, or call `api.autoSizeColumns`. |
 | Open the cell menu | The menu opens on the pointer's contextmenu event over a cell. The keyboard menu key does not open it. |
 | Group by dragging to the panel | `engine.setGrouping`. |
 | Reorder rows by dragging | `engine.moveRow`. |
 | Fill by dragging the handle | Ctrl + D fills down. There is no keyboard fill right, up or left. |
-| Collapse a band | `engine.setColumnsHidden`. |
 
 The toolbar controls, the floating filter inputs and the formula bar are native inputs and buttons, so they are reachable with Tab.
 
@@ -230,12 +265,12 @@ The attributes below are what the code sets.
 
 | Element | Role and attributes |
 | --- | --- |
-| Scrolling body | `role="grid"`, `tabindex="0"`, `aria-multiselectable="true"`, `aria-rowcount` (data rows plus one for the header), `aria-colcount` (visible columns, not counting the checkbox and drag columns), `aria-busy` while loading, `aria-activedescendant` pointing at the active cell. |
+| Scrolling body | `role="grid"`, `tabindex="0"`, `aria-multiselectable="true"`, `aria-rowcount` (data rows plus one for the header), `aria-colcount` (visible columns, not counting the checkbox and drag columns), `aria-busy` while loading, `aria-activedescendant` pointing at the focused header cell, or else the active cell. |
 | Header block and body | `role="rowgroup"`. |
 | Header row | `role="row"`, `aria-rowindex="1"`. |
 | Column band row | `role="row"`. Bands are `role="columnheader"`, with `aria-expanded` when they can collapse. |
-| Header cell | `role="columnheader"`, `aria-colindex`, `aria-sort` (`ascending`, `descending`, or `none`; omitted when the column is not sortable). |
-| Floating filter row | `role="presentation"`. Each input has `aria-label="Filter <title>"`. |
+| Header cell | `role="columnheader"`, `aria-colindex`, `aria-sort` (`ascending`, `descending`, or `none`; omitted when the column is not sortable). It has an id, so `aria-activedescendant` can point at it. |
+| Floating filter row | `role="row"` with no `aria-rowindex`. Each cell is `role="gridcell"` with `aria-colindex` and an id for `aria-activedescendant`. Each input has `aria-label="Filter <title>"`. |
 | Body row | `role="row"`, `aria-rowindex` (index plus 2), `aria-selected` when row selection is on, `aria-expanded` for group and expandable rows, `aria-level` (depth plus 1) when the row has a depth, `aria-busy` on server-side placeholder rows. |
 | Body cell | `role="gridcell"`, `aria-colindex`, `aria-selected` on the active cell, `aria-invalid` on cells with an error (not a warning). The active cell has the id that `aria-activedescendant` refers to. |
 | Pinned top and bottom rows | `role="row"` and cells, with no `aria-rowindex`. |
@@ -255,7 +290,7 @@ The attributes below are what the code sets.
 | Progress and rating cells | `role="img"` with `aria-label` such as `72%` or `4 / 5`. |
 | Sparkline | An `<svg>` with `aria-label="Sparkline"`. |
 | Loading, empty and error overlays | `role="status"` for loading and empty, `role="alert"` for a server error. |
-| Live region | A visually hidden `aria-live="polite"` element. It announces "Sorted by <column> <direction>" and "Sort cleared" when the sort changes, and "<n> rows shown" when the filters, the search or the filtered row count change, which includes row count changes from streaming data. The text comes from `announceSorted`, `announceSortCleared` and `announceFiltered`. |
+| Live region | A visually hidden `aria-live="polite"` element. It announces "Sorted by <column> <direction>" and "Sort cleared" when the sort changes, and "<n> rows shown" when the filters, the search or the filtered row count change, which includes row count changes from streaming data. It also announces "Moved <column> to position <n>", "<column> width <n> pixels", and "<group> collapsed" or "<group> expanded" for the header keys. The text comes from `announceSorted`, `announceSortCleared`, `announceFiltered`, `announceColumnMoved`, `announceColumnResized`, `announceGroupCollapsed` and `announceGroupExpanded`. |
 | Validation | A cell's message appears as its `title`, and `aria-invalid` marks errors. Errors are not announced. |
 
 Limits:
@@ -263,6 +298,7 @@ Limits:
 - Edits, selection changes and validation results are not announced.
 - The toolbar's `aria-label` and the formula input's `aria-label` ("Formula") are fixed English strings and cannot be replaced through `localeText`.
 - The active cell's id exists only while its row is rendered. After the cell scrolls far enough off screen to be removed, `aria-activedescendant` points at nothing until it returns.
-- Header cells are not focusable, so sorting, the column menu and resizing are not reachable by keyboard. See [the previous section](#what-the-keyboard-cannot-do).
+- Header cells are not in the Tab order. They are reached with the arrow keys from the body, as described in [Header navigation](#header-navigation).
+- The column and cell menus open only from the keys listed above. The column menu offers pinning, hiding, autosize and the filter tab.
 - `prefers-reduced-motion` and `forced-colors` are handled in the stylesheet. See [Theming](THEMING.md#reduced-motion-and-forced-colours).
 - The `high-contrast` theme is a separate, authored theme.
