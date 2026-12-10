@@ -33,7 +33,8 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const sliced = data.slice(0, 24);
-  const maxVal = Math.max(1, ...sliced.map((d) => Math.abs(d.value)));
+  const maxVal = Math.max(1, ...sliced.map((d) => d.value));
+  const minVal = Math.min(0, ...sliced.map((d) => d.value));
   const svgW = 680;
   const svgH = height;
   const padL = 48;
@@ -42,6 +43,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
   const padB = 34;
   const chartW = svgW - padL - padR;
   const chartH = svgH - padT - padB;
+  const yOf = (v: number) => padT + chartH - ((v - minVal) / (maxVal - minVal)) * chartH;
 
   const renderChart = () => {
     if (sliced.length === 0) {
@@ -105,9 +107,9 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
       return (
         <g>
           {sliced.map((d, i) => {
-            const h = (Math.max(0, d.value) / maxVal) * chartH;
             const x = padL + i * stepX + (stepX - barW) / 2;
-            const y = padT + chartH - h;
+            const y = Math.min(yOf(d.value), yOf(0));
+            const h = Math.abs(yOf(d.value) - yOf(0));
             return (
               <g
                 key={i}
@@ -143,14 +145,14 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
     // Line / Area / Scatter
     const pts = sliced.map((d, i) => ({
       x: padL + (sliced.length === 1 ? chartW / 2 : (i / (sliced.length - 1)) * chartW),
-      y: padT + chartH - (Math.max(0, d.value) / maxVal) * chartH,
+      y: yOf(d.value),
       datum: d,
     }));
 
     const lineStr = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-    const areaPath = `M ${pts[0].x},${padT + chartH} L ${pts
+    const areaPath = `M ${pts[0].x},${yOf(0)} L ${pts
       .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
-      .join(' L ')} L ${pts[pts.length - 1].x},${padT + chartH} Z`;
+      .join(' L ')} L ${pts[pts.length - 1].x},${yOf(0)} Z`;
 
     return (
       <g>
@@ -238,7 +240,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
                     strokeDasharray="3 3"
                   />
                   <text x={padL - 6} y={y + 4} textAnchor="end" fontSize={10} fill="var(--cg-text-muted)">
-                    {Math.round(maxVal * ratio).toLocaleString()}
+                    {Math.round(minVal + (maxVal - minVal) * ratio).toLocaleString()}
                   </text>
                 </g>
               );

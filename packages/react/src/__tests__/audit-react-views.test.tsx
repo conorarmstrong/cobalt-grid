@@ -68,3 +68,28 @@ function expectFullDisc(c: HTMLElement) {
     }
   }
 }
+
+describe('IntegratedChart negative values', () => {
+  const data = [
+    { label: 'Q1', value: -500 },
+    { label: 'Q2', value: 0 },
+    { label: 'Q3', value: 200 },
+  ];
+
+  it('draws a negative point below zero in a line chart', () => {
+    const c = chart(data, 'line');
+    const cy = Array.from(c.querySelectorAll('svg circle')).map((n) => Number(n.getAttribute('cy')));
+    expect(cy).toHaveLength(3);
+    expect(cy[0]).toBeGreaterThan(cy[1]);
+    expect(cy[1]).toBeGreaterThan(cy[2]);
+  });
+
+  it('draws a negative bar with height, below the zero line', () => {
+    const c = chart(data, 'bar');
+    const bars = Array.from(c.querySelectorAll('svg rect'));
+    const neg = bars[0];
+    expect(Number(neg.getAttribute('height'))).toBeGreaterThan(0);
+    const zeroY = Number(bars[2].getAttribute('y')) + Number(bars[2].getAttribute('height'));
+    expect(Number(neg.getAttribute('y'))).toBeGreaterThanOrEqual(zeroY - 0.001);
+  });
+});
