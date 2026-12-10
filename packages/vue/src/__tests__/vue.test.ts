@@ -1,0 +1,150 @@
+import path from 'node:path';
+import { describe, it, expect, vi } from 'vitest';
+import { defineComponent, h, nextTick, ref } from 'vue';
+import { mount, flushPromises } from '@vue/test-utils';
+import { renderToString } from 'vue/server-renderer';
+import { createSSRApp } from 'vue';
+import { CobaltGrid, type CobaltGridHandle } from '../index';
+
+const columns = [
+  { key: 'name', title: 'Name' },
+  { key: 'qty', title: 'Qty', dataType: 'number' as const },
+];
+const rows = [
+  { id: 1, name: 'Widgets', qty: 4 },
+  { id: 2, name: 'Gadgets', qty: 9 },
+];
+
+async function ready() {
+  await flushPromises();
+  await customElements.whenDefined('cobalt-grid');
+  await flushPromises();
+}
+
+type GridEl = HTMLElement & { rows: Array<{ id: unknown; data: Record<string, unknown> }>; columns: unknown[] };
+
+describe('@cobalt-grid/vue', () => {
+  it('maps props to attributes and element properties', async () => {
+    const w = mount(CobaltGrid, {
+      props: { columns, rows, theme: 'alpine', height: '300px', editable: true, pagination: true, pageSize: 10 },
+      attachTo: document.body,
+    });
+    await ready();
+    const el = w.element as GridEl;
+    expect(el.tagName.toLowerCase()).toBe('cobalt-grid');
+    expect(el.getAttribute('theme')).toBe('alpine');
+    expect(el.getAttribute('height')).toBe('300px');
+    expect(el.hasAttribute('editable')).toBe(true);
+    expect(el.hasAttribute('pagination')).toBe(true);
+    expect(el.getAttribute('page-size')).toBe('10');
+    expect(el.columns).toHaveLength(2);
+    expect(el.rows).toHaveLength(2);
+    expect(el.shadowRoot?.textContent).toContain('Widgets');
+
+    await w.setProps({ rows: [...rows, { id: 3, name: 'Gizmos', qty: 1 }], theme: 'obsidian', editable: false });
+    await ready();
+    expect(el.rows).toHaveLength(3);
+    expect(el.getAttribute('theme')).toBe('obsidian');
+    expect(el.hasAttribute('editable')).toBe(false);
+    w.unmount();
+  });
+
+  it('emits typed events with the detail as payload', async () => {
+    const w = mount(CobaltGrid, { props: { columns, rows }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl;
+    const th = el.shadowRoot!.querySelector('th') as HTMLElement;
+    th.click();
+    const sort = w.emitted('cobalt-sort-change');
+    expect(sort).toHaveLength(1);
+    expect((sort![0][0] as { sortModel: unknown[] }).sortModel).toHaveLength(1);
+    (el.shadowRoot!.querySelector('tbody tr') as HTMLElement).click();
+    expect((w.emitted('cobalt-row-click')![0][0] as { rowId: unknown }).rowId).toBe(2);
+    w.unmount();
+  });
+
+  it('passes unknown listeners and attributes through to the element', async () => {
+    const onFuture = vi.fn();
+    const w = mount(CobaltGrid, {
+      props: { columns, rows },
+      attrs: { onCobaltFutureThing: onFuture, 'data-testid': 'grid' },
+      attachTo: document.body,
+    });
+    await ready();
+    expect(w.element.getAttribute('data-testid')).toBe('grid');
+    w.element.dispatchEvent(new CustomEvent('cobalt-future-thing', { detail: { a: 1 } }));
+    expect(onFuture).toHaveBeenCalledTimes(1);
+    w.unmount();
+  });
+
+  it('supports v-model:rows for cell edits without resetting the grid', async () => {
+    const model = ref<unknown[]>(rows);
+    const App = defineComponent({
+      setup: () => () =>
+        h(CobaltGrid, {
+          columns,
+          rows: model.value as typeof rows,
+          editable: true,
+          'onUpdate:rows': (next: unknown[]) => {
+            model.value = next;
+          },
+        }),
+    });
+    const w = mount(App, { attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl;
+    const cells = el.shadowRoot!.querySelectorAll('tbody tr:first-child td');
+    cells[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const input = el.shadowRoot!.querySelector('.cell-input') as HTMLInputElement;
+    input.value = 'Sprockets';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await nextTick();
+    await ready();
+    expect((model.value as Array<{ data: { name: string } }>)[0].data.name).toBe('Sprockets');
+    expect(el.rows[0].data.name).toBe('Sprockets');
+    expect(el.shadowRoot?.textContent).toContain('Sprockets');
+    w.unmount();
+  });
+
+  it('exposes element methods through a ref', async () => {
+    const handle = ref<CobaltGridHandle | null>(null);
+    const App = defineComponent({
+      setup: () => () => h(CobaltGrid, { ref: handle, columns, rows }),
+    });
+    const w = mount(App, { attachTo: document.body });
+    await ready();
+    expect(handle.value!.element).toBe(w.element);
+    expect(handle.value!.exportCSV()).toContain('Name,Qty');
+    expect(JSON.parse(handle.value!.exportJSON())).toHaveLength(2);
+    handle.value!.setQuickSearch('Gadgets');
+    expect(handle.value!.exportCSV()).not.toContain('Widgets');
+    w.unmount();
+  });
+
+  it('renders on the server without touching HTMLElement', async () => {
+    const saved = (globalThis as { HTMLElement?: unknown }).HTMLElement;
+    const savedCE = (globalThis as { customElements?: unknown }).customElements;
+    // Simulate a server: no DOM globals while rendering.
+    (globalThis as { HTMLElement?: unknown }).HTMLElement = undefined;
+    (globalThis as { customElements?: unknown }).customElements = undefined;
+    try {
+      const html = await renderToString(
+        createSSRApp({ render: () => h(CobaltGrid, { columns, rows, theme: 'alpine', height: '200px', editable: true }) }),
+      );
+      expect(html).toContain('<cobalt-grid');
+      expect(html).toContain('theme="alpine"');
+      expect(html).toContain('editable');
+    } finally {
+      (globalThis as { HTMLElement?: unknown }).HTMLElement = saved;
+      (globalThis as { customElements?: unknown }).customElements = savedCE;
+    }
+  });
+
+  it('does not import the element module at load', async () => {
+    // The wrapper source must only reference the element package as a type or a dynamic import.
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(path.resolve(__dirname, '../index.ts'), 'utf8');
+    expect(src).not.toMatch(/^import\s+['"]@cobalt-grid\/web-components['"]/m);
+    expect(src).not.toMatch(/^import\s+\{[^}]*\}\s+from\s+['"]@cobalt-grid\/web-components['"]/m);
+  });
+});

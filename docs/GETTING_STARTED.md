@@ -874,7 +874,7 @@ The import map target must also resolve `@cobalt-grid/core`. A bundler is the si
 
 ### Vue
 
-Tell Vue that `cobalt-grid` is a custom element, import the package once, and bind properties with `.prop`.
+The [`@cobalt-grid/vue`](../packages/vue/README.md) package wraps the element with typed props, typed events and `v-model:rows`. To use the element directly, tell Vue that `cobalt-grid` is a custom element, import the package once, and bind properties with `.prop`.
 
 ```ts
 // vite.config.ts
@@ -921,7 +921,7 @@ function onEdit(event: Event) {
 
 ### Angular
 
-Allow custom elements in the component and bind properties directly.
+There is no Angular package. The [Angular guide](guides/angular.md) has a typed standalone component to copy. To use the element directly, allow custom elements in the component and bind properties directly.
 
 ```ts
 import { CUSTOM_ELEMENTS_SCHEMA, Component } from '@angular/core';

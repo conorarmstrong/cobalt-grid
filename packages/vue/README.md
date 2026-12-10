@@ -1,0 +1,61 @@
+# @cobalt-grid/vue
+
+A Vue 3 wrapper for the `<cobalt-grid>` custom element from [Cobalt Grid](../../README.md). It gives you typed props, typed events, `v-model:rows` and a template ref with the element's methods.
+
+```sh
+npm install @cobalt-grid/vue @cobalt-grid/core @cobalt-grid/web-components
+```
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue';
+import { CobaltGrid, type CobaltGridHandle } from '@cobalt-grid/vue';
+
+const columns = [
+  { key: 'name', title: 'Name' },
+  { key: 'qty', title: 'Qty', dataType: 'number' as const },
+];
+const rows = ref([
+  { id: 1, name: 'Widgets', qty: 4 },
+  { id: 2, name: 'Gadgets', qty: 9 },
+]);
+const grid = ref<CobaltGridHandle | null>(null);
+</script>
+
+<template>
+  <CobaltGrid
+    ref="grid"
+    v-model:rows="rows"
+    :columns="columns"
+    theme="alpine"
+    height="420px"
+    editable
+    @cobalt-cell-edit="(detail) => console.log(detail)"
+  />
+  <button @click="grid?.exportCSV()">Export</button>
+</template>
+```
+
+## Props
+
+`rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable` and `src`. They map to the element's attributes and properties.
+
+Any other attribute or listener, such as `@cobalt-future-event`, passes through to the element. A new element feature works before this package knows about it.
+
+## Events
+
+`cobalt-cell-edit`, `cobalt-sort-change`, `cobalt-row-click`, `cobalt-filter-change`, `cobalt-rows-changed` and `cobalt-export`. Each handler gets the event `detail`, not the `CustomEvent`.
+
+## v-model
+
+`v-model:rows` updates after a cell edit or a row change. The rows it gives you are `GridRow` objects with an `id` and a `data` field. The grid accepts them back unchanged. The element has no selection model, so there is no selection model here.
+
+## Server-side rendering
+
+The element module extends `HTMLElement` when it loads. The wrapper imports it with a dynamic `import()` after mount, so the server renders an empty `<cobalt-grid>` tag with its attributes and the browser fills it in. Rows and columns are set after the element is registered.
+
+## The ref
+
+`element` is the raw `<cobalt-grid>` element. The handle also has `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `loadFromUrl` and `hydrateFromHtmlTable`. Calling them before mount, or on the server, throws.
+
+Angular has no package. See the [Angular guide](../../docs/guides/angular.md). MIT licensed.
