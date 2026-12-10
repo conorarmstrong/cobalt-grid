@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { importFromXlsx } from '../io-engine.js';
+import { importFromCSV, importFromXlsx } from '../io-engine.js';
 
 function crc32(buf: Uint8Array): number {
   let crc = ~0;
@@ -106,4 +106,12 @@ describe('audit: XLSX import limits', () => {
     const bytes = workbook(big, deflateRawSync(big, { level: 1 }));
     await expect(importFromXlsx(bytes)).rejects.toThrow(/too large/i);
   }, 60000);
+});
+
+describe('audit: duplicate headers', () => {
+  it('CSV keeps columns that share a header', () => {
+    const r = importFromCSV('Name,Name\nA,B');
+    expect(r.headers).toEqual(['Name', 'Name_2']);
+    expect(r.records).toEqual([{ Name: 'A', Name_2: 'B' }]);
+  });
 });

@@ -264,7 +264,7 @@ export function importFromCSV(
   if (nonEmpty.length === 0) return { headers: [], records: [], delimiter };
 
   const headers = hasHeaders
-    ? nonEmpty[0].map((h, i) => h.trim() || `col_${i}`)
+    ? uniqueHeaders(nonEmpty[0].map((h, i) => h.trim() || `col_${i}`))
     : nonEmpty[0].map((_, i) => `col_${i}`);
 
   const dataRows = hasHeaders ? nonEmpty.slice(1) : nonEmpty;
@@ -279,6 +279,17 @@ export function importFromCSV(
   });
 
   return { headers, records, delimiter };
+}
+
+/** Make header names unique by suffixing repeats with _2, _3 and so on. */
+function uniqueHeaders(names: string[]): string[] {
+  const used = new Set<string>();
+  return names.map((h) => {
+    let out = h;
+    for (let n = 2; used.has(out); n++) out = `${h}_${n}`;
+    used.add(out);
+    return out;
+  });
 }
 
 // ==================== MARKDOWN / HTML EXPORT ====================
