@@ -43,7 +43,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['examples/**/public/**/*.js'],
+    files: ['examples/**/public/**/*.js', 'examples/starters/**/src/*.js'],
     languageOptions: {
       globals: { ...globals.browser },
     },
