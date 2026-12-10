@@ -1378,7 +1378,7 @@
   font-size: 0.85em;
   font-weight: 600;
   letter-spacing: 0.01em;
-  color: var(--cg-badge-color);
+  color: color-mix(in srgb, var(--cg-badge-color) 70%, var(--cg-text));
   background: color-mix(in srgb, var(--cg-badge-color) 15%, transparent);
   overflow: hidden;
   text-overflow: ellipsis;

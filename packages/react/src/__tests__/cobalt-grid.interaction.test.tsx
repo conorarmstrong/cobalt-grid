@@ -1352,6 +1352,16 @@ describe('CobaltGrid grouping', () => {
     expect(state(m).visibleRows).toHaveLength(7);
   });
 
+  it('uses role treegrid with the expand button in a gridcell when grouped, and role grid otherwise', () => {
+    const m = mount({ rows: GROUP_ROWS, columns: GROUP_COLS, grouping: { columns: ['team'] } });
+    expect(viewport(m).getAttribute('role')).toBe('treegrid');
+    const overlay = q(qa(m.container, '.cg-row-group')[0], '.cg-group-overlay') as HTMLElement;
+    expect(overlay.getAttribute('role')).toBe('gridcell');
+    expect(q(overlay, 'button[aria-expanded]')).not.toBeNull();
+    const plain = mount({ rows: GROUP_ROWS, columns: GROUP_COLS });
+    expect(viewport(plain).getAttribute('role')).toBe('grid');
+  });
+
   it('Enter on a group row toggles it and double-click toggles it', () => {
     const m = mount({ rows: GROUP_ROWS, columns: GROUP_COLS, grouping: { columns: ['team'] } });
     clickCell(m, 0, 0);
@@ -1512,6 +1522,18 @@ describe('CobaltGrid popovers (column menu)', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(popover()).toBeNull();
+  });
+
+  it('Escape returns focus to a toolbar button that never took focus on click (Safari)', () => {
+    const m = mount();
+    const btn = qa(m.container, '.cg-toolbar button').find((b) => b.textContent?.includes('Columns')) as HTMLElement;
+    mouse(btn, 'click');
+    expect(popover()).not.toBeNull();
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(popover()).toBeNull();
+    expect(document.activeElement).toBe(btn);
   });
 
   it('an outside mousedown closes the popover', () => {

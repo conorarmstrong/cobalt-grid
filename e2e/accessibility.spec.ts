@@ -3,35 +3,20 @@ import { expect, test, type Page } from '@playwright/test';
 import { DEMO_ROUTES, header } from './helpers';
 
 /*
- * Every demo page has at least one real axe violation today, so the clean scan for each page is test.fixme.
- * A second test per page pins the set of rule ids, so a new kind of violation still fails the run.
+ * The grid itself is clean. The remaining faults are in the demo site, so the clean scan for those pages is
+ * test.fixme. A second test per page pins the set of rule ids, so a new kind of violation still fails the run.
  *
- * BUG A11Y-1 (demo site): the muted text colour --ink-3 (#6b7486 on #0d1017) is 4.04:1, under the 4.5:1 minimum.
- *   Hits the sidebar ("MIT licensed", section headings, blurbs) on every page, plus overview stats and demo blurbs.
- * BUG A11Y-2 (grid): the floating filter row puts input and select elements inside the role="grid" header, which
- *   axe reports as aria-required-children on .cg-viewport and .cg-header.
- * BUG A11Y-3 (grid): rows set aria-expanded and aria-level, which are not allowed on role="row" inside role="grid".
- *   They need role="treegrid" (aria-conditional-attr). Hits tree and pivot.
- * BUG A11Y-4 (grid): group rows put the expand button directly inside role="row", not inside a gridcell
- *   (aria-required-children on the row). Hits pivot.
  * BUG A11Y-5 (demo site): scrollable code boxes (pre.code-box, and the multiview side pane) are not keyboard
  *   focusable (scrollable-region-focusable). Hits overview, themes, ai and multiview.
- * BUG A11Y-6 (grid): the badge colour #6366f1 on the dark rows is 3.7:1 (color-contrast). Hits million.
  * BUG A11Y-7 (demo site): multiview progress text #6366f1 on #1a1f39 is 3.61:1 (color-contrast).
  * BUG A11Y-8 (demo site): spreadsheet row numbers use opacity 0.45 and measure 2.89:1 (color-contrast).
  */
 const KNOWN: Record<string, string[]> = {
-  '': ['aria-required-children', 'color-contrast', 'scrollable-region-focusable'],
-  trading: ['aria-required-children', 'color-contrast'],
-  million: ['aria-required-children', 'color-contrast'],
-  server: ['aria-required-children', 'color-contrast'],
+  '': ['scrollable-region-focusable'],
   spreadsheet: ['color-contrast'],
-  'import-export': ['color-contrast'],
-  pivot: ['aria-conditional-attr', 'aria-required-children', 'color-contrast'],
-  tree: ['aria-conditional-attr', 'color-contrast'],
   multiview: ['color-contrast', 'scrollable-region-focusable'],
-  themes: ['color-contrast', 'scrollable-region-focusable'],
-  ai: ['color-contrast', 'scrollable-region-focusable'],
+  themes: ['scrollable-region-focusable'],
+  ai: ['scrollable-region-focusable'],
 };
 
 const GRIDLESS = new Set(['multiview', 'themes', 'pivot', 'import-export']);

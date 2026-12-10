@@ -240,9 +240,13 @@ The column menu, cell menu, export menu and columns panel open as popovers.
 | Arrow Down, Arrow Up | Next or previous item. Wraps around. |
 | Home, End | First or last item. |
 | Enter, Space | Run the focused item. |
-| Tab | Move through the controls in the popover, such as the tabs and the filter inputs. |
+| Letter keys | Type-ahead. Focus moves to the next item whose label starts with what you typed. |
+| Tab | In a menu list, close the menu. In the filter panel and the columns panel, move through the controls, such as the tabs and the inputs. |
+| Shift + Tab | In the column menu, move back to its tabs. In the cell menu and the export menu, close the menu. |
 
-The first enabled item takes focus when a menu opens. A click outside the popover, or a resize of the window, also closes it. After a cell menu action, focus returns to the grid.
+The first enabled item takes focus when a menu opens. In the columns panel and the filter panel, the first input takes focus. A click outside the popover, or a resize of the window, also closes it.
+
+When a popover closes, focus returns to where it came from. The export menu and the columns panel return it to their toolbar button. The column menu and the cell menu return it to the grid, so a header cell that was focused stays focused.
 
 ## What the keyboard cannot do
 
@@ -266,15 +270,16 @@ The attributes below are what the code sets.
 
 | Element | Role and attributes |
 | --- | --- |
-| Scrolling body | `role="grid"`, `tabindex="0"`, `aria-multiselectable="true"`, `aria-rowcount` (data rows plus one for the header), `aria-colcount` (visible columns, not counting the checkbox and drag columns), `aria-busy` while loading, `aria-activedescendant` pointing at the focused header cell, or else the active cell. |
+| Scrolling body | `role="grid"`, or `role="treegrid"` when grouping, tree data or master-detail is on. It has `tabindex="0"`, `aria-multiselectable="true"`, `aria-rowcount` (data rows plus one for the header), `aria-colcount` (visible columns, not counting the checkbox and drag columns), `aria-busy` while loading, `aria-activedescendant` pointing at the focused header cell, or else the active cell. |
 | Header block and body | `role="rowgroup"`. |
 | Header row | `role="row"`, `aria-rowindex="1"`. |
 | Column band row | `role="row"`. Bands are `role="columnheader"`, with `aria-expanded` when they can collapse. |
 | Header cell | `role="columnheader"`, `aria-colindex`, `aria-sort` (`ascending`, `descending`, or `none`; omitted when the column is not sortable). It has an id, so `aria-activedescendant` can point at it. |
-| Floating filter row | `role="row"` with no `aria-rowindex`. Each cell is `role="gridcell"` with `aria-colindex` and an id for `aria-activedescendant`. Each input has `aria-label="Filter <title>"`. |
-| Body row | `role="row"`, `aria-rowindex` (index plus 2), `aria-selected` when row selection is on, `aria-expanded` for group and expandable rows, `aria-level` (depth plus 1) when the row has a depth, `aria-busy` on server-side placeholder rows. |
+| Floating filter row | `role="row"` with no `aria-rowindex`. Each cell is `role="gridcell"` with `aria-colindex` and an id for `aria-activedescendant`. Each input has `aria-label="Filter <title>"`. The checkbox and drag cells at the start of the header and filter rows are `role="columnheader"` and `role="gridcell"`, so no input sits directly in a row. |
+| Body row | `role="row"`, `aria-rowindex` (index plus 2), `aria-selected` when row selection is on, `aria-expanded` for group and expandable rows, `aria-level` (depth plus 1) when the row has a depth (both are valid because the root is then a treegrid), `aria-busy` on server-side placeholder rows. |
 | Body cell | `role="gridcell"`, `aria-colindex`, `aria-selected` on the active cell, `aria-invalid` on cells with an error (not a warning). The active cell has the id that `aria-activedescendant` refers to. |
 | Pinned top and bottom rows | `role="row"` and cells, with no `aria-rowindex`. |
+| Group row | `role="row"`. The expand button sits in a `role="gridcell"` overlay, so it is never a direct child of the row. |
 | Master-detail row | `role="row"` with one `role="gridcell"` holding the detail content. |
 
 **Controls and feedback**

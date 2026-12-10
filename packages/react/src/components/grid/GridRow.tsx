@@ -608,7 +608,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       data-ri={pinned ? undefined : rowIndex}
     >
       {isGroup && !pinned && (
-        <div className="cg-group-overlay" style={{ left: layout.leading }}>
+        <div className="cg-group-overlay" role="gridcell" style={{ left: layout.leading }}>
           <span
             className="cg-group-overlay-inner"
             style={{ paddingLeft: (row.depth ?? 0) * 18 }}
@@ -640,6 +640,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       )}
       {layout.hasRowDrag && (
         <div
+          role="gridcell"
           className={`cg-cell cg-cell-util cg-pinned-left${draggableRow ? ' cg-drag-handle' : ''}`}
           style={{ width: ROW_DRAG_WIDTH, left: 0 }}
           draggable={draggableRow}
@@ -652,6 +653,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       )}
       {layout.hasRowSelect && (
         <div
+          role="gridcell"
           className="cg-cell cg-cell-util cg-pinned-left"
           style={{ width: ROW_SELECT_WIDTH, left: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
         >
