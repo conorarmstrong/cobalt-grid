@@ -25,7 +25,6 @@ afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
 
 describe('review fixes', () => {
   it('sizes the body from the header height after a filter row appears', () => {
-    let h = 38;
     const el = document.createElement('cobalt-grid') as CobaltGridElement<Row>;
     el.setAttribute('height', '400px');
     document.body.appendChild(el);
