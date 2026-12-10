@@ -29,6 +29,8 @@ export interface ChangedElsewhere {
   value: unknown;
   /** The row version the value came with, when the source gave one. */
   version?: number;
+  /** The cell's value when the held one arrived. A different value later means the user committed. */
+  mine?: unknown;
 }
 
 export interface PendingChangesState {

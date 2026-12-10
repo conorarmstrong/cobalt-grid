@@ -464,6 +464,13 @@ export class GridEngine<T = Record<string, unknown>> {
     // Columns run after rows because pivot hooks derive columns from the row pass
     this.recomputeColumns();
     this.reanchorSelection();
+    if (this.held && !this.state.editingCell && !this.deferReordering && !this.ssrm) {
+      // The editor closed because its row went, so nothing is left to hold rows for
+      this.held = null;
+      this.recomputeRows();
+      this.recomputeColumns();
+      this.reanchorSelection();
+    }
 
     if (notify) {
       this.emit();
@@ -1773,11 +1780,13 @@ export class GridEngine<T = Record<string, unknown>> {
       const key = changeKey(rowId, colKey);
       if (this.externalAt.has(key)) this.externalAt.set(key, ++this.externalSeq);
       if (editing && editing.rowId === rowId && editing.colKey === colKey) {
+        const heldRow = this.getRowById(rowId);
         this.state.pendingChanges = withElsewhere(this.state.pendingChanges, {
           rowId,
           colKey,
           value,
           version: options.version,
+          mine: heldRow ? this.getCellValue(heldRow, colKey) : undefined,
         });
         held = true;
       } else {
@@ -1812,7 +1821,11 @@ export class GridEngine<T = Record<string, unknown>> {
     const editing = this.state.editingCell;
     if (editing && editing.rowId === target.rowId && editing.colKey === target.colKey) return;
     const entry = this.takeChangedElsewhere(target);
-    if (entry) this.updateCell(entry.rowId, entry.colKey, entry.value);
+    if (!entry) return;
+    // The user committed a value of their own. It stands, so the held one is dropped.
+    const row = this.getRowById(entry.rowId);
+    if (row && !Object.is(this.getCellValue(row, entry.colKey), entry.mine)) return;
+    this.updateCell(entry.rowId, entry.colKey, entry.value);
   }
 
   /**
