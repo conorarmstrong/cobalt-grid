@@ -1,6 +1,6 @@
 # Protocol conformance kit
 
-Checks a server against the [live data protocol](../../docs/PROTOCOL.md). It runs every line of the conformance checklist, numbers 1 to 68, using only the HTTP polling binding, the fixture table `cg_conformance` and the reset endpoint.
+Checks a server against the [live data protocol](../../docs/PROTOCOL.md). It runs every line of the conformance checklist, numbers 1 to 68, using only the HTTP polling binding, the fixture table `cg_conformance` and the reset endpoint. Tests 69 to 77 are optional presence checks. See [Presence checks](#presence-checks).
 
 It has no dependencies. You need Node 20 or later.
 
@@ -30,14 +30,32 @@ FAIL  29  a set on the same field with a stale version is rejected with version_
 SKIP  63  long poll waits, then replies early when a change arrives
           skipped, maxWait is below 2
 
-66 passed, 1 failed, 1 skipped, 68 run
+66 passed, 1 failed, 10 skipped, 77 run
 ```
 
-The exit code is 0 when nothing failed, 1 when a test failed and 2 for bad arguments. A skip is not a failure. Only tests 63 and 68 can skip, when `limits.maxWait` is below 2.
+The exit code is 0 when nothing failed, 1 when a test failed and 2 for bad arguments. A skip is not a failure. Tests 63 and 68 can skip, when `limits.maxWait` is below 2. Tests 69 to 77 skip when `features.presence` is false.
 
 Each test calls the reset endpoint first and uses a fresh client id. Test 7 reads every reply from the whole run, so it runs last and covers only the tests you chose.
 
 Test 26 follows `features.regex`: it expects a refusal when the flag is false and the documented result when it is true.
+
+## Presence checks
+
+Tests 69 to 77 run only when the server's `tableInfo` has `features.presence: true`, and skip otherwise. They use the HTTP binding.
+
+| Test | Checks |
+| --- | --- |
+| 69 | `GET .../presence` without a valid `clientId` is `400 bad_request`. |
+| 70 | A `POST` returns a `presenceList` of the others, with `user`, `cell` and an RFC 3339 `at`, and never the caller. |
+| 71 | A `GET` returns the others and leaves out the caller. |
+| 72 | A new cell replaces the old one, and a `null` cell removes the entry at once. |
+| 73 | The user is not copied from the message. |
+| 74 | Presence leaves `seq` and the change history alone. |
+| 75 | Bad bodies are `400 bad_request`. |
+| 76 | A fixture reset clears presence. |
+| 77 | An entry expires 30 seconds after it was last received, and a resend keeps it. This test takes about 31 seconds. |
+
+The kit has one credential, so it cannot check that entries for rows and columns a caller may not read are filtered out. Test that against your own authorisation rules. The `examples/server-node` tests do.
 
 ## Reference server
 
@@ -47,6 +65,8 @@ Test 26 follows `features.regex`: it expects a refusal when the flag is false an
 node tools/protocol-conformance/reference-server.mjs --port 8080
 node tools/protocol-conformance/run.mjs --url http://localhost:8080
 ```
+
+`--presence` turns on the presence paths and sets `features.presence`. Entries live for 30 seconds and every user is the same fixed user.
 
 `--regex` turns on `regex` filters. It uses the built-in engine with no time limit, so do not copy that into a real server. See the security rules in the protocol page.
 
@@ -63,6 +83,8 @@ node tools/protocol-conformance/run.mjs --url http://localhost:8080
 | `reset-keeps-seq` | A fixture reset leaves `seq` where it was. | 61, 65, 68 |
 | `reuse-keys` | A removed key can be added again. | 66 |
 | `stale-long-poll` | A held long poll that a reset overtakes still answers `changes`. | 68 |
+| `presence-echoes-caller` | The presence list includes the caller. Needs `--presence`. | 70, 71 |
+| `presence-trusts-user` | The user is copied from the message. Needs `--presence`. | 73 |
 
 ## Self-test
 
@@ -77,7 +99,7 @@ This starts the reference server on a free port, and checks that the kit passes 
 | File | Contents |
 | --- | --- |
 | `run.mjs` | Command line entry point. |
-| `kit.mjs` | The 68 tests and the runner. |
+| `kit.mjs` | The 77 tests and the runner. |
 | `fixture.mjs` | The fixture columns and seed rows, written from the protocol page. |
 | `reference-server.mjs` | The reference server and its broken modes. |
 | `selftest.test.mjs` | The self-test. |

@@ -25,6 +25,7 @@ import '@cobalt-grid/react/styles.css';
 Exports:
 
 - `CobaltGrid`: the grid. Props and the imperative `CobaltGridApi` are documented in the [API reference](../../docs/API.md).
+- `RemoteCursor`: the type of the `remoteCursors` prop, which outlines other users' active cells and labels them with a name. See [Remote cursors](../../docs/API.md#remote-cursors).
 - `useCobaltGrid`: the hook underneath it, for building your own renderer on the engine.
 - `IntegratedChart`, `Sparkline`: standalone SVG charts.
 - `KanbanView`, `GanttView`, `CalendarView`: other views over the same rows.
