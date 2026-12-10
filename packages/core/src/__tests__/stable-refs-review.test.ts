@@ -110,3 +110,26 @@ describe('a view with group and detail rows', () => {
     expect(sheet.display(r2, columns[1])).toBe('=A1+A2');
   });
 });
+
+describe('rows in the view that are copies of the data rows', () => {
+  it('still redraws a dependent after an edit, as tree data copies its rows', () => {
+    const raw = (a: number): GridRow<Rec>[] => [
+      { id: 'r1', data: { a, b: 0 } },
+      { id: 'r2', data: { a: 2, b: '=[r1|a]*2' } },
+    ];
+    const copies = (rows: GridRow<Rec>[]): GridRow<Rec>[] => rows.map((r) => ({ ...r, depth: 0 }));
+    const sheet = new StableFormulaSheet<Rec>();
+    let rows = raw(1);
+    let view = copies(rows);
+    sheet.setData(rows, columns);
+    sheet.setView(view, columns);
+    expect(sheet.evaluate(view[1], columns[1])).toBe(2);
+    const before = sheet.rowVersion('r2');
+    rows = raw(5);
+    view = copies(rows);
+    sheet.setData(rows, columns);
+    sheet.setView(view, columns);
+    expect(sheet.rowVersion('r2')).not.toBe(before);
+    expect(sheet.evaluate(view[1], columns[1])).toBe(10);
+  });
+});

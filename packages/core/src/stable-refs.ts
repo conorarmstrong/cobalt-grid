@@ -391,7 +391,13 @@ export class StableFormulaSheet<T = Record<string, unknown>> {
       row: frame.rowIndex.get(String(row.id)) ?? -1,
       col: frame.colIndex.get(col.key) ?? -1,
     };
-    if (!this.incremental || origin.row < 0 || origin.col < 0 || this.rows[origin.row] !== row) {
+    // A view can hold copies of the data rows, as tree data does. Read the data row they stand for,
+    // so the result is cached and its precedents are known.
+    const rawRow = origin.row >= 0 ? this.rows[origin.row] : undefined;
+    if (!this.incremental || origin.col < 0 || !rawRow || rawRow.id !== row.id) {
+      return this.engine.evaluate(this.dataText(bound), this.getProvider(), origin);
+    }
+    if (rawRow !== row && this.boundFormula(rawRow, col) !== bound) {
       return this.engine.evaluate(this.dataText(bound), this.getProvider(), origin);
     }
     const key = origin.row * CELL_SPAN + origin.col;
