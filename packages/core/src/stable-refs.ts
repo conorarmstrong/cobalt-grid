@@ -176,12 +176,17 @@ function ownerKey(rowId: RowId, colKey: ColumnKey): string {
 }
 
 /** Turns bound references into `A1` text for the given positions. A missing key gives `#REF!` when `strict`. */
-function bindingToText(text: string, maps: ViewMaps, strict: boolean): string {
+function bindingToText(text: string, maps: ViewMaps, strict: boolean, data?: ViewMaps): string {
   return rewrite(text, (r) => {
     if (r.rowKey === undefined) return text.slice(r.start, r.end);
     const ri = maps.rowIndex.get(r.rowKey);
     const ci = maps.colIndex.get(r.colKey as string);
-    if (ri === undefined || ci === undefined) return strict ? null : text.slice(r.start, r.end);
+    if (ri === undefined || ci === undefined) {
+      if (strict) return null;
+      // Hidden from the view is not the same as gone from the data
+      if (data && (!data.rowIndex.has(r.rowKey) || !data.colIndex.has(r.colKey as string))) return null;
+      return text.slice(r.start, r.end);
+    }
     return a1Text(ri, ci, r.absRow, r.absCol);
   });
 }
@@ -253,26 +258,33 @@ export class StableFormulaSheet<T = Record<string, unknown>> {
 
   /** Keeps references working when a row key is swapped for another. */
   alias(oldId: RowId, newId: RowId): void {
+    for (const [k, v] of this.aliases) if (String(v) === String(oldId)) this.aliases.set(k, newId);
     this.aliases.set(String(oldId), newId);
     this.frame = null;
+    this.viewMaps = null;
     this.provider = null;
     this.cache.reset();
   }
 
+  /** Lets a replaced row key find the row that now holds it */
+  private withAliases(maps: ViewMaps): ViewMaps {
+    for (const [oldId, newId] of this.aliases) {
+      const at = maps.rowIndex.get(String(newId));
+      if (at !== undefined && !maps.rowIndex.has(oldId)) maps.rowIndex.set(oldId, at);
+    }
+    return maps;
+  }
+
   private getFrame(): DataFrame {
     if (!this.frame) {
-      const maps = indexMaps(this.rows, this.cols);
-      for (const [oldId, newId] of this.aliases) {
-        const at = maps.rowIndex.get(String(newId));
-        if (at !== undefined && !maps.rowIndex.has(oldId)) maps.rowIndex.set(oldId, at);
-      }
+      const maps = this.withAliases(indexMaps(this.rows, this.cols));
       this.frame = { ...maps, text: new Map() };
     }
     return this.frame;
   }
 
   private getViewMaps(): ViewMaps {
-    if (!this.viewMaps) this.viewMaps = indexMaps(this.viewRows, this.viewCols);
+    if (!this.viewMaps) this.viewMaps = this.withAliases(indexMaps(this.viewRows, this.viewCols));
     return this.viewMaps;
   }
 
@@ -324,7 +336,7 @@ export class StableFormulaSheet<T = Record<string, unknown>> {
   display(row: GridRow<T>, col: ColumnDef<T>): unknown {
     const bound = this.boundFormula(row, col);
     if (bound === undefined) return row.formulas?.[col.key] ?? getCellValue(row, col);
-    return bindingToText(bound, this.getViewMaps(), false);
+    return bindingToText(bound, this.getViewMaps(), false, this.getFrame());
   }
 
   private dataText(bound: string): string {
@@ -419,7 +431,7 @@ export class StableFormulaSheet<T = Record<string, unknown>> {
    */
   forExport(rows: GridRow<T>[], columns: ColumnDef<T>[]): GridRow<T>[] {
     const laid = rows.filter((r) => r.kind !== 'detail' && r.kind !== 'loading');
-    const maps = indexMaps(laid, columns);
+    const maps = this.withAliases(indexMaps(laid, columns));
     return rows.map((row) => {
       if (row.kind === 'detail' || row.kind === 'loading' || row.data == null) return row;
       let formulas: Record<string, string> | undefined;
