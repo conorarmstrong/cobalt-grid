@@ -16,4 +16,13 @@ describe('audit formula b', () => {
     const p = Math.pow(1 + r, 10);
     expect(-1000 * p + (-100 * (p - 1)) / r + 5000).toBeCloseTo(0, 4);
   });
+
+  it('WORKDAY and NETWORKDAYS reject huge inputs quickly', () => {
+    const t = Date.now();
+    expect(ev('=WORKDAY(45000,300000000)')).toBe('#NUM!');
+    expect(ev('=WORKDAY(45000,1E10)')).toBe('#NUM!');
+    expect(ev('=NETWORKDAYS(1,300000000)')).toBe('#NUM!');
+    expect(ev('=NETWORKDAYS(0,1E12)')).toBe('#NUM!');
+    expect(Date.now() - t).toBeLessThan(500);
+  });
 });

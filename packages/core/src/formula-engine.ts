@@ -2293,13 +2293,18 @@ function holidaySet(v: unknown): Set<number> {
   for (const h of flattenValues([v])) if (!isBlank(h)) set.add(Math.floor(toSerial(h)));
   return set;
 }
+const MAX_SERIAL = 2958465;
+const checkSerial = (n: number): number => {
+  if (n < 0 || n > MAX_SERIAL) throw NUM_ERR();
+  return n;
+};
 const isWeekend = (n: number): boolean => {
   const wd = serialWeekday(n);
   return wd === 1 || wd === 7;
 };
 def('NETWORKDAYS', 2, 3, (a) => {
-  const s = Math.floor(dateArg(a[0]));
-  const e = Math.floor(dateArg(a[1]));
+  const s = checkSerial(Math.floor(dateArg(a[0])));
+  const e = checkSerial(Math.floor(dateArg(a[1])));
   const hol = holidaySet(a[2]);
   const lo = Math.min(s, e);
   const hi = Math.max(s, e);
@@ -2308,8 +2313,9 @@ def('NETWORKDAYS', 2, 3, (a) => {
   return s <= e ? count : -count;
 });
 def('WORKDAY', 2, 3, (a) => {
-  let n = Math.floor(dateArg(a[0]));
+  let n = checkSerial(Math.floor(dateArg(a[0])));
   let left = Math.trunc(toNum(a[1]));
+  if (Math.abs(left) > MAX_SERIAL) throw NUM_ERR();
   const hol = holidaySet(a[2]);
   const step = left < 0 ? -1 : 1;
   left = Math.abs(left);
@@ -2317,7 +2323,7 @@ def('WORKDAY', 2, 3, (a) => {
     n += step;
     if (!isWeekend(n) && !hol.has(n)) left--;
   }
-  return n;
+  return checkSerial(n);
 });
 def('DATEVALUE', 1, 1, (a) => {
   const v = firstOf(a[0]);
