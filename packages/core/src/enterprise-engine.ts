@@ -184,13 +184,141 @@ export function buildGroupedRows<T = Record<string, unknown>>(
   return result;
 }
 
+// ==================== TREE AGGREGATION ====================
+
+interface TreeAggAcc {
+  n: number;
+  sum: number;
+  min: number;
+  max: number;
+  count: number;
+}
+
+/** Running totals for one parent. `start` and `end` bound its leaves in the shared leaf list. */
+interface TreeAggNode {
+  start: number;
+  end: number;
+  acc: Array<TreeAggAcc | undefined>;
+}
+
+const MERGEABLE_AGG: ReadonlySet<string> = new Set(['sum', 'avg', 'min', 'max', 'count']);
+
+/**
+ * Aggregates leaf values up a tree in one pass. Leaves are added in depth-first order,
+ * so the leaves under any parent are one contiguous range. sum, avg, min, max and count
+ * merge child totals in constant time. first and last read the range ends. distinctCount
+ * and custom functions get a slice of the range, which is the cost of their contract.
+ */
+class TreeAggregator<T> {
+  private readonly cols: ColumnDef<T>[];
+  private readonly values: unknown[][];
+  private readonly leaves: GridRow<T>[] = [];
+
+  constructor(columns: ColumnDef<T>[]) {
+    this.cols = columns.filter((c) => c.aggFunc !== undefined);
+    this.values = this.cols.map(() => []);
+  }
+
+  get active(): boolean {
+    return this.cols.length > 0;
+  }
+
+  pushLeaf(row: GridRow<T>): number {
+    const idx = this.leaves.length;
+    this.leaves.push(row);
+    for (let c = 0; c < this.cols.length; c++) this.values[c].push(getCellValue(row, this.cols[c]));
+    return idx;
+  }
+
+  openNode(): TreeAggNode {
+    const at = this.leaves.length;
+    return {
+      start: at,
+      end: at,
+      acc: this.cols.map((c) =>
+        typeof c.aggFunc === 'string' && MERGEABLE_AGG.has(c.aggFunc)
+          ? { n: 0, sum: 0, min: Infinity, max: -Infinity, count: 0 }
+          : undefined
+      ),
+    };
+  }
+
+  addLeaf(node: TreeAggNode, idx: number): void {
+    for (let c = 0; c < this.cols.length; c++) {
+      const a = node.acc[c];
+      if (!a) continue;
+      const v = this.values[c][idx];
+      const num = toAggNumber(v);
+      if (num !== null) {
+        a.n++;
+        a.sum += num;
+        if (num < a.min) a.min = num;
+        if (num > a.max) a.max = num;
+      }
+      if (!isBlank(v)) a.count++;
+    }
+    if (idx + 1 > node.end) node.end = idx + 1;
+  }
+
+  addNode(parent: TreeAggNode, child: TreeAggNode): void {
+    for (let c = 0; c < this.cols.length; c++) {
+      const a = parent.acc[c];
+      const b = child.acc[c];
+      if (!a || !b) continue;
+      a.n += b.n;
+      a.sum += b.sum;
+      if (b.min < a.min) a.min = b.min;
+      if (b.max > a.max) a.max = b.max;
+      a.count += b.count;
+    }
+    if (child.end > parent.end) parent.end = child.end;
+  }
+
+  /** Aggregate values keyed by each column's field. Call once a node has all its leaves. */
+  result(node: TreeAggNode): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    let rowSlice: GridRow<T>[] | null = null;
+    for (let c = 0; c < this.cols.length; c++) {
+      const col = this.cols[c];
+      const fn = col.aggFunc!;
+      const a = node.acc[c];
+      let v: unknown;
+      if (a && typeof fn === 'string') {
+        if (fn === 'sum') v = a.sum;
+        else if (fn === 'count') v = a.count;
+        else if (a.n === 0) v = null;
+        else v = fn === 'avg' ? a.sum / a.n : fn === 'min' ? a.min : a.max;
+      } else if (fn === 'first') {
+        v = node.end > node.start ? this.values[c][node.start] : undefined;
+      } else if (fn === 'last') {
+        v = node.end > node.start ? this.values[c][node.end - 1] : undefined;
+      } else {
+        rowSlice ??= this.leaves.slice(node.start, node.end);
+        v = computeAggregation(fn, this.values[c].slice(node.start, node.end), rowSlice);
+      }
+      out[col.field ?? col.key] = v;
+    }
+    return out;
+  }
+}
+
+function withAggregates<T>(data: T, values: Record<string, unknown>): T {
+  return { ...(data as Record<string, unknown>), ...values } as T;
+}
+
 // ==================== TREE DATA ENGINE ====================
 
 export function buildTreeRows<T = Record<string, unknown>>(
   rows: GridRow<T>[],
-  treeConfig: TreeDataConfig<T>
+  treeConfig: TreeDataConfig<T>,
+  columns?: ColumnDef<T>[]
 ): GridRow<T>[] {
   if (!treeConfig.enabled) return rows;
+
+  // Opt-in aggregation up the tree. Needs the columns for their aggFunc settings.
+  // `rows` are whatever survived filtering, so only those rows are aggregated.
+  const agg = treeConfig.aggregate && columns ? new TreeAggregator<T>(columns) : null;
+  const aggregating = agg !== null && agg.active;
 
   const expandedIds = treeConfig.expandedIds ?? {};
   const defaultExpanded = treeConfig.defaultExpanded ?? true;
@@ -235,9 +363,29 @@ export function buildTreeRows<T = Record<string, unknown>>(
       }
     }
 
+    // One post-order pass over the whole trie, so collapsed branches still count.
+    // A node with children takes the aggregate of its descendants. Its own row is not
+    // included. Rows that share a node's path are leaves of the node's parent.
+    const aggByNode = new Map<PathNode, Record<string, unknown>>();
+    if (aggregating) {
+      const visit = (node: PathNode, parent: TreeAggNode | null): void => {
+        const self = node.children.size > 0 ? agg!.openNode() : null;
+        if (self) {
+          for (const child of node.children.values()) visit(child, self);
+          aggByNode.set(node, agg!.result(self));
+        }
+        if (!parent) return;
+        if (self) agg!.addNode(parent, self);
+        else if (node.row) agg!.addLeaf(parent, agg!.pushLeaf(node.row));
+        for (const extra of node.extras) agg!.addLeaf(parent, agg!.pushLeaf(extra));
+      };
+      for (const node of root.values()) visit(node, null);
+    }
+
     const out: GridRow<T>[] = [];
     const traverse = (nodes: Map<string, PathNode>) => {
       for (const node of nodes.values()) {
+        const nodeAgg = aggByNode.get(node);
         const hasChildren = node.children.size > 0;
         const nodeId = node.row ? String(node.row.id) : `tree::${node.path.join('/')}`;
         const isExpanded = expandedIds[nodeId] ?? defaultExpanded;
@@ -245,6 +393,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
         if (node.row) {
           out.push({
             ...node.row,
+            ...(nodeAgg ? { data: withAggregates(node.row.data, nodeAgg) } : null),
             depth: node.depth,
             treePath: node.path.slice(),
             hasChildren,
@@ -253,7 +402,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
         } else {
           out.push({
             id: nodeId,
-            data: { name: node.segment } as unknown as T,
+            data: { ...nodeAgg, name: node.segment } as unknown as T,
             kind: 'group',
             depth: node.depth,
             groupKey: nodeId,
@@ -320,12 +469,28 @@ export function buildTreeRows<T = Record<string, unknown>>(
 
     // Iterative pre-order walk: deep chains cannot overflow the call stack and
     // the visited set makes parentId cycles terminate.
+    //
+    // When aggregating, the walk also enters collapsed branches (without emitting them)
+    // and logs every row in visit order. Parents come before their children in that log,
+    // so one reverse sweep rolls totals up the tree.
+    interface Visit {
+      outRow: GridRow<T> | null;
+      parent: number;
+      hasChildren: boolean;
+      node: TreeAggNode | null;
+      leaf: number;
+    }
+    const log: Visit[] = [];
     const walk = (start: GridRow<T>, startParentId: RowId | null) => {
-      const stack: Array<{ row: GridRow<T>; depth: number; parentId: RowId | null }> = [
-        { row: start, depth: 0, parentId: startParentId },
-      ];
+      const stack: Array<{
+        row: GridRow<T>;
+        depth: number;
+        parentId: RowId | null;
+        visible: boolean;
+        logParent: number;
+      }> = [{ row: start, depth: 0, parentId: startParentId, visible: true, logParent: -1 }];
       while (stack.length > 0) {
-        const { row, depth, parentId } = stack.pop()!;
+        const { row, depth, parentId, visible, logParent } = stack.pop()!;
         if (visited.has(row)) continue;
         visited.add(row);
 
@@ -334,17 +499,51 @@ export function buildTreeRows<T = Record<string, unknown>>(
         const hasChildren = kids.length > 0;
         const isExpanded = expandedIds[id] ?? defaultExpanded;
 
-        out.push({ ...row, depth, parentId, hasChildren, isExpanded });
+        let outRow: GridRow<T> | null = null;
+        if (visible) {
+          outRow = { ...row, depth, parentId, hasChildren, isExpanded };
+          out.push(outRow);
+        }
 
-        if (hasChildren && isExpanded) {
+        let logIndex = -1;
+        if (aggregating) {
+          logIndex = log.length;
+          log.push({
+            outRow,
+            parent: logParent,
+            hasChildren,
+            node: hasChildren ? agg!.openNode() : null,
+            leaf: hasChildren ? -1 : agg!.pushLeaf(row),
+          });
+        }
+
+        if (hasChildren && (isExpanded || aggregating)) {
           for (let i = kids.length - 1; i >= 0; i--) {
-            stack.push({ row: kids[i], depth: depth + 1, parentId: row.id });
+            stack.push({
+              row: kids[i],
+              depth: depth + 1,
+              parentId: row.id,
+              visible: visible && isExpanded,
+              logParent: logIndex,
+            });
           }
         }
       }
     };
 
     for (const r of roots) walk(r, null);
+    const rollUp = () => {
+      for (let i = log.length - 1; i >= 0; i--) {
+        const v = log[i];
+        const up = v.parent >= 0 ? log[v.parent].node : null;
+        if (v.node) {
+          if (v.outRow) v.outRow.data = withAggregates(v.outRow.data, agg!.result(v.node));
+          if (up) agg!.addNode(up, v.node);
+        } else if (up) {
+          agg!.addLeaf(up, v.leaf);
+        }
+      }
+    };
 
     // Rows in a parentId cycle are unreachable from any root. Promote one member of each
     // cycle to a root so no row silently disappears.
@@ -380,6 +579,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
       walk(cur, null);
     }
 
+    if (aggregating) rollUp();
     return out;
   }
 
@@ -811,7 +1011,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(): Row
 
       let next = rows;
       if (state.treeData.enabled) {
-        next = buildTreeRows(next, state.treeData);
+        next = buildTreeRows(next, state.treeData, state.columns);
       } else if (state.grouping.columns.length > 0) {
         next = buildGroupedRows(next, state.columns, state.grouping);
       }

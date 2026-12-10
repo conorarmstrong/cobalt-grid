@@ -219,6 +219,12 @@ export interface TreeDataConfig<T = Record<string, unknown>> {
   parentIdField?: keyof T & string;
   expandedIds?: Record<string, boolean>;
   defaultExpanded?: boolean;
+  /**
+   * Opt in to aggregation up the tree. Parent rows show the `aggFunc` of each column
+   * over their leaf descendants. A parent's own value in an aggregated column is not
+   * included and is replaced by the aggregate. Off by default.
+   */
+  aggregate?: boolean;
 }
 
 export interface PivotConfig {
