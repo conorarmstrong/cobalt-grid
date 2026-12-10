@@ -2,7 +2,9 @@
 
 Core ships converters that turn AG Grid and MUI DataGrid column definitions into Cobalt Grid columns. They cover the column shape, which is the largest part of most migrations. Grid-level options, renderers and events you move by hand, and the tables below show where each one goes.
 
-This page describes only what the converters in `packages/core/src/migrations.ts` do. It makes no comparison of products beyond that. For a feature-by-feature comparison, see the [feature matrix](FEATURE_MATRIX.md). For licensing, see the [README](../README.md#how-it-compares-on-licensing).
+To rewrite the source files themselves, use the [codemod](#the-codemod). It converts imports, grid JSX, column definition literals and common API calls, and it reports what it could not convert.
+
+This page describes only what the converters in `packages/core/src/migrations.ts` and the codemod in `packages/codemod` do. It makes no comparison of products beyond that. For a feature-by-feature comparison, see the [feature matrix](FEATURE_MATRIX.md). For licensing, see the [README](../README.md#how-it-compares-on-licensing).
 
 Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [Feature matrix](FEATURE_MATRIX.md).
 
@@ -11,15 +13,17 @@ Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [
 1. [Approach](#approach)
 2. [From AG Grid](#from-ag-grid)
 3. [From MUI DataGrid](#from-mui-datagrid)
-4. [Concept mapping](#concept-mapping)
-5. [What has no equivalent](#what-has-no-equivalent)
+4. [The codemod](#the-codemod)
+5. [Concept mapping](#concept-mapping)
+6. [What has no equivalent](#what-has-no-equivalent)
 
 ## Approach
 
-1. Convert the columns with a converter and render them in `<CobaltGrid />`.
-2. Move the grid-level options: row data, ids, pagination, selection, grouping.
-3. Replace renderers, editors and event handlers by hand.
-4. Check the [limits](#what-has-no-equivalent), especially if you use column groups, wrapped text or custom filters.
+1. Optional: run the [codemod](#the-codemod) on a clean git tree, review its diff, and work through its report. If you use it, steps 2 to 4 cover what it reports.
+2. Convert the columns with a converter and render them in `<CobaltGrid />`.
+3. Move the grid-level options: row data, ids, pagination, selection, grouping.
+4. Replace renderers, editors and event handlers by hand.
+5. Check the [limits](#what-has-no-equivalent), especially if you use column groups, wrapped text or custom filters.
 
 The converters are plain functions. They run at build time or at runtime, they have no side effects, and their output is a normal `ColumnDef[]`, so you can keep them while you port and then paste the result into your code.
 
@@ -172,6 +176,148 @@ The options object takes `columnVisibilityModel` (`Record<string, boolean>`, `fa
 ### Not converted
 
 Everything else on a column, such as `renderCell`, `renderEditCell`, `renderHeader`, `valueParser`, `cellClassName`, `headerClassName`, `colSpan`, `groupable`, `hideable`, `disableColumnMenu` and `type: 'actions'`, is ignored. So are the grid's `rows`, `getRowId`, models and slots.
+
+## The codemod
+
+`@cobalt-grid/codemod` rewrites source files. It uses the TypeScript compiler API and edits by text range, so code it does not touch keeps its formatting.
+
+```sh
+npx @cobalt-grid/codemod --dry-run src    # print a diff, change nothing
+npx @cobalt-grid/codemod src              # write the files and the report
+npx @cobalt-grid/codemod --report migration.json src
+```
+
+`--report <file>` writes the report. A `.json` name gives JSON, anything else Markdown. When files are written the default is `cobalt-grid-codemod-report.md`. With `--dry-run` no report file is written unless you name one.
+
+### It never guesses
+
+The codemod converts only what this page documents, and only when it can check the shape of the code. Anything else is a reported site:
+
+- The report lists the file, line, column, the option and the reason.
+- The source gets a `/* TODO(cobalt-grid-codemod): reason */` comment at that site.
+- A prop or column option that is not converted is moved into that comment with its original code, so nothing is dropped without a trace. The output still type-checks against the Cobalt Grid types.
+- An import with no equivalent stays in place with a TODO line above it.
+- A file with syntax errors is reported and not changed.
+
+The report has two levels. "Not converted" sites need work by hand. "Converted, but check" sites were converted by a documented rule that changes behaviour, such as a generated column key, a theme class on a wrapper element, or `quickFilterText` becoming an initial value.
+
+### Imports
+
+| Source | Result |
+| --- | --- |
+| `AgGridReact`, `DataGrid`, `DataGridPro`, `DataGridPremium` | `CobaltGrid` from `@cobalt-grid/react` |
+| `ColDef`, `ColGroupDef`, `GridColDef` | `CobaltGridColumn`. Extra type arguments are dropped. |
+| `GridApi` (AG Grid) | `CobaltGridApi` |
+| `AgGridReactProps` | `CobaltGridProps` |
+| `GridRenderCellParams` | `CellRendererParams` |
+| `GridRowId` | `RowId` from `@cobalt-grid/core` |
+| `ag-grid-community/styles/*.css` | `@cobalt-grid/react/styles.css`, once. Pick a theme with the `theme` prop. |
+| `import 'ag-grid-enterprise'` | Removed. Cobalt Grid needs no module or licence registration. |
+
+Aliased imports keep their alias. Imports not in the table stay where they are and are reported. An import whose only uses were inside a converted or commented-out site is removed.
+
+### AG Grid props
+
+| `AgGridReact` | `CobaltGrid` |
+| --- | --- |
+| `columnDefs` | `columns`, with the column rules below. The array is found when it is a literal, or a variable in the same file that holds a literal, `useMemo` or `useState`. |
+| `rowData` | `rows` |
+| `getRowId={({ data }) => ...}` | `getRowId={(data) => ...}`. Other parameters are reported. |
+| `pagination`, `paginationPageSize` | `pagination={{ enabled, pageSize }}` |
+| `rowSelection="multiple"` | `enableRowSelection`, with a review note |
+| `rowDragManaged` | `enableRowDrag` |
+| `pinnedTopRowData`, `pinnedBottomRowData` | `pinnedTopRows`, `pinnedBottomRows` |
+| `treeData`, `getDataPath` | `treeData={{ enabled, getDataPath }}` |
+| `masterDetail` | `masterDetail={{ enabled }}`. `detailCellRenderer` is reported. |
+| `quickFilterText` | `quickSearch`, with a review note |
+| `onGridReady={({ api }) => ...}` | `onGridReady={(api) => ...}` |
+| `onRowClicked`, `onRowDoubleClicked` | The same names. `{ data }` stays. `rowIndex` becomes the second parameter. |
+| `onSelectionChanged` | Kept only when it takes no parameters. |
+| `className="ag-theme-alpine"` | `theme="alpine"`. Other theme classes are reported. |
+| `rowHeight`, `loading`, `enableCharts`, `style`, `key` | Unchanged |
+
+Every other prop, including `defaultColDef`, `localeText`, `onCellValueChanged`, `ref` and spread props, is reported.
+
+### AG Grid column options
+
+| Column option | Result |
+| --- | --- |
+| `field` | `key` and `field`. `colId`, when set, becomes `key`. |
+| `headerName` | `title`. When absent, `title` is the field. |
+| `headerTooltip` | `description` |
+| `hide` | `hidden` |
+| `suppressMovable` | `reorderable` with the value negated |
+| `filter` | `filterable`. A built-in filter name also sets `filterType`: `agTextColumnFilter`, `agNumberColumnFilter`, `agDateColumnFilter` or `agSetColumnFilter`. |
+| `type`, `cellDataType` | `dataType` and `align`, by the rules in [Column fields](#column-fields). A custom column type name is reported. |
+| `pinned` | `true` becomes `'left'`. `'left'`, `'right'` and `null` are kept. |
+| `valueGetter`, `colSpan`, `rowSpan`, `editable` | Kept. The parameter must be `{ data }`, or an object that the function reads only as `.data`. |
+| `valueFormatter`, `tooltipValueGetter` | `({ value, data }) =>` becomes `(value, { data }) =>`. `tooltipValueGetter` becomes `tooltip`. |
+| `cellRenderer` | `({ value, data }) =>` becomes `({ value, row: { data } }) =>`. `valueFormatted` becomes `formattedValue`. A string or a component reference is reported. |
+| `cellClass`, `headerClass` | A string is kept. A `cellClass` function is converted like `valueFormatter`. |
+| `cellStyle` | An object becomes `() => ({ ... })`. A function is converted like `valueFormatter`. |
+| `aggFunc` | A built-in name is kept. `({ values }) =>` becomes `(values) =>`. |
+| `comparator` | Kept when it takes two parameters, or reads the node parameters only as `.data` or `.id`. |
+| `width`, `minWidth`, `maxWidth`, `flex`, `sortable`, `resizable`, `suppressMenu` | Unchanged |
+| `children` | Flattened. Each child gets `groupHeader`. Nested names are joined with ` / `. |
+
+A column with no `field` or `colId` gets the key `col_<index>`, the same as the runtime converter, and a review note. Anything else on a column, such as `rowGroup`, `cellEditor`, `valueSetter`, `filterParams`, `autoHeight` or `checkboxSelection`, is reported.
+
+### AG Grid API calls
+
+The codemod rewrites a call only when its receiver is clearly a grid API: the `api` of `onGridReady`, or a variable, `useState` or `useRef` typed `GridApi`. Other calls on such a receiver are reported. A call on `event.api` in a separate handler is reported too.
+
+| AG Grid | Cobalt Grid |
+| --- | --- |
+| `exportDataAsCsv()`, `exportDataAsExcel()` | `exportAs('csv')`, `exportAs('xlsx')`. A `{ fileName }` option becomes the second argument. |
+| `autoSizeColumns(keys)`, `autoSizeAllColumns()` | `autoSizeColumns(keys)` |
+| `ensureIndexVisible(i)`, `ensureIndexVisible(i, 'top')` | `scrollToRow(i)`, `scrollToRow(i, 'start')` |
+| `applyTransaction({ add, update, addIndex })` | `engine.applyTransaction(...)`. A `remove` is reported, because Cobalt Grid takes row ids. |
+| `setRowData(rows)`, `setGridOption('rowData', rows)` | `engine.setRows(rows)` |
+| `setQuickFilter(text)`, `setGridOption('quickFilterText', text)` | `engine.setQuickSearch(text)` |
+| `setColumnVisible(key, visible)` | `engine.setColumnHidden(key, !visible)` |
+| `setColumnPinned(key, pin)` | `engine.setColumnPinned(key, pin)`, for `'left'`, `'right'` or `null` |
+| `selectAll()`, `deselectAll()` | `engine.selectAllRows(true)`, `engine.selectAllRows(false)` |
+| `getSelectedRows()` | An expression over `state.selectedRowIds` and `engine.getRowById` |
+
+### MUI props
+
+| `DataGrid` | `CobaltGrid` |
+| --- | --- |
+| `rows`, `columns`, `getRowId`, `rowHeight`, `loading`, `showToolbar` | Unchanged |
+| `checkboxSelection` | `enableRowSelection` |
+| `hideFooter` | `showStatusBar={false}` |
+| `sortModel={[{ field, sort }]}` | `sortModel={[{ colKey, direction }]}`, for literal values |
+| `paginationModel={{ page, pageSize }}` | `pagination={{ enabled: true, pageIndex, pageSize }}`, for an object literal. The value is initial only. |
+| `columnVisibilityModel={{ id: false }}` | `hidden: true` on that column, for an object literal |
+| `pinnedColumns={{ left: [...] }}` | `pinned` on those columns, for string literal arrays |
+| `onRowClick`, `onRowDoubleClick` | `onRowClicked`, `onRowDoubleClicked`. `({ row })` becomes `({ data: row })`. |
+
+Every other prop, including `slots`, `slotProps`, `sx`, `filterModel`, `processRowUpdate`, `apiRef` and `localeText`, is reported.
+
+### MUI column options
+
+| Column option | Result |
+| --- | --- |
+| `field` | `key` and `field` |
+| `headerName` | `title`. When absent, `title` is the field. |
+| `type` | `dataType`, by the rules in [Column fields](#column-fields-1). `number` also adds `align: 'right'`. `dateTime` is converted with a review note. `actions` is reported. |
+| `hide` | `hidden` |
+| `disableColumnMenu` | `suppressMenu` |
+| `valueOptions` | `options`, for an array literal |
+| `valueGetter: (value, row) => ...` | `({ data: row }) => ...`, when `value` is unused. A single-parameter form is reported, because a v5 params object cannot be told from a v6 value. |
+| `valueFormatter: (value, row) => ...` | `(value, { data: row }) => ...`. A v5 params object is reported. |
+| `sortComparator` | `comparator`, for two parameters |
+| `renderCell` | `cellRenderer`. `({ value, row })` becomes `({ value, row: { data: row } })`. |
+| `description`, `width`, `minWidth`, `maxWidth`, `flex`, `sortable`, `filterable`, `resizable`, `editable`, `align` | Unchanged |
+
+`renderEditCell`, `renderHeader`, `getActions`, `headerAlign` and the rest are reported.
+
+### After the codemod
+
+1. Read the report and each TODO comment.
+2. Run your type checker. The converted code type-checks against the Cobalt Grid types, but code you still have to port will not.
+3. Remove the AG Grid or MUI packages when no import of them remains.
+4. Check the [differences that surprise people](#differences-that-surprise-people).
 
 ## Concept mapping
 

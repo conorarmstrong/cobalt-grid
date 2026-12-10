@@ -1,0 +1,59 @@
+import { useState } from 'react';
+import { DataGrid, type GridColDef, type GridRowId, type GridRenderCellParams } from '@mui/x-data-grid';
+
+interface Ticket {
+  id: number;
+  title: string;
+  status: string;
+  hours: number;
+  owner: string;
+}
+
+const columns: GridColDef<Ticket>[] = [
+  { field: 'title', headerName: 'Title', flex: 1, editable: true },
+  {
+    field: 'status',
+    headerName: 'Status',
+    type: 'singleSelect',
+    valueOptions: ['Open', 'Closed', { value: 'hold', label: 'On hold' }],
+    editable: true,
+  },
+  {
+    field: 'hours',
+    headerName: 'Hours',
+    type: 'number',
+    valueFormatter: (value) => `${Number(value).toFixed(1)} h`,
+  },
+  {
+    field: 'owner',
+    headerName: 'Owner',
+    description: 'Who owns it',
+    valueGetter: (_value, row) => row.owner.toUpperCase(),
+    sortComparator: (a, b) => String(a).localeCompare(String(b)),
+    renderCell: ({ value, row }) => <span title={row.title}>{String(value)}</span>,
+    disableColumnMenu: true,
+  },
+];
+
+export function Tickets({ rows }: { rows: Ticket[] }) {
+  const [selected, setSelected] = useState<GridRowId[]>([]);
+  const cell = (params: GridRenderCellParams<Ticket>) => String(params.value);
+  void cell;
+  void selected;
+  void setSelected;
+  return (
+    <DataGrid
+      rows={rows}
+      columns={columns}
+      getRowId={(row) => row.id}
+      checkboxSelection
+      hideFooter
+      loading={false}
+      columnVisibilityModel={{ owner: false }}
+      pinnedColumns={{ left: ['title'] }}
+      sortModel={[{ field: 'hours', sort: 'desc' }]}
+      paginationModel={{ page: 0, pageSize: 25 }}
+      onRowClick={({ row }) => console.log(row.title)}
+    />
+  );
+}
