@@ -16,6 +16,8 @@
     "test:watch": "vitest",
     "typecheck": "npm run typecheck --workspace=@cobalt-grid/core && npm run typecheck --workspace=@cobalt-grid/react && npm run typecheck --workspace=@cobalt-grid/web-components && npm run typecheck --workspace=@cobalt-grid/demos",
     "bench": "node scripts/benchmark.mjs",
+    "check:packages": "node scripts/check-packages.mjs",
+    "smoke:consumer": "node scripts/smoke-consumer.mjs",
     "preview": "npm run preview --workspace=@cobalt-grid/demos"
   },
   "devDependencies": {
