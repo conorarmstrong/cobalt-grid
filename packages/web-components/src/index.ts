@@ -315,6 +315,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   private loadedSrc: string | null = null;
+  private autoColumns = false;
 
   public async loadFromUrl(url: string): Promise<void> {
     this.loadedSrc = url;
@@ -322,7 +323,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       const res = await fetch(url);
       const data = await res.json();
       if (Array.isArray(data)) {
-        if (data.length > 0 && this.engine.getState().columns.length === 0) {
+        if (data.length > 0 && (this.autoColumns || this.engine.getState().columns.length === 0)) {
           const editable = this.hasAttribute('editable');
           const cols: ColumnDef<T>[] = Object.keys(data[0]).map((k) => ({
             key: k,
@@ -332,10 +333,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
             editable,
           }));
           this.engine.setColumns(cols);
+          this.autoColumns = true;
         }
         this.engine.setRows(data);
       } else if (data && Array.isArray(data.rows)) {
-        if (Array.isArray(data.columns)) this.engine.setColumns(data.columns);
+        if (Array.isArray(data.columns)) {
+          this.engine.setColumns(data.columns);
+          this.autoColumns = false;
+        }
         this.engine.setRows(data.rows);
       }
     } catch {
@@ -350,6 +355,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   public set columns(cols: ColumnDef<T>[]) {
+    this.autoColumns = false;
     this.engine.setColumns(cols);
   }
 
