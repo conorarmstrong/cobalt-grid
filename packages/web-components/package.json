@@ -1,0 +1,60 @@
+{
+  "name": "@cobalt-grid/web-components",
+  "version": "1.0.0",
+  "description": "The <cobalt-grid> custom element: Cobalt Grid for Vue, Angular, Svelte, HTMX and plain HTML.",
+  "keywords": [
+    "data-grid",
+    "datagrid",
+    "grid",
+    "table",
+    "spreadsheet",
+    "react",
+    "web-components",
+    "virtualization",
+    "pivot-table",
+    "formula-engine",
+    "excel",
+    "xlsx",
+    "typescript"
+  ],
+  "author": "Conor Armstrong",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": true,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@cobalt-grid/core": "^1.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/conorarmstrong/cobalt-grid.git",
+    "directory": "packages/web-components"
+  },
+  "homepage": "https://github.com/conorarmstrong/cobalt-grid#readme",
+  "bugs": {
+    "url": "https://github.com/conorarmstrong/cobalt-grid/issues"
+  }
+}

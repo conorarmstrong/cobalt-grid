@@ -1,0 +1,23 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import path from 'node:path';
+
+export default defineConfig({
+  // Relative base so the build works from any path, including GitHub Pages
+  base: './',
+  plugins: [react()],
+  resolve: {
+    alias: {
+      '@cobalt-grid/core': path.resolve(__dirname, '../../packages/core/src/index.ts'),
+      '@cobalt-grid/react/styles.css': path.resolve(
+        __dirname,
+        '../../packages/react/src/styles/cobalt-grid.css'
+      ),
+      '@cobalt-grid/react': path.resolve(__dirname, '../../packages/react/src/index.ts'),
+      '@cobalt-grid/web-components': path.resolve(
+        __dirname,
+        '../../packages/web-components/src/index.ts'
+      ),
+    },
+  },
+});

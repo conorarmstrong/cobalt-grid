@@ -1,0 +1,638 @@
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  formatCellValue,
+  type ColumnDef,
+  type ColumnFilter,
+  type FilterOperator,
+  type GridEngine,
+  type GridRow,
+  type GridState,
+  type PinPosition,
+} from '@cobalt-grid/core';
+import { Icon, type IconName } from './icons.js';
+import { resolveFilterType } from './layout.js';
+import type { LocaleKey, Translate } from './locale.js';
+
+// ==================== POPOVER ====================
+
+export interface PopoverProps {
+  x: number;
+  y: number;
+  onClose: () => void;
+  /** Classes that carry the theme variables into the portal */
+  themeClass: string;
+  themeStyle?: React.CSSProperties;
+  className?: string;
+  /** Anchor the popover's right edge at `x` instead of its left edge */
+  alignRight?: boolean;
+  children: React.ReactNode;
+  label?: string;
+}
+
+/**
+ * Floating panel rendered in a portal so it is never clipped by the grid and
+ * is immune to ancestor transforms or filters. Closes on outside press and Escape.
+ */
+export const Popover: React.FC<PopoverProps> = ({
+  x,
+  y,
+  onClose,
+  themeClass,
+  themeStyle,
+  className,
+  alignRight,
+  children,
+  label,
+}) => {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; ready: boolean }>({
+    left: x,
+    top: y,
+    ready: false,
+  });
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const margin = 8;
+    let left = alignRight ? x - rect.width : x;
+    let top = y;
+    if (left + rect.width > window.innerWidth - margin) left = window.innerWidth - rect.width - margin;
+    if (top + rect.height > window.innerHeight - margin) top = window.innerHeight - rect.height - margin;
+    setPos({ left: Math.max(margin, left), top: Math.max(margin, top), ready: true });
+  }, [x, y, alignRight]);
+
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && e.target instanceof Node && !ref.current.contains(e.target)) onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('mousedown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', onClose);
+    return () => {
+      document.removeEventListener('mousedown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', onClose);
+    };
+  }, [onClose]);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className={`cg-vars cg-portal ${themeClass}`} style={themeStyle}>
+      <div
+        ref={ref}
+        role="dialog"
+        aria-label={label}
+        className={`cg-popover${className ? ` ${className}` : ''}`}
+        style={{ left: pos.left, top: pos.top, visibility: pos.ready ? 'visible' : 'hidden' }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        {children}
+      </div>
+    </div>,
+    document.body
+  );
+};
+
+// ==================== MENU LIST ====================
+
+export type MenuEntry =
+  | {
+      kind?: 'item';
+      label: string;
+      icon?: IconName;
+      shortcut?: string;
+      checked?: boolean;
+      disabled?: boolean;
+      danger?: boolean;
+      onSelect: () => void;
+    }
+  | { kind: 'separator' };
+
+export const MenuList: React.FC<{ items: MenuEntry[]; onDone: () => void }> = ({ items, onDone }) => {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+  }, []);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    const buttons = Array.from(
+      ref.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []
+    );
+    if (buttons.length === 0) return;
+    const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    let next = idx;
+    if (e.key === 'ArrowDown') next = (idx + 1) % buttons.length;
+    else if (e.key === 'ArrowUp') next = (idx - 1 + buttons.length) % buttons.length;
+    else if (e.key === 'Home') next = 0;
+    else next = buttons.length - 1;
+    buttons[next].focus();
+  };
+
+  return (
+    <div className="cg-menu" role="menu" ref={ref} onKeyDown={onKeyDown}>
+      {items.map((item, i) =>
+        item.kind === 'separator' ? (
+          <div key={`sep-${i}`} className="cg-menu-sep" role="separator" />
+        ) : (
+          <button
+            key={`${item.label}-${i}`}
+            type="button"
+            role="menuitem"
+            className={`cg-menu-item${item.danger ? ' cg-menu-item-danger' : ''}`}
+            disabled={item.disabled}
+            onClick={() => {
+              item.onSelect();
+              onDone();
+            }}
+          >
+            <span className="cg-menu-icon">
+              {item.checked ? <Icon name="check" /> : item.icon ? <Icon name={item.icon} /> : null}
+            </span>
+            <span className="cg-menu-label">{item.label}</span>
+            {item.shortcut && <span className="cg-menu-shortcut">{item.shortcut}</span>}
+          </button>
+        )
+      )}
+    </div>
+  );
+};
+
+// ==================== FILTER PANEL ====================
+
+const TEXT_OPS: Array<[FilterOperator, LocaleKey]> = [
+  ['contains', 'opContains'],
+  ['notContains', 'opNotContains'],
+  ['equals', 'opEquals'],
+  ['notEquals', 'opNotEquals'],
+  ['startsWith', 'opStartsWith'],
+  ['endsWith', 'opEndsWith'],
+  ['regex', 'opRegex'],
+  ['isEmpty', 'opIsEmpty'],
+  ['isNotEmpty', 'opIsNotEmpty'],
+];
+const NUMBER_OPS: Array<[FilterOperator, LocaleKey]> = [
+  ['equals', 'opEquals'],
+  ['notEquals', 'opNotEquals'],
+  ['gt', 'opGt'],
+  ['gte', 'opGte'],
+  ['lt', 'opLt'],
+  ['lte', 'opLte'],
+  ['between', 'opBetween'],
+  ['isEmpty', 'opIsEmpty'],
+  ['isNotEmpty', 'opIsNotEmpty'],
+];
+const DATE_OPS: Array<[FilterOperator, LocaleKey]> = [
+  ['equals', 'opEquals'],
+  ['lt', 'opBefore'],
+  ['gt', 'opAfter'],
+  ['between', 'opBetween'],
+  ['isEmpty', 'opIsEmpty'],
+  ['isNotEmpty', 'opIsNotEmpty'],
+];
+
+const STUB_ROW = { id: '', data: {} };
+const MAX_SET_VALUES = 400;
+
+export interface FilterPanelProps<T> {
+  column: ColumnDef<T>;
+  engine: GridEngine<T>;
+  state: GridState<T>;
+  t: Translate;
+}
+
+function valueLabel<T>(col: ColumnDef<T>, value: unknown, t: Translate): string {
+  if (value === null || value === undefined || value === '') return t('blanks');
+  const opt = col.options?.find((o) => o.value === value);
+  if (opt) return opt.label;
+  if (col.valueFormatter) return String(value);
+  return formatCellValue(value, STUB_ROW as unknown as GridRow<T>, col);
+}
+
+export function FilterPanel<T>({ column, engine, state, t }: FilterPanelProps<T>) {
+  const type = resolveFilterType(column);
+  const existing = state.filters.find((f) => f.colKey === column.key);
+  const serverSide = state.serverSide.enabled;
+
+  const distinct = useMemo<unknown[]>(() => {
+    if (serverSide) return column.options ? column.options.map((o) => o.value) : [];
+    return engine.getDistinctValues(column.key, 5000);
+    // dataVersion keeps the list fresh while the panel is open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, column, serverSide, state.dataVersion]);
+
+  const canUseValues = distinct.length > 0 && column.dataType !== 'sparkline';
+  const existingIsSet = existing?.operator === 'in' || existing?.operator === 'notIn';
+  const [mode, setMode] = useState<'values' | 'condition'>(() =>
+    canUseValues && (existingIsSet || (type === 'set' && !existing)) ? 'values' : 'condition'
+  );
+
+  const ops = type === 'number' ? NUMBER_OPS : type === 'date' ? DATE_OPS : TEXT_OPS;
+  const [op, setOp] = useState<FilterOperator>(() =>
+    existing && !existingIsSet ? existing.operator : ops[0][0]
+  );
+  const [v1, setV1] = useState(() =>
+    existing && !existingIsSet && existing.value != null ? String(existing.value) : ''
+  );
+  const [v2, setV2] = useState(() =>
+    existing && !existingIsSet && existing.valueTo != null ? String(existing.valueTo) : ''
+  );
+  const [search, setSearch] = useState('');
+  const dirtyRef = useRef(false);
+
+  // Debounced apply for condition mode
+  useEffect(() => {
+    if (!dirtyRef.current || mode !== 'condition') return;
+    const handle = setTimeout(() => {
+      const valueless = op === 'isEmpty' || op === 'isNotEmpty';
+      const incomplete = valueless ? false : op === 'between' ? v1 === '' || v2 === '' : v1 === '';
+      if (incomplete) {
+        engine.setColumnFilter(null, column.key);
+      } else {
+        const filter: ColumnFilter = { colKey: column.key, operator: op };
+        if (!valueless) filter.value = v1;
+        if (op === 'between') filter.valueTo = v2;
+        engine.setColumnFilter(filter);
+      }
+    }, 160);
+    return () => clearTimeout(handle);
+  }, [op, v1, v2, mode, engine, column.key]);
+
+  const selected = useMemo<Set<unknown> | null>(() => {
+    if (!existing || !existingIsSet) return null;
+    const list = Array.isArray(existing.value) ? existing.value : [existing.value];
+    if (existing.operator === 'in') return new Set(list);
+    const excluded = new Set(list);
+    return new Set(distinct.filter((v) => !excluded.has(v)));
+  }, [existing, existingIsSet, distinct]);
+
+  const isChecked = (v: unknown) => (selected ? selected.has(v) : true);
+
+  const applySet = (next: Set<unknown>) => {
+    if (next.size >= distinct.length) engine.setColumnFilter(null, column.key);
+    else engine.setColumnFilter({ colKey: column.key, operator: 'in', value: Array.from(next) });
+  };
+
+  const needle = search.trim().toLowerCase();
+  const matching = useMemo(
+    () =>
+      needle
+        ? distinct.filter((v) => valueLabel(column, v, t).toLowerCase().includes(needle))
+        : distinct,
+    [distinct, needle, column, t]
+  );
+  const shown = matching.length > MAX_SET_VALUES ? matching.slice(0, MAX_SET_VALUES) : matching;
+  const allChecked = matching.every(isChecked);
+  const noneChecked = matching.every((v) => !isChecked(v));
+
+  const inputType = type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
+  const valueless = op === 'isEmpty' || op === 'isNotEmpty';
+
+  return (
+    <div className="cg-filter-panel">
+      {canUseValues && (
+        <div className="cg-segmented" role="tablist">
+          {(['values', 'condition'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={mode === m}
+              className={`cg-segment${mode === m ? ' cg-segment-active' : ''}`}
+              onClick={() => setMode(m)}
+            >
+              {t(m === 'values' ? 'filterValues' : 'filterCondition')}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {mode === 'condition' || !canUseValues ? (
+        <div className="cg-filter-condition">
+          <select
+            className="cg-input"
+            value={op}
+            aria-label={t('filterCondition')}
+            onChange={(e) => {
+              dirtyRef.current = true;
+              setOp(e.target.value as FilterOperator);
+            }}
+          >
+            {ops.map(([value, key]) => (
+              <option key={value} value={value}>
+                {t(key)}
+              </option>
+            ))}
+          </select>
+          {!valueless && (
+            <input
+              className="cg-input"
+              type={inputType}
+              value={v1}
+              autoFocus
+              placeholder={t('filterPlaceholder')}
+              aria-label={t('filterPlaceholder')}
+              onChange={(e) => {
+                dirtyRef.current = true;
+                setV1(e.target.value);
+              }}
+            />
+          )}
+          {op === 'between' && (
+            <>
+              <span className="cg-filter-and">{t('and')}</span>
+              <input
+                className="cg-input"
+                type={inputType}
+                value={v2}
+                aria-label={t('opBetween')}
+                onChange={(e) => {
+                  dirtyRef.current = true;
+                  setV2(e.target.value);
+                }}
+              />
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="cg-filter-values">
+          <input
+            className="cg-input"
+            type="search"
+            value={search}
+            autoFocus
+            placeholder={t('filterSearchValues')}
+            aria-label={t('filterSearchValues')}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <label className="cg-check-row cg-check-row-all">
+            <input
+              type="checkbox"
+              className="cg-checkbox"
+              checked={allChecked}
+              ref={(el) => {
+                if (el) el.indeterminate = !allChecked && !noneChecked;
+              }}
+              onChange={(e) => {
+                const next = new Set(selected ?? distinct);
+                for (const v of matching) {
+                  if (e.target.checked) next.add(v);
+                  else next.delete(v);
+                }
+                applySet(next);
+              }}
+            />
+            <span>
+              {t('selectAll')} <span className="cg-muted">({matching.length.toLocaleString()})</span>
+            </span>
+          </label>
+          <div className="cg-check-list">
+            {shown.map((v) => (
+              <label key={`${typeof v}:${String(v)}`} className="cg-check-row">
+                <input
+                  type="checkbox"
+                  className="cg-checkbox"
+                  checked={isChecked(v)}
+                  onChange={(e) => {
+                    const next = new Set(selected ?? distinct);
+                    if (e.target.checked) next.add(v);
+                    else next.delete(v);
+                    applySet(next);
+                  }}
+                />
+                <span className="cg-check-label">{valueLabel(column, v, t)}</span>
+              </label>
+            ))}
+          </div>
+          {matching.length > MAX_SET_VALUES && (
+            <div className="cg-filter-note">{t('tooManyValues', { n: MAX_SET_VALUES })}</div>
+          )}
+        </div>
+      )}
+
+      <div className="cg-filter-actions">
+        <button
+          type="button"
+          className="cg-btn cg-btn-ghost"
+          disabled={!existing}
+          onClick={() => {
+            dirtyRef.current = false;
+            setV1('');
+            setV2('');
+            setSearch('');
+            engine.setColumnFilter(null, column.key);
+          }}
+        >
+          {t('clear')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ==================== COLUMNS PANEL ====================
+
+export interface ColumnsPanelProps<T> {
+  engine: GridEngine<T>;
+  state: GridState<T>;
+  t: Translate;
+}
+
+export function ColumnsPanel<T>({ engine, state, t }: ColumnsPanelProps<T>) {
+  const [search, setSearch] = useState('');
+  const ordered = useMemo(() => {
+    const byKey = new Map(state.columns.map((c) => [c.key, c] as const));
+    const out: ColumnDef<T>[] = [];
+    for (const key of state.columnOrder) {
+      const col = byKey.get(key);
+      if (col) {
+        out.push(col);
+        byKey.delete(key);
+      }
+    }
+    for (const col of byKey.values()) out.push(col);
+    return out;
+  }, [state.columns, state.columnOrder]);
+
+  const needle = search.trim().toLowerCase();
+  const shown = needle ? ordered.filter((c) => c.title.toLowerCase().includes(needle)) : ordered;
+  const keys = shown.map((c) => c.key);
+
+  return (
+    <div className="cg-columns-panel">
+      <input
+        className="cg-input"
+        type="search"
+        value={search}
+        placeholder={t('searchColumns')}
+        aria-label={t('searchColumns')}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      <div className="cg-columns-actions">
+        <button type="button" className="cg-btn cg-btn-ghost" onClick={() => engine.setColumnsHidden(keys, false)}>
+          {t('showAll')}
+        </button>
+        <button
+          type="button"
+          className="cg-btn cg-btn-ghost"
+          onClick={() => engine.setColumnsHidden(keys.slice(1), true)}
+        >
+          {t('hideAll')}
+        </button>
+      </div>
+      <div className="cg-check-list">
+        {shown.map((col) => {
+          const explicit = state.pinnedColumns[col.key];
+          const pin: PinPosition = explicit !== undefined ? explicit : col.pinned ?? null;
+          return (
+            <label key={col.key} className="cg-check-row">
+              <input
+                type="checkbox"
+                className="cg-checkbox"
+                checked={!state.hiddenColumns.has(col.key)}
+                onChange={(e) => engine.setColumnHidden(col.key, !e.target.checked)}
+              />
+              <span className="cg-check-label">{col.title}</span>
+              {pin && (
+                <span className="cg-muted" title={t(pin === 'left' ? 'pinLeft' : 'pinRight')}>
+                  <Icon name="pin" size={12} />
+                </span>
+              )}
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ==================== COLUMN MENU ====================
+
+export interface ColumnMenuProps<T> {
+  column: ColumnDef<T>;
+  engine: GridEngine<T>;
+  state: GridState<T>;
+  t: Translate;
+  initialTab?: 'general' | 'filter' | 'columns';
+  onAutoSize: (colKey: string) => void;
+  onAutoSizeAll: () => void;
+  onClose: () => void;
+}
+
+export function ColumnMenu<T>({
+  column,
+  engine,
+  state,
+  t,
+  initialTab = 'general',
+  onAutoSize,
+  onAutoSizeAll,
+  onClose,
+}: ColumnMenuProps<T>) {
+  const filterable = column.filterable !== false && column.dataType !== 'sparkline';
+  const [tab, setTab] = useState<'general' | 'filter' | 'columns'>(
+    initialTab === 'filter' && !filterable ? 'general' : initialTab
+  );
+
+  const sortItem = state.sortModel.find((s) => s.colKey === column.key);
+  const explicitPin = state.pinnedColumns[column.key];
+  const pin: PinPosition = explicitPin !== undefined ? explicitPin : column.pinned ?? null;
+  const grouped = state.grouping.columns.includes(column.key);
+  const hasFilter = state.filters.some((f) => f.colKey === column.key);
+  const sortable = column.sortable !== false;
+  const canGroup = !state.serverSide.enabled && !state.pivot.enabled && !state.treeData.enabled;
+
+  const setSort = (direction: 'asc' | 'desc' | null) => {
+    const rest = state.sortModel.filter((s) => s.colKey !== column.key);
+    engine.setSortModel(direction ? [{ colKey: column.key, direction }] : rest);
+  };
+
+  const items: MenuEntry[] = [];
+  if (sortable) {
+    items.push(
+      { label: t('sortAsc'), icon: 'sortAsc', checked: sortItem?.direction === 'asc', onSelect: () => setSort('asc') },
+      { label: t('sortDesc'), icon: 'sortDesc', checked: sortItem?.direction === 'desc', onSelect: () => setSort('desc') }
+    );
+    if (sortItem) items.push({ label: t('clearSort'), onSelect: () => setSort(null) });
+    items.push({ kind: 'separator' });
+  }
+  items.push(
+    { label: t('pinLeft'), icon: 'pin', checked: pin === 'left', onSelect: () => engine.setColumnPinned(column.key, 'left') },
+    { label: t('pinRight'), icon: 'pin', checked: pin === 'right', onSelect: () => engine.setColumnPinned(column.key, 'right') }
+  );
+  if (pin) items.push({ label: t('unpin'), onSelect: () => engine.setColumnPinned(column.key, null) });
+  items.push(
+    { kind: 'separator' },
+    { label: t('autosizeColumn'), icon: 'autosize', onSelect: () => onAutoSize(column.key) },
+    { label: t('autosizeAll'), onSelect: onAutoSizeAll }
+  );
+  if (canGroup) {
+    items.push(
+      { kind: 'separator' },
+      grouped
+        ? {
+            label: t('ungroup'),
+            icon: 'group',
+            onSelect: () =>
+              engine.setGrouping({ columns: state.grouping.columns.filter((k) => k !== column.key) }),
+          }
+        : {
+            label: `${t('groupBy')} ${column.title}`,
+            icon: 'group',
+            onSelect: () => engine.setGrouping({ columns: [...state.grouping.columns, column.key] }),
+          }
+    );
+  }
+  items.push(
+    { kind: 'separator' },
+    {
+      label: t('hideColumn'),
+      icon: 'eyeOff',
+      disabled: state.visibleColumns.length <= 1,
+      onSelect: () => engine.setColumnHidden(column.key, true),
+    }
+  );
+
+  const tabs: Array<['general' | 'filter' | 'columns', IconName, string]> = [
+    ['general', 'menu', column.title],
+    ...(filterable ? ([['filter', 'filter', t('filter')]] as Array<['filter', IconName, string]>) : []),
+    ['columns', 'columns', t('columns')],
+  ];
+
+  return (
+    <div className="cg-column-menu">
+      <div className="cg-tabs" role="tablist">
+        {tabs.map(([id, icon, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            aria-label={label}
+            title={label}
+            className={`cg-tab${tab === id ? ' cg-tab-active' : ''}`}
+            onClick={() => setTab(id)}
+          >
+            <Icon name={icon} />
+            {id === 'filter' && hasFilter && <span className="cg-dot" />}
+          </button>
+        ))}
+      </div>
+      {tab === 'general' && <MenuList items={items} onDone={onClose} />}
+      {tab === 'filter' && <FilterPanel column={column} engine={engine} state={state} t={t} />}
+      {tab === 'columns' && <ColumnsPanel engine={engine} state={state} t={t} />}
+    </div>
+  );
+}

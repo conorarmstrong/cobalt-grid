@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "@cobalt-grid/core": ["../../packages/core/src/index.ts"],
+      "@cobalt-grid/react": ["../../packages/react/src/index.ts"],
+      "@cobalt-grid/web-components": ["../../packages/web-components/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
+}

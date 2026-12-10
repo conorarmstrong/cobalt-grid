@@ -1,0 +1,168 @@
+// Cobalt Grid benchmark suite.
+//   npm run build:packages && npm run bench            (console table)
+//   node scripts/benchmark.mjs --md                    (Markdown table for the README)
+// Each case is warmed up once, then run several times; the median is reported.
+import { performance } from 'node:perf_hooks';
+import os from 'node:os';
+import {
+  GridEngine,
+  FormulaEngine,
+  AxisVirtualizer,
+  buildPivotTable,
+  createEnterprisePipelineHook,
+  exportToCSV,
+  exportToXlsxBytes,
+} from '../packages/core/dist/index.js';
+
+const MARKDOWN = process.argv.includes('--md');
+const results = [];
+
+function bench(label, fn, { runs = 7, setup } = {}) {
+  const times = [];
+  for (let i = 0; i < runs + 1; i++) {
+    const ctx = setup ? setup() : undefined;
+    const t0 = performance.now();
+    fn(ctx);
+    const ms = performance.now() - t0;
+    if (i > 0) times.push(ms); // first run is warm-up
+  }
+  times.sort((a, b) => a - b);
+  const median = times[Math.floor(times.length / 2)];
+  results.push({ label, median });
+  if (!MARKDOWN) console.log(`${label.padEnd(58)} ${median.toFixed(2).padStart(9)} ms`);
+}
+
+const REGIONS = ['EMEA', 'AMER', 'APAC', 'LATAM'];
+const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'];
+const PRODUCTS = ['Cloud', 'AI Studio', 'Edge', 'Security'];
+
+function makeRows(n) {
+  const rows = new Array(n);
+  for (let i = 0; i < n; i++) {
+    rows[i] = {
+      id: `R-${i}`,
+      region: REGIONS[i % 4],
+      quarter: QUARTERS[(i >> 2) % 4],
+      product: PRODUCTS[(i >> 4) % 4],
+      customer: `Customer ${(i * 7919) % n}`,
+      revenue: 1000 + ((i * 7919) % 50000),
+      units: 1 + (i % 100),
+    };
+  }
+  return rows;
+}
+
+const columns = [
+  { key: 'id', title: 'ID' },
+  { key: 'region', title: 'Region' },
+  { key: 'quarter', title: 'Quarter' },
+  { key: 'product', title: 'Product' },
+  { key: 'customer', title: 'Customer' },
+  { key: 'revenue', title: 'Revenue', dataType: 'currency', aggFunc: 'sum' },
+  { key: 'units', title: 'Units', dataType: 'number', aggFunc: 'sum' },
+];
+
+const N = 100_000;
+const rows = makeRows(N);
+const newEngine = (data = rows) => {
+  const engine = new GridEngine({ rows: data, columns });
+  engine.registerPipelineHook(createEnterprisePipelineHook());
+  return engine;
+};
+
+if (!MARKDOWN) console.log(`\n=== Cobalt Grid benchmark: ${N.toLocaleString()} rows x ${columns.length} columns ===\n`);
+
+bench('Create engine (100k rows)', () => newEngine());
+
+bench('Sort by a number column', (e) => e.setSortModel([{ colKey: 'revenue', direction: 'desc' }]), {
+  setup: newEngine,
+});
+bench('Sort by a text column (100k distinct values)', (e) => e.setSortModel([{ colKey: 'customer', direction: 'asc' }]), {
+  setup: newEngine,
+});
+bench(
+  'Sort by two columns (text, then number)',
+  (e) =>
+    e.setSortModel([
+      { colKey: 'region', direction: 'asc' },
+      { colKey: 'revenue', direction: 'desc' },
+    ]),
+  { setup: newEngine }
+);
+bench('Filter: revenue >= 25000', (e) => e.setColumnFilter({ colKey: 'revenue', operator: 'gte', value: 25000 }), {
+  setup: newEngine,
+});
+bench('Quick search across all columns (first keystroke)', (e) => e.setQuickSearch('cloud 77'), {
+  setup: newEngine,
+});
+bench('Quick search across all columns (next keystroke)', (e) => e.setQuickSearch('cloud 771'), {
+  setup: () => {
+    const e = newEngine();
+    e.setQuickSearch('cloud 77');
+    return e;
+  },
+});
+bench('Group by two columns with sum aggregates', (e) => e.setGrouping({ columns: ['region', 'product'], defaultExpanded: false }), {
+  setup: newEngine,
+});
+bench(
+  'Pivot: region x quarter, sum of revenue',
+  () =>
+    buildPivotTable(
+      rows.map((data, i) => ({ id: i, data })),
+      columns,
+      {
+        enabled: true,
+        rowGroupColumns: ['region'],
+        pivotColumns: ['quarter'],
+        valueColumns: [{ colKey: 'revenue', aggFunc: 'sum' }],
+        showRowTotals: true,
+        showGrandTotal: true,
+      }
+    )
+);
+bench('Edit one cell while sorted by another column', (e) => e.updateCell('R-500', 'units', 7), {
+  setup: () => {
+    const e = newEngine();
+    e.setSortModel([{ colKey: 'revenue', direction: 'desc' }]);
+    return e;
+  },
+});
+bench(
+  'Apply 1,000 row updates in one transaction',
+  (e) => e.applyTransaction({ update: rows.slice(0, 1000).map((r) => ({ id: r.id, units: r.units + 1 })), merge: true }),
+  { setup: newEngine }
+);
+bench('Resize a column', (e) => e.setColumnWidth('customer', 240), { setup: newEngine });
+bench('Virtualizer: 1,000 viewport queries over 1M rows', () => {
+  const v = new AxisVirtualizer({ count: 1_000_000, defaultSize: 36, overscan: 6 });
+  for (let i = 0; i < 1000; i++) v.getRange(i * 3600, 720);
+});
+bench('Formula engine: 10,000 evaluations', () => {
+  const fe = new FormulaEngine();
+  const provider = { getRawCellValue: (r, c) => (r + 1) * (c + 2) };
+  for (let i = 0; i < 10_000; i++) fe.evaluate('=SUM(A1:C3) * 1.15 + IF(A1 > 0, 10, 0)', provider);
+});
+
+const exportRows = rows.slice(0, 10_000).map((data, i) => ({ id: i, data }));
+bench('Export 10,000 rows to CSV', () => exportToCSV(exportRows, columns));
+bench('Export 10,000 rows to .xlsx', () => exportToXlsxBytes(exportRows, columns, 'Bench'));
+
+const million = makeRows(1_000_000);
+bench('Create engine (1,000,000 rows)', () => newEngine(million), { runs: 3 });
+bench('Sort 1,000,000 rows by a number column', (e) => e.setSortModel([{ colKey: 'revenue', direction: 'desc' }]), {
+  runs: 3,
+  setup: () => newEngine(million),
+});
+
+if (MARKDOWN) {
+  console.log('| Operation | Median time |');
+  console.log('| --- | ---: |');
+  for (const r of results) {
+    const ms = r.median < 10 ? r.median.toFixed(2) : r.median.toFixed(1);
+    console.log(`| ${r.label} | ${ms} ms |`);
+  }
+  console.log(`\n${os.cpus()[0].model}, Node ${process.version}.`);
+} else {
+  console.log(`\n${os.cpus()[0].model}, Node ${process.version}\n`);
+}

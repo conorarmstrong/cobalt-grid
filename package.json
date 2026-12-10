@@ -1,0 +1,45 @@
+{
+  "name": "cobalt-grid-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cobalt Grid: an MIT-licensed data grid and spreadsheet engine for React and Web Components.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@cobalt-grid/core && npm run build --workspace=@cobalt-grid/react && npm run build --workspace=@cobalt-grid/web-components && npm run build --workspace=@cobalt-grid/demos",
+    "build:packages": "npm run build --workspace=@cobalt-grid/core && npm run build --workspace=@cobalt-grid/react && npm run build --workspace=@cobalt-grid/web-components",
+    "dev": "npm run dev --workspace=@cobalt-grid/demos",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "npm run typecheck --workspace=@cobalt-grid/core && npm run typecheck --workspace=@cobalt-grid/react && npm run typecheck --workspace=@cobalt-grid/web-components && npm run typecheck --workspace=@cobalt-grid/demos",
+    "bench": "node scripts/benchmark.mjs",
+    "preview": "npm run preview --workspace=@cobalt-grid/demos"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^25.0.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT",
+  "author": "Conor Armstrong",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/conorarmstrong/cobalt-grid.git"
+  },
+  "homepage": "https://github.com/conorarmstrong/cobalt-grid#readme",
+  "bugs": {
+    "url": "https://github.com/conorarmstrong/cobalt-grid/issues"
+  }
+}

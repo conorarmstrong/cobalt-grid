@@ -1,0 +1,1768 @@
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  colIndexToLetter,
+  computeAutoMergeSpans,
+  computeSelectionStats,
+  exportToCSV,
+  exportToJSON,
+  exportToMarkdown,
+  exportToPdfBytes,
+  exportToXlsxBytes,
+  formatCellValue,
+  getCellValue,
+  parseClipboardMatrix,
+  resolveCellSpans,
+  validationCellKey,
+  type CellAddress,
+  type CellMutation,
+  type CellRange,
+  type ColumnDef,
+  type GridOptions,
+  type GridRow,
+  type GridState,
+  type RowId,
+} from '@cobalt-grid/core';
+import { useCobaltGrid, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
+import { IntegratedChart, type ChartDatum, type ChartType } from './IntegratedChart.js';
+import {
+  GridRowView,
+  type CellRendererParams,
+  type CobaltGridColumn,
+  type EditMove,
+  type RowContext,
+} from './grid/GridRow.js';
+import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
+import { ColumnMenu, ColumnsPanel, MenuList, Popover, type MenuEntry } from './grid/Menus.js';
+import { Icon } from './grid/icons.js';
+import {
+  MAX_CANVAS_HEIGHT,
+  SCALE_REBASE_STEP,
+  computeCenterColumnRange,
+  computeColumnLayout,
+  isNumericColumn,
+  normalizeRect,
+  rowRangeKey,
+} from './grid/layout.js';
+import { createTranslator, type LocaleText } from './grid/locale.js';
+
+export type CobaltGridTheme =
+  | 'obsidian'
+  | 'alpine'
+  | 'liquid-glass'
+  | 'compact-terminal'
+  | 'high-contrast'
+  | 'midnight'
+  | 'paper';
+
+export type ExportFormat = 'csv' | 'xlsx' | 'json' | 'pdf';
+
+/** Imperative handle passed to `onGridReady` and `apiRef`. Always reads live state. */
+export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGridResult<T> {
+  scrollToCell: (rowIndex: number, colIndex: number) => void;
+  /** Scroll a row into view. `start` (default) puts it at the top; `nearest` moves the minimum distance. */
+  scrollToRow: (rowIndex: number, align?: 'start' | 'nearest') => void;
+  /** Fit columns to their content. Omit `colKeys` to fit every visible column. */
+  autoSizeColumns: (colKeys?: string[]) => void;
+  exportAs: (format: ExportFormat, filename?: string) => void;
+  startEditing: (rowIndex: number, colIndex: number) => void;
+  focus: () => void;
+}
+
+export interface ContextMenuParams<T = Record<string, unknown>> {
+  row: GridRow<T> | undefined;
+  column: ColumnDef<T> | undefined;
+  rowIndex: number;
+  colIndex: number;
+  api: CobaltGridApi<T>;
+}
+
+export interface CobaltGridProps<T = Record<string, unknown>> extends Omit<GridOptions<T>, 'columns'> {
+  columns: CobaltGridColumn<T>[];
+  theme?: CobaltGridTheme;
+  height?: number | string;
+  className?: string;
+  /** Inline style for the root; a good place for `--cg-*` variable overrides */
+  style?: React.CSSProperties;
+  showToolbar?: boolean;
+  showFormulaBar?: boolean;
+  showFloatingFilters?: boolean;
+  showStatusBar?: boolean;
+  /** Bar above the header where columns can be dropped to group rows */
+  showGroupPanel?: boolean;
+  enableContextMenu?: boolean;
+  enableColumnMenu?: boolean;
+  enableCharts?: boolean;
+  enableRowSelection?: boolean;
+  enableRowDrag?: boolean;
+  enableFillHandle?: boolean;
+  /** Row height in px. Defaults follow the theme (28 for compact-terminal, 36 otherwise). */
+  rowHeight?: number;
+  autoMergeColumns?: string[];
+  /** Show a loading overlay (for data you are fetching yourself) */
+  loading?: boolean;
+  localeText?: Partial<LocaleText>;
+  /** Extra controls rendered at the end of the toolbar */
+  toolbarExtras?: React.ReactNode;
+  renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
+  renderDetailRow?: (row: GridRow<T>) => React.ReactNode;
+  /** Append custom entries to the cell context menu */
+  getContextMenuItems?: (params: ContextMenuParams<T>) => MenuEntry[];
+  onGridReady?: (api: CobaltGridApi<T>) => void;
+  apiRef?: React.MutableRefObject<CobaltGridApi<T> | null>;
+  onCellValueChanged?: (changes: CellMutation[], source: string) => void;
+  onSelectionChanged?: (selectedRowIds: RowId[]) => void;
+  onRowClicked?: (row: GridRow<T>, rowIndex: number) => void;
+  onRowDoubleClicked?: (row: GridRow<T>, rowIndex: number) => void;
+  /** Fired after a row is dragged to a new position (`enableRowDrag`) */
+  onRowMoved?: (movedRowId: RowId, targetRowId: RowId) => void;
+}
+
+const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
+const PAGE_SIZES = [25, 50, 100, 250, 500];
+const MAX_STATS_CELLS = 250_000;
+const MAX_VIEWPORT_PX = 8192;
+
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function isFormField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON' || target.isContentEditable;
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+type PopoverState<T> =
+  | { kind: 'column'; x: number; y: number; column: ColumnDef<T>; tab: 'general' | 'filter' }
+  | { kind: 'context'; x: number; y: number; rowIndex: number; colIndex: number }
+  | { kind: 'export'; x: number; y: number }
+  | { kind: 'columns'; x: number; y: number }
+  | null;
+
+export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T>) {
+  const {
+    theme = 'obsidian',
+    height = 540,
+    className = '',
+    style,
+    showToolbar = true,
+    showFormulaBar = false,
+    showFloatingFilters = false,
+    showStatusBar = true,
+    showGroupPanel = false,
+    enableContextMenu = true,
+    enableColumnMenu = true,
+    enableCharts = true,
+    enableRowSelection = false,
+    enableRowDrag = false,
+    enableFillHandle = true,
+    rowHeight,
+    autoMergeColumns,
+    loading = false,
+    localeText,
+    toolbarExtras,
+    renderCell,
+    renderDetailRow,
+    getContextMenuItems,
+    onGridReady,
+    apiRef,
+    onCellValueChanged,
+    onSelectionChanged,
+    onRowClicked,
+    onRowDoubleClicked,
+    onRowMoved,
+    ...gridOptions
+  } = props;
+
+  const effectiveRowHeight =
+    rowHeight ?? gridOptions.defaultRowHeight ?? THEME_ROW_HEIGHT[theme] ?? 36;
+
+  const hook = useCobaltGrid<T>({
+    ...(gridOptions as GridOptions<T>),
+    defaultRowHeight: effectiveRowHeight,
+    onCellValueChanged,
+  });
+  const {
+    engine,
+    state,
+    getEvaluatedValue,
+    getRawFormulaOrValue,
+    commitCellEdit,
+    applySmartFill,
+    copyRangeToTSV,
+    pasteTSVAt,
+    clearRanges,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+    formulaSeen,
+  } = hook;
+
+  const gridId = useId();
+  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const themeClass = `cg-theme-${theme}`;
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  const [scroll, setScroll] = useState({ top: 0, left: 0 });
+  const [viewport, setViewport] = useState({ width: 960, height: 420 });
+  const [chrome, setChrome] = useState({ header: 40, bottom: 0 });
+  const [popover, setPopover] = useState<PopoverState<T>>(null);
+  const [chartState, setChartState] = useState<{ open: boolean; type: ChartType }>({ open: false, type: 'bar' });
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [dragOverRowId, setDragOverRowId] = useState<RowId | null>(null);
+  const [groupPanelOver, setGroupPanelOver] = useState(false);
+  const [formulaBarValue, setFormulaBarValue] = useState('');
+  const [searchText, setSearchText] = useState(state.quickSearch);
+  const [announcement, setAnnouncement] = useState('');
+
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  // ---------- Row height follows theme / prop changes ----------
+  useEffect(() => {
+    engine.setDefaultRowHeight(effectiveRowHeight);
+  }, [engine, effectiveRowHeight]);
+
+  // ---------- Measure viewport and sticky chrome ----------
+  useLayoutEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const measure = () => {
+      // Capped so a grid with no height limit (for example, a missing stylesheet)
+      // can never try to render every row at once.
+      const width = Math.min(el.clientWidth || 960, MAX_VIEWPORT_PX);
+      const heightPx = Math.min(el.clientHeight || 420, MAX_VIEWPORT_PX);
+      setViewport((prev) => (prev.width === width && prev.height === heightPx ? prev : { width, height: heightPx }));
+      const header = headerRef.current?.offsetHeight ?? 40;
+      const bottom = bottomRef.current?.offsetHeight ?? 0;
+      setChrome((prev) => (prev.header === header && prev.bottom === bottom ? prev : { header, bottom }));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    if (headerRef.current) ro.observe(headerRef.current);
+    if (bottomRef.current) ro.observe(bottomRef.current);
+    return () => ro.disconnect();
+  }, [state.pinnedBottomRows.length > 0]);
+
+  // ---------- Layout ----------
+  const defaultColW = gridOptions.defaultColumnWidth ?? 150;
+  const layout = useMemo(
+    () => computeColumnLayout(state, defaultColW, enableRowDrag, enableRowSelection),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, defaultColW, enableRowDrag, enableRowSelection]
+  );
+
+  useEffect(() => {
+    engine.setViewportWidth(viewport.width - layout.leading);
+  }, [engine, viewport.width, layout.leading]);
+
+  const spanMap = useMemo(() => {
+    const merge = autoMergeColumns && autoMergeColumns.length > 0 ? autoMergeColumns : null;
+    const hasSpanDefs = state.visibleColumns.some((c) => c.colSpan || c.rowSpan);
+    if (!merge && !hasSpanDefs) return null;
+    const rows = state.serverSide.enabled ? [] : state.visibleRows;
+    const base = resolveCellSpans(rows, state.visibleColumns);
+    if (merge) {
+      const auto = computeAutoMergeSpans(rows, state.visibleColumns, merge);
+      for (const [k, v] of auto.entries()) {
+        if (!base.has(k)) base.set(k, { colSpan: 1, rowSpan: v.rowSpan, covered: v.covered });
+      }
+    }
+    return base;
+  }, [autoMergeColumns, state.visibleRows, state.visibleColumns, state.serverSide.enabled]);
+
+  const [colStart, colEnd] = useMemo(
+    () =>
+      spanMap
+        ? [layout.leftCount, layout.centerEnd]
+        : computeCenterColumnRange(layout, scroll.left, viewport.width),
+    [layout, scroll.left, viewport.width, spanMap]
+  );
+
+  // ---------- Vertical virtualization (with scaling for very tall grids) ----------
+  const virtualizer = engine.getVirtualizer();
+  const bodyViewHeight = Math.max(0, viewport.height - chrome.header - chrome.bottom);
+  const rowCount = state.visibleRows.length;
+  const totalRowsHeight = useMemo(
+    () => (rowCount === 0 ? 0 : virtualizer.getRowOffset(rowCount - 1) + virtualizer.getRowHeight(rowCount - 1)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [virtualizer, rowCount, state.visibleRows, effectiveRowHeight]
+  );
+  const scaled = totalRowsHeight > MAX_CANVAS_HEIGHT;
+  const canvasHeight = scaled ? MAX_CANVAS_HEIGHT : totalRowsHeight;
+  const maxScrollTop = Math.max(1, canvasHeight - bodyViewHeight);
+  const scaleRatio = scaled ? (totalRowsHeight - bodyViewHeight) / maxScrollTop : 1;
+  const virtualTop = scaled ? Math.min(scroll.top, maxScrollTop) * scaleRatio : scroll.top;
+  const rebase = scaled ? Math.floor(virtualTop / SCALE_REBASE_STEP) * SCALE_REBASE_STEP : 0;
+  const canvasShift = scaled ? rebase - virtualTop + Math.min(scroll.top, maxScrollTop) : 0;
+
+  const rowRange = useMemo(
+    () => virtualizer.computeViewport(virtualTop, 0, bodyViewHeight || 1, viewport.width).rowRange,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight]
+  );
+
+  const scaleRef = useRef({ scaled, scaleRatio, bodyViewHeight, virtualTop });
+  scaleRef.current = { scaled, scaleRatio, bodyViewHeight, virtualTop };
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+
+  // Server-side: request the blocks under the viewport (debounced while flinging)
+  const serverSide = state.serverSide.enabled;
+  useEffect(() => {
+    if (!serverSide) return;
+    const handle = setTimeout(
+      () => engine.ensureRowsLoaded(rowRange.startIndex, Math.max(rowRange.startIndex, rowRange.endIndex)),
+      50
+    );
+    return () => clearTimeout(handle);
+  }, [engine, serverSide, rowRange.startIndex, rowRange.endIndex, state.sortModel, state.filters, state.quickSearch]);
+
+  // ---------- Scroll ----------
+  const scrollFrame = useRef(0);
+  const onScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (scrollFrame.current) return;
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = 0;
+      setScroll((prev) =>
+        prev.top === el.scrollTop && prev.left === el.scrollLeft ? prev : { top: el.scrollTop, left: el.scrollLeft }
+      );
+    });
+  }, []);
+  useEffect(() => () => cancelAnimationFrame(scrollFrame.current), []);
+
+  const scrollToCell = useCallback(
+    (rowIndex: number, colIndex: number) => {
+      const el = viewportRef.current;
+      if (!el) return;
+      const virt = engine.getVirtualizer();
+      const s = scaleRef.current;
+      const lay = layoutRef.current;
+      const count = stateRef.current.visibleRows.length;
+      if (rowIndex >= 0 && rowIndex < count) {
+        const offset = virt.getRowOffset(rowIndex);
+        const size = virt.getRowHeight(rowIndex);
+        const currentTop = s.scaled ? s.virtualTop : el.scrollTop;
+        let target: number | null = null;
+        if (offset < currentTop) target = offset;
+        else if (offset + size > currentTop + s.bodyViewHeight) target = offset + size - s.bodyViewHeight;
+        if (target !== null) el.scrollTop = s.scaled ? target / s.scaleRatio : target;
+      }
+      if (colIndex >= lay.leftCount && colIndex < lay.centerEnd) {
+        const x0 = lay.centerOffsets[colIndex];
+        const x1 = x0 + lay.widths[colIndex];
+        const visible = Math.max(0, el.clientWidth - lay.leading - lay.leftWidth - lay.rightWidth);
+        if (x0 < el.scrollLeft) el.scrollLeft = x0;
+        else if (x1 > el.scrollLeft + visible) el.scrollLeft = x1 - visible;
+      }
+    },
+    [engine]
+  );
+
+  const focusGrid = useCallback(() => {
+    viewportRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  // ---------- Selection helpers ----------
+  const ranges = state.selectionRanges;
+  const currentRange = ranges.length > 0 ? ranges[ranges.length - 1] : null;
+  const rects = useMemo(() => ranges.map(normalizeRect), [ranges]);
+  const currentRect = currentRange ? normalizeRect(currentRange) : null;
+
+  const selectCell = useCallback(
+    (rowIndex: number, colIndex: number, mode: 'replace' | 'extend' | 'add' = 'replace') => {
+      const s = stateRef.current;
+      const rCount = s.visibleRows.length;
+      const cCount = s.visibleColumns.length;
+      if (rCount === 0 || cCount === 0) return;
+      const r = Math.max(0, Math.min(rCount - 1, rowIndex));
+      const c = Math.max(0, Math.min(cCount - 1, colIndex));
+      const addr: CellAddress = { rowIndex: r, colIndex: c, rowId: s.visibleRows[r]?.id, colKey: s.visibleColumns[c]?.key };
+      if (mode === 'extend' && s.activeCell) {
+        const prior = s.selectionRanges.slice(0, -1);
+        engine.setSelectionRanges([...prior, { start: s.activeCell, end: addr }]);
+      } else if (mode === 'add') {
+        const prior = s.selectionRanges;
+        engine.batch(() => {
+          engine.setActiveCell(addr);
+          engine.setSelectionRanges([...prior, { start: addr, end: addr }]);
+        });
+      } else {
+        engine.setActiveCell(addr);
+      }
+      scrollToCell(r, c);
+    },
+    [engine, scrollToCell]
+  );
+
+  // ---------- Editing ----------
+  const editInitialText = useRef<string | null>(null);
+
+  const startEditing = useCallback(
+    (rowIndex: number, colIndex: number, initialText?: string) => {
+      const s = stateRef.current;
+      const row = s.visibleRows[rowIndex];
+      const col = s.visibleColumns[colIndex];
+      if (!row || !col || row.kind === 'group' || row.kind === 'detail') return false;
+      if (col.dataType === 'boolean' || col.dataType === 'sparkline') return false;
+      // Server-side rows are owned by the server; in-grid editing is not wired to it
+      if (s.serverSide.enabled) return false;
+      const editable = typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable);
+      if (!editable) return false;
+      editInitialText.current = initialText ?? null;
+      scrollToCell(rowIndex, colIndex);
+      engine.setEditingCell({ rowIndex, colIndex, rowId: row.id, colKey: col.key });
+      return true;
+    },
+    [engine, scrollToCell]
+  );
+
+  const coerceInput = useCallback((col: ColumnDef<T>, value: unknown): unknown => {
+    if (typeof value !== 'string') return value;
+    const text = value;
+    if (text.startsWith('=')) return text;
+    if (isNumericColumn(col) || col.dataType === 'rating' || col.dataType === 'progress') {
+      const trimmed = text.trim();
+      if (trimmed === '') return null;
+      const isPct = trimmed.endsWith('%');
+      // Strip currency symbols, thousands separators, spaces and a trailing percent sign
+      const cleaned = trimmed.replace(/[\s,$\u20ac\u00a3\u00a5]/g, '').replace(/%$/, '');
+      const num = cleaned === '' ? NaN : Number(cleaned);
+      if (Number.isNaN(num)) return text; // not a number: keep what was typed
+      // Round away binary noise so "1.1%" stores 0.011, not 0.011000000000000001
+      return col.dataType === 'percent' && isPct ? Math.round(num * 1e10) / 1e12 : num;
+    }
+    if (col.dataType === 'boolean') return /^(true|1|yes|y)$/i.test(text.trim());
+    return text;
+  }, []);
+
+  const moveAfterEdit = useCallback(
+    (rowIndex: number, colIndex: number, move: EditMove) => {
+      if (!move) return;
+      const dr = move === 'down' ? 1 : move === 'up' ? -1 : 0;
+      const dc = move === 'right' ? 1 : move === 'left' ? -1 : 0;
+      selectCell(rowIndex + dr, colIndex + dc);
+    },
+    [selectCell]
+  );
+
+  const commitEdit = useCallback(
+    (rowIndex: number, colIndex: number, value: unknown, move: EditMove) => {
+      const s = stateRef.current;
+      const row = s.visibleRows[rowIndex];
+      const col = s.visibleColumns[colIndex];
+      engine.setEditingCell(null);
+      if (row && col) commitCellEdit(row.id, col.key, coerceInput(col, value));
+      moveAfterEdit(rowIndex, colIndex, move);
+      focusGrid();
+    },
+    [coerceInput, commitCellEdit, engine, focusGrid, moveAfterEdit]
+  );
+
+  const cancelEdit = useCallback(() => {
+    engine.setEditingCell(null);
+    focusGrid();
+  }, [engine, focusGrid]);
+
+  // ---------- Clipboard ----------
+  const rangeToHtml = useCallback(
+    (range: CellRange): string => {
+      const r = normalizeRect(range);
+      let html = '<table>';
+      for (let ri = r.r0; ri <= r.r1; ri++) {
+        html += '<tr>';
+        for (let ci = r.c0; ci <= r.c1; ci++) {
+          const v = getEvaluatedValue(ri, ci);
+          html += `<td>${v === null || v === undefined ? '' : escapeHtml(String(v))}</td>`;
+        }
+        html += '</tr>';
+      }
+      return `${html}</table>`;
+    },
+    [getEvaluatedValue]
+  );
+
+  const pasteText = useCallback(
+    (text: string) => {
+      const s = stateRef.current;
+      const target = s.selectionRanges[s.selectionRanges.length - 1];
+      if (!text || !target) return;
+      const rect = normalizeRect(target);
+      const matrix = parseClipboardMatrix(text);
+      const single = matrix.length === 1 && matrix[0].length === 1;
+      if (single && (rect.r1 > rect.r0 || rect.c1 > rect.c0)) {
+        // One copied value fills the whole target range
+        const line = new Array(rect.c1 - rect.c0 + 1).fill(matrix[0][0]).join('\t');
+        const block = new Array(Math.min(rect.r1 - rect.r0 + 1, 50_000)).fill(line).join('\n');
+        pasteTSVAt(rect.r0, rect.c0, block);
+      } else {
+        pasteTSVAt(rect.r0, rect.c0, text);
+      }
+    },
+    [pasteTSVAt]
+  );
+
+  // ---------- Autosize ----------
+  const measureCanvas = useRef<HTMLCanvasElement | null>(null);
+  const autoSizeColumns = useCallback(
+    (colKeys?: string[]) => {
+      const root = rootRef.current;
+      if (!root || typeof document === 'undefined') return;
+      const canvas = measureCanvas.current ?? (measureCanvas.current = document.createElement('canvas'));
+      let ctx2d: CanvasRenderingContext2D | null = null;
+      try {
+        ctx2d = canvas.getContext('2d');
+      } catch {
+        ctx2d = null;
+      }
+      if (!ctx2d) return;
+      const cs = getComputedStyle(root);
+      const family = cs.fontFamily || 'sans-serif';
+      const size = cs.fontSize || '13px';
+      const s = stateRef.current;
+      const keys = colKeys ?? s.visibleColumns.map((c) => c.key);
+      const sample: GridRow<T>[] = [];
+      for (let i = 0; i < s.visibleRows.length && sample.length < 300; i++) {
+        const row = s.visibleRows[i];
+        if (row && row.kind !== 'detail') sample.push(row);
+      }
+      for (const row of s.pinnedTopRows) sample.push(row);
+      for (const row of s.pinnedBottomRows) sample.push(row);
+
+      engine.batch(() => {
+        for (const key of keys) {
+          const ci = s.visibleColumns.findIndex((c) => c.key === key);
+          const col = s.visibleColumns[ci];
+          if (!col) continue;
+          if (col.dataType === 'sparkline' || col.dataType === 'progress') continue;
+          (ctx2d as CanvasRenderingContext2D).font = `600 ${size} ${family}`;
+          let max = (ctx2d as CanvasRenderingContext2D).measureText(col.title).width + 56;
+          (ctx2d as CanvasRenderingContext2D).font = `${size} ${family}`;
+          if (col.dataType === 'rating') max = Math.max(max, 96);
+          else if (col.dataType === 'boolean') max = Math.max(max, 60);
+          else {
+            const extra = col.dataType === 'badge' ? 40 : 24;
+            for (const row of sample) {
+              if (row.kind === 'group' && ci !== 0) continue;
+              const text =
+                row.kind === 'group'
+                  ? `${col.title} ${String(row.groupValue ?? '')} 0000`
+                  : formatCellValue(getCellValue(row, col), row, col);
+              let w = (ctx2d as CanvasRenderingContext2D).measureText(text).width + extra;
+              if (ci === 0) w += (row.depth ?? 0) * 18 + (row.hasChildren || row.kind === 'group' ? 24 : 0);
+              if (w > max) max = w;
+            }
+          }
+          engine.setColumnWidth(key, Math.min(Math.ceil(max) + 2, 640));
+        }
+      });
+    },
+    [engine]
+  );
+
+  // ---------- Export ----------
+  const exportAs = useCallback((format: ExportFormat, filename?: string) => {
+    const s = stateRef.current;
+    const rows = s.serverSide.enabled ? s.processedRows.filter(Boolean) : s.processedRows;
+    const cols = s.visibleColumns;
+    const base = filename ?? 'grid-export';
+    if (format === 'csv') {
+      downloadBlob(new Blob([exportToCSV(rows, cols, { formatted: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
+    } else if (format === 'json') {
+      downloadBlob(new Blob([exportToJSON(rows, cols)], { type: 'application/json' }), `${base}.json`);
+    } else if (format === 'xlsx') {
+      const bytes = exportToXlsxBytes(rows, cols, 'Data');
+      downloadBlob(
+        new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+        `${base}.xlsx`
+      );
+    } else {
+      const bytes = exportToPdfBytes(rows, cols, 'Grid export');
+      downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${base}.pdf`);
+    }
+  }, []);
+
+  // ---------- Imperative API (stable object, live getters) ----------
+  const hookRef = useRef(hook);
+  hookRef.current = hook;
+  const api = useMemo<CobaltGridApi<T>>(() => {
+    const target = {
+      scrollToCell,
+      scrollToRow: (rowIndex: number, align: 'start' | 'nearest' = 'start') => {
+        const el = viewportRef.current;
+        const count = stateRef.current.visibleRows.length;
+        if (!el || count === 0) return;
+        const index = Math.max(0, Math.min(count - 1, rowIndex));
+        if (align === 'nearest') {
+          scrollToCell(index, -1);
+          return;
+        }
+        const s = scaleRef.current;
+        const offset = engine.getVirtualizer().getRowOffset(index);
+        el.scrollTop = s.scaled ? offset / s.scaleRatio : offset;
+      },
+      autoSizeColumns,
+      exportAs,
+      startEditing: (rowIndex: number, colIndex: number) => {
+        startEditing(rowIndex, colIndex);
+      },
+      focus: focusGrid,
+    };
+    return new Proxy(target, {
+      get(obj, prop: string) {
+        if (prop in obj) return obj[prop as keyof typeof obj];
+        return hookRef.current[prop as keyof UseCobaltGridResult<T>];
+      },
+      has(obj, prop: string) {
+        return prop in obj || prop in hookRef.current;
+      },
+    }) as unknown as CobaltGridApi<T>;
+  }, [autoSizeColumns, engine, exportAs, focusGrid, scrollToCell, startEditing]);
+
+  const readyFired = useRef(false);
+  useEffect(() => {
+    if (apiRef) apiRef.current = api;
+    if (!readyFired.current && onGridReady) {
+      readyFired.current = true;
+      onGridReady(api);
+    }
+  }, [api, apiRef, onGridReady]);
+
+  // ---------- Notifications ----------
+  const selectionCb = useRef(onSelectionChanged);
+  selectionCb.current = onSelectionChanged;
+  const firstSelection = useRef(true);
+  useEffect(() => {
+    if (firstSelection.current) {
+      firstSelection.current = false;
+      return;
+    }
+    selectionCb.current?.(Array.from(state.selectedRowIds));
+  }, [state.selectedRowIds]);
+
+  const firstAnnounce = useRef(true);
+  useEffect(() => {
+    if (firstAnnounce.current) {
+      firstAnnounce.current = false;
+      return;
+    }
+    const first = state.sortModel[0];
+    if (!first) setAnnouncement(t('announceSortCleared'));
+    else {
+      const col = stateRef.current.columns.find((c) => c.key === first.colKey);
+      setAnnouncement(
+        t('announceSorted', { col: col?.title ?? first.colKey, dir: t(first.direction === 'asc' ? 'ascending' : 'descending') })
+      );
+    }
+  }, [state.sortModel, t]);
+  const firstFilterAnnounce = useRef(true);
+  useEffect(() => {
+    if (firstFilterAnnounce.current) {
+      firstFilterAnnounce.current = false;
+      return;
+    }
+    setAnnouncement(t('announceFiltered', { n: state.filteredRowCount.toLocaleString() }));
+  }, [state.filters, state.quickSearch, state.filteredRowCount, t]);
+
+  // Keep the toolbar search box in step with external changes
+  useEffect(() => {
+    setSearchText(state.quickSearch);
+  }, [state.quickSearch]);
+
+  // Formula bar mirrors the active cell
+  useEffect(() => {
+    if (!showFormulaBar) return;
+    if (!state.activeCell) {
+      setFormulaBarValue('');
+      return;
+    }
+    const raw = getRawFormulaOrValue(state.activeCell.rowIndex, state.activeCell.colIndex);
+    setFormulaBarValue(raw == null ? '' : String(raw));
+  }, [showFormulaBar, state.activeCell, state.dataVersion, getRawFormulaOrValue]);
+
+  // ---------- Row + header contexts (stable identity) ----------
+  const lastSelectedIndex = useRef<number | null>(null);
+  const dragRowId = useRef<RowId | null>(null);
+  const draggingColumn = useRef<string | null>(null);
+
+  const rowCtx = useRef<RowContext<T>>({} as RowContext<T>).current;
+  rowCtx.gridId = gridId;
+  rowCtx.t = t;
+  rowCtx.getValue = getEvaluatedValue;
+  rowCtx.getEditValue = getRawFormulaOrValue;
+  rowCtx.getValidation = (row, col) => state.validationErrors[validationCellKey(row.id, col.key)];
+  rowCtx.getSpan = spanMap ? (r, c) => spanMap.get(`${r}:${c}`) : () => undefined;
+  rowCtx.getColumnTitle = (key) => state.columns.find((c) => c.key === key)?.title ?? key;
+  rowCtx.renderCell = renderCell;
+  rowCtx.renderDetailRow = renderDetailRow;
+  rowCtx.treeEnabled = state.treeData.enabled;
+  rowCtx.masterDetailEnabled = state.masterDetail.enabled;
+  rowCtx.editInitialText = editInitialText.current;
+  rowCtx.commitEdit = commitEdit;
+  rowCtx.cancelEdit = cancelEdit;
+  rowCtx.toggleExpand = (row) => {
+    // Tree mode also uses `group` rows for path segments with no row of their own;
+    // their expansion lives in the tree state, keyed by node id.
+    if (state.treeData.enabled) engine.toggleTreeNodeExpanded(String(row.groupKey ?? row.id));
+    else if (row.groupKey) engine.toggleGroupExpanded(row.groupKey);
+    else engine.toggleTreeNodeExpanded(String(row.id));
+  };
+  rowCtx.toggleMaster = (row) => engine.toggleMasterRowExpanded(row.id);
+  rowCtx.toggleRowSelected = (row, rowIndex, shiftKey) => {
+    const s = stateRef.current;
+    if (shiftKey && lastSelectedIndex.current !== null) {
+      const from = Math.min(lastSelectedIndex.current, rowIndex);
+      const to = Math.max(lastSelectedIndex.current, rowIndex);
+      const next = new Set(s.selectedRowIds);
+      for (let i = from; i <= to; i++) {
+        const r = s.visibleRows[i];
+        if (r && r.kind !== 'group' && r.kind !== 'detail') next.add(r.id);
+      }
+      engine.setSelectedRowIds(next);
+    } else {
+      engine.toggleRowSelection(row.id);
+    }
+    lastSelectedIndex.current = rowIndex;
+  };
+  rowCtx.setCellValue = (row, col, value) => commitCellEdit(row.id, col.key, value);
+  rowCtx.onRowDragStart = (row, e) => {
+    dragRowId.current = row.id;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(row.id));
+  };
+  rowCtx.onRowDragEnd = () => {
+    dragRowId.current = null;
+    setDragOverRowId(null);
+  };
+
+  const resizeFrame = useRef(0);
+  const headerCtx = useRef<HeaderContext<T>>({} as HeaderContext<T>).current;
+  headerCtx.engine = engine;
+  headerCtx.t = t;
+  headerCtx.draggingColumn = draggingColumn;
+  headerCtx.autoSize = (key) => autoSizeColumns([key]);
+  headerCtx.openMenu = (column, anchor, tab) =>
+    setPopover({ kind: 'column', x: anchor.left, y: anchor.bottom + 4, column, tab });
+  headerCtx.toggleGroupBand = (name, keys) => {
+    const next = !collapsedGroups[name];
+    setCollapsedGroups((prev) => ({ ...prev, [name]: next }));
+    engine.setColumnsHidden(keys.slice(1), next);
+  };
+  headerCtx.startResize = (e, colIndex) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const lay = layoutRef.current;
+    const col = lay.columns[colIndex];
+    if (!col) return;
+    const startX = e.clientX;
+    const startWidth = lay.widths[colIndex];
+    const rightPinned = colIndex >= lay.centerEnd;
+    let latest = startWidth;
+    rootRef.current?.classList.add('cg-resizing');
+    const onMove = (ev: MouseEvent) => {
+      const delta = ev.clientX - startX;
+      latest = startWidth + (rightPinned ? -delta : delta);
+      if (resizeFrame.current) return;
+      resizeFrame.current = requestAnimationFrame(() => {
+        resizeFrame.current = 0;
+        engine.setColumnWidth(col.key, latest);
+      });
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      cancelAnimationFrame(resizeFrame.current);
+      resizeFrame.current = 0;
+      engine.setColumnWidth(col.key, latest);
+      rootRef.current?.classList.remove('cg-resizing');
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  // ---------- Pointer interaction (delegated from the body) ----------
+  const dragMode = useRef<'select' | 'fill' | null>(null);
+  const fillSource = useRef<CellRange | null>(null);
+
+  const cellFromEvent = (target: EventTarget | null): { ri: number; ci: number; fill: boolean } | null => {
+    if (!(target instanceof Element)) return null;
+    const cellEl = target.closest<HTMLElement>('[data-ci]');
+    const rowEl = target.closest<HTMLElement>('[data-ri]');
+    if (!cellEl || !rowEl) return null;
+    return {
+      ri: Number(rowEl.dataset.ri),
+      ci: Number(cellEl.dataset.ci),
+      fill: Boolean(target.closest('[data-fill]')),
+    };
+  };
+
+  const endDrag = useCallback(() => {
+    const mode = dragMode.current;
+    dragMode.current = null;
+    window.removeEventListener('mouseup', endDrag);
+    if (mode === 'fill' && fillSource.current) {
+      const s = stateRef.current;
+      const target = s.selectionRanges[s.selectionRanges.length - 1];
+      const src = normalizeRect(fillSource.current);
+      if (target) {
+        const dst = normalizeRect(target);
+        if (dst.r0 !== src.r0 || dst.r1 !== src.r1 || dst.c0 !== src.c0 || dst.c1 !== src.c1) {
+          applySmartFill(fillSource.current, target);
+        }
+      }
+    }
+    fillSource.current = null;
+  }, [applySmartFill]);
+  useEffect(() => () => window.removeEventListener('mouseup', endDrag), [endDrag]);
+
+  const onBodyMouseDown = (e: React.MouseEvent) => {
+    if (isFormField(e.target)) return;
+    const hit = cellFromEvent(e.target);
+    if (!hit) return;
+    const s = stateRef.current;
+
+    if (e.button === 2) {
+      const inside = s.selectionRanges.some((r) => {
+        const n = normalizeRect(r);
+        return hit.ri >= n.r0 && hit.ri <= n.r1 && hit.ci >= n.c0 && hit.ci <= n.c1;
+      });
+      if (!inside) selectCell(hit.ri, hit.ci);
+      return;
+    }
+    if (e.button !== 0) return;
+
+    if (hit.fill && enableFillHandle) {
+      e.preventDefault();
+      const cur = s.selectionRanges[s.selectionRanges.length - 1];
+      if (!cur) return;
+      const n = normalizeRect(cur);
+      fillSource.current = {
+        start: { rowIndex: n.r0, colIndex: n.c0 },
+        end: { rowIndex: n.r1, colIndex: n.c1 },
+      };
+      dragMode.current = 'fill';
+      window.addEventListener('mouseup', endDrag);
+      return;
+    }
+
+    if (s.editingCell) engine.setEditingCell(null);
+    selectCell(hit.ri, hit.ci, e.shiftKey ? 'extend' : e.metaKey || e.ctrlKey ? 'add' : 'replace');
+    dragMode.current = 'select';
+    window.addEventListener('mouseup', endDrag);
+    focusGrid();
+    const row = s.visibleRows[hit.ri];
+    if (row && onRowClicked) onRowClicked(row, hit.ri);
+  };
+
+  const onBodyMouseOver = (e: React.MouseEvent) => {
+    const mode = dragMode.current;
+    if (!mode) return;
+    const hit = cellFromEvent(e.target);
+    if (!hit) return;
+    const s = stateRef.current;
+    if (mode === 'select') {
+      if (!s.activeCell) return;
+      const prior = s.selectionRanges.slice(0, -1);
+      const last = s.selectionRanges[s.selectionRanges.length - 1];
+      if (last && last.end.rowIndex === hit.ri && last.end.colIndex === hit.ci) return;
+      engine.setSelectionRanges([...prior, { start: s.activeCell, end: { rowIndex: hit.ri, colIndex: hit.ci } }]);
+      return;
+    }
+    const src = fillSource.current;
+    if (!src) return;
+    const n = normalizeRect(src);
+    // Extend along the dominant axis only, like a spreadsheet fill
+    const dRow = hit.ri < n.r0 ? n.r0 - hit.ri : hit.ri > n.r1 ? hit.ri - n.r1 : 0;
+    const dCol = hit.ci < n.c0 ? n.c0 - hit.ci : hit.ci > n.c1 ? hit.ci - n.c1 : 0;
+    let r0 = n.r0;
+    let r1 = n.r1;
+    let c0 = n.c0;
+    let c1 = n.c1;
+    if (dRow >= dCol) {
+      r0 = Math.min(n.r0, hit.ri);
+      r1 = Math.max(n.r1, hit.ri);
+    } else {
+      c0 = Math.min(n.c0, hit.ci);
+      c1 = Math.max(n.c1, hit.ci);
+    }
+    engine.setSelectionRanges([{ start: { rowIndex: r0, colIndex: c0 }, end: { rowIndex: r1, colIndex: c1 } }]);
+  };
+
+  const onBodyDoubleClick = (e: React.MouseEvent) => {
+    if (isFormField(e.target)) return;
+    const hit = cellFromEvent(e.target);
+    if (!hit) return;
+    const row = stateRef.current.visibleRows[hit.ri];
+    if (row && onRowDoubleClicked) onRowDoubleClicked(row, hit.ri);
+    if (row && (row.kind === 'group' || (row.hasChildren && hit.ci === 0))) {
+      rowCtx.toggleExpand(row);
+      return;
+    }
+    startEditing(hit.ri, hit.ci);
+  };
+
+  const onBodyContextMenu = (e: React.MouseEvent) => {
+    if (!enableContextMenu || isFormField(e.target)) return;
+    const hit = cellFromEvent(e.target);
+    if (!hit) return;
+    e.preventDefault();
+    setPopover({ kind: 'context', x: e.clientX, y: e.clientY, rowIndex: hit.ri, colIndex: hit.ci });
+  };
+
+  const rowIdFromEvent = (target: EventTarget | null): RowId | null => {
+    if (!(target instanceof Element)) return null;
+    const rowEl = target.closest<HTMLElement>('[data-ri]');
+    if (!rowEl) return null;
+    const row = stateRef.current.visibleRows[Number(rowEl.dataset.ri)];
+    return row && row.kind !== 'group' && row.kind !== 'detail' ? row.id : null;
+  };
+
+  const onBodyDragOver = (e: React.DragEvent) => {
+    if (dragRowId.current === null) return;
+    const id = rowIdFromEvent(e.target);
+    if (id === null) return;
+    e.preventDefault();
+    if (dragOverRowId !== id) setDragOverRowId(id);
+  };
+
+  const onBodyDrop = (e: React.DragEvent) => {
+    if (dragRowId.current === null) return;
+    e.preventDefault();
+    const id = rowIdFromEvent(e.target);
+    if (id !== null && id !== dragRowId.current) {
+      const moved = dragRowId.current;
+      if (engine.moveRow(moved, id)) onRowMoved?.(moved, id);
+    }
+    dragRowId.current = null;
+    setDragOverRowId(null);
+  };
+
+  // ---------- Keyboard ----------
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget && isFormField(e.target)) return;
+    const s = stateRef.current;
+    if (s.editingCell) return;
+    const mod = e.metaKey || e.ctrlKey;
+    const key = e.key;
+    const lower = key.toLowerCase();
+    const rCount = s.visibleRows.length;
+    const cCount = s.visibleColumns.length;
+
+    if (mod && lower === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if (mod && lower === 'y') {
+      e.preventDefault();
+      redo();
+      return;
+    }
+    // Keyboard access to the menus: Alt+Down opens the column menu for the active
+    // column, Shift+F10 or the Menu key opens the cell context menu.
+    const activeForMenu = s.activeCell;
+    if (activeForMenu && (key === 'ContextMenu' || (key === 'F10' && e.shiftKey) || (key === 'ArrowDown' && e.altKey))) {
+      const cellEl = document.getElementById(`${gridId}-active`);
+      const rect = cellEl?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
+      e.preventDefault();
+      if (key === 'ArrowDown') {
+        const menuCol = s.visibleColumns[activeForMenu.colIndex];
+        if (menuCol && enableColumnMenu) {
+          setPopover({ kind: 'column', x: rect.left, y: rect.bottom + 2, column: menuCol, tab: 'general' });
+        }
+      } else if (enableContextMenu) {
+        setPopover({
+          kind: 'context',
+          x: rect.left + 12,
+          y: rect.bottom,
+          rowIndex: activeForMenu.rowIndex,
+          colIndex: activeForMenu.colIndex,
+        });
+      }
+      return;
+    }
+    if (mod && lower === 'a') {
+      if (rCount === 0 || cCount === 0) return;
+      e.preventDefault();
+      const start: CellAddress = s.activeCell ?? { rowIndex: 0, colIndex: 0 };
+      engine.batch(() => {
+        if (!s.activeCell) engine.setActiveCell(start);
+        engine.setSelectionRanges([
+          { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: rCount - 1, colIndex: cCount - 1 } },
+        ]);
+      });
+      return;
+    }
+
+    const active = s.activeCell;
+    if (!active) {
+      if (key.startsWith('Arrow') && rCount > 0 && cCount > 0) {
+        e.preventDefault();
+        selectCell(rowRange.startIndex, 0);
+      }
+      return;
+    }
+    if (rCount === 0 || cCount === 0) return;
+
+    const last = s.selectionRanges[s.selectionRanges.length - 1];
+    const cursor = e.shiftKey && last ? last.end : active;
+    const pageRows = Math.max(1, Math.floor(bodyViewHeight / effectiveRowHeight) - 1);
+    let target: [number, number] | null = null;
+
+    switch (key) {
+      case 'ArrowUp':
+        target = [mod ? 0 : cursor.rowIndex - 1, cursor.colIndex];
+        break;
+      case 'ArrowDown':
+        target = [mod ? rCount - 1 : cursor.rowIndex + 1, cursor.colIndex];
+        break;
+      case 'ArrowLeft':
+        target = [cursor.rowIndex, mod ? 0 : cursor.colIndex - 1];
+        break;
+      case 'ArrowRight':
+        target = [cursor.rowIndex, mod ? cCount - 1 : cursor.colIndex + 1];
+        break;
+      case 'Home':
+        target = [mod ? 0 : cursor.rowIndex, 0];
+        break;
+      case 'End':
+        target = [mod ? rCount - 1 : cursor.rowIndex, cCount - 1];
+        break;
+      case 'PageUp':
+        target = [cursor.rowIndex - pageRows, cursor.colIndex];
+        break;
+      case 'PageDown':
+        target = [cursor.rowIndex + pageRows, cursor.colIndex];
+        break;
+      default:
+        break;
+    }
+    if (target) {
+      e.preventDefault();
+      selectCell(target[0], target[1], e.shiftKey ? 'extend' : 'replace');
+      return;
+    }
+
+    if (key === 'Tab') {
+      const dc = e.shiftKey ? -1 : 1;
+      let r = active.rowIndex;
+      let c = active.colIndex + dc;
+      if (c >= cCount) {
+        c = 0;
+        r += 1;
+      } else if (c < 0) {
+        c = cCount - 1;
+        r -= 1;
+      }
+      if (r < 0 || r >= rCount) return; // let focus leave the grid
+      e.preventDefault();
+      selectCell(r, c);
+      return;
+    }
+
+    const row = s.visibleRows[active.rowIndex];
+    const col = s.visibleColumns[active.colIndex];
+
+    if (key === 'Enter' || key === 'F2') {
+      e.preventDefault();
+      if (row && (row.kind === 'group' || (row.hasChildren && active.colIndex === 0 && key === 'Enter' && !col?.editable))) {
+        rowCtx.toggleExpand(row);
+      } else if (!startEditing(active.rowIndex, active.colIndex) && key === 'Enter') {
+        selectCell(active.rowIndex + (e.shiftKey ? -1 : 1), active.colIndex);
+      }
+      return;
+    }
+    if (key === 'Backspace' || key === 'Delete') {
+      e.preventDefault();
+      clearRanges(s.selectionRanges.length > 0 ? s.selectionRanges : [{ start: active, end: active }]);
+      return;
+    }
+    if (key === 'Escape') {
+      if (s.selectionRanges.length > 1 || (last && (last.start.rowIndex !== last.end.rowIndex || last.start.colIndex !== last.end.colIndex))) {
+        engine.setActiveCell(active);
+      }
+      return;
+    }
+    if (mod && lower === 'd' && last) {
+      // Fill down from the first row of the range
+      const n = normalizeRect(last);
+      if (n.r1 > n.r0) {
+        e.preventDefault();
+        applySmartFill(
+          { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r0, colIndex: n.c1 } },
+          { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r1, colIndex: n.c1 } }
+        );
+      }
+      return;
+    }
+    if (key === ' ') {
+      if (row && col?.dataType === 'boolean') {
+        const editable = typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable);
+        if (editable) {
+          e.preventDefault();
+          commitCellEdit(row.id, col.key, !getCellValue(row, col));
+          return;
+        }
+      }
+      if (enableRowSelection && row && row.kind !== 'group') {
+        e.preventDefault();
+        rowCtx.toggleRowSelected(row, active.rowIndex, e.shiftKey);
+        return;
+      }
+      if (row && (row.kind === 'group' || row.hasChildren)) {
+        e.preventDefault();
+        rowCtx.toggleExpand(row);
+        return;
+      }
+    }
+    // Typing replaces the cell content, like a spreadsheet
+    if (key.length === 1 && !mod && !e.altKey) {
+      if (startEditing(active.rowIndex, active.colIndex, key)) e.preventDefault();
+    }
+  };
+
+  const onCopy = (e: React.ClipboardEvent, cut = false) => {
+    if (e.target !== e.currentTarget && isFormField(e.target)) return;
+    const s = stateRef.current;
+    const range = s.selectionRanges[s.selectionRanges.length - 1];
+    if (!range) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', copyRangeToTSV(range, false));
+    e.clipboardData.setData('text/html', rangeToHtml(range));
+    if (cut) clearRanges([range], 'Cut');
+  };
+
+  const onPaste = (e: React.ClipboardEvent) => {
+    if (e.target !== e.currentTarget && isFormField(e.target)) return;
+    e.preventDefault();
+    pasteText(e.clipboardData.getData('text/plain'));
+  };
+
+  // ---------- Derived view data ----------
+  const selectionStats = useMemo(() => {
+    let cells = 0;
+    for (const r of rects) cells += (r.r1 - r.r0 + 1) * (r.c1 - r.c0 + 1);
+    if (cells <= 1) return null;
+    if (cells > MAX_STATS_CELLS) return { count: cells, numericCount: 0, sum: 0, avg: null, min: null, max: null };
+    return computeSelectionStats(ranges, getEvaluatedValue);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rects, ranges, getEvaluatedValue, state.dataVersion]);
+
+  const chartData = useMemo<ChartDatum[]>(() => {
+    if (!chartState.open) return [];
+    const cols = state.visibleColumns;
+    let rowFrom = 0;
+    let rowTo = Math.min(state.visibleRows.length, 24) - 1;
+    let labelIdx = cols.findIndex((c) => !c.dataType || c.dataType === 'text' || c.dataType === 'badge' || c.dataType === 'select');
+    let valueIdx = cols.findIndex((c) => isNumericColumn(c));
+    if (currentRect && (currentRect.r1 > currentRect.r0 || currentRect.c1 > currentRect.c0)) {
+      rowFrom = currentRect.r0;
+      rowTo = Math.min(currentRect.r1, currentRect.r0 + 23);
+      for (let c = currentRect.c0; c <= currentRect.c1; c++) {
+        if (isNumericColumn(cols[c])) {
+          valueIdx = c;
+          break;
+        }
+      }
+      for (let c = currentRect.c0; c <= currentRect.c1; c++) {
+        if (!isNumericColumn(cols[c]) && cols[c].dataType !== 'sparkline') {
+          labelIdx = c;
+          break;
+        }
+      }
+    }
+    if (valueIdx === -1) return [];
+    if (labelIdx === -1) labelIdx = 0;
+    const out: ChartDatum[] = [];
+    for (let r = rowFrom; r <= rowTo; r++) {
+      const row = state.visibleRows[r];
+      if (!row || row.kind === 'detail') continue;
+      const val = Number(getEvaluatedValue(r, valueIdx));
+      const label = row.kind === 'group' ? row.groupValue : getEvaluatedValue(r, labelIdx);
+      out.push({ label: String(label ?? `Row ${r + 1}`), value: Number.isNaN(val) ? 0 : val });
+    }
+    return out;
+  }, [chartState.open, state.visibleRows, state.visibleColumns, getEvaluatedValue, currentRect]);
+
+  // ---------- Render rows ----------
+  const slotCount = Math.max(8, Math.ceil((rowRange.items.length + 2) / 8) * 8);
+  const dataTick = formulaSeen.current ? state.dataVersion : 0;
+  const editing = state.editingCell;
+  const fillRow = enableFillHandle && currentRect && !editing ? currentRect.r1 : -1;
+  const fillColIndex = currentRect ? currentRect.c1 : -1;
+
+  const bodyRows: React.ReactNode[] = [];
+  for (const item of rowRange.items) {
+    const row = state.visibleRows[item.index];
+    const isDetail = row?.kind === 'detail';
+    bodyRows.push(
+      <GridRowView<T>
+        key={item.index % slotCount}
+        row={row}
+        rowIndex={item.index}
+        top={item.offset - rebase}
+        height={item.size}
+        layout={layout}
+        colStart={colStart}
+        colEnd={colEnd}
+        activeCol={state.activeCell && state.activeCell.rowIndex === item.index ? state.activeCell.colIndex : -1}
+        editingCol={editing && editing.rowIndex === item.index ? editing.colIndex : -1}
+        rangeKey={isDetail ? '' : rowRangeKey(rects, item.index)}
+        fillCol={fillRow === item.index ? fillColIndex : -1}
+        selected={row ? state.selectedRowIds.has(row.id) : false}
+        dragOver={row ? dragOverRowId === row.id : false}
+        masterExpanded={row ? state.expandedMasterRows.has(row.id) : false}
+        dataTick={dataTick}
+        errorTick={state.validationErrors}
+        spanTick={spanMap}
+        ctx={rowCtx}
+      />
+    );
+  }
+
+  const pinnedRow = (row: GridRow<T>, kind: 'top' | 'bottom') => (
+    <GridRowView<T>
+      key={`${kind}-${String(row.id)}`}
+      row={row}
+      rowIndex={-1}
+      top={0}
+      height={effectiveRowHeight}
+      layout={layout}
+      colStart={colStart}
+      colEnd={colEnd}
+      activeCol={-1}
+      editingCol={-1}
+      rangeKey=""
+      fillCol={-1}
+      selected={false}
+      dragOver={false}
+      masterExpanded={false}
+      dataTick={0}
+      errorTick={null}
+      spanTick={null}
+      pinned={kind}
+      ctx={rowCtx}
+    />
+  );
+
+  // ---------- Popover content ----------
+  const closePopover = useCallback(() => setPopover(null), []);
+
+  const buildContextItems = (rowIndex: number, colIndex: number): MenuEntry[] => {
+    const s = stateRef.current;
+    const range: CellRange =
+      s.selectionRanges[s.selectionRanges.length - 1] ?? {
+        start: { rowIndex, colIndex },
+        end: { rowIndex, colIndex },
+      };
+    const write = (text: string) => {
+      navigator.clipboard?.writeText(text).catch(() => undefined);
+    };
+    const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
+    const k = (letter: string) => (isMac ? `⌘${letter}` : `Ctrl+${letter}`);
+    const items: MenuEntry[] = [
+      { label: t('copy'), icon: 'copy', shortcut: k('C'), onSelect: () => write(copyRangeToTSV(range, false)) },
+      { label: t('copyWithHeaders'), onSelect: () => write(copyRangeToTSV(range, true)) },
+      {
+        label: t('cut'),
+        icon: 'cut',
+        shortcut: k('X'),
+        onSelect: () => {
+          write(copyRangeToTSV(range, false));
+          clearRanges([range], 'Cut');
+        },
+      },
+      {
+        label: t('paste'),
+        icon: 'paste',
+        shortcut: k('V'),
+        onSelect: () => {
+          navigator.clipboard
+            ?.readText()
+            .then((text) => pasteText(text))
+            .catch(() => undefined);
+        },
+      },
+      { label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => clearRanges(s.selectionRanges) },
+    ];
+    if (enableCharts) {
+      items.push({ kind: 'separator' }, { label: t('chartRange'), icon: 'chart', onSelect: () => setChartState({ open: true, type: 'bar' }) });
+    }
+    items.push(
+      { kind: 'separator' },
+      { label: `${t('export')} ${t('exportXlsx')}`, icon: 'download', onSelect: () => exportAs('xlsx') },
+      { label: `${t('export')} ${t('exportCsv')}`, onSelect: () => exportAs('csv') }
+    );
+    if (getContextMenuItems) {
+      const extra = getContextMenuItems({
+        row: s.visibleRows[rowIndex],
+        column: s.visibleColumns[colIndex],
+        rowIndex,
+        colIndex,
+        api,
+      });
+      if (extra.length > 0) items.push({ kind: 'separator' }, ...extra);
+    }
+    return items;
+  };
+
+  const activeAddressLabel = state.activeCell
+    ? `${colIndexToLetter(state.activeCell.colIndex)}${state.activeCell.rowIndex + 1}`
+    : '';
+  const filterCount = state.filters.length + (state.quickSearch ? 1 : 0) + (state.compoundFilter ? 1 : 0);
+  const showLoading = loading || (serverSide && state.serverSide.initialLoad);
+  const isEmpty = !showLoading && rowCount === 0;
+  const groupedColumns = state.grouping.columns
+    .map((k) => state.columns.find((c) => c.key === k))
+    .filter((c): c is ColumnDef<T> => Boolean(c));
+
+  const rootStyle: React.CSSProperties = { height, ...style };
+
+  return (
+    <div
+      ref={rootRef}
+      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}`}
+      style={rootStyle}
+      data-theme={theme}
+    >
+      {showToolbar && (
+        <div className="cg-toolbar" role="toolbar" aria-label={t('toolbarLabel')}>
+          <div className="cg-toolbar-group">
+            <label className="cg-search">
+              <Icon name="search" />
+              <input
+                type="search"
+                className="cg-search-input"
+                placeholder={t('searchPlaceholder')}
+                aria-label={t('searchPlaceholder')}
+                value={searchText}
+                onChange={(e) => {
+                  setSearchText(e.target.value);
+                  engine.setQuickSearch(e.target.value);
+                }}
+              />
+            </label>
+            {filterCount > 0 && (
+              <button type="button" className="cg-btn cg-btn-chip" onClick={() => engine.clearFilters()}>
+                <Icon name="filter" size={12} />
+                {t('clearFilters')}
+                <span className="cg-count">{filterCount}</span>
+              </button>
+            )}
+          </div>
+          <div className="cg-toolbar-group">
+            <button type="button" className="cg-btn cg-btn-icon" disabled={!canUndo} onClick={undo} title={t('undo')} aria-label={t('undo')}>
+              <Icon name="undo" />
+            </button>
+            <button type="button" className="cg-btn cg-btn-icon" disabled={!canRedo} onClick={redo} title={t('redo')} aria-label={t('redo')}>
+              <Icon name="redo" />
+            </button>
+            {enableCharts && (
+              <button
+                type="button"
+                className={`cg-btn${chartState.open ? ' cg-btn-primary' : ''}`}
+                aria-pressed={chartState.open}
+                onClick={() => setChartState((c) => ({ ...c, open: !c.open }))}
+              >
+                <Icon name="chart" />
+                {t('chart')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="cg-btn"
+              aria-haspopup="dialog"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setPopover({ kind: 'columns', x: r.right, y: r.bottom + 4 });
+              }}
+            >
+              <Icon name="columns" />
+              {t('columns')}
+              <span className="cg-count">
+                {state.visibleColumns.length}/{state.columns.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="cg-btn"
+              aria-haspopup="menu"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setPopover({ kind: 'export', x: r.right, y: r.bottom + 4 });
+              }}
+            >
+              <Icon name="download" />
+              {t('export')}
+            </button>
+            {toolbarExtras}
+          </div>
+        </div>
+      )}
+
+      {showFormulaBar && (
+        <div className="cg-formula-bar">
+          <span className="cg-formula-address">{activeAddressLabel || ' '}</span>
+          <span className="cg-formula-fx" aria-hidden="true">
+            fx
+          </span>
+          <input
+            className="cg-formula-input"
+            value={formulaBarValue}
+            spellCheck={false}
+            placeholder={t('formulaPlaceholder')}
+            aria-label={t('formulaLabel')}
+            onChange={(e) => setFormulaBarValue(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              const active = stateRef.current.activeCell;
+              if (e.key === 'Enter' && active) {
+                const row = stateRef.current.visibleRows[active.rowIndex];
+                const col = stateRef.current.visibleColumns[active.colIndex];
+                if (row && col) commitCellEdit(row.id, col.key, coerceInput(col, formulaBarValue), 'Formula Bar Edit');
+                focusGrid();
+              } else if (e.key === 'Escape') {
+                const raw = active ? getRawFormulaOrValue(active.rowIndex, active.colIndex) : '';
+                setFormulaBarValue(raw == null ? '' : String(raw));
+                focusGrid();
+              }
+            }}
+          />
+        </div>
+      )}
+
+      {showGroupPanel && (
+        <div
+          className={`cg-group-panel${groupPanelOver ? ' cg-group-panel-over' : ''}`}
+          onDragOver={(e) => {
+            if (!draggingColumn.current) return;
+            e.preventDefault();
+            if (!groupPanelOver) setGroupPanelOver(true);
+          }}
+          onDragLeave={() => setGroupPanelOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setGroupPanelOver(false);
+            const key = draggingColumn.current ?? e.dataTransfer.getData(COLUMN_DRAG_MIME);
+            draggingColumn.current = null;
+            if (key && !state.grouping.columns.includes(key)) {
+              engine.setGrouping({ columns: [...state.grouping.columns, key] });
+            }
+          }}
+        >
+          <Icon name="group" />
+          {groupedColumns.length === 0 ? (
+            <span className="cg-muted">{t('groupPanelHint')}</span>
+          ) : (
+            groupedColumns.map((col, i) => (
+              <React.Fragment key={col.key}>
+                {i > 0 && <Icon name="chevronRight" size={11} className="cg-muted" />}
+                <span className="cg-chip">
+                  {col.title}
+                  <button
+                    type="button"
+                    className="cg-chip-remove"
+                    aria-label={`${t('ungroup')}: ${col.title}`}
+                    onClick={() => engine.setGrouping({ columns: state.grouping.columns.filter((k) => k !== col.key) })}
+                  >
+                    <Icon name="close" size={10} />
+                  </button>
+                </span>
+              </React.Fragment>
+            ))
+          )}
+        </div>
+      )}
+
+      <div className="cg-main">
+        <div
+          ref={viewportRef}
+          className="cg-viewport"
+          role="grid"
+          tabIndex={0}
+          aria-rowcount={rowCount + 1}
+          aria-colcount={layout.columns.length}
+          aria-multiselectable="true"
+          aria-busy={showLoading || undefined}
+          aria-activedescendant={state.activeCell ? `${gridId}-active` : undefined}
+          style={{ '--cg-viewport-width': `${viewport.width}px` } as React.CSSProperties}
+          onScroll={onScroll}
+          onKeyDown={onKeyDown}
+          onCopy={(e) => onCopy(e)}
+          onCut={(e) => onCopy(e, true)}
+          onPaste={onPaste}
+        >
+          <div ref={headerRef} className="cg-header" role="rowgroup" style={{ width: layout.totalWidth }}>
+            <Header<T>
+              layout={layout}
+              colStart={colStart}
+              colEnd={colEnd}
+              state={state}
+              showFloatingFilters={showFloatingFilters}
+              enableColumnMenu={enableColumnMenu}
+              collapsedGroups={collapsedGroups}
+              ctx={headerCtx}
+            />
+            {state.pinnedTopRows.length > 0 && (
+              <div className="cg-pinned-rows cg-pinned-rows-top">
+                {state.pinnedTopRows.map((row) => pinnedRow(row, 'top'))}
+              </div>
+            )}
+          </div>
+
+          <div
+            className="cg-body"
+            role="rowgroup"
+            style={{ height: canvasHeight, width: layout.totalWidth }}
+            onMouseDown={onBodyMouseDown}
+            onMouseOver={onBodyMouseOver}
+            onDoubleClick={onBodyDoubleClick}
+            onContextMenu={onBodyContextMenu}
+            onDragOver={enableRowDrag ? onBodyDragOver : undefined}
+            onDrop={enableRowDrag ? onBodyDrop : undefined}
+          >
+            <div
+              className="cg-body-rows"
+              style={canvasShift ? { transform: `translateY(${canvasShift}px)` } : undefined}
+            >
+              {bodyRows}
+            </div>
+          </div>
+
+          {state.pinnedBottomRows.length > 0 && (
+            <div ref={bottomRef} className="cg-pinned-rows cg-pinned-rows-bottom" style={{ width: layout.totalWidth }}>
+              {state.pinnedBottomRows.map((row) => pinnedRow(row, 'bottom'))}
+            </div>
+          )}
+        </div>
+
+        {showLoading && (
+          <div className="cg-overlay cg-overlay-loading" role="status">
+            <span className="cg-spinner" aria-hidden="true" />
+            <span>{t('loading')}</span>
+          </div>
+        )}
+        {isEmpty && !state.serverSide.error && (
+          <div className="cg-overlay cg-overlay-empty" role="status" style={{ top: chrome.header }}>
+            <span>{filterCount > 0 ? t('noMatches') : t('noRows')}</span>
+            {filterCount > 0 && (
+              <button type="button" className="cg-btn" onClick={() => engine.clearFilters()}>
+                {t('clearFilters')}
+              </button>
+            )}
+          </div>
+        )}
+        {state.serverSide.error && (
+          <div className="cg-overlay cg-overlay-empty" role="alert" style={{ top: chrome.header }}>
+            <span>
+              {t('loadError')}: {state.serverSide.error}
+            </span>
+            <button type="button" className="cg-btn" onClick={() => engine.refreshServerSide()}>
+              {t('retry')}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {chartState.open && (
+        <IntegratedChart
+          data={chartData}
+          type={chartState.type}
+          onTypeChange={(type) => setChartState({ open: true, type })}
+          onClose={() => setChartState((c) => ({ ...c, open: false }))}
+        />
+      )}
+
+      {showStatusBar && (
+        <StatusBar state={state} t={t} engine={engine} stats={selectionStats} loading={serverSide && state.serverSide.loading} />
+      )}
+
+      <div className="cg-sr-only" aria-live="polite">
+        {announcement}
+      </div>
+
+      {popover?.kind === 'column' && (
+        <Popover x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title}>
+          <ColumnMenu
+            column={popover.column}
+            engine={engine}
+            state={state}
+            t={t}
+            initialTab={popover.tab}
+            onAutoSize={(key) => autoSizeColumns([key])}
+            onAutoSizeAll={() => autoSizeColumns()}
+            onClose={closePopover}
+          />
+        </Popover>
+      )}
+      {popover?.kind === 'context' && (
+        <Popover x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style}>
+          <MenuList
+            items={buildContextItems(popover.rowIndex, popover.colIndex)}
+            onDone={() => {
+              closePopover();
+              focusGrid();
+            }}
+          />
+        </Popover>
+      )}
+      {popover?.kind === 'export' && (
+        <Popover x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('export')}>
+          <MenuList
+            items={[
+              { label: t('exportXlsx'), icon: 'download', onSelect: () => exportAs('xlsx') },
+              { label: t('exportCsv'), onSelect: () => exportAs('csv') },
+              { label: t('exportJson'), onSelect: () => exportAs('json') },
+              { label: t('exportPdf'), onSelect: () => exportAs('pdf') },
+              { kind: 'separator' },
+              {
+                label: t('copyMarkdown'),
+                icon: 'copy',
+                onSelect: () => {
+                  const s = stateRef.current;
+                  const rows = s.serverSide.enabled ? s.processedRows.filter(Boolean) : s.processedRows;
+                  navigator.clipboard
+                    ?.writeText(exportToMarkdown(rows.slice(0, 5000), s.visibleColumns))
+                    .catch(() => undefined);
+                },
+              },
+            ]}
+            onDone={closePopover}
+          />
+        </Popover>
+      )}
+      {popover?.kind === 'columns' && (
+        <Popover x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('columns')}>
+          <ColumnsPanel engine={engine} state={state} t={t} />
+        </Popover>
+      )}
+    </div>
+  );
+}
+
+// ==================== STATUS BAR ====================
+
+interface StatusBarProps<T> {
+  state: GridState<T>;
+  engine: UseCobaltGridResult<T>['engine'];
+  t: ReturnType<typeof createTranslator>;
+  stats: ReturnType<typeof computeSelectionStats> | null;
+  loading: boolean;
+}
+
+function fmt(n: number | null | undefined): string {
+  if (n === null || n === undefined) return '';
+  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function StatusBar<T>({ state, engine, t, stats, loading }: StatusBarProps<T>) {
+  const { pagination } = state;
+  return (
+    <div className="cg-status-bar">
+      <div className="cg-status-group">
+        <span>
+          {t('rows')}: <strong>{state.filteredRowCount.toLocaleString()}</strong>
+          {state.filteredRowCount !== state.totalRowCount && (
+            <span>
+              {' '}
+              {t('of')} {state.totalRowCount.toLocaleString()}
+            </span>
+          )}
+        </span>
+        {state.selectedRowIds.size > 0 && (
+          <span>
+            {t('selected')}: <strong>{state.selectedRowIds.size.toLocaleString()}</strong>
+          </span>
+        )}
+        {loading && (
+          <span className="cg-status-loading">
+            <span className="cg-spinner cg-spinner-sm" aria-hidden="true" />
+            {t('loading')}
+          </span>
+        )}
+      </div>
+
+      {stats && stats.count > 0 && (
+        <div className="cg-status-group cg-status-stats">
+          <span>
+            {t('count')} <strong>{stats.count.toLocaleString()}</strong>
+          </span>
+          {stats.numericCount > 0 && (
+            <>
+              <span>
+                {t('sum')} <strong>{fmt(stats.sum)}</strong>
+              </span>
+              <span>
+                {t('avg')} <strong>{fmt(stats.avg)}</strong>
+              </span>
+              <span>
+                {t('min')} <strong>{fmt(stats.min)}</strong>
+              </span>
+              <span>
+                {t('max')} <strong>{fmt(stats.max)}</strong>
+              </span>
+            </>
+          )}
+        </div>
+      )}
+
+      {pagination.enabled && (
+        <div className="cg-status-group cg-pagination">
+          <label className="cg-page-size">
+            {t('pageSize')}
+            <select
+              className="cg-input cg-input-sm"
+              value={pagination.pageSize}
+              onChange={(e) => engine.setPageSize(Number(e.target.value))}
+            >
+              {(PAGE_SIZES.includes(pagination.pageSize) ? PAGE_SIZES : [...PAGE_SIZES, pagination.pageSize].sort((a, b) => a - b)).map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="cg-btn cg-btn-icon" disabled={pagination.pageIndex <= 0} onClick={() => engine.setPageIndex(0)} aria-label={t('firstPage')} title={t('firstPage')}>
+            <Icon name="chevronsLeft" />
+          </button>
+          <button type="button" className="cg-btn cg-btn-icon" disabled={pagination.pageIndex <= 0} onClick={() => engine.setPageIndex(pagination.pageIndex - 1)} aria-label={t('prevPage')} title={t('prevPage')}>
+            <Icon name="chevronLeft" />
+          </button>
+          <span>
+            {t('page')} <strong>{pagination.pageIndex + 1}</strong> {t('of')} {state.pageCount.toLocaleString()}
+          </span>
+          <button type="button" className="cg-btn cg-btn-icon" disabled={pagination.pageIndex >= state.pageCount - 1} onClick={() => engine.setPageIndex(pagination.pageIndex + 1)} aria-label={t('nextPage')} title={t('nextPage')}>
+            <Icon name="chevronRight" />
+          </button>
+          <button type="button" className="cg-btn cg-btn-icon" disabled={pagination.pageIndex >= state.pageCount - 1} onClick={() => engine.setPageIndex(state.pageCount - 1)} aria-label={t('lastPage')} title={t('lastPage')}>
+            <Icon name="chevronsRight" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export type { CellRendererParams, CellEditorParams, CobaltGridColumn, EditMove } from './grid/GridRow.js';
+export type { MenuEntry } from './grid/Menus.js';
+export type { LocaleText, LocaleKey } from './grid/locale.js';
+export { DEFAULT_LOCALE_TEXT } from './grid/locale.js';
+export { Icon, type IconName } from './grid/icons.js';

@@ -1,0 +1,1581 @@
+import { formatCellValue, getCellValue } from './data-pipeline.js';
+import { colIndexToLetter, shiftFormulaReferences } from './formula-engine.js';
+import type { ColumnDef, GridRow } from './types.js';
+
+/** Worksheet row of the first data row (row 1 is the header) */
+const FIRST_DATA_ROW = 2;
+
+// ==================== SHARED HELPERS ====================
+
+/** Rows that never carry exportable data. */
+function isSkippedRow<T>(row: GridRow<T>): boolean {
+  return row.kind === 'detail' || row.kind === 'loading';
+}
+
+function safeCellValue<T>(row: GridRow<T>, col: ColumnDef<T>): unknown {
+  return row.data == null && !col.valueGetter ? undefined : getCellValue(row, col);
+}
+
+function groupLabel<T>(row: GridRow<T>): string {
+  const base = String(row.groupValue ?? row.groupKey ?? '');
+  return row.groupChildCount !== undefined ? `${base} (${row.groupChildCount})` : base;
+}
+
+// ==================== CSV / TSV / JSON EXPORT & IMPORT ====================
+
+const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+
+function escapeCsvCell(value: string, delimiter: string): string {
+  if (
+    value.includes(delimiter) ||
+    value.includes('"') ||
+    value.includes('\n') ||
+    value.includes('\r')
+  ) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+export interface ExportOptions {
+  includeHeaders?: boolean;
+  formatted?: boolean;
+  delimiter?: string;
+  /** Prefix a single quote to text cells starting with = + - @ (CSV injection guard). Default false. */
+  sanitizeFormulas?: boolean;
+  /** Prepend a UTF-8 byte order mark so Excel detects the encoding. Default false. */
+  bom?: boolean;
+}
+
+export function exportToCSV<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  columns: ColumnDef<T>[],
+  options: ExportOptions = {}
+): string {
+  const includeHeaders = options.includeHeaders ?? true;
+  const formatted = options.formatted ?? false;
+  const delimiter = options.delimiter ?? ',';
+  const sanitize = options.sanitizeFormulas ?? false;
+  const guard = (s: string, numeric: boolean): string =>
+    sanitize && !numeric && FORMULA_TRIGGER.test(s) ? `'${s}` : s;
+  const lines: string[] = [];
+
+  if (includeHeaders) {
+    lines.push(columns.map((c) => escapeCsvCell(guard(c.title, false), delimiter)).join(delimiter));
+  }
+
+  for (const row of rows) {
+    if (isSkippedRow(row)) continue;
+    const cells = columns.map((col) => {
+      const raw = getCellValue(row, col);
+      const str = formatted ? formatCellValue(raw, row, col) : raw == null ? '' : String(raw);
+      return escapeCsvCell(guard(str, typeof raw === 'number'), delimiter);
+    });
+    lines.push(cells.join(delimiter));
+  }
+
+  return (options.bom ? '﻿' : '') + lines.join('\r\n');
+}
+
+export function exportToTSV<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  columns: ColumnDef<T>[],
+  options: Omit<ExportOptions, 'delimiter'> = {}
+): string {
+  return exportToCSV(rows, columns, { ...options, delimiter: '\t' });
+}
+
+export function exportToJSON<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  columns: ColumnDef<T>[],
+  pretty = true
+): string {
+  const records = rows
+    .filter((r) => !isSkippedRow(r))
+    .map((row) => {
+      const obj: Record<string, unknown> = {};
+      for (const col of columns) {
+        obj[col.key] = getCellValue(row, col);
+      }
+      return obj;
+    });
+  return JSON.stringify(records, null, pretty ? 2 : undefined);
+}
+
+const CSV_DELIMITER_CANDIDATES = [',', ';', '\t', '|'];
+
+/**
+ * Guess the delimiter from the first lines of the text. Quote aware.
+ * Falls back to a comma.
+ */
+export function detectDelimiter(text: string): string {
+  const sample = (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).slice(0, 65536);
+  const lines: Map<string, number>[] = [];
+  let counts = new Map<string, number>();
+  let inQuotes = false;
+  for (let i = 0; i < sample.length && lines.length < 20; i++) {
+    const ch = sample[i];
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+    } else if (!inQuotes) {
+      if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && sample[i + 1] === '\n') i++;
+        lines.push(counts);
+        counts = new Map();
+      } else if (CSV_DELIMITER_CANDIDATES.includes(ch)) {
+        counts.set(ch, (counts.get(ch) ?? 0) + 1);
+      }
+    }
+  }
+  if (counts.size > 0 && lines.length < 20) lines.push(counts);
+  const nonEmpty = lines.filter((l) => l.size > 0);
+  if (nonEmpty.length === 0) return ',';
+
+  let best = ',';
+  let bestScore = 0;
+  for (const cand of CSV_DELIMITER_CANDIDATES) {
+    const per = lines.map((l) => l.get(cand) ?? 0);
+    const freq = new Map<number, number>();
+    for (const c of per) if (c > 0) freq.set(c, (freq.get(c) ?? 0) + 1);
+    let modeCount = 0;
+    let modeFreq = 0;
+    for (const [c, f] of freq) {
+      if (f > modeFreq || (f === modeFreq && c > modeCount)) {
+        modeCount = c;
+        modeFreq = f;
+      }
+    }
+    const score = modeCount * modeFreq * modeFreq;
+    if (score > bestScore) {
+      bestScore = score;
+      best = cand;
+    }
+  }
+  return best;
+}
+
+/** Parse an ISO date or date time. Text without a zone designator is read as UTC. */
+function parseIsoText(t: string): Date {
+  if (t.length === 10) return new Date(`${t}T00:00:00Z`);
+  const iso = t.replace(' ', 'T');
+  return new Date(/(?:Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}Z`);
+}
+
+const NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const ISO_DATE_RE =
+  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/** Convert a CSV text cell into a number, boolean, Date (ISO input) or the original string. */
+function inferCsvValue(s: string): unknown {
+  const t = s.trim();
+  if (t === '') return s;
+  if (NUMBER_RE.test(t) && !/^[+-]?0\d/.test(t)) {
+    const n = Number(t);
+    if (Number.isFinite(n)) return n;
+  }
+  const lower = t.toLowerCase();
+  if (lower === 'true') return true;
+  if (lower === 'false') return false;
+  if (ISO_DATE_RE.test(t)) {
+    const d = parseIsoText(t);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  return s;
+}
+
+export interface CsvImportOptions {
+  /** A single delimiter character, or 'auto' to detect among , ; tab |. Default ','. */
+  delimiter?: string;
+  hasHeaders?: boolean;
+  /** Convert numbers, booleans and ISO dates (to Date) instead of returning strings. Default false. */
+  inferTypes?: boolean;
+}
+
+/**
+ * RFC 4180 compliant CSV parser supporting quoted fields, escaped quotes,
+ * embedded newlines, CRLF, BOM stripping, delimiter auto-detection, and
+ * automatic header mapping.
+ */
+export function importFromCSV(
+  csvText: string,
+  options?: CsvImportOptions & { inferTypes?: false }
+): { headers: string[]; records: Record<string, string>[]; delimiter: string };
+export function importFromCSV(
+  csvText: string,
+  options: CsvImportOptions & { inferTypes: true }
+): { headers: string[]; records: Record<string, unknown>[]; delimiter: string };
+export function importFromCSV(
+  csvText: string,
+  options: CsvImportOptions = {}
+): { headers: string[]; records: Record<string, unknown>[]; delimiter: string } {
+  const text = csvText.charCodeAt(0) === 0xfeff ? csvText.slice(1) : csvText;
+  const requested = options.delimiter ?? ',';
+  const delimiter = requested === 'auto' ? detectDelimiter(text) : requested;
+  const hasHeaders = options.hasHeaders ?? true;
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let currentField = '';
+  let inQuotes = false;
+  let fieldQuoted = false;
+
+  const endField = (): void => {
+    currentRow.push(currentField);
+    currentField = '';
+    fieldQuoted = false;
+  };
+  const endRow = (): void => {
+    endField();
+    rows.push(currentRow);
+    currentRow = [];
+  };
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') {
+        currentField += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        currentField += ch;
+      }
+    } else if (ch === '"' && currentField === '' && !fieldQuoted) {
+      inQuotes = true;
+      fieldQuoted = true;
+    } else if (ch === delimiter) {
+      endField();
+    } else if (ch === '\r') {
+      if (text[i + 1] === '\n') i++;
+      endRow();
+    } else if (ch === '\n') {
+      endRow();
+    } else {
+      currentField += ch;
+    }
+  }
+
+  if (currentField.length > 0 || currentRow.length > 0 || fieldQuoted) {
+    endRow();
+  }
+
+  const nonEmpty = rows.filter((r) => !(r.length === 1 && r[0] === ''));
+  if (nonEmpty.length === 0) return { headers: [], records: [], delimiter };
+
+  const headers = hasHeaders
+    ? nonEmpty[0].map((h, i) => h.trim() || `col_${i}`)
+    : nonEmpty[0].map((_, i) => `col_${i}`);
+
+  const dataRows = hasHeaders ? nonEmpty.slice(1) : nonEmpty;
+  const infer = options.inferTypes ?? false;
+  const records = dataRows.map((cells) => {
+    const rec: Record<string, unknown> = {};
+    headers.forEach((h, i) => {
+      const cell = cells[i] ?? '';
+      rec[h] = infer ? inferCsvValue(cell) : cell;
+    });
+    return rec;
+  });
+
+  return { headers, records, delimiter };
+}
+
+// ==================== MARKDOWN / HTML EXPORT ====================
+
+export interface TableTextOptions {
+  /** Use column formatters and data types for display text. Default true. */
+  formatted?: boolean;
+}
+
+function displayCell<T>(
+  row: GridRow<T>,
+  col: ColumnDef<T>,
+  colIndex: number,
+  formatted: boolean
+): string {
+  if (row.kind === 'group' && colIndex === 0) return groupLabel(row);
+  const raw = safeCellValue(row, col);
+  if (raw == null) return '';
+  return formatted ? formatCellValue(raw, row, col) : String(raw);
+}
+
+/** GitHub flavoured Markdown table. Pipes and newlines are escaped. */
+export function exportToMarkdown<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  columns: ColumnDef<T>[],
+  options: TableTextOptions = {}
+): string {
+  const formatted = options.formatted ?? true;
+  const esc = (s: string): string =>
+    s
+      .replace(/\\/g, '\\\\')
+      .replace(/\|/g, '\\|')
+      .replace(/\r\n|\r|\n/g, '<br>');
+  const lines: string[] = [];
+  lines.push(`| ${columns.map((c) => esc(c.title)).join(' | ')} |`);
+  lines.push(
+    `| ${columns
+      .map((c) => (c.align === 'right' ? '---:' : c.align === 'center' ? ':---:' : '---'))
+      .join(' | ')} |`
+  );
+  for (const row of rows) {
+    if (isSkippedRow(row)) continue;
+    const cells = columns.map((col, ci) => {
+      const text = esc(displayCell(row, col, ci, formatted));
+      return row.kind === 'group' && text !== '' ? `**${text}**` : text;
+    });
+    lines.push(`| ${cells.join(' | ')} |`);
+  }
+  return lines.join('\n');
+}
+
+function htmlEscape(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Clean, escaped HTML table with thead and tbody. */
+export function exportToHTML<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  columns: ColumnDef<T>[],
+  options: TableTextOptions = {}
+): string {
+  const formatted = options.formatted ?? true;
+  const alignAttr = (c: ColumnDef<T>): string =>
+    c.align ? ` style="text-align:${c.align}"` : '';
+  const out: string[] = ['<table>', '<thead>', '<tr>'];
+  for (const c of columns) out.push(`<th${alignAttr(c)}>${htmlEscape(c.title)}</th>`);
+  out.push('</tr>', '</thead>', '<tbody>');
+  for (const row of rows) {
+    if (isSkippedRow(row)) continue;
+    out.push('<tr>');
+    columns.forEach((col, ci) => {
+      const text = htmlEscape(displayCell(row, col, ci, formatted)).replace(/\r\n|\r|\n/g, '<br>');
+      const inner = row.kind === 'group' && text !== '' ? `<strong>${text}</strong>` : text;
+      out.push(`<td${alignAttr(col)}>${inner}</td>`);
+    });
+    out.push('</tr>');
+  }
+  out.push('</tbody>', '</table>');
+  return out.join('\n');
+}
+
+// ==================== XML HELPERS ====================
+
+function isInvalidXmlChar(code: number): boolean {
+  return (
+    (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) ||
+    code === 0xfffe ||
+    code === 0xffff
+  );
+}
+
+/** Escape text content. Characters illegal in XML 1.0 use the OOXML _xHHHH_ escape. */
+function xmlText(str: string): string {
+  let out = '';
+  const s = str.replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_');
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    const hex = (c: number): string => `_x${c.toString(16).toUpperCase().padStart(4, '0')}_`;
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = s.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += s[i] + s[i + 1];
+        i++;
+      } else {
+        out += hex(code);
+      }
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      out += hex(code);
+    } else if (isInvalidXmlChar(code)) {
+      out += hex(code);
+    } else if (code === 0x26) out += '&amp;';
+    else if (code === 0x3c) out += '&lt;';
+    else if (code === 0x3e) out += '&gt;';
+    else out += s[i];
+  }
+  return out;
+}
+
+/** Escape attribute values and formula text. Illegal characters are dropped. */
+function xmlAttr(str: string): string {
+  let out = '';
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (isInvalidXmlChar(code)) continue;
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = str.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += str[i] + str[i + 1];
+        i++;
+      }
+      continue;
+    }
+    if (code >= 0xdc00 && code <= 0xdfff) continue;
+    out += str[i];
+  }
+  return out
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+// ==================== CRC32, ZIP AND DEFLATE ====================
+
+// Standard IEEE 802.3 CRC32 table for ZIP archive creation
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let j = 0; j < 8; j++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+const LEN_BASE = [
+  3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131,
+  163, 195, 227, 258,
+];
+const LEN_EXTRA = [
+  0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+];
+const DIST_BASE = [
+  1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049,
+  3073, 4097, 6145, 8193, 12289, 16385, 24577,
+];
+const DIST_EXTRA = [
+  0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13,
+];
+const LEN_CODE = (() => {
+  const t = new Uint8Array(259);
+  for (let l = 3; l <= 258; l++) {
+    let idx = 28;
+    while (LEN_BASE[idx] > l) idx--;
+    t[l] = idx;
+  }
+  return t;
+})();
+
+function reverseBits(code: number, len: number): number {
+  let r = 0;
+  for (let i = 0; i < len; i++) {
+    r = (r << 1) | (code & 1);
+    code >>>= 1;
+  }
+  return r;
+}
+
+/** Raw DEFLATE using LZ77 (hash chains) and the fixed Huffman code (RFC 1951 block type 1). */
+function deflateFixed(input: Uint8Array): Uint8Array {
+  let out = new Uint8Array(Math.max(256, input.length >> 1));
+  let pos = 0;
+  let bitBuf = 0;
+  let bitCnt = 0;
+
+  const putBits = (value: number, n: number): void => {
+    bitBuf |= value << bitCnt;
+    bitCnt += n;
+    while (bitCnt >= 8) {
+      if (pos >= out.length) {
+        const grown = new Uint8Array(out.length * 2);
+        grown.set(out);
+        out = grown;
+      }
+      out[pos++] = bitBuf & 0xff;
+      bitBuf >>>= 8;
+      bitCnt -= 8;
+    }
+  };
+  const putHuff = (code: number, len: number): void => putBits(reverseBits(code, len), len);
+  const putSymbol = (v: number): void => {
+    if (v < 144) putHuff(0x30 + v, 8);
+    else if (v < 256) putHuff(0x190 + v - 144, 9);
+    else if (v < 280) putHuff(v - 256, 7);
+    else putHuff(0xc0 + v - 280, 8);
+  };
+
+  putBits(1, 1);
+  putBits(1, 2);
+
+  const n = input.length;
+  const head = new Int32Array(1 << 15).fill(-1);
+  const prev = new Int32Array(n);
+  const hash = (i: number): number =>
+    ((input[i] << 10) ^ (input[i + 1] << 5) ^ input[i + 2]) & 0x7fff;
+  const insert = (i: number): void => {
+    if (i + 2 < n) {
+      const h = hash(i);
+      prev[i] = head[h];
+      head[h] = i;
+    }
+  };
+
+  let i = 0;
+  while (i < n) {
+    let bestLen = 0;
+    let bestDist = 0;
+    if (i + 2 < n) {
+      let cand = head[hash(i)];
+      let chain = 0;
+      const max = Math.min(258, n - i);
+      while (cand >= 0 && i - cand <= 32768 && chain++ < 32) {
+        let l = 0;
+        while (l < max && input[cand + l] === input[i + l]) l++;
+        if (l > bestLen) {
+          bestLen = l;
+          bestDist = i - cand;
+          if (l === max) break;
+        }
+        cand = prev[cand];
+      }
+    }
+    if (bestLen >= 3) {
+      const li = LEN_CODE[bestLen];
+      putSymbol(257 + li);
+      if (LEN_EXTRA[li]) putBits(bestLen - LEN_BASE[li], LEN_EXTRA[li]);
+      let di = 29;
+      while (DIST_BASE[di] > bestDist) di--;
+      putHuff(di, 5);
+      if (DIST_EXTRA[di]) putBits(bestDist - DIST_BASE[di], DIST_EXTRA[di]);
+      for (let k = 0; k < bestLen; k++) insert(i + k);
+      i += bestLen;
+    } else {
+      putSymbol(input[i]);
+      insert(i);
+      i++;
+    }
+  }
+  putSymbol(256);
+  if (bitCnt > 0) putBits(0, 8 - bitCnt);
+  return out.subarray(0, pos);
+}
+
+interface ZipFile {
+  name: string;
+  data: Uint8Array;
+}
+
+/**
+ * Minimal, spec-compliant ZIP builder with zero dependencies.
+ * Entries are STOREd unless `compress` is set and DEFLATE makes them smaller.
+ */
+function buildZipArchive(files: ZipFile[], compress = false): Uint8Array {
+  const encoder = new TextEncoder();
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let offset = 0;
+  const DOS_DATE = 0x0021; // 1980-01-01
+  const FLAG_UTF8 = 0x0800;
+
+  for (const file of files) {
+    const nameBytes = encoder.encode(file.name);
+    const raw = file.data;
+    const crc = crc32(raw);
+    let body = raw;
+    let method = 0;
+    if (compress && raw.length > 0) {
+      const packed = deflateFixed(raw);
+      if (packed.length < raw.length) {
+        body = packed;
+        method = 8;
+      }
+    }
+
+    const localHeader = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(localHeader.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, FLAG_UTF8, true);
+    lv.setUint16(8, method, true);
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, DOS_DATE, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, body.length, true);
+    lv.setUint32(22, raw.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    localHeader.set(nameBytes, 30);
+
+    localParts.push(localHeader, body);
+
+    const centralHeader = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(centralHeader.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, FLAG_UTF8, true);
+    cv.setUint16(10, method, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, DOS_DATE, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, body.length, true);
+    cv.setUint32(24, raw.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    centralHeader.set(nameBytes, 46);
+
+    centralParts.push(centralHeader);
+    offset += localHeader.length + body.length;
+  }
+
+  const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  const result = new Uint8Array(offset + centralSize + eocd.length);
+  let pos = 0;
+  for (const p of localParts) {
+    result.set(p, pos);
+    pos += p.length;
+  }
+  for (const p of centralParts) {
+    result.set(p, pos);
+    pos += p.length;
+  }
+  result.set(eocd, pos);
+  return result;
+}
+
+// ==================== XLSX WRITER ====================
+
+export interface XlsxSheetOptions<T = Record<string, unknown>> {
+  /** Bold header with fill. Default true. */
+  headerStyle?: boolean;
+  /** Freeze the header row. Default true. */
+  freezeHeader?: boolean;
+  /** Add an autofilter over the header row. Default false. */
+  autoFilter?: boolean;
+  /** Emit column widths derived from ColumnDef.width. Default true. */
+  columnWidths?: boolean;
+  /** Emit outline levels from GridRow.depth. Default true. */
+  groupOutline?: boolean;
+  /** Supplies the cached result stored next to a formula. */
+  formulaValue?: (row: GridRow<T>, column: ColumnDef<T>, formula: string) => unknown;
+}
+
+export interface XlsxWorkbookOptions {
+  /** DEFLATE entries (fixed Huffman). Default false (stored entries). */
+  compress?: boolean;
+  creator?: string;
+  created?: Date;
+}
+
+export interface XlsxExportOptions<T = Record<string, unknown>>
+  extends XlsxSheetOptions<T>,
+    XlsxWorkbookOptions {
+  sheetName?: string;
+}
+
+export interface XlsxSheet<T = Record<string, unknown>> extends XlsxSheetOptions<T> {
+  name: string;
+  rows: GridRow<T>[];
+  columns: ColumnDef<T>[];
+}
+
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+  JPY: '¥',
+  CNY: '¥',
+  INR: '₹',
+  KRW: '₩',
+  CAD: 'CA$',
+  AUD: 'A$',
+};
+
+const BUILTIN_NUMFMT: Record<string, number> = {
+  '0': 1,
+  '0.00': 2,
+  '#,##0': 3,
+  '#,##0.00': 4,
+  '0%': 9,
+  '0.00%': 10,
+};
+
+const FMT_DATE = 'yyyy-mm-dd';
+const FMT_DATETIME = 'yyyy-mm-dd hh:mm:ss';
+const DAY_MS = 86400000;
+const NUMERIC_TYPES = new Set(['number', 'currency', 'percent']);
+
+function decimalsPattern(dec: number): string {
+  const d = Math.max(0, Math.min(15, Math.floor(dec)));
+  return d > 0 ? `.${'0'.repeat(d)}` : '';
+}
+
+function numFmtFor<T>(col: ColumnDef<T>): string | null {
+  switch (col.dataType) {
+    case 'currency': {
+      const code = (col.currency ?? 'USD').replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'USD';
+      const sym = CURRENCY_SYMBOLS[code];
+      const prefix = sym ? `"${sym}"` : `"${code} "`;
+      return `${prefix}#,##0${decimalsPattern(col.decimals ?? 2)}`;
+    }
+    case 'percent':
+      return `0${decimalsPattern(col.decimals ?? 1)}%`;
+    case 'number':
+      return col.decimals !== undefined ? `#,##0${decimalsPattern(col.decimals)}` : null;
+    case 'date':
+      return FMT_DATE;
+    default:
+      return null;
+  }
+}
+
+interface XfKey {
+  fmt: string | null;
+  bold: boolean;
+  header: boolean;
+  align?: string;
+}
+
+class StyleRegistry {
+  private customFmts = new Map<string, number>();
+  private xfIndex = new Map<string, number>();
+  private xfs: Array<{ numFmtId: number; font: number; fill: number; border: number; align?: string }> =
+    [{ numFmtId: 0, font: 0, fill: 0, border: 0 }];
+
+  xf(key: XfKey): number {
+    const id = `${key.fmt ?? ''}|${key.bold ? 1 : 0}|${key.header ? 1 : 0}|${key.align ?? ''}`;
+    const existing = this.xfIndex.get(id);
+    if (existing !== undefined) return existing;
+    let numFmtId = 0;
+    if (key.fmt) {
+      const builtin = BUILTIN_NUMFMT[key.fmt];
+      if (builtin !== undefined) numFmtId = builtin;
+      else {
+        let cid = this.customFmts.get(key.fmt);
+        if (cid === undefined) {
+          cid = 164 + this.customFmts.size;
+          this.customFmts.set(key.fmt, cid);
+        }
+        numFmtId = cid;
+      }
+    }
+    const entry = {
+      numFmtId,
+      font: key.bold || key.header ? 1 : 0,
+      fill: key.header ? 2 : 0,
+      border: key.header ? 1 : 0,
+      align: key.align,
+    };
+    if (numFmtId === 0 && entry.font === 0 && entry.fill === 0 && !entry.align) {
+      this.xfIndex.set(id, 0);
+      return 0;
+    }
+    this.xfs.push(entry);
+    this.xfIndex.set(id, this.xfs.length - 1);
+    return this.xfs.length - 1;
+  }
+
+  toXml(): string {
+    const fmts = [...this.customFmts.entries()]
+      .map(([code, id]) => `<numFmt numFmtId="${id}" formatCode="${xmlAttr(code)}"/>`)
+      .join('');
+    const xfs = this.xfs
+      .map((x) => {
+        const align = x.align ? `<alignment horizontal="${x.align}"/>` : '';
+        const attrs =
+          `numFmtId="${x.numFmtId}" fontId="${x.font}" fillId="${x.fill}" borderId="${x.border}" xfId="0"` +
+          (x.numFmtId ? ' applyNumberFormat="1"' : '') +
+          (x.font ? ' applyFont="1"' : '') +
+          (x.fill ? ' applyFill="1"' : '') +
+          (x.border ? ' applyBorder="1"' : '') +
+          (x.align ? ' applyAlignment="1"' : '');
+        return align ? `<xf ${attrs}>${align}</xf>` : `<xf ${attrs}/>`;
+      })
+      .join('');
+    return (
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
+      `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+      (fmts ? `<numFmts count="${this.customFmts.size}">${fmts}</numFmts>` : '') +
+      `<fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font>` +
+      `<font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts>` +
+      `<fills count="3"><fill><patternFill patternType="none"/></fill>` +
+      `<fill><patternFill patternType="gray125"/></fill>` +
+      `<fill><patternFill patternType="solid"><fgColor rgb="FFD9E1F2"/><bgColor indexed="64"/></patternFill></fill></fills>` +
+      `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>` +
+      `<border><left/><right/><top/><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders>` +
+      `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
+      `<cellXfs count="${this.xfs.length}">${xfs}</cellXfs>` +
+      `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
+      `</styleSheet>`
+    );
+  }
+}
+
+class SharedStrings {
+  private index = new Map<string, number>();
+  private list: string[] = [];
+  count = 0;
+
+  add(s: string): number {
+    this.count++;
+    let i = this.index.get(s);
+    if (i === undefined) {
+      i = this.list.length;
+      this.list.push(s);
+      this.index.set(s, i);
+    }
+    return i;
+  }
+
+  toXml(): string {
+    const items = this.list
+      .map((s) => {
+        const preserve = /^\s|\s$|\n/.test(s) ? ' xml:space="preserve"' : '';
+        return `<si><t${preserve}>${xmlText(s)}</t></si>`;
+      })
+      .join('');
+    return (
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
+      `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${this.count}" uniqueCount="${this.list.length}">${items}</sst>`
+    );
+  }
+}
+
+interface XlsxContext {
+  styles: StyleRegistry;
+  strings: SharedStrings;
+}
+
+const MAX_CELL_CHARS = 32767;
+const MAX_ROWS = 1048576;
+const ERROR_RE = /^#(?:DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!)$/;
+const PLAIN_NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+function dateToSerial(d: Date): number {
+  return d.getTime() / DAY_MS + 25569;
+}
+
+function parseIsoDateString(s: string): Date | null {
+  const t = s.trim();
+  if (!ISO_DATE_RE.test(t)) return null;
+  const d = parseIsoText(t);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function hasTimePart(d: Date): boolean {
+  return (((d.getTime() % DAY_MS) + DAY_MS) % DAY_MS) !== 0;
+}
+
+function sheetCell<T>(
+  ref: string,
+  raw: unknown,
+  col: ColumnDef<T>,
+  ctx: XlsxContext,
+  bold: boolean,
+  formula?: string,
+  cached?: unknown
+): string {
+  const colFmt = numFmtFor(col);
+  const align = col.align;
+  const sty = (fmt: string | null): string => {
+    const s = ctx.styles.xf({ fmt, bold, header: false, align });
+    return s ? ` s="${s}"` : '';
+  };
+
+  const encode = (v: unknown): { t: string; v: string; fmt: string | null } | null => {
+    if (v === null || v === undefined || v === '') return null;
+    let val = v;
+    if (typeof val === 'string' && col.dataType === 'date') {
+      const d = parseIsoDateString(val);
+      if (d) val = d;
+    } else if (
+      typeof val === 'string' &&
+      col.dataType &&
+      NUMERIC_TYPES.has(col.dataType) &&
+      PLAIN_NUMBER_RE.test(val.trim())
+    ) {
+      val = Number(val);
+    }
+    if (val instanceof Date) {
+      if (Number.isNaN(val.getTime())) return null;
+      return {
+        t: 'n',
+        v: String(dateToSerial(val)),
+        fmt: hasTimePart(val) ? FMT_DATETIME : FMT_DATE,
+      };
+    }
+    if (typeof val === 'number') {
+      if (!Number.isFinite(val)) return { t: 'str', v: String(val), fmt: null };
+      return { t: 'n', v: String(val), fmt: colFmt };
+    }
+    if (typeof val === 'boolean') return { t: 'b', v: val ? '1' : '0', fmt: null };
+    return { t: 'str', v: String(val).slice(0, MAX_CELL_CHARS), fmt: null };
+  };
+
+  if (formula !== undefined) {
+    const f = `<f>${xmlAttr(formula)}</f>`;
+    const enc = encode(cached);
+    if (!enc) return `<c r="${ref}"${sty(colFmt)}>${f}</c>`;
+    if (enc.t === 'str') {
+      const text = enc.v;
+      const isErr = ERROR_RE.test(text);
+      return `<c r="${ref}"${sty(colFmt)} t="${isErr ? 'e' : 'str'}">${f}<v>${xmlText(text)}</v></c>`;
+    }
+    return `<c r="${ref}"${sty(enc.fmt ?? colFmt)}${enc.t === 'b' ? ' t="b"' : ''}>${f}<v>${enc.v}</v></c>`;
+  }
+
+  const enc = encode(raw);
+  if (!enc) return bold ? `<c r="${ref}"${sty(null)}/>` : '';
+  if (enc.t === 'str') {
+    const idx = ctx.strings.add(enc.v);
+    return `<c r="${ref}"${sty(null)} t="s"><v>${idx}</v></c>`;
+  }
+  return `<c r="${ref}"${sty(enc.fmt)}${enc.t === 'b' ? ' t="b"' : ''}><v>${enc.v}</v></c>`;
+}
+
+function sheetNumToChars(px: number): number {
+  return Math.max(4, Math.round(((px - 5) / 7) * 100) / 100);
+}
+
+function buildSheetXml<T>(
+  sheet: XlsxSheet<T>,
+  ctx: XlsxContext,
+  isFirst: boolean
+): { xml: string; lastRow: number } {
+  const { rows, columns } = sheet;
+  const headerStyle = sheet.headerStyle ?? true;
+  const freeze = sheet.freezeHeader ?? true;
+  const useWidths = sheet.columnWidths ?? true;
+  const outline = sheet.groupOutline ?? true;
+  const rowXml: string[] = [];
+  let maxLevel = 0;
+
+  const hStyle = ctx.styles.xf({ fmt: null, bold: false, header: headerStyle, align: undefined });
+  const hAttr = hStyle ? ` s="${hStyle}"` : '';
+  const headerCells = columns
+    .map((col, ci) => {
+      const idx = ctx.strings.add(col.title.slice(0, MAX_CELL_CHARS));
+      return `<c r="${colIndexToLetter(ci)}1"${hAttr} t="s"><v>${idx}</v></c>`;
+    })
+    .join('');
+  rowXml.push(`<row r="1">${headerCells}</row>`);
+
+  let rowNum = FIRST_DATA_ROW;
+  for (const row of rows) {
+    if (isSkippedRow(row)) continue;
+    if (rowNum > MAX_ROWS) break;
+    const isGroup = row.kind === 'group';
+    const cells: string[] = [];
+    columns.forEach((col, ci) => {
+      const ref = `${colIndexToLetter(ci)}${rowNum}`;
+      if (isGroup && ci === 0) {
+        cells.push(sheetCell(ref, groupLabel(row), col, ctx, true));
+        return;
+      }
+      const raw = safeCellValue(row, col);
+      const mapped = row.formulas?.[col.key];
+      const formula =
+        typeof mapped === 'string' && mapped.length > 0
+          ? mapped
+          : typeof raw === 'string' && raw.length > 1 && raw.startsWith('=')
+            ? raw
+            : undefined;
+      if (formula !== undefined) {
+        // Grid formulas count data rows from 1. In the file the header occupies row 1,
+        // so every reference moves down by the number of rows above the data.
+        const normalized = formula.startsWith('=') ? formula : `=${formula}`;
+        const text = shiftFormulaReferences(normalized, FIRST_DATA_ROW - 1, 0, true).slice(1);
+        let cachedValue: unknown;
+        if (sheet.formulaValue) cachedValue = sheet.formulaValue(row, col, formula);
+        else if (raw !== formula && !(typeof raw === 'string' && raw.startsWith('='))) cachedValue = raw;
+        cells.push(sheetCell(ref, raw, col, ctx, isGroup, text, cachedValue));
+      } else {
+        cells.push(sheetCell(ref, raw, col, ctx, isGroup));
+      }
+    });
+    const level = outline ? Math.min(7, Math.max(0, row.depth ?? 0)) : 0;
+    if (level > maxLevel) maxLevel = level;
+    rowXml.push(`<row r="${rowNum}"${level ? ` outlineLevel="${level}"` : ''}>${cells.join('')}</row>`);
+    rowNum++;
+  }
+  const lastRow = rowNum - 1;
+  const lastCol = columns.length > 0 ? colIndexToLetter(columns.length - 1) : 'A';
+
+  const sheetPr = maxLevel > 0 ? '<sheetPr><outlinePr summaryBelow="0"/></sheetPr>' : '';
+  const dimension = `<dimension ref="A1:${lastCol}${lastRow}"/>`;
+  const pane =
+    freeze && columns.length > 0
+      ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/>'
+      : '';
+  const views = `<sheetViews><sheetView${isFirst ? ' tabSelected="1"' : ''} workbookViewId="0">${pane}</sheetView></sheetViews>`;
+  const fmtPr = `<sheetFormatPr defaultRowHeight="15"${maxLevel ? ` outlineLevelRow="${maxLevel}"` : ''}/>`;
+  const cols =
+    columns.length > 0
+      ? `<cols>${columns
+          .map((col, ci) => {
+            const w = useWidths
+              ? col.width !== undefined
+                ? sheetNumToChars(col.width)
+                : Math.max(10, Math.min(60, col.title.length + 4))
+              : 8.43;
+            return `<col min="${ci + 1}" max="${ci + 1}" width="${w}" customWidth="1"/>`;
+          })
+          .join('')}</cols>`
+      : '';
+  const filter =
+    (sheet.autoFilter ?? false) && columns.length > 0
+      ? `<autoFilter ref="A1:${lastCol}${lastRow}"/>`
+      : '';
+
+  const xml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
+    `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+    `${sheetPr}${dimension}${views}${fmtPr}${cols}<sheetData>${rowXml.join('')}</sheetData>${filter}</worksheet>`;
+  return { xml, lastRow };
+}
+
+function sanitizeSheetNames(names: string[]): string[] {
+  const used = new Set<string>();
+  return names.map((raw, i) => {
+    let base = raw.replace(/[:\\/?*[\]]/g, '_').replace(/^'+|'+$/g, '').trim();
+    base = (base || `Sheet${i + 1}`).slice(0, 31);
+    let name = base;
+    let n = 2;
+    while (used.has(name.toLowerCase())) {
+      const suffix = ` (${n++})`;
+      name = base.slice(0, 31 - suffix.length) + suffix;
+    }
+    used.add(name.toLowerCase());
+    return name;
+  });
+}
+
+/**
+ * Writes a multi-sheet native `.xlsx` workbook with zero dependencies.
+ * Dates are written as UTC based Excel serial numbers.
+ */
+export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
+  sheets: XlsxSheet<T>[],
+  options: XlsxWorkbookOptions = {}
+): Uint8Array {
+  const list = sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [], columns: [] }];
+  const names = sanitizeSheetNames(list.map((s) => s.name));
+  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings() };
+  const enc = new TextEncoder();
+  const XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n`;
+
+  const sheetFiles: ZipFile[] = [];
+  const filterNames: string[] = [];
+  list.forEach((sheet, i) => {
+    const built = buildSheetXml(sheet as XlsxSheet<T>, ctx, i === 0);
+    sheetFiles.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: enc.encode(built.xml) });
+    if ((sheet.autoFilter ?? false) && sheet.columns.length > 0) {
+      const last = colIndexToLetter(sheet.columns.length - 1);
+      const q = names[i].replace(/'/g, "''");
+      filterNames.push(
+        `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlAttr(q)}'!$A$1:$${last}$${built.lastRow}</definedName>`
+      );
+    }
+  });
+
+  const n = list.length;
+  const contentTypes =
+    `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+    `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+    `<Default Extension="xml" ContentType="application/xml"/>` +
+    `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
+    list
+      .map(
+        (_, i) =>
+          `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+      )
+      .join('') +
+    `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>` +
+    `<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>` +
+    `<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>` +
+    `<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>` +
+    `</Types>`;
+
+  const rootRels =
+    `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>` +
+    `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>` +
+    `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>` +
+    `</Relationships>`;
+
+  const created = (options.created ?? new Date()).toISOString().replace(/\.\d+Z$/, 'Z');
+  const core =
+    `${XML}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">` +
+    `<dc:creator>${xmlText(options.creator ?? 'Cobalt Grid')}</dc:creator>` +
+    `<dcterms:created xsi:type="dcterms:W3CDTF">${created}</dcterms:created>` +
+    `<dcterms:modified xsi:type="dcterms:W3CDTF">${created}</dcterms:modified>` +
+    `</cp:coreProperties>`;
+
+  const app =
+    `${XML}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">` +
+    `<Application>Cobalt Grid</Application></Properties>`;
+
+  const workbook =
+    `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+    `<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="28800" windowHeight="17000"/></bookViews>` +
+    `<sheets>${names
+      .map((nm, i) => `<sheet name="${xmlAttr(nm)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
+      .join('')}</sheets>` +
+    (filterNames.length ? `<definedNames>${filterNames.join('')}</definedNames>` : '') +
+    `<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
+
+  const workbookRels =
+    `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    list
+      .map(
+        (_, i) =>
+          `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`
+      )
+      .join('') +
+    `<Relationship Id="rId${n + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+    `<Relationship Id="rId${n + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>` +
+    `</Relationships>`;
+
+  const files: ZipFile[] = [
+    { name: '[Content_Types].xml', data: enc.encode(contentTypes) },
+    { name: '_rels/.rels', data: enc.encode(rootRels) },
+    { name: 'docProps/core.xml', data: enc.encode(core) },
+    { name: 'docProps/app.xml', data: enc.encode(app) },
+    { name: 'xl/workbook.xml', data: enc.encode(workbook) },
+    { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(workbookRels) },
+    { name: 'xl/styles.xml', data: enc.encode(ctx.styles.toXml()) },
+    { name: 'xl/sharedStrings.xml', data: enc.encode(ctx.strings.toXml()) },
+    ...sheetFiles,
+  ];
+  return buildZipArchive(files, options.compress ?? false);
+}
+
+/**
+ * Generates a native Excel `.xlsx` (OOXML) file with zero dependencies.
+ * The third argument is either the sheet name (legacy) or an options object.
+ */
+export function exportToXlsxBytes<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  columns: ColumnDef<T>[],
+  sheetNameOrOptions: string | XlsxExportOptions<T> = 'CobaltGrid'
+): Uint8Array {
+  const opts: XlsxExportOptions<T> =
+    typeof sheetNameOrOptions === 'string' ? { sheetName: sheetNameOrOptions } : sheetNameOrOptions;
+  return exportWorkbookToXlsxBytes(
+    [{ ...opts, name: opts.sheetName ?? 'CobaltGrid', rows, columns }],
+    opts
+  );
+}
+
+// ==================== XLSX READER ====================
+
+export interface XlsxImportOptions {
+  /** Treat the first non-empty row as headers. Default true. */
+  headerRow?: boolean;
+  /** Only read the sheet with this name, or at this zero based index. */
+  sheet?: string | number;
+}
+
+export interface XlsxImportSheet {
+  name: string;
+  headers: string[];
+  /** Records keyed by header. Fully empty rows are omitted. */
+  rows: Record<string, unknown>[];
+  /** Every cell from A1 to the last used cell. Empty cells are null. */
+  matrix: unknown[][];
+}
+
+interface ZipEntry {
+  name: string;
+  method: number;
+  compSize: number;
+  localOffset: number;
+}
+
+function readZipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 65535); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error('Invalid XLSX: ZIP end of central directory not found');
+  const total = view.getUint16(eocd + 10, true);
+  let p = view.getUint32(eocd + 16, true);
+  if (p === 0xffffffff) throw new Error('ZIP64 archives are not supported');
+  const decoder = new TextDecoder();
+  const entries = new Map<string, ZipEntry>();
+  for (let i = 0; i < total; i++) {
+    if (p + 46 > bytes.length || view.getUint32(p, true) !== 0x02014b50) {
+      throw new Error('Invalid XLSX: corrupt ZIP central directory');
+    }
+    const method = view.getUint16(p + 10, true);
+    const compSize = view.getUint32(p + 20, true);
+    const nameLen = view.getUint16(p + 28, true);
+    const extraLen = view.getUint16(p + 30, true);
+    const commentLen = view.getUint16(p + 32, true);
+    const localOffset = view.getUint32(p + 42, true);
+    const name = decoder.decode(bytes.subarray(p + 46, p + 46 + nameLen)).replace(/^\/+/, '');
+    entries.set(name.toLowerCase(), { name, method, compSize, localOffset });
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('DecompressionStream is not available in this runtime');
+  }
+  const ds = new DecompressionStream('deflate-raw');
+  const writer = ds.writable.getWriter();
+  writer.write(data as BufferSource).catch(() => undefined);
+  writer.close().catch(() => undefined);
+  const reader = ds.readable.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    size += value.length;
+  }
+  const out = new Uint8Array(size);
+  let pos = 0;
+  for (const c of chunks) {
+    out.set(c, pos);
+    pos += c.length;
+  }
+  return out;
+}
+
+async function readZipEntry(
+  bytes: Uint8Array,
+  entries: Map<string, ZipEntry>,
+  name: string
+): Promise<Uint8Array | null> {
+  const entry = entries.get(name.toLowerCase());
+  if (!entry) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const o = entry.localOffset;
+  if (view.getUint32(o, true) !== 0x04034b50) throw new Error('Invalid XLSX: bad local header');
+  const start = o + 30 + view.getUint16(o + 26, true) + view.getUint16(o + 28, true);
+  const raw = bytes.subarray(start, start + entry.compSize);
+  if (entry.method === 0) return raw;
+  if (entry.method === 8) return inflateRaw(raw);
+  throw new Error(`Unsupported ZIP compression method ${entry.method}`);
+}
+
+function decodeXmlText(s: string): string {
+  return s
+    .replace(/&(#x[0-9A-Fa-f]+|#\d+|amp|lt|gt|quot|apos);/g, (_m, g: string) => {
+      switch (g) {
+        case 'amp':
+          return '&';
+        case 'lt':
+          return '<';
+        case 'gt':
+          return '>';
+        case 'quot':
+          return '"';
+        case 'apos':
+          return "'";
+        default: {
+          const code = g[1] === 'x' ? parseInt(g.slice(2), 16) : parseInt(g.slice(1), 10);
+          return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+        }
+      }
+    })
+    .replace(/_x([0-9A-Fa-f]{4})_/g, (_m, h: string) => String.fromCharCode(parseInt(h, 16)));
+}
+
+function parseAttrs(s: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const re = /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(s)) !== null) out[m[1]] = decodeXmlText(m[2] ?? m[3] ?? '');
+  return out;
+}
+
+/** Concatenate every <t> text node inside a fragment, ignoring phonetic runs. */
+function collectText(fragment: string): string {
+  const cleaned = fragment.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '');
+  const re = /<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g;
+  let out = '';
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(cleaned)) !== null) out += decodeXmlText(m[1] ?? '');
+  return out;
+}
+
+function parseSharedStrings(xml: string): string[] {
+  const out: string[] = [];
+  const re = /<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(xml)) !== null) out.push(collectText(m[1] ?? ''));
+  return out;
+}
+
+function isDateFormatCode(code: string): boolean {
+  const stripped = code
+    .replace(/"[^"]*"/g, '')
+    .replace(/\\./g, '')
+    .replace(/\[(?!(?:h+|m+|s+)\])[^\]]*\]/gi, '')
+    .replace(/_./g, '')
+    .replace(/\*./g, '');
+  return /[dmyhs]/i.test(stripped);
+}
+
+function isDateNumFmtId(id: number): boolean {
+  return (
+    (id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47) || (id >= 50 && id <= 58)
+  );
+}
+
+/** Returns the set of cellXfs indexes whose number format is a date or time. */
+function parseDateStyles(xml: string): Set<number> {
+  const custom = new Map<number, string>();
+  const fmtRe = /<numFmt\b([^>]*?)\/?>/g;
+  let m: RegExpExecArray | null;
+  while ((m = fmtRe.exec(xml)) !== null) {
+    const a = parseAttrs(m[1]);
+    if (a.numFmtId !== undefined && a.formatCode !== undefined) custom.set(Number(a.numFmtId), a.formatCode);
+  }
+  const dateXfs = new Set<number>();
+  const block = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml);
+  if (!block) return dateXfs;
+  const xfRe = /<xf\b([^>]*?)(?:\/>|>)/g;
+  let idx = 0;
+  while ((m = xfRe.exec(block[1])) !== null) {
+    const id = Number(parseAttrs(m[1]).numFmtId ?? 0);
+    const code = custom.get(id);
+    if (code !== undefined ? isDateFormatCode(code) : isDateNumFmtId(id)) dateXfs.add(idx);
+    idx++;
+  }
+  return dateXfs;
+}
+
+function serialToIso(serial: number, date1904: boolean): string {
+  if (serial >= 0 && serial < 1) {
+    const secs = Math.round(serial * 86400);
+    const h = Math.floor(secs / 3600) % 24;
+    const mi = Math.floor((secs % 3600) / 60);
+    const s = secs % 60;
+    return [h, mi, s].map((n) => String(n).padStart(2, '0')).join(':');
+  }
+  const ms = Math.round((serial - 25569 + (date1904 ? 1462 : 0)) * DAY_MS);
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return String(serial);
+  const iso = d.toISOString();
+  if (ms % DAY_MS === 0) return iso.slice(0, 10);
+  return ms % 1000 === 0 ? iso.slice(0, 19) : iso.slice(0, 23);
+}
+
+function letterToIndex(letters: string): number {
+  let n = 0;
+  for (let i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
+  return n - 1;
+}
+
+function parseSheetMatrix(
+  xml: string,
+  shared: string[],
+  dateXfs: Set<number>,
+  date1904: boolean
+): unknown[][] {
+  const grid: unknown[][] = [];
+  let maxCol = 0;
+  let curRow = 0;
+  let nextCol = 0;
+  const re = /<row\b([^>]*?)(?:\/>|>)|<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(xml)) !== null) {
+    if (m[1] !== undefined) {
+      const r = parseAttrs(m[1]).r;
+      curRow = r ? Number(r) : curRow + 1;
+      nextCol = 0;
+      continue;
+    }
+    const a = parseAttrs(m[2] ?? '');
+    const inner = m[3] ?? '';
+    let rowIdx = curRow - 1;
+    let colIdx = nextCol;
+    if (a.r) {
+      const ref = /^([A-Za-z]+)(\d+)$/.exec(a.r);
+      if (ref) {
+        colIdx = letterToIndex(ref[1].toUpperCase());
+        rowIdx = Number(ref[2]) - 1;
+      }
+    }
+    nextCol = colIdx + 1;
+    if (rowIdx < 0 || rowIdx >= MAX_ROWS || colIdx < 0 || colIdx >= 16384) continue;
+
+    const vMatch = /<v\b[^>]*?>([\s\S]*?)<\/v>/.exec(inner);
+    const vText = vMatch ? decodeXmlText(vMatch[1]) : undefined;
+    const t = a.t ?? 'n';
+    let value: unknown = null;
+    if (t === 'inlineStr') {
+      const is = /<is\b[^>]*?>([\s\S]*?)<\/is>/.exec(inner);
+      value = is ? collectText(is[1]) : null;
+    } else if (vText !== undefined) {
+      if (t === 's') value = shared[Number(vText)] ?? null;
+      else if (t === 'str' || t === 'e' || t === 'd') value = vText;
+      else if (t === 'b') value = vText === '1' || vText.toLowerCase() === 'true';
+      else {
+        const num = Number(vText);
+        if (vText.trim() === '' || Number.isNaN(num)) value = vText === '' ? null : vText;
+        else value = dateXfs.has(Number(a.s ?? 0)) ? serialToIso(num, date1904) : num;
+      }
+    } else {
+      const f = /<f\b[^>]*?(?:\/>|>([\s\S]*?)<\/f>)/.exec(inner);
+      if (f && f[1]) value = `=${decodeXmlText(f[1])}`;
+    }
+
+    while (grid.length <= rowIdx) grid.push([]);
+    const rowArr = grid[rowIdx];
+    while (rowArr.length < colIdx) rowArr.push(null);
+    rowArr[colIdx] = value;
+    if (colIdx + 1 > maxCol) maxCol = colIdx + 1;
+  }
+
+  for (const r of grid) while (r.length < maxCol) r.push(null);
+  while (grid.length > 0 && grid[grid.length - 1].every((v) => v === null)) grid.pop();
+  return grid;
+}
+
+function resolveXlsxTarget(target: string): string {
+  if (target.startsWith('/')) return target.slice(1);
+  const parts = `xl/${target}`.split('/');
+  const out: string[] = [];
+  for (const p of parts) {
+    if (p === '..') out.pop();
+    else if (p !== '.' && p !== '') out.push(p);
+  }
+  return out.join('/');
+}
+
+function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean): XlsxImportSheet {
+  const width = matrix.reduce((w, r) => Math.max(w, r.length), 0);
+  const firstIdx = matrix.findIndex((r) => r.some((v) => v !== null));
+  let headers: string[];
+  let dataRows: unknown[][];
+  if (headerRow && firstIdx >= 0) {
+    const seen = new Map<string, number>();
+    headers = matrix[firstIdx].map((v, i) => {
+      const base = v === null || v === undefined ? '' : String(v).trim();
+      const h = base || `col_${i}`;
+      const n = (seen.get(h) ?? 0) + 1;
+      seen.set(h, n);
+      return n > 1 ? `${h}_${n}` : h;
+    });
+    // Formulas in the file count the header rows. Shift them up so that, as in the
+    // grid, row 1 is the first data row (the exact inverse of the export).
+    const offset = firstIdx + 1;
+    dataRows = matrix.slice(offset).map((r) =>
+      r.map((v) =>
+        typeof v === 'string' && v.length > 1 && v.startsWith('=')
+          ? shiftFormulaReferences(v, -offset, 0, true)
+          : v
+      )
+    );
+  } else {
+    headers = Array.from({ length: width }, (_, i) => `col_${i}`);
+    dataRows = matrix;
+  }
+  const rows = dataRows
+    .filter((r) => r.some((v) => v !== null))
+    .map((r) => {
+      const rec: Record<string, unknown> = {};
+      headers.forEach((h, i) => {
+        rec[h] = r[i] ?? null;
+      });
+      return rec;
+    });
+  return { name, headers, rows, matrix };
+}
+
+/**
+ * Reads an `.xlsx` workbook. Date formatted numeric cells become ISO strings
+ * (date only, local style date time without zone, or HH:MM:SS for times).
+ * Requires DecompressionStream for DEFLATE entries (browsers, Node 18+).
+ */
+export async function importFromXlsx(
+  input: Uint8Array | ArrayBuffer,
+  options: XlsxImportOptions = {}
+): Promise<{ sheets: XlsxImportSheet[] }> {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  const entries = readZipDirectory(bytes);
+  const decoder = new TextDecoder();
+  const text = async (name: string): Promise<string | null> => {
+    const data = await readZipEntry(bytes, entries, name);
+    return data ? decoder.decode(data) : null;
+  };
+
+  const workbookXml = await text('xl/workbook.xml');
+  if (workbookXml === null) throw new Error('Invalid XLSX: xl/workbook.xml is missing');
+  const relsXml = (await text('xl/_rels/workbook.xml.rels')) ?? '';
+  const rels = new Map<string, string>();
+  const relRe = /<Relationship\b([^>]*?)\/?>/g;
+  let m: RegExpExecArray | null;
+  while ((m = relRe.exec(relsXml)) !== null) {
+    const a = parseAttrs(m[1]);
+    if (a.Id && a.Target) rels.set(a.Id, a.Target);
+  }
+
+  const date1904 = /<workbookPr\b[^>]*\bdate1904\s*=\s*["'](?:1|true)["']/i.test(workbookXml);
+  const declared: Array<{ name: string; path: string }> = [];
+  const sheetRe = /<sheet\b([^>]*?)\/?>/g;
+  let idx = 0;
+  while ((m = sheetRe.exec(workbookXml)) !== null) {
+    const a = parseAttrs(m[1]);
+    const target = rels.get(a['r:id'] ?? '') ?? `worksheets/sheet${idx + 1}.xml`;
+    declared.push({ name: a.name ?? `Sheet${idx + 1}`, path: resolveXlsxTarget(target) });
+    idx++;
+  }
+
+  const wanted = declared.filter((s, i) => {
+    const f = options.sheet;
+    if (f === undefined) return true;
+    if (typeof f === 'number') return i === f;
+    return s.name === f || s.name.toLowerCase() === f.toLowerCase();
+  });
+  if (wanted.length === 0) return { sheets: [] };
+
+  const sharedXml = await text('xl/sharedStrings.xml');
+  const shared = sharedXml ? parseSharedStrings(sharedXml) : [];
+  const stylesXml = await text('xl/styles.xml');
+  const dateXfs = stylesXml ? parseDateStyles(stylesXml) : new Set<number>();
+
+  const headerRow = options.headerRow ?? true;
+  const sheets: XlsxImportSheet[] = [];
+  for (const s of wanted) {
+    const xml = await text(s.path);
+    const matrix = xml ? parseSheetMatrix(xml, shared, dateXfs, date1904) : [];
+    sheets.push(shapeSheet(s.name, matrix, headerRow));
+  }
+  return { sheets };
+}

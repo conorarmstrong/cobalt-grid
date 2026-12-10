@@ -1,0 +1,1149 @@
+import { filterRows, getCellValue } from './data-pipeline.js';
+import type { RowPipelineHook } from './grid-engine.js';
+import type {
+  AggregationFnName,
+  AuditEntry,
+  CellDataType,
+  ColumnDef,
+  ColumnKey,
+  CustomAggregationFn,
+  GridRow,
+  GridState,
+  GroupingState,
+  PivotConfig,
+  RowId,
+  ServerBlockRequest,
+  ServerBlockResponse,
+  ServerDataSource,
+  TreeDataConfig,
+} from './types.js';
+
+// ==================== AGGREGATION ENGINE ====================
+
+function toAggNumber(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isNaN(v) ? null : v;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v);
+    return Number.isNaN(n) ? null : n;
+  }
+  return null;
+}
+
+function isBlank(v: unknown): boolean {
+  return v === null || v === undefined || v === '';
+}
+
+/**
+ * Computes one aggregate. Single pass, no spread arguments, so it is safe for
+ * arbitrarily large inputs (Math.min(...arr) overflows the stack near 125k items).
+ * `avg` and `min`/`max` of an input with no numeric values return null.
+ */
+export function computeAggregation<T = Record<string, unknown>>(
+  aggFunc: AggregationFnName | CustomAggregationFn<T>,
+  values: unknown[],
+  rows: GridRow<T>[]
+): unknown {
+  if (typeof aggFunc === 'function') {
+    return aggFunc(values, rows);
+  }
+
+  switch (aggFunc) {
+    case 'sum':
+    case 'avg':
+    case 'min':
+    case 'max': {
+      let n = 0;
+      let sum = 0;
+      let min = Infinity;
+      let max = -Infinity;
+      for (let i = 0; i < values.length; i++) {
+        const num = toAggNumber(values[i]);
+        if (num === null) continue;
+        n++;
+        sum += num;
+        if (num < min) min = num;
+        if (num > max) max = num;
+      }
+      if (aggFunc === 'sum') return sum;
+      if (n === 0) return null;
+      if (aggFunc === 'avg') return sum / n;
+      return aggFunc === 'min' ? min : max;
+    }
+    case 'count': {
+      let c = 0;
+      for (let i = 0; i < values.length; i++) if (!isBlank(values[i])) c++;
+      return c;
+    }
+    case 'first':
+      return values[0];
+    case 'last':
+      return values[values.length - 1];
+    case 'distinctCount': {
+      const set = new Set<unknown>();
+      for (let i = 0; i < values.length; i++) if (!isBlank(values[i])) set.add(values[i]);
+      return set.size;
+    }
+    default:
+      return null;
+  }
+}
+
+// ==================== MULTI-LEVEL ROW GROUPING ====================
+
+const BLANK_BUCKET = Symbol('blank');
+
+export function buildGroupedRows<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  columns: ColumnDef<T>[],
+  grouping: GroupingState
+): GridRow<T>[] {
+  if (grouping.columns.length === 0) return rows;
+
+  const colMap = new Map<ColumnKey, ColumnDef<T>>();
+  for (const col of columns) colMap.set(col.key, col);
+
+  // Unknown grouping columns are ignored instead of silently ungrouping everything below them.
+  const groupCols: ColumnDef<T>[] = [];
+  for (const key of grouping.columns) {
+    const c = colMap.get(key);
+    if (c) groupCols.push(c);
+  }
+  if (groupCols.length === 0) return rows;
+
+  const aggCols = columns.filter((c) => c.aggFunc !== undefined);
+  const usedKeys = new Set<string>();
+
+  const buildLevel = (
+    levelRows: GridRow<T>[],
+    depth: number,
+    parentGroupKey: string,
+    out: GridRow<T>[]
+  ): void => {
+    const groupCol = groupCols[depth];
+    const buckets = new Map<string | symbol, { value: unknown; items: GridRow<T>[] }>();
+    for (const row of levelRows) {
+      const val = getCellValue(row, groupCol);
+      const bucketId = val === null || val === undefined ? BLANK_BUCKET : String(val);
+      let bucket = buckets.get(bucketId);
+      if (!bucket) {
+        bucket = { value: val, items: [] };
+        buckets.set(bucketId, bucket);
+      }
+      bucket.items.push(row);
+    }
+
+    const isLast = depth + 1 >= groupCols.length;
+    for (const [bucketId, bucket] of buckets) {
+      const label = bucketId === BLANK_BUCKET ? '(Blank)' : (bucketId as string);
+      let groupKey = parentGroupKey ? `${parentGroupKey}::${label}` : `${groupCol.key}=${label}`;
+      if (usedKeys.has(groupKey)) {
+        let n = 2;
+        while (usedKeys.has(`${groupKey}#${n}`)) n++;
+        groupKey = `${groupKey}#${n}`;
+      }
+      usedKeys.add(groupKey);
+
+      const isExpanded = grouping.expandedGroups[groupKey] ?? grouping.defaultExpanded ?? true;
+      const displayValue = bucket.value ?? '(Blank)';
+
+      const summaryData: Record<string, unknown> = {};
+      for (const aggCol of aggCols) {
+        const vals = new Array<unknown>(bucket.items.length);
+        for (let i = 0; i < bucket.items.length; i++) vals[i] = getCellValue(bucket.items[i], aggCol);
+        summaryData[aggCol.field ?? aggCol.key] = computeAggregation(aggCol.aggFunc!, vals, bucket.items);
+      }
+      // The grouped column's own cell always shows the group label, even if it also has an aggFunc.
+      summaryData[groupCol.field ?? groupCol.key] = displayValue;
+
+      out.push({
+        id: `group::${groupKey}`,
+        data: summaryData as T,
+        kind: 'group',
+        depth,
+        groupKey,
+        groupField: groupCol.key,
+        groupValue: displayValue,
+        groupChildCount: bucket.items.length,
+        hasChildren: true,
+        isExpanded,
+      });
+
+      if (!isExpanded) continue;
+      if (!isLast) {
+        buildLevel(bucket.items, depth + 1, groupKey, out);
+      } else {
+        for (const leaf of bucket.items) {
+          out.push({ ...leaf, depth: depth + 1 });
+        }
+      }
+    }
+  };
+
+  const result: GridRow<T>[] = [];
+  buildLevel(rows, 0, '', result);
+  return result;
+}
+
+// ==================== TREE DATA ENGINE ====================
+
+export function buildTreeRows<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  treeConfig: TreeDataConfig<T>
+): GridRow<T>[] {
+  if (!treeConfig.enabled) return rows;
+
+  const expandedIds = treeConfig.expandedIds ?? {};
+  const defaultExpanded = treeConfig.defaultExpanded ?? true;
+
+  // Mode A: Path-based tree (getDataPath)
+  if (treeConfig.getDataPath) {
+    interface PathNode {
+      segment: string;
+      path: string[];
+      depth: number;
+      row?: GridRow<T>;
+      /** Further rows that share exactly the same path; kept as leaf siblings so no row is lost. */
+      extras: GridRow<T>[];
+      children: Map<string, PathNode>;
+    }
+
+    const root = new Map<string, PathNode>();
+    const pathless: GridRow<T>[] = [];
+
+    for (const row of rows) {
+      const rawPath = treeConfig.getDataPath(row.data);
+      if (!Array.isArray(rawPath) || rawPath.length === 0) {
+        pathless.push(row);
+        continue;
+      }
+
+      let currentMap = root;
+      const path: string[] = [];
+      for (let idx = 0; idx < rawPath.length; idx++) {
+        const segment = String(rawPath[idx]);
+        path.push(segment);
+        let node = currentMap.get(segment);
+        if (!node) {
+          node = { segment, path: path.slice(), depth: idx, extras: [], children: new Map() };
+          currentMap.set(segment, node);
+        }
+        if (idx === rawPath.length - 1) {
+          if (node.row) node.extras.push(row);
+          else node.row = row;
+        }
+        currentMap = node.children;
+      }
+    }
+
+    const out: GridRow<T>[] = [];
+    const traverse = (nodes: Map<string, PathNode>) => {
+      for (const node of nodes.values()) {
+        const hasChildren = node.children.size > 0;
+        const nodeId = node.row ? String(node.row.id) : `tree::${node.path.join('/')}`;
+        const isExpanded = expandedIds[nodeId] ?? defaultExpanded;
+
+        if (node.row) {
+          out.push({
+            ...node.row,
+            depth: node.depth,
+            treePath: node.path.slice(),
+            hasChildren,
+            isExpanded,
+          });
+        } else {
+          out.push({
+            id: nodeId,
+            data: { name: node.segment } as unknown as T,
+            kind: 'group',
+            depth: node.depth,
+            groupKey: nodeId,
+            groupValue: node.segment,
+            groupChildCount: node.children.size,
+            treePath: node.path.slice(),
+            hasChildren,
+            isExpanded,
+          });
+        }
+
+        if (hasChildren && isExpanded) {
+          traverse(node.children);
+        }
+        for (const extra of node.extras) {
+          out.push({
+            ...extra,
+            depth: node.depth,
+            treePath: node.path.slice(),
+            hasChildren: false,
+            isExpanded: false,
+          });
+        }
+      }
+    };
+
+    traverse(root);
+    for (const row of pathless) {
+      out.push({ ...row, depth: 0, treePath: [String(row.id)], hasChildren: false, isExpanded: false });
+    }
+    return out;
+  }
+
+  // Mode B: idField / parentIdField adjacency list
+  if (treeConfig.parentIdField) {
+    const idField = treeConfig.idField;
+    const parentField = treeConfig.parentIdField;
+    const keyOf = (row: GridRow<T>): string =>
+      String(idField ? (row.data as Record<string, unknown>)[idField] : row.id);
+    const parentKeyOf = (row: GridRow<T>): string | null => {
+      const parentVal = (row.data as Record<string, unknown>)[parentField];
+      return parentVal === null || parentVal === undefined || parentVal === '' ? null : String(parentVal);
+    };
+
+    const byId = new Map<string, GridRow<T>>();
+    for (const row of rows) byId.set(keyOf(row), row);
+
+    const childrenMap = new Map<string, GridRow<T>[]>();
+    const roots: GridRow<T>[] = [];
+    for (const row of rows) {
+      const parentKey = parentKeyOf(row);
+      // Orphans (unknown parent) and self-parented rows become roots.
+      if (parentKey === null || parentKey === keyOf(row) || !byId.has(parentKey)) {
+        roots.push(row);
+      } else {
+        const list = childrenMap.get(parentKey);
+        if (list) list.push(row);
+        else childrenMap.set(parentKey, [row]);
+      }
+    }
+
+    const out: GridRow<T>[] = [];
+    const visited = new Set<GridRow<T>>();
+
+    // Iterative pre-order walk: deep chains cannot overflow the call stack and
+    // the visited set makes parentId cycles terminate.
+    const walk = (start: GridRow<T>, startParentId: RowId | null) => {
+      const stack: Array<{ row: GridRow<T>; depth: number; parentId: RowId | null }> = [
+        { row: start, depth: 0, parentId: startParentId },
+      ];
+      while (stack.length > 0) {
+        const { row, depth, parentId } = stack.pop()!;
+        if (visited.has(row)) continue;
+        visited.add(row);
+
+        const id = keyOf(row);
+        const kids = (childrenMap.get(id) ?? []).filter((k) => !visited.has(k));
+        const hasChildren = kids.length > 0;
+        const isExpanded = expandedIds[id] ?? defaultExpanded;
+
+        out.push({ ...row, depth, parentId, hasChildren, isExpanded });
+
+        if (hasChildren && isExpanded) {
+          for (let i = kids.length - 1; i >= 0; i--) {
+            stack.push({ row: kids[i], depth: depth + 1, parentId: row.id });
+          }
+        }
+      }
+    };
+
+    for (const r of roots) walk(r, null);
+
+    // Rows in a parentId cycle are unreachable from any root. Promote one member of each
+    // cycle to a root so no row silently disappears.
+    // Skipped when a collapsed ancestor legitimately hides descendants.
+    const hidden = new Set<GridRow<T>>();
+    const markHidden = (row: GridRow<T>) => {
+      const stack = [row];
+      while (stack.length > 0) {
+        const r = stack.pop()!;
+        for (const k of childrenMap.get(keyOf(r)) ?? []) {
+          if (!hidden.has(k)) {
+            hidden.add(k);
+            stack.push(k);
+          }
+        }
+      }
+    };
+    for (const r of out) {
+      if (r.hasChildren && r.isExpanded === false) markHidden(r);
+    }
+    for (const row of rows) {
+      if (visited.has(row) || hidden.has(row)) continue;
+      // Walk up the parent chain until it repeats; the repeated node is on the cycle.
+      const seen = new Set<GridRow<T>>();
+      let cur = row;
+      while (!seen.has(cur)) {
+        seen.add(cur);
+        const pk = parentKeyOf(cur);
+        const next = pk === null ? undefined : byId.get(pk);
+        if (!next) break;
+        cur = next;
+      }
+      walk(cur, null);
+    }
+
+    return out;
+  }
+
+  return rows;
+}
+
+// ==================== DYNAMIC PIVOT TABLE ENGINE ====================
+
+export interface PivotResult<T = Record<string, unknown>> {
+  columns: ColumnDef<T>[];
+  rows: GridRow<T>[];
+}
+
+const PIVOT_SEP = '\u0001';
+const PIVOT_BLANK = '(Blank)';
+const NUMERIC_TYPES: ReadonlySet<CellDataType> = new Set(['number', 'currency', 'percent', 'progress', 'rating']);
+const pivotCollator = new Intl.Collator('en', { numeric: true, sensitivity: 'variant' });
+
+/** Injective escape so generated keys cannot collide with the reserved `TOTAL` segment or with `::`. */
+function escapePivotSegment(s: string): string {
+  if (s === 'TOTAL') return '%54OTAL';
+  return s.replace(/%/g, '%25').replace(/::/g, '%3A%3A');
+}
+
+function pivotValueDataType<T>(
+  src: ColumnDef<T> | undefined,
+  aggFunc: AggregationFnName
+): { dataType: CellDataType; keepFormat: boolean } {
+  if (aggFunc === 'count' || aggFunc === 'distinctCount') return { dataType: 'number', keepFormat: false };
+  const t = src?.dataType;
+  if (aggFunc === 'sum' || aggFunc === 'avg') {
+    return t && NUMERIC_TYPES.has(t) ? { dataType: t, keepFormat: true } : { dataType: 'number', keepFormat: false };
+  }
+  return { dataType: t ?? 'number', keepFormat: true };
+}
+
+interface PivotKeyInfo {
+  id: string;
+  parts: string[];
+  label: string;
+}
+
+interface PivotPlan<T> {
+  rgCols: Array<ColumnDef<T> | undefined>;
+  pvCols: Array<ColumnDef<T> | undefined>;
+  pivotKeys: PivotKeyInfo[];
+  /** colKeys[pivotKeyIndex][valueColumnIndex] */
+  colKeys: string[][];
+  totalKeys: string[];
+  columns: ColumnDef<T>[];
+}
+
+function pivotPartsOf<T>(row: GridRow<T>, cols: Array<ColumnDef<T> | undefined>): string[] {
+  const parts = new Array<string>(cols.length);
+  for (let i = 0; i < cols.length; i++) {
+    const c = cols[i];
+    const v = c ? getCellValue(row, c) : undefined;
+    parts[i] = v === null || v === undefined ? PIVOT_BLANK : String(v);
+  }
+  return parts;
+}
+
+function comparePivotParts(a: string[], b: string[]): number {
+  for (let i = 0; i < a.length; i++) {
+    const aBlank = a[i] === PIVOT_BLANK;
+    const bBlank = b[i] === PIVOT_BLANK;
+    if (aBlank !== bBlank) return aBlank ? 1 : -1;
+    const c = pivotCollator.compare(a[i], b[i]);
+    if (c !== 0) return c;
+  }
+  return 0;
+}
+
+function planPivot<T>(
+  rows: GridRow<T>[],
+  sourceColumns: ColumnDef<T>[],
+  pivot: PivotConfig
+): PivotPlan<T> {
+  const colMap = new Map<ColumnKey, ColumnDef<T>>();
+  for (const col of sourceColumns) colMap.set(col.key, col);
+  const rgCols = pivot.rowGroupColumns.map((k) => colMap.get(k));
+  const pvCols = pivot.pivotColumns.map((k) => colMap.get(k));
+
+  const keyMap = new Map<string, PivotKeyInfo>();
+  if (pvCols.length === 0) {
+    keyMap.set('All', { id: 'All', parts: ['All'], label: 'All' });
+  } else {
+    for (const row of rows) {
+      const parts = pivotPartsOf(row, pvCols);
+      const id = parts.join(PIVOT_SEP);
+      if (!keyMap.has(id)) keyMap.set(id, { id, parts, label: parts.join(' / ') });
+    }
+  }
+  const pivotKeys = Array.from(keyMap.values()).sort((a, b) => comparePivotParts(a.parts, b.parts));
+
+  const usedKeys = new Set<string>();
+  const uniqueKey = (base: string): string => {
+    let key = base;
+    let n = 2;
+    while (usedKeys.has(key)) key = `${base}#${n++}`;
+    usedKeys.add(key);
+    return key;
+  };
+
+  const columns: ColumnDef<T>[] = [];
+  for (let i = 0; i < pivot.rowGroupColumns.length; i++) {
+    const rgKey = pivot.rowGroupColumns[i];
+    const srcCol = rgCols[i];
+    columns.push({
+      key: rgKey,
+      title: srcCol?.title ?? rgKey,
+      width: srcCol?.width ?? 160,
+      pinned: 'left',
+      sortable: true,
+    });
+    usedKeys.add(rgKey);
+  }
+
+  const colKeys: string[][] = [];
+  for (const pk of pivotKeys) {
+    const keysForPivot: string[] = [];
+    pivot.valueColumns.forEach((vc) => {
+      const srcCol = colMap.get(vc.colKey);
+      const key = uniqueKey(`pivot::${escapePivotSegment(pk.label)}::${vc.colKey}::${vc.aggFunc}`);
+      keysForPivot.push(key);
+      const label =
+        pivot.valueColumns.length === 1 ? pk.label : `${pk.label} (${vc.label ?? srcCol?.title ?? vc.colKey})`;
+      const { dataType, keepFormat } = pivotValueDataType(srcCol, vc.aggFunc);
+      columns.push({
+        key,
+        title: label,
+        groupHeader: pk.label,
+        dataType,
+        currency: keepFormat ? srcCol?.currency : undefined,
+        decimals: keepFormat ? srcCol?.decimals : vc.aggFunc === 'count' || vc.aggFunc === 'distinctCount' ? 0 : undefined,
+        width: 130,
+        align: 'right',
+        sortable: true,
+      });
+    });
+    colKeys.push(keysForPivot);
+  }
+
+  const totalKeys: string[] = [];
+  if (pivot.showRowTotals) {
+    for (const vc of pivot.valueColumns) {
+      const srcCol = colMap.get(vc.colKey);
+      const key = uniqueKey(`pivot::TOTAL::${vc.colKey}::${vc.aggFunc}`);
+      totalKeys.push(key);
+      const { dataType, keepFormat } = pivotValueDataType(srcCol, vc.aggFunc);
+      columns.push({
+        key,
+        title: `Total ${vc.label ?? srcCol?.title ?? vc.colKey}`,
+        dataType,
+        currency: keepFormat ? srcCol?.currency : undefined,
+        decimals: keepFormat ? srcCol?.decimals : vc.aggFunc === 'count' || vc.aggFunc === 'distinctCount' ? 0 : undefined,
+        width: 140,
+        align: 'right',
+        pinned: 'right',
+        sortable: true,
+      });
+    }
+  }
+
+  return { rgCols, pvCols, pivotKeys, colKeys, totalKeys, columns };
+}
+
+function pivotIsActive(pivot: PivotConfig): boolean {
+  return pivot.enabled && pivot.valueColumns.length > 0;
+}
+
+export function buildPivotTable<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  sourceColumns: ColumnDef<T>[],
+  pivot: PivotConfig
+): PivotResult<T> {
+  if (!pivotIsActive(pivot)) {
+    return { columns: sourceColumns, rows };
+  }
+
+  const plan = planPivot(rows, sourceColumns, pivot);
+  const { rgCols, pvCols, pivotKeys, colKeys, totalKeys, columns } = plan;
+  const colMap = new Map<ColumnKey, ColumnDef<T>>();
+  for (const col of sourceColumns) colMap.set(col.key, col);
+  const valueSrc = pivot.valueColumns.map((vc) => colMap.get(vc.colKey));
+  const pivotIndex = new Map<string, number>();
+  pivotKeys.forEach((pk, i) => pivotIndex.set(pk.id, i));
+
+  interface Bucket {
+    groupVals: Record<string, unknown>;
+    labelParts: string[];
+    items: GridRow<T>[];
+    byPivot: Array<GridRow<T>[] | undefined>;
+  }
+  const buckets = new Map<string, Bucket>();
+  const globalByPivot: Array<GridRow<T>[] | undefined> = new Array(pivotKeys.length);
+
+  // Single pass over the input: O(rows), independent of the number of pivot columns.
+  for (const row of rows) {
+    const bucketParts: string[] = new Array(rgCols.length);
+    const groupVals: Record<string, unknown> = {};
+    let bucketId = '';
+    for (let i = 0; i < rgCols.length; i++) {
+      const c = rgCols[i];
+      const v = c ? getCellValue(row, c) : undefined;
+      const blank = v === null || v === undefined;
+      bucketParts[i] = blank ? PIVOT_BLANK : String(v);
+      groupVals[pivot.rowGroupColumns[i]] = blank ? PIVOT_BLANK : v;
+      // Distinguish a real null from the literal string "(Blank)".
+      bucketId += (blank ? '\u0000' : bucketParts[i]) + PIVOT_SEP;
+    }
+    let bucket = buckets.get(bucketId);
+    if (!bucket) {
+      bucket = { groupVals, labelParts: bucketParts, items: [], byPivot: new Array(pivotKeys.length) };
+      buckets.set(bucketId, bucket);
+    }
+    bucket.items.push(row);
+
+    const pid = pvCols.length === 0 ? 'All' : pivotPartsOf(row, pvCols).join(PIVOT_SEP);
+    const pi = pivotIndex.get(pid)!;
+    (bucket.byPivot[pi] ??= []).push(row);
+    (globalByPivot[pi] ??= []).push(row);
+  }
+
+  const fillCells = (
+    target: Record<string, unknown>,
+    byPivot: Array<GridRow<T>[] | undefined>,
+    all: GridRow<T>[]
+  ) => {
+    for (let pi = 0; pi < pivotKeys.length; pi++) {
+      const matching = byPivot[pi];
+      for (let vi = 0; vi < pivot.valueColumns.length; vi++) {
+        const vc = pivot.valueColumns[vi];
+        const src = valueSrc[vi];
+        if (!matching || matching.length === 0) {
+          target[colKeys[pi][vi]] = null;
+          continue;
+        }
+        const vals = src ? matching.map((r) => getCellValue(r, src)) : [];
+        target[colKeys[pi][vi]] = computeAggregation(vc.aggFunc, vals, matching);
+      }
+    }
+    if (pivot.showRowTotals) {
+      for (let vi = 0; vi < pivot.valueColumns.length; vi++) {
+        const vc = pivot.valueColumns[vi];
+        const src = valueSrc[vi];
+        const vals = src ? all.map((r) => getCellValue(r, src)) : [];
+        target[totalKeys[vi]] = computeAggregation(vc.aggFunc, vals, all);
+      }
+    }
+  };
+
+  const outRows: GridRow<T>[] = [];
+  for (const bucket of buckets.values()) {
+    const rowData: Record<string, unknown> = { ...bucket.groupVals };
+    fillCells(rowData, bucket.byPivot, bucket.items);
+    const idPart = bucket.labelParts.length === 0 ? 'all' : bucket.labelParts.map(escapePivotSegment).join('::');
+    outRows.push({ id: `pivot-row::${idPart}`, data: rowData as T, kind: 'data' });
+  }
+
+  if (pivot.showGrandTotal && outRows.length > 0) {
+    const totalData: Record<string, unknown> = {};
+    if (pivot.rowGroupColumns.length > 0) {
+      totalData[pivot.rowGroupColumns[0]] = 'Grand Total';
+    }
+    fillCells(totalData, globalByPivot, rows);
+    outRows.push({
+      id: 'pivot-grand-total',
+      data: totalData as T,
+      kind: 'group',
+      groupKey: 'pivot-grand-total',
+      groupValue: 'Grand Total',
+    });
+  }
+
+  return { columns, rows: outRows };
+}
+
+// ==================== MASTER-DETAIL INTERLEAVING ====================
+
+export function interleaveMasterDetailRows<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  state: GridState<T>
+): GridRow<T>[] {
+  if (!state.masterDetail.enabled || state.expandedMasterRows.size === 0) {
+    return rows;
+  }
+
+  const detailHeight = state.masterDetail.detailHeight ?? 220;
+  const isRowMaster = state.masterDetail.isRowMaster;
+  const out: GridRow<T>[] = [];
+
+  for (const row of rows) {
+    out.push(row);
+    const isDataRow = row.kind === undefined || row.kind === 'data';
+    if (isDataRow && state.expandedMasterRows.has(row.id)) {
+      if (!isRowMaster || isRowMaster(row)) {
+        out.push({
+          id: `detail::${String(row.id)}`,
+          data: row.data,
+          kind: 'detail',
+          masterRowId: row.id,
+          height: detailHeight,
+        });
+      }
+    }
+  }
+
+  return out;
+}
+
+// ==================== CELL SPANNING RESOLVER ====================
+
+export interface CellSpanInfo {
+  colSpan: number;
+  rowSpan: number;
+  covered: boolean;
+}
+
+function toSpan(n: number): number {
+  return Number.isFinite(n) ? Math.max(1, Math.floor(n)) : 1;
+}
+
+/**
+ * Resolves colSpan/rowSpan callbacks into a `"row:col"` map.
+ * Spans are clipped at the grid edges, never run across group/detail rows,
+ * and never overlap a cell already covered by an earlier span.
+ */
+export function resolveCellSpans<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  columns: ColumnDef<T>[]
+): Map<string, CellSpanInfo> {
+  const spans = new Map<string, CellSpanInfo>();
+  const covered = new Set<string>();
+
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    for (let c = 0; c < columns.length; c++) {
+      const key = `${r}:${c}`;
+      if (covered.has(key)) {
+        spans.set(key, { colSpan: 1, rowSpan: 1, covered: true });
+        continue;
+      }
+      const col = columns[c];
+      let cs = toSpan(col.colSpan ? col.colSpan(row, r) : 1);
+      let rs = toSpan(col.rowSpan ? col.rowSpan(row, r) : 1);
+      if (cs === 1 && rs === 1) continue;
+
+      cs = Math.min(cs, columns.length - c);
+      rs = Math.min(rs, rows.length - r);
+      // Do not extend over structural rows or into cells another span already owns.
+      for (let dc = 1; dc < cs; dc++) {
+        if (covered.has(`${r}:${c + dc}`)) {
+          cs = dc;
+          break;
+        }
+      }
+      for (let dr = 1; dr < rs; dr++) {
+        const k = rows[r + dr].kind;
+        let blocked = k === 'group' || k === 'detail';
+        for (let dc = 0; dc < cs && !blocked; dc++) {
+          if (covered.has(`${r + dr}:${c + dc}`)) blocked = true;
+        }
+        if (blocked) {
+          rs = dr;
+          break;
+        }
+      }
+
+      if (cs > 1 || rs > 1) {
+        spans.set(key, { colSpan: cs, rowSpan: rs, covered: false });
+        for (let dr = 0; dr < rs; dr++) {
+          for (let dc = 0; dc < cs; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            covered.add(`${r + dr}:${c + dc}`);
+          }
+        }
+      }
+    }
+  }
+
+  return spans;
+}
+
+/**
+ * Combined Enterprise Pipeline Hook for GridEngine.
+ * Enables Pivot Tables, Tree Data, Multi-level Row Grouping, and Master-Detail seamlessly.
+ */
+export function createEnterprisePipelineHook<T = Record<string, unknown>>(): RowPipelineHook<T> {
+  // GridEngine resolves columns BEFORE rows, so pivot columns must be derived here
+  // from the same filtered rows the row transform will see (not from a previous run).
+  let memo: {
+    rawRows: GridRow<T>[];
+    columns: ColumnDef<T>[];
+    filters: GridState<T>['filters'];
+    compound: GridState<T>['compoundFilter'];
+    search: string;
+    filtered: GridRow<T>[];
+  } | null = null;
+
+  const filteredFor = (state: GridState<T>): GridRow<T>[] => {
+    if (
+      memo &&
+      memo.rawRows === state.rawRows &&
+      memo.columns === state.columns &&
+      memo.filters === state.filters &&
+      memo.compound === state.compoundFilter &&
+      memo.search === state.quickSearch
+    ) {
+      return memo.filtered;
+    }
+    const filtered = filterRows(state.rawRows, state.columns, state.filters, state.compoundFilter, state.quickSearch);
+    memo = {
+      rawRows: state.rawRows,
+      columns: state.columns,
+      filters: state.filters,
+      compound: state.compoundFilter,
+      search: state.quickSearch,
+      filtered,
+    };
+    return filtered;
+  };
+
+  return {
+    transformRows(rows, state) {
+      if (pivotIsActive(state.pivot)) {
+        return buildPivotTable(rows, state.columns, state.pivot).rows;
+      }
+
+      let next = rows;
+      if (state.treeData.enabled) {
+        next = buildTreeRows(next, state.treeData);
+      } else if (state.grouping.columns.length > 0) {
+        next = buildGroupedRows(next, state.columns, state.grouping);
+      }
+
+      if (state.masterDetail.enabled) {
+        next = interleaveMasterDetailRows(next, state);
+      }
+
+      return next;
+    },
+    transformColumns(columns, state) {
+      if (!pivotIsActive(state.pivot)) return columns;
+      return planPivot(filteredFor(state), state.columns, state.pivot).columns;
+    },
+  };
+}
+
+// ==================== SERVER-SIDE ROW MODEL (SSRM) ====================
+
+interface CachedBlock<T> {
+  blockIndex: number;
+  rows: GridRow<T>[];
+  /** Monotonic access counter (Date.now() ties made eviction order wrong). */
+  lastAccessed: number;
+}
+
+/**
+ * Server-Side Row Model (SSRM) with LRU block caching, in-flight request
+ * deduplication, and automatic cache invalidation on sort/filter/search change.
+ *
+ * `ensureRangeLoaded(startRow, endRow)` treats both ends as inclusive row indexes
+ * (the last visible row), and loads every block that overlaps them.
+ * Responses that arrive after `invalidate()` or a query change are discarded.
+ * A rejected request leaves the cache untouched and can simply be retried.
+ */
+export class ServerSideRowModel<T = Record<string, unknown>> {
+  private blockSize: number;
+  private maxCachedBlocks: number;
+  private cache = new Map<number, CachedBlock<T>>();
+  private inflight = new Map<number, Promise<void>>();
+  private totalRows = 0;
+  private querySignature = '';
+  private listeners = new Set<() => void>();
+  private epoch = 0;
+  private tick = 0;
+
+  constructor(private dataSource: ServerDataSource<T>) {
+    const bs = dataSource.blockSize ?? 100;
+    const mc = dataSource.maxCachedBlocks ?? 20;
+    this.blockSize = Number.isFinite(bs) && bs >= 1 ? Math.floor(bs) : 100;
+    this.maxCachedBlocks = Number.isFinite(mc) && mc >= 1 ? Math.floor(mc) : 20;
+  }
+
+  public subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private notify(): void {
+    for (const l of Array.from(this.listeners)) l();
+  }
+
+  public getTotalRows(): number {
+    return this.totalRows;
+  }
+
+  public getCachedBlockCount(): number {
+    return this.cache.size;
+  }
+
+  public getRow(index: number): GridRow<T> | null {
+    if (!Number.isInteger(index) || index < 0) return null;
+    const block = this.cache.get(Math.floor(index / this.blockSize));
+    if (!block) return null;
+    block.lastAccessed = ++this.tick;
+    return block.rows[index % this.blockSize] ?? null;
+  }
+
+  private reset(): void {
+    this.epoch++;
+    this.cache.clear();
+    this.inflight.clear();
+  }
+
+  public invalidate(): void {
+    this.reset();
+    this.notify();
+  }
+
+  public async ensureRangeLoaded(
+    startRow: number,
+    endRow: number,
+    query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>
+  ): Promise<void> {
+    if (!Number.isFinite(startRow) || !Number.isFinite(endRow)) return;
+    const sig = JSON.stringify(query);
+    if (sig !== this.querySignature) {
+      this.querySignature = sig;
+      this.reset();
+    }
+
+    const lo = Math.min(startRow, endRow);
+    const hi = Math.max(startRow, endRow);
+    const firstBlock = Math.max(0, Math.floor(lo / this.blockSize));
+    const lastBlock = Math.max(firstBlock, Math.floor(hi / this.blockSize));
+
+    const promises: Promise<void>[] = [];
+    for (let b = firstBlock; b <= lastBlock; b++) {
+      const cached = this.cache.get(b);
+      if (cached) {
+        cached.lastAccessed = ++this.tick;
+        continue;
+      }
+      const pending = this.inflight.get(b);
+      if (pending) {
+        promises.push(pending);
+        continue;
+      }
+
+      const epoch = this.epoch;
+      const blockStart = b * this.blockSize;
+      const blockEnd = blockStart + this.blockSize;
+      const load = (async () => {
+        const res: ServerBlockResponse<T> = await this.dataSource.getRows({
+          ...query,
+          startRow: blockStart,
+          endRow: blockEnd,
+        });
+        if (epoch !== this.epoch) return; // stale: invalidated or query changed while in flight
+        this.totalRows = res.totalRows;
+        const normalized: GridRow<T>[] = res.rows.map((data, i) => ({
+          id: ((data as Record<string, unknown>).id as RowId | undefined) ?? `ssrm-${blockStart + i}`,
+          data,
+          kind: 'data',
+        }));
+        this.cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.tick });
+        for (const k of Array.from(this.cache.keys())) {
+          if (k * this.blockSize >= this.totalRows) this.cache.delete(k);
+        }
+        this.evictLRU();
+        this.notify();
+      })();
+      const p: Promise<void> = load.finally(() => {
+        if (this.inflight.get(b) === p) this.inflight.delete(b);
+      });
+      this.inflight.set(b, p);
+      promises.push(p);
+    }
+
+    await Promise.all(promises);
+  }
+
+  private evictLRU(): void {
+    while (this.cache.size > this.maxCachedBlocks) {
+      let oldestKey: number | null = null;
+      let oldest = Infinity;
+      for (const [k, v] of this.cache) {
+        if (v.lastAccessed < oldest) {
+          oldest = v.lastAccessed;
+          oldestKey = k;
+        }
+      }
+      if (oldestKey === null) break;
+      this.cache.delete(oldestKey);
+    }
+  }
+}
+
+// ==================== AUDIT & AI GOVERNANCE ENGINE ====================
+
+export interface GovernedProposal {
+  id: string;
+  actorLabel: string;
+  summary: string;
+  changes: Array<{ rowId: RowId; colKey: ColumnKey; before: unknown; after: unknown }>;
+  status: 'pending' | 'approved' | 'rejected' | 'rolled-back';
+  createdAt: number;
+}
+
+type ProposalChange = GovernedProposal['changes'][number];
+
+function cloneChanges(changes: ProposalChange[]): ProposalChange[] {
+  return changes.map((c) => ({ ...c }));
+}
+
+function cloneEntry(e: AuditEntry): AuditEntry {
+  return { ...e, changes: cloneChanges(e.changes) };
+}
+
+function cloneProposal(p: GovernedProposal): GovernedProposal {
+  return { ...p, changes: cloneChanges(p.changes) };
+}
+
+/**
+ * Audit Trail & Governed AI Mutation Manager.
+ * Records every user/AI/system change and supports human-in-the-loop
+ * dry-run proposals, approval, rejection, and one-click rollback.
+ * Everything handed out (log entries, proposals) is a copy, so callers cannot
+ * rewrite history by mutating what they receive.
+ */
+export class AuditGovernanceManager {
+  private log: AuditEntry[] = [];
+  private proposals = new Map<string, GovernedProposal>();
+  private seq = 0;
+
+  private nextId(prefix: string): string {
+    return `${prefix}-${Date.now()}-${++this.seq}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  public record(entry: Omit<AuditEntry, 'id' | 'timestamp'>): AuditEntry {
+    const full: AuditEntry = {
+      ...entry,
+      changes: cloneChanges(entry.changes ?? []),
+      id: this.nextId('audit'),
+      timestamp: Date.now(),
+    };
+    this.log.push(full);
+    return cloneEntry(full);
+  }
+
+  public getLog(): AuditEntry[] {
+    return this.log.map(cloneEntry);
+  }
+
+  public createAIProposal(
+    actorLabel: string,
+    summary: string,
+    changes: GovernedProposal['changes']
+  ): GovernedProposal {
+    const proposal: GovernedProposal = {
+      id: this.nextId('prop'),
+      actorLabel,
+      summary,
+      changes: cloneChanges(changes),
+      status: 'pending',
+      createdAt: Date.now(),
+    };
+    this.proposals.set(proposal.id, proposal);
+    this.record({
+      actor: 'ai',
+      actorLabel,
+      action: 'ai-proposal',
+      summary,
+      changes: proposal.changes,
+      approved: false,
+    });
+    return cloneProposal(proposal);
+  }
+
+  public getProposals(): GovernedProposal[] {
+    return Array.from(this.proposals.values()).map(cloneProposal);
+  }
+
+  /** Applies changes in order. If one throws, already-applied ones are undone and the error is rethrown. */
+  private applyAll(
+    changes: ProposalChange[],
+    pick: 'after' | 'before',
+    applyChange: (rowId: RowId, colKey: ColumnKey, value: unknown) => void
+  ): void {
+    const other = pick === 'after' ? 'before' : 'after';
+    const done: ProposalChange[] = [];
+    try {
+      for (const ch of changes) {
+        applyChange(ch.rowId, ch.colKey, ch[pick]);
+        done.push(ch);
+      }
+    } catch (err) {
+      for (let i = done.length - 1; i >= 0; i--) {
+        try {
+          applyChange(done[i].rowId, done[i].colKey, done[i][other]);
+        } catch {
+          // best effort revert
+        }
+      }
+      throw err;
+    }
+  }
+
+  public approveProposal(
+    proposalId: string,
+    applyChange: (rowId: RowId, colKey: ColumnKey, value: unknown) => void
+  ): boolean {
+    const prop = this.proposals.get(proposalId);
+    if (!prop || prop.status !== 'pending') return false;
+
+    this.applyAll(prop.changes, 'after', applyChange);
+    prop.status = 'approved';
+    this.record({
+      actor: 'user',
+      actorLabel: `Approved ${prop.actorLabel}`,
+      action: 'ai-approved',
+      summary: `Approved: ${prop.summary}`,
+      changes: prop.changes,
+      approved: true,
+    });
+    return true;
+  }
+
+  /** Rejects a pending proposal without applying anything. */
+  public rejectProposal(proposalId: string): boolean {
+    const prop = this.proposals.get(proposalId);
+    if (!prop || prop.status !== 'pending') return false;
+    prop.status = 'rejected';
+    this.record({
+      actor: 'user',
+      actorLabel: `Rejected ${prop.actorLabel}`,
+      action: 'ai-rejected',
+      summary: `Rejected: ${prop.summary}`,
+      changes: prop.changes,
+      approved: false,
+    });
+    return true;
+  }
+
+  public rollbackProposal(
+    proposalId: string,
+    applyChange: (rowId: RowId, colKey: ColumnKey, value: unknown) => void
+  ): boolean {
+    const prop = this.proposals.get(proposalId);
+    if (!prop || prop.status !== 'approved') return false;
+
+    // Reverse order so several edits to the same cell restore the original value.
+    this.applyAll(prop.changes.slice().reverse(), 'before', applyChange);
+    prop.status = 'rolled-back';
+    this.record({
+      actor: 'user',
+      actorLabel: `Rolled back ${prop.actorLabel}`,
+      action: 'ai-rolled-back',
+      summary: `Rolled back: ${prop.summary}`,
+      changes: prop.changes,
+      rolledBack: true,
+    });
+    return true;
+  }
+}

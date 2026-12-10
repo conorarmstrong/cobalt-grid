@@ -1,0 +1,290 @@
+# Architecture
+
+This page explains how Cobalt Grid is built and why. It is for people who want to change the code, judge whether the design fits their data, or understand a performance figure. It describes the source as it is, including the places where a design choice costs something.
+
+Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [Theming](THEMING.md), [Keyboard and mouse](KEYBOARD.md).
+
+## Contents
+
+1. [Package layering](#package-layering)
+2. [The engine pipeline](#the-engine-pipeline)
+3. [Scoped recompute and batching](#scoped-recompute-and-batching)
+4. [The single-cell edit fast path](#the-single-cell-edit-fast-path)
+5. [Sorting](#sorting)
+6. [Quick search cache](#quick-search-cache)
+7. [Column layout](#column-layout)
+8. [The React renderer](#the-react-renderer)
+9. [The server-side row model](#the-server-side-row-model)
+10. [The formula engine](#the-formula-engine)
+11. [XLSX and PDF writers](#xlsx-and-pdf-writers)
+12. [Trade-offs](#trade-offs)
+
+## Package layering
+
+```text
+ apps/demos            demo site, uses the packages through npm workspaces
+      |
+      v
++----------------------------+   +-------------------------------+
+| @cobalt-grid/react         |   | @cobalt-grid/web-components   |
+| <CobaltGrid />, hooks,     |   | <cobalt-grid>, Shadow DOM,    |
+| charts, sparklines, views  |   | its own small table renderer  |
++----------------------------+   +-------------------------------+
+              \                         /
+               v                       v
+        +---------------------------------------+
+        | @cobalt-grid/core                     |
+        | GridEngine, data pipeline, virtualiser|
+        | formulas, grouping, pivot, tree, SSRM |
+        | history, audit, CSV / XLSX / PDF I/O  |
+        | no runtime dependencies, no DOM       |
+        +---------------------------------------+
+```
+
+Core holds every decision about data: what rows are visible, in what order, with what widths. It has no DOM dependency and runs under Node. The two UI packages are thin. They create a `GridEngine`, register `createEnterprisePipelineHook()`, subscribe to it, and turn `GridState` into elements.
+
+The split has two consequences. Anything the engine can do is available to every front end, and the engine can be tested without a browser. The cost is that the React component and the custom element do not share a renderer, so they drift apart. The custom element today renders a plain table and omits most interaction features. The [README](../README.md#known-limits) says so.
+
+Dependencies point one way. React and web-components import core. Core imports nothing.
+
+## The engine pipeline
+
+`GridEngine` keeps a `GridState` and a set of listeners. Every change to rows, sort, filter or paging runs rows through four stages:
+
+```text
+ rawRows
+    |
+    |  1. filterRows        column filters, compound filter, quick search
+    |                        memo key: rawRows, columns, filters, compoundFilter, quickSearch
+    v
+ filtered
+    |
+    |  2. sortRows          typed key arrays, index sort
+    |                        memo key: filtered, sortModel, columns
+    v
+ sorted
+    |
+    |  3. pipeline hooks    pivot, or tree, or grouping, then master-detail
+    |                        runs on every row recompute, not memoised
+    v
+ processed  ---------------------------->  state.processedRows
+    |
+    |  4. paginateRows      slice for the current page
+    v
+ visibleRows  -------------------------->  state.visibleRows, virtualiser row count
+```
+
+Stages 1 and 2 are memoised on input identity. When a recompute finds the same arrays and settings, it reuses the previous result. So toggling a group, which only changes `grouping.expandedGroups`, reruns stage 3 and 4 and skips the filter and the sort.
+
+Stage 3 is where features plug in. A `RowPipelineHook` has `transformRows(rows, state)` and `transformColumns(columns, state)`. `createEnterprisePipelineHook` is the one hook the grid ships. When a pivot is active it replaces the rows and columns. Otherwise it builds a tree if tree data is enabled, or groups if grouping columns are set, and then interleaves master-detail rows. Plugins can register more hooks.
+
+Columns are computed after rows, because a pivot's columns depend on the distinct values in the filtered rows. The pivot hook finds those rows with its own call to `filterRows`, with its own memo. While a pivot is on, filtering therefore runs twice: once in stage 1 and once for the columns. It is memoised, so the cost is paid only when the inputs change.
+
+Rows carry `kind`. Stage 3 emits `group` rows (with aggregates), `detail` rows (one per open master) and tree rows. Everything downstream, from selection to export, branches on `kind` instead of keeping separate lists.
+
+In server-side mode stages 1 to 4 are replaced by the [server-side row model](#the-server-side-row-model).
+
+### Notification
+
+`emit()` replaces `state` with a shallow copy whose `version` is one higher, then calls every listener. Inside an operation the engine mutates the current state object and emits once at the end. Consumers compare `version` and `dataVersion`. `dataVersion` moves only when row data changes, which lets the React renderer skip re-evaluating formulas on a scroll.
+
+## Scoped recompute and batching
+
+`recompute(notify, scope)` takes a scope so that cheap changes stay cheap.
+
+| Scope | Work done | Used by |
+| --- | --- | --- |
+| `'columns'` | Column order, hiding, pinning, flex widths, virtualiser column table. No row work. | Resize, pin, hide, move column, viewport width |
+| `'rows'` | Filter, sort, hooks, pagination, then the column pass. | Sort, cell edits, transactions, row add or remove, server blocks arriving |
+| `'all'` | The same work as `'rows'`. | Filters, search, paging, grouping, pivot, tree, `setColumns` |
+
+Only `'columns'` skips anything. The column pass always runs after the row pass, because a pivot's columns come from the row pass, so `'rows'` and `'all'` do the same work in the engine today. The difference between them shows up only inside a batch, where the engine records which kind of work is pending.
+
+Dragging a column border sets a width on every animation frame. With scope `'columns'` that never touches the 100,000 rows behind it. A row recompute does run the column pass, which is cheap unless a pivot is active, because the pivot's `transformColumns` then reads the filtered rows.
+
+`batch(fn)` raises a depth counter. While it is above zero, `recompute` only records what is pending and `emit` records that a notification is owed. When the outermost batch returns, the engine runs one recompute. If any row work was pending it runs `'all'`. If only column work was pending it runs `'columns'`. If only a notification was owed it emits. The grid uses this for autosize, so measuring thirty columns produces one layout pass and one render.
+
+`applyTransaction` and `updateCells` work differently. They gather their changes into a single copy of the row array and call `recompute` once. Calling `updateCell` in a loop pays for the pipeline every time. `updateCells` or `applyTransaction` pay once.
+
+## The single-cell edit fast path
+
+`updateCell` is the path every typed edit takes. A naive implementation would re-filter and re-sort all rows for each keystroke commit. The engine avoids that when it can prove the edit cannot change filter or sort results.
+
+It patches the memoised stages in place, swapping the one changed row object for its replacement in the filtered and sorted arrays, when all of the following hold:
+
+- no batch is open and the grid is not server-side,
+- both memoised stages exist and were built from the current row array,
+- the edited column has no `valueSetter`, which could rewrite other fields,
+- no column used in the sort model or the filters has a `valueGetter` or a `comparator`, since those see whole rows, or reads a field that overlaps the edited one,
+- quick search is empty and there is no compound filter,
+- the edited column itself is not sorted or filtered.
+
+If any condition fails, the stages are not patched, and the next `recompute` rebuilds them, because their input identity has changed. The correct result is always produced. The fast path only decides how much work it takes. The README's "edit one cell while sorted by another column" row measures this path. Pipeline hooks, pagination and the virtualiser still run after an edit, so grouping or pivoting a large dataset makes each edit cost more than the figure there.
+
+## Sorting
+
+`sortRows` is written for large arrays. It never calls a comparator on row objects in its main path. For each sort key it first reads every value once, then reduces the column to a `Float64Array` of numbers, and finally sorts a `Uint32Array` of row indexes by those numbers.
+
+How a column becomes numbers depends on what it holds:
+
+1. **Numbers, booleans, dates.** If every non-blank value is a number, boolean or `Date`, the value itself is the key (a date uses its time, a boolean is 0 or 1). Direction is applied by multiplying by 1 or -1.
+2. **Everything else: a rank table.** The distinct values are collected, ordered once, and given ranks. Each row's key is the rank of its value. The collator therefore runs once per distinct value, not once per comparison. With 100,000 rows and 100,000 distinct names it still sorts 100,000 values, which is why a text column sorts several times slower than a numeric one in the README table.
+3. **The ASCII natural-key path.** If every distinct value in the column is an ASCII string, the engine does not use `Intl.Collator`. It builds a key per value: lower-cased, with each run of digits replaced by a length prefix and the digits, so `item2` sorts before `item10`. Keys are then compared with plain `<`. This gives case-insensitive natural order and is much cheaper than a collator.
+4. **The collator path.** If any distinct value is not an ASCII string, the whole column uses `Intl.Collator` with `numeric: true` and `sensitivity: 'base'` on a text form of each value. Dates become ISO strings and other values `String(v)`. Mixed-type columns compare as text, which keeps the order consistent.
+
+Blank values (`null`, `undefined`, empty string, `NaN`, invalid dates) get a key of positive or negative infinity, so they sort last by default or first with `nullsPosition: 'first'`. The infinity is not multiplied by direction, so blanks stay last when you reverse the sort.
+
+A column with a custom `comparator` cannot be reduced to numbers. That sort falls back to calling the comparator through the index array.
+
+The final index sort has fast paths for one and two keyed columns. Otherwise it walks the list of comparators. Every path breaks ties on the original index, so the sort is stable.
+
+Trade-offs: the ASCII path ignores locale rules. It orders by lower-cased code unit, so it is correct for plain English identifiers but a single accented value pushes the whole column onto the slower, locale-aware collator. Rank tables cost memory proportional to the number of distinct values.
+
+## Quick search cache
+
+Quick search lower-cases the stored value of every searchable column of a row, joins them with a separator, and checks that each search word occurs in the result. Building that string is the expensive part. The engine caches it per row in a `WeakMap` keyed by the row's `data` object.
+
+The first keystroke fills the cache. Later keystrokes only test substrings against cached strings, which is why the README shows 46 ms for the first and 7 ms for the next on 100,000 rows. The key is the data object, so a cell edit, which creates a new data object, invalidates only that row. The whole cache is discarded when the `columns` array changes, because the set of searched columns may have changed.
+
+Sparkline columns are not searched. Hidden columns are. The search reads stored values, not formatted text.
+
+## Column layout
+
+The engine decides which columns exist and how wide they are. The renderer decides where they sit.
+
+Order is fixed: pinned left, then centre, then pinned right. `recomputeColumns` takes `columnOrder`, drops hidden columns, lets pipeline hooks replace the list (a pivot does this), and then splits by pin zone. A pin in `state.pinnedColumns` overrides the one on the definition. When a column is dragged onto a column in another zone, it adopts that zone.
+
+Widths resolve in two passes:
+
+```text
+ viewport width (minus checkbox and drag columns)
+ |<--------------------------------------------------------->|
+ | fixed columns: explicit width, user-sized, or default 150  |
+ |------------------------------------| spare |
+                                      |<----->|  split among flex columns
+                                                 floor(spare * flex / flexTotal)
+                                                 clamped to minWidth (60) and maxWidth
+                                                 the last flex column takes the remainder
+```
+
+A column flexes only when it has `flex > 0`, the viewport width is known, and the user has not set its width. Calling `setColumnWidth` marks a column as user-sized, so it leaves the flex pool and keeps the width it was given. When clamping pushes the total past the viewport, the grid scrolls horizontally.
+
+The React side turns widths into positions in `computeColumnLayout`. Pinned-left cells get a sticky `left` that includes the leading utility columns. Pinned-right cells get a sticky `right`. Centre cells get an offset inside a centre container. Column virtualisation is a binary search over the centre offsets for the first column that ends after `scrollLeft`, then a walk to the last that starts before the right edge, plus two columns of overscan on each side. Pinned columns are always rendered.
+
+## The React renderer
+
+`CobaltGrid` is one component and a few helpers in `components/grid`. The rendering rules below keep it responsive with large data.
+
+### State flow
+
+`useCobaltGrid` creates the engine once and mirrors `engine.getState()` into React state through a subscription. Every notification renders `CobaltGrid`. That sounds heavy. It is cheap because almost nothing below it re-renders, as the next sections show.
+
+### Row virtualisation and recycled slots
+
+The engine's `GridVirtualizer` holds row offsets. For uniform row heights it is arithmetic. When any row has a `height`, it builds prefix sums and finds the visible range by binary search. `CobaltGrid` asks it for the range that intersects the scroll position, with six rows of overscan, and renders only those.
+
+Row elements are recycled. Each rendered row is keyed by `index % slotCount`, where `slotCount` is the number of rendered rows (visible plus overscan) plus two, rounded up to a multiple of eight and at least eight. As the user scrolls, row 100 and row 100 plus `slotCount` share a key, so React updates the existing element instead of unmounting one and mounting another. That makes scrolling mostly attribute and text updates.
+
+### Memoised rows and a stable context
+
+Each row is a `memo` component. React skips it when its props are shallow-equal. For that to work the props must be cheap and stable:
+
+- **A stable context object.** Callbacks and lookups (`getValue`, `commitEdit`, `toggleExpand`, `renderCell` and others) live on one `RowContext` object created with `useRef`. Its identity never changes, and its fields are reassigned on each render. Passing functions as individual props would invalidate every row on every render.
+- **Per-row range keys.** The selection is a list of rectangles. Passing it to every row would re-render every row when the selection moved. Instead `rowRangeKey` reduces the selection to a short string for each row, such as `2-5-10;7-7-11`, describing which columns are selected in that row and whether it holds the top or bottom edge. A row re-renders only when its own string changes.
+- **Narrow ticks.** Rows receive the active column only if the active cell is in that row, the editing column likewise, and `dataTick`, which is the data version when formulas have been seen and zero otherwise. Validation errors and span maps are passed as identities.
+
+The consequence is a limit. Because `renderCell` and `renderDetailRow` are read through the stable context, changing them alone does not re-render rows that are already on screen. Put changing values in the data, or change `columns`, which rebuilds the layout and re-renders rows.
+
+### Event delegation
+
+Cells do not carry their own pointer handlers. Mouse down, over, double-click, context menu, drag over and drop are attached once to the body. A few cells hold controls of their own, such as checkboxes and expand buttons. Cells carry `data-ri` (row index) and `data-ci` (column index), and the fill handle carries `data-fill`. A handler finds its cell with `closest('[data-ci]')`. This keeps the number of listeners constant however many rows exist. Row controls such as checkboxes stop propagation of mouse down so that they do not start a cell selection.
+
+### Sticky pinned cells
+
+Pinned columns use `position: sticky` with an offset, not a separate scroll container. Header, body and pinned rows therefore scroll as one surface and stay aligned. A sticky cell needs an opaque background, but hover and selection tints live on the row. Pinned cells draw the tint as a background gradient from a `--cg-row-tint` variable that the row sets, so hover and selection show through.
+
+### Popovers in portals
+
+The column menu, context menu, export menu and columns panel render into `document.body` through a portal, so the grid's `overflow: hidden` and any transformed ancestor cannot clip them. A portal sits outside the grid's element, so it would lose the theme. Each popover is therefore wrapped in an element with the `cg-vars` class, the theme class and the grid's `style` prop. Theme variables set through `style` reach menus. Variables set through `className` do not, because `className` is applied only to the grid root. See [Theming](THEMING.md#custom-themes).
+
+### Scroll scaling and re-basing
+
+Browsers cap the height of an element, near 17.8 million px in Firefox and 33.5 million px in Chrome and Safari. A grid of 300,000 rows at 36 px is already 10.8 million px tall.
+
+When the total row height exceeds 10,000,000 px, the grid stops giving the scroll area its true height. The scroll container's content is fixed at 10,000,000 px, and the scroll position is mapped to a virtual position:
+
+```text
+ scaled      = totalRowsHeight > 10,000,000
+ maxScrollTop= 10,000,000 - bodyViewHeight
+ scaleRatio  = (totalRowsHeight - bodyViewHeight) / maxScrollTop
+ virtualTop  = scrollTop * scaleRatio             the row position used for virtualisation
+ rebase      = floor(virtualTop / 200,000) * 200,000
+ row top     = row offset - rebase                keeps pixel positions small
+ body shift  = translateY(rebase - virtualTop + scrollTop)
+```
+
+Rows are positioned relative to a base that moves in steps of 200,000 px, so the pixel values the browser lays out stay small, and one transform on the row container puts the visible rows at the right place on screen. At 10 million rows of 36 px the ratio is about 36, so one pixel of scrollbar travel moves about one row. Fine positioning near the end of a list is done with the keyboard or with `scrollToRow`, which converts back through the ratio.
+
+### Measuring
+
+A `ResizeObserver` measures the viewport, the header and the pinned-bottom area. The measured size is capped at 8192 px in each direction, so a grid with no height limit, for example because the stylesheet is missing, can never try to render every row.
+
+## The server-side row model
+
+With `serverSide` set, the engine keeps no rows. Two layers share the work: the engine tracks what has been requested, and `ServerSideRowModel` holds what has arrived.
+
+```text
+ GridEngine (what has been asked for)         ServerSideRowModel (what has arrived)
+ ----------------------------------           -------------------------------------
+ ssrmBlocks   requested or loaded blocks      cache  Map<blockIndex, rows>  LRU, maxCachedBlocks
+ ssrmPending  blocks still in flight          inflight  Map<blockIndex, Promise>
+ ssrmQuerySig JSON of the current query       epoch  counter, bumped on invalidate or query change
+```
+
+**Sparse rows.** `state.visibleRows` is `new Array(totalRows)`, filled only where a block is cached. Holes render as skeleton rows. A large total is therefore cheap to hold, though the array is rebuilt at its full length on each update.
+
+**Block tracking.** `ensureRowsLoaded(start, end)` turns an inclusive row range into block numbers and requests each one not already requested. The React grid calls it 50 ms after the viewport settles, so a fling does not request every block it crosses. When a block is evicted from the LRU cache, the engine notices on the next pass that the block's first row is gone and forgets that it was requested, so scrolling back refetches it.
+
+**Query signature.** Sort model, filters, quick search and group columns are serialised. A change drops the engine's tracking and the model's cache and restarts from row zero. `refreshServerSide` uses a sentinel signature instead, which also drops the cache but keeps the user's scroll position.
+
+**Stale responses.** Each model request records the epoch at which it was sent. When the response arrives, a different epoch means the cache was invalidated or the query changed, so the response is dropped. The engine does the same with its query signature, and when the last in-flight request for an old query returns, it makes sure the loading flag does not stay on. Duplicate requests for one block share a promise.
+
+**Failure.** A rejected `getRows` clears the failed blocks from the engine's tracking, sets `serverSide.error`, and leaves the cache as it was. The grid shows the message with a Retry button.
+
+The block request uses a half-open interval (`startRow` inclusive, `endRow` exclusive), while `ensureRowsLoaded` takes an inclusive range. Rows are identified by `data.id`, not by `getRowId`.
+
+## The formula engine
+
+`FormulaEngine` has a tokeniser, a recursive-descent parser that produces an AST, and an evaluator. Parsed formulas are cached by text in a map of up to 20,000 entries.
+
+Evaluation is lazy and pull-based. The evaluator walks the AST. When it meets a cell reference it asks a `FormulaCellProvider` for that cell. If the cell holds a formula, it is evaluated recursively. A range reference becomes a matrix of resolved cells. Results are memoised for the duration of a call, or across calls inside `beginPass` and `endPass`. A set of cells currently being evaluated catches cycles and returns `#CIRC!`. A chain deep enough to overflow the stack is caught and reported as `#ERROR!`. Conditional functions such as `IF` are evaluated lazily, so the branch not taken is never computed. Functions throw `FormulaError`, which the evaluator turns into error values that propagate through arguments.
+
+The engine also has a dependency graph (`updateDependencies`, `getAffectedCells`) that a caller can use to find which cells to recalculate after a change. The React grid does not use it. It evaluates the cells it draws, plus any range you select for the status bar or copy, and the cost follows those cells and what they depend on.
+
+The provider the grid supplies reads `state.visibleRows[r]` and `state.visibleColumns[c]`. That is why references address the visible grid: row `1` is the first row of the current page and column `A` is the first displayed column. It also explains the advice to turn sorting off on formula sheets. The coordinates describe positions, not records.
+
+When the grid has seen a formula, it gives every row the data version as a prop. Any data change then re-renders the visible rows, since any of them might depend on the changed cell. With no formulas the prop stays zero and rows are not touched. Dates are Excel serial numbers in the 1900 system.
+
+## XLSX and PDF writers
+
+Both writers have no dependencies and produce a `Uint8Array`.
+
+**XLSX writer.** An `.xlsx` is a ZIP of XML parts. The writer builds each part as a string: content types, relationships, workbook, one worksheet per sheet, styles, shared strings and document properties. A `StyleRegistry` assigns each distinct combination of number format, weight, header flag and alignment a single style index. Strings go in a shared string table. A ZIP writer computes CRC-32 with a table and lays out local headers, data and a central directory. Entries are stored uncompressed by default. With `compress: true` they are compressed with an LZ77 matcher using hash chains and DEFLATE's fixed Huffman code. Fixed Huffman gives smaller files than storing but larger ones than a tuned encoder, and the code stays short. The workbook sets `fullCalcOnLoad`, so Excel recalculates formulas when it opens the file.
+
+**XLSX reader.** It finds the end-of-central-directory record, reads the entry table, and reads each entry that it needs. Stored entries are copied. Deflated entries go through `DecompressionStream('deflate-raw')`, which is why that API is needed. It resolves sheets through the workbook relationships, reads shared strings, and recognises date styles from the number format table so that date cells come back as ISO strings. ZIP64 archives are rejected.
+
+**PDF writer.** It writes PDF 1.4 by hand: a catalogue, a page tree, two base-14 Helvetica fonts, and one content stream per page. Because Helvetica is not embedded, it uses built-in width tables to fit text and clips with an ellipsis. Text is encoded as WinAnsi, so characters beyond Latin-1 and common punctuation print as `?`. Rows paginate with a repeated header, tables with more than six columns switch to landscape, and the byte offsets in the cross-reference table are computed from the string lengths. That works because the content stream is pure ASCII.
+
+## Trade-offs
+
+These are the places where a choice has a cost you should know about.
+
+- **Two renderers.** The custom element does not share the React renderer, so it has fewer features and no virtualisation. Closing that gap would mean a second implementation of the virtualised rendering described above, or a DOM-only renderer extracted from the React one.
+- **Positional formulas.** Binding references to the visible grid makes the provider simple and lets formulas work over any data shape. It also means sorting, filtering, paging and column changes alter what a formula refers to. The cure is a stable cell identity, which would be a larger change.
+- **Initial-only options.** The React component builds its engine once. Props such as `grouping`, `pivot` and `pagination` set the starting state. This keeps the component simple and avoids loops between props and state, but it is not the controlled-component behaviour that many React users expect. You change them through the engine.
+- **Memoised rows.** The row memo makes scrolling and selection cheap and creates the stale-renderer limit described above.
+- **Sort speed against locale correctness.** The ASCII natural-key path and rank tables are fast. They treat ASCII text case-insensitively by code unit. Any non-ASCII value moves the column to the collator, which follows the runtime's default locale.
+- **Whole-state notifications.** Every engine change re-renders `CobaltGrid` itself. Only the rows that need it re-render beneath it, but the top-level work is not zero. Use `engine.batch` when you make several changes together.
+- **Edits write to the engine.** Grid edits do not flow back to the `rows` array you passed in. That avoids a copy of your data in React state, but you must mirror edits yourself if another part of your app needs them.
+- **Fixed-height rows.** Rows are a fixed height unless a row sets `height`. There is no automatic height from content and cells do not wrap. When any row sets `height`, the virtualiser builds offset tables over every row on each row recompute.
+- **Validation cost.** Validators run over every row on mount, when `rows` or `columns` change, and after each committed edit. That is simple and always consistent, but a large dataset with several validators pays for it on each edit.

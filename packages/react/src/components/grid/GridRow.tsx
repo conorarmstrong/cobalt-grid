@@ -1,0 +1,679 @@
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  formatCellValue,
+  getCellValue,
+  type CellSpanInfo,
+  type ColumnDef,
+  type GridRow as GridRowModel,
+  type ValidationResult,
+} from '@cobalt-grid/core';
+import { Sparkline } from '../Sparkline.js';
+import { Icon } from './icons.js';
+import {
+  ROW_DRAG_WIDTH,
+  ROW_SELECT_WIDTH,
+  isNumericColumn,
+  parseRowRangeKey,
+  type ColumnLayout,
+} from './layout.js';
+import type { Translate } from './locale.js';
+
+export type EditMove = 'down' | 'up' | 'right' | 'left' | null;
+
+export interface CellRendererParams<T = Record<string, unknown>> {
+  value: unknown;
+  formattedValue: string;
+  row: GridRowModel<T>;
+  column: ColumnDef<T>;
+  rowIndex: number;
+  colIndex: number;
+}
+
+export interface CellEditorParams<T = Record<string, unknown>> {
+  /** Current raw value (the formula text when the cell holds a formula) */
+  value: unknown;
+  /** Character the user typed to start editing, if any */
+  initialText: string | null;
+  row: GridRowModel<T>;
+  column: ColumnDef<T>;
+  /** Save and close. `move` shifts the active cell afterwards. */
+  commit: (value: unknown, move?: EditMove) => void;
+  cancel: () => void;
+}
+
+/** Column definition with React-specific renderer and editor hooks. */
+export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
+  cellRenderer?: (params: CellRendererParams<T>) => React.ReactNode;
+  cellEditor?: (params: CellEditorParams<T>) => React.ReactNode;
+  headerRenderer?: (column: ColumnDef<T>) => React.ReactNode;
+};
+
+/**
+ * Stable object shared with every row. Its identity never changes, so it does
+ * not defeat row memoization; its fields are refreshed on each grid render.
+ */
+export interface RowContext<T = Record<string, unknown>> {
+  gridId: string;
+  t: Translate;
+  getValue: (rowIndex: number, colIndex: number) => unknown;
+  getEditValue: (rowIndex: number, colIndex: number) => unknown;
+  getValidation: (row: GridRowModel<T>, col: ColumnDef<T>) => ValidationResult | undefined;
+  getSpan: (rowIndex: number, colIndex: number) => CellSpanInfo | undefined;
+  getColumnTitle: (colKey: string) => string;
+  renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
+  renderDetailRow?: (row: GridRowModel<T>) => React.ReactNode;
+  treeEnabled: boolean;
+  masterDetailEnabled: boolean;
+  editInitialText: string | null;
+  commitEdit: (rowIndex: number, colIndex: number, value: unknown, move: EditMove) => void;
+  cancelEdit: () => void;
+  toggleExpand: (row: GridRowModel<T>) => void;
+  toggleMaster: (row: GridRowModel<T>) => void;
+  toggleRowSelected: (row: GridRowModel<T>, rowIndex: number, shiftKey: boolean) => void;
+  setCellValue: (row: GridRowModel<T>, col: ColumnDef<T>, value: unknown) => void;
+  onRowDragStart: (row: GridRowModel<T>, e: React.DragEvent) => void;
+  onRowDragEnd: () => void;
+}
+
+export interface GridRowProps<T = Record<string, unknown>> {
+  row: GridRowModel<T> | undefined;
+  rowIndex: number;
+  top: number;
+  height: number;
+  layout: ColumnLayout<T>;
+  colStart: number;
+  colEnd: number;
+  activeCol: number;
+  editingCol: number;
+  rangeKey: string;
+  fillCol: number;
+  selected: boolean;
+  dragOver: boolean;
+  masterExpanded: boolean;
+  /** Changes when formula results may have changed */
+  dataTick: number;
+  /** Identity of the validation error map */
+  errorTick: unknown;
+  /** Identity of the span map */
+  spanTick: unknown;
+  pinned?: 'top' | 'bottom';
+  ctx: RowContext<T>;
+}
+
+// ==================== CELL EDITOR ====================
+
+interface DefaultEditorProps<T> {
+  params: CellEditorParams<T>;
+}
+
+function toEditText(value: unknown, col: ColumnDef<unknown>): string {
+  if (value === null || value === undefined) return '';
+  if (col.dataType === 'date') {
+    const d = value instanceof Date ? value : new Date(String(value));
+    return Number.isNaN(d.getTime()) ? String(value) : d.toISOString().slice(0, 10);
+  }
+  return String(value);
+}
+
+function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
+  const { column, value, initialText, commit, cancel } = params;
+  const [draft, setDraft] = useState(() =>
+    initialText !== null ? initialText : toEditText(value, column as ColumnDef<unknown>)
+  );
+  const inputRef = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
+  const doneRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    if (el instanceof HTMLInputElement && initialText === null && el.type === 'text') el.select();
+  }, [initialText]);
+
+  const finish = (text: string, move: EditMove) => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    commit(text, move);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      finish(draft, e.shiftKey ? 'up' : 'down');
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      finish(draft, e.shiftKey ? 'left' : 'right');
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      doneRef.current = true;
+      cancel();
+    }
+  };
+
+  if (column.dataType === 'select' || (column.dataType === 'badge' && column.options)) {
+    return (
+      <select
+        ref={inputRef as React.RefObject<HTMLSelectElement>}
+        className="cg-cell-editor"
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const opt = column.options?.find((o) => String(o.value) === e.target.value);
+          if (doneRef.current) return;
+          doneRef.current = true;
+          commit(opt ? opt.value : e.target.value, null);
+        }}
+        onBlur={() => finish(draft, null)}
+        onKeyDown={onKeyDown}
+        aria-label={column.title}
+      >
+        {(column.options ?? []).map((opt) => (
+          <option key={String(opt.value)} value={String(opt.value)}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+    );
+  }
+
+  const numeric = isNumericColumn(column);
+  return (
+    <input
+      ref={inputRef as React.RefObject<HTMLInputElement>}
+      className={`cg-cell-editor${numeric ? ' cg-cell-editor-num' : ''}`}
+      type={column.dataType === 'date' && !draft.startsWith('=') ? 'date' : 'text'}
+      inputMode={numeric && !draft.startsWith('=') ? 'decimal' : undefined}
+      value={draft}
+      spellCheck={false}
+      autoComplete="off"
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => finish(draft, null)}
+      onKeyDown={onKeyDown}
+      aria-label={column.title}
+    />
+  );
+}
+
+// ==================== CELL CONTENT ====================
+
+function renderBuiltIn<T>(
+  col: ColumnDef<T>,
+  value: unknown,
+  formatted: string,
+  row: GridRowModel<T>,
+  ctx: RowContext<T>,
+  interactive: boolean
+): React.ReactNode {
+  switch (col.dataType) {
+    case 'sparkline':
+      return Array.isArray(value) && value.length > 0 ? (
+        <Sparkline values={value as number[]} config={col.sparkline} />
+      ) : null;
+    case 'badge': {
+      if (value === null || value === undefined || value === '') return null;
+      const opt = col.options?.find((o) => o.value === value);
+      return (
+        <span
+          className="cg-badge"
+          style={
+            opt?.color
+              ? ({ '--cg-badge-color': opt.color } as React.CSSProperties)
+              : undefined
+          }
+        >
+          {opt?.label ?? String(value)}
+        </span>
+      );
+    }
+    case 'select': {
+      const opt = col.options?.find((o) => o.value === value);
+      return <span className="cg-cell-text">{opt?.label ?? formatted}</span>;
+    }
+    case 'progress': {
+      if (value === null || value === undefined || value === '') return null;
+      const pct = Math.max(0, Math.min(100, Number(value) || 0));
+      return (
+        <span className="cg-progress" role="img" aria-label={`${pct}%`}>
+          <span className="cg-progress-track">
+            <span className="cg-progress-fill" style={{ width: `${pct}%` }} />
+          </span>
+          <span className="cg-progress-label">{pct}%</span>
+        </span>
+      );
+    }
+    case 'rating': {
+      if (value === null || value === undefined || value === '') return null;
+      const stars = Math.max(0, Math.min(5, Math.round(Number(value) || 0)));
+      return (
+        <span className="cg-rating" role="img" aria-label={`${stars} / 5`}>
+          <span className="cg-rating-on">{'★'.repeat(stars)}</span>
+          <span className="cg-rating-off">{'★'.repeat(5 - stars)}</span>
+        </span>
+      );
+    }
+    case 'boolean': {
+      if (!interactive) return <span className="cg-cell-text">{value ? '✓' : ''}</span>;
+      const editable = typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable);
+      return (
+        <input
+          type="checkbox"
+          className="cg-checkbox"
+          checked={Boolean(value)}
+          disabled={!editable}
+          tabIndex={-1}
+          aria-label={col.title}
+          onChange={(e) => ctx.setCellValue(row, col, e.target.checked)}
+        />
+      );
+    }
+    default:
+      return <span className="cg-cell-text">{formatted}</span>;
+  }
+}
+
+interface FlashEntry {
+  rowId: unknown;
+  value: unknown;
+  seq: number;
+  dir: 'up' | 'down';
+}
+
+// ==================== ROW ====================
+
+function GridRowInner<T>(props: GridRowProps<T>) {
+  const {
+    row,
+    rowIndex,
+    top,
+    height,
+    layout,
+    colStart,
+    colEnd,
+    activeCol,
+    editingCol,
+    rangeKey,
+    fillCol,
+    selected,
+    dragOver,
+    masterExpanded,
+    pinned,
+    ctx,
+  } = props;
+
+  const segments = useMemo(() => parseRowRangeKey(rangeKey), [rangeKey]);
+  const flashRef = useRef<Map<string, FlashEntry> | null>(null);
+  const pendingFlash = useRef<Array<[string, FlashEntry]>>([]);
+
+  useEffect(() => {
+    // Commit flash bookkeeping after paint so StrictMode double renders agree
+    if (pendingFlash.current.length === 0) return;
+    const map = flashRef.current ?? (flashRef.current = new Map());
+    for (const [k, v] of pendingFlash.current) map.set(k, v);
+    pendingFlash.current = [];
+  });
+
+  const rowStyle: React.CSSProperties = {
+    top,
+    height,
+    width: layout.totalWidth,
+  };
+
+  // ---------- Loading skeleton (server-side block not here yet) ----------
+  if (!row) {
+    const cells: React.ReactNode[] = [];
+    const pushSkeleton = (ci: number, style: React.CSSProperties, cls: string) => {
+      cells.push(
+        <div key={ci} className={`cg-cell ${cls}`} style={style}>
+          <span className="cg-skeleton" style={{ width: `${35 + ((rowIndex * 7 + ci * 13) % 50)}%` }} />
+        </div>
+      );
+    };
+    for (let ci = 0; ci < layout.leftCount; ci++) {
+      pushSkeleton(ci, { width: layout.widths[ci], left: layout.stickyLeft[ci] }, 'cg-pinned-left');
+    }
+    const center: React.ReactNode[] = [];
+    for (let ci = colStart; ci < colEnd; ci++) {
+      center.push(
+        <div
+          key={ci}
+          className="cg-cell cg-cell-center-zone"
+          style={{ width: layout.widths[ci], left: layout.centerOffsets[ci] }}
+        >
+          <span className="cg-skeleton" style={{ width: `${35 + ((rowIndex * 7 + ci * 13) % 50)}%` }} />
+        </div>
+      );
+    }
+    return (
+      <div className="cg-row cg-row-loading" style={rowStyle} aria-rowindex={rowIndex + 2} role="row" aria-busy="true">
+        {layout.leading > 0 && <div className="cg-cell cg-pinned-left" style={{ width: layout.leading, left: 0 }} />}
+        {cells}
+        <div className="cg-center" style={{ width: layout.centerWidth }}>
+          {center}
+        </div>
+        {(() => {
+          const right: React.ReactNode[] = [];
+          for (let ci = layout.centerEnd; ci < layout.columns.length; ci++) {
+            right.push(
+              <div
+                key={ci}
+                className={`cg-cell cg-pinned-right${ci === layout.centerEnd ? ' cg-pinned-right-first' : ''}`}
+                style={{ width: layout.widths[ci], right: layout.stickyRight[ci] }}
+              >
+                <span className="cg-skeleton" style={{ width: '60%' }} />
+              </div>
+            );
+          }
+          return right;
+        })()}
+      </div>
+    );
+  }
+
+  // ---------- Master-detail panel ----------
+  if (row.kind === 'detail') {
+    return (
+      <div className="cg-row cg-row-detail" style={rowStyle} role="row" data-ri={rowIndex}>
+        <div className="cg-detail-inner" role="gridcell">
+          {ctx.renderDetailRow ? (
+            ctx.renderDetailRow(row)
+          ) : (
+            <pre className="cg-detail-json">{JSON.stringify(row.data, null, 2)}</pre>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const isGroup = row.kind === 'group';
+  const interactive = !pinned;
+
+  const renderCell = (ci: number, zone: 'left' | 'center' | 'right'): React.ReactNode => {
+    const col = layout.columns[ci];
+    const span = interactive ? ctx.getSpan(rowIndex, ci) : undefined;
+    if (span?.covered) return null;
+
+    let width = layout.widths[ci];
+    if (span && span.colSpan > 1) {
+      for (let s = 1; s < span.colSpan; s++) width += layout.widths[ci + s] ?? 0;
+    }
+
+    const style: React.CSSProperties = { width };
+    let cls = 'cg-cell';
+    if (zone === 'left') {
+      style.left = layout.stickyLeft[ci];
+      cls += ' cg-pinned-left';
+      if (ci === layout.leftCount - 1) cls += ' cg-pinned-left-last';
+    } else if (zone === 'right') {
+      style.right = layout.stickyRight[ci];
+      cls += ' cg-pinned-right';
+      if (ci === layout.centerEnd) cls += ' cg-pinned-right-first';
+    } else {
+      style.left = layout.centerOffsets[ci];
+      cls += ' cg-cell-center-zone';
+    }
+    if (span && span.rowSpan > 1) {
+      style.height = height * span.rowSpan;
+      cls += ' cg-cell-spanned';
+    }
+
+    const isActive = activeCol === ci;
+    const isEditing = editingCol === ci;
+
+    if (interactive) {
+      for (let s = 0; s < segments.length; s++) {
+        const seg = segments[s];
+        if (ci < seg.c0 || ci > seg.c1) continue;
+        cls += ' cg-cell-in-range';
+        if (seg.top) cls += ' cg-range-top';
+        if (seg.bottom) cls += ' cg-range-bottom';
+        if (ci === seg.c0) cls += ' cg-range-left';
+        if (ci === seg.c1) cls += ' cg-range-right';
+      }
+      if (isActive) cls += ' cg-cell-active';
+    }
+
+    const align =
+      col.align ?? (isNumericColumn(col) ? 'right' : col.dataType === 'boolean' ? 'center' : 'left');
+    if (align === 'right') cls += ' cg-cell-right';
+    else if (align === 'center') cls += ' cg-cell-center';
+
+    const value = pinned ? getCellValue(row, col) : ctx.getValue(rowIndex, ci);
+
+    if (col.cellClass) {
+      const extra = typeof col.cellClass === 'function' ? col.cellClass(value, row) : col.cellClass;
+      if (extra) cls += ` ${extra}`;
+    }
+    const userStyle = col.cellStyle?.(value, row);
+    const cellStyle = userStyle ? { ...userStyle, ...style } : style;
+
+    const validation = interactive ? ctx.getValidation(row, col) : undefined;
+    if (validation) cls += validation.severity === 'warning' ? ' cg-cell-warning' : ' cg-cell-invalid';
+
+    let title: string | undefined = validation?.message;
+    if (!title && col.tooltip) title = col.tooltip(value, row);
+
+    let content: React.ReactNode;
+    if (isEditing) {
+      cls += ' cg-cell-editing';
+      const reactCol = col as CobaltGridColumn<T>;
+      const params: CellEditorParams<T> = {
+        value: ctx.getEditValue(rowIndex, ci),
+        initialText: ctx.editInitialText,
+        row,
+        column: col,
+        commit: (v, move) => ctx.commitEdit(rowIndex, ci, v, move ?? null),
+        cancel: ctx.cancelEdit,
+      };
+      content = reactCol.cellEditor ? reactCol.cellEditor(params) : <DefaultCellEditor params={params} />;
+    } else {
+      const formatted = formatCellValue(value, row, col);
+      const reactCol = col as CobaltGridColumn<T>;
+      const rendererParams: CellRendererParams<T> | null =
+        reactCol.cellRenderer || ctx.renderCell
+          ? { value, formattedValue: formatted, row, column: col, rowIndex, colIndex: ci }
+          : null;
+
+      let inner: React.ReactNode;
+      if (reactCol.cellRenderer && !isGroup) {
+        inner = reactCol.cellRenderer(rendererParams as CellRendererParams<T>);
+      } else if (ctx.renderCell && !isGroup) {
+        inner = ctx.renderCell(rendererParams as CellRendererParams<T>);
+      } else {
+        inner = renderBuiltIn(col, value, formatted, row, ctx, interactive);
+      }
+
+      if (isGroup && interactive && (ci === 0 || col.key === row.groupField)) {
+        // The group label is drawn once as a sticky overlay (see below)
+        content = null;
+      } else if (ci === 0 && interactive && row.hasChildren) {
+        const expanded = row.isExpanded ?? true;
+        content = (
+          <span className="cg-tree-cell" style={{ paddingLeft: (row.depth ?? 0) * 18 }}>
+            <button
+              type="button"
+              className="cg-expand-btn"
+              tabIndex={-1}
+              aria-label={ctx.t('toggleGroup')}
+              aria-expanded={expanded}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                ctx.toggleExpand(row);
+              }}
+            >
+              <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={12} />
+            </button>
+            {inner}
+          </span>
+        );
+      } else if (ci === 0 && interactive && ctx.masterDetailEnabled && row.kind === 'data') {
+        content = (
+          <span className="cg-tree-cell">
+            <button
+              type="button"
+              className="cg-expand-btn"
+              tabIndex={-1}
+              aria-label={ctx.t('toggleDetail')}
+              aria-expanded={masterExpanded}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                ctx.toggleMaster(row);
+              }}
+            >
+              <Icon name={masterExpanded ? 'chevronDown' : 'chevronRight'} size={12} />
+            </button>
+            {inner}
+          </span>
+        );
+      } else if (ci === 0 && interactive && ctx.treeEnabled) {
+        content = (
+          <span className="cg-tree-cell" style={{ paddingLeft: (row.depth ?? 0) * 18 + 22 }}>
+            {inner}
+          </span>
+        );
+      } else {
+        content = inner;
+      }
+    }
+
+    // Live-data flash: compare against the value this row slot last painted
+    let flash: React.ReactNode = null;
+    if (col.flashOnChange && interactive && !isGroup) {
+      const prev = flashRef.current?.get(col.key);
+      let entry = prev;
+      if (!prev || prev.rowId !== row.id) {
+        entry = { rowId: row.id, value, seq: 0, dir: 'up' };
+        pendingFlash.current.push([col.key, entry]);
+      } else if (prev.value !== value) {
+        const up = Number(value) >= Number(prev.value);
+        entry = { rowId: row.id, value, seq: prev.seq + 1, dir: up ? 'up' : 'down' };
+        pendingFlash.current.push([col.key, entry]);
+      }
+      if (entry && entry.seq > 0) {
+        flash = <span key={entry.seq} className={`cg-flash cg-flash-${entry.dir}`} aria-hidden="true" />;
+      }
+    }
+
+    return (
+      <div
+        key={col.key}
+        role="gridcell"
+        id={isActive ? `${ctx.gridId}-active` : undefined}
+        aria-colindex={ci + 1}
+        aria-selected={interactive ? isActive || undefined : undefined}
+        aria-invalid={validation && validation.severity !== 'warning' ? true : undefined}
+        className={cls}
+        style={cellStyle}
+        title={title}
+        data-ci={interactive ? ci : undefined}
+      >
+        {flash}
+        {content}
+        {fillCol === ci && !isEditing && (
+          <span className="cg-fill-handle" data-fill="1" title={ctx.t('fillHandle')} />
+        )}
+      </div>
+    );
+  };
+
+  const left: React.ReactNode[] = [];
+  for (let ci = 0; ci < layout.leftCount; ci++) left.push(renderCell(ci, 'left'));
+  const center: React.ReactNode[] = [];
+  for (let ci = colStart; ci < colEnd; ci++) center.push(renderCell(ci, 'center'));
+  const right: React.ReactNode[] = [];
+  for (let ci = layout.centerEnd; ci < layout.columns.length; ci++) right.push(renderCell(ci, 'right'));
+
+  let rowCls = 'cg-row';
+  if (pinned) rowCls += ` cg-row-pinned cg-row-pinned-${pinned}`;
+  else rowCls += rowIndex % 2 === 0 ? ' cg-row-even' : ' cg-row-odd';
+  if (selected) rowCls += ' cg-row-selected';
+  if (isGroup) rowCls += ' cg-row-group';
+  if (dragOver) rowCls += ' cg-row-drag-over';
+
+  const draggableRow = layout.hasRowDrag && !isGroup && !pinned;
+
+  return (
+    <div
+      className={rowCls}
+      style={pinned ? { height, width: layout.totalWidth } : rowStyle}
+      role="row"
+      aria-rowindex={pinned ? undefined : rowIndex + 2}
+      aria-selected={layout.hasRowSelect && !pinned ? selected : undefined}
+      aria-expanded={isGroup || row.hasChildren ? (row.isExpanded ?? true) : undefined}
+      aria-level={row.depth !== undefined ? row.depth + 1 : undefined}
+      data-ri={pinned ? undefined : rowIndex}
+    >
+      {isGroup && !pinned && (
+        <div className="cg-group-overlay" style={{ left: layout.leading }}>
+          <span
+            className="cg-group-overlay-inner"
+            style={{ paddingLeft: (row.depth ?? 0) * 18 }}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => ctx.toggleExpand(row)}
+          >
+            <button
+              type="button"
+              className="cg-expand-btn"
+              tabIndex={-1}
+              aria-label={ctx.t('toggleGroup')}
+              aria-expanded={row.isExpanded ?? true}
+            >
+              <Icon name={(row.isExpanded ?? true) ? 'chevronDown' : 'chevronRight'} size={12} />
+            </button>
+            <span className="cg-group-label">
+              {row.groupField && (
+                <span className="cg-group-field">{ctx.getColumnTitle(row.groupField)}</span>
+              )}
+              <span className="cg-group-value">
+                {row.groupValue === null || row.groupValue === undefined || row.groupValue === ''
+                  ? ctx.t('blanks')
+                  : String(row.groupValue)}
+              </span>
+              <span className="cg-group-count">{(row.groupChildCount ?? 0).toLocaleString()}</span>
+            </span>
+          </span>
+        </div>
+      )}
+      {layout.hasRowDrag && (
+        <div
+          className={`cg-cell cg-cell-util cg-pinned-left${draggableRow ? ' cg-drag-handle' : ''}`}
+          style={{ width: ROW_DRAG_WIDTH, left: 0 }}
+          draggable={draggableRow}
+          onDragStart={draggableRow ? (e) => ctx.onRowDragStart(row, e) : undefined}
+          onDragEnd={draggableRow ? ctx.onRowDragEnd : undefined}
+          title={draggableRow ? ctx.t('dragRow') : undefined}
+        >
+          {draggableRow && <Icon name="grip" size={14} />}
+        </div>
+      )}
+      {layout.hasRowSelect && (
+        <div
+          className="cg-cell cg-cell-util cg-pinned-left"
+          style={{ width: ROW_SELECT_WIDTH, left: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
+        >
+          {!isGroup && !pinned && (
+            <input
+              type="checkbox"
+              className="cg-checkbox"
+              checked={selected}
+              tabIndex={-1}
+              aria-label={ctx.t('selectRow')}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => ctx.toggleRowSelected(row, rowIndex, e.shiftKey)}
+              onChange={() => undefined}
+            />
+          )}
+        </div>
+      )}
+      {left}
+      <div className="cg-center" style={{ width: layout.centerWidth }}>
+        {center}
+      </div>
+      {right}
+    </div>
+  );
+}
+
+export const GridRowView = memo(GridRowInner) as typeof GridRowInner;

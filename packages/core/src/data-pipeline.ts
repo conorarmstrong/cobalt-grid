@@ -1,0 +1,618 @@
+import type {
+  ColumnDef,
+  ColumnFilter,
+  CompoundFilter,
+  GridRow,
+  PaginationState,
+  SortModelItem,
+} from './types.js';
+
+/**
+ * Extracts a cell's raw value from a GridRow using valueGetter, field, or key.
+ */
+export function getCellValue<T = Record<string, unknown>>(
+  row: GridRow<T>,
+  column: ColumnDef<T>
+): unknown {
+  if (column.valueGetter) {
+    return column.valueGetter(row);
+  }
+  const field = column.field ?? column.key;
+  const data = row.data as Record<string, unknown>;
+  if (field in data) {
+    return data[field];
+  }
+  // Support dot-path nested properties (e.g. "address.city")
+  if (field.includes('.')) {
+    const parts = field.split('.');
+    let current: unknown = data;
+    for (const part of parts) {
+      if (current === null || current === undefined || typeof current !== 'object') {
+        return undefined;
+      }
+      current = (current as Record<string, unknown>)[part];
+    }
+    return current;
+  }
+  return undefined;
+}
+
+/**
+ * Formats a cell value for display using valueFormatter or dataType defaults.
+ */
+export function formatCellValue<T = Record<string, unknown>>(
+  value: unknown,
+  row: GridRow<T>,
+  column: ColumnDef<T>
+): string {
+  if (column.valueFormatter) {
+    return column.valueFormatter(value, row, column);
+  }
+  if (value === null || value === undefined) {
+    return '';
+  }
+  switch (column.dataType) {
+    case 'currency': {
+      const num = Number(value);
+      if (Number.isNaN(num)) return String(value);
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: column.currency ?? 'USD',
+        minimumFractionDigits: column.decimals ?? 2,
+        maximumFractionDigits: column.decimals ?? 2,
+      }).format(num);
+    }
+    case 'percent': {
+      const num = Number(value);
+      if (Number.isNaN(num)) return String(value);
+      const decimals = column.decimals ?? 1;
+      return `${(num * 100).toFixed(decimals)}%`;
+    }
+    case 'number': {
+      const num = Number(value);
+      if (Number.isNaN(num)) return String(value);
+      if (column.decimals !== undefined) {
+        return num.toLocaleString('en-US', {
+          minimumFractionDigits: column.decimals,
+          maximumFractionDigits: column.decimals,
+        });
+      }
+      return num.toLocaleString('en-US');
+    }
+    case 'date': {
+      const d = value instanceof Date ? value : new Date(String(value));
+      if (Number.isNaN(d.getTime())) return String(value);
+      return d.toISOString().slice(0, 10);
+    }
+    case 'boolean':
+      return value ? 'true' : 'false';
+    default:
+      return String(value);
+  }
+}
+
+/** Date-looking strings only: V8's Date.parse accepts junk like "Item 1" as a date. */
+// ISO dates (2024-03-09, with optional time) and slash dates with a four-digit year
+// (3/9/2024, 2024/03/09). Dotted and dashed triples such as "1.2.3" are version
+// numbers or part codes far more often than dates, so they stay text.
+const DATE_LIKE =
+  /^\d{4}-\d{1,2}(-\d{1,2})?([T ].*)?$|^\d{1,2}\/\d{1,2}\/\d{4}([T ].*)?$|^\d{4}\/\d{1,2}\/\d{1,2}([T ].*)?$/;
+
+function toComparableNumber(val: unknown): number | null {
+  if (typeof val === 'number') return Number.isNaN(val) ? null : val;
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val.getTime();
+  if (typeof val === 'string' && val.trim() !== '') {
+    const n = Number(val);
+    if (!Number.isNaN(n)) return n;
+    const trimmed = val.trim();
+    if (DATE_LIKE.test(trimmed)) {
+      const t = Date.parse(trimmed);
+      if (!Number.isNaN(t)) return t;
+    }
+  }
+  return null;
+}
+
+export type RowPredicate<T = Record<string, unknown>> = (row: GridRow<T>) => boolean;
+
+function isEmptyValue(raw: unknown): boolean {
+  return raw === null || raw === undefined || raw === '';
+}
+
+/**
+ * Compiles a column filter into a reusable row predicate. All per-filter work
+ * (lower-casing, number parsing, regex construction, set building) happens once
+ * here instead of once per row.
+ */
+export function compileColumnFilter<T = Record<string, unknown>>(
+  filter: ColumnFilter,
+  column: ColumnDef<T> | undefined
+): RowPredicate<T> {
+  if (!column) return () => true;
+  const op = filter.operator;
+
+  if (op === 'isEmpty') return (row) => isEmptyValue(getCellValue(row, column));
+  if (op === 'isNotEmpty') return (row) => !isEmptyValue(getCellValue(row, column));
+
+  if (op === 'in' || op === 'notIn') {
+    const list = Array.isArray(filter.value) ? filter.value : [filter.value];
+    // Dates are matched by timestamp: two Date objects for the same instant are equal
+    const keyOf = (v: unknown) => (v instanceof Date ? `\u0000d${v.getTime()}` : v);
+    const set = new Set<unknown>(list.map(keyOf));
+    const matchesEmpty = set.has(null) || set.has(undefined) || set.has('');
+    const negate = op === 'notIn';
+    return (row) => {
+      const raw = getCellValue(row, column);
+      const hit = isEmptyValue(raw) ? matchesEmpty : set.has(keyOf(raw));
+      return negate ? !hit : hit;
+    };
+  }
+
+  const cs = Boolean(filter.caseSensitive);
+  const target =
+    filter.value === null || filter.value === undefined
+      ? ''
+      : cs
+        ? String(filter.value)
+        : String(filter.value).toLowerCase();
+  const str = (raw: unknown) => (cs ? String(raw) : String(raw).toLowerCase());
+  const numTarget = toComparableNumber(filter.value);
+
+  const numeric = (
+    cmpNum: (a: number, b: number) => boolean,
+    cmpStr: (a: string, b: string) => boolean
+  ): RowPredicate<T> => {
+    return (row) => {
+      const raw = getCellValue(row, column);
+      if (isEmptyValue(raw)) return false;
+      if (numTarget !== null) {
+        const n = toComparableNumber(raw);
+        if (n !== null) return cmpNum(n, numTarget);
+      }
+      return cmpStr(str(raw), target);
+    };
+  };
+
+  switch (op) {
+    case 'contains':
+      return (row) => {
+        const raw = getCellValue(row, column);
+        return !isEmptyValue(raw) && str(raw).includes(target);
+      };
+    case 'notContains':
+      return (row) => {
+        const raw = getCellValue(row, column);
+        return !isEmptyValue(raw) && !str(raw).includes(target);
+      };
+    case 'startsWith':
+      return (row) => {
+        const raw = getCellValue(row, column);
+        return !isEmptyValue(raw) && str(raw).startsWith(target);
+      };
+    case 'endsWith':
+      return (row) => {
+        const raw = getCellValue(row, column);
+        return !isEmptyValue(raw) && str(raw).endsWith(target);
+      };
+    case 'equals':
+      return numeric(
+        (a, b) => a === b,
+        (a, b) => a === b
+      );
+    case 'notEquals':
+      return numeric(
+        (a, b) => a !== b,
+        (a, b) => a !== b
+      );
+    case 'gt':
+      return numeric(
+        (a, b) => a > b,
+        (a, b) => a > b
+      );
+    case 'gte':
+      return numeric(
+        (a, b) => a >= b,
+        (a, b) => a >= b
+      );
+    case 'lt':
+      return numeric(
+        (a, b) => a < b,
+        (a, b) => a < b
+      );
+    case 'lte':
+      return numeric(
+        (a, b) => a <= b,
+        (a, b) => a <= b
+      );
+    case 'between': {
+      const from = toComparableNumber(filter.value);
+      const to = toComparableNumber(filter.valueTo);
+      if (from === null || to === null) return () => false;
+      const lo = Math.min(from, to);
+      const hi = Math.max(from, to);
+      return (row) => {
+        const n = toComparableNumber(getCellValue(row, column));
+        return n !== null && n >= lo && n <= hi;
+      };
+    }
+    case 'regex': {
+      let re: RegExp;
+      try {
+        re = new RegExp(String(filter.value ?? ''), cs ? '' : 'i');
+      } catch {
+        return () => false;
+      }
+      return (row) => {
+        const raw = getCellValue(row, column);
+        return !isEmptyValue(raw) && re.test(String(raw));
+      };
+    }
+    default:
+      return () => true;
+  }
+}
+
+export function evaluateColumnFilter<T = Record<string, unknown>>(
+  row: GridRow<T>,
+  filter: ColumnFilter,
+  columnMap: Map<string, ColumnDef<T>>
+): boolean {
+  return compileColumnFilter(filter, columnMap.get(filter.colKey))(row);
+}
+
+function compileCompoundFilter<T>(
+  compound: CompoundFilter,
+  columnMap: Map<string, ColumnDef<T>>
+): RowPredicate<T> {
+  if (compound.conditions.length === 0) return () => true;
+  const parts = compound.conditions.map((cond) =>
+    'logic' in cond
+      ? compileCompoundFilter(cond, columnMap)
+      : compileColumnFilter(cond, columnMap.get(cond.colKey))
+  );
+  if (compound.logic === 'AND') {
+    return (row) => {
+      for (let i = 0; i < parts.length; i++) if (!parts[i](row)) return false;
+      return true;
+    };
+  }
+  return (row) => {
+    for (let i = 0; i < parts.length; i++) if (parts[i](row)) return true;
+    return false;
+  };
+}
+
+export function evaluateCompoundFilter<T = Record<string, unknown>>(
+  row: GridRow<T>,
+  compound: CompoundFilter,
+  columnMap: Map<string, ColumnDef<T>>
+): boolean {
+  if (compound.conditions.length === 0) return true;
+  if (compound.logic === 'AND') {
+    return compound.conditions.every((cond) =>
+      'logic' in cond
+        ? evaluateCompoundFilter(row, cond, columnMap)
+        : evaluateColumnFilter(row, cond, columnMap)
+    );
+  }
+  return compound.conditions.some((cond) =>
+    'logic' in cond
+      ? evaluateCompoundFilter(row, cond, columnMap)
+      : evaluateColumnFilter(row, cond, columnMap)
+  );
+}
+
+/** Per-row lower-cased search text cache, keyed by the row's data object. */
+export type QuickSearchCache = WeakMap<object, string>;
+
+/**
+ * Filters rows by quickSearch (global full-text across all columns),
+ * per-column filters, and optional compound AND/OR filter tree.
+ * Pass a `searchCache` to make repeated quick searches (typing) near-instant.
+ */
+export function filterRows<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  columns: ColumnDef<T>[],
+  filters: ColumnFilter[],
+  compoundFilter: CompoundFilter | null,
+  quickSearch: string,
+  searchCache?: QuickSearchCache
+): GridRow<T>[] {
+  const trimmedSearch = quickSearch.trim().toLowerCase();
+  const hasFilters = filters.length > 0;
+  const hasCompound = compoundFilter !== null && compoundFilter.conditions.length > 0;
+
+  if (!trimmedSearch && !hasFilters && !hasCompound) {
+    return rows;
+  }
+
+  const columnMap = new Map<string, ColumnDef<T>>();
+  for (const col of columns) {
+    columnMap.set(col.key, col);
+  }
+
+  const predicates: RowPredicate<T>[] = filters.map((f) =>
+    compileColumnFilter(f, columnMap.get(f.colKey))
+  );
+  if (hasCompound && compoundFilter) {
+    predicates.push(compileCompoundFilter(compoundFilter, columnMap));
+  }
+
+  const searchTokens = trimmedSearch ? trimmedSearch.split(/\s+/).filter(Boolean) : [];
+  const searchable = columns.filter((c) => c.dataType !== 'sparkline');
+  const pCount = predicates.length;
+  const tCount = searchTokens.length;
+  const out: GridRow<T>[] = [];
+
+  rowLoop: for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    for (let p = 0; p < pCount; p++) {
+      if (!predicates[p](row)) continue rowLoop;
+    }
+
+    if (tCount > 0) {
+      // Every search token must match somewhere in the row
+      const cacheKey = row.data as unknown as object;
+      let combined = searchCache?.get(cacheKey);
+      if (combined === undefined) {
+        combined = '';
+        for (let c = 0; c < searchable.length; c++) {
+          const val = getCellValue(row, searchable[c]);
+          if (val !== null && val !== undefined && val !== '') {
+            combined += String(val).toLowerCase() + '\u0001';
+          }
+        }
+        if (searchCache && cacheKey !== null && typeof cacheKey === 'object') {
+          searchCache.set(cacheKey, combined);
+        }
+      }
+      for (let t = 0; t < tCount; t++) {
+        if (!combined.includes(searchTokens[t])) continue rowLoop;
+      }
+    }
+
+    out.push(row);
+  }
+  return out;
+}
+
+const NATURAL_COLLATOR = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: 'base',
+});
+
+/**
+ * Text form used to order values in columns that mix types. Everything compares
+ * as natural-order text so the order is a consistent total order (comparing
+ * numbers numerically but numbers against strings as text is not transitive).
+ */
+function textKey(v: unknown): string {
+  return v instanceof Date ? v.toISOString() : String(v);
+}
+
+function defaultCompareValues(a: unknown, b: unknown): number {
+  if (a === b) return 0;
+  return NATURAL_COLLATOR.compare(textKey(a), textKey(b));
+}
+
+type IndexComparator = (a: number, b: number) => number;
+
+const NON_ASCII = /[^\x00-\x7f]/;
+const DIGIT_RUN = /\d+/g;
+
+/**
+ * For all-ASCII string columns, builds case-insensitive natural-order keys
+ * ("item2" before "item10") that sort correctly with plain `<`. Returns null
+ * when any value is not an ASCII string, so the caller falls back to Intl.Collator.
+ */
+function buildAsciiNaturalKeys(values: unknown[]): string[] | null {
+  const keys: string[] = new Array(values.length);
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (typeof v !== 'string' || NON_ASCII.test(v)) return null;
+    const lower = v.toLowerCase();
+    keys[i] =
+      lower.search(/\d/) === -1
+        ? lower
+        : lower.replace(DIGIT_RUN, (m) => {
+            const digits = m.replace(/^0+(?=\d)/, '');
+            // Length prefix makes longer numbers sort after shorter ones. Each '`' (96)
+            // stands for 47 digits so the prefix stays below letters for any run length.
+            const len = digits.length;
+            return '`'.repeat(Math.floor((len - 1) / 47)) + String.fromCharCode(48 + ((len - 1) % 47) + 1) + digits;
+          });
+  }
+  return keys;
+}
+
+/**
+ * Multi-column stable sort with custom comparator and nulls placement support.
+ *
+ * Implementation: every sort key is reduced to a Float64Array of sortable keys
+ * (numbers directly, everything else through a rank table built from the
+ * distinct values), then a Uint32Array of row indices is sorted. Cell values are
+ * read exactly once per row per key, and the collator runs once per distinct
+ * value pair rather than once per row comparison.
+ */
+export function sortRows<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  columns: ColumnDef<T>[],
+  sortModel: SortModelItem[]
+): GridRow<T>[] {
+  if (sortModel.length === 0 || rows.length <= 1) {
+    return rows;
+  }
+
+  const columnMap = new Map<string, ColumnDef<T>>();
+  for (const col of columns) {
+    columnMap.set(col.key, col);
+  }
+
+  const activeSorts = sortModel
+    .map((item) => ({ item, col: columnMap.get(item.colKey) }))
+    .filter((entry): entry is { item: SortModelItem; col: ColumnDef<T> } => Boolean(entry.col));
+
+  if (activeSorts.length === 0) return rows;
+
+  const n = rows.length;
+  const comparators: IndexComparator[] = [];
+  const keyArrays: Float64Array[] = [];
+  let allKeyed = true;
+
+  for (const { item, col } of activeSorts) {
+    const dir = item.direction === 'asc' ? 1 : -1;
+    const nullKey = item.nullsPosition === 'first' ? -Infinity : Infinity;
+    const vals: unknown[] = new Array(n);
+    let numericOnly = true;
+
+    for (let i = 0; i < n; i++) {
+      const v = getCellValue(rows[i], col);
+      vals[i] = v;
+      if (v === null || v === undefined || v === '') continue;
+      const t = typeof v;
+      if (t !== 'number' && t !== 'boolean' && !(v instanceof Date)) numericOnly = false;
+    }
+
+    if (col.comparator) {
+      const custom = col.comparator;
+      const nullsFirst = item.nullsPosition === 'first';
+      allKeyed = false;
+      comparators.push((a, b) => {
+        const va = vals[a];
+        const vb = vals[b];
+        const na = va === null || va === undefined || va === '';
+        const nb = vb === null || vb === undefined || vb === '';
+        if (na || nb) {
+          if (na && nb) return 0;
+          return na === nullsFirst ? -1 : 1;
+        }
+        return dir * custom(va, vb, rows[a], rows[b]);
+      });
+      continue;
+    }
+
+    const keys = new Float64Array(n);
+    if (numericOnly) {
+      for (let i = 0; i < n; i++) {
+        const v = vals[i];
+        if (v === null || v === undefined || v === '') {
+          keys[i] = nullKey;
+        } else if (typeof v === 'number') {
+          keys[i] = v !== v ? nullKey : dir * v;
+        } else if (v instanceof Date) {
+          const time = v.getTime();
+          keys[i] = time !== time ? nullKey : dir * time;
+        } else {
+          keys[i] = v ? dir : 0;
+        }
+      }
+    } else {
+      // Rank path: collate each distinct value once
+      const slotOf = new Map<unknown, number>();
+      const reps: unknown[] = [];
+      const slots = new Int32Array(n);
+      for (let i = 0; i < n; i++) {
+        const v = vals[i];
+        if (
+          v === null ||
+          v === undefined ||
+          v === '' ||
+          (typeof v === 'number' && v !== v) ||
+          (v instanceof Date && v.getTime() !== v.getTime())
+        ) {
+          slots[i] = -1;
+          continue;
+        }
+        const k = typeof v === 'object' ? textKey(v) : v;
+        let slot = slotOf.get(k);
+        if (slot === undefined) {
+          slot = reps.length;
+          slotOf.set(k, slot);
+          reps.push(v);
+        }
+        slots[i] = slot;
+      }
+      const order = reps.map((_, i) => i);
+      const rankOfSlot = new Float64Array(reps.length);
+      const asciiKeys = buildAsciiNaturalKeys(reps);
+      let rank = 0;
+      if (asciiKeys) {
+        // Plain string comparison on precomputed natural keys: far cheaper than a collator
+        order.sort((a, b) => (asciiKeys[a] < asciiKeys[b] ? -1 : asciiKeys[a] > asciiKeys[b] ? 1 : 0));
+        for (let i = 0; i < order.length; i++) {
+          if (i > 0 && asciiKeys[order[i - 1]] !== asciiKeys[order[i]]) rank++;
+          rankOfSlot[order[i]] = rank;
+        }
+      } else {
+        order.sort((a, b) => defaultCompareValues(reps[a], reps[b]));
+        for (let i = 0; i < order.length; i++) {
+          if (i > 0 && defaultCompareValues(reps[order[i - 1]], reps[order[i]]) !== 0) rank++;
+          rankOfSlot[order[i]] = rank;
+        }
+      }
+      for (let i = 0; i < n; i++) {
+        keys[i] = slots[i] === -1 ? nullKey : dir * rankOfSlot[slots[i]];
+      }
+    }
+    keyArrays.push(keys);
+    comparators.push((a, b) => {
+      const d = keys[a] - keys[b];
+      return d === d ? d : 0; // Infinity - Infinity (two nulls) is NaN
+    });
+  }
+
+  const idx = new Uint32Array(n);
+  for (let i = 0; i < n; i++) idx[i] = i;
+
+  if (allKeyed && keyArrays.length === 1) {
+    const k0 = keyArrays[0];
+    idx.sort((a, b) => {
+      const d = k0[a] - k0[b];
+      return d ? d : a - b;
+    });
+  } else if (allKeyed && keyArrays.length === 2) {
+    const k0 = keyArrays[0];
+    const k1 = keyArrays[1];
+    idx.sort((a, b) => {
+      const d = k0[a] - k0[b];
+      if (d) return d;
+      const e = k1[a] - k1[b];
+      return e ? e : a - b;
+    });
+  } else {
+    const count = comparators.length;
+    idx.sort((a, b) => {
+      for (let c = 0; c < count; c++) {
+        const d = comparators[c](a, b);
+        if (d) return d;
+      }
+      return a - b;
+    });
+  }
+
+  const sorted: GridRow<T>[] = new Array(n);
+  for (let i = 0; i < n; i++) sorted[i] = rows[idx[i]];
+  return sorted;
+}
+
+/**
+ * Slices rows for pagination when enabled.
+ */
+export function paginateRows<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  pagination: PaginationState
+): { pageRows: GridRow<T>[]; pageCount: number; clampedPageIndex: number } {
+  if (!pagination.enabled) {
+    return { pageRows: rows, pageCount: 1, clampedPageIndex: 0 };
+  }
+  const pageSize = Math.max(1, pagination.pageSize);
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const clampedPageIndex = Math.max(0, Math.min(pagination.pageIndex, pageCount - 1));
+  const start = clampedPageIndex * pageSize;
+  const end = start + pageSize;
+  return {
+    pageRows: rows.slice(start, end),
+    pageCount,
+    clampedPageIndex,
+  };
+}

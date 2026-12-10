@@ -1,0 +1,443 @@
+/**
+ * Cobalt Grid — Core TypeScript Type Definitions
+ * Framework-agnostic types for data, columns, virtualization, formulas,
+ * enterprise features (grouping, pivoting, tree data, SSRM, audit), and state.
+ */
+
+export type RowId = string | number;
+export type ColumnKey = string;
+export type CellValue = unknown;
+
+export type PinPosition = 'left' | 'right' | null;
+export type SortDirection = 'asc' | 'desc';
+
+export type CellDataType =
+  | 'text'
+  | 'number'
+  | 'currency'
+  | 'percent'
+  | 'date'
+  | 'boolean'
+  | 'select'
+  | 'badge'
+  | 'sparkline'
+  | 'progress'
+  | 'rating'
+  | 'custom';
+
+export type AggregationFnName =
+  | 'sum'
+  | 'avg'
+  | 'min'
+  | 'max'
+  | 'count'
+  | 'first'
+  | 'last'
+  | 'distinctCount';
+
+export type CustomAggregationFn<T = Record<string, unknown>> = (
+  values: unknown[],
+  rows: GridRow<T>[]
+) => unknown;
+
+export interface CellAddress {
+  rowIndex: number;
+  colIndex: number;
+  rowId?: RowId;
+  colKey?: ColumnKey;
+}
+
+export interface CellRange {
+  start: CellAddress;
+  end: CellAddress;
+}
+
+export interface ValidationResult {
+  valid: boolean;
+  message?: string;
+  severity?: 'error' | 'warning';
+}
+
+export type CellValidator<T = Record<string, unknown>> = (
+  value: unknown,
+  row: GridRow<T>,
+  column: ColumnDef<T>
+) => ValidationResult | boolean | string;
+
+export interface SparklineConfig {
+  type: 'line' | 'area' | 'bar' | 'winloss';
+  color?: string;
+  negativeColor?: string;
+  fillOpacity?: number;
+  showPoints?: boolean;
+}
+
+export interface SelectOption {
+  label: string;
+  value: string | number | boolean;
+  color?: string;
+}
+
+export interface ColumnDef<T = Record<string, unknown>> {
+  key: ColumnKey;
+  title: string;
+  field?: keyof T & string;
+  dataType?: CellDataType;
+  width?: number;
+  minWidth?: number;
+  maxWidth?: number;
+  flex?: number;
+  pinned?: PinPosition;
+  hidden?: boolean;
+  sortable?: boolean;
+  filterable?: boolean;
+  editable?: boolean | ((row: GridRow<T>) => boolean);
+  resizable?: boolean;
+  reorderable?: boolean;
+  align?: 'left' | 'center' | 'right';
+  groupHeader?: string;
+  /** Value getter for computed or nested fields */
+  valueGetter?: (row: GridRow<T>) => unknown;
+  /** Value setter for custom write-back */
+  valueSetter?: (row: GridRow<T>, value: unknown) => T;
+  /** Display formatter */
+  valueFormatter?: (value: unknown, row: GridRow<T>, column: ColumnDef<T>) => string;
+  /** Custom sort comparator */
+  comparator?: (a: unknown, b: unknown, rowA: GridRow<T>, rowB: GridRow<T>) => number;
+  /** Aggregation function for grouping / pivot / summary */
+  aggFunc?: AggregationFnName | CustomAggregationFn<T>;
+  /** Options for 'select' or 'badge' column types */
+  options?: SelectOption[];
+  /** Currency code for 'currency' dataType (default: 'USD') */
+  currency?: string;
+  /** Decimal precision for numeric formatting */
+  decimals?: number;
+  /** Sparkline configuration for 'sparkline' dataType */
+  sparkline?: SparklineConfig;
+  /** Cell validators */
+  validators?: CellValidator<T>[];
+  /** Dynamic cell spanning */
+  colSpan?: (row: GridRow<T>, rowIndex: number) => number;
+  rowSpan?: (row: GridRow<T>, rowIndex: number) => number;
+  /** Conditional CSS class or style token */
+  cellClass?: string | ((value: unknown, row: GridRow<T>) => string);
+  /** Header tooltip / description */
+  description?: string;
+  /** Inline style for a cell, computed from its value */
+  cellStyle?: (value: unknown, row: GridRow<T>) => Record<string, string | number> | undefined;
+  /** Cell tooltip text */
+  tooltip?: (value: unknown, row: GridRow<T>) => string | undefined;
+  /** Extra CSS class for the header cell */
+  headerClass?: string;
+  /** Flash the cell green/red when its numeric value changes (live data) */
+  flashOnChange?: boolean;
+  /** Which filter UI to offer. Defaults from dataType. */
+  filterType?: 'text' | 'number' | 'date' | 'set';
+  /** Hide the column menu button for this column */
+  suppressMenu?: boolean;
+}
+
+export type GridRowKind = 'data' | 'group' | 'detail' | 'pinned-top' | 'pinned-bottom' | 'loading';
+
+export interface GridRow<T = Record<string, unknown>> {
+  id: RowId;
+  data: T;
+  kind?: GridRowKind;
+  /** Nesting depth for grouping or tree data */
+  depth?: number;
+  /** Group key value if kind === 'group' */
+  groupKey?: string;
+  groupField?: ColumnKey;
+  groupValue?: unknown;
+  groupChildCount?: number;
+  /** Tree path (e.g. ['Engineering', 'Frontend', 'Alice']) */
+  treePath?: string[];
+  parentId?: RowId | null;
+  hasChildren?: boolean;
+  isExpanded?: boolean;
+  /** Master-detail parent row reference if kind === 'detail' */
+  masterRowId?: RowId;
+  /** Custom row height override */
+  height?: number;
+  /** Formula map for cells in this row: colKey -> raw formula string (e.g. '=SUM(B1:B5)') */
+  formulas?: Record<ColumnKey, string>;
+}
+
+export interface SortModelItem {
+  colKey: ColumnKey;
+  direction: SortDirection;
+  nullsPosition?: 'first' | 'last';
+}
+
+export type FilterOperator =
+  | 'contains'
+  | 'notContains'
+  | 'equals'
+  | 'notEquals'
+  | 'startsWith'
+  | 'endsWith'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'between'
+  | 'in'
+  | 'notIn'
+  | 'isEmpty'
+  | 'isNotEmpty'
+  | 'regex';
+
+export interface ColumnFilter {
+  colKey: ColumnKey;
+  operator: FilterOperator;
+  value?: unknown;
+  valueTo?: unknown;
+  caseSensitive?: boolean;
+}
+
+export interface CompoundFilter {
+  logic: 'AND' | 'OR';
+  conditions: Array<ColumnFilter | CompoundFilter>;
+}
+
+export interface PaginationState {
+  enabled: boolean;
+  pageIndex: number;
+  pageSize: number;
+}
+
+export interface GroupingState {
+  columns: ColumnKey[];
+  expandedGroups: Record<string, boolean>;
+  defaultExpanded?: boolean;
+}
+
+export interface TreeDataConfig<T = Record<string, unknown>> {
+  enabled: boolean;
+  getDataPath?: (data: T) => string[];
+  idField?: keyof T & string;
+  parentIdField?: keyof T & string;
+  expandedIds?: Record<string, boolean>;
+  defaultExpanded?: boolean;
+}
+
+export interface PivotConfig {
+  enabled: boolean;
+  rowGroupColumns: ColumnKey[];
+  pivotColumns: ColumnKey[];
+  valueColumns: Array<{
+    colKey: ColumnKey;
+    aggFunc: AggregationFnName;
+    label?: string;
+  }>;
+  showRowTotals?: boolean;
+  showGrandTotal?: boolean;
+}
+
+export interface MasterDetailConfig<T = Record<string, unknown>> {
+  enabled: boolean;
+  detailHeight?: number;
+  isRowMaster?: (row: GridRow<T>) => boolean;
+}
+
+export interface ServerBlockRequest {
+  startRow: number;
+  endRow: number;
+  sortModel: SortModelItem[];
+  filters: ColumnFilter[];
+  quickSearch: string;
+  groupColumns: ColumnKey[];
+}
+
+export interface ServerBlockResponse<T = Record<string, unknown>> {
+  rows: T[];
+  totalRows: number;
+}
+
+export interface ServerDataSource<T = Record<string, unknown>> {
+  getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>;
+  blockSize?: number;
+  maxCachedBlocks?: number;
+}
+
+export interface AuditEntry {
+  id: string;
+  timestamp: number;
+  actor: 'user' | 'ai' | 'system';
+  actorLabel?: string;
+  action: 'cell-edit' | 'batch-edit' | 'row-add' | 'row-delete' | 'formula-edit' | 'paste' | 'fill' | 'undo' | 'redo' | 'ai-proposal' | 'ai-approved' | 'ai-rejected' | 'ai-rolled-back';
+  summary: string;
+  changes: Array<{
+    rowId: RowId;
+    colKey: ColumnKey;
+    before: unknown;
+    after: unknown;
+  }>;
+  approved?: boolean;
+  rolledBack?: boolean;
+}
+
+export interface SerializedGridState {
+  version: number;
+  /** Columns whose width was set by the user; these keep their width instead of flexing */
+  userSizedColumns?: ColumnKey[];
+  columnOrder: ColumnKey[];
+  columnWidths: Record<ColumnKey, number>;
+  hiddenColumns: ColumnKey[];
+  pinnedColumns: Record<ColumnKey, PinPosition>;
+  sortModel: SortModelItem[];
+  filters: ColumnFilter[];
+  quickSearch: string;
+  pagination: PaginationState;
+  grouping: GroupingState;
+  pivot: PivotConfig;
+}
+
+export interface GridState<T = Record<string, unknown>> {
+  rawRows: GridRow<T>[];
+  processedRows: GridRow<T>[];
+  visibleRows: GridRow<T>[];
+  pinnedTopRows: GridRow<T>[];
+  pinnedBottomRows: GridRow<T>[];
+  columns: ColumnDef<T>[];
+  visibleColumns: ColumnDef<T>[];
+  columnOrder: ColumnKey[];
+  columnWidths: Record<ColumnKey, number>;
+  hiddenColumns: Set<ColumnKey>;
+  pinnedColumns: Record<ColumnKey, PinPosition>;
+  sortModel: SortModelItem[];
+  filters: ColumnFilter[];
+  compoundFilter: CompoundFilter | null;
+  quickSearch: string;
+  pagination: PaginationState;
+  grouping: GroupingState;
+  treeData: TreeDataConfig<T>;
+  pivot: PivotConfig;
+  masterDetail: MasterDetailConfig<T>;
+  expandedMasterRows: Set<RowId>;
+  selectedRowIds: Set<RowId>;
+  activeCell: CellAddress | null;
+  selectionRanges: CellRange[];
+  editingCell: CellAddress | null;
+  validationErrors: Record<string, ValidationResult>;
+  totalRowCount: number;
+  filteredRowCount: number;
+  pageCount: number;
+  /** Bumps on every emitted change */
+  version: number;
+  /** Bumps only when row data changes (edits, transactions, setRows) */
+  dataVersion: number;
+  /** Final pixel width per visible column after flex distribution */
+  resolvedWidths: Record<ColumnKey, number>;
+  /** Server-side row model status */
+  serverSide: ServerSideState;
+}
+
+export interface ServerSideState {
+  enabled: boolean;
+  loading: boolean;
+  /** True until the first block has arrived */
+  initialLoad: boolean;
+  error: string | null;
+}
+
+export interface CellUpdate {
+  rowId: RowId;
+  colKey: ColumnKey;
+  value: unknown;
+}
+
+/** Batched row changes applied with a single pipeline pass. */
+export interface RowTransaction<T = Record<string, unknown>> {
+  add?: Array<T | GridRow<T>>;
+  /** Insert position for `add` (appends when omitted) */
+  addIndex?: number;
+  /** Rows matched by id; their data replaces (or with `merge`, patches) the existing row */
+  update?: Array<T | GridRow<T>>;
+  remove?: RowId[];
+  /** Shallow-merge `update` payloads into existing row data instead of replacing */
+  merge?: boolean;
+}
+
+export interface RowTransactionResult<T = Record<string, unknown>> {
+  added: GridRow<T>[];
+  updated: GridRow<T>[];
+  removed: GridRow<T>[];
+}
+
+export interface GridOptions<T = Record<string, unknown>> {
+  rows?: Array<T | GridRow<T>>;
+  columns: ColumnDef<T>[];
+  getRowId?: (data: T, index: number) => RowId;
+  pinnedTopRows?: Array<T | GridRow<T>>;
+  pinnedBottomRows?: Array<T | GridRow<T>>;
+  defaultRowHeight?: number;
+  defaultColumnWidth?: number;
+  sortModel?: SortModelItem[];
+  filters?: ColumnFilter[];
+  compoundFilter?: CompoundFilter | null;
+  quickSearch?: string;
+  pagination?: Partial<PaginationState>;
+  grouping?: Partial<GroupingState>;
+  treeData?: Partial<TreeDataConfig<T>>;
+  pivot?: Partial<PivotConfig>;
+  masterDetail?: Partial<MasterDetailConfig<T>>;
+  enableFormulas?: boolean;
+  maxUndoHistory?: number;
+  /** Server-side row model: rows are fetched in blocks as the user scrolls */
+  serverSide?: ServerDataSource<T>;
+}
+
+export interface VirtualRange {
+  startIndex: number;
+  endIndex: number;
+  offsetStart: number;
+  totalSize: number;
+  items: Array<{
+    index: number;
+    offset: number;
+    size: number;
+  }>;
+}
+
+export interface ViewportMetrics {
+  scrollTop: number;
+  scrollLeft: number;
+  viewportHeight: number;
+  viewportWidth: number;
+  rowRange: VirtualRange;
+  centerColRange: VirtualRange;
+  leftPinnedCols: Array<{ index: number; colKey: ColumnKey; offset: number; width: number }>;
+  rightPinnedCols: Array<{ index: number; colKey: ColumnKey; offset: number; width: number }>;
+  leftPinnedWidth: number;
+  rightPinnedWidth: number;
+  centerTotalWidth: number;
+}
+
+/** Helper to wrap plain records into GridRow objects (API-compatible with Ace Grid's createGridRowsFromRecords) */
+export function createGridRowsFromRecords<T extends Record<string, unknown>>(
+  records: T[],
+  getRowId?: (record: T, index: number) => RowId
+): GridRow<T>[] {
+  return records.map((record, index) => {
+    const id = getRowId
+      ? getRowId(record, index)
+      : (record.id as RowId | undefined) ?? `row-${index}`;
+    return {
+      id,
+      data: { ...record },
+      kind: 'data',
+    };
+  });
+}
+
+export function isGridRow<T>(item: T | GridRow<T>): item is GridRow<T> {
+  return (
+    typeof item === 'object' &&
+    item !== null &&
+    'id' in item &&
+    'data' in item &&
+    typeof (item as GridRow<T>).data === 'object' &&
+    (item as GridRow<T>).data !== null
+  );
+}

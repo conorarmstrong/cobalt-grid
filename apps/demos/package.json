@@ -1,0 +1,19 @@
+{
+  "name": "@cobalt-grid/demos",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@cobalt-grid/core": "^1.0.0",
+    "@cobalt-grid/react": "^1.0.0",
+    "@cobalt-grid/web-components": "^1.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

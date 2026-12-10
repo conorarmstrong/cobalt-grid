@@ -1,0 +1,268 @@
+# Keyboard and mouse
+
+This page lists every key and pointer action in the React grid, taken from the key handler and the pointer handlers in the source, and then the accessibility attributes it sets. The custom element has none of this. It has header-click sorting and double-click editing only.
+
+On macOS, Cmd works wherever Ctrl is listed. The grid treats the two the same.
+
+Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [Theming](THEMING.md).
+
+## Contents
+
+1. [Focus](#focus)
+2. [Navigation](#navigation)
+3. [Selecting cells](#selecting-cells)
+4. [Editing](#editing)
+5. [Clipboard](#clipboard)
+6. [Fill](#fill)
+7. [Rows, groups and trees](#rows-groups-and-trees)
+8. [Undo and redo](#undo-and-redo)
+9. [Mouse: body](#mouse-body)
+10. [Mouse: headers](#mouse-headers)
+11. [Menus and popovers](#menus-and-popovers)
+12. [What the keyboard cannot do](#what-the-keyboard-cannot-do)
+13. [Accessibility semantics](#accessibility-semantics)
+
+## Focus
+
+The scrolling body is one focusable element (`tabindex="0"`). Click a cell, or Tab into the grid, and keys act on the active cell. Keys pressed inside a text input, select or button within the grid, such as a floating filter, are left to that control. The grid does not act on them.
+
+With no active cell, an arrow key activates the first rendered row, first column. Tab with no active cell moves focus on as normal.
+
+## Navigation
+
+| Key | Context | Action |
+| --- | --- | --- |
+| Arrow keys | Active cell | Move one cell. The grid stops at its edges. |
+| Ctrl + Up or Down | Active cell | Jump to the first or last row, same column. |
+| Ctrl + Left or Right | Active cell | Jump to the first or last column, same row. |
+| Home | Active cell | First column of the row. |
+| End | Active cell | Last column of the row. |
+| Ctrl + Home | Active cell | First cell of the grid. |
+| Ctrl + End | Active cell | Last row, last column. |
+| Page Up, Page Down | Active cell | Move by one screen of rows, less one row. |
+| Tab | Active cell | Next cell, wrapping to the first cell of the next row. |
+| Shift + Tab | Active cell | Previous cell, wrapping to the last cell of the previous row. |
+
+Tab at the very last cell, and Shift + Tab at the first, are not intercepted, so focus leaves the grid. Moving the active cell scrolls it into view.
+
+The jumps go to the grid's edges. They do not stop at the edge of a block of data as a spreadsheet does.
+
+## Selecting cells
+
+| Key or action | Context | Action |
+| --- | --- | --- |
+| Shift + arrow keys | Active cell | Extend the current range from the active cell. The Ctrl, Home, End and Page variants extend too. |
+| Ctrl + A | Active cell | Select every cell. |
+| Escape | A multi-cell or multi-range selection | Collapse to the active cell. |
+
+The status bar shows count, sum, average, minimum and maximum for a selection of more than one cell. Above 250,000 selected cells only the count is shown.
+
+## Editing
+
+| Key | Context | Action |
+| --- | --- | --- |
+| F2 | Active cell | Start editing, with the content selected. |
+| Enter | Active cell | Start editing, with the content selected. |
+| A printable character | Active cell | Start editing and replace the content with that character. Ignored with Ctrl, Cmd or Alt held. |
+| Enter | Active cell that cannot be edited | Move down one row. Shift + Enter moves up. |
+| Space | Editable boolean cell | Toggle the value. Booleans have no editor. |
+| Delete, Backspace | Active cell or selection | Clear all editable cells in the selection. Boolean cells become `false`, others `null`. One undo step. |
+
+Editing applies only to cells whose column is `editable` and that are not on a group or detail row. Boolean and sparkline cells never open an editor.
+
+Inside the built-in editor:
+
+| Key | Action |
+| --- | --- |
+| Enter | Save and move down. |
+| Shift + Enter | Save and move up. |
+| Tab | Save and move right. |
+| Shift + Tab | Save and move left. |
+| Escape | Cancel. |
+| Click or focus elsewhere | Save and stay. |
+
+A `select` editor saves as soon as you choose an option. A `date` column uses the browser's date input. A custom `cellEditor` decides its own keys and calls `commit` or `cancel`.
+
+Double-clicking a cell also starts editing, except on a group row or on the first cell of a row with children, where it expands or collapses instead.
+
+In the formula bar (`showFormulaBar`), Enter commits the typed value to the active cell and returns focus to the grid. Escape restores the cell's current content.
+
+## Clipboard
+
+The grid uses the browser's copy, cut and paste events on its body, so the usual shortcuts work, and so does the browser's own Edit menu.
+
+| Key | Action |
+| --- | --- |
+| Ctrl + C | Copy the current range. |
+| Ctrl + X | Copy the current range, then clear its editable cells. One undo step. |
+| Ctrl + V | Paste at the top-left cell of the current range. |
+
+What is copied:
+
+- Only the current range, which is the last one if you have several.
+- Computed values, not formulas. A formula cell copies its result.
+- Two formats on the clipboard: tab-separated text, and an HTML table. No header row.
+- Cells containing tabs, line breaks or quotes are quoted as Excel does, so the text pastes into Excel and Google Sheets with the layout intact.
+- `Date` values copy as `YYYY-MM-DD`.
+
+What is pasted:
+
+- The text format only. HTML is ignored. Quoted fields, tabs and line breaks inside quotes, and `\r\n`, `\r` or `\n` endings are all read.
+- Starting at the top-left of the current range. A matrix that runs past the last row or column is cut off. The grid does not add rows.
+- A single copied value fills the whole selected range, up to 50,000 rows.
+- Each value is converted by the column type. Numeric columns accept currency symbols, thousands separators, a percent sign (which divides by 100 for `number`, `currency` and `percent`, and not for `progress` and `rating`) and accounting negatives such as `(1,234.50)`. Boolean columns accept `true`, `1`, `yes`, `y` and `on`, and their opposites. Date columns accept `YYYY-MM-DD`, `YYYY/MM/DD`, `M/D/YYYY` and textual dates. Values that do not convert are pasted as text.
+- A string that starts with `=` is stored as a formula, exactly as written. References are not shifted.
+- Cells that are not editable, and group or detail rows, are skipped. Cells whose value would not change are skipped.
+- One undo step labelled Paste, and one `onCellValueChanged` call with source `'paste'`.
+
+The right-click menu offers Copy, Copy with headers, Cut and Paste as well. They go through `navigator.clipboard`, so they need a secure context, and Paste asks the browser for permission to read the clipboard.
+
+## Fill
+
+Drag the fill handle at the bottom-right corner of the selection, or press Ctrl + D to fill down. The handle shows only when `enableFillHandle` is on and no cell is being edited.
+
+| Action | Result |
+| --- | --- |
+| Drag the handle | Extends along the dominant axis only, down, up, left or right. On release the added cells are filled. |
+| Ctrl + D | Fills the rest of the selected rows from the first row of the selection. Needs a selection of more than one row. It uses the same smart fill, so a single date or `Item 1` counts up instead of being copied. |
+
+Smart fill continues the pattern in the source cells:
+
+- Numbers in a constant step (`1, 2, 3` gives `4, 5`), in any direction. A list that is not a progression repeats.
+- Dates written as `YYYY-MM-DD`, and `Date` values, by day, or by month when the day of the month is constant.
+- Weekday and month names, long and short, keeping their capitalisation.
+- Text ending in a number (`Item 1` gives `Item 2`). Leading zeros keep their width.
+- Formulas, with relative references shifted and `$` references held. This is the way to repeat a formula, since copy and paste carries values.
+
+Anything else repeats the source cells in order. Source cells are never rewritten, and cells that are not editable are skipped. A fill is one undo step labelled Smart Fill.
+
+## Rows, groups and trees
+
+| Key | Context | Action |
+| --- | --- | --- |
+| Space | Row selection is on, on a data row | Toggle the row's checkbox. Shift + Space selects the range back to the last toggled row. |
+| Space | A group row, or a row with children, when it is not otherwise handled | Expand or collapse. |
+| Enter | A group row | Expand or collapse. |
+| Enter | First cell of a row with children, when that column is not editable | Expand or collapse. |
+
+Space on a boolean cell toggles it when the column is editable. If that does not apply, row selection comes next, and expand and collapse after that. There are no arrow-key shortcuts to expand or collapse a node.
+
+## Undo and redo
+
+| Key | Action |
+| --- | --- |
+| Ctrl + Z | Undo. |
+| Ctrl + Shift + Z | Redo. |
+| Ctrl + Y | Redo. |
+
+History covers cell edits, formula bar edits, paste, cut, clear, fill and boolean toggles, and the toolbar buttons do the same. It holds 100 steps by default (`maxUndoHistory`). It does not cover row adds, removes, moves or transactions.
+
+## Mouse: body
+
+| Action | Result |
+| --- | --- |
+| Click a cell | Select it and focus the grid. Fires `onRowClicked`. |
+| Shift + click | Extend the current range from the active cell. |
+| Ctrl + click | Add a new range, so a selection can have several separate ranges. |
+| Drag across cells | Extend the range from the active cell. |
+| Double-click a cell | Start editing. On a group row, or the first cell of a row with children, expand or collapse instead. Fires `onRowDoubleClicked`. |
+| Right-click a cell | If the cell is outside the selection, select it. Then open the cell menu (`enableContextMenu`). |
+| Drag the fill handle | Fill. See [Fill](#fill). |
+| Click a row checkbox | Toggle the row. Shift + click selects the range back to the last toggled row. |
+| Click the header checkbox | Select all rows on every page. Group and detail rows are not selected. Click again to clear. |
+| Drag a row handle | With `enableRowDrag`. Drop it on another row to move it to that row's place in the stored order, then `onRowMoved` fires. While a sort is active the visible order does not change. |
+| Click a chevron | Expand or collapse a group, tree node or master-detail row. |
+
+Dragging does not scroll the grid when you reach an edge. To extend a range past the visible area, scroll first and Shift + click, or use Shift with the arrow keys.
+
+## Mouse: headers
+
+| Action | Result |
+| --- | --- |
+| Click a header | Sort by that column: ascending, then descending, then off. Does nothing when `sortable` is `false`. |
+| Shift, Ctrl or Cmd + click | Add the column to a multi-column sort, or change its direction within it. A number shows the order. |
+| Drag a header to another header | Reorder. The column takes the target's place: moving right puts it after the target, moving left puts it before. A column dropped on a pinned or unpinned column joins that zone. `reorderable: false` prevents the drag. |
+| Drag a header onto the group panel | Group by that column (`showGroupPanel`). |
+| Drag the right edge | Resize. The width is clamped to the column's `minWidth` and `maxWidth`. A resized column leaves flex sizing. |
+| Double-click the right edge | Fit that column to its content. |
+| Right-click a header | Open the column menu at the pointer (`enableColumnMenu`). |
+| Click the menu button | Open the column menu. |
+| Click the filter icon | Open the column menu on its filter tab. The icon shows only on filtered columns. |
+| Click a column band | Collapse or expand the band to its first column, when the band has more than one column. |
+| Type in a floating filter | Filter as you type. See [Floating filter quick syntax](GETTING_STARTED.md#floating-filter-quick-syntax). |
+
+## Menus and popovers
+
+The column menu, cell menu, export menu and columns panel open as popovers.
+
+| Key | Action |
+| --- | --- |
+| Escape | Close the popover. |
+| Arrow Down, Arrow Up | Next or previous item. Wraps around. |
+| Home, End | First or last item. |
+| Enter, Space | Run the focused item. |
+| Tab | Move through the controls in the popover, such as the tabs and the filter inputs. |
+
+The first enabled item takes focus when a menu opens. A click outside the popover, or a resize of the window, also closes it. After a cell menu action, focus returns to the grid.
+
+## What the keyboard cannot do
+
+These actions are pointer only. Use the API from your own controls when keyboard users need them.
+
+| Action | Alternative |
+| --- | --- |
+| Sort a column from its header | Call `api.engine.toggleSort(key)` or `setSortModel` from a button you provide. |
+| Open the column menu, filter, pin, hide or autosize | The toolbar Columns panel opens with Tab and Enter and shows and hides columns. Pinning, autosize and the filter tab need the API: `engine.setColumnPinned`, `api.autoSizeColumns`, `engine.setColumnFilter`. |
+| Resize or reorder columns | `engine.setColumnWidth`, `engine.moveColumn`. |
+| Open the cell menu | The menu opens on the pointer's contextmenu event over a cell. The keyboard menu key does not open it. |
+| Group by dragging to the panel | `engine.setGrouping`. |
+| Reorder rows by dragging | `engine.moveRow`. |
+| Fill by dragging the handle | Ctrl + D fills down. There is no keyboard fill right, up or left. |
+| Collapse a band | `engine.setColumnsHidden`. |
+
+The toolbar controls, the floating filter inputs and the formula bar are native inputs and buttons, so they are reachable with Tab.
+
+## Accessibility semantics
+
+The attributes below are what the code sets.
+
+**Structure**
+
+| Element | Role and attributes |
+| --- | --- |
+| Scrolling body | `role="grid"`, `tabindex="0"`, `aria-multiselectable="true"`, `aria-rowcount` (data rows plus one for the header), `aria-colcount` (visible columns, not counting the checkbox and drag columns), `aria-busy` while loading, `aria-activedescendant` pointing at the active cell. |
+| Header block and body | `role="rowgroup"`. |
+| Header row | `role="row"`, `aria-rowindex="1"`. |
+| Column band row | `role="row"`. Bands are `role="columnheader"`, with `aria-expanded` when they can collapse. |
+| Header cell | `role="columnheader"`, `aria-colindex`, `aria-sort` (`ascending`, `descending`, or `none`; omitted when the column is not sortable). |
+| Floating filter row | `role="presentation"`. Each input has `aria-label="Filter <title>"`. |
+| Body row | `role="row"`, `aria-rowindex` (index plus 2), `aria-selected` when row selection is on, `aria-expanded` for group and expandable rows, `aria-level` (depth plus 1) when the row has a depth, `aria-busy` on server-side placeholder rows. |
+| Body cell | `role="gridcell"`, `aria-colindex`, `aria-selected` on the active cell, `aria-invalid` on cells with an error (not a warning). The active cell has the id that `aria-activedescendant` refers to. |
+| Pinned top and bottom rows | `role="row"` and cells, with no `aria-rowindex`. |
+| Master-detail row | `role="row"` with one `role="gridcell"` holding the detail content. |
+
+**Controls and feedback**
+
+| Element | Attributes |
+| --- | --- |
+| Toolbar | `role="toolbar"`, `aria-label="Grid toolbar"`. |
+| Search box | `type="search"`, `aria-label` from `searchPlaceholder`. |
+| Chart button | `aria-pressed`. |
+| Columns and column-menu buttons | `aria-haspopup="dialog"`, and for the header button `aria-label="Column menu: <title>"`. |
+| Expand buttons | `aria-expanded` and an `aria-label` from `toggleGroup` or `toggleDetail`. |
+| Checkboxes | `aria-label` from `selectRow`, `selectAllRows`, or the column title for boolean cells. |
+| Popovers | `role="dialog"` with an `aria-label`. Menus use `role="menu"`, `role="menuitem"` and `role="separator"`. Tab strips use `role="tablist"` and `role="tab"` with `aria-selected`. |
+| Progress and rating cells | `role="img"` with `aria-label` such as `72%` or `4 / 5`. |
+| Sparkline | An `<svg>` with `aria-label="Sparkline"`. |
+| Loading, empty and error overlays | `role="status"` for loading and empty, `role="alert"` for a server error. |
+| Live region | A visually hidden `aria-live="polite"` element. It announces "Sorted by <column> <direction>" and "Sort cleared" when the sort changes, and "<n> rows shown" when the filters, the search or the filtered row count change, which includes row count changes from streaming data. The text comes from `announceSorted`, `announceSortCleared` and `announceFiltered`. |
+| Validation | A cell's message appears as its `title`, and `aria-invalid` marks errors. Errors are not announced. |
+
+Limits:
+
+- Edits, selection changes and validation results are not announced.
+- The toolbar's `aria-label` and the formula input's `aria-label` ("Formula") are fixed English strings and cannot be replaced through `localeText`.
+- The active cell's id exists only while its row is rendered. After the cell scrolls far enough off screen to be removed, `aria-activedescendant` points at nothing until it returns.
+- Header cells are not focusable, so sorting, the column menu and resizing are not reachable by keyboard. See [the previous section](#what-the-keyboard-cannot-do).
+- `prefers-reduced-motion` and `forced-colors` are handled in the stylesheet. See [Theming](THEMING.md#reduced-motion-and-forced-colours).
+- The `high-contrast` theme is a separate, authored theme.
