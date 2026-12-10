@@ -1,0 +1,222 @@
+import { TransportError, type TransportErrorCode } from './errors.js';
+import { HttpTransport, type HttpTransportOptions } from './http-transport.js';
+import {
+  WEBSOCKET_SUBPROTOCOL,
+  type ChangeEvent,
+  type ErrorMessage,
+  type Mutation,
+  type MutationResult,
+  type ResetReply,
+  type SubscribeMessage,
+} from './protocol.js';
+import type { PushHandlers, PushSubscription, SubscribeContext } from './transport.js';
+
+/** The part of WebSocket this package uses. */
+export interface WebSocketLike {
+  readonly readyState: number;
+  onopen: ((ev: unknown) => void) | null;
+  onmessage: ((ev: { data: unknown }) => void) | null;
+  onclose: ((ev: { code: number }) => void) | null;
+  onerror: ((ev: unknown) => void) | null;
+  send(data: string): void;
+  close(code?: number): void;
+}
+
+export type WebSocketConstructor = new (url: string, protocols?: string | string[]) => WebSocketLike;
+
+export interface WebSocketTransportOptions extends HttpTransportOptions {
+  /** Default: globalThis.WebSocket */
+  webSocket?: WebSocketConstructor;
+  /**
+   * A browser WebSocket cannot set headers. Pass a short-lived token here and it goes in
+   * the `token` query parameter. Without one, the browser's cookies authenticate the socket.
+   */
+  token?: string | (() => string);
+}
+
+const OPEN = 1;
+
+const CLOSE_CODES: Record<number, { code: TransportErrorCode; fatal: boolean }> = {
+  4400: { code: 'bad_request', fatal: true },
+  4401: { code: 'unauthorized', fatal: false },
+  4403: { code: 'forbidden', fatal: true },
+  4404: { code: 'not_found', fatal: true },
+  4429: { code: 'rate_limited', fatal: false },
+  1011: { code: 'internal', fatal: false },
+};
+
+interface PendingMutation {
+  resolve: (r: MutationResult) => void;
+  reject: (e: TransportError) => void;
+  timer: unknown;
+}
+
+/**
+ * Receives changes, and sends mutations while the socket is open, over a WebSocket.
+ * Reads and catch-up use the HTTP binding. A mutation sent while no socket is open
+ * goes over HTTP. If the socket closes before a result arrives the call fails with a
+ * retryable error, so the client resends the same mutation id.
+ */
+export class WebSocketTransport extends HttpTransport {
+  private readonly WebSocketCtor?: WebSocketConstructor;
+  private readonly token?: string | (() => string);
+  private readonly mutationTimeoutMs: number;
+  private socket: WebSocketLike | null = null;
+  private pending = new Map<string, PendingMutation>();
+
+  constructor(options: WebSocketTransportOptions) {
+    super(options);
+    this.WebSocketCtor = options.webSocket;
+    this.token = options.token;
+    this.mutationTimeoutMs = options.timeoutMs ?? 30_000;
+  }
+
+  subscribe(since: number, handlers: PushHandlers, context: SubscribeContext): PushSubscription {
+    const Ctor =
+      this.WebSocketCtor ?? (globalThis as { WebSocket?: WebSocketConstructor }).WebSocket;
+    if (!Ctor) throw new Error('WebSocketTransport needs a WebSocket constructor');
+
+    this.socket?.close(1000);
+    const wsBase = this.baseUrl.replace(/^http/i, 'ws');
+    let url = `${wsBase}/tables/${encodeURIComponent(this.table)}/socket`;
+    const token = typeof this.token === 'function' ? this.token() : this.token;
+    if (token) url += `?token=${encodeURIComponent(token)}`;
+
+    const ws = new Ctor(url, WEBSOCKET_SUBPROTOCOL);
+    this.socket = ws;
+    let done = false;
+    const detach = () => {
+      if (this.socket === ws) {
+        this.socket = null;
+        this.failPending(new TransportError('closed', 'The socket closed'));
+      }
+    };
+
+    ws.onopen = () => {
+      if (done) return;
+      const hello: SubscribeMessage = {
+        type: 'subscribe',
+        table: this.table,
+        clientId: context.clientId,
+        since,
+      };
+      ws.send(JSON.stringify(hello));
+      handlers.onOpen?.();
+    };
+    ws.onmessage = (ev) => {
+      if (done || typeof ev.data !== 'string') return;
+      let msg: { type?: unknown };
+      try {
+        msg = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+      if (!msg || typeof msg !== 'object') return;
+      switch (msg.type) {
+        case 'change':
+          handlers.onChange(msg as ChangeEvent);
+          break;
+        case 'reset':
+          handlers.onReset(msg as ResetReply);
+          break;
+        case 'heartbeat':
+          handlers.onHeartbeat((msg as { seq: number }).seq);
+          break;
+        case 'mutationResult': {
+          const r = msg as MutationResult;
+          this.settle(r.mutationId, (p) => p.resolve(r));
+          break;
+        }
+        case 'error': {
+          const e = msg as ErrorMessage;
+          if (e.mutationId !== undefined) {
+            this.settle(e.mutationId, (p) =>
+              p.reject(new TransportError(e.code, e.message, { status: statusFor(e.code) }))
+            );
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    };
+    ws.onerror = () => {
+      // A close event always follows.
+    };
+    ws.onclose = (ev) => {
+      detach();
+      if (done) return;
+      done = true;
+      const mapped = CLOSE_CODES[ev.code];
+      handlers.onClose(
+        mapped
+          ? new TransportError(mapped.code, `The socket closed with code ${ev.code}`, { fatal: mapped.fatal })
+          : new TransportError('closed', `The socket closed with code ${ev.code}`)
+      );
+    };
+
+    return {
+      close: () => {
+        if (done) return;
+        done = true;
+        detach();
+        ws.close(1000);
+      },
+    };
+  }
+
+  override sendMutation(mutation: Mutation): Promise<MutationResult> {
+    const ws = this.socket;
+    if (!ws || ws.readyState !== OPEN) return super.sendMutation(mutation);
+    return new Promise<MutationResult>((resolve, reject) => {
+      const timer = this.timers.setTimeout(() => {
+        this.settle(mutation.mutationId, (p) => p.reject(new TransportError('timeout', 'Mutation timed out')));
+      }, this.mutationTimeoutMs);
+      this.pending.set(mutation.mutationId, { resolve, reject, timer });
+      try {
+        ws.send(JSON.stringify(mutation));
+      } catch (err) {
+        this.settle(mutation.mutationId, (p) =>
+          p.reject(new TransportError('network', err instanceof Error ? err.message : 'Send failed'))
+        );
+      }
+    });
+  }
+
+  override close(): void {
+    this.socket?.close(1000);
+    this.socket = null;
+    this.failPending(new TransportError('closed', 'The transport is closed'));
+    super.close();
+  }
+
+  private settle(mutationId: string, fn: (p: PendingMutation) => void): void {
+    const p = this.pending.get(mutationId);
+    if (!p) return;
+    this.pending.delete(mutationId);
+    this.timers.clearTimeout(p.timer);
+    fn(p);
+  }
+
+  private failPending(error: TransportError): void {
+    for (const id of Array.from(this.pending.keys())) this.settle(id, (p) => p.reject(error));
+  }
+}
+
+function statusFor(code: string): number | undefined {
+  switch (code) {
+    case 'bad_request':
+    case 'unsupported_version':
+      return 400;
+    case 'too_large':
+      return 413;
+    case 'internal':
+      return 500;
+    case 'unavailable':
+      return 503;
+    case 'rate_limited':
+      return 429;
+    default:
+      return undefined;
+  }
+}
