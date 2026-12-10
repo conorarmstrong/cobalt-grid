@@ -517,7 +517,6 @@ export function createReferenceServer({ mode = null, regex = false, presence = f
 
   // Presence: one fixed user, entries kept 30 seconds, never sequenced.
   const PRESENCE_TTL = 30000;
-  const ID = /^[A-Za-z0-9._:-]{1,64}$/;
   function presenceList(table, clientId) {
     const now = Date.now();
     const entries = [];
