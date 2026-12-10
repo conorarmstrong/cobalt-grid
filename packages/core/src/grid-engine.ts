@@ -7,6 +7,16 @@ import {
   type QuickSearchCache,
 } from './data-pipeline.js';
 import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
+import {
+  emptyPendingChanges,
+  withConfirmed,
+  withPending,
+  withRejected,
+  withRenamedRow,
+  withoutRejection,
+  type ChangeReason,
+  type ChangeTarget,
+} from './pending-changes.js';
 import { ServerSideRowModel } from './enterprise-engine.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
 import {
@@ -186,6 +196,7 @@ export class GridEngine<T = Record<string, unknown>> {
       selectionRanges: [],
       editingCell: null,
       validationErrors: {},
+      pendingChanges: emptyPendingChanges(),
       totalRowCount: rawRows.length,
       filteredRowCount: rawRows.length,
       reorderHeld: false,
@@ -1256,6 +1267,8 @@ export class GridEngine<T = Record<string, unknown>> {
       s.validationErrors = errors;
     }
 
+    s.pendingChanges = withRenamedRow(s.pendingChanges, oldId, newId);
+
     const treeKey = String(oldId);
     const expandedIds = tree.expandedIds;
     if (expandedIds && treeKey in expandedIds && (tree.getDataPath || !tree.idField)) {
@@ -1681,6 +1694,44 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public setValidationErrors(errors: Record<string, ValidationResult>): void {
     this.state.validationErrors = { ...errors };
+    this.emit();
+  }
+
+  // ==================== PENDING, CONFIRMED AND REJECTED ====================
+
+  /**
+   * Mark a cell (with `colKey`) or a whole row as changed optimistically and not yet
+   * accepted by a server. Clears an earlier rejection for the same target.
+   */
+  public markPending(target: ChangeTarget): void {
+    this.state.pendingChanges = withPending(this.state.pendingChanges, target);
+    this.emit();
+  }
+
+  /** The server accepted the change. Clears the pending mark and any rejection. */
+  public confirmChange(target: ChangeTarget): void {
+    this.state.pendingChanges = withConfirmed(this.state.pendingChanges, target);
+    this.emit();
+  }
+
+  /**
+   * The server refused the change. Clears the pending mark and records the reason.
+   * Give `restore` to write the server's value back into the cell. A row target keeps its
+   * reason even when the row has been removed, as for a refused add.
+   */
+  public rejectChange(target: ChangeTarget, reason: ChangeReason, restore?: { value: unknown }): void {
+    this.batch(() => {
+      if (restore && target.colKey !== undefined) this.updateCell(target.rowId, target.colKey, restore.value);
+      this.state.pendingChanges = withRejected(this.state.pendingChanges, target, reason);
+      this.emit();
+    });
+  }
+
+  /** Forget the recorded rejection for a cell or row. */
+  public clearRejection(target: ChangeTarget): void {
+    const next = withoutRejection(this.state.pendingChanges, target);
+    if (next === this.state.pendingChanges) return;
+    this.state.pendingChanges = next;
     this.emit();
   }
 

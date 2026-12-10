@@ -4,6 +4,8 @@
  * enterprise features (grouping, pivoting, tree data, SSRM, audit), and state.
  */
 
+import type { PendingChangesState } from './pending-changes.js';
+
 export type RowId = string | number;
 export type ColumnKey = string;
 export type CellValue = unknown;
@@ -326,6 +328,8 @@ export interface GridState<T = Record<string, unknown>> {
   selectionRanges: CellRange[];
   editingCell: CellAddress | null;
   validationErrors: Record<string, ValidationResult>;
+  /** Optimistic changes not yet accepted by a server, and the reasons for rejected ones */
+  pendingChanges: PendingChangesState;
   totalRowCount: number;
   filteredRowCount: number;
   /** True while changed rows are held out of place. Call `engine.refreshOrder()` to settle them. */

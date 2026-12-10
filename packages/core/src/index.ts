@@ -10,3 +10,4 @@ export * from './migrations.js';
 export * from './ai-and-formatting.js';
 export * from './views-and-plugins.js';
 export * from './selection-anchor.js';
+export * from './pending-changes.js';
