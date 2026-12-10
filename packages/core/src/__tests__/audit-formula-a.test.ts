@@ -24,4 +24,8 @@ describe('audit formula A: TEXT formats', () => {
     expect(ev('=TEXT(45000.123456,"hh:mm:ss.000")')).toBe('02:57:46.598');
     expect(ev('=TEXT(45000.123456,"ss.0")')).toBe('46.6');
   });
+
+  it('carries the day when the time rounds up to 24:00:00', () => {
+    expect(ev('=TEXT(43831.999999,"yyyy-mm-dd hh:mm:ss")')).toBe('2020-01-02 00:00:00');
+  });
 });

@@ -1176,7 +1176,6 @@ function tokenizeFormat(sec: string): FmtToken[] {
 }
 
 function formatDateTokens(serial: number, toks: FmtToken[]): string {
-  const ymd = serialToYMD(serial);
   // digits after a seconds token followed by a dot, such as ss.000
   let fracDigits = 0;
   toks.forEach((t, i) => {
@@ -1186,14 +1185,21 @@ function formatDateTokens(serial: number, toks: FmtToken[]): string {
     fracDigits = Math.max(fracDigits, n);
   });
   const pow = Math.pow(10, fracDigits);
-  const ticks = Math.round((serial - Math.floor(serial)) * 86400 * pow);
+  let ticks = Math.round((serial - Math.floor(serial)) * 86400 * pow);
+  let day = serial;
+  // a time that rounds up to 24:00:00 belongs to the next day
+  if (ticks >= 86400 * pow) {
+    ticks -= 86400 * pow;
+    day = Math.floor(serial) + 1;
+  }
+  const ymd = serialToYMD(day);
   const fracStr = String(ticks % pow).padStart(fracDigits, '0');
   const total = Math.floor(ticks / pow);
   const secs = total % 60;
   const mins = Math.floor(total / 60) % 60;
   const hours = Math.floor(total / 3600) % 24;
   const hasAmPm = toks.some((t) => t.k === 'ampm');
-  const wd = serialWeekday(serial) - 1;
+  const wd = serialWeekday(day) - 1;
   const sig = (idx: number, dir: number): FmtToken | undefined => {
     for (let i = idx + dir; i >= 0 && i < toks.length; i += dir) {
       if (toks[i].k !== 'lit') return toks[i];
