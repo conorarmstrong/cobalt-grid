@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   formatCellValue,
+  isCellEditable,
   getCellValue,
   type CellSpanInfo,
   type ColumnDef,
@@ -63,6 +64,7 @@ export interface RowContext<T = Record<string, unknown>> {
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
   renderDetailRow?: (row: GridRowModel<T>) => React.ReactNode;
   treeEnabled: boolean;
+  treeAggregate: boolean;
   masterDetailEnabled: boolean;
   editInitialText: string | null;
   commitEdit: (rowIndex: number, colIndex: number, value: unknown, move: EditMove) => void;
@@ -254,7 +256,7 @@ function renderBuiltIn<T>(
     }
     case 'boolean': {
       if (!interactive) return <span className="cg-cell-text">{value ? '✓' : ''}</span>;
-      const editable = typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable);
+      const editable = isCellEditable(col, row, { enabled: ctx.treeEnabled, aggregate: ctx.treeAggregate });
       return (
         <input
           type="checkbox"
