@@ -48,7 +48,7 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `columns` | `CobaltGridColumn<T>[]` | required | Column definitions. A new array identity calls `engine.setColumns`, so memoise it. |
-| `theme` | `CobaltGridTheme` | `'obsidian'` | One of `'obsidian'`, `'alpine'`, `'liquid-glass'`, `'compact-terminal'`, `'high-contrast'`, `'midnight'`, `'paper'`. Adds the class `cg-theme-<name>` to the root. |
+| `theme` | `CobaltGridThemeSetting` | `'obsidian'` | One of `'obsidian'`, `'alpine'`, `'liquid-glass'`, `'compact-terminal'`, `'high-contrast'`, `'midnight'`, `'paper'`. Adds the class `cg-theme-<name>` to the root. Also `'auto'`, or `{ light, dark }` with two theme names (type `CobaltGridAutoTheme`), to follow `prefers-color-scheme`. `'auto'` is `{ light: 'alpine', dark: 'obsidian' }`. See [Theming](THEMING.md#built-in-automatic-theme). |
 | `height` | `number \| string` | `540` | Root height. A number is pixels. A string is used as a CSS value. |
 | `className` | `string` | `''` | Extra class names on the root element. Not applied to popovers, which render in a portal. |
 | `style` | `React.CSSProperties` | none | Inline style on the root, merged after `height`. Also copied onto popovers, so `--cg-*` overrides placed here reach menus. |
@@ -63,7 +63,7 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `enableRowSelection` | `boolean` | `false` | Adds a checkbox column. 38 px wide. |
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
-| `rowHeight` | `number` | theme default | Row height in px. Falls back to `defaultRowHeight`, then 28 for `compact-terminal`, then 36. Applied live. |
+| `rowHeight` | `number` | theme default | Row height in px. Falls back to `defaultRowHeight`, then 28 for `compact-terminal`, then 36. Applied live. With an automatic theme, the theme in effect decides. |
 | `autoMergeColumns` | `string[]` | none | Column keys whose vertically adjacent identical values are merged into one tall cell. |
 | `loading` | `boolean` | `false` | Shows a loading overlay. For data you fetch yourself. Server-side mode shows its own overlay until the first block arrives. |
 | `localeText` | `Partial<LocaleText>` | none | Overrides for UI strings. See [localeText keys](#localetext-keys). |
@@ -894,7 +894,7 @@ What it has: header-click sorting (Shift for multi-sort), a search box, double-c
 
 | Attribute | Type | Description |
 | --- | --- | --- |
-| `theme` | `'obsidian' \| 'alpine' \| 'liquid-glass' \| 'compact-terminal' \| 'high-contrast'` | Colour theme. Obsidian when absent. `midnight` and `paper` are not available here. |
+| `theme` | `'obsidian' \| 'auto' \| 'alpine' \| 'liquid-glass' \| 'compact-terminal' \| 'high-contrast'` | Colour theme. Obsidian when absent. `auto` is alpine in a light system and obsidian in a dark one. `midnight` and `paper` are not available here. |
 | `height` | CSS length | Applied directly as the CSS height, so include a unit: `"380px"`. Default `380px`. A bare number such as `"420"` is not a valid CSS height and is ignored. |
 | `quick-search` | string | Search text. |
 | `pagination` | boolean attribute | Enables paging in the engine. |

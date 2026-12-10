@@ -121,21 +121,10 @@ const LIQUID_GLASS_CHECKED = new Set(['primary button text']);
 
 /**
  * Pairs that fail today. The value is the measured ratio rounded down to two
- * decimals, and it is a floor: the suite fails if a pair drops below it, so
- * these cannot get worse. Changing a colour is a design decision, so none are
- * changed here. When a colour is fixed, the test says so; remove the entry.
+ * decimals, and it is a floor: the suite fails if a pair drops below it.
+ * Every pair passes, so this is empty and should stay empty.
  */
-const KNOWN_FAILURES: Record<string, number> = {
-  // White text on the indigo accent #6d7cff.
-  'obsidian: primary button text': 3.51,
-  // Muted grey #667085 on the #e8f0fe selected row.
-  'alpine: muted text on selected row': 4.34,
-  // Muted brown #7a7260 on the warm surfaces. The header uses the surface colour.
-  'paper: muted text on surface': 4.22,
-  'paper: header text on header': 4.22,
-  'paper: muted text on hovered rows': 4.14,
-  'paper: muted text on selected row': 3.76,
-};
+const KNOWN_FAILURES: Record<string, number> = {};
 
 function measure(theme: Theme, pair: Pair): number {
   const vars = themeVars(theme);
