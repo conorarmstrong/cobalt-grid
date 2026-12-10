@@ -33,8 +33,9 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const sliced = data.slice(0, 24);
-  const maxVal = Math.max(1, ...sliced.map((d) => d.value));
   const minVal = Math.min(0, ...sliced.map((d) => d.value));
+  const topVal = Math.max(0, ...sliced.map((d) => d.value));
+  const maxVal = topVal === minVal ? 1 : topVal;
   const svgW = 680;
   const svgH = height;
   const padL = 48;
@@ -240,7 +241,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
                     strokeDasharray="3 3"
                   />
                   <text x={padL - 6} y={y + 4} textAnchor="end" fontSize={10} fill="var(--cg-text-muted)">
-                    {Math.round(minVal + (maxVal - minVal) * ratio).toLocaleString()}
+                    {(minVal + (maxVal - minVal) * ratio).toLocaleString(undefined, { maximumFractionDigits: 2 })}
                   </text>
                 </g>
               );

@@ -69,6 +69,21 @@ function expectFullDisc(c: HTMLElement) {
   }
 }
 
+describe('IntegratedChart fractional values', () => {
+  it('scales the axis to the data and labels ticks without rounding to integers', () => {
+    const c = chart(
+      [
+        { label: 'A', value: 0.2 },
+        { label: 'B', value: 0.5 },
+        { label: 'C', value: 0.8 },
+      ],
+      'line'
+    );
+    const ticks = Array.from(c.querySelectorAll('svg > g:first-child text')).map((n) => n.textContent);
+    expect(ticks).toEqual(['0', '0.4', '0.8']);
+  });
+});
+
 describe('IntegratedChart negative values', () => {
   const data = [
     { label: 'Q1', value: -500 },
