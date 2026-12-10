@@ -63,7 +63,7 @@ async function runScenario(sc: Scenario): Promise<string[]> {
   const log: string[] = [];
   const trace: string[] = [];
 
-  const clients = [];
+  const clients: Array<{ engine: GridEngine; transport: SimTransport; client: SyncClient }> = [];
   for (let i = 0; i < sc.clients; i++) {
     const engine = new GridEngine({ columns: COLUMNS, rows: [] });
     const transport = new SimTransport(server, sim, rng, { push: sc.push });
