@@ -242,13 +242,17 @@ export function createServer(options = {}) {
 
   // Send each accepted presence message for table t to `send`, for a caller with access acc.
   function onPresence(t, acc, clientId, send) {
-    return presence.subscribe(async (msg) => {
+    // Checks run one after another, so a leave never overtakes the move before it.
+    let queue = Promise.resolve();
+    return presence.subscribe((msg) => {
       if (msg.table !== t.name || msg.clientId === clientId) return;
-      try {
-        if (await mayShow(t, acc, msg)) send(msg);
-      } catch (err) {
-        log('internal error', err);
-      }
+      queue = queue.then(async () => {
+        try {
+          if (await mayShow(t, acc, msg)) send(msg);
+        } catch (err) {
+          log('internal error', err);
+        }
+      });
     });
   }
 

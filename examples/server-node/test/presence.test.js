@@ -136,6 +136,24 @@ describe('presence over WebSocket and SSE', () => {
     b.ws.close();
   });
 
+  test('a leave sent right after a move reaches the socket after it', async () => {
+    const a = await open('alice');
+    const b = await open('bob');
+    subscribe(a.ws, 'ca');
+    subscribe(b.ws, 'cb');
+    await sleep(100);
+    for (let i = 0; i < 20; i += 1) {
+      a.ws.send(JSON.stringify(msg('ca', cell('r003', 'name'))));
+      a.ws.send(JSON.stringify(msg('ca', null)));
+    }
+    await sleep(300);
+    const seen = presences(b.got);
+    assert.equal(seen.length, 40);
+    assert.deepEqual(seen.map((m) => m.cell === null), seen.map((_, i) => i % 2 === 1));
+    a.ws.close();
+    b.ws.close();
+  });
+
   test('a malformed presence frame closes the socket', async () => {
     const a = await open('alice');
     const closed = new Promise((r) => a.ws.on('close', (code) => r(code)));
