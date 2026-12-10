@@ -57,6 +57,12 @@ const SECTIONS: DemoSection[] = [
         blurb: 'Read and write .xlsx with no dependencies',
         component: load(() => import('./demos/ImportExportDemo'), 'ImportExportDemo'),
       },
+      {
+        id: 'workbook',
+        label: 'Workbook tabs',
+        blurb: 'Several sheets, rename, reorder, xlsx',
+        component: load(() => import('./demos/WorkbookDemo'), 'WorkbookDemo'),
+      },
     ],
   },
   {

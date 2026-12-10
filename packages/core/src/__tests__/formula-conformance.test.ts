@@ -1087,6 +1087,176 @@ table('edge cases', [
   ['=CHOOSE(2,10,20)+1', 21],
 ]);
 
+// ==================== References, OFFSET and INDIRECT ====================
+
+/** Provider with a used range and named sheets, built from rows of values. */
+function book(sheets: Record<string, unknown[][]>, active: string): Provider & Record<string, unknown> {
+  const make = (rows: unknown[][]): Record<string, unknown> => {
+    const p: Record<string, unknown> = {
+      getRawCellValue: (r: number, c: number) => rows[r]?.[c],
+      getUsedRange: () => ({ rows: rows.length, cols: Math.max(0, ...rows.map((r) => r.length)) }),
+    };
+    return p;
+  };
+  const made = new Map<string, Record<string, unknown>>();
+  for (const [name, rows] of Object.entries(sheets)) made.set(name.toLowerCase(), make(rows));
+  const root = made.get(active.toLowerCase()) as Record<string, unknown>;
+  root.resolveSheet = (name: string) => made.get(name.toLowerCase()) ?? null;
+  return root as Provider & Record<string, unknown>;
+}
+
+// Grid from the Microsoft OFFSET example: values sit in rows 3 to 8, columns B to F.
+const offsetGrid = grid([
+  [],
+  [],
+  [undefined, undefined, undefined, 10, 11, 12],
+  [undefined, undefined, undefined, 13, 14, 15],
+  [undefined, undefined, undefined, 16, 17, 18],
+  [undefined, 20, 21, 22],
+  [undefined, 23, 24, 25],
+  [undefined, 26, 27, 28],
+]);
+
+table('OFFSET', [
+  ['=OFFSET(D3,3,-2,1,1)', 20],
+  ['=OFFSET(D3,3,-2)', 20],
+  ['=SUM(OFFSET(D3:F5,3,-2,3,3))', 20 + 21 + 22 + 23 + 24 + 25 + 26 + 27 + 28],
+  ['=SUM(OFFSET(D3:F5,0,0))', 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18],
+  ['=SUM(OFFSET(D3,0,0,2,2))', 10 + 11 + 13 + 14],
+  ['=SUM(OFFSET(D3,0,0,,2))', 10 + 11],
+  ['=OFFSET(D3,-3,-3)', '#REF!'],
+  ['=OFFSET(D3,0,0,0,1)', '#REF!'],
+  ['=OFFSET(D3,0,0,1,-1)', '#REF!'],
+  ['=OFFSET(5,1,1)', '#VALUE!'],
+  ['=OFFSET(D3,1)', '#VALUE!'],
+  ['=OFFSET(D3,#N/A,0)', '#N/A'],
+], offsetGrid);
+
+// From the Microsoft INDIRECT example: column A holds references as text, column B the values.
+const indirectGrid = grid([
+  ['B1', 1.333],
+  ['B2', 45],
+  ['George', 10],
+  [4, 62],
+  [undefined, 7],
+]);
+
+table('INDIRECT', [
+  ['=INDIRECT(A1)', 1.333],
+  ['=INDIRECT(A2)', 45],
+  ['=INDIRECT("B"&A4)', 62],
+  ['=INDIRECT("B"&(A4+1))', 7],
+  ['=SUM(INDIRECT("B1:B3"))', 1.333 + 45 + 10],
+  ['=INDIRECT("$B$1")', 1.333],
+  ['=INDIRECT("b1")', 1.333],
+  ['=INDIRECT(A1,TRUE)', 1.333],
+  ['=INDIRECT("R1C2",FALSE)', '#REF!'],
+  ['=INDIRECT("")', '#REF!'],
+  ['=INDIRECT("A1+1")', '#REF!'],
+  ['=INDIRECT(5)', '#REF!'],
+  ['=INDIRECT(#N/A)', '#N/A'],
+], indirectGrid);
+
+const columns = book(
+  {
+    Sheet1: [
+      [1, 10, 'x'],
+      [2, 20],
+      [3, 30],
+      [4, undefined, 'y'],
+    ],
+  },
+  'Sheet1'
+);
+
+table('whole column and whole row references', [
+  ['=SUM(A:A)', 10],
+  ['=SUM($A:$A)', 10],
+  ['=SUM(A:B)', 10 + 60],
+  ['=SUM(B:A)', 10 + 60],
+  ['=COUNT(A:C)', 7],
+  ['=COUNTA(A:C)', 9],
+  ['=SUM(1:1)', 1 + 10],
+  ['=SUM($2:$3)', 2 + 20 + 3 + 30],
+  ['=MAX(1:4)', 30],
+  ['=ROWS(A:A)', 4],
+  ['=COLUMNS(1:1)', 3],
+  ['=ROWS(1:2)', 2],
+  ['=SUM(D:D)', 0],
+  ['=SUM(5:5)', 0],
+  ['=COUNTA(D:D)', 0],
+  ['=INDEX(A:A,3)', 3],
+  ['=MATCH(3,A:A,0)', 3],
+  ['=VLOOKUP(4,A:C,3,FALSE)', 'y'],
+  ['=SUMIF(A:A,">2",B:B)', 30],
+  ['=SUM(OFFSET(A:A,0,1))', 60],
+  ['=SUM(COLUMN(C:D))', 7],
+  ['=SUM(ROW(2:3))', 5],
+], columns);
+
+table('sheet qualified references', [
+  ['=Sheet1!A1', 1],
+  ['=sheet1!A1', 1],
+  ['=Sheet2!A1', 100],
+  ['=SUM(Sheet2!A1:B2)', 100 + 200 + 300 + 400],
+  ["='My Sheet'!A1", 'mine'],
+  ["=INDEX('My Sheet'!A1:B1,1,2)", 'other'],
+  ["=SUM('Q1 ''Sales'''!A1:A2)", 30],
+  ['=SUM(Sheet2!A:A)', 400],
+  ['=SUM(Sheet2!A:B)', 100 + 200 + 300 + 400],
+  ['=SUM(Sheet2!1:1)', 300],
+  ['=Sheet2!A1+Sheet1!A1', 101],
+  ['=INDIRECT("Sheet2!B2")', 400],
+  ['=INDIRECT("\'My Sheet\'!A1")', 'mine'],
+  ['=OFFSET(Sheet2!A1,1,1)', 400],
+  ['=Missing!A1', '#REF!'],
+  ["='No Such Sheet'!A1:B2", '#REF!'],
+  ['=SUM(Missing!A:A)', '#REF!'],
+  ['=INDIRECT("Missing!A1")', '#REF!'],
+  ['=Sheet1!A1=1', true],
+  ['=Sheet1!A1!=1', false],
+], book(
+  {
+    Sheet1: [[1]],
+    Sheet2: [
+      [100, 200],
+      [300, 400],
+    ],
+    'My Sheet': [['mine', 'other']],
+    "Q1 'Sales'": [[10], [20]],
+  },
+  'Sheet1'
+));
+
+// ==================== Numeric comparison at 15 significant digits ====================
+
+table('numeric comparison', [
+  ['=0.1+0.2=0.3', true],
+  ['=0.1+0.2<>0.3', false],
+  ['=0.1+0.2>0.3', false],
+  ['=0.1+0.2<0.3', false],
+  ['=0.1+0.2>=0.3', true],
+  ['=0.1+0.2<=0.3', true],
+  ['=0.3=0.1+0.2', true],
+  ['=1.1-1=0.1', true],
+  ['=1.00000000000001=1', false],
+  ['=1.00000000000001>1', true],
+  ['=1.000000000000001=1', true],
+  ['=123456789012345=123456789012346', false],
+  ['=1E+300=1E+300+1E+284', true],
+  ['=-0.1-0.2=-0.3', true],
+  ['=0=-0', true],
+  ['=SUMPRODUCT(--({0.1+0.2,5}=0.3))', 1],
+  ['=MATCH(0.3,{1,0.1+0.2},0)', 2],
+  ['=XMATCH(0.3,{1,0.1+0.2},0)', 2],
+  ['=XLOOKUP(0.3,{1,0.1+0.2},{"a","b"})', 'b'],
+  ['=VLOOKUP(0.3,{1,"a";0.1+0.2,"b"},2,FALSE)', 'b'],
+  ['=HLOOKUP(0.3,{1,0.1+0.2;"a","b"},2,FALSE)', 'b'],
+  ['=MATCH(0.3,{0.1+0.2},0)', 1],
+  ['=MATCH(1.00000000000001,{1},0)', '#N/A'],
+  ['=IF(0.1+0.2=0.3,"same","different")', 'same'],
+]);
+
 // ==================== Known disagreements with Excel ====================
 
 /**
@@ -1095,10 +1265,7 @@ table('edge cases', [
  * wrong and fail as soon as it is fixed, which is the cue to move the case
  * into the tables above.
  */
-const KNOWN_DISAGREEMENTS: Case[] = [
-  // Excel compares numbers after rounding to 15 significant digits. The engine compares exactly.
-  ['=0.1+0.2=0.3', true],
-];
+const KNOWN_DISAGREEMENTS: Case[] = [];
 
 describe('known disagreements with Excel', () => {
   for (const [formula, expected, digits] of KNOWN_DISAGREEMENTS) {

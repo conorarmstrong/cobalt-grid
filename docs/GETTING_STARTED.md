@@ -17,8 +17,9 @@ This guide takes you from an empty page to a grid with editing, filtering, group
 11. [Streaming updates](#streaming-updates)
 12. [The server-side row model](#the-server-side-row-model)
 13. [Import and export](#import-and-export)
-14. [The custom element](#the-custom-element)
-15. [Server-side rendering](#server-side-rendering)
+14. [Workbooks](#workbooks)
+15. [The custom element](#the-custom-element)
+16. [Server-side rendering](#server-side-rendering)
 16. [Known limits](#known-limits)
 
 ## Install
@@ -587,7 +588,7 @@ A few behaviours to know:
 - The fill handle and Ctrl+D shift relative references. `$A$1` style references stay fixed.
 - Copy puts computed values on the clipboard, not formulas. Use fill to repeat a formula.
 - Sorting, grouping and filtering read the formula text, not its result.
-- Whole-column references, sheet-qualified references, `OFFSET` and `INDIRECT` are not supported.
+- Whole-column references need a provider that implements `getUsedRange`. Sheet-qualified references need `resolveSheet`. Without them both give `#REF!`. `INDIRECT` does not support R1C1 style or named ranges. See [Formula Reference](FORMULA_REFERENCE.md#references).
 - Exporting to XLSX moves formula references down one row, because row 1 of the file is the header. `importFromXlsx` reverses this, so a round trip keeps formulas intact.
 
 Set `enableFormulas={false}` to treat `=` strings as plain text.
@@ -826,6 +827,48 @@ export function FileViewer() {
 
 Imported records are keyed by header text, and an export writes column titles in the header row, so a file exported from the grid imports with its titles as keys. Date-formatted XLSX cells come back as ISO strings. `importFromCSV` with `inferTypes: true` converts numbers, booleans and ISO dates (to `Date`).
 
+## Workbooks
+
+`CobaltWorkbook` gives you Excel-style sheet tabs. Each sheet is a grid with its own rows and columns.
+
+```tsx
+import { CobaltWorkbook } from '@cobalt-grid/react';
+import '@cobalt-grid/react/styles.css';
+
+const sheets = [
+  {
+    name: 'Orders',
+    columns: [
+      { key: 'item', title: 'Item', editable: true },
+      { key: 'qty', title: 'Qty', dataType: 'number', editable: true },
+    ],
+    rows: [{ item: 'Bolt', qty: 10 }],
+  },
+  { name: 'Notes' },
+];
+
+export function Book() {
+  return <CobaltWorkbook defaultSheets={sheets} height={480} />;
+}
+```
+
+A sheet with no columns starts as a blank sheet with columns `A` to `H`. Click a tab to switch. Double-click it, or press F2, to rename. Right-click for duplicate, delete and move. Drag a tab to reorder. Ctrl+PageUp and Ctrl+PageDown switch sheets. A sheet you leave keeps its scroll position, selection, sort and filters.
+
+To read the sheets from your own code, make the `Workbook` yourself and pass it in.
+
+```tsx
+import { Workbook, workbookFromXlsx, workbookToXlsxBytes } from '@cobalt-grid/core';
+
+const workbook = await workbookFromXlsx(await file.arrayBuffer());
+workbook.renameSheet(workbook.sheets[0].id, 'Summary');
+
+<CobaltWorkbook workbook={workbook} />;
+
+const bytes = workbookToXlsxBytes(workbook);
+```
+
+Formulas can name another sheet, as in `=SUM(Orders!B1:B9)` or `='Q1 Sales'!A1`. Rename a sheet and those references follow. Delete a sheet and they become `#REF!`. The formula parser does not evaluate sheet-qualified references yet, so for now they are kept and exported but show an error in the cell. Positions on another sheet count from the first stored row and the first column. See the [workbook reference](API.md#workbook) for every prop and method.
+
 ## The custom element
 
 `<cobalt-grid>` is a Shadow DOM element for pages that are not React. It has its own, simpler renderer. It supports header-click sorting (Shift for several columns), a search box, double-click editing, formulas, CSV, XLSX and PDF export buttons, and five themes: `obsidian`, `alpine`, `liquid-glass`, `compact-terminal` and `high-contrast`. It does not have virtualisation, so it renders the first 500 visible rows. It has no column menu, set filter, column filter, selection, pinning, resizing, reordering or keyboard navigation. Paging can be switched on, but there are no page controls. Use `gridEngine.setPageIndex` from code. Use the React component when you need those features.
@@ -1044,7 +1087,7 @@ The React grid renders on the server and hydrates without warnings. See [Server-
 - The packages are not published to npm yet.
 - The custom element has its own lighter renderer and lacks the column menu, set filters and column virtualisation. See [the custom element](#the-custom-element).
 - Formula references address the visible grid, so sorting a sheet changes what a reference points at. Turn sorting off on formula sheets.
-- Formulas do not support whole-column references, sheet-qualified references, `OFFSET` or `INDIRECT`.
+- Formulas have no R1C1 style references or named ranges. `OFFSET` and `INDIRECT` return values, not references. Whole-column and sheet-qualified references need the provider to implement `getUsedRange` and `resolveSheet`.
 - No right-to-left layout.
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.
 - Tree data has no aggregation up the tree.

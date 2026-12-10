@@ -25,17 +25,18 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 17. [Views, plugins and AI helpers](#views-plugins-and-ai-helpers)
 18. [Migration converters](#migration-converters)
 19. [Standalone React components](#standalone-react-components)
-20. [The custom element](#the-custom-element)
-21. [localeText keys](#localetext-keys)
-22. [Supporting core types](#supporting-core-types)
-23. [The sync package](#the-sync-package)
+20. [Workbook](#workbook)
+21. [The custom element](#the-custom-element)
+22. [localeText keys](#localetext-keys)
+23. [Supporting core types](#supporting-core-types)
+24. [The sync package](#the-sync-package)
 
 ## Packages and imports
 
 | Package | Entry | What it exports |
 | --- | --- | --- |
 | `@cobalt-grid/core` | `index.ts` | Everything in sections 6 to 18: types, `GridEngine`, pipeline functions, `FormulaEngine`, I/O, history, audit, migrations, virtualisers. No runtime dependencies. |
-| `@cobalt-grid/react` | `index.ts` | `CobaltGrid`, `Sparkline`, `IntegratedChart`, `KanbanView`, `GanttView`, `CalendarView`, `useCobaltGrid`, `DEFAULT_LOCALE_TEXT`, `Icon`, and their types. |
+| `@cobalt-grid/react` | `index.ts` | `CobaltGrid`, `CobaltWorkbook`, `Sparkline`, `IntegratedChart`, `KanbanView`, `GanttView`, `CalendarView`, `useCobaltGrid`, `DEFAULT_LOCALE_TEXT`, `Icon`, and their types. |
 | `@cobalt-grid/react/styles.css` | CSS | Required. All grid styling and the `--cg-*` variables. |
 | `@cobalt-grid/web-components` | `index.ts` | `CobaltGridElement`, `defineCobaltGridElement`, `WebComponentTheme`. Importing the package registers `<cobalt-grid>`. |
 
@@ -928,6 +929,97 @@ Zoom (`'day' \| 'week' \| 'month'`) and the critical path toggle are internal co
 
 Previous and next buttons change the month inside the component. It is read-only.
 
+## Workbook
+
+A workbook is an ordered list of sheets. Each sheet has a stable id, a name, columns and its own `GridEngine`. The model lives in `@cobalt-grid/core` and has no DOM. `CobaltWorkbook` in `@cobalt-grid/react` draws it.
+
+### Workbook (core)
+
+`new Workbook(options?: WorkbookOptions)`. `WorkbookOptions`: `sheets?: WorkbookSheetInit[]` (default: one sheet named `Sheet1`), `activeSheetId?: string`. `WorkbookSheetInit`: `id?`, `name?`, `columns?`, `rows?`, `frozenRows?`, `frozenColumns?`. A sheet with no columns gets eight editable text columns, `A` to `H`, and 30 empty rows.
+
+`WorkbookSheet` is read-only: `id`, `name`, `columns`, `engine`, `frozenRows`, `frozenColumns`. Rename and reorder create a new sheet object with the same `id` and the same `engine`, so compare sheets by `id`. Frozen counts are stored with the sheet. The engine does not apply them.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| `sheets` | `readonly WorkbookSheet[]` | In tab order. |
+| `activeSheetId`, `activeSheet` | `string`, `WorkbookSheet` | |
+| `getSheet`, `getSheetByName` | `(id)`, `(name)` | The name match ignores case. |
+| `indexOf` | `(id) => number` | `-1` if unknown. |
+| `getRevision` | `() => number` | Goes up on every structural change. |
+| `validateSheetName` | `(name, ignoreId?) => SheetNameError \| null` | Pass `ignoreId` when renaming a sheet to its own name. |
+| `uniqueSheetName` | `(base, ignoreId?) => string` | Cleans the name and adds ` (2)`, ` (3)` as needed. |
+| `addSheet` | `(init?, index?) => WorkbookSheet` | Adds at the end by default and makes it active. Throws `WorkbookError` on a refused name. |
+| `removeSheet` | `(id)` | Turns references to it into `#REF!`. The active sheet moves to a neighbour. Throws `WorkbookError` with code `last-sheet` for the only sheet. |
+| `renameSheet` | `(id, name)` | Rewrites references to the old name in every sheet. Throws `WorkbookError` on a refused name. |
+| `duplicateSheet` | `(id, name?) => WorkbookSheet` | Copies columns and rows next to the original and makes the copy active. The default name is `Name (2)`. |
+| `moveSheet` | `(id, toIndex)` | Zero based. The index is clamped. |
+| `setActiveSheet` | `(id)` | |
+| `setFrozen` | `(id, { rows?, columns? })` | |
+| `subscribe` | `(listener: (event: WorkbookEvent) => void) => () => void` | Structure changes only. `WorkbookEvent` is `{ type, sheetId? }` with `type` one of `add`, `remove`, `rename`, `move`, `activate`, `update`. Cell edits go to each sheet's `engine.subscribe`. |
+| `serialize` | `() => WorkbookSnapshot` | Plain data. Function properties of columns are dropped. |
+| `Workbook.restore` | `(snapshot, { columns? }) => Workbook` | `columns` maps a sheet id to columns that carry functions. |
+| `getCircularCells` | `() => ReadonlySet<string>` | Cells on a loop that spans two or more sheets, as `sheetId\|row\|col` with zero based positions. |
+| `dispose` | `()` | Stops listening to the sheet engines. |
+
+Sheet name rules follow Excel. `SheetNameError` is one of `empty`, `too-long` (more than 31 characters, see `MAX_SHEET_NAME_LENGTH`), `invalid-characters` (`\ / ? * [ ] :`), `apostrophe` (starts or ends with `'`) and `duplicate` (ignoring case).
+
+When a sheet's data changes, every sheet whose formulas read it, directly or through another sheet, is refreshed. This runs `invalidateCaches()` on those engines, so it re-runs their filter and sort.
+
+### Cross-sheet formulas
+
+A reference names a sheet before a `!`: `Sales!A1`, `'Q1 Sales'!B2:C9`. Quote the name when it has spaces or other punctuation, or when it looks like a cell. Double a quote inside the name. In another sheet, row 1 is the first stored row and column `A` is the first column, whatever the sort, filters or hidden columns there. This differs from the current sheet, where positions follow the visible grid.
+
+`createWorkbookFormulaProvider(workbook, sheetId, base)` wraps a sheet's `FormulaCellProvider` and adds a `resolveSheet(name)` method that returns a provider for another sheet, or `undefined` for an unknown name. `CobaltWorkbook` does this for every grid through the `extendFormulaProvider` option of `useCobaltGrid`. A cell on a loop across sheets reads as `#CIRC!`.
+
+The formula parser must understand the `Sheet!A1` syntax and call `resolveSheet` for sheet-qualified references to evaluate. Until the parser does, the references are stored, rewritten on rename and delete, exported and imported, but they do not evaluate. `resolveSheet` is the name this adapter codes against, and it lives in one file, `packages/core/src/workbook-provider.ts`.
+
+Text helpers, for your own tooling: `scanReferences(formula)`, `referencedSheetNames(formula)`, `rewriteSheetReferences(formula, fn)` and `quoteSheetName(name)`.
+
+### Workbook XLSX
+
+| Function | Signature | Notes |
+| --- | --- | --- |
+| `workbookToXlsxBytes` | `(workbook, options?: XlsxWorkbookOptions) => Uint8Array` | Sheets in tab order, with formulas and column formats. |
+| `workbookFromXlsx` | `(input: Uint8Array \| ArrayBuffer, { headerRow? }) => Promise<Workbook>` | Keeps sheet order, names and formulas. Column types are inferred from the values: `number`, `boolean`, `date` or `text`. The importer does not read number formats, so currency and percent columns come back as `number`. |
+
+Formulas in the file count the header row, as in [XLSX](#xlsx). Sheet prefixes are left alone when references are shifted.
+
+### CobaltWorkbook
+
+`CobaltWorkbook` shows the active sheet in a `CobaltGrid` and a tab strip below it. Sheets you have opened stay mounted, so each keeps its scroll position, selection, sort and filters. Sheets you have not opened are not mounted.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `workbook` | `Workbook` | none | A workbook you own. Without it the component makes one from `defaultSheets`. |
+| `defaultSheets` | `WorkbookSheetInit[]` | one sheet | Sheets for the component's own workbook. |
+| `activeSheetId` | `string` | none | Controlled active sheet. Pair it with `onActiveSheetChange`. |
+| `defaultActiveSheetId` | `string` | first sheet | Initial sheet when uncontrolled. |
+| `onActiveSheetChange` | `(sheetId: string) => void` | none | A click, a key, an add, a delete or an import changed the active sheet. |
+| `onWorkbookChange` | `(event: WorkbookEvent, workbook: Workbook) => void` | none | Fired for every structure change, whoever caused it. |
+| `onImport` | `(workbook: Workbook) => void` | none | A file was read. With your own `workbook`, you decide what to do with the result. |
+| `onImportError` | `(error: unknown) => void` | none | The file could not be read. |
+| `confirmDelete` | `(sheetName: string) => boolean` | `window.confirm` | Asked before a sheet is deleted. |
+| `readOnly` | `boolean` | `false` | No add, rename, delete, duplicate, reorder, import or cell editing. Switching sheets and export still work. |
+| `showFileButtons` | `boolean` | `true` | Import and export buttons at the right of the strip. |
+| `fileName` | `string` | `workbook` | Name of the exported file without `.xlsx`. |
+| `theme`, `height`, `className`, `style`, `localeText` | as `CobaltGrid` | | `height` covers the grids and the strip. |
+| `gridProps` | `Partial<CobaltGridProps>` | none | Passed to every sheet's grid. |
+| `apiRef` | `MutableRefObject<CobaltWorkbookApi \| null>` | none | `{ workbook, exportXlsx(), importXlsx(bytes) }`. |
+
+Tab actions:
+
+| Action | Mouse | Keyboard |
+| --- | --- | --- |
+| Switch | Click a tab | Left and Right arrows, Home and End on a tab. Ctrl+PageUp and Ctrl+PageDown anywhere in the workbook, including inside the grid. |
+| Add | The plus button | Tab to the plus button and press Enter. |
+| Rename | Double-click a tab | F2. Enter keeps the name, Escape cancels. A refused name stays in the editor with a message. |
+| Menu | Right-click a tab | The Menu key, or Shift+F10, on a tab. Arrow keys move, Enter runs, Escape closes. |
+| Reorder | Drag a tab | Use Move left and Move right in the menu. |
+
+The menu holds Rename, Duplicate, Delete, Move left and Move right. The strip scrolls sideways when the tabs do not fit, and the active tab is scrolled into view. The roles are `tablist`, `tab` and `tabpanel`. Hidden sheets are marked `aria-hidden` and `inert`.
+
+`CobaltGrid` and `useCobaltGrid` gained two options for this: `engine` (use an engine you own, and leave its lifetime to you) and `extendFormulaProvider`.
+
 ## The custom element
 
 `<cobalt-grid>` is a Shadow DOM element with a deliberately smaller renderer than the React grid. It renders the first 500 visible rows in a plain table.
@@ -989,7 +1081,7 @@ If the element contains a `<table>` and has no columns yet, it reads it in `conn
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, and `announceFiltered` takes `{n}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, and `announceFiltered` takes `{n}`, and `confirmDeleteSheet` takes `{name}`.
 
 The chart drawer including its legend and text alternative, and the Kanban, Gantt and calendar views use fixed English text and are not covered by `localeText`. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -1095,6 +1187,24 @@ The chart drawer including its legend and text alternative, and the Kanban, Gant
 | `descending` | descending |
 | `toolbarLabel` | Grid toolbar |
 | `formulaLabel` | Formula |
+| `sheetTabsLabel` | Sheets |
+| `addSheet` | Add sheet |
+| `sheetActions` | Sheet actions |
+| `renameSheet` | Rename |
+| `duplicateSheet` | Duplicate |
+| `deleteSheet` | Delete |
+| `moveSheetLeft` | Move left |
+| `moveSheetRight` | Move right |
+| `sheetNameLabel` | Sheet name |
+| `sheetNameEmpty` | Enter a name |
+| `sheetNameTooLong` | Use 31 characters or fewer |
+| `sheetNameInvalid` | A name cannot contain \ / ? * [ ] : |
+| `sheetNameApostrophe` | A name cannot start or end with an apostrophe |
+| `sheetNameDuplicate` | That name is already in use |
+| `confirmDeleteSheet` | Delete the sheet "{name}"? This cannot be undone. |
+| `importWorkbook` | Import workbook |
+| `exportWorkbook` | Export workbook |
+| `importWorkbookFailed` | Could not read that workbook |
 
 ### Locale packs
 

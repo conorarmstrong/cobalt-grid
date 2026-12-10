@@ -1,3 +1,5 @@
+@import './cobalt-workbook.css';
+
 /* ==========================================================================
    Grid theme system and layout styles.
    Every colour, size and radius is a CSS custom property on `.cg-vars`, so a

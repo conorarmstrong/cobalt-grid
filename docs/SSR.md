@@ -45,7 +45,7 @@ The repository tests this. `packages/react/src/__tests__/ssr.test.tsx` renders a
 
 ### The client boundary
 
-`@cobalt-grid/react` starts with `"use client"`, so you can import it from a Server Component and Next.js will treat it as a client component. Props that cross the boundary must be serialisable. Functions such as `renderCell`, `getRowId` and `onCellValueChanged` are not, so put the grid in your own client component:
+The components and hooks in `@cobalt-grid/react` carry `"use client"`, so you can import it from a Server Component and Next.js will treat it as a client component. Props that cross the boundary must be serialisable. Functions such as `renderCell`, `getRowId` and `onCellValueChanged` are not, so put the grid in your own client component:
 
 ```tsx
 // app/orders/OrdersGrid.tsx
