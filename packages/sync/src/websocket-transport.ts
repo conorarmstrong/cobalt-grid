@@ -3,10 +3,13 @@ import { HttpTransport, type HttpTransportOptions } from './http-transport.js';
 import {
   WEBSOCKET_SUBPROTOCOL,
   type ChangeEvent,
+  type ClientPresence,
   type ErrorMessage,
   type Mutation,
   type MutationResult,
+  type PresenceList,
   type ResetReply,
+  type ServerPresence,
   type SubscribeMessage,
 } from './protocol.js';
 import type { PushHandlers, PushSubscription, SubscribeContext } from './transport.js';
@@ -119,6 +122,9 @@ export class WebSocketTransport extends HttpTransport {
         case 'reset':
           handlers.onReset(msg as ResetReply);
           break;
+        case 'presence':
+          handlers.onPresence?.(msg as ServerPresence);
+          break;
         case 'heartbeat':
           handlers.onHeartbeat((msg as { seq: number }).seq);
           break;
@@ -181,6 +187,18 @@ export class WebSocketTransport extends HttpTransport {
         );
       }
     });
+  }
+
+  /** Over the socket when it is open, which has no reply. Otherwise over HTTP. */
+  override sendPresence(presence: ClientPresence): Promise<PresenceList | null> {
+    const ws = this.socket;
+    if (!ws || ws.readyState !== OPEN) return super.sendPresence(presence);
+    try {
+      ws.send(JSON.stringify(presence));
+      return Promise.resolve(null);
+    } catch (err) {
+      return Promise.reject(new TransportError('network', err instanceof Error ? err.message : 'Send failed'));
+    }
   }
 
   override close(): void {

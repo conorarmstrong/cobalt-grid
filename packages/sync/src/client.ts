@@ -18,6 +18,7 @@ import type {
   Operation,
   OperationResult,
   ResetReply,
+  ServerPresence,
   TableColumn,
   TableInfo,
   WireScalar,
@@ -146,6 +147,7 @@ export class SyncClient<T = Record<string, unknown>> {
   private readonly followBackoff: Backoff;
   private readonly loadBackoff: Backoff;
   private readonly listeners = new Set<(e: SyncEvent) => void>();
+  private readonly presenceListeners = new Set<(p: ServerPresence) => void>();
 
   private info: TableInfo | null = null;
   private status: SyncStatus = 'idle';
@@ -226,6 +228,12 @@ export class SyncClient<T = Record<string, unknown>> {
   /** Operations not yet accepted or rejected, sent or not. */
   get pendingCount(): number {
     return this.queue.length + (this.inflight?.ops.length ?? 0);
+  }
+
+  /** Presence pushed by the server on the change stream. Use it with `PresenceClient`. */
+  onPresence(listener: (p: ServerPresence) => void): () => void {
+    this.presenceListeners.add(listener);
+    return () => this.presenceListeners.delete(listener);
   }
 
   subscribe(listener: (e: SyncEvent) => void): () => void {
@@ -916,6 +924,10 @@ export class SyncClient<T = Record<string, unknown>> {
             this.followBackoff.success();
             this.receive(ev);
             this.afterBatch();
+          },
+          onPresence: (p) => {
+            if (!current()) return;
+            for (const fn of [...this.presenceListeners]) fn(p);
           },
           onReset: (reset) => {
             if (!current()) return;

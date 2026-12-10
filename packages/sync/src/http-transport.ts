@@ -4,8 +4,10 @@ import {
   type BlockRequest,
   type BlockResponse,
   type ChangesReply,
+  type ClientPresence,
   type Mutation,
   type MutationResult,
+  type PresenceList,
   type ResetReply,
   type TableInfo,
 } from './protocol.js';
@@ -109,6 +111,14 @@ export class HttpTransport implements Transport {
     let url = `${this.tableUrl}/changes?since=${since}&wait=${wait}`;
     if (options.limit !== undefined) url += `&limit=${options.limit}`;
     return this.request<ChangesReply | ResetReply>('GET', url, ['changes', 'reset'], undefined, wait * 1000);
+  }
+
+  getPresence(clientId: string): Promise<PresenceList> {
+    return this.request<PresenceList>('GET', `${this.tableUrl}/presence?clientId=${encodeURIComponent(clientId)}`, 'presenceList');
+  }
+
+  sendPresence(presence: ClientPresence): Promise<PresenceList | null> {
+    return this.request<PresenceList>('POST', `${this.tableUrl}/presence`, 'presenceList', presence);
   }
 
   close(): void {
