@@ -1,6 +1,8 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { GridRow } from '@cobalt-grid/core';
+import { KanbanView } from '../components/MultiViews.js';
 import { IntegratedChart, type ChartDatum, type ChartType } from '../components/IntegratedChart.js';
 
 beforeAll(() => {
@@ -106,5 +108,29 @@ describe('IntegratedChart negative values', () => {
     expect(Number(neg.getAttribute('height'))).toBeGreaterThan(0);
     const zeroY = Number(bars[2].getAttribute('y')) + Number(bars[2].getAttribute('height'));
     expect(Number(neg.getAttribute('y'))).toBeGreaterThanOrEqual(zeroY - 0.001);
+  });
+});
+
+describe('KanbanView lanes prop', () => {
+  const row = (id: number, data: Record<string, unknown>) =>
+    ({ id, kind: 'data', data }) as unknown as GridRow<Record<string, unknown>>;
+
+  it('still shows cards whose lane is not in the lanes prop', () => {
+    const c = mount(
+      <KanbanView
+        rows={[
+          row(1, { title: 'Alpha', status: 'Todo' }),
+          row(2, { title: 'Bravo', status: 'In Progress' }),
+          row(3, { title: 'Charlie' }),
+        ]}
+        laneField="status"
+        titleField="title"
+        lanes={['Todo', 'Done']}
+      />
+    );
+    const text = c.textContent ?? '';
+    expect(text).toContain('Alpha');
+    expect(text).toContain('Bravo');
+    expect(text).toContain('Charlie');
   });
 });
