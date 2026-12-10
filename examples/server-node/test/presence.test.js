@@ -149,7 +149,7 @@ describe('presence over WebSocket and SSE', () => {
     await post('alice', msg('ca', cell('r003', 'name')));
     let text = '';
     const dec = new TextDecoder();
-    while (!text.includes('event: presence')) {
+    while (!/event: presence\ndata: .*\n\n/.test(text)) {
       const { value, done } = await reader.read();
       if (done) break;
       text += dec.decode(value);
