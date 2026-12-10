@@ -551,6 +551,7 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `refreshServerSide` | `() => void` | Drops every cached block and refetches the current viewport. |
 | `updateServerRow` | `(rowId: RowId, patch: Partial<T>) => boolean` | Merges `patch` into a loaded row, found by key, without a refetch. Returns `false` when no cached block holds the row. |
 | `markServerBlocksStale` | `(blocks?: number[]) => void` | Marks cached blocks stale, all of them when `blocks` is omitted. Their old rows stay on screen. Stale blocks in view refetch at once and the rest when next in view. The scroll position is kept. A failed refetch keeps the old rows and the stale mark. |
+| `markServerGroupsStale` | `(paths?: unknown[][]) => void` | Server-side grouping. Marks the group levels on the path of each given row stale. A path is the row's group values, outermost group column first. Every level from the outermost to the rows of the innermost group is marked. With no paths, every level is marked. Stale levels keep their old rows and refetch when in view. |
 | `setServerTotalRows` | `(total: number) => void` | Corrects the total row count and drops blocks that start past it. Every block response also sets the total. |
 | `getServerSideInfo` | `() => { blockSize: number; cachedBlocks: number; pendingBlocks: number; staleBlocks: number }` | Cache statistics. |
 | `isServerSide` | `() => boolean` | Whether a data source was supplied. |
@@ -569,8 +570,10 @@ Pass a `ServerDataSource` as the `serverSide` option. The grid then keeps no cli
 | Type | Fields |
 | --- | --- |
 | `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20). |
-| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`. |
-| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows: number`. |
+| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
+| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows: number`, and for a group level `groups?: ServerGroup[]`. |
+| `ServerGroup` | `key: unknown` (`null` for empty cells), `count: number`, `aggregates?: Record<ColumnKey, unknown>`. |
+| `ServerAggregate` | `colKey: ColumnKey`, `fn: 'sum' \| 'avg' \| 'min' \| 'max' \| 'count'`. |
 
 Behaviour to know:
 
@@ -579,9 +582,25 @@ Behaviour to know:
 - A rejected `getRows` shows the error overlay with a Retry button and leaves the cache unchanged.
 - Row ids come from `getRowId(data, index)` when it is set, where `index` is the position in the whole result set. Otherwise they come from the record's `id` property, or `ssrm-<index>` when it has none. With `strictRowKeys`, a block with a missing key, or a key repeated inside the block, fails to load and shows the error overlay.
 - Rows are not stored in `rawRows`, so cell edits are not applied. Treat server-side grids as read-only and call `refreshServerSide()` after changing data on the server.
-- `groupColumns` is passed through, but the grid does not build group rows from server data, and the column menu hides "Group by".
+- Groups load on demand. See [Server-side grouping](#server-side-grouping). The column menu still hides "Group by" in this mode, so set `grouping.columns` in the options or with `setGrouping`.
 - Pagination is ignored. The set filter lists only a column's `options`.
 - `exportAs` exports only the rows that are currently loaded.
+
+### Server-side grouping
+
+Set `grouping.columns` on a grid that has a data source. The grid then asks for one level at a time:
+
+1. The first request has `groupColumns` set and `groupKeys: []`. Answer with `groups`, one `{ key, count }` per group, and `rows: []`. `totalRows` is the number of groups. The grid shows them as collapsed group rows with their counts.
+2. When the user opens a group, the grid shows skeleton rows for its children at once and asks for them with `groupKeys` holding the group values on the way down, such as `['Acme']`. Fewer keys than `groupColumns` asks for the groups of the next column. As many asks for the rows of the innermost group, which you answer with `rows` as usual.
+3. Every group keeps its own block cache, sized by `blockSize` and `maxCachedBlocks`. Closing a group keeps what was loaded.
+
+`aggregates` lists the columns whose `aggFunc` is `sum`, `avg`, `min`, `max` or `count`. Return the values in each group's `aggregates`, keyed by column key, and they show on the group row. Other aggregation functions are not sent.
+
+Server-side groups start closed. `defaultExpanded` is ignored. A group is open only when `grouping.expandedGroups` has its key set to `true`. The key is `` `${column}=${JSON.stringify(value)}` `` joined by `::` for nested levels, such as `status="open"::active=true`, and `status=null` for the group of empty cells. `toggleGroupExpanded(groupKey)` works as for client-side groups.
+
+If the server answers a grouped request with plain `rows`, the grid shows them as a flat list. `@cobalt-grid/sync` sends group columns only to servers that set `features.grouping`, as [the protocol](PROTOCOL.md#grouping-optional) says.
+
+When data changes on the server, call `markServerGroupsStale(paths)` with the group values of the rows that changed. The sync package does this for pushed changes.
 
 `ServerSideRowModel<T>` is the class behind this. Its methods are `subscribe(listener)`, `getTotalRows()`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
 

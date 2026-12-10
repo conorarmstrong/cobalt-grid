@@ -115,7 +115,7 @@ const engine = new GridEngine({ columns, serverSide: client.createServerDataSour
 client.attachEngine(engine);
 ```
 
-With the engine attached, loaded rows are updated in place and blocks are marked stale through `updateServerRow` and `markServerBlocksStale`. Stale blocks keep their old rows on screen and refetch when next in view. Without it, subscribe to `invalidate` and call `engine.refreshServerSide()` yourself.
+With the engine attached, loaded rows are updated in place and blocks are marked stale through `updateServerRow` and `markServerBlocksStale`. Stale blocks keep their old rows on screen and refetch when next in view. When the grid groups on the server (`features.grouping`), the data source sends the group columns and the group path. A pushed add, remove or group-column change then marks only the groups on the affected rows' paths stale, through `markServerGroupsStale`. Without it, subscribe to `invalidate` and call `engine.refreshServerSide()` yourself.
 
 Blocks are fetched through the transport. Rows come back with `id` set to the key, and pending edits are laid over them. The client reads the sort, filters and search from each block request and raises `invalidate` only when loaded blocks may be out of date:
 
