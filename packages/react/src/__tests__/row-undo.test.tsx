@@ -111,4 +111,11 @@ describe('row undo and redo', () => {
     act(() => r.current.deleteRows(['c']));
     expect(r.current.canRedo).toBe(false);
   });
+
+  it('keeps the active cell on a real row after deleting the last row', () => {
+    const r = mount();
+    act(() => r.current.engine.setActiveCell({ rowIndex: 2, colIndex: 0 }));
+    act(() => r.current.deleteRows(['c']));
+    expect(r.current.engine.getState().activeCell).toEqual({ rowIndex: 1, colIndex: 0 });
+  });
 });

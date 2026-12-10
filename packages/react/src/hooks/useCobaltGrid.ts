@@ -431,13 +431,6 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     [engine]
   );
 
-  const deleteRows = useCallback(
-    (rowIds: RowId[]) => {
-      if (rowIds.length > 0) engine.removeRows(rowIds, 'ui');
-    },
-    [engine]
-  );
-
   // Put the selection somewhere sensible after rows came back or went away
   const reselect = useCallback(
     (focusIds: RowId[]) => {
@@ -457,6 +450,15 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       }
     },
     [engine]
+  );
+
+  const deleteRows = useCallback(
+    (rowIds: RowId[]) => {
+      if (rowIds.length === 0) return;
+      engine.removeRows(rowIds, 'ui');
+      reselect([]);
+    },
+    [engine, reselect]
   );
 
   // Apply the row side of a history step. `forward` is redo.
