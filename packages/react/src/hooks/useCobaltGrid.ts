@@ -9,6 +9,7 @@ import {
   computeSmartFill,
   createEnterprisePipelineHook,
   getCellValue,
+  isRemoteRowSource,
   isFormulaError,
   parseClipboardMatrix,
   coercePastedValue,
@@ -24,6 +25,7 @@ import {
   type GridOptions,
   type GridRow,
   type GridState,
+  type RowChange,
   type RowId,
   type RowsChangedEvent,
 } from '@cobalt-grid/core';
@@ -42,6 +44,10 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   pasteTSVAt: (startRowIndex: number, startColIndex: number, tsvText: string) => void;
   /** Blank every editable cell in the given ranges as one undoable step */
   clearRanges: (ranges: CellRange[], label?: string) => void;
+  /** Insert a blank row at a position in `rawRows` (end when omitted). One undoable step. Returns its key. */
+  insertRow: (index?: number) => RowId | null;
+  /** Remove rows by key as one undoable step */
+  deleteRows: (rowIds: RowId[]) => void;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -53,7 +59,10 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
 export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridOptions<T> {
   /** Fired after any committed edit, paste, fill, clear, undo or redo */
   onCellValueChanged?: (changes: CellMutation[], source: string) => void;
-  /** Fired after rows are added, removed, moved or re-keyed. Cell edits are not reported. */
+  /**
+   * Fired after rows are added, removed, moved or re-keyed, including by undo and redo
+   * (source `'undo'` or `'redo'`). Cell edits are not reported.
+   */
   onRowsChanged?: (event: RowsChangedEvent<T>) => void;
 }
 
@@ -110,6 +119,37 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const onRowsChangedRef = useRef(options.onRowsChanged);
   onRowsChangedRef.current = options.onRowsChanged;
 
+  // Row adds, removes and moves made locally become undo steps. Undo and redo themselves,
+  // remote changes (see isRemoteRowSource) and streaming transactions are never recorded.
+  const recordRowChanges = useCallback(
+    (event: RowsChangedEvent<T>) => {
+      const { source } = event;
+      if (source === 'undo' || source === 'redo' || source === 'transaction') return;
+      if (isRemoteRowSource(source)) return;
+      const changes: RowChange[] = [
+        ...event.removed.map((r) => ({ kind: 'remove' as const, row: r.row, index: r.index })),
+        ...event.added.map((r) => ({ kind: 'add' as const, row: r.row, index: r.index })),
+        ...event.moved.map((m) => ({ kind: 'move' as const, ...m })),
+      ];
+      if (changes.length === 0) return;
+      const nAdd = event.added.length;
+      const nRemove = event.removed.length;
+      const nMove = event.moved.length;
+      const kind = nMove > 0 && nAdd + nRemove === 0 ? 'move' : nRemove === 0 ? 'add' : nAdd === 0 ? 'remove' : 'mixed';
+      const count = kind === 'move' ? nMove : kind === 'add' ? nAdd : kind === 'remove' ? nRemove : nAdd + nRemove;
+      const label =
+        kind === 'move' ? 'Move Row' : kind === 'add' ? 'Add Rows' : kind === 'remove' ? 'Delete Rows' : 'Change Rows';
+      history.pushRows(label, changes);
+      audit.record({
+        actor: 'user',
+        action: kind === 'move' ? 'row-move' : kind === 'remove' ? 'row-delete' : 'row-add',
+        summary: `${label}: ${count} ${count === 1 ? 'row' : 'rows'}`,
+        changes: [],
+      });
+    },
+    [audit, history]
+  );
+
   // Undo history and the audit log hold row keys. Keep them on the right row when a key is swapped.
   useEffect(() => {
     return engine.onRowsChanged((event) => {
@@ -117,9 +157,10 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         history.replaceRowId(oldId, newId);
         audit.replaceRowId(oldId, newId);
       }
+      recordRowChanges(event);
       onRowsChangedRef.current?.(event);
     });
-  }, [audit, engine, history]);
+  }, [audit, engine, history, recordRowChanges]);
 
   const notifyChanged = useCallback((changes: CellMutation[], source: string) => {
     onChangedRef.current?.(changes, source);
@@ -382,9 +423,81 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     [audit, engine, history, notifyChanged, runValidation]
   );
 
+  const insertRow = useCallback(
+    (index?: number): RowId | null => {
+      try {
+        return engine.addRow({} as T, index, 'ui').id;
+      } catch {
+        return null;
+      }
+    },
+    [engine]
+  );
+
+  // Put the selection somewhere sensible after rows came back or went away
+  const reselect = useCallback(
+    (focusIds: RowId[]) => {
+      const s = engine.getState();
+      const col = Math.min(s.activeCell?.colIndex ?? 0, Math.max(0, s.visibleColumns.length - 1));
+      const idx = focusIds.length > 0 ? s.visibleRows.findIndex((r) => r.id === focusIds[0]) : -1;
+      if (idx >= 0) {
+        engine.setSelectedRowIds(focusIds);
+        engine.setActiveCell({ rowIndex: idx, colIndex: col });
+        return;
+      }
+      const active = s.activeCell;
+      if (!active) return;
+      if (s.visibleRows.length === 0) engine.setActiveCell(null);
+      else if (active.rowIndex >= s.visibleRows.length) {
+        engine.setActiveCell({ rowIndex: s.visibleRows.length - 1, colIndex: active.colIndex });
+      }
+    },
+    [engine]
+  );
+
+  const deleteRows = useCallback(
+    (rowIds: RowId[]) => {
+      if (rowIds.length === 0) return;
+      engine.removeRows(rowIds, 'ui');
+      reselect([]);
+    },
+    [engine, reselect]
+  );
+
+  // Apply the row side of a history step. `forward` is redo.
+  const applyRowChanges = useCallback(
+    (changes: RowChange[], forward: boolean, source: 'undo' | 'redo') => {
+      const adds = changes.filter((c): c is Extract<RowChange, { kind: 'add' }> => c.kind === 'add');
+      const removes = changes.filter((c): c is Extract<RowChange, { kind: 'remove' }> => c.kind === 'remove');
+      const moves = changes.filter((c): c is Extract<RowChange, { kind: 'move' }> => c.kind === 'move');
+      const toRemove = forward ? removes : adds;
+      const toInsert = forward ? adds : removes;
+      const focus: RowId[] = [];
+
+      const ids = toRemove.map((c) => c.row.id).filter((id) => engine.getRowById(id));
+      if (ids.length > 0) engine.removeRows(ids, source);
+      const entries = toInsert
+        .filter((c) => !engine.getRowById(c.row.id))
+        .map((c) => ({ row: c.row as GridRow<T>, index: c.index }));
+      if (entries.length > 0) {
+        engine.insertRows(entries, source);
+        focus.push(...entries.map((e) => e.row.id));
+      }
+      for (const m of forward ? moves : moves.slice().reverse()) {
+        const raw = engine.getState().rawRows;
+        const at = forward ? m.toIndex : m.fromIndex;
+        const target = raw[Math.min(at, raw.length - 1)];
+        if (target && engine.moveRow(m.rowId, target.id, source)) focus.push(m.rowId);
+      }
+      reselect(focus);
+    },
+    [engine, reselect]
+  );
+
   const undo = useCallback(() => {
     const entry = history.undo();
     if (!entry) return;
+    if (entry.rowChanges) applyRowChanges(entry.rowChanges, false, 'undo');
     const updates: CellUpdate[] = [];
     for (let i = entry.mutations.length - 1; i >= 0; i--) {
       const m = entry.mutations[i];
@@ -398,12 +511,13 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       changes: entry.mutations,
     });
     runValidation(entry.mutations.map((m) => m.rowId));
-    notifyChanged(entry.mutations, 'undo');
-  }, [audit, engine, history, notifyChanged, runValidation]);
+    if (entry.mutations.length > 0) notifyChanged(entry.mutations, 'undo');
+  }, [applyRowChanges, audit, engine, history, notifyChanged, runValidation]);
 
   const redo = useCallback(() => {
     const entry = history.redo();
     if (!entry) return;
+    if (entry.rowChanges) applyRowChanges(entry.rowChanges, true, 'redo');
     engine.updateCells(
       entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after }))
     );
@@ -414,8 +528,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       changes: entry.mutations,
     });
     runValidation(entry.mutations.map((m) => m.rowId));
-    notifyChanged(entry.mutations, 'redo');
-  }, [audit, engine, history, notifyChanged, runValidation]);
+    if (entry.mutations.length > 0) notifyChanged(entry.mutations, 'redo');
+  }, [applyRowChanges, audit, engine, history, notifyChanged, runValidation]);
 
   return {
     engine,
@@ -430,6 +544,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     copyRangeToTSV,
     pasteTSVAt,
     clearRanges,
+    insertRow,
+    deleteRows,
     undo,
     redo,
     canUndo: history.canUndo(),
