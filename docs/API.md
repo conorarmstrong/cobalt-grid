@@ -279,7 +279,7 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `copyRangeToTSV` | `(range: CellRange, includeHeaders?: boolean) => string` | Evaluated values as tab-separated text. |
 | `pasteTSVAt` | `(startRowIndex: number, startColIndex: number, tsvText: string) => void` | Pastes a matrix at a position. Skips non-editable cells, group rows and detail rows. Values are coerced by column type. |
 | `clearRanges` | `(ranges: CellRange[], label?: string) => void` | Blanks editable cells as one undoable step. `false` for boolean columns, `null` otherwise. |
-| `undo` | `() => void` | Undoes the last history entry. |
+| `undo` | `() => void` | Undoes the last history entry. Cells that someone else has changed since are left out and marked with an `undo_dropped` rejection. |
 | `redo` | `() => void` | Redoes it. |
 | `canUndo` | `boolean` | Whether an undo entry exists at the time of the render. |
 | `canRedo` | `boolean` | Likewise for redo. |
@@ -565,12 +565,31 @@ A `ChangeTarget` is `{ rowId, colKey? }`. With `colKey` it names a cell. Without
 | `rows` | `Record<string, true>` | Pending rows, keyed by row id. |
 | `rejections` | `Record<string, ChangeRejection>` | The latest refusal for a cell (`<rowId>::<colKey>`) or a row (row id). A `ChangeRejection` is a `ChangeReason` plus `rowId`, `colKey` and `seq`. A refused row add stays here after the row is removed. |
 | `rejectionSeq` | `number` | Counts rejections. The latest has this `seq`. |
+| `elsewhere` | `Record<string, ChangedElsewhere>` | Cells whose value changed elsewhere while their editor was open, keyed `<rowId>::<colKey>`. A `ChangedElsewhere` is `{ rowId, colKey, value, version? }`. |
 
 `changeKey(rowId, colKey?)` builds the keys. `replaceRowId` carries the marks to the new id.
 
 The React grid draws these states. A pending cell gets `cg-cell-pending` and `aria-busy="true"`, plus text for screen readers from the `changePending` key. A pending row gets `cg-row-pending` and `aria-busy`. A rejected cell gets `cg-cell-rejected`, a corner marker and the reason as its `title`. A rejected row gets `cg-row-rejected`. Every rejection is announced through the live region with `announceChangeRejected`. The colour of the pending marks is `--cg-pending`. See [Theming](THEMING.md).
 
-`@cobalt-grid/sync` marks a cell pending when an edit is queued and a row pending when an add or move is queued. It confirms on acknowledgement, unless a later change to the same target is still queued. It rejects with the protocol `error.code` and `error.message` of the operation, or `bad_request` and the transport message when the whole request fails. A rejected add is removed from the engine and its reason is kept under the row key. A conflict the `onConflict` option resolves with `overwrite` is pending again. The custom element does not expose these states yet.
+A cell marked by `elsewhere` gets `cg-cell-elsewhere`, a corner marker and the `changedElsewhere` text as its `title`. The grid announces it with `announceChangedElsewhere`. A refusal with the code `undo_dropped` is shown with the `undoDropped` text, whatever its `message`.
+
+`@cobalt-grid/sync` marks a cell pending when an edit is queued and a row pending when an add or move is queued. It confirms on acknowledgement, unless a later change to the same target is still queued. It rejects with the protocol `error.code` and `error.message` of the operation, or `bad_request` and the transport message when the whole request fails. A rejected add is removed from the engine and its reason is kept under the row key. A conflict that `conflictPolicy` resolves by sending the edit again is pending again. The custom element does not expose these states yet.
+
+### Changes from outside
+
+A change made by someone else must not disturb the user's own edit. These methods give a data source two guarantees: an open editor keeps its text, and undo knows which cells others have changed. `@cobalt-grid/sync` uses them. The engine has no dependency on it, and any other source can call them.
+
+| Method | Signature | Description |
+| --- | --- | --- |
+| `applyExternalUpdate` | `(rowId: RowId, fields: Record<ColumnKey, unknown>, options?: { version?: number; source?: string }) => boolean` | Merges field values into a row. The value for the cell whose editor is open is not written. It is kept in `pendingChanges.elsewhere` with `version`. Returns `false` when the row is not held. `source` is reported on `onRowsChanged`. |
+| `getChangedElsewhere` | `(target: { rowId; colKey }) => ChangedElsewhere \| undefined` | The value held back for a cell. |
+| `takeChangedElsewhere` | `(target: { rowId; colKey }) => ChangedElsewhere \| undefined` | Returns the held value and forgets it. The caller decides what the cell shows. |
+| `trackExternalChanges` | `(cells: Array<{ rowId; colKey }>) => number` | Starts noting changes to these cells and returns a stamp. |
+| `changedExternallySince` | `(rowId: RowId, colKey: ColumnKey, stamp: number) => boolean` | True when `applyExternalUpdate` changed a tracked cell after the stamp was taken. |
+
+While a held value exists, the grid keeps the editor's text. When the editor closes, the engine waits one microtask. If nobody has taken the held value by then, the edit was cancelled and the held value is written to the cell. A commit takes it first, through `onCellValueChanged`, so the code that handles the commit decides between the user's value and the held one. `@cobalt-grid/sync` does this with its conflict policy.
+
+`useCobaltGrid` tracks the cells of every history step. Pushed changes use `applyExternalUpdate` and never enter history. On `undo` or `redo`, a mutation whose cell was changed from outside since the step was recorded, or last run, is left out. The cell gets a rejection with the code `undo_dropped` and no change is sent for it. A step with nothing left is dropped. The other cells of a step still run.
 
 ### Grouping, tree, pivot and master-detail
 
@@ -771,14 +790,14 @@ Undo and redo stacks of cell mutations. It records and returns entries. It does 
 | --- | --- | --- |
 | `constructor` | `(maxDepth?: number)` | Default 100. Minimum 1. |
 | `push` | `(label: string, mutations: CellMutation[]) => HistoryEntry \| null` | Adds an entry and clears the redo stack. Returns `null` for an empty list. The oldest entry is dropped past `maxDepth`. |
-| `undo` | `() => HistoryEntry \| null` | Pops the latest entry and moves it to the redo stack. |
-| `redo` | `() => HistoryEntry \| null` | The reverse. |
+| `undo` | `(isStale?: StaleCheck) => HistoryEntry \| null` | Pops the latest entry and moves it to the redo stack. With `isStale`, mutations it flags are left out of the entry and listed in `entry.dropped`. An entry left with no mutations is not offered for redo. |
+| `redo` | `(isStale?: StaleCheck) => HistoryEntry \| null` | The reverse. |
 | `canUndo`, `canRedo` | `() => boolean` | Whether an entry exists. |
 | `getUndoCount`, `getRedoCount` | `() => number` | Stack sizes. |
 | `clear` | `() => void` | Empties both stacks. |
 | `replaceRowId` | `(oldId: RowId, newId: RowId) => number` | Points every undo and redo mutation at the new key. Returns how many mutations changed. `useCobaltGrid` calls it when `engine.replaceRowId` runs. |
 
-`HistoryEntry` is `{ id, label, timestamp, mutations: CellMutation[] }`.
+`HistoryEntry` is `{ id, label, timestamp, mutations: CellMutation[], stamp?, dropped? }`. `stamp` is a value from `engine.trackExternalChanges`. `StaleCheck` is `(mutation: CellMutation, entry: HistoryEntry) => boolean`.
 
 ## AuditGovernanceManager
 
@@ -1117,6 +1136,9 @@ The toolbar's `aria-label` ("Grid toolbar"), the formula input's `aria-label` ("
 | `changePending` | Saving |
 | `changeRejected` | Rejected: {message} |
 | `announceChangeRejected` | Change rejected: {message} |
+| `changedElsewhere` | Changed by someone else |
+| `undoDropped` | Not undone: this cell was changed by someone else |
+| `announceChangedElsewhere` | {col} was changed by someone else while you were editing |
 | `ascending` | ascending |
 | `descending` | descending |
 

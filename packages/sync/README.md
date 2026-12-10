@@ -62,13 +62,31 @@ Row data in the engine holds one field per protocol column, named by the column 
 
 ## Conflicts
 
-A `version_conflict` shows the server value by default. To send the edit again from the current version, pass `onConflict`:
+Two people can edit the same cell. Three things happen.
+
+**An open editor is never overwritten.** A pushed value for the cell being edited is not written. The editor keeps its text, the cell is marked as changed elsewhere, and the engine remembers the new value and version. If the user cancels, the new value is shown. If they commit, the conflict policy decides.
+
+**The policy.** It applies when the user commits over such a value, and when the server answers `version_conflict`.
 
 ```ts
-new SyncClient({ ..., onConflict: (info) => 'overwrite' }); // or 'discard'
+new SyncClient({ ... });                        // last-write-wins, the default
+new SyncClient({
+  ...,
+  conflictPolicy: 'ask',
+  resolveConflict: ({ mine, theirs, base }) => theirs, // or mine, or a merge
+});
 ```
 
-To ask the user, return `'discard'`, show both values from `info`, and call `applyLocalChanges` again if they choose theirs.
+| Policy | What happens |
+| --- | --- |
+| `last-write-wins` | The edit is sent again against the latest version, with the server value as `before`. |
+| `ask` | `resolveConflict` is called with `key`, `column`, `mine`, `theirs` and `base`, and returns the value to keep. It may return a promise. Returning `theirs` sends nothing. A throw or rejection keeps `theirs` and raises an `error` event. |
+
+`mine` is what the user committed, `theirs` what the server holds, and `base` what the user saw before editing. All three are wire values. A policy of `ask` without `resolveConflict` throws at construction. The older `onConflict` option still decides a `version_conflict` from the server when given.
+
+**Per-field checks.** Every `set` carries `before` and `baseVersion`. The server accepts it when the row version matches, or when the cell still holds `before`. Two people editing different columns of one row both succeed, with no policy involved.
+
+**Undo.** Pass the `source` the grid gives to `applyLocalChanges`. For `'undo'` the client turns the mutation round, so the edit sends the earlier value with the undone value as `before`, and a version check. Pushed changes never enter the grid's undo stack. If someone else changed the cell since, the grid drops the step and marks the cell. If the server finds the conflict first, the undo or redo is not sent again. It is reported as a `rejected` event and the cell shows the server value.
 
 ## Events
 

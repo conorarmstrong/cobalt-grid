@@ -623,6 +623,7 @@ These class names are stable hooks for CSS. They are not part of the typed API.
 | `cg-cell-invalid`, `cg-cell-warning` | Cells that failed a validator, as an error or as a warning. |
 | `cg-cell-pending`, `cg-row-pending` | A cell or row with a change not yet accepted by a server. They also carry `aria-busy`. |
 | `cg-cell-rejected`, `cg-row-rejected`, `cg-reject-marker` | A cell or row whose change a server refused, and the corner mark on the cell. The reason is the `title`. |
+| `cg-cell-elsewhere`, `cg-elsewhere-marker` | A cell whose editor is open while its value changed elsewhere, and the corner mark on it. Drawn in `--cg-warning`. |
 | `cg-cell-editor` | The built-in editor input or select. |
 | `cg-badge` | The `badge` pill. Colour comes from `--cg-badge-color`. |
 | `cg-progress`, `cg-progress-track`, `cg-progress-fill`, `cg-progress-label` | The `progress` bar. |
