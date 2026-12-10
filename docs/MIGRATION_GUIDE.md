@@ -2,9 +2,9 @@
 
 Core ships converters that turn AG Grid and MUI DataGrid column definitions into Cobalt Grid columns. They cover the column shape, which is the largest part of most migrations. Grid-level options, renderers and events you move by hand, and the tables below show where each one goes.
 
-This page describes only what the converters in `packages/core/src/migrations.ts` do. It makes no comparison of products beyond that. For licensing, see the [README](../README.md#how-it-compares-on-licensing).
+This page describes only what the converters in `packages/core/src/migrations.ts` do. It makes no comparison of products beyond that. For a feature-by-feature comparison, see the [feature matrix](FEATURE_MATRIX.md). For licensing, see the [README](../README.md#how-it-compares-on-licensing).
 
-Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md).
+Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [Feature matrix](FEATURE_MATRIX.md).
 
 ## Contents
 
