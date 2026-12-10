@@ -704,10 +704,6 @@ function toNum(v: unknown): number {
   throw VALUE_ERR('Cannot convert value to number');
 }
 
-function toInt(v: unknown): number {
-  return Math.trunc(toNum(v));
-}
-
 function toStr(v: unknown): string {
   if (typeof v === 'string') return v;
   if (v === null || v === undefined) return '';
