@@ -26,6 +26,7 @@ import {
 } from '@cobalt-grid/core';
 import { useCobaltGrid, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { useControlledGridState, type CobaltGridControlledProps } from '../hooks/useControlledGridState.js';
+import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js';
 import { IntegratedChart, type ChartDatum, type ChartSeries, type ChartType } from './IntegratedChart.js';
 import {
   GridRowView,
@@ -103,6 +104,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   enableFillHandle?: boolean;
   /** Row height in px. Defaults follow the theme (28 for compact-terminal, 36 otherwise). */
   rowHeight?: number;
+  /** Replace the DOM measurer used by automatic row height. For tests, where there is no layout. */
+  measureRow?: RowMeasurer<T>;
   autoMergeColumns?: string[];
   /** Show a loading overlay (for data you are fetching yourself) */
   loading?: boolean;
@@ -176,6 +179,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     enableRowDrag = false,
     enableFillHandle = true,
     rowHeight,
+    measureRow,
     autoMergeColumns,
     loading = false,
     localeText,
@@ -314,10 +318,24 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const virtualizer = engine.getVirtualizer();
   const bodyViewHeight = Math.max(0, viewport.height - chrome.header - chrome.bottom);
   const rowCount = state.visibleRows.length;
+  const bodyHeightRef = useRef(0);
+  bodyHeightRef.current = bodyViewHeight;
+  const autoRowHeight = useAutoRowHeight<T>({
+    engine,
+    rows: state.visibleRows,
+    columns: layout.columns,
+    widths: layout.widths,
+    gridAutoHeight: gridOptions.autoHeight ?? false,
+    defaultRowHeight: effectiveRowHeight,
+    viewportRef,
+    measure: measureRow,
+    getBodyHeight: () => bodyHeightRef.current,
+    onScrollTop: (top) => setScroll((prev) => (prev.top === top ? prev : { ...prev, top })),
+  });
   const totalRowsHeight = useMemo(
     () => (rowCount === 0 ? 0 : virtualizer.getRowOffset(rowCount - 1) + virtualizer.getRowHeight(rowCount - 1)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [virtualizer, rowCount, state.visibleRows, effectiveRowHeight]
+    [virtualizer, rowCount, state.visibleRows, effectiveRowHeight, autoRowHeight.version]
   );
   const scaled = totalRowsHeight > MAX_CANVAS_HEIGHT;
   const canvasHeight = scaled ? MAX_CANVAS_HEIGHT : totalRowsHeight;
@@ -330,8 +348,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const rowRange = useMemo(
     () => virtualizer.computeViewport(virtualTop, 0, bodyViewHeight || 1, viewport.width).rowRange,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight]
+    [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight, autoRowHeight.version]
   );
+  autoRowHeight.windowKeyRef.current = `${rowRange.startIndex}-${rowRange.endIndex}-${rebase}`;
 
   const scaleRef = useRef({ scaled, scaleRatio, bodyViewHeight, virtualTop });
   scaleRef.current = { scaled, scaleRatio, bodyViewHeight, virtualTop };

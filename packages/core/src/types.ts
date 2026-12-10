@@ -131,6 +131,13 @@ export interface ColumnDef<T = Record<string, unknown>> {
   headerClass?: string;
   /** Flash the cell green/red when its numeric value changes (live data) */
   flashOnChange?: boolean;
+  /** Wrap long text onto several lines instead of cutting it with an ellipsis */
+  wrapText?: boolean;
+  /**
+   * Size each row to fit this column's content. Implies `wrapText` unless `wrapText` is
+   * `false`. The grid option `autoHeight` does the same for every wrapping column.
+   */
+  autoHeight?: boolean;
   /** Which filter UI to offer. Defaults from dataType. */
   filterType?: 'text' | 'number' | 'date' | 'set';
   /** Hide the column menu button for this column */
@@ -435,6 +442,8 @@ export interface GridOptions<T = Record<string, unknown>> {
   pinnedTopRows?: Array<T | GridRow<T>>;
   pinnedBottomRows?: Array<T | GridRow<T>>;
   defaultRowHeight?: number;
+  /** Size rows to fit their wrapping columns (`wrapText: true`). Column `autoHeight` overrides it. */
+  autoHeight?: boolean;
   defaultColumnWidth?: number;
   sortModel?: SortModelItem[];
   filters?: ColumnFilter[];

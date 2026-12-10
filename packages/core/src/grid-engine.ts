@@ -56,6 +56,7 @@ export class GridEngine<T = Record<string, unknown>> {
   private rowListeners = new Set<RowsChangedListener<T>>();
   private queuedRowEvents: RowsChangedEvent<T>[] = [];
   private defaultRowHeight: number;
+  private rowHeightResolver: ((row: GridRow<T>, index: number) => number | undefined) | null = null;
   private defaultColumnWidth: number;
   private getRowId?: (data: T, index: number) => RowId;
   private strictRowKeys: boolean;
@@ -609,11 +610,42 @@ export class GridEngine<T = Record<string, unknown>> {
         break;
       }
     }
+    this.applyRowHeights(pageRows, hasCustomHeights);
+  }
+
+  private applyRowHeights(pageRows: GridRow<T>[], hasCustomHeights: boolean): void {
+    const resolve = this.rowHeightResolver;
     this.virtualizer.updateRows(
       pageRows.length,
       this.defaultRowHeight,
-      hasCustomHeights ? (i) => pageRows[i]?.height ?? this.defaultRowHeight : undefined
+      resolve
+        ? (i) => {
+            const row = pageRows[i];
+            return row?.height ?? (row ? resolve(row, i) : undefined) ?? this.defaultRowHeight;
+          }
+        : hasCustomHeights
+          ? (i) => pageRows[i]?.height ?? this.defaultRowHeight
+          : undefined
     );
+  }
+
+  /**
+   * Supply measured row heights (automatic row height). The resolver gets each row and returns
+   * its height, or undefined to use the default. A row's own `height` always wins. Pass null to
+   * go back to the uniform fast path. Call `refreshRowHeights` after the answers change.
+   */
+  public setRowHeightResolver(resolver: ((row: GridRow<T>, index: number) => number | undefined) | null): void {
+    if (resolver === this.rowHeightResolver) return;
+    this.rowHeightResolver = resolver;
+    if (!this.ssrm) this.refreshRowHeights();
+  }
+
+  /** Rebuild the row offsets from the resolver and notify listeners. No filter or sort work. */
+  public refreshRowHeights(): void {
+    if (this.ssrm) return;
+    const rows = this.state.visibleRows;
+    this.applyRowHeights(rows, rows.some((r) => r.height !== undefined));
+    this.emit();
   }
 
   // ==================== SERVER-SIDE ROW MODEL ====================

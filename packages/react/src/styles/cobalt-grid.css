@@ -1636,3 +1636,16 @@
     outline-offset: -1px;
   }
 }
+
+/* Wrapped text and automatic row height */
+.cg-cell-wrap {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  white-space: normal;
+}
+
+.cg-cell-wrap .cg-cell-text {
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}

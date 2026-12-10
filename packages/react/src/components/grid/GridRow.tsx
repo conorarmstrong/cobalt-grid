@@ -2,6 +2,7 @@ import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
   formatCellValue,
   getCellValue,
+  isWrapColumn,
   type CellSpanInfo,
   type ColumnDef,
   type GridRow as GridRowModel,
@@ -435,6 +436,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
 
     const align =
       col.align ?? (isNumericColumn(col) ? 'right' : col.dataType === 'boolean' ? 'center' : 'left');
+    const wrap = isWrapColumn(col);
+    if (wrap) cls += ' cg-cell-wrap';
     if (align === 'right') cls += ' cg-cell-right';
     else if (align === 'center') cls += ' cg-cell-center';
 
@@ -568,6 +571,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         style={cellStyle}
         title={title}
         data-ci={interactive ? ci : undefined}
+        data-ck={wrap && interactive ? col.key : undefined}
       >
         {flash}
         {content}
