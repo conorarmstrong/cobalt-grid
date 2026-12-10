@@ -68,3 +68,19 @@ describe('editing and scrolling', () => {
     expect(el.gridEngine.getState().activeCell?.rowIndex).toBe(1);
   });
 });
+
+describe('group toggle focus', () => {
+  it('returns focus to the grid after a toggle button is clicked and redrawn', () => {
+    const el = document.createElement('cobalt-grid') as CobaltGridElement<Row>;
+    document.body.appendChild(el);
+    el.columns = [{ key: 'team', title: 'Team', width: 120 }, { key: 'n', title: 'N', width: 80, dataType: 'number' }];
+    el.rows = [{ id: 1, team: 'A', n: 1 }, { id: 2, team: 'A', n: 2 }, { id: 3, team: 'B', n: 3 }];
+    sizeViewport(el, 800, 300);
+    el.gridEngine.setGrouping({ columns: ['team'], defaultExpanded: true });
+    const tog = q(el, '.row.group .tog');
+    tog.focus();
+    expect(el.shadowRoot!.activeElement).toBe(tog);
+    tog.click();
+    expect(el.shadowRoot!.activeElement).toBe(q(el, '.grid'));
+  });
+});

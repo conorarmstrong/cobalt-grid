@@ -597,6 +597,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       if (!row) return;
       if (target?.closest('.tog')) {
         this.toggleRow(hit.ri);
+        this.focusGrid(); // the button is redrawn, which would drop focus
         return;
       }
       const col = state.visibleColumns[hit.ci];
