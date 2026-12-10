@@ -980,3 +980,16 @@ The toolbar's `aria-label` ("Grid toolbar"), the formula input's `aria-label` ("
 | `announceFiltered` | {n} rows shown |
 | `ascending` | ascending |
 | `descending` | descending |
+
+### Locale packs
+
+German, French and Spanish packs ship as separate subpath exports. Each is a complete `LocaleText`. They are not exported from the main entry, so a pack you do not import is not bundled.
+
+```tsx
+import { CobaltGrid } from '@cobalt-grid/react';
+import { de } from '@cobalt-grid/react/locales/de';
+
+<CobaltGrid columns={columns} rows={rows} localeText={de} />;
+```
+
+The other packs are `@cobalt-grid/react/locales/fr` (export `fr`) and `@cobalt-grid/react/locales/es` (export `es`). To change a few strings, spread the pack: `localeText={{ ...de, noRows: 'Nichts da' }}`. Every pack keeps the `{n}`, `{col}` and `{dir}` placeholders.
