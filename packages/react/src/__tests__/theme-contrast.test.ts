@@ -23,7 +23,7 @@ const THEMES = ['obsidian', 'alpine', 'midnight', 'paper', 'liquid-glass', 'comp
 type Theme = (typeof THEMES)[number];
 
 function parseBlock(selector: string): Record<string, string> {
-  const escaped = selector.replace(/[.\-]/g, '\\$&');
+  const escaped = selector.replace(/[.-]/g, '\\$&');
   const match = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(css);
   if (!match) throw new Error(`No block for ${selector}`);
   const vars: Record<string, string> = {};

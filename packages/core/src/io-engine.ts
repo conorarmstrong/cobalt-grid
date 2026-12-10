@@ -1293,7 +1293,7 @@ async function inflateRaw(data: Uint8Array, limit: number): Promise<Uint8Array> 
     }
   } catch (e) {
     if (e instanceof Error && e.message.startsWith('Invalid XLSX')) throw e;
-    throw new Error('Invalid XLSX: corrupt compressed data');
+    throw new Error('Invalid XLSX: corrupt compressed data', { cause: e });
   }
   const out = new Uint8Array(size);
   let pos = 0;

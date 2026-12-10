@@ -304,7 +304,7 @@ test(14, 'block body with a different table, or a missing or wrong type, returns
   const path = `/tables/${TABLE}/blocks`;
   const good = c.blockBody(0, 5);
   expectError(await c.http('POST', path, { json: { ...good, table: 'other_table' } }), 400, 'bad_request', 'table mismatch');
-  const { type, ...noType } = good;
+  const { type: _type, ...noType } = good;
   expectError(await c.http('POST', path, { json: noType }), 400, 'bad_request', 'missing type');
   expectError(await c.http('POST', path, { json: { ...good, type: 'mutation' } }), 400, 'bad_request', 'wrong type');
 });
@@ -635,7 +635,7 @@ test(48, 'bad moves are rejected with the right codes', async (c) => {
 test(49, 'malformed envelopes return 400 bad_request and apply nothing', async (c) => {
   const op = [nameSetR001()];
   const good = c.mutationBody(op);
-  const { mutationId, ...noMid } = good;
+  const { mutationId: _mutationId, ...noMid } = good;
   const bodies = [
     ['no mutationId', noMid],
     ['empty operations', { ...good, operations: [] }],

@@ -77,6 +77,8 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
 
   useEffect(() => {
     if (target) optsRef.current.scrollToCell(-1, target.ci);
+    // target is rebuilt every render, so depend on its two fields
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target?.level, target?.ci]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>): boolean => {

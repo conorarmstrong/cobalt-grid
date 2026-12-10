@@ -1,7 +1,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CellMutation, GridRow } from '@cobalt-grid/core';
+import type { GridRow } from '@cobalt-grid/core';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
 
@@ -97,12 +97,6 @@ const cell = (m: Mounted, ri: number, ci: number): HTMLElement => {
   if (!el) throw new Error(`no cell ${ri},${ci}`);
   return el;
 };
-const header = (m: Mounted, key: string): HTMLElement => q(m.container, `.cg-header-cell[data-col-key="${key}"]`) as HTMLElement;
-const state = (m: Mounted) => m.api.engine.getState();
-const active = (m: Mounted) => {
-  const a = state(m).activeCell;
-  return a ? [a.rowIndex, a.colIndex] : null;
-};
 const data = (m: Mounted, id: number): Rec => (m.api.engine.getRowById(id) as GridRow<Rec>).data;
 
 interface Mods {
@@ -160,7 +154,6 @@ function setValue(el: HTMLInputElement | HTMLSelectElement, value: string): void
   });
 }
 
-const editor = (m: Mounted): HTMLInputElement | null => q<HTMLInputElement>(m.container, '.cg-cell-editor');
 
 const formulaInput = (m: Mounted) => q<HTMLInputElement>(m.container, '.cg-formula-input') as HTMLInputElement;
 

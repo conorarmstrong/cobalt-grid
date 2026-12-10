@@ -112,10 +112,6 @@ function sameValue(a: unknown, b: unknown): boolean {
   return false;
 }
 
-function isTemp(key: string): boolean {
-  return key.startsWith('tmp:');
-}
-
 /**
  * Keeps a grid in step with a server that speaks docs/PROTOCOL.md.
  *
