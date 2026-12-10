@@ -424,8 +424,10 @@ test('23 quick search', function () {
     same(count(keys(block(0, 50, ['quickSearch' => '   ']))), 50, 'blank');
 });
 test('24 groupColumns', function () {
-    same(keys(block(0, 50, ['groupColumns' => ['status']])), rkeys(1, 50), 'ignored');
+    check(info()['features']['grouping'] === true, 'grouping feature');
     check(block(0, 50, ['groupColumns' => ['nope']])['status'] === 400, 'unknown group column');
+    $r = block(0, 50, ['groupColumns' => ['status']]);
+    same($r['json']['rows'], [], 'a group level has no rows');
 });
 test('25 bad sorts and filters', function () {
     $bad = [
@@ -807,6 +809,155 @@ test('history is capped at 1000 events', function () {
     $j = changes($now - 1000)['json'];
     same($j['type'], 'changes', 'last 1000 stay');
     same(count($j['events']), 500, 'one reply holds at most maxChanges');
+});
+echo "\nGrouping\n";
+function groups(array $extra, int $s = 0, int $e = 10): array
+{
+    $r = block($s, $e, $extra);
+    check($r['status'] === 200, 'status ' . $r['status'] . ' ' . $r['raw']);
+    same($r['json']['rows'], [], 'rows at a group level');
+    return $r['json'];
+}
+function brief(array $j): array
+{
+    return array_map(fn($g) => [$g['key'], $g['count']], $j['groups']);
+}
+const BY_STATUS = ['groupColumns' => ['status']];
+const GROUPS_BY_STATUS = [['closed', 15], ['held', 15], ['open', 15], [null, 5]];
+
+test('69 groups with counts in order', function () {
+    $S = reset_fixture();
+    $j = groups(BY_STATUS);
+    same($j['totalRows'], 4, 'totalRows');
+    same($j['seq'], $S, 'seq');
+    same(brief($j), GROUPS_BY_STATUS, 'groups');
+    foreach ($j['groups'] as $g) {
+        check(!array_key_exists('aggregates', $g), 'no aggregates member');
+    }
+});
+test('70 groups follow a sort on the group column', function () {
+    $keys = fn($sort) => array_map(fn($g) => $g['key'], groups(BY_STATUS + ['sortModel' => $sort])['groups']);
+    same($keys([['colKey' => 'status', 'direction' => 'desc']]), ['open', 'held', 'closed', null], 'desc');
+    same($keys([['colKey' => 'status', 'direction' => 'asc', 'nullsPosition' => 'first']]), [null, 'closed', 'held', 'open'], 'nulls first');
+    same(brief(groups(BY_STATUS + ['sortModel' => [['colKey' => 'qty', 'direction' => 'desc']]])), GROUPS_BY_STATUS, 'other column');
+});
+test('71 groups are paged', function () {
+    $j = groups(BY_STATUS, 1, 3);
+    same(brief($j), [['held', 15], ['open', 15]], 'page');
+    same($j['totalRows'], 4, 'totalRows');
+    $j = groups(BY_STATUS, 10, 20);
+    same([$j['groups'], $j['totalRows']], [[], 4], 'past the end');
+});
+test('72 boolean groups', function () {
+    same(brief(groups(['groupColumns' => ['active']])), [[false, 25], [true, 25]], 'groups');
+});
+test('73 leaf rows of the innermost group', function () {
+    $r = block(0, 50, BY_STATUS + ['groupKeys' => ['held']]);
+    check(!array_key_exists('groups', $r['json']), 'no groups member');
+    same($r['json']['totalRows'], 15, 'totalRows');
+    same(count(keys($r)), 15, 'rows');
+    check(isset($r['json']['rows'][0]['values']['name']), 'row object');
+    same(keys(block(0, 3, BY_STATUS + ['groupKeys' => ['held'], 'sortModel' => [['colKey' => 'qty', 'direction' => 'desc']]])), ['r047', 'r044', 'r041'], 'sorted');
+});
+test('74 the null group', function () {
+    $r = block(0, 50, BY_STATUS + ['groupKeys' => [null]]);
+    same([$r['json']['totalRows'], keys($r)], [5, ['r010', 'r020', 'r030', 'r040', 'r050']], 'null group');
+});
+test('75 two levels', function () {
+    $two = ['groupColumns' => ['status', 'active']];
+    same(brief(groups($two)), GROUPS_BY_STATUS, 'level 0');
+    same(brief(groups($two + ['groupKeys' => ['open']])), [[false, 7], [true, 8]], 'level 1');
+    $r = block(0, 50, $two + ['groupKeys' => ['open', true]]);
+    same([$r['json']['totalRows'], keys($r)], [8, ['r003', 'r009', 'r015', 'r021', 'r027', 'r033', 'r039', 'r045']], 'leaf');
+});
+test('76 filters apply at every level', function () {
+    $f = [f('active', 'equals', true)];
+    $j = groups(BY_STATUS + ['filters' => $f]);
+    same(brief($j), [['closed', 9], ['held', 8], ['open', 8]], 'groups');
+    same($j['totalRows'], 3, 'totalRows');
+    same(block(0, 50, BY_STATUS + ['filters' => $f, 'groupKeys' => ['held']])['json']['totalRows'], 8, 'leaf');
+});
+test('77 quick search at the group level', function () {
+    same(brief(groups(BY_STATUS + ['quickSearch' => 'held'])), [['held', 15]], 'groups');
+});
+test('78 aggregates', function () {
+    $a = groups(BY_STATUS + ['aggregates' => [
+        ['colKey' => 'qty', 'fn' => 'sum'], ['colKey' => 'amount', 'fn' => 'max'], ['colKey' => 'due', 'fn' => 'count'],
+    ]])['groups'];
+    same($a[0]['aggregates'], ['qty' => 375, 'amount' => 122.5, 'due' => 15], 'closed');
+    same($a[3]['aggregates'], ['qty' => 150, 'amount' => 125, 'due' => 5], 'null group');
+    $b = groups(BY_STATUS + ['aggregates' => [['colKey' => 'qty', 'fn' => 'avg'], ['colKey' => 'due', 'fn' => 'min']]])['groups'];
+    same($b[0]['aggregates'], ['qty' => 25, 'due' => '2026-03-01'], 'avg and min');
+});
+test('78 aggregates are null where no cell is eligible and count skips empty text', function () {
+    $r = groups(BY_STATUS + ['filters' => [f('status', 'equals', 'open')], 'aggregates' => [['colKey' => 'code', 'fn' => 'count']]]);
+    same($r['groups'][0]['aggregates'], ['code' => 15], 'count');
+    mut([['op' => 'add', 'key' => 'k-agg', 'values' => ['status' => 'held']]]);
+    $g = groups(BY_STATUS + ['filters' => [f('status', 'equals', 'held')], 'aggregates' => [['colKey' => 'qty', 'fn' => 'sum'], ['colKey' => 'name', 'fn' => 'count']]]);
+    same($g['groups'][0]['count'], 16, 'count');
+    same($g['groups'][0]['aggregates']['name'], 15, 'empty name is not counted');
+    reset_fixture();
+});
+test('79 bad aggregates', function () {
+    $bad = [
+        [['colKey' => 'qty', 'fn' => 'median']],
+        [['colKey' => 'name', 'fn' => 'sum']],
+        [['colKey' => 'name', 'fn' => 'min']],
+        [['colKey' => 'active', 'fn' => 'max']],
+        [['colKey' => 'nope', 'fn' => 'count']],
+        [['colKey' => 'qty', 'fn' => 'sum'], ['colKey' => 'qty', 'fn' => 'max']],
+        'qty',
+        ["x"],
+    ];
+    foreach ($bad as $i => $a) {
+        same(block(0, 10, BY_STATUS + ['aggregates' => $a])['status'], 400, "case $i");
+    }
+});
+test('80 bad group paths', function () {
+    $bad = [
+        BY_STATUS + ['groupKeys' => ['open', true]],
+        BY_STATUS + ['groupKeys' => 'open'],
+        BY_STATUS + ['groupKeys' => [5]],
+        BY_STATUS + ['groupKeys' => ['']],
+        ['groupKeys' => ['open']],
+        ['groupColumns' => ['active'], 'groupKeys' => ['true']],
+        ['groupColumns' => 'status'],
+    ];
+    foreach ($bad as $i => $extra) {
+        same(block(0, 10, $extra)['status'], 400, "case $i");
+    }
+});
+test('81 a path that names no group', function () {
+    $two = ['groupColumns' => ['status', 'active']];
+    $g = groups($two + ['groupKeys' => ['nonesuch']]);
+    same([$g['groups'], $g['totalRows']], [[], 0], 'groups');
+    $l = block(0, 10, $two + ['groupKeys' => ['nonesuch', true]]);
+    same([keys($l), $l['json']['totalRows']], [[], 0], 'leaf');
+});
+test('82 counts follow set, add and remove', function () {
+    $S = reset_fixture();
+    mut([set('r001', 'status', 'open', 'closed', 1)]);
+    $j = groups(BY_STATUS);
+    same([brief($j), $j['seq']], [[['closed', 14], ['held', 15], ['open', 16], [null, 5]], $S + 1], 'set');
+    mut([['op' => 'add', 'key' => 'k-1', 'values' => ['status' => 'held']]]);
+    same(brief(groups(BY_STATUS)), [['closed', 14], ['held', 16], ['open', 16], [null, 5]], 'add');
+    mut([['op' => 'remove', 'key' => 'r003']]);
+    same(brief(groups(BY_STATUS)), [['closed', 14], ['held', 16], ['open', 15], [null, 5]], 'remove');
+    same(block(0, 50, BY_STATUS + ['groupKeys' => ['open']])['json']['totalRows'], 15, 'leaf total');
+    reset_fixture();
+});
+test('83 counts equal leaf totals', function () {
+    $j = groups(BY_STATUS);
+    same(array_sum(array_map(fn($g) => $g['count'], $j['groups'])), 50, 'sum');
+    foreach ($j['groups'] as $g) {
+        same(block(0, 50, BY_STATUS + ['groupKeys' => [$g['key']]])['json']['totalRows'], $g['count'], 'leaf ' . json_encode($g['key']));
+    }
+});
+test('group values and quotes are bound, not pasted into SQL', function () {
+    $r = block(0, 50, BY_STATUS + ['groupKeys' => ["x' OR '1'='1"]]);
+    same([$r['status'], $r['json']['totalRows']], [200, 0], 'no match');
+    same(block(0, 50, ['groupColumns' => ['status"; DROP TABLE cg_meta; --']])['status'], 400, 'column key');
+    check(isset(info()['seq']), 'still serving');
 });
 test('CORS preflight', function () {
     $r = http('OPTIONS', url('/tables/' . T . '/mutations'));
