@@ -13,6 +13,7 @@
     "dev": "npm run dev --workspace=@cobalt-grid/demos",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
     "typecheck": "npm run typecheck --workspace=@cobalt-grid/core && npm run typecheck --workspace=@cobalt-grid/react && npm run typecheck --workspace=@cobalt-grid/web-components && npm run typecheck --workspace=@cobalt-grid/demos",
     "bench": "node scripts/benchmark.mjs",
     "preview": "npm run preview --workspace=@cobalt-grid/demos"
