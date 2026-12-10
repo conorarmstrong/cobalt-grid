@@ -147,7 +147,7 @@ describe('switching', () => {
     const { container } = mount({ workbook: wb });
     const alpha = wb.sheets[0];
     act(() => {
-      alpha.engine.setActiveCell({ rowIndex: 1, colIndex: 1 });
+      alpha.engine.setActiveCell({ rowIndex: 0, colIndex: 1 });
       alpha.engine.setFilters([{ colKey: 'B', operator: 'gt', value: 1 }] as never);
       alpha.engine.toggleSort('B');
     });
@@ -163,7 +163,8 @@ describe('switching', () => {
     expect(panelAfter.querySelector<HTMLElement>('.cg-viewport')).toBe(viewport);
     expect(viewport.scrollTop).toBe(40);
     const state = alpha.engine.getState();
-    expect(state.activeCell).toEqual({ rowIndex: 1, colIndex: 1 });
+    // The first row (B is 3) sorts below the only other row left (B is 2), and the cell follows it
+    expect(state.activeCell).toMatchObject({ rowIndex: 1, colIndex: 1 });
     expect(state.filters).toHaveLength(1);
     expect(state.sortModel[0].colKey).toBe('B');
   });

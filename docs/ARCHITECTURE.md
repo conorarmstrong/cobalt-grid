@@ -10,14 +10,15 @@ Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [
 2. [The engine pipeline](#the-engine-pipeline)
 3. [Scoped recompute and batching](#scoped-recompute-and-batching)
 4. [The single-cell edit fast path](#the-single-cell-edit-fast-path)
-5. [Sorting](#sorting)
-6. [Quick search cache](#quick-search-cache)
-7. [Column layout](#column-layout)
-8. [The React renderer](#the-react-renderer)
-9. [The server-side row model](#the-server-side-row-model)
-10. [The formula engine](#the-formula-engine)
-11. [XLSX and PDF writers](#xlsx-and-pdf-writers)
-12. [Trade-offs](#trade-offs)
+5. [Selection that follows the row](#selection-that-follows-the-row)
+6. [Sorting](#sorting)
+7. [Quick search cache](#quick-search-cache)
+8. [Column layout](#column-layout)
+9. [The React renderer](#the-react-renderer)
+10. [The server-side row model](#the-server-side-row-model)
+11. [The formula engine](#the-formula-engine)
+12. [XLSX and PDF writers](#xlsx-and-pdf-writers)
+13. [Trade-offs](#trade-offs)
 
 ## Package layering
 
@@ -120,6 +121,27 @@ It patches the memoised stages in place, swapping the one changed row object for
 - the edited column itself is not sorted or filtered.
 
 If any condition fails, the stages are not patched, and the next `recompute` rebuilds them, because their input identity has changed. The correct result is always produced. The fast path only decides how much work it takes. The README's "edit one cell while sorted by another column" row measures this path. Pipeline hooks, pagination and the virtualiser still run after an edit, so grouping or pivoting a large dataset makes each edit cost more than the figure there.
+
+## Deferred reordering
+
+While a cell editor is open, or after `deferReordering` is set, a changed row must not move. The engine keeps a hold in `deferred-order.ts`. It records the sorted ids that passed the filter when the first order-sensitive change arrives, before the change is written.
+
+While the hold exists, `recomputeRows` skips stages 1 and 2. It maps the held ids onto the current raw rows, drops rows that were removed and appends new rows that pass the filter. The memoised stages are neither read nor written, so they stay keyed to the rows they were built from. When the hold ends, the next recompute finds the identity keys stale and rebuilds them, which gives the same result as a fresh engine. The single-cell fast path only patches stages whose raw array matches, so it cannot patch through a hold.
+
+The hold ends when the editor closes, when `refreshOrder()` runs, or when the sort model, filters, quick search or columns change. Stage 3 and 4 run on the held rows as usual.
+
+## Selection that follows the row
+
+The active cell, the editing cell and the selection ranges hold both indexes and ids. At the end of every `recompute`, the engine calls `reanchorSelection` from `selection-anchor.ts`. It looks each address up by `rowId` and `colKey` in the new `visibleRows` and `visibleColumns` and rewrites the indexes. Lost addresses are clamped or dropped. The rules are in the [API reference](API.md#selection-and-editing-state).
+
+Two things keep it cheap:
+
+- The pass is skipped when `visibleRows` and `visibleColumns` are the same arrays as at the last pass.
+- An address whose index still holds its id is accepted without a lookup. The id maps are built only when something has moved. The single-cell edit fast path leaves the selection objects untouched.
+
+Ranges store corners, so a range stays a rectangle by construction. After a reorder it is the rectangle between the two moved corners, not the set of rows that was inside it before. The setters fill a missing `rowId` or `colKey`, so every address in state carries both.
+
+In the React grid, `useScrollAnchor` handles the viewport. It records the row at the top of the viewport by id and its offset into that row, on every scroll and render. When the row list changes it finds that row again and moves `scrollTop` by however far the row moved, in the layout phase so nothing paints in between. It stands down at the top, when the sort, filters, search or page changed, when the row is gone and when the canvas is scaled. Header keyboard focus is not reset when the engine re-anchors the same cell.
 
 ## Sorting
 

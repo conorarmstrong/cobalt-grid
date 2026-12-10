@@ -80,8 +80,17 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
     focus && ci >= 0 && levels.includes(focus.level) ? { level: focus.level, ci } : null;
 
   // A click or move in the body hands focus back to the cells
+  // Not when the engine re-anchored the same cell after rows or columns moved
+  const lastActive = useRef(opts.activeCell);
   useEffect(() => {
-    setFocus(null);
+    const prev = lastActive.current;
+    const next = opts.activeCell;
+    lastActive.current = next;
+    const followed =
+      prev && next && prev.rowId !== undefined && prev.colKey !== undefined &&
+      prev.rowId === next.rowId && prev.colKey === next.colKey &&
+      (prev.rowIndex !== next.rowIndex || prev.colIndex !== next.colIndex);
+    if (!followed) setFocus(null);
   }, [opts.activeCell]);
 
   useEffect(() => {

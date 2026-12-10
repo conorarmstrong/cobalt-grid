@@ -15,3 +15,5 @@ export * from './workbook.js';
 export * from './workbook-references.js';
 export * from './workbook-provider.js';
 export * from './row-heights.js';
+export * from './selection-anchor.js';
+export * from './pending-changes.js';

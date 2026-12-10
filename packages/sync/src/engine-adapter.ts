@@ -1,4 +1,6 @@
 import type {
+  ChangeReason,
+  ChangeTarget,
   GridRow,
   RowId,
   RowsChangedEvent,
@@ -17,6 +19,17 @@ export interface SyncEngine<T = Record<string, unknown>> {
   moveRow(fromRowId: RowId, toRowId: RowId, source?: string): boolean;
   replaceRowId(oldId: RowId, newId: RowId, source?: string): boolean;
   onRowsChanged(listener: (event: RowsChangedEvent<T>) => void): () => void;
+  /** Present on an engine that shows pending and rejected changes. */
+  markPending?(target: ChangeTarget): void;
+  confirmChange?(target: ChangeTarget): void;
+  rejectChange?(target: ChangeTarget, reason: ChangeReason, restore?: { value: unknown }): void;
+  /** Present on an engine that keeps an open editor's text when a value arrives for its cell. */
+  applyExternalUpdate?(
+    rowId: RowId,
+    fields: Record<string, unknown>,
+    options?: { version?: number; source?: string }
+  ): boolean;
+  takeChangedElsewhere?(target: { rowId: RowId; colKey: string }): { value: unknown; version?: number } | undefined;
   /** Present when the engine has a server-side row model. */
   refreshServerSide?(): void;
   /** Present when the engine's server-side row model can patch one cached row by key. */
@@ -109,6 +122,23 @@ export class EngineAdapter<T = Record<string, unknown>> {
     return res.unmatchedUpdates.length === 0;
   }
 
+  /**
+   * Merge fields that came from another client. An engine that can protect an open editor
+   * holds back the value for that cell and remembers it with the row version.
+   */
+  patchExternal(key: string, fields: Record<string, unknown>, version: number): boolean {
+    if (!this.engine.applyExternalUpdate) return this.patch(key, fields);
+    return this.engine.applyExternalUpdate(key, fields, { version, source: SYNC_SOURCE });
+  }
+
+  /**
+   * The value held back while the user had this cell's editor open, taken so it is not
+   * shown later. Undefined when none was held, or the engine does not hold values.
+   */
+  takeHeld(key: string, column: string): { value: unknown; version?: number } | undefined {
+    return this.engine.takeChangedElsewhere?.({ rowId: key, colKey: column });
+  }
+
   /** Remove a row. Returns false when the engine held no such row. */
   remove(key: string): boolean {
     const res = this.engine.applyTransaction({ remove: [key], source: SYNC_SOURCE });
@@ -190,6 +220,21 @@ export class EngineAdapter<T = Record<string, unknown>> {
   markGroupsStale(paths?: unknown[][]): void {
     if (this.engine.markServerGroupsStale) this.engine.markServerGroupsStale(paths);
     else this.markStale();
+  }
+
+  /** Show a cell (with `column`) or a row as waiting for the server. */
+  markPending(key: string, column?: string): void {
+    this.engine.markPending?.({ rowId: key, colKey: column });
+  }
+
+  /** The server accepted it. */
+  confirm(key: string, column?: string): void {
+    this.engine.confirmChange?.({ rowId: key, colKey: column });
+  }
+
+  /** The server refused it. The reason is the protocol error code and message. */
+  reject(key: string, reason: ChangeReason, column?: string): void {
+    this.engine.rejectChange?.({ rowId: key, colKey: column }, reason);
   }
 
   /** Ask a server-side engine to refetch what it holds. */

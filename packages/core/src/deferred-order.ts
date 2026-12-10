@@ -1,0 +1,116 @@
+import type { ColumnDef, ColumnFilter, CompoundFilter, GridRow, RowId, SortModelItem } from './types.js';
+
+/**
+ * A hold on row order and filter membership. While a hold exists, rows keep the
+ * position they had when it began, whatever their new values say. The memoised
+ * filter and sort stages are never written to by a hold. It is a separate view
+ * over the current rows, so releasing it needs no repair.
+ */
+export interface OrderHold<T> {
+  /** Inputs the order was built from. A change to any of them releases the hold. */
+  columns: ColumnDef<T>[];
+  filters: ColumnFilter[];
+  compoundFilter: CompoundFilter | null;
+  quickSearch: string;
+  sortModel: SortModelItem[];
+  /** Ids of the rows that passed the filter when the hold began, in display order */
+  order: RowId[];
+  /** Every id seen so far, including rows that were filtered out. Anything else is new. */
+  known: Set<RowId>;
+  /** Rows changed since the hold began in a way that could have moved them */
+  changed: Set<RowId>;
+  memoRaw?: GridRow<T>[];
+  memoRows?: GridRow<T>[];
+}
+
+export function createHold<T>(
+  sorted: GridRow<T>[],
+  raw: GridRow<T>[],
+  inputs: Pick<OrderHold<T>, 'columns' | 'filters' | 'compoundFilter' | 'quickSearch' | 'sortModel'>
+): OrderHold<T> {
+  const known = new Set<RowId>();
+  for (const r of raw) known.add(r.id);
+  return { ...inputs, order: sorted.map((r) => r.id), known, changed: new Set() };
+}
+
+/** True while the inputs the hold was built from are still the current ones. */
+export function holdIsCurrent<T>(
+  hold: OrderHold<T>,
+  inputs: Pick<OrderHold<T>, 'columns' | 'filters' | 'compoundFilter' | 'quickSearch' | 'sortModel'>
+): boolean {
+  return (
+    hold.columns === inputs.columns &&
+    hold.filters === inputs.filters &&
+    hold.compoundFilter === inputs.compoundFilter &&
+    hold.quickSearch === inputs.quickSearch &&
+    hold.sortModel === inputs.sortModel
+  );
+}
+
+/**
+ * The held rows for the current raw rows: the held order with each row's current
+ * data. Removed rows drop out. A row the hold has not seen is filtered with
+ * `filterNew` and appended if it passes. Memoised on the raw array.
+ */
+export function heldRows<T>(
+  hold: OrderHold<T>,
+  raw: GridRow<T>[],
+  index: Map<RowId, number>,
+  filterNew: (rows: GridRow<T>[]) => GridRow<T>[]
+): GridRow<T>[] {
+  if (hold.memoRows && hold.memoRaw === raw) return hold.memoRows;
+
+  // Forget rows that have gone, so one that comes back is treated as new
+  for (const id of hold.known) if (!index.has(id)) hold.known.delete(id);
+  const fresh: GridRow<T>[] = [];
+  for (const r of raw) if (!hold.known.has(r.id)) fresh.push(r);
+  if (fresh.length > 0) {
+    for (const r of fresh) hold.known.add(r.id);
+    const passing = new Set<RowId>();
+    for (const r of filterNew(fresh)) passing.add(r.id);
+    if (passing.size > 0) hold.order = placeNew(hold.order, raw, passing);
+    for (const id of passing) hold.changed.add(id);
+  }
+
+  const rows: GridRow<T>[] = [];
+  const kept: RowId[] = [];
+  for (const id of hold.order) {
+    const at = index.get(id);
+    if (at === undefined) {
+      hold.known.delete(id);
+      hold.changed.delete(id);
+    } else {
+      rows.push(raw[at]);
+      kept.push(id);
+    }
+  }
+  hold.order = kept;
+  hold.memoRaw = raw;
+  hold.memoRows = rows;
+  return rows;
+}
+
+/**
+ * Insert new rows after the nearest row before them in raw order that is already in
+ * the held order, or at the front when there is none. A row added at the top of an
+ * unsorted grid stays at the top.
+ */
+function placeNew<T>(order: RowId[], raw: GridRow<T>[], added: Set<RowId>): RowId[] {
+  const inOrder = new Set(order);
+  const after = new Map<RowId | undefined, RowId[]>();
+  let last: RowId | undefined;
+  for (const r of raw) {
+    if (added.has(r.id)) {
+      const list = after.get(last);
+      if (list) list.push(r.id);
+      else after.set(last, [r.id]);
+    } else if (inOrder.has(r.id)) last = r.id;
+  }
+  const out: RowId[] = [...(after.get(undefined) ?? [])];
+  for (const id of order) {
+    out.push(id);
+    const list = after.get(id);
+    if (list) out.push(...list);
+  }
+  return out;
+}

@@ -37,6 +37,10 @@ export interface HistoryEntry {
   mutations: CellMutation[];
   /** Row adds, removes and moves in this step. Absent for a plain cell edit. */
   rowChanges?: RowChange[];
+  /** Taken from `GridEngine.trackExternalChanges` when the step was recorded or last run. */
+  stamp?: number;
+  /** Set by `undo` and `redo` on the mutations they left out because a cell was stale. */
+  dropped?: CellMutation[];
 }
 
 /**
@@ -47,6 +51,9 @@ export interface HistoryEntry {
 export function isRemoteRowSource(source: string): boolean {
   return source === 'cobalt-sync' || source === 'remote' || source.startsWith('remote:');
 }
+
+/** Says whether a step's cell was changed by someone else since the step was recorded. */
+export type StaleCheck = (mutation: CellMutation, entry: HistoryEntry) => boolean;
 
 export class HistoryManager {
   private undoStack: HistoryEntry[] = [];
@@ -106,18 +113,36 @@ export class HistoryManager {
     return this.redoStack.length > 0;
   }
 
-  public undo(): HistoryEntry | null {
+  /**
+   * Take the latest step. With `isStale`, mutations it flags are left out of the step and
+   * listed in `dropped`. A step left with nothing to do is dropped and not offered for redo.
+   */
+  public undo(isStale?: StaleCheck): HistoryEntry | null {
     const entry = this.undoStack.pop();
     if (!entry) return null;
+    if (this.dropStale(entry, isStale)) return entry;
     this.redoStack.push(entry);
     return entry;
   }
 
-  public redo(): HistoryEntry | null {
+  /** As `undo`, in the other direction. */
+  public redo(isStale?: StaleCheck): HistoryEntry | null {
     const entry = this.redoStack.pop();
     if (!entry) return null;
+    if (this.dropStale(entry, isStale)) return entry;
     this.undoStack.push(entry);
     return entry;
+  }
+
+  /** Returns true when nothing is left in the step. */
+  private dropStale(entry: HistoryEntry, isStale?: StaleCheck): boolean {
+    entry.dropped = undefined;
+    if (!isStale) return false;
+    const dropped = entry.mutations.filter((m) => isStale(m, entry));
+    if (dropped.length === 0) return false;
+    entry.dropped = dropped;
+    entry.mutations = entry.mutations.filter((m) => !dropped.includes(m));
+    return entry.mutations.length === 0 && !entry.rowChanges?.length;
   }
 
   /**

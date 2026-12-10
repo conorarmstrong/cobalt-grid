@@ -10,7 +10,9 @@ export { SyncClient } from './client.js';
 export { PresenceClient } from './presence.js';
 export type { PresenceClientOptions, RemotePresence } from './presence.js';
 export type {
+  ConflictChoice,
   ConflictInfo,
+  ConflictPolicy,
   RejectedError,
   ServerDataSourceOptions,
   SyncClientOptions,

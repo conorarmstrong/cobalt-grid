@@ -295,6 +295,15 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     runValidation();
   }, [runValidation, options.rows, options.columns]);
 
+  // Record a step and note its cells, so undo can tell if someone else changed one since.
+  const recordHistory = useCallback(
+    (label: string, mutations: CellMutation[]) => {
+      const entry = history.push(label, mutations);
+      if (entry) entry.stamp = engine.trackExternalChanges(mutations);
+    },
+    [engine, history]
+  );
+
   const commitCellEdit = useCallback(
     (rowId: RowId, colKey: ColumnKey, nextValue: unknown, label = 'Cell Edit') => {
       const s = engine.getState();
@@ -307,7 +316,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
 
       engine.updateCell(rowId, colKey, nextValue);
       const mutation: CellMutation = { rowId, colKey, before, after: nextValue };
-      history.push(label, [mutation]);
+      recordHistory(label, [mutation]);
       audit.record({
         actor: 'user',
         action: typeof nextValue === 'string' && nextValue.startsWith('=') ? 'formula-edit' : 'cell-edit',
@@ -317,7 +326,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       runValidation([rowId]);
       notifyChanged([mutation], 'edit');
     },
-    [audit, engine, history, notifyChanged, runValidation]
+    [audit, engine, notifyChanged, recordHistory, runValidation]
   );
 
   const applySmartFill = useCallback(
@@ -339,7 +348,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       engine.updateCells(updates);
 
       if (mutations.length > 0) {
-        history.push('Smart Fill', mutations);
+        recordHistory('Smart Fill', mutations);
         audit.record({
           actor: 'user',
           action: 'fill',
@@ -350,7 +359,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         notifyChanged(mutations, 'fill');
       }
     },
-    [audit, engine, getRawFormulaOrValue, history, notifyChanged, runValidation]
+    [audit, engine, getRawFormulaOrValue, notifyChanged, recordHistory, runValidation]
   );
 
   const copyRangeToTSV = useCallback(
@@ -384,7 +393,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       engine.updateCells(updates);
 
       if (mutations.length > 0) {
-        history.push('Paste', mutations);
+        recordHistory('Paste', mutations);
         audit.record({
           actor: 'user',
           action: 'paste',
@@ -395,7 +404,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         notifyChanged(mutations, 'paste');
       }
     },
-    [audit, engine, history, notifyChanged, runValidation]
+    [audit, engine, notifyChanged, recordHistory, runValidation]
   );
 
   const clearRanges = useCallback(
@@ -429,7 +438,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       }
       if (mutations.length === 0) return;
       engine.updateCells(updates);
-      history.push(label, mutations);
+      recordHistory(label, mutations);
       audit.record({
         actor: 'user',
         action: 'batch-edit',
@@ -439,7 +448,27 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       runValidation(mutations.map((m) => m.rowId));
       notifyChanged(mutations, 'clear');
     },
-    [audit, engine, history, notifyChanged, runValidation]
+    [audit, engine, notifyChanged, recordHistory, runValidation]
+  );
+
+  // A step's cell counts as stale when someone else changed it since the step was recorded.
+  const isStale = useCallback(
+    (m: CellMutation, entry: { stamp?: number }) =>
+      entry.stamp !== undefined && engine.changedExternallySince(m.rowId, m.colKey, entry.stamp),
+    [engine]
+  );
+
+  // Say a step cell was left out. The reason carries the code `undo_dropped`.
+  const reportDropped = useCallback(
+    (dropped: CellMutation[] | undefined) => {
+      for (const m of dropped ?? []) {
+        engine.rejectChange(
+          { rowId: m.rowId, colKey: m.colKey },
+          { code: 'undo_dropped', message: 'Not undone: this cell was changed by someone else' }
+        );
+      }
+    },
+    [engine]
   );
 
   const insertRow = useCallback(
@@ -514,8 +543,10 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   );
 
   const undo = useCallback(() => {
-    const entry = history.undo();
+    const entry = history.undo(isStale);
     if (!entry) return;
+    reportDropped(entry.dropped);
+    if (entry.mutations.length === 0 && !entry.rowChanges) return;
     if (entry.rowChanges) applyRowChanges(entry.rowChanges, false, 'undo');
     const updates: CellUpdate[] = [];
     for (let i = entry.mutations.length - 1; i >= 0; i--) {
@@ -523,6 +554,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       updates.push({ rowId: m.rowId, colKey: m.colKey, value: m.before });
     }
     engine.updateCells(updates);
+    entry.stamp = engine.trackExternalChanges(entry.mutations);
     audit.record({
       actor: 'user',
       action: 'undo',
@@ -531,15 +563,18 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     });
     runValidation(entry.mutations.map((m) => m.rowId));
     if (entry.mutations.length > 0) notifyChanged(entry.mutations, 'undo');
-  }, [applyRowChanges, audit, engine, history, notifyChanged, runValidation]);
+  }, [applyRowChanges, audit, engine, history, isStale, notifyChanged, reportDropped, runValidation]);
 
   const redo = useCallback(() => {
-    const entry = history.redo();
+    const entry = history.redo(isStale);
     if (!entry) return;
+    reportDropped(entry.dropped);
+    if (entry.mutations.length === 0 && !entry.rowChanges) return;
     if (entry.rowChanges) applyRowChanges(entry.rowChanges, true, 'redo');
     engine.updateCells(
       entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after }))
     );
+    entry.stamp = engine.trackExternalChanges(entry.mutations);
     audit.record({
       actor: 'user',
       action: 'redo',
@@ -548,7 +583,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     });
     runValidation(entry.mutations.map((m) => m.rowId));
     if (entry.mutations.length > 0) notifyChanged(entry.mutations, 'redo');
-  }, [applyRowChanges, audit, engine, history, notifyChanged, runValidation]);
+  }, [applyRowChanges, audit, engine, history, isStale, notifyChanged, reportDropped, runValidation]);
 
   return {
     engine,

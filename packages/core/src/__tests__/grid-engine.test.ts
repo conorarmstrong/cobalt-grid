@@ -836,11 +836,14 @@ describe('GridEngine selection and editing state', () => {
   it('active cell resets the selection range; ranges and editing cell are settable', () => {
     const e = make();
     e.setActiveCell({ rowIndex: 1, colIndex: 1 });
-    expect(e.getState().selectionRanges).toEqual([{ start: { rowIndex: 1, colIndex: 1 }, end: { rowIndex: 1, colIndex: 1 } }]);
+    // Addresses get rowId and colKey filled in from the indexes (roadmap 3.6)
+    const at = { rowIndex: 1, colIndex: 1, rowId: 3, colKey: 'n' };
+    expect(e.getState().selectionRanges).toEqual([{ start: at, end: at }]);
     e.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 2, colIndex: 1 } }]);
     expect(e.getState().selectionRanges[0].end.rowIndex).toBe(2);
+    expect(e.getState().selectionRanges[0].end.rowId).toBe(4);
     e.setEditingCell({ rowIndex: 1, colIndex: 1 });
-    expect(e.getState().editingCell).toEqual({ rowIndex: 1, colIndex: 1 });
+    expect(e.getState().editingCell).toEqual(at);
     e.setActiveCell(null);
     expect(e.getState().activeCell).toBeNull();
     e.setValidationErrors({ '1:n': { valid: false, message: 'bad' } });
@@ -969,14 +972,25 @@ describe('GridEngine incremental updates equal a freshly built engine (property 
     const byId = new Map(a.rawRows.map((r) => [r.id, r]));
     for (const r of a.visibleRows) expect(byId.get(r.id), `${label} stale row ${String(r.id)}`).toBe(r);
     for (const r of a.processedRows) expect(byId.get(r.id), `${label} stale processed row ${String(r.id)}`).toBe(r);
+    // selection addresses always agree with the rows and columns they name
+    const addrs = [a.activeCell, a.editingCell, ...a.selectionRanges.flatMap((r) => [r.start, r.end])];
+    for (const ad of addrs) {
+      if (!ad) continue;
+      expect(a.visibleRows[ad.rowIndex]?.id, `${label} address row`).toBe(ad.rowId);
+      expect(a.visibleColumns[ad.colIndex]?.key, `${label} address col`).toBe(ad.colKey);
+    }
   }
 
   function runSequence(seed: number, steps: number, useBatches: boolean): number {
     const rnd = prng(seed);
     let nextId = 100;
     const rows = Array.from({ length: 10 + Math.floor(rnd() * 40) }, (_, i) => randomRecord(rnd, i));
-    const e = new GridEngine<Rec>({ columns: columns(), rows });
+    // These sequences keep an editor open and compare with a fresh engine, so rows must not be held
+    const e = new GridEngine<Rec>({ columns: columns(), rows, holdRowsWhileEditing: false });
     let checks = 0;
+    e.setActiveCell({ rowIndex: 2, colIndex: 1 });
+    e.setSelectionRanges([{ start: { rowIndex: 1, colIndex: 0 }, end: { rowIndex: 4, colIndex: 2 } }]);
+    e.setEditingCell({ rowIndex: 3, colIndex: 2 });
 
     // Replay the row events onto a shadow list. It must always match rawRows.
     let shadow: Array<string | number> = e.getState().rawRows.map((r) => r.id);

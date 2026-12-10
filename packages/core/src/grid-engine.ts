@@ -6,7 +6,23 @@ import {
   sortRows,
   type QuickSearchCache,
 } from './data-pipeline.js';
+import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
+import {
+  changeKey,
+  emptyPendingChanges,
+  withConfirmed,
+  withElsewhere,
+  withPending,
+  withRejected,
+  withRenamedRow,
+  withoutElsewhere,
+  withoutRejection,
+  type ChangedElsewhere,
+  type ChangeReason,
+  type ChangeTarget,
+} from './pending-changes.js';
 import { ServerSideRowModel } from './enterprise-engine.js';
+import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
 import {
   CellAddress,
   CellRange,
@@ -62,6 +78,10 @@ export class GridEngine<T = Record<string, unknown>> {
   private defaultColumnWidth: number;
   private getRowId?: (data: T, index: number) => RowId;
   private strictRowKeys: boolean;
+  private deferReordering: boolean;
+  private holdRowsWhileEditing: boolean;
+  /** Held row order, or null when rows sort and filter freely */
+  private held: OrderHold<T> | null = null;
   private virtualizer: GridVirtualizer<T>;
   private pipelineHooks: RowPipelineHook<T>[] = [];
 
@@ -109,6 +129,8 @@ export class GridEngine<T = Record<string, unknown>> {
     this.defaultColumnWidth = options.defaultColumnWidth ?? 150;
     this.getRowId = options.getRowId;
     this.strictRowKeys = options.strictRowKeys ?? false;
+    this.deferReordering = options.deferReordering ?? false;
+    this.holdRowsWhileEditing = options.holdRowsWhileEditing ?? true;
 
     const rawRows = this.normalizeRows(options.rows ?? []);
     this.assertUniqueKeys(rawRows);
@@ -181,8 +203,11 @@ export class GridEngine<T = Record<string, unknown>> {
       selectionRanges: [],
       editingCell: null,
       validationErrors: {},
+      pendingChanges: emptyPendingChanges(),
       totalRowCount: rawRows.length,
       filteredRowCount: rawRows.length,
+      reorderHeld: false,
+      reorderHeldCount: 0,
       pageCount: 1,
       version: 0,
       dataVersion: 0,
@@ -244,6 +269,7 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public invalidateCaches(): void {
     this.stageCache = {};
+    this.held = null;
     this.searchCache = new WeakMap();
     this.rowIndexMap = null;
     this.touchData();
@@ -441,10 +467,45 @@ export class GridEngine<T = Record<string, unknown>> {
     if (scope !== 'columns') this.recomputeRows();
     // Columns run after rows because pivot hooks derive columns from the row pass
     this.recomputeColumns();
+    this.reanchorSelection();
+    if (this.held && !this.state.editingCell && !this.deferReordering && !this.ssrm) {
+      // The editor closed because its row went, so nothing is left to hold rows for
+      this.held = null;
+      this.recomputeRows();
+      this.recomputeColumns();
+      this.reanchorSelection();
+    }
 
     if (notify) {
       this.emit();
     }
+  }
+
+  private anchoredRows: GridRow<T>[] | null = null;
+  private anchoredCols: ColumnDef<T>[] | null = null;
+
+  /**
+   * Keep the active cell, the editing cell and the selection ranges on the same
+   * records and columns after rows or columns changed. See reanchorSelection.
+   * Skipped for the server-side model, whose rows load in blocks.
+   */
+  private reanchorSelection(): void {
+    const s = this.state;
+    if (this.ssrm) return;
+    if (this.anchoredRows === s.visibleRows && this.anchoredCols === s.visibleColumns) return;
+    this.anchoredRows = s.visibleRows;
+    this.anchoredCols = s.visibleColumns;
+    if (!s.activeCell && !s.editingCell && s.selectionRanges.length === 0) return;
+    const out = reanchorSelection({
+      activeCell: s.activeCell,
+      editingCell: s.editingCell,
+      selectionRanges: s.selectionRanges,
+      rows: s.visibleRows,
+      cols: s.visibleColumns,
+    });
+    s.activeCell = out.activeCell;
+    s.editingCell = out.editingCell;
+    s.selectionRanges = out.selectionRanges;
   }
 
   private pinOf(col: ColumnDef<T>): PinPosition {
@@ -534,11 +595,8 @@ export class GridEngine<T = Record<string, unknown>> {
     );
   }
 
-  private recomputeRows(): void {
-    if (this.ssrm) {
-      this.recomputeServerRows();
-      return;
-    }
+  /** Stages 1 and 2, memoised on input identity */
+  private runFilterSort(): { filtered: GridRow<T>[]; sorted: GridRow<T>[] } {
     const s = this.state;
     const c = this.stageCache;
 
@@ -585,6 +643,81 @@ export class GridEngine<T = Record<string, unknown>> {
       c.sCols = s.columns;
       c.sorted = sorted;
     }
+    return { filtered, sorted };
+  }
+
+  private filterRowsNow(rows: GridRow<T>[]): GridRow<T>[] {
+    const s = this.state;
+    return filterRows(rows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.searchCache);
+  }
+
+  /** The hold if it still applies, otherwise null with the hold dropped */
+  private currentHold(): OrderHold<T> | null {
+    const h = this.held;
+    if (!h) return null;
+    const s = this.state;
+    if (!holdIsCurrent(h, s) || (!this.deferReordering && !s.editingCell)) {
+      this.held = null;
+      return null;
+    }
+    return h;
+  }
+
+  /**
+   * Call before a change that could move or filter rows. Starts a hold from the
+   * order shown now when one is wanted, and marks `ids` as changed. A change with no
+   * ids still starts the hold, for rows that are about to arrive.
+   */
+  private noteOrderChange(ids: Iterable<RowId>): void {
+    if (this.ssrm) return;
+    if (!this.held) {
+      if (!this.deferReordering && !(this.holdRowsWhileEditing && this.state.editingCell)) return;
+      const s = this.state;
+      this.held = createHold(this.runFilterSort().sorted, s.rawRows, s);
+    }
+    for (const id of ids) this.held.changed.add(id);
+  }
+
+  /**
+   * Settle every held row into its sorted and filtered place. Does nothing when no
+   * rows are held.
+   */
+  public refreshOrder(): void {
+    if (!this.held) return;
+    this.held = null;
+    this.recompute(true, 'rows');
+  }
+
+  /** Turn the hold-until-refresh option on or off. Turning it off settles held rows. */
+  public setDeferReordering(on: boolean): void {
+    if (this.deferReordering === on) return;
+    this.deferReordering = on;
+    if (!on) this.refreshOrder();
+  }
+
+  private recomputeRows(): void {
+    if (this.ssrm) {
+      this.held = null;
+      this.state.reorderHeld = false;
+      this.state.reorderHeldCount = 0;
+      this.recomputeServerRows();
+      return;
+    }
+    const s = this.state;
+
+    const hold = this.currentHold();
+    let filtered: GridRow<T>[];
+    let sorted: GridRow<T>[];
+    if (hold) {
+      // The held view is built apart from the memoised stages and never writes to them
+      sorted = filtered = heldRows(hold, s.rawRows, this.getRowIndexMap(), (rows) =>
+        this.filterRowsNow(rows)
+      );
+    } else {
+      ({ filtered, sorted } = this.runFilterSort());
+    }
+    s.reorderHeld = hold !== null;
+    s.reorderHeldCount = hold ? hold.changed.size : 0;
 
     // Stage 3: pipeline hooks (grouping / tree / pivot / master-detail)
     let processed = sorted;
@@ -1028,6 +1161,7 @@ export class GridEngine<T = Record<string, unknown>> {
   public setRows(rows: Array<T | GridRow<T>>): void {
     const normalized = this.normalizeRows(rows);
     this.assertUniqueKeys(normalized);
+    this.held = null;
     this.state.rawRows = normalized;
     this.autoRowIndex = rows.length;
     // Row data objects are shared with the caller, not copied. A caller that mutated
@@ -1042,6 +1176,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const [normalized] = this.normalizeRows([row], undefined, this.autoRowIndex);
     this.assertUniqueKeys([normalized], this.getRowIndexMap());
     this.autoRowIndex++;
+    this.noteOrderChange([]);
     const next = this.state.rawRows.slice();
     let at: number;
     if (index === undefined || index < 0 || index >= next.length) {
@@ -1113,6 +1248,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const fromIdx = map.get(fromRowId);
     const toIdx = map.get(toRowId);
     if (fromIdx === undefined || toIdx === undefined) return false;
+    this.held = null;
     const next = this.state.rawRows.slice();
     const [moved] = next.splice(fromIdx, 1);
     next.splice(toIdx, 0, moved);
@@ -1171,6 +1307,11 @@ export class GridEngine<T = Record<string, unknown>> {
       } else {
         this.assertUniqueKeys(addRows, this.getRowIndexMap(), removeSet);
       }
+    }
+
+    if (addRows.length > 0 || updateRows.length > 0) {
+      const map = this.getRowIndexMap();
+      this.noteOrderChange(updateRows.filter((u) => map.has(u.id)).map((u) => u.id));
     }
 
     let next = this.state.rawRows;
@@ -1297,6 +1438,14 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
 
+    const held = this.held;
+    if (held) {
+      // The row keeps its held place under its new key
+      const at = held.order.indexOf(oldId);
+      if (at !== -1) held.order[at] = newId;
+      if (held.known.delete(oldId)) held.known.add(newId);
+      if (held.changed.delete(oldId)) held.changed.add(newId);
+    }
     s.rawRows = nextRows;
     map.delete(oldId);
     map.set(newId, idx);
@@ -1333,6 +1482,14 @@ export class GridEngine<T = Record<string, unknown>> {
         delete errors[k];
       }
       s.validationErrors = errors;
+    }
+
+    s.pendingChanges = withRenamedRow(s.pendingChanges, oldId, newId);
+    const externalPrefix = `${String(oldId)}::`;
+    for (const [k, v] of [...this.externalAt]) {
+      if (!k.startsWith(externalPrefix)) continue;
+      this.externalAt.delete(k);
+      this.externalAt.set(`${String(newId)}::${k.slice(externalPrefix.length)}`, v);
     }
 
     const treeKey = String(oldId);
@@ -1382,6 +1539,40 @@ export class GridEngine<T = Record<string, unknown>> {
     return { ...row, data: root as T };
   }
 
+  /**
+   * True when writing this column could change what a sort or filter reads: the
+   * column has a `valueSetter`, or a sorted or filtered column has a `valueGetter` or
+   * `comparator`, or reads a field that overlaps the written one.
+   */
+  private editReachesSortOrFilter(col: ColumnDef<T>): boolean {
+    const s = this.state;
+    const writtenField = col.field ?? col.key;
+    const overlaps = (a: string, b: string): boolean =>
+      a === b || a.startsWith(b + '.') || b.startsWith(a + '.');
+    return (
+      Boolean(col.valueSetter) ||
+      s.columns.some((cc) => {
+        const used =
+          s.sortModel.some((m) => m.colKey === cc.key) || s.filters.some((f) => f.colKey === cc.key);
+        if (!used) return false;
+        if (cc.valueGetter || cc.comparator) return true;
+        return overlaps(cc.field ?? cc.key, writtenField);
+      })
+    );
+  }
+
+  /** True when an edit to this column could move a row or change whether it passes the filter */
+  private editMayReorder(col: ColumnDef<T>, colKey: ColumnKey): boolean {
+    const s = this.state;
+    return (
+      this.editReachesSortOrFilter(col) ||
+      Boolean(s.quickSearch.trim()) ||
+      Boolean(s.compoundFilter && s.compoundFilter.conditions.length > 0) ||
+      s.filters.some((f) => f.colKey === colKey) ||
+      s.sortModel.some((m) => m.colKey === colKey)
+    );
+  }
+
   public updateCell(rowId: RowId, colKey: ColumnKey, value: unknown): boolean {
     const s = this.state;
     const rowIdx = this.getRowIndexMap().get(rowId);
@@ -1391,6 +1582,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
     const prevRaw = s.rawRows;
     const currentRow = prevRaw[rowIdx];
+    if (this.editMayReorder(col, colKey)) this.noteOrderChange([rowId]);
     const nextRow = this.writeCell(currentRow, col, value);
     const nextRows = prevRaw.slice();
     nextRows[rowIdx] = nextRow;
@@ -1404,18 +1596,7 @@ export class GridEngine<T = Record<string, unknown>> {
     // Any column the filter or sort reads from could be affected by this edit if it
     // has a valueGetter or comparator (they see whole rows), or reads the same field
     // as the edited column. A valueSetter may rewrite arbitrary fields.
-    const writtenField = col.field ?? col.key;
-    const overlaps = (a: string, b: string): boolean =>
-      a === b || a.startsWith(b + '.') || b.startsWith(a + '.');
-    const derivedCols =
-      Boolean(col.valueSetter) ||
-      s.columns.some((cc) => {
-        const used =
-          s.sortModel.some((m) => m.colKey === cc.key) || s.filters.some((f) => f.colKey === cc.key);
-        if (!used) return false;
-        if (cc.valueGetter || cc.comparator) return true;
-        return overlaps(cc.field ?? cc.key, writtenField);
-      });
+    const derivedCols = this.editReachesSortOrFilter(col);
     const canPatch =
       this.batchDepth === 0 &&
       !this.ssrm &&
@@ -1477,6 +1658,7 @@ export class GridEngine<T = Record<string, unknown>> {
       const idx = map.get(u.rowId);
       const col = colMap.get(u.colKey);
       if (idx === undefined || !col) continue;
+      if (this.editMayReorder(col, u.colKey)) this.noteOrderChange([u.rowId]);
       nextRows[idx] = this.writeCell(nextRows[idx], col, u.value);
       applied++;
     }
@@ -1671,22 +1853,44 @@ export class GridEngine<T = Record<string, unknown>> {
 
   // ==================== SELECTION & EDITING STATE ====================
 
+  /** Fill rowId and colKey from the indexes so the address follows its row and column. */
+  private fill(address: CellAddress): CellAddress {
+    return fillAddress(address, this.state.visibleRows, this.state.visibleColumns);
+  }
+
   public setActiveCell(address: CellAddress | null): void {
-    this.state.activeCell = address;
-    if (address) {
-      this.state.selectionRanges = [{ start: address, end: address }];
+    const filled = address ? this.fill(address) : null;
+    this.state.activeCell = filled;
+    if (filled) {
+      this.state.selectionRanges = [{ start: filled, end: filled }];
     }
     this.emit();
   }
 
   public setSelectionRanges(ranges: CellRange[]): void {
-    this.state.selectionRanges = ranges;
+    this.state.selectionRanges = fillRanges(ranges, this.state.visibleRows, this.state.visibleColumns);
     this.emit();
   }
 
+  private externalSeq = 0;
+  private externalAt = new Map<string, number>();
+
   public setEditingCell(address: CellAddress | null): void {
-    this.state.editingCell = address;
-    this.emit();
+    const prev = this.state.editingCell;
+    this.state.editingCell = address ? this.fill(address) : null;
+    const next = this.state.editingCell;
+    if (prev && prev.rowId !== undefined && prev.colKey !== undefined && (!next || next.rowId !== prev.rowId || next.colKey !== prev.colKey)) {
+      const { rowId, colKey } = prev;
+      const key = changeKey(rowId, colKey);
+      // A commit follows this call at once and takes the held value. If nobody takes it, the
+      // edit was cancelled, so the value that arrived while it was open is shown.
+      if (key in this.state.pendingChanges.elsewhere) {
+        queueMicrotask(() => this.settleChangedElsewhere({ rowId, colKey }));
+      }
+    }
+    // Ending the edit settles held rows
+    if (!address && this.held) this.recompute(true, 'rows');
+    else this.emit();
   }
 
   public toggleRowSelection(rowId: RowId, selected?: boolean): void {
@@ -1727,6 +1931,132 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public setValidationErrors(errors: Record<string, ValidationResult>): void {
     this.state.validationErrors = { ...errors };
+    this.emit();
+  }
+
+  // ==================== PENDING, CONFIRMED AND REJECTED ====================
+
+  /**
+   * Mark a cell (with `colKey`) or a whole row as changed optimistically and not yet
+   * accepted by a server. Clears an earlier rejection for the same target.
+   */
+  public markPending(target: ChangeTarget): void {
+    this.state.pendingChanges = withPending(this.state.pendingChanges, target);
+    this.emit();
+  }
+
+  /** The server accepted the change. Clears the pending mark and any rejection. */
+  public confirmChange(target: ChangeTarget): void {
+    this.state.pendingChanges = withConfirmed(this.state.pendingChanges, target);
+    this.emit();
+  }
+
+  /**
+   * The server refused the change. Clears the pending mark and records the reason.
+   * Give `restore` to write the server's value back into the cell. A row target keeps its
+   * reason even when the row has been removed, as for a refused add.
+   */
+  public rejectChange(target: ChangeTarget, reason: ChangeReason, restore?: { value: unknown }): void {
+    this.batch(() => {
+      if (restore && target.colKey !== undefined) this.updateCell(target.rowId, target.colKey, restore.value);
+      this.state.pendingChanges = withRejected(this.state.pendingChanges, target, reason);
+      this.emit();
+    });
+  }
+
+  // ==================== CHANGES FROM OUTSIDE ====================
+
+  /**
+   * Write cell values that arrived from outside the user's own edits, such as a server
+   * push. A value for the cell whose editor is open is not written: the editor keeps the
+   * user's text and the value is remembered in `pendingChanges.elsewhere` with `version`.
+   * Cells tracked by `trackExternalChanges` are marked as changed from outside.
+   * Returns false when the engine holds no such row.
+   */
+  public applyExternalUpdate(
+    rowId: RowId,
+    fields: Record<ColumnKey, unknown>,
+    options: { version?: number; source?: string } = {}
+  ): boolean {
+    if (!this.getRowById(rowId)) return false;
+    const editing = this.state.editingCell;
+    const write: Record<string, unknown> = {};
+    let held = false;
+    for (const [colKey, value] of Object.entries(fields)) {
+      const key = changeKey(rowId, colKey);
+      if (this.externalAt.has(key)) this.externalAt.set(key, ++this.externalSeq);
+      if (editing && editing.rowId === rowId && editing.colKey === colKey) {
+        const heldRow = this.getRowById(rowId);
+        this.state.pendingChanges = withElsewhere(this.state.pendingChanges, {
+          rowId,
+          colKey,
+          value,
+          version: options.version,
+          mine: heldRow ? this.getCellValue(heldRow, colKey) : undefined,
+        });
+        held = true;
+      } else {
+        write[colKey] = value;
+      }
+    }
+    if (held) this.emit();
+    if (Object.keys(write).length === 0) return true;
+    const res = this.applyTransaction({
+      update: [{ id: rowId, data: write, kind: 'data' } as unknown as GridRow<T>],
+      merge: true,
+      source: options.source,
+    });
+    return res.unmatchedUpdates.length === 0;
+  }
+
+  /** The value held back from an open editor for this cell, if any. */
+  public getChangedElsewhere(target: { rowId: RowId; colKey: ColumnKey }): ChangedElsewhere | undefined {
+    return this.state.pendingChanges.elsewhere[changeKey(target.rowId, target.colKey)];
+  }
+
+  /** Remove and return the held value for a cell. The caller decides what the cell shows. */
+  public takeChangedElsewhere(target: { rowId: RowId; colKey: ColumnKey }): ChangedElsewhere | undefined {
+    const entry = this.getChangedElsewhere(target);
+    if (!entry) return undefined;
+    this.state.pendingChanges = withoutElsewhere(this.state.pendingChanges, target);
+    this.emit();
+    return entry;
+  }
+
+  private settleChangedElsewhere(target: { rowId: RowId; colKey: ColumnKey }): void {
+    const editing = this.state.editingCell;
+    if (editing && editing.rowId === target.rowId && editing.colKey === target.colKey) return;
+    const entry = this.takeChangedElsewhere(target);
+    if (!entry) return;
+    // The user committed a value of their own. It stands, so the held one is dropped.
+    const row = this.getRowById(entry.rowId);
+    if (row && !Object.is(this.getCellValue(row, entry.colKey), entry.mine)) return;
+    this.updateCell(entry.rowId, entry.colKey, entry.value);
+  }
+
+  /**
+   * Start noting when these cells change from outside, and return a stamp for
+   * `changedExternallySince`. Undo history uses this to tell whether someone else has
+   * changed a cell since the user edited it.
+   */
+  public trackExternalChanges(cells: Array<{ rowId: RowId; colKey: ColumnKey }>): number {
+    for (const c of cells) {
+      const key = changeKey(c.rowId, c.colKey);
+      if (!this.externalAt.has(key)) this.externalAt.set(key, 0);
+    }
+    return this.externalSeq;
+  }
+
+  /** True when a tracked cell was changed from outside after `stamp` was taken. */
+  public changedExternallySince(rowId: RowId, colKey: ColumnKey, stamp: number): boolean {
+    return (this.externalAt.get(changeKey(rowId, colKey)) ?? 0) > stamp;
+  }
+
+  /** Forget the recorded rejection for a cell or row. */
+  public clearRejection(target: ChangeTarget): void {
+    const next = withoutRejection(this.state.pendingChanges, target);
+    if (next === this.state.pendingChanges) return;
+    this.state.pendingChanges = next;
     this.emit();
   }
 

@@ -412,7 +412,7 @@ Each standalone component also exports its props type: `SparklineProps`, `Integr
 | `clearRanges` | `(ranges: CellRange[], label?: string) => void` | Blanks editable cells as one undoable step. `false` for boolean columns, `null` otherwise. |
 | `insertRow` | `(index?: number) => RowId \| null` | Adds a blank row at a position in `rawRows`, at the end when omitted, with source `'ui'`. One undoable step. Returns the new key, or `null` if the engine refused it. |
 | `deleteRows` | `(rowIds: RowId[]) => void` | Removes rows with source `'ui'`. One undoable step. |
-| `undo` | `() => void` | Undoes the last history entry, including row adds, removes and moves. See [Undoing row changes](#undoing-row-changes). |
+| `undo` | `() => void` | Undoes the last history entry, including row adds, removes and moves. See [Undoing row changes](#undoing-row-changes). Cells that someone else has changed since are left out and marked with an `undo_dropped` rejection. |
 | `redo` | `() => void` | Redoes it. |
 | `canUndo` | `boolean` | Whether an undo entry exists at the time of the render. |
 | `canRedo` | `boolean` | Likewise for redo. |
@@ -486,7 +486,7 @@ Cost is one pass over the tree. `sum`, `avg`, `min`, `max` and `count` merge chi
 
 | Type | Fields |
 | --- | --- |
-| `CellAddress` | `rowIndex`, `colIndex`, `rowId?`, `colKey?`. Indexes are into `visibleRows` and `visibleColumns`. |
+| `CellAddress` | `rowIndex`, `colIndex`, `rowId?`, `colKey?`. Indexes are into `visibleRows` and `visibleColumns`. The engine fills `rowId` and `colKey` when you set an address, and keeps the indexes in step with them. See [selection follows the row](#selection-and-editing-state). |
 | `CellRange` | `start: CellAddress`, `end: CellAddress`. Either corner may be larger. |
 | `CellUpdate` | `rowId`, `colKey`, `value`. |
 | `CellMutation` | `rowId`, `colKey`, `before`, `after`. |
@@ -559,8 +559,11 @@ Returned by `serializeState`. Fields: `version` (currently `1`), `columnOrder`, 
 | `selectionRanges` | `CellRange[]` | Cell ranges. The last one is the current range. |
 | `editingCell` | `CellAddress \| null` | The cell being edited. |
 | `validationErrors` | `Record<string, ValidationResult>` | Keyed by `validationCellKey(rowId, colKey)`, which is `<rowId>::<colKey>`. |
+| `pendingChanges` | `PendingChangesState` | Optimistic changes a server has not accepted, and the reasons for refused ones. See [Pending, confirmed and rejected changes](#pending-confirmed-and-rejected-changes). |
 | `totalRowCount` | `number` | Rows before filtering. In server-side mode, the server's `totalRows`. |
 | `filteredRowCount` | `number` | Rows after filtering. |
+| `reorderHeld` | `boolean` | True while changed rows are held out of place. See [Deferred reordering](#deferred-reordering). |
+| `reorderHeldCount` | `number` | Rows changed since the hold began that may be out of place. |
 | `pageCount` | `number` | Pages. `1` when pagination is off. |
 | `version` | `number` | Bumps on every notification. |
 | `dataVersion` | `number` | Bumps only when row data changes. |
@@ -639,6 +642,8 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | --- | --- | --- |
 | `setSortModel` | `(sortModel: SortModelItem[]) => void` | Replaces the sort model. |
 | `toggleSort` | `(colKey: ColumnKey, multi?: boolean) => void` | Cycles ascending, descending, off. With `multi` the other sorts are kept. |
+| `refreshOrder` | `() => void` | Settles held rows into their sorted and filtered place. Does nothing when nothing is held. See [Deferred reordering](#deferred-reordering). |
+| `setDeferReordering` | `(on: boolean) => void` | Turns the hold-until-refresh option on or off. Turning it off settles held rows. |
 
 ### Filtering and search
 
@@ -675,6 +680,69 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `selectAllRows` | `(selected: boolean) => void` | Selects every non-group, non-detail row across all pages, or clears. |
 | `setSelectedRowIds` | `(rowIds: Iterable<RowId>) => void` | Replaces the selection. |
 | `setValidationErrors` | `(errors: Record<string, ValidationResult>) => void` | Replaces the error map. |
+
+Selection follows the row. After every row or column recompute, the engine re-resolves the active cell, the editing cell and every range from `rowId` and `colKey` to new indexes. An insert, a remove, a sort, a filter, a column move or a pushed change keeps each address on the same record and column. The rules:
+
+- The active cell whose row or column has gone moves to the nearest valid index. It is cleared when no rows or columns remain.
+- The editing cell whose row or column has gone is cleared, which closes the editor.
+- A range is two corners, and each corner follows its own record. The range is the rectangle between the two corners in the new order. If the rows between them are no longer contiguous, it still spans corner to corner and covers whatever sits between them now.
+- A range with one lost corner moves that corner to the nearest valid index. A range with both corners lost is dropped.
+- Rows that leave the current page count as gone.
+- The server-side row model is not re-anchored, because its rows load in blocks.
+
+`setActiveCell`, `setSelectionRanges` and `setEditingCell` fill a missing `rowId` or `colKey` from the indexes, so addresses you pass in without them still follow the row. `selectedRowIds` was always keyed by id.
+
+The React grid also holds the viewport still. When rows are inserted or removed above the viewport, the row at the top stays where it is on screen. This does not apply at the very top, after a sort, filter, search or page change, when that row is gone, or when scroll scaling is active.
+
+
+### Pending, confirmed and rejected changes
+
+An optimistic change is shown at once but is not final until a server accepts it. The engine only records the state. Whatever talks to the server calls these methods. `@cobalt-grid/sync` does so for every change it queues.
+
+A `ChangeTarget` is `{ rowId, colKey? }`. With `colKey` it names a cell. Without it, a whole row.
+
+| Method | Signature | Description |
+| --- | --- | --- |
+| `markPending` | `(target: ChangeTarget) => void` | The change is waiting for the server. Clears an earlier rejection for the target. |
+| `confirmChange` | `(target: ChangeTarget) => void` | The server accepted it. Clears the pending mark and any rejection. |
+| `rejectChange` | `(target: ChangeTarget, reason: ChangeReason, restore?: { value: unknown }) => void` | The server refused it. Clears the pending mark and records the reason. With `restore` and a cell target, the server value is written back to the cell. |
+| `clearRejection` | `(target: ChangeTarget) => void` | Forgets the recorded reason. |
+
+`ChangeReason` is `{ code?: string; message: string }`. `code` is the protocol error code, such as `validation_failed`.
+
+`GridState.pendingChanges` is a `PendingChangesState`:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `cells` | `Record<string, true>` | Pending cells, keyed `<rowId>::<colKey>`. |
+| `rows` | `Record<string, true>` | Pending rows, keyed by row id. |
+| `rejections` | `Record<string, ChangeRejection>` | The latest refusal for a cell (`<rowId>::<colKey>`) or a row (row id). A `ChangeRejection` is a `ChangeReason` plus `rowId`, `colKey` and `seq`. A refused row add stays here after the row is removed. |
+| `rejectionSeq` | `number` | Counts rejections. The latest has this `seq`. |
+| `elsewhere` | `Record<string, ChangedElsewhere>` | Cells whose value changed elsewhere while their editor was open, keyed `<rowId>::<colKey>`. A `ChangedElsewhere` is `{ rowId, colKey, value, version? }`. |
+
+`changeKey(rowId, colKey?)` builds the keys. `replaceRowId` carries the marks to the new id.
+
+The React grid draws these states. A pending cell gets `cg-cell-pending` and `aria-busy="true"`, plus text for screen readers from the `changePending` key. A pending row gets `cg-row-pending` and `aria-busy`. A rejected cell gets `cg-cell-rejected`, a corner marker and the reason as its `title`. A rejected row gets `cg-row-rejected`. Every rejection is announced through the live region with `announceChangeRejected`. The colour of the pending marks is `--cg-pending`. See [Theming](THEMING.md).
+
+A cell marked by `elsewhere` gets `cg-cell-elsewhere`, a corner marker and the `changedElsewhere` text as its `title`. The grid announces it with `announceChangedElsewhere`. A refusal with the code `undo_dropped` is shown with the `undoDropped` text, whatever its `message`.
+
+`@cobalt-grid/sync` marks a cell pending when an edit is queued and a row pending when an add or move is queued. It confirms on acknowledgement, unless a later change to the same target is still queued. It rejects with the protocol `error.code` and `error.message` of the operation, or `bad_request` and the transport message when the whole request fails. A rejected add is removed from the engine and its reason is kept under the row key. A conflict that `conflictPolicy` resolves by sending the edit again is pending again. The custom element does not expose these states yet.
+
+### Changes from outside
+
+A change made by someone else must not disturb the user's own edit. These methods give a data source two guarantees: an open editor keeps its text, and undo knows which cells others have changed. `@cobalt-grid/sync` uses them. The engine has no dependency on it, and any other source can call them.
+
+| Method | Signature | Description |
+| --- | --- | --- |
+| `applyExternalUpdate` | `(rowId: RowId, fields: Record<ColumnKey, unknown>, options?: { version?: number; source?: string }) => boolean` | Merges field values into a row. The value for the cell whose editor is open is not written. It is kept in `pendingChanges.elsewhere` with `version`. Returns `false` when the row is not held. `source` is reported on `onRowsChanged`. |
+| `getChangedElsewhere` | `(target: { rowId; colKey }) => ChangedElsewhere \| undefined` | The value held back for a cell. |
+| `takeChangedElsewhere` | `(target: { rowId; colKey }) => ChangedElsewhere \| undefined` | Returns the held value and forgets it. The caller decides what the cell shows. |
+| `trackExternalChanges` | `(cells: Array<{ rowId; colKey }>) => number` | Starts noting changes to these cells and returns a stamp. |
+| `changedExternallySince` | `(rowId: RowId, colKey: ColumnKey, stamp: number) => boolean` | True when `applyExternalUpdate` changed a tracked cell after the stamp was taken. |
+
+While a held value exists, the grid keeps the editor's text. When the editor closes, the engine waits one microtask. If nobody has taken the held value by then, the edit was cancelled and the held value is written to the cell. A commit takes it first, through `onCellValueChanged`, so the code that handles the commit decides between the user's value and the held one. `@cobalt-grid/sync` does this with its conflict policy.
+
+`useCobaltGrid` tracks the cells of every history step. Pushed changes use `applyExternalUpdate` and never enter history. On `undo` or `redo`, a mutation whose cell was changed from outside since the step was recorded, or last run, is left out. The cell gets a rejection with the code `undo_dropped` and no change is sent for it. A step with nothing left is dropped. The other cells of a step still run.
 
 ### Grouping, tree, pivot and master-detail
 
@@ -785,6 +853,27 @@ When data changes on the server, call `markServerGroupsStale(paths)` with the gr
 
 An empty transaction does not notify. A transaction that only updates fires no row event, because no row was added, removed or moved. With `strictRowKeys`, a missing or duplicate key throws a `RowKeyError` before anything is changed. Strict mode accepts an add of a key that the same transaction removes.
 
+### Deferred reordering
+
+A row should not jump away while someone is editing. Two `GridOptions` control this.
+
+| Option | Default | Behaviour |
+| --- | --- | --- |
+| `holdRowsWhileEditing` | `true` | While a cell editor is open (`state.editingCell` is set), `updateCell`, `updateCells` and `applyTransaction` write the new values but leave the row where it was. A row does not move under the sort, leave the filter or join it. The rows settle when the edit ends. |
+| `deferReordering` | `false` | Holds every change, with or without an editor, until `engine.refreshOrder()` is called. The React grid shows the count and a "Refresh order" button in the status bar while rows are held and no editor is open. |
+
+While rows are held:
+
+- The held order is the old order with the new values. A held row shows its current data.
+- A row removed by a transaction leaves the grid at once.
+- A new row that passes the filter goes after the nearest row before it in raw order, or first if there is none. So a row added at the top stays at the top. A new row that fails the filter stays out.
+- `state.reorderHeld` is `true` and `state.reorderHeldCount` is the number of rows changed since the hold began. An edit to a column that no sort or filter reads is not counted. A batch of updates may count rows that did not need to move.
+- Changing the sort, filters, quick search or columns settles the rows at once, because the user asked for a new order. So does `setRows`, `moveRow` and `invalidateCaches`.
+- `replaceRowId` keeps a held row in its place under the new key.
+- `refreshOrder()` settles every held row and notifies. The result equals a new engine given the same rows, sort and filters.
+- The hold is a separate view over the current rows. It never writes to the memoised filter and sort stages, so releasing it cannot leave them stale. While a hold exists, each recompute costs one pass over the rows.
+- Server-side mode ignores both options.
+
 ## Data pipeline helpers
 
 These pure functions power the engine and can be used on their own.
@@ -892,8 +981,8 @@ Undo and redo stacks of cell mutations. It records and returns entries. It does 
 | --- | --- | --- |
 | `constructor` | `(maxDepth?: number)` | Default 100. Minimum 1. |
 | `push` | `(label: string, mutations: CellMutation[]) => HistoryEntry \| null` | Adds an entry and clears the redo stack. Returns `null` for an empty list. The oldest entry is dropped past `maxDepth`. |
-| `undo` | `() => HistoryEntry \| null` | Pops the latest entry and moves it to the redo stack. |
-| `redo` | `() => HistoryEntry \| null` | The reverse. |
+| `undo` | `(isStale?: StaleCheck) => HistoryEntry \| null` | Pops the latest entry and moves it to the redo stack. With `isStale`, mutations it flags are left out of the entry and listed in `entry.dropped`. An entry left with no mutations is not offered for redo. |
+| `redo` | `(isStale?: StaleCheck) => HistoryEntry \| null` | The reverse. |
 | `canUndo`, `canRedo` | `() => boolean` | Whether an entry exists. |
 | `getUndoCount`, `getRedoCount` | `() => number` | Stack sizes. |
 | `clear` | `() => void` | Empties both stacks. |
@@ -901,7 +990,7 @@ Undo and redo stacks of cell mutations. It records and returns entries. It does 
 
 | `pushRows` | `(label: string, rowChanges: RowChange[], mutations?: CellMutation[]) => HistoryEntry \| null` | Adds a step made of row adds, removes or moves, with any cell edits that go with it. Returns `null` for an empty list. |
 
-`HistoryEntry` is `{ id, label, timestamp, mutations: CellMutation[], rowChanges?: RowChange[] }`. `RowChange` is `{ kind: 'add' \| 'remove', row: GridRow, index: number }` or `{ kind: 'move', rowId, fromIndex, toIndex }`. Indexes are positions in `rawRows`: after the change for adds, before it for removes. `replaceRowId` also rewrites rows held in `rowChanges`.
+`HistoryEntry` is `{ id, label, timestamp, mutations: CellMutation[], rowChanges?: RowChange[], stamp?, dropped? }`. `stamp` is a value from `engine.trackExternalChanges`. `StaleCheck` is `(mutation: CellMutation, entry: HistoryEntry) => boolean`. `RowChange` is `{ kind: 'add' \| 'remove', row: GridRow, index: number }` or `{ kind: 'move', rowId, fromIndex, toIndex }`. Indexes are positions in `rawRows`: after the change for adds, before it for removes. `replaceRowId` also rewrites rows held in `rowChanges`.
 
 `isRemoteRowSource(source: string): boolean` is true for `'cobalt-sync'`, `'remote'` and any source starting `'remote:'`.
 
@@ -1319,7 +1408,7 @@ The element does not have these React grid features:
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`.
 
 The chart drawer including its legend and text alternative, and the Kanban, Gantt and calendar views use fixed English text and are not covered by `localeText`. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -1421,6 +1510,12 @@ The chart drawer including its legend and text alternative, and the Kanban, Gant
 | `announceColumnResized` | {col} width {n} pixels |
 | `announceGroupCollapsed` | {group} collapsed |
 | `announceGroupExpanded` | {group} expanded |
+| `changePending` | Saving |
+| `changeRejected` | Rejected: {message} |
+| `announceChangeRejected` | Change rejected: {message} |
+| `changedElsewhere` | Changed by someone else |
+| `undoDropped` | Not undone: this cell was changed by someone else |
+| `announceChangedElsewhere` | {col} was changed by someone else while you were editing |
 | `ascending` | ascending |
 | `descending` | descending |
 | `toolbarLabel` | Grid toolbar |

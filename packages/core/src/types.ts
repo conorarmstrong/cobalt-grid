@@ -4,6 +4,8 @@
  * enterprise features (grouping, pivoting, tree data, SSRM, audit), and state.
  */
 
+import type { PendingChangesState } from './pending-changes.js';
+
 export type RowId = string | number;
 export type ColumnKey = string;
 export type CellValue = unknown;
@@ -361,8 +363,14 @@ export interface GridState<T = Record<string, unknown>> {
   selectionRanges: CellRange[];
   editingCell: CellAddress | null;
   validationErrors: Record<string, ValidationResult>;
+  /** Optimistic changes not yet accepted by a server, and the reasons for rejected ones */
+  pendingChanges: PendingChangesState;
   totalRowCount: number;
   filteredRowCount: number;
+  /** True while changed rows are held out of place. Call `engine.refreshOrder()` to settle them. */
+  reorderHeld: boolean;
+  /** Rows changed since the hold began that may be out of place. Zero when nothing is held. */
+  reorderHeldCount: number;
   pageCount: number;
   /** Bumps on every emitted change */
   version: number;
@@ -467,6 +475,19 @@ export interface GridOptions<T = Record<string, unknown>> {
    * Off by default.
    */
   strictRowKeys?: boolean;
+  /**
+   * Hold the position of every changed row until `engine.refreshOrder()` is called.
+   * Edits, `updateCells` and `applyTransaction` still write the new values, but a row
+   * does not move under the sort, leave the filter or join it. A new row that passes
+   * the filter goes after the nearest earlier row in raw order. `state.reorderHeld` says rows are out of place. Off by
+   * default.
+   */
+  deferReordering?: boolean;
+  /**
+   * While a cell editor is open, hold the position of changed rows until the edit
+   * ends, then settle. On by default. Set to false to reorder at once.
+   */
+  holdRowsWhileEditing?: boolean;
   pinnedTopRows?: Array<T | GridRow<T>>;
   pinnedBottomRows?: Array<T | GridRow<T>>;
   defaultRowHeight?: number;

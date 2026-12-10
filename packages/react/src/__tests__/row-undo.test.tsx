@@ -116,6 +116,6 @@ describe('row undo and redo', () => {
     const r = mount();
     act(() => r.current.engine.setActiveCell({ rowIndex: 2, colIndex: 0 }));
     act(() => r.current.deleteRows(['c']));
-    expect(r.current.engine.getState().activeCell).toEqual({ rowIndex: 1, colIndex: 0 });
+    expect(r.current.engine.getState().activeCell).toMatchObject({ rowIndex: 1, colIndex: 0, rowId: 'b' });
   });
 });
