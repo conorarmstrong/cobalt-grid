@@ -244,7 +244,7 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 
 ### Other exported types
 
-`CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'json' \| 'pdf'`), `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
+`CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'json' \| 'pdf'`), `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
 
 ## CobaltGridApi and useCobaltGrid
 
@@ -767,11 +767,18 @@ These use the `--cg-*` variables. Outside a grid they fall back to a dark palett
 
 ### IntegratedChart
 
-An SVG chart drawer. The grid shows it for "Chart selection". It plots at most the first 24 points.
+An SVG chart drawer. The grid shows it for "Chart selection". It plots at most the first 24 points and the first 8 series.
+
+The value axis always includes zero. Bars grow up or down from the zero line, and areas fill between the line and zero. Negative and mixed values are drawn correctly. Pie charts show positive values only. A negative value gets no slice.
+
+When the selection covers more than one numeric column, the grid passes one series per column, named after the column title. The chart then shows a legend and draws the series together. Bars are grouped. Lines, areas and scatter points are overlaid. Pie charts use the first series only. A single numeric column behaves as before.
+
+The SVG has `role="img"`, an accessible name and a `<desc>` that lists every plotted value as text. The chart text is fixed English and is not covered by `localeText`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `data` | `ChartDatum[]` | required | `{ label: string; value: number; x?: number }`. |
+| `series` | `ChartSeries[]` | none | `{ name: string; values: number[] }`. `values[i]` lines up with `data[i]`. When set, these are plotted in place of `data[].value`, and `data` supplies the labels. Missing or non-finite values count as 0. |
 | `type` | `ChartType` | required | `'bar' \| 'line' \| 'area' \| 'pie' \| 'scatter'`. |
 | `title` | `string` | `'Integrated Chart'` | Drawer title. |
 | `height` | `number` | `220` | SVG height in px. |
@@ -885,7 +892,7 @@ If the element contains a `<table>` and has no columns yet, it reads it in `conn
 
 Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, and `announceFiltered` takes `{n}`.
 
-The toolbar's `aria-label` ("Grid toolbar"), the formula input's `aria-label` ("Formula"), the chart drawer, and the Kanban, Gantt and calendar views use fixed English text and are not covered by `localeText`. `copyMarkdown` is defined but is not shown anywhere at present.
+The toolbar's `aria-label` ("Grid toolbar"), the formula input's `aria-label` ("Formula"), the chart drawer including its legend and text alternative, and the Kanban, Gantt and calendar views use fixed English text and are not covered by `localeText`. `copyMarkdown` is defined but is not shown anywhere at present.
 
 | Key | Default text |
 | --- | --- |
