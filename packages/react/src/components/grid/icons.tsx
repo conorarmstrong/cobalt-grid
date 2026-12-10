@@ -41,10 +41,13 @@ export interface IconProps {
   title?: string;
 }
 
+/** Icons that point along the inline axis. They are mirrored in right-to-left layouts. */
+const DIRECTIONAL = new Set<IconName>(['chevronRight', 'chevronLeft', 'chevronsLeft', 'chevronsRight', 'undo', 'redo']);
+
 /** Inline stroke icon. Inherits `currentColor`, so it follows the theme. */
 export const Icon: React.FC<IconProps> = ({ name, size = 14, className, title }) => (
   <svg
-    className={className ? `cg-icon ${className}` : 'cg-icon'}
+    className={`cg-icon${DIRECTIONAL.has(name) ? ' cg-icon-dir' : ''}${className ? ` ${className}` : ''}`}
     width={size}
     height={size}
     viewBox="0 0 16 16"

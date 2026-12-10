@@ -331,7 +331,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       );
     };
     for (let ci = 0; ci < layout.leftCount; ci++) {
-      pushSkeleton(ci, { width: layout.widths[ci], left: layout.stickyLeft[ci] }, 'cg-pinned-left');
+      pushSkeleton(ci, { width: layout.widths[ci], insetInlineStart: layout.stickyLeft[ci] }, 'cg-pinned-left');
     }
     const center: React.ReactNode[] = [];
     for (let ci = colStart; ci < colEnd; ci++) {
@@ -339,7 +339,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         <div
           key={ci}
           className="cg-cell cg-cell-center-zone"
-          style={{ width: layout.widths[ci], left: layout.centerOffsets[ci] }}
+          style={{ width: layout.widths[ci], insetInlineStart: layout.centerOffsets[ci] }}
         >
           <span className="cg-skeleton" style={{ width: `${35 + ((rowIndex * 7 + ci * 13) % 50)}%` }} />
         </div>
@@ -347,7 +347,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     }
     return (
       <div className="cg-row cg-row-loading" style={rowStyle} aria-rowindex={rowIndex + 2} role="row" aria-busy="true">
-        {layout.leading > 0 && <div className="cg-cell cg-pinned-left" style={{ width: layout.leading, left: 0 }} />}
+        {layout.leading > 0 && <div className="cg-cell cg-pinned-left" style={{ width: layout.leading, insetInlineStart: 0 }} />}
         {cells}
         <div className="cg-center" style={{ width: layout.centerWidth }}>
           {center}
@@ -359,7 +359,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
               <div
                 key={ci}
                 className={`cg-cell cg-pinned-right${ci === layout.centerEnd ? ' cg-pinned-right-first' : ''}`}
-                style={{ width: layout.widths[ci], right: layout.stickyRight[ci] }}
+                style={{ width: layout.widths[ci], insetInlineEnd: layout.stickyRight[ci] }}
               >
                 <span className="cg-skeleton" style={{ width: '60%' }} />
               </div>
@@ -402,15 +402,15 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     const style: React.CSSProperties = { width };
     let cls = 'cg-cell';
     if (zone === 'left') {
-      style.left = layout.stickyLeft[ci];
+      style.insetInlineStart = layout.stickyLeft[ci];
       cls += ' cg-pinned-left';
       if (ci === layout.leftCount - 1) cls += ' cg-pinned-left-last';
     } else if (zone === 'right') {
-      style.right = layout.stickyRight[ci];
+      style.insetInlineEnd = layout.stickyRight[ci];
       cls += ' cg-pinned-right';
       if (ci === layout.centerEnd) cls += ' cg-pinned-right-first';
     } else {
-      style.left = layout.centerOffsets[ci];
+      style.insetInlineStart = layout.centerOffsets[ci];
       cls += ' cg-cell-center-zone';
     }
     if (span && span.rowSpan > 1) {
@@ -492,7 +492,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       } else if (ci === 0 && interactive && row.hasChildren) {
         const expanded = row.isExpanded ?? true;
         content = (
-          <span className="cg-tree-cell" style={{ paddingLeft: (row.depth ?? 0) * 18 }}>
+          <span className="cg-tree-cell" style={{ paddingInlineStart: (row.depth ?? 0) * 18 }}>
             <button
               type="button"
               className="cg-expand-btn"
@@ -532,7 +532,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         );
       } else if (ci === 0 && interactive && ctx.treeEnabled) {
         content = (
-          <span className="cg-tree-cell" style={{ paddingLeft: (row.depth ?? 0) * 18 + 22 }}>
+          <span className="cg-tree-cell" style={{ paddingInlineStart: (row.depth ?? 0) * 18 + 22 }}>
             {inner}
           </span>
         );
@@ -610,10 +610,10 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       data-ri={pinned ? undefined : rowIndex}
     >
       {isGroup && !pinned && (
-        <div className="cg-group-overlay" style={{ left: layout.leading }}>
+        <div className="cg-group-overlay" style={{ insetInlineStart: layout.leading }}>
           <span
             className="cg-group-overlay-inner"
-            style={{ paddingLeft: (row.depth ?? 0) * 18 }}
+            style={{ paddingInlineStart: (row.depth ?? 0) * 18 }}
             onMouseDown={(e) => e.stopPropagation()}
             onClick={() => ctx.toggleExpand(row)}
           >
@@ -643,7 +643,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       {layout.hasRowDrag && (
         <div
           className={`cg-cell cg-cell-util cg-pinned-left${draggableRow ? ' cg-drag-handle' : ''}`}
-          style={{ width: ROW_DRAG_WIDTH, left: 0 }}
+          style={{ width: ROW_DRAG_WIDTH, insetInlineStart: 0 }}
           draggable={draggableRow}
           onDragStart={draggableRow ? (e) => ctx.onRowDragStart(row, e) : undefined}
           onDragEnd={draggableRow ? ctx.onRowDragEnd : undefined}
@@ -655,7 +655,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       {layout.hasRowSelect && (
         <div
           className="cg-cell cg-cell-util cg-pinned-left"
-          style={{ width: ROW_SELECT_WIDTH, left: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
+          style={{ width: ROW_SELECT_WIDTH, insetInlineStart: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
         >
           {!isGroup && !pinned && (
             <input

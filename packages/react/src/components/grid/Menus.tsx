@@ -24,8 +24,13 @@ export interface PopoverProps {
   themeClass: string;
   themeStyle?: React.CSSProperties;
   className?: string;
-  /** Anchor the popover's right edge at `x` instead of its left edge */
+  /**
+   * Anchor the popover's end edge at `x` instead of its start edge. The start edge
+   * is on the left in left-to-right and on the right in right-to-left.
+   */
   alignRight?: boolean;
+  /** Direction of the grid that opened the popover */
+  dir?: 'ltr' | 'rtl';
   children: React.ReactNode;
   label?: string;
 }
@@ -42,6 +47,7 @@ export const Popover: React.FC<PopoverProps> = ({
   themeStyle,
   className,
   alignRight,
+  dir = 'ltr',
   children,
   label,
 }) => {
@@ -57,12 +63,13 @@ export const Popover: React.FC<PopoverProps> = ({
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const margin = 8;
-    let left = alignRight ? x - rect.width : x;
+    const rightEdge = dir === 'rtl' ? !alignRight : Boolean(alignRight);
+    let left = rightEdge ? x - rect.width : x;
     let top = y;
     if (left + rect.width > window.innerWidth - margin) left = window.innerWidth - rect.width - margin;
     if (top + rect.height > window.innerHeight - margin) top = window.innerHeight - rect.height - margin;
     setPos({ left: Math.max(margin, left), top: Math.max(margin, top), ready: true });
-  }, [x, y, alignRight]);
+  }, [x, y, alignRight, dir]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -87,7 +94,7 @@ export const Popover: React.FC<PopoverProps> = ({
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className={`cg-vars cg-portal ${themeClass}`} style={themeStyle}>
+    <div className={`cg-vars cg-portal ${themeClass}`} style={themeStyle} dir={dir}>
       <div
         ref={ref}
         role="dialog"

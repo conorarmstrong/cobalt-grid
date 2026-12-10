@@ -4,6 +4,7 @@ import { Icon } from './icons.js';
 import {
   ROW_DRAG_WIDTH,
   ROW_SELECT_WIDTH,
+  isStartHalf,
   resolveFilterType,
   type ColumnLayout,
 } from './layout.js';
@@ -34,6 +35,8 @@ export interface HeaderContext<T> {
   autoSize: (colKey: string) => void;
   toggleGroupBand: (name: string, keys: string[]) => void;
   draggingColumn: { current: string | null };
+  /** The grid is laid out right to left */
+  rtl: boolean;
 }
 
 export interface HeaderProps<T> {
@@ -207,18 +210,18 @@ function HeaderInner<T>({
   const zoneStyle = (ci: number): { style: React.CSSProperties; cls: string } => {
     if (ci < layout.leftCount) {
       return {
-        style: { width: layout.widths[ci], left: layout.stickyLeft[ci] },
+        style: { width: layout.widths[ci], insetInlineStart: layout.stickyLeft[ci] },
         cls: ` cg-pinned-left${ci === layout.leftCount - 1 ? ' cg-pinned-left-last' : ''}`,
       };
     }
     if (ci >= layout.centerEnd) {
       return {
-        style: { width: layout.widths[ci], right: layout.stickyRight[ci] },
+        style: { width: layout.widths[ci], insetInlineEnd: layout.stickyRight[ci] },
         cls: ` cg-pinned-right${ci === layout.centerEnd ? ' cg-pinned-right-first' : ''}`,
       };
     }
     return {
-      style: { width: layout.widths[ci], left: layout.centerOffsets[ci] },
+      style: { width: layout.widths[ci], insetInlineStart: layout.centerOffsets[ci] },
       cls: ' cg-cell-center-zone',
     };
   };
@@ -262,7 +265,7 @@ function HeaderInner<T>({
           if (!from || from === col.key) return;
           e.preventDefault();
           const rect = e.currentTarget.getBoundingClientRect();
-          const side = e.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
+          const side = isStartHalf(e.clientX, rect, ctx.rtl) ? 'before' : 'after';
           if (dropTarget?.key !== col.key || dropTarget.side !== side) setDropTarget({ key: col.key, side });
         }}
         onDragLeave={() => {
@@ -273,7 +276,7 @@ function HeaderInner<T>({
           const from = ctx.draggingColumn.current;
           if (from && from !== col.key) {
             const rect = e.currentTarget.getBoundingClientRect();
-            engine.moveColumn(from, col.key, e.clientX < rect.left + rect.width / 2 ? 'before' : 'after');
+            engine.moveColumn(from, col.key, isStartHalf(e.clientX, rect, ctx.rtl) ? 'before' : 'after');
           }
           ctx.draggingColumn.current = null;
           setDropTarget(null);
@@ -387,14 +390,14 @@ function HeaderInner<T>({
   const leading = (cellClass: string, content?: { drag?: React.ReactNode; select?: React.ReactNode }) => (
     <>
       {layout.hasRowDrag && (
-        <div className={`${cellClass} cg-cell-util cg-pinned-left`} style={{ width: ROW_DRAG_WIDTH, left: 0 }}>
+        <div className={`${cellClass} cg-cell-util cg-pinned-left`} style={{ width: ROW_DRAG_WIDTH, insetInlineStart: 0 }}>
           {content?.drag}
         </div>
       )}
       {layout.hasRowSelect && (
         <div
           className={`${cellClass} cg-cell-util cg-pinned-left`}
-          style={{ width: ROW_SELECT_WIDTH, left: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
+          style={{ width: ROW_SELECT_WIDTH, insetInlineStart: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
         >
           {content?.select}
         </div>
@@ -452,10 +455,10 @@ function HeaderInner<T>({
     bandRow = (
       <div className="cg-header-row cg-header-row-bands" role="row">
         {leading('cg-header-cell')}
-        {leftBands.map((b) => renderBand(b, { left: layout.stickyLeft[b.first] }, ' cg-pinned-left'))}
+        {leftBands.map((b) => renderBand(b, { insetInlineStart: layout.stickyLeft[b.first] }, ' cg-pinned-left'))}
         <div className="cg-center" style={{ width: layout.centerWidth }}>
           {centerBands.map((b) =>
-            renderBand(b, { left: layout.centerOffsets[b.first] }, ' cg-cell-center-zone')
+            renderBand(b, { insetInlineStart: layout.centerOffsets[b.first] }, ' cg-cell-center-zone')
           )}
         </div>
         {rightBands.map((b, i) => {
@@ -463,7 +466,7 @@ function HeaderInner<T>({
           const lastCi = (rightBands[i + 1] ? rightBands[i + 1].first : n) - 1;
           return renderBand(
             b,
-            { right: layout.stickyRight[lastCi] },
+            { insetInlineEnd: layout.stickyRight[lastCi] },
             ` cg-pinned-right${i === 0 ? ' cg-pinned-right-first' : ''}`
           );
         })}

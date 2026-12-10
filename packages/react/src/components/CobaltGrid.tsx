@@ -27,6 +27,7 @@ import {
 import { useCobaltGrid, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { useControlledGridState, type CobaltGridControlledProps } from '../hooks/useControlledGridState.js';
 import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js';
+import { useDirection } from '../hooks/useDirection.js';
 import { IntegratedChart, type ChartDatum, type ChartSeries, type ChartType } from './IntegratedChart.js';
 import {
   GridRowView,
@@ -42,11 +43,16 @@ import { Icon } from './grid/icons.js';
 import {
   MAX_CANVAS_HEIGHT,
   SCALE_REBASE_STEP,
+  columnStepForKey,
   computeCenterColumnRange,
   computeColumnLayout,
   isNumericColumn,
   normalizeRect,
   rowRangeKey,
+  scrollOffsetToReveal,
+  toLogicalScrollLeft,
+  toNativeScrollLeft,
+  type GridDirectionProp,
 } from './grid/layout.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 
@@ -88,6 +94,11 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   theme?: CobaltGridTheme;
   height?: number | string;
   className?: string;
+  /**
+   * Layout direction. `rtl` mirrors the grid: column order, pinning, scrolling, keyboard movement and menus.
+   * `auto` follows the `dir` attribute of the document. Default `ltr`.
+   */
+  dir?: GridDirectionProp;
   /** Inline style for the root; a good place for `--cg-*` variable overrides */
   style?: React.CSSProperties;
   showToolbar?: boolean;
@@ -166,6 +177,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     theme = 'obsidian',
     height = 540,
     className = '',
+    dir: dirProp = 'ltr',
     style,
     showToolbar = true,
     showFormulaBar = false,
@@ -225,6 +237,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   useControlledGridState(engine, props);
 
+  const direction = useDirection(dirProp);
+  const rtl = direction === 'rtl';
   const gridId = useId();
   const t = useMemo(() => createTranslator(localeText), [localeText]);
   const themeClass = `cg-theme-${theme}`;
@@ -375,11 +389,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (scrollFrame.current) return;
     scrollFrame.current = requestAnimationFrame(() => {
       scrollFrame.current = 0;
-      setScroll((prev) =>
-        prev.top === el.scrollTop && prev.left === el.scrollLeft ? prev : { top: el.scrollTop, left: el.scrollLeft }
-      );
+      const left = toLogicalScrollLeft(el.scrollLeft, rtl, el);
+      setScroll((prev) => (prev.top === el.scrollTop && prev.left === left ? prev : { top: el.scrollTop, left }));
     });
-  }, []);
+  }, [rtl]);
   useEffect(() => () => cancelAnimationFrame(scrollFrame.current), []);
 
   const scrollToCell = useCallback(
@@ -403,11 +416,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         const x0 = lay.centerOffsets[colIndex];
         const x1 = x0 + lay.widths[colIndex];
         const visible = Math.max(0, el.clientWidth - lay.leading - lay.leftWidth - lay.rightWidth);
-        if (x0 < el.scrollLeft) el.scrollLeft = x0;
-        else if (x1 > el.scrollLeft + visible) el.scrollLeft = x1 - visible;
+        const current = toLogicalScrollLeft(el.scrollLeft, rtl, el);
+        const next = scrollOffsetToReveal(x0, x1, current, visible);
+        if (next !== null) el.scrollLeft = toNativeScrollLeft(next, rtl, el);
       }
     },
-    [engine]
+    [engine, rtl]
   );
 
   const focusGrid = useCallback(() => {
@@ -784,9 +798,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.engine = engine;
   headerCtx.t = t;
   headerCtx.draggingColumn = draggingColumn;
+  headerCtx.rtl = rtl;
   headerCtx.autoSize = (key) => autoSizeColumns([key]);
   headerCtx.openMenu = (column, anchor, tab) =>
-    setPopover({ kind: 'column', x: anchor.left, y: anchor.bottom + 4, column, tab });
+    setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
   headerCtx.toggleGroupBand = (name, keys) => {
     const next = !collapsedGroups[name];
     setCollapsedGroups((prev) => ({ ...prev, [name]: next }));
@@ -804,7 +819,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     let latest = startWidth;
     rootRef.current?.classList.add('cg-resizing');
     const onMove = (ev: MouseEvent) => {
-      const delta = ev.clientX - startX;
+      const delta = (ev.clientX - startX) * (rtl ? -1 : 1);
       latest = startWidth + (rightPinned ? -delta : delta);
       if (resizeFrame.current) return;
       resizeFrame.current = requestAnimationFrame(() => {
@@ -1029,12 +1044,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (key === 'ArrowDown') {
         const menuCol = s.visibleColumns[activeForMenu.colIndex];
         if (menuCol && enableColumnMenu) {
-          setPopover({ kind: 'column', x: rect.left, y: rect.bottom + 2, column: menuCol, tab: 'general' });
+          setPopover({ kind: 'column', x: rtl ? rect.right : rect.left, y: rect.bottom + 2, column: menuCol, tab: 'general' });
         }
       } else if (enableContextMenu) {
         setPopover({
           kind: 'context',
-          x: rect.left + 12,
+          x: rtl ? rect.right - 12 : rect.left + 12,
           y: rect.bottom,
           rowIndex: activeForMenu.rowIndex,
           colIndex: activeForMenu.colIndex,
@@ -1078,11 +1093,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         target = [mod ? rCount - 1 : cursor.rowIndex + 1, cursor.colIndex];
         break;
       case 'ArrowLeft':
-        target = [cursor.rowIndex, mod ? 0 : cursor.colIndex - 1];
+      case 'ArrowRight': {
+        const step = columnStepForKey(key, rtl);
+        target = [cursor.rowIndex, mod ? (step < 0 ? 0 : cCount - 1) : cursor.colIndex + step];
         break;
-      case 'ArrowRight':
-        target = [cursor.rowIndex, mod ? cCount - 1 : cursor.colIndex + 1];
-        break;
+      }
       case 'Home':
         target = [mod ? 0 : cursor.rowIndex, 0];
         break;
@@ -1396,6 +1411,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       ref={rootRef}
       className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}`}
       style={rootStyle}
+      dir={direction}
       data-theme={theme}
     >
       {showToolbar && (
@@ -1447,7 +1463,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               aria-haspopup="dialog"
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
-                setPopover({ kind: 'columns', x: r.right, y: r.bottom + 4 });
+                setPopover({ kind: 'columns', x: rtl ? r.left : r.right, y: r.bottom + 4 });
               }}
             >
               <Icon name="columns" />
@@ -1462,7 +1478,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               aria-haspopup="menu"
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
-                setPopover({ kind: 'export', x: r.right, y: r.bottom + 4 });
+                setPopover({ kind: 'export', x: rtl ? r.left : r.right, y: r.bottom + 4 });
               }}
             >
               <Icon name="download" />
@@ -1667,7 +1683,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       </div>
 
       {popover?.kind === 'column' && (
-        <Popover x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title}>
+        <Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title}>
           <ColumnMenu
             column={popover.column}
             engine={engine}
@@ -1681,7 +1697,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </Popover>
       )}
       {popover?.kind === 'context' && (
-        <Popover x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style}>
+        <Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style}>
           <MenuList
             items={buildContextItems(popover.rowIndex, popover.colIndex)}
             onDone={() => {
@@ -1692,7 +1708,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </Popover>
       )}
       {popover?.kind === 'export' && (
-        <Popover x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('export')}>
+        <Popover dir={direction} x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('export')}>
           <MenuList
             items={[
               { label: t('exportXlsx'), icon: 'download', onSelect: () => exportAs('xlsx') },
@@ -1717,7 +1733,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </Popover>
       )}
       {popover?.kind === 'columns' && (
-        <Popover x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('columns')}>
+        <Popover dir={direction} x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('columns')}>
           <ColumnsPanel engine={engine} state={state} t={t} />
         </Popover>
       )}
