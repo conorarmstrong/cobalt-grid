@@ -1,6 +1,6 @@
 # Formula Reference
 
-Cobalt Grid ships a zero-dependency, Excel-compatible `FormulaEngine` with **206 built-in functions**, A1-style references, ranges, array constants, relative reference shifting for fill handles, dependency tracking, circular reference detection and memoised evaluation.
+Cobalt Grid ships a zero-dependency, Excel-compatible `FormulaEngine` with **206 built-in functions**, A1-style references, ranges, whole column and row references, sheet-qualified references, `OFFSET` and `INDIRECT`, array constants, relative reference shifting for fill handles, dependency tracking, circular reference detection and memoised evaluation.
 
 Formulas start with `=`. Anything else is returned as plain text.
 
@@ -16,7 +16,7 @@ Listed from highest to lowest precedence.
 | `*` `/` | Multiply, divide | Division by zero gives `#DIV/0!` |
 | `+` `-` | Add, subtract | |
 | `&` | Text concatenation | Numbers print with up to 15 digits, booleans as `TRUE` and `FALSE` |
-| `=` `<>` `!=` `<` `<=` `>` `>=` | Comparison | Numbers sort before text, text before logicals; text compares case-insensitively |
+| `=` `<>` `!=` `<` `<=` `>` `>=` | Comparison | Numbers sort before text, text before logicals; text compares case-insensitively. Numbers compare at 15 significant digits, so `=0.1+0.2=0.3` is `TRUE` |
 
 Arithmetic and comparison operators work element-wise on ranges and array constants, so `=SUMPRODUCT((A1:A9>5)*B1:B9)` works as in Excel. A 1-row or 1-column operand broadcasts across the other operand.
 
@@ -40,10 +40,49 @@ Function names are case-insensitive. Arguments may be left empty, as in `=IF(A1,
 | `$A$1` | Absolute column and row |
 | `$A1`, `A$1` | Mixed reference |
 | `A1:C3` | Rectangular range; corners may be given in any order |
+| `A:A`, `$A:C` | Whole columns |
+| `1:1`, `$2:5` | Whole rows |
+| `Sheet2!A1`, `Sheet2!A1:B2` | Cell or range on another sheet |
+| `'My Sheet'!A1` | Sheet name with spaces or punctuation; write a quote inside the name twice, as in `'It''s'!A1` |
 
 Ranges keep their two-dimensional shape when passed to lookup functions such as `VLOOKUP`, `INDEX` and `XLOOKUP`. Aggregates such as `SUM` flatten them.
 
-`shiftFormulaReferences(formula, dRow, dCol)` moves relative references and leaves `$` parts alone. It skips text literals, numbers such as `1E3` and function names such as `LOG10(`. A shifted reference is clamped at row 1 and column A.
+`shiftFormulaReferences(formula, dRow, dCol)` moves relative references, including the ends of whole column and whole row references, and leaves `$` parts alone. It skips text literals, sheet names, numbers such as `1E3` and function names such as `LOG10(`. A shifted reference is clamped at row 1 and column A.
+
+### Whole columns and whole rows
+
+A whole column or row reference is cut to the provider's used range, which the provider reports with the optional `getUsedRange()` method. It returns `{ rows, cols }`, counted from A1. The engine never reads the empty cells beyond it. `=SUM(A:A)` on a grid with 200 rows reads 200 cells, and `=ROWS(A:A)` is 200, not 1048576. A column or row outside the used range gives a single empty cell.
+
+A provider without `getUsedRange` gives `#REF!` for these references. Columns past `XFD` and rows past 1048576 give `#REF!`. A formula that sums its own column is a circular reference, as in Excel.
+
+### Other sheets
+
+`Sheet2!A1` asks the provider for a sheet through the optional `resolveSheet(name)` method. It receives the name as written, without quotes, and returns a `FormulaCellProvider` for that sheet, or `null`. The engine calls the `resolveSheet` of the provider passed to `evaluate`, including for formulas that sit on other sheets. References inside a formula on another sheet, such as `=A1` on `Sheet2`, read that sheet. Return the same object for the same sheet every time, because memoisation and cycle detection are keyed on it. A provider without `resolveSheet`, or a name it does not know, gives `#REF!`. Sheet names are not case-sensitive in dependency keys, so use one spelling per sheet.
+
+### OFFSET and INDIRECT
+
+| Function | Signature | Description |
+| --- | --- | --- |
+| OFFSET | `OFFSET(reference, rows, cols, [height], [width])` | The cell or range moved by `rows` and `cols`, optionally resized |
+| INDIRECT | `INDIRECT(text, [a1])` | The cell or range named by `text`, such as `"B"&A1` or `"Sheet2!A1:B3"` |
+
+The engine evaluates these two itself, so they are not counted in the function total and `getRegisteredFunctions` does not list them. Calling `registerFunction` with one of these names replaces the engine version.
+
+- They return values, not references. `SUM(OFFSET(A1,1,0,3,1))` works. `ROW(OFFSET(A1,1,0))` does not, and `OFFSET(...):B5` is not a range.
+- `OFFSET` needs a literal reference as its first argument. A height or width below 1, or a result outside the grid, gives `#REF!`.
+- `INDIRECT` supports A1 style only. R1C1 is not supported: `INDIRECT("R1C1",FALSE)` gives `#REF!`. Named ranges are not supported either, and text that is not a cell or range gives `#REF!`.
+- Both are volatile. Their targets are known only while evaluating, so they cannot be listed as dependencies. See dependency tracking below.
+- Cycles are found while evaluating, so `=INDIRECT("A1")` in `A1` gives `#CIRC!`.
+
+### Dependency tracking
+
+`extractDependencies` lists single cells and the cells of explicit ranges as `row:col` keys. References to another sheet carry the lower case sheet name as a prefix, as in `sheet2!0:0`. It does not list whole column and whole row references. Read those with `extractWholeReferences`. `isVolatile(formula)` is true when a formula calls `OFFSET` or `INDIRECT`.
+
+`updateDependencies` records all three kinds. `getAffectedCells(row, col, [sheet])` returns the formulas that depend on a cell: direct and indirect dependents, formulas whose whole column or row reference covers it, and every volatile formula. Pass `sheet` when the changed cell is on another sheet.
+
+### Number comparison
+
+Excel compares numbers at 15 significant digits, and so does the engine. This applies to `=`, `<>`, `!=`, `<`, `<=`, `>` and `>=`, and to exact match lookups: `VLOOKUP` and `HLOOKUP` with exact matching, `MATCH` with type 0, and `XMATCH` and `XLOOKUP` with match mode 0. Arithmetic is not changed, so `=(0.1+0.2)-0.3` still shows the floating point residue. Approximate lookups, `SWITCH`, `COUNTIF` and the criteria family, sorting and `MAX` and `MIN` compare exactly.
 
 ## Value rules
 
