@@ -80,7 +80,7 @@ export function cellKey(row: number, col: number): string {
 }
 
 const SHIFT_RE =
-  /"(?:[^"]|"")*"|'(?:[^']|'')+'!|[A-Za-z_][A-Za-z0-9_.]*!(?!=)|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|(\$?)([A-Za-z]+)(\$?)(\d+)(?![A-Za-z0-9_.]|\s*\()|[A-Za-z_][A-Za-z0-9_.]*/g;
+  /"(?:[^"]|"")*"|'(?:[^']|'')*'!|(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})(?![A-Za-z0-9_.(])|(\$?)(\d+):(\$?)(\d+)(?![\d.])|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|(\$?)([A-Za-z]+)(\$?)(\d+)(?![A-Za-z0-9_.]|!(?!=)|\s*\()|[A-Za-z_][A-Za-z0-9_.]*/g;
 
 /**
  * Shifts relative cell references inside a formula when dragging a fill handle or copy/pasting.
@@ -95,9 +95,18 @@ export function shiftFormulaReferences(
   shiftAbsolute = false
 ): string {
   if (!formula.startsWith('=')) return formula;
+  const col1 = (abs: string, letters: string): string =>
+    abs + colIndexToLetter(abs === '$' && !shiftAbsolute ? colLetterToIndex(letters) : Math.max(0, colLetterToIndex(letters) + dCol));
+  const row1 = (abs: string, digits: string): string =>
+    abs + String((abs === '$' && !shiftAbsolute ? parseInt(digits, 10) - 1 : Math.max(0, parseInt(digits, 10) - 1 + dRow)) + 1);
   return formula.replace(
     SHIFT_RE,
-    (match: string, absC: string | undefined, colStr: string | undefined, absR: string | undefined, rowStr: string | undefined) => {
+    (match: string, wcA1: string | undefined, wcL1: string | undefined, wcA2: string | undefined, wcL2: string | undefined,
+      wrA1: string | undefined, wrN1: string | undefined, wrA2: string | undefined, wrN2: string | undefined,
+      absC: string | undefined, colStr: string | undefined, absR: string | undefined, rowStr: string | undefined) => {
+      // whole column (A:C) and whole row (1:3) references
+      if (wcL1 !== undefined && wcL2 !== undefined) return `${col1(wcA1 ?? '', wcL1)}:${col1(wcA2 ?? '', wcL2)}`;
+      if (wrN1 !== undefined && wrN2 !== undefined) return `${row1(wrA1 ?? '', wrN1)}:${row1(wrA2 ?? '', wrN2)}`;
       if (colStr === undefined || rowStr === undefined) return match;
       const col = colLetterToIndex(colStr);
       const row = parseInt(rowStr, 10) - 1;
@@ -117,6 +126,7 @@ type TokenType =
   | 'STRING'
   | 'BOOLEAN'
   | 'CELL'
+  | 'SHEET'
   | 'IDENT'
   | 'ERRLIT'
   | 'OP'
@@ -204,6 +214,29 @@ function tokenize(input: string): Token[] {
       continue;
     }
 
+    // Quoted sheet name: 'My Sheet'!A1 ('' is an escaped quote)
+    if (ch === "'") {
+      let name = '';
+      let j = i + 1;
+      let closed = false;
+      while (j < len) {
+        if (input[j] === "'" && input[j + 1] === "'") {
+          name += "'";
+          j += 2;
+        } else if (input[j] === "'") {
+          j++;
+          closed = true;
+          break;
+        } else {
+          name += input[j++];
+        }
+      }
+      if (!closed || input[j] !== '!' || name === '') throw new FormulaError('#ERROR!', 'Malformed sheet name');
+      tokens.push({ type: 'SHEET', value: name });
+      i = j + 1;
+      continue;
+    }
+
     // Multi-char operators
     const two = input.slice(i, i + 2);
     if (two === '<=' || two === '>=' || two === '<>' || two === '!=') {
@@ -260,6 +293,11 @@ function tokenize(input: string): Token[] {
       while (i < len && /[A-Za-z0-9_$.]/.test(input[i])) {
         ident += input[i++];
       }
+      if (input[i] === '!' && input[i + 1] !== '=') {
+        tokens.push({ type: 'SHEET', value: ident });
+        i++;
+        continue;
+      }
       const upper = ident.toUpperCase();
       let k = i;
       while (k < len && (input[k] === ' ' || input[k] === '\t')) k++;
@@ -297,13 +335,17 @@ type ASTNode =
   | { type: 'Boolean'; value: boolean }
   | { type: 'Error'; code: FormulaErrorCode }
   | { type: 'Empty' }
-  | { type: 'Cell'; ref: CellCoord }
-  | { type: 'Range'; start: CellCoord; end: CellCoord }
+  | { type: 'Cell'; ref: CellCoord; sheet?: string }
+  | { type: 'Range'; start: CellCoord; end: CellCoord; sheet?: string; whole?: boolean }
   | { type: 'Array'; rows: ASTNode[][] }
   | { type: 'Unary'; op: string; expr: ASTNode }
   | { type: 'Percent'; expr: ASTNode }
   | { type: 'Binary'; op: string; left: ASTNode; right: ASTNode }
   | { type: 'Call'; name: string; args: ASTNode[]; refs: Array<FormulaRefInfo | null> | null };
+
+/** Last row and column of the grid, used as the open end of whole row and whole column references. */
+const MAX_ROW = 1_048_575;
+const MAX_COL = 16_383;
 
 const COMPARISON_OPS = ['=', '<>', '!=', '<', '<=', '>', '>='];
 
@@ -422,10 +464,65 @@ class Parser {
     return args;
   }
 
+  private isWholeRowAt(p: number): boolean {
+    const a = this.tokens[p];
+    const b = this.tokens[p + 2];
+    const rowTok = (t: Token | undefined): boolean => t !== undefined && ((t.type === 'NUMBER' && /^\d+$/.test(t.value)) || (t.type === 'IDENT' && /^\$\d+$/.test(t.value)));
+    return this.tokens[p + 1]?.type === 'COLON' && rowTok(a) && rowTok(b);
+  }
+
+  /** Parses a cell, range, whole column or whole row reference at the cursor, or returns null and consumes nothing. */
+  private tryParseRef(sheet: string | undefined): ASTNode | null {
+    const tok = this.peek();
+    const withSheet = <T extends ASTNode>(n: T): T => (sheet === undefined ? n : { ...n, sheet });
+    if (tok.type === 'CELL') {
+      this.consume();
+      const start = parseCellRef(tok.value) as CellCoord;
+      if (this.peek().type === 'COLON') {
+        this.consume();
+        const endTok = this.consume();
+        const end = endTok.type === 'CELL' ? parseCellRef(endTok.value) : null;
+        if (!end) throw new FormulaError('#REF!', `Invalid range end: ${endTok.value}`);
+        return withSheet({ type: 'Range', start, end });
+      }
+      return withSheet({ type: 'Cell', ref: start });
+    }
+    if (tok.type === 'IDENT' && this.tokens[this.pos + 1]?.type === 'COLON') {
+      const endTok = this.tokens[this.pos + 2];
+      const colRe = /^\$?[A-Z]+$/;
+      if (colRe.test(tok.value) && endTok?.type === 'IDENT' && colRe.test(endTok.value)) {
+        const c1 = colLetterToIndex(tok.value.replace('$', ''));
+        const c2 = colLetterToIndex(endTok.value.replace('$', ''));
+        if (c1 > MAX_COL || c2 > MAX_COL) throw new FormulaError('#REF!', 'Column out of range');
+        this.pos += 3;
+        return withSheet({
+          type: 'Range',
+          start: { col: c1, row: 0, absCol: tok.value[0] === '$', absRow: true },
+          end: { col: c2, row: MAX_ROW, absCol: endTok.value[0] === '$', absRow: true },
+          whole: true,
+        });
+      }
+    }
+    if ((tok.type === 'NUMBER' || tok.type === 'IDENT') && this.isWholeRowAt(this.pos)) {
+      const endTok = this.tokens[this.pos + 2];
+      const r1 = parseInt(tok.value.replace('$', ''), 10) - 1;
+      const r2 = parseInt(endTok.value.replace('$', ''), 10) - 1;
+      if (r1 < 0 || r2 < 0 || r1 > MAX_ROW || r2 > MAX_ROW) throw new FormulaError('#REF!', 'Row out of range');
+      this.pos += 3;
+      return withSheet({
+        type: 'Range',
+        start: { col: 0, row: r1, absCol: true, absRow: tok.value[0] === '$' },
+        end: { col: MAX_COL, row: r2, absCol: true, absRow: endTok.value[0] === '$' },
+        whole: true,
+      });
+    }
+    return null;
+  }
+
   private parsePrimary(): ASTNode {
     const tok = this.peek();
 
-    if (tok.type === 'NUMBER') {
+    if (tok.type === 'NUMBER' && !this.isWholeRowAt(this.pos)) {
       this.consume();
       return { type: 'Number', value: parseFloat(tok.value) };
     }
@@ -445,17 +542,15 @@ class Parser {
       }
       return { type: 'Boolean', value: tok.value === 'TRUE' };
     }
-    if (tok.type === 'CELL') {
+    if (tok.type === 'SHEET') {
       this.consume();
-      const start = parseCellRef(tok.value) as CellCoord;
-      if (this.peek().type === 'COLON') {
-        this.consume();
-        const endTok = this.consume();
-        const end = endTok.type === 'CELL' ? parseCellRef(endTok.value) : null;
-        if (!end) throw new FormulaError('#REF!', `Invalid range end: ${endTok.value}`);
-        return { type: 'Range', start, end };
-      }
-      return { type: 'Cell', ref: start };
+      const ref = this.tryParseRef(tok.value);
+      if (!ref) throw new FormulaError('#REF!', `Invalid reference after sheet name: ${tok.value}`);
+      return ref;
+    }
+    {
+      const ref = this.tryParseRef(undefined);
+      if (ref) return ref;
     }
     if (tok.type === 'IDENT') {
       this.consume();
@@ -851,7 +946,16 @@ function typeRank(v: unknown): number {
 }
 
 /** Excel ordering: numbers < text < logicals; text compares case-insensitively; blanks adapt. */
-function compareValues(aIn: unknown, bIn: unknown): number {
+/** Excel compares numbers after rounding them to 15 significant digits. */
+function sig15(n: number): number {
+  return Number.isFinite(n) && n !== 0 ? Number(n.toPrecision(15)) : n;
+}
+
+/**
+ * `fuzzy` applies the 15 digit rule. It is on for the comparison operators and exact
+ * match lookups only. Sorting style comparisons (approximate lookups, SWITCH) stay exact.
+ */
+function compareValues(aIn: unknown, bIn: unknown, fuzzy = false): number {
   let a = aIn instanceof Date ? dateObjToSerial(aIn) : aIn;
   let b = bIn instanceof Date ? dateObjToSerial(bIn) : bIn;
   const ab = isBlank(a);
@@ -868,13 +972,13 @@ function compareValues(aIn: unknown, bIn: unknown): number {
     return la < lb ? -1 : la > lb ? 1 : 0;
   }
   if (typeof a === 'boolean' && typeof b === 'boolean') return a === b ? 0 : a ? 1 : -1;
-  const na = a as number;
-  const nb = b as number;
+  const na = fuzzy ? sig15(a as number) : (a as number);
+  const nb = fuzzy ? sig15(b as number) : (b as number);
   return na < nb ? -1 : na > nb ? 1 : 0;
 }
 
 function compareOp(op: string, l: unknown, r: unknown): boolean {
-  const c = compareValues(l, r);
+  const c = compareValues(l, r, true);
   switch (op) {
     case '=': return c === 0;
     case '<>':
@@ -999,7 +1103,8 @@ function sameValue(needle: unknown, v: unknown, wild: RegExp | null): boolean {
   if (typeof a === 'string' && typeof b === 'string') {
     return wild ? wild.test(b) : a.toLowerCase() === b.toLowerCase();
   }
-  return typeRank(a) === typeRank(b) && a === b;
+  if (typeRank(a) !== typeRank(b)) return false;
+  return a === b || (typeof a === 'number' && typeof b === 'number' && sig15(a) === sig15(b));
 }
 
 interface FindOptions {
@@ -2866,6 +2971,19 @@ const LAZY: Record<string, LazyFn> = {
 export interface FormulaCellProvider {
   getRawCellValue: (row: number, col: number) => unknown;
   getFormula?: (row: number, col: number) => string | undefined;
+  /**
+   * Size of the used area, counted from A1: the number of rows and columns that can hold data.
+   * Whole column and whole row references (A:A, 1:1) are cut to this area. Without it they
+   * evaluate to #REF!, because the engine will not scan a million empty cells.
+   */
+  getUsedRange?: () => { rows: number; cols: number } | null | undefined;
+  /**
+   * Returns the provider for a sheet name as written in a formula (Sheet1!A1, 'My Sheet'!A1),
+   * or null or undefined when there is no such sheet. Return the same object for the same
+   * sheet every time, since memoisation and cycle detection are keyed on it. Without this
+   * method every sheet-qualified reference evaluates to #REF!.
+   */
+  resolveSheet?: (name: string) => FormulaCellProvider | null | undefined;
 }
 
 interface EvalCtx {
@@ -2873,9 +2991,46 @@ interface EvalCtx {
   visiting: Set<string>;
   origin: { row: number; col: number } | undefined;
   memo: Map<number, unknown> | null;
+  /** Context of the sheet the evaluation started in. Unset on that context itself. */
+  rootCx?: EvalCtx;
+  /** Per sheet identity, 0 for the sheet evaluation started in. Prefixes cycle detection keys. */
+  sid: number;
+  shared: SheetShared;
+}
+
+/** Sheet identities and per sheet memos, shared by every context of one evaluation or pass. */
+interface SheetShared {
+  ids: Map<FormulaCellProvider, number>;
+  memos: Map<FormulaCellProvider, Map<number, unknown>>;
+}
+
+const newShared = (): SheetShared => ({ ids: new Map(), memos: new Map() });
+
+/**
+ * OFFSET and INDIRECT read cells chosen at evaluation time, so the engine evaluates them itself
+ * rather than through the function table. They are not in getRegisteredFunctions. Registering a
+ * function with one of these names replaces the engine version.
+ */
+const REFERENCE_FUNCTIONS = new Set(['OFFSET', 'INDIRECT']);
+
+/** Dependency key for a cell on a named sheet. Plain row:col keys belong to the evaluated sheet. */
+function sheetCellKey(sheet: string, row: number, col: number): string {
+  return `${sheet.toLowerCase()}!${cellKey(row, col)}`;
+}
+
+interface WholeRef {
+  sheet?: string;
+  row1: number;
+  col1: number;
+  row2: number;
+  col2: number;
 }
 
 const MEMO_COL_SPAN = 67_108_864; // 2^26, keeps row * span + col a safe integer
+
+function visitKey(cx: EvalCtx, row: number, col: number): string {
+  return cx.sid === 0 ? cellKey(row, col) : `${cx.sid}!${cellKey(row, col)}`;
+}
 
 function firstError(args: unknown[]): FormulaError | null {
   for (let i = 0; i < args.length; i++) {
@@ -2903,6 +3058,13 @@ export class FormulaEngine {
   /** memo shared across evaluate() calls while a pass is open */
   private passMemo: Map<number, unknown> | null = null;
   private passProvider: FormulaCellProvider | null = null;
+  private passShared: SheetShared | null = null;
+  /** cells whose formula calls OFFSET or INDIRECT, so their precedents are only known at evaluation time */
+  private volatileCells = new Set<string>();
+  /** whole row and whole column references per cell, which cannot be listed one cell at a time */
+  private wholeRefs = new Map<string, WholeRef[]>();
+  /** the same references grouped by bounds, so many formulas sharing one reference cost one check per edit */
+  private wholeIndex = new Map<string, { ref: WholeRef; origins: Set<string> }>();
 
   public registerFunction(name: string, fn: FormulaFunction): void {
     this.functions[name.toUpperCase()] = fn;
@@ -2921,17 +3083,20 @@ export class FormulaEngine {
   public beginPass(): void {
     this.passMemo = new Map();
     this.passProvider = null;
+    this.passShared = null;
   }
 
   public endPass(): void {
     this.passMemo = null;
     this.passProvider = null;
+    this.passShared = null;
   }
 
   /** Discards memoised results. Safe to call at any time. */
   public invalidate(): void {
     this.passMemo?.clear();
     this.passProvider = null;
+    this.passShared = null;
   }
 
   public parse(formula: string): ASTNode {
@@ -2945,21 +3110,28 @@ export class FormulaEngine {
     return ast;
   }
 
+  /**
+   * Lists the cells a formula reads as `row:col` keys. References on another sheet carry the
+   * lower case sheet name as a prefix (`sheet2!0:0`). Whole row and whole column references
+   * are not listed, see extractWholeReferences. OFFSET and INDIRECT targets are not known
+   * before evaluation, see isVolatile.
+   */
   public extractDependencies(formula: string): string[] {
     const ast = this.parse(formula);
     const deps = new Set<string>();
     const visit = (node: ASTNode): void => {
       switch (node.type) {
         case 'Cell':
-          deps.add(cellKey(node.ref.row, node.ref.col));
+          deps.add(node.sheet === undefined ? cellKey(node.ref.row, node.ref.col) : sheetCellKey(node.sheet, node.ref.row, node.ref.col));
           break;
         case 'Range': {
+          if (node.whole) break;
           const r1 = Math.min(node.start.row, node.end.row);
           const r2 = Math.max(node.start.row, node.end.row);
           const c1 = Math.min(node.start.col, node.end.col);
           const c2 = Math.max(node.start.col, node.end.col);
           for (let r = r1; r <= r2; r++) {
-            for (let c = c1; c <= c2; c++) deps.add(cellKey(r, c));
+            for (let c = c1; c <= c2; c++) deps.add(node.sheet === undefined ? cellKey(r, c) : sheetCellKey(node.sheet, r, c));
           }
           break;
         }
@@ -2985,8 +3157,73 @@ export class FormulaEngine {
     return Array.from(deps);
   }
 
+  /** Whole row and whole column references in a formula, as inclusive bounds with the grid limits as open ends. */
+  public extractWholeReferences(formula: string): WholeRef[] {
+    const out: WholeRef[] = [];
+    this.walk(this.parse(formula), (node) => {
+      if (node.type === 'Range' && node.whole) {
+        out.push({
+          sheet: node.sheet,
+          row1: Math.min(node.start.row, node.end.row),
+          col1: Math.min(node.start.col, node.end.col),
+          row2: Math.max(node.start.row, node.end.row),
+          col2: Math.max(node.start.col, node.end.col),
+        });
+      }
+    });
+    return out;
+  }
+
+  /** True when the formula calls OFFSET or INDIRECT, which can read any cell. Overridden functions do not count. */
+  public isVolatile(formula: string): boolean {
+    let found = false;
+    this.walk(this.parse(formula), (node) => {
+      if (node.type === 'Call' && REFERENCE_FUNCTIONS.has(node.name) && !this.functions[node.name]) {
+        found = true;
+      }
+    });
+    return found;
+  }
+
+  private walk(node: ASTNode, fn: (n: ASTNode) => void): void {
+    fn(node);
+    switch (node.type) {
+      case 'Unary':
+      case 'Percent':
+        this.walk(node.expr, fn);
+        break;
+      case 'Binary':
+        this.walk(node.left, fn);
+        this.walk(node.right, fn);
+        break;
+      case 'Call':
+        for (const arg of node.args) this.walk(arg, fn);
+        break;
+      case 'Array':
+        for (const row of node.rows) for (const item of row) this.walk(item, fn);
+        break;
+      default:
+        break;
+    }
+  }
+
+  private dropWholeRefs(key: string): void {
+    const old = this.wholeRefs.get(key);
+    if (!old) return;
+    this.wholeRefs.delete(key);
+    for (const w of old) {
+      const id = `${w.sheet?.toLowerCase() ?? ''}|${w.row1}|${w.col1}|${w.row2}|${w.col2}`;
+      const entry = this.wholeIndex.get(id);
+      if (!entry) continue;
+      entry.origins.delete(key);
+      if (entry.origins.size === 0) this.wholeIndex.delete(id);
+    }
+  }
+
   public updateDependencies(row: number, col: number, formula: string | undefined): void {
     const key = cellKey(row, col);
+    this.volatileCells.delete(key);
+    this.dropWholeRefs(key);
     // Remove old edges
     const oldDeps = this.dependencies.get(key);
     if (oldDeps) {
@@ -3000,6 +3237,17 @@ export class FormulaEngine {
 
     try {
       const nextDeps = new Set(this.extractDependencies(formula));
+      if (this.isVolatile(formula)) this.volatileCells.add(key);
+      const whole = this.extractWholeReferences(formula);
+      if (whole.length > 0) {
+        this.wholeRefs.set(key, whole);
+        for (const w of whole) {
+          const id = `${w.sheet?.toLowerCase() ?? ''}|${w.row1}|${w.col1}|${w.row2}|${w.col2}`;
+          let entry = this.wholeIndex.get(id);
+          if (!entry) this.wholeIndex.set(id, (entry = { ref: w, origins: new Set() }));
+          entry.origins.add(key);
+        }
+      }
       this.dependencies.set(key, nextDeps);
       for (const dep of nextDeps) {
         if (!this.dependents.has(dep)) this.dependents.set(dep, new Set());
@@ -3010,16 +3258,36 @@ export class FormulaEngine {
     }
   }
 
-  /** Returns all cells impacted when (row, col) changes, in topological order. */
-  public getAffectedCells(row: number, col: number): Array<{ row: number; col: number }> {
-    const startKey = cellKey(row, col);
+  /**
+   * Returns all cells impacted when (row, col) changes, in topological order. Pass `sheet` when
+   * the changed cell is on another sheet than the registered formulas. Cells that use OFFSET or
+   * INDIRECT are always included, and so are cells with whole row or whole column references
+   * that cover the changed cell.
+   */
+  public getAffectedCells(row: number, col: number, sheet?: string): Array<{ row: number; col: number }> {
+    const startKey = sheet === undefined ? cellKey(row, col) : sheetCellKey(sheet, row, col);
     const visited = new Set<string>();
     const order: string[] = [];
 
+    const covering = (k: string): string[] => {
+      if (this.wholeIndex.size === 0) return [];
+      const at = k.lastIndexOf('!');
+      const from = at < 0 ? undefined : k.slice(0, at);
+      const [r, c] = (at < 0 ? k : k.slice(at + 1)).split(':').map(Number);
+      const out: string[] = [];
+      for (const { ref: w, origins } of this.wholeIndex.values()) {
+        if (w.sheet?.toLowerCase() === from && r >= w.row1 && r <= w.row2 && c >= w.col1 && c <= w.col2) {
+          for (const o of origins) out.push(o);
+        }
+      }
+      return out;
+    };
+
     const dfs = (k: string): void => {
-      const next = this.dependents.get(k);
-      if (!next) return;
-      for (const dep of next) {
+      const direct = this.dependents.get(k);
+      const extra = covering(k);
+      const all: Iterable<string> = extra.length === 0 ? direct ?? [] : new Set<string>([...(direct ?? []), ...extra]);
+      for (const dep of all) {
         if (!visited.has(dep)) {
           visited.add(dep);
           dfs(dep);
@@ -3029,6 +3297,13 @@ export class FormulaEngine {
     };
 
     dfs(startKey);
+    for (const v of this.volatileCells) {
+      if (!visited.has(v) && v !== startKey) {
+        visited.add(v);
+        dfs(v);
+        order.push(v);
+      }
+    }
     return order.reverse().map((k) => {
       const [r, c] = k.split(':').map(Number);
       return { row: r, col: c };
@@ -3043,21 +3318,26 @@ export class FormulaEngine {
   ): unknown {
     if (!formula.startsWith('=')) return formula;
     let memo: Map<number, unknown> | null = null;
+    let shared: SheetShared;
     if (this.passMemo) {
       if (this.passProvider !== provider) {
         this.passMemo.clear();
+        this.passShared = null;
         this.passProvider = provider;
       }
       memo = this.passMemo;
+      shared = this.passShared ??= newShared();
+    } else {
+      shared = newShared();
     }
-    const cx: EvalCtx = { provider, visiting, origin, memo };
+    const cx: EvalCtx = { provider, visiting, origin, memo, sid: 0, shared };
     const res = this.evalFormula(formula, cx, origin);
     if (memo && origin && !Array.isArray(res)) memo.set(origin.row * MEMO_COL_SPAN + origin.col, res);
     return res;
   }
 
   private evalFormula(formula: string, cx: EvalCtx, origin?: { row: number; col: number }): unknown {
-    const originKey = origin ? cellKey(origin.row, origin.col) : null;
+    const originKey = origin ? visitKey(cx, origin.row, origin.col) : null;
     if (originKey !== null) {
       if (cx.visiting.has(originKey)) {
         return new FormulaError('#CIRC!', `Circular reference at ${originKey}`);
@@ -3095,7 +3375,7 @@ export class FormulaEngine {
       const hit = cx.memo.get(memoKey);
       if (hit !== undefined || cx.memo.has(memoKey)) return hit;
     }
-    if (cx.visiting.size > 0 && cx.visiting.has(cellKey(row, col))) {
+    if (cx.visiting.size > 0 && cx.visiting.has(visitKey(cx, row, col))) {
       return new FormulaError('#CIRC!', `Circular reference at ${cellKey(row, col)}`);
     }
     if (!cx.memo) cx.memo = new Map();
@@ -3103,6 +3383,95 @@ export class FormulaEngine {
     if (Array.isArray(res)) res = firstOf(res);
     cx.memo.set(memoKey, res);
     return res;
+  }
+
+  /** Context for another sheet, or null when the provider has no such sheet. */
+  private sheetContext(name: string, cx: EvalCtx): EvalCtx | null {
+    const root = cx.rootCx ?? cx;
+    const target = root.provider.resolveSheet?.(name);
+    if (!target) return null;
+    if (target === root.provider) return root;
+    const shared = root.shared;
+    let sid = shared.ids.get(target);
+    if (sid === undefined) {
+      sid = shared.ids.size + 1;
+      shared.ids.set(target, sid);
+    }
+    let memo = shared.memos.get(target);
+    if (!memo) {
+      memo = new Map();
+      shared.memos.set(target, memo);
+    }
+    return { provider: target, visiting: root.visiting, origin: cx.origin, memo, rootCx: root, sid, shared };
+  }
+
+  /** Reads a rectangle into a matrix. Whole row and column references are cut to the used range. */
+  private readRange(r1: number, c1: number, r2In: number, c2In: number, whole: boolean, cx: EvalCtx): unknown[][] {
+    let r2 = r2In;
+    let c2 = c2In;
+    if (whole) {
+      const used = cx.provider.getUsedRange?.();
+      if (!used) throw REF_ERR('Whole row and column references need a provider with getUsedRange');
+      r2 = Math.min(r2, used.rows - 1);
+      c2 = Math.min(c2, used.cols - 1);
+      if (r2 < r1 || c2 < c1) return [[undefined]];
+    }
+    const matrix: unknown[][] = new Array<unknown[]>(r2 - r1 + 1);
+    for (let r = r1; r <= r2; r++) {
+      const rowVals: unknown[] = new Array<unknown>(c2 - c1 + 1);
+      for (let c = c1; c <= c2; c++) {
+        rowVals[c - c1] = this.resolveCell(r, c, cx);
+      }
+      matrix[r - r1] = rowVals;
+    }
+    return matrix;
+  }
+
+  /** OFFSET and INDIRECT. They read cells chosen at evaluation time, so they get the context, not values. */
+  private evalReferenceFunction(node: Extract<ASTNode, { type: 'Call' }>, cx: EvalCtx): unknown {
+    const args = node.args;
+    const num = (n: ASTNode): number => {
+      const v = this.evalNode(n, cx);
+      if (v instanceof FormulaError) throw v;
+      return Math.trunc(toNum(v));
+    };
+    if (node.name === 'INDIRECT') {
+      needArgs(args, 1, 2);
+      const text = this.evalNode(args[0], cx);
+      if (text instanceof FormulaError) throw text;
+      const a1 = args.length > 1 ? this.evalNode(args[1], cx) : true;
+      if (a1 instanceof FormulaError) throw a1;
+      if (args.length > 1 && !toBool(a1)) throw REF_ERR('R1C1 style is not supported');
+      const t = firstOf(text);
+      if (typeof t !== 'string' || t.trim() === '') throw REF_ERR('INDIRECT needs a reference as text');
+      let target: ASTNode;
+      try {
+        target = new Parser(tokenize(t.trim())).parse();
+      } catch (e) {
+        if (e instanceof FormulaError) throw REF_ERR(`Invalid reference: ${t}`);
+        throw e;
+      }
+      if (target.type !== 'Cell' && target.type !== 'Range') throw REF_ERR(`Invalid reference: ${t}`);
+      return this.evalNode(target, cx);
+    }
+    needArgs(args, 3, 5);
+    const base = args[0];
+    if (base.type !== 'Cell' && base.type !== 'Range') throw VALUE_ERR('OFFSET needs a reference');
+    const info = refInfoOf(base) as FormulaRefInfo;
+    const rows = num(args[1]);
+    const cols = num(args[2]);
+    const height = args.length > 3 && args[3].type !== 'Empty' ? num(args[3]) : info.row2 - info.row1 + 1;
+    const width = args.length > 4 && args[4].type !== 'Empty' ? num(args[4]) : info.col2 - info.col1 + 1;
+    const top = info.row1 + rows;
+    const left = info.col1 + cols;
+    if (height < 1 || width < 1 || top < 0 || left < 0 || top + height - 1 > MAX_ROW || left + width - 1 > MAX_COL) {
+      throw REF_ERR('OFFSET result is outside the grid');
+    }
+    const sc = base.sheet === undefined ? cx : this.sheetContext(base.sheet, cx);
+    if (!sc) throw REF_ERR(`Unknown sheet: ${base.sheet}`);
+    const whole = base.type === 'Range' && base.whole === true && args.length <= 3;
+    if (height === 1 && width === 1 && !whole) return this.resolveCell(top, left, sc);
+    return this.readRange(top, left, top + height - 1, left + width - 1, whole, sc);
   }
 
   private evalNode(node: ASTNode, cx: EvalCtx): unknown {
@@ -3117,22 +3486,22 @@ export class FormulaEngine {
         return new FormulaError(node.code);
       case 'Empty':
         return undefined;
-      case 'Cell':
-        return this.resolveCell(node.ref.row, node.ref.col, cx);
+      case 'Cell': {
+        const sc = node.sheet === undefined ? cx : this.sheetContext(node.sheet, cx);
+        if (!sc) return REF_ERR(`Unknown sheet: ${node.sheet}`);
+        return this.resolveCell(node.ref.row, node.ref.col, sc);
+      }
       case 'Range': {
-        const r1 = Math.min(node.start.row, node.end.row);
-        const r2 = Math.max(node.start.row, node.end.row);
-        const c1 = Math.min(node.start.col, node.end.col);
-        const c2 = Math.max(node.start.col, node.end.col);
-        const matrix: unknown[][] = new Array<unknown[]>(r2 - r1 + 1);
-        for (let r = r1; r <= r2; r++) {
-          const rowVals: unknown[] = new Array<unknown>(c2 - c1 + 1);
-          for (let c = c1; c <= c2; c++) {
-            rowVals[c - c1] = this.resolveCell(r, c, cx);
-          }
-          matrix[r - r1] = rowVals;
-        }
-        return matrix;
+        const sc = node.sheet === undefined ? cx : this.sheetContext(node.sheet, cx);
+        if (!sc) return REF_ERR(`Unknown sheet: ${node.sheet}`);
+        return this.readRange(
+          Math.min(node.start.row, node.end.row),
+          Math.min(node.start.col, node.end.col),
+          Math.max(node.start.row, node.end.row),
+          Math.max(node.start.col, node.end.col),
+          node.whole === true,
+          sc
+        );
       }
       case 'Array':
         return node.rows.map((row) => row.map((item) => this.evalNode(item, cx)));
@@ -3175,6 +3544,14 @@ export class FormulaEngine {
 
   private evalCall(node: Extract<ASTNode, { type: 'Call' }>, cx: EvalCtx): unknown {
     const fn = this.functions[node.name];
+    if (!fn && REFERENCE_FUNCTIONS.has(node.name)) {
+      try {
+        return this.evalReferenceFunction(node, cx);
+      } catch (e) {
+        if (e instanceof FormulaError) return e;
+        throw e;
+      }
+    }
     if (!fn) return new FormulaError('#NAME?', `Unknown function: ${node.name}`);
     const builtin = BUILTIN_FORMULA_FUNCTIONS[node.name] === fn;
     try {

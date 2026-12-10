@@ -587,7 +587,7 @@ A few behaviours to know:
 - The fill handle and Ctrl+D shift relative references. `$A$1` style references stay fixed.
 - Copy puts computed values on the clipboard, not formulas. Use fill to repeat a formula.
 - Sorting, grouping and filtering read the formula text, not its result.
-- Whole-column references, sheet-qualified references, `OFFSET` and `INDIRECT` are not supported.
+- Whole-column references need a provider that implements `getUsedRange`. Sheet-qualified references need `resolveSheet`. Without them both give `#REF!`. `INDIRECT` does not support R1C1 style or named ranges. See [Formula Reference](FORMULA_REFERENCE.md#references).
 - Exporting to XLSX moves formula references down one row, because row 1 of the file is the header. `importFromXlsx` reverses this, so a round trip keeps formulas intact.
 
 Set `enableFormulas={false}` to treat `=` strings as plain text.
@@ -1082,7 +1082,7 @@ For data that is not in a table, set `src="/orders.json"`. The response can be a
 - The packages are not published to npm yet.
 - The custom element has its own lighter renderer and lacks the column menu, set filters and column virtualisation. See [the custom element](#the-custom-element).
 - Formula references address the visible grid, so sorting a sheet changes what a reference points at. Turn sorting off on formula sheets.
-- Formulas do not support whole-column references, sheet-qualified references, `OFFSET` or `INDIRECT`.
+- Formulas have no R1C1 style references or named ranges. `OFFSET` and `INDIRECT` return values, not references. Whole-column and sheet-qualified references need the provider to implement `getUsedRange` and `resolveSheet`.
 - No right-to-left layout.
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.
 - Tree data has no aggregation up the tree.

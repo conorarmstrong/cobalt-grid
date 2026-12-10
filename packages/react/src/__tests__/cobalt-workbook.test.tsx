@@ -1,7 +1,7 @@
-import React, { act } from 'react';
+import React, { StrictMode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { FormulaEngine, Workbook, createWorkbookFormulaProvider, type ColumnDef } from '@cobalt-grid/core';
+import { Workbook, type ColumnDef } from '@cobalt-grid/core';
 import { CobaltWorkbook, type CobaltWorkbookApi, type CobaltWorkbookProps } from '../components/CobaltWorkbook.js';
 import { de } from '../locales/de.js';
 
@@ -625,24 +625,7 @@ describe('locale', () => {
   });
 });
 
-// WAITING ON PARSER SUPPORT (branch wf2/formulaFn): evaluating `Sheet!A1` needs the formula
-// parser to read sheet prefixes and call the provider's `resolveSheet`. Skipped until then.
-function parserReadsSheets(): boolean {
-  try {
-    const wb = new Workbook({
-      sheets: [
-        { name: 'One', columns: cols(), rows: [{ A: '=Two!A1' }] },
-        { name: 'Two', columns: cols(), rows: [{ A: 5 }] },
-      ],
-    });
-    const provider = createWorkbookFormulaProvider(wb, wb.sheets[0].id, { getRawCellValue: () => undefined });
-    return new FormulaEngine().evaluate('=Two!A1', provider, { row: 0, col: 0 }) === 5;
-  } catch {
-    return false;
-  }
-}
-
-describe.skipIf(!parserReadsSheets())('cross-sheet formulas in the grid (waiting on parser support)', () => {
+describe('cross-sheet formulas in the grid', () => {
   it('shows a value from another sheet and refreshes it when that sheet changes', () => {
     const wb = new Workbook({
       sheets: [
@@ -658,5 +641,64 @@ describe.skipIf(!parserReadsSheets())('cross-sheet formulas in the grid (waiting
       data.engine.updateCell(data.engine.getState().rawRows[0].id, 'B', 10);
     });
     expect(container.querySelector('[role="tabpanel"]:not([aria-hidden="true"])')!.textContent).toContain('20');
+  });
+});
+
+describe('typing and remounting', () => {
+  it('keeps every character typed into the rename box', () => {
+    const { container } = mount({ workbook: makeWorkbook() });
+    act(() => {
+      tabs(container)[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    const select = vi.spyOn(HTMLInputElement.prototype, 'select');
+    const input = container.querySelector<HTMLInputElement>('.cg-wb-rename')!;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      set.call(input, 'S');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(input.value).toBe('S');
+    expect(select).not.toHaveBeenCalled();
+  });
+
+  it('still refreshes other sheets after a StrictMode remount', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    live.push({ root, container });
+    const apiRef = { current: null } as React.MutableRefObject<CobaltWorkbookApi | null>;
+    const sheets = [
+      { name: 'Data', columns: cols(), rows: [{ A: 'x', B: 7 }] },
+      { name: 'View', columns: cols(), rows: [{ A: '=Data!B1*2', B: 0 }] },
+    ];
+    act(() =>
+      root.render(
+        <StrictMode>
+          <CobaltWorkbook defaultSheets={sheets} apiRef={apiRef} />
+        </StrictMode>
+      )
+    );
+    click(tabs(container)[1]);
+    const panel = () => container.querySelector('[role="tabpanel"]:not([aria-hidden="true"])')!.textContent;
+    expect(panel()).toContain('14');
+    const engine = apiRef.current!.workbook.sheets[0].engine;
+    act(() => engine.updateCell(engine.getState().rawRows[0].id, 'B', 10));
+    expect(panel()).toContain('20');
+  });
+});
+
+describe('whole column references in the grid', () => {
+  it('sums a column on the same sheet and on another', () => {
+    const wb = new Workbook({
+      sheets: [
+        { name: 'Data', columns: cols(), rows: [{ A: '=SUM(B:B)', B: 7 }, { A: '', B: 8 }] },
+        { name: 'View', columns: cols(), rows: [{ A: '=SUM(Data!B:B)*2', B: 0 }] },
+      ],
+    });
+    const { container } = mount({ workbook: wb });
+    const panel = () => container.querySelector('[role="tabpanel"]:not([aria-hidden="true"])')!.textContent;
+    expect(panel()).toContain('15');
+    click(tabs(container)[1]);
+    expect(panel()).toContain('30');
   });
 });

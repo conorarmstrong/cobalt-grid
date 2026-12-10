@@ -13,7 +13,7 @@ export interface SheetReference {
   sheet: string | undefined;
   /** Index after the `!` that ends the sheet prefix. Equal to `start` with no prefix. */
   prefixEnd: number;
-  /** First cell, for example `$A$1` */
+  /** First cell, for example `$A$1`. A column (`A`) or row (`1`) for a whole column or row. */
   from: string;
   /** Second cell of a range, if any */
   to: string | undefined;
@@ -21,7 +21,7 @@ export interface SheetReference {
 
 // A string literal is matched first so that text inside quotes is never read as a reference.
 const REF_RE =
-  /"(?:[^"]|"")*"|(?<![A-Za-z0-9_.$'])(?:(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(?!=))?(\$?[A-Za-z]{1,3}\$?\d+)(?::(\$?[A-Za-z]{1,3}\$?\d+))?(?![A-Za-z0-9_.]|\s*\()/g;
+  /"(?:[^"]|"")*"|(?<![A-Za-z0-9_.$'])(?:(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(?!=))?(?:(\$?[A-Za-z]{1,3}):(\$?[A-Za-z]{1,3})|(\$?\d+):(\$?\d+)|(\$?[A-Za-z]{1,3}\$?\d+)(?::(\$?[A-Za-z]{1,3}\$?\d+))?)(?![A-Za-z0-9_.]|\s*\()/g;
 
 /** Every cell or range reference in a formula, with or without a sheet prefix */
 export function scanReferences(formula: string): SheetReference[] {
@@ -30,7 +30,8 @@ export function scanReferences(formula: string): SheetReference[] {
   const re = new RegExp(REF_RE.source, 'g');
   let m: RegExpExecArray | null;
   while ((m = re.exec(formula)) !== null) {
-    if (m[3] === undefined) continue; // a string literal
+    const from = m[3] ?? m[5] ?? m[7];
+    if (from === undefined) continue; // a string literal
     const quoted = m[1];
     const bare = m[2];
     const sheet = quoted !== undefined ? quoted.replace(/''/g, "'") : bare;
@@ -40,8 +41,8 @@ export function scanReferences(formula: string): SheetReference[] {
       end: m.index + m[0].length,
       sheet,
       prefixEnd: m.index + prefixLen,
-      from: m[3],
-      to: m[4],
+      from,
+      to: m[4] ?? m[6] ?? m[8],
     });
   }
   return out;

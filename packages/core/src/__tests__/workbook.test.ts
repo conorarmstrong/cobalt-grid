@@ -34,27 +34,6 @@ function cell(wb: Workbook, sheet: string, row: number, key: string): unknown {
   return r.formulas?.[key] ?? r.data[key];
 }
 
-// ---- Cross-sheet evaluation needs the parser to understand `Sheet!A1`. ----
-// WAITING ON PARSER SUPPORT (branch wf2/formulaFn). While the parser does not accept
-// sheet prefixes, the tests in the `cross-sheet evaluation` block are skipped. They turn
-// on by themselves once `=Sheet2!A1` evaluates through the provider's `resolveSheet`.
-function parserReadsSheets(): boolean {
-  try {
-    const wb = new Workbook({
-      sheets: [
-        { name: 'One', columns: cols('A'), rows: [{ A: '=Two!A1' }] },
-        { name: 'Two', columns: cols('A'), rows: [{ A: 5 }] },
-      ],
-    });
-    const one = wb.getSheetByName('One')!;
-    const base = { getRawCellValue: () => '=Two!A1', getFormula: () => '=Two!A1' };
-    const provider = createWorkbookFormulaProvider(wb, one.id, base);
-    return new FormulaEngine().evaluate('=Two!A1', provider, { row: 0, col: 0 }) === 5;
-  } catch {
-    return false;
-  }
-}
-
 describe('sheet name rules', () => {
   const wb = make();
   it.each([
@@ -484,7 +463,7 @@ describe('xlsx', () => {
   });
 });
 
-describe.skipIf(!parserReadsSheets())('cross-sheet evaluation (waiting on parser support)', () => {
+describe('cross-sheet evaluation', () => {
   it('reads a cell and a range from another sheet', () => {
     const wb = make();
     const summary = wb.getSheetByName('Summary')!;
@@ -543,11 +522,55 @@ describe('provider adapter', () => {
     const base = { getRawCellValue: () => 'base' };
     const p = createWorkbookFormulaProvider(wb, wb.sheets[0].id, base);
     expect(p.resolveSheet!('missing')).toBeUndefined();
-    expect(p.resolveSheet!('p')).toBe(base);
+    expect(p.resolveSheet!('p')).toBe(p);
     const q = p.resolveSheet!('Q')!;
+    expect(p.resolveSheet!('q')).toBe(q);
     expect(q.getRawCellValue(0, 1)).toBe(9);
     expect(q.getFormula!(0, 1)).toBeUndefined();
     expect(q.getFormula!(0, 0)).toBeUndefined();
     expect(String(q.getRawCellValue(0, 0))).toBe('#CIRC!');
+  });
+});
+
+describe('whole column and row references to another sheet', () => {
+  const build = () =>
+    new Workbook({
+      sheets: [
+        { name: 'Old', columns: cols('A'), rows: [{ A: 2 }, { A: 3 }] },
+        { name: 'View', columns: cols('A', 'B'), rows: [{ A: '=SUM(Old!A:A)', B: '=SUM(Old!1:2)' }] },
+      ],
+    });
+  const valueAt = (wb: Workbook, f: string) =>
+    new FormulaEngine().evaluate(
+      f,
+      createWorkbookFormulaProvider(wb, wb.sheets[1].id, {
+        getRawCellValue: (r, c) => (r === 0 && c === 0 ? wb.sheets[1].engine.getState().rawRows[0].data.A : undefined),
+        getUsedRange: () => ({ rows: 1, cols: 2 }),
+      }),
+      { row: 5, col: 5 }
+    );
+
+  it('evaluate, count as a dependency and follow a rename', () => {
+    const wb = build();
+    expect(valueAt(wb, '=SUM(Old!A:A)')).toBe(5);
+    const view = wb.sheets[1].engine;
+    const before = view.getState().dataVersion;
+    const old = wb.sheets[0].engine;
+    old.updateCell(old.getState().rawRows[0].id, 'A', 10);
+    expect(view.getState().dataVersion).toBeGreaterThan(before);
+    wb.renameSheet(wb.sheets[0].id, 'New');
+    expect(view.getState().rawRows[0].data).toEqual({ A: '=SUM(New!A:A)', B: '=SUM(New!1:2)' });
+    wb.removeSheet(wb.sheets[0].id);
+    expect(view.getState().rawRows[0].data).toEqual({ A: '=SUM(#REF!)', B: '=SUM(#REF!)' });
+  });
+
+  it('a loop through a whole column is an error, not a hang', () => {
+    const wb = new Workbook({
+      sheets: [
+        { name: 'P', columns: cols('A'), rows: [{ A: '=SUM(Q!A:A)' }] },
+        { name: 'Q', columns: cols('A'), rows: [{ A: '=P!A1' }] },
+      ],
+    });
+    expect(String(valueAt(wb, '=P!A1'))).toBe('#CIRC!');
   });
 });

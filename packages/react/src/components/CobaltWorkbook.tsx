@@ -26,6 +26,9 @@ import { createTranslator, type LocaleKey, type LocaleText } from './grid/locale
 
 type Rec = Record<string, unknown>;
 
+// Stable, so React runs it when the rename box appears and not on every keystroke
+const selectText = (el: HTMLInputElement | null): void => el?.select();
+
 /** Imperative handle, filled in `apiRef` */
 export interface CobaltWorkbookApi {
   readonly workbook: Workbook;
@@ -210,9 +213,6 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
   );
 
   // ---- own workbook is released when replaced or unmounted ----
-  const ownRef = useRef(ownWorkbook);
-  ownRef.current = ownWorkbook;
-  useEffect(() => () => ownRef.current.dispose(), []);
 
   // ---- import and export ----
   const [importError, setImportError] = useState(false);
@@ -595,7 +595,7 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
                     value={renaming.draft}
                     maxLength={64}
                     autoFocus
-                    ref={(el) => el?.select()}
+                    ref={selectText}
                     onChange={(e) => setRenaming({ ...renaming, draft: e.target.value, error: null })}
                     onClick={(e) => e.stopPropagation()}
                     onDoubleClick={(e) => e.stopPropagation()}

@@ -186,6 +186,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         const raw = getCellValue(row, col);
         return typeof raw === 'string' && raw.startsWith('=') ? raw : undefined;
       },
+      getUsedRange: () => ({ rows: state.visibleRows.length, cols: state.visibleColumns.length }),
     }),
     [state.visibleRows, state.visibleColumns, extendProvider]
   );

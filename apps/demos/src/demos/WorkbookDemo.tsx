@@ -50,6 +50,18 @@ function buildSheets(): WorkbookSheetInit[] {
       rows: costs,
     },
     {
+      name: 'Summary',
+      columns: [
+        col('measure', 'Measure'),
+        col('amount', 'Amount', { dataType: 'currency', decimals: 0 }),
+      ],
+      rows: [
+        { measure: 'Revenue', amount: '=SUM(Orders!D1:D4)' },
+        { measure: 'Costs', amount: '=SUM(Costs!D1:D4)' },
+        { measure: 'Profit', amount: '=B1-B2' },
+      ],
+    },
+    {
       name: 'Notes',
       columns: [col('topic', 'Topic', { width: 200 }), col('note', 'Note', { width: 420 })],
       rows: [
@@ -69,7 +81,7 @@ export const WorkbookDemo: React.FC = () => {
       <div className="demo-header">
         <div>
           <h2>Workbook</h2>
-          <p>Sheet tabs under one grid per sheet. Import or export the whole workbook as .xlsx.</p>
+          <p>Edit a price on Orders and the Summary sheet follows. Import or export the whole workbook as .xlsx.</p>
         </div>
       </div>
       <CobaltWorkbook defaultSheets={sheets} fileName="cobalt-workbook" height={520} />
