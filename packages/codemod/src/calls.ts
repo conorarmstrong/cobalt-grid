@@ -11,6 +11,8 @@ export interface ApiNames {
   componentRefs: Set<string>;
   /** Parameters typed as an AG Grid event or params object, whose `.api` has no Cobalt Grid form. */
   eventParams: Set<string>;
+  /** Names of an onGridReady event parameter: `name.api` becomes the bare API once the handler is rewritten. */
+  readyParams: Set<string>;
 }
 
 function mentions(node: ts.Node | undefined, names: Set<string>): boolean {
@@ -25,7 +27,7 @@ function mentions(node: ts.Node | undefined, names: Set<string>): boolean {
 }
 
 export function collectApiNames(ctx: Ctx, info: ImportInfo): ApiNames {
-  const out: ApiNames = { direct: new Set(), refs: new Set(), componentRefs: new Set(), eventParams: new Set() };
+  const out: ApiNames = { direct: new Set(), refs: new Set(), componentRefs: new Set(), eventParams: new Set(), readyParams: new Set() };
   const gridNames = new Set([...info.grid].filter(([, p]) => p === 'ag').map(([n]) => n));
   const walk = (n: ts.Node): void => {
     if (ts.isParameter(n) && ts.isIdentifier(n.name) && n.type && ts.isTypeReferenceNode(n.type) && /(Event|Params)$/.test(n.type.typeName.getText(ctx.sf))) {
@@ -53,7 +55,10 @@ export function collectApiNames(ctx: Ctx, info: ImportInfo): ApiNames {
         for (const el of p.name.elements) {
           if ((el.propertyName ?? el.name).getText(ctx.sf) === 'api' && ts.isIdentifier(el.name)) out.direct.add(el.name.text);
         }
-      } else if (p && ts.isIdentifier(p.name)) out.direct.add('api');
+      } else if (p && ts.isIdentifier(p.name)) {
+        out.direct.add('api');
+        out.readyParams.add(p.name.text);
+      }
     }
     ts.forEachChild(n, walk);
   };
@@ -64,6 +69,7 @@ export function collectApiNames(ctx: Ctx, info: ImportInfo): ApiNames {
 function receiverKind(e: ts.Expression, names: ApiNames): boolean {
   const base = ts.isNonNullExpression(e) ? e.expression : e;
   if (ts.isIdentifier(base)) return names.direct.has(base.text);
+  if (ts.isPropertyAccessExpression(base) && base.name.text === 'api' && ts.isIdentifier(base.expression) && names.readyParams.has(base.expression.text)) return true;
   if (ts.isPropertyAccessExpression(base) && base.name.text === 'current') {
     const obj = base.expression;
     return ts.isIdentifier(obj) && names.refs.has(obj.text);
@@ -78,7 +84,7 @@ export function convertApiCall(ctx: Ctx, call: ts.CallExpression, names: ApiName
   const args = call.arguments;
   const rename = (to: string): void => ctx.replaceNode(access.name, to);
   const no = (reason: string): void => ctx.todoBefore(call, `api.${method}`, reason);
-  const recv = access.expression.getText(ctx.sf);
+  const recv = ts.isPropertyAccessExpression(access.expression) && access.expression.name.text === 'api' && ts.isIdentifier(access.expression.expression) && names.readyParams.has(access.expression.expression.text) ? 'api' : access.expression.getText(ctx.sf);
 
   switch (method) {
     case 'applyTransaction': {

@@ -222,6 +222,13 @@ describe('small cases', () => {
     expect(transformSource(src, 'a.ts')).toEqual({ output: src, changed: false, findings: [] });
   });
 
+  it('converts or flags API calls made through the onGridReady event parameter', () => {
+    const r = transformSource(wrap('', 'onGridReady={(e) => { e.api.exportDataAsCsv(); e.api.sizeColumnsToFit(); }} '), 'ready.tsx');
+    expect(r.output).toContain("onGridReady={(api) => { api.exportAs('csv');");
+    expect(r.output).toContain('TODO(cobalt-grid-codemod)');
+    expect(r.findings.some((f) => f.construct === 'api.sizeColumnsToFit')).toBe(true);
+  });
+
   it('skips a file with syntax errors and says so', () => {
     const r = transformSource("import { AgGridReact } from 'ag-grid-react';\nconst = ;\n", 'bad.tsx');
     expect(r.changed).toBe(false);
