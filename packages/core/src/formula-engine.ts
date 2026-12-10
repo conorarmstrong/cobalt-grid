@@ -1251,7 +1251,12 @@ function formatNumberTokens(valueIn: number, toks: FmtToken[], addMinus: boolean
     arr.map((t) => (t.k === 'lit' ? t.s : t.k === 'pct' ? '%' : t.k === 'at' ? '' : '')).join('');
   const pctCount = toks.filter((t) => t.k === 'pct').length;
   let value = Math.abs(valueIn) * Math.pow(100, pctCount);
-  if (firstPh === -1) return (addMinus ? '-' : '') + litOut(toks);
+  if (firstPh === -1) {
+    if (toks.some((t) => t.k === 'at')) {
+      return toks.map((t) => (t.k === 'at' ? numToStr(valueIn) : litOut([t]))).join('');
+    }
+    return (addMinus ? '-' : '') + litOut(toks);
+  }
   const prefix = litOut(toks.slice(0, firstPh));
   let suffixToks = toks.slice(lastPh + 1);
   const body = toks.slice(firstPh, lastPh + 1);

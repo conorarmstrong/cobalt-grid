@@ -14,4 +14,9 @@ describe('audit formula A: TEXT formats', () => {
     expect(ev('=TEXT(1234.5,"[$£-809]#,##0.00")')).toBe('£1,234.50');
     expect(ev('=TEXT(1234.5,"[$-409]#,##0.00")')).toBe('1,234.50');
   });
+
+  it('formats numbers through a bare @ section', () => {
+    expect(ev('=TEXT(42,"@")')).toBe('42');
+    expect(ev('=TEXT(1/3,"@")')).toBe('0.333333333333333');
+  });
 });
