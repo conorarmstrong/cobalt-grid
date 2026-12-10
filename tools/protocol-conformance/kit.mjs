@@ -1,5 +1,5 @@
 // Conformance checklist from docs/PROTOCOL.md, "Checklist". One test per number.
-// Only the baseline HTTP polling binding is used.
+// Only the baseline HTTP polling binding is used. Tests 69 to 77 are optional presence checks.
 
 import { isDeepStrictEqual } from 'node:util';
 import { TABLE, COLUMNS, COLUMN_KEYS, seedValues, range, where } from './fixture.mjs';
@@ -858,6 +858,128 @@ test(68, 'a long poll held across a fixture reset replies reset', async (c) => {
   eq(res.status, 200, 'status');
   subset(res.json, { type: 'reset', reason: 'expired', seq: resetSeq }, 'held reply');
   ok(took < 1500, `held reply took ${took} ms, expected an early reply`);
+});
+
+// Optional presence checks, numbers 69 to 77. They need `features.presence: true` and skip without it.
+// They use one credential, so row and column filtering by access is not checked here.
+
+const SKIP_PRESENCE = 'skipped, features.presence is false';
+const presence = (clientId, cell, extra = {}) => ({ type: 'presence', table: TABLE, clientId, cell, ...extra });
+const cellAt = (key, column) => ({ key, column });
+
+async function presenceOn(c) {
+  return (await c.info()).features.presence === true;
+}
+
+function postPresence(c, body) {
+  return c.http('POST', `/tables/${TABLE}/presence`, { json: body });
+}
+
+function getPresence(c, clientId) {
+  const q = clientId === undefined ? '' : `?clientId=${encodeURIComponent(clientId)}`;
+  return c.http('GET', `/tables/${TABLE}/presence${q}`);
+}
+
+async function postPresenceOk(c, body) {
+  const res = await postPresence(c, body);
+  eq(res.status, 200, 'presence POST status');
+  eq(res.json?.type, 'presenceList', 'presence POST type');
+  ok(Array.isArray(res.json.entries), 'entries is an array');
+  return res.json;
+}
+
+async function getPresenceOk(c, clientId) {
+  const res = await getPresence(c, clientId);
+  eq(res.status, 200, 'presence GET status');
+  eq(res.json?.type, 'presenceList', 'presence GET type');
+  eq(res.json.table, TABLE, 'presence GET table');
+  return res.json;
+}
+
+test(69, 'optional presence: a GET without a valid clientId is 400 bad_request', async (c) => {
+  if (!(await presenceOn(c))) return SKIP_PRESENCE;
+  for (const id of [undefined, '']) expectError(await getPresence(c, id), 400, 'bad_request', `clientId ${show(id)}`);
+});
+
+test(70, 'optional presence: a POST returns the others, never the caller', async (c) => {
+  if (!(await presenceOn(c))) return SKIP_PRESENCE;
+  const other = `${c.clientId}-b`;
+  eq((await postPresenceOk(c, presence(other, cellAt('r001', 'name')))).entries, [], 'first list');
+  const list = await postPresenceOk(c, presence(c.clientId, cellAt('r002', 'qty')));
+  eq(list.table, TABLE, 'list table');
+  eq(list.entries.length, 1, 'entries');
+  const [e] = list.entries;
+  subset(e, { type: 'presence', table: TABLE, clientId: other, cell: cellAt('r001', 'name') }, 'entry');
+  ok(typeof e.user?.id === 'string' && typeof e.user?.name === 'string', 'entry.user has a string id and name');
+  ok(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(e.at), `entry.at is RFC 3339 in UTC, got ${show(e.at)}`);
+});
+
+test(71, 'optional presence: a GET returns the others and leaves out the caller', async (c) => {
+  if (!(await presenceOn(c))) return SKIP_PRESENCE;
+  const other = `${c.clientId}-b`;
+  await postPresenceOk(c, presence(other, cellAt('r001', 'name')));
+  await postPresenceOk(c, presence(c.clientId, cellAt('r002', 'qty')));
+  eq((await getPresenceOk(c, c.clientId)).entries.map((e) => e.clientId), [other], 'seen by the caller');
+  eq((await getPresenceOk(c, other)).entries.map((e) => e.clientId), [c.clientId], 'seen by the other');
+});
+
+test(72, 'optional presence: a null cell removes the entry at once, and a new cell replaces it', async (c) => {
+  if (!(await presenceOn(c))) return SKIP_PRESENCE;
+  const other = `${c.clientId}-b`;
+  await postPresenceOk(c, presence(other, cellAt('r001', 'name')));
+  await postPresenceOk(c, presence(other, cellAt('r003', 'qty')));
+  const moved = (await getPresenceOk(c, c.clientId)).entries;
+  eq(moved.map((e) => e.cell), [cellAt('r003', 'qty')], 'cells after a move');
+  await postPresenceOk(c, presence(other, null));
+  eq((await getPresenceOk(c, c.clientId)).entries, [], 'entries after a null cell');
+});
+
+test(73, 'optional presence: the user is not copied from the message', async (c) => {
+  if (!(await presenceOn(c))) return SKIP_PRESENCE;
+  const other = `${c.clientId}-b`;
+  await postPresenceOk(c, presence(other, cellAt('r001', 'name'), { user: { id: 'forged-id', name: 'Forged Name' } }));
+  const [e] = (await getPresenceOk(c, c.clientId)).entries;
+  ok(e && e.user.id !== 'forged-id' && e.user.name !== 'Forged Name', `the server used the user from the message: ${show(e?.user)}`);
+});
+
+test(74, 'optional presence: it is not sequenced and leaves no change events', async (c) => {
+  if (!(await presenceOn(c))) return SKIP_PRESENCE;
+  await postPresenceOk(c, presence(c.clientId, cellAt('r001', 'name')));
+  await postPresenceOk(c, presence(c.clientId, null));
+  eq((await c.info()).seq, c.S, 'seq');
+  eq((await c.changesOk(`since=${c.S}`)).events, [], 'events');
+});
+
+test(75, 'optional presence: a malformed body is 400 bad_request', async (c) => {
+  if (!(await presenceOn(c))) return SKIP_PRESENCE;
+  const bad = [
+    presence(c.clientId, { key: 'r001' }),
+    presence(c.clientId, cellAt('r001', 'no_such_column')),
+    presence(c.clientId, 'r001'),
+    presence('', null),
+    presence(c.clientId, null, { table: 'other' }),
+  ];
+  for (const body of bad) expectError(await postPresence(c, body), 400, 'bad_request', show(body));
+});
+
+test(76, 'optional presence: a fixture reset clears presence', async (c) => {
+  if (!(await presenceOn(c))) return SKIP_PRESENCE;
+  await postPresenceOk(c, presence(`${c.clientId}-b`, cellAt('r001', 'name')));
+  await c.reset();
+  eq((await getPresenceOk(c, c.clientId)).entries, [], 'entries after a reset');
+});
+
+test(77, 'optional presence: an entry expires 30 seconds after it was last received', async (c) => {
+  if (!(await presenceOn(c))) return SKIP_PRESENCE;
+  const stale = `${c.clientId}-a`;
+  const fresh = `${c.clientId}-b`;
+  await postPresenceOk(c, presence(stale, cellAt('r001', 'name')));
+  await postPresenceOk(c, presence(fresh, cellAt('r002', 'name')));
+  await sleep(20000);
+  await postPresenceOk(c, presence(fresh, cellAt('r002', 'name')));
+  eq((await getPresenceOk(c, c.clientId)).entries.map((e) => e.clientId).sort(), [stale, fresh].sort(), 'after 20 seconds');
+  await sleep(11000);
+  eq((await getPresenceOk(c, c.clientId)).entries.map((e) => e.clientId), [fresh], 'after 31 seconds');
 });
 
 // ---------- runner ----------

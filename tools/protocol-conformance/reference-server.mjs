@@ -2,7 +2,7 @@
 // Minimal in-memory reference server for docs/PROTOCOL.md, HTTP polling binding only.
 // It serves the conformance fixture table and nothing else. It is a test aid, not production code.
 //
-//   node reference-server.mjs [--port 8080] [--mode <name>] [--regex]
+//   node reference-server.mjs [--port 8080] [--mode <name>] [--regex] [--presence]
 //
 // Broken modes, each one breaks a rule on purpose so the kit can be shown to catch it:
 //   ignore-versions   never rejects with version_conflict
@@ -16,7 +16,7 @@
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 
-export const MODES = ['ignore-versions', 'replay-twice', 'reject-bumps-seq', 'nulls-first', 'reset-keeps-seq', 'reuse-keys', 'stale-long-poll'];
+export const MODES = ['ignore-versions', 'replay-twice', 'reject-bumps-seq', 'nulls-first', 'reset-keeps-seq', 'reuse-keys', 'stale-long-poll', 'presence-echoes-caller', 'presence-trusts-user'];
 
 const TABLE = 'cg_conformance';
 const LIMITS = { maxBlockSize: 500, maxOperations: 500, maxChanges: 500, maxWait: 10 };
@@ -104,7 +104,7 @@ const fullValues = (v) => Object.fromEntries(COLUMNS.map((c) => [c.key, v[c.key]
 
 // ---------- the server ----------
 
-export function createReferenceServer({ mode = null, regex = false } = {}) {
+export function createReferenceServer({ mode = null, regex = false, presence = false } = {}) {
   if (mode !== null && !MODES.includes(mode)) throw new Error(`Unknown mode ${mode}`);
 
   const state = {
@@ -116,8 +116,9 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
     removed: new Set(), // retired keys, cleared only by a fixture reset
     nextKey: 9000,
     waiters: new Set(),
+    presence: new Map(), // clientId -> { msg, expires }
   };
-  const features = { longPoll: true, sse: false, websocket: false, presence: false, regex };
+  const features = { longPoll: true, sse: false, websocket: false, presence, regex };
 
   // ----- reading -----
 
@@ -514,6 +515,38 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
     }
   }
 
+  // Presence: one fixed user, entries kept 30 seconds, never sequenced.
+  const PRESENCE_TTL = 30000;
+  const ID = /^[A-Za-z0-9._:-]{1,64}$/;
+  function presenceList(table, clientId) {
+    const now = Date.now();
+    const entries = [];
+    for (const [id, e] of state.presence) {
+      if (e.expires <= now) state.presence.delete(id);
+      else if (id !== clientId || mode === 'presence-echoes-caller') entries.push(e.msg);
+    }
+    return { type: 'presenceList', table, entries };
+  }
+  async function handlePresence(req, res, url, table) {
+    if (req.method === 'GET') {
+      const clientId = url.searchParams.get('clientId');
+      if (clientId === null || !ID.test(clientId)) throw bad('clientId is required');
+      return send(res, 200, presenceList(table, clientId));
+    }
+    if (req.method !== 'POST') throw methodError('GET, POST');
+    const b = await parseJsonBody(req);
+    if (!isObj(b) || b.type !== 'presence' || b.table !== table) throw bad('not a presence message for this table');
+    if (typeof b.clientId !== 'string' || !ID.test(b.clientId)) throw bad('clientId is not valid');
+    const c = b.cell;
+    if (c !== null && !(isObj(c) && typeof c.key === 'string' && typeof c.column === 'string' && COL.has(c.column))) throw bad('cell is not valid');
+    if (c === null) state.presence.delete(b.clientId);
+    else {
+      const msg = { type: 'presence', table, clientId: b.clientId, cell: { key: c.key, column: c.column }, user: mode === 'presence-trusts-user' && isObj(b.user) ? b.user : { id: 'kit-user', name: 'Kit User' }, at: new Date().toISOString() };
+      state.presence.set(b.clientId, { msg, expires: Date.now() + PRESENCE_TTL });
+    }
+    return send(res, 200, presenceList(table, b.clientId));
+  }
+
   async function handle(req, res) {
     try {
       const url = new URL(req.url, 'http://x');
@@ -530,6 +563,7 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
         state.retainedFrom = state.seq;
         state.removed = new Set();
         state.results = new Map();
+        state.presence = new Map();
         wake();
         return send(res, 200, { type: 'resetDone', table: TABLE, seq: state.seq });
       }
@@ -580,6 +614,7 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
         });
         return undefined;
       }
+      if (sub === 'presence' && features.presence) return await handlePresence(req, res, url, table);
       throw new RequestError(404, 'not_found', 'unknown path');
     } catch (e) {
       return sendError(res, e);
@@ -600,7 +635,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
   const port = Number(arg('--port') ?? 8080);
   const mode = arg('--mode') ?? null;
-  const server = createReferenceServer({ mode, regex: argv.includes('--regex') });
+  const server = createReferenceServer({ mode, regex: argv.includes('--regex'), presence: argv.includes('--presence') });
   server.listen(port, () => {
     console.log(`Reference server on http://localhost:${port}${mode ? ` (broken mode: ${mode})` : ''}`);
   });

@@ -35,16 +35,25 @@ function runCli(args) {
   });
 }
 
-test('the kit covers every checklist number from 1 to 68', () => {
-  assert.deepEqual(tests.map((t) => t.n).sort((a, b) => a - b), Array.from({ length: 68 }, (_, i) => i + 1));
+test('the kit covers every checklist number from 1 to 68, and optional presence checks 69 to 77', () => {
+  assert.deepEqual(tests.map((t) => t.n).sort((a, b) => a - b), Array.from({ length: 77 }, (_, i) => i + 1));
 });
 
 test('the correct reference server passes every test', async () => {
   await withServer({}, async (url) => {
     const results = await runKit({ url });
-    assert.equal(results.length, 68);
+    assert.equal(results.length, 77);
     const failed = results.filter((r) => r.status === 'fail');
     assert.deepEqual(failed, []);
+    // Presence is off, so only the optional presence checks skip.
+    assert.deepEqual(results.filter((r) => r.status === 'skip').map((r) => r.n), [69, 70, 71, 72, 73, 74, 75, 76, 77]);
+  });
+});
+
+test('the reference server with presence enabled passes every test, including expiry', async () => {
+  await withServer({ presence: true }, async (url) => {
+    const results = await runKit({ url });
+    assert.deepEqual(results.filter((r) => r.status === 'fail'), []);
     assert.equal(results.filter((r) => r.status === 'skip').length, 0);
   });
 });
@@ -71,6 +80,16 @@ for (const [mode, expected] of Object.entries(BROKEN)) {
     await withServer({ mode }, async (url) => {
       const failed = failedNumbers(await runKit({ url }));
       for (const n of expected) assert.ok(failed.includes(n), `expected test ${n} to fail, failed: ${failed.join(',')}`);
+    });
+  });
+}
+
+// Presence modes only need the presence checks that catch them.
+for (const [mode, expected] of Object.entries({ 'presence-echoes-caller': [70, 71], 'presence-trusts-user': [73] })) {
+  test(`the kit catches broken mode ${mode}`, async () => {
+    await withServer({ mode, presence: true }, async (url) => {
+      const failed = failedNumbers(await runKit({ url, only: [69, 70, 71, 72, 73, 74, 75, 76] }));
+      assert.deepEqual(failed, expected);
     });
   });
 }
