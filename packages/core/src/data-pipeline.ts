@@ -51,6 +51,15 @@ export function formatCellValue<T = Record<string, unknown>>(
   if (value === null || value === undefined) {
     return '';
   }
+  if (
+    typeof value === 'string' &&
+    value.trim() === '' &&
+    (column.dataType === 'currency' ||
+      column.dataType === 'percent' ||
+      column.dataType === 'number')
+  ) {
+    return '';
+  }
   switch (column.dataType) {
     case 'currency': {
       const num = Number(value);
