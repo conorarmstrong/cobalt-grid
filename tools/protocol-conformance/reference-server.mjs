@@ -1,0 +1,596 @@
+#!/usr/bin/env node
+// Minimal in-memory reference server for docs/PROTOCOL.md, HTTP polling binding only.
+// It serves the conformance fixture table and nothing else. It is a test aid, not production code.
+//
+//   node reference-server.mjs [--port 8080] [--mode <name>] [--regex]
+//
+// Broken modes, each one breaks a rule on purpose so the kit can be shown to catch it:
+//   ignore-versions   never rejects with version_conflict
+//   replay-twice      does not store results, so a resend is applied again
+//   reject-bumps-seq  an all-rejected mutation still moves seq
+//   nulls-first       empty cells sort first by default
+
+import http from 'node:http';
+import { pathToFileURL } from 'node:url';
+
+export const MODES = ['ignore-versions', 'replay-twice', 'reject-bumps-seq', 'nulls-first'];
+
+const TABLE = 'cg_conformance';
+const LIMITS = { maxBlockSize: 500, maxOperations: 500, maxChanges: 500, maxWait: 10 };
+const MAX_BODY = 1024 * 1024;
+
+const COLUMNS = [
+  { key: 'name', type: 'text', editable: true, searchable: true },
+  { key: 'qty', type: 'number', editable: true, searchable: false },
+  { key: 'amount', type: 'number', editable: true, searchable: false },
+  { key: 'active', type: 'boolean', editable: true, searchable: false },
+  { key: 'due', type: 'date', editable: true, searchable: false },
+  { key: 'status', type: 'text', editable: true, searchable: true },
+  { key: 'code', type: 'text', editable: false, searchable: true },
+].map((c) => ({ nullable: true, sortable: true, filterable: true, ...c }));
+const COL = new Map(COLUMNS.map((c) => [c.key, c]));
+
+const STATUSES = ['open', 'closed', 'held'];
+
+const OPERATORS = {
+  contains: ['text'], notContains: ['text'], startsWith: ['text'], endsWith: ['text'],
+  equals: ['text', 'number', 'boolean', 'date'], notEquals: ['text', 'number', 'boolean', 'date'],
+  gt: ['text', 'number', 'date'], gte: ['text', 'number', 'date'], lt: ['text', 'number', 'date'], lte: ['text', 'number', 'date'],
+  between: ['number', 'date'],
+  in: ['text', 'number', 'boolean', 'date'], notIn: ['text', 'number', 'boolean', 'date'],
+  isEmpty: ['text', 'number', 'boolean', 'date'], isNotEmpty: ['text', 'number', 'boolean', 'date'],
+  regex: ['text'],
+};
+
+const ID = /^[A-Za-z0-9._:-]{1,64}$/;
+
+// ---------- small helpers ----------
+
+const fold = (s) => s.replace(/[A-Z]/g, (ch) => ch.toLowerCase());
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isInt = (v) => Number.isSafeInteger(v) && v >= 0;
+const isScalar = (v) => v === null || ['string', 'number', 'boolean'].includes(typeof v);
+const isEmpty = (v) => v === null || v === '';
+
+function isRealDate(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+}
+
+function typeMatches(type, v) {
+  if (type === 'text') return typeof v === 'string';
+  if (type === 'number') return typeof v === 'number' && Number.isFinite(v);
+  if (type === 'boolean') return typeof v === 'boolean';
+  return typeof v === 'string' && isRealDate(v);
+}
+
+class RequestError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+const bad = (m) => new RequestError(400, 'bad_request', m);
+
+function seedRows() {
+  const rows = [];
+  for (let i = 1; i <= 50; i++) {
+    const p3 = String(i).padStart(3, '0');
+    rows.push({
+      key: 'r' + p3,
+      version: 1,
+      values: {
+        name: (i % 5 === 0 ? 'ROW ' : 'Row ') + p3,
+        qty: i,
+        amount: i * 2.5,
+        active: i % 2 === 1,
+        due: '2026-03-' + String(((i - 1) % 28) + 1).padStart(2, '0'),
+        status: i % 10 === 0 ? null : STATUSES[i % 3],
+        code: 'C-' + p3,
+      },
+    });
+  }
+  return rows;
+}
+
+const cloneRow = (r) => ({ key: r.key, version: r.version, values: { ...r.values } });
+const fullValues = (v) => Object.fromEntries(COLUMNS.map((c) => [c.key, v[c.key] ?? null]));
+
+// ---------- the server ----------
+
+export function createReferenceServer({ mode = null, regex = false } = {}) {
+  if (mode !== null && !MODES.includes(mode)) throw new Error(`Unknown mode ${mode}`);
+
+  const state = {
+    rows: seedRows(),
+    seq: 0,
+    retainedFrom: 0,
+    history: [], // change events, seq ascending
+    results: new Map(), // `${clientId}\0${mutationId}` -> mutationResult
+    nextKey: 9000,
+    waiters: new Set(),
+  };
+  const features = { longPoll: true, sse: false, websocket: false, presence: false, regex };
+
+  // ----- reading -----
+
+  function checkFilter(f) {
+    if (!isObj(f)) throw bad('filter must be an object');
+    const col = typeof f.colKey === 'string' ? COL.get(f.colKey) : undefined;
+    if (!col || !col.filterable) throw bad(`unknown or unfilterable column ${JSON.stringify(f.colKey)}`);
+    const allowed = OPERATORS[f.operator];
+    if (!allowed || !allowed.includes(col.type)) throw bad(`operator ${JSON.stringify(f.operator)} is not allowed on ${col.key}`);
+    if (f.operator === 'regex') {
+      if (!features.regex) throw bad('regex filters are not supported');
+      if (typeof f.value !== 'string') throw bad('regex value must be a string');
+      try {
+        new RegExp(f.value);
+      } catch {
+        throw bad('invalid regex pattern');
+      }
+    }
+    if (f.caseSensitive !== undefined && typeof f.caseSensitive !== 'boolean') throw bad('caseSensitive must be a boolean');
+    const scalar = (v) => v !== null && typeMatches(col.type, v);
+    if (['contains', 'notContains', 'startsWith', 'endsWith'].includes(f.operator) && typeof f.value !== 'string') throw bad('value must be a string');
+    if (['equals', 'notEquals', 'gt', 'gte', 'lt', 'lte'].includes(f.operator) && !scalar(f.value)) throw bad('value has the wrong type');
+    if (f.operator === 'between' && !(scalar(f.value) && scalar(f.valueTo))) throw bad('between needs value and valueTo of the column type');
+    if (['in', 'notIn'].includes(f.operator)) {
+      if (!Array.isArray(f.value) || !f.value.every((v) => v === null || scalar(v))) throw bad('value must be an array of column-type scalars');
+    }
+  }
+
+  function passes(row, f) {
+    const col = COL.get(f.colKey);
+    const cell = row.values[f.colKey];
+    const empty = isEmpty(cell);
+    const text = col.type === 'text';
+    const cs = f.caseSensitive === true;
+    const norm = (v) => (text && !cs && typeof v === 'string' ? fold(v) : v);
+    const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+    switch (f.operator) {
+      case 'isEmpty': return empty;
+      case 'isNotEmpty': return !empty;
+      case 'in': return empty ? f.value.includes(null) : f.value.some((v) => v !== null && v === cell);
+      case 'notIn': return empty ? !f.value.includes(null) : !f.value.some((v) => v !== null && v === cell);
+      case 'between': {
+        if (empty) return false;
+        const lo = f.value < f.valueTo ? f.value : f.valueTo;
+        const hi = f.value < f.valueTo ? f.valueTo : f.value;
+        return cell >= lo && cell <= hi;
+      }
+      case 'regex': return !empty && new RegExp(f.value, cs ? '' : 'i').test(cell);
+      default:
+    }
+    if (empty) return false;
+    const a = norm(cell);
+    const b = norm(f.value);
+    switch (f.operator) {
+      case 'contains': return a.includes(b);
+      case 'notContains': return !a.includes(b);
+      case 'startsWith': return a.startsWith(b);
+      case 'endsWith': return a.endsWith(b);
+      case 'equals': return a === b;
+      case 'notEquals': return a !== b;
+      case 'gt': return cmp(a, b) > 0;
+      case 'gte': return cmp(a, b) >= 0;
+      case 'lt': return cmp(a, b) < 0;
+      case 'lte': return cmp(a, b) <= 0;
+      default: return false;
+    }
+  }
+
+  const textForm = (v) => (isEmpty(v) ? null : fold(String(v)));
+
+  function readBlock(body, table) {
+    if (!isObj(body)) throw bad('body must be a JSON object');
+    if (body.type !== 'blockRequest') throw bad('type must be blockRequest');
+    if (body.table !== table) throw bad('table in body does not match the path');
+    if (!isInt(body.startRow) || !isInt(body.endRow)) throw bad('startRow and endRow must be non-negative integers');
+    if (body.endRow <= body.startRow) throw bad('endRow must be greater than startRow');
+    if (!Array.isArray(body.sortModel) || !Array.isArray(body.filters) || typeof body.quickSearch !== 'string' || !Array.isArray(body.groupColumns)) {
+      throw bad('sortModel, filters, quickSearch and groupColumns are required');
+    }
+    for (const s of body.sortModel) {
+      if (!isObj(s) || !COL.get(s.colKey)?.sortable) throw bad('unknown or unsortable column in sortModel');
+      if (s.direction !== 'asc' && s.direction !== 'desc') throw bad('direction must be asc or desc');
+      if (s.nullsPosition !== undefined && s.nullsPosition !== 'first' && s.nullsPosition !== 'last') throw bad('nullsPosition must be first or last');
+    }
+    body.filters.forEach(checkFilter);
+    for (const g of body.groupColumns) if (typeof g !== 'string' || !COL.has(g)) throw bad('unknown group column');
+    if (body.endRow - body.startRow > LIMITS.maxBlockSize) {
+      throw new RequestError(413, 'too_large', `endRow - startRow is ${body.endRow - body.startRow}; maxBlockSize is ${LIMITS.maxBlockSize}`);
+    }
+
+    const tokens = fold(body.quickSearch).trim().split(/\s+/).filter(Boolean);
+    const searchCols = COLUMNS.filter((c) => c.searchable).map((c) => c.key);
+    let list = state.rows.map((r, index) => ({ r, index }));
+    list = list.filter(({ r }) => body.filters.every((f) => passes(r, f)));
+    list = list.filter(({ r }) => {
+      const texts = searchCols.map((k) => textForm(r.values[k])).filter((t) => t !== null);
+      return tokens.every((t) => texts.some((x) => x.includes(t)));
+    });
+
+    if (body.sortModel.length) {
+      const nullsDefault = mode === 'nulls-first' ? 'first' : 'last';
+      list.sort((x, y) => {
+        for (const s of body.sortModel) {
+          const col = COL.get(s.colKey);
+          let a = x.r.values[s.colKey];
+          let b = y.r.values[s.colKey];
+          const ea = isEmpty(a);
+          const eb = isEmpty(b);
+          if (ea || eb) {
+            if (ea && eb) continue;
+            const first = (s.nullsPosition ?? nullsDefault) === 'first';
+            return ea ? (first ? -1 : 1) : first ? 1 : -1;
+          }
+          if (col.type === 'text') {
+            a = fold(a);
+            b = fold(b);
+          }
+          if (a === b) continue;
+          const c = a < b ? -1 : 1;
+          return s.direction === 'desc' ? -c : c;
+        }
+        return x.index - y.index;
+      });
+    }
+
+    const slice = list.slice(body.startRow, body.endRow);
+    return {
+      type: 'blockResponse',
+      table,
+      startRow: body.startRow,
+      endRow: body.endRow,
+      totalRows: list.length,
+      seq: state.seq,
+      rows: slice.map(({ r }) => ({ key: r.key, version: r.version, values: fullValues(r.values) })),
+    };
+  }
+
+  // ----- writing -----
+
+  function validateValue(col, v) {
+    if (v === null) return true;
+    if (!typeMatches(col.type, v)) return false;
+    if (col.key === 'name') return v.length <= 200;
+    if (col.key === 'qty') return Number.isInteger(v) && Math.abs(v) <= 1e9;
+    if (col.key === 'status') return STATUSES.includes(v);
+    return true;
+  }
+
+  function applyMutation(body) {
+    const draft = state.rows.map(cloneRow);
+    const temps = new Map(); // temporary key -> real key, only for applied adds
+    const usedTemps = new Set();
+    const resolve = (k) => temps.get(k) ?? k;
+    const find = (k) => draft.findIndex((r) => r.key === k);
+    const entries = [];
+    const results = [];
+    const prevKey = (i) => (i > 0 ? draft[i - 1].key : null);
+
+    const reject = (index, op, code, message, extra = {}) => {
+      const out = { index, op: typeof op?.op === 'string' ? op.op : 'unknown', status: 'rejected', key: typeof op?.key === 'string' ? op.key : '', error: { code, message, ...(extra.column ? { column: extra.column } : {}) } };
+      if (extra.current) out.current = extra.current;
+      if (typeof op?.temporary === 'boolean' && op.temporary && out.op === 'add') out.tempKey = op.key;
+      results.push(out);
+    };
+
+    body.operations.forEach((op, index) => {
+      const R = (code, message, extra) => reject(index, op, code, message, extra);
+
+      // 1. shape
+      if (!isObj(op) || typeof op.key !== 'string') return R('bad_request', 'operation must be an object with a string key');
+      if (op.op === 'set') {
+        if (typeof op.column !== 'string' || !('value' in op) || !isScalar(op.value) || !('before' in op) || !isScalar(op.before) || !Number.isInteger(op.baseVersion)) {
+          return R('bad_request', 'malformed set');
+        }
+      } else if (op.op === 'add') {
+        if (!isObj(op.values) || (op.temporary !== undefined && typeof op.temporary !== 'boolean') || (op.afterKey !== undefined && op.afterKey !== null && typeof op.afterKey !== 'string')) {
+          return R('bad_request', 'malformed add');
+        }
+      } else if (op.op === 'remove') {
+        if (op.baseVersion !== undefined && !Number.isInteger(op.baseVersion)) return R('bad_request', 'malformed remove');
+      } else if (op.op === 'move') {
+        if (!('afterKey' in op) || (op.afterKey !== null && typeof op.afterKey !== 'string') || (op.baseVersion !== undefined && !Number.isInteger(op.baseVersion))) {
+          return R('bad_request', 'malformed move');
+        }
+      } else return R('bad_request', 'unknown op');
+
+      // 2. columns
+      if (op.op === 'set' && !COL.has(op.column)) return R('bad_request', `unknown column ${op.column}`, { column: op.column });
+      if (op.op === 'add') {
+        const unknown = Object.keys(op.values).find((k) => !COL.has(k));
+        if (unknown) return R('bad_request', `unknown column ${unknown}`, { column: unknown });
+      }
+
+      // 3. key form
+      if (op.key.length < 1 || op.key.length > 256) return R('bad_request', 'key must be 1 to 256 characters');
+      const temporary = op.op === 'add' && op.temporary === true;
+      if (op.op === 'add') {
+        if (temporary && (!op.key.startsWith('tmp:') || op.key.length < 5)) return R('bad_request', 'a temporary key must start with tmp:');
+        if (!temporary && op.key.startsWith('tmp:')) return R('bad_request', 'a real key must not start with tmp:');
+        if (temporary && usedTemps.has(op.key)) return R('bad_request', 'temporary key reused in this mutation');
+      }
+      if (op.op === 'move' && (op.afterKey === op.key || (op.afterKey !== null && resolve(op.afterKey) === resolve(op.key)))) {
+        return R('bad_request', 'afterKey is the moved key');
+      }
+
+      // 4. permission
+      if (op.op === 'set' && !COL.get(op.column).editable) return R('forbidden', `${op.column} is read-only`, { column: op.column });
+      if (op.op === 'add') {
+        const ro = Object.keys(op.values).find((k) => !COL.get(k).editable);
+        if (ro) return R('forbidden', `${ro} is read-only`, { column: ro });
+      }
+
+      // 5. existence
+      const key = resolve(op.key);
+      let at = -1;
+      if (op.op !== 'add') {
+        at = find(key);
+        if (at < 0) return R('unknown_row', 'no such row');
+        if (op.op === 'move' && op.afterKey !== null && find(resolve(op.afterKey)) < 0) return R('unknown_row', 'no such afterKey row');
+      }
+
+      // 6. duplicate
+      if (op.op === 'add' && !temporary && find(op.key) >= 0) return R('duplicate_key', 'a row with this key exists');
+
+      // 7. values
+      if (op.op === 'set' && !validateValue(COL.get(op.column), op.value)) return R('validation_failed', `bad value for ${op.column}`, { column: op.column });
+      if (op.op === 'add') {
+        for (const [k, v] of Object.entries(op.values)) {
+          if (!validateValue(COL.get(k), v)) return R('validation_failed', `bad value for ${k}`, { column: k });
+        }
+      }
+
+      // 8. versions
+      if (mode !== 'ignore-versions') {
+        const row = draft[at];
+        const conflict = (column) => R('version_conflict', 'the row changed', { column, current: { version: row.version, values: fullValues(row.values) } });
+        if (op.op === 'set') {
+          if (row.version !== op.baseVersion && row.values[op.column] !== op.before) return conflict(op.column);
+        } else if ((op.op === 'remove' || op.op === 'move') && op.baseVersion !== undefined && row.version !== op.baseVersion) {
+          return conflict(undefined);
+        }
+      }
+
+      // apply
+      if (op.op === 'set') {
+        const row = draft[at];
+        row.values[op.column] = op.value;
+        row.version += 1;
+        results.push({ index, op: 'set', status: 'applied', key, version: row.version, value: op.value });
+        entries.push({ kind: 'update', key, version: row.version, fields: { [op.column]: op.value } });
+      } else if (op.op === 'add') {
+        let realKey = op.key;
+        if (temporary) {
+          usedTemps.add(op.key);
+          do {
+            state.nextKey += 1;
+            realKey = String(state.nextKey);
+          } while (find(realKey) >= 0 || state.rows.some((r) => r.key === realKey));
+          temps.set(op.key, realKey);
+        }
+        const row = { key: realKey, version: 1, values: fullValues(op.values) };
+        let pos = draft.length;
+        if (op.afterKey === null) pos = 0;
+        else if (typeof op.afterKey === 'string') {
+          const i = find(resolve(op.afterKey));
+          if (i >= 0) pos = i + 1;
+        }
+        draft.splice(pos, 0, row);
+        const afterKey = prevKey(pos);
+        const res = { index, op: 'add', status: 'applied', key: realKey, ...(temporary ? { tempKey: op.key } : {}), version: 1, values: { ...row.values }, afterKey };
+        results.push(res);
+        entries.push({ kind: 'add', key: realKey, version: 1, values: { ...row.values }, afterKey, ...(temporary ? { tempKey: op.key } : {}) });
+      } else if (op.op === 'remove') {
+        draft.splice(at, 1);
+        results.push({ index, op: 'remove', status: 'applied', key });
+        entries.push({ kind: 'remove', key });
+      } else {
+        const [row] = draft.splice(at, 1);
+        let pos = 0;
+        if (op.afterKey !== null) pos = find(resolve(op.afterKey)) + 1;
+        draft.splice(pos, 0, row);
+        row.version += 1;
+        results.push({ index, op: 'move', status: 'applied', key, version: row.version, afterKey: prevKey(pos) });
+        entries.push({ kind: 'move', key, version: row.version, afterKey: prevKey(pos) });
+      }
+    });
+
+    return { draft, entries, results };
+  }
+
+  function mutate(body, table) {
+    const stored = typeof body?.clientId === 'string' && typeof body?.mutationId === 'string' ? `${body.clientId}\0${body.mutationId}` : null;
+    if (mode !== 'replay-twice' && stored && state.results.has(stored)) return state.results.get(stored);
+
+    if (!isObj(body)) throw bad('body must be a JSON object');
+    if (body.type !== 'mutation') throw bad('type must be mutation');
+    if (body.table !== table) throw bad('table in body does not match the path');
+    if (typeof body.clientId !== 'string' || !ID.test(body.clientId)) throw bad('bad clientId');
+    if (typeof body.mutationId !== 'string' || !ID.test(body.mutationId)) throw bad('bad mutationId');
+    if (!Array.isArray(body.operations) || body.operations.length === 0) throw bad('operations must be a non-empty array');
+    if (body.operations.length > LIMITS.maxOperations) throw new RequestError(413, 'too_large', `more than ${LIMITS.maxOperations} operations`);
+
+    const { draft, entries, results } = applyMutation(body);
+    let seq = null;
+    if (entries.length > 0 || mode === 'reject-bumps-seq') {
+      state.rows = draft;
+      state.seq += 1;
+      seq = state.seq;
+      state.history.push({ type: 'change', table, seq, clientId: body.clientId, mutationId: body.mutationId, at: new Date().toISOString(), entries });
+    }
+    const result = { type: 'mutationResult', table, clientId: body.clientId, mutationId: body.mutationId, seq, results };
+    state.results.set(stored, result);
+    wake();
+    return result;
+  }
+
+  // ----- changes -----
+
+  function intParam(q, name, min, dflt) {
+    const v = q.get(name);
+    if (v === null) {
+      if (dflt === undefined) throw bad(`${name} is required`);
+      return dflt;
+    }
+    if (!/^\d+$/.test(v) || !Number.isSafeInteger(Number(v)) || Number(v) < min) throw bad(`${name} is invalid`);
+    return Number(v);
+  }
+
+  function changesReply(table, since, limit) {
+    if (since > state.seq) return { type: 'reset', table, seq: state.seq, reason: 'ahead' };
+    if (since < state.retainedFrom) return { type: 'reset', table, seq: state.seq, reason: 'expired' };
+    const after = state.history.filter((e) => e.seq > since);
+    const events = after.slice(0, limit);
+    return { type: 'changes', table, since, seq: events.length ? events[events.length - 1].seq : since, events, hasMore: after.length > events.length };
+  }
+
+  function wake() {
+    for (const w of [...state.waiters]) w();
+  }
+
+  // ----- HTTP -----
+
+  function send(res, status, json, extra = {}) {
+    const body = JSON.stringify(json);
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Length': Buffer.byteLength(body),
+      ...extra,
+    });
+    res.end(body);
+  }
+
+  const sendError = (res, e) => {
+    if (e instanceof RequestError) {
+      send(res, e.status, { type: 'error', code: e.code, message: e.message }, e.headers);
+    } else {
+      send(res, 500, { type: 'error', code: 'internal', message: 'internal error' });
+    }
+  };
+
+  function readBody(req) {
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => {
+        size += c.length;
+        if (size > MAX_BODY) {
+          reject(new RequestError(413, 'too_large', 'body too large'));
+          req.destroy();
+        } else chunks.push(c);
+      });
+      req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+      req.on('error', reject);
+    });
+  }
+
+  const methodError = (allow) => Object.assign(new RequestError(405, 'bad_request', 'method not allowed'), { headers: { Allow: allow } });
+
+  async function parseJsonBody(req) {
+    const ct = req.headers['content-type'] ?? '';
+    if (!/^application\/json(\s*;\s*charset\s*=\s*"?utf-8"?)?\s*$/i.test(ct)) {
+      await readBody(req).catch(() => {});
+      throw new RequestError(415, 'bad_request', 'Content-Type must be application/json');
+    }
+    const text = await readBody(req);
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw bad('body is not valid JSON');
+    }
+  }
+
+  async function handle(req, res) {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+      const proto = req.headers['cobalt-protocol'];
+      if (proto !== undefined && proto !== '1') throw new RequestError(400, 'unsupported_version', 'only protocol 1 is supported');
+
+      if (parts.length === 2 && parts[0] === 'conformance' && parts[1] === 'reset') {
+        if (req.method !== 'POST') throw methodError('POST');
+        await readBody(req);
+        state.rows = seedRows();
+        state.history = [];
+        state.retainedFrom = state.seq;
+        state.results = new Map();
+        wake();
+        return send(res, 200, { type: 'resetDone', table: TABLE, seq: state.seq });
+      }
+
+      if (parts[0] !== 'tables' || parts.length < 2 || parts.length > 3) throw new RequestError(404, 'not_found', 'unknown path');
+      const table = parts[1];
+      if (table !== TABLE) throw new RequestError(404, 'not_found', 'unknown table');
+      const sub = parts[2];
+
+      if (sub === undefined) {
+        if (req.method !== 'GET') throw methodError('GET');
+        return send(res, 200, {
+          type: 'tableInfo', protocol: 1, table, keyMode: 'both', seq: state.seq, columns: COLUMNS, limits: LIMITS, features,
+        });
+      }
+      if (sub === 'blocks') {
+        if (req.method !== 'POST') throw methodError('POST');
+        return send(res, 200, readBlock(await parseJsonBody(req), table));
+      }
+      if (sub === 'mutations') {
+        if (req.method !== 'POST') throw methodError('POST');
+        return send(res, 200, mutate(await parseJsonBody(req), table));
+      }
+      if (sub === 'changes') {
+        if (req.method !== 'GET') throw methodError('GET');
+        const q = url.searchParams;
+        const since = intParam(q, 'since', 0);
+        const wait = Math.min(intParam(q, 'wait', 0, 0), LIMITS.maxWait);
+        const limit = Math.min(intParam(q, 'limit', 1, LIMITS.maxChanges), LIMITS.maxChanges);
+        const first = changesReply(table, since, limit);
+        if (wait === 0 || first.type === 'reset' || first.events.length > 0) return send(res, 200, first);
+        const finish = () => {
+          clearTimeout(timer);
+          state.waiters.delete(check);
+          if (!res.writableEnded) send(res, 200, changesReply(table, since, limit));
+        };
+        const check = () => {
+          const r = changesReply(table, since, limit);
+          if (r.type === 'reset' || r.events.length > 0) finish();
+        };
+        const timer = setTimeout(finish, wait * 1000);
+        state.waiters.add(check);
+        res.on('close', () => {
+          clearTimeout(timer);
+          state.waiters.delete(check);
+        });
+        return undefined;
+      }
+      throw new RequestError(404, 'not_found', 'unknown path');
+    } catch (e) {
+      return sendError(res, e);
+    }
+  }
+
+  const server = http.createServer((req, res) => {
+    handle(req, res);
+  });
+  server.on('close', () => wake());
+  return server;
+}
+
+// ---------- CLI ----------
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const argv = process.argv.slice(2);
+  const arg = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+  const port = Number(arg('--port') ?? 8080);
+  const mode = arg('--mode') ?? null;
+  const server = createReferenceServer({ mode, regex: argv.includes('--regex') });
+  server.listen(port, () => {
+    console.log(`Reference server on http://localhost:${port}${mode ? ` (broken mode: ${mode})` : ''}`);
+  });
+}

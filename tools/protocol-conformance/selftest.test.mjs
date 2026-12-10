@@ -1,0 +1,98 @@
+// Run with: node --test tools/protocol-conformance/
+// Starts the reference server and runs the kit against it, clean and broken.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createReferenceServer } from './reference-server.mjs';
+import { runKit, tests } from './kit.mjs';
+import { parseArgs } from './run.mjs';
+
+const RUN = fileURLToPath(new URL('./run.mjs', import.meta.url));
+
+async function withServer(options, fn) {
+  const server = createReferenceServer(options);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  try {
+    return await fn(url);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+const failedNumbers = (results) => results.filter((r) => r.status === 'fail').map((r) => r.n);
+
+function runCli(args) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [RUN, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (out += d));
+    child.on('close', (code) => resolve({ code, out }));
+  });
+}
+
+test('the kit covers every checklist number from 1 to 64', () => {
+  assert.deepEqual(tests.map((t) => t.n).sort((a, b) => a - b), Array.from({ length: 64 }, (_, i) => i + 1));
+});
+
+test('the correct reference server passes every test', async () => {
+  await withServer({}, async (url) => {
+    const results = await runKit({ url });
+    assert.equal(results.length, 64);
+    const failed = results.filter((r) => r.status === 'fail');
+    assert.deepEqual(failed, []);
+    assert.equal(results.filter((r) => r.status === 'skip').length, 0);
+  });
+});
+
+test('the reference server with regex enabled passes every test', async () => {
+  await withServer({ regex: true }, async (url) => {
+    assert.deepEqual((await runKit({ url })).filter((r) => r.status === 'fail'), []);
+  });
+});
+
+// Each broken mode must fail at least these checklist numbers.
+const BROKEN = {
+  'ignore-versions': [29, 46, 48],
+  'replay-twice': [51, 53],
+  'reject-bumps-seq': [35],
+  'nulls-first': [17],
+};
+
+for (const [mode, expected] of Object.entries(BROKEN)) {
+  test(`the kit catches broken mode ${mode}`, async () => {
+    await withServer({ mode }, async (url) => {
+      const failed = failedNumbers(await runKit({ url }));
+      for (const n of expected) assert.ok(failed.includes(n), `expected test ${n} to fail, failed: ${failed.join(',')}`);
+    });
+  });
+}
+
+test('the CLI exits 0 on a good server and non-zero on a broken one', async () => {
+  await withServer({}, async (url) => {
+    const r = await runCli(['--url', url, '--only', '1-6,9']);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /PASS {2}09 /);
+  });
+  await withServer({ mode: 'replay-twice' }, async (url) => {
+    const r = await runCli(['--url', url, '--only', '51']);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /FAIL {2}51 /);
+  });
+});
+
+test('the CLI exits non-zero when the server is unreachable or --url is missing', async () => {
+  assert.equal((await runCli(['--url', 'http://127.0.0.1:1', '--only', '1'])).code, 1);
+  assert.equal((await runCli([])).code, 2);
+});
+
+test('parseArgs reads headers and ranges', () => {
+  const a = parseArgs(['--url', 'http://x', '--header', 'Authorization: Bearer t', '--only', '1,5-7']);
+  assert.deepEqual(a.headers, { Authorization: 'Bearer t' });
+  assert.deepEqual(a.only, [1, 5, 6, 7]);
+  assert.throws(() => parseArgs(['--only', '99']));
+});
