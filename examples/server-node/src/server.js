@@ -6,11 +6,13 @@ import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { RequestError, badRequest, errorBody, notFound, tooLarge } from './errors.js';
+import { RateLimiter, StreamTokens } from './limits.js';
+import { ANONYMOUS, toUser } from './policy.js';
 import { Store } from './store.js';
 import { conformanceTable, ordersTable } from './tables.js';
 import { isProtocolInt } from './values.js';
 
-const MAX_BODY = 1024 * 1024;
+const DEFAULT_MAX_BODY = 1024 * 1024;
 const ID_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
 const SUBPROTOCOL = 'cobalt-grid.v1';
 // The built demo page. Run `npm run demo:build` to make it.
@@ -36,8 +38,16 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
  * @param {number} [options.heartbeatMs]   Heartbeat interval for SSE and WebSocket. Default 20000.
  * @param {number} [options.historyKeep]   Change events kept per table. Default 5000.
  * @param {string|null} [options.corsOrigin] Value of Access-Control-Allow-Origin. Default '*'. null turns CORS off.
- * @param {(req, url: URL) => boolean|Promise<boolean>} [options.authenticate]
- *        Called for every API request, SSE and WebSocket included. Return false for 401. Default: open.
+ * @param {(req, url: URL) => object|boolean|null|Promise<object|boolean|null>} [options.authenticate]
+ *        Called for every API request, SSE and WebSocket included. Return the user, an object with at least an `id`,
+ *        or a falsy value for 401. `true` is allowed and means an anonymous user. Default: open.
+ *        When set, POST /tokens issues single-use stream tokens, and a valid `token` query parameter is accepted on SSE and WebSocket paths.
+ * @param {{table?: Function, row?: Function, column?: Function}} [options.authorise]
+ *        Per table, row and column hooks for read and write. See policy.js. Default: allow everything.
+ * @param {{max: number, windowMs: number}|null} [options.rateLimit]
+ *        Requests allowed per user, per client id and per address for failed sign-ins in each window. Default: off.
+ * @param {number} [options.maxBodyBytes]  Largest request body and WebSocket frame. Default 1 MiB.
+ * @param {number} [options.streamTokenTtlMs] Life of a stream token. Default and ceiling 60000.
  */
 export function createServer(options = {}) {
   const {
@@ -49,13 +59,19 @@ export function createServer(options = {}) {
     historyKeep,
     corsOrigin = '*',
     authenticate = null,
+    authorise,
+    rateLimit = null,
+    maxBodyBytes = DEFAULT_MAX_BODY,
+    streamTokenTtlMs = 60000,
     log = (...args) => console.error(...args),
   } = options;
 
   const publicDir = resolve(publicDirOption);
   const tables = [ordersTable];
   if (conformance) tables.push(conformanceTable);
-  const store = new Store({ path: dbPath, databaseUrl, tables, historyKeep });
+  const store = new Store({ path: dbPath, databaseUrl, tables, historyKeep, authorise });
+  const limiter = rateLimit ? new RateLimiter(rateLimit) : null;
+  const streamTokens = new StreamTokens({ ttlMs: streamTokenTtlMs });
   const closers = new Set();
 
   const baseHeaders = {};
@@ -78,7 +94,7 @@ export function createServer(options = {}) {
 
   function sendError(res, err, extra) {
     if (err instanceof RequestError) {
-      sendJson(res, err.status, errorBody(err.code, err.message), extra);
+      sendJson(res, err.status, errorBody(err.code, err.message), err.retryAfter ? { ...extra, 'Retry-After': String(err.retryAfter) } : extra);
       return;
     }
     log('internal error', err);
@@ -94,15 +110,15 @@ export function createServer(options = {}) {
       throw new RequestError('bad_request', 'Content-Type must be application/json', 415);
     }
     const declared = Number(req.headers['content-length']);
-    if (declared > MAX_BODY) {
+    if (declared > maxBodyBytes) {
       req.resume();
-      throw tooLarge('request body is over 1 MiB');
+      throw tooLarge(`request body is over ${maxBodyBytes} bytes`);
     }
     const chunks = [];
     let size = 0;
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > MAX_BODY) throw tooLarge('request body is over 1 MiB');
+      if (size > maxBodyBytes) throw tooLarge(`request body is over ${maxBodyBytes} bytes`);
       chunks.push(chunk);
     }
     let body;
@@ -113,6 +129,28 @@ export function createServer(options = {}) {
     }
     if (!isObject(body)) throw badRequest('the body must be a JSON object');
     return body;
+  }
+
+  const rateLimited = (seconds) => Object.assign(new RequestError('rate_limited', `too many requests; retry after ${seconds} seconds`), { retryAfter: seconds });
+
+  // Who is calling? A stream token is tried first on SSE and WebSocket paths. Then the authenticate hook.
+  // Failed sign-ins are counted per address, and every request is counted per user.
+  async function whoIs(req, url, stream) {
+    const address = `address:${req.socket.remoteAddress}`;
+    let wait = limiter?.blocked(address);
+    if (wait) throw rateLimited(wait);
+    let user = ANONYMOUS;
+    if (authenticate) {
+      const token = stream ? url.searchParams.get('token') : null;
+      user = (token && streamTokens.redeem(token)) || toUser(await authenticate(req, url));
+      if (!user) {
+        limiter?.take(address);
+        throw new RequestError('unauthorized', 'credentials are missing or not valid');
+      }
+    }
+    wait = limiter?.take(authenticate ? `user:${user.id}` : address);
+    if (wait) throw rateLimited(wait);
+    return user;
   }
 
   function checkMethod(req, allowed) {
@@ -133,10 +171,10 @@ export function createServer(options = {}) {
   }
 
   // Send every event after `last`, calling send for each. Returns the new last seq, or null after a reset.
-  async function drain(t, last, sendEvent, sendReset) {
+  async function drain(t, acc, last, sendEvent, sendReset) {
     let cursor = last;
     for (;;) {
-      const r = await store.changesSince(t, cursor, store.limits.maxChanges);
+      const r = await store.changesSince(t, cursor, store.limits.maxChanges, acc);
       if (r.type === 'reset') {
         sendReset(r);
         return null;
@@ -173,11 +211,11 @@ export function createServer(options = {}) {
 
   // Routes
 
-  async function handleChanges(req, res, url, t) {
+  async function handleChanges(req, res, url, t, acc) {
     const since = intParam(url, 'since');
     const wait = Math.min(intParam(url, 'wait', { fallback: 0 }), store.limits.maxWait);
     const limit = Math.min(intParam(url, 'limit', { min: 1, fallback: store.limits.maxChanges }), store.limits.maxChanges);
-    const first = await store.changesSince(t, since, limit);
+    const first = await store.changesSince(t, since, limit, acc);
     if (first.type === 'reset' || first.events.length > 0 || wait === 0) {
       sendJson(res, 200, first);
       return;
@@ -197,14 +235,14 @@ export function createServer(options = {}) {
     };
     const check = oneAtATime(async () => {
       if (done) return;
-      const r = await store.changesSince(t, since, limit);
+      const r = await store.changesSince(t, since, limit, acc);
       if (r.type === 'reset' || r.events.length > 0) finish(r);
     });
     const off = store.onChange((name) => name === t.name && check());
     closers.add(abort);
     timer = setTimeout(async () => {
       try {
-        if (!done) finish(await store.changesSince(t, since, limit));
+        if (!done) finish(await store.changesSince(t, since, limit, acc));
       } catch (err) {
         if (!done) {
           abort();
@@ -217,7 +255,7 @@ export function createServer(options = {}) {
     check();
   }
 
-  function handleSse(req, res, url, t) {
+  function handleSse(req, res, url, t, acc) {
     const lastId = req.headers['last-event-id'];
     let since;
     if (lastId !== undefined) {
@@ -248,6 +286,7 @@ export function createServer(options = {}) {
       if (last === null) return;
       last = await drain(
         t,
+        acc,
         last,
         (e) => write('change', e, e.seq),
         (r) => {
@@ -270,13 +309,19 @@ export function createServer(options = {}) {
   }
 
   async function handleApi(req, res, url, segs) {
-    if (authenticate && !(await authenticate(req, url))) {
-      throw new RequestError('unauthorized', 'credentials are missing or not valid');
-    }
     const isStream = segs[0] === 'tables' && (segs[2] === 'events' || segs[2] === 'socket');
+    const user = await whoIs(req, url, isStream);
     const proto = req.headers['cobalt-protocol'];
     if (!isStream && proto !== undefined && proto !== '1') {
       throw new RequestError('unsupported_version', 'this server speaks protocol version 1');
+    }
+
+    if (segs[0] === 'tokens') {
+      if (!authenticate || segs.length !== 1) throw notFound('not found');
+      checkMethod(req, ['POST']);
+      req.resume();
+      sendJson(res, 200, { type: 'streamToken', ...streamTokens.issue(user) });
+      return;
     }
 
     if (segs[0] === 'conformance') {
@@ -291,26 +336,30 @@ export function createServer(options = {}) {
     if (segs[0] !== 'tables' || segs.length < 2 || segs.length > 3) throw notFound('not found');
     const t = store.getTable(segs[1]);
     const action = segs[2];
+    const acc = store.accessFor(t, user);
+    if (action !== 'mutations' && !acc.mayUseTable('read')) throw new RequestError('forbidden', 'you may not use this table');
 
     if (action === undefined) {
       checkMethod(req, ['GET']);
-      sendJson(res, 200, await store.tableInfo(t));
+      sendJson(res, 200, await store.tableInfo(t, acc));
     } else if (action === 'blocks') {
       checkMethod(req, ['POST']);
       const body = await readJson(req);
       if (body.type !== 'blockRequest') throw badRequest('type must be blockRequest');
       if (body.table !== t.name) throw badRequest('table in the body does not match the path');
-      sendJson(res, 200, await store.blocks(t, body));
+      sendJson(res, 200, await store.blocks(t, body, acc));
     } else if (action === 'mutations') {
       checkMethod(req, ['POST']);
       const body = await readJson(req);
-      sendJson(res, 200, (await store.mutate(t, body)).result);
+      const wait = typeof body.clientId === 'string' ? limiter?.take(`client:${body.clientId}`) : 0;
+      if (wait) throw rateLimited(wait);
+      sendJson(res, 200, (await store.mutate(t, body, acc)).result);
     } else if (action === 'changes') {
       checkMethod(req, ['GET']);
-      await handleChanges(req, res, url, t);
+      await handleChanges(req, res, url, t, acc);
     } else if (action === 'events') {
       checkMethod(req, ['GET']);
-      handleSse(req, res, url, t);
+      handleSse(req, res, url, t, acc);
     } else if (action === 'socket') {
       checkMethod(req, ['GET']);
       throw badRequest('this path needs a WebSocket upgrade');
@@ -361,7 +410,7 @@ export function createServer(options = {}) {
         res.end();
         return;
       }
-      if (segs[0] === 'tables' || segs[0] === 'conformance') {
+      if (segs[0] === 'tables' || segs[0] === 'conformance' || segs[0] === 'tokens') {
         await handleApi(req, res, url, segs);
       } else {
         await serveStatic(req, res, url.pathname);
@@ -379,6 +428,7 @@ export function createServer(options = {}) {
 
   const wss = new WebSocketServer({
     noServer: true,
+    maxPayload: maxBodyBytes,
     handleProtocols: (protocols) => (protocols.has(SUBPROTOCOL) ? SUBPROTOCOL : false),
   });
 
@@ -402,23 +452,34 @@ export function createServer(options = {}) {
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      Promise.resolve(authenticate ? authenticate(req, url) : true).then(
-        (ok) => {
-          if (!ok) ws.close(4401, 'unauthorized');
-          else if (!store.tables.has(segs[1])) ws.close(4404, 'unknown table');
-          else handleSocket(ws, store.getTable(segs[1]));
+      whoIs(req, url, true).then(
+        (user) => {
+          if (!store.tables.has(segs[1])) {
+            ws.close(4404, 'unknown table');
+            return;
+          }
+          const t = store.getTable(segs[1]);
+          const acc = store.accessFor(t, user);
+          if (!acc.mayUseTable('read')) ws.close(4403, 'forbidden');
+          else handleSocket(ws, t, acc, `address:${req.socket.remoteAddress}`);
         },
-        () => ws.close(1011, 'internal'),
+        (err) => {
+          if (err instanceof RequestError) ws.close(err.code === 'rate_limited' ? 4429 : 4401, err.code);
+          else {
+            log('internal error', err);
+            ws.close(1011, 'internal');
+          }
+        },
       );
     });
   });
 
-  function handleSocket(ws, t) {
+  function handleSocket(ws, t, acc, address) {
     let last = null;
     const send = (msg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg));
     const pump = oneAtATime(async () => {
       if (last === null) return;
-      last = await drain(t, last, send, send);
+      last = await drain(t, acc, last, send, send);
     });
     const off = store.onChange((name) => name === t.name && pump());
     const beat = setInterval(() => {
@@ -469,7 +530,9 @@ export function createServer(options = {}) {
       } else if (msg.type === 'mutation') {
         const mutationId = typeof msg.mutationId === 'string' ? msg.mutationId : undefined;
         try {
-          send((await store.mutate(t, msg)).result);
+          const wait = limiter && (limiter.take(authenticate ? `user:${acc.user.id}` : address) || (typeof msg.clientId === 'string' && limiter.take(`client:${msg.clientId}`)));
+          if (wait) throw rateLimited(wait);
+          send((await store.mutate(t, msg, acc)).result);
         } catch (err) {
           if (err instanceof RequestError) send(errorBody(err.code, err.message, mutationId));
           else {

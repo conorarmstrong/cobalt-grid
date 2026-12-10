@@ -4,8 +4,9 @@
 // the process. PostgreSQL locks the table's cg_meta row for the length of the transaction.
 
 import { randomUUID } from 'node:crypto';
-import { badRequest, notFound, tooLarge } from './errors.js';
+import { RequestError, badRequest, notFound, tooLarge } from './errors.js';
 import { openDatabase } from './db/index.js';
+import { Access, ANONYMOUS } from './policy.js';
 import { buildBlockQuery } from './query.js';
 import { limits as defaultLimits } from './tables.js';
 import { charLength, isProtocolInt, isScalar, matchesType, valuesEqual } from './values.js';
@@ -26,10 +27,12 @@ export class Store {
    * @param {object[]} options.tables      Table definitions from tables.js.
    * @param {number} [options.historyKeep] Change events kept per table. The protocol asks for at least 1000.
    * @param {number} [options.resultTtlMs] How long stored mutation results are kept. At least 24 hours.
+   * @param {object} [options.authorise]   Per table, row and column hooks. See policy.js. Default: allow everything.
    *
    * Call init() before any other method. It opens the database and creates the tables.
    */
-  constructor({ path = ':memory:', databaseUrl, tables, historyKeep = 5000, resultTtlMs = 48 * 3600 * 1000 }) {
+  constructor({ path = ':memory:', databaseUrl, tables, historyKeep = 5000, resultTtlMs = 48 * 3600 * 1000, authorise }) {
+    this.access = new Access(authorise);
     this.limits = defaultLimits;
     this.historyKeep = historyKeep;
     this.resultTtlMs = resultTtlMs;
@@ -128,18 +131,23 @@ export class Store {
     return { seq: r.seq, retainedFrom: r.retained_from };
   }
 
-  async tableInfo(t) {
+  /** What `user` may do with table `t`. Without a user the caller is anonymous. */
+  accessFor(t, user = ANONYMOUS) {
+    return this.access.forUser(user, t);
+  }
+
+  async tableInfo(t, acc = this.accessFor(t)) {
     return {
       type: 'tableInfo',
       protocol: 1,
       table: t.name,
       keyMode: t.keyMode,
       seq: (await this.state(t.name)).seq,
-      columns: t.cols.map((c) => ({
+      columns: acc.view.cols.map((c) => ({
         key: c.key,
         type: c.type,
         nullable: c.nullable,
-        editable: c.editable,
+        editable: acc.canWriteColumn(c.key),
         sortable: c.sortable,
         filterable: c.filterable,
         searchable: c.searchable,
@@ -167,19 +175,24 @@ export class Store {
 
   // Reads
 
-  async blocks(t, body) {
-    const q = buildBlockQuery(t, body, this.limits, this.d);
+  async blocks(t, body, acc = this.accessFor(t)) {
+    const q = buildBlockQuery(acc.view, body, this.limits, this.d);
+    const page = (r) => ({ key: r.key, version: r.version, values: acc.project(this.valuesFromRow(t, r)) });
     return this.db.transaction(
       async (tx) => {
-        const total = (await tx.get(`SELECT count(*) AS n FROM ${t.sqlTable}${q.where}`, q.params)).n;
-        const count = Math.max(0, Math.min(body.endRow, total) - body.startRow);
-        const rows = count
-          ? (await tx.all(`SELECT * FROM ${t.sqlTable}${q.where}${q.order} LIMIT ? OFFSET ?`, [...q.params, count, body.startRow])).map((r) => ({
-              key: r.key,
-              version: r.version,
-              values: this.valuesFromRow(t, r),
-            }))
-          : [];
+        let total;
+        let rows;
+        if (acc.rowRules) {
+          // The row hook runs in JavaScript, so the visible rows are found by reading the matches in order.
+          // A large table needs the rule pushed into the WHERE clause instead.
+          const all = (await tx.all(`SELECT * FROM ${t.sqlTable}${q.where}${q.order}`, q.params)).filter((r) => acc.canRead(this.valuesFromRow(t, r)));
+          total = all.length;
+          rows = all.slice(body.startRow, body.endRow).map(page);
+        } else {
+          total = (await tx.get(`SELECT count(*) AS n FROM ${t.sqlTable}${q.where}`, q.params)).n;
+          const count = Math.max(0, Math.min(body.endRow, total) - body.startRow);
+          rows = count ? (await tx.all(`SELECT * FROM ${t.sqlTable}${q.where}${q.order} LIMIT ? OFFSET ?`, [...q.params, count, body.startRow])).map(page) : [];
+        }
         return {
           type: 'blockResponse',
           table: t.name,
@@ -238,9 +251,10 @@ export class Store {
   }
 
   /** Apply a mutation. Returns { result, changed }. Throws RequestError for envelope problems. */
-  async mutate(t, m) {
+  async mutate(t, m, acc = this.accessFor(t)) {
     if (m.type !== 'mutation') throw badRequest('type must be mutation');
     if (m.table !== t.name) throw badRequest('table in the body does not match the path');
+    if (!acc.mayUseTable('write')) throw new RequestError('forbidden', 'you may not change this table');
     const idsOk = typeof m.clientId === 'string' && ID_PATTERN.test(m.clientId) && typeof m.mutationId === 'string' && ID_PATTERN.test(m.mutationId);
 
     // Everything runs in one transaction that first locks the table's cg_meta row. Writers to a
@@ -252,7 +266,12 @@ export class Store {
       // Step 1: a stored result wins over everything else, so a resend always gets the original answer.
       if (idsOk) {
         const stored = await q.get('SELECT result FROM cg_results WHERE tbl = ? AND client_id = ? AND mutation_id = ?', [t.name, m.clientId, m.mutationId]);
-        if (stored) return { out: JSON.parse(stored.result), replay: true };
+        if (stored) {
+          const { _user: owner, ...result } = JSON.parse(stored.result);
+          // A stored result was made for one caller's view. Another caller must not read it.
+          if (owner !== undefined && owner !== acc.user.id) throw new RequestError('forbidden', 'this mutation id belongs to another caller');
+          return { out: result, replay: true };
+        }
       }
 
       // Step 2: the envelope.
@@ -264,7 +283,7 @@ export class Store {
       if (!m.operations.every(isObject)) throw badRequest('every operation must be an object');
 
       // Steps 3 to 6 commit together.
-      const ctx = { t, q, tempMap: new Map(), usedTemps: new Set(), entries: [] };
+      const ctx = { t, q, acc, tempMap: new Map(), usedTemps: new Set(), entries: [] };
       const results = [];
       for (let i = 0; i < m.operations.length; i += 1) results.push(await this.applyOp(ctx, m.operations[i], i));
       let seq = null;
@@ -290,7 +309,7 @@ export class Store {
         t.name,
         m.clientId,
         m.mutationId,
-        JSON.stringify(done),
+        JSON.stringify({ ...done, _user: acc.user.id }),
         now,
       ]);
       return { out: done, replay: false };
@@ -313,7 +332,7 @@ export class Store {
   }
 
   async applyOp(ctx, op, index) {
-    const { t, q } = ctx;
+    const { t, q, acc } = ctx;
     const opName = typeof op.op === 'string' ? op.op : '';
     const given = typeof op.key === 'string' ? op.key : '';
     let shownKey = given;
@@ -354,9 +373,9 @@ export class Store {
     if (!shapeOk) return reject('bad_request', 'the operation is malformed or has an unknown op');
 
     // Check 2: columns are visible.
-    if (op.op === 'set' && !t.byKey.has(op.column)) return reject('bad_request', 'unknown column');
+    if (op.op === 'set' && !acc.view.byKey.has(op.column)) return reject('bad_request', 'unknown column');
     if (op.op === 'add') {
-      for (const k of Object.keys(op.values)) if (!t.byKey.has(k)) return reject('bad_request', 'unknown column');
+      for (const k of Object.keys(op.values)) if (!acc.view.byKey.has(k)) return reject('bad_request', 'unknown column');
     }
 
     // Check 3: keys.
@@ -378,10 +397,10 @@ export class Store {
     if (op.op === 'move' && op.afterKey === op.key) return reject('bad_request', 'a row cannot move after itself');
 
     // Check 4: the caller may make this change.
-    if (op.op === 'set' && !t.byKey.get(op.column).editable) return reject('forbidden', `${op.column} is read-only`, { column: op.column });
+    if (op.op === 'set' && !acc.canWriteColumn(op.column)) return reject('forbidden', `${op.column} is read-only`, { column: op.column });
     if (op.op === 'add') {
       for (const k of Object.keys(op.values)) {
-        if (!t.byKey.get(k).editable) return reject('forbidden', `${k} is read-only`, { column: k });
+        if (!acc.canWriteColumn(k)) return reject('forbidden', `${k} is read-only`, { column: k });
       }
     }
 
@@ -390,12 +409,14 @@ export class Store {
     if (op.op !== 'add') {
       const real = resolve(op.key);
       row = real === undefined ? null : await this.getRow(q, t, real);
-      if (!row) return reject('unknown_row', 'no such row');
+      // A row the caller may not read does not exist as far as the caller can tell.
+      if (!row || !acc.canRead(row.values)) return reject('unknown_row', 'no such row');
       shownKey = row.key;
       if (op.op === 'move' && op.afterKey !== null) {
         const afterReal = resolve(op.afterKey);
         if (afterReal === row.key) return reject('bad_request', 'a row cannot move after itself');
-        if (afterReal === undefined || !(await this.getRow(q, t, afterReal))) return reject('unknown_row', 'afterKey names no row');
+        const afterRow = afterReal === undefined ? null : await this.getRow(q, t, afterReal);
+        if (!afterRow || !acc.canRead(afterRow.values)) return reject('unknown_row', 'afterKey names no row');
       }
     }
 
@@ -416,9 +437,18 @@ export class Store {
       }
     }
 
+    // Check 7b: the caller may write this row, as it is now and, for a set, as it will be.
+    if (op.op === 'add') {
+      const fresh = {};
+      for (const c of t.cols) fresh[c.key] = op.values[c.key] ?? null;
+      if (!acc.canWrite(fresh)) return reject('forbidden', 'you may not add this row');
+    } else if (!acc.canWrite(row.values) || (op.op === 'set' && !acc.canWrite({ ...row.values, [op.column]: op.value }))) {
+      return reject('forbidden', 'you may not change this row');
+    }
+
     // Check 8: versions.
     const conflict = (message, column) =>
-      reject('version_conflict', message, { column, current: { version: row.version, values: row.values } });
+      reject('version_conflict', message, { column, current: { version: row.version, values: acc.project(row.values) } });
     if (op.op === 'set') {
       if (row.version !== op.baseVersion && !valuesEqual(row.values[op.column], op.before)) {
         return conflict(`${op.column} was changed by someone else`, op.column);
@@ -434,7 +464,7 @@ export class Store {
         const c = t.byKey.get(op.column);
         const version = row.version + 1;
         await q.run(`UPDATE ${tbl} SET ${c.sql} = ?, version = ? WHERE key = ?`, [this.d.param(op.value), version, row.key]);
-        ctx.entries.push({ kind: 'update', key: row.key, version, fields: { [op.column]: op.value } });
+        ctx.entries.push(this.scoped({ kind: 'update', key: row.key, version, fields: { [op.column]: op.value } }, row.values, { ...row.values, [op.column]: op.value }));
         return { index, op: 'set', status: 'applied', key: row.key, version, value: op.value };
       }
       case 'add': {
@@ -447,8 +477,8 @@ export class Store {
         await q.run(`INSERT INTO ${tbl} VALUES (${marks})`, [key, 1, pos, ...t.cols.map((c) => this.d.param(values[c.key]))]);
         const afterKey = await this.keyBefore(q, t, pos);
         if (temporary) ctx.tempMap.set(op.key, key);
-        const entry = { kind: 'add', key, version: 1, values, afterKey };
-        const result = { index, op: 'add', status: 'applied', key, version: 1, values, afterKey };
+        const entry = this.scoped({ kind: 'add', key, version: 1, values, afterKey }, null, values);
+        const result = { index, op: 'add', status: 'applied', key, version: 1, values: acc.project(values), afterKey: acc.rowRules ? await this.visibleBefore(q, t, acc, pos) : afterKey };
         if (temporary) {
           entry.tempKey = op.key;
           result.tempKey = op.key;
@@ -459,7 +489,7 @@ export class Store {
       case 'remove': {
         await q.run(`DELETE FROM ${tbl} WHERE key = ?`, [row.key]);
         await q.run('INSERT INTO cg_retired (tbl, key) VALUES (?, ?) ON CONFLICT DO NOTHING', [t.name, row.key]);
-        ctx.entries.push({ kind: 'remove', key: row.key });
+        ctx.entries.push(this.scoped({ kind: 'remove', key: row.key }, row.values, null));
         return { index, op: 'remove', status: 'applied', key: row.key };
       }
       case 'move': {
@@ -468,23 +498,79 @@ export class Store {
         const version = row.version + 1;
         await q.run(`UPDATE ${tbl} SET pos = ?, version = ? WHERE key = ?`, [pos, version, row.key]);
         const before = await this.keyBefore(q, t, pos);
-        ctx.entries.push({ kind: 'move', key: row.key, version, afterKey: before });
-        return { index, op: 'move', status: 'applied', key: row.key, version, afterKey: before };
+        ctx.entries.push(this.scoped({ kind: 'move', key: row.key, version, afterKey: before }, row.values, row.values));
+        return { index, op: 'move', status: 'applied', key: row.key, version, afterKey: acc.rowRules ? await this.visibleBefore(q, t, acc, pos) : before };
       }
       default:
         throw new Error('unreachable');
     }
   }
 
+  // Row rules need the row as it was and as it became, so a change can be shown to each caller as an
+  // update, an add or a remove. The copy is kept in the stored event and never leaves the server.
+  scoped(entry, before, after) {
+    if (this.access.hasRowRules) entry.scope = { before, after };
+    return entry;
+  }
+
+  /** The key of the nearest row before `pos` that the caller may read, or null. */
+  async visibleBefore(q, t, acc, pos) {
+    for (const r of await q.all(`SELECT * FROM ${t.sqlTable} WHERE pos < ? ORDER BY pos DESC`, [pos])) {
+      if (acc.canRead(this.valuesFromRow(t, r))) return r.key;
+    }
+    return null;
+  }
+
+  /** One stored event as `acc` may see it. Entries the caller cannot see are dropped, and the event stays so seq has no gap. */
+  async eventFor(t, event, acc) {
+    const entries = [];
+    // Natural order may have moved on since the event. The nearest visible row now is the best answer for a held row.
+    const placed = async (key) => {
+      const row = await this.getRow(this.db, t, key);
+      return row ? this.visibleBefore(this.db, t, acc, row.pos) : null;
+    };
+    for (const { scope, ...e } of event.entries) {
+      if (!acc.rowRules) {
+        if (e.kind === 'add') entries.push({ ...e, values: acc.project(e.values) });
+        else if (e.kind === 'update') {
+          const fields = acc.project(e.fields);
+          if (Object.keys(fields).length) entries.push({ ...e, fields });
+        } else entries.push(e);
+        continue;
+      }
+      // An event stored before row rules were switched on has no scope. Showing it could leak, so it is dropped.
+      if (!scope) continue;
+      const was = scope.before !== null && acc.canRead(scope.before);
+      const is = scope.after !== null && acc.canRead(scope.after);
+      if (e.kind === 'remove') {
+        if (was) entries.push(e);
+      } else if (!is) {
+        if (was) entries.push({ kind: 'remove', key: e.key });
+      } else if (e.kind === 'add') {
+        entries.push({ ...e, values: acc.project(e.values), afterKey: await placed(e.key) });
+      } else if (!was) {
+        // The change made the row visible to this caller, so it arrives whole.
+        entries.push({ kind: 'add', key: e.key, version: e.version, values: acc.project(scope.after), afterKey: await placed(e.key) });
+      } else if (e.kind === 'move') {
+        entries.push({ ...e, afterKey: await placed(e.key) });
+      } else {
+        const fields = acc.project(e.fields);
+        if (Object.keys(fields).length) entries.push({ ...e, fields });
+      }
+    }
+    return { ...event, entries };
+  }
+
   // Changes
 
   /** Events after `since`, a `changes` message or a `reset`. Validity of since and limit is the caller's job. */
-  async changesSince(t, since, limit) {
+  async changesSince(t, since, limit, acc = this.accessFor(t)) {
     const { seq, retainedFrom } = await this.state(t.name);
     if (since > seq) return { type: 'reset', table: t.name, seq, reason: 'ahead' };
     if (since < retainedFrom) return { type: 'reset', table: t.name, seq, reason: 'expired' };
     const rows = await this.db.all('SELECT event FROM cg_history WHERE tbl = ? AND seq > ? ORDER BY seq LIMIT ?', [t.name, since, limit + 1]);
-    const events = rows.slice(0, limit).map((r) => JSON.parse(r.event));
+    const events = [];
+    for (const r of rows.slice(0, limit)) events.push(await this.eventFor(t, JSON.parse(r.event), acc));
     return {
       type: 'changes',
       table: t.name,
