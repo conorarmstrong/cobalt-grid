@@ -1789,6 +1789,14 @@ function StatusBar<T>({ state, engine, t, stats, loading }: StatusBarProps<T>) {
             {t('selected')}: <strong>{state.selectedRowIds.size.toLocaleString()}</strong>
           </span>
         )}
+        {state.reorderHeld && !state.editingCell && (
+          <span className="cg-status-held">
+            {t('rowsOutOfPlace', { n: state.reorderHeldCount.toLocaleString() })}{' '}
+            <button type="button" className="cg-btn cg-btn-chip" onClick={() => engine.refreshOrder()}>
+              {t('refreshOrder')}
+            </button>
+          </span>
+        )}
         {loading && (
           <span className="cg-status-loading">
             <span className="cg-spinner cg-spinner-sm" aria-hidden="true" />

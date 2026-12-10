@@ -97,6 +97,8 @@ export const DEFAULT_LOCALE_TEXT = {
   announceGroupCollapsed: '{group} collapsed',
   announceGroupExpanded: '{group} expanded',
   changePending: 'Saving',
+  rowsOutOfPlace: '{n} rows out of place',
+  refreshOrder: 'Refresh order',
   changeRejected: 'Rejected: {message}',
   announceChangeRejected: 'Change rejected: {message}',
   changedElsewhere: 'Changed by someone else',

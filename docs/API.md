@@ -683,7 +683,7 @@ A row should not jump away while someone is editing. Two `GridOptions` control t
 | Option | Default | Behaviour |
 | --- | --- | --- |
 | `holdRowsWhileEditing` | `true` | While a cell editor is open (`state.editingCell` is set), `updateCell`, `updateCells` and `applyTransaction` write the new values but leave the row where it was. A row does not move under the sort, leave the filter or join it. The rows settle when the edit ends. |
-| `deferReordering` | `false` | Holds every change, with or without an editor, until `engine.refreshOrder()` is called. Use it with a "refresh" button in the status bar. |
+| `deferReordering` | `false` | Holds every change, with or without an editor, until `engine.refreshOrder()` is called. The React grid shows the count and a "Refresh order" button in the status bar while rows are held and no editor is open. |
 
 While rows are held:
 

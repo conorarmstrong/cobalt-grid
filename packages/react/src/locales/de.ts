@@ -96,6 +96,8 @@ export const de: LocaleText = {
   announceGroupCollapsed: '{group} eingeklappt',
   announceGroupExpanded: '{group} ausgeklappt',
   changePending: 'Wird gespeichert',
+  rowsOutOfPlace: '{n} Zeilen nicht an ihrem Platz',
+  refreshOrder: 'Reihenfolge aktualisieren',
   changeRejected: 'Abgelehnt: {message}',
   announceChangeRejected: 'Änderung abgelehnt: {message}',
   changedElsewhere: 'Von jemand anderem geändert',

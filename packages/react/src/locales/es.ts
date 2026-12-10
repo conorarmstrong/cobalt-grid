@@ -96,6 +96,8 @@ export const es: LocaleText = {
   announceGroupCollapsed: '{group} contraído',
   announceGroupExpanded: '{group} expandido',
   changePending: 'Guardando',
+  rowsOutOfPlace: '{n} filas fuera de lugar',
+  refreshOrder: 'Actualizar orden',
   changeRejected: 'Rechazado: {message}',
   announceChangeRejected: 'Cambio rechazado: {message}',
   changedElsewhere: 'Cambiado por otra persona',
