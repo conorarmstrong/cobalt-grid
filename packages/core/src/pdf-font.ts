@@ -81,18 +81,27 @@ function readCmap(v: DataView, cmap: Table): (cp: number) => number {
   const rangeO = deltaO + segX2;
   return (cp) => {
     if (cp > 0xffff) return 0;
-    for (let i = 0; i < seg; i++) {
-      if (cp > u16(v, endO + i * 2)) continue;
-      if (cp < u16(v, startO + i * 2)) return 0;
-      const delta = u16(v, deltaO + i * 2);
-      const ro = u16(v, rangeO + i * 2);
-      if (ro === 0) return (cp + delta) & 0xffff;
-      const p = rangeO + i * 2 + ro + (cp - u16(v, startO + i * 2)) * 2;
-      if (p + 2 > v.byteLength) return 0;
-      const g = u16(v, p);
-      return g === 0 ? 0 : (g + delta) & 0xffff;
+    // End codes are sorted, so find the first segment whose end is at or past cp.
+    let lo = 0;
+    let hi = seg - 1;
+    let i = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (cp > u16(v, endO + mid * 2)) lo = mid + 1;
+      else {
+        i = mid;
+        hi = mid - 1;
+      }
     }
-    return 0;
+    if (i < 0) return 0;
+    if (cp < u16(v, startO + i * 2)) return 0;
+    const delta = u16(v, deltaO + i * 2);
+    const ro = u16(v, rangeO + i * 2);
+    if (ro === 0) return (cp + delta) & 0xffff;
+    const p = rangeO + i * 2 + ro + (cp - u16(v, startO + i * 2)) * 2;
+    if (p + 2 > v.byteLength) return 0;
+    const g = u16(v, p);
+    return g === 0 ? 0 : (g + delta) & 0xffff;
   };
 }
 

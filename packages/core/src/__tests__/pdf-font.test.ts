@@ -306,3 +306,20 @@ describe('exportToPdfBytes with an embedded TrueType font', () => {
     expect(text).not.toContain('Type0');
   });
 });
+
+describe('cmap lookup cost', () => {
+  it('looks up characters in a font with many cmap segments in bounded time', () => {
+    // A format 4 cmap with one segment per character, as in a large CJK font.
+    const chars = Array.from({ length: 15000 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join('');
+    const font = buildFont(chars);
+    const f = parseTrueType(font.bytes);
+    const last = 0x4e00 + 14999;
+    const t = performance.now();
+    let sum = 0;
+    for (let i = 0; i < 100000; i++) sum += f.glyphFor(last - (i % 50));
+    expect(sum).toBeGreaterThan(0);
+    expect(f.glyphFor(last)).toBe(font.glyphOf(String.fromCodePoint(last)));
+    expect(f.glyphFor(0x4e00 + 15000)).toBe(0);
+    expect(performance.now() - t).toBeLessThan(500);
+  });
+});
