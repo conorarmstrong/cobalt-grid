@@ -257,7 +257,14 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Register an extensible pipeline hook (used by Grouping, Tree, Pivot, Master-Detail, Formulas). */
   public registerPipelineHook(hook: RowPipelineHook<T>): () => void {
     this.pipelineHooks.push(hook);
-    this.recompute(true);
+    try {
+      this.recompute(true);
+    } catch (err) {
+      // A hook that throws on registration must not stay in the pipeline.
+      this.pipelineHooks = this.pipelineHooks.filter((h) => h !== hook);
+      this.recompute(true);
+      throw err;
+    }
     return () => {
       this.pipelineHooks = this.pipelineHooks.filter((h) => h !== hook);
       this.recompute(true);

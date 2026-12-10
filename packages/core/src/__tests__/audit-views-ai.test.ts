@@ -41,3 +41,22 @@ describe('audit: natural language filters on command-word columns', () => {
     expect(r.type).toBe('sort');
   });
 });
+
+describe('audit: PluginManager hook failure', () => {
+  it('does not leak a throwing pipeline hook', () => {
+    const e = make();
+    const pm = new PluginManager(e);
+    expect(() =>
+      pm.register({
+        name: 'bad',
+        pipelineHook: {
+          transformRows: () => {
+            throw new Error('boom');
+          },
+        },
+      })
+    ).toThrow('boom');
+    expect(pm.list()).toEqual([]);
+    expect(() => e.setQuickSearch('x')).not.toThrow();
+  });
+});
