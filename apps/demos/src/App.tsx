@@ -92,6 +92,12 @@ const SECTIONS: DemoSection[] = [
         component: load(() => import('./demos/ThemesWebComponentDemo'), 'ThemesWebComponentDemo'),
       },
       {
+        id: 'theme-builder',
+        label: 'Theme builder',
+        blurb: 'Edit variables, check contrast, export',
+        component: load(() => import('./demos/ThemeBuilderDemo'), 'ThemeBuilderDemo'),
+      },
+      {
         id: 'ai',
         label: 'AI audit and migration',
         blurb: 'Governed edits, AG Grid and MUI adapters',

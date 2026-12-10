@@ -455,3 +455,145 @@ code {
   border-radius: 12px;
   background: linear-gradient(135deg, #1e2a78 0%, #0f5f6e 55%, #6b2a14 100%);
 }
+
+/* ---------- Theme builder ---------- */
+
+.builder-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+
+.builder-layout > .demo-card + .demo-card {
+  margin-top: 0;
+}
+
+.builder-controls {
+  max-height: 760px;
+  overflow-y: auto;
+}
+
+.builder-controls fieldset {
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+
+.builder-controls legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 640;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.builder-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 3px 0;
+}
+
+.builder-row label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.builder-row code {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.builder-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
+.builder-inputs {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.builder-inputs input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+
+.builder-inputs input[type='color'] {
+  flex: none;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+
+.builder-contrast {
+  margin-top: 14px;
+}
+
+.builder-contrast h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.builder-contrast p {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+}
+
+.builder-contrast ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.builder-contrast li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+
+.builder-warn {
+  color: #fbbf24;
+}
+
+.builder-ok {
+  color: #34d399;
+}
+
+.builder-note {
+  color: var(--ink-3);
+}
+
+@media (max-width: 1100px) {
+  .builder-layout {
+    grid-template-columns: 1fr;
+  }
+}
