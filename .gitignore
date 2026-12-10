@@ -33,3 +33,6 @@ Thumbs.db
 
 # Marketing website (deployed separately, not part of this repository)
 website/
+
+# Agent worktrees
+.claude/
