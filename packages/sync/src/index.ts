@@ -8,7 +8,9 @@ export * from './sse-transport.js';
 export * from './websocket-transport.js';
 export { SyncClient } from './client.js';
 export type {
+  ConflictChoice,
   ConflictInfo,
+  ConflictPolicy,
   RejectedError,
   ServerDataSourceOptions,
   SyncClientOptions,

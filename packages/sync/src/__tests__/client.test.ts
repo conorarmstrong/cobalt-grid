@@ -136,8 +136,18 @@ describe('rejection and rollback', () => {
     );
   });
 
-  it('shows the server value after a conflict by default', async () => {
+  it('sends the edit again after a conflict by default', async () => {
     const h = makeHarness();
+    await h.start();
+    h.server.external((api) => api.set('r001', 'name', 'Theirs'));
+    h.edit('r001', 'name', 'Mine');
+    await h.run(2500);
+    expect(h.server.rows[0].values.name).toBe('Mine');
+    expect(h.cell('r001', 'name')).toBe('Mine');
+  });
+
+  it('shows the server value after a conflict when the resolver keeps theirs', async () => {
+    const h = makeHarness({ client: { conflictPolicy: 'ask', resolveConflict: (c) => c.theirs } });
     await h.start();
     h.server.external((api) => api.set('r001', 'name', 'Theirs'));
     h.edit('r001', 'name', 'Mine');
@@ -295,7 +305,7 @@ describe('pushed changes', () => {
   });
 
   it('never overwrites a pending value, and settles on the server value when the edit loses', async () => {
-    const h = makeHarness();
+    const h = makeHarness({ client: { conflictPolicy: 'ask', resolveConflict: (c) => c.theirs } });
     await h.start();
     let down = true;
     h.transport.mutationFault = () => (down ? new TransportError('network', 'down') : null);

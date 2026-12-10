@@ -23,6 +23,13 @@ export interface SyncEngine<T = Record<string, unknown>> {
   markPending?(target: ChangeTarget): void;
   confirmChange?(target: ChangeTarget): void;
   rejectChange?(target: ChangeTarget, reason: ChangeReason, restore?: { value: unknown }): void;
+  /** Present on an engine that keeps an open editor's text when a value arrives for its cell. */
+  applyExternalUpdate?(
+    rowId: RowId,
+    fields: Record<string, unknown>,
+    options?: { version?: number; source?: string }
+  ): boolean;
+  takeChangedElsewhere?(target: { rowId: RowId; colKey: string }): { value: unknown; version?: number } | undefined;
   /** Present when the engine has a server-side row model. */
   refreshServerSide?(): void;
 }
@@ -107,6 +114,23 @@ export class EngineAdapter<T = Record<string, unknown>> {
       source: SYNC_SOURCE,
     });
     return res.unmatchedUpdates.length === 0;
+  }
+
+  /**
+   * Merge fields that came from another client. An engine that can protect an open editor
+   * holds back the value for that cell and remembers it with the row version.
+   */
+  patchExternal(key: string, fields: Record<string, unknown>, version: number): boolean {
+    if (!this.engine.applyExternalUpdate) return this.patch(key, fields);
+    return this.engine.applyExternalUpdate(key, fields, { version, source: SYNC_SOURCE });
+  }
+
+  /**
+   * The value held back while the user had this cell's editor open, taken so it is not
+   * shown later. Undefined when none was held, or the engine does not hold values.
+   */
+  takeHeld(key: string, column: string): { value: unknown; version?: number } | undefined {
+    return this.engine.takeChangedElsewhere?.({ rowId: key, colKey: column });
   }
 
   /** Remove a row. Returns false when the engine held no such row. */

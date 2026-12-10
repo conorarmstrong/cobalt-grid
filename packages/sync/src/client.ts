@@ -47,6 +47,21 @@ export interface ConflictInfo {
   current: { version: number; values: WireValues };
 }
 
+/** What to do when an edit meets a newer value: send it again, or ask. */
+export type ConflictPolicy = 'last-write-wins' | 'ask';
+
+/** The three values a resolver sees. All are wire values. */
+export interface ConflictChoice {
+  key: string;
+  column: string;
+  /** The value the user is saving. */
+  mine: WireScalar;
+  /** The value now on the server. */
+  theirs: WireScalar;
+  /** The value the user saw before editing. */
+  base: WireScalar;
+}
+
 export type SyncEvent =
   | { type: 'status'; status: SyncStatus }
   /** A change made by someone else was applied. Own changes never raise this. */
@@ -73,7 +88,19 @@ export interface SyncClientOptions<T = Record<string, unknown>> {
    * model reads. Pass null to leave it out.
    */
   rowIdField?: string | null;
-  /** What to do with a `version_conflict`. Default: discard the edit and show the server value. */
+  /**
+   * What to do when the user commits over a value that changed meanwhile, or the server
+   * answers `version_conflict`. `last-write-wins` (default) sends the edit again from the
+   * latest version. `ask` calls `resolveConflict`. An undo or redo is never resent: it is
+   * dropped and reported as `rejected`.
+   */
+  conflictPolicy?: ConflictPolicy;
+  /** Needed for `ask`. Returns the value to keep, now or later. Theirs keeps the server value. */
+  resolveConflict?: (choice: ConflictChoice) => WireScalar | Promise<WireScalar>;
+  /**
+   * Older and narrower than `conflictPolicy`. When given, it decides a `version_conflict`
+   * from the server, and `conflictPolicy` still decides a commit over a held value.
+   */
   onConflict?: (info: ConflictInfo) => 'discard' | 'overwrite';
   /** Milliseconds between polls when long polling is off. Default 2000. */
   pollIntervalMs?: number;
@@ -139,6 +166,13 @@ export class SyncClient<T = Record<string, unknown>> {
   private readonly idField: string | null;
   private readonly makeKey: () => string;
   private readonly onConflict?: (info: ConflictInfo) => 'discard' | 'overwrite';
+  private readonly conflictPolicy: ConflictPolicy;
+  private readonly resolveConflict?: (choice: ConflictChoice) => WireScalar | Promise<WireScalar>;
+  /** Operations from undo and redo. They are never resent after a conflict. */
+  private readonly undoOps = new WeakSet<Operation>();
+  /** Pushed fields not yet shown, per row, with the version they came with. */
+  private readonly external = new Map<string, { version: number; columns: Set<string> }>();
+  private resolving = 0;
   private readonly pollIntervalMs: number;
   private readonly silenceTimeoutMs: number;
   private readonly maxLoadAttempts: number;
@@ -200,6 +234,11 @@ export class SyncClient<T = Record<string, unknown>> {
     this.makeKey = options.generateKey ?? randomId;
     this.idField = options.rowIdField === undefined ? 'id' : options.rowIdField;
     this.onConflict = options.onConflict;
+    this.conflictPolicy = options.conflictPolicy ?? 'last-write-wins';
+    this.resolveConflict = options.resolveConflict;
+    if (this.conflictPolicy === 'ask' && !this.resolveConflict) {
+      throw new Error('conflictPolicy "ask" needs resolveConflict');
+    }
     this.pollIntervalMs = options.pollIntervalMs ?? 2000;
     this.silenceTimeoutMs = options.silenceTimeoutMs ?? 60_000;
     this.maxLoadAttempts = options.maxLoadAttempts ?? 5;
@@ -291,7 +330,7 @@ export class SyncClient<T = Record<string, unknown>> {
 
   /** Resolves when no operation is queued or in flight. */
   flush(): Promise<void> {
-    if (!this.inflight && this.queue.length === 0) return Promise.resolve();
+    if (!this.inflight && this.queue.length === 0 && this.resolving === 0) return Promise.resolve();
     return new Promise((resolve) => this.idleWaiters.push(resolve));
   }
 
@@ -302,9 +341,15 @@ export class SyncClient<T = Record<string, unknown>> {
    * it delivers `CellMutation[]` with `rowId`, `colKey`, `before` and `after`.
    * Edits to a row the client does not hold, or a column the table does not have, are
    * ignored. An edit to a column the server marks read-only is put back at once.
+   *
+   * Pass the `source` the grid gives. An `undo` delivers the original edit, so its
+   * direction is turned round here. An undo or redo is sent with a version check and is
+   * dropped, not resent, when someone else changed the cell.
    */
-  applyLocalChanges(changes: CellMutation[], _source?: string): void {
-    for (const ch of changes) {
+  applyLocalChanges(changes: CellMutation[], source?: string): void {
+    const history = source === 'undo' || source === 'redo';
+    for (let ch of changes) {
+      if (source === 'undo') ch = { ...ch, before: ch.after, after: ch.before };
       const key = String(ch.rowId);
       const row = this.rows.get(key);
       if (!row) continue;
@@ -321,8 +366,15 @@ export class SyncClient<T = Record<string, unknown>> {
       }
       const value = this.toWire(col, ch.after);
       const before = this.toWire(col, ch.before);
+      const held = this.adapter?.takeHeld(key, ch.colKey);
+      if (held) {
+        this.commitOverHeld(key, ch.colKey, value, before, this.toWire(col, held.value));
+        continue;
+      }
       if (sameValue(value, before)) continue;
-      this.queue.push({ op: 'set', key, column: ch.colKey, value, before, baseVersion: row.version });
+      const op: Operation = { op: 'set', key, column: ch.colKey, value, before, baseVersion: row.version };
+      if (history) this.undoOps.add(op);
+      this.queue.push(op);
       this.adapter?.markPending(key, ch.colKey);
     }
     this.pump();
@@ -789,6 +841,73 @@ export class SyncClient<T = Record<string, unknown>> {
     touched.add(key);
   }
 
+  /** Send `value` again against the confirmed value and version. */
+  private resend(key: string, column: string, value: WireScalar, front: boolean): void {
+    const row = this.rows.get(key);
+    if (!row) return;
+    const op: Operation = { op: 'set', key, column, value, before: row.values[column] ?? null, baseVersion: row.version };
+    if (front) this.queue.unshift(op);
+    else this.queue.push(op);
+    this.adapter?.markPending(key, column);
+  }
+
+  /** Apply the policy to an edit that meets a newer value. */
+  private decide(choice: ConflictChoice, front: boolean): void {
+    const keep = (value: WireScalar): void => {
+      const row = this.rows.get(choice.key);
+      if (!row) return;
+      if (sameValue(value, row.values[choice.column])) {
+        // Theirs stays. Show it in place of the edit.
+        this.refreshRow(choice.key);
+      } else {
+        this.resend(choice.key, choice.column, this.toWire(this.columnOf(choice.column), value), front);
+      }
+    };
+    if (this.conflictPolicy === 'last-write-wins') {
+      keep(choice.mine);
+      return;
+    }
+    let answer: WireScalar | Promise<WireScalar>;
+    try {
+      answer = this.resolveConflict!(choice);
+    } catch (err) {
+      this.emit({ type: 'error', error: toError(err) });
+      keep(choice.theirs);
+      return;
+    }
+    if (!(answer instanceof Promise)) {
+      keep(answer);
+      return;
+    }
+    this.resolving++;
+    answer.then(
+      (value) => {
+        this.resolving--;
+        keep(value);
+        this.pump();
+      },
+      (err) => {
+        this.resolving--;
+        this.emit({ type: 'error', error: toError(err) });
+        keep(choice.theirs);
+        this.pump();
+      }
+    );
+  }
+
+  private columnOf(column: string): TableColumn | undefined {
+    return this.info?.columns.find((c) => c.key === column);
+  }
+
+  /**
+   * The user committed a cell whose editor was open while someone else changed it. The
+   * mirror already holds their value and version, so the edit is judged against those.
+   */
+  private commitOverHeld(key: string, column: string, mine: WireScalar, base: WireScalar, theirs: WireScalar): void {
+    this.decide({ key, column, mine, theirs, base }, false);
+    this.pump();
+  }
+
   /** An operation was accepted. Clear its pending mark unless a later one for the same target is queued. */
   private confirmOp(op: Operation, key: string, tempKey?: string): void {
     if (!this.adapter) return;
@@ -824,24 +943,21 @@ export class SyncClient<T = Record<string, unknown>> {
         for (const q of this.queue) {
           if (q.op === 'set' && q.key === key && q.column === op.column) q.before = row.values[op.column] ?? null;
         }
-        if (error.code === 'version_conflict' && r.current && this.onConflict) {
-          const choice = this.onConflict({
-            key,
-            column: op.column,
-            value: op.value,
-            before: op.before,
-            current: r.current,
-          });
-          if (choice === 'overwrite') {
-            this.queue.unshift({
-              op: 'set',
+        if (error.code === 'version_conflict' && r.current && !this.undoOps.has(op)) {
+          if (this.onConflict) {
+            const choice = this.onConflict({
               key,
               column: op.column,
               value: op.value,
-              before: row.values[op.column] ?? null,
-              baseVersion: row.version,
+              before: op.before,
+              current: r.current,
             });
-            this.adapter?.markPending(key, op.column);
+            if (choice === 'overwrite') this.resend(key, op.column, op.value, true);
+          } else {
+            this.decide(
+              { key, column: op.column, mine: op.value, theirs: row.values[op.column] ?? null, base: op.before },
+              true
+            );
           }
         }
         break;
@@ -1144,6 +1260,12 @@ export class SyncClient<T = Record<string, unknown>> {
         if (!row || entry.version <= row.version) break;
         row.version = entry.version;
         Object.assign(row.values, entry.fields);
+        if (!own) {
+          const ext = this.external.get(entry.key) ?? { version: entry.version, columns: new Set<string>() };
+          ext.version = entry.version;
+          for (const c of Object.keys(entry.fields)) ext.columns.add(c);
+          this.external.set(entry.key, ext);
+        }
         touched.add(entry.key);
         break;
       }
@@ -1319,7 +1441,18 @@ export class SyncClient<T = Record<string, unknown>> {
         changed = true;
       }
     }
-    if (changed) this.adapter!.patch(key, diff);
+    const ext = this.external.get(key);
+    this.external.delete(key);
+    if (!changed) return;
+    if (!ext) {
+      this.adapter!.patch(key, diff);
+      return;
+    }
+    const pushed: Record<string, unknown> = {};
+    const own: Record<string, unknown> = {};
+    for (const k of Object.keys(diff)) (ext.columns.has(k) ? pushed : own)[k] = diff[k];
+    if (Object.keys(own).length > 0) this.adapter!.patch(key, own);
+    if (Object.keys(pushed).length > 0) this.adapter!.patchExternal(key, pushed, ext.version);
   }
 
   private realKey(key: string): string {
@@ -1363,7 +1496,7 @@ export class SyncClient<T = Record<string, unknown>> {
   }
 
   private resolveIdle(): void {
-    if (this.inflight || this.queue.length > 0) return;
+    if (this.inflight || this.queue.length > 0 || this.resolving > 0) return;
     const waiters = this.idleWaiters;
     this.idleWaiters = [];
     for (const w of waiters) w();
