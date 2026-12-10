@@ -1,6 +1,7 @@
 import { filterRows, getCellValue } from './data-pipeline.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
+import { ServerGroupTree } from './server-groups.js';
 import type {
   AggregationFnName,
   AuditEntry,
@@ -1071,18 +1072,30 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   private stale = new Set<number>();
   /** Blocks marked stale while a request for them was in flight. */
   private staleInFlight = new Set<number>();
+  /** Lazy groups, used when the query has group columns. Each group has its own block cache. */
+  public readonly groups: ServerGroupTree<T>;
 
   constructor(
     private dataSource: ServerDataSource<T>,
     private keyOptions: {
       getRowId?: (data: T, index: number) => RowId;
       strictRowKeys?: boolean;
+      /** The data field a column reads, for the cells of group rows. */
+      fieldFor?: (colKey: ColumnKey) => string;
     } = {}
   ) {
     const bs = dataSource.blockSize ?? 100;
     const mc = dataSource.maxCachedBlocks ?? 20;
     this.blockSize = Number.isFinite(bs) && bs >= 1 ? Math.floor(bs) : 100;
     this.maxCachedBlocks = Number.isFinite(mc) && mc >= 1 ? Math.floor(mc) : 20;
+    this.groups = new ServerGroupTree<T>(
+      dataSource,
+      this.blockSize,
+      this.maxCachedBlocks,
+      (records, blockStart) => this.normalizeBlock(records, blockStart),
+      keyOptions.fieldFor
+    );
+    this.groups.subscribe(() => this.notify());
   }
 
   public subscribe(listener: () => void): () => void {
@@ -1099,7 +1112,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   }
 
   public getCachedBlockCount(): number {
-    return this.cache.size;
+    return this.cache.size + this.groups.getCachedBlockCount();
   }
 
   public getRow(index: number): GridRow<T> | null {
@@ -1116,6 +1129,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     this.inflight.clear();
     this.stale.clear();
     this.staleInFlight.clear();
+    this.groups.reset();
   }
 
   public isBlockStale(blockIndex: number): boolean {
@@ -1123,7 +1137,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   }
 
   public getStaleBlockCount(): number {
-    return this.stale.size;
+    return this.stale.size + this.groups.getStaleBlockCount();
   }
 
   /**
@@ -1133,6 +1147,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
    * requested before the change is shown but still counts as stale.
    */
   public markStale(blocks?: number[]): void {
+    if (!blocks) this.groups.markStale();
     const targets = blocks ?? [...this.cache.keys(), ...this.inflight.keys()];
     for (const b of targets) {
       if (this.cache.has(b)) this.stale.add(b);
@@ -1153,7 +1168,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       this.notify();
       return true;
     }
-    return false;
+    return this.groups.updateRow(rowId, patch);
   }
 
   /** Set the total row count. Blocks that start past the new total are dropped. */

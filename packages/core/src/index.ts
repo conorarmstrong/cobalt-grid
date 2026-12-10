@@ -5,6 +5,7 @@ export * from './grid-engine.js';
 export * from './formula-engine.js';
 export * from './spreadsheet-engine.js';
 export * from './enterprise-engine.js';
+export * from './server-groups.js';
 export * from './io-engine.js';
 export * from './migrations.js';
 export * from './ai-and-formatting.js';
