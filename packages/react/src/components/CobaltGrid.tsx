@@ -21,6 +21,7 @@ import {
   type GridRow,
   type GridState,
   type RowId,
+  type RowsChangedEvent,
 } from '@cobalt-grid/core';
 import { useCobaltGrid, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { IntegratedChart, type ChartDatum, type ChartType } from './IntegratedChart.js';
@@ -115,6 +116,11 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends Omit<GridO
   onRowDoubleClicked?: (row: GridRow<T>, rowIndex: number) => void;
   /** Fired after a row is dragged to a new position (`enableRowDrag`) */
   onRowMoved?: (movedRowId: RowId, targetRowId: RowId) => void;
+  /**
+   * Fired after rows are added, removed, moved or re-keyed, whatever caused it: the
+   * engine API, a transaction or a row drag. Cell edits go to `onCellValueChanged`.
+   */
+  onRowsChanged?: (event: RowsChangedEvent<T>) => void;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -180,6 +186,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onRowClicked,
     onRowDoubleClicked,
     onRowMoved,
+    onRowsChanged,
     ...gridOptions
   } = props;
 
@@ -190,6 +197,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     ...(gridOptions as GridOptions<T>),
     defaultRowHeight: effectiveRowHeight,
     onCellValueChanged,
+    onRowsChanged,
   });
   const {
     engine,
@@ -948,7 +956,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const id = rowIdFromEvent(e.target);
     if (id !== null && id !== dragRowId.current) {
       const moved = dragRowId.current;
-      if (engine.moveRow(moved, id)) onRowMoved?.(moved, id);
+      if (engine.moveRow(moved, id, 'drag')) onRowMoved?.(moved, id);
     }
     dragRowId.current = null;
     setDragOverRowId(null);

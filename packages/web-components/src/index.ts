@@ -193,6 +193,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private engine: GridEngine<T>;
   private formulaEngine = new FormulaEngine();
   private unsub: (() => void) | null = null;
+  private unsubRows: (() => void) | null = null;
   private editing: { rowIndex: number; colIndex: number } | null = null;
   private shellMounted = false;
   private wrapEl: HTMLDivElement | null = null;
@@ -209,6 +210,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   public connectedCallback(): void {
     this.unsub = this.engine.subscribe(() => this.render());
+    this.unsubRows = this.engine.onRowsChanged((event) => this.emit('cobalt-rows-changed', { ...event }));
 
     // HTMX / Progressive Enhancement: hydrate declarative child <table> if present
     const childTable = this.querySelector('table');
@@ -241,6 +243,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   public disconnectedCallback(): void {
     this.unsub?.();
     this.unsub = null;
+    this.unsubRows?.();
+    this.unsubRows = null;
   }
 
   public attributeChangedCallback(name: string, oldVal: string | null, newVal: string | null): void {

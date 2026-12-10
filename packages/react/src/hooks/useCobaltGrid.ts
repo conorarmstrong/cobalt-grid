@@ -21,6 +21,7 @@ import {
   type GridRow,
   type GridState,
   type RowId,
+  type RowsChangedEvent,
 } from '@cobalt-grid/core';
 
 export interface UseCobaltGridResult<T = Record<string, unknown>> {
@@ -48,6 +49,8 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
 export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridOptions<T> {
   /** Fired after any committed edit, paste, fill, clear, undo or redo */
   onCellValueChanged?: (changes: CellMutation[], source: string) => void;
+  /** Fired after rows are added, removed, moved or re-keyed. Cell edits are not reported. */
+  onRowsChanged?: (event: RowsChangedEvent<T>) => void;
 }
 
 function isEditable<T>(col: ColumnDef<T>, row: GridRow<T>): boolean {
@@ -100,6 +103,20 @@ export function useCobaltGrid<T = Record<string, unknown>>(
 
   const onChangedRef = useRef(options.onCellValueChanged);
   onChangedRef.current = options.onCellValueChanged;
+  const onRowsChangedRef = useRef(options.onRowsChanged);
+  onRowsChangedRef.current = options.onRowsChanged;
+
+  // Undo history and the audit log hold row keys. Keep them on the right row when a key is swapped.
+  useEffect(() => {
+    return engine.onRowsChanged((event) => {
+      for (const { oldId, newId } of event.replaced) {
+        history.replaceRowId(oldId, newId);
+        audit.replaceRowId(oldId, newId);
+      }
+      onRowsChangedRef.current?.(event);
+    });
+  }, [audit, engine, history]);
+
   const notifyChanged = useCallback((changes: CellMutation[], source: string) => {
     onChangedRef.current?.(changes, source);
   }, []);
