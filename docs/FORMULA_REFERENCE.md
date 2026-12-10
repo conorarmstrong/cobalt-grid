@@ -4,6 +4,22 @@ Cobalt Grid ships a zero-dependency, Excel-compatible `FormulaEngine` with **206
 
 Formulas start with `=`. Anything else is returned as plain text.
 
+## References
+
+You type references as `A1` text. The default in the React grid and the custom element is stable references: each reference is bound to a row key and a column key when the formula is entered, so a formula gives the same result unsorted, sorted, filtered and paged. Insert and delete rows, or move and hide columns, and it still points at the same records.
+
+| Form | Meaning |
+| --- | --- |
+| `A1` | Relative. Shifts when filled or copied. |
+| `$A$1`, `$A1`, `A$1` | Absolute in the column, the row or both. Stays fixed when filled. |
+| `A1:B5` | A range. Binds its two corners and includes every record between them in the underlying data order. |
+
+- When you type a formula, `A` is the first visible column and row `1` is the first visible row. Rows loaded from your data count in data order and columns in definition order.
+- The stored form is `[row|column]`, for example `=[r2|qty]*2`. The grid shows `A1` text for the current view. A record that is off screen stays in the stored form.
+- A reference to a removed row or column gives `#REF!`, and so does a range with a missing corner.
+- A reference past the last row gives `#REF!`. The end of a range past the last row is clamped to the last row.
+- Set `formulaReferences="positional"` on the React grid to read `A1` as the first visible cell each time instead. The default is `"stable"`. The custom element always uses stable references.
+
 ## Operators
 
 Listed from highest to lowest precedence.
