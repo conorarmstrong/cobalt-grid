@@ -233,12 +233,23 @@ export class GridEngine<T = Record<string, unknown>> {
     }
   }
 
+  private cacheEpoch = 0;
+
+  /**
+   * Counts calls to `invalidateCaches`. A formula cache keeps its results while the rows are the
+   * same objects, so it drops them when this number moves.
+   */
+  public get cacheVersion(): number {
+    return this.cacheEpoch;
+  }
+
   /**
    * Drop the memoised filter, sort and search results and run the pipeline again.
    * Call this when something the engine cannot see has changed: a `valueGetter`
    * or `comparator` that reads outside state, or row data mutated in place.
    */
   public invalidateCaches(): void {
+    this.cacheEpoch++;
     this.stageCache = {};
     this.searchCache = new WeakMap();
     this.rowIndexMap = null;
@@ -519,8 +530,20 @@ export class GridEngine<T = Record<string, unknown>> {
       });
     }
 
+    // Keep the previous identities when nothing changed, so a data edit does not invalidate
+    // memoised layout and rows downstream
+    const prevCols = s.visibleColumns;
+    if (prevCols.length === visibleColumns.length && prevCols.every((c, i) => c === visibleColumns[i])) {
+      visibleColumns = prevCols;
+    }
+    const prevWidths = s.resolvedWidths;
+    const widthKeys = Object.keys(resolved);
+    if (widthKeys.length === Object.keys(prevWidths).length && widthKeys.every((k) => prevWidths[k] === resolved[k])) {
+      s.resolvedWidths = prevWidths;
+    } else {
+      s.resolvedWidths = resolved;
+    }
     s.visibleColumns = visibleColumns;
-    s.resolvedWidths = resolved;
 
     this.virtualizer.updateColumns(
       visibleColumns,

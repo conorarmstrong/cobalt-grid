@@ -842,10 +842,10 @@ describe('CobaltGrid editing', () => {
       expect(data(m, 1).qty).toBe('n/a');
     });
 
-    it('formula text is stored untouched', () => {
+    it('formula text is stored with references bound to row and column keys', () => {
       const m = mount();
       editCell(m, 0, 1, '=B2*2');
-      expect(data(m, 1).qty).toBe('=B2*2');
+      expect(data(m, 1).qty).toBe('=[2|qty]*2');
     });
 
     // BUG: CobaltGrid.tsx line 441 divides the typed number by 100 directly, so decimal

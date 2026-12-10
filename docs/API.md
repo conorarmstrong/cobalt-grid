@@ -963,7 +963,7 @@ A workbook is an ordered list of sheets. Each sheet has a stable id, a name, col
 
 Sheet name rules follow Excel. `SheetNameError` is one of `empty`, `too-long` (more than 31 characters, see `MAX_SHEET_NAME_LENGTH`), `invalid-characters` (`\ / ? * [ ] :`), `apostrophe` (starts or ends with `'`) and `duplicate` (ignoring case).
 
-When a sheet's data changes, every sheet whose formulas read it, directly or through another sheet, is refreshed. This runs `invalidateCaches()` on those engines, so it re-runs their filter and sort.
+When a sheet's data changes, every sheet whose formulas read it, directly or through another sheet, is refreshed. This runs `invalidateCaches()` on those engines, so it re-runs their filter and sort. `invalidateCaches()` also moves `GridEngine.cacheVersion`. A formula sheet drops its cached results when that number moves, so formulas that read a `valueGetter` refresh.
 
 ### Cross-sheet formulas
 
@@ -1018,7 +1018,7 @@ Tab actions:
 
 The menu holds Rename, Duplicate, Delete, Move left and Move right. The strip scrolls sideways when the tabs do not fit, and the active tab is scrolled into view. The roles are `tablist`, `tab` and `tabpanel`. Hidden sheets are marked `aria-hidden` and `inert`.
 
-`CobaltGrid` and `useCobaltGrid` gained two options for this: `engine` (use an engine you own, and leave its lifetime to you) and `extendFormulaProvider`.
+`CobaltGrid` and `useCobaltGrid` gained three options for this: `engine` (use an engine you own, and leave its lifetime to you), `formulaSheet` and `extendFormulaProvider`. Each workbook sheet has a `formulas` property, a `StableFormulaSheet` that holds its formulas bound to row and column keys. `CobaltWorkbook` hands it to the grid as `formulaSheet`, and the grid then uses it and its `FormulaEngine` instead of making its own. Sheets bind their formulas when they are made and when rows are added, whether or not a grid shows them. `serialize`, `duplicateSheet` and `workbookToXlsxBytes` write plain `A1` text in data order.
 
 ## The custom element
 

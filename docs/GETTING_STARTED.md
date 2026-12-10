@@ -552,7 +552,15 @@ A chevron appears in the first column of each data row. `isRowMaster` limits whi
 
 Any cell value that is a string starting with `=` is a formula. You can also put formulas in `GridRow.formulas`, keyed by column. The grid evaluates them as you scroll. The function list is in the [formula reference](FORMULA_REFERENCE.md).
 
-References address the visible grid, not your data. Column letters follow the displayed column order, starting at `A` for the first visible column. Row numbers count the rows in `visibleRows` from 1, which is the current page after sorting, filtering and grouping, and group rows count. The header is not row 1.
+You type references as `A1` text, and the grid binds each one to a row key and a column key when you enter the formula. The default is stable references. A formula keeps pointing at the same records when you sort, filter, page, insert or delete rows, or move or hide columns. The header is not row 1.
+
+- **How `A1` is read.** When you type a formula, `A` is the first visible column and row `1` is the first row you can see, so the text means what it shows. Rows from your `rows` prop are read in data order, with columns in the order you defined them, because the grid has no view of its own at that point.
+- **What is stored.** The grid keeps the binding, for example `=[r2|qty]*2`, in the cell value. Whatever you see and edit is `A1` text for the current view, regenerated each time. A reference to a record that is not on screen, such as one on another page, is shown in the stored form and keeps working.
+- **Removed records.** A reference to a row that no longer exists, or a column you have removed, gives `#REF!`.
+- **Ranges.** A range binds its two corners. It includes every record between them in the underlying data order, not view order. A record pushed in between the corners joins the range. A range end past the last row binds to the last row, so `B1:B1000` covers the rows you have.
+- **Fill and copy.** Relative references shift by what you see, and `$` references stay fixed, as before.
+
+To keep the old behaviour, where `A1` means the first visible cell each time the grid draws, set `formulaReferences="positional"`. The default is `"stable"`.
 
 ```tsx
 import { CobaltGrid, type CobaltGridColumn } from '@cobalt-grid/react';
@@ -580,7 +588,7 @@ export function Sheet() {
 }
 ```
 
-Because references follow what is on screen, sorting changes what a reference points at. **Turn sorting, filtering, column reordering, hiding, grouping and pagination off on formula sheets.** The example does this with `sortable: false`, `filterable: false`, `reorderable: false` and `suppressMenu: true`. Also leave every column visible.
+With stable references, sorting and filtering are safe on formula sheets. The example turns them off only to keep the layout simple. With `formulaReferences="positional"`, turn sorting, filtering, column reordering, hiding, grouping and pagination off, and leave every column visible.
 
 A few behaviours to know:
 
@@ -589,7 +597,8 @@ A few behaviours to know:
 - Copy puts computed values on the clipboard, not formulas. Use fill to repeat a formula.
 - Sorting, grouping and filtering read the formula text, not its result.
 - Whole-column references need a provider that implements `getUsedRange`. Sheet-qualified references need `resolveSheet`. Without them both give `#REF!`. `INDIRECT` does not support R1C1 style or named ranges. See [Formula Reference](FORMULA_REFERENCE.md#references).
-- Exporting to XLSX moves formula references down one row, because row 1 of the file is the header. `importFromXlsx` reverses this, so a round trip keeps formulas intact.
+- Exporting to XLSX writes each formula as `A1` text for the layout of the file, in the row and column order you export, and moves it down one row because row 1 of the file is the header. A reference to a record that is not in the export becomes `#REF!`. `importFromXlsx` reverses the shift, so a round trip keeps formulas intact.
+- A group row counts as a row in the `A1` text you type. A reference to a group row gives `#REF!`.
 
 Set `enableFormulas={false}` to treat `=` strings as plain text.
 
@@ -1118,8 +1127,8 @@ The React grid renders on the server and hydrates without warnings. See [Server-
 
 - The packages are not published to npm yet.
 - The custom element has its own DOM renderer. It does not have row checkboxes, the context menu, undo and redo, paste, the fill handle, charts, cell renderers or the group panel. See [Not in the element](API.md#not-in-the-element).
-- Formula references address the visible grid, so sorting a sheet changes what a reference points at. Turn sorting off on formula sheets.
-- Formulas have no R1C1 style references or named ranges. `OFFSET` and `INDIRECT` return values, not references. Whole-column and sheet-qualified references need the provider to implement `getUsedRange` and `resolveSheet`.
+- Formula references bind to row and column keys by default. With `formulaReferences="positional"` they address the visible grid, and sorting changes what a reference points at.
+- Formulas have no R1C1 style references or named ranges. `OFFSET` and `INDIRECT` return values, not references. Whole-column and sheet-qualified references need the provider to implement `getUsedRange` and `resolveSheet`. In the default mode a reference to another sheet counts rows and columns in the order that sheet stores them, and it is not bound to records.
 - No right-to-left layout.
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.
 - Tree data has no aggregation up the tree.

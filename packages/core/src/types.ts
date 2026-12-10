@@ -446,6 +446,13 @@ export interface GridOptions<T = Record<string, unknown>> {
   pivot?: Partial<PivotConfig>;
   masterDetail?: Partial<MasterDetailConfig<T>>;
   enableFormulas?: boolean;
+  /**
+   * How a formula reference such as `A1` is read. `'stable'` (the default) binds it to a row key
+   * and a column key when the formula is entered, so it follows its records through sorting,
+   * filtering, paging, inserts and column changes. `'positional'` reads `A1` as the first visible
+   * row and column each time, which is the behaviour of earlier releases.
+   */
+  formulaReferences?: 'stable' | 'positional';
   maxUndoHistory?: number;
   /** Server-side row model: rows are fetched in blocks as the user scrolls */
   serverSide?: ServerDataSource<T>;

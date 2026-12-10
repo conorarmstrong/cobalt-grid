@@ -8,7 +8,8 @@ import {
   type XlsxWorkbookOptions,
 } from './io-engine.js';
 import { colIndexToLetter } from './formula-engine.js';
-import { findCrossSheetCycles } from './workbook-cycles.js';
+import { StableFormulaSheet } from './stable-refs.js';
+import { findCrossSheetCycles, syncSheet } from './workbook-cycles.js';
 import { referencedSheetNames, rewriteSheetReferences, sheetNameKey } from './workbook-references.js';
 import type { CellDataType, ColumnDef, GridRow, GridState } from './types.js';
 
@@ -34,6 +35,12 @@ export interface WorkbookSheet {
   readonly columns: ColumnDef<Rec>[];
   /** Holds the rows, sort, filters and selection for this sheet */
   readonly engine: GridEngine<Rec>;
+  /**
+   * Holds the formulas of this sheet bound to row and column keys, and evaluates them. The grid
+   * that shows the sheet shares it (see the `formulaSheet` option of `useCobaltGrid`). Other
+   * sheets read this one through it.
+   */
+  readonly formulas: StableFormulaSheet<Rec>;
   /** Rows kept in view while scrolling. Stored with the sheet, not applied by the engine. */
   readonly frozenRows: number;
   /** Columns kept in view while scrolling. Stored with the sheet, not applied by the engine. */
@@ -130,6 +137,10 @@ function cloneRow(row: GridRow<Rec>): GridRow<Rec> {
  * An ordered set of sheets, each with its own `GridEngine`. Headless: no DOM, no React.
  * Renaming a sheet rewrites references to it in every formula. Removing a sheet turns
  * those references into `#REF!`. Editing a cell refreshes sheets whose formulas read it.
+ *
+ * Formulas on a sheet are bound to row and column keys when the sheet is made and when rows
+ * are added, so a reference follows its records. `serialize`, `duplicateSheet` and the
+ * `.xlsx` export write plain `A1` text in data order, never the bound form.
  */
 export class Workbook {
   private list: WorkbookSheet[] = [];
@@ -248,7 +259,7 @@ export class Workbook {
       {
         name: chosen,
         columns: src.columns.map((c) => ({ ...c })),
-        rows: src.engine.getState().rawRows.map(cloneRow),
+        rows: this.rowsAsText(src).map(cloneRow),
         frozenRows: src.frozenRows,
         frozenColumns: src.frozenColumns,
       },
@@ -327,11 +338,18 @@ export class Workbook {
         id: s.id,
         name: s.name,
         columns: s.columns.map(stripFunctions),
-        rows: s.engine.getState().rawRows.map(cloneRow),
+        rows: this.rowsAsText(s).map(cloneRow),
         frozenRows: s.frozenRows,
         frozenColumns: s.frozenColumns,
       })),
     };
+  }
+
+  /** The rows of a sheet with every formula written as `A1` text in data order. Row keys play no part in it. */
+  rowsAsText(sheet: WorkbookSheet): GridRow<Rec>[] {
+    syncSheet(sheet);
+    const state = sheet.engine.getState();
+    return sheet.formulas.forExport(state.rawRows, state.columns);
   }
 
   static restore(snapshot: WorkbookSnapshot, options: WorkbookRestoreOptions = {}): Workbook {
@@ -403,16 +421,31 @@ export class Workbook {
     const rows = init.rows ?? (init.columns ? [] : defaultRows());
     const engine = new GridEngine<Rec>({ columns, rows });
     engine.registerPipelineHook(createEnterprisePipelineHook<Rec>());
-    this.seenVersion.set(id, engine.getState().dataVersion);
-    this.unsubs.set(
-      id,
-      engine.subscribe((state) => this.onSheetState(id, state))
-    );
+    // Bind the formulas now, so a row added above them later cannot shift what they read
+    const formulas = new StableFormulaSheet<Rec>();
+    const first = engine.getState();
+    formulas.setData(first.rawRows, first.columns);
+    formulas.bindLoaded(first.rawRows);
+    this.seenVersion.set(id, first.dataVersion);
+    const offState = engine.subscribe((state) => this.onSheetState(id, state));
+    const offRows = engine.onRowsChanged((event) => {
+      for (const { oldId, newId } of event.replaced) formulas.alias(oldId, newId);
+      if (event.added.length > 0) {
+        const now = engine.getState();
+        formulas.setData(now.rawRows, now.columns);
+        formulas.bindLoaded(event.added.map((a) => a.row));
+      }
+    });
+    this.unsubs.set(id, () => {
+      offState();
+      offRows();
+    });
     return {
       id,
       name,
       columns,
       engine,
+      formulas,
       frozenRows: Math.max(0, Math.floor(init.frozenRows ?? 0)),
       frozenColumns: Math.max(0, Math.floor(init.frozenColumns ?? 0)),
     };
@@ -463,6 +496,7 @@ export class Workbook {
     try {
       for (const s of stale) {
         s.engine.invalidateCaches();
+        s.formulas.setEpoch(s.engine.cacheVersion);
         this.seenVersion.set(s.id, s.engine.getState().dataVersion);
       }
     } finally {
@@ -498,21 +532,31 @@ export class Workbook {
     return this.list.filter((s) => seen.has(s.id));
   }
 
-  /** Applies `fn` to the sheet name in every reference of every formula, in all sheets */
+  /**
+   * Applies `fn` to the sheet name in every reference of every formula, in all sheets. A formula
+   * that changes is written back in its bound form, so its references keep their records.
+   */
   private rewriteFormulas(fn: (sheet: string) => string | null | undefined): void {
     this.suspend++;
     try {
       for (const sheet of this.list) {
-        const rows = sheet.engine.getState().rawRows;
+        syncSheet(sheet);
+        const { rawRows: rows, columns } = sheet.engine.getState();
+        const colAt = (key: string, byField: boolean): ColumnDef<Rec> | undefined =>
+          columns.find((c) => (byField ? (c.field ?? c.key) === key : c.key === key));
         let changed = false;
         const next = rows.map((row) => {
           if (this.rowSheetRefs(row).length === 0) return row;
           let formulas = row.formulas;
           let data = row.data;
           let touched = false;
+          const rewrite = (v: string, col: ColumnDef<Rec> | undefined): string => {
+            const bound = col ? sheet.formulas.boundFormula(row, col) : undefined;
+            return rewriteSheetReferences(bound !== undefined && bound !== v ? bound : v, fn);
+          };
           if (formulas) {
             for (const [k, v] of Object.entries(formulas)) {
-              const nv = typeof v === 'string' ? rewriteSheetReferences(v, fn) : v;
+              const nv = typeof v === 'string' ? rewrite(v, colAt(k, false)) : v;
               if (nv !== v) {
                 if (formulas === row.formulas) formulas = { ...formulas };
                 formulas[k] = nv;
@@ -521,7 +565,7 @@ export class Workbook {
             }
           }
           for (const [k, v] of Object.entries(data)) {
-            const nv = typeof v === 'string' ? rewriteSheetReferences(v, fn) : v;
+            const nv = typeof v === 'string' ? rewrite(v, colAt(k, true)) : v;
             if (nv !== v) {
               if (data === row.data) data = { ...data };
               data[k] = nv;
@@ -540,6 +584,7 @@ export class Workbook {
       // Sheets that read a changed sheet need a fresh evaluation too
       for (const sheet of this.list) {
         sheet.engine.invalidateCaches();
+        sheet.formulas.setEpoch(sheet.engine.cacheVersion);
         this.seenVersion.set(sheet.id, sheet.engine.getState().dataVersion);
       }
     } finally {
@@ -596,8 +641,8 @@ export async function workbookFromXlsx(
 /** Writes every sheet to an `.xlsx` file, in tab order, with formulas and column formats */
 export function workbookToXlsxBytes(workbook: Workbook, options: XlsxWorkbookOptions = {}): Uint8Array {
   const sheets: XlsxSheet<Rec>[] = workbook.sheets.map((s) => {
-    const state = s.engine.getState();
-    return { name: s.name, rows: state.rawRows, columns: state.columns };
+    // A1 text in data order, never the bound form a sheet keeps
+    return { name: s.name, rows: workbook.rowsAsText(s), columns: s.engine.getState().columns };
   });
   return exportWorkbookToXlsxBytes(sheets, options);
 }

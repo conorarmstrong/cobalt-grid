@@ -73,7 +73,7 @@ export interface CobaltWorkbookProps {
   localeText?: Partial<LocaleText>;
   /** Passed to every sheet's `CobaltGrid` */
   gridProps?: Partial<
-    Omit<CobaltGridProps<Rec>, 'engine' | 'extendFormulaProvider' | 'columns' | 'rows' | 'theme' | 'height' | 'localeText'>
+    Omit<CobaltGridProps<Rec>, 'engine' | 'formulaSheet' | 'extendFormulaProvider' | 'columns' | 'rows' | 'theme' | 'height' | 'localeText'>
   >;
   apiRef?: React.MutableRefObject<CobaltWorkbookApi | null>;
 }
@@ -525,6 +525,7 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
                   height="100%"
                   localeText={localeText}
                   engine={sheet.engine}
+                  formulaSheet={sheet.formulas}
                   columns={displayColumns(sheet)}
                   extendFormulaProvider={extendFor(sheet.id)}
                 />
