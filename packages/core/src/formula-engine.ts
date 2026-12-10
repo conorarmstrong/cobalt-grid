@@ -2563,9 +2563,9 @@ def('RATE', 3, 6, (a) => {
   const type = opt(a[4], 0);
   let r = opt(a[5], 0.1);
   for (let i = 0; i < 100; i++) {
-    const f = fvCalc(r, nper, pmt, pv, type) + fv;
+    const f = fvCalc(r, nper, pmt, pv, type) - fv;
     const h = 1e-7;
-    const f2 = fvCalc(r + h, nper, pmt, pv, type) + fv;
+    const f2 = fvCalc(r + h, nper, pmt, pv, type) - fv;
     const d = (f2 - f) / h;
     if (d === 0 || !Number.isFinite(d)) break;
     const next = r - f / d;
