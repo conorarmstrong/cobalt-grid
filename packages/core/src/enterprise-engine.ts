@@ -633,11 +633,20 @@ export function buildPivotTable<T = Record<string, unknown>>(
   };
 
   const outRows: GridRow<T>[] = [];
+  const usedRowIds = new Set<string>();
   for (const bucket of buckets.values()) {
     const rowData: Record<string, unknown> = { ...bucket.groupVals };
     fillCells(rowData, bucket.byPivot, bucket.items);
     const idPart = bucket.labelParts.length === 0 ? 'all' : bucket.labelParts.map(escapePivotSegment).join('::');
-    outRows.push({ id: `pivot-row::${idPart}`, data: rowData as T, kind: 'data' });
+    // A null and the literal "(Blank)" share a label but not a bucket, so suffix repeats.
+    let rowId = `pivot-row::${idPart}`;
+    if (usedRowIds.has(rowId)) {
+      let n = 2;
+      while (usedRowIds.has(`${rowId}#${n}`)) n++;
+      rowId = `${rowId}#${n}`;
+    }
+    usedRowIds.add(rowId);
+    outRows.push({ id: rowId, data: rowData as T, kind: 'data' });
   }
 
   if (pivot.showGrandTotal && outRows.length > 0) {
