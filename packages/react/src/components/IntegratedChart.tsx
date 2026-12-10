@@ -71,10 +71,12 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
             const largeArc = share > 0.5 ? 1 : 0;
             const path = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
             angle = nextAngle;
+            // A lone slice has identical start and end points, which SVG does not draw as an arc.
+            const Shape = share >= 1 ? 'circle' : 'path';
             return (
-              <path
+              <Shape
                 key={i}
-                d={path}
+                {...(share >= 1 ? { cx, cy, r } : { d: path })}
                 fill={PALETTE[i % PALETTE.length]}
                 opacity={hoveredIdx === null || hoveredIdx === i ? 0.92 : 0.45}
                 onMouseEnter={() => setHoveredIdx(i)}
