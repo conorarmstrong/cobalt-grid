@@ -10,6 +10,7 @@ export class PresenceHub {
     this.now = now;
     this.entries = new Map(); // `${table}\0${userId}\0${clientId}` -> { msg, expires }
     this.listeners = new Set();
+    this.nextSweep = 0;
   }
 
   /** Call fn(message) for every accepted presence message. Returns an unsubscribe function. */
@@ -29,6 +30,11 @@ export class PresenceHub {
       at: new Date(this.now()).toISOString(),
     };
     const id = `${table}\0${user.id}\0${body.clientId}`;
+    // Nobody may ever list the table, so expired entries are also dropped here, once per ttl.
+    if (this.now() >= this.nextSweep) {
+      this.nextSweep = this.now() + this.ttlMs;
+      for (const [k, e] of this.entries) if (e.expires <= this.now()) this.entries.delete(k);
+    }
     if (msg.cell === null) this.entries.delete(id);
     else this.entries.set(id, { msg, expires: this.now() + this.ttlMs });
     for (const fn of [...this.listeners]) fn(msg);
