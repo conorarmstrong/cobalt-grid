@@ -387,13 +387,14 @@ function HeaderInner<T>({
   const leading = (cellClass: string, content?: { drag?: React.ReactNode; select?: React.ReactNode }) => (
     <>
       {layout.hasRowDrag && (
-        <div className={`${cellClass} cg-cell-util cg-pinned-left`} style={{ width: ROW_DRAG_WIDTH, left: 0 }}>
+        <div className={`${cellClass} cg-cell-util cg-pinned-left`} role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'} style={{ width: ROW_DRAG_WIDTH, left: 0 }}>
           {content?.drag}
         </div>
       )}
       {layout.hasRowSelect && (
         <div
           className={`${cellClass} cg-cell-util cg-pinned-left`}
+          role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'}
           style={{ width: ROW_SELECT_WIDTH, left: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
         >
           {content?.select}

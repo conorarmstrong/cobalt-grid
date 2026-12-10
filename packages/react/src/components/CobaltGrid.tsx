@@ -1549,7 +1549,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         <div
           ref={viewportRef}
           className="cg-viewport"
-          role="grid"
+          role={state.treeData.enabled || state.masterDetail.enabled || state.grouping.columns.length > 0 ? 'treegrid' : 'grid'}
           tabIndex={0}
           aria-rowcount={rowCount + 1}
           aria-colcount={layout.columns.length}

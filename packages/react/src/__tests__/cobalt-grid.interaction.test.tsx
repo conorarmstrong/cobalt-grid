@@ -1352,6 +1352,16 @@ describe('CobaltGrid grouping', () => {
     expect(state(m).visibleRows).toHaveLength(7);
   });
 
+  it('uses role treegrid with the expand button in a gridcell when grouped, and role grid otherwise', () => {
+    const m = mount({ rows: GROUP_ROWS, columns: GROUP_COLS, grouping: { columns: ['team'] } });
+    expect(viewport(m).getAttribute('role')).toBe('treegrid');
+    const overlay = q(qa(m.container, '.cg-row-group')[0], '.cg-group-overlay') as HTMLElement;
+    expect(overlay.getAttribute('role')).toBe('gridcell');
+    expect(q(overlay, 'button[aria-expanded]')).not.toBeNull();
+    const plain = mount({ rows: GROUP_ROWS, columns: GROUP_COLS });
+    expect(viewport(plain).getAttribute('role')).toBe('grid');
+  });
+
   it('Enter on a group row toggles it and double-click toggles it', () => {
     const m = mount({ rows: GROUP_ROWS, columns: GROUP_COLS, grouping: { columns: ['team'] } });
     clickCell(m, 0, 0);
