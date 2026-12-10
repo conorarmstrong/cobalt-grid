@@ -535,7 +535,7 @@ function parseNLClause<T>(
     if (verb) {
       const wordRe = /\S+\s*/g;
       let wm: RegExpExecArray | null;
-      let pos = 0;
+      let pos: number;
       while (starts.length < 8 && (wm = wordRe.exec(text)) !== null) {
         pos = wm.index + wm[0].length;
         if (pos < text.length) starts.push(pos);
@@ -673,7 +673,7 @@ export function applyNaturalLanguageQuery<T = Record<string, unknown>>(
   let sortModel: SortModelItem[] | null = null;
   let grouping: ColumnKey[] | null = null;
   let limit: number | null = null;
-  let clearScope: Array<Extract<NLOp, { kind: 'clear' }>['scope']> = [];
+  const clearScope: Array<Extract<NLOp, { kind: 'clear' }>['scope']> = [];
   let quickSearch: string | null = null;
   const hidden = new Map<ColumnKey, boolean>();
   let showAll = false;
