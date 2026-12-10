@@ -17,8 +17,9 @@ This guide takes you from an empty page to a grid with editing, filtering, group
 11. [Streaming updates](#streaming-updates)
 12. [The server-side row model](#the-server-side-row-model)
 13. [Import and export](#import-and-export)
-14. [The custom element](#the-custom-element)
-15. [Known limits](#known-limits)
+14. [Workbooks](#workbooks)
+15. [The custom element](#the-custom-element)
+16. [Known limits](#known-limits)
 
 ## Install
 
@@ -824,6 +825,48 @@ export function FileViewer() {
 ```
 
 Imported records are keyed by header text, and an export writes column titles in the header row, so a file exported from the grid imports with its titles as keys. Date-formatted XLSX cells come back as ISO strings. `importFromCSV` with `inferTypes: true` converts numbers, booleans and ISO dates (to `Date`).
+
+## Workbooks
+
+`CobaltWorkbook` gives you Excel-style sheet tabs. Each sheet is a grid with its own rows and columns.
+
+```tsx
+import { CobaltWorkbook } from '@cobalt-grid/react';
+import '@cobalt-grid/react/styles.css';
+
+const sheets = [
+  {
+    name: 'Orders',
+    columns: [
+      { key: 'item', title: 'Item', editable: true },
+      { key: 'qty', title: 'Qty', dataType: 'number', editable: true },
+    ],
+    rows: [{ item: 'Bolt', qty: 10 }],
+  },
+  { name: 'Notes' },
+];
+
+export function Book() {
+  return <CobaltWorkbook defaultSheets={sheets} height={480} />;
+}
+```
+
+A sheet with no columns starts as a blank sheet with columns `A` to `H`. Click a tab to switch. Double-click it, or press F2, to rename. Right-click for duplicate, delete and move. Drag a tab to reorder. Ctrl+PageUp and Ctrl+PageDown switch sheets. A sheet you leave keeps its scroll position, selection, sort and filters.
+
+To read the sheets from your own code, make the `Workbook` yourself and pass it in.
+
+```tsx
+import { Workbook, workbookFromXlsx, workbookToXlsxBytes } from '@cobalt-grid/core';
+
+const workbook = await workbookFromXlsx(await file.arrayBuffer());
+workbook.renameSheet(workbook.sheets[0].id, 'Summary');
+
+<CobaltWorkbook workbook={workbook} />;
+
+const bytes = workbookToXlsxBytes(workbook);
+```
+
+Formulas can name another sheet, as in `=SUM(Orders!B1:B9)` or `='Q1 Sales'!A1`. Rename a sheet and those references follow. Delete a sheet and they become `#REF!`. The formula parser does not evaluate sheet-qualified references yet, so for now they are kept and exported but show an error in the cell. Positions on another sheet count from the first stored row and the first column. See the [workbook reference](API.md#workbook) for every prop and method.
 
 ## The custom element
 

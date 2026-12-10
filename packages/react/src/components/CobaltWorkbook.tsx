@@ -81,6 +81,8 @@ const NAME_ERROR_KEY: Record<SheetNameError, LocaleKey> = {
   duplicate: 'sheetNameDuplicate',
 };
 
+const extenderCache = new WeakMap<Workbook, Map<string, (base: FormulaCellProvider) => FormulaCellProvider>>();
+
 const readOnlyCache = new WeakMap<ColumnDef<Rec>[], ColumnDef<Rec>[]>();
 
 function readOnlyColumns(cols: ColumnDef<Rec>[]): ColumnDef<Rec>[] {
@@ -463,12 +465,13 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
   for (const id of Array.from(visited.current)) if (!sheets.some((s) => s.id === id)) visited.current.delete(id);
 
   // ---- per-sheet formula wrappers, stable between renders ----
-  const extenders = useMemo(() => new Map<string, (base: FormulaCellProvider) => FormulaCellProvider>(), [wb]);
   const extendFor = (id: string) => {
-    let fn = extenders.get(id);
+    let map = extenderCache.get(wb);
+    if (!map) extenderCache.set(wb, (map = new Map()));
+    let fn = map.get(id);
     if (!fn) {
       fn = (base) => createWorkbookFormulaProvider(wb, id, base);
-      extenders.set(id, fn);
+      map.set(id, fn);
     }
     return fn;
   };
