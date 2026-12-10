@@ -23,7 +23,7 @@ import {
   type RowId,
 } from '@cobalt-grid/core';
 import { useCobaltGrid, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
-import { IntegratedChart, type ChartDatum, type ChartType } from './IntegratedChart.js';
+import { IntegratedChart, type ChartDatum, type ChartSeries, type ChartType } from './IntegratedChart.js';
 import {
   GridRowView,
   type CellRendererParams,
@@ -1166,22 +1166,24 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rects, ranges, getEvaluatedValue, state.dataVersion]);
 
-  const chartData = useMemo<ChartDatum[]>(() => {
-    if (!chartState.open) return [];
+  const chartModel = useMemo<{ data: ChartDatum[]; series: ChartSeries[] }>(() => {
+    const empty = { data: [], series: [] };
+    if (!chartState.open) return empty;
     const cols = state.visibleColumns;
     let rowFrom = 0;
     let rowTo = Math.min(state.visibleRows.length, 24) - 1;
     let labelIdx = cols.findIndex((c) => !c.dataType || c.dataType === 'text' || c.dataType === 'badge' || c.dataType === 'select');
     let valueIdx = cols.findIndex((c) => isNumericColumn(c));
+    let valueIdxs = valueIdx === -1 ? [] : [valueIdx];
     if (currentRect && (currentRect.r1 > currentRect.r0 || currentRect.c1 > currentRect.c0)) {
       rowFrom = currentRect.r0;
       rowTo = Math.min(currentRect.r1, currentRect.r0 + 23);
+      valueIdxs = [];
       for (let c = currentRect.c0; c <= currentRect.c1; c++) {
-        if (isNumericColumn(cols[c])) {
-          valueIdx = c;
-          break;
-        }
+        if (isNumericColumn(cols[c])) valueIdxs.push(c);
       }
+      valueIdxs = valueIdxs.slice(0, 8);
+      valueIdx = valueIdxs.length ? valueIdxs[0] : -1;
       for (let c = currentRect.c0; c <= currentRect.c1; c++) {
         if (!isNumericColumn(cols[c]) && cols[c].dataType !== 'sparkline') {
           labelIdx = c;
@@ -1189,17 +1191,23 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         }
       }
     }
-    if (valueIdx === -1) return [];
+    if (valueIdx === -1) return empty;
     if (labelIdx === -1) labelIdx = 0;
     const out: ChartDatum[] = [];
+    const extra: number[][] = valueIdxs.map(() => []);
     for (let r = rowFrom; r <= rowTo; r++) {
       const row = state.visibleRows[r];
       if (!row || row.kind === 'detail') continue;
       const val = Number(getEvaluatedValue(r, valueIdx));
       const label = row.kind === 'group' ? row.groupValue : getEvaluatedValue(r, labelIdx);
       out.push({ label: String(label ?? `Row ${r + 1}`), value: Number.isNaN(val) ? 0 : val });
+      valueIdxs.forEach((vi, k) => {
+        const n = Number(getEvaluatedValue(r, vi));
+        extra[k].push(Number.isNaN(n) ? 0 : n);
+      });
     }
-    return out;
+    const series = valueIdxs.length > 1 ? valueIdxs.map((vi, k) => ({ name: cols[vi].title, values: extra[k] })) : [];
+    return { data: out, series };
   }, [chartState.open, state.visibleRows, state.visibleColumns, getEvaluatedValue, currentRect]);
 
   // ---------- Render rows ----------
@@ -1584,7 +1592,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
       {chartState.open && (
         <IntegratedChart
-          data={chartData}
+          data={chartModel.data}
+          series={chartModel.series.length > 1 ? chartModel.series : undefined}
           type={chartState.type}
           onTypeChange={(type) => setChartState({ open: true, type })}
           onClose={() => setChartState((c) => ({ ...c, open: false }))}
