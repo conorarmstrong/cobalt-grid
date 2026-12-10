@@ -1426,8 +1426,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                 aria-label={t('searchPlaceholder')}
                 value={searchText}
                 onChange={(e) => {
-                  setSearchText(e.target.value);
                   engine.setQuickSearch(e.target.value);
+                  // A controlled parent may have refused the change
+                  setSearchText(engine.getState().quickSearch);
                 }}
               />
             </label>

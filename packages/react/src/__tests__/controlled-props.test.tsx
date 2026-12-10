@@ -318,3 +318,19 @@ describe('controlled grid props', () => {
     expect(valueEqual([1], { 0: 1 })).toBe(false);
   });
 });
+
+describe('controlled quickSearch and the toolbar box', () => {
+  it('shows the controlled value when the parent ignores a typed change', () => {
+    const cb = vi.fn();
+    const g = mount({ quickSearch: '', onQuickSearchChange: cb });
+    const input = g.container.querySelector('.cg-search-input') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      setter.call(input, 'abc');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(cb).toHaveBeenCalledWith('abc');
+    expect(g.engine.getState().quickSearch).toBe('');
+    expect(input.value).toBe('');
+  });
+});
