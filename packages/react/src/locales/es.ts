@@ -1,4 +1,4 @@
-import type { LocaleText } from '../components/grid/locale';
+import type { LocaleText } from '../components/grid/locale.js';
 
 /** Spanish (Español) strings for the grid. Pass as `localeText`. */
 export const es: LocaleText = {

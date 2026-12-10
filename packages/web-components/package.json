@@ -29,7 +29,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./bundle": "./dist/cobalt-grid.bundle.js"
+    "./bundle": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/cobalt-grid.bundle.js"
+    }
   },
   "files": [
     "LICENSE",

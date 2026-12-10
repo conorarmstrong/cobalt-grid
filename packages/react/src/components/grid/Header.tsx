@@ -11,6 +11,18 @@ import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
 
+/** Selectable rows per processed-rows array, so the header does not recount on every render. */
+const selectableCounts = new WeakMap<object, number>();
+function countSelectable(rows: ReadonlyArray<{ kind?: string } | undefined>): number {
+  let n = selectableCounts.get(rows);
+  if (n === undefined) {
+    n = 0;
+    for (const r of rows) if (r && r.kind !== 'group' && r.kind !== 'detail') n++;
+    selectableCounts.set(rows, n);
+  }
+  return n;
+}
+
 export const COLUMN_DRAG_MIME = 'application/x-cg-column';
 
 /** Stable callbacks for the header; identity never changes. */
@@ -461,14 +473,19 @@ function HeaderInner<T>({
 
   const selectedCount = state.selectedRowIds.size;
   // Mirrors the rows selectAllRows picks, so ids selected before a filter do not count.
-  let selectableCount = 0;
-  let selectedVisible = 0;
-  for (const r of state.processedRows) {
-    if (!r || r.kind === 'group' || r.kind === 'detail') continue;
-    selectableCount++;
-    if (state.selectedRowIds.has(r.id)) selectedVisible++;
+  const selectableCount = countSelectable(state.processedRows);
+  // Only walk the rows when enough ids are selected for "all" to be possible.
+  let allSelected = false;
+  if (selectableCount > 0 && selectedCount >= selectableCount) {
+    allSelected = true;
+    for (const r of state.processedRows) {
+      if (!r || r.kind === 'group' || r.kind === 'detail') continue;
+      if (!state.selectedRowIds.has(r.id)) {
+        allSelected = false;
+        break;
+      }
+    }
   }
-  const allSelected = selectableCount > 0 && selectedVisible === selectableCount;
 
   return (
     <>

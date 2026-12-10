@@ -1266,9 +1266,6 @@ function readZipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
   return entries;
 }
 
-/** Largest padded sheet matrix accepted, in cells. */
-const MAX_SHEET_CELLS = 1 << 25;
-
 async function inflateRaw(data: Uint8Array, limit: number): Promise<Uint8Array> {
   if (typeof DecompressionStream === 'undefined') {
     throw new Error('DecompressionStream is not available in this runtime');
@@ -1583,9 +1580,6 @@ function parseSheetMatrix(
     if (colIdx + 1 > maxCol) maxCol = colIdx + 1;
   }
 
-  if (grid.length * maxCol > MAX_SHEET_CELLS) {
-    throw new Error('Invalid XLSX: sheet is too large');
-  }
   for (const r of grid) while (r.length < maxCol) r.push(null);
   while (grid.length > 0 && grid[grid.length - 1].every((v) => v === null)) grid.pop();
   return grid;

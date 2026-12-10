@@ -1,11 +1,11 @@
-// Shared helper: packs the three publishable packages into a directory.
+// Shared helper: packs the publishable packages into a directory.
 // Run `npm run build:packages` first. Never publishes anything.
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 
 // Dependency order: core first.
-export const PACKAGES = ['core', 'react', 'web-components'];
+export const PACKAGES = ['core', 'react', 'web-components', 'sync'];
 
 export function packAll(destination) {
   for (const name of PACKAGES) {

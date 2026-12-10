@@ -364,7 +364,22 @@ export class GridEngine<T = Record<string, unknown>> {
       this.queuedRowEvents.push(event);
       return;
     }
-    for (const listener of Array.from(this.rowListeners)) listener(event);
+    // One listener that throws must not stop the others or fail a mutation already applied
+    let failure: unknown;
+    let failed = false;
+    for (const listener of Array.from(this.rowListeners)) {
+      try {
+        listener(event);
+      } catch (err) {
+        if (!failed) failure = err;
+        failed = true;
+      }
+    }
+    if (failed) {
+      queueMicrotask(() => {
+        throw failure;
+      });
+    }
   }
 
   private emit(): void {

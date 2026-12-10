@@ -877,7 +877,9 @@ export class SyncClient<T = Record<string, unknown>> {
         }
         this.applyReply(reply);
         if (reply.hasMore) continue;
-        if (wait === 0) await this.sleep(this.pollIntervalMs);
+        // An empty reply with long polling on should have been held by the server. If a proxy
+        // answers at once instead, pause anyway so the loop cannot spin.
+        if (wait === 0 || reply.events.length === 0) await this.sleep(wait === 0 ? this.pollIntervalMs : 1000);
       } catch (err) {
         if (gen !== this.followGen) return;
         const e = toError(err);
