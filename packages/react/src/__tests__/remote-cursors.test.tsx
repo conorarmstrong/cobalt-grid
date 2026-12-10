@@ -52,6 +52,15 @@ describe('remote cursors', () => {
     expect(m.container.querySelector('.cg-remote-cursor')).toBeNull();
   });
 
+  it('shows one user once when two of their tabs are on the same cell', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const m = mount(grid([sam, { ...sam }]));
+    const labels = m.container.querySelectorAll('.cg-remote-cursor-label');
+    expect(labels).toHaveLength(1);
+    expect(err).not.toHaveBeenCalled();
+    err.mockRestore();
+  });
+
   it('outlines the matching cell and labels it with the user name and colour', () => {
     const m = mount(grid([sam]));
     const marks = m.container.querySelectorAll('.cg-remote-cursor');

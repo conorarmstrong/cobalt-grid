@@ -58,7 +58,9 @@ export function cursorsForColumn(row: readonly RemoteCursor[] | undefined, colum
 }
 
 /** Outline and name labels for the users on a cell. Put it inside the cell. */
-export function RemoteCursorMarks({ cursors, t }: { cursors: readonly RemoteCursor[]; t: Translate }) {
+export function RemoteCursorMarks({ cursors: all, t }: { cursors: readonly RemoteCursor[]; t: Translate }) {
+  // One user in two tabs on the same cell is shown once.
+  const cursors = all.filter((c, i) => all.findIndex((o) => o.userName === c.userName) === i);
   return (
     <span
       className="cg-remote-cursor"
