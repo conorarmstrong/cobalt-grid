@@ -75,7 +75,7 @@ const COLUMNS: CobaltGridColumn<InstrumentRow>[] = [
     align: 'right',
     groupHeader: 'Position',
     flashOnChange: true,
-    valueFormatter: (v, r) => `${Number(v) < 0 ? '-' : ''}$${Math.abs(Number(v)).toLocaleString('en-US')}`,
+    valueFormatter: (v) => `${Number(v) < 0 ? '-' : ''}$${Math.abs(Number(v)).toLocaleString('en-US')}`,
     cellStyle: signColor,
   },
 ];
