@@ -227,6 +227,7 @@ function localeKeys() {
 function scanDoc(rel) {
   const text = read(rel);
   const tokens = new Map();
+  const primary = new Set(); // names in a table's first cell or a heading
   const spans = [];
   const add = (str, line) => {
     for (const t of str.match(/[A-Za-z_$][\w$-]*/g) ?? []) {
@@ -243,15 +244,19 @@ function scanDoc(rel) {
       return;
     }
     if (fenced) return add(raw, line);
-    if (/^#{1,6}\s/.test(raw)) add(raw.replace(/^#+\s*/, ''), line);
+    if (/^#{1,6}\s/.test(raw)) {
+      add(raw.replace(/^#+\s*/, ''), line);
+      for (const t of raw.match(/[A-Za-z_$][\w$-]*/g) ?? []) primary.add(t);
+    }
     const isRow = /^\s*\|/.test(raw);
     const firstCell = isRow ? (raw.split('|')[1] ?? '').trim() : '';
     for (const m of raw.matchAll(/`([^`]+)`/g)) {
       add(m[1], line);
+      if (isRow && firstCell.startsWith('`' + m[1] + '`')) for (const t of m[1].match(/[A-Za-z_$][\w$-]*/g) ?? []) primary.add(t);
       spans.push({ text: m[1], line, firstCell: isRow && firstCell.startsWith('`' + m[1] + '`') });
     }
   });
-  return { tokens, spans };
+  return { tokens, primary, spans };
 }
 
 // ---------- Checks ----------
@@ -261,9 +266,12 @@ const problems = [];
 let checked = 0;
 
 const apiDoc = scanDoc(API_DOC);
-const docsFor = (pkg) => {
+// Exports have distinctive names, so any mention counts. Members often have common names
+// such as `name` or `mode`, so a member counts only when it heads a table row or a heading.
+const docsFor = (pkg, strict = false) => {
   const readme = scanDoc(`packages/${pkg}/README.md`);
-  return (name) => apiDoc.tokens.has(name) || readme.tokens.has(name);
+  const key = strict ? 'primary' : 'tokens';
+  return (name) => apiDoc[key].has(name) || readme[key].has(name);
 };
 
 for (const pkg of PACKAGES) {
@@ -280,7 +288,7 @@ for (const { pkg, type } of MEMBER_TYPES) {
     problems.push(res.error);
     continue;
   }
-  const mentioned = docsFor(pkg);
+  const mentioned = docsFor(pkg, true);
   for (const m of res.members) {
     checked++;
     if (!mentioned(m.name)) undocumented.push({ group: `${type} member`, name: m.name, where: m.where });
@@ -290,7 +298,7 @@ for (const { pkg, type } of MEMBER_TYPES) {
 const el = elementSurface();
 if (el.error) problems.push(el.error);
 else {
-  const mentioned = docsFor('web-components');
+  const mentioned = docsFor('web-components', true);
   for (const [group, list] of [
     ['<cobalt-grid> attribute', el.attributes],
     ['<cobalt-grid> property', el.properties],
@@ -309,7 +317,7 @@ if (loc.error) problems.push(loc.error);
 else {
   for (const k of loc.members) {
     checked++;
-    if (!apiDoc.tokens.has(k.name)) undocumented.push({ group: 'localeText key', name: k.name, where: k.where });
+    if (!apiDoc.primary.has(k.name)) undocumented.push({ group: 'localeText key', name: k.name, where: k.where });
   }
 }
 
