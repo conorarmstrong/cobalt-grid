@@ -57,7 +57,7 @@ describe('IntegratedChart pie', () => {
 
 function expectFullDisc(c: HTMLElement) {
   {
-    const slice = c.querySelector('svg [fill="#6366f1"]:not(rect)');
+    const slice = c.querySelector('svg [fill="var(--cg-accent)"]:not(rect)');
     expect(slice).not.toBeNull();
     if (slice!.tagName === 'path') {
       // A path whose arc ends where it starts is zero length and SVG skips it.
@@ -82,8 +82,8 @@ describe('IntegratedChart fractional values', () => {
       ],
       'line'
     );
-    const ticks = Array.from(c.querySelectorAll('svg > g:first-child text')).map((n) => n.textContent);
-    expect(ticks).toEqual(['0', '0.4', '0.8']);
+    const ticks = Array.from(c.querySelectorAll('svg > g text[text-anchor="end"]')).map((n) => n.textContent);
+    expect(ticks).toEqual(['0', '0.2', '0.4', '0.6', '0.8']);
   });
 });
 
