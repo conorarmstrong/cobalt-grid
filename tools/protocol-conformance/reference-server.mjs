@@ -2,7 +2,7 @@
 // Minimal in-memory reference server for docs/PROTOCOL.md, HTTP polling binding only.
 // It serves the conformance fixture table and nothing else. It is a test aid, not production code.
 //
-//   node reference-server.mjs [--port 8080] [--mode <name>] [--regex]
+//   node reference-server.mjs [--port 8080] [--mode <name>] [--regex] [--no-grouping]
 //
 // Broken modes, each one breaks a rule on purpose so the kit can be shown to catch it:
 //   ignore-versions   never rejects with version_conflict
@@ -12,11 +12,12 @@
 //   reset-keeps-seq   a fixture reset leaves seq where it is
 //   reuse-keys        a removed key can be added again
 //   stale-long-poll   a held long poll that a reset overtakes still answers changes
+//   groups-ignore-filters   group counts ignore the filters and search
 
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 
-export const MODES = ['ignore-versions', 'replay-twice', 'reject-bumps-seq', 'nulls-first', 'reset-keeps-seq', 'reuse-keys', 'stale-long-poll'];
+export const MODES = ['ignore-versions', 'replay-twice', 'reject-bumps-seq', 'nulls-first', 'reset-keeps-seq', 'reuse-keys', 'stale-long-poll', 'groups-ignore-filters'];
 
 const TABLE = 'cg_conformance';
 const LIMITS = { maxBlockSize: 500, maxOperations: 500, maxChanges: 500, maxWait: 10 };
@@ -44,6 +45,18 @@ const OPERATORS = {
   isEmpty: ['text', 'number', 'boolean', 'date'], isNotEmpty: ['text', 'number', 'boolean', 'date'],
   regex: ['text'],
 };
+
+const AGG_TYPES = { sum: ['number'], avg: ['number'], min: ['number', 'date'], max: ['number', 'date'], count: ['text', 'number', 'boolean', 'date'] };
+
+function aggregate(rows, { colKey, fn }) {
+  const vals = rows.map((r) => r.values[colKey]).filter((v) => !isEmpty(v));
+  if (fn === 'count') return vals.length;
+  if (!vals.length) return null;
+  if (fn === 'min') return vals.reduce((a, b) => (b < a ? b : a));
+  if (fn === 'max') return vals.reduce((a, b) => (b > a ? b : a));
+  const sum = vals.reduce((a, b) => a + b, 0);
+  return fn === 'sum' ? sum : sum / vals.length;
+}
 
 const ID = /^[A-Za-z0-9._:-]{1,64}$/;
 
@@ -104,7 +117,7 @@ const fullValues = (v) => Object.fromEntries(COLUMNS.map((c) => [c.key, v[c.key]
 
 // ---------- the server ----------
 
-export function createReferenceServer({ mode = null, regex = false } = {}) {
+export function createReferenceServer({ mode = null, regex = false, grouping = true } = {}) {
   if (mode !== null && !MODES.includes(mode)) throw new Error(`Unknown mode ${mode}`);
 
   const state = {
@@ -117,7 +130,7 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
     nextKey: 9000,
     waiters: new Set(),
   };
-  const features = { longPoll: true, sse: false, websocket: false, presence: false, regex };
+  const features = { longPoll: true, sse: false, websocket: false, presence: false, regex, grouping };
 
   // ----- reading -----
 
@@ -204,6 +217,26 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
     }
     body.filters.forEach(checkFilter);
     for (const g of body.groupColumns) if (typeof g !== 'string' || !COL.has(g)) throw bad('unknown group column');
+    const groupKeys = body.groupKeys ?? [];
+    const aggregates = body.aggregates ?? [];
+    if (!Array.isArray(groupKeys)) throw bad('groupKeys must be an array');
+    if (!Array.isArray(aggregates)) throw bad('aggregates must be an array');
+    if (!features.grouping && (body.groupColumns.length || groupKeys.length || aggregates.length)) {
+      throw bad('this server does not support grouping');
+    }
+    if (groupKeys.length > body.groupColumns.length) throw bad('groupKeys is longer than groupColumns');
+    groupKeys.forEach((k, i) => {
+      if (k === null) return;
+      if (k === '' || !typeMatches(COL.get(body.groupColumns[i]).type, k)) throw bad('groupKeys value has the wrong type');
+    });
+    const seenAgg = new Set();
+    for (const a of aggregates) {
+      const col = isObj(a) && typeof a.colKey === 'string' ? COL.get(a.colKey) : undefined;
+      const allowed = isObj(a) ? AGG_TYPES[a.fn] : undefined;
+      if (!col || !allowed || !allowed.includes(col.type)) throw bad('bad aggregate item');
+      if (seenAgg.has(a.colKey)) throw bad('a column may appear once in aggregates');
+      seenAgg.add(a.colKey);
+    }
     if (body.endRow - body.startRow > LIMITS.maxBlockSize) {
       throw new RequestError(413, 'too_large', `endRow - startRow is ${body.endRow - body.startRow}; maxBlockSize is ${LIMITS.maxBlockSize}`);
     }
@@ -211,10 +244,16 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
     const tokens = fold(body.quickSearch).trim().split(/\s+/).filter(Boolean);
     const searchCols = COLUMNS.filter((c) => c.searchable).map((c) => c.key);
     let list = state.rows.map((r, index) => ({ r, index }));
-    list = list.filter(({ r }) => body.filters.every((f) => passes(r, f)));
-    list = list.filter(({ r }) => {
+    const inScope = (r) => body.filters.every((f) => passes(r, f)) && searchPasses(r);
+    const searchPasses = (r) => {
       const texts = searchCols.map((k) => textForm(r.values[k])).filter((t) => t !== null);
       return tokens.every((t) => texts.some((x) => x.includes(t)));
+    };
+    const grouped = body.groupColumns.length > 0;
+    if (!(grouped && mode === 'groups-ignore-filters')) list = list.filter(({ r }) => inScope(r));
+    const groupVal = (r, col) => (isEmpty(r.values[col]) ? null : r.values[col]);
+    groupKeys.forEach((k, i) => {
+      list = list.filter(({ r }) => groupVal(r, body.groupColumns[i]) === k);
     });
 
     if (body.sortModel.length) {
@@ -241,6 +280,35 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
         }
         return x.index - y.index;
       });
+    }
+
+    if (groupKeys.length < body.groupColumns.length) {
+      const gcol = body.groupColumns[groupKeys.length];
+      const type = COL.get(gcol).type;
+      const buckets = new Map();
+      for (const { r } of list) {
+        const k = groupVal(r, gcol);
+        if (!buckets.has(k)) buckets.set(k, []);
+        buckets.get(k).push(r);
+      }
+      const item = body.sortModel.find((s) => s.colKey === gcol);
+      const dir = item?.direction === 'desc' ? -1 : 1;
+      const nullsFirst = (item?.nullsPosition ?? 'last') === 'first';
+      const norm = (v) => (type === 'text' ? fold(v) : v);
+      const keys = [...buckets.keys()].sort((a, b) => {
+        if (a === null || b === null) return a === b ? 0 : (a === null) === nullsFirst ? -1 : 1;
+        const x = norm(a);
+        const y = norm(b);
+        if (x !== y) return (x < y ? -1 : 1) * dir;
+        return a < b ? -1 : a > b ? 1 : 0;
+      });
+      const groups = keys.slice(body.startRow, body.endRow).map((key) => {
+        const rows = buckets.get(key);
+        const g = { key, count: rows.length };
+        if (aggregates.length) g.aggregates = Object.fromEntries(aggregates.map((a) => [a.colKey, aggregate(rows, a)]));
+        return g;
+      });
+      return { type: 'blockResponse', table, startRow: body.startRow, endRow: body.endRow, totalRows: keys.length, seq: state.seq, rows: [], groups };
     }
 
     const slice = list.slice(body.startRow, body.endRow);
@@ -600,7 +668,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
   const port = Number(arg('--port') ?? 8080);
   const mode = arg('--mode') ?? null;
-  const server = createReferenceServer({ mode, regex: argv.includes('--regex') });
+  const server = createReferenceServer({ mode, regex: argv.includes('--regex'), grouping: !argv.includes('--no-grouping') });
   server.listen(port, () => {
     console.log(`Reference server on http://localhost:${port}${mode ? ` (broken mode: ${mode})` : ''}`);
   });

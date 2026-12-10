@@ -1,6 +1,7 @@
 import { filterRows, getCellValue } from './data-pipeline.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
+import { ServerGroupTree } from './server-groups.js';
 import type {
   AggregationFnName,
   AuditEntry,
@@ -1067,18 +1068,34 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   private listeners = new Set<() => void>();
   private epoch = 0;
   private tick = 0;
+  /** Cached blocks whose rows are out of date. They stay on screen until refetched. */
+  private stale = new Set<number>();
+  /** Blocks marked stale while a request for them was in flight. */
+  private staleInFlight = new Set<number>();
+  /** Lazy groups, used when the query has group columns. Each group has its own block cache. */
+  public readonly groups: ServerGroupTree<T>;
 
   constructor(
     private dataSource: ServerDataSource<T>,
     private keyOptions: {
       getRowId?: (data: T, index: number) => RowId;
       strictRowKeys?: boolean;
+      /** The data field a column reads, for the cells of group rows. */
+      fieldFor?: (colKey: ColumnKey) => string;
     } = {}
   ) {
     const bs = dataSource.blockSize ?? 100;
     const mc = dataSource.maxCachedBlocks ?? 20;
     this.blockSize = Number.isFinite(bs) && bs >= 1 ? Math.floor(bs) : 100;
     this.maxCachedBlocks = Number.isFinite(mc) && mc >= 1 ? Math.floor(mc) : 20;
+    this.groups = new ServerGroupTree<T>(
+      dataSource,
+      this.blockSize,
+      this.maxCachedBlocks,
+      (records, blockStart) => this.normalizeBlock(records, blockStart),
+      keyOptions.fieldFor
+    );
+    this.groups.subscribe(() => this.notify());
   }
 
   public subscribe(listener: () => void): () => void {
@@ -1095,7 +1112,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   }
 
   public getCachedBlockCount(): number {
-    return this.cache.size;
+    return this.cache.size + this.groups.getCachedBlockCount();
   }
 
   public getRow(index: number): GridRow<T> | null {
@@ -1110,6 +1127,63 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     this.epoch++;
     this.cache.clear();
     this.inflight.clear();
+    this.stale.clear();
+    this.staleInFlight.clear();
+    this.groups.reset();
+  }
+
+  public isBlockStale(blockIndex: number): boolean {
+    return this.stale.has(blockIndex);
+  }
+
+  public getStaleBlockCount(): number {
+    return this.stale.size + this.groups.getStaleBlockCount();
+  }
+
+  /**
+   * Mark cached blocks stale, all of them when `blocks` is omitted. Their rows stay in
+   * the cache and keep showing until `ensureRangeLoaded` next covers the block and the
+   * new response arrives. A block that is in flight is marked too, so a response that was
+   * requested before the change is shown but still counts as stale.
+   */
+  public markStale(blocks?: number[]): void {
+    if (!blocks) this.groups.markStale();
+    const targets = blocks ?? [...this.cache.keys(), ...this.inflight.keys()];
+    for (const b of targets) {
+      if (this.cache.has(b)) this.stale.add(b);
+      if (this.inflight.has(b)) this.staleInFlight.add(b);
+    }
+  }
+
+  /**
+   * Replace the data of a cached row, found by key. `patch` is merged into the row's data.
+   * Returns false when no cached block holds the row. Notifies listeners on success.
+   */
+  public updateRow(rowId: RowId, patch: Partial<T>): boolean {
+    for (const block of this.cache.values()) {
+      const at = block.rows.findIndex((r) => r.id === rowId);
+      if (at < 0) continue;
+      const row = block.rows[at];
+      block.rows[at] = { ...row, data: { ...row.data, ...patch } };
+      this.notify();
+      return true;
+    }
+    return this.groups.updateRow(rowId, patch);
+  }
+
+  /** Set the total row count. Blocks that start past the new total are dropped. */
+  public setTotalRows(total: number): void {
+    if (!Number.isFinite(total) || total < 0) return;
+    const next = Math.floor(total);
+    if (next === this.totalRows) return;
+    this.totalRows = next;
+    for (const k of Array.from(this.cache.keys())) {
+      if (k * this.blockSize >= next) {
+        this.cache.delete(k);
+        this.stale.delete(k);
+      }
+    }
+    this.notify();
   }
 
   public invalidate(): void {
@@ -1137,15 +1211,17 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     const promises: Promise<void>[] = [];
     for (let b = firstBlock; b <= lastBlock; b++) {
       const cached = this.cache.get(b);
+      const pending = this.inflight.get(b);
       if (cached) {
         cached.lastAccessed = ++this.tick;
-        continue;
+        // A stale block is refetched, with its old rows kept until the new ones arrive
+        if (!this.stale.has(b)) continue;
       }
-      const pending = this.inflight.get(b);
       if (pending) {
         promises.push(pending);
         continue;
       }
+      this.staleInFlight.delete(b);
 
       const epoch = this.epoch;
       const blockStart = b * this.blockSize;
@@ -1160,14 +1236,22 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         const normalized = this.normalizeBlock(res.rows, blockStart);
         this.totalRows = res.totalRows;
         this.cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.tick });
+        if (this.staleInFlight.delete(b)) this.stale.add(b);
+        else this.stale.delete(b);
         for (const k of Array.from(this.cache.keys())) {
-          if (k * this.blockSize >= this.totalRows) this.cache.delete(k);
+          if (k * this.blockSize >= this.totalRows) {
+            this.cache.delete(k);
+            this.stale.delete(k);
+          }
         }
         this.evictLRU();
         this.notify();
       })();
       const p: Promise<void> = load.finally(() => {
-        if (this.inflight.get(b) === p) this.inflight.delete(b);
+        if (this.inflight.get(b) === p) {
+          this.inflight.delete(b);
+          this.staleInFlight.delete(b);
+        }
       });
       this.inflight.set(b, p);
       promises.push(p);
@@ -1219,6 +1303,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       }
       if (oldestKey === null) break;
       this.cache.delete(oldestKey);
+      this.stale.delete(oldestKey);
     }
   }
 }

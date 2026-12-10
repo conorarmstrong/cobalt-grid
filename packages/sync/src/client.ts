@@ -134,7 +134,7 @@ export class SyncClient<T = Record<string, unknown>> {
   readonly mode: SyncMode;
 
   private readonly transport: Transport;
-  private readonly adapter: EngineAdapter<T> | null;
+  private adapter: EngineAdapter<T> | null;
   private readonly timers: Timers;
   private readonly idField: string | null;
   private readonly makeKey: () => string;
@@ -165,7 +165,18 @@ export class SyncClient<T = Record<string, unknown>> {
   private retired = new Set<string>();
   private unlisten: (() => void) | null = null;
   /** What the server-side row model last asked for, to decide which updates make blocks stale. */
-  private view = { sort: new Set<string>(), filter: new Set<string>(), search: false };
+  private view = {
+    sort: new Set<string>(),
+    filter: new Set<string>(),
+    search: false,
+    /** Group columns the server is grouping by, outermost first. Empty when it is not grouping. */
+    group: [] as string[],
+    /** Columns that group aggregates are computed from. */
+    aggregated: new Set<string>(),
+  };
+  /** Group paths that pushed changes made stale, until the batch ends. */
+  private groupStale: unknown[][] = [];
+  private groupStaleAll = false;
 
   // Outbound.
   private queue: Operation[] = [];
@@ -463,10 +474,21 @@ export class SyncClient<T = Record<string, unknown>> {
   // ==================== SERVER-SIDE ROW MODEL ====================
 
   /**
+   * Hand the client the engine that uses `createServerDataSource()`. The engine needs the
+   * data source to exist, so it cannot be passed in the options. Pushed updates then patch
+   * loaded rows in place and changes that move rows mark its blocks stale. Blocks mode only.
+   */
+  attachEngine(engine: SyncEngine<T>): void {
+    if (this.mode !== 'blocks') throw new Error('attachEngine is for blocks mode. Rows mode takes the engine in its options.');
+    this.adapter = new EngineAdapter<T>(engine);
+  }
+
+  /**
    * A data source for the engine's server-side row model. Blocks are fetched over the
    * transport. Rows get `id` set to the row key, unless `rowIdField` says otherwise, and
    * pending edits are laid over them. Add `serverSide: client.createServerDataSource()`
-   * to the engine options, and subscribe to `invalidate` events to refresh.
+   * to the engine options, then call `attachEngine(engine)`. Without an engine, subscribe to
+   * `invalidate` events to refresh.
    */
   createServerDataSource(options: ServerDataSourceOptions = {}): ServerDataSource<T> {
     const limit = this.info?.limits.maxBlockSize ?? 100;
@@ -475,10 +497,16 @@ export class SyncClient<T = Record<string, unknown>> {
       blockSize,
       maxCachedBlocks: options.maxCachedBlocks,
       getRows: async (request: ServerBlockRequest): Promise<ServerBlockResponse<T>> => {
+        // Group only when the server says it can. Otherwise ask for flat rows and let the grid cope.
+        const grouped = request.groupColumns.length > 0 && this.info?.features.grouping === true;
+        // A server answers 400 to an aggregate it cannot compute, so only send the ones it can
+        const aggregates = grouped ? (request.aggregates ?? []).filter((a) => this.canAggregate(String(a.colKey), a.fn)) : [];
         this.view = {
           sort: new Set(request.sortModel.map((s) => String(s.colKey))),
           filter: new Set(request.filters.map((f) => String(f.colKey))),
           search: request.quickSearch.trim() !== '',
+          group: grouped ? request.groupColumns.map(String) : [],
+          aggregated: new Set(aggregates.map((a) => String(a.colKey))),
         };
         const res = await this.transport.getBlock({
           type: 'blockRequest',
@@ -492,8 +520,21 @@ export class SyncClient<T = Record<string, unknown>> {
           })),
           filters: request.filters.map((f) => ({ ...f }) as never),
           quickSearch: request.quickSearch,
-          groupColumns: request.groupColumns,
+          groupColumns: grouped ? request.groupColumns : [],
+          ...(grouped ? { groupKeys: (request.groupKeys ?? []) as WireScalar[] } : {}),
+          ...(aggregates.length > 0 ? { aggregates: aggregates.map((a) => ({ colKey: String(a.colKey), fn: a.fn })) } : {}),
         });
+        if (res.groups) {
+          return {
+            rows: [],
+            totalRows: res.totalRows,
+            groups: res.groups.map((g) => ({
+              key: g.key,
+              count: g.count,
+              ...(g.aggregates ? { aggregates: { ...g.aggregates } } : {}),
+            })),
+          };
+        }
         const out: T[] = [];
         for (const r of res.rows) {
           const held = this.rows.get(r.key);
@@ -1050,7 +1091,15 @@ export class SyncClient<T = Record<string, unknown>> {
   private flushInvalidate(): void {
     if (this.invalidateQueued) {
       this.invalidateQueued = false;
-      this.invalidateNow();
+      this.groupStale = [];
+      this.groupStaleAll = false;
+      this.staleNow();
+    } else if (this.groupStaleAll || this.groupStale.length > 0) {
+      const paths = this.groupStaleAll ? undefined : this.groupStale;
+      this.groupStale = [];
+      this.groupStaleAll = false;
+      this.adapter?.markGroupsStale(paths);
+      this.emit({ type: 'invalidate' });
     }
   }
 
@@ -1164,32 +1213,80 @@ export class SyncClient<T = Record<string, unknown>> {
     const row = this.rows.get(entry.key);
     switch (entry.kind) {
       case 'update': {
+        const fields = Object.keys(entry.fields);
         if (row) {
           if (entry.version <= row.version) break;
+          const was = this.groupPath(row.values);
           row.version = entry.version;
           Object.assign(row.values, entry.fields);
-          if (this.usedByView(Object.keys(entry.fields), true)) this.invalidateQueued = true;
-        } else if (this.usedByView(Object.keys(entry.fields), false)) {
+          // Show the new values at once, then let blocks refetch if the row may now sort or filter elsewhere
+          this.adapter?.patchLoaded(entry.key, this.displayData(entry.key));
+          if (this.usedByView(fields, true)) this.invalidateQueued = true;
+          else this.markGroupsChanged(fields, was, this.groupPath(row.values));
+        } else if (this.usedByView(fields, false)) {
           this.invalidateQueued = true;
+        } else {
+          // A row we do not hold: its groups are unknown, so any group it could belong to may change
+          this.markGroupsChanged(fields, null, null);
         }
         break;
       }
       case 'move':
         if (row && entry.version > row.version) row.version = entry.version;
-        if (this.view.sort.size === 0) this.invalidateQueued = true;
+        if (this.view.sort.size === 0) {
+          if (this.view.group.length > 0) this.markGroupPath(row ? this.groupPath(row.values) : null);
+          else this.invalidateQueued = true;
+        }
         break;
       case 'add':
         if (own && entry.tempKey !== undefined && entry.tempKey !== entry.key) {
           this.replaceKey(entry.tempKey, entry.key);
         }
-        this.invalidateQueued = true;
+        if (this.view.group.length > 0) this.markGroupPath(this.groupPath(entry.values));
+        else this.invalidateQueued = true;
         break;
       case 'remove':
+        if (this.view.group.length > 0) this.markGroupPath(row ? this.groupPath(row.values) : null);
         this.rows.delete(entry.key);
         this.retired.add(entry.key);
-        this.invalidateQueued = true;
+        if (this.view.group.length === 0) this.invalidateQueued = true;
         break;
     }
+  }
+
+  /** Can the server compute `fn` over this column? Mirrors the aggregate rules in docs/PROTOCOL.md. */
+  private canAggregate(colKey: string, fn: string): boolean {
+    const col = this.info?.columns.find((c) => c.key === colKey);
+    if (!col) return false;
+    if (fn === 'sum' || fn === 'avg') return col.type === 'number';
+    if (fn === 'min' || fn === 'max') return col.type === 'number' || col.type === 'date';
+    return fn === 'count';
+  }
+
+  /** The group values of a row, outermost group column first. Empty cells are null, as on the wire. */
+  private groupPath(values: WireValues): unknown[] {
+    return this.view.group.map((c) => {
+      const v = values[c];
+      return v === undefined || v === '' ? null : v;
+    });
+  }
+
+  /** Mark the groups on a row's path stale. A null path means the row is unknown: mark every group. */
+  private markGroupPath(path: unknown[] | null): void {
+    if (path === null) this.groupStaleAll = true;
+    else this.groupStale.push(path);
+  }
+
+  /**
+   * A field changed on a row. It matters to groups when it is a group column, which moves the
+   * row from one group to another, or a column an aggregate reads, which changes the group's value.
+   */
+  private markGroupsChanged(fields: string[], was: unknown[] | null, now: unknown[] | null): void {
+    if (this.view.group.length === 0) return;
+    const moved = fields.some((f) => this.view.group.includes(f));
+    if (!moved && !fields.some((f) => this.view.aggregated.has(f))) return;
+    this.markGroupPath(was);
+    if (moved && now) this.markGroupPath(now);
   }
 
   /** Does a change to these fields touch a column the current query depends on? */
@@ -1343,6 +1440,12 @@ export class SyncClient<T = Record<string, unknown>> {
   }
 
   // ==================== MISC ====================
+
+  /** Pushed changes made cached blocks stale. They refetch when next in view. */
+  private staleNow(): void {
+    this.adapter?.markStale();
+    this.emit({ type: 'invalidate' });
+  }
 
   private invalidateNow(): void {
     this.adapter?.invalidate();

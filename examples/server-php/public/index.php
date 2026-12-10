@@ -14,6 +14,7 @@ $src = dirname(__DIR__) . '/src';
 require $src . '/http.php';
 require $src . '/db.php';
 require $src . '/blocks.php';
+require $src . '/groups.php';
 require $src . '/mutations.php';
 require $src . '/changes.php';
 

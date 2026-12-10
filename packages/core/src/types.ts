@@ -253,11 +253,39 @@ export interface ServerBlockRequest {
   filters: ColumnFilter[];
   quickSearch: string;
   groupColumns: ColumnKey[];
+  /**
+   * Server-side grouping. The group values on the way down to the level asked for: `[]` or
+   * absent for the outermost level, one value per level already opened after that. Fewer
+   * values than `groupColumns` asks for the groups of the next column. As many asks for the
+   * rows of the innermost group. An empty group value is `null`.
+   */
+  groupKeys?: unknown[];
+  /** Server-side grouping. Aggregates the groups at this level should carry. */
+  aggregates?: ServerAggregate[];
+}
+
+export interface ServerAggregate {
+  colKey: ColumnKey;
+  fn: 'sum' | 'avg' | 'min' | 'max' | 'count';
+}
+
+/** One group at a server-side group level. */
+export interface ServerGroup {
+  /** The group value. `null` for the group of empty cells. */
+  key: unknown;
+  /** Rows under the group that pass the filters and search. */
+  count: number;
+  /** Aggregate values by column key. */
+  aggregates?: Record<ColumnKey, unknown>;
 }
 
 export interface ServerBlockResponse<T = Record<string, unknown>> {
+  /** Rows of the block. Empty when `groups` is set. */
   rows: T[];
+  /** Rows at this level, or groups when `groups` is set. */
   totalRows: number;
+  /** Set when the request asked for a group level. Then `rows` is empty. */
+  groups?: ServerGroup[];
 }
 
 export interface ServerDataSource<T = Record<string, unknown>> {

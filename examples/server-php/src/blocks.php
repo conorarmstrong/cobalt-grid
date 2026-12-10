@@ -46,6 +46,7 @@ function cg_table_info(array $t): string
             'websocket' => false,
             'presence' => false,
             'regex' => false,
+            'grouping' => true,
         ],
     ]);
 }
@@ -293,11 +294,9 @@ function cg_block(array $t, string $body): string
     if ($end - $start > $s['maxBlockSize']) {
         throw new HttpError(413, 'too_large', "endRow - startRow is " . ($end - $start) . "; maxBlockSize is {$s['maxBlockSize']}");
     }
-    foreach ($r->groupColumns as $g) {
-        if (!is_string($g) || !isset($t['byKey'][$g])) {
-            throw cg_bad('Unknown group column');
-        }
-    }
+    $groupCols = cg_group_columns($t, $r->groupColumns);
+    $groupKeys = cg_group_keys($r, $groupCols);
+    $aggs = cg_aggregate_items($t, $r);
 
     $p = [];
     $conds = [];
@@ -308,14 +307,29 @@ function cg_block(array $t, string $body): string
     if ($search !== '') {
         $conds[] = "($search)";
     }
-    $where = $conds ? 'WHERE ' . implode(' AND ', $conds) : '';
     $order = cg_sort_sql($t, $r->sortModel);
+    array_push($conds, ...cg_group_path_sql($groupCols, $groupKeys, $p));
+    $where = $conds ? 'WHERE ' . implode(' AND ', $conds) : '';
     $tbl = '"' . $t['sql'] . '"';
 
     $pdo = cg_db();
     $pdo->exec('BEGIN');
     try {
         $seq = cg_meta($pdo, $t['name'])['seq'];
+        if (count($groupKeys) < count($groupCols)) {
+            [$total, $groups] = cg_group_level($pdo, $t, $where, $p, $groupCols[count($groupKeys)], $r->sortModel, $aggs, $start, $end);
+            $pdo->exec('COMMIT');
+            return cg_json([
+                'type' => 'blockResponse',
+                'table' => $t['name'],
+                'startRow' => $start,
+                'endRow' => $end,
+                'totalRows' => $total,
+                'seq' => $seq,
+                'rows' => [],
+                'groups' => $groups,
+            ]);
+        }
         $total = (int) cg_query($pdo, "SELECT COUNT(*) FROM $tbl $where", $p)->fetchColumn();
         $rows = [];
         $stmt = cg_query(

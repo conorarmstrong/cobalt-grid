@@ -35,14 +35,14 @@ function runCli(args) {
   });
 }
 
-test('the kit covers every checklist number from 1 to 68', () => {
-  assert.deepEqual(tests.map((t) => t.n).sort((a, b) => a - b), Array.from({ length: 68 }, (_, i) => i + 1));
+test('the kit covers every checklist number from 1 to 83', () => {
+  assert.deepEqual(tests.map((t) => t.n).sort((a, b) => a - b), Array.from({ length: 83 }, (_, i) => i + 1));
 });
 
 test('the correct reference server passes every test', async () => {
   await withServer({}, async (url) => {
     const results = await runKit({ url });
-    assert.equal(results.length, 68);
+    assert.equal(results.length, 83);
     const failed = results.filter((r) => r.status === 'fail');
     assert.deepEqual(failed, []);
     assert.equal(results.filter((r) => r.status === 'skip').length, 0);
@@ -55,6 +55,14 @@ test('the reference server with regex enabled passes every test', async () => {
   });
 });
 
+test('a reference server without grouping passes and skips the grouping tests', async () => {
+  await withServer({ grouping: false }, async (url) => {
+    const results = await runKit({ url });
+    assert.deepEqual(results.filter((r) => r.status === 'fail'), []);
+    assert.deepEqual(results.filter((r) => r.status === 'skip').map((r) => r.n), Array.from({ length: 15 }, (_, i) => i + 69));
+  });
+});
+
 // Each broken mode must fail at least these checklist numbers.
 const BROKEN = {
   'ignore-versions': [29, 46, 48],
@@ -64,6 +72,7 @@ const BROKEN = {
   'reset-keeps-seq': [61, 65, 68],
   'reuse-keys': [66],
   'stale-long-poll': [68],
+  'groups-ignore-filters': [76, 77],
 };
 
 for (const [mode, expected] of Object.entries(BROKEN)) {

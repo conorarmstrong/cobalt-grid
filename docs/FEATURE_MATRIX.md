@@ -84,7 +84,7 @@ Known limits of this check:
 | Column virtualisation | Community | Supported | It switches off while `colSpan`, `rowSpan` or `autoMergeColumns` is in use. | - |
 | Infinite row model | Community | Partial | Blocks load as the user scrolls, with sort, filter and search sent to your API. Every response must carry `totalRows`, so an unknown total is not possible. Read-only. Pagination is ignored. | Proposed: let a response omit `totalRows` and carry `hasMore`. Size: medium. |
 | Server-side row model | Enterprise | Partial | The same flat block loader as above. See the next four rows for what it lacks. | 3.10, 3.16 |
-| Server-side grouping and aggregation | Enterprise | Missing | `groupColumns` is sent, but the grid builds no group rows from server data. | 3.16 |
+| Server-side grouping and aggregation | Enterprise | Partial | Groups load lazily, one level at a time, with child counts, skeleton rows and sum, avg, min, max and count aggregates. The column menu does not offer "Group by" in this mode, and there is no server-side pivot. | - |
 | Server-side pivot and tree data | Enterprise | Missing | Client-side only. | Not planned: each backend would need its own pivot and tree contract. Client-side pivot and tree cover data that fits in memory. |
 | Server-side edits and transactions | Enterprise | Missing | Cell edits are not applied to server rows. Call `refreshServerSide()` after changing data. | 3.8, 3.11 |
 | Viewport row model | Not checked | Missing | No such model. | Not planned: server-side blocks with pushed changes (3.10) serve the same need. |
@@ -283,7 +283,7 @@ A row counts for one, whatever its size. The totals are a rough guide, not a sco
 ## Largest gaps
 
 1. No side bar or tool panels. Grouping, pivoting, values and filters are set in code or through the header.
-2. The server-side row model is flat and read-only. No server-side grouping, pivot, tree data, edits or unknown total.
+2. The server-side row model is read-only. It has lazy server-side groups, but no pivot, tree data, edits or unknown total.
 3. No wrapped text and no automatic row height.
 4. No nested column groups and no right-to-left layout.
 5. Charts have five types and no tool panels.

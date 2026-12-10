@@ -15,7 +15,7 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isTemp = (k) => k.startsWith('tmp:');
 const keyLength = (k) => charLength(k);
 
-export const FEATURES = Object.freeze({ longPoll: true, sse: true, websocket: true, presence: false, regex: false });
+export const FEATURES = Object.freeze({ longPoll: true, sse: true, websocket: true, presence: false, regex: false, grouping: true });
 
 export class Store {
   /**
@@ -157,6 +157,7 @@ export class Store {
 
   blocks(t, body) {
     const q = buildBlockQuery(t, body, this.limits);
+    if (q.group) return this.groupBlocks(t, body, q);
     return this.db.transaction(() => {
       const total = this.stmt(`SELECT count(*) AS n FROM ${t.sqlTable}${q.where}`).get(...q.params).n;
       const count = Math.max(0, Math.min(body.endRow, total) - body.startRow);
@@ -173,6 +174,35 @@ export class Store {
         totalRows: total,
         seq: this.state(t.name).seq,
         rows,
+      };
+    })();
+  }
+
+  // One level of groups, with counts and aggregates. GROUP BY runs in the database.
+  groupBlocks(t, body, q) {
+    const { column, expr, order, aggregates } = q.group;
+    const inner = `SELECT ${expr} AS g, count(*) AS n${aggregates.map((a) => `, ${a.sql} AS ${a.alias}`).join('')} FROM ${t.sqlTable}${q.where} GROUP BY ${expr}`;
+    return this.db.transaction(() => {
+      const total = this.stmt(`SELECT count(*) AS n FROM (${inner})`).get(...q.params).n;
+      const count = Math.max(0, Math.min(body.endRow, total) - body.startRow);
+      const groups = count
+        ? this.stmt(`SELECT * FROM (${inner})${order} LIMIT ? OFFSET ?`)
+            .all(...q.params, count, body.startRow)
+            .map((r) => {
+              const g = { key: r.g === null ? null : column.type === 'boolean' ? r.g === 1 : r.g, count: r.n };
+              if (aggregates.length) g.aggregates = Object.fromEntries(aggregates.map((a) => [a.key, r[a.alias]]));
+              return g;
+            })
+        : [];
+      return {
+        type: 'blockResponse',
+        table: t.name,
+        startRow: body.startRow,
+        endRow: body.endRow,
+        totalRows: total,
+        seq: this.state(t.name).seq,
+        rows: [],
+        groups,
       };
     })();
   }

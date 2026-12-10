@@ -46,6 +46,10 @@ export interface ReferenceServerOptions {
   /** Events kept in history. Default 1000. */
   retain?: number;
   rows?: number;
+  /** Serve grouped block requests and say so in tableInfo. Default false. */
+  grouping?: boolean;
+  /** The `note` of seed row i, from 1. Default null. Handy as a group column. */
+  seedNote?: (i: number) => string | null;
 }
 
 export class RequestError extends Error {
@@ -73,6 +77,10 @@ export class ReferenceServer {
   /** Keys of removed rows. They are never accepted again until a fixture reset. */
   private removedKeys = new Set<string>();
   private readonly seedCount: number;
+  private readonly grouping: boolean;
+  private readonly seedNote: (i: number) => string | null;
+  /** Every block request received, so tests can see what the grid asked for. */
+  blockLog: BlockRequest[] = [];
   private readonly retain: number;
   private subscribers = new Set<(ev: ChangeEvent) => void>();
   /** Count of mutations whose operations were applied, for tests that check idempotency. */
@@ -86,6 +94,8 @@ export class ReferenceServer {
     this.maxChanges = options.maxChanges ?? 100;
     this.retain = options.retain ?? 1000;
     this.seedCount = options.rows ?? 0;
+    this.grouping = options.grouping ?? false;
+    this.seedNote = options.seedNote ?? (() => null);
     this.rows = this.seedRows();
   }
 
@@ -93,7 +103,7 @@ export class ReferenceServer {
     const rows: Row[] = [];
     for (let i = 1; i <= this.seedCount; i++) {
       const key = `r${String(i).padStart(3, '0')}`;
-      rows.push({ key, version: 1, values: { name: `Row ${i}`, qty: i, note: null, code: `C-${i}` } });
+      rows.push({ key, version: 1, values: { name: `Row ${i}`, qty: i, note: this.seedNote(i), code: `C-${i}` } });
     }
     return rows;
   }
@@ -114,7 +124,7 @@ export class ReferenceServer {
         maxChanges: this.maxChanges,
         maxWait: 0,
       },
-      features: { longPoll: false, sse: true, websocket: true, presence: false, regex: false },
+      features: { longPoll: false, sse: true, websocket: true, presence: false, regex: false, ...(this.grouping ? { grouping: true } : {}) },
     };
   }
 
@@ -122,8 +132,44 @@ export class ReferenceServer {
     if (req.table !== this.table) throw new RequestError('bad_request', 400, 'wrong table');
     if (!(req.endRow > req.startRow) || req.startRow < 0) throw new RequestError('bad_request', 400, 'bad range');
     if (req.endRow - req.startRow > this.maxBlockSize) throw new RequestError('too_large', 413, 'block too large');
-    const end = Math.min(req.endRow, this.rows.length);
-    const rows = this.rows.slice(req.startRow, Math.max(req.startRow, end)).map((r) => ({
+    this.blockLog.push(req);
+    let list = this.rows;
+    if (req.groupColumns.length > 0) {
+      if (!this.grouping) throw new RequestError('bad_request', 400, 'no grouping');
+      const keys = req.groupKeys ?? [];
+      const cell = (r: Row, col: string) => (r.values[col] === '' ? null : (r.values[col] ?? null));
+      keys.forEach((k, i) => {
+        list = list.filter((r) => cell(r, req.groupColumns[i]) === k);
+      });
+      if (keys.length < req.groupColumns.length) {
+        const col = req.groupColumns[keys.length];
+        const buckets = new Map<WireScalar, Row[]>();
+        for (const r of list) buckets.set(cell(r, col), [...(buckets.get(cell(r, col)) ?? []), r]);
+        const order = [...buckets.keys()].sort((a, b) => (a === null ? 1 : b === null ? -1 : a < b ? -1 : a > b ? 1 : 0));
+        const groups = order.slice(req.startRow, req.endRow).map((key) => {
+          const members = buckets.get(key) as Row[];
+          const g: NonNullable<BlockResponse['groups']>[number] = { key, count: members.length };
+          if (req.aggregates?.length) {
+            g.aggregates = Object.fromEntries(
+              req.aggregates.map((a) => [a.colKey, members.reduce((s, m) => s + (Number(m.values[a.colKey]) || 0), 0)])
+            );
+          }
+          return g;
+        });
+        return {
+          type: 'blockResponse',
+          table: this.table,
+          startRow: req.startRow,
+          endRow: req.endRow,
+          totalRows: order.length,
+          seq: this.seq,
+          rows: [],
+          groups,
+        };
+      }
+    }
+    const end = Math.min(req.endRow, list.length);
+    const rows = list.slice(req.startRow, Math.max(req.startRow, end)).map((r) => ({
       key: r.key,
       version: r.version,
       values: { ...r.values },
@@ -133,7 +179,7 @@ export class ReferenceServer {
       table: this.table,
       startRow: req.startRow,
       endRow: req.endRow,
-      totalRows: this.rows.length,
+      totalRows: list.length,
       seq: this.seq,
       rows,
     };

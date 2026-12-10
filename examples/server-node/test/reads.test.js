@@ -35,7 +35,7 @@ describe('discovery', () => {
     );
     assert.ok(r.body.limits.maxBlockSize >= 100 && r.body.limits.maxOperations >= 100 && r.body.limits.maxChanges >= 100);
     assert.ok(r.body.limits.maxWait >= 0 && r.body.limits.maxWait <= 30);
-    assert.deepEqual(Object.keys(r.body.features).sort(), ['longPoll', 'presence', 'regex', 'sse', 'websocket']);
+    assert.deepEqual(Object.keys(r.body.features).sort(), ['grouping', 'longPoll', 'presence', 'regex', 'sse', 'websocket']);
   });
 
   test('errors and headers', async () => {
@@ -224,8 +224,7 @@ describe('quick search and groups', () => {
     assert.deepEqual(await s.keys({ quickSearch: "%' OR 1=1 --" }), []);
   });
 
-  test('groupColumns is checked and ignored', async () => {
-    assert.deepEqual(await s.keys({ groupColumns: ['status'] }), range(1, 50));
+  test('groupColumns names must be known columns', async () => {
     assert.equal((await s.block({ groupColumns: ['nope'] })).status, 400);
   });
 });

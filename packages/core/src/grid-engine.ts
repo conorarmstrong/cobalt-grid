@@ -25,6 +25,8 @@ import {
   RowTransaction,
   RowTransactionResult,
   SerializedGridState,
+  ServerAggregate,
+  ServerBlockRequest,
   SortDirection,
   SortModelItem,
   ValidationResult,
@@ -196,6 +198,7 @@ export class GridEngine<T = Record<string, unknown>> {
       this.ssrm = new ServerSideRowModel<T>(options.serverSide, {
         getRowId: options.getRowId,
         strictRowKeys: this.strictRowKeys,
+        fieldFor: (colKey) => this.state.columns.find((c) => c.key === colKey)?.field ?? colKey,
       });
       this.ssrmBlockSize = options.serverSide.blockSize ?? 100;
       this.ssrmUnsub = this.ssrm.subscribe(() => this.recompute(true, 'rows'));
@@ -618,17 +621,106 @@ export class GridEngine<T = Record<string, unknown>> {
 
   // ==================== SERVER-SIDE ROW MODEL ====================
 
-  private serverQuery() {
+  private serverQuery(): Omit<ServerBlockRequest, 'startRow' | 'endRow'> {
     const s = this.state;
-    return {
+    const query: Omit<ServerBlockRequest, 'startRow' | 'endRow'> = {
       sortModel: s.sortModel,
       filters: s.filters,
       quickSearch: s.quickSearch,
       groupColumns: s.grouping.columns,
     };
+    if (s.grouping.columns.length > 0) {
+      // Columns with a built-in aggregate the server can compute show it on their group rows
+      const aggregates: ServerAggregate[] = [];
+      for (const c of s.columns) {
+        const fn = c.aggFunc;
+        if (fn === 'sum' || fn === 'avg' || fn === 'min' || fn === 'max' || fn === 'count') aggregates.push({ colKey: c.key, fn });
+      }
+      if (aggregates.length > 0) query.aggregates = aggregates;
+    }
+    return query;
+  }
+
+  /** Server-side mode with group columns: groups load lazily, one level per open group. */
+  private isServerGrouped(): boolean {
+    return this.ssrm !== null && this.state.grouping.columns.length > 0;
+  }
+
+  /** Server-side groups start closed. Only a group set to true in `expandedGroups` is open. */
+  private isServerGroupOpen = (groupKey: string): boolean => this.state.grouping.expandedGroups[groupKey] === true;
+
+  private recomputeServerGroups(): void {
+    const ssrm = this.ssrm as ServerSideRowModel<T>;
+    const s = this.state;
+    const query = this.serverQuery();
+    const sig = JSON.stringify(query);
+    const queryChanged = sig !== this.ssrmQuerySig;
+    const refreshing = this.ssrmQuerySig === '\u0000refresh';
+    if (queryChanged) {
+      this.ssrmEpoch++;
+      this.ssrmQuerySig = sig;
+      this.ssrmBlocks.clear();
+      this.ssrmPending.clear();
+      ssrm.groups.setQuery(query);
+    }
+    const { rows } = ssrm.groups.layout(this.isServerGroupOpen);
+    s.processedRows = rows;
+    s.visibleRows = rows;
+    s.totalRowCount = rows.length;
+    s.filteredRowCount = rows.length;
+    s.pageCount = 1;
+    this.virtualizer.updateRows(rows.length, this.defaultRowHeight, undefined);
+    if (queryChanged) {
+      const [a, b] = this.ssrmLastRange;
+      const span = Math.max(this.ssrmBlockSize - 1, b - a);
+      const from = refreshing ? a : 0;
+      this.ssrmLastRange = [from, from + span];
+      this.ensureRowsLoaded(from, from + span);
+    }
+  }
+
+  private ensureServerGroupsLoaded(startRow: number, endRow: number): void {
+    const ssrm = this.ssrm as ServerSideRowModel<T>;
+    this.ssrmLastRange = [startRow, endRow];
+    const epoch = this.ssrmEpoch;
+    const load = ssrm.groups.ensureRangeLoaded(startRow, endRow, this.serverQuery(), this.isServerGroupOpen);
+    if (!load) return;
+    this.ssrmInflight++;
+    if (!this.state.serverSide.loading) {
+      this.state.serverSide = { ...this.state.serverSide, loading: true, error: null };
+      this.emit();
+    }
+    const done = (error: string | null) => {
+      this.ssrmInflight = Math.max(0, this.ssrmInflight - 1);
+      if (epoch !== this.ssrmEpoch) {
+        // Answer for an old query: drop it, but do not leave the loading flag on
+        if (this.ssrmInflight === 0 && this.state.serverSide.loading) {
+          this.state.serverSide = { ...this.state.serverSide, loading: false };
+          this.emit();
+        }
+        return;
+      }
+      this.state.serverSide = {
+        enabled: true,
+        loading: this.ssrmInflight > 0,
+        initialLoad: error ? this.state.serverSide.initialLoad : false,
+        error,
+      };
+      this.recompute(true, 'rows');
+      // A level marked stale while in flight arrives stale: fetch it again if it is in view
+      if (!error && ssrm.groups.getStaleBlockCount() > 0) this.ensureRowsLoaded(...this.ssrmLastRange);
+    };
+    load.then(
+      () => done(null),
+      (err: unknown) => done(err instanceof Error ? err.message : String(err))
+    );
   }
 
   private recomputeServerRows(): void {
+    if (this.isServerGrouped()) {
+      this.recomputeServerGroups();
+      return;
+    }
     const ssrm = this.ssrm as ServerSideRowModel<T>;
     const s = this.state;
 
@@ -689,12 +781,17 @@ export class GridEngine<T = Record<string, unknown>> {
   public ensureRowsLoaded(startRow: number, endRow: number): void {
     const ssrm = this.ssrm;
     if (!ssrm) return;
+    if (this.isServerGrouped()) {
+      this.ensureServerGroupsLoaded(startRow, endRow);
+      return;
+    }
     this.ssrmLastRange = [startRow, endRow];
     const first = Math.max(0, Math.floor(startRow / this.ssrmBlockSize));
     const last = Math.max(first, Math.floor(endRow / this.ssrmBlockSize));
     const requested: number[] = [];
     for (let b = first; b <= last; b++) {
-      if (!this.ssrmBlocks.has(b)) {
+      const refetch = ssrm.isBlockStale(b) && !this.ssrmPending.has(b);
+      if (!this.ssrmBlocks.has(b) || refetch) {
         this.ssrmBlocks.add(b);
         this.ssrmPending.add(b);
         requested.push(b);
@@ -721,7 +818,8 @@ export class GridEngine<T = Record<string, unknown>> {
       }
       for (const b of requested) this.ssrmPending.delete(b);
       if (error) {
-        for (const b of requested) this.ssrmBlocks.delete(b);
+        // A stale block keeps its old rows and stays tracked, so it is retried when next in view
+        for (const b of requested) if (!ssrm.isBlockStale(b)) this.ssrmBlocks.delete(b);
       }
       this.state.serverSide = {
         enabled: true,
@@ -730,6 +828,8 @@ export class GridEngine<T = Record<string, unknown>> {
         error,
       };
       this.recompute(true, 'rows');
+      // A block marked stale while in flight arrives stale: fetch it again if it is in view
+      if (!error && ssrm.getStaleBlockCount() > 0) this.ensureRowsLoaded(...this.ssrmLastRange);
     };
     ssrm.ensureRangeLoaded(startRow, endRow, this.serverQuery()).then(
       () => done(null),
@@ -744,12 +844,61 @@ export class GridEngine<T = Record<string, unknown>> {
     this.ssrm.invalidate();
   }
 
+  /**
+   * Server-side mode: replace fields of a loaded row, found by key, without a refetch.
+   * Returns false when no cached block holds the row.
+   */
+  public updateServerRow(rowId: RowId, patch: Partial<T>): boolean {
+    return this.ssrm ? this.ssrm.updateRow(rowId, patch) : false;
+  }
+
+  /**
+   * Server-side mode: mark cached blocks stale, all of them when `blocks` is omitted.
+   * Stale blocks keep showing their old rows. Those in view refetch at once, the rest
+   * when they next come into view. The scroll position is not touched.
+   */
+  public markServerBlocksStale(blocks?: number[]): void {
+    const ssrm = this.ssrm;
+    if (!ssrm) return;
+    ssrm.markStale(blocks);
+    if (ssrm.getStaleBlockCount() === 0) return;
+    const [a, b] = this.ssrmLastRange;
+    this.ensureRowsLoaded(a, b);
+  }
+
+  /**
+   * Server-side grouping: mark group levels stale. Each path is the group values of a row
+   * that changed, outermost group column first. The levels on the way to it are marked, from
+   * the outermost down to the rows of its innermost group, because every count along the path
+   * changes. With no paths, every level is marked. Stale levels keep their old rows and
+   * refetch when in view.
+   */
+  public markServerGroupsStale(paths?: unknown[][]): void {
+    const ssrm = this.ssrm;
+    if (!ssrm || !this.isServerGrouped()) return;
+    ssrm.groups.markStale(paths);
+    if (ssrm.groups.getStaleBlockCount() === 0) return;
+    const [a, b] = this.ssrmLastRange;
+    this.ensureRowsLoaded(a, b);
+  }
+
+  /** Server-side mode: correct the total row count, for example after a pushed add or remove. */
+  public setServerTotalRows(total: number): void {
+    this.ssrm?.setTotalRows(total);
+  }
+
   /** Server-side mode: block cache statistics for diagnostics and dashboards. */
-  public getServerSideInfo(): { blockSize: number; cachedBlocks: number; pendingBlocks: number } {
+  public getServerSideInfo(): {
+    blockSize: number;
+    cachedBlocks: number;
+    pendingBlocks: number;
+    staleBlocks: number;
+  } {
     return {
       blockSize: this.ssrmBlockSize,
       cachedBlocks: this.ssrm ? this.ssrm.getCachedBlockCount() : 0,
       pendingBlocks: this.ssrmPending.size,
+      staleBlocks: this.ssrm ? this.ssrm.getStaleBlockCount() : 0,
     };
   }
 
@@ -1557,10 +1706,10 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public toggleGroupExpanded(groupKey: string): void {
-    const current =
-      this.state.grouping.expandedGroups[groupKey] ??
-      this.state.grouping.defaultExpanded ??
-      true;
+    const serverGroups = this.isServerGrouped();
+    const current = serverGroups
+      ? this.isServerGroupOpen(groupKey)
+      : this.state.grouping.expandedGroups[groupKey] ?? this.state.grouping.defaultExpanded ?? true;
     this.state.grouping = {
       ...this.state.grouping,
       expandedGroups: {
@@ -1569,6 +1718,8 @@ export class GridEngine<T = Record<string, unknown>> {
       },
     };
     this.recompute(true);
+    // Opening a server-side group shows skeleton rows at once and loads its first blocks
+    if (serverGroups && !current) this.ensureRowsLoaded(...this.ssrmLastRange);
   }
 
   public setTreeData(treeData: Partial<GridState<T>['treeData']>): void {

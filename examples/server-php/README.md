@@ -94,6 +94,7 @@ PHP_CLI_SERVER_WORKERS=4 CG_SSE=1 php -S localhost:8080 -t public
 | `src/http.php` | Errors, JSON output, body and header helpers. |
 | `src/db.php` | Column allow-list, SQLite connection, schema, seed. |
 | `src/blocks.php` | `tableInfo`, sort, filter and search pushdown. |
+| `src/groups.php` | Server-side grouping and aggregates with SQL `GROUP BY`. |
 | `src/mutations.php` | Mutations, row versions, temporary keys, replay. |
 | `src/changes.php` | Changes since N, SSE, fixture reset. |
 | `tests/run.php` | The test script. |
@@ -125,4 +126,5 @@ PHP_CLI_SERVER_WORKERS=4 CG_SSE=1 php -S localhost:8080 -t public
 - There is no rate limiting.
 - Quick search and sorting fold ASCII letters only, which is what the protocol requires. Other letters are compared as they are.
 - `regex` filters, presence and WebSocket are not offered.
+- Grouping is on (`features.grouping`). One level is read per request. Group values, filters and search terms are bound parameters, and group and aggregate columns come from the allow-list.
 - Only the fixture table exists. To serve your own, add a table to `cg_tables()` in `src/db.php` and start with a fresh database file.

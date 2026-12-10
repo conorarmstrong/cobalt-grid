@@ -27,6 +27,15 @@ const OPERATORS = {
   regex: ['text'],
 };
 
+// Aggregate functions and the column types they accept. See "Grouping" in docs/PROTOCOL.md.
+const AGGREGATES = {
+  sum: ['number'],
+  avg: ['number'],
+  min: ['number', 'date'],
+  max: ['number', 'date'],
+  count: ALL,
+};
+
 const COMPARE = { gt: '>', gte: '>=', lt: '<', lte: '<=' };
 const MAX_LIST = 1000;
 
@@ -134,12 +143,61 @@ function searchTextSql(c) {
   }
 }
 
+const aggregateSql = (c, fn) => (fn === 'count' ? `count(CASE WHEN ${nonEmptySql(c)} THEN 1 END)` : `${fn}(${c.sql})`);
+
+/** Check groupKeys against the group columns and return one condition per key. */
+function pathConditions(t, groupColumns, groupKeys) {
+  if (!Array.isArray(groupKeys)) throw badRequest('groupKeys must be an array');
+  if (groupKeys.length > groupColumns.length) throw badRequest('groupKeys is longer than groupColumns');
+  const conds = [];
+  const params = [];
+  groupKeys.forEach((key, i) => {
+    const c = t.byKey.get(groupColumns[i]);
+    if (key === null) {
+      conds.push(emptySql(c));
+      return;
+    }
+    if (key === '' || !matchesType(c.type, key)) throw badRequest(`groupKeys[${i}] must be a ${c.type} or null`);
+    conds.push(`(${c.sql} = ?)`);
+    params.push(toParam(key));
+  });
+  return { conds, params };
+}
+
+/** Check aggregates and return the SQL select items, aliased a0, a1 and so on. */
+function aggregateItems(t, aggregates) {
+  if (!Array.isArray(aggregates)) throw badRequest('aggregates must be an array');
+  const seen = new Set();
+  return aggregates.map((a, i) => {
+    const c = isObject(a) && typeof a.colKey === 'string' ? t.byKey.get(a.colKey) : undefined;
+    if (!c) throw badRequest('aggregates names an unknown column');
+    if (typeof a.fn !== 'string' || !Object.hasOwn(AGGREGATES, a.fn) || !AGGREGATES[a.fn].includes(c.type)) {
+      throw badRequest(`aggregate ${String(a.fn).slice(0, 16)} is not allowed on ${c.type} column ${c.key}`);
+    }
+    if (seen.has(c.key)) throw badRequest('a column may appear once in aggregates');
+    seen.add(c.key);
+    return { key: c.key, alias: `a${i}`, sql: aggregateSql(c, a.fn) };
+  });
+}
+
+/** How groups at one level are ordered: the sort item for the group column, else ascending, empty last. */
+function groupOrder(c, sortModel) {
+  const item = sortModel.find((s) => s.colKey === c.key);
+  const dir = item && item.direction === 'desc' ? 'DESC' : 'ASC';
+  const nullsFirst = item && item.nullsPosition === 'first';
+  const text = c.type === 'text';
+  return ` ORDER BY CASE WHEN g IS NULL THEN 1 ELSE 0 END ${nullsFirst ? 'DESC' : 'ASC'}, ${text ? 'lower(g)' : 'g'} ${dir}, g ASC`;
+}
+
 /**
  * Validate a blockRequest body and build its SQL pieces.
- * Returns { where, params, order }. where is '' or ' WHERE ...'. order is ' ORDER BY ...'.
+ * Returns { where, params, order, group }. where is '' or ' WHERE ...'. order is ' ORDER BY ...'.
+ * group is null when the request asks for rows. At a group level it holds { expr, order, aggregates, column }.
  */
 export function buildBlockQuery(t, body, limits) {
   const { startRow, endRow, sortModel, filters, quickSearch, groupColumns } = body;
+  const groupKeys = body.groupKeys === undefined ? [] : body.groupKeys;
+  const aggregateList = body.aggregates === undefined ? [] : body.aggregates;
   if (!isProtocolInt(startRow) || !isProtocolInt(endRow)) throw badRequest('startRow and endRow must be integers from 0');
   if (endRow <= startRow) throw badRequest('endRow must be greater than startRow');
   if (endRow - startRow > limits.maxBlockSize) {
@@ -153,6 +211,9 @@ export function buildBlockQuery(t, body, limits) {
   for (const key of groupColumns) {
     if (typeof key !== 'string' || !t.byKey.has(key)) throw badRequest('groupColumns names an unknown column');
   }
+
+  const path = pathConditions(t, groupColumns, groupKeys);
+  const aggregates = aggregateItems(t, aggregateList);
 
   const order = [];
   for (const item of sortModel) {
@@ -199,9 +260,24 @@ export function buildBlockQuery(t, body, limits) {
     for (let i = 0; i < searchable.length; i += 1) params.push(token);
   }
 
+  conds.push(...path.conds);
+  params.push(...path.params);
+
+  let group = null;
+  if (groupKeys.length < groupColumns.length) {
+    const c = t.byKey.get(groupColumns[groupKeys.length]);
+    group = {
+      column: c,
+      expr: c.type === 'text' ? `CASE WHEN ${c.sql} = '' THEN NULL ELSE ${c.sql} END` : c.sql,
+      order: groupOrder(c, sortModel),
+      aggregates,
+    };
+  }
+
   return {
     where: conds.length ? ` WHERE ${conds.join(' AND ')}` : '',
     params,
     order: ` ORDER BY ${order.join(', ')}`,
+    group,
   };
 }
