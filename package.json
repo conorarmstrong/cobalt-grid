@@ -23,7 +23,8 @@
     "check:packages": "node scripts/check-packages.mjs",
     "smoke:consumer": "node scripts/smoke-consumer.mjs",
     "build:bundle": "npm run build --workspace=@cobalt-grid/core && npm run build --workspace=@cobalt-grid/web-components",
-    "size": "node scripts/size.mjs"
+    "size": "node scripts/size.mjs",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
@@ -46,7 +47,9 @@
     "@arethetypeswrong/cli": "^0.18.5",
     "@vitest/coverage-v8": "^2.1.9",
     "publint": "^0.3.25",
-    "esbuild": "^0.25.12"
+    "esbuild": "^0.25.12",
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2"
   },
   "engines": {
     "node": ">=20.0.0"
