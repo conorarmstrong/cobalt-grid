@@ -19,4 +19,12 @@ describe('audit grid-engine', () => {
     expect(rows[1].id).toBe(100);
     expect(rows[200001].id).toBe(2);
   });
+
+  it('getDistinctValues reports NaN as blank and sorts numerically', () => {
+    const engine = new GridEngine<Row>({
+      rows: [3, NaN, 1, NaN, 2].map((a, i) => ({ id: i, a })),
+      columns: [{ key: 'a', title: 'A' }],
+    });
+    expect(engine.getDistinctValues('a')).toEqual([null, 1, 2, 3]);
+  });
 });

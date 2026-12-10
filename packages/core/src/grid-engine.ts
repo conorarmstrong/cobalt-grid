@@ -717,7 +717,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const rows = this.state.rawRows;
     for (let i = 0; i < rows.length && seen.size + dates.size < limit; i++) {
       const v = getCellValue(rows[i], col);
-      if (v === null || v === undefined || v === '') hasBlank = true;
+      if (v === null || v === undefined || v === '' || v !== v) hasBlank = true;
       else if (v instanceof Date) {
         const time = v.getTime();
         if (time === time && !dates.has(time)) dates.set(time, v);
