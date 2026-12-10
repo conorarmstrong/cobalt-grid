@@ -1248,6 +1248,11 @@ function readZipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
   return entries;
 }
 
+/** Largest decompressed XLSX part accepted, to stop deflate bombs. */
+const MAX_INFLATED_BYTES = 256 * 1024 * 1024;
+/** Largest padded sheet matrix accepted, in cells. */
+const MAX_SHEET_CELLS = 1 << 25;
+
 async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
   if (typeof DecompressionStream === 'undefined') {
     throw new Error('DecompressionStream is not available in this runtime');
@@ -1264,6 +1269,10 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
     if (done) break;
     chunks.push(value);
     size += value.length;
+    if (size > MAX_INFLATED_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error('Invalid XLSX: a part is too large when decompressed');
+    }
   }
   const out = new Uint8Array(size);
   let pos = 0;
@@ -1462,6 +1471,9 @@ function parseSheetMatrix(
     if (colIdx + 1 > maxCol) maxCol = colIdx + 1;
   }
 
+  if (grid.length * maxCol > MAX_SHEET_CELLS) {
+    throw new Error('Invalid XLSX: sheet is too large');
+  }
   for (const r of grid) while (r.length < maxCol) r.push(null);
   while (grid.length > 0 && grid[grid.length - 1].every((v) => v === null)) grid.pop();
   return grid;
