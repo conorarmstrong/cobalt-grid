@@ -1,5 +1,6 @@
 import {
   FormulaEngine,
+  StableFormulaSheet,
   GridEngine,
   createEnterprisePipelineHook,
   exportToCSV,
@@ -7,7 +8,6 @@ import {
   exportToPdfBytes,
   exportToXlsxBytes,
   formatCellValue,
-  getCellValue,
   isFormulaError,
   type ColumnDef,
   type GridRow,
@@ -192,6 +192,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private shadow: ShadowRoot;
   private engine: GridEngine<T>;
   private formulaEngine = new FormulaEngine();
+  private sheet = new StableFormulaSheet<T>(this.formulaEngine);
   private unsub: (() => void) | null = null;
   private unsubRows: (() => void) | null = null;
   private editing: { rowIndex: number; colIndex: number } | null = null;
@@ -418,22 +419,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const row = s.visibleRows[rowIndex];
     const col = s.visibleColumns[colIndex];
     if (!row || !col) return undefined;
-    const raw = getCellValue(row, col);
-    if (typeof raw === 'string' && raw.startsWith('=')) {
-      const res = this.formulaEngine.evaluate(
-        raw,
-        {
-          getRawCellValue: (r, c) => {
-            const rr = s.visibleRows[r];
-            const cc = s.visibleColumns[c];
-            return rr && cc ? getCellValue(rr, cc) : undefined;
-          },
-        },
-        { row: rowIndex, col: colIndex }
-      );
-      return isFormulaError(res) ? res.code : res;
-    }
-    return raw;
+    this.sheet.setData(s.rawRows, s.columns);
+    this.sheet.setView(s.visibleRows, s.visibleColumns);
+    const res = this.sheet.evaluate(row, col);
+    return isFormulaError(res) ? res.code : res;
   }
 
   private mountShell(): void {
@@ -578,7 +567,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         if (isEd) {
           const inp = document.createElement('input');
           inp.className = 'cell-input';
-          const raw = getCellValue(row, col);
+          this.sheet.setData(state.rawRows, state.columns);
+          this.sheet.setView(state.visibleRows, state.visibleColumns);
+          const raw = this.sheet.display(row, col);
           inp.value = raw == null ? '' : String(raw);
           let finished = false;
           const commit = () => {
@@ -586,7 +577,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
             if (finished) return;
             finished = true;
             this.editing = null;
-            const raw0 = getCellValue(row, col);
+            const raw0 = this.sheet.display(row, col);
             if (inp.value === (raw0 == null ? '' : String(raw0))) {
               this.render();
               return;
@@ -598,7 +589,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
                 ? Number(inp.value)
                 : col.dataType === 'boolean' && (bool === 'true' || bool === 'false')
                   ? bool === 'true'
-                  : inp.value;
+                  : inp.value.startsWith('=')
+                    ? this.sheet.bind(inp.value)
+                    : inp.value;
             this.engine.updateCell(row.id, col.key, nextVal);
             this.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value: nextVal });
           };

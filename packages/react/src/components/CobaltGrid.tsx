@@ -206,6 +206,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     state,
     getEvaluatedValue,
     getRawFormulaOrValue,
+    prepareRowsForExport,
     commitCellEdit,
     applySmartFill,
     copyRangeToTSV,
@@ -604,7 +605,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     } else if (format === 'json') {
       downloadBlob(new Blob([exportToJSON(rows, cols)], { type: 'application/json' }), `${base}.json`);
     } else if (format === 'xlsx') {
-      const bytes = exportToXlsxBytes(rows, cols, 'Data');
+      const bytes = exportToXlsxBytes(prepareRowsForExport(rows, cols), cols, 'Data');
       downloadBlob(
         new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
         `${base}.xlsx`
@@ -613,7 +614,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const bytes = exportToPdfBytes(rows, cols, 'Grid export');
       downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${base}.pdf`);
     }
-  }, []);
+  }, [prepareRowsForExport]);
 
   // ---------- Imperative API (stable object, live getters) ----------
   const hookRef = useRef(hook);

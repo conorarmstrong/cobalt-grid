@@ -80,7 +80,7 @@ export function cellKey(row: number, col: number): string {
 }
 
 const SHIFT_RE =
-  /"(?:[^"]|"")*"|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|(\$?)([A-Za-z]+)(\$?)(\d+)(?![A-Za-z0-9_.]|\s*\()|[A-Za-z_][A-Za-z0-9_.]*/g;
+  /"(?:[^"]|"")*"|\[[^\]]*\]|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|(\$?)([A-Za-z]+)(\$?)(\d+)(?![A-Za-z0-9_.]|\s*\()|[A-Za-z_][A-Za-z0-9_.]*/g;
 
 /**
  * Shifts relative cell references inside a formula when dragging a fill handle or copy/pasting.

@@ -1,0 +1,367 @@
+import {
+  FormulaEngine,
+  colIndexToLetter,
+  colLetterToIndex,
+  type FormulaCellProvider,
+} from './formula-engine.js';
+import { getCellValue } from './data-pipeline.js';
+import type { ColumnDef, ColumnKey, GridRow, RowId } from './types.js';
+
+/**
+ * How formula references are resolved.
+ * `stable` binds a reference to a row key and a column key when the formula is entered.
+ * `positional` reads `A1` as the first visible row and column at the moment of evaluation.
+ */
+export type FormulaReferenceMode = 'stable' | 'positional';
+
+// A stored formula holds references in two forms. `A1` text is a position in data order and
+// is bound on first sight. A bound reference is `[row|column]` with each key percent encoded,
+// and a leading `$` on either half marks it absolute. Scanning skips strings, numbers,
+// error literals and function names, as `shiftFormulaReferences` does.
+const SCAN_RE =
+  /"(?:[^"]|"")*"|#[A-Za-z0-9/!?]+|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\[(\$?)([^|\]]*)\|(\$?)([^\]]*)\]|(\$?)([A-Za-z]+)(\$?)(\d+)(?![A-Za-z0-9_.]|\s*\()|[A-Za-z_][A-Za-z0-9_.]*/g;
+
+interface Ref {
+  start: number;
+  end: number;
+  absRow: boolean;
+  absCol: boolean;
+  /** Zero based position, for `A1` text */
+  row?: number;
+  col?: number;
+  /** Keys, for a bound reference */
+  rowKey?: string;
+  colKey?: string;
+}
+
+function encodeKey(v: unknown): string {
+  return String(v).replace(/[%|[\]$"]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+}
+
+function decodeKey(v: string): string {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+}
+
+function boundRef(rowId: unknown, colKey: unknown, absRow: boolean, absCol: boolean): string {
+  return `[${absRow ? '$' : ''}${encodeKey(rowId)}|${absCol ? '$' : ''}${encodeKey(colKey)}]`;
+}
+
+function a1Text(row: number, col: number, absRow: boolean, absCol: boolean): string {
+  return `${absCol ? '$' : ''}${colIndexToLetter(col)}${absRow ? '$' : ''}${row + 1}`;
+}
+
+function scanRefs(text: string): Ref[] {
+  const out: Ref[] = [];
+  for (const m of text.matchAll(SCAN_RE)) {
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    if (m[2] !== undefined) {
+      out.push({
+        start,
+        end,
+        absRow: m[1] === '$',
+        absCol: m[3] === '$',
+        rowKey: decodeKey(m[2]),
+        colKey: decodeKey(m[4]),
+      });
+    } else if (m[6] !== undefined) {
+      const row = parseInt(m[8], 10) - 1;
+      if (row < 0) continue;
+      out.push({ start, end, absRow: m[7] === '$', absCol: m[5] === '$', row, col: colLetterToIndex(m[6]) });
+    }
+  }
+  return out;
+}
+
+const RANGE_GAP = /^\s*:\s*$/;
+
+/** Rewrites each reference. A range is offered to `pair` as one unit. Null becomes `#REF!`. */
+function rewrite(
+  text: string,
+  one: (r: Ref) => string | null,
+  pair?: (a: Ref, b: Ref) => string | null
+): string {
+  const refs = scanRefs(text);
+  if (refs.length === 0) return text;
+  let out = '';
+  let at = 0;
+  for (let i = 0; i < refs.length; i++) {
+    const a = refs[i];
+    const b = refs[i + 1];
+    out += text.slice(at, a.start);
+    if (b && RANGE_GAP.test(text.slice(a.end, b.start))) {
+      let piece: string | null;
+      if (pair) piece = pair(a, b);
+      else {
+        const x = one(a);
+        const y = one(b);
+        piece = x === null || y === null ? null : x + text.slice(a.end, b.start) + y;
+      }
+      out += piece ?? '#REF!';
+      at = b.end;
+      i++;
+    } else {
+      out += one(a) ?? '#REF!';
+      at = a.end;
+    }
+  }
+  return out + text.slice(at);
+}
+
+/** Turns `A1` text read against an ordered list of rows and columns into bound references. */
+export function bindFormulaReferences(
+  text: string,
+  rows: ReadonlyArray<{ id: RowId }>,
+  columns: ReadonlyArray<{ key: ColumnKey }>
+): string {
+  if (!text.startsWith('=')) return text;
+  const one = (r: Ref): string | null => {
+    if (r.rowKey !== undefined) return text.slice(r.start, r.end);
+    const row = rows[r.row as number];
+    const col = columns[r.col as number];
+    return row && col ? boundRef(row.id, col.key, r.absRow, r.absCol) : null;
+  };
+  const pair = (a: Ref, b: Ref): string | null => {
+    if (a.rowKey !== undefined || b.rowKey !== undefined) {
+      const x = one(a);
+      const y = one(b);
+      return x === null || y === null ? null : `${x}:${y}`;
+    }
+    // A corner past the end of the data is clamped to the last row or column, so a
+    // habit such as B1:B1000 binds to the rows that exist. A start past the end is a #REF!.
+    const rLast = rows.length - 1;
+    const cLast = columns.length - 1;
+    if (Math.min(a.row as number, b.row as number) > rLast) return null;
+    if (Math.min(a.col as number, b.col as number) > cLast) return null;
+    const ra = rows[Math.min(a.row as number, rLast)];
+    const rb = rows[Math.min(b.row as number, rLast)];
+    const ca = columns[Math.min(a.col as number, cLast)];
+    const cb = columns[Math.min(b.col as number, cLast)];
+    return `${boundRef(ra.id, ca.key, a.absRow, a.absCol)}:${boundRef(rb.id, cb.key, b.absRow, b.absCol)}`;
+  };
+  return rewrite(text, one, pair);
+}
+
+/** True when a formula holds `A1` text that is not yet bound. */
+function hasPlainRef(text: string): boolean {
+  return scanRefs(text).some((r) => r.rowKey === undefined);
+}
+
+interface DataFrame {
+  rowIndex: Map<string, number>;
+  colIndex: Map<string, number>;
+  text: Map<string, string>;
+}
+
+interface ViewMaps {
+  rowIndex: Map<string, number>;
+  colIndex: Map<string, number>;
+}
+
+function indexMaps<T>(rows: ReadonlyArray<GridRow<T>>, cols: ReadonlyArray<ColumnDef<T>>): ViewMaps {
+  const rowIndex = new Map<string, number>();
+  for (let i = 0; i < rows.length; i++) rowIndex.set(String(rows[i].id), i);
+  const colIndex = new Map<string, number>();
+  for (let i = 0; i < cols.length; i++) colIndex.set(cols[i].key, i);
+  return { rowIndex, colIndex };
+}
+
+function ownerKey(rowId: RowId, colKey: ColumnKey): string {
+  return `${String(rowId)}\u0000${colKey}`;
+}
+
+/** Turns bound references into `A1` text for the given positions. A missing key gives `#REF!` when `strict`. */
+function bindingToText(text: string, maps: ViewMaps, strict: boolean): string {
+  return rewrite(text, (r) => {
+    if (r.rowKey === undefined) return text.slice(r.start, r.end);
+    const ri = maps.rowIndex.get(r.rowKey);
+    const ci = maps.colIndex.get(r.colKey as string);
+    if (ri === undefined || ci === undefined) return strict ? null : text.slice(r.start, r.end);
+    return a1Text(ri, ci, r.absRow, r.absCol);
+  });
+}
+
+/**
+ * Evaluates formulas whose references follow records. A formula is evaluated against rows in
+ * data order (`rawRows`) and columns in definition order, so the view cannot change a result.
+ * The view (sorted, filtered, paged rows and visible columns) only decides how `A1` text is
+ * read when a formula is typed and how it is shown.
+ */
+export class StableFormulaSheet<T = Record<string, unknown>> {
+  readonly engine: FormulaEngine;
+  private rows: GridRow<T>[] = [];
+  private cols: ColumnDef<T>[] = [];
+  private viewRows: GridRow<T>[] = [];
+  private viewCols: ColumnDef<T>[] = [];
+  private frame: DataFrame | null = null;
+  private provider: FormulaCellProvider | null = null;
+  private viewMaps: ViewMaps | null = null;
+  private loaded = new Map<string, { source: string; bound: string }>();
+  private plain = new Map<string, boolean>();
+  private aliases = new Map<string, RowId>();
+
+  constructor(engine: FormulaEngine = new FormulaEngine()) {
+    this.engine = engine;
+  }
+
+  /** Sets the underlying data. Cheap when nothing changed. */
+  setData(rows: GridRow<T>[], columns: ColumnDef<T>[]): void {
+    if (rows === this.rows && columns === this.cols) return;
+    this.rows = rows;
+    this.cols = columns;
+    this.frame = null;
+    this.provider = null;
+  }
+
+  /** Sets what the user sees: the visible rows in order and the visible columns in order. */
+  setView(rows: GridRow<T>[], columns: ColumnDef<T>[]): void {
+    if (rows === this.viewRows && columns === this.viewCols) return;
+    this.viewRows = rows;
+    this.viewCols = columns;
+    this.viewMaps = null;
+  }
+
+  /** Keeps references working when a row key is swapped for another. */
+  alias(oldId: RowId, newId: RowId): void {
+    this.aliases.set(String(oldId), newId);
+    this.frame = null;
+    this.provider = null;
+  }
+
+  private getFrame(): DataFrame {
+    if (!this.frame) {
+      const maps = indexMaps(this.rows, this.cols);
+      for (const [oldId, newId] of this.aliases) {
+        const at = maps.rowIndex.get(String(newId));
+        if (at !== undefined && !maps.rowIndex.has(oldId)) maps.rowIndex.set(oldId, at);
+      }
+      this.frame = { ...maps, text: new Map() };
+    }
+    return this.frame;
+  }
+
+  private getViewMaps(): ViewMaps {
+    if (!this.viewMaps) this.viewMaps = indexMaps(this.viewRows, this.viewCols);
+    return this.viewMaps;
+  }
+
+  private rawFormulaText(row: GridRow<T>, col: ColumnDef<T>): string | undefined {
+    const mapped = row.formulas?.[col.key];
+    const raw = mapped ?? getCellValue(row, col);
+    return typeof raw === 'string' && raw.charCodeAt(0) === 61 ? raw : undefined;
+  }
+
+  /** The formula in a cell with every reference bound, or undefined when the cell holds none. */
+  boundFormula(row: GridRow<T>, col: ColumnDef<T>): string | undefined {
+    const stored = this.rawFormulaText(row, col);
+    if (stored === undefined) return undefined;
+    let clean = this.plain.get(stored);
+    if (clean === undefined) {
+      clean = !hasPlainRef(stored);
+      if (this.plain.size >= 20_000) this.plain.clear();
+      this.plain.set(stored, clean);
+    }
+    if (clean) return stored;
+    const key = ownerKey(row.id, col.key);
+    const hit = this.loaded.get(key);
+    if (hit && hit.source === stored) return hit.bound;
+    // Loaded or API written text counts positions in data order and columns in definition order.
+    const bound = bindFormulaReferences(stored, this.rows, this.cols);
+    this.loaded.set(key, { source: stored, bound });
+    return bound;
+  }
+
+  /** Binds every formula in these rows now. Call after rows arrive so later inserts cannot shift them. */
+  bindLoaded(rows: ReadonlyArray<GridRow<T>>): void {
+    for (const row of rows) {
+      if (row.kind === 'group' || row.kind === 'detail') continue;
+      for (const col of this.cols) this.boundFormula(row, col);
+    }
+  }
+
+  /** Reads typed `A1` text against the current view and returns the text to store. */
+  bind(typed: string): string {
+    return bindFormulaReferences(typed, this.viewRows, this.viewCols);
+  }
+
+  /** The text to store for a cell that already holds a formula, for comparing with a new entry. */
+  stored(row: GridRow<T>, col: ColumnDef<T>): string | undefined {
+    return this.boundFormula(row, col);
+  }
+
+  /** What the user sees and edits: `A1` text for the current view, or the plain value. */
+  display(row: GridRow<T>, col: ColumnDef<T>): unknown {
+    const bound = this.boundFormula(row, col);
+    if (bound === undefined) return row.formulas?.[col.key] ?? getCellValue(row, col);
+    return bindingToText(bound, this.getViewMaps(), false);
+  }
+
+  private dataText(bound: string): string {
+    const frame = this.getFrame();
+    let text = frame.text.get(bound);
+    if (text === undefined) {
+      text = bindingToText(bound, frame, true);
+      frame.text.set(bound, text);
+    }
+    return text;
+  }
+
+  private getProvider(): FormulaCellProvider {
+    if (!this.provider) {
+      const rows = this.rows;
+      const cols = this.cols;
+      this.provider = {
+        getRawCellValue: (r, c) => {
+          const row = rows[r];
+          const col = cols[c];
+          return row && col ? getCellValue(row, col) : undefined;
+        },
+        getFormula: (r, c) => {
+          const row = rows[r];
+          const col = cols[c];
+          if (!row || !col) return undefined;
+          const bound = this.boundFormula(row, col);
+          return bound === undefined ? undefined : this.dataText(bound);
+        },
+      };
+    }
+    return this.provider;
+  }
+
+  /** The value of a cell. A formula is evaluated, and a failure comes back as a `FormulaError`. */
+  evaluate(row: GridRow<T>, col: ColumnDef<T>): unknown {
+    const bound = this.boundFormula(row, col);
+    if (bound === undefined) return row.formulas?.[col.key] ?? getCellValue(row, col);
+    const frame = this.getFrame();
+    const origin = {
+      row: frame.rowIndex.get(String(row.id)) ?? -1,
+      col: frame.colIndex.get(col.key) ?? -1,
+    };
+    return this.engine.evaluate(this.dataText(bound), this.getProvider(), origin);
+  }
+
+  /**
+   * Returns the rows with every formula written as `A1` text for the export layout: rows in the
+   * order given, skipping detail and loading rows, and columns in the order given. A reference to
+   * a row or column that is not in the export becomes `#REF!`.
+   */
+  forExport(rows: GridRow<T>[], columns: ColumnDef<T>[]): GridRow<T>[] {
+    const laid = rows.filter((r) => r.kind !== 'detail' && r.kind !== 'loading');
+    const maps = indexMaps(laid, columns);
+    return rows.map((row) => {
+      if (row.kind === 'detail' || row.kind === 'loading' || row.data == null) return row;
+      let formulas: Record<string, string> | undefined;
+      for (const col of columns) {
+        const bound = this.boundFormula(row, col);
+        if (bound === undefined) continue;
+        formulas ??= { ...row.formulas };
+        formulas[col.key] = bindingToText(bound, maps, true);
+      }
+      return formulas ? { ...row, formulas } : row;
+    });
+  }
+}
