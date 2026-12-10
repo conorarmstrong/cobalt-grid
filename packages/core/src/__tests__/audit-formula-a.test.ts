@@ -1,0 +1,17 @@
+import { describe, it, expect } from 'vitest';
+import { FormulaEngine, isFormulaError } from '../formula-engine';
+
+const engine = new FormulaEngine();
+const empty = { getRawCellValue: () => undefined };
+function ev(formula: string): unknown {
+  const res = engine.evaluate(formula, empty);
+  return isFormulaError(res) ? res.code : res;
+}
+
+describe('audit formula A: TEXT formats', () => {
+  it('keeps the currency symbol in [$symbol-locale] groups', () => {
+    expect(ev('=TEXT(1234.5,"[$€-407] #,##0.00")')).toBe('€ 1,234.50');
+    expect(ev('=TEXT(1234.5,"[$£-809]#,##0.00")')).toBe('£1,234.50');
+    expect(ev('=TEXT(1234.5,"[$-409]#,##0.00")')).toBe('1,234.50');
+  });
+});

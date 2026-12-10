@@ -1135,7 +1135,9 @@ function tokenizeFormat(sec: string): FmtToken[] {
       const end = sec.indexOf(']', i);
       const body = end === -1 ? '' : sec.slice(i + 1, end);
       const em = /^(h+|m+|s+)$/i.exec(body);
+      const cur = /^\$([^-]*)(?:-.*)?$/.exec(body);
       if (em) toks.push({ k: 'elapsed', unit: body[0].toLowerCase(), n: body.length });
+      else if (cur && cur[1] !== '') toks.push({ k: 'lit', s: cur[1] });
       i = end === -1 ? sec.length : end + 1;
     } else if ((lc === 'a' && /^a\/p/i.test(sec.slice(i))) || (lc === 'a' && /^am\/pm/i.test(sec.slice(i)))) {
       const long = /^am\/pm/i.test(sec.slice(i));
