@@ -989,6 +989,7 @@ A mutation over WebSocket follows every rule for mutations, including idempotenc
 | `4403` | The caller may not use this table. |
 | `4404` | Unknown table. |
 | `4429` | Rate limited. |
+| `1009` | A frame over the server's size cap. |
 
 A client that receives nothing, heartbeats included, for 60 seconds closes the socket and reconnects. After any close other than `4400`, `4403` or `4404`, the client reconnects with backoff and subscribes from `lastSeq`. A client that does not get a `mutationResult` before the socket closes resends the mutation after reconnecting, or over HTTP.
 
@@ -997,17 +998,51 @@ A client that receives nothing, heartbeats included, for 60 seconds closes the s
 The protocol takes sorts, filters, searches and edits from the browser. Treat every field as hostile. A server:
 
 1. MUST authenticate every request in every binding, including SSE and WebSocket, before reading or writing.
-2. MUST authorise per table, per row and per column. Rows a caller may not see are left out of `totalRows`, blocks and change events. When a change makes a row visible to a caller who could not see it before, that caller's change event carries it as an `add` entry with the whole row. When a change hides a row from a caller, that caller's event carries a `remove` entry. Presence entries for rows or columns a caller may not see are left out of that caller's `presenceList` and pushed presence. Columns a caller may not see are left out of `tableInfo`, `values`, `fields` and `current`. A `set`, `add`, `remove` or `move` the caller may not make is rejected with `forbidden`.
+2. MUST authorise per table, per row and per column. Rows a caller may not see are left out of `totalRows`, blocks and change events. When a change makes a row visible to a caller who could not see it before, that caller's change event carries it as an `add` entry with the whole row. When a change hides a row from a caller, that caller's event carries a `remove` entry. Presence entries for rows or columns a caller may not see are left out of that caller's `presenceList` and pushed presence. Columns a caller may not see are left out of `tableInfo`, `values`, `fields` and `current`. A `set`, `add`, `remove` or `move` the caller may not make is rejected with `forbidden`. The rules for rejecting are in [Authorisation details](#authorisation-details).
 3. MUST check every column key in `sortModel`, `filters`, `groupColumns`, `set` and `add` against an allow-list of the table's visible columns, and every operator against the operator table for that column's type, before building a query. Column keys MUST NOT be pasted into SQL. Map them to known column names.
 4. MUST pass every value from the client, filter values, search tokens, cell values and keys, to the database as a bound parameter. Strings built from client input MUST NOT be concatenated into SQL. When translating `contains`, `startsWith` and `endsWith` to `LIKE`, escape `%`, `_` and the escape character in the value.
-5. MUST enforce `limits.maxBlockSize` and `limits.maxOperations`, and SHOULD cap request bodies, for example at 1 MiB, with `413 too_large`.
-6. SHOULD rate limit per user and per client id, answering `429 rate_limited` with `Retry-After`.
+5. MUST enforce `limits.maxBlockSize` and `limits.maxOperations`, and SHOULD cap request bodies, for example at 1 MiB, with `413 too_large`. The cap applies while the body is read, so a body sent in chunks without a length is stopped too. It also applies to each WebSocket frame, which the server closes with `1009`.
+6. SHOULD rate limit per user and per client id, answering `429 rate_limited` with `Retry-After`. It SHOULD also count failed sign-ins per address and refuse that address for the rest of the window, so credentials and tokens cannot be guessed. Over WebSocket, a mutation over the limit gets an `error` with `rate_limited` and its `mutationId`. The socket stays open. A connection over the limit is closed with `4429`.
 7. MUST validate every cell value against the column type and its own business rules. The client's validation is a convenience, not a control.
 8. MUST NOT enable `regex` unless patterns run in a matcher with a time limit or with linear-time matching, because a crafted pattern can hang a backtracking engine.
 9. MUST take presence identity from its own authentication, never from the message.
 10. MUST NOT expose `{base}/conformance/reset` outside a test deployment.
 11. MUST NOT reveal internal details, such as SQL text or stack traces, in `message` fields.
 12. MUST redact the `token` query parameter of the SSE and WebSocket bindings from its logs where it can, and MUST meet the token rules in the SSE binding.
+
+### Authorisation details
+
+These rules close gaps that a first implementation tends to leave open.
+
+- **A hidden row does not exist.** A `set`, `remove` or `move` on a row the caller may not read, and a `move` whose `afterKey` names such a row, is rejected with `unknown_row`, exactly as for a key that is not there. `forbidden` is for a row the caller can see but may not change. Answering `forbidden` for a hidden row would confirm that it exists.
+- **A hidden column is an unknown column.** A `set` or `add` that names a column the caller may not read is rejected with `bad_request`, as for a column that does not exist. The same holds for `sortModel`, `filters` and `groupColumns`. A column the caller may read but not edit is rejected with `forbidden`, and `tableInfo` lists it with `editable: false`. Quick search looks only at columns the caller may read.
+- **Check the row before and after.** A write rule that looks only at the stored row lets a caller set a field that hands the row to someone else, or add a row they may not own. The server SHOULD apply its write rule to the row as it is and, for a `set`, as it would become. For an `add` it applies the rule to the new row.
+- **A caller may hide a row from themselves.** When a `set` makes a row invisible to its own caller, that caller gets a `remove` entry like anyone else.
+- **Entries are rewritten per caller.** For each stored entry the server compares the row as it was and as it became. Visible before and after: the entry as it is, with hidden columns removed. Hidden before and visible after: an `add` with the whole visible row and the row's current `version`. Visible before and hidden after: a `remove`. Hidden both times: no entry. A `move` or `add` carries the key of the nearest row before it that the caller may see, or `null`, never the key of a hidden row. This holds for `mutationResult` entries too.
+- **History needs the old row.** To rewrite an entry later, the server keeps the row as it was and as it became with the stored event, and never sends that copy. An event stored before row rules were switched on has no copy, so it is dropped for every caller.
+- **A result belongs to its caller.** A stored `mutationResult` is built from the caller's view of the table. A second caller who sends the same client id and mutation id MUST NOT receive it. The server answers `403 forbidden`.
+- **Tokens need a fresh one per connection.** A token is accepted once, so the browser's own `EventSource` reconnect, which repeats the old URL, fails with `401`. A client that authenticates by token closes the `EventSource` on error, asks the server for a new token and opens a new stream from `lastSeq`. How the server issues a token is outside this protocol. It MUST give the token only to a caller who is already authenticated, bind it to that caller, and honour it only on the SSE and WebSocket paths.
+- **Row rules cost time.** A rule written as code cannot be part of the database query. A server that applies it by reading every matching row and filtering is correct but slow on large tables. Express the rule as a condition in the query when the table is large.
+
+### Threat model
+
+| Who | What they can do | What stops them |
+| --- | --- | --- |
+| Anyone on the network | Send requests without credentials, guess tokens or ids, flood the server. | Authentication on every route and binding (1), single-use tokens that expire (12), rate limits and body caps (5, 6). |
+| A signed-in caller reading too much | Ask for rows or columns they may not see by paging, sorting, filtering, searching or grouping on hidden columns, or by reading the change stream. | Per-row and per-column rules on blocks, totals, events and results (2), allow-lists for column keys (3). |
+| A signed-in caller writing too much | Edit a column they may only read, change or remove another owner's row, add a row for another owner, hand a row over, or replay another caller's mutation id. | Write rules checked before and after (2), `unknown_row` for hidden rows, results bound to their caller. |
+| A caller sending hostile values | Crafted keys, operators, values or patterns aimed at the database or the matcher. | Bound parameters, operator tables, value validation, no `regex` without a time limit (3, 4, 7, 8). |
+| A caller watching for side channels | Infer that hidden activity happened. | Not stopped. See below. |
+| Someone with access to logs, proxies or browser history | Read a long-lived credential from a URL. | Short-lived single-use tokens and log redaction (12). |
+
+What the protocol does not hide:
+
+- **Sequence numbers.** Every caller sees every `seq`, so a caller can tell that something happened that they cannot see. A change event for a hidden row arrives with `entries: []`. Heartbeats and `tableInfo` carry the table's `seq`.
+- **Client ids.** Events carry the sending client's id and mutation id. They are not secrets. Do not use them as credentials.
+- **Timing.** A search or sort over hidden rows may take longer. A server that must close this channel has to do its own work.
+- **Unique keys.** An `add` with a client key that is held by a hidden row, or by a retired row, is rejected with `duplicate_key`. That reveals that the key was used. Use server keys, or per-owner key prefixes, where that matters.
+
+Out of scope: a compromised server, a compromised database, stolen long-lived credentials, and denial of service by a large number of clients that a single process cannot absorb. Put the last one with a proxy or network provider.
 
 ## Conformance
 

@@ -67,6 +67,10 @@ The two backends sit behind one small driver interface in `src/db`. `src/db/dial
 | `DB_PATH` | `data/cobalt.sqlite` | SQLite file. Ignored when `DATABASE_URL` is set. |
 | `DATABASE_URL` | not set | A `postgres://` connection string. When set, PostgreSQL is used and `DB_PATH` is ignored. |
 | `CONFORMANCE` | off | Set to `1` to add the `cg_conformance` table and `POST /conformance/reset`. For test servers only. |
+| `DEMO_POLICY` | off | Set to `1` to require sign-in and apply the two-user demo policy. See [Security](#security). |
+| `RATE_LIMIT_MAX` | off, `300` with `DEMO_POLICY` | Requests allowed per window for each user and each client id. |
+| `RATE_LIMIT_WINDOW_SECONDS` | `60` | Length of that window. |
+| `MAX_BODY_BYTES` | `1048576` | Largest request body and WebSocket frame. Over it: `413`, or close code `1009`. |
 
 `npm run start:conformance` starts with the fixture on, for the conformance kit in roadmap item 3.14.
 
@@ -97,6 +101,9 @@ curl -N 'localhost:3000/tables/orders/events?since=0'
 | Server-Sent Events | `src/server.js` |
 | WebSocket with the `cobalt-grid.v1` subprotocol | `src/server.js` |
 | Conformance fixture and reset endpoint | `src/tables.js`, `src/server.js` |
+| Authentication, per table, row and column authorisation, per-caller events | `src/policy.js`, `src/store.js`, `src/server.js` |
+| Single-use stream tokens, rate limits | `src/limits.js`, `src/server.js` |
+| Demo policy | `src/demo-policy.js` |
 
 Not implemented: `regex` filters (`features.regex` is `false`), presence (`features.presence` is `false`, so the presence paths do not exist and the `clientId` parameter of the presence `GET` does not apply), grouped replies (`groupColumns` is checked and ignored, as version 1 says).
 
@@ -115,23 +122,88 @@ Not implemented: `regex` filters (`features.regex` is `false`), presence (`featu
 - **Waiting requests.** A held long poll, an SSE stream and a WebSocket subscription check `since` against history again whenever they wake. If a reset or expiry happened, they answer `reset`.
 - **History.** The newest 5000 change events are kept. Older ones are dropped, and a client behind them gets `reset` with reason `expired`. Stored mutation results are kept for 48 hours.
 
-## Security notes
+## Security
 
-The server follows the protocol's security list where it can.
+The server follows the protocol's [Security requirements](../../docs/PROTOCOL.md#security-requirements), including [Authorisation details](../../docs/PROTOCOL.md#authorisation-details) and the [Threat model](../../docs/PROTOCOL.md#threat-model).
+
+### What is always on
 
 - Column keys from requests are looked up in an allow-list and replaced by internal names (`c0`, `c1`, ...). They never reach SQL text. Operators are looked up in a fixed table.
 - Every value, filter value, search token and key is a bound parameter. On Postgres the driver turns `?` into `$1`, `$2` and so on. Text matching uses `instr` or `strpos` and `substr`, not `LIKE`, so `%` and `_` need no escaping.
-- Blocks, operations, `in` lists and bodies are capped.
+- Blocks, operations, `in` lists and bodies are capped. `maxBodyBytes` applies to request bodies, chunked ones included, and to each WebSocket frame.
 - Error messages never include SQL or stack traces.
+- `CORS`: replies allow any origin. Set `corsOrigin` to your site, or `null` to turn it off.
+- Never enable `CONFORMANCE` in production.
 
-It is an example, so some things are left to you:
+### The policy hooks
 
-- **Authentication.** Pass `authenticate(req, url)` to `createServer`. It runs for HTTP, SSE and WebSocket. The default lets everyone in. For SSE and WebSocket use a cookie or a `token` query parameter. The protocol requires that token to be issued for this purpose, to expire within 60 seconds and to be accepted once. The server does not issue or check such tokens. Your `authenticate` must do it. It does not redact `token` from logs either, because it never logs request URLs. Keep it that way, or redact the parameter, and check proxy logs too.
-- **Authorisation per row and column.** Every caller sees every column and row. Add checks in `applyOp` and in the query builder.
-- **Visibility changes.** The protocol says a change that makes a row visible to a caller is delivered to that caller as an `add` with the whole row, and a change that hides it as a `remove`. This server has no per-row visibility, so it never does this. Every event goes to every caller as written. If you add per-row authorisation you must filter and rewrite events for each caller.
-- **Rate limiting.** There is none. Put it in a reverse proxy or add it in `handleApi`.
-- **CORS.** Replies allow any origin. Set `corsOrigin` to your site, or `null` to turn it off.
-- **Conformance reset.** Never enable `CONFORMANCE` in production.
+Pass these to `createServer`. Each is optional.
+
+```js
+createServer({
+  // Return the user, an object with an `id`, or a falsy value for 401.
+  authenticate(req, url) { /* read a header or a cookie */ },
+  authorise: {
+    table: (user, table, mode) => true,         // mode is 'read' or 'write'. false gives 403.
+    row: (user, table, values, mode) => true,   // values holds every column of the row.
+    column: (user, table, column, mode) => true,
+  },
+  rateLimit: { max: 300, windowMs: 60000 },
+  maxBodyBytes: 1024 * 1024,
+});
+```
+
+With no hooks every caller sees and may change everything, as before. A `true` from `authenticate` means an anonymous user. Hooks are synchronous.
+
+What the server does with them:
+
+- **Blocks and totals.** The caller's view leaves out hidden rows and hidden columns. `totalRows` counts visible rows only. Sort, filter, group and search on a hidden column give `400`.
+- **Changes.** HTTP, SSE and WebSocket events are rewritten for each caller. A change that shows a row to a caller arrives as an `add` with the whole row. One that hides it arrives as a `remove`. Events about rows a caller cannot see arrive with `entries: []` so `seq` has no gap.
+- **Writes.** A hidden row answers `unknown_row`. A visible row the caller may not change, or a read-only column, answers `forbidden`. The row hook runs on the row as it is and, for a `set`, as it would become. For an `add` it runs on the new row.
+- **Results.** A stored `mutationResult` is only replayed to the caller who made it.
+- **History.** With a row hook the stored events keep a private copy of each row before and after, so they can be rewritten later. Events stored before the hook was added are not shown to anyone.
+
+The row hook is plain code, so a block read fetches every row that matches the query and filters in JavaScript. That is fine for a demo and slow for a large table. Push the rule into the `WHERE` clause there.
+
+### Demo policy
+
+```bash
+DEMO_POLICY=1 npm start
+```
+
+| User | Token | Sees | Cannot |
+| --- | --- | --- | --- |
+| alice | `alice-secret` | Orders of Acme, Borealis, Cobalt Works and Delta Foods | |
+| bob | `bob-secret` | Orders of Everline, Fathom, Granite and Harbour & Co | Edit the `price` column |
+
+```bash
+curl -s localhost:3000/tables/orders -H 'Authorization: Bearer bob-secret' | head -c 400
+```
+
+The demo page does not sign in, so it gets `401` while the flag is on. It also turns on a rate limit of 300 requests a minute.
+
+### Stream tokens
+
+`EventSource` and the browser `WebSocket` cannot send an `Authorization` header. When `authenticate` is set, a signed-in caller asks for a token and puts it in the `token` query parameter.
+
+```bash
+curl -s -X POST localhost:3000/tokens -H 'Authorization: Bearer alice-secret'
+# {"type":"streamToken","token":"...","expiresIn":60}
+
+curl -N 'localhost:3000/tables/orders/events?since=0&token=...'
+```
+
+A token works once, lasts 60 seconds at most, is tied to the caller it was issued to, and is honoured only on the `events` and `socket` paths. The `POST /tokens` route is not part of the protocol. A client must fetch a new token for every connection, because the browser's automatic reconnect would reuse a spent one. The server never logs request URLs. If you add access logs, redact `token`.
+
+### Rate limits
+
+With `rateLimit` set, each user, each client id and each address with failed sign-ins gets `max` requests per window. Over it the reply is `429` with `Retry-After`. A WebSocket mutation over the limit gets an `error` with `rate_limited`. The counters are in memory, so they belong to one process. Behind several processes or a proxy, use the proxy's limiter as well.
+
+### Left to you
+
+- A real `authenticate`: sessions, token verification, key rotation, logout.
+- Revoking a stream that is already open. Authorisation is checked when a stream opens and for each message, but an open stream is not cut when a user's rights change.
+- Per-address limits behind a proxy need the proxy's address header, which this server does not read.
 
 ## Tests
 
@@ -139,7 +211,7 @@ It is an example, so some things are left to you:
 npm test
 ```
 
-Tests use `node:test`. Each file starts the server on a random port with an in-memory database and talks to it over HTTP, SSE and WebSocket. They cover reads, every filter operator, sorting, edits, conflicts, replay, temporary keys, changes since N, long polling, fixture reset, retired keys, resync, the stream bindings and many writers at once.
+Tests use `node:test`. Each file starts the server on a random port with an in-memory database and talks to it over HTTP, SSE and WebSocket. They cover reads, every filter operator, sorting, edits, conflicts, replay, temporary keys, changes since N, long polling, fixture reset, retired keys, resync, the stream bindings and many writers at once. `test/security.test.js` covers authentication, table, row and column rules, per-caller events, stream tokens, rate limits, body caps and the demo policy.
 
 To run the same suite on Postgres, give it an empty database you do not mind about:
 
