@@ -1,5 +1,6 @@
 import { formatCellValue, getCellValue } from './data-pipeline.js';
 import type { GridEngine, RowPipelineHook } from './grid-engine.js';
+import { buildToUnicode, bytesToBinaryString, parseTrueType, type ParsedTrueType } from './pdf-font.js';
 import type { ColumnDef, ColumnFilter, ColumnKey, GridRow, GridState, SortModelItem } from './types.js';
 
 // ==================== PLUGIN ARCHITECTURE ====================
@@ -849,20 +850,41 @@ function byteWidth(b: number, bold: boolean): number {
   return bold ? w * 1.06 : w;
 }
 
-function textWidth(bytes: number[], size: number, bold: boolean): number {
+/** How text becomes PDF string codes, measured and shown. Base-14 Helvetica by default. */
+interface PdfTextCodec {
+  encode(text: string): number[];
+  width(code: number, bold: boolean): number;
+  dots: number[];
+  show(codes: number[]): string;
+}
+
+const HELVETICA_CODEC: PdfTextCodec = {
+  encode: encodeWinAnsi,
+  width: byteWidth,
+  dots: [0x2e, 0x2e, 0x2e],
+  show: pdfString,
+};
+
+function textWidth(bytes: number[], size: number, bold: boolean, codec: PdfTextCodec = HELVETICA_CODEC): number {
   let w = 0;
-  for (const b of bytes) w += byteWidth(b, bold);
+  for (const b of bytes) w += codec.width(b, bold);
   return (w * size) / 1000;
 }
 
-function fitBytes(bytes: number[], maxWidth: number, size: number, bold: boolean): number[] {
-  if (textWidth(bytes, size, bold) <= maxWidth) return bytes;
-  const dots = [0x2e, 0x2e, 0x2e];
-  const budget = maxWidth - textWidth(dots, size, bold);
+function fitBytes(
+  bytes: number[],
+  maxWidth: number,
+  size: number,
+  bold: boolean,
+  codec: PdfTextCodec = HELVETICA_CODEC
+): number[] {
+  if (textWidth(bytes, size, bold, codec) <= maxWidth) return bytes;
+  const dots = codec.dots;
+  const budget = maxWidth - textWidth(dots, size, bold, codec);
   const out: number[] = [];
   let w = 0;
   for (const b of bytes) {
-    const bw = (byteWidth(b, bold) * size) / 1000;
+    const bw = (codec.width(b, bold) * size) / 1000;
     if (w + bw > budget) break;
     out.push(b);
     w += bw;
@@ -873,7 +895,56 @@ function fitBytes(bytes: number[], maxWidth: number, size: number, bold: boolean
 export interface PdfExportOptions {
   /** Maximum number of data rows written (default 10000). A note is added to the last page when rows are cut. */
   maxRows?: number;
+  /**
+   * A TrueType (glyf) font as bytes. When given, all text is set in it as an embedded subset
+   * Type0 font with a ToUnicode map, so Greek, Cyrillic, CJK and other characters print and
+   * can be selected and searched. Characters the font lacks print as its "?" glyph, or its
+   * missing-glyph box. Right-to-left shaping and complex scripts are not supported. Without
+   * this option the output uses Helvetica and WinAnsi, as before.
+   */
+  font?: Uint8Array;
 }
+
+function isBlankCodePoint(cp: number): boolean {
+  return cp < 0x20 || (cp >= 0x7f && cp <= 0xa0) || (cp >= 0x2000 && cp <= 0x200f) || cp === 0x202f || cp === 0x2028 || cp === 0x2029;
+}
+
+/** Codec for an embedded font: codes are glyph indexes, written as 2-byte hex strings. */
+function createFontCodec(font: ParsedTrueType) {
+  const used = new Map<number, number>();
+  const scale = 1000 / font.unitsPerEm;
+  const glyphOrZero = (cp: number) => font.glyphFor(cp);
+  const replacement = glyphOrZero(0x3f);
+  const dot = glyphOrZero(0x2e) || replacement;
+  const codec: PdfTextCodec = {
+    encode(text) {
+      const out: number[] = [];
+      for (const ch of text) {
+        let cp = ch.codePointAt(0)!;
+        if (isBlankCodePoint(cp)) cp = 0x20;
+        let gid = glyphOrZero(cp);
+        if (!gid) {
+          gid = replacement;
+          cp = 0x3f;
+        }
+        out.push(gid);
+        if (gid && !used.has(gid)) used.set(gid, cp);
+      }
+      return out;
+    },
+    width: (gid) => font.advance(gid) * scale,
+    dots: [dot, dot, dot],
+    show: (codes) => `<${codes.map((g) => g.toString(16).padStart(4, '0')).join('')}>`,
+  };
+  if (dot) used.set(dot, dot === replacement ? 0x3f : 0x2e);
+  return { codec, used };
+}
+
+const PDF_FONT_NAME = 'CGSUBS+EmbeddedFont';
+
+// Synthetic bold for an embedded font: fill and stroke.
+const BOLD_ON = '2 Tr 0.3 w';
+const BOLD_OFF = '0 Tr';
 
 const RIGHT_ALIGNED_TYPES = new Set(['number', 'currency', 'percent', 'progress', 'rating']);
 
@@ -916,7 +987,10 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
     acc += w;
   }
 
-  const titleBytes = encodeWinAnsi(title);
+  const parsedFont = options.font ? parseTrueType(options.font) : null;
+  const fontState = parsedFont ? createFontCodec(parsedFont) : null;
+  const codec = fontState ? fontState.codec : HELVETICA_CODEC;
+  const titleBytes = codec.encode(title);
   const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
   const place = (
@@ -928,10 +1002,11 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
     indent: number
   ): string => {
     const avail = colW[i] - cellPad * 2 - indent;
-    const fitted = fitBytes(bytes, avail, fontSize, bold);
-    const w = textWidth(fitted, fontSize, bold);
+    const fitted = fitBytes(bytes, avail, fontSize, bold, codec);
+    const w = textWidth(fitted, fontSize, bold, codec);
     const x = alignRight ? colX[i] + colW[i] - cellPad - w : colX[i] + cellPad + indent;
-    return `/${bold ? 'F2' : 'F1'} ${fontSize} Tf 1 0 0 1 ${fmt(x)} ${fmt(y)} Tm ${pdfString(fitted)} Tj`;
+    const op = `/${bold ? 'F2' : 'F1'} ${fontSize} Tf 1 0 0 1 ${fmt(x)} ${fmt(y)} Tm ${codec.show(fitted)} Tj`;
+    return fontState && bold ? `${BOLD_ON} ${op} ${BOLD_OFF}` : op;
   };
 
   // Paginate: first page loses room to the title block.
@@ -944,14 +1019,14 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
     const top = pages.length === 0 ? firstTop : otherTop;
     const cmds: string[] = [];
     if (pages.length === 0) {
-      cmds.push(`BT /F2 14 Tf 1 0 0 1 ${margin} ${pageH - margin - 8} Tm ${pdfString(titleBytes)} Tj ET`);
+      cmds.push(`BT /F2 14 Tf 1 0 0 1 ${margin} ${pageH - margin - 8} Tm ${codec.show(titleBytes)} Tj ET`);
     }
     // Header row
     let y = top - 12;
     cmds.push('BT');
     columns.forEach((col, i) => {
       const right = col.align === 'right' || (col.align === undefined && RIGHT_ALIGNED_TYPES.has(col.dataType ?? ''));
-      cmds.push(place(encodeWinAnsi(col.title), i, y, true, right, 0));
+      cmds.push(place(codec.encode(col.title), i, y, true, right, 0));
     });
     cmds.push('ET');
     cmds.push(`0.5 w ${margin} ${fmt(y - 5)} m ${fmt(pageW - margin)} ${fmt(y - 5)} l S`);
@@ -965,23 +1040,23 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
         const text = formatCellValue(getCellValue(row, col), row, col);
         const right = col.align === 'right' || (col.align === undefined && RIGHT_ALIGNED_TYPES.has(col.dataType ?? ''));
         const indent = i === 0 ? Math.min(row.depth ?? 0, 6) * 8 : 0;
-        cmds.push(place(encodeWinAnsi(text), i, y, isGroup, right, indent));
+        cmds.push(place(codec.encode(text), i, y, isGroup, right, indent));
       });
       y -= rowH;
     }
     cmds.push('ET');
     if (idx >= dataRows.length && truncated > 0) {
-      const note = encodeWinAnsi(`Showing first ${dataRows.length} of ${allRows.length} rows`);
-      cmds.push(`BT /F1 8 Tf 1 0 0 1 ${margin} ${bottom - 4} Tm ${pdfString(note)} Tj ET`);
+      const note = codec.encode(`Showing first ${dataRows.length} of ${allRows.length} rows`);
+      cmds.push(`BT /F1 8 Tf 1 0 0 1 ${margin} ${bottom - 4} Tm ${codec.show(note)} Tj ET`);
     }
     pages.push(cmds);
   } while (idx < dataRows.length);
 
   // Footers need the final page count.
   const streams = pages.map((cmds, p) => {
-    const label = encodeWinAnsi(`Page ${p + 1} of ${pages.length}`);
-    const w = textWidth(label, 8, false);
-    const footer = `BT /F1 8 Tf 1 0 0 1 ${fmt(pageW / 2 - w / 2)} ${margin - 12} Tm ${pdfString(label)} Tj ET`;
+    const label = codec.encode(`Page ${p + 1} of ${pages.length}`);
+    const w = textWidth(label, 8, false, codec);
+    const footer = `BT /F1 8 Tf 1 0 0 1 ${fmt(pageW / 2 - w / 2)} ${margin - 12} Tm ${codec.show(label)} Tj ET`;
     return [...cmds, footer].join('\n');
   });
 
@@ -991,16 +1066,44 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
   objects.push(
     `<< /Type /Pages /Kids [${pages.map((_, p) => `${pageObjNum(p)} 0 R`).join(' ')}] /Count ${pages.length} >>`
   );
-  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
-  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
-  objects.push(`<< /Title ${pdfString(titleBytes)} /Producer (Cobalt Grid) >>`);
+  if (fontState && parsedFont) {
+    // Objects 3 and 4 are the Type0 font and its descendant. The descriptor, font file and
+    // ToUnicode map follow the pages, so page object numbers stay the same.
+    const extra = 6 + pages.length * 2;
+    objects.push(`<< /Type /Font /Subtype /Type0 /BaseFont /${PDF_FONT_NAME} /Encoding /Identity-H /DescendantFonts [4 0 R] /ToUnicode ${extra + 2} 0 R >>`);
+    const widths = [...fontState.used.keys()]
+      .sort((a, b) => a - b)
+      .map((g) => `${g} [${Math.round((parsedFont.advance(g) * 1000) / parsedFont.unitsPerEm)}]`)
+      .join(' ');
+    objects.push(
+      `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${PDF_FONT_NAME} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${extra} 0 R /CIDToGIDMap /Identity /DW 1000 /W [${widths}] >>`
+    );
+  } else {
+    objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+    objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  }
+  objects.push(`<< /Title ${pdfString(encodeWinAnsi(title))} /Producer (Cobalt Grid) >>`);
   streams.forEach((stream, p) => {
     objects.push(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pageObjNum(p) + 1} 0 R >>`
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /Font << /F1 3 0 R /F2 ${fontState ? 3 : 4} 0 R >> >> /Contents ${pageObjNum(p) + 1} 0 R >>`
     );
     // Stream content is pure ASCII, so character count equals byte count.
     objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
   });
+
+  if (fontState && parsedFont) {
+    const extra = 6 + pages.length * 2;
+    const k = 1000 / parsedFont.unitsPerEm;
+    const [x0, y0, x1, y1] = parsedFont.bbox.map((n) => Math.round(n * k));
+    objects.push(
+      `<< /Type /FontDescriptor /FontName /${PDF_FONT_NAME} /Flags 4 /FontBBox [${x0} ${y0} ${x1} ${y1}] /ItalicAngle ${parsedFont.italicAngle} /Ascent ${Math.round(parsedFont.ascent * k)} /Descent ${Math.round(parsedFont.descent * k)} /CapHeight ${Math.round(parsedFont.capHeight * k)} /StemV 80 /FontFile2 ${extra + 1} 0 R >>`
+    );
+    // Not compressed: CompressionStream is asynchronous and this function is synchronous.
+    const fontFile = bytesToBinaryString(parsedFont.subset(fontState.used.keys()));
+    objects.push(`<< /Length ${fontFile.length} /Length1 ${fontFile.length} >>\nstream\n${fontFile}\nendstream`);
+    const cmap = buildToUnicode(fontState.used);
+    objects.push(`<< /Length ${cmap.length} >>\nstream\n${cmap}\nendstream`);
+  }
 
   let pdf = '%PDF-1.4\n';
   const offsets: number[] = [];
@@ -1013,5 +1116,11 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
   for (const off of offsets) pdf += `${String(off).padStart(10, '0')} 00000 n \n`;
   pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
 
+  if (fontState) {
+    // The string holds one char per byte (the font file is binary).
+    const out = new Uint8Array(pdf.length);
+    for (let i = 0; i < pdf.length; i++) out[i] = pdf.charCodeAt(i) & 0xff;
+    return out;
+  }
   return new TextEncoder().encode(pdf);
 }

@@ -666,7 +666,10 @@ All functions are pure and run in the browser or Node. None need a third-party l
 | --- | --- | --- |
 | `exportToXlsxBytes` | `(rows, columns, sheetNameOrOptions?: string \| XlsxExportOptions<T>) => Uint8Array` | One sheet. The default sheet name is `CobaltGrid`. |
 | `exportWorkbookToXlsxBytes` | `(sheets: XlsxSheet<T>[], options?: XlsxWorkbookOptions) => Uint8Array` | Several sheets. |
-| `importFromXlsx` | `(input: Uint8Array \| ArrayBuffer, options?: XlsxImportOptions) => Promise<{ sheets: XlsxImportSheet[] }>` | Needs `DecompressionStream` for deflated entries (current browsers, Node 18 or later). Rejects on a corrupt archive. ZIP64 is not supported. |
+| `importFromXlsx` | `(input: Uint8Array \| ArrayBuffer, options?: XlsxImportOptions) => Promise<{ sheets: XlsxImportSheet[] }>` | Needs `DecompressionStream` for deflated entries (current browsers, Node 18 or later). Rejects on a corrupt archive. Reads ZIP64 archives. |
+| `exportWorkbookToXlsxStream` | `(sheets: XlsxStreamSheet<T>[], options?: XlsxStreamOptions) => AsyncGenerator<Uint8Array>` | Streaming export. Yields the `.xlsx` as chunks. Rows are read one at a time, so memory stays flat however many rows there are. |
+| `exportToXlsxStream` | `(rows, columns, sheetNameOrOptions?) => AsyncGenerator<Uint8Array>` | One sheet. `rows` is any iterable or async iterable. Options are `XlsxExportOptions` plus `XlsxStreamOptions` and `maxOutlineLevel`. |
+| `xlsxStreamToReadableStream` | `(chunks: AsyncIterable<Uint8Array>) => ReadableStream<Uint8Array>` | Wraps a chunk sequence in a web stream. Pulls a chunk only when the consumer asks. Throws where `ReadableStream` does not exist. |
 
 `XlsxSheetOptions<T>` (also part of `XlsxExportOptions` and `XlsxSheet`):
 
@@ -690,9 +693,20 @@ Export notes:
 - Formula references are moved down one row on export, because row 1 of the file is the header and the grid counts data rows from 1. `importFromXlsx` reverses this when `headerRow` is on, so a round trip keeps formulas intact.
 - Sheet names are cleaned to 31 characters and made unique. Limits: 1,048,576 rows and 32,767 characters per cell.
 
+Streaming export notes:
+
+- `XlsxStreamSheet<T>` is `XlsxSheetOptions<T>` plus `name`, `columns`, `rows` (an `Iterable` or `AsyncIterable` of `GridRow<T>`, read once) and `maxOutlineLevel?: number` (0 to 7, default 0). The sheet header is written before any row, so the deepest outline level has to be declared. With the default, rows get no outline levels.
+- `XlsxStreamOptions` extends `XlsxWorkbookOptions` with `zip64?: boolean` (default `false`) and `chunkSize?: number` (characters of XML gathered per chunk, default 65536). `compress` works as in the synchronous writer. Each chunk is compressed on its own, so files are a little larger than from `exportToXlsxBytes`.
+- Strings are written inline, not in a shared string table, so no table grows with the data. The sheet has no `dimension` element. The styles and workbook parts come last in the archive, because they depend on the rows.
+- Entries use ZIP data descriptors, so sizes are not needed up front. ZIP64 records are written when an entry size, the central directory offset or the entry count passes the 32-bit limit. Set `zip64: true` to always write them and to announce ZIP64 in every local header. Without it, an entry that grows past 4 GiB gets a 64-bit descriptor and a ZIP64 central directory entry. Readers that use the central directory accept this (Excel, the importer, `unzip`, Python). A reader that scans local headers one by one needs `zip64: true` for files that large.
+- The output of `exportToXlsxBytes` and `exportWorkbookToXlsxBytes` is unchanged.
+- `importFromXlsx` still reads the whole file into memory and builds a dense matrix. It limits one sheet to 25,000,000 cells and one part to 256 MiB, so streaming export does not lift the limits for reading.
+
 ### PDF
 
-`exportToPdfBytes(rows, columns, title?, options?: PdfExportOptions): Uint8Array`. The title defaults to `'Cobalt Grid Export'`. `PdfExportOptions.maxRows` defaults to `10000`. A note on the last page says when rows were cut. Output is PDF 1.4 with Helvetica. Text is WinAnsi, so characters outside Latin-1 and common punctuation print as `?`. Tables with more than six columns use landscape. Column widths follow `ColumnDef.width`, clamped to 40 to 400. Numeric types are right aligned unless `align` is set. Group rows are bold and the first column is indented by depth.
+`exportToPdfBytes(rows, columns, title?, options?: PdfExportOptions): Uint8Array`. The title defaults to `'Cobalt Grid Export'`. `PdfExportOptions.maxRows` defaults to `10000`. A note on the last page says when rows were cut. Output is PDF 1.4 with Helvetica. Text is WinAnsi, so characters outside Latin-1 and common punctuation print as `?`, unless you pass `PdfExportOptions.font`. Tables with more than six columns use landscape. Column widths follow `ColumnDef.width`, clamped to 40 to 400. Numeric types are right aligned unless `align` is set. Group rows are bold and the first column is indented by depth.
+
+`PdfExportOptions.font` is a TrueType font as a `Uint8Array`. It must have `glyf` outlines. OpenType files with CFF outlines and `.ttc` collections throw an error. With it, all text is set in that font, embedded as a Type0 font with a CIDFontType2 descendant, Identity-H encoding and a ToUnicode map, so Greek, Cyrillic, CJK and other text prints and can be selected and searched. Core reads the `cmap`, `hmtx` and `head` tables itself to map characters to glyphs and to measure text for fitting and ellipsis. Only the glyphs used are embedded, and glyph indexes are kept. The font stream is not compressed, because the platform compression API is asynchronous and the writer is synchronous. Bold is simulated by stroking the glyphs. A character the font lacks prints as the font's `?` glyph, or its missing-glyph box if it has none. You are responsible for the font licence, and for checking that it allows embedding. Right-to-left shaping, ligatures, combining marks and other complex-script shaping are not supported. Text runs left to right, one glyph per code point. Without `font` the output is unchanged.
 
 ## HistoryManager
 

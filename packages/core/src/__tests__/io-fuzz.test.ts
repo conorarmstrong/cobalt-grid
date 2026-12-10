@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   exportToCSV,
   exportToXlsxBytes,
   exportWorkbookToXlsxBytes,
+  exportWorkbookToXlsxStream,
   importFromCSV,
   importFromXlsx,
 } from '../io-engine.js';
@@ -984,5 +985,212 @@ describe('regressions found by fuzzing', () => {
       3000
     );
     expect(res.ok).toBe(true);
+  });
+});
+
+// ---------- XLSX: ZIP64 structures ----------
+
+async function collect(chunks: AsyncIterable<Uint8Array>): Promise<Uint8Array> {
+  const parts: Uint8Array[] = [];
+  let n = 0;
+  for await (const c of chunks) {
+    parts.push(c);
+    n += c.length;
+  }
+  const out = new Uint8Array(n);
+  let pos = 0;
+  for (const c of parts) {
+    out.set(c, pos);
+    pos += c.length;
+  }
+  return out;
+}
+
+interface Layout64 {
+  eocd: number;
+  locator: number;
+  record: number;
+  central: number[];
+}
+
+function layout64(bytes: Uint8Array): Layout64 {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let eocd = bytes.length - 22;
+  while (v.getUint32(eocd, true) !== 0x06054b50) eocd--;
+  const locator = eocd - 20;
+  const record = Number(v.getBigUint64(locator + 8, true));
+  const total = Number(v.getBigUint64(record + 32, true));
+  let p = Number(v.getBigUint64(record + 48, true));
+  const central: number[] = [];
+  for (let i = 0; i < total; i++) {
+    central.push(p);
+    p += 46 + v.getUint16(p + 28, true) + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return { eocd, locator, record, central };
+}
+
+const U64_VALUES = [
+  0n,
+  1n,
+  0xffffffffn,
+  0x100000000n,
+  0x1fffffffffffffn,
+  0x20000000000000n,
+  0x7fffffffffffffffn,
+  0xffffffffffffffffn,
+];
+
+describe('XLSX importer on ZIP64 archives', () => {
+  const rows = [
+    { id: '1', data: { name: 'Alpha', qty: 3, when: '2024-03-05', ok: true, total: 'a' } },
+    { id: '2', data: { name: 'Beta & <Co>', qty: 4.5, when: '2024-12-31', ok: false, total: 'x' } },
+  ] as GridRow<Rec>[];
+  let stored64: Uint8Array;
+  let packed64: Uint8Array;
+
+  beforeAll(async () => {
+    const sheets = [{ name: 'One', rows, columns: FUZZ_COLS }];
+    stored64 = await collect(exportWorkbookToXlsxStream(sheets, { zip64: true }));
+    packed64 = await collect(exportWorkbookToXlsxStream(sheets, { zip64: true, compress: true }));
+  });
+
+  it('imports the unmodified fixtures', async () => {
+    for (const b of [stored64, packed64]) {
+      const r = await importFromXlsx(b);
+      expect(r.sheets.map((s) => s.name)).toEqual(['One']);
+      expect(r.sheets[0].rows[0].Name).toBe('Alpha');
+    }
+  });
+
+  it('copes with truncation of a ZIP64 archive', async () => {
+    await forSeeds(async (rng, seed) => {
+      const src = rng.bool() ? stored64 : packed64;
+      const lay = layout64(src);
+      const lens = [lay.record, lay.record + 1, lay.record + 55, lay.locator, lay.locator + 19, lay.eocd, src.length - 1];
+      for (let i = 0; i < 6; i++) lens.push(rng.int(0, src.length));
+      for (const len of lens) await importSettles(`zip64 truncate to ${len} seed ${seed}`, src.slice(0, len));
+    });
+  });
+
+  it('copes with flipped bytes anywhere in a ZIP64 archive', async () => {
+    await forSeeds(async (rng, seed) => {
+      for (let round = 0; round < 8; round++) {
+        const bytes = (rng.bool() ? stored64 : packed64).slice();
+        for (let n = rng.int(1, 12); n > 0; n--) {
+          const at = rng.int(0, bytes.length - 1);
+          bytes[at] = rng.bool() ? bytes[at] ^ (1 << rng.int(0, 7)) : rng.int(0, 255);
+        }
+        await importSettles(`zip64 flip seed ${seed} round ${round}`, bytes);
+      }
+    });
+  });
+
+  it('copes with flipped bytes limited to the directory, ZIP64 record and locator', async () => {
+    await forSeeds(async (rng, seed) => {
+      for (let round = 0; round < 8; round++) {
+        const bytes = (rng.bool() ? stored64 : packed64).slice();
+        const lay = layout64(bytes);
+        for (let n = rng.int(1, 6); n > 0; n--) {
+          bytes[rng.int(lay.central[0], bytes.length - 1)] = rng.int(0, 255);
+        }
+        await importSettles(`zip64 directory flip seed ${seed} round ${round}`, bytes);
+      }
+    });
+  });
+
+  it('rejects hostile ZIP64 end records cleanly', async () => {
+    await forSeeds(async (rng, seed) => {
+      const src = rng.bool() ? stored64 : packed64;
+      const lay = layout64(src);
+      const fields: Array<[string, number]> = [
+        ['record offset', lay.locator + 8],
+        ['entries on disk', lay.record + 24],
+        ['entries', lay.record + 32],
+        ['directory size', lay.record + 40],
+        ['directory offset', lay.record + 48],
+      ];
+      for (const [label, at] of fields) {
+        for (const value of [...U64_VALUES, BigInt(rng.int(0, 0x7fffffff))]) {
+          const b = src.slice();
+          new DataView(b.buffer).setBigUint64(at, value, true);
+          const res = await settle(`${label}=${value} seed ${seed}`, () => importFromXlsx(b));
+          if (!res.ok) expect(res.error.message).toMatch(/Invalid XLSX|ZIP64/);
+        }
+      }
+      for (const [label, at] of [['record signature', lay.record], ['locator signature', lay.locator]] as const) {
+        const b = src.slice();
+        new DataView(b.buffer).setUint32(at, 0x12345678, true);
+        const res = await settle(`${label} seed ${seed}`, () => importFromXlsx(b));
+        expect(res.ok, `${label} broken`).toBe(false);
+      }
+    });
+  });
+
+  it('rejects hostile ZIP64 extra fields cleanly', async () => {
+    await forSeeds(async (rng, seed) => {
+      const src = rng.bool() ? stored64 : packed64;
+      const lay = layout64(src);
+      const dv = new DataView(src.buffer, src.byteOffset);
+      for (const c of lay.central) {
+        const extra = c + 46 + dv.getUint16(c + 28, true);
+        for (const [label, at] of [['size', extra + 4], ['compressed size', extra + 12], ['local offset', extra + 20]] as const) {
+          for (const value of U64_VALUES) {
+            const b = src.slice();
+            new DataView(b.buffer).setBigUint64(at, value, true);
+            const res = await settle(`extra ${label}=${value} seed ${seed}`, () => importFromXlsx(b));
+            if (!res.ok) expect(res.error.message).toMatch(/Invalid XLSX|Unsupported|ZIP64/);
+          }
+        }
+        for (const [label, rel, value] of [
+          ['id', 0, rng.int(0, 0xffff)],
+          ['length', 2, rng.pick([0, 8, 16, 23, 0xffff])],
+        ] as const) {
+          const b = src.slice();
+          new DataView(b.buffer).setUint16(extra + rel, value, true);
+          await importSettles(`extra ${label}=${value} seed ${seed}`, b);
+        }
+      }
+    });
+  });
+
+  it('rejects a sentinel size with no ZIP64 extra field', async () => {
+    const lay = layout64(stored64);
+    for (const [label, rel] of [['size', 24], ['compressed size', 20], ['local offset', 42]] as const) {
+      const b = stored64.slice();
+      const v = new DataView(b.buffer);
+      for (const c of lay.central) {
+        v.setUint32(c + rel, 0xffffffff, true);
+        v.setUint16(c + 30, 0, true);
+      }
+      const res = await settle(`bare sentinel ${label}`, () => importFromXlsx(b));
+      expect(res.ok, `bare sentinel ${label}`).toBe(false);
+    }
+  });
+
+  it('does not allocate from a huge ZIP64 declared size', async () => {
+    const lay = layout64(stored64);
+    const dv = new DataView(stored64.buffer);
+    const entry = lay.central[lay.central.length - 3]; // the worksheet
+    const extra = entry + 46 + dv.getUint16(entry + 28, true);
+    for (const big of [0x40000000n, 0x100000000n, 0x10000000000n, 0x1fffffffffffffn]) {
+      const b = stored64.slice();
+      const v = new DataView(b.buffer);
+      v.setBigUint64(extra + 4, big, true);
+      v.setBigUint64(extra + 12, big, true);
+      await importSettles(`zip64 declared ${big}`, b);
+    }
+  });
+
+  it('rejects a ZIP64 local offset past the end of the file', async () => {
+    const lay = layout64(stored64);
+    const dv = new DataView(stored64.buffer);
+    const wb = lay.central[lay.central.length - 2]; // xl/workbook.xml
+    const extra = wb + 46 + dv.getUint16(wb + 28, true);
+    for (const off of [BigInt(stored64.length), 0x100000000n, 0x1fffffffffffffn]) {
+      const b = stored64.slice();
+      new DataView(b.buffer).setBigUint64(extra + 20, off, true);
+      const res = await settle(`zip64 offset ${off}`, () => importFromXlsx(b));
+      expect(res.ok, `zip64 offset ${off}`).toBe(false);
+    }
   });
 });
