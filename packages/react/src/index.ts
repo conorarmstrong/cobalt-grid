@@ -1,3 +1,5 @@
+'use client';
+
 export * from './components/CobaltGrid.js';
 export * from './components/Sparkline.js';
 export * from './components/IntegratedChart.js';
