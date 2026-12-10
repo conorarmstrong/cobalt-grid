@@ -1,13 +1,13 @@
 import {
   AxisVirtualizer,
   FormulaEngine,
+  StableFormulaSheet,
   GridEngine,
   createEnterprisePipelineHook,
   exportToCSV,
   exportToJSON,
   exportToPdfBytes,
   exportToXlsxBytes,
-  getCellValue,
   isTreeAggregateCell,
   isFormulaError,
   type CellRange,
@@ -77,6 +77,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private shadow: ShadowRoot;
   private engine: GridEngine<T>;
   private formulaEngine = new FormulaEngine();
+  private sheet = new StableFormulaSheet<T>(this.formulaEngine);
   private unsub: (() => void) | null = null;
   private unsubRows: (() => void) | null = null;
   private resizeObserver: ResizeObserver | null = null;
@@ -133,7 +134,16 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   public connectedCallback(): void {
     this.unsub = this.engine.subscribe(() => this.render());
-    this.unsubRows = this.engine.onRowsChanged((event) => this.emit('cobalt-rows-changed', { ...event }));
+    this.unsubRows = this.engine.onRowsChanged((event) => {
+      // Formulas on new rows are bound now, so a later insert above them cannot shift what they read
+      for (const { oldId, newId } of event.replaced) this.sheet.alias(oldId, newId);
+      if (event.added.length > 0) {
+        const s = this.engine.getState();
+        this.sheet.setData(s.rawRows, s.columns);
+        this.sheet.bindLoaded(event.added.map((a) => a.row));
+      }
+      this.emit('cobalt-rows-changed', { ...event });
+    });
 
     // HTMX / Progressive Enhancement: hydrate declarative child <table> if present
     const childTable = this.querySelector('table');
@@ -149,6 +159,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         const parsed = JSON.parse(jsonScript.textContent);
         if (Array.isArray(parsed.columns)) this.engine.setColumns(parsed.columns);
         if (Array.isArray(parsed.rows)) this.engine.setRows(parsed.rows);
+        this.bindLoaded();
       } catch {
         // Ignore malformed inline JSON
       }
@@ -252,6 +263,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     if (columns.length > 0) this.engine.setColumns(columns);
     if (rows.length > 0) this.engine.setRows(rows);
+    this.bindLoaded();
   }
 
   private loadedSrc: string | null = null;
@@ -297,6 +309,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   public set columns(cols: ColumnDef<T>[]) {
     this.autoColumns = false;
     this.engine.setColumns(cols);
+    this.bindLoaded();
   }
 
   public get columns(): ColumnDef<T>[] {
@@ -305,6 +318,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   public set rows(rows: Array<T | GridRow<T>>) {
     this.engine.setRows(rows);
+    this.bindLoaded();
   }
 
   public get rows(): GridRow<T>[] {
@@ -335,22 +349,22 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   public exportCSV(): string {
     const s = this.engine.getState();
-    return exportToCSV(s.processedRows, s.visibleColumns, { formatted: true });
+    return exportToCSV(this.exportRows(), s.visibleColumns, { formatted: true });
   }
 
   public exportJSON(): string {
     const s = this.engine.getState();
-    return exportToJSON(s.processedRows, s.visibleColumns);
+    return exportToJSON(this.exportRows(), s.visibleColumns);
   }
 
   public exportXLSX(): Uint8Array {
     const s = this.engine.getState();
-    return exportToXlsxBytes(s.processedRows, s.visibleColumns, 'CobaltGrid');
+    return exportToXlsxBytes(this.exportRows(), s.visibleColumns, 'CobaltGrid');
   }
 
   public exportPDF(): Uint8Array {
     const s = this.engine.getState();
-    return exportToPdfBytes(s.processedRows, s.visibleColumns, 'Cobalt Grid Report');
+    return exportToPdfBytes(this.exportRows(), s.visibleColumns, 'Cobalt Grid Report');
   }
 
   /** The selected range as tab-separated text, as Copy puts it on the clipboard. Empty when nothing is selected. */
@@ -416,27 +430,34 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.gridEl?.focus({ preventScroll: true });
   }
 
-  private evaluateCell(rowIndex: number, colIndex: number): unknown {
+  /** Gives the formula sheet the rows and the view the engine holds now */
+  private syncSheet(): GridState<T> {
     const s = this.engine.getState();
+    this.sheet.setEpoch(this.engine.cacheVersion);
+    this.sheet.setData(s.rawRows, s.columns);
+    this.sheet.setView(s.visibleRows, s.visibleColumns);
+    return s;
+  }
+
+  /** Binds the formulas in the current rows to row and column keys */
+  private bindLoaded(): void {
+    const s = this.syncSheet();
+    this.sheet.bindLoaded(s.rawRows);
+  }
+
+  /** Rows with every formula written as A1 text, for an export */
+  private exportRows(): GridRow<T>[] {
+    const s = this.syncSheet();
+    return this.sheet.forExport(s.processedRows, s.visibleColumns);
+  }
+
+  private evaluateCell(rowIndex: number, colIndex: number): unknown {
+    const s = this.syncSheet();
     const row = s.visibleRows[rowIndex];
     const col = s.visibleColumns[colIndex];
     if (!row || !col) return undefined;
-    const raw = getCellValue(row, col);
-    if (typeof raw === 'string' && raw.startsWith('=')) {
-      const res = this.formulaEngine.evaluate(
-        raw,
-        {
-          getRawCellValue: (r, c) => {
-            const rr = s.visibleRows[r];
-            const cc = s.visibleColumns[c];
-            return rr && cc ? getCellValue(rr, cc) : undefined;
-          },
-        },
-        { row: rowIndex, col: colIndex }
-      );
-      return isFormulaError(res) ? res.code : res;
-    }
-    return raw;
+    const res = this.sheet.evaluate(row, col);
+    return isFormulaError(res) ? res.code : res;
   }
 
   // ==================== SHELL ====================
@@ -611,7 +632,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
           rowIndex: hit.ri,
           colKey: col.key,
           colIndex: hit.ci,
-          value: getCellValue(row, col),
+          value: this.displayValue(row, col),
         });
       }
     });
@@ -655,8 +676,19 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     return true;
   }
 
+  /** What the cell shows when edited: a formula as A1 text for the current view */
+  private displayValue(row: GridRow<T>, col: ColumnDef<T>): unknown {
+    this.syncSheet();
+    return this.sheet.display(row, col);
+  }
+
+  private bindTyped(text: string): string {
+    this.syncSheet();
+    return this.sheet.bind(text);
+  }
+
   private makeEditor(row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string): HTMLInputElement {
-    const raw = getCellValue(row, col);
+    const raw = this.displayValue(row, col);
     const rawText = raw == null ? '' : String(raw);
     const finish = () => {
       this.editing = null;
@@ -668,7 +700,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         if (text === rawText) {
           this.paint();
         } else {
-          const value = coerceEditValue(col, text);
+          const typed = coerceEditValue(col, text);
+          // A formula is stored with its references bound to rows and columns
+          const value = typeof typed === 'string' && typed.startsWith('=') ? this.bindTyped(typed) : typed;
           this.engine.updateCell(row.id, col.key, value);
           this.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
         }

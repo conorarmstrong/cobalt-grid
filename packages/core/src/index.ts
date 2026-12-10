@@ -3,6 +3,7 @@ export * from './virtualizer.js';
 export * from './data-pipeline.js';
 export * from './grid-engine.js';
 export * from './formula-engine.js';
+export * from './stable-refs.js';
 export * from './spreadsheet-engine.js';
 export * from './enterprise-engine.js';
 export * from './server-groups.js';

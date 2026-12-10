@@ -102,6 +102,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   columns: CobaltGridColumn<T>[];
   /** An engine you own, such as a workbook sheet's. See `useCobaltGrid`. */
   engine?: UseCobaltGridOptions<T>['engine'];
+  /** A formula sheet you own, such as a workbook sheet's. See `useCobaltGrid`. */
+  formulaSheet?: UseCobaltGridOptions<T>['formulaSheet'];
   /** Wrap the formula provider, for example to reach other sheets */
   extendFormulaProvider?: UseCobaltGridOptions<T>['extendFormulaProvider'];
   /** A theme name, `'auto'`, or `{ light, dark }` to follow the system setting */
@@ -241,6 +243,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     state,
     getEvaluatedValue,
     getRawFormulaOrValue,
+    prepareRowsForExport,
     commitCellEdit,
     applySmartFill,
     copyRangeToTSV,
@@ -253,6 +256,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     canUndo,
     canRedo,
     formulaSeen,
+    rowDataTick,
   } = hook;
 
   useControlledGridState(engine, props);
@@ -655,7 +659,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // ---------- Export ----------
   const exportAs = useCallback((format: ExportFormat, filename?: string) => {
     const s = stateRef.current;
-    const rows = s.serverSide.enabled ? s.processedRows.filter(Boolean) : s.processedRows;
+    // Formulas leave as A1 text for the layout of the export, in every format
+    const rows = prepareRowsForExport(
+      s.serverSide.enabled ? s.processedRows.filter(Boolean) : s.processedRows,
+      s.visibleColumns
+    );
     const cols = s.visibleColumns;
     const base = filename ?? 'grid-export';
     if (format === 'csv') {
@@ -672,7 +680,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const bytes = exportToPdfBytes(rows, cols, 'Grid export');
       downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${base}.pdf`);
     }
-  }, []);
+  }, [prepareRowsForExport]);
 
   // ---------- Imperative API (stable object, live getters) ----------
   const hookRef = useRef(hook);
@@ -1351,7 +1359,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- Render rows ----------
   const slotCount = Math.max(8, Math.ceil((rowRange.items.length + 2) / 8) * 8);
-  const dataTick = formulaSeen.current ? state.dataVersion : 0;
+  const formulasSeen = formulaSeen.current;
   const editing = state.editingCell;
   const fillRow = enableFillHandle && currentRect && !editing ? currentRect.r1 : -1;
   const fillColIndex = currentRect ? currentRect.c1 : -1;
@@ -1378,7 +1386,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         dragOver={row ? dragOverRowId === row.id : false}
         masterExpanded={row ? state.expandedMasterRows.has(row.id) : false}
         remote={row ? remoteByRow.get(String(row.id)) : undefined}
-        dataTick={dataTick}
+        dataTick={formulasSeen && row ? rowDataTick(row) : 0}
         errorTick={state.validationErrors}
         changeTick={state.pendingChanges}
         spanTick={spanMap}
@@ -1819,7 +1827,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                   const s = stateRef.current;
                   const rows = s.serverSide.enabled ? s.processedRows.filter(Boolean) : s.processedRows;
                   navigator.clipboard
-                    ?.writeText(exportToMarkdown(rows.slice(0, 5000), s.visibleColumns))
+                    ?.writeText(exportToMarkdown(prepareRowsForExport(rows.slice(0, 5000), s.visibleColumns), s.visibleColumns))
                     .catch(() => undefined);
                 },
               },
