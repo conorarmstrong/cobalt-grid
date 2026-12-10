@@ -319,6 +319,8 @@ function trailingNumberSeries(values: unknown[]): SeriesFn | null {
   const sign = prefix === '-' ? -1 : 1;
   if (sign < 0) prefix = '';
   const nums = matches.map((m) => sign * Number(m![2]));
+  // Digit runs past 2^53 lose precision as numbers, so leave them to plain repetition.
+  if (nums.some((n) => !Number.isSafeInteger(n))) return null;
   const digits = matches[0]![2];
   const width = digits.length > 1 && digits.startsWith('0') ? digits.length : 0;
   const step = nums.length === 1 ? 1 : constantStep(nums);

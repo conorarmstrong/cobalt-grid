@@ -19,4 +19,10 @@ describe('audit: smart fill of numeric strings', () => {
     expect(fillDown(['-3', '-2', '-1'], 3)).toEqual(['0', '1', '2']);
     expect(fillDown(['-2', '-1'], 3)).toEqual(['0', '1', '2']);
   });
+
+  it('does not corrupt digit runs beyond safe integer range', () => {
+    const out = fillDown(['ID9007199254740993'], 2);
+    expect(out).not.toContain('ID9007199254740992');
+    expect(out).toEqual(['ID9007199254740993', 'ID9007199254740993']);
+  });
 });
