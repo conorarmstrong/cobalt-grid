@@ -1135,7 +1135,9 @@ function tokenizeFormat(sec: string): FmtToken[] {
       const end = sec.indexOf(']', i);
       const body = end === -1 ? '' : sec.slice(i + 1, end);
       const em = /^(h+|m+|s+)$/i.exec(body);
+      const cur = /^\$([^-]*)(?:-.*)?$/.exec(body);
       if (em) toks.push({ k: 'elapsed', unit: body[0].toLowerCase(), n: body.length });
+      else if (cur && cur[1] !== '') toks.push({ k: 'lit', s: cur[1] });
       i = end === -1 ? sec.length : end + 1;
     } else if ((lc === 'a' && /^a\/p/i.test(sec.slice(i))) || (lc === 'a' && /^am\/pm/i.test(sec.slice(i)))) {
       const long = /^am\/pm/i.test(sec.slice(i));
@@ -1174,13 +1176,30 @@ function tokenizeFormat(sec: string): FmtToken[] {
 }
 
 function formatDateTokens(serial: number, toks: FmtToken[]): string {
-  const ymd = serialToYMD(serial);
-  const total = Math.round((serial - Math.floor(serial)) * 86400);
+  // digits after a seconds token followed by a dot, such as ss.000
+  let fracDigits = 0;
+  toks.forEach((t, i) => {
+    if (t.k !== 'dot' || i === 0 || (toks[i - 1].k !== 's' && !(toks[i - 1].k === 'elapsed' && (toks[i - 1] as { unit: string }).unit === 's'))) return;
+    let n = 0;
+    while (toks[i + 1 + n]?.k === 'ph') n++;
+    fracDigits = Math.max(fracDigits, n);
+  });
+  const pow = Math.pow(10, fracDigits);
+  let ticks = Math.round((serial - Math.floor(serial)) * 86400 * pow);
+  let day = serial;
+  // a time that rounds up to 24:00:00 belongs to the next day
+  if (ticks >= 86400 * pow) {
+    ticks -= 86400 * pow;
+    day = Math.floor(serial) + 1;
+  }
+  const ymd = serialToYMD(day);
+  const fracStr = String(ticks % pow).padStart(fracDigits, '0');
+  const total = Math.floor(ticks / pow);
   const secs = total % 60;
   const mins = Math.floor(total / 60) % 60;
   const hours = Math.floor(total / 3600) % 24;
   const hasAmPm = toks.some((t) => t.k === 'ampm');
-  const wd = serialWeekday(serial) - 1;
+  const wd = serialWeekday(day) - 1;
   const sig = (idx: number, dir: number): FmtToken | undefined => {
     for (let i = idx + dir; i >= 0 && i < toks.length; i += dir) {
       if (toks[i].k !== 'lit') return toks[i];
@@ -1232,7 +1251,12 @@ function formatDateTokens(serial: number, toks: FmtToken[]): string {
       case 'dot': out += '.'; break;
       case 'comma': out += ','; break;
       case 'pct': out += '%'; break;
-      case 'ph': out += t.c; break;
+      case 'ph': {
+        let k = idx;
+        while (k > 0 && toks[k - 1].k === 'ph') k--;
+        out += k > 0 && toks[k - 1].k === 'dot' && fracDigits > 0 ? (fracStr[idx - k] ?? '0') : t.c;
+        break;
+      }
       default: break;
     }
   });
@@ -1249,7 +1273,12 @@ function formatNumberTokens(valueIn: number, toks: FmtToken[], addMinus: boolean
     arr.map((t) => (t.k === 'lit' ? t.s : t.k === 'pct' ? '%' : t.k === 'at' ? '' : '')).join('');
   const pctCount = toks.filter((t) => t.k === 'pct').length;
   let value = Math.abs(valueIn) * Math.pow(100, pctCount);
-  if (firstPh === -1) return (addMinus ? '-' : '') + litOut(toks);
+  if (firstPh === -1) {
+    if (toks.some((t) => t.k === 'at')) {
+      return toks.map((t) => (t.k === 'at' ? numToStr(valueIn) : litOut([t]))).join('');
+    }
+    return (addMinus ? '-' : '') + litOut(toks);
+  }
   const prefix = litOut(toks.slice(0, firstPh));
   let suffixToks = toks.slice(lastPh + 1);
   const body = toks.slice(firstPh, lastPh + 1);
@@ -1350,7 +1379,29 @@ function formatText(value: unknown, fmtIn: string): string {
   const num = value instanceof Date ? dateObjToSerial(value) : toNum(value);
   let sec: string;
   let addMinus = false;
-  if (sections.length === 1) {
+  const condOf = (s: string): ((n: number) => boolean) | undefined => {
+    const m = /\[(>=|<=|<>|>|<|=)\s*(-?[\d.]+(?:e[+-]?\d+)?)\]/i.exec(s);
+    if (!m) return undefined;
+    const lim = Number(m[2]);
+    return m[1] === '>' ? (n) => n > lim : m[1] === '<' ? (n) => n < lim : m[1] === '>=' ? (n) => n >= lim : m[1] === '<=' ? (n) => n <= lim : m[1] === '=' ? (n) => n === lim : (n) => n !== lim;
+  };
+  const cond0 = condOf(sections[0]);
+  const cond1 = sections.length > 1 ? condOf(sections[1]) : undefined;
+  if (cond0 || cond1) {
+    // conditional sections: the first match wins, an unconditioned section is the fallback
+    const first = cond0 ? cond0(num) : sections.length > 2 ? num > 0 : num >= 0;
+    if (first) {
+      sec = sections[0];
+      addMinus = num < 0;
+    } else if (sections.length < 2) {
+      sec = sections[0];
+    } else if (!cond1 || cond1(num)) {
+      sec = sections[1];
+      addMinus = !!cond1 && num < 0;
+    } else {
+      sec = sections.length > 2 ? sections[2] : sections[1];
+    }
+  } else if (sections.length === 1) {
     sec = sections[0];
     addMinus = num < 0;
   } else if (sections.length === 2) {
