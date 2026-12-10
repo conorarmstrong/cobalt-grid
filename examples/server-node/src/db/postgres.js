@@ -13,7 +13,7 @@ export async function openPostgres({ url, poolSize = 10 }) {
   try {
     ({ default: pg } = await import('pg'));
   } catch (err) {
-    throw new Error(`DATABASE_URL is set, but the pg package is not installed. Run npm install pg. ${err.message}`);
+    throw new Error(`DATABASE_URL is set, but the pg package is not installed. Run npm install pg. ${err.message}`, { cause: err });
   }
   const pool = new pg.Pool({
     connectionString: url,

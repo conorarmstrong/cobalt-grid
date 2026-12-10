@@ -9,7 +9,7 @@ export async function openSqlite({ path }) {
   try {
     ({ default: Database } = await import('better-sqlite3'));
   } catch (err) {
-    throw new Error(`better-sqlite3 is not installed. Run npm install. ${err.message}`);
+    throw new Error(`better-sqlite3 is not installed. Run npm install. ${err.message}`, { cause: err });
   }
   const db = new Database(path);
   if (path !== ':memory:') db.pragma('journal_mode = WAL');
