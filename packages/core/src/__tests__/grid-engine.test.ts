@@ -985,7 +985,8 @@ describe('GridEngine incremental updates equal a freshly built engine (property 
     const rnd = prng(seed);
     let nextId = 100;
     const rows = Array.from({ length: 10 + Math.floor(rnd() * 40) }, (_, i) => randomRecord(rnd, i));
-    const e = new GridEngine<Rec>({ columns: columns(), rows });
+    // These sequences keep an editor open and compare with a fresh engine, so rows must not be held
+    const e = new GridEngine<Rec>({ columns: columns(), rows, holdRowsWhileEditing: false });
     let checks = 0;
     e.setActiveCell({ rowIndex: 2, colIndex: 1 });
     e.setSelectionRanges([{ start: { rowIndex: 1, colIndex: 0 }, end: { rowIndex: 4, colIndex: 2 } }]);

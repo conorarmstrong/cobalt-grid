@@ -408,6 +408,8 @@ Returned by `serializeState`. Fields: `version` (currently `1`), `columnOrder`, 
 | `validationErrors` | `Record<string, ValidationResult>` | Keyed by `validationCellKey(rowId, colKey)`, which is `<rowId>::<colKey>`. |
 | `totalRowCount` | `number` | Rows before filtering. In server-side mode, the server's `totalRows`. |
 | `filteredRowCount` | `number` | Rows after filtering. |
+| `reorderHeld` | `boolean` | True while changed rows are held out of place. See [Deferred reordering](#deferred-reordering). |
+| `reorderHeldCount` | `number` | Rows changed since the hold began that may be out of place. |
 | `pageCount` | `number` | Pages. `1` when pagination is off. |
 | `version` | `number` | Bumps on every notification. |
 | `dataVersion` | `number` | Bumps only when row data changes. |
@@ -486,6 +488,8 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | --- | --- | --- |
 | `setSortModel` | `(sortModel: SortModelItem[]) => void` | Replaces the sort model. |
 | `toggleSort` | `(colKey: ColumnKey, multi?: boolean) => void` | Cycles ascending, descending, off. With `multi` the other sorts are kept. |
+| `refreshOrder` | `() => void` | Settles held rows into their sorted and filtered place. Does nothing when nothing is held. See [Deferred reordering](#deferred-reordering). |
+| `setDeferReordering` | `(on: boolean) => void` | Turns the hold-until-refresh option on or off. Turning it off settles held rows. |
 
 ### Filtering and search
 
@@ -621,6 +625,27 @@ Behaviour to know:
 | `unmatchedRemoves` | `RowId[]` | Keys in `remove` that matched no row. |
 
 An empty transaction does not notify. A transaction that only updates fires no row event, because no row was added, removed or moved. With `strictRowKeys`, a missing or duplicate key throws a `RowKeyError` before anything is changed. Strict mode accepts an add of a key that the same transaction removes.
+
+### Deferred reordering
+
+A row should not jump away while someone is editing. Two `GridOptions` control this.
+
+| Option | Default | Behaviour |
+| --- | --- | --- |
+| `holdRowsWhileEditing` | `true` | While a cell editor is open (`state.editingCell` is set), `updateCell`, `updateCells` and `applyTransaction` write the new values but leave the row where it was. A row does not move under the sort, leave the filter or join it. The rows settle when the edit ends. |
+| `deferReordering` | `false` | Holds every change, with or without an editor, until `engine.refreshOrder()` is called. Use it with a "refresh" button in the status bar. |
+
+While rows are held:
+
+- The held order is the old order with the new values. A held row shows its current data.
+- A row removed by a transaction leaves the grid at once.
+- A new row that passes the filter goes after the nearest row before it in raw order, or first if there is none. So a row added at the top stays at the top. A new row that fails the filter stays out.
+- `state.reorderHeld` is `true` and `state.reorderHeldCount` is the number of rows changed since the hold began. An edit to a column that no sort or filter reads is not counted. A batch of updates may count rows that did not need to move.
+- Changing the sort, filters, quick search or columns settles the rows at once, because the user asked for a new order. So does `setRows`, `moveRow` and `invalidateCaches`.
+- `replaceRowId` keeps a held row in its place under the new key.
+- `refreshOrder()` settles every held row and notifies. The result equals a new engine given the same rows, sort and filters.
+- The hold is a separate view over the current rows. It never writes to the memoised filter and sort stages, so releasing it cannot leave them stale. While a hold exists, each recompute costs one pass over the rows.
+- Server-side mode ignores both options.
 
 ## Data pipeline helpers
 

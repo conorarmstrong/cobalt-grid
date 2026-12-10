@@ -6,6 +6,7 @@ import {
   sortRows,
   type QuickSearchCache,
 } from './data-pipeline.js';
+import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
 import { ServerSideRowModel } from './enterprise-engine.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
 import {
@@ -60,6 +61,10 @@ export class GridEngine<T = Record<string, unknown>> {
   private defaultColumnWidth: number;
   private getRowId?: (data: T, index: number) => RowId;
   private strictRowKeys: boolean;
+  private deferReordering: boolean;
+  private holdRowsWhileEditing: boolean;
+  /** Held row order, or null when rows sort and filter freely */
+  private held: OrderHold<T> | null = null;
   private virtualizer: GridVirtualizer<T>;
   private pipelineHooks: RowPipelineHook<T>[] = [];
 
@@ -107,6 +112,8 @@ export class GridEngine<T = Record<string, unknown>> {
     this.defaultColumnWidth = options.defaultColumnWidth ?? 150;
     this.getRowId = options.getRowId;
     this.strictRowKeys = options.strictRowKeys ?? false;
+    this.deferReordering = options.deferReordering ?? false;
+    this.holdRowsWhileEditing = options.holdRowsWhileEditing ?? true;
 
     const rawRows = this.normalizeRows(options.rows ?? []);
     this.assertUniqueKeys(rawRows);
@@ -181,6 +188,8 @@ export class GridEngine<T = Record<string, unknown>> {
       validationErrors: {},
       totalRowCount: rawRows.length,
       filteredRowCount: rawRows.length,
+      reorderHeld: false,
+      reorderHeldCount: 0,
       pageCount: 1,
       version: 0,
       dataVersion: 0,
@@ -241,6 +250,7 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public invalidateCaches(): void {
     this.stageCache = {};
+    this.held = null;
     this.searchCache = new WeakMap();
     this.rowIndexMap = null;
     this.touchData();
@@ -559,11 +569,8 @@ export class GridEngine<T = Record<string, unknown>> {
     );
   }
 
-  private recomputeRows(): void {
-    if (this.ssrm) {
-      this.recomputeServerRows();
-      return;
-    }
+  /** Stages 1 and 2, memoised on input identity */
+  private runFilterSort(): { filtered: GridRow<T>[]; sorted: GridRow<T>[] } {
     const s = this.state;
     const c = this.stageCache;
 
@@ -610,6 +617,81 @@ export class GridEngine<T = Record<string, unknown>> {
       c.sCols = s.columns;
       c.sorted = sorted;
     }
+    return { filtered, sorted };
+  }
+
+  private filterRowsNow(rows: GridRow<T>[]): GridRow<T>[] {
+    const s = this.state;
+    return filterRows(rows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.searchCache);
+  }
+
+  /** The hold if it still applies, otherwise null with the hold dropped */
+  private currentHold(): OrderHold<T> | null {
+    const h = this.held;
+    if (!h) return null;
+    const s = this.state;
+    if (!holdIsCurrent(h, s) || (!this.deferReordering && !s.editingCell)) {
+      this.held = null;
+      return null;
+    }
+    return h;
+  }
+
+  /**
+   * Call before a change that could move or filter rows. Starts a hold from the
+   * order shown now when one is wanted, and marks `ids` as changed. A change with no
+   * ids still starts the hold, for rows that are about to arrive.
+   */
+  private noteOrderChange(ids: Iterable<RowId>): void {
+    if (this.ssrm) return;
+    if (!this.held) {
+      if (!this.deferReordering && !(this.holdRowsWhileEditing && this.state.editingCell)) return;
+      const s = this.state;
+      this.held = createHold(this.runFilterSort().sorted, s.rawRows, s);
+    }
+    for (const id of ids) this.held.changed.add(id);
+  }
+
+  /**
+   * Settle every held row into its sorted and filtered place. Does nothing when no
+   * rows are held.
+   */
+  public refreshOrder(): void {
+    if (!this.held) return;
+    this.held = null;
+    this.recompute(true, 'rows');
+  }
+
+  /** Turn the hold-until-refresh option on or off. Turning it off settles held rows. */
+  public setDeferReordering(on: boolean): void {
+    if (this.deferReordering === on) return;
+    this.deferReordering = on;
+    if (!on) this.refreshOrder();
+  }
+
+  private recomputeRows(): void {
+    if (this.ssrm) {
+      this.held = null;
+      this.state.reorderHeld = false;
+      this.state.reorderHeldCount = 0;
+      this.recomputeServerRows();
+      return;
+    }
+    const s = this.state;
+
+    const hold = this.currentHold();
+    let filtered: GridRow<T>[];
+    let sorted: GridRow<T>[];
+    if (hold) {
+      // The held view is built apart from the memoised stages and never writes to them
+      sorted = filtered = heldRows(hold, s.rawRows, this.getRowIndexMap(), (rows) =>
+        this.filterRowsNow(rows)
+      );
+    } else {
+      ({ filtered, sorted } = this.runFilterSort());
+    }
+    s.reorderHeld = hold !== null;
+    s.reorderHeldCount = hold ? hold.changed.size : 0;
 
     // Stage 3: pipeline hooks (grouping / tree / pivot / master-detail)
     let processed = sorted;
@@ -876,6 +958,7 @@ export class GridEngine<T = Record<string, unknown>> {
   public setRows(rows: Array<T | GridRow<T>>): void {
     const normalized = this.normalizeRows(rows);
     this.assertUniqueKeys(normalized);
+    this.held = null;
     this.state.rawRows = normalized;
     this.autoRowIndex = rows.length;
     // Row data objects are shared with the caller, not copied. A caller that mutated
@@ -890,6 +973,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const [normalized] = this.normalizeRows([row], undefined, this.autoRowIndex);
     this.assertUniqueKeys([normalized], this.getRowIndexMap());
     this.autoRowIndex++;
+    this.noteOrderChange([]);
     const next = this.state.rawRows.slice();
     let at: number;
     if (index === undefined || index < 0 || index >= next.length) {
@@ -936,6 +1020,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const fromIdx = map.get(fromRowId);
     const toIdx = map.get(toRowId);
     if (fromIdx === undefined || toIdx === undefined) return false;
+    this.held = null;
     const next = this.state.rawRows.slice();
     const [moved] = next.splice(fromIdx, 1);
     next.splice(toIdx, 0, moved);
@@ -994,6 +1079,11 @@ export class GridEngine<T = Record<string, unknown>> {
       } else {
         this.assertUniqueKeys(addRows, this.getRowIndexMap(), removeSet);
       }
+    }
+
+    if (addRows.length > 0 || updateRows.length > 0) {
+      const map = this.getRowIndexMap();
+      this.noteOrderChange(updateRows.filter((u) => map.has(u.id)).map((u) => u.id));
     }
 
     let next = this.state.rawRows;
@@ -1120,6 +1210,14 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
 
+    const held = this.held;
+    if (held) {
+      // The row keeps its held place under its new key
+      const at = held.order.indexOf(oldId);
+      if (at !== -1) held.order[at] = newId;
+      if (held.known.delete(oldId)) held.known.add(newId);
+      if (held.changed.delete(oldId)) held.changed.add(newId);
+    }
     s.rawRows = nextRows;
     map.delete(oldId);
     map.set(newId, idx);
@@ -1205,6 +1303,40 @@ export class GridEngine<T = Record<string, unknown>> {
     return { ...row, data: root as T };
   }
 
+  /**
+   * True when writing this column could change what a sort or filter reads: the
+   * column has a `valueSetter`, or a sorted or filtered column has a `valueGetter` or
+   * `comparator`, or reads a field that overlaps the written one.
+   */
+  private editReachesSortOrFilter(col: ColumnDef<T>): boolean {
+    const s = this.state;
+    const writtenField = col.field ?? col.key;
+    const overlaps = (a: string, b: string): boolean =>
+      a === b || a.startsWith(b + '.') || b.startsWith(a + '.');
+    return (
+      Boolean(col.valueSetter) ||
+      s.columns.some((cc) => {
+        const used =
+          s.sortModel.some((m) => m.colKey === cc.key) || s.filters.some((f) => f.colKey === cc.key);
+        if (!used) return false;
+        if (cc.valueGetter || cc.comparator) return true;
+        return overlaps(cc.field ?? cc.key, writtenField);
+      })
+    );
+  }
+
+  /** True when an edit to this column could move a row or change whether it passes the filter */
+  private editMayReorder(col: ColumnDef<T>, colKey: ColumnKey): boolean {
+    const s = this.state;
+    return (
+      this.editReachesSortOrFilter(col) ||
+      Boolean(s.quickSearch.trim()) ||
+      Boolean(s.compoundFilter && s.compoundFilter.conditions.length > 0) ||
+      s.filters.some((f) => f.colKey === colKey) ||
+      s.sortModel.some((m) => m.colKey === colKey)
+    );
+  }
+
   public updateCell(rowId: RowId, colKey: ColumnKey, value: unknown): boolean {
     const s = this.state;
     const rowIdx = this.getRowIndexMap().get(rowId);
@@ -1214,6 +1346,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
     const prevRaw = s.rawRows;
     const currentRow = prevRaw[rowIdx];
+    if (this.editMayReorder(col, colKey)) this.noteOrderChange([rowId]);
     const nextRow = this.writeCell(currentRow, col, value);
     const nextRows = prevRaw.slice();
     nextRows[rowIdx] = nextRow;
@@ -1227,18 +1360,7 @@ export class GridEngine<T = Record<string, unknown>> {
     // Any column the filter or sort reads from could be affected by this edit if it
     // has a valueGetter or comparator (they see whole rows), or reads the same field
     // as the edited column. A valueSetter may rewrite arbitrary fields.
-    const writtenField = col.field ?? col.key;
-    const overlaps = (a: string, b: string): boolean =>
-      a === b || a.startsWith(b + '.') || b.startsWith(a + '.');
-    const derivedCols =
-      Boolean(col.valueSetter) ||
-      s.columns.some((cc) => {
-        const used =
-          s.sortModel.some((m) => m.colKey === cc.key) || s.filters.some((f) => f.colKey === cc.key);
-        if (!used) return false;
-        if (cc.valueGetter || cc.comparator) return true;
-        return overlaps(cc.field ?? cc.key, writtenField);
-      });
+    const derivedCols = this.editReachesSortOrFilter(col);
     const canPatch =
       this.batchDepth === 0 &&
       !this.ssrm &&
@@ -1300,6 +1422,7 @@ export class GridEngine<T = Record<string, unknown>> {
       const idx = map.get(u.rowId);
       const col = colMap.get(u.colKey);
       if (idx === undefined || !col) continue;
+      if (this.editMayReorder(col, u.colKey)) this.noteOrderChange([u.rowId]);
       nextRows[idx] = this.writeCell(nextRows[idx], col, u.value);
       applied++;
     }
@@ -1515,7 +1638,9 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public setEditingCell(address: CellAddress | null): void {
     this.state.editingCell = address ? this.fill(address) : null;
-    this.emit();
+    // Ending the edit settles held rows
+    if (!address && this.held) this.recompute(true, 'rows');
+    else this.emit();
   }
 
   public toggleRowSelection(rowId: RowId, selected?: boolean): void {

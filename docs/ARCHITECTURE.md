@@ -122,6 +122,14 @@ It patches the memoised stages in place, swapping the one changed row object for
 
 If any condition fails, the stages are not patched, and the next `recompute` rebuilds them, because their input identity has changed. The correct result is always produced. The fast path only decides how much work it takes. The README's "edit one cell while sorted by another column" row measures this path. Pipeline hooks, pagination and the virtualiser still run after an edit, so grouping or pivoting a large dataset makes each edit cost more than the figure there.
 
+## Deferred reordering
+
+While a cell editor is open, or after `deferReordering` is set, a changed row must not move. The engine keeps a hold in `deferred-order.ts`. It records the sorted ids that passed the filter when the first order-sensitive change arrives, before the change is written.
+
+While the hold exists, `recomputeRows` skips stages 1 and 2. It maps the held ids onto the current raw rows, drops rows that were removed and appends new rows that pass the filter. The memoised stages are neither read nor written, so they stay keyed to the rows they were built from. When the hold ends, the next recompute finds the identity keys stale and rebuilds them, which gives the same result as a fresh engine. The single-cell fast path only patches stages whose raw array matches, so it cannot patch through a hold.
+
+The hold ends when the editor closes, when `refreshOrder()` runs, or when the sort model, filters, quick search or columns change. Stage 3 and 4 run on the held rows as usual.
+
 ## Selection that follows the row
 
 The active cell, the editing cell and the selection ranges hold both indexes and ids. At the end of every `recompute`, the engine calls `reanchorSelection` from `selection-anchor.ts`. It looks each address up by `rowId` and `colKey` in the new `visibleRows` and `visibleColumns` and rewrites the indexes. Lost addresses are clamped or dropped. The rules are in the [API reference](API.md#selection-and-editing-state).
