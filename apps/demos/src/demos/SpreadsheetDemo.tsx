@@ -98,7 +98,7 @@ function planColumns(): Array<CobaltGridColumn<SheetRow>> {
     cellStyle: (_v, row): StyleMap | undefined => {
       const kind = row.data.kind;
       if (kind === 'section') {
-        return { background: 'var(--cg-group-bg)', fontWeight: 700, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em' };
+        return { background: 'var(--cg-group-bg)', fontWeight: 700, fontSize: 12 };
       }
       if (kind === 'total') return { fontWeight: 600, boxShadow: 'inset 0 1px 0 var(--cg-border-strong)' };
       if (kind === 'kpi') return { fontWeight: 500 };
@@ -454,7 +454,7 @@ export const SpreadsheetDemo: React.FC = () => {
       )}
 
       <div style={{ marginTop: 16 }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: '#cbd5e1', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: 6 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: '#cbd5e1', marginBottom: 6 }}>
           What to try
         </div>
         <ul style={{ margin: 0, paddingLeft: 18, color: MUTED, fontSize: 12.5, lineHeight: 1.7 }}>

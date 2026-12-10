@@ -25,7 +25,7 @@ This guide takes you from an empty page to a grid with editing, filtering, group
 The packages are not on npm yet. To run the demos from a clone:
 
 ```bash
-git clone <this repository>
+git clone https://github.com/conorarmstrong/cobalt-grid.git
 cd cobalt-grid
 npm install
 npm run dev
@@ -587,7 +587,7 @@ A few behaviours to know:
 - Copy puts computed values on the clipboard, not formulas. Use fill to repeat a formula.
 - Sorting, grouping and filtering read the formula text, not its result.
 - Whole-column references, sheet-qualified references, `OFFSET` and `INDIRECT` are not supported.
-- Exporting to XLSX writes formulas as stored. In Excel row 1 is the header, so references that count from the first data row point one row too high.
+- Exporting to XLSX moves formula references down one row, because row 1 of the file is the header. `importFromXlsx` reverses this, so a round trip keeps formulas intact.
 
 Set `enableFormulas={false}` to treat `=` strings as plain text.
 

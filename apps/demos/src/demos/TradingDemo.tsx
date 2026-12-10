@@ -166,7 +166,7 @@ export const TradingDemo: React.FC = () => {
         <div>
           <h2>Live trading desk</h2>
           <p>
-            Press Stream, then sort Chg % to watch movers, or type &gt;100 in the Last filter. Every tick lands as one
+            Press Stream prices, then sort Chg % to watch movers, or type &gt;100 in the Last filter. Every tick lands as one
             transaction.
           </p>
         </div>

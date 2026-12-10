@@ -153,7 +153,7 @@ Apple M3 Max, Node v26.13.1. These are engine timings and exclude rendering. Run
 
 ## How it compares on licensing
 
-Cobalt Grid is not the most mature grid. AG Grid has years of production use behind it and a larger feature surface. What differs is the licence: features that other grids reserve for paid tiers are MIT licensed here.
+Cobalt Grid is new and has no production track record. What it offers is a different licence line: features that AG Grid lists under its Enterprise licence are MIT licensed here.
 
 The AG Grid column below comes from AG Grid's own [pricing page](https://www.ag-grid.com/license-pricing/) and [Community vs Enterprise page](https://www.ag-grid.com/react-data-grid/community-vs-enterprise/), read on 10 December 2026. Check those pages for the current position.
 
