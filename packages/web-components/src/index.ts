@@ -830,6 +830,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       editing: this.editing,
     });
 
+    // An editor whose cell was recycled or scrolled away is gone, so leave edit mode or the keyboard stays dead
+    if (this.editing && !this.body.getCellEl(this.editing.rowIndex, this.editing.colIndex)?.querySelector('input.cell-input')) {
+      this.editing = null;
+    }
+
     const active = state.activeCell;
     const activeEl = active ? this.body.getCellEl(active.rowIndex, active.colIndex) : null;
     if (activeEl) this.gridEl.setAttribute('aria-activedescendant', activeEl.id);

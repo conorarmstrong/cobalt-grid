@@ -49,3 +49,22 @@ describe('review fixes', () => {
     expect(qa(el, '.frow .fc').length).toBe(2);
   });
 });
+
+describe('editing and scrolling', () => {
+  it('does not stay stuck in edit mode when the edited row is scrolled out of view', () => {
+    const el = document.createElement('cobalt-grid') as CobaltGridElement<Row>;
+    el.setAttribute('editable', '');
+    document.body.appendChild(el);
+    el.columns = cols(2);
+    el.rows = Array.from({ length: 5000 }, (_, i) => ({ id: i, c0: `a${i}`, c1: 'x' }));
+    const view = sizeViewport(el, 600, 300);
+    const c = q(el, '.row[data-ri="0"] .cell[data-ci="0"]');
+    c.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    c.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(q(el, 'input.cell-input')).toBeTruthy();
+    view.scrollTo(36 * 3000);
+    expect(el.shadowRoot!.querySelector('input.cell-input')).toBeNull();
+    press(el, 'ArrowDown');
+    expect(el.gridEngine.getState().activeCell?.rowIndex).toBe(1);
+  });
+});
