@@ -661,6 +661,10 @@ describe('events', () => {
     cell(el, 1, 1).click();
     expect(cellClick).toHaveBeenCalledWith({ rowId: 1, rowIndex: 1, colKey: 'c1', colIndex: 1, value: 'r1c1' });
     expect(rowClick.mock.calls[0][0].rowId).toBe(1);
+    const dbl = vi.fn();
+    el.addEventListener('cobalt-row-dblclick', (e) => dbl((e as CustomEvent).detail));
+    cell(el, 2, 0).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(dbl).toHaveBeenCalledWith({ rowId: 2, row: expect.objectContaining({ id: 2 }), rowIndex: 2 });
   });
 
   it('raises cobalt-scroll', () => {

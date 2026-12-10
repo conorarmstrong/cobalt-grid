@@ -614,7 +614,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     body.el.addEventListener('dblclick', (e) => {
       if (isFormField(e.target) || (e.target instanceof Element && e.target.closest('.tog'))) return;
       const hit = hitOf(e.target);
-      if (hit) this.startEdit(hit.ri, hit.ci);
+      if (!hit) return;
+      const row = this.engine.getState().visibleRows[hit.ri];
+      if (row) this.emit('cobalt-row-dblclick', { rowId: row.id, row: row.data, rowIndex: hit.ri });
+      this.startEdit(hit.ri, hit.ci);
     });
 
     grid.addEventListener('keydown', (e) => {

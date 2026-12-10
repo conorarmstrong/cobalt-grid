@@ -97,8 +97,8 @@ const DENSITIES: Array<{ px: number; label: string }> = [
   { px: 44, label: 'Roomy' },
 ];
 
-/** Themes the <cobalt-grid> element styles itself for. Midnight and paper are React-only. */
-const WC_THEMES = ['obsidian', 'alpine', 'liquid-glass', 'compact-terminal', 'high-contrast'] as const;
+/** Themes the <cobalt-grid> element styles itself for. */
+const WC_THEMES = ['obsidian', 'alpine', 'midnight', 'paper', 'liquid-glass', 'compact-terminal', 'high-contrast'] as const;
 type WcTheme = (typeof WC_THEMES)[number];
 
 const WC_EVENTS = [
@@ -423,7 +423,7 @@ export const ThemesWebComponentDemo: React.FC = () => {
           <div ref={wcHostRef} />
         </div>
         <p style={{ margin: '8px 0 14px', fontSize: 12.5, color: 'var(--ink-3)' }}>
-          The element has its own five themes. Midnight and paper are available on the React component only.
+          The element has the same seven themes as the React component.
         </p>
 
         <div className="split-grid">

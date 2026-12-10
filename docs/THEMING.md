@@ -643,24 +643,42 @@ The `sparkline` renderer draws an `<svg>` with `aria-label="Sparkline"` and no c
 
 ## The custom element
 
-`<cobalt-grid>` does not use `styles.css`. Its styles live inside its shadow root, and its variable set is smaller. It has five themes through the `theme` attribute: `obsidian`, `alpine`, `liquid-glass`, `compact-terminal` and `high-contrast`. There is no `midnight` or `paper`.
+`<cobalt-grid>` does not use `styles.css`. Its styles live inside its shadow root. It has the same seven themes as the React grid, chosen with the `theme` attribute, and it reads the same `--cg-*` variables. The theme values are copied from `cobalt-grid.css`, so a theme looks the same in both.
 
-| Variable | Controls |
-| --- | --- |
-| `--cg-bg` | Grid background and inputs. |
-| `--cg-surface` | Toolbar and status bar. |
-| `--cg-header` | Header cells and toolbar buttons. |
-| `--cg-border` | Borders. |
-| `--cg-text` | Text. |
-| `--cg-muted` | Status bar text. |
-| `--cg-accent` | Edit field border and button hover border. |
-| `--cg-hover` | Row and header hover. |
+```html
+<cobalt-grid theme="midnight" height="420px"></cobalt-grid>
+```
 
-The names differ from the React grid's (`--cg-header` against `--cg-header-bg`, `--cg-muted` against `--cg-text-muted`). Styles from the page win over the element's own `:host` rules, so you can override them from outside:
+`obsidian` is the default. A theme sets only the variables that differ from obsidian, as in the React stylesheet. `compact-terminal` also changes the row height to 28 px. Set `row-height` on the element to override the row height for any theme.
+
+The variables in [CSS variables](#css-variables) all apply, with these differences:
+
+- The element has no formula bar, group panel, chart drawer or detail rows, so the variables for those do nothing. `--cg-success`, `--cg-warning`, `--cg-accent-contrast`, `--cg-row-selected`, `--cg-flash-up`, `--cg-flash-down` and `--cg-font-mono` are defined and not used.
+- Menus and popovers are drawn inside the shadow root, next to the grid. Variables set on the element reach them with no extra work.
+- Styles from the page win over the element's own `:host` rules, so set variables on the element or on a rule that matches it. A variable set on an ancestor is replaced by the element's own `:host` block, as in the React grid.
 
 ```css
 cobalt-grid {
   --cg-accent: #0f766e;
-  --cg-hover: rgba(15, 118, 110, 0.12);
+  --cg-accent-soft: rgba(15, 118, 110, 0.14);
+  --cg-range-bg: rgba(15, 118, 110, 0.1);
 }
 ```
+
+Fonts are not loaded. The font stacks name Inter, JetBrains Mono and Source Serif 4 first, then fall back to system fonts.
+
+### Old variable names
+
+Earlier versions of the element used three names that differ from the React grid. They still work when set from outside, and the new name wins if you set both.
+
+| Old name | Now |
+| --- | --- |
+| `--cg-header` | `--cg-header-bg` |
+| `--cg-muted` | `--cg-text-muted` |
+| `--cg-hover` | `--cg-row-hover` |
+
+Prefer the new names. The old ones may be removed in a later major version.
+
+### Parts of the element you can target
+
+Inside the shadow root the classes are `.wrap`, `.toolbar`, `.grid`, `.header`, `.hc` (header cell), `.row`, `.cell`, `.cell.sel` (in a range), `.cell.active`, `.pager`, `.status` and `.popover`. They are not part of a stable API, and page CSS cannot reach them because they sit inside the shadow root. Use the variables.

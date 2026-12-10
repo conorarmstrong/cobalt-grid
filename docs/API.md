@@ -35,7 +35,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 | `@cobalt-grid/core` | `index.ts` | Everything in sections 6 to 18: types, `GridEngine`, pipeline functions, `FormulaEngine`, I/O, history, audit, migrations, virtualisers. No runtime dependencies. |
 | `@cobalt-grid/react` | `index.ts` | `CobaltGrid`, `Sparkline`, `IntegratedChart`, `KanbanView`, `GanttView`, `CalendarView`, `useCobaltGrid`, `DEFAULT_LOCALE_TEXT`, `Icon`, and their types. |
 | `@cobalt-grid/react/styles.css` | CSS | Required. All grid styling and the `--cg-*` variables. |
-| `@cobalt-grid/web-components` | `index.ts` | `CobaltGridElement`, `defineCobaltGridElement`, `WebComponentTheme`. Importing the package registers `<cobalt-grid>`. |
+| `@cobalt-grid/web-components` | `index.ts` | `CobaltGridElement`, `defineCobaltGridElement`, `WebComponentTheme`, `LocaleText`. Importing the package registers `<cobalt-grid>`. |
 
 The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#install).
 
@@ -886,20 +886,35 @@ Previous and next buttons change the month inside the component. It is read-only
 
 ## The custom element
 
-`<cobalt-grid>` is a Shadow DOM element with a deliberately smaller renderer than the React grid. It renders the first 500 visible rows in a plain table.
+`<cobalt-grid>` is a Shadow DOM element for pages that are not React. It draws the same kind of grid as `CobaltGrid`, with its own dependency-free DOM renderer on top of `GridEngine`. Importing `@cobalt-grid/web-components` registers it.
 
-What it has: header-click sorting (Shift for multi-sort), a search box, double-click editing, formulas (strings starting with `=`), pagination state, CSV, XLSX and PDF export buttons, and five themes. What it does not have: row or column virtualisation, a column menu, set filters, column filters in the UI, selection, pinning, resizing, reordering, keyboard navigation, or page controls. See [Getting started](GETTING_STARTED.md#the-custom-element).
+What it has:
+
+- Row virtualisation. Row elements are recycled, so the DOM stays small for any row count. Past 10,000,000 px of total height the scroll bar is scaled onto the full height, as in the React grid.
+- Column virtualisation, with columns pinned left and right.
+- A column menu with sort, pin, hide, autosize and a filter panel, plus a columns panel to show or hide columns.
+- Condition filters and set filters in the column menu, and an optional floating filter row.
+- Pagination controls.
+- Range selection with the mouse and the keyboard, and copy as text and HTML.
+- Column resize by dragging the edge of a header, and double-click to autosize.
+- In-cell editing, formulas (strings starting with `=`), basic row grouping and tree toggles, and CSV, XLSX and PDF export buttons.
+- Seven themes, the same variables as the React grid, and `localeText`.
+- ARIA grid semantics that match the React grid.
+
+What it does not have is listed in [Not in the element](#not-in-the-element). See also [Getting started](GETTING_STARTED.md#the-custom-element) and [Theming](THEMING.md#the-custom-element).
 
 ### Attributes
 
 | Attribute | Type | Description |
 | --- | --- | --- |
-| `theme` | `'obsidian' \| 'alpine' \| 'liquid-glass' \| 'compact-terminal' \| 'high-contrast'` | Colour theme. Obsidian when absent. `midnight` and `paper` are not available here. |
+| `theme` | `'obsidian' \| 'alpine' \| 'midnight' \| 'paper' \| 'liquid-glass' \| 'compact-terminal' \| 'high-contrast'` | Colour theme. Obsidian when absent. The same seven as the React grid. |
 | `height` | CSS length | Applied directly as the CSS height, so include a unit: `"380px"`. Default `380px`. A bare number such as `"420"` is not a valid CSS height and is ignored. |
 | `quick-search` | string | Search text. |
-| `pagination` | boolean attribute | Enables paging in the engine. |
+| `pagination` | boolean attribute | Enables paging and shows the page controls. |
 | `page-size` | number | Page size, default 50. Used with `pagination`. |
-| `editable` | boolean attribute | Makes every cell editable by double-click. Also sets `editable` on columns created from a table or from `src`. |
+| `editable` | boolean attribute | Makes every cell editable. Also sets `editable` on columns created from a table or from `src`. |
+| `floating-filters` | boolean attribute | Shows a row of filter inputs under the header. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`. Numbers and dates accept `>5`, `>=5`, `<5`, `<=5`, `=5`, `!=5` and `5..10`. Columns with `options` get a select. |
+| `row-height` | number | Row height in px. Defaults to 28 for `compact-terminal` and 36 otherwise. |
 | `src` | URL | Fetches JSON and loads it. Either an array of objects or `{ columns, rows }`. For an array, columns are created from the first object's keys with capitalised titles. Fetch errors are ignored silently. |
 
 ### Properties
@@ -909,6 +924,7 @@ What it has: header-click sorting (Shift for multi-sort), a search box, double-c
 | `columns` | `ColumnDef[]` | Get or set. |
 | `rows` | set: `Array<T \| GridRow<T>>`, get: `GridRow<T>[]` | Setting wraps plain objects. Getting returns the stored rows. |
 | `gridEngine` | `GridEngine<T>` | Read-only access to the engine, for anything the element does not expose. |
+| `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. Keys the element does not use are ignored. It uses the search, filter, column menu, pager and announcement keys. The export buttons stay `CSV`, `XLSX` and `PDF`. See [localeText keys](#localetext-keys). |
 
 ### Methods
 
@@ -921,27 +937,99 @@ What it has: header-click sorting (Shift for multi-sort), a search box, double-c
 | `exportPDF()` | `Uint8Array` | PDF titled `Cobalt Grid Report`. |
 | `hydrateFromHtmlTable(table)` | `void` | Builds columns and rows from a `<table>`. |
 | `loadFromUrl(url)` | `Promise<void>` | The code behind `src`. |
+| `copySelection(includeHeaders = false)` | `string` | The last selected range as tab-separated text, with formulas evaluated. Empty when nothing is selected. |
+| `scrollToRow(rowIndex)` | `void` | Scrolls so the row at this index in the visible rows is at the top. Works in scaled mode. |
+| `scrollToCell(rowIndex, colIndex)` | `void` | Scrolls the least distance that brings the cell into view. |
+| `autosizeColumns(colKeys?)` | `void` | Sizes the given columns, or every visible column, to their content. |
+| `openColumnMenu(colKey)` | `void` | Opens the column menu for a visible column. |
+| `closeMenu()` | `void` | Closes the column menu or the columns panel. |
 
 ### Events
 
-All events bubble and are composed, so they cross the shadow boundary.
+All events bubble and are composed, so they cross the shadow boundary. Events that report state are raised by comparing the state before and after each render, so they fire whether the change came from the user, from the element's methods or from `gridEngine`. None fires for the first render.
 
 | Event | `detail` | Fired when |
 | --- | --- | --- |
-| `cobalt-sort-change` | `{ sortModel }` | A header is clicked. |
-| `cobalt-filter-change` | `{ quickSearch, filters }` | `setQuickSearch` runs, including from the search box. |
+| `cobalt-sort-change` | `{ sortModel }` | The sort model changes: a header click, the column menu or the engine. |
+| `cobalt-filter-change` | `{ quickSearch, filters }` | `setQuickSearch` runs, including from the search box, or the column filters change. |
+| `cobalt-page-change` | `{ pageIndex, pageSize, pageCount }` | The page or the page size changes. |
+| `cobalt-selection-change` | `{ activeCell, ranges }` | The active cell or the selected ranges change. `ranges` is `CellRange[]`. |
+| `cobalt-column-change` | `{ change, colKey? }` | `change` is `'width'`, `'pin'`, `'visibility'` or `'order'`. `colKey` names the first column that changed, when there is one. |
 | `cobalt-row-click` | `{ rowId, row }` | A row is clicked. `row` is the record. |
+| `cobalt-row-dblclick` | `{ rowId, row, rowIndex }` | A row is double-clicked. |
+| `cobalt-cell-click` | `{ rowId, rowIndex, colKey, colIndex, value }` | A cell is clicked. The indexes are positions in the visible rows and columns. |
 | `cobalt-cell-edit` | `{ rowId, colKey, value }` | An edit is committed. |
+| `cobalt-copy` | `{ text, rows, columns }` | The user copies the selected range. |
+| `cobalt-scroll` | `{ scrollTop, scrollLeft }` | The grid scrolls. Throttle it in your handler if you do heavy work. |
+| `cobalt-menu-open` | `{ menu, colKey? }` | The column menu (`menu: 'column'`) or the columns panel (`menu: 'columns'`) opens. |
+| `cobalt-menu-close` | `{}` | A menu closes. |
 | `cobalt-rows-changed` | `{ source, added, removed, moved, replaced }` | Rows are added, removed, moved or re-keyed through the engine, for example `el.gridEngine.addRow(...)`. The detail has the shape of `RowsChangedEvent`. See [Row keys and row events](#row-keys-and-row-events). |
 | `cobalt-export` | `{ format, content }` for CSV, `{ format, byteLength }` for XLSX and PDF | An export button is pressed. |
+
+### Keyboard
+
+The grid takes focus as one tab stop. The active cell is exposed through `aria-activedescendant`.
+
+| Keys | Action |
+| --- | --- |
+| Arrow keys | Move the active cell. |
+| Shift with an arrow key | Extend the selected range from the active cell. |
+| Ctrl or Cmd with an arrow key | Jump to the first or last row or column. |
+| Home, End | First or last column of the row. With Ctrl or Cmd, the first or last cell. |
+| Page Up, Page Down | Move by one screen. |
+| Tab, Shift+Tab | Next or previous cell, wrapping at row ends. Focus leaves the grid at the first and last cell. |
+| Ctrl or Cmd with A | Select every cell. |
+| Ctrl or Cmd with C | Copy the last range as text and as an HTML table. |
+| Enter, F2 | Edit the active cell. On a group row, or a tree row in the first column, Enter expands or collapses it. |
+| Any character | Start editing with that character, on editable cells. |
+| Escape | Cancel an edit, or collapse a range to the active cell. |
+| Alt+ArrowDown | Open the column menu for the active column. |
+
+In an editor, Enter commits and moves down, Tab commits and moves right, and Escape cancels. Losing focus commits.
+
+### Themes and variables
+
+The element reads the same `--cg-*` variables as the React grid. Set them on the element from your page. See [Theming](THEMING.md#the-custom-element).
 
 ### Table hydration
 
 If the element contains a `<table>` and has no columns yet, it reads it in `connectedCallback` and hides the table. Header cells (`thead th`, or first-row `th`) become columns. Supported header attributes: `data-key` (default: the title in snake case) and `data-type` (any `CellDataType`, default `text`). Row attributes: `data-id` on a `<tr>` (default `row-<n>`). Cells of `number` and `currency` columns are parsed after removing `$`, commas and spaces. All other values stay text. A child `<script type="application/json">` with `{ "columns": [...], "rows": [...] }` is read as well.
 
+### Markup the element draws
+
+The grid is built from `div` elements with ARIA roles, not a `<table>`. Code that looked for `th` and `td` in the shadow root must use `[role="columnheader"]` and `[role="gridcell"]` instead. The structure is:
+
+| Part | Role and class |
+| --- | --- |
+| Grid | `role="grid"` on `.grid`, with `aria-rowcount`, `aria-colcount` and `aria-multiselectable` |
+| Header | `role="rowgroup"` on `.header`, with `role="row"` rows and `role="columnheader"` cells that carry `aria-colindex` and `aria-sort` |
+| Body | `role="rowgroup"` on `.body`, with `role="row"` rows (`aria-rowindex` starts at 2) and `role="gridcell"` cells |
+| Active cell | `aria-selected="true"` and the `active` class |
+| Editor | `input.cell-input` |
+
+### Not in the element
+
+The element does not have these React grid features:
+
+- Row selection with checkboxes (`enableRowSelection`) and row drag (`enableRowDrag`).
+- The cell context menu and `getContextMenuItems`.
+- The formula bar, the fill handle and smart fill, paste, cut, clearing cells with Delete, and undo and redo.
+- Charts (`enableCharts`) and the multi views.
+- The group panel for dragging columns to group. Grouping works through `gridEngine.setGrouping`, and group rows draw a toggle and label, but without the React grid's sticky group label.
+- Column reorder by dragging a header, and column group bands (`groupHeader`).
+- Keyboard navigation inside the header row. Use Alt+ArrowDown for the column menu.
+- Pinned top and bottom rows, and master-detail rows. Both are in the engine state and are not drawn.
+- `renderCell`, `cellRenderer`, `renderDetailRow` and the built-in renderers for badge, progress, rating, sparkline and boolean cells. Those cells show their formatted text. `cellStyle`, `tooltip` and `flashOnChange` are not applied. `cellClass` is.
+- Cell validation. Validators do not run, and no messages show.
+- Cell spans and `autoMergeColumns`.
+- A loading overlay, and the error and retry state for server-side rows. A server-side data source loads rows as you scroll, and rows that have not arrived are drawn as blank bars.
+- Editors other than a text input. Select, date and boolean columns are edited as text.
+- Export as JSON or Markdown from the toolbar, and the export menu.
+- The aggregate row of the status bar beyond count, sum and average.
+
 ### Exports
 
-`CobaltGridElement` (the class), `defineCobaltGridElement(tagName = 'cobalt-grid')` (registers once, skips if the name is taken), and `WebComponentTheme`. Importing the package calls `defineCobaltGridElement()`.
+`CobaltGridElement` (the class), `defineCobaltGridElement(tagName = 'cobalt-grid')` (registers once, skips if the name is taken), `WebComponentTheme` and `LocaleText`. Importing the package calls `defineCobaltGridElement()`.
 
 ## localeText keys
 
