@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { GridRow } from '@cobalt-grid/core';
 import { Sparkline } from '../components/Sparkline.js';
-import { KanbanView } from '../components/MultiViews.js';
+import { GanttView, KanbanView } from '../components/MultiViews.js';
 import { IntegratedChart, type ChartDatum, type ChartType } from '../components/IntegratedChart.js';
 
 beforeAll(() => {
@@ -152,5 +152,57 @@ describe('Sparkline non-finite values', () => {
       expect(Number.isFinite(Number(r.getAttribute('height')))).toBe(true);
       expect(Number.isFinite(Number(r.getAttribute('y')))).toBe(true);
     }
+  });
+});
+
+describe('GanttView phase rows', () => {
+  const row = (id: number, data: Record<string, unknown>) =>
+    ({ id, kind: 'data', data }) as unknown as GridRow<Record<string, unknown>>;
+
+  it('can be toggled from the keyboard and exposes its state', () => {
+    const c = mount(
+      <GanttView
+        rows={[
+          row(1, { name: 'Design task', start: '2026-01-01', end: '2026-01-05', phase: 'Phase One' }),
+          row(2, { name: 'Build task', start: '2026-01-06', end: '2026-01-10', phase: 'Phase One' }),
+        ]}
+        titleField="name"
+        startField="start"
+        endField="end"
+        groupField="phase"
+        todayDate="2026-01-02"
+      />
+    );
+    const header = c.querySelector('[aria-expanded]') as HTMLElement | null;
+    expect(header).not.toBeNull();
+    expect(header!.getAttribute('role')).toBe('button');
+    expect(header!.tabIndex).toBe(0);
+    expect(header!.getAttribute('aria-expanded')).toBe('true');
+    expect(c.textContent).toContain('Design task');
+    act(() => {
+      header!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(c.querySelector('[aria-expanded]')!.getAttribute('aria-expanded')).toBe('false');
+    expect(c.textContent).not.toContain('Design task');
+  });
+});
+
+describe('KanbanView keyboard access', () => {
+  const row = (id: number, data: Record<string, unknown>) =>
+    ({ id, kind: 'data', data }) as unknown as GridRow<Record<string, unknown>>;
+
+  // Needs a keyboard move interaction and locale strings, which changes public behaviour.
+  it.fails('lets a card be focused and moved without a mouse', () => {
+    const c = mount(
+      <KanbanView
+        rows={[row(1, { title: 'Alpha', status: 'Todo' })]}
+        laneField="status"
+        titleField="title"
+        lanes={['Todo', 'Done']}
+        onMoveCard={() => undefined}
+      />
+    );
+    const card = c.querySelector('[draggable="true"]') as HTMLElement;
+    expect(card.tabIndex).toBe(0);
   });
 });

@@ -527,12 +527,24 @@ function GanttTimeline<T = Record<string, unknown>>({
               return (
                 <div
                   key={`phase-${item.groupName}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={!isCollapsed}
                   onClick={() =>
                     setCollapsedGroups((prev) => ({
                       ...prev,
                       [item.groupName]: !prev[item.groupName],
                     }))
                   }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setCollapsedGroups((prev) => ({
+                        ...prev,
+                        [item.groupName]: !prev[item.groupName],
+                      }));
+                    }
+                  }}
                   style={{
                     height: rowH,
                     display: 'grid',
