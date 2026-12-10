@@ -55,8 +55,9 @@ curl -N 'localhost:3000/tables/orders/events?since=0'
 | Server-Sent Events | `src/server.js` |
 | WebSocket with the `cobalt-grid.v1` subprotocol | `src/server.js` |
 | Conformance fixture and reset endpoint | `src/tables.js`, `src/server.js` |
+| Server-side grouping with `GROUP BY` and aggregates (`features.grouping` is `true`) | `src/query.js`, `src/store.js` |
 
-Not implemented: `regex` filters (`features.regex` is `false`), presence (`features.presence` is `false`, so the presence paths do not exist and the `clientId` parameter of the presence `GET` does not apply), grouped replies (`groupColumns` is checked and ignored, as version 1 says).
+Not implemented: `regex` filters (`features.regex` is `false`), presence (`features.presence` is `false`, so the presence paths do not exist and the `clientId` parameter of the presence `GET` does not apply).
 
 ## How it works
 
