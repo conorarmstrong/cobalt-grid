@@ -264,7 +264,7 @@ export function importFromCSV(
   if (nonEmpty.length === 0) return { headers: [], records: [], delimiter };
 
   const headers = hasHeaders
-    ? nonEmpty[0].map((h, i) => h.trim() || `col_${i}`)
+    ? uniqueHeaders(nonEmpty[0].map((h, i) => h.trim() || `col_${i}`))
     : nonEmpty[0].map((_, i) => `col_${i}`);
 
   const dataRows = hasHeaders ? nonEmpty.slice(1) : nonEmpty;
@@ -279,6 +279,17 @@ export function importFromCSV(
   });
 
   return { headers, records, delimiter };
+}
+
+/** Make header names unique by suffixing repeats with _2, _3 and so on. */
+function uniqueHeaders(names: string[]): string[] {
+  const used = new Set<string>();
+  return names.map((h) => {
+    let out = h;
+    for (let n = 2; used.has(out); n++) out = `${h}_${n}`;
+    used.add(out);
+    return out;
+  });
 }
 
 // ==================== MARKDOWN / HTML EXPORT ====================
@@ -378,7 +389,7 @@ function isInvalidXmlChar(code: number): boolean {
 /** Escape text content. Characters illegal in XML 1.0 use the OOXML _xHHHH_ escape. */
 function xmlText(str: string): string {
   let out = '';
-  const s = str.replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_');
+  const s = str.replace(/_(?=x[0-9A-Fa-f]{4}_)/g, '_x005F_');
   for (let i = 0; i < s.length; i++) {
     const code = s.charCodeAt(i);
     const hex = (c: number): string => `_x${c.toString(16).toUpperCase().padStart(4, '0')}_`;
@@ -1248,6 +1259,11 @@ function readZipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
   return entries;
 }
 
+/** Largest decompressed XLSX part accepted, to stop deflate bombs. */
+const MAX_INFLATED_BYTES = 256 * 1024 * 1024;
+/** Largest padded sheet matrix accepted, in cells. */
+const MAX_SHEET_CELLS = 1 << 25;
+
 async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
   if (typeof DecompressionStream === 'undefined') {
     throw new Error('DecompressionStream is not available in this runtime');
@@ -1264,6 +1280,10 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
     if (done) break;
     chunks.push(value);
     size += value.length;
+    if (size > MAX_INFLATED_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error('Invalid XLSX: a part is too large when decompressed');
+    }
   }
   const out = new Uint8Array(size);
   let pos = 0;
@@ -1462,6 +1482,9 @@ function parseSheetMatrix(
     if (colIdx + 1 > maxCol) maxCol = colIdx + 1;
   }
 
+  if (grid.length * maxCol > MAX_SHEET_CELLS) {
+    throw new Error('Invalid XLSX: sheet is too large');
+  }
   for (const r of grid) while (r.length < maxCol) r.push(null);
   while (grid.length > 0 && grid[grid.length - 1].every((v) => v === null)) grid.pop();
   return grid;
@@ -1484,14 +1507,12 @@ function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean): Xlsx
   let headers: string[];
   let dataRows: unknown[][];
   if (headerRow && firstIdx >= 0) {
-    const seen = new Map<string, number>();
-    headers = matrix[firstIdx].map((v, i) => {
-      const base = v === null || v === undefined ? '' : String(v).trim();
-      const h = base || `col_${i}`;
-      const n = (seen.get(h) ?? 0) + 1;
-      seen.set(h, n);
-      return n > 1 ? `${h}_${n}` : h;
-    });
+    headers = uniqueHeaders(
+      matrix[firstIdx].map((v, i) => {
+        const base = v === null || v === undefined ? '' : String(v).trim();
+        return base || `col_${i}`;
+      })
+    );
     // Formulas in the file count the header rows. Shift them up so that, as in the
     // grid, row 1 is the first data row (the exact inverse of the export).
     const offset = firstIdx + 1;
