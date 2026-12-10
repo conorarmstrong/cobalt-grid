@@ -64,3 +64,34 @@ describe('a removed row', () => {
     expect(sheet.display(b, columns[1])).toBe('=#REF!*2');
   });
 });
+
+describe('a formula that returns an array', () => {
+  it('keeps its array result when a dependent was read first', () => {
+    const rows: GridRow<Rec>[] = [
+      { id: 'r1', data: { a: 1, b: 7 }, formulas: { a: '=[r1|b]:[r2|b]' } },
+      { id: 'r2', data: { a: 2, b: 8 } },
+      { id: 'r3', data: { a: 3, b: '=[r1|a]' } },
+    ];
+    const inc = new StableFormulaSheet<Rec>();
+    const full = new StableFormulaSheet<Rec>(undefined, { incremental: false });
+    inc.setData(rows, columns);
+    full.setData(rows, columns);
+    expect(inc.evaluate(rows[2], columns[1])).toBe(full.evaluate(rows[2], columns[1]));
+    expect(inc.evaluate(rows[0], columns[0])).toEqual(full.evaluate(rows[0], columns[0]));
+  });
+
+  it('still recalculates a dependent of an array cell after an edit', () => {
+    const rows: GridRow<Rec>[] = [
+      { id: 'r1', data: { a: 1, b: 7 }, formulas: { a: '=[r1|b]:[r2|b]' } },
+      { id: 'r2', data: { a: 2, b: 8 } },
+      { id: 'r3', data: { a: 3, b: '=[r1|a]' } },
+    ];
+    const inc = new StableFormulaSheet<Rec>();
+    inc.setData(rows, columns);
+    expect(inc.evaluate(rows[2], columns[1])).toBe(7);
+    const next = rows.slice();
+    next[0] = { ...rows[0], data: { a: 1, b: 70 } };
+    inc.setData(next, columns);
+    expect(inc.evaluate(next[2], columns[1])).toBe(70);
+  });
+});

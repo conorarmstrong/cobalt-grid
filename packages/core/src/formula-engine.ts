@@ -2916,6 +2916,13 @@ export class FormulaEngine {
    */
   public readonly stats = { evaluations: 0, volatile: 0, unsafe: 0, functionsVersion: 0 };
 
+  /**
+   * Set by an `evaluate` call that collects results. Holds the keys of cells that returned an
+   * array, whose collected value is only the first element.
+   */
+  public arrayCells: Set<number> = new Set();
+  private collecting: Map<number, unknown> | null = null;
+
   /** Pass `volatile: true` for a function whose result can change between calls with the same arguments. */
   public registerFunction(name: string, fn: FormulaFunction, options?: { volatile?: boolean }): void {
     const key = name.toUpperCase();
@@ -3109,6 +3116,8 @@ export class FormulaEngine {
     if (collect) {
       // The caller wants every formula cell result, keyed by row * 2^26 + col
       memo = collect;
+      this.collecting = collect;
+      this.arrayCells = new Set();
     } else if (this.passMemo) {
       if (this.passProvider !== provider) {
         this.passMemo.clear();
@@ -3170,7 +3179,10 @@ export class FormulaEngine {
     }
     if (!cx.memo) cx.memo = new Map();
     let res = this.evalFormula(formula, cx, { row, col });
-    if (Array.isArray(res)) res = firstOf(res);
+    if (Array.isArray(res)) {
+      res = firstOf(res);
+      if (cx.memo === this.collecting) this.arrayCells.add(memoKey);
+    }
     cx.memo.set(memoKey, res);
     return res;
   }

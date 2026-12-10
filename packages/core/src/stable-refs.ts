@@ -397,10 +397,14 @@ export class StableFormulaSheet<T = Record<string, unknown>> {
     const unsafe = stats.unsafe;
     const results = new Map<number, unknown>();
     const value = this.engine.evaluate(this.dataText(bound), this.getProvider(), origin, new Set(), results);
+    // A cell that returned an array was collected as its first element only. Do not keep that
+    // as its value, since reading the cell directly gives the whole array.
+    const arrays = this.engine.arrayCells;
     if (Array.isArray(value)) results.set(key, value);
     const sawVolatile = stats.volatile !== volatile;
     const sawUnsafe = stats.unsafe !== unsafe;
     if (!sawVolatile && !sawUnsafe) this.recordPrecedents(results.keys());
+    for (const k of arrays) if (k !== key) results.delete(k);
     this.cache.store(results, sawVolatile, sawUnsafe);
     return value;
   }
