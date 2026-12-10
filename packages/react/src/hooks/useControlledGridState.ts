@@ -355,8 +355,7 @@ export function useControlledGridState<T>(engine: GridEngine<T>, props: Controll
     } finally {
       track.busy = false;
     }
-    // Props are read through the ref, so this runs after every render by design.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Runs after every render by design. It returns early unless a prop changed.
   });
 
   // Report engine changes, and undo them for controlled slices
