@@ -2,9 +2,10 @@ name: Deploy demos
 
 # Publishes the demo site to GitHub Pages.
 # 1. Enable Pages once: Settings > Pages > Source: GitHub Actions.
-# 2. Run this workflow from the Actions tab.
-# To deploy on every push to main, add a `push` trigger below.
+# 2. It then deploys on every push to main, or run it from the Actions tab.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
