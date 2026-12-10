@@ -1213,8 +1213,14 @@ interface ZipEntry {
   name: string;
   method: number;
   compSize: number;
+  size: number;
   localOffset: number;
 }
+
+/** Largest single part the reader will inflate, whatever the archive declares. */
+const MAX_XLSX_PART_BYTES = 256 * 1024 * 1024;
+/** Largest dense matrix (rows times columns) the reader will build for one sheet. */
+const MAX_XLSX_MATRIX_CELLS = 25_000_000;
 
 function readZipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -1237,18 +1243,19 @@ function readZipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
     }
     const method = view.getUint16(p + 10, true);
     const compSize = view.getUint32(p + 20, true);
+    const size = view.getUint32(p + 24, true);
     const nameLen = view.getUint16(p + 28, true);
     const extraLen = view.getUint16(p + 30, true);
     const commentLen = view.getUint16(p + 32, true);
     const localOffset = view.getUint32(p + 42, true);
     const name = decoder.decode(bytes.subarray(p + 46, p + 46 + nameLen)).replace(/^\/+/, '');
-    entries.set(name.toLowerCase(), { name, method, compSize, localOffset });
+    entries.set(name.toLowerCase(), { name, method, compSize, size, localOffset });
     p += 46 + nameLen + extraLen + commentLen;
   }
   return entries;
 }
 
-async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
+async function inflateRaw(data: Uint8Array, limit: number): Promise<Uint8Array> {
   if (typeof DecompressionStream === 'undefined') {
     throw new Error('DecompressionStream is not available in this runtime');
   }
@@ -1259,11 +1266,20 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
   const reader = ds.readable.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    size += value.length;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > limit) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error('Invalid XLSX: a part inflates past its declared size');
+      }
+      chunks.push(value);
+    }
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith('Invalid XLSX')) throw e;
+    throw new Error('Invalid XLSX: corrupt compressed data');
   }
   const out = new Uint8Array(size);
   let pos = 0;
@@ -1283,11 +1299,14 @@ async function readZipEntry(
   if (!entry) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const o = entry.localOffset;
-  if (view.getUint32(o, true) !== 0x04034b50) throw new Error('Invalid XLSX: bad local header');
+  if (o + 30 > bytes.length || view.getUint32(o, true) !== 0x04034b50) {
+    throw new Error('Invalid XLSX: bad local header');
+  }
+  if (entry.size > MAX_XLSX_PART_BYTES) throw new Error('Invalid XLSX: a part is too large to read');
   const start = o + 30 + view.getUint16(o + 26, true) + view.getUint16(o + 28, true);
   const raw = bytes.subarray(start, start + entry.compSize);
   if (entry.method === 0) return raw;
-  if (entry.method === 8) return inflateRaw(raw);
+  if (entry.method === 8) return inflateRaw(raw, entry.size);
   throw new Error(`Unsupported ZIP compression method ${entry.method}`);
 }
 
@@ -1322,21 +1341,95 @@ function parseAttrs(s: string): Record<string, string> {
   return out;
 }
 
+/**
+ * Calls `each` for every opening tag named `tag`. The cost is linear: a tag cannot start after
+ * the last '>', so the text is cut there and a lazy match never scans to the end and fails.
+ * `each` may return the index to resume from.
+ */
+function eachOpenTag(
+  xml: string,
+  tag: string,
+  each: (attrs: string, selfClosing: boolean, end: number) => number | void
+): void {
+  const re = new RegExp(`<${tag}\\b([^>]*?)(\\/?)>`, 'g');
+  const text = xml.slice(0, xml.lastIndexOf('>') + 1);
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const next = each(m[1], m[2] === '/', re.lastIndex);
+    if (next !== undefined) re.lastIndex = next;
+  }
+}
+
+/**
+ * Calls `each` for every `<tag>body</tag>` and `<tag/>` (body null). An element with no closing
+ * tag ends the scan, because nothing after it can close either.
+ */
+function eachElement(xml: string, tag: string, each: (attrs: string, body: string | null) => void): void {
+  const close = `</${tag}>`;
+  eachOpenTag(xml, tag, (attrs, selfClosing, end) => {
+    if (selfClosing) {
+      each(attrs, null);
+      return;
+    }
+    const at = xml.indexOf(close, end);
+    if (at < 0) return xml.length;
+    each(attrs, xml.slice(end, at));
+    return at + close.length;
+  });
+}
+
+/** The body of the first `<tag>` element: null when self closing, undefined when absent. */
+function firstElement(xml: string, tag: string): string | null | undefined {
+  let found: string | null | undefined;
+  const close = `</${tag}>`;
+  eachOpenTag(xml, tag, (_attrs, selfClosing, end) => {
+    if (selfClosing) {
+      found = null;
+      return xml.length;
+    }
+    const at = xml.indexOf(close, end);
+    if (at >= 0) found = xml.slice(end, at);
+    return xml.length;
+  });
+  return found;
+}
+
+/** Remove every `<tag ...>...</tag>` block. An unclosed block is left in place. */
+function stripElements(xml: string, tag: string): string {
+  const open = `<${tag}`;
+  const close = `</${tag}>`;
+  let out = '';
+  let last = 0;
+  let from = 0;
+  for (;;) {
+    const at = xml.indexOf(open, from);
+    if (at < 0) break;
+    if (/\w/.test(xml.charAt(at + open.length))) {
+      from = at + open.length;
+      continue;
+    }
+    const end = xml.indexOf(close, at);
+    if (end < 0) break;
+    out += xml.slice(last, at);
+    last = from = end + close.length;
+  }
+  return out + xml.slice(last);
+}
+
 /** Concatenate every <t> text node inside a fragment, ignoring phonetic runs. */
 function collectText(fragment: string): string {
-  const cleaned = fragment.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '');
-  const re = /<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g;
   let out = '';
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(cleaned)) !== null) out += decodeXmlText(m[1] ?? '');
+  eachElement(stripElements(fragment, 'rPh'), 't', (_attrs, body) => {
+    out += decodeXmlText(body ?? '');
+  });
   return out;
 }
 
 function parseSharedStrings(xml: string): string[] {
   const out: string[] = [];
-  const re = /<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(xml)) !== null) out.push(collectText(m[1] ?? ''));
+  eachElement(xml, 'si', (_attrs, body) => {
+    out.push(collectText(body ?? ''));
+  });
   return out;
 }
 
@@ -1359,23 +1452,20 @@ function isDateNumFmtId(id: number): boolean {
 /** Returns the set of cellXfs indexes whose number format is a date or time. */
 function parseDateStyles(xml: string): Set<number> {
   const custom = new Map<number, string>();
-  const fmtRe = /<numFmt\b([^>]*?)\/?>/g;
-  let m: RegExpExecArray | null;
-  while ((m = fmtRe.exec(xml)) !== null) {
-    const a = parseAttrs(m[1]);
+  eachOpenTag(xml, 'numFmt', (attrs) => {
+    const a = parseAttrs(attrs);
     if (a.numFmtId !== undefined && a.formatCode !== undefined) custom.set(Number(a.numFmtId), a.formatCode);
-  }
+  });
   const dateXfs = new Set<number>();
-  const block = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml);
+  const block = firstElement(xml, 'cellXfs');
   if (!block) return dateXfs;
-  const xfRe = /<xf\b([^>]*?)(?:\/>|>)/g;
   let idx = 0;
-  while ((m = xfRe.exec(block[1])) !== null) {
-    const id = Number(parseAttrs(m[1]).numFmtId ?? 0);
+  eachOpenTag(block, 'xf', (attrs) => {
+    const id = Number(parseAttrs(attrs).numFmtId ?? 0);
     const code = custom.get(id);
     if (code !== undefined ? isDateFormatCode(code) : isDateNumFmtId(id)) dateXfs.add(idx);
     idx++;
-  }
+  });
   return dateXfs;
 }
 
@@ -1411,17 +1501,29 @@ function parseSheetMatrix(
   let maxCol = 0;
   let curRow = 0;
   let nextCol = 0;
-  const re = /<row\b([^>]*?)(?:\/>|>)|<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+  const re = /<(row|c)\b([^>]*?)(\/?)>/g;
+  const text = xml.slice(0, xml.lastIndexOf('>') + 1);
+  let closeMissing = false;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(xml)) !== null) {
-    if (m[1] !== undefined) {
-      const r = parseAttrs(m[1]).r;
+  while ((m = re.exec(text)) !== null) {
+    if (m[1] === 'row') {
+      const r = parseAttrs(m[2]).r;
       curRow = r ? Number(r) : curRow + 1;
       nextCol = 0;
       continue;
     }
-    const a = parseAttrs(m[2] ?? '');
-    const inner = m[3] ?? '';
+    let inner = '';
+    if (m[3] !== '/') {
+      const end = closeMissing ? -1 : xml.indexOf('</c>', re.lastIndex);
+      if (end < 0) {
+        // No closing tag anywhere after this point, so no later cell can close either.
+        closeMissing = true;
+        continue;
+      }
+      inner = xml.slice(re.lastIndex, end);
+      re.lastIndex = end + 4;
+    }
+    const a = parseAttrs(m[2]);
     let rowIdx = curRow - 1;
     let colIdx = nextCol;
     if (a.r) {
@@ -1432,15 +1534,20 @@ function parseSheetMatrix(
       }
     }
     nextCol = colIdx + 1;
+    if (!Number.isInteger(rowIdx) || !Number.isInteger(colIdx)) continue;
     if (rowIdx < 0 || rowIdx >= MAX_ROWS || colIdx < 0 || colIdx >= 16384) continue;
+    // The matrix is dense, so a lone cell far from A1 would allocate every cell before it.
+    if (Math.max(grid.length, rowIdx + 1) * Math.max(maxCol, colIdx + 1) > MAX_XLSX_MATRIX_CELLS) {
+      throw new Error('Invalid XLSX: sheet is too large to import');
+    }
 
-    const vMatch = /<v\b[^>]*?>([\s\S]*?)<\/v>/.exec(inner);
-    const vText = vMatch ? decodeXmlText(vMatch[1]) : undefined;
+    const vBody = firstElement(inner, 'v');
+    const vText = typeof vBody === 'string' ? decodeXmlText(vBody) : undefined;
     const t = a.t ?? 'n';
     let value: unknown = null;
     if (t === 'inlineStr') {
-      const is = /<is\b[^>]*?>([\s\S]*?)<\/is>/.exec(inner);
-      value = is ? collectText(is[1]) : null;
+      const is = firstElement(inner, 'is');
+      value = typeof is === 'string' ? collectText(is) : null;
     } else if (vText !== undefined) {
       if (t === 's') value = shared[Number(vText)] ?? null;
       else if (t === 'str' || t === 'e' || t === 'd') value = vText;
@@ -1451,8 +1558,8 @@ function parseSheetMatrix(
         else value = dateXfs.has(Number(a.s ?? 0)) ? serialToIso(num, date1904) : num;
       }
     } else {
-      const f = /<f\b[^>]*?(?:\/>|>([\s\S]*?)<\/f>)/.exec(inner);
-      if (f && f[1]) value = `=${decodeXmlText(f[1])}`;
+      const f = firstElement(inner, 'f');
+      if (f) value = `=${decodeXmlText(f)}`;
     }
 
     while (grid.length <= rowIdx) grid.push([]);

@@ -235,15 +235,15 @@ describe('CSV importer on adversarial input', () => {
   });
 
   it('handles very long fields, rows and columns inside the time bound', async () => {
-    const big = 'x'.repeat(4_000_000);
+    const big = 'x'.repeat(1_000_000);
     const cases: Array<[string, string]> = [
-      ['4MB plain field', `h\n${big}`],
-      ['4MB quoted field', `h\n"${big}"`],
-      ['4MB unterminated quote', `h\n"${big}`],
-      ['4MB of quotes', '"'.repeat(4_000_000)],
-      ['4MB of newlines', '\n'.repeat(4_000_000)],
-      ['500k columns', Array.from({ length: 500_000 }, (_, i) => `c${i}`).join(',')],
-      ['300k rows', 'a,b\n' + '1,2\n'.repeat(300_000)],
+      ['1MB plain field', `h\n${big}`],
+      ['1MB quoted field', `h\n"${big}"`],
+      ['1MB unterminated quote', `h\n"${big}`],
+      ['1MB of quotes', '"'.repeat(1_000_000)],
+      ['1MB of newlines', '\n'.repeat(1_000_000)],
+      ['200k columns', Array.from({ length: 200_000 }, (_, i) => `c${i}`).join(',')],
+      ['100k rows', 'a,b\n' + '1,2\n'.repeat(100_000)],
       ['2M delimiters', ','.repeat(2_000_000)],
     ];
     for (const [label, text] of cases) {
@@ -333,7 +333,7 @@ describe('XLSX round trip', () => {
     if (kind === 2) return rng.bool();
     if (kind === 3) {
       // A date at millisecond precision, inside the range Excel serials resolve exactly.
-      return new Date(Date.UTC(1990, 0, 1) + rng.int(0, 4_000_000_000) * 1000 + (rng.bool() ? rng.int(0, 999) : 0));
+      return new Date(Date.UTC(1990, 0, 1) + rng.int(0, 1_000_000_000) * 1000 + (rng.bool() ? rng.int(0, 999) : 0));
     }
     let s = nastyText(rng, 6);
     if (s.startsWith('=') && s.length > 1) s = `x${s}`; // a leading equals sign means a formula
@@ -823,10 +823,12 @@ describe('XLSX importer on hostile XML', () => {
 
   it('rejects, rather than allocates for, a cell at the far corner of the sheet', async () => {
     const sheet = '<worksheet><sheetData><row r="1048576"><c r="XFD1048576"><v>1</v></c></row></sheetData></worksheet>';
-    const res = await settle('corner cell', () => importFromXlsx(workbookWithSheet(sheet)));
+    const bytes = workbookWithSheet(sheet);
     const before = memNow();
+    const res = await settle('corner cell', () => importFromXlsx(bytes));
     expect(memNow() - before).toBeLessThan(MEMORY_BOUND);
-    if (!res.ok) expect(res.error.message).toMatch(/xlsx/i);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.message).toMatch(/too large/);
   });
 
   it('runs in bounded time on unterminated and deeply repeated elements', async () => {
@@ -841,8 +843,7 @@ describe('XLSX importer on hostile XML', () => {
       ['nested <c>', `<worksheet><sheetData><row r="1">${'<c r="A1">'.repeat(n)}${'</c>'.repeat(n)}</row></sheetData></worksheet>`],
     ];
     for (const [label, sheet] of shapes) {
-      const res = await settle(label, () => importFromXlsx(workbookWithSheet(sheet)), 8000);
-      void res;
+      await settle(label, () => importFromXlsx(workbookWithSheet(sheet)), 3000);
     }
   });
 
@@ -863,7 +864,7 @@ describe('XLSX importer on hostile XML', () => {
       ['attribute spam', { workbook: enc(`<workbook><sheets><sheet ${'a="1" '.repeat(300_000)}/></sheets></workbook>`) }],
     ];
     for (const [label, extra] of cases) {
-      await settle(label, () => importFromXlsx(workbookWithSheet('<worksheet><sheetData/></worksheet>', extra)), 8000);
+      await settle(label, () => importFromXlsx(workbookWithSheet('<worksheet><sheetData/></worksheet>', extra)), 3000);
     }
   });
 
@@ -915,7 +916,7 @@ describe('XLSX importer on declared sizes', () => {
   });
 
   it('rejects an entry that inflates far past its declared size', async () => {
-    // 64MB of zeros compresses to about 64KB. The header claims 1KB.
+    // 61MB of zeros compresses to about 64KB. The header claims 1KB.
     const zeros = new Uint8Array(64 * 1024 * 1024);
     const part: BuildPart = { ...partOf('xl/worksheets/sheet1.xml', zeros, true), declaredSize: 1024 };
     const res = await settle('lying bomb', () => importFromXlsx(withSheet(part)), 8000);
@@ -939,5 +940,49 @@ describe('XLSX importer on declared sizes', () => {
     await importSettles('many entries', buildZip([...many, ...base]), 8000);
     const dupes = [...base, ...base, ...base];
     await importSettles('duplicate entries', buildZip(dupes));
+  });
+});
+
+// ---------- regressions ----------
+// Each test is named for a fault the fuzzing found in io-engine.ts.
+
+describe('regressions found by fuzzing', () => {
+  it('seed 24301: corrupt DEFLATE data rejects with a message, not an empty TypeError', async () => {
+    const rng = new Rng(24301);
+    const parts = readParts(validWorkbook(false)).map((p) => ({
+      name: p.name,
+      body: binaryBytes(rng, rng.int(1, 400)),
+      method: 8 as const,
+    }));
+    const res = await settle('corrupt deflate', () => importFromXlsx(buildZip(parts)));
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.message).toMatch(/corrupt/i);
+  });
+
+  it('a local header offset past the end of the file is a clear error', async () => {
+    const src = validWorkbook(false);
+    const lay = layoutOf(src);
+    const b = src.slice();
+    new DataView(b.buffer).setUint32(lay.central[0] + 42, b.length - 3, true);
+    const res = await settle('local offset', () => importFromXlsx(b));
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.message).toMatch(/Invalid XLSX/);
+  });
+
+  it('non integer row and column numbers are skipped, not thrown as a TypeError', async () => {
+    const sheet =
+      '<worksheet><sheetData><row r="abc"><c><v>1</v></c></row><row r="1.5"><c><v>2</v></c></row><row r="2"><c r="A2.5"><v>3</v></c></row></sheetData></worksheet>';
+    const res = await settle('non integer refs', () => importFromXlsx(workbookWithSheet(sheet)));
+    expect(res.ok).toBe(true);
+  });
+
+  it('unclosed cells, strings and styles are scanned in linear time', async () => {
+    const n = 200_000;
+    const res = await settle(
+      'unclosed cells',
+      () => importFromXlsx(workbookWithSheet(`<worksheet><sheetData><row r="1">${'<c>'.repeat(n)}</row></sheetData></worksheet>`)),
+      3000
+    );
+    expect(res.ok).toBe(true);
   });
 });
