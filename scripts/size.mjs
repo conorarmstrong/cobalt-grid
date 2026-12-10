@@ -15,6 +15,7 @@ const packages = {
   core: 'packages/core/src/index.ts',
   react: 'packages/react/src/index.ts',
   'web-components': 'packages/web-components/src/index.ts',
+  vue: 'packages/vue/src/index.ts',
 };
 
 const rows = [];
@@ -30,7 +31,7 @@ for (const [name, entry] of Object.entries(packages)) {
     platform: 'browser',
     target: 'es2022',
     legalComments: 'none',
-    external: ['react', 'react-dom', 'react/jsx-runtime'],
+    external: ['react', 'react-dom', 'react/jsx-runtime', 'vue', '@cobalt-grid/web-components'],
     loader: { '.css': 'empty' },
     logLevel: 'error',
   });

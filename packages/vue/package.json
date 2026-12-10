@@ -1,0 +1,63 @@
+{
+  "name": "@cobalt-grid/vue",
+  "version": "1.0.0",
+  "description": "Vue 3 wrapper for the <cobalt-grid> custom element: typed props, typed events, v-model and SSR-safe loading.",
+  "keywords": [
+    "data-grid",
+    "datagrid",
+    "grid",
+    "table",
+    "vue",
+    "vue3",
+    "web-components",
+    "typescript"
+  ],
+  "author": "Conor Armstrong",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@cobalt-grid/core": "^1.0.0",
+    "@cobalt-grid/web-components": "^1.0.0"
+  },
+  "peerDependencies": {
+    "vue": "^3.4.0"
+  },
+  "devDependencies": {
+    "@vue/test-utils": "^2.4.6",
+    "vue": "^3.5.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/conorarmstrong/cobalt-grid.git",
+    "directory": "packages/vue"
+  },
+  "homepage": "https://github.com/conorarmstrong/cobalt-grid#readme",
+  "bugs": {
+    "url": "https://github.com/conorarmstrong/cobalt-grid/issues"
+  }
+}

@@ -1,0 +1,181 @@
+import {
+  defineComponent,
+  h,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+  type PropType,
+} from 'vue';
+import type { ColumnDef, ColumnFilter, GridRow, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
+import type { CobaltGridElement, WebComponentTheme } from '@cobalt-grid/web-components';
+
+export type { WebComponentTheme };
+
+type Data = Record<string, unknown>;
+
+/** Detail of `cobalt-cell-edit`. */
+export interface CellEditDetail {
+  rowId: RowId;
+  colKey: string;
+  value: unknown;
+}
+/** Detail of `cobalt-sort-change`. */
+export interface SortChangeDetail {
+  sortModel: SortModelItem[];
+}
+/** Detail of `cobalt-row-click`. */
+export interface RowClickDetail<T = Data> {
+  rowId: RowId;
+  row: T;
+}
+/** Detail of `cobalt-filter-change`. */
+export interface FilterChangeDetail {
+  quickSearch: string;
+  filters: ColumnFilter[];
+}
+/** Detail of `cobalt-export`. CSV carries `content`, the binary formats carry `byteLength`. */
+export interface ExportDetail {
+  format: 'csv' | 'xlsx' | 'pdf';
+  content?: string;
+  byteLength?: number;
+}
+
+/**
+ * What a template ref to `<CobaltGrid>` gives you. `element` is the raw
+ * `<cobalt-grid>` element, so any method the element gains later is reachable
+ * through it without a wrapper release.
+ */
+export interface CobaltGridHandle<T extends Data = Data> {
+  /** The underlying element, or null before the client has mounted it. */
+  readonly element: CobaltGridElement<T> | null;
+  setQuickSearch(query: string): void;
+  exportCSV(): string;
+  exportJSON(): string;
+  exportXLSX(): Uint8Array;
+  exportPDF(): Uint8Array;
+  loadFromUrl(url: string): Promise<void>;
+  hydrateFromHtmlTable(table: HTMLTableElement): void;
+}
+
+/** Custom events the wrapper re-emits with their `detail` as the payload. */
+const EVENTS = {
+  'cobalt-cell-edit': 'onCobaltCellEdit',
+  'cobalt-sort-change': 'onCobaltSortChange',
+  'cobalt-row-click': 'onCobaltRowClick',
+  'cobalt-filter-change': 'onCobaltFilterChange',
+  'cobalt-rows-changed': 'onCobaltRowsChanged',
+  'cobalt-export': 'onCobaltExport',
+} as const;
+
+const TAG = 'cobalt-grid';
+
+export const CobaltGrid = defineComponent({
+  name: 'CobaltGrid',
+  props: {
+    /** Rows. Use `v-model:rows` to receive edits and row changes. */
+    rows: { type: Array as PropType<Array<Data | GridRow<Data>>>, default: undefined },
+    columns: { type: Array as PropType<ColumnDef<Data>[]>, default: undefined },
+    theme: { type: String as PropType<WebComponentTheme>, default: undefined },
+    /** A CSS length such as `420px`. */
+    height: { type: String, default: undefined },
+    quickSearch: { type: String, default: undefined },
+    pagination: { type: Boolean, default: false },
+    pageSize: { type: Number, default: undefined },
+    editable: { type: Boolean, default: false },
+    /** URL the element loads rows from. */
+    src: { type: String, default: undefined },
+  },
+  emits: {
+    'update:rows': (_rows: GridRow<Data>[]) => true,
+    'cobalt-cell-edit': (_detail: CellEditDetail) => true,
+    'cobalt-sort-change': (_detail: SortChangeDetail) => true,
+    'cobalt-row-click': (_detail: RowClickDetail) => true,
+    'cobalt-filter-change': (_detail: FilterChangeDetail) => true,
+    'cobalt-rows-changed': (_detail: RowsChangedEvent<Data>) => true,
+    'cobalt-export': (_detail: ExportDetail) => true,
+  },
+  setup(props, { emit, expose }) {
+    const el = shallowRef<CobaltGridElement<Data> | null>(null);
+    // True once the element module has loaded and the tag is upgraded. Properties
+    // set before that would shadow the element's accessors, so we wait.
+    const ready = ref(false);
+    let lastEmitted: unknown = null;
+    let disposed = false;
+
+    onMounted(async () => {
+      // The element module extends HTMLElement at load, so it can only run in a browser.
+      await import('@cobalt-grid/web-components');
+      if (disposed) return;
+      await customElements.whenDefined(TAG);
+      if (!disposed) ready.value = true;
+    });
+    onBeforeUnmount(() => {
+      disposed = true;
+    });
+
+    watch(
+      [ready, () => props.columns],
+      () => {
+        if (ready.value && el.value && props.columns) el.value.columns = props.columns;
+      },
+      { flush: 'post' },
+    );
+    watch(
+      [ready, () => props.rows],
+      () => {
+        if (!ready.value || !el.value || !props.rows) return;
+        // Skip the array we just emitted through v-model. It is already in the grid.
+        if (props.rows === lastEmitted) return;
+        el.value.rows = props.rows;
+      },
+      { flush: 'post' },
+    );
+
+    const publishRows = () => {
+      if (!el.value) return;
+      const next = el.value.rows;
+      lastEmitted = next;
+      emit('update:rows', next);
+    };
+
+    const need = (): CobaltGridElement<Data> => {
+      if (!el.value) throw new Error('<CobaltGrid> is not mounted in a browser yet.');
+      return el.value;
+    };
+    expose({
+      get element() {
+        return el.value;
+      },
+      setQuickSearch: (q: string) => need().setQuickSearch(q),
+      exportCSV: () => need().exportCSV(),
+      exportJSON: () => need().exportJSON(),
+      exportXLSX: () => need().exportXLSX(),
+      exportPDF: () => need().exportPDF(),
+      loadFromUrl: (url: string) => need().loadFromUrl(url),
+      hydrateFromHtmlTable: (t: HTMLTableElement) => need().hydrateFromHtmlTable(t),
+    } satisfies CobaltGridHandle);
+
+    return () => {
+      const attrs: Record<string, unknown> = { ref: el };
+      if (props.theme !== undefined) attrs.theme = props.theme;
+      if (props.height !== undefined) attrs.height = props.height;
+      if (props.quickSearch !== undefined) attrs['quick-search'] = props.quickSearch;
+      if (props.pageSize !== undefined) attrs['page-size'] = props.pageSize;
+      if (props.src !== undefined) attrs.src = props.src;
+      if (props.pagination) attrs.pagination = '';
+      if (props.editable) attrs.editable = '';
+      for (const [name, handler] of Object.entries(EVENTS)) {
+        attrs[handler] = (event: Event) => {
+          (emit as (name: string, detail: unknown) => void)(name, (event as CustomEvent).detail);
+          if (name === 'cobalt-cell-edit' || name === 'cobalt-rows-changed') publishRows();
+        };
+      }
+      // Undeclared props, attributes and listeners fall through to the element.
+      return h(TAG, attrs);
+    };
+  },
+});
+
+export default CobaltGrid;
