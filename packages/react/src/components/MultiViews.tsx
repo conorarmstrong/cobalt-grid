@@ -55,13 +55,13 @@ export function KanbanView<T = Record<string, unknown>>({
   const [overLane, setOverLane] = useState<string | null>(null);
   const dataRows = rows.filter((r) => !r.kind || r.kind === 'data');
 
-  const discoveredLanes =
-    lanes ??
-    Array.from(
-      new Set(
-        dataRows.map((r) => String((r.data as Record<string, unknown>)[laneField] ?? 'Unassigned'))
-      )
-    );
+  // Lanes in the prop set the order. Any other lane value in the data is appended so no card is hidden.
+  const discoveredLanes = Array.from(
+    new Set([
+      ...(lanes ?? []),
+      ...dataRows.map((r) => String((r.data as Record<string, unknown>)[laneField] ?? 'Unassigned')),
+    ])
+  );
 
   return (
     <div
@@ -527,12 +527,24 @@ function GanttTimeline<T = Record<string, unknown>>({
               return (
                 <div
                   key={`phase-${item.groupName}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={!isCollapsed}
                   onClick={() =>
                     setCollapsedGroups((prev) => ({
                       ...prev,
                       [item.groupName]: !prev[item.groupName],
                     }))
                   }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setCollapsedGroups((prev) => ({
+                        ...prev,
+                        [item.groupName]: !prev[item.groupName],
+                      }));
+                    }
+                  }}
                   style={{
                     height: rowH,
                     display: 'grid',
