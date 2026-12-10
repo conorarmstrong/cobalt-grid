@@ -34,9 +34,16 @@ export function themeClassFor(theme: CobaltGridThemeSetting): string {
 function subscribe(onChange: () => void): () => void {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
   const mql = window.matchMedia(DARK_QUERY);
-  mql.addEventListener('change', onChange);
-  return () => mql.removeEventListener('change', onChange);
+  if (typeof mql.addEventListener === 'function') {
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }
+  // Safari before 14 only has the deprecated pair.
+  mql.addListener(onChange);
+  return () => mql.removeListener(onChange);
 }
+
+const noSubscribe = (): (() => void) => () => {};
 
 const getSnapshot = (): boolean =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(DARK_QUERY).matches;
@@ -48,7 +55,7 @@ const getSnapshot = (): boolean =>
  */
 export function useResolvedTheme(theme: CobaltGridThemeSetting): CobaltGridTheme {
   const pair = toAutoPair(theme);
-  const dark = useSyncExternalStore(subscribe, getSnapshot, () => false);
+  const dark = useSyncExternalStore(pair ? subscribe : noSubscribe, getSnapshot, () => false);
   if (!pair) return theme as CobaltGridTheme;
   return dark ? pair.dark : pair.light;
 }

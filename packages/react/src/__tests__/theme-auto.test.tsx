@@ -139,3 +139,48 @@ describe('automatic light and dark', () => {
     });
   });
 });
+
+describe('matchMedia without addEventListener', () => {
+  function stubLegacy(): () => void {
+    const listeners = new Set<() => void>();
+    let dark = false;
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return dark;
+      },
+      addListener: (fn: () => void) => listeners.add(fn),
+      removeListener: (fn: () => void) => listeners.delete(fn),
+    }));
+    return () => {
+      dark = true;
+      listeners.forEach((fn) => fn());
+    };
+  }
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.unstubAllGlobals();
+  });
+
+  it('a plain theme still renders when the MediaQueryList is the legacy kind', () => {
+    stubLegacy();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    expect(() => act(() => root.render(<CobaltGrid<Rec> {...(gridProps as CobaltGridProps<Rec>)} theme="paper" />))).not.toThrow();
+    act(() => root.unmount());
+  });
+
+  it('an automatic theme follows changes through addListener', () => {
+    const flip = stubLegacy();
+    const Probe: React.FC = () => <i data-resolved={useResolvedTheme('auto')} />;
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<Probe />));
+    expect(container.querySelector('i')!.getAttribute('data-resolved')).toBe('alpine');
+    act(() => flip());
+    expect(container.querySelector('i')!.getAttribute('data-resolved')).toBe('obsidian');
+    act(() => root.unmount());
+  });
+});
