@@ -1437,7 +1437,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               if (e.key === 'Enter' && active) {
                 const row = stateRef.current.visibleRows[active.rowIndex];
                 const col = stateRef.current.visibleColumns[active.colIndex];
-                if (row && col) commitCellEdit(row.id, col.key, coerceInput(col, formulaBarValue), 'Formula Bar Edit');
+                const editable =
+                  row &&
+                  col &&
+                  row.kind !== 'group' &&
+                  row.kind !== 'detail' &&
+                  !stateRef.current.serverSide.enabled &&
+                  (typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable));
+                if (row && col && editable) {
+                  commitCellEdit(row.id, col.key, coerceInput(col, formulaBarValue), 'Formula Bar Edit');
+                }
                 focusGrid();
               } else if (e.key === 'Escape') {
                 const raw = active ? getRawFormulaOrValue(active.rowIndex, active.colIndex) : '';
