@@ -23,6 +23,8 @@ export interface SyncEngine<T = Record<string, unknown>> {
   updateServerRow?(rowId: RowId, patch: Partial<T>): boolean;
   /** Present when the engine's server-side row model can mark blocks stale. */
   markServerBlocksStale?(blocks?: number[]): void;
+  /** Present when the engine's server-side row model has lazy groups. */
+  markServerGroupsStale?(paths?: unknown[][]): void;
 }
 
 /** The `source` of every row change this package makes, so its own changes are not sent back. */
@@ -179,6 +181,15 @@ export class EngineAdapter<T = Record<string, unknown>> {
   markStale(): void {
     if (this.engine.markServerBlocksStale) this.engine.markServerBlocksStale();
     else this.engine.refreshServerSide?.();
+  }
+
+  /**
+   * Mark the group levels on the path of each given row stale, or every level when no paths
+   * are given. An engine without lazy groups falls back to marking every block stale.
+   */
+  markGroupsStale(paths?: unknown[][]): void {
+    if (this.engine.markServerGroupsStale) this.engine.markServerGroupsStale(paths);
+    else this.markStale();
   }
 
   /** Ask a server-side engine to refetch what it holds. */

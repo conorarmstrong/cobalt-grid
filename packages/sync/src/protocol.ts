@@ -32,6 +32,8 @@ export interface TableFeatures {
   websocket: boolean;
   presence: boolean;
   regex: boolean;
+  /** Optional. Absent means false. Server-side grouping. */
+  grouping?: boolean;
 }
 
 export interface TableInfo {
@@ -68,6 +70,16 @@ export interface BlockRequest {
   filters: WireFilter[];
   quickSearch: string;
   groupColumns: string[];
+  /** Only with `features.grouping`. The group values on the way down to the level asked for. */
+  groupKeys?: WireScalar[];
+  /** Only with `features.grouping`. */
+  aggregates?: Array<{ colKey: string; fn: 'sum' | 'avg' | 'min' | 'max' | 'count' }>;
+}
+
+export interface WireGroup {
+  key: WireScalar;
+  count: number;
+  aggregates?: Record<string, WireScalar>;
 }
 
 export interface WireRow {
@@ -84,6 +96,8 @@ export interface BlockResponse {
   totalRows: number;
   seq: number;
   rows: WireRow[];
+  /** Set when the request asked for a group level. Then `rows` is empty. */
+  groups?: WireGroup[];
 }
 
 export type Operation =
