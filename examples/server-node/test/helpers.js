@@ -3,9 +3,30 @@ import { createServer } from '../src/server.js';
 
 export const T = 'cg_conformance';
 
-/** Start a server on a random port with an in-memory database. */
+/** Set DATABASE_URL to run the whole suite against PostgreSQL. Each server gets its own schema. */
+export const DATABASE_URL = process.env.DATABASE_URL || undefined;
+
+async function freshSchema() {
+  const { default: pg } = await import('pg');
+  const name = `cg_test_${randomUUID().replaceAll('-', '')}`;
+  const admin = new pg.Client({ connectionString: DATABASE_URL });
+  await admin.connect();
+  await admin.query(`CREATE SCHEMA ${name}`);
+  const url = new URL(DATABASE_URL);
+  url.searchParams.set('options', `-c search_path=${name}`);
+  return {
+    url: url.toString(),
+    drop: async () => {
+      await admin.query(`DROP SCHEMA ${name} CASCADE`);
+      await admin.end();
+    },
+  };
+}
+
+/** Start a server on a random port with an in-memory database, or a new Postgres schema. */
 export async function start(options = {}) {
-  const app = createServer({ conformance: true, log: () => {}, ...options });
+  const schema = DATABASE_URL && !options.databaseUrl ? await freshSchema() : null;
+  const app = createServer({ conformance: true, log: () => {}, ...(schema ? { databaseUrl: schema.url } : {}), ...options });
   const port = await app.listen(0);
   const base = `http://127.0.0.1:${port}`;
 
@@ -29,8 +50,12 @@ export async function start(options = {}) {
   const api = {
     base,
     app,
+    databaseUrl: schema?.url,
     call,
-    close: () => app.close(),
+    close: async () => {
+      await app.close();
+      await schema?.drop();
+    },
     reset: async () => (await call('POST', '/conformance/reset')).body.seq,
     info: async (table = T) => (await call('GET', `/tables/${table}`)).body,
     block: async (req, table = T) => {
