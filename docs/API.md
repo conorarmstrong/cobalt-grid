@@ -325,11 +325,26 @@ How the operators behave is described under [Filtering](GETTING_STARTED.md#filte
 | Type | Fields |
 | --- | --- |
 | `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`. Group keys look like `region=EMEA` and nested keys join with `::`. |
-| `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`. With `getDataPath` the tree is built from paths. Otherwise `parentIdField` (with optional `idField`) builds it from an adjacency list. |
+| `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `aggregate?: boolean`. With `getDataPath` the tree is built from paths. Otherwise `parentIdField` (with optional `idField`) builds it from an adjacency list. `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). |
 | `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. |
 | `MasterDetailConfig<T>` | `enabled`, `detailHeight?` (default 220), `isRowMaster?: (row) => boolean`. |
 
 When a pivot is active it takes over: grouping, tree data and master-detail are skipped. When tree data is enabled, grouping is skipped.
+
+#### Tree aggregation
+
+Set `treeData.aggregate` to `true` and parent rows show an aggregate of their leaf descendants. It uses the same `aggFunc` on each column as row grouping, so the built-in names and custom functions both work. The default is `false`, and then tree output is unchanged.
+
+- A leaf is a row with no children. Only leaves are aggregated. Intermediate parents are not double counted.
+- A parent can carry its own data. In a column with an `aggFunc`, the parent shows the aggregate and its own value is not included. Other columns keep the parent's own values. The input row is not changed. Only the parent row in the output has the new values.
+- In a path tree, a filler parent with no row of its own is a `group` row. Its aggregates sit in `data`, and `data.name` holds the label.
+- Rows that share a path with another row are leaves of the shared node's parent.
+- Aggregates cover the whole subtree, including rows hidden by a collapsed ancestor. Expanding or collapsing never changes them.
+- Aggregates follow filtering. They cover the rows that survive filters and quick search. A parent that is filtered out is not shown. In a path tree its filler stands in and aggregates the matching rows. In a parent id tree its matching children become roots.
+- Results are written to the column's `field`, or its `key` when there is no `field`. If two aggregated columns share a field, the later column wins. A `valueGetter` is used to read leaf values, but the result is still written to the field.
+- The engine passes `state.columns` for you. When you call `buildTreeRows` yourself, pass the columns as the third argument. Without them nothing is aggregated.
+
+Cost is one pass over the tree. `sum`, `avg`, `min`, `max` and `count` merge child totals, `first` and `last` read the ends of the leaf range, and `distinctCount` and custom functions receive a slice of the leaf values and rows under each parent. Custom functions therefore cost the size of each subtree. Float sums are added in tree order, so they can differ in the last digits from a flat sum of the same values.
 
 ### Cells and ranges
 
@@ -571,7 +586,7 @@ These pure functions power the engine and can be used on their own.
 | `paginateRows(rows, pagination)` | Returns `{ pageRows, pageCount, clampedPageIndex }`. |
 | `computeAggregation(aggFunc, values, rows)` | One aggregate. |
 | `buildGroupedRows(rows, columns, grouping)` | Group rows with aggregates. |
-| `buildTreeRows(rows, treeConfig)` | Tree flattening. |
+| `buildTreeRows(rows, treeConfig, columns?)` | Tree flattening. Pass `columns` and set `treeConfig.aggregate` to aggregate up the tree. |
 | `buildPivotTable(rows, sourceColumns, pivot)` | Returns `{ columns, rows }`. |
 | `interleaveMasterDetailRows(rows, state)` | Inserts detail rows under open masters. |
 | `resolveCellSpans(rows, columns)` | Resolves `colSpan` and `rowSpan` into a `Map<'row:col', CellSpanInfo>`. |

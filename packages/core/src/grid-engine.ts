@@ -145,6 +145,7 @@ export class GridEngine<T = Record<string, unknown>> {
         parentIdField: options.treeData?.parentIdField,
         expandedIds: options.treeData?.expandedIds ?? {},
         defaultExpanded: options.treeData?.defaultExpanded ?? true,
+        aggregate: options.treeData?.aggregate ?? false,
       },
       pivot: {
         enabled: options.pivot?.enabled ?? false,
