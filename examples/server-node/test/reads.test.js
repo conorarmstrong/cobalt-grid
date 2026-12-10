@@ -230,6 +230,17 @@ describe('quick search and groups', () => {
   });
 });
 
+describe('demo page', () => {
+  test('serves the page and refuses paths outside public', async () => {
+    const page = await fetch(`${s.base}/`);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /Two clients, one server/);
+    assert.equal((await fetch(`${s.base}/app.js`)).status, 200);
+    assert.equal((await fetch(`${s.base}/..%2Fpackage.json`)).status, 404);
+    assert.equal((await fetch(`${s.base}/missing.js`)).status, 404);
+  });
+});
+
 describe('demo table', () => {
   test('quick search reaches a number column', async () => {
     const r = await s.block({ endRow: 5, quickSearch: 'sensor' }, 'orders');
