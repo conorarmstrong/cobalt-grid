@@ -107,6 +107,7 @@ All variables are declared on `.cg-vars`. The "Default" column shows the obsidia
 | `--cg-success` | `#34d399` | Defined in the base, `alpine` and `paper` blocks, but no rule in the stylesheet uses it at present. |
 | `--cg-danger` | `#f87171` | Invalid cell outline and corner mark, and destructive menu items. |
 | `--cg-warning` | `#fbbf24` | Warning cell outline and corner mark, and lit rating stars. |
+| `--cg-pending` | `#94a3b8` | Outline of a cell and edge of a row whose change a server has not yet accepted. |
 | `--cg-flash-up` | `rgba(52, 211, 153, 0.34)` | Flash when a `flashOnChange` value rises. |
 | `--cg-flash-down` | `rgba(248, 113, 113, 0.34)` | Flash when it falls. |
 
@@ -620,6 +621,8 @@ These class names are stable hooks for CSS. They are not part of the typed API.
 | `cg-cell-text` | The text of a plain, `select` or `custom` cell. Clipped with an ellipsis. |
 | `cg-cell-active`, `cg-cell-in-range`, `cg-cell-editing` | The active cell, cells inside a selection, and the cell being edited. |
 | `cg-cell-invalid`, `cg-cell-warning` | Cells that failed a validator, as an error or as a warning. |
+| `cg-cell-pending`, `cg-row-pending` | A cell or row with a change not yet accepted by a server. They also carry `aria-busy`. |
+| `cg-cell-rejected`, `cg-row-rejected`, `cg-reject-marker` | A cell or row whose change a server refused, and the corner mark on the cell. The reason is the `title`. |
 | `cg-cell-editor` | The built-in editor input or select. |
 | `cg-badge` | The `badge` pill. Colour comes from `--cg-badge-color`. |
 | `cg-progress`, `cg-progress-track`, `cg-progress-fill`, `cg-progress-label` | The `progress` bar. |

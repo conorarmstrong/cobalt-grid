@@ -3,6 +3,7 @@ import {
   formatCellValue,
   getCellValue,
   type CellSpanInfo,
+  type ChangeRejection,
   type ColumnDef,
   type GridRow as GridRowModel,
   type ValidationResult,
@@ -58,6 +59,8 @@ export interface RowContext<T = Record<string, unknown>> {
   getValue: (rowIndex: number, colIndex: number) => unknown;
   getEditValue: (rowIndex: number, colIndex: number) => unknown;
   getValidation: (row: GridRowModel<T>, col: ColumnDef<T>) => ValidationResult | undefined;
+  /** Pending and rejected state of a row, or of one of its cells when `col` is given */
+  getChange: (row: GridRowModel<T>, col?: ColumnDef<T>) => { pending: boolean; rejection?: ChangeRejection };
   getSpan: (rowIndex: number, colIndex: number) => CellSpanInfo | undefined;
   getColumnTitle: (colKey: string) => string;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
@@ -96,6 +99,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   errorTick: unknown;
   /** Identity of the span map */
   spanTick: unknown;
+  /** Identity of the pending and rejected change state */
+  changeTick?: unknown;
   pinned?: 'top' | 'bottom';
   ctx: RowContext<T>;
 }
@@ -450,7 +455,11 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     const validation = interactive ? ctx.getValidation(row, col) : undefined;
     if (validation) cls += validation.severity === 'warning' ? ' cg-cell-warning' : ' cg-cell-invalid';
 
-    let title: string | undefined = validation?.message;
+    const change = interactive ? ctx.getChange(row, col) : undefined;
+    if (change?.pending) cls += ' cg-cell-pending';
+    if (change?.rejection) cls += ' cg-cell-rejected';
+
+    let title: string | undefined = validation?.message ?? change?.rejection?.message;
     if (!title && col.tooltip) title = col.tooltip(value, row);
 
     let content: React.ReactNode;
@@ -564,6 +573,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         aria-colindex={ci + 1}
         aria-selected={interactive ? isActive || undefined : undefined}
         aria-invalid={validation && validation.severity !== 'warning' ? true : undefined}
+        aria-busy={change?.pending || undefined}
         className={cls}
         style={cellStyle}
         title={title}
@@ -571,6 +581,10 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       >
         {flash}
         {content}
+        {change?.pending && <span className="cg-sr-only">{ctx.t('changePending')}</span>}
+        {change?.rejection && (
+          <span className="cg-reject-marker" role="img" aria-label={ctx.t('changeRejected', { message: change.rejection.message })} />
+        )}
         {fillCol === ci && !isEditing && (
           <span className="cg-fill-handle" data-fill="1" title={ctx.t('fillHandle')} />
         )}
@@ -592,6 +606,10 @@ function GridRowInner<T>(props: GridRowProps<T>) {
   if (isGroup) rowCls += ' cg-row-group';
   if (dragOver) rowCls += ' cg-row-drag-over';
 
+  const rowChange = pinned || isGroup ? undefined : ctx.getChange(row);
+  if (rowChange?.pending) rowCls += ' cg-row-pending';
+  if (rowChange?.rejection) rowCls += ' cg-row-rejected';
+
   const draggableRow = layout.hasRowDrag && !isGroup && !pinned;
 
   return (
@@ -603,6 +621,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       aria-selected={layout.hasRowSelect && !pinned ? selected : undefined}
       aria-expanded={isGroup || row.hasChildren ? (row.isExpanded ?? true) : undefined}
       aria-level={row.depth !== undefined ? row.depth + 1 : undefined}
+      aria-busy={rowChange?.pending || undefined}
+      title={rowChange?.rejection?.message}
       data-ri={pinned ? undefined : rowIndex}
     >
       {isGroup && !pinned && (

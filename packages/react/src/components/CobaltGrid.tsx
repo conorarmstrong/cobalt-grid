@@ -14,6 +14,7 @@ import {
   resolveCellSpans,
   serializeRangeToTSV,
   validationCellKey,
+  changeKey,
   type CellAddress,
   type CellMutation,
   type CellRange,
@@ -691,6 +692,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       );
     }
   }, [state.sortModel, t]);
+  const lastRejectionSeq = useRef(state.pendingChanges.rejectionSeq);
+  useEffect(() => {
+    const pc = state.pendingChanges;
+    if (pc.rejectionSeq === lastRejectionSeq.current) return;
+    lastRejectionSeq.current = pc.rejectionSeq;
+    const latest = Object.values(pc.rejections).find((r) => r.seq === pc.rejectionSeq);
+    if (latest) setAnnouncement(t('announceChangeRejected', { message: latest.message }));
+  }, [state.pendingChanges, t]);
   const firstFilterAnnounce = useRef(true);
   useEffect(() => {
     if (firstFilterAnnounce.current) {
@@ -727,6 +736,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getValue = getEvaluatedValue;
   rowCtx.getEditValue = getRawFormulaOrValue;
   rowCtx.getValidation = (row, col) => state.validationErrors[validationCellKey(row.id, col.key)];
+  rowCtx.getChange = (row, col) => {
+    const pc = state.pendingChanges;
+    if (!col) return { pending: String(row.id) in pc.rows, rejection: pc.rejections[changeKey(row.id)] };
+    const key = changeKey(row.id, col.key);
+    return { pending: key in pc.cells, rejection: pc.rejections[key] };
+  };
   rowCtx.getSpan = spanMap ? (r, c) => spanMap.get(`${r}:${c}`) : () => undefined;
   rowCtx.getColumnTitle = (key) => state.columns.find((c) => c.key === key)?.title ?? key;
   rowCtx.renderCell = renderCell;
@@ -1275,6 +1290,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         masterExpanded={row ? state.expandedMasterRows.has(row.id) : false}
         dataTick={dataTick}
         errorTick={state.validationErrors}
+        changeTick={state.pendingChanges}
         spanTick={spanMap}
         ctx={rowCtx}
       />
