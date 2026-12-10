@@ -1,7 +1,7 @@
 import { TransportError } from './errors.js';
 import { HttpTransport, type HttpTransportOptions } from './http-transport.js';
 import type { ChangeEvent, Heartbeat, ResetReply } from './protocol.js';
-import type { PushHandlers, PushSubscription } from './transport.js';
+import type { PushHandlers, PushSubscription, SubscribeContext } from './transport.js';
 
 /** The part of EventSource this package uses. */
 export interface EventSourceLike {
@@ -39,7 +39,7 @@ export class SseTransport extends HttpTransport {
     this.token = options.token;
   }
 
-  subscribe(since: number, handlers: PushHandlers): PushSubscription {
+  subscribe(since: number, handlers: PushHandlers, _context?: SubscribeContext): PushSubscription {
     const Ctor =
       this.EventSourceCtor ??
       (globalThis as { EventSource?: EventSourceConstructor }).EventSource;

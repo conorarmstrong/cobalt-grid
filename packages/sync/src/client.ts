@@ -1236,6 +1236,8 @@ export class SyncClient<T = Record<string, unknown>> {
   }
 
   private setStatus(status: SyncStatus): void {
+    // Stay in the error state until `resume` is called.
+    if (this.paused && status !== 'error' && status !== 'stopped') return;
     if (this.status === status) return;
     this.status = status;
     this.emit({ type: 'status', status });
