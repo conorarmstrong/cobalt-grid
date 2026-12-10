@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   colIndexToLetter,
   computeAutoMergeSpans,
@@ -25,6 +25,7 @@ import {
   type RowsChangedEvent,
 } from '@cobalt-grid/core';
 import { useCobaltGrid, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
+import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js';
 import { IntegratedChart, type ChartDatum, type ChartSeries, type ChartType } from './IntegratedChart.js';
 import {
   GridRowView,
@@ -248,7 +249,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [engine, effectiveRowHeight]);
 
   // ---------- Measure viewport and sticky chrome ----------
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
     const measure = () => {
