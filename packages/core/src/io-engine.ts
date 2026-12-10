@@ -1,6 +1,7 @@
 import { formatCellValue, getCellValue } from './data-pipeline.js';
 import { colIndexToLetter, shiftFormulaReferences } from './formula-engine.js';
 import type { ColumnDef, GridRow } from './types.js';
+import { ZipStreamWriter, crc32Update } from './zip-writer.js';
 
 /** Worksheet row of the first data row (row 1 is the header) */
 const FIRST_DATA_ROW = 2;
@@ -440,25 +441,8 @@ function xmlAttr(str: string): string {
 
 // ==================== CRC32, ZIP AND DEFLATE ====================
 
-// Standard IEEE 802.3 CRC32 table for ZIP archive creation
-const CRC32_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let c = i;
-    for (let j = 0; j < 8; j++) {
-      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[i] = c >>> 0;
-  }
-  return table;
-})();
-
 function crc32(bytes: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) {
-    crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
+  return (crc32Update(0xffffffff, bytes) ^ 0xffffffff) >>> 0;
 }
 
 const LEN_BASE = [
@@ -495,7 +479,7 @@ function reverseBits(code: number, len: number): number {
 }
 
 /** Raw DEFLATE using LZ77 (hash chains) and the fixed Huffman code (RFC 1951 block type 1). */
-function deflateFixed(input: Uint8Array): Uint8Array {
+function deflateFixed(input: Uint8Array, final = true): Uint8Array {
   let out = new Uint8Array(Math.max(256, input.length >> 1));
   let pos = 0;
   let bitBuf = 0;
@@ -523,7 +507,7 @@ function deflateFixed(input: Uint8Array): Uint8Array {
     else putHuff(0xc0 + v - 280, 8);
   };
 
-  putBits(1, 1);
+  putBits(final ? 1 : 0, 1);
   putBits(1, 2);
 
   const n = input.length;
@@ -575,6 +559,13 @@ function deflateFixed(input: Uint8Array): Uint8Array {
     }
   }
   putSymbol(256);
+  if (!final) {
+    // An empty stored block ends the chunk on a byte boundary, so chunks can be joined.
+    putBits(0, 3);
+    if (bitCnt > 0) putBits(0, 8 - bitCnt);
+    putBits(0, 16);
+    putBits(0xffff, 16);
+  }
   if (bitCnt > 0) putBits(0, 8 - bitCnt);
   return out.subarray(0, pos);
 }
@@ -879,6 +870,15 @@ class SharedStrings {
 interface XlsxContext {
   styles: StyleRegistry;
   strings: SharedStrings;
+  /** Write strings in the cell (inlineStr) instead of the shared string table. */
+  inline?: boolean;
+}
+
+/** A string cell. The streaming writer keeps no shared string table, so it writes inline. */
+function stringCell(ctx: XlsxContext, ref: string, style: string, text: string): string {
+  if (!ctx.inline) return `<c r="${ref}"${style} t="s"><v>${ctx.strings.add(text)}</v></c>`;
+  const preserve = /^\s|\s$|\n/.test(text) ? ' xml:space="preserve"' : '';
+  return `<c r="${ref}"${style} t="inlineStr"><is><t${preserve}>${xmlText(text)}</t></is></c>`;
 }
 
 const MAX_CELL_CHARS = 32767;
@@ -962,14 +962,55 @@ function sheetCell<T>(
   const enc = encode(raw);
   if (!enc) return bold ? `<c r="${ref}"${sty(null)}/>` : '';
   if (enc.t === 'str') {
-    const idx = ctx.strings.add(enc.v);
-    return `<c r="${ref}"${sty(null)} t="s"><v>${idx}</v></c>`;
+    return stringCell(ctx, ref, sty(null), enc.v);
   }
   return `<c r="${ref}"${sty(enc.fmt)}${enc.t === 'b' ? ' t="b"' : ''}><v>${enc.v}</v></c>`;
 }
 
 function sheetNumToChars(px: number): number {
   return Math.max(4, Math.round(((px - 5) / 7) * 100) / 100);
+}
+
+function buildRowXml<T>(
+  row: GridRow<T>,
+  rowNum: number,
+  sheet: XlsxSheetOptions<T> & { columns: ColumnDef<T>[] },
+  ctx: XlsxContext,
+  maxLevel = 7
+): { xml: string; level: number } {
+  const { columns } = sheet;
+  const outline = sheet.groupOutline ?? true;
+  const isGroup = row.kind === 'group';
+  const cells: string[] = [];
+  columns.forEach((col, ci) => {
+    const ref = `${colIndexToLetter(ci)}${rowNum}`;
+    if (isGroup && ci === 0) {
+      cells.push(sheetCell(ref, groupLabel(row), col, ctx, true));
+      return;
+    }
+    const raw = safeCellValue(row, col);
+    const mapped = row.formulas?.[col.key];
+    const formula =
+      typeof mapped === 'string' && mapped.length > 0
+        ? mapped
+        : typeof raw === 'string' && raw.length > 1 && raw.startsWith('=')
+          ? raw
+          : undefined;
+    if (formula !== undefined) {
+      // Grid formulas count data rows from 1. In the file the header occupies row 1,
+      // so every reference moves down by the number of rows above the data.
+      const normalized = formula.startsWith('=') ? formula : `=${formula}`;
+      const text = shiftFormulaReferences(normalized, FIRST_DATA_ROW - 1, 0, true).slice(1);
+      let cachedValue: unknown;
+      if (sheet.formulaValue) cachedValue = sheet.formulaValue(row, col, formula);
+      else if (raw !== formula && !(typeof raw === 'string' && raw.startsWith('='))) cachedValue = raw;
+      cells.push(sheetCell(ref, raw, col, ctx, isGroup, text, cachedValue));
+    } else {
+      cells.push(sheetCell(ref, raw, col, ctx, isGroup));
+    }
+  });
+  const level = outline ? Math.min(maxLevel, Math.max(0, row.depth ?? 0)) : 0;
+  return { xml: `<row r="${rowNum}"${level ? ` outlineLevel="${level}"` : ''}>${cells.join('')}</row>`, level };
 }
 
 function buildSheetXml<T>(
@@ -981,7 +1022,6 @@ function buildSheetXml<T>(
   const headerStyle = sheet.headerStyle ?? true;
   const freeze = sheet.freezeHeader ?? true;
   const useWidths = sheet.columnWidths ?? true;
-  const outline = sheet.groupOutline ?? true;
   const rowXml: string[] = [];
   let maxLevel = 0;
 
@@ -989,8 +1029,7 @@ function buildSheetXml<T>(
   const hAttr = hStyle ? ` s="${hStyle}"` : '';
   const headerCells = columns
     .map((col, ci) => {
-      const idx = ctx.strings.add(col.title.slice(0, MAX_CELL_CHARS));
-      return `<c r="${colIndexToLetter(ci)}1"${hAttr} t="s"><v>${idx}</v></c>`;
+      return stringCell(ctx, `${colIndexToLetter(ci)}1`, hAttr, col.title.slice(0, MAX_CELL_CHARS));
     })
     .join('');
   rowXml.push(`<row r="1">${headerCells}</row>`);
@@ -999,38 +1038,9 @@ function buildSheetXml<T>(
   for (const row of rows) {
     if (isSkippedRow(row)) continue;
     if (rowNum > MAX_ROWS) break;
-    const isGroup = row.kind === 'group';
-    const cells: string[] = [];
-    columns.forEach((col, ci) => {
-      const ref = `${colIndexToLetter(ci)}${rowNum}`;
-      if (isGroup && ci === 0) {
-        cells.push(sheetCell(ref, groupLabel(row), col, ctx, true));
-        return;
-      }
-      const raw = safeCellValue(row, col);
-      const mapped = row.formulas?.[col.key];
-      const formula =
-        typeof mapped === 'string' && mapped.length > 0
-          ? mapped
-          : typeof raw === 'string' && raw.length > 1 && raw.startsWith('=')
-            ? raw
-            : undefined;
-      if (formula !== undefined) {
-        // Grid formulas count data rows from 1. In the file the header occupies row 1,
-        // so every reference moves down by the number of rows above the data.
-        const normalized = formula.startsWith('=') ? formula : `=${formula}`;
-        const text = shiftFormulaReferences(normalized, FIRST_DATA_ROW - 1, 0, true).slice(1);
-        let cachedValue: unknown;
-        if (sheet.formulaValue) cachedValue = sheet.formulaValue(row, col, formula);
-        else if (raw !== formula && !(typeof raw === 'string' && raw.startsWith('='))) cachedValue = raw;
-        cells.push(sheetCell(ref, raw, col, ctx, isGroup, text, cachedValue));
-      } else {
-        cells.push(sheetCell(ref, raw, col, ctx, isGroup));
-      }
-    });
-    const level = outline ? Math.min(7, Math.max(0, row.depth ?? 0)) : 0;
-    if (level > maxLevel) maxLevel = level;
-    rowXml.push(`<row r="${rowNum}"${level ? ` outlineLevel="${level}"` : ''}>${cells.join('')}</row>`);
+    const built = buildRowXml(row, rowNum, sheet, ctx);
+    if (built.level > maxLevel) maxLevel = built.level;
+    rowXml.push(built.xml);
     rowNum++;
   }
   const lastRow = rowNum - 1;
@@ -1085,48 +1095,33 @@ function sanitizeSheetNames(names: string[]): string[] {
   });
 }
 
-/**
- * Writes a multi-sheet native `.xlsx` workbook with zero dependencies.
- * Dates are written as UTC based Excel serial numbers.
- */
-export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
-  sheets: XlsxSheet<T>[],
-  options: XlsxWorkbookOptions = {}
-): Uint8Array {
-  const list = sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [], columns: [] }];
-  const names = sanitizeSheetNames(list.map((s) => s.name));
-  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings() };
-  const enc = new TextEncoder();
-  const XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n`;
+const XML_DECL = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n`;
 
-  const sheetFiles: ZipFile[] = [];
-  const filterNames: string[] = [];
-  list.forEach((sheet, i) => {
-    const built = buildSheetXml(sheet as XlsxSheet<T>, ctx, i === 0);
-    sheetFiles.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: enc.encode(built.xml) });
-    if ((sheet.autoFilter ?? false) && sheet.columns.length > 0) {
-      const last = colIndexToLetter(sheet.columns.length - 1);
-      const q = names[i].replace(/'/g, "''");
-      filterNames.push(
-        `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlAttr(q)}'!$A$1:$${last}$${built.lastRow}</definedName>`
-      );
-    }
-  });
-
-  const n = list.length;
+/** The package parts that do not depend on the sheet data, shared by both writers. */
+function buildPackageParts(
+  count: number,
+  names: string[],
+  filterNames: string[],
+  options: XlsxWorkbookOptions,
+  shared: boolean
+) {
+  const XML = XML_DECL;
+  const n = count;
   const contentTypes =
     `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
     `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
     `<Default Extension="xml" ContentType="application/xml"/>` +
     `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
-    list
+    Array.from({ length: count }, (_, i) => i)
       .map(
-        (_, i) =>
+        (i) =>
           `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
       )
       .join('') +
     `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>` +
-    `<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>` +
+    (shared
+      ? `<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>`
+      : '') +
     `<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>` +
     `<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>` +
     `</Types>`;
@@ -1161,23 +1156,56 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
 
   const workbookRels =
     `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
-    list
+    Array.from({ length: count }, (_, i) => i)
       .map(
-        (_, i) =>
+        (i) =>
           `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`
       )
       .join('') +
     `<Relationship Id="rId${n + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
-    `<Relationship Id="rId${n + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>` +
+    (shared
+      ? `<Relationship Id="rId${n + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>`
+      : '') +
     `</Relationships>`;
+  return { contentTypes, rootRels, core, app, workbook, workbookRels };
+}
+
+/**
+ * Writes a multi-sheet native `.xlsx` workbook with zero dependencies.
+ * Dates are written as UTC based Excel serial numbers.
+ */
+export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
+  sheets: XlsxSheet<T>[],
+  options: XlsxWorkbookOptions = {}
+): Uint8Array {
+  const list = sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [], columns: [] }];
+  const names = sanitizeSheetNames(list.map((s) => s.name));
+  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings() };
+  const enc = new TextEncoder();
+
+  const sheetFiles: ZipFile[] = [];
+  const filterNames: string[] = [];
+  list.forEach((sheet, i) => {
+    const built = buildSheetXml(sheet as XlsxSheet<T>, ctx, i === 0);
+    sheetFiles.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: enc.encode(built.xml) });
+    if ((sheet.autoFilter ?? false) && sheet.columns.length > 0) {
+      const last = colIndexToLetter(sheet.columns.length - 1);
+      const q = names[i].replace(/'/g, "''");
+      filterNames.push(
+        `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlAttr(q)}'!$A$1:$${last}$${built.lastRow}</definedName>`
+      );
+    }
+  });
+
+  const pkg = buildPackageParts(list.length, names, filterNames, options, true);
 
   const files: ZipFile[] = [
-    { name: '[Content_Types].xml', data: enc.encode(contentTypes) },
-    { name: '_rels/.rels', data: enc.encode(rootRels) },
-    { name: 'docProps/core.xml', data: enc.encode(core) },
-    { name: 'docProps/app.xml', data: enc.encode(app) },
-    { name: 'xl/workbook.xml', data: enc.encode(workbook) },
-    { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(workbookRels) },
+    { name: '[Content_Types].xml', data: enc.encode(pkg.contentTypes) },
+    { name: '_rels/.rels', data: enc.encode(pkg.rootRels) },
+    { name: 'docProps/core.xml', data: enc.encode(pkg.core) },
+    { name: 'docProps/app.xml', data: enc.encode(pkg.app) },
+    { name: 'xl/workbook.xml', data: enc.encode(pkg.workbook) },
+    { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(pkg.workbookRels) },
     { name: 'xl/styles.xml', data: enc.encode(ctx.styles.toXml()) },
     { name: 'xl/sharedStrings.xml', data: enc.encode(ctx.strings.toXml()) },
     ...sheetFiles,
@@ -1200,6 +1228,200 @@ export function exportToXlsxBytes<T = Record<string, unknown>>(
     [{ ...opts, name: opts.sheetName ?? 'CobaltGrid', rows, columns }],
     opts
   );
+}
+
+// ==================== XLSX STREAMING WRITER ====================
+
+export interface XlsxStreamSheet<T = Record<string, unknown>> extends XlsxSheetOptions<T> {
+  name: string;
+  columns: ColumnDef<T>[];
+  /** Rows are read once, in order. Any iterable or async iterable works. */
+  rows: Iterable<GridRow<T>> | AsyncIterable<GridRow<T>>;
+  /**
+   * Deepest outline level the rows will use, 0 to 7. The sheet header has to declare it
+   * before any row is written. Default 0, which writes no outline levels.
+   */
+  maxOutlineLevel?: number;
+}
+
+export interface XlsxStreamOptions extends XlsxWorkbookOptions {
+  /** Write ZIP64 structures even for a small file. Default false: only when a limit is passed. */
+  zip64?: boolean;
+  /** Characters of XML gathered before a chunk is emitted. Default 65536. */
+  chunkSize?: number;
+  /** Size, offset and count above which ZIP64 is used. Default 0xffffffff. Tests lower it. */
+  zip64Limit?: number;
+}
+
+/** Closes a run of non-final fixed Huffman blocks. */
+const DEFLATE_END = new Uint8Array([0x03, 0x00]);
+
+async function* sheetXmlChunks<T>(
+  sheet: XlsxStreamSheet<T>,
+  ctx: XlsxContext,
+  isFirst: boolean,
+  chunkSize: number,
+  done: (lastRow: number) => void
+): AsyncGenerator<string> {
+  const { columns } = sheet;
+  const headerStyle = sheet.headerStyle ?? true;
+  const freeze = sheet.freezeHeader ?? true;
+  const useWidths = sheet.columnWidths ?? true;
+  const maxLevel = Math.min(7, Math.max(0, Math.floor(sheet.maxOutlineLevel ?? 0)));
+  const rowSheet = { ...sheet, groupOutline: (sheet.groupOutline ?? true) && maxLevel > 0 };
+  const hStyle = ctx.styles.xf({ fmt: null, bold: false, header: headerStyle, align: undefined });
+  const hAttr = hStyle ? ` s="${hStyle}"` : '';
+  const headerCells = columns
+    .map((col, ci) =>
+      stringCell(ctx, `${colIndexToLetter(ci)}1`, hAttr, col.title.slice(0, MAX_CELL_CHARS))
+    )
+    .join('');
+  const pane =
+    freeze && columns.length > 0
+      ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/>'
+      : '';
+  const cols =
+    columns.length > 0
+      ? `<cols>${columns
+          .map((col, ci) => {
+            const w = useWidths
+              ? col.width !== undefined
+                ? sheetNumToChars(col.width)
+                : Math.max(10, Math.min(60, col.title.length + 4))
+              : 8.43;
+            return `<col min="${ci + 1}" max="${ci + 1}" width="${w}" customWidth="1"/>`;
+          })
+          .join('')}</cols>`
+      : '';
+  // The dimension element needs the last row, which is not known yet, so it is left out.
+  let buf =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
+    `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+    (maxLevel > 0 ? '<sheetPr><outlinePr summaryBelow="0"/></sheetPr>' : '') +
+    `<sheetViews><sheetView${isFirst ? ' tabSelected="1"' : ''} workbookViewId="0">${pane}</sheetView></sheetViews>` +
+    `<sheetFormatPr defaultRowHeight="15"${maxLevel ? ` outlineLevelRow="${maxLevel}"` : ''}/>` +
+    `${cols}<sheetData><row r="1">${headerCells}</row>`;
+
+  let rowNum = FIRST_DATA_ROW;
+  for await (const row of sheet.rows) {
+    if (isSkippedRow(row)) continue;
+    if (rowNum > MAX_ROWS) break;
+    buf += buildRowXml(row, rowNum, rowSheet, ctx, maxLevel).xml;
+    rowNum++;
+    if (buf.length >= chunkSize) {
+      yield buf;
+      buf = '';
+    }
+  }
+  const lastRow = rowNum - 1;
+  const lastCol = columns.length > 0 ? colIndexToLetter(columns.length - 1) : 'A';
+  const filter =
+    (sheet.autoFilter ?? false) && columns.length > 0 ? `<autoFilter ref="A1:${lastCol}${lastRow}"/>` : '';
+  yield `${buf}</sheetData>${filter}</worksheet>`;
+  done(lastRow);
+}
+
+/**
+ * Writes a multi-sheet `.xlsx` as a sequence of chunks. Rows are pulled one at a time and
+ * the sheet XML is written row by row, so peak memory does not grow with the row count.
+ * Strings are written inline instead of in a shared string table, and the styles and
+ * workbook parts come last, because they depend on what the rows contained.
+ * Entries use ZIP data descriptors. ZIP64 structures appear when a size, offset or count
+ * passes the 32-bit limits, or always when `zip64` is set.
+ */
+export async function* exportWorkbookToXlsxStream<T = Record<string, unknown>>(
+  sheets: XlsxStreamSheet<T>[],
+  options: XlsxStreamOptions = {}
+): AsyncGenerator<Uint8Array, void, undefined> {
+  const list: XlsxStreamSheet<T>[] =
+    sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [], columns: [] }];
+  const names = sanitizeSheetNames(list.map((s) => s.name));
+  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings(), inline: true };
+  const enc = new TextEncoder();
+  const compress = options.compress ?? false;
+  const chunkSize = Math.max(1, options.chunkSize ?? 65536);
+  const zip = new ZipStreamWriter({ zip64: options.zip64, limit: options.zip64Limit });
+
+  async function* entry(
+    name: string,
+    chunks: Iterable<string> | AsyncIterable<string>
+  ): AsyncGenerator<Uint8Array> {
+    yield zip.begin(name, compress ? 8 : 0);
+    for await (const text of chunks) {
+      if (text.length === 0) continue;
+      const raw = enc.encode(text);
+      yield zip.track(raw, compress ? deflateFixed(raw, false) : raw);
+    }
+    if (compress) yield zip.track(new Uint8Array(0), DEFLATE_END);
+    yield zip.end();
+  }
+
+  const filterNames: string[] = [];
+  const parts = buildPackageParts(list.length, names, [], options, false);
+  yield* entry('[Content_Types].xml', [parts.contentTypes]);
+  yield* entry('_rels/.rels', [parts.rootRels]);
+  yield* entry('docProps/core.xml', [parts.core]);
+  yield* entry('docProps/app.xml', [parts.app]);
+  yield* entry('xl/_rels/workbook.xml.rels', [parts.workbookRels]);
+  for (let i = 0; i < list.length; i++) {
+    const sheet = list[i];
+    yield* entry(
+      `xl/worksheets/sheet${i + 1}.xml`,
+      sheetXmlChunks(sheet, ctx, i === 0, chunkSize, (lastRow) => {
+        if ((sheet.autoFilter ?? false) && sheet.columns.length > 0) {
+          const last = colIndexToLetter(sheet.columns.length - 1);
+          const q = names[i].replace(/'/g, "''");
+          filterNames.push(
+            `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlAttr(q)}'!$A$1:$${last}$${lastRow}</definedName>`
+          );
+        }
+      })
+    );
+  }
+  yield* entry('xl/workbook.xml', [
+    buildPackageParts(list.length, names, filterNames, options, false).workbook,
+  ]);
+  yield* entry('xl/styles.xml', [ctx.styles.toXml()]);
+  yield zip.finish();
+}
+
+/**
+ * Streaming export of one sheet. The third argument is the sheet name or an options object,
+ * as for `exportToXlsxBytes`. `rows` is read once.
+ */
+export function exportToXlsxStream<T = Record<string, unknown>>(
+  rows: Iterable<GridRow<T>> | AsyncIterable<GridRow<T>>,
+  columns: ColumnDef<T>[],
+  sheetNameOrOptions:
+    | string
+    | (XlsxExportOptions<T> & XlsxStreamOptions & { maxOutlineLevel?: number }) = 'CobaltGrid'
+): AsyncGenerator<Uint8Array, void, undefined> {
+  const opts =
+    typeof sheetNameOrOptions === 'string' ? { sheetName: sheetNameOrOptions } : sheetNameOrOptions;
+  return exportWorkbookToXlsxStream([{ ...opts, name: opts.sheetName ?? 'CobaltGrid', rows, columns }], opts);
+}
+
+/**
+ * Wraps a chunk sequence in a `ReadableStream`, pulling one chunk at a time so the
+ * consumer sets the pace. Throws where `ReadableStream` does not exist.
+ */
+export function xlsxStreamToReadableStream(
+  chunks: AsyncIterable<Uint8Array>
+): ReadableStream<Uint8Array> {
+  if (typeof ReadableStream === 'undefined') {
+    throw new Error('ReadableStream is not available in this runtime');
+  }
+  const it = chunks[Symbol.asyncIterator]();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const next = await it.next();
+      if (next.done) controller.close();
+      else controller.enqueue(next.value);
+    },
+    async cancel() {
+      await it.return?.();
+    },
+  });
 }
 
 // ==================== XLSX READER ====================
@@ -1233,6 +1455,13 @@ const MAX_XLSX_PART_BYTES = 256 * 1024 * 1024;
 /** Largest dense matrix (rows times columns) the reader will build for one sheet. */
 const MAX_XLSX_MATRIX_CELLS = 25_000_000;
 
+/** Reads a ZIP64 64-bit field. Values past 2^53 cannot be offsets into a real buffer. */
+function readU64(view: DataView, at: number): number {
+  const hi = view.getUint32(at + 4, true);
+  if (hi >= 0x200000) throw new Error('Invalid XLSX: ZIP64 value is too large');
+  return hi * 0x100000000 + view.getUint32(at, true);
+}
+
 function readZipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let eocd = -1;
@@ -1243,9 +1472,22 @@ function readZipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
     }
   }
   if (eocd < 0) throw new Error('Invalid XLSX: ZIP end of central directory not found');
-  const total = view.getUint16(eocd + 10, true);
+  let total = view.getUint16(eocd + 10, true);
   let p = view.getUint32(eocd + 16, true);
-  if (p === 0xffffffff) throw new Error('ZIP64 archives are not supported');
+  if (total === 0xffff || p === 0xffffffff || view.getUint32(eocd + 12, true) === 0xffffffff) {
+    // ZIP64: the real values are in the record that the locator before the EOCD points at.
+    const loc = eocd - 20;
+    if (loc < 0 || view.getUint32(loc, true) !== 0x07064b50) {
+      if (p === 0xffffffff) throw new Error('Invalid XLSX: ZIP64 locator not found');
+    } else {
+      const rec = readU64(view, loc + 8);
+      if (rec + 56 > bytes.length || view.getUint32(rec, true) !== 0x06064b50) {
+        throw new Error('Invalid XLSX: corrupt ZIP64 end of central directory');
+      }
+      total = readU64(view, rec + 32);
+      p = readU64(view, rec + 48);
+    }
+  }
   const decoder = new TextDecoder();
   const entries = new Map<string, ZipEntry>();
   for (let i = 0; i < total; i++) {
@@ -1253,13 +1495,41 @@ function readZipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
       throw new Error('Invalid XLSX: corrupt ZIP central directory');
     }
     const method = view.getUint16(p + 10, true);
-    const compSize = view.getUint32(p + 20, true);
-    const size = view.getUint32(p + 24, true);
+    let compSize = view.getUint32(p + 20, true);
+    let size = view.getUint32(p + 24, true);
     const nameLen = view.getUint16(p + 28, true);
     const extraLen = view.getUint16(p + 30, true);
     const commentLen = view.getUint16(p + 32, true);
-    const localOffset = view.getUint32(p + 42, true);
+    let localOffset = view.getUint32(p + 42, true);
     const name = decoder.decode(bytes.subarray(p + 46, p + 46 + nameLen)).replace(/^\/+/, '');
+    if (size === 0xffffffff || compSize === 0xffffffff || localOffset === 0xffffffff) {
+      // The ZIP64 extra field holds only the fields whose 32-bit value is 0xffffffff, in this order.
+      const extraStart = p + 46 + nameLen;
+      const extraEnd = Math.min(extraStart + extraLen, bytes.length);
+      let q = extraStart;
+      let found = false;
+      while (q + 4 <= extraEnd) {
+        const id = view.getUint16(q, true);
+        const len = view.getUint16(q + 2, true);
+        if (id === 0x0001) {
+          let f = q + 4;
+          const end = Math.min(q + 4 + len, extraEnd);
+          const next = (): number => {
+            if (f + 8 > end) throw new Error('Invalid XLSX: corrupt ZIP64 extra field');
+            const v = readU64(view, f);
+            f += 8;
+            return v;
+          };
+          if (size === 0xffffffff) size = next();
+          if (compSize === 0xffffffff) compSize = next();
+          if (localOffset === 0xffffffff) localOffset = next();
+          found = true;
+          break;
+        }
+        q += 4 + len;
+      }
+      if (!found) throw new Error('Invalid XLSX: ZIP64 extra field is missing');
+    }
     entries.set(name.toLowerCase(), { name, method, compSize, size, localOffset });
     p += 46 + nameLen + extraLen + commentLen;
   }
