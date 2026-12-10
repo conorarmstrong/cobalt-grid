@@ -298,6 +298,16 @@ describe('diff and report', () => {
     expect(d).toContain('@@ -1,7 +1,7 @@');
   });
 
+  it('does not count the final newline as a line', () => {
+    expect(unifiedDiff('f.ts', 'a\nb\n', 'a\nX\n')).toBe('--- a/f.ts\n+++ b/f.ts\n@@ -1,2 +1,2 @@\n a\n-b\n+X\n');
+  });
+
+  it('marks a missing final newline', () => {
+    expect(unifiedDiff('f.ts', 'a\nb', 'a\nb\n')).toBe(
+      '--- a/f.ts\n+++ b/f.ts\n@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n',
+    );
+  });
+
   it('returns nothing for equal text', () => {
     expect(unifiedDiff('f.ts', 'a\n', 'a\n')).toBe('');
   });

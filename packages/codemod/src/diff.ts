@@ -1,5 +1,15 @@
 type Op = { t: ' ' | '-' | '+'; line: string };
 
+/** Marks a last line that has no newline, so it never equals the same text with one. */
+const NO_EOL = '\u0000';
+
+function toLines(text: string): string[] {
+  const lines = text.split('\n');
+  if (lines[lines.length - 1] === '') lines.pop();
+  else lines[lines.length - 1] += NO_EOL;
+  return lines;
+}
+
 /** Line diff by trimming the common ends and running Myers on the middle. */
 function diffLines(a: string[], b: string[]): Op[] {
   let pre = 0;
@@ -69,7 +79,7 @@ function myers(a: string[], b: string[]): Op[] {
 /** Unified diff of two texts, or an empty string when they are equal. */
 export function unifiedDiff(file: string, before: string, after: string, context = 3): string {
   if (before === after) return '';
-  const ops = diffLines(before.split('\n'), after.split('\n'));
+  const ops = diffLines(toLines(before), toLines(after));
   const out: string[] = [`--- a/${file}`, `+++ b/${file}`];
   let i = 0;
   while (i < ops.length) {
@@ -93,7 +103,10 @@ export function unifiedDiff(file: string, before: string, after: string, context
     const oldLen = hunk.filter((o) => o.t !== '+').length;
     const newLen = hunk.filter((o) => o.t !== '-').length;
     out.push(`@@ -${oldLen ? oldStart : oldStart - 1},${oldLen} +${newLen ? newStart : newStart - 1},${newLen} @@`);
-    for (const o of hunk) out.push(o.t + o.line);
+    for (const o of hunk) {
+      if (o.line.endsWith(NO_EOL)) out.push(o.t + o.line.slice(0, -1), '\\ No newline at end of file');
+      else out.push(o.t + o.line);
+    }
     i = end;
   }
   return out.join('\n') + '\n';
