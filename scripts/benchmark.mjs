@@ -181,7 +181,7 @@ if (JSON_OUT) {
 } else if (MARKDOWN) {
   console.log('| Operation | Median time |');
   console.log('| --- | ---: |');
-  for (const r of results) {
+  for (const r of results.filter((x) => x.label !== CALIBRATION_LABEL)) {
     const ms = r.median < 10 ? r.median.toFixed(2) : r.median.toFixed(1);
     console.log(`| ${r.label} | ${ms} ms |`);
   }

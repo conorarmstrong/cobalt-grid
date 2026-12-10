@@ -34,5 +34,5 @@ Shared CI machines vary in speed from run to run and from day to day. The guard 
 - A threshold of 2 catches large regressions only. A 30 percent slowdown passes.
 - The calibration case measures plain JavaScript. A change that only hurts memory use or one code path in the engine is still caught, but a change in the JavaScript runtime that speeds up or slows down only one kind of work can move ratios.
 - A failure on a noisy runner can be a false alarm. Re-run the job before investigating.
-- The baseline is only as good as the machine that made it. Regenerate it with `--update` on a quiet machine, and again when you change Node major version or add a case. A case missing from the baseline is reported and not failed.
+- The baseline is only as good as the machine that made it. Regenerate it with `--update` on a quiet machine, and again when you change Node major version or add a case. A case missing from the baseline is reported and not failed. A case in the baseline that is missing from the run fails, so renaming a case needs a new baseline. A case that now runs in under 1 ms is never failed, because timer noise dominates it.
 - The one million row cases run only a few times, so they are the noisiest.
