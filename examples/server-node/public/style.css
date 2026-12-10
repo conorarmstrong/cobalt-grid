@@ -1,0 +1,136 @@
+:root {
+  --ink: #14213d;
+  --muted: #5b6577;
+  --line: #d7dce5;
+  --accent: #1f4fd8;
+  --flash: #fff1b8;
+  --pending: #e8eefc;
+  --bad: #b3261e;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--ink);
+}
+body {
+  margin: 0;
+  padding: 1.25rem;
+  background: #f6f7fa;
+}
+header {
+  max-width: 70rem;
+  margin: 0 auto 1rem;
+}
+h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.4rem;
+}
+p {
+  margin: 0.25rem 0;
+  line-height: 1.45;
+}
+.note {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+main {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(30rem, 1fr));
+  gap: 1rem;
+  max-width: 90rem;
+  margin: 0 auto;
+}
+.pane {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.75rem;
+  overflow-x: auto;
+}
+.pane h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.bar {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0;
+  flex-wrap: wrap;
+}
+.bar input[type='search'] {
+  flex: 1;
+  min-width: 8rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+button {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 4px;
+  padding: 0.3rem 0.6rem;
+  cursor: pointer;
+  color: var(--ink);
+}
+button:hover {
+  border-color: var(--accent);
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.85rem;
+}
+th,
+td {
+  border-bottom: 1px solid var(--line);
+  padding: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+th {
+  padding: 0.35rem 0.4rem;
+  cursor: pointer;
+  user-select: none;
+  background: #f0f2f7;
+}
+td input[type='text'],
+td input[type='number'],
+td input[type='date'] {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  padding: 0.3rem 0.4rem;
+  font: inherit;
+  color: inherit;
+  min-width: 5rem;
+}
+td input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: #fff;
+}
+td.check {
+  text-align: center;
+}
+td.pending {
+  background: var(--pending);
+}
+td.flash {
+  animation: flash 1.2s ease-out;
+}
+td.rowtools {
+  width: 1%;
+  padding: 0 0.3rem;
+}
+@keyframes flash {
+  from {
+    background: var(--flash);
+  }
+}
+.status {
+  min-height: 1.3em;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.status.bad {
+  color: var(--bad);
+}
