@@ -120,4 +120,7 @@ export const fr: LocaleText = {
   importWorkbook: 'Importer le classeur',
   exportWorkbook: 'Exporter le classeur',
   importWorkbookFailed: 'Impossible de lire ce classeur',
+  remoteCursorOn: '{name} est sur cette cellule',
+  remoteCursorsJoined: '{names} a rejoint',
+  remoteCursorsLeft: '{names} est parti',
 };

@@ -35,16 +35,25 @@ function runCli(args) {
   });
 }
 
-test('the kit covers every checklist number from 1 to 83', () => {
-  assert.deepEqual(tests.map((t) => t.n).sort((a, b) => a - b), Array.from({ length: 83 }, (_, i) => i + 1));
+test('the kit covers every checklist number from 1 to 92', () => {
+  assert.deepEqual(tests.map((t) => t.n).sort((a, b) => a - b), Array.from({ length: 92 }, (_, i) => i + 1));
 });
 
 test('the correct reference server passes every test', async () => {
   await withServer({}, async (url) => {
     const results = await runKit({ url });
-    assert.equal(results.length, 83);
+    assert.equal(results.length, 92);
     const failed = results.filter((r) => r.status === 'fail');
     assert.deepEqual(failed, []);
+    // Presence is off, so only the optional presence checks skip.
+    assert.deepEqual(results.filter((r) => r.status === 'skip').map((r) => r.n), [84, 85, 86, 87, 88, 89, 90, 91, 92]);
+  });
+});
+
+test('the reference server with presence enabled passes every test, including expiry', async () => {
+  await withServer({ presence: true }, async (url) => {
+    const results = await runKit({ url });
+    assert.deepEqual(results.filter((r) => r.status === 'fail'), []);
     assert.equal(results.filter((r) => r.status === 'skip').length, 0);
   });
 });
@@ -59,7 +68,7 @@ test('a reference server without grouping passes and skips the grouping tests', 
   await withServer({ grouping: false }, async (url) => {
     const results = await runKit({ url });
     assert.deepEqual(results.filter((r) => r.status === 'fail'), []);
-    assert.deepEqual(results.filter((r) => r.status === 'skip').map((r) => r.n), Array.from({ length: 15 }, (_, i) => i + 69));
+    assert.deepEqual(results.filter((r) => r.status === 'skip').map((r) => r.n), Array.from({ length: 24 }, (_, i) => i + 69));
   });
 });
 
@@ -80,6 +89,16 @@ for (const [mode, expected] of Object.entries(BROKEN)) {
     await withServer({ mode }, async (url) => {
       const failed = failedNumbers(await runKit({ url }));
       for (const n of expected) assert.ok(failed.includes(n), `expected test ${n} to fail, failed: ${failed.join(',')}`);
+    });
+  });
+}
+
+// Presence modes only need the presence checks that catch them.
+for (const [mode, expected] of Object.entries({ 'presence-echoes-caller': [85, 86], 'presence-trusts-user': [88] })) {
+  test(`the kit catches broken mode ${mode}`, async () => {
+    await withServer({ mode, presence: true }, async (url) => {
+      const failed = failedNumbers(await runKit({ url, only: [84, 85, 86, 87, 88, 89, 90, 91] }));
+      assert.deepEqual(failed, expected);
     });
   });
 }

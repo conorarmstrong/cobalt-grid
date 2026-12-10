@@ -2,6 +2,7 @@
 // Column keys are looked up in the table's allow-list and replaced by stored column names (c0, c1, ...).
 // Operators are looked up in OPERATORS. No request text is ever joined into the SQL string.
 
+import { sqliteDialect } from './db/dialects.js';
 import { badRequest, tooLarge } from './errors.js';
 import { charLength, foldAscii, isProtocolInt, matchesType } from './values.js';
 
@@ -44,8 +45,8 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const emptySql = (c) => (c.type === 'text' ? `(${c.sql} IS NULL OR ${c.sql} = '')` : `(${c.sql} IS NULL)`);
 const nonEmptySql = (c) => (c.type === 'text' ? `(${c.sql} IS NOT NULL AND ${c.sql} <> '')` : `(${c.sql} IS NOT NULL)`);
 
-/** A request value as a bound parameter. SQLite has no boolean, so it stores 1 and 0. */
-export const toParam = (v) => (typeof v === 'boolean' ? (v ? 1 : 0) : v);
+/** A request value as a bound parameter for SQLite. See the dialects for other databases. */
+export const toParam = sqliteDialect.param;
 
 function checkValue(c, v, what) {
   if (v === null || !matchesType(c.type, v)) {
@@ -53,10 +54,10 @@ function checkValue(c, v, what) {
   }
 }
 
-function filterSql(c, f) {
+function filterSql(c, f, d) {
   const op = f.operator;
   const sensitive = c.type === 'text' && f.caseSensitive === true;
-  const cell = c.type === 'text' && !sensitive ? `lower(${c.sql})` : c.sql;
+  const cell = c.type === 'text' ? (sensitive ? d.exact(c.sql) : d.lower(c.sql)) : c.sql;
   const fold = (v) => (c.type === 'text' && !sensitive ? foldAscii(v) : v);
 
   switch (op) {
@@ -77,7 +78,7 @@ function filterSql(c, f) {
         if (m === null) hasNull = true;
         else {
           checkValue(c, m, `${op} member`);
-          members.push(toParam(m));
+          members.push(d.param(m));
         }
       }
       const marks = members.map(() => '?').join(', ');
@@ -85,7 +86,7 @@ function filterSql(c, f) {
         const parts = [];
         if (hasNull) parts.push(emptySql(c));
         if (members.length) parts.push(`(${nonEmptySql(c)} AND ${c.sql} IN (${marks}))`);
-        return { sql: parts.length ? `(${parts.join(' OR ')})` : '0', params: members };
+        return { sql: parts.length ? `(${parts.join(' OR ')})` : '1 = 0', params: members };
       }
       const parts = [];
       if (!hasNull) parts.push(emptySql(c));
@@ -101,19 +102,19 @@ function filterSql(c, f) {
 
   switch (op) {
     case 'contains':
-      return { sql: `(${ne}instr(${cell}, ?) > 0)`, params: [fold(value)] };
+      return { sql: `(${ne}${d.find(cell)} > 0)`, params: [fold(value)] };
     case 'notContains':
-      return { sql: `(${ne}instr(${cell}, ?) = 0)`, params: [fold(value)] };
+      return { sql: `(${ne}${d.find(cell)} = 0)`, params: [fold(value)] };
     case 'startsWith':
       return { sql: `(${ne}substr(${cell}, 1, ?) = ?)`, params: [charLength(value), fold(value)] };
     case 'endsWith':
       return value === ''
         ? { sql: `(${nonEmptySql(c)})`, params: [] }
-        : { sql: `(${ne}substr(${cell}, -?) = ?)`, params: [charLength(value), fold(value)] };
+        : { sql: `(${ne}${d.suffix(cell)} = ?)`, params: [charLength(value), fold(value)] };
     case 'equals':
-      return { sql: `(${ne}${cell} = ?)`, params: [toParam(fold(value))] };
+      return { sql: `(${ne}${cell} = ?)`, params: [d.param(fold(value))] };
     case 'notEquals':
-      return { sql: `(${nonEmptySql(c)} AND ${cell} <> ?)`, params: [toParam(fold(value))] };
+      return { sql: `(${nonEmptySql(c)} AND ${cell} <> ?)`, params: [d.param(fold(value))] };
     case 'gt':
     case 'gte':
     case 'lt':
@@ -130,14 +131,14 @@ function filterSql(c, f) {
   }
 }
 
-function searchTextSql(c) {
+function searchTextSql(c, d) {
   switch (c.type) {
     case 'text':
-      return `lower(${c.sql})`;
+      return d.lower(c.sql);
     case 'number':
-      return `cg_numtext(${c.sql})`;
+      return d.numText(c.sql);
     case 'boolean':
-      return `(CASE ${c.sql} WHEN 1 THEN 'true' WHEN 0 THEN 'false' END)`;
+      return d.boolText(c.sql);
     default:
       return c.sql;
   }
@@ -176,17 +177,56 @@ function aggregateItems(t, aggregates) {
     }
     if (seen.has(c.key)) throw badRequest('a column may appear once in aggregates');
     seen.add(c.key);
-    return { key: c.key, alias: `a${i}`, sql: aggregateSql(c, a.fn) };
+    return { key: c.key, alias: `a${i}`, sql: aggregateSql(c, a.fn), fn: a.fn, numeric: a.fn === 'count' || c.type === 'number' };
   });
 }
 
 /** How groups at one level are ordered: the sort item for the group column, else ascending, empty last. */
-function groupOrder(c, sortModel) {
+function groupOrder(c, sortModel, d) {
   const item = sortModel.find((s) => s.colKey === c.key);
   const dir = item && item.direction === 'desc' ? 'DESC' : 'ASC';
   const nullsFirst = item && item.nullsPosition === 'first';
   const text = c.type === 'text';
-  return ` ORDER BY CASE WHEN g IS NULL THEN 1 ELSE 0 END ${nullsFirst ? 'DESC' : 'ASC'}, ${text ? 'lower(g)' : 'g'} ${dir}, g ASC`;
+  return ` ORDER BY CASE WHEN g IS NULL THEN 1 ELSE 0 END ${nullsFirst ? 'DESC' : 'ASC'}, ${text ? d.lower('g') : 'g'} ${dir}, ${text ? d.exact('g') : 'g'} ASC`;
+}
+
+/** Group rows that are already in memory, with the same order and aggregates as the SQL. */
+export function groupRows(rows, { column, aggregates }, sortModel) {
+  const empty = (v) => v === null || v === undefined || v === '';
+  const byKey = new Map();
+  for (const values of rows) {
+    const key = empty(values[column.key]) ? null : values[column.key];
+    let list = byKey.get(key);
+    if (!list) byKey.set(key, (list = []));
+    list.push(values);
+  }
+  const item = sortModel.find((s) => s.colKey === column.key);
+  const dir = item && item.direction === 'desc' ? -1 : 1;
+  const nullSide = item && item.nullsPosition === 'first' ? -1 : 1;
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const fold = (v) => (typeof v === 'string' ? foldAscii(v) : v);
+  const keys = [...byKey.keys()].sort((a, b) => {
+    if (a === null || b === null) return a === b ? 0 : a === null ? nullSide : -nullSide;
+    return cmp(fold(a), fold(b)) * dir || cmp(a, b);
+  });
+  return keys.map((key) => {
+    const list = byKey.get(key);
+    const group = { key, count: list.length };
+    if (aggregates.length) {
+      group.aggregates = Object.fromEntries(
+        aggregates.map((a) => {
+          const cells = list.map((values) => values[a.key]).filter((v) => !empty(v));
+          if (a.fn === 'count') return [a.key, cells.length];
+          if (!cells.length) return [a.key, null];
+          if (a.fn === 'min') return [a.key, cells.reduce((x, y) => (y < x ? y : x))];
+          if (a.fn === 'max') return [a.key, cells.reduce((x, y) => (y > x ? y : x))];
+          const sum = cells.reduce((x, y) => x + y, 0);
+          return [a.key, a.fn === 'sum' ? sum : sum / cells.length];
+        }),
+      );
+    }
+    return group;
+  });
 }
 
 /**
@@ -194,7 +234,7 @@ function groupOrder(c, sortModel) {
  * Returns { where, params, order, group }. where is '' or ' WHERE ...'. order is ' ORDER BY ...'.
  * group is null when the request asks for rows. At a group level it holds { expr, order, aggregates, column }.
  */
-export function buildBlockQuery(t, body, limits) {
+export function buildBlockQuery(t, body, limits, d = sqliteDialect) {
   const { startRow, endRow, sortModel, filters, quickSearch, groupColumns } = body;
   const groupKeys = body.groupKeys === undefined ? [] : body.groupKeys;
   const aggregateList = body.aggregates === undefined ? [] : body.aggregates;
@@ -225,7 +265,7 @@ export function buildBlockQuery(t, body, limits) {
     if (nulls !== 'first' && nulls !== 'last') throw badRequest('nullsPosition must be first or last');
     // Empty cells sit at one end whatever the direction. Then the value, then natural order.
     order.push(`CASE WHEN ${emptySql(c)} THEN 1 ELSE 0 END ${nulls === 'first' ? 'DESC' : 'ASC'}`);
-    order.push(`${c.type === 'text' ? `lower(${c.sql})` : c.sql} ${item.direction === 'asc' ? 'ASC' : 'DESC'}`);
+    order.push(`${c.type === 'text' ? d.lower(c.sql) : c.sql} ${item.direction === 'asc' ? 'ASC' : 'DESC'}`);
   }
   order.push('pos ASC');
 
@@ -244,7 +284,7 @@ export function buildBlockQuery(t, body, limits) {
     if (f.caseSensitive !== undefined && typeof f.caseSensitive !== 'boolean') {
       throw badRequest('caseSensitive must be a boolean');
     }
-    const { sql, params: p } = filterSql(c, f);
+    const { sql, params: p } = filterSql(c, f, d);
     conds.push(sql);
     params.push(...p);
   }
@@ -253,10 +293,10 @@ export function buildBlockQuery(t, body, limits) {
   const searchable = t.cols.filter((c) => c.searchable);
   for (const token of tokens) {
     if (!searchable.length) {
-      conds.push('0');
+      conds.push('1 = 0');
       continue;
     }
-    conds.push(`(${searchable.map((c) => `instr(${searchTextSql(c)}, ?) > 0`).join(' OR ')})`);
+    conds.push(`(${searchable.map((c) => `${d.find(searchTextSql(c, d))} > 0`).join(' OR ')})`);
     for (let i = 0; i < searchable.length; i += 1) params.push(token);
   }
 
@@ -269,7 +309,7 @@ export function buildBlockQuery(t, body, limits) {
     group = {
       column: c,
       expr: c.type === 'text' ? `CASE WHEN ${c.sql} = '' THEN NULL ELSE ${c.sql} END` : c.sql,
-      order: groupOrder(c, sortModel),
+      order: groupOrder(c, sortModel, d),
       aggregates,
     };
   }

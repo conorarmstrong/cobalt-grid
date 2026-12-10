@@ -1,6 +1,6 @@
 import { TransportError } from './errors.js';
 import { HttpTransport, type HttpTransportOptions } from './http-transport.js';
-import type { ChangeEvent, Heartbeat, ResetReply } from './protocol.js';
+import type { ChangeEvent, Heartbeat, ResetReply, ServerPresence } from './protocol.js';
 import type { PushHandlers, PushSubscription, SubscribeContext } from './transport.js';
 
 /** The part of EventSource this package uses. */
@@ -87,6 +87,11 @@ export class SseTransport extends HttpTransport {
       if (done) return;
       const msg = parse<Heartbeat>(ev.data, 'heartbeat');
       if (msg) handlers.onHeartbeat(msg.seq);
+    });
+    es.addEventListener('presence', (ev) => {
+      if (done) return;
+      const msg = parse<ServerPresence>(ev.data, 'presence');
+      if (msg) handlers.onPresence?.(msg);
     });
     es.addEventListener('reset', (ev) => {
       if (done) return;

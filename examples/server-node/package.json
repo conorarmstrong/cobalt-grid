@@ -2,14 +2,17 @@
   "name": "cobalt-grid-server-node",
   "version": "0.1.0",
   "private": true,
-  "description": "Reference server for the Cobalt Grid live data protocol. Node, SQLite, no framework.",
+  "description": "Reference server for the Cobalt Grid live data protocol. Node, SQLite or PostgreSQL, no framework.",
   "type": "module",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
     "start:conformance": "CONFORMANCE=1 node src/index.js",
     "seed": "node src/seed.js",
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "demo:install": "npm install --prefix demo",
+    "demo:build": "npm run build --prefix demo",
+    "demo:dev": "npm run dev --prefix demo"
   },
   "dependencies": {
     "better-sqlite3": "^12.0.0",
@@ -18,5 +21,8 @@
   "engines": {
     "node": ">=20.0.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "optionalDependencies": {
+    "pg": "^8.13.0"
+  }
 }

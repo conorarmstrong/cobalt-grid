@@ -202,6 +202,31 @@ export interface Heartbeat {
   seq: number;
 }
 
+export interface PresenceCell {
+  key: string;
+  column: string;
+}
+
+/** Sent by a client. `cell` is null when there is no active cell or the client is leaving. */
+export interface ClientPresence {
+  type: 'presence';
+  table: string;
+  clientId: string;
+  cell: PresenceCell | null;
+}
+
+/** Sent by the server. `user` comes from the server's own authentication. */
+export interface ServerPresence extends ClientPresence {
+  user: { id: string; name: string };
+  at: string;
+}
+
+export interface PresenceList {
+  type: 'presenceList';
+  table: string;
+  entries: ServerPresence[];
+}
+
 export interface SubscribeMessage {
   type: 'subscribe';
   table: string;

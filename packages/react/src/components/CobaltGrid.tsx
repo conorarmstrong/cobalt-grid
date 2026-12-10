@@ -61,6 +61,7 @@ import {
 } from './grid/layout.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
+import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 
 export type CobaltGridTheme =
   | 'obsidian'
@@ -132,6 +133,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   /** Show a loading overlay (for data you are fetching yourself) */
   loading?: boolean;
   localeText?: Partial<LocaleText>;
+  /** Other users' active cells. Each gets an outline and a name label. Rows are matched by id. */
+  remoteCursors?: RemoteCursor[];
   /** Extra controls rendered at the end of the toolbar */
   toolbarExtras?: React.ReactNode;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
@@ -206,6 +209,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     autoMergeColumns,
     loading = false,
     localeText,
+    remoteCursors,
     toolbarExtras,
     renderCell,
     renderDetailRow,
@@ -255,6 +259,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const rtl = direction === 'rtl';
   const gridId = useId();
   const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const remoteByRow = useRemoteCursors(remoteCursors);
   const themeClass = themeClassFor(theme);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -1332,6 +1337,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         selected={row ? state.selectedRowIds.has(row.id) : false}
         dragOver={row ? dragOverRowId === row.id : false}
         masterExpanded={row ? state.expandedMasterRows.has(row.id) : false}
+        remote={row ? remoteByRow.get(String(row.id)) : undefined}
         dataTick={dataTick}
         errorTick={state.validationErrors}
         spanTick={spanMap}
@@ -1729,6 +1735,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       <div className="cg-sr-only" aria-live="polite">
         {announcement}
       </div>
+      <RemoteCursorAnnouncer cursors={remoteCursors} t={t} />
 
       {popover?.kind === 'column' && (
         <Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title} returnFocus={focusGrid}>

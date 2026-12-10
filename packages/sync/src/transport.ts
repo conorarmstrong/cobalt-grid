@@ -5,7 +5,10 @@ import type {
   ChangesReply,
   Mutation,
   MutationResult,
+  PresenceList,
   ResetReply,
+  ServerPresence,
+  ClientPresence,
   TableInfo,
 } from './protocol.js';
 import type { TransportError } from './errors.js';
@@ -21,6 +24,8 @@ export interface PushHandlers {
   onOpen?: () => void;
   onChange: (event: ChangeEvent) => void;
   onReset: (reset: ResetReply) => void;
+  /** Another client's presence, pushed by a server with `features.presence`. */
+  onPresence?: (presence: ServerPresence) => void;
   onHeartbeat: (seq: number) => void;
   /** The stream closed or failed. The client reconnects from its last applied seq. */
   onClose: (error?: TransportError) => void;
@@ -43,6 +48,13 @@ export interface Transport {
   getBlock(request: BlockRequest): Promise<BlockResponse>;
   sendMutation(mutation: Mutation): Promise<MutationResult>;
   getChanges(since: number, options?: ChangesOptions): Promise<ChangesReply | ResetReply>;
+  /** Everyone else's presence. Only with `features.presence`. */
+  getPresence?(clientId: string): Promise<PresenceList>;
+  /**
+   * Send this client's presence. Resolves with the list from the server, or null when the
+   * message went over a socket, which has no reply.
+   */
+  sendPresence?(presence: ClientPresence): Promise<PresenceList | null>;
   subscribe?(since: number, handlers: PushHandlers, context: SubscribeContext): PushSubscription;
   close?(): void;
 }

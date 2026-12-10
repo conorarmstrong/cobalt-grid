@@ -1,0 +1,95 @@
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: #0b0e14;
+  color: #e6e9f0;
+}
+
+main {
+  max-width: 1800px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+
+p {
+  margin: 0 0 20px;
+  max-width: 70ch;
+  color: #a4adbf;
+  line-height: 1.5;
+}
+
+code {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(520px, 1fr));
+  gap: 20px;
+}
+
+.pane {
+  min-width: 0;
+}
+
+.pane header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.pane h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.status {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: #2a3140;
+}
+
+.status-live {
+  background: #14532d;
+}
+
+.status-offline,
+.status-error {
+  background: #7f1d1d;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  min-height: 32px;
+}
+
+.bar button {
+  padding: 5px 12px;
+  border: 1px solid #2a3140;
+  border-radius: 6px;
+  background: #151a24;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.message {
+  color: #fca5a5;
+  font-size: 13px;
+}

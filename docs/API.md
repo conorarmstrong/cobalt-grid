@@ -72,6 +72,7 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `autoMergeColumns` | `string[]` | none | Column keys whose vertically adjacent identical values are merged into one tall cell. |
 | `loading` | `boolean` | `false` | Shows a loading overlay. For data you fetch yourself. Server-side mode shows its own overlay until the first block arrives. |
 | `localeText` | `Partial<LocaleText>` | none | Overrides for UI strings. See [localeText keys](#localetext-keys). |
+| `remoteCursors` | `RemoteCursor[]` | none | Other users' active cells. See [Remote cursors](#remote-cursors). |
 | `toolbarExtras` | `React.ReactNode` | none | Rendered at the end of the toolbar. |
 | `renderCell` | `(params: CellRendererParams<T>) => React.ReactNode` | none | Grid-wide cell renderer. A column's own `cellRenderer` wins. Not called for group rows. |
 | `renderDetailRow` | `(row: GridRow<T>) => React.ReactNode` | none | Content of an expanded master-detail row. Without it the row's data is shown as JSON. |
@@ -101,6 +102,34 @@ What mirrors:
 Columns with `dataType` `number`, `currency` or `percent` stay left to right inside their cells. They sit at the end side of the cell.
 
 Scroll positions follow the browser. In right-to-left, `scrollLeft` is zero at the right edge and negative towards the left in current browsers. The grid turns it into a distance from the start edge, and also copes with older browsers that count the other way, so the column virtualisation behaves the same in both directions. Your own code that sets `scrollLeft` on the viewport must use the browser's sign. Prefer `api.scrollToCell`.
+
+### Remote cursors
+
+`remoteCursors` takes a list of other users' active cells. The grid draws an outline and a name label on each. It does not know where the list comes from, and does not depend on `@cobalt-grid/sync`. See [Presence in the sync package](../packages/sync/README.md#presence) for a source.
+
+```ts
+interface RemoteCursor {
+  rowKey: string;    // the row id, as a string
+  columnKey: string; // the column key
+  userName: string;
+  color: string;     // any CSS colour: outline and label background
+}
+```
+
+- Rows match by `String(row.id)`. A cursor on a row or column that is not shown is ignored.
+- The mark never takes clicks or focus, and does not change the cell's size.
+- Several users on one cell give one outline, in the first user's colour, and one label each.
+- Each marked cell carries a text description for screen readers, such as "Sam Ortiz is on this cell". It is read when the cell is focused.
+- A polite live region says when a user joins or leaves. It does not announce moves, and it says nothing about the users already present when the grid first renders. Changes are batched for one second.
+- The colours and label are themed with CSS variables. See [Remote cursors](./THEMING.md#remote-cursors) in the theming guide.
+
+```tsx
+<CobaltGrid
+  rows={rows}
+  columns={columns}
+  remoteCursors={[{ rowKey: '9001', columnKey: 'total', userName: 'Sam Ortiz', color: '#e11d48' }]}
+/>
+```
 
 ### Props inherited from GridOptions
 
@@ -346,7 +375,7 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 
 ### Other exported types
 
-`CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'json' \| 'pdf'`), `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
+`RemoteCursor`, `CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'json' \| 'pdf'`), `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
 
 Each standalone component also exports its props type: `SparklineProps`, `IntegratedChartProps`, `KanbanViewProps`, `GanttViewProps` and `CalendarViewProps`. Their props are listed under [Standalone React components](#standalone-react-components).
 
@@ -1290,7 +1319,7 @@ The element does not have these React grid features:
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, and `announceFiltered` takes `{n}`, and `confirmDeleteSheet` takes `{name}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`.
 
 The chart drawer including its legend and text alternative, and the Kanban, Gantt and calendar views use fixed English text and are not covered by `localeText`. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -1414,6 +1443,9 @@ The chart drawer including its legend and text alternative, and the Kanban, Gant
 | `importWorkbook` | Import workbook |
 | `exportWorkbook` | Export workbook |
 | `importWorkbookFailed` | Could not read that workbook |
+| `remoteCursorOn` | {name} is on this cell |
+| `remoteCursorsJoined` | {names} joined |
+| `remoteCursorsLeft` | {names} left |
 
 ### Locale packs
 
@@ -1426,7 +1458,7 @@ import { de } from '@cobalt-grid/react/locales/de';
 <CobaltGrid columns={columns} rows={rows} localeText={de} />;
 ```
 
-The other packs are `@cobalt-grid/react/locales/fr` (export `fr`) and `@cobalt-grid/react/locales/es` (export `es`). To change a few strings, spread the pack: `localeText={{ ...de, noRows: 'Nichts da' }}`. Every pack keeps the `{n}`, `{col}` and `{dir}` placeholders.
+The other packs are `@cobalt-grid/react/locales/fr` (export `fr`) and `@cobalt-grid/react/locales/es` (export `es`). To change a few strings, spread the pack: `localeText={{ ...de, noRows: 'Nichts da' }}`. Every pack keeps the `{n}`, `{col}`, `{dir}`, `{name}` and `{names}` placeholders.
 
 ## Supporting core types
 

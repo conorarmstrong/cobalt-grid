@@ -121,6 +121,9 @@ export const DEFAULT_LOCALE_TEXT = {
   importWorkbook: 'Import workbook',
   exportWorkbook: 'Export workbook',
   importWorkbookFailed: 'Could not read that workbook',
+  remoteCursorOn: '{name} is on this cell',
+  remoteCursorsJoined: '{names} joined',
+  remoteCursorsLeft: '{names} left',
 } as const;
 
 export type LocaleKey = keyof typeof DEFAULT_LOCALE_TEXT;

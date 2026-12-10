@@ -128,6 +128,30 @@ Blocks are fetched through the transport. Rows come back with `id` set to the ke
 
 Search uses every column the table marks `searchable`. An `engine` passed in the options works the same as `attachEngine`. An engine without `markServerBlocksStale` gets `refreshServerSide` instead. In this mode `addRow`, `removeRow` and `moveRow` queue the operation but do not touch the engine, and engine row events are not listened to.
 
+## Presence
+
+Presence shows which cell other users are on. It is optional: it needs `features.presence` on the server and does nothing without it.
+
+```ts
+import { PresenceClient, SseTransport, SyncClient } from '@cobalt-grid/sync';
+
+const transport = new SseTransport({ baseUrl, table: 'orders' });
+const client = new SyncClient({ transport, table: 'orders', engine });
+const presence = new PresenceClient({ transport, table: 'orders', clientId: client.clientId, source: client });
+
+presence.subscribe((entries) => setCursors(entries));
+presence.start();
+presence.setActiveCell({ key: '9001', column: 'total' }); // call this when the active cell changes
+```
+
+- Pass `client.clientId` so the server leaves your own entry out, and pass the client as `source` so presence pushed on the change stream arrives. Without a pushing `source` the list is polled every 5 seconds.
+- `setActiveCell` sends at once, then at most every 250 ms with the latest cell. The active cell is sent again every 15 seconds while there is one. `null` tells the server there is no active cell.
+- `entries` is a list of `{ clientId, user: { id, name }, cell: { key, column }, at }`. It is a new array only when something changed, so it works with `useSyncExternalStore`.
+- An entry that has not been seen for 30 seconds is dropped. The clock is the local one, from when the entry arrived.
+- `stop()` sends `null` and clears the list. A failed send is reported to `onError` and not retried, because the next send replaces it.
+- `supported` is false when the server has no presence or the transport cannot carry it. `HttpTransport`, `SseTransport` and `WebSocketTransport` all can. The WebSocket transport sends over the open socket and falls back to HTTP.
+- The user name comes from the server's own authentication. The grid takes names and colours, so map `entries` to `RemoteCursor` objects for `<CobaltGrid remoteCursors={...} />`. The React package does not depend on this one.
+
 ## Limits
 
 - Natural order only. `rows` mode loads the whole table in natural order and leaves sorting and filtering to the engine.
@@ -135,7 +159,6 @@ Search uses every column the table marks `searchable`. An `engine` passed in the
 - Row ids must be strings.
 - The client remembers every key it has seen removed, for as long as it runs.
 - Only text, number, boolean and date cells travel. `Date` values are sent as `YYYY-MM-DD` for date columns.
-- Presence is not implemented.
 
 ## Tests
 

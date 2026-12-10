@@ -15,9 +15,10 @@ Related pages: [API reference](API.md), [Architecture](ARCHITECTURE.md), [Gettin
 7. [Density and row height](#density-and-row-height)
 8. [Styling cells and headers](#styling-cells-and-headers)
 9. [Built-in renderer classes](#built-in-renderer-classes)
-10. [Reduced motion and forced colours](#reduced-motion-and-forced-colours)
-11. [Right-to-left styling](#right-to-left-styling)
-12. [The custom element](#the-custom-element)
+10. [Remote cursors](#remote-cursors)
+11. [Reduced motion and forced colours](#reduced-motion-and-forced-colours)
+12. [Right-to-left styling](#right-to-left-styling)
+13. [The custom element](#the-custom-element)
 
 ## The seven themes
 
@@ -672,6 +673,35 @@ These class names are stable hooks for CSS. They are not part of the typed API.
 | `cg-fill-handle` | The drag handle at the corner of a selection. |
 
 The `sparkline` renderer draws an `<svg>` with `aria-label="Sparkline"` and no class. Set its colours through the column's `sparkline` option.
+
+## Remote cursors
+
+The `remoteCursors` prop draws other users' active cells. Each cursor brings its own colour. The rest is themed with variables, which you can set on the grid root or on a parent.
+
+| Variable | Default | Controls |
+| --- | --- | --- |
+| `--cg-remote-cursor-width` | `2px` | Thickness of the outline. |
+| `--cg-remote-cursor-label-fg` | `#ffffff` | Text colour of the name label. |
+| `--cg-remote-cursor-label-size` | `11px` | Font size of the name label. |
+| `--cg-remote-cursor-label-radius` | `3px` | Corner radius of the name label. |
+| `--cg-remote-color` | the cursor's `color` | Set by the grid on each mark, from the cursor. Do not set it. Falls back to `--cg-accent`. |
+
+The label text is white by default. Pick cursor colours with enough contrast against it, or change `--cg-remote-cursor-label-fg`.
+
+| Class | Element |
+| --- | --- |
+| `cg-cell-remote` | A cell that has at least one remote cursor on it. |
+| `cg-remote-cursor` | The outline layer inside the cell. It ignores the pointer. |
+| `cg-remote-cursor-labels`, `cg-remote-cursor-label` | The name labels, in the top right corner of the cell. They are hidden from assistive technology, which reads a separate text description instead. |
+
+```css
+.cg-root {
+  --cg-remote-cursor-width: 3px;
+  --cg-remote-cursor-label-size: 12px;
+}
+```
+
+In forced colours mode the outline and labels use `CanvasText` and `Canvas`, so users are told apart by their names and not by colour.
 
 ## Reduced motion and forced colours
 

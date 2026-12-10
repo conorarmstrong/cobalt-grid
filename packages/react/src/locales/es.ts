@@ -120,4 +120,7 @@ export const es: LocaleText = {
   importWorkbook: 'Importar libro',
   exportWorkbook: 'Exportar libro',
   importWorkbookFailed: 'No se pudo leer ese libro',
+  remoteCursorOn: '{name} está en esta celda',
+  remoteCursorsJoined: '{names} se ha unido',
+  remoteCursorsLeft: '{names} se ha ido',
 };

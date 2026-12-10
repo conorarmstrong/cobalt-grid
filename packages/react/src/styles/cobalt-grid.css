@@ -1986,3 +1986,52 @@
 .cg-root[dir='rtl'] .cg-progress-label {
   text-align: right;
 }
+
+/* ==================== REMOTE CURSORS ==================== */
+
+.cg-root {
+  --cg-remote-cursor-width: 2px;
+  --cg-remote-cursor-label-fg: #ffffff;
+  --cg-remote-cursor-label-size: 11px;
+  --cg-remote-cursor-label-radius: 3px;
+}
+
+.cg-remote-cursor {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 var(--cg-remote-cursor-width) var(--cg-remote-color, var(--cg-accent));
+}
+
+.cg-remote-cursor-labels {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  display: flex;
+  max-width: 100%;
+}
+
+.cg-remote-cursor-label {
+  overflow: hidden;
+  padding: 0 4px;
+  font-size: var(--cg-remote-cursor-label-size);
+  line-height: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--cg-remote-cursor-label-fg);
+  background: var(--cg-remote-color, var(--cg-accent));
+  border-radius: 0 0 0 var(--cg-remote-cursor-label-radius);
+}
+
+@media (forced-colors: active) {
+  .cg-remote-cursor {
+    box-shadow: none;
+    outline: var(--cg-remote-cursor-width) solid CanvasText;
+    outline-offset: calc(var(--cg-remote-cursor-width) * -1);
+  }
+  .cg-remote-cursor-label {
+    color: Canvas;
+    background: CanvasText;
+  }
+}

@@ -120,4 +120,7 @@ export const de: LocaleText = {
   importWorkbook: 'Arbeitsmappe importieren',
   exportWorkbook: 'Arbeitsmappe exportieren',
   importWorkbookFailed: 'Diese Arbeitsmappe konnte nicht gelesen werden',
+  remoteCursorOn: '{name} ist in dieser Zelle',
+  remoteCursorsJoined: '{names} beigetreten',
+  remoteCursorsLeft: '{names} gegangen',
 };

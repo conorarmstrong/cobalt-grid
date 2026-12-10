@@ -7,3 +7,4 @@ export * from './hooks/useCobaltGrid.js';
 export * from './components/CobaltWorkbook.js';
 export * from './hooks/useControlledGridState.js';
 export * from './hooks/useAutoRowHeight.js';
+export type { RemoteCursor } from './components/grid/remoteCursors.js';

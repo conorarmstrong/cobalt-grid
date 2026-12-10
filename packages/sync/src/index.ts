@@ -7,6 +7,8 @@ export * from './http-transport.js';
 export * from './sse-transport.js';
 export * from './websocket-transport.js';
 export { SyncClient } from './client.js';
+export { PresenceClient } from './presence.js';
+export type { PresenceClientOptions, RemotePresence } from './presence.js';
 export type {
   ConflictInfo,
   RejectedError,

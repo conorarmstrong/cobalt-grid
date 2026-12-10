@@ -1,5 +1,8 @@
 import { after, before, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { T, start } from './helpers.js';
 
 const p3 = (i) => String(i).padStart(3, '0');
@@ -230,13 +233,33 @@ describe('quick search and groups', () => {
 });
 
 describe('demo page', () => {
-  test('serves the page and refuses paths outside public', async () => {
-    const page = await fetch(`${s.base}/`);
-    assert.equal(page.status, 200);
-    assert.match(await page.text(), /Two clients, one server/);
-    assert.equal((await fetch(`${s.base}/app.js`)).status, 200);
-    assert.equal((await fetch(`${s.base}/..%2Fpackage.json`)).status, 404);
-    assert.equal((await fetch(`${s.base}/missing.js`)).status, 404);
+  test('serves files from the public folder and refuses paths outside it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cg-public-'));
+    writeFileSync(join(dir, 'index.html'), '<title>Two grids</title>');
+    writeFileSync(join(dir, 'app.js'), 'export {};');
+    const page = await start({ publicDir: dir });
+    try {
+      const home = await fetch(`${page.base}/`);
+      assert.equal(home.status, 200);
+      assert.match(await home.text(), /Two grids/);
+      assert.equal((await fetch(`${page.base}/app.js`)).status, 200);
+      assert.equal((await fetch(`${page.base}/..%2Fpackage.json`)).status, 404);
+      assert.equal((await fetch(`${page.base}/missing.js`)).status, 404);
+    } finally {
+      await page.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('says so when the page has not been built', async () => {
+    const page = await start({ publicDir: join(tmpdir(), 'cg-no-such-folder') });
+    try {
+      const home = await fetch(`${page.base}/`);
+      assert.equal(home.status, 404);
+      assert.match(await home.text(), /demo:build/);
+    } finally {
+      await page.close();
+    }
   });
 });
 
