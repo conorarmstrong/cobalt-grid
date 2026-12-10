@@ -445,7 +445,15 @@ function HeaderInner<T>({
   }
 
   const selectedCount = state.selectedRowIds.size;
-  const allSelected = selectedCount > 0 && selectedCount >= state.filteredRowCount;
+  // Mirrors the rows selectAllRows picks, so ids selected before a filter do not count.
+  let selectableCount = 0;
+  let selectedVisible = 0;
+  for (const r of state.processedRows) {
+    if (!r || r.kind === 'group' || r.kind === 'detail') continue;
+    selectableCount++;
+    if (state.selectedRowIds.has(r.id)) selectedVisible++;
+  }
+  const allSelected = selectableCount > 0 && selectedVisible === selectableCount;
 
   return (
     <>
