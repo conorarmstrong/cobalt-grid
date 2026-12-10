@@ -88,3 +88,17 @@ export async function centre(loc: Locator): Promise<{ x: number; y: number }> {
   if (!box) throw new Error('element has no box');
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
+
+/**
+ * Fire a paste event at the grid with the given plain text. The clipboard data is attached by hand because
+ * Firefox ignores the clipboardData option of the ClipboardEvent constructor.
+ */
+export async function pasteText(page: Page, text: string): Promise<void> {
+  await viewport(page).evaluate((el, value) => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', value);
+    const ev = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'clipboardData', { value: dt });
+    el.dispatchEvent(ev);
+  }, text);
+}

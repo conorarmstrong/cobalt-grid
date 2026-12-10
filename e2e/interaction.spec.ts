@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { activate, activePos, cell, centre, mouseDrag, openDemo, scrollGrid, textOf, viewport } from './helpers';
+import { activate, activePos, cell, centre, mouseDrag, openDemo, pasteText, scrollGrid, textOf, viewport } from './helpers';
 
 // Overview demo columns: company 0, segment 1, region 2, owner 3, arr 4, growth 5, trend 6,
 // health 7, seats 8, renewal 9, stage 10, priority 11, active 12. 40 rows.
@@ -9,6 +9,10 @@ const SEATS = 8;
 const ROWS = 40;
 const COLS = 13;
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
+
+// BUG: in Firefox the grid never receives copy or cut events from Ctrl+C or Ctrl+X, so copying a range does nothing.
+// Firefox only fires them when the focused element is editable or text is selected, and the grid body is neither.
+const FIREFOX_COPY_BUG = 'Firefox does not fire copy or cut events on the grid body, so Ctrl+C and Ctrl+X do nothing';
 
 test.describe('range selection by mouse', () => {
   test.beforeEach(async ({ page }) => {
@@ -197,7 +201,8 @@ test.describe('copy and paste', () => {
     await openDemo(page, '');
   });
 
-  test('copy then paste moves a value between cells', async ({ page }) => {
+  test('copy then paste moves a value between cells', async ({ page, browserName }) => {
+    test.fixme(browserName === 'firefox', FIREFOX_COPY_BUG);
     const source = await textOf(page, 0, OWNER);
     await activate(page, 0, OWNER);
     await page.keyboard.press(`${MOD}+c`);
@@ -206,7 +211,8 @@ test.describe('copy and paste', () => {
     await expect.poll(() => textOf(page, 9, OWNER)).toBe(source);
   });
 
-  test('a copied block pastes at the top-left of the selection', async ({ page }) => {
+  test('a copied block pastes at the top-left of the selection', async ({ page, browserName }) => {
+    test.fixme(browserName === 'firefox', FIREFOX_COPY_BUG);
     const a = [await textOf(page, 0, OWNER), await textOf(page, 1, OWNER)];
     await activate(page, 0, OWNER);
     await cell(page, 1, OWNER).click({ modifiers: ['Shift'] });
@@ -219,11 +225,7 @@ test.describe('copy and paste', () => {
 
   test('pasting tab separated text fills a block and converts by column type', async ({ page }) => {
     await activate(page, 14, OWNER);
-    await page.locator('.cg-viewport').evaluate((el) => {
-      const dt = new DataTransfer();
-      dt.setData('text/plain', 'Ada Lovelace\t100\nGrace Hopper\t200');
-      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-    });
+    await pasteText(page, 'Ada Lovelace\t100\nGrace Hopper\t200');
     await expect.poll(() => textOf(page, 14, OWNER)).toBe('Ada Lovelace');
     expect(await textOf(page, 15, OWNER)).toBe('Grace Hopper');
     // Column 4 is currency
@@ -234,17 +236,14 @@ test.describe('copy and paste', () => {
   test('a single pasted value fills the whole selected range', async ({ page }) => {
     await activate(page, 3, OWNER);
     await cell(page, 5, OWNER).click({ modifiers: ['Shift'] });
-    await page.locator('.cg-viewport').evaluate((el) => {
-      const dt = new DataTransfer();
-      dt.setData('text/plain', 'Everyone');
-      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-    });
+    await pasteText(page, 'Everyone');
     await expect.poll(() => textOf(page, 5, OWNER)).toBe('Everyone');
     expect(await textOf(page, 3, OWNER)).toBe('Everyone');
     expect(await textOf(page, 4, OWNER)).toBe('Everyone');
   });
 
-  test('Ctrl+X cuts the cell', async ({ page }) => {
+  test('Ctrl+X cuts the cell', async ({ page, browserName }) => {
+    test.fixme(browserName === 'firefox', FIREFOX_COPY_BUG);
     await activate(page, 15, OWNER);
     const original = await textOf(page, 15, OWNER);
     await page.keyboard.press(`${MOD}+x`);

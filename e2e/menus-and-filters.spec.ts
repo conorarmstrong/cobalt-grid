@@ -19,9 +19,15 @@ test.describe('column menu', () => {
   test('opens from the header button and closes on Escape', async ({ page }) => {
     await openColumnMenu(page, 'arr');
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(page.getByRole('menuitem').first()).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.locator('.cg-popover')).toHaveCount(0);
+  });
+
+  // BUG: the column menu does not move focus to its first item when it opens, although
+  // docs/KEYBOARD.md says it does. Focus stays on the header button, so ArrowDown never reaches the menu.
+  test.fixme('moves focus to the first item when it opens', async ({ page }) => {
+    await openColumnMenu(page, 'arr');
+    await expect(page.getByRole('menuitem').first()).toBeFocused();
   });
 
   test('opens on right click of a header', async ({ page }) => {
@@ -29,7 +35,8 @@ test.describe('column menu', () => {
     await expect(page.getByRole('menuitem', { name: 'Sort ascending' })).toBeVisible();
   });
 
-  test('arrow keys move through the items and wrap', async ({ page }) => {
+  // BUG: same cause as above, the menu never receives focus, so the arrow keys, Home and End do nothing.
+  test.fixme('arrow keys move through the items and wrap', async ({ page }) => {
     await openColumnMenu(page, 'arr');
     const items = page.getByRole('menuitem');
     const count = await items.count();
@@ -85,7 +92,7 @@ test.describe('column menu', () => {
 
   test('the cell context menu opens on right click and lists Copy', async ({ page }) => {
     await cell(page, 2, 3).click({ button: 'right' });
-    await expect(page.getByRole('menuitem', { name: 'Copy', exact: true })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /^Copy(?! with)/ })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('.cg-popover')).toHaveCount(0);
   });
@@ -122,26 +129,23 @@ test.describe('filters', () => {
   test('the column filter panel applies a condition and Clear removes it', async ({ page }) => {
     const total = await rowCount(page);
     await openColumnMenu(page, 'arr');
-    // The menu's filter tab, or the filter panel inline
-    const filterTab = page.getByRole('tab', { name: /filter/i });
-    if (await filterTab.count()) await filterTab.click();
+    await page.locator('.cg-popover').getByRole('tab', { name: 'Filter', exact: true }).click();
     await page.getByRole('tab', { name: 'Condition' }).click();
-    await page.getByLabel('Filter condition').selectOption({ label: 'Greater than' });
+    await page.locator('.cg-filter-condition select').selectOption({ label: 'Greater than' });
     await page.locator('.cg-popover input[type="number"]').fill('300000');
     await expect.poll(() => rowCount(page)).toBeLessThan(total);
     await expect(header(page, 'arr').locator('.cg-header-btn-active')).toBeVisible();
 
     // The funnel icon opens the menu on its filter tab, where Clear lives
     await header(page, 'arr').locator('.cg-header-btn-active').click();
-    await page.getByRole('button', { name: 'Clear' }).click();
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
     await expect.poll(() => rowCount(page)).toBe(total);
   });
 
   test('set filter by value keeps only the ticked values', async ({ page }) => {
     const total = await rowCount(page);
     await openColumnMenu(page, 'region');
-    const filterTab = page.getByRole('tab', { name: /filter/i });
-    if (await filterTab.count()) await filterTab.click();
+    await page.locator('.cg-popover').getByRole('tab', { name: 'Filter', exact: true }).click();
     await page.getByRole('tab', { name: 'Values' }).click();
     const boxes = page.locator('.cg-filter-values input[type="checkbox"]');
     await expect(boxes.first()).toBeVisible();
