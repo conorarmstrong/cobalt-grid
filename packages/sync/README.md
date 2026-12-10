@@ -112,19 +112,21 @@ For a table too large to load, give the engine a data source from the client:
 const client = new SyncClient({ table: 'orders', transport, mode: 'blocks' });
 await client.start();
 const engine = new GridEngine({ columns, serverSide: client.createServerDataSource() });
-client.subscribe((e) => e.type === 'invalidate' && engine.refreshServerSide());
+client.attachEngine(engine);
 ```
+
+With the engine attached, loaded rows are updated in place and blocks are marked stale through `updateServerRow` and `markServerBlocksStale`. Stale blocks keep their old rows on screen and refetch when next in view. Without it, subscribe to `invalidate` and call `engine.refreshServerSide()` yourself.
 
 Blocks are fetched through the transport. Rows come back with `id` set to the key, and pending edits are laid over them. The client reads the sort, filters and search from each block request and raises `invalidate` only when loaded blocks may be out of date:
 
 | Change | Blocks go stale when |
 | --- | --- |
-| `update` to a loaded row | A changed field is a column the sort, filters or search use. Otherwise it is applied in place. |
+| `update` to a loaded row | A changed field is a column the sort, filters or search use. The new values show at once either way. |
 | `update` to a row not loaded | A filter or search is on and a changed field is a filtered or searched column. |
 | `add` or `remove` | Always. |
 | `move` | The sort model is empty. |
 
-Search uses every column the table marks `searchable`. If you pass an `engine` as well, the client calls its `refreshServerSide` for you. In this mode `addRow`, `removeRow` and `moveRow` queue the operation but do not touch the engine, and engine row events are not listened to.
+Search uses every column the table marks `searchable`. An `engine` passed in the options works the same as `attachEngine`. An engine without `markServerBlocksStale` gets `refreshServerSide` instead. In this mode `addRow`, `removeRow` and `moveRow` queue the operation but do not touch the engine, and engine row events are not listened to.
 
 ## Limits
 

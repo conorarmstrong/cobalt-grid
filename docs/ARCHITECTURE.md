@@ -249,6 +249,8 @@ With `serverSide` set, the engine keeps no rows. Two layers share the work: the 
 
 **Stale responses.** Each model request records the epoch at which it was sent. When the response arrives, a different epoch means the cache was invalidated or the query changed, so the response is dropped. The engine does the same with its query signature, and when the last in-flight request for an old query returns, it makes sure the loading flag does not stay on. Duplicate requests for one block share a promise.
 
+**Stale blocks.** `markServerBlocksStale` flags cached blocks instead of dropping them, so their old rows stay on screen. `ensureRowsLoaded` treats a stale block as missing and refetches it, once, through the same shared promise. The block is replaced when the response arrives, and that response also corrects `totalRows`, dropping blocks past the new total. A block marked while its request is in flight arrives still stale and is fetched again. A failed refetch keeps the old rows and the flag. The epoch is not bumped, so scroll position and tracking are untouched, but a query change or `refreshServerSide` still clears the flags and drops late responses. `updateServerRow` swaps one row object in its cached block by key and notifies, so a pushed update needs no request.
+
 **Failure.** A rejected `getRows` clears the failed blocks from the engine's tracking, sets `serverSide.error`, and leaves the cache as it was. The grid shows the message with a Retry button.
 
 The block request uses a half-open interval (`startRow` inclusive, `endRow` exclusive), while `ensureRowsLoaded` takes an inclusive range. Rows are identified by `getRowId` when it is set, otherwise by `data.id`.

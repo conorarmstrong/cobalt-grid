@@ -549,7 +549,10 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | --- | --- | --- |
 | `ensureRowsLoaded` | `(startRow: number, endRow: number) => void` | Loads the blocks covering both inclusive row indexes. Safe to call on every scroll frame. |
 | `refreshServerSide` | `() => void` | Drops every cached block and refetches the current viewport. |
-| `getServerSideInfo` | `() => { blockSize: number; cachedBlocks: number; pendingBlocks: number }` | Cache statistics. |
+| `updateServerRow` | `(rowId: RowId, patch: Partial<T>) => boolean` | Merges `patch` into a loaded row, found by key, without a refetch. Returns `false` when no cached block holds the row. |
+| `markServerBlocksStale` | `(blocks?: number[]) => void` | Marks cached blocks stale, all of them when `blocks` is omitted. Their old rows stay on screen. Stale blocks in view refetch at once and the rest when next in view. The scroll position is kept. A failed refetch keeps the old rows and the stale mark. |
+| `setServerTotalRows` | `(total: number) => void` | Corrects the total row count and drops blocks that start past it. Every block response also sets the total. |
+| `getServerSideInfo` | `() => { blockSize: number; cachedBlocks: number; pendingBlocks: number; staleBlocks: number }` | Cache statistics. |
 | `isServerSide` | `() => boolean` | Whether a data source was supplied. |
 
 ### Persistence
@@ -580,7 +583,7 @@ Behaviour to know:
 - Pagination is ignored. The set filter lists only a column's `options`.
 - `exportAs` exports only the rows that are currently loaded.
 
-`ServerSideRowModel<T>` is the class behind this. Its methods are `subscribe(listener)`, `getTotalRows()`, `getCachedBlockCount()`, `getRow(index)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
+`ServerSideRowModel<T>` is the class behind this. Its methods are `subscribe(listener)`, `getTotalRows()`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
 
 ## Row transactions
 
