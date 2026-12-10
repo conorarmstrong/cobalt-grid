@@ -28,4 +28,11 @@ describe('audit formula A: TEXT formats', () => {
   it('carries the day when the time rounds up to 24:00:00', () => {
     expect(ev('=TEXT(43831.999999,"yyyy-mm-dd hh:mm:ss")')).toBe('2020-01-02 00:00:00');
   });
+
+  it('honours [>n] conditions when choosing a section', () => {
+    expect(ev('=TEXT(2,"[>3]""big"";""small""")')).toBe('small');
+    expect(ev('=TEXT(5,"[>3]""big"";""small""")')).toBe('big');
+    expect(ev('=TEXT(5,"[<3]""low"";""high""")')).toBe('high');
+  });
+
 });

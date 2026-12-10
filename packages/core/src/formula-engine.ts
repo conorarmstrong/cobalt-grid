@@ -1379,7 +1379,29 @@ function formatText(value: unknown, fmtIn: string): string {
   const num = value instanceof Date ? dateObjToSerial(value) : toNum(value);
   let sec: string;
   let addMinus = false;
-  if (sections.length === 1) {
+  const condOf = (s: string): ((n: number) => boolean) | undefined => {
+    const m = /\[(>=|<=|<>|>|<|=)\s*(-?[\d.]+(?:e[+-]?\d+)?)\]/i.exec(s);
+    if (!m) return undefined;
+    const lim = Number(m[2]);
+    return m[1] === '>' ? (n) => n > lim : m[1] === '<' ? (n) => n < lim : m[1] === '>=' ? (n) => n >= lim : m[1] === '<=' ? (n) => n <= lim : m[1] === '=' ? (n) => n === lim : (n) => n !== lim;
+  };
+  const cond0 = condOf(sections[0]);
+  const cond1 = sections.length > 1 ? condOf(sections[1]) : undefined;
+  if (cond0 || cond1) {
+    // conditional sections: the first match wins, an unconditioned section is the fallback
+    const first = cond0 ? cond0(num) : sections.length > 2 ? num > 0 : num >= 0;
+    if (first) {
+      sec = sections[0];
+      addMinus = num < 0;
+    } else if (sections.length < 2) {
+      sec = sections[0];
+    } else if (!cond1 || cond1(num)) {
+      sec = sections[1];
+      addMinus = !!cond1 && num < 0;
+    } else {
+      sec = sections.length > 2 ? sections[2] : sections[1];
+    }
+  } else if (sections.length === 1) {
     sec = sections[0];
     addMinus = num < 0;
   } else if (sections.length === 2) {
