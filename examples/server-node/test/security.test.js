@@ -388,6 +388,18 @@ describe('rate limiting', () => {
     }
   });
 
+  test('one user cannot use up another user\'s client id budget', async () => {
+    const limited = await start({ ...policy, rateLimit: { max: 3, windowMs: 60000 } });
+    try {
+      const send = (who, mutationId) =>
+        limited.call('POST', `/tables/${T}/mutations`, { type: 'mutation', table: T, clientId: 'shared', mutationId, operations: [set('r001', 'qty', 3, 1)] }, as(who));
+      for (const id of ['1', '2', '3', '4']) await send('alice', id);
+      assert.notEqual((await send('bob', '1')).status, 429);
+    } finally {
+      await limited.close();
+    }
+  });
+
   test('a WebSocket mutation over the limit gets a rate_limited error with its id', async () => {
     const limited = await start({ ...policy, rateLimit: { max: 3, windowMs: 60000 } });
     try {
