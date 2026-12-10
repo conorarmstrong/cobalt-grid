@@ -1,0 +1,43 @@
+import { describe, it, expect } from 'vitest';
+import { GridEngine, PluginManager, applyNaturalLanguageQuery, type ColumnDef } from '../index';
+
+interface R {
+  id: string;
+  rank: number;
+  group: string;
+  orderDate: number;
+}
+
+const cols: ColumnDef<R>[] = [
+  { key: 'rank', title: 'Rank', dataType: 'number' },
+  { key: 'group', title: 'Group' },
+  { key: 'orderDate', title: 'Order Date', dataType: 'number' },
+];
+const rows: R[] = [1, 3, 6, 8].map((n) => ({ id: String(n), rank: n, group: 'g' + n, orderDate: n }));
+const make = () => new GridEngine<R>({ rows, columns: cols });
+
+describe('audit: natural language filters on command-word columns', () => {
+  it('filters Rank > 5', () => {
+    const e = make();
+    const r = applyNaturalLanguageQuery(e, 'Rank > 5');
+    expect(r.type).toBe('filter');
+    expect(e.getState().visibleRows.length).toBe(2);
+  });
+  it('filters Order Date > 6', () => {
+    const e = make();
+    const r = applyNaturalLanguageQuery(e, 'Order Date > 6');
+    expect(r.type).toBe('filter');
+    expect(e.getState().visibleRows.length).toBe(1);
+  });
+  it('filters on a Group column', () => {
+    const e = make();
+    const r = applyNaturalLanguageQuery(e, 'Group = g3');
+    expect(r.type).toBe('filter');
+    expect(e.getState().visibleRows.length).toBe(1);
+  });
+  it('still sorts by rank', () => {
+    const e = make();
+    const r = applyNaturalLanguageQuery(e, 'sort by rank desc');
+    expect(r.type).toBe('sort');
+  });
+});

@@ -506,11 +506,14 @@ function parseNLClause<T>(
   }
 
   // ----- sort -----
+  // A column titled "Rank" or "Group" also looks like a command word, so an unresolved
+  // sort or group is retried below as a bare "<column> <operator> <value>" filter.
+  let retryAsFilter = false;
   const sortM = /^(?:sort|order|rank|arrange)\s*(?:the\s+)?(?:(?:rows|table|data|grid|results)\s+)?(?:by|on|according\s+to)?\s*(.+)$/i.exec(text);
   if (sortM) {
     const keys = parseSortKeys(ctx, sortM[1]);
-    if (!keys) return 'unresolved';
-    return { kind: 'sort', keys, summary: describeSort(cols, keys) };
+    if (keys) return { kind: 'sort', keys, summary: describeSort(cols, keys) };
+    retryAsFilter = true;
   }
 
   // ----- group -----
@@ -519,16 +522,17 @@ function parseNLClause<T>(
     const found: ColumnDef<T>[] = [];
     for (const piece of groupM[1].split(/\s*,\s*/).filter(Boolean)) {
       const c = ctx.exact(piece.replace(/^by\s+/i, ''));
-      if (!c) return 'unresolved';
+      if (!c) break;
       found.push(c);
     }
-    return found.length ? { kind: 'group', cols: found } : 'unresolved';
+    if (found.length && found.length === groupM[1].split(/\s*,\s*/).filter(Boolean).length) return { kind: 'group', cols: found };
+    retryAsFilter = true;
   }
 
   // ----- filter (explicit verbs, or a bare "<column> <operator> <value>") -----
   const verb = /^(filter|show|display|list|find|get|give|keep|only|where|select|rows?)\b/i.exec(text);
   const isHideVerb = /^(?:hide|remove|drop)\b/i.test(text);
-  if (!isHideVerb && (verb || !NL_VERB_START.test(text) || prev?.kind === 'filter')) {
+  if (!isHideVerb && (verb || !NL_VERB_START.test(text) || retryAsFilter || prev?.kind === 'filter')) {
     // Skip filler words ("show deals with ...") until a column name starts the remaining text.
     // Bare conditions without a verb must start with the column.
     const starts = [0];
@@ -556,6 +560,7 @@ function parseNLClause<T>(
     }
     if (verb && /^(?:filter|where)\b/i.test(text)) return 'unresolved';
   }
+  if (retryAsFilter) return 'unresolved';
 
   // ----- hide / show columns -----
   const colM = /^(hide|remove|drop|unhide|show|display)\s+(?:the\s+)?(?:columns?\s+)?(.+?)(?:\s+columns?)?$/i.exec(text);
