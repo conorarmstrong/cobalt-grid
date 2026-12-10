@@ -871,14 +871,46 @@ Formulas can name another sheet, as in `=SUM(Orders!B1:B9)` or `='Q1 Sales'!A1`.
 
 ## The custom element
 
-`<cobalt-grid>` is a Shadow DOM element for pages that are not React. It has its own, simpler renderer. It supports header-click sorting (Shift for several columns), a search box, double-click editing, formulas, CSV, XLSX and PDF export buttons, and five themes: `obsidian`, `alpine`, `liquid-glass`, `compact-terminal` and `high-contrast`. It does not have virtualisation, so it renders the first 500 visible rows. It has no column menu, set filter, column filter, selection, pinning, resizing, reordering or keyboard navigation. Paging can be switched on, but there are no page controls. Use `gridEngine.setPageIndex` from code. Use the React component when you need those features.
+`<cobalt-grid>` is a Shadow DOM element for pages that are not React. It has its own DOM renderer on top of the same engine. It virtualises rows and columns, so it stays fast with a million rows. It has pinned columns, a column menu with sort, pin, hide and autosize, condition and set filters, an optional floating filter row, page controls, range selection with keyboard navigation and copy, header-click sorting (Shift for several columns), double-click editing, formulas, CSV, XLSX and PDF export buttons, and the same seven themes as the React grid. Use the React component when you need row checkboxes, the context menu, undo and redo, paste, the fill handle, charts, cell renderers or the group panel. The full list is in [Not in the element](API.md#not-in-the-element).
 
 Importing the package registers the element. Attributes, properties, methods and events are listed in the [API reference](API.md#the-custom-element).
 
-Two details save time:
+Three details save time:
 
 - `height` is used as a CSS length, so write `height="420px"`. The default is `380px`.
 - Set `columns` and `rows` as properties, not attributes. Columns are plain objects such as `{ key: 'name', title: 'Name' }`.
+- The grid is drawn with `div` elements and ARIA roles, not a table. Look for `[role="columnheader"]` and `[role="gridcell"]` in the shadow root if you test against it.
+
+### Turning features on
+
+Most features are on by default. These are switched on with attributes:
+
+```html
+<cobalt-grid
+  theme="midnight"
+  height="480px"
+  floating-filters
+  pagination
+  page-size="100"
+  editable
+></cobalt-grid>
+```
+
+Pin a column with `pinned: 'left'` or `'right'` in its definition, or from the column menu. A column gets a set filter in the menu when its `dataType` is `select`, `badge` or `boolean`, or when you set `filterType: 'set'`. Set `localeText` to translate the UI. It takes the same keys as the React grid.
+
+### Events
+
+Listen on the element. Events cross the shadow boundary.
+
+```js
+const grid = document.getElementById('grid');
+grid.addEventListener('cobalt-selection-change', (e) => console.log(e.detail.activeCell, e.detail.ranges));
+grid.addEventListener('cobalt-page-change', (e) => console.log(e.detail.pageIndex));
+grid.addEventListener('cobalt-filter-change', (e) => console.log(e.detail.filters));
+grid.addEventListener('cobalt-copy', (e) => console.log(e.detail.text));
+```
+
+The full list is in the [API reference](API.md#events).
 
 ### Plain HTML
 
@@ -1085,7 +1117,7 @@ The React grid renders on the server and hydrates without warnings. See [Server-
 ## Known limits
 
 - The packages are not published to npm yet.
-- The custom element has its own lighter renderer and lacks the column menu, set filters and column virtualisation. See [the custom element](#the-custom-element).
+- The custom element has its own DOM renderer. It does not have row checkboxes, the context menu, undo and redo, paste, the fill handle, charts, cell renderers or the group panel. See [Not in the element](API.md#not-in-the-element).
 - Formula references address the visible grid, so sorting a sheet changes what a reference points at. Turn sorting off on formula sheets.
 - Formulas have no R1C1 style references or named ranges. `OFFSET` and `INDIRECT` return values, not references. Whole-column and sheet-qualified references need the provider to implement `getUsedRange` and `resolveSheet`.
 - No right-to-left layout.

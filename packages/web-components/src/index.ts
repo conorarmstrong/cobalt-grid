@@ -1,4 +1,5 @@
 import {
+  AxisVirtualizer,
   FormulaEngine,
   GridEngine,
   createEnterprisePipelineHook,
@@ -6,193 +7,63 @@ import {
   exportToJSON,
   exportToPdfBytes,
   exportToXlsxBytes,
-  formatCellValue,
   getCellValue,
   isTreeAggregateCell,
   isFormulaError,
+  type CellRange,
   type ColumnDef,
   type GridRow,
+  type GridState,
 } from '@cobalt-grid/core';
+import { BodyRenderer, type EditingState } from './body.js';
+import type { GridContext } from './context.js';
+import { el } from './dom.js';
+import { buildEditor, coerceEditValue, type EditExit } from './editor.js';
+import { HeaderRenderer } from './header.js';
+import { MAX_VIEWPORT_PX, computeLayout, computeRowScale, type GridLayout, type RowScale } from './layout.js';
+import { createTranslator, type LocaleText, type Translate } from './locale.js';
+import { MenuController } from './menu.js';
+import { Pager } from './pager.js';
+import { SelectionController, isFormField, normalizeRect } from './selection.js';
+import { SHADOW_STYLES } from './styles.js';
 
 export type WebComponentTheme =
   | 'obsidian'
   | 'auto'
   | 'alpine'
+  | 'midnight'
+  | 'paper'
   | 'liquid-glass'
   | 'compact-terminal'
   | 'high-contrast';
 
-const SHADOW_STYLES = `
-:host {
-  display: block;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  font-size: 13px;
-  --cg-bg: #0c0f17;
-  --cg-surface: #121724;
-  --cg-header: #161d2f;
-  --cg-border: rgba(148, 163, 184, 0.18);
-  --cg-text: #e2e8f0;
-  --cg-muted: #94a3b8;
-  --cg-accent: #6366f1;
-  --cg-hover: rgba(99, 102, 241, 0.12);
+export type { LocaleText } from './locale.js';
+
+const THEME_ROW_HEIGHT: Record<string, number> = { 'compact-terminal': 28 };
+const FALLBACK_WIDTH = 960;
+const FALLBACK_HEIGHT = 380;
+const FALLBACK_HEADER = 38;
+const MAX_STATS_CELLS = 10_000;
+let nextUid = 0;
+
+interface Snapshot {
+  sortModel: unknown;
+  filters: unknown;
+  compoundFilter: unknown;
+  pageIndex: number;
+  pageSize: number;
+  ranges: unknown;
+  active: unknown;
+  widths: unknown;
+  pinned: unknown;
+  hidden: unknown;
+  order: unknown;
 }
-:host([theme="alpine"]) {
-  --cg-bg: #ffffff;
-  --cg-surface: #f8fafc;
-  --cg-header: #f1f5f9;
-  --cg-border: #e2e8f0;
-  --cg-text: #0f172a;
-  --cg-muted: #64748b;
-  --cg-accent: #2563eb;
-  --cg-hover: rgba(37, 99, 235, 0.08);
+
+function firstChangedKey(a: Record<string, unknown>, b: Record<string, unknown>): string | undefined {
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (a[k] !== b[k]) return k;
+  return undefined;
 }
-@media (prefers-color-scheme: light) {
-  :host([theme="auto"]) {
-    --cg-bg: #ffffff;
-    --cg-surface: #f8fafc;
-    --cg-header: #f1f5f9;
-    --cg-border: #e2e8f0;
-    --cg-text: #0f172a;
-    --cg-muted: #64748b;
-    --cg-accent: #2563eb;
-    --cg-hover: rgba(37, 99, 235, 0.08);
-  }
-}
-:host([theme="liquid-glass"]) {
-  --cg-bg: rgba(15, 23, 42, 0.52);
-  --cg-surface: rgba(15, 23, 42, 0.62);
-  --cg-header: rgba(30, 41, 59, 0.72);
-  --cg-border: rgba(255, 255, 255, 0.22);
-  --cg-text: #f8fafc;
-  --cg-muted: #cbd5e1;
-  --cg-accent: #38bdf8;
-  --cg-hover: rgba(56, 189, 248, 0.16);
-}
-:host([theme="compact-terminal"]) {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
-  --cg-bg: #05070a;
-  --cg-surface: #0a0e14;
-  --cg-header: #0d121a;
-  --cg-border: rgba(245, 158, 11, 0.2);
-  --cg-text: #f1f5f9;
-  --cg-muted: #94a3b8;
-  --cg-accent: #f59e0b;
-  --cg-hover: rgba(245, 158, 11, 0.14);
-}
-:host([theme="high-contrast"]) {
-  --cg-bg: #000;
-  --cg-surface: #000;
-  --cg-header: #000;
-  --cg-border: #fff;
-  --cg-text: #fff;
-  --cg-muted: #e5e5e5;
-  --cg-accent: #ff0;
-  --cg-hover: #1a1a00;
-}
-.wrap {
-  display: flex;
-  flex-direction: column;
-  background: var(--cg-bg);
-  color: var(--cg-text);
-  border: 1px solid var(--cg-border);
-  border-radius: 10px;
-  overflow: hidden;
-  backdrop-filter: blur(18px);
-}
-.toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  background: var(--cg-surface);
-  border-bottom: 1px solid var(--cg-border);
-  flex-wrap: wrap;
-}
-.toolbar input {
-  background: var(--cg-bg);
-  color: var(--cg-text);
-  border: 1px solid var(--cg-border);
-  border-radius: 6px;
-  padding: 5px 10px;
-  font-size: 12px;
-  outline: none;
-  width: 210px;
-}
-.toolbar button {
-  background: var(--cg-header);
-  color: var(--cg-text);
-  border: 1px solid var(--cg-border);
-  border-radius: 6px;
-  padding: 5px 9px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.toolbar button:hover {
-  border-color: var(--cg-accent);
-}
-.scroller {
-  overflow: auto;
-  flex: 1;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-thead {
-  position: sticky;
-  top: 0;
-  background: var(--cg-header);
-  z-index: 2;
-}
-th {
-  text-align: left;
-  padding: 9px 12px;
-  font-weight: 600;
-  font-size: 12px;
-  border-bottom: 1px solid var(--cg-border);
-  border-right: 1px solid var(--cg-border);
-  cursor: pointer;
-  white-space: nowrap;
-  user-select: none;
-}
-th:hover {
-  background: var(--cg-hover);
-}
-td {
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--cg-border);
-  border-right: 1px solid var(--cg-border);
-  white-space: nowrap;
-}
-tbody tr:hover {
-  background: var(--cg-hover);
-}
-.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.cell-input {
-  width: 100%;
-  background: var(--cg-bg);
-  color: var(--cg-text);
-  border: 1px solid var(--cg-accent);
-  border-radius: 3px;
-  padding: 2px 5px;
-  font: inherit;
-}
-.status {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 12px;
-  font-size: 11.5px;
-  color: var(--cg-muted);
-  background: var(--cg-surface);
-  border-top: 1px solid var(--cg-border);
-}
-`;
 
 /**
  * Framework-agnostic <cobalt-grid> Custom Element.
@@ -200,7 +71,7 @@ tbody tr:hover {
  */
 export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends HTMLElement {
   public static get observedAttributes(): string[] {
-    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src'];
+    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'row-height'];
   }
 
   private shadow: ShadowRoot;
@@ -208,18 +79,56 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private formulaEngine = new FormulaEngine();
   private unsub: (() => void) | null = null;
   private unsubRows: (() => void) | null = null;
-  private editing: { rowIndex: number; colIndex: number } | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+  private editing: EditingState | null = null;
   private shellMounted = false;
-  private wrapEl: HTMLDivElement | null = null;
-  private searchInputEl: HTMLInputElement | null = null;
-  private scrollerEl: HTMLDivElement | null = null;
-  private statusEl: HTMLDivElement | null = null;
+  private tr: Translate = createTranslator();
+  private localeOverrides: Partial<LocaleText> | undefined;
+  private readonly uid = `cg${nextUid++}`;
+
+  private wrapEl!: HTMLDivElement;
+  private searchInputEl!: HTMLInputElement;
+  private clearFiltersBtn!: HTMLButtonElement;
+  private columnsBtn!: HTMLButtonElement;
+  private toolbarEl!: HTMLDivElement;
+  private gridEl!: HTMLDivElement;
+  private viewportEl!: HTMLDivElement;
+  private overlayEl!: HTMLDivElement;
+  private statusRows!: HTMLSpanElement;
+  private statusSelection!: HTMLSpanElement;
+  private liveEl!: HTMLDivElement;
+  private header!: HeaderRenderer<T>;
+  private body!: BodyRenderer<T>;
+  private pager!: Pager<T>;
+  private menu!: MenuController<T>;
+  private selection!: SelectionController<T>;
+
+  private layout: GridLayout<T> | null = null;
+  private scale: RowScale = { scaled: false, canvasHeight: 0, virtualTop: 0, rebase: 0, shift: 0, ratio: 1 };
+  private bodyHeight = 0;
+  private lastWidth = -1;
+  private colAxis = new AxisVirtualizer({ count: 0, defaultSize: 150, overscan: 3 });
+  private colAxisKey: unknown[] = [];
+  private prev: Snapshot | null = null;
+  private appliedRowHeight = 0;
+  private measureCanvas: HTMLCanvasElement | null = null;
+
+  private readonly ctx: GridContext<T>;
 
   constructor() {
     super();
     this.shadow = this.attachShadow({ mode: 'open' });
     this.engine = new GridEngine<T>({ columns: [], rows: [] });
     this.engine.registerPipelineHook(createEnterprisePipelineHook<T>());
+    this.ctx = {
+      engine: this.engine,
+      t: (key, vars) => this.tr(key, vars),
+      uid: this.uid,
+      emit: (name, detail) => this.emit(name, detail),
+      evaluateCell: (r, c) => this.evaluateCell(r, c),
+      isEditable: (col, row) => this.isEditable(col, row),
+      focusGrid: () => this.focusGrid(),
+    };
   }
 
   public connectedCallback(): void {
@@ -248,6 +157,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.syncAttributes();
     this.render();
 
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.paint());
+      this.resizeObserver.observe(this.viewportEl);
+    }
+
     const src = this.getAttribute('src');
     if (src && src !== this.loadedSrc) {
       this.loadFromUrl(src);
@@ -259,6 +173,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.unsub = null;
     this.unsubRows?.();
     this.unsubRows = null;
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    if (this.shellMounted) this.menu.close(false);
   }
 
   public attributeChangedCallback(name: string, oldVal: string | null, newVal: string | null): void {
@@ -293,6 +210,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       if (curPag.enabled !== pag || curPag.pageSize !== pageSize) {
         this.engine.setPagination({ enabled: pag, pageSize });
       }
+    }
+    const rowHeight = Number(this.getAttribute('row-height')) || THEME_ROW_HEIGHT[this.getAttribute('theme') ?? ''] || 36;
+    if (rowHeight !== this.appliedRowHeight) {
+      this.appliedRowHeight = rowHeight;
+      this.engine.setDefaultRowHeight(rowHeight);
     }
   }
 
@@ -389,6 +311,20 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     return this.engine.getState().rawRows;
   }
 
+  /** Overrides for the grid's text. Accepts the same keys as the React grid's `localeText`. */
+  public set localeText(overrides: Partial<LocaleText> | undefined) {
+    this.localeOverrides = overrides;
+    this.tr = createTranslator(overrides);
+    if (this.shellMounted) {
+      this.applyLocale();
+      this.render();
+    }
+  }
+
+  public get localeText(): Partial<LocaleText> | undefined {
+    return this.localeOverrides;
+  }
+
   public setQuickSearch(query: string): void {
     this.engine.setQuickSearch(query);
     this.emit('cobalt-filter-change', {
@@ -417,6 +353,48 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     return exportToPdfBytes(s.processedRows, s.visibleColumns, 'Cobalt Grid Report');
   }
 
+  /** The selected range as tab-separated text, as Copy puts it on the clipboard. Empty when nothing is selected. */
+  public copySelection(includeHeaders = false): string {
+    this.mountShell();
+    const range = this.engine.getState().selectionRanges.at(-1);
+    return range ? this.selection.copyText(range, includeHeaders) : '';
+  }
+
+  /** Scrolls so the row at this index in the visible rows is in view. In scaled mode this maps onto the scroll bar. */
+  public scrollToRow(rowIndex: number): void {
+    this.mountShell();
+    const virt = this.engine.getVirtualizer();
+    const offset = virt.getRowOffset(Math.max(0, rowIndex));
+    this.viewportEl.scrollTop = this.scale.scaled ? offset / this.scale.ratio : offset;
+    this.paint();
+  }
+
+  /** Scrolls the minimum distance so a cell is in view. */
+  public scrollToCell(rowIndex: number, colIndex: number): void {
+    this.mountShell();
+    this.ensureVisible(rowIndex, colIndex);
+    this.paint();
+  }
+
+  /** Sizes columns to their content. Without keys, every visible column. */
+  public autosizeColumns(colKeys?: string[]): void {
+    this.mountShell();
+    this.autosize(colKeys);
+  }
+
+  public openColumnMenu(colKey: string): void {
+    this.mountShell();
+    const col = this.engine.getState().visibleColumns.find((c) => c.key === colKey);
+    if (!col) return;
+    const cell = Array.from(this.header.el.querySelectorAll<HTMLElement>('[data-col-key]')).find((h) => h.dataset.colKey === colKey);
+    const r = (cell ?? this.gridEl).getBoundingClientRect();
+    this.menu.openColumnMenu(col, { x: r.left, y: r.bottom });
+  }
+
+  public closeMenu(): void {
+    if (this.shellMounted) this.menu.close();
+  }
+
   private emit(name: string, detail: Record<string, unknown>): void {
     this.dispatchEvent(
       new CustomEvent(name, {
@@ -425,6 +403,17 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         composed: true, // Crosses Shadow DOM boundary for HTMX / Angular / Vue / Svelte
       })
     );
+  }
+
+  private isEditable(col: ColumnDef<T>, row: GridRow<T>): boolean {
+    if (row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading') return false;
+    if (isTreeAggregateCell(col, row, this.engine.getState().treeData)) return false;
+    if (this.hasAttribute('editable')) return true;
+    return typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable);
+  }
+
+  private focusGrid(): void {
+    this.gridEl?.focus({ preventScroll: true });
   }
 
   private evaluateCell(rowIndex: number, colIndex: number): unknown {
@@ -450,205 +439,536 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     return raw;
   }
 
+  // ==================== SHELL ====================
+
+  private download(bytes: BlobPart, type: string, name: string): void {
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
+    const url = URL.createObjectURL(new Blob([bytes], { type }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   private mountShell(): void {
     if (this.shellMounted) return;
     this.shellMounted = true;
 
-    const wrap = document.createElement('div');
-    wrap.className = 'wrap';
+    const wrap = el('div', 'wrap');
     this.wrapEl = wrap;
 
-    const toolbar = document.createElement('div');
-    toolbar.className = 'toolbar';
-
-    const search = document.createElement('input');
-    search.type = 'search';
-    search.placeholder = 'Search grid...';
+    const toolbar = el('div', 'toolbar', { role: 'toolbar' });
+    this.toolbarEl = toolbar;
+    const search = el('input', undefined, { type: 'search' });
     search.addEventListener('input', () => this.setQuickSearch(search.value));
     this.searchInputEl = search;
     toolbar.appendChild(search);
 
-    const actions = document.createElement('div');
-    actions.style.display = 'flex';
-    actions.style.gap = '6px';
+    const actions = el('div', 'actions');
+    this.clearFiltersBtn = el('button', 'btn', { type: 'button' });
+    this.clearFiltersBtn.addEventListener('click', () => this.engine.clearFilters());
+    this.columnsBtn = el('button', 'btn', { type: 'button', 'aria-haspopup': 'dialog' });
+    this.columnsBtn.addEventListener('click', () => {
+      const r = this.columnsBtn.getBoundingClientRect();
+      this.menu.openColumnsPanel({ x: r.left, y: r.bottom + 2 });
+    });
+    actions.append(this.clearFiltersBtn, this.columnsBtn);
 
-    const csvBtn = document.createElement('button');
+    const csvBtn = el('button', 'btn', { type: 'button' });
     csvBtn.textContent = 'CSV';
     csvBtn.addEventListener('click', () => {
       const csv = this.exportCSV();
       this.emit('cobalt-export', { format: 'csv', content: csv });
-      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'cobalt-grid.csv';
-        a.click();
-        URL.revokeObjectURL(url);
-      }
+      this.download(csv, 'text/csv', 'cobalt-grid.csv');
     });
-    actions.appendChild(csvBtn);
-
-    const xlsxBtn = document.createElement('button');
+    const xlsxBtn = el('button', 'btn', { type: 'button' });
     xlsxBtn.textContent = 'XLSX';
     xlsxBtn.addEventListener('click', () => {
       const bytes = this.exportXLSX();
       this.emit('cobalt-export', { format: 'xlsx', byteLength: bytes.length });
-      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-        const url = URL.createObjectURL(
-          new Blob([bytes.buffer as ArrayBuffer], {
-            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          })
-        );
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'cobalt-grid.xlsx';
-        a.click();
-        URL.revokeObjectURL(url);
-      }
+      this.download(bytes.buffer as ArrayBuffer, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'cobalt-grid.xlsx');
     });
-    actions.appendChild(xlsxBtn);
-
-    const pdfBtn = document.createElement('button');
+    const pdfBtn = el('button', 'btn', { type: 'button' });
     pdfBtn.textContent = 'PDF';
     pdfBtn.addEventListener('click', () => {
       const bytes = this.exportPDF();
       this.emit('cobalt-export', { format: 'pdf', byteLength: bytes.length });
-      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-        const url = URL.createObjectURL(
-          new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' })
-        );
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'cobalt-grid.pdf';
-        a.click();
-        URL.revokeObjectURL(url);
-      }
+      this.download(bytes.buffer as ArrayBuffer, 'application/pdf', 'cobalt-grid.pdf');
     });
-    actions.appendChild(pdfBtn);
-
+    actions.append(csvBtn, xlsxBtn, pdfBtn);
     toolbar.appendChild(actions);
     wrap.appendChild(toolbar);
 
-    const scroller = document.createElement('div');
-    scroller.className = 'scroller';
-    this.scrollerEl = scroller;
-    wrap.appendChild(scroller);
+    // The grid proper: ARIA grid with a sticky header and a virtualised body
+    const grid = el('div', 'grid', { role: 'grid', tabindex: '0', 'aria-multiselectable': 'true' });
+    this.gridEl = grid;
+    const viewport = el('div', 'viewport', { role: 'presentation' });
+    this.viewportEl = viewport;
+    this.header = new HeaderRenderer<T>(this.ctx, {
+      openMenu: (col, anchor) => this.menu.openColumnMenu(col, anchor),
+      startResize: (e, col, width) => this.startResize(e, col, width),
+      autosize: (keys) => this.autosize(keys),
+    });
+    this.body = new BodyRenderer<T>(this.ctx, (row, col, ri, ci, initial) => this.makeEditor(row, col, ri, ci, initial));
+    viewport.append(this.header.el, this.body.el);
+    this.overlayEl = el('div', 'overlay', { role: 'status' });
+    grid.append(viewport, this.overlayEl);
+    wrap.appendChild(grid);
 
-    const status = document.createElement('div');
-    status.className = 'status';
-    this.statusEl = status;
+    this.pager = new Pager<T>(this.ctx);
+    wrap.appendChild(this.pager.el);
+
+    const status = el('div', 'status');
+    this.statusRows = el('span');
+    this.statusSelection = el('span');
+    status.append(this.statusRows, this.statusSelection);
     wrap.appendChild(status);
+
+    this.liveEl = el('div', 'sr-only', { 'aria-live': 'polite', role: 'status' });
+    wrap.appendChild(this.liveEl);
 
     this.shadow.innerHTML = `<style>${SHADOW_STYLES}</style>`;
     this.shadow.appendChild(wrap);
+
+    this.menu = new MenuController<T>(this.ctx, this.shadow, this, { autosize: (keys) => this.autosize(keys) });
+    this.selection = new SelectionController<T>(this.ctx, {
+      scrollToCell: (r, c) => {
+        this.ensureVisible(r, c);
+        this.paint();
+      },
+      startEdit: (r, c, initial) => this.startEdit(r, c, initial),
+      openColumnMenu: (ci) => {
+        const col = this.engine.getState().visibleColumns[ci];
+        if (col && col.suppressMenu !== true) this.openColumnMenu(col.key);
+      },
+      toggleRow: (r) => this.toggleRow(r),
+      pageRows: () => Math.max(1, Math.floor(this.bodyHeight / this.engine.getDefaultRowHeight()) - 1),
+    });
+    this.wireEvents();
+    this.applyLocale();
+  }
+
+  private applyLocale(): void {
+    const t = this.ctx.t;
+    this.searchInputEl.placeholder = t('searchPlaceholder');
+    this.searchInputEl.setAttribute('aria-label', t('searchPlaceholder'));
+    this.toolbarEl.setAttribute('aria-label', t('toolbarLabel'));
+    this.clearFiltersBtn.textContent = t('clearFilters');
+    this.columnsBtn.textContent = t('columns');
+    this.pager.relabel();
+    this.header.reset();
+  }
+
+  private wireEvents(): void {
+    const { viewportEl: viewport, gridEl: grid, body } = this;
+    viewport.addEventListener(
+      'scroll',
+      () => {
+        this.paint();
+        this.emit('cobalt-scroll', { scrollTop: viewport.scrollTop, scrollLeft: viewport.scrollLeft });
+      },
+      { passive: true }
+    );
+
+    const hitOf = (target: EventTarget | null): { ri: number; ci: number } | null => {
+      if (!(target instanceof Element)) return null;
+      const cell = target.closest<HTMLElement>('.cell[data-ci]');
+      const row = target.closest<HTMLElement>('.row[data-ri]');
+      if (!cell || !row) return null;
+      return { ri: Number(row.dataset.ri), ci: Number(cell.dataset.ci) };
+    };
+
+    body.el.addEventListener('mousedown', (e) => {
+      if (isFormField(e.target) || (e.target instanceof Element && e.target.closest('.tog'))) return;
+      const hit = hitOf(e.target);
+      if (!hit) return;
+      this.selection.onMouseDown(e, hit);
+      this.focusGrid();
+      e.preventDefault();
+    });
+    body.el.addEventListener('mouseover', (e) => {
+      const hit = hitOf(e.target);
+      if (hit) this.selection.onMouseOver(hit);
+    });
+    body.el.addEventListener('click', (e) => {
+      const target = e.target instanceof Element ? e.target : null;
+      const hit = hitOf(target);
+      if (!hit) return;
+      const state = this.engine.getState();
+      const row = state.visibleRows[hit.ri];
+      if (!row) return;
+      if (target?.closest('.tog')) {
+        this.toggleRow(hit.ri);
+        this.focusGrid(); // the button is redrawn, which would drop focus
+        return;
+      }
+      const col = state.visibleColumns[hit.ci];
+      this.emit('cobalt-row-click', { rowId: row.id, row: row.data });
+      if (col) {
+        this.emit('cobalt-cell-click', {
+          rowId: row.id,
+          rowIndex: hit.ri,
+          colKey: col.key,
+          colIndex: hit.ci,
+          value: getCellValue(row, col),
+        });
+      }
+    });
+    body.el.addEventListener('dblclick', (e) => {
+      if (isFormField(e.target) || (e.target instanceof Element && e.target.closest('.tog'))) return;
+      const hit = hitOf(e.target);
+      if (!hit) return;
+      const row = this.engine.getState().visibleRows[hit.ri];
+      if (row) this.emit('cobalt-row-dblclick', { rowId: row.id, row: row.data, rowIndex: hit.ri });
+      this.startEdit(hit.ri, hit.ci);
+    });
+
+    grid.addEventListener('keydown', (e) => {
+      if (this.editing || isFormField(e.target)) return;
+      this.selection.onKeyDown(e);
+    });
+    grid.addEventListener('copy', (e) => this.onCopy(e as ClipboardEvent));
+  }
+
+  private onCopy(e: ClipboardEvent): void {
+    if (isFormField(e.target)) return;
+    const range = this.engine.getState().selectionRanges.at(-1);
+    if (!range) return;
+    const text = this.selection.copyText(range, false);
+    e.preventDefault();
+    e.clipboardData?.setData('text/plain', text);
+    e.clipboardData?.setData('text/html', this.selection.copyHtml(range, false));
+    const n = normalizeRect(range);
+    this.emit('cobalt-copy', { text, rows: n.r1 - n.r0 + 1, columns: n.c1 - n.c0 + 1 });
+  }
+
+  // ==================== EDITING ====================
+
+  private startEdit(rowIndex: number, colIndex: number, initial?: string): boolean {
+    const s = this.engine.getState();
+    const row = s.visibleRows[rowIndex];
+    const col = s.visibleColumns[colIndex];
+    if (!row || !col || !this.isEditable(col, row)) return false;
+    this.editing = { rowIndex, colIndex, initial };
+    this.paint();
+    return true;
+  }
+
+  private makeEditor(row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string): HTMLInputElement {
+    const raw = getCellValue(row, col);
+    const rawText = raw == null ? '' : String(raw);
+    const finish = () => {
+      this.editing = null;
+    };
+    return buildEditor(
+      initial ?? rawText,
+      (text: string, exit: EditExit) => {
+        finish();
+        if (text === rawText) {
+          this.paint();
+        } else {
+          const value = coerceEditValue(col, text);
+          this.engine.updateCell(row.id, col.key, value);
+          this.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
+        }
+        if (exit === 'enter') this.selection.select(rowIndex + 1, colIndex);
+        else if (exit === 'tab') this.selection.select(rowIndex, colIndex + 1);
+        if (exit !== 'blur') this.focusGrid();
+      },
+      () => {
+        finish();
+        this.paint();
+        this.focusGrid();
+      }
+    );
+  }
+
+  private toggleRow(rowIndex: number): void {
+    const s = this.engine.getState();
+    const row = s.visibleRows[rowIndex];
+    if (!row) return;
+    if (s.treeData.enabled) this.engine.toggleTreeNodeExpanded(String(row.groupKey ?? row.id));
+    else if (row.groupKey) this.engine.toggleGroupExpanded(row.groupKey);
+    else this.engine.toggleTreeNodeExpanded(String(row.id));
+  }
+
+  // ==================== COLUMN SIZING ====================
+
+  private startResize(e: MouseEvent, col: ColumnDef<T>, width: number): void {
+    const startX = e.clientX;
+    const move = (ev: MouseEvent) => this.engine.setColumnWidth(col.key, width + ev.clientX - startX);
+    const up = () => {
+      document.removeEventListener('mousemove', move, true);
+      document.removeEventListener('mouseup', up, true);
+    };
+    document.addEventListener('mousemove', move, true);
+    document.addEventListener('mouseup', up, true);
+  }
+
+  private autosize(colKeys?: string[]): void {
+    const s = this.engine.getState();
+    const cs = getComputedStyle(this.gridEl);
+    const family = cs.fontFamily || 'sans-serif';
+    const size = cs.fontSize || '13px';
+    let ctx2d: CanvasRenderingContext2D | null = null;
+    try {
+      const canvas = this.measureCanvas ?? (this.measureCanvas = document.createElement('canvas'));
+      ctx2d = canvas.getContext('2d');
+    } catch {
+      ctx2d = null;
+    }
+    const fontPx = parseFloat(size) || 13;
+    const measure = (text: string, bold: boolean): number => {
+      if (!ctx2d) return text.length * fontPx * 0.58;
+      ctx2d.font = `${bold ? '600 ' : ''}${size} ${family}`;
+      return ctx2d.measureText(text).width;
+    };
+    const sample: GridRow<T>[] = [];
+    for (let i = 0; i < s.visibleRows.length && sample.length < 300; i++) {
+      const row = s.visibleRows[i];
+      if (row && row.kind !== 'detail' && row.kind !== 'loading') sample.push(row);
+    }
+    const keys = colKeys ?? s.visibleColumns.map((c) => c.key);
+    this.engine.batch(() => {
+      for (const key of keys) {
+        const ci = s.visibleColumns.findIndex((c) => c.key === key);
+        const col = s.visibleColumns[ci];
+        if (!col) continue;
+        let max = measure(col.title, true) + 56;
+        for (const row of sample) {
+          const text = row.kind === 'group' ? '' : this.engine.formatCellValue(row, col.key);
+          max = Math.max(max, measure(text, false) + 24);
+        }
+        this.engine.setColumnWidth(col.key, Math.min(Math.max(max, col.minWidth ?? 60), col.maxWidth ?? 600));
+      }
+    });
+  }
+
+  // ==================== RENDER ====================
+
+  private viewportSize(): { width: number; height: number } {
+    const vp = this.viewportEl;
+    const attrHeight = parseFloat(this.getAttribute('height') ?? '');
+    return {
+      width: Math.min(vp.clientWidth || FALLBACK_WIDTH, MAX_VIEWPORT_PX),
+      height: Math.min(vp.clientHeight || (Number.isFinite(attrHeight) ? attrHeight : FALLBACK_HEIGHT), MAX_VIEWPORT_PX),
+    };
+  }
+
+  /** Brings a cell into view with the least scrolling. */
+  private ensureVisible(rowIndex: number, colIndex: number): void {
+    const vp = this.viewportEl;
+    const virt = this.engine.getVirtualizer();
+    const top = virt.getRowOffset(rowIndex);
+    const h = virt.getRowHeight(rowIndex);
+    const { scale, bodyHeight } = this;
+    const current = scale.scaled ? scale.virtualTop : vp.scrollTop;
+    let target: number | null = null;
+    if (top < current) target = top;
+    else if (top + h > current + bodyHeight) target = top + h - bodyHeight;
+    if (target !== null) vp.scrollTop = scale.scaled ? target / scale.ratio : Math.max(0, target);
+
+    const info = this.layout?.cols[colIndex];
+    if (info && info.pin === null && this.layout) {
+      const viewW = Math.max(0, vp.clientWidth - this.layout.leftWidth - this.layout.rightWidth);
+      const left = info.offset;
+      const right = left + info.width;
+      if (left < vp.scrollLeft) vp.scrollLeft = left;
+      else if (viewW > 0 && right > vp.scrollLeft + viewW) vp.scrollLeft = right - viewW;
+    }
+  }
+
+  /** Draws what is in view. Cheap enough to run on every scroll event. */
+  private paint(): void {
+    if (!this.shellMounted) return;
+    let state = this.engine.getState();
+    const { width, height } = this.viewportSize();
+    if (width !== this.lastWidth) {
+      this.lastWidth = width;
+      const before = state.version;
+      this.engine.setViewportWidth(width);
+      state = this.engine.getState();
+      if (state.version !== before) return; // the engine notified, and the nested render painted
+    }
+    const layout = computeLayout(state, 150);
+    this.layout = layout;
+    const floating = this.hasAttribute('floating-filters');
+    const vp = this.viewportEl;
+    // Column virtualisation: the centre zone through the core's axis virtualiser
+    const axisKey = [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns];
+    if (axisKey.some((v, i) => v !== this.colAxisKey[i])) {
+      this.colAxisKey = axisKey;
+      const widths = layout.center.map((c) => c.width);
+      this.colAxis.update({ count: widths.length, defaultSize: 150, getItemSize: (i) => widths[i], overscan: 3 });
+    }
+    const centerViewport = Math.max(0, width - layout.leftWidth - layout.rightWidth);
+    const colRange = this.colAxis.getRange(vp.scrollLeft, centerViewport);
+    const centerVisible = colRange.items.map((item) => layout.center[item.index]).filter(Boolean);
+
+    const rowWidth = Math.max(layout.totalWidth, width);
+    const rects = state.selectionRanges.map(normalizeRect);
+    // The header goes first so its real height, which a theme or the filter row changes, sizes the body
+    this.header.update({ state, layout, centerVisible, rowWidth, floatingFilters: floating, menuEnabled: true });
+    const headerRows = floating ? 2 : 1;
+    const headerHeight = this.header.el.offsetHeight || headerRows * FALLBACK_HEADER;
+    const bodyHeight = Math.max(0, height - headerHeight);
+    this.bodyHeight = bodyHeight;
+
+    const virt = this.engine.getVirtualizer();
+    const rowCount = state.visibleRows.length;
+    const total = rowCount === 0 ? 0 : virt.getRowOffset(rowCount - 1) + virt.getRowHeight(rowCount - 1);
+    const scale = computeRowScale(total, bodyHeight, vp.scrollTop);
+    this.scale = scale;
+    const rowRange = virt.computeViewport(scale.virtualTop, 0, bodyHeight || 1, width).rowRange;
+
+    this.body.update({
+      state,
+      layout,
+      scale,
+      rowItems: rowRange.items,
+      centerVisible,
+      rowWidth,
+      rects,
+      active: state.activeCell,
+      editing: this.editing,
+    });
+
+    // An editor whose cell was recycled or scrolled away is gone, so leave edit mode or the keyboard stays dead
+    if (this.editing && !this.body.getCellEl(this.editing.rowIndex, this.editing.colIndex)?.querySelector('input.cell-input')) {
+      this.editing = null;
+    }
+
+    const active = state.activeCell;
+    const activeEl = active ? this.body.getCellEl(active.rowIndex, active.colIndex) : null;
+    if (activeEl) this.gridEl.setAttribute('aria-activedescendant', activeEl.id);
+    else this.gridEl.removeAttribute('aria-activedescendant');
+
+    if (state.serverSide.enabled && rowRange.endIndex >= rowRange.startIndex) {
+      this.engine.ensureRowsLoaded(rowRange.startIndex, rowRange.endIndex);
+    }
   }
 
   private render(): void {
     this.mountShell();
     const state = this.engine.getState();
+    const t = this.ctx.t;
     const height = this.getAttribute('height') || '380px';
-    const isEditableAttr = this.hasAttribute('editable');
+    this.wrapEl.style.height = height;
+    if (this.searchInputEl.value !== state.quickSearch) this.searchInputEl.value = state.quickSearch;
 
-    if (this.wrapEl) this.wrapEl.style.height = height;
-    if (this.searchInputEl && this.searchInputEl.value !== state.quickSearch) {
-      this.searchInputEl.value = state.quickSearch;
+    const rowCount = state.visibleRows.length;
+    this.gridEl.setAttribute('aria-rowcount', String(rowCount + 1));
+    this.gridEl.setAttribute('aria-colcount', String(state.visibleColumns.length));
+    this.clearFiltersBtn.hidden = !(state.filters.length > 0 || state.compoundFilter || state.quickSearch);
+    this.pager.update(state);
+
+    const empty = rowCount === 0 && !state.serverSide.enabled;
+    this.overlayEl.hidden = !empty;
+    this.overlayEl.style.top = `${this.header.el.offsetHeight || FALLBACK_HEADER}px`;
+    this.overlayEl.textContent = empty ? (state.totalRowCount === 0 ? t('noRows') : t('noMatches')) : '';
+
+    this.statusRows.replaceChildren();
+    const strong = el('strong');
+    strong.textContent = state.filteredRowCount.toLocaleString();
+    this.statusRows.append(`${t('rows')}: `, strong, ` / ${state.totalRowCount.toLocaleString()}`);
+    this.statusSelection.textContent = this.selectionSummary(state);
+
+    this.paint();
+    this.afterRender(state);
+  }
+
+  private selectionSummary(state: GridState<T>): string {
+    const t = this.ctx.t;
+    let cells = 0;
+    for (const range of state.selectionRanges) {
+      const n = normalizeRect(range);
+      cells += (n.r1 - n.r0 + 1) * (n.c1 - n.c0 + 1);
     }
-
-    const table = document.createElement('table');
-    const thead = document.createElement('thead');
-    const headTr = document.createElement('tr');
-
-    state.visibleColumns.forEach((col) => {
-      const th = document.createElement('th');
-      const sortItem = state.sortModel.find((s) => s.colKey === col.key);
-      th.textContent = `${col.title}${sortItem ? (sortItem.direction === 'asc' ? ' ▲' : ' ▼') : ''}`;
-      th.addEventListener('click', (e) => {
-        if (col.sortable !== false) {
-          this.engine.toggleSort(col.key, e.shiftKey);
-          this.emit('cobalt-sort-change', { sortModel: this.engine.getState().sortModel });
-        }
-      });
-      headTr.appendChild(th);
-    });
-    thead.appendChild(headTr);
-    table.appendChild(thead);
-
-    const tbody = document.createElement('tbody');
-    const maxRender = Math.min(state.visibleRows.length, 500);
-    for (let rIdx = 0; rIdx < maxRender; rIdx++) {
-      const row = state.visibleRows[rIdx];
-      const tr = document.createElement('tr');
-      tr.addEventListener('click', () => {
-        this.emit('cobalt-row-click', { rowId: row.id, row: row.data });
-      });
-
-      state.visibleColumns.forEach((col, cIdx) => {
-        const td = document.createElement('td');
-        if (col.dataType === 'number' || col.dataType === 'currency' || col.dataType === 'percent') {
-          td.className = 'num';
-        }
-
-        const isEd = this.editing?.rowIndex === rIdx && this.editing?.colIndex === cIdx;
-        if (isEd) {
-          const inp = document.createElement('input');
-          inp.className = 'cell-input';
-          const raw = getCellValue(row, col);
-          inp.value = raw == null ? '' : String(raw);
-          let finished = false;
-          const commit = () => {
-            // Enter re-renders, which removes the input and fires blur: commit once only
-            if (finished) return;
-            finished = true;
-            this.editing = null;
-            const raw0 = getCellValue(row, col);
-            if (inp.value === (raw0 == null ? '' : String(raw0))) {
-              this.render();
-              return;
+    if (cells <= 1) return '';
+    let text = `${t('selected')}: ${cells.toLocaleString()}`;
+    if (cells <= MAX_STATS_CELLS) {
+      let sum = 0;
+      let numeric = 0;
+      for (const range of state.selectionRanges) {
+        const n = normalizeRect(range);
+        for (let r = n.r0; r <= n.r1; r++) {
+          for (let c = n.c0; c <= n.c1; c++) {
+            const v = this.evaluateCell(r, c);
+            if (typeof v === 'number' && Number.isFinite(v)) {
+              sum += v;
+              numeric++;
             }
-            const numeric = ['number', 'currency', 'percent', 'progress', 'rating'].includes(col.dataType ?? '');
-            const bool = inp.value.trim().toLowerCase();
-            const nextVal =
-              numeric && inp.value.trim() !== '' && !Number.isNaN(Number(inp.value))
-                ? Number(inp.value)
-                : col.dataType === 'boolean' && (bool === 'true' || bool === 'false')
-                  ? bool === 'true'
-                  : inp.value;
-            this.engine.updateCell(row.id, col.key, nextVal);
-            this.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value: nextVal });
-          };
-          inp.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') commit();
-            if (e.key === 'Escape') {
-              finished = true;
-              this.editing = null;
-              this.render();
-            }
-          });
-          inp.addEventListener('blur', commit);
-          td.appendChild(inp);
-          queueMicrotask(() => inp.focus());
-        } else {
-          const val = this.evaluateCell(rIdx, cIdx);
-          td.textContent = formatCellValue(val, row, col);
-          if (!isTreeAggregateCell(col, row, state.treeData) && (isEditableAttr || col.editable)) {
-            td.addEventListener('dblclick', () => {
-              this.editing = { rowIndex: rIdx, colIndex: cIdx };
-              this.render();
-            });
           }
         }
-        tr.appendChild(td);
-      });
-      tbody.appendChild(tr);
+      }
+      if (numeric > 1) text += `  ${t('sum')}: ${sum.toLocaleString()}  ${t('avg')}: ${(sum / numeric).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
     }
+    return text;
+  }
 
-    table.appendChild(tbody);
-    if (this.scrollerEl) {
-      this.scrollerEl.replaceChildren(table);
+  /** Compares with the last render and raises an event for each kind of change a host may care about. */
+  private afterRender(state: GridState<T>): void {
+    const snap: Snapshot = {
+      sortModel: state.sortModel,
+      filters: state.filters,
+      compoundFilter: state.compoundFilter,
+      pageIndex: state.pagination.pageIndex,
+      pageSize: state.pagination.pageSize,
+      ranges: state.selectionRanges,
+      active: state.activeCell,
+      widths: state.columnWidths,
+      pinned: state.pinnedColumns,
+      hidden: state.hiddenColumns,
+      order: state.columnOrder,
+    };
+    const prev = this.prev;
+    this.prev = snap;
+    if (!prev) return;
+    const t = this.ctx.t;
+
+    if (prev.sortModel !== snap.sortModel) {
+      this.emit('cobalt-sort-change', { sortModel: state.sortModel });
+      const first = state.sortModel[0];
+      this.liveEl.textContent = first
+        ? t('announceSorted', {
+            col: state.columns.find((c) => c.key === first.colKey)?.title ?? first.colKey,
+            dir: t(first.direction === 'asc' ? 'ascending' : 'descending'),
+          })
+        : t('announceSortCleared');
     }
-    if (this.statusEl) {
-      this.statusEl.innerHTML = `<span>Rows: <strong>${state.filteredRowCount.toLocaleString()}</strong> / ${state.totalRowCount.toLocaleString()}</span><span>&lt;cobalt-grid&gt; Web Component</span>`;
+    if (prev.filters !== snap.filters || prev.compoundFilter !== snap.compoundFilter) {
+      this.emit('cobalt-filter-change', { quickSearch: state.quickSearch, filters: state.filters });
+      this.liveEl.textContent = t('announceFiltered', { n: state.filteredRowCount });
     }
+    if (prev.pageIndex !== snap.pageIndex || prev.pageSize !== snap.pageSize) {
+      this.emit('cobalt-page-change', {
+        pageIndex: state.pagination.pageIndex,
+        pageSize: state.pagination.pageSize,
+        pageCount: state.pageCount,
+      });
+    }
+    if (prev.ranges !== snap.ranges || prev.active !== snap.active) {
+      this.emit('cobalt-selection-change', { activeCell: state.activeCell, ranges: state.selectionRanges as CellRange[] });
+    }
+    if (prev.widths !== snap.widths) {
+      this.emit('cobalt-column-change', {
+        change: 'width',
+        colKey: firstChangedKey(prev.widths as Record<string, unknown>, state.columnWidths),
+      });
+    }
+    if (prev.pinned !== snap.pinned) {
+      this.emit('cobalt-column-change', {
+        change: 'pin',
+        colKey: firstChangedKey(prev.pinned as Record<string, unknown>, state.pinnedColumns),
+      });
+    }
+    if (prev.hidden !== snap.hidden) {
+      const before = prev.hidden as Set<string>;
+      const colKey = [...state.hiddenColumns, ...before].find((k) => state.hiddenColumns.has(k) !== before.has(k));
+      this.emit('cobalt-column-change', { change: 'visibility', colKey });
+    }
+    if (prev.order !== snap.order) this.emit('cobalt-column-change', { change: 'order' });
   }
 }
 

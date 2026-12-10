@@ -1,6 +1,6 @@
 {
   "core": { "minified": 173500, "gzip": 58300 },
   "react": { "minified": 245000, "gzip": 80500 },
-  "web-components": { "minified": 140400, "gzip": 46000 },
+  "web-components": { "minified": 186700, "gzip": 61000 },
   "vue": { "minified": 2800, "gzip": 1200 }
 }

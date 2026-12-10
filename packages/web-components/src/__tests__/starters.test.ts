@@ -12,11 +12,11 @@ describe('vanilla-web-component starter', () => {
     el.rows = structuredClone(rows);
 
     for (const title of ['Name', 'Qty', 'Price', 'Total']) {
-      const heads = Array.from(el.shadowRoot!.querySelectorAll('th'));
+      const heads = Array.from(el.shadowRoot!.querySelectorAll<HTMLElement>('[role="columnheader"]'));
       heads.find((h) => h.textContent?.includes(title))?.click();
-      const trs = Array.from(el.shadowRoot!.querySelectorAll('tbody tr'));
+      const trs = Array.from(el.shadowRoot!.querySelectorAll('.body .row'));
       const data = trs
-        .map((r) => Array.from(r.querySelectorAll('td')).map((c) => c.textContent?.trim() ?? ''))
+        .map((r) => Array.from(r.querySelectorAll('[role="gridcell"]')).map((c) => c.textContent?.trim() ?? ''))
         .filter((c) => c.length >= 4);
       expect(data.length).toBe(3);
       for (const c of data) {

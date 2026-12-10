@@ -18,4 +18,4 @@ The `<cobalt-grid>` custom element for [Cobalt Grid](../../README.md). Use it fr
 <cobalt-grid theme="obsidian" height="420px"></cobalt-grid>
 ```
 
-This element has its own light renderer. It does not yet have the column menu, set filters or column virtualisation of the React component. See [Getting started](../../docs/GETTING_STARTED.md). MIT licensed.
+This element has its own DOM renderer. It virtualises rows and columns, and has pinned columns, a column menu, condition and set filters, floating filters, page controls, range selection, keyboard navigation, copy and all seven themes. It does not have everything the React component has. See the [API reference](../../docs/API.md#the-custom-element) and [Getting started](../../docs/GETTING_STARTED.md). MIT licensed.
