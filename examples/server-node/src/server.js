@@ -514,18 +514,24 @@ export function createServer(options = {}) {
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
+      // A slow authenticate must not lose the first frames. They are read once the handlers are set.
+      ws.pause();
       whoIs(req, url, true).then(
         (user) => {
           if (!store.tables.has(segs[1])) {
+            ws.resume();
             ws.close(4404, 'unknown table');
             return;
           }
           const t = store.getTable(segs[1]);
           const acc = store.accessFor(t, user);
-          if (!acc.mayUseTable('read')) ws.close(4403, 'forbidden');
-          else handleSocket(ws, t, acc, `address:${req.socket.remoteAddress}`);
+          if (!acc.mayUseTable('read')) {
+            ws.resume();
+            ws.close(4403, 'forbidden');
+          } else handleSocket(ws, t, acc, `address:${req.socket.remoteAddress}`);
         },
         (err) => {
+          ws.resume();
           if (err instanceof RequestError) ws.close(err.code === 'rate_limited' ? 4429 : 4401, err.code);
           else {
             log('internal error', err);
@@ -570,6 +576,7 @@ export function createServer(options = {}) {
     ws.on('message', (data, isBinary) => {
       inbox = inbox.then(() => onMessage(data, isBinary)).catch((err) => log('internal error', err));
     });
+    ws.resume();
 
     async function onMessage(data, isBinary) {
       let msg;
