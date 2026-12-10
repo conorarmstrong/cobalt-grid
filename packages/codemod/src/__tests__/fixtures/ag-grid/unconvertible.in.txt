@@ -1,0 +1,39 @@
+import { useMemo } from 'react';
+import { AgGridReact } from 'ag-grid-react';
+import { ModuleRegistry } from 'ag-grid-community';
+import type { ColDef, GridReadyEvent } from 'ag-grid-community';
+import 'ag-grid-enterprise';
+
+interface Trade {
+  id: string;
+  symbol: string;
+  qty: number;
+}
+
+ModuleRegistry.registerModules([]);
+
+export function Unconvertible({ rows }: { rows: Trade[] }) {
+  const onReady = (e: GridReadyEvent<Trade>) => {
+    e.api.sizeColumnsToFit();
+  };
+
+  const cols = useMemo<ColDef[]>(
+    () => [
+      { field: 'symbol', filterParams: { buttons: ['reset'] }, rowGroup: true },
+      { field: 'qty', cellEditor: 'agNumberCellEditor', valueSetter: (p) => { p.data.qty = p.newValue; return true; } },
+      { headerName: 'Actions', cellRenderer: 'agActionsRenderer' },
+    ],
+    [],
+  );
+  return (
+    <AgGridReact
+      columnDefs={cols}
+      rowData={rows}
+      defaultColDef={{ sortable: true }}
+      animateRows
+      onCellValueChanged={(e) => console.log(e.newValue)}
+      onGridReady={onReady}
+      localeText={{ page: 'Seite' }}
+    />
+  );
+}

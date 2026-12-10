@@ -1,0 +1,25 @@
+import { CobaltGrid, type CobaltGridColumn } from '@cobalt-grid/react';
+
+interface Ticket {
+  id: number;
+  title: string;
+  hours: number;
+}
+
+export function Unconvertible({ rows }: { rows: Ticket[] }) {
+  const cols: CobaltGridColumn[] = [
+    { key: 'title', title: 'title', field: 'title', /* TODO(cobalt-grid-codemod): write it by hand against the Cobalt Grid renderer API. Original: renderEditCell: () => null */ /* TODO(cobalt-grid-codemod): no Cobalt Grid equivalent is known for the column option headerAlign. Original: headerAlign: 'center' */ },
+    { key: 'actions', title: 'actions', field: 'actions', /* TODO(cobalt-grid-codemod): the column type 'actions' has no Cobalt Grid dataType. Original: type: 'actions' */ /* TODO(cobalt-grid-codemod): write it by hand against the Cobalt Grid renderer API. Original: getActions: () => [] */ },
+    { key: 'hours', title: 'hours', field: 'hours', /* TODO(cobalt-grid-codemod): valueGetter takes one parameter: a v5 params object needs rewriting by hand, and a v6 value is not available on the row. Original: valueGetter: (params) => params.row.hours * 2 */ },
+  ];
+  return (
+    <CobaltGrid
+      rows={rows}
+      columns={cols}
+      /* TODO(cobalt-grid-codemod): slots have no equivalent: see showToolbar, toolbarExtras and renderCell. Original: slots={{ toolbar: GridToolbar }} */
+      /* TODO(cobalt-grid-codemod): filter operator names differ: use the filters prop by hand. Original: filterModel={{ items: [] }} */
+      /* TODO(cobalt-grid-codemod): use onCellValueChanged(changes, source). Original: processRowUpdate={(row) => row} */
+      /* TODO(cobalt-grid-codemod): use the theme prop and --cg-* variables. Original: sx={{ border: 0 }} */
+    />
+  );
+}

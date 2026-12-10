@@ -1,0 +1,55 @@
+{
+  "name": "@cobalt-grid/codemod",
+  "version": "1.0.0",
+  "description": "Command-line codemod that rewrites AG Grid and MUI DataGrid source to Cobalt Grid and reports what it could not convert.",
+  "keywords": [
+    "codemod",
+    "migration",
+    "ag-grid",
+    "mui",
+    "data-grid",
+    "typescript"
+  ],
+  "author": "Conor Armstrong",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "cobalt-grid-codemod": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "typescript": "^5.7.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/conorarmstrong/cobalt-grid.git",
+    "directory": "packages/codemod"
+  },
+  "homepage": "https://github.com/conorarmstrong/cobalt-grid#readme",
+  "bugs": {
+    "url": "https://github.com/conorarmstrong/cobalt-grid/issues"
+  }
+}

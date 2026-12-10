@@ -1,0 +1,80 @@
+import { useRef, useState } from 'react';
+import { AgGridReact } from 'ag-grid-react';
+import type { ColDef, ColGroupDef, GridApi } from 'ag-grid-community';
+import 'ag-grid-community/styles/ag-grid.css';
+import 'ag-grid-community/styles/ag-theme-alpine.css';
+
+interface Trade {
+  id: string;
+  symbol: string;
+  side: string;
+  qty: number;
+  price: number;
+}
+
+const columnDefs: (ColDef<Trade> | ColGroupDef<Trade>)[] = [
+  { field: 'symbol', headerName: 'Symbol', pinned: 'left', width: 120, filter: 'agTextColumnFilter' },
+  {
+    headerName: 'Position',
+    children: [
+      { field: 'qty', headerName: 'Qty', type: 'numericColumn', editable: true, filter: 'agNumberColumnFilter' },
+      {
+        field: 'price',
+        cellDataType: 'number',
+        hide: false,
+        valueFormatter: ({ value }) => `$${Number(value).toFixed(2)}`,
+        cellStyle: { fontWeight: 'bold' },
+      },
+    ],
+  },
+  {
+    colId: 'notional',
+    headerName: 'Notional',
+    valueGetter: ({ data }) => (data ? data.qty * data.price : 0),
+    aggFunc: 'sum',
+    sortable: true,
+    suppressMovable: true,
+  },
+  {
+    field: 'side',
+    cellRenderer: ({ value, data }) => <b title={data.symbol}>{String(value)}</b>,
+    cellClass: 'side-cell',
+    headerTooltip: 'Buy or sell',
+  },
+];
+
+export function Trades({ rows }: { rows: Trade[] }) {
+  const [api, setApi] = useState<GridApi<Trade> | null>(null);
+  const apiRef = useRef<GridApi<Trade> | null>(null);
+
+  const exportIt = () => {
+    api?.exportDataAsCsv({ fileName: 'trades.csv' });
+    api?.exportDataAsExcel();
+  };
+
+  return (
+    <div className="ag-theme-alpine" style={{ height: 400 }}>
+      <button onClick={exportIt}>Export</button>
+      <AgGridReact<Trade>
+        columnDefs={columnDefs}
+        rowData={rows}
+        getRowId={({ data }) => data.id}
+        pagination={true}
+        paginationPageSize={50}
+        rowHeight={40}
+        rowSelection="multiple"
+        onGridReady={({ api }) => {
+          setApi(api);
+          apiRef.current = api;
+          api.autoSizeColumns(['symbol']);
+          api.ensureIndexVisible(0, 'top');
+          const selected = api.getSelectedRows();
+          console.log(selected);
+          api.setColumnVisible('qty', false);
+          api.applyTransaction({ add: [{ id: 'x', symbol: 'A', side: 'B', qty: 1, price: 2 }] });
+        }}
+        onRowClicked={({ data }) => console.log(data.symbol)}
+      />
+    </div>
+  );
+}

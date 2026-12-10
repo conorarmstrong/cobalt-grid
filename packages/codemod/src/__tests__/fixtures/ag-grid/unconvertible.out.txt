@@ -1,0 +1,40 @@
+import { useMemo } from 'react';
+import { CobaltGrid, type CobaltGridColumn } from '@cobalt-grid/react';
+// TODO(cobalt-grid-codemod): no Cobalt Grid equivalent for ModuleRegistry.
+import { ModuleRegistry } from 'ag-grid-community';
+// TODO(cobalt-grid-codemod): no Cobalt Grid equivalent for GridReadyEvent.
+import type { GridReadyEvent } from 'ag-grid-community';
+
+interface Trade {
+  id: string;
+  symbol: string;
+  qty: number;
+}
+
+ModuleRegistry.registerModules([]);
+
+export function Unconvertible({ rows }: { rows: Trade[] }) {
+  const onReady = (e: GridReadyEvent<Trade>) => {
+    /* TODO(cobalt-grid-codemod): this handler receives an AG Grid event: port it to the Cobalt Grid callback and its API by hand */ e.api.sizeColumnsToFit();
+  };
+
+  const cols = useMemo<CobaltGridColumn[]>(
+    () => [
+      { key: 'symbol', title: 'symbol', field: 'symbol', /* TODO(cobalt-grid-codemod): filter parameters are not supported: the filter UI is built in. Original: filterParams: { buttons: ['reset'] } */ /* TODO(cobalt-grid-codemod): row grouping is set on the grid: use the grouping prop of CobaltGrid. Original: rowGroup: true */ },
+      { key: 'qty', title: 'qty', field: 'qty', /* TODO(cobalt-grid-codemod): editors use cellEditor(params) with params.commit and params.cancel: write it by hand. Original: cellEditor: 'agNumberCellEditor' */ /* TODO(cobalt-grid-codemod): valueSetter(row, value) must return the new record: write it by hand. Original: valueSetter: (p) => { p.data.qty = p.newValue; return true; } */ },
+      { key: 'col_2', title: 'Actions', /* TODO(cobalt-grid-codemod): cellRenderer is not an inline function (a component name or reference needs wrapping by hand), so its signature cannot be checked. Original: cellRenderer: 'agActionsRenderer' */ },
+    ],
+    [],
+  );
+  return (
+    <CobaltGrid
+      columns={cols}
+      rows={rows}
+      /* TODO(cobalt-grid-codemod): there is no defaultColDef prop: spread the shared values into each column. Original: defaultColDef={{ sortable: true }} */
+      /* TODO(cobalt-grid-codemod): no Cobalt Grid equivalent is known for the AgGridReact prop animateRows. Original: animateRows */
+      /* TODO(cobalt-grid-codemod): onCellValueChanged(changes, source) receives an array of { rowId, colKey, before, after }. Original: onCellValueChanged={(e) => console.log(e.newValue)} */
+      /* TODO(cobalt-grid-codemod): the value is not an inline function, so its signature cannot be checked. Original: onGridReady={onReady} */
+      /* TODO(cobalt-grid-codemod): localeText keys are different: map them by hand. Original: localeText={{ page: 'Seite' }} */
+    />
+  );
+}

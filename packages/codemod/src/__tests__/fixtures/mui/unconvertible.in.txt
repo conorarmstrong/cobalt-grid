@@ -1,0 +1,25 @@
+import { DataGrid, GridToolbar, type GridColDef } from '@mui/x-data-grid';
+
+interface Ticket {
+  id: number;
+  title: string;
+  hours: number;
+}
+
+export function Unconvertible({ rows }: { rows: Ticket[] }) {
+  const cols: GridColDef[] = [
+    { field: 'title', renderEditCell: () => null, headerAlign: 'center' },
+    { field: 'actions', type: 'actions', getActions: () => [] },
+    { field: 'hours', valueGetter: (params) => params.row.hours * 2 },
+  ];
+  return (
+    <DataGrid
+      rows={rows}
+      columns={cols}
+      slots={{ toolbar: GridToolbar }}
+      filterModel={{ items: [] }}
+      processRowUpdate={(row) => row}
+      sx={{ border: 0 }}
+    />
+  );
+}
