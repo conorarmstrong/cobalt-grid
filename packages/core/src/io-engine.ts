@@ -389,7 +389,7 @@ function isInvalidXmlChar(code: number): boolean {
 /** Escape text content. Characters illegal in XML 1.0 use the OOXML _xHHHH_ escape. */
 function xmlText(str: string): string {
   let out = '';
-  const s = str.replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_');
+  const s = str.replace(/_(?=x[0-9A-Fa-f]{4}_)/g, '_x005F_');
   for (let i = 0; i < s.length; i++) {
     const code = s.charCodeAt(i);
     const hex = (c: number): string => `_x${c.toString(16).toUpperCase().padStart(4, '0')}_`;

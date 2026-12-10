@@ -129,3 +129,13 @@ describe('audit: duplicate headers', () => {
     expect(Object.values(sheet.rows[0])).toEqual([1, 2, 3]);
   });
 });
+
+describe('audit: _xHHHH_ round trip', () => {
+  it('restores strings with chained escape-like sequences', async () => {
+    const text = '_x0041_x0042_';
+    const cols = [{ key: 't', title: 't' }] as ColumnDef[];
+    const rows = [{ id: '1', data: { t: text } }] as GridRow<Record<string, unknown>>[];
+    const wb = await importFromXlsx(exportToXlsxBytes(rows, cols));
+    expect(wb.sheets[0].rows[0].t).toBe(text);
+  });
+});
