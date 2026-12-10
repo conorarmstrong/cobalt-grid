@@ -1,0 +1,160 @@
+import type { ColumnDef } from '@cobalt-grid/core';
+import type { GridContext } from './context.js';
+import { el } from './dom.js';
+import { buildFilterPanel } from './filters.js';
+
+export interface MenuActions {
+  autosize(colKeys?: string[]): void;
+}
+
+/**
+ * The column menu (sort, pin, hide, autosize, filter) and the columns panel. Both are
+ * popovers inside the shadow root, positioned against the host, so the grid's theme
+ * variables reach them.
+ */
+export class MenuController<T extends Record<string, unknown>> {
+  private pop: HTMLElement | null = null;
+  private teardown: (() => void) | null = null;
+
+  constructor(
+    private ctx: GridContext<T>,
+    private root: ShadowRoot,
+    private host: HTMLElement,
+    private actions: MenuActions
+  ) {}
+
+  public get isOpen(): boolean {
+    return this.pop !== null;
+  }
+
+  public openColumnMenu(col: ColumnDef<T>, anchor: { x: number; y: number }): void {
+    const { engine, t } = this.ctx;
+    const state = engine.getState();
+    const close = () => this.close();
+    const menu = el('div', 'menu', { role: 'menu' });
+    const item = (label: string, onSelect: () => void, checked = false) => {
+      const b = el('button', 'mi', { type: 'button', role: 'menuitem' });
+      const mark = el('span', 'chk');
+      mark.textContent = checked ? '✓' : '';
+      const text = el('span');
+      text.textContent = label;
+      b.append(mark, text);
+      b.addEventListener('click', () => {
+        close();
+        onSelect();
+      });
+      menu.appendChild(b);
+    };
+    const sep = () => menu.appendChild(el('div', 'sep', { role: 'separator' }));
+
+    const sortItem = state.sortModel.find((s) => s.colKey === col.key);
+    if (col.sortable !== false) {
+      item(t('sortAsc'), () => engine.setSortModel([{ colKey: col.key, direction: 'asc' }]), sortItem?.direction === 'asc');
+      item(t('sortDesc'), () => engine.setSortModel([{ colKey: col.key, direction: 'desc' }]), sortItem?.direction === 'desc');
+      if (sortItem) item(t('clearSort'), () => engine.setSortModel(state.sortModel.filter((s) => s.colKey !== col.key)));
+      sep();
+    }
+    const pin = state.pinnedColumns[col.key] !== undefined ? state.pinnedColumns[col.key] : col.pinned ?? null;
+    item(t('pinLeft'), () => engine.setColumnPinned(col.key, 'left'), pin === 'left');
+    item(t('pinRight'), () => engine.setColumnPinned(col.key, 'right'), pin === 'right');
+    if (pin) item(t('unpin'), () => engine.setColumnPinned(col.key, null));
+    sep();
+    item(t('autosizeColumn'), () => this.actions.autosize([col.key]));
+    item(t('autosizeAll'), () => this.actions.autosize());
+    sep();
+    item(t('hideColumn'), () => engine.setColumnHidden(col.key, true));
+    if (state.hiddenColumns.size > 0) {
+      item(t('showAll'), () => engine.setColumnsHidden(Array.from(engine.getState().hiddenColumns), false));
+    }
+
+    const body = el('div');
+    body.appendChild(menu);
+    if (col.filterable !== false) {
+      body.appendChild(el('div', 'sep', { role: 'separator' }));
+      body.appendChild(buildFilterPanel(this.ctx, col));
+    }
+    this.show(body, `${t('columnMenu')}: ${col.title}`, anchor);
+    this.ctx.emit('cobalt-menu-open', { menu: 'column', colKey: col.key });
+  }
+
+  public openColumnsPanel(anchor: { x: number; y: number }): void {
+    const { engine, t } = this.ctx;
+    const list = el('div', 'fp');
+    const render = () => {
+      const state = engine.getState();
+      const rows = state.columns.map((col) => {
+        const label = el('label', 'ck');
+        const box = el('input', undefined, { type: 'checkbox' });
+        box.checked = !state.hiddenColumns.has(col.key);
+        box.addEventListener('change', () => {
+          engine.setColumnHidden(col.key, !box.checked);
+          render();
+        });
+        const text = el('span');
+        text.textContent = col.title;
+        label.append(box, text);
+        return label;
+      });
+      list.replaceChildren(...rows);
+    };
+    render();
+    this.show(list, t('columns'), anchor);
+    this.ctx.emit('cobalt-menu-open', { menu: 'columns' });
+  }
+
+  public close(restoreFocus = true): void {
+    if (!this.pop) return;
+    this.teardown?.();
+    this.teardown = null;
+    this.pop.remove();
+    this.pop = null;
+    this.ctx.emit('cobalt-menu-close', {});
+    if (restoreFocus) this.ctx.focusGrid();
+  }
+
+  private show(content: HTMLElement, label: string, anchor: { x: number; y: number }): void {
+    this.close(false);
+    const pop = el('div', 'popover', { role: 'dialog', 'aria-label': label, tabindex: '-1' });
+    pop.appendChild(content);
+    pop.style.visibility = 'hidden';
+    this.root.appendChild(pop);
+    this.pop = pop;
+
+    const hostRect = this.host.getBoundingClientRect();
+    const rect = pop.getBoundingClientRect();
+    const margin = 8;
+    const vw = window.innerWidth || 1024;
+    const vh = window.innerHeight || 768;
+    const x = Math.max(margin, Math.min(anchor.x, vw - rect.width - margin));
+    const y = Math.max(margin, Math.min(anchor.y, vh - rect.height - margin));
+    pop.style.left = `${x - hostRect.left}px`;
+    pop.style.top = `${y - hostRect.top}px`;
+    pop.style.visibility = 'visible';
+
+    const onDown = (e: Event) => {
+      if (!e.composedPath().includes(pop)) this.close(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        this.close();
+        return;
+      }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const items = Array.from(pop.querySelectorAll<HTMLElement>('.mi'));
+      if (items.length === 0) return;
+      const at = items.indexOf(this.root.activeElement as HTMLElement);
+      if (at < 0 && (this.root.activeElement as HTMLElement | null)?.tagName === 'INPUT') return;
+      e.preventDefault();
+      const next = e.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
+      items[next].focus();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    pop.addEventListener('keydown', onKey);
+    this.teardown = () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      pop.removeEventListener('keydown', onKey);
+    };
+    (pop.querySelector<HTMLElement>('.mi, input, select') ?? pop).focus();
+  }
+}

@@ -65,8 +65,8 @@ describe('audit: web-components', () => {
   });
 
   const editCell = (el: CobaltGridElement, value: string) => {
-    const td = el.shadowRoot!.querySelector('tbody td') as HTMLElement;
-    td.dispatchEvent(new Event('dblclick'));
+    const td = el.shadowRoot!.querySelector('[role="gridcell"]') as HTMLElement;
+    td.dispatchEvent(new Event('dblclick', { bubbles: true }));
     const inp = el.shadowRoot!.querySelector('input.cell-input') as HTMLInputElement;
     inp.value = value;
     inp.dispatchEvent(new Event('blur'));

@@ -30,7 +30,7 @@ describe('Stage 6 — @cobalt-grid/web-components (<cobalt-grid> Custom Element)
 
     const sortSpy = vi.fn();
     el.addEventListener('cobalt-sort-change', sortSpy);
-    const th = el.shadowRoot?.querySelector('th');
+    const th = el.shadowRoot?.querySelector('[role="columnheader"]');
     th?.click();
     expect(sortSpy).toHaveBeenCalledTimes(1);
 
