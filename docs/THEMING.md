@@ -10,11 +10,13 @@ Related pages: [API reference](API.md), [Architecture](ARCHITECTURE.md), [Gettin
 2. [Choosing a theme](#choosing-a-theme)
 3. [CSS variables](#css-variables)
 4. [Custom themes](#custom-themes)
-5. [Density and row height](#density-and-row-height)
-6. [Styling cells and headers](#styling-cells-and-headers)
-7. [Built-in renderer classes](#built-in-renderer-classes)
-8. [Reduced motion and forced colours](#reduced-motion-and-forced-colours)
-9. [The custom element](#the-custom-element)
+5. [Mapping design-system tokens](#mapping-design-system-tokens)
+6. [Following the system light or dark setting](#following-the-system-light-or-dark-setting)
+7. [Density and row height](#density-and-row-height)
+8. [Styling cells and headers](#styling-cells-and-headers)
+9. [Built-in renderer classes](#built-in-renderer-classes)
+10. [Reduced motion and forced colours](#reduced-motion-and-forced-colours)
+11. [The custom element](#the-custom-element)
 
 ## The seven themes
 
@@ -188,6 +190,355 @@ Menus will not pick this up, because `className` does not reach the portal. If m
 ### Starting from a different base
 
 Pick the base that is closest in lightness: `alpine` or `paper` for light themes, `obsidian`, `midnight` or `compact-terminal` for dark ones. A theme only sets the variables that differ from obsidian, so a dark override on top of `alpine` needs the surfaces, borders, text and `color-scheme` set together. The theme blocks in `cobalt-grid.css` are the working examples.
+
+## Mapping design-system tokens
+
+These recipes point the grid's variables at the tokens of a design system. Each is one block to paste into your own stylesheet. Only `--cg-*` variables that exist in `cobalt-grid.css` are set.
+
+### How the selector applies
+
+Every recipe uses this selector:
+
+```css
+.cg-root.cg-vars,
+.cg-portal.cg-vars {
+  /* variables */
+}
+```
+
+It follows from how the grid attaches its classes:
+
+- The grid root has `cg-vars cg-root cg-theme-<name>`. The popover wrapper in the portal has `cg-vars cg-portal cg-theme-<name>`. Both match, so menus are themed too. A selector on `.cg-root` alone would leave menus in the base theme.
+- `.cg-vars` and each `.cg-theme-<name>` block have one class, so they tie on specificity and the later rule in the file wins. Two classes outrank both whatever the load order. The recipes therefore work with any `theme` prop value.
+- A recipe only sets the variables it lists. Inline values from the `style` prop still win over it, and that prop is copied to menus too.
+- `var()` is resolved on the grid element, so the design-system tokens must be defined on `:root`, `html` or `body`. Menus render into `document.body`. A token defined on a wrapper `div` around your grid is not visible to them.
+- The recipes use `color-mix()`, which the stylesheet already uses for badges. Row and surface variables are mixed to opaque colours on purpose. Pinned columns paint the hover and selection tint as an opaque layer, so a translucent value would let scrolled content show through.
+- `--cg-root-bg` and `--cg-backdrop` are reset so the recipe also holds if you pick `liquid-glass`.
+
+Light and dark come from the source tokens. Switch the design system's own tokens and the grid follows, with no theme prop change. `color-scheme: inherit` lets native scrollbars and inputs follow the page.
+
+### Material Design 3
+
+The names are the M3 system colour tokens, as in the `--md-sys-color-*` custom properties that Material Web and the Material Theme Builder CSS export produce. The grid does not ship them, so define them on `:root` first.
+
+```css
+.cg-root.cg-vars,
+.cg-portal.cg-vars {
+  --cg-font-family: var(--md-ref-typeface-plain, Roboto, ui-sans-serif, system-ui, sans-serif);
+  --cg-radius: 12px;
+  --cg-radius-sm: 8px;
+
+  --cg-bg: var(--md-sys-color-surface);
+  --cg-root-bg: var(--cg-bg);
+  --cg-backdrop: none;
+  --cg-surface: var(--md-sys-color-surface-container);
+  --cg-surface-elevated: var(--md-sys-color-surface-container-high);
+  --cg-header-bg: var(--md-sys-color-surface-container);
+  --cg-pinned-bg: var(--md-sys-color-surface-container-low);
+  --cg-group-bg: var(--md-sys-color-surface-container-low);
+  --cg-row-stripe: color-mix(in srgb, var(--md-sys-color-on-surface) 3%, var(--md-sys-color-surface));
+  --cg-row-hover: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, var(--md-sys-color-surface));
+  --cg-row-selected: color-mix(in srgb, var(--md-sys-color-primary) 12%, var(--md-sys-color-surface));
+
+  --cg-border: var(--md-sys-color-outline-variant);
+  --cg-border-strong: var(--md-sys-color-outline);
+  --cg-text: var(--md-sys-color-on-surface);
+  --cg-text-muted: var(--md-sys-color-on-surface-variant);
+
+  --cg-accent: var(--md-sys-color-primary);
+  --cg-accent-contrast: var(--md-sys-color-on-primary);
+  --cg-accent-soft: color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+  --cg-range-bg: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+
+  /* M3 has no success or warning role. Tertiary is a stand-in. Use your own colours if you have them. */
+  --cg-success: var(--md-sys-color-tertiary);
+  --cg-danger: var(--md-sys-color-error);
+  --cg-warning: var(--md-sys-color-tertiary);
+  --cg-flash-up: color-mix(in srgb, var(--md-sys-color-tertiary) 30%, transparent);
+  --cg-flash-down: color-mix(in srgb, var(--md-sys-color-error) 30%, transparent);
+
+  --cg-shadow: 0 8px 24px color-mix(in srgb, var(--md-sys-color-shadow, #000) 24%, transparent);
+  --cg-pin-shadow: color-mix(in srgb, var(--md-sys-color-shadow, #000) 20%, transparent);
+  --cg-skeleton: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 16%, transparent);
+
+  color-scheme: inherit;
+}
+```
+
+### Tailwind theme colours
+
+This recipe is for Tailwind CSS 4, where theme values are CSS variables named `--color-<palette>-<shade>`. Tailwind only writes the variables a class uses, and `@theme static` forces the ones defined in that block to be written. The block below defines named grid tokens there, as a light set and a dark set, then points the grid at them. Swap the palette references for your own colours.
+
+```css
+@import 'tailwindcss';
+
+@theme static {
+  --color-grid-bg: var(--color-white);
+  --color-grid-surface: var(--color-slate-50);
+  --color-grid-raised: var(--color-white);
+  --color-grid-border: var(--color-slate-200);
+  --color-grid-border-strong: var(--color-slate-300);
+  --color-grid-text: var(--color-slate-900);
+  --color-grid-muted: var(--color-slate-500);
+  --color-grid-accent: var(--color-indigo-600);
+  --color-grid-on-accent: var(--color-white);
+  --color-grid-danger: var(--color-red-600);
+  --color-grid-success: var(--color-emerald-600);
+  --color-grid-warning: var(--color-amber-600);
+
+  --color-grid-bg-dark: var(--color-slate-950);
+  --color-grid-surface-dark: var(--color-slate-900);
+  --color-grid-raised-dark: var(--color-slate-800);
+  --color-grid-border-dark: var(--color-slate-800);
+  --color-grid-border-strong-dark: var(--color-slate-700);
+  --color-grid-text-dark: var(--color-slate-100);
+  --color-grid-muted-dark: var(--color-slate-400);
+  --color-grid-accent-dark: var(--color-indigo-400);
+  --color-grid-on-accent-dark: var(--color-slate-950);
+  --color-grid-danger-dark: var(--color-red-400);
+  --color-grid-success-dark: var(--color-emerald-400);
+  --color-grid-warning-dark: var(--color-amber-400);
+}
+
+.cg-root.cg-vars,
+.cg-portal.cg-vars {
+  --cg-radius: 0.5rem;
+  --cg-radius-sm: 0.375rem;
+
+  --cg-bg: var(--color-grid-bg);
+  --cg-root-bg: var(--cg-bg);
+  --cg-backdrop: none;
+  --cg-surface: var(--color-grid-surface);
+  --cg-surface-elevated: var(--color-grid-raised);
+  --cg-header-bg: var(--color-grid-surface);
+  --cg-pinned-bg: var(--color-grid-bg);
+  --cg-group-bg: color-mix(in srgb, var(--color-grid-text) 5%, var(--color-grid-bg));
+  --cg-row-stripe: color-mix(in srgb, var(--color-grid-text) 2.5%, var(--color-grid-bg));
+  --cg-row-hover: color-mix(in srgb, var(--color-grid-text) 6%, var(--color-grid-bg));
+  --cg-row-selected: color-mix(in srgb, var(--color-grid-accent) 14%, var(--color-grid-bg));
+
+  --cg-border: var(--color-grid-border);
+  --cg-border-strong: var(--color-grid-border-strong);
+  --cg-text: var(--color-grid-text);
+  --cg-text-muted: var(--color-grid-muted);
+
+  --cg-accent: var(--color-grid-accent);
+  --cg-accent-contrast: var(--color-grid-on-accent);
+  --cg-accent-soft: color-mix(in srgb, var(--color-grid-accent) 16%, transparent);
+  --cg-range-bg: color-mix(in srgb, var(--color-grid-accent) 12%, transparent);
+
+  --cg-success: var(--color-grid-success);
+  --cg-danger: var(--color-grid-danger);
+  --cg-warning: var(--color-grid-warning);
+  --cg-flash-up: color-mix(in srgb, var(--color-grid-success) 28%, transparent);
+  --cg-flash-down: color-mix(in srgb, var(--color-grid-danger) 28%, transparent);
+
+  --cg-shadow: 0 12px 32px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.1);
+  --cg-pin-shadow: rgb(0 0 0 / 0.12);
+  --cg-skeleton: color-mix(in srgb, var(--color-grid-muted) 18%, transparent);
+
+  color-scheme: light;
+}
+
+/* Dark. Put the dark class on html or body so menus in the portal see it. */
+.dark .cg-root.cg-vars,
+.dark .cg-portal.cg-vars {
+  --cg-bg: var(--color-grid-bg-dark);
+  --cg-surface: var(--color-grid-surface-dark);
+  --cg-surface-elevated: var(--color-grid-raised-dark);
+  --cg-header-bg: var(--color-grid-surface-dark);
+  --cg-pinned-bg: var(--color-grid-bg-dark);
+  --cg-group-bg: color-mix(in srgb, var(--color-grid-text-dark) 6%, var(--color-grid-bg-dark));
+  --cg-row-stripe: color-mix(in srgb, var(--color-grid-text-dark) 3%, var(--color-grid-bg-dark));
+  --cg-row-hover: color-mix(in srgb, var(--color-grid-text-dark) 7%, var(--color-grid-bg-dark));
+  --cg-row-selected: color-mix(in srgb, var(--color-grid-accent-dark) 18%, var(--color-grid-bg-dark));
+
+  --cg-border: var(--color-grid-border-dark);
+  --cg-border-strong: var(--color-grid-border-strong-dark);
+  --cg-text: var(--color-grid-text-dark);
+  --cg-text-muted: var(--color-grid-muted-dark);
+
+  --cg-accent: var(--color-grid-accent-dark);
+  --cg-accent-contrast: var(--color-grid-on-accent-dark);
+  --cg-accent-soft: color-mix(in srgb, var(--color-grid-accent-dark) 18%, transparent);
+  --cg-range-bg: color-mix(in srgb, var(--color-grid-accent-dark) 14%, transparent);
+
+  --cg-success: var(--color-grid-success-dark);
+  --cg-danger: var(--color-grid-danger-dark);
+  --cg-warning: var(--color-grid-warning-dark);
+  --cg-flash-up: color-mix(in srgb, var(--color-grid-success-dark) 34%, transparent);
+  --cg-flash-down: color-mix(in srgb, var(--color-grid-danger-dark) 34%, transparent);
+
+  --cg-shadow: 0 14px 40px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.35);
+  --cg-pin-shadow: rgb(0 0 0 / 0.35);
+  --cg-skeleton: color-mix(in srgb, var(--color-grid-muted-dark) 18%, transparent);
+
+  color-scheme: dark;
+}
+```
+
+The dark block has three classes, so it beats the light block. It follows Tailwind's class-based dark mode, where `dark` sits on `html`. To follow the operating system instead, see [Following the system light or dark setting](#following-the-system-light-or-dark-setting). Tailwind 3 does not write palette variables. In that version, replace each `var(--color-<palette>-<shade>)` with `theme('colors.<palette>.<shade>')` and drop the `@theme` block.
+
+### shadcn/ui
+
+shadcn/ui defines its tokens on `:root` and redefines them under `.dark`. Because the grid reads the tokens through `var()`, one block covers both modes. The names below are the current ones, where each value is a full colour such as `oklch(0.205 0 0)`. If your project still stores bare HSL channels, wrap each reference, for example `hsl(var(--background))`.
+
+```css
+.cg-root.cg-vars,
+.cg-portal.cg-vars {
+  --cg-radius: var(--radius);
+  --cg-radius-sm: calc(var(--radius) - 4px);
+
+  --cg-bg: var(--background);
+  --cg-root-bg: var(--cg-bg);
+  --cg-backdrop: none;
+  --cg-surface: var(--card);
+  --cg-surface-elevated: var(--popover);
+  --cg-header-bg: var(--muted);
+  --cg-pinned-bg: var(--background);
+  --cg-group-bg: var(--muted);
+  --cg-row-stripe: color-mix(in srgb, var(--muted) 40%, var(--background));
+  --cg-row-hover: var(--accent);
+  --cg-row-selected: color-mix(in srgb, var(--primary) 12%, var(--background));
+
+  --cg-border: var(--border);
+  --cg-border-strong: var(--input);
+  --cg-text: var(--foreground);
+  --cg-text-muted: var(--muted-foreground);
+
+  --cg-accent: var(--primary);
+  --cg-accent-contrast: var(--primary-foreground);
+  --cg-accent-soft: color-mix(in srgb, var(--primary) 16%, transparent);
+  --cg-range-bg: color-mix(in srgb, var(--primary) 12%, transparent);
+
+  /* shadcn/ui has no success or warning token. These are fixed colours. Replace them as you like. */
+  --cg-success: #16a34a;
+  --cg-danger: var(--destructive);
+  --cg-warning: #d97706;
+  --cg-flash-up: rgb(22 163 74 / 0.28);
+  --cg-flash-down: color-mix(in srgb, var(--destructive) 28%, transparent);
+
+  --cg-shadow: 0 12px 32px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.1);
+  --cg-pin-shadow: rgb(0 0 0 / 0.14);
+  --cg-skeleton: color-mix(in srgb, var(--muted-foreground) 18%, transparent);
+
+  color-scheme: inherit;
+}
+```
+
+shadcn/ui puts the `dark` class on `html`. Menus in the portal sit under `body`, so they see the same tokens. If you put `dark` on a wrapper element instead, menus will stay light.
+
+## Following the system light or dark setting
+
+There are two supported routes. Both read `prefers-color-scheme`.
+
+### With the theme prop
+
+Read the media query in React and pass the result to `theme`. `useSyncExternalStore` is in React 18, which is the minimum peer version.
+
+```tsx
+import { useSyncExternalStore } from 'react';
+import { CobaltGrid, type CobaltGridColumn, type CobaltGridTheme } from '@cobalt-grid/react';
+import '@cobalt-grid/react/styles.css';
+
+const QUERY = '(prefers-color-scheme: dark)';
+
+function subscribe(onChange: () => void) {
+  const list = window.matchMedia(QUERY);
+  list.addEventListener('change', onChange);
+  return () => list.removeEventListener('change', onChange);
+}
+
+function useSystemTheme(light: CobaltGridTheme, dark: CobaltGridTheme): CobaltGridTheme {
+  const isDark = useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(QUERY).matches,
+    () => true,
+  );
+  return isDark ? dark : light;
+}
+
+interface Row { id: number; name: string }
+
+const columns: CobaltGridColumn<Row>[] = [{ key: 'name', title: 'Name' }];
+const rows: Row[] = [{ id: 1, name: 'Aoife' }];
+
+export function SystemThemed() {
+  const theme = useSystemTheme('alpine', 'obsidian');
+  return <CobaltGrid<Row> rows={rows} columns={columns} theme={theme} height={200} />;
+}
+```
+
+The third argument is the server snapshot. Server rendering and the first client render use the dark theme, and React then corrects to the real setting. If you render on the server and many users are in light mode, expect one flash. Any pair of the seven themes works, such as `paper` and `midnight`. This route also carries each theme's other settings, such as the `compact-terminal` row height.
+
+### With pure CSS
+
+This works with the current stylesheet. The `theme` prop defaults to `obsidian`, and the stylesheet gives `obsidian` no block of its own, but the class `cg-theme-obsidian` is still put on every grid and popover that does not set another theme. A media query can swap that theme's variables to the `alpine` values:
+
+```css
+@media (prefers-color-scheme: light) {
+  .cg-vars.cg-theme-obsidian {
+    --cg-bg: #ffffff;
+    --cg-surface: #f7f8fa;
+    --cg-surface-elevated: #ffffff;
+    --cg-header-bg: #f7f8fa;
+    --cg-row-hover: #f3f6fb;
+    --cg-row-stripe: #fbfcfd;
+    --cg-row-selected: #e8f0fe;
+    --cg-group-bg: #f3f5f9;
+    --cg-pinned-bg: #fcfcfd;
+    --cg-border: #e6e9ee;
+    --cg-border-strong: #d3d8e0;
+    --cg-text: #12161f;
+    --cg-text-muted: #667085;
+    --cg-accent: #2563eb;
+    --cg-accent-soft: rgba(37, 99, 235, 0.12);
+    --cg-range-bg: rgba(37, 99, 235, 0.09);
+    --cg-success: #059669;
+    --cg-danger: #dc2626;
+    --cg-warning: #d97706;
+    --cg-flash-up: rgba(5, 150, 105, 0.22);
+    --cg-flash-down: rgba(220, 38, 38, 0.2);
+    --cg-shadow: 0 12px 32px rgba(16, 24, 40, 0.14), 0 2px 6px rgba(16, 24, 40, 0.08);
+    --cg-pin-shadow: rgba(16, 24, 40, 0.1);
+    --cg-skeleton: rgba(16, 24, 40, 0.08);
+    color-scheme: light;
+  }
+}
+```
+
+Load this file after `styles.css`. The grid needs no prop.
+
+```tsx
+import { CobaltGrid, type CobaltGridColumn } from '@cobalt-grid/react';
+import '@cobalt-grid/react/styles.css';
+import './system-theme.css';
+
+interface Row { id: number; name: string }
+
+const columns: CobaltGridColumn<Row>[] = [{ key: 'name', title: 'Name' }];
+const rows: Row[] = [{ id: 1, name: 'Aoife' }];
+
+export function SystemThemedByCss() {
+  return <CobaltGrid<Row> rows={rows} columns={columns} height={200} />;
+}
+```
+
+Why the selector applies:
+
+- `.cg-vars.cg-theme-obsidian` has two classes, so it beats `.cg-vars` whatever the load order.
+- The popover wrapper has `cg-vars` and the same theme class, so menus switch with the grid. A `.cg-root` selector would miss them.
+- Dark systems keep the obsidian values, because the media query does not match.
+- Variables that `alpine` does not set, such as `--cg-accent-contrast`, keep their obsidian values, which is also what `alpine` does.
+
+Limits of this route:
+
+- It only works while the grid uses the `obsidian` theme, so leave `theme` unset. A grid with `theme="midnight"` needs the same block on `.cg-vars.cg-theme-midnight`.
+- It copies the `alpine` values, so it will not pick up later changes to `alpine`. Copy again after an upgrade.
+- The `data-theme` attribute on the root still says `obsidian`.
+- Inline variables from the `style` prop win over it.
+
+To use a design-system look for each mode, put the light recipe values in the `prefers-color-scheme: light` block and leave the dark values as the base. With the token recipes above this is rarely needed, because the tokens already switch.
 
 ## Density and row height
 
