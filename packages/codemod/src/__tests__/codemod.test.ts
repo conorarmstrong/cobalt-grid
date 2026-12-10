@@ -229,6 +229,14 @@ describe('small cases', () => {
     expect(r.findings.some((f) => f.construct === 'api.sizeColumnsToFit')).toBe(true);
   });
 
+  it('reports re-exports and require calls of grid modules instead of skipping them silently', () => {
+    const src = "export type { ColDef } from 'ag-grid-community';\nexport * from '@mui/x-data-grid';\nconst g = require('ag-grid-react');\nconst h = import('ag-grid-enterprise');\n";
+    const r = transformSource(src, 'reexport.ts');
+    expect(r.findings.filter((f) => f.level === 'unconverted').map((f) => f.line)).toEqual([1, 2, 3, 4]);
+    expect(r.output.match(/TODO\(cobalt-grid-codemod\)/g)).toHaveLength(4);
+    expect(transformSource(r.output, 'reexport.ts').changed).toBe(false);
+  });
+
   it('skips a file with syntax errors and says so', () => {
     const r = transformSource("import { AgGridReact } from 'ag-grid-react';\nconst = ;\n", 'bad.tsx');
     expect(r.changed).toBe(false);

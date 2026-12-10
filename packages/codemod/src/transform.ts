@@ -4,6 +4,7 @@ import { convertColumns, convertSingleColumn } from './columns.js';
 import { collectApiNames, convertApiCall } from './calls.js';
 import { collectImports, finishImports, type ImportInfo } from './imports.js';
 import { convertGridElement, resolveArray } from './jsx.js';
+import { flagOtherModuleUses } from './other-uses.js';
 
 export interface TransformResult {
   output: string;
@@ -83,7 +84,13 @@ export function transformSource(source: string, file: string): TransformResult {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKind(file));
   const ctx = new Ctx(file, sf);
   const info = collectImports(ctx);
-  if (!info.decls.length) return { output: source, changed: false, findings: [] };
+  if (!info.decls.length) {
+    if (!/ag-grid|@mui\/x-data-grid/.test(source)) return { output: source, changed: false, findings: [] };
+    flagOtherModuleUses(ctx);
+    if (!ctx.edits.length) return { output: source, changed: false, findings: [] };
+    const output = applyEdits(source, ctx.edits);
+    return { output, changed: output !== source, findings: ctx.findings };
+  }
   const parseErrors = (sf as unknown as { parseDiagnostics?: ts.Diagnostic[] }).parseDiagnostics ?? [];
   if (parseErrors.length) {
     const pos = parseErrors[0].start ?? 0;
@@ -137,6 +144,7 @@ export function transformSource(source: string, file: string): TransformResult {
   };
   walk(sf);
 
+  flagOtherModuleUses(ctx);
   finishImports(ctx, info);
 
   let output: string;

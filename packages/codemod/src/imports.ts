@@ -21,8 +21,8 @@ const MUI_SPECIFIERS: Record<string, [string, string]> = {
   GridRowId: ['RowId', CORE],
 };
 
-const isAgModule = (m: string): boolean => /^ag-grid-(react|community|enterprise)(\/|$)/.test(m);
-const isMuiModule = (m: string): boolean => /^@mui\/x-data-grid(-pro|-premium)?$/.test(m);
+export const isAgModule = (m: string): boolean => /^ag-grid-(react|community|enterprise)(\/|$)/.test(m);
+export const isMuiModule =(m: string): boolean => /^@mui\/x-data-grid(-pro|-premium)?$/.test(m);
 
 export interface ImportInfo {
   /** Local names of the grid component (AgGridReact, DataGrid, ...) mapped to their platform. */
