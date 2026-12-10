@@ -693,8 +693,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
   }, [state.sortModel, t]);
   // A refusal the grid raises itself carries a code, and its text comes from the locale.
-  const rejectionText = (r: { code?: string; message: string }) =>
-    r.code === 'undo_dropped' ? t('undoDropped') : r.message;
+  const rejectionText = useCallback(
+    (r: { code?: string; message: string }) => (r.code === 'undo_dropped' ? t('undoDropped') : r.message),
+    [t]
+  );
   const localiseRejection = <R extends { code?: string; message: string }>(r: R | undefined): R | undefined =>
     r && r.code === 'undo_dropped' ? { ...r, message: rejectionText(r) } : r;
   const lastRejectionSeq = useRef(state.pendingChanges.rejectionSeq);
@@ -704,7 +706,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     lastRejectionSeq.current = pc.rejectionSeq;
     const latest = Object.values(pc.rejections).find((r) => r.seq === pc.rejectionSeq);
     if (latest) setAnnouncement(t('announceChangeRejected', { message: rejectionText(latest) }));
-  }, [state.pendingChanges, t]);
+  }, [state.pendingChanges, rejectionText, t]);
   const announcedElsewhere = useRef<Record<string, unknown>>({});
   useEffect(() => {
     const now = state.pendingChanges.elsewhere;
