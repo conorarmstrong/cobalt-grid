@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GridEngine } from '@cobalt-grid/core';
 import { Backoff } from '../backoff.js';
-import { EngineAdapter } from '../engine-adapter.js';
+import { EngineAdapter, SYNC_SOURCE } from '../engine-adapter.js';
 
 describe('Backoff', () => {
   it('waits 1 second, then doubles up to 30 seconds', () => {
@@ -37,6 +37,7 @@ function makeEngine(ids: string[]) {
   const engine = new GridEngine({
     columns: [{ key: 'name', title: 'Name' }],
     rows: ids.map((id) => ({ id, data: { id, name: id.toUpperCase() }, kind: 'data' as const })),
+    strictRowKeys: true,
   });
   const adapter = new EngineAdapter(engine);
   return { engine, adapter, keys: () => adapter.keys() };
@@ -101,5 +102,59 @@ describe('EngineAdapter', () => {
     (engine as unknown as { refreshServerSide: () => void }).refreshServerSide = () => n++;
     adapter.invalidate();
     expect(n).toBe(1);
+  });
+
+  it('treats an insert of a key it holds as an update, so a replay is harmless', () => {
+    const { engine, adapter, keys } = makeEngine(['a', 'b']);
+    adapter.insert('b', { id: 'b', name: 'changed' }, null);
+    adapter.insert('b', { id: 'b', name: 'changed' }, null);
+    expect(keys()).toEqual(['a', 'b']);
+    expect(engine.getRowById('b')!.data).toEqual({ id: 'b', name: 'changed' });
+  });
+
+  it('reports whether a patch or remove found the row', () => {
+    const { adapter } = makeEngine(['a']);
+    expect(adapter.patch('a', { name: 'z' })).toBe(true);
+    expect(adapter.patch('nope', { name: 'z' })).toBe(false);
+    expect(adapter.remove('nope')).toBe(false);
+    expect(adapter.remove('a')).toBe(true);
+  });
+
+  it('keeps selection and the active cell when a key is replaced', () => {
+    const { engine, adapter } = makeEngine(['a', 'tmp:1']);
+    engine.toggleRowSelection('tmp:1', true);
+    expect(adapter.replaceKey('tmp:1', 'real', 'id')).toBe(true);
+    expect(engine.getState().selectedRowIds.has('real')).toBe(true);
+    expect(engine.getState().selectedRowIds.has('tmp:1')).toBe(false);
+  });
+
+  it('drops the old row when the new key is already held', () => {
+    const { adapter, keys } = makeEngine(['tmp:1', 'real']);
+    expect(adapter.replaceKey('tmp:1', 'real', 'id')).toBe(false);
+    expect(keys()).toEqual(['real']);
+  });
+
+  it('reports row changes from others but not its own', () => {
+    const { engine, adapter } = makeEngine(['a', 'b', 'c']);
+    const seen: string[] = [];
+    const off = adapter.onLocalRowChanges((e) => seen.push(e.source));
+    adapter.insert('x', { id: 'x', name: 'X' }, null);
+    adapter.move('x', 'c');
+    adapter.remove('x');
+    adapter.replaceKey('a', 'a2', 'id');
+    expect(seen).toEqual([]);
+    engine.removeRows(['b']);
+    engine.moveRow('a2', 'c');
+    expect(seen).toEqual(['api', 'api']);
+    expect(SYNC_SOURCE).not.toBe('api');
+    off();
+    engine.removeRows(['c']);
+    expect(seen).toHaveLength(2);
+  });
+
+  it('gives the key of the row before an index', () => {
+    const { adapter } = makeEngine(['a', 'b', 'c']);
+    expect(adapter.keyBefore(0)).toBeNull();
+    expect(adapter.keyBefore(2)).toBe('b');
   });
 });

@@ -738,11 +738,53 @@ test('61 expired after fixture reset', function () {
     $S = reset_fixture();
     mut([set('r001', 'name', 'A', 'Row 001', 1)]);
     $before = info()['seq'];
-    reset_fixture();
+    $after = reset_fixture();
     $j = changes($S)['json'];
     same([$j['type'], $j['reason']], ['reset', 'expired'], 'reset');
-    check(info()['seq'] >= $before, 'seq did not go down');
-    same(changes($before)['json']['type'], 'changes', 'current seq is fine');
+    check($after > $before, 'seq did not go down');
+    same(changes($after)['json']['type'], 'changes', 'current seq is fine');
+});
+test('65 fixture reset raises seq by exactly 1', function () {
+    reset_fixture();
+    mut([set('r001', 'name', 'A', 'Row 001', 1)]);
+    $before = info()['seq'];
+    $after = reset_fixture();
+    same($after, $before + 1, 'resetDone.seq');
+    same(info()['seq'], $after, 'tableInfo.seq');
+    $j = changes($before)['json'];
+    same([$j['type'], $j['reason'], $j['seq']], ['reset', 'expired', $after], 'reset');
+    same(changes($after)['json']['events'], [], 'no event recorded');
+});
+test('66 removed keys are retired until a fixture reset', function () {
+    reset_fixture();
+    same(code(mut([['op' => 'remove', 'key' => 'r003']])), 'applied', 'remove');
+    same(code(mut([['op' => 'add', 'key' => 'r003', 'values' => (object) []]])), 'duplicate_key', 'retired');
+    same(code(mut([['op' => 'add', 'key' => 'k-9', 'values' => (object) []], ['op' => 'remove', 'key' => 'k-9']])), 'applied', 'add k-9');
+    same(code(mut([['op' => 'add', 'key' => 'k-9', 'values' => (object) []]])), 'duplicate_key', 'added then removed');
+    reset_fixture();
+    check(in_array('r003', keys(block(0, 50))), 'r003 is a seed row again');
+    same(code(mut([['op' => 'add', 'key' => 'k-9', 'values' => (object) []]])), 'applied', 'k-9 free again');
+    same(code(mut([['op' => 'add', 'key' => 'r003', 'values' => (object) []]])), 'duplicate_key', 'r003 exists');
+});
+test('66 server keys skip retired keys', function () {
+    reset_fixture();
+    $r = mut([['op' => 'add', 'key' => 'tmp:a', 'temporary' => true, 'values' => (object) []]]);
+    $k = $r['json']['results'][0]['key'];
+    mut([['op' => 'remove', 'key' => $k]]);
+    reset_fixture();
+    $r = mut([['op' => 'add', 'key' => 'tmp:a', 'temporary' => true, 'values' => (object) []]]);
+    same($r['json']['results'][0]['key'], $k, 'counter restarts after reset');
+});
+test('67 tmp: keys no add created are unknown_row', function () {
+    reset_fixture();
+    $r = mut([
+        set('tmp:zzz', 'name', 'x', null, 1),
+        ['op' => 'remove', 'key' => 'tmp:zzz'],
+        ['op' => 'move', 'key' => 'tmp:zzz', 'afterKey' => null],
+        ['op' => 'move', 'key' => 'r001', 'afterKey' => 'tmp:zzz'],
+    ]);
+    same(array_map(fn($x) => $x['error']['code'] ?? '?', $r['json']['results']), ['unknown_row', 'unknown_row', 'unknown_row', 'unknown_row'], 'codes');
+    same($r['json']['seq'], null, 'nothing applied');
 });
 test('62 bad query parameters', function () {
     foreach (['/changes', '/changes?since=-1', '/changes?since=abc', '/changes?since=0&limit=0', '/changes?since=0&wait=x', '/changes?since=1.5'] as $p) {
@@ -778,13 +820,14 @@ test('SSE is off by default', function () {
 proc_terminate($proc);
 
 echo "\nServer B: four workers, long polling and SSE\n";
-[$procB, $base] = start_server($root, "$tmp/b.sqlite", ['PHP_CLI_SERVER_WORKERS' => '4', 'CG_MAX_WAIT' => '5', 'CG_SSE' => '1']);
+[$procB, $base] = start_server($root, "$tmp/b.sqlite", ['PHP_CLI_SERVER_WORKERS' => '4', 'CG_SSE' => '1']);
 echo "Server B at $base\n";
 
 test('63 long poll waits, then replies empty', function () {
     $S = reset_fixture();
     $j = info();
-    check($j['limits']['maxWait'] >= 2 && $j['features']['longPoll'] === true, 'long poll is on');
+    same($j['limits']['maxWait'], 25, 'on by default with several workers');
+    check($j['features']['longPoll'] === true, 'long poll is on');
     $t = microtime(true);
     $r = changes($S, '&wait=2')['json'];
     $d = microtime(true) - $t;
@@ -874,6 +917,26 @@ test('concurrent duplicates apply once', function () {
     same(count(array_unique($bodies)), 1, 'one result for all');
     same(info()['seq'], $S + 1, 'seq moved once');
 });
+test('68 a held long poll answers reset when a reset happens during the wait', function () {
+    $S = reset_fixture();
+    $mh = curl_multi_init();
+    $ch = curl_init(url('/tables/' . T . "/changes?since=$S&wait=5"));
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true]);
+    curl_multi_add_handle($mh, $ch);
+    $start = microtime(true);
+    do {
+        curl_multi_exec($mh, $running);
+        usleep(10000);
+    } while (microtime(true) - $start < 0.5);
+    $after = reset_fixture();
+    do {
+        curl_multi_exec($mh, $running);
+        curl_multi_select($mh, 0.1);
+    } while ($running);
+    $r = parse_response($ch, (string) curl_multi_getcontent($ch));
+    check(microtime(true) - $start < 4, 'replied early');
+    same([$r['json']['type'], $r['json']['reason'], $r['json']['seq']], ['reset', 'expired', $after], 'reply');
+});
 test('SSE streams a change and a heartbeat shape', function () {
     $S = reset_fixture();
     check(info()['features']['sse'] === true, 'feature flag');
@@ -914,8 +977,55 @@ test('SSE sends reset when behind', function () {
     fclose($sock);
     check(str_contains($buf, 'event: reset') && str_contains($buf, '"reason":"expired"'), $buf);
 });
+test('SSE sends reset when a reset happens while it is open', function () {
+    $S = reset_fixture();
+    $u = parse_url($GLOBALS['base']);
+    $sock = stream_socket_client("tcp://{$u['host']}:{$u['port']}", $en, $es, 5);
+    fwrite($sock, "GET /tables/" . T . "/events?since=$S HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+    stream_set_timeout($sock, 5);
+    $buf = '';
+    $deadline = microtime(true) + 3;
+    while (!str_contains($buf, 'retry:') && microtime(true) < $deadline) {
+        $buf .= (string) fread($sock, 4096);
+    }
+    usleep(500000);
+    reset_fixture();
+    while (!feof($sock)) {
+        $chunk = fread($sock, 4096);
+        if ($chunk === '' || $chunk === false) {
+            break;
+        }
+        $buf .= $chunk;
+    }
+    fclose($sock);
+    check(str_contains($buf, 'event: reset') && str_contains($buf, '"reason":"expired"'), $buf);
+});
 
 proc_terminate($procB);
+
+echo "\nServer D: one worker, long polling asked for but not allowed\n";
+[$procD, $base] = start_server($root, "$tmp/d.sqlite", ['PHP_CLI_SERVER_WORKERS' => '1', 'CG_MAX_WAIT' => '5']);
+test('long poll stays off with one worker', function () {
+    $j = info();
+    same([$j['limits']['maxWait'], $j['features']['longPoll']], [0, false], 'limits and flag');
+});
+proc_terminate($procD);
+
+echo "\nServer E: database file from the earlier version\n";
+$legacy = "$tmp/e.sqlite";
+[$procE, $base] = start_server($root, $legacy, []);
+info();
+proc_terminate($procE);
+$pdo = new PDO('sqlite:' . $legacy);
+$pdo->exec('DROP TABLE cg_removed');
+$pdo = null;
+[$procE, $base] = start_server($root, $legacy, []);
+test('66 an old database file gets the removed-keys table', function () {
+    reset_fixture();
+    same(code(mut([['op' => 'remove', 'key' => 'r003']])), 'applied', 'remove');
+    same(code(mut([['op' => 'add', 'key' => 'r003', 'values' => (object) []]])), 'duplicate_key', 'retired');
+});
+proc_terminate($procE);
 
 echo "\nServer C: bearer token\n";
 [$procC, $base] = start_server($root, "$tmp/c.sqlite", ['CG_TOKEN' => 'secret']);

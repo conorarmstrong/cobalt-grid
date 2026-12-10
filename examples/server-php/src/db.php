@@ -10,8 +10,18 @@ declare(strict_types=1);
 
 function cg_settings(): array
 {
-    $maxWait = (int) (getenv('CG_MAX_WAIT') ?: 0);
-    $maxWait = max(0, min(30, $maxWait));
+    // The built-in server has one worker unless PHP_CLI_SERVER_WORKERS is above 1.
+    // A held request would block that only worker, so long polling stays off there.
+    $workers = (int) getenv('PHP_CLI_SERVER_WORKERS');
+    $builtIn = PHP_SAPI === 'cli-server';
+    $configured = getenv('CG_MAX_WAIT');
+    if ($builtIn && $workers < 2) {
+        $maxWait = 0;
+    } elseif ($configured !== false && $configured !== '') {
+        $maxWait = max(0, min(30, (int) $configured));
+    } else {
+        $maxWait = $builtIn ? 25 : 0;
+    }
     return [
         'maxBlockSize' => 500,
         'maxOperations' => 500,
@@ -101,11 +111,19 @@ function cg_db(): PDO
     return $pdo;
 }
 
+const CG_REMOVED_SQL = 'CREATE TABLE IF NOT EXISTS cg_removed (
+    tbl TEXT NOT NULL,
+    rowkey TEXT NOT NULL,
+    PRIMARY KEY (tbl, rowkey)
+)';
+
 /** Creates the schema and seeds the fixture on first run. Safe to race. */
 function cg_setup(PDO $pdo): void
 {
     $has = $pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cg_meta'")->fetchColumn();
     if ($has) {
+        // A file made by an earlier version has no record of removed keys. Add it.
+        $pdo->exec(CG_REMOVED_SQL);
         return;
     }
     $pdo->exec('BEGIN IMMEDIATE');
@@ -122,6 +140,7 @@ function cg_setup(PDO $pdo): void
             event TEXT NOT NULL,
             PRIMARY KEY (tbl, seq)
         )');
+        $pdo->exec(CG_REMOVED_SQL);
         $pdo->exec('CREATE TABLE IF NOT EXISTS cg_results (
             tbl TEXT NOT NULL,
             client_id TEXT NOT NULL,
@@ -214,6 +233,12 @@ function cg_meta(PDO $pdo, string $table): array
         'retained_from' => (int) $row['retained_from'],
         'next_key' => (int) $row['next_key'],
     ];
+}
+
+/** True when a removed row once had this key. Removed keys are never accepted again. */
+function cg_key_retired(PDO $pdo, string $table, string $key): bool
+{
+    return cg_query($pdo, 'SELECT 1 FROM cg_removed WHERE tbl = ? AND rowkey = ?', [$table, $key])->fetchColumn() !== false;
 }
 
 /** A database value as it appears in JSON. */

@@ -41,6 +41,7 @@ export class Store {
         tbl TEXT NOT NULL, client_id TEXT NOT NULL, mutation_id TEXT NOT NULL, result TEXT NOT NULL, created_at INTEGER NOT NULL,
         PRIMARY KEY (tbl, client_id, mutation_id)
       );
+      CREATE TABLE IF NOT EXISTS cg_retired (tbl TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (tbl, key));
       CREATE INDEX IF NOT EXISTS cg_results_age ON cg_results (created_at);
     `);
     this.tables = new Map();
@@ -281,6 +282,10 @@ export class Store {
     }
   }
 
+  isRetired(t, key) {
+    return this.stmt('SELECT 1 FROM cg_retired WHERE tbl = ? AND key = ?').get(t.name, key) !== undefined;
+  }
+
   applyOp(ctx, op, index) {
     const { t } = ctx;
     const opName = typeof op.op === 'string' ? op.op : '';
@@ -340,7 +345,8 @@ export class Store {
         if (isTemp(op.key) || !wellFormedKey(op.key)) return reject('bad_request', 'a key is 1 to 256 characters and does not start with tmp:');
         if (t.keyMode === 'server') return reject('bad_request', 'this table needs server keys: use temporary keys');
       }
-    } else if (!wellFormedKey(op.key)) {
+    } else if (isTemp(op.key) ? keyLength(op.key) > 256 : !wellFormedKey(op.key)) {
+      // A tmp: key is well formed here. Check 5 rejects it unless an earlier add in this mutation made it.
       return reject('bad_request', 'malformed key');
     }
     if (op.op === 'move' && op.afterKey === op.key) return reject('bad_request', 'a row cannot move after itself');
@@ -368,7 +374,9 @@ export class Store {
     }
 
     // Check 6: duplicate client key.
-    if (op.op === 'add' && !temporary && this.getRow(t, op.key)) return reject('duplicate_key', 'a row with this key exists');
+    if (op.op === 'add' && !temporary && (this.getRow(t, op.key) || this.isRetired(t, op.key))) {
+      return reject('duplicate_key', 'a row with this key exists or once existed');
+    }
 
     // Check 7: values.
     if (op.op === 'set') {
@@ -424,6 +432,7 @@ export class Store {
       }
       case 'remove': {
         this.stmt(`DELETE FROM ${tbl} WHERE key = ?`).run(row.key);
+        this.stmt('INSERT OR IGNORE INTO cg_retired (tbl, key) VALUES (?, ?)').run(t.name, row.key);
         ctx.entries.push({ kind: 'remove', key: row.key });
         return { index, op: 'remove', status: 'applied', key: row.key };
       }
@@ -462,16 +471,20 @@ export class Store {
 
   // Conformance fixture
 
-  /** Put the table back to its seed rows. seq stays where it is and history is dropped. */
+  /**
+   * Put the table back to its seed rows. seq goes up by one with no change event, history is dropped,
+   * and stored results and the record of removed keys are cleared. Returns the new seq.
+   */
   resetFixture(t) {
     const seq = this.db.transaction(() => {
       this.stmt(`DELETE FROM ${t.sqlTable}`).run();
       this.fillSeed(t);
-      const { seq: current } = this.state(t.name);
+      const next = this.state(t.name).seq + 1;
       this.stmt('DELETE FROM cg_history WHERE tbl = ?').run(t.name);
       this.stmt('DELETE FROM cg_results WHERE tbl = ?').run(t.name);
-      this.stmt('UPDATE cg_meta SET retained_from = ? WHERE tbl = ?').run(current, t.name);
-      return current;
+      this.stmt('DELETE FROM cg_retired WHERE tbl = ?').run(t.name);
+      this.stmt('UPDATE cg_meta SET seq = ?, retained_from = ? WHERE tbl = ?').run(next, next, t.name);
+      return next;
     })();
     this.notify(t.name);
     return seq;

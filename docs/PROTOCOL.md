@@ -460,10 +460,10 @@ For `remove` and `move` with `baseVersion`, the row's current version MUST equal
 | --- | --- |
 | `set` | The cell takes `value`, or a normalised form of it chosen by the server, such as trimmed text. The version goes up by 1. A `set` to the value already held still counts. |
 | `add` | The row is created with version `1` at the place the hint gives. Under a temporary key, the server picks a fresh real key that does not start with `tmp:`. Later operations in the same mutation may use the temporary key in `key` or `afterKey`. It then means the real key. |
-| `remove` | The row is deleted. Its key is retired and MUST NOT be accepted again. The server keeps a record of removed keys, and a later `add` with a retired key is rejected with `duplicate_key`. Only a fixture reset clears the record. |
+| `remove` | The row is deleted. Its key is retired and MUST NOT be accepted again. The server keeps a record of removed keys, and a later `add` with a retired key is rejected with `duplicate_key`. Only a fixture reset clears the record. History expiry does not. Every removed key is retired, whether the client or the server chose it and however briefly the row existed, and a server never issues a retired key for a temporary add. |
 | `move` | The row moves in natural order. The version goes up by 1. |
 
-A temporary key means something only inside the mutation that creates it. Later operations that use the temporary key of an `add` that was rejected fail with `unknown_row`. So do operations that use a temporary key no `add` in the mutation created.
+A temporary key means something only inside the mutation that creates it. Later operations that use the temporary key of an `add` that was rejected fail with `unknown_row`. So do operations that use a temporary key no `add` in the mutation created. The checks still run in order, so such an operation that also names a read-only column fails check 4 with `forbidden` first.
 
 ## Mutation results
 

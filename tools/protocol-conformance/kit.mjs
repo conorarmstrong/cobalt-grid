@@ -778,7 +778,7 @@ test(61, 'changes since a seq discarded by a fixture reset returns reset expired
   eq(ch.type, 'reset', 'type');
   eq(ch.reason, 'expired', 'reason');
   const after = (await c.info()).seq;
-  ok(after >= before, `seq went down across a reset: ${before} to ${after}`);
+  eq(after, before + 1, 'seq after a reset');
   eq(ch.seq, after, 'reset seq');
 });
 
@@ -810,6 +810,54 @@ test(63, 'long poll waits, then replies early when a change arrives', async (c) 
 test(64, 'a block read after a mutation carries that mutation seq', async (c) => {
   const m = await c.mutateOk([nameSetR001()]);
   eq((await c.blockOk(0, 1)).seq, m.seq, 'block seq');
+});
+
+test(65, 'a fixture reset raises seq by exactly 1 and expires every earlier seq', async (c) => {
+  const before = (await c.info()).seq;
+  const res = await c.http('POST', '/conformance/reset');
+  eq(res.status, 200, 'reset status');
+  eq(res.json?.type, 'resetDone', 'reset type');
+  eq(res.json?.seq, before + 1, 'resetDone.seq');
+  eq((await c.info()).seq, before + 1, 'tableInfo seq');
+  const stale = await c.changesOk(`since=${before}`);
+  subset(stale, { type: 'reset', reason: 'expired', seq: before + 1 }, 'changes since the earlier seq');
+  const current = await c.changesOk(`since=${before + 1}`);
+  subset(current, { type: 'changes', seq: before + 1 }, 'changes since the new seq');
+  eq(current.events, [], 'events since the new seq');
+});
+
+test(66, 'a removed key is retired until a fixture reset', async (c) => {
+  expectApplied((await c.mutateOk([{ op: 'remove', key: 'r003' }])).results[0], 'remove');
+  expectRejected((await c.mutateOk([add('r003')])).results[0], 'duplicate_key', 'add of the removed key');
+  eq((await c.blockOk(0, 50)).totalRows, 49, 'totalRows after the refused add');
+  await c.reset();
+  const row = (await c.blockOk(2, 3)).rows[0];
+  subset(row, { key: 'r003', version: 1 }, 'r003 after the reset');
+  expectApplied((await c.mutateOk([add('k-1')])).results[0], 'add of k-1');
+});
+
+test(67, 'set, remove and move on an unknown tmp: key are rejected with unknown_row', async (c) => {
+  const m = await c.mutateOk([
+    set('tmp:zzz', 'qty', 1, null, 1),
+    { op: 'remove', key: 'tmp:zzz' },
+    { op: 'move', key: 'tmp:zzz', afterKey: null },
+  ]);
+  m.results.forEach((r, i) => expectRejected(r, 'unknown_row', `results[${i}]`));
+  eq(m.seq, null, 'seq');
+});
+
+test(68, 'a long poll held across a fixture reset replies reset', async (c) => {
+  const { limits } = await c.info();
+  if (limits.maxWait < 2) return 'skipped, maxWait is below 2';
+  const started = Date.now();
+  const pending = c.changes(`since=${c.S}&wait=2`);
+  await sleep(300);
+  const resetSeq = await c.reset();
+  const res = await pending;
+  const took = Date.now() - started;
+  eq(res.status, 200, 'status');
+  subset(res.json, { type: 'reset', reason: 'expired', seq: resetSeq }, 'held reply');
+  ok(took < 1500, `held reply took ${took} ms, expected an early reply`);
 });
 
 // ---------- runner ----------

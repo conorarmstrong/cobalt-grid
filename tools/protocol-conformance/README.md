@@ -1,6 +1,6 @@
 # Protocol conformance kit
 
-Checks a server against the [live data protocol](../../docs/PROTOCOL.md). It runs every line of the conformance checklist, numbers 1 to 64, using only the HTTP polling binding, the fixture table `cg_conformance` and the reset endpoint.
+Checks a server against the [live data protocol](../../docs/PROTOCOL.md). It runs every line of the conformance checklist, numbers 1 to 68, using only the HTTP polling binding, the fixture table `cg_conformance` and the reset endpoint.
 
 It has no dependencies. You need Node 20 or later.
 
@@ -30,10 +30,10 @@ FAIL  29  a set on the same field with a stale version is rejected with version_
 SKIP  63  long poll waits, then replies early when a change arrives
           skipped, maxWait is below 2
 
-62 passed, 1 failed, 1 skipped, 64 run
+66 passed, 1 failed, 1 skipped, 68 run
 ```
 
-The exit code is 0 when nothing failed, 1 when a test failed and 2 for bad arguments. A skip is not a failure. Only test 63 can skip, when `limits.maxWait` is below 2.
+The exit code is 0 when nothing failed, 1 when a test failed and 2 for bad arguments. A skip is not a failure. Only tests 63 and 68 can skip, when `limits.maxWait` is below 2.
 
 Each test calls the reset endpoint first and uses a fresh client id. Test 7 reads every reply from the whole run, so it runs last and covers only the tests you chose.
 
@@ -60,6 +60,9 @@ node tools/protocol-conformance/run.mjs --url http://localhost:8080
 | `replay-twice` | Does not store results, so a resent mutation is applied again. | 51, 53 |
 | `reject-bumps-seq` | A mutation with every operation rejected still moves `seq`. | 35 |
 | `nulls-first` | Empty cells sort first by default. | 17 |
+| `reset-keeps-seq` | A fixture reset leaves `seq` where it was. | 61, 65, 68 |
+| `reuse-keys` | A removed key can be added again. | 66 |
+| `stale-long-poll` | A held long poll that a reset overtakes still answers `changes`. | 68 |
 
 ## Self-test
 
@@ -67,14 +70,14 @@ node tools/protocol-conformance/run.mjs --url http://localhost:8080
 node --test tools/protocol-conformance/
 ```
 
-This starts the reference server on a free port, and checks that the kit passes the correct server and fails each broken mode. It also checks the CLI exit codes. It takes about 20 seconds because of the long-poll test.
+This starts the reference server on a free port, and checks that the kit passes the correct server and fails each broken mode. It also checks the CLI exit codes. It takes about 30 seconds because of the long-poll tests.
 
 ## Files
 
 | File | Contents |
 | --- | --- |
 | `run.mjs` | Command line entry point. |
-| `kit.mjs` | The 64 tests and the runner. |
+| `kit.mjs` | The 68 tests and the runner. |
 | `fixture.mjs` | The fixture columns and seed rows, written from the protocol page. |
 | `reference-server.mjs` | The reference server and its broken modes. |
 | `selftest.test.mjs` | The self-test. |

@@ -207,7 +207,8 @@ function cg_apply_op(array &$cx, int $i, stdClass $op): array
         }
     }
 
-    // 5. The row exists.
+    // 5. The row exists. A tmp: key that no accepted add made earlier in this mutation resolves to
+    // nothing, so it fails here with unknown_row.
     $row = null;
     $real = $key;
     if ($name !== 'add') {
@@ -225,8 +226,8 @@ function cg_apply_op(array &$cx, int $i, stdClass $op): array
     }
 
     // 6. No duplicate key.
-    if ($name === 'add' && !$isTemp && cg_fetch_row($pdo, $t, $key) !== null) {
-        return $rej('duplicate_key', 'A row with this key exists');
+    if ($name === 'add' && !$isTemp && (cg_fetch_row($pdo, $t, $key) !== null || cg_key_retired($pdo, $t['name'], $key))) {
+        return $rej('duplicate_key', 'A row with this key exists, or had it and was removed');
     }
 
     // 7. Values suit their columns.
@@ -280,6 +281,7 @@ function cg_apply_op(array &$cx, int $i, stdClass $op): array
 
     if ($name === 'remove') {
         cg_query($pdo, "DELETE FROM $tbl WHERE rowkey = ?", [$real]);
+        cg_query($pdo, 'INSERT OR IGNORE INTO cg_removed (tbl, rowkey) VALUES (?, ?)', [$t['name'], $real]);
         return [
             ['index' => $i, 'op' => 'remove', 'status' => 'applied', 'key' => $real],
             ['kind' => 'remove', 'key' => $real],
@@ -306,7 +308,7 @@ function cg_apply_op(array &$cx, int $i, stdClass $op): array
     if ($isTemp) {
         do {
             $real = (string) $cx['nextKey']++;
-        } while (cg_fetch_row($pdo, $t, $real) !== null);
+        } while (cg_fetch_row($pdo, $t, $real) !== null || cg_key_retired($pdo, $t['name'], $real));
         $cx['temp'][$key] = $real;
     }
     $hint = $op->afterKey ?? null;

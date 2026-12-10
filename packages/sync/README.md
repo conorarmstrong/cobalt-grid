@@ -6,7 +6,7 @@ Live data for [Cobalt Grid](../../README.md). It keeps a grid in step with a ser
 import { GridEngine } from '@cobalt-grid/core';
 import { HttpTransport, SyncClient } from '@cobalt-grid/sync';
 
-const engine = new GridEngine({ columns });
+const engine = new GridEngine({ columns, strictRowKeys: true });
 const client = new SyncClient({
   table: 'orders',
   engine,
@@ -37,21 +37,24 @@ const onCellValueChanged = (changes, source) => client.applyLocalChanges(changes
 | Lost replies | A mutation with no answer is resent with the same id. The server returns the stored result and does not apply it twice. |
 | Ordering | Events apply in `seq` order, each once. Duplicates are ignored. |
 | Gaps | An event that skips ahead, or a heartbeat that is ahead, makes the client ask for the changes since its last applied `seq`. |
-| Resync | On a `reset` the client reloads the rows, keeps its queue, and puts pending values back on top. |
+| Resync | On a `reset` the client reloads the rows, keeps its queue, and puts pending values back on top. It then follows from the lowest `seq` among the blocks it kept. Replaying older events is harmless. |
 | Reconnect | Failed requests and dropped streams retry after 1 second, doubling to 30 seconds, with 20 percent jitter. `Retry-After` is honoured. |
-| Temporary keys | For a table with `keyMode: "server"`, `addRow` uses a `tmp:` key. The real key replaces it in place. Edits queued behind it follow. |
+| Temporary keys | For a table with `keyMode: "server"`, `addRow` uses a `tmp:` key. `engine.replaceRowId` swaps in the real key, so selection and the active cell stay on the row. Edits queued behind it follow. |
+| Retired keys | A removed key is never added again. The server rejects it with `duplicate_key`, and the client refuses to send it. |
 
 ## Local edits
 
 The engine's `onCellValueChanged` delivers `CellMutation[]`: `rowId`, `colKey`, `before` and `after`. The grid has already applied them. `applyLocalChanges` records them and sends them. An edit to a column the server marks read-only is put back at once and reported as a `rejected` event.
 
-The engine has no row callbacks, so row changes go through the client, which also applies them to the engine:
+Row changes need no wiring. The client listens to the engine's `onRowsChanged` event, so `engine.addRow`, `engine.removeRows`, `engine.moveRow`, `applyTransaction` and a row drag are all sent. The explicit methods do the same and also apply the change to the engine:
 
 ```ts
 const key = client.addRow({ name: 'New' }, { afterKey: 'r002' });
 client.moveRow(key, null); // first place
 client.removeRow('r005');
 ```
+
+Changes the client applies itself carry the event source `cobalt-sync` and are not sent back. A row added straight to the engine under a key the server would not accept, such as any key when `keyMode` is `"server"`, is re-keyed to a temporary key first. `engine.replaceRowId` by the app has no meaning to the server and is ignored. Turn on `strictRowKeys` on the engine so a row can never reach the client without a real key.
 
 Positions are `afterKey` values: the key of the row that will sit directly before it, or `null` for the first place.
 
@@ -112,17 +115,28 @@ const engine = new GridEngine({ columns, serverSide: client.createServerDataSour
 client.subscribe((e) => e.type === 'invalidate' && engine.refreshServerSide());
 ```
 
-Blocks are fetched through the transport. Rows come back with `id` set to the key, and pending edits are laid over them. Updates by others are applied to the client's copy of loaded rows. The client raises `invalidate` when a row is added, removed or moved, or when a loaded row changes. If you pass an `engine` as well, the client calls its `refreshServerSide` for you. In this mode `addRow`, `removeRow` and `moveRow` queue the operation but do not touch the engine.
+Blocks are fetched through the transport. Rows come back with `id` set to the key, and pending edits are laid over them. The client reads the sort, filters and search from each block request and raises `invalidate` only when loaded blocks may be out of date:
+
+| Change | Blocks go stale when |
+| --- | --- |
+| `update` to a loaded row | A changed field is a column the sort, filters or search use. Otherwise it is applied in place. |
+| `update` to a row not loaded | A filter or search is on and a changed field is a filtered or searched column. |
+| `add` or `remove` | Always. |
+| `move` | The sort model is empty. |
+
+Search uses every column the table marks `searchable`. If you pass an `engine` as well, the client calls its `refreshServerSide` for you. In this mode `addRow`, `removeRow` and `moveRow` queue the operation but do not touch the engine, and engine row events are not listened to.
 
 ## Limits
 
 - Natural order only. `rows` mode loads the whole table in natural order and leaves sorting and filtering to the engine.
-- Replacing a temporary key removes and re-adds the engine row at the same index, so selection and expansion on the temporary id are lost.
+- The engine's server-side row model has no way to patch one cached row. An update applied in place reaches the client's copy and the next fetch, and shows in the grid when blocks are next refreshed.
+- Row ids must be strings.
+- The client remembers every key it has seen removed, for as long as it runs.
 - Only text, number, boolean and date cells travel. `Date` values are sent as `YYYY-MM-DD` for date columns.
 - Presence is not implemented.
 
 ## Tests
 
-Run `npm test` from the repository root. `src/__tests__/reference-server.ts` is an in-memory server that follows the protocol. `convergence.test.ts` drives several clients against it with random edits, row adds, removes and moves, dropped, duplicated and delayed messages, link outages and expired history, then checks every client matches the server. The generator is seeded. A failure names the seed and reproduces on every run. Set `SYNC_SEEDS` and `SYNC_STEPS` to run more, and `SYNC_TRACE=1` for a log of each failing run.
+Run `npm test` from the repository root. `src/__tests__/reference-server.ts` is an in-memory server that follows the protocol. The server retires removed keys and has a fixture reset that raises `seq` by 1. `convergence.test.ts` drives several clients against it with random edits, row adds, removes and moves, some made on the engine and some through the client, dropped, duplicated and delayed messages, link outages, expired history and fixture resets, then checks every client matches the server. The generator is seeded. A failure names the seed and reproduces on every run. Set `SYNC_SEEDS` and `SYNC_STEPS` to run more, and `SYNC_TRACE=1` for a log of each failing run.
 
 MIT licensed.

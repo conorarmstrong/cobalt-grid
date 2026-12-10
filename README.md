@@ -21,13 +21,14 @@
 
 ## What it is
 
-Cobalt Grid has three packages built on one headless core:
+Cobalt Grid has four packages built on one headless core:
 
 | Package | What it gives you |
 | --- | --- |
 | [`@cobalt-grid/core`](packages/core) | The engine: sorting, filtering, grouping, pivoting, tree data, formulas, virtualisation, undo history, server-side row model, and CSV, XLSX and PDF input and output. Plain TypeScript with no runtime dependencies. |
 | [`@cobalt-grid/react`](packages/react) | `<CobaltGrid />` for React 18 and 19, the `useCobaltGrid` hook, seven themes, charts, sparklines, and Kanban, Gantt and calendar views. |
-| [`@cobalt-grid/web-components`](packages/web-components) | A `<cobalt-grid>` custom element for Vue, Angular, Svelte, HTMX and plain HTML. |
+| [`@cobalt-grid/web-components`](packages/web-components) | A `<cobalt-grid>` custom element for Vue, Angular, Svelte, HTMX and plain HTML. Also ships as one self-contained file. |
+| [`@cobalt-grid/sync`](packages/sync) | Keeps a grid in step with a server and with other browsers over HTTP polling, SSE or WebSocket. Implements the [live data protocol](docs/PROTOCOL.md). |
 
 ## Quick start
 
@@ -103,8 +104,8 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte and HTMX
 
 - Multi-level row grouping with aggregates, and a drop zone for grouping by drag.
 - Pivot tables with row totals and grand totals.
-- Tree data from paths or parent ids, and master-detail rows with nested grids.
-- Charts from the current selection, inline sparklines, and Kanban, Gantt and calendar views over the same rows.
+- Tree data from paths or parent ids, with optional aggregation up the tree, and master-detail rows with nested grids.
+- Charts from the current selection with several series, inline sparklines, and Kanban, Gantt and calendar views over the same rows.
 
 **Input and output**
 
@@ -116,10 +117,10 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte and HTMX
 **Accessibility and theming**
 
 - ARIA grid roles, `aria-sort`, `aria-activedescendant` and live announcements for sorting and filtering.
-- A full keyboard model: arrows, Home and End, Page Up and Down, Tab, F2, Enter, Escape, type to edit, and the usual clipboard and undo shortcuts.
+- A full keyboard model: arrows, Home and End, Page Up and Down, Tab, F2, Enter, Escape, type to edit, and the usual clipboard and undo shortcuts. Header cells take focus, so sorting, resizing, moving and the column menu work from the keyboard.
 - Honours `prefers-reduced-motion` and forced-colours mode.
 - Seven themes built from CSS variables: `obsidian`, `alpine`, `midnight`, `paper`, `liquid-glass`, `compact-terminal` and `high-contrast`.
-- Every visible string can be replaced through `localeText`.
+- Every visible string can be replaced through `localeText`. German, French and Spanish packs are included.
 
 **Governance**
 
@@ -151,6 +152,27 @@ Measured with `npm run bench` on 100,000 rows by 7 columns unless stated. Each f
 
 Apple M3 Max, Node v26.13.1. These are engine timings and exclude rendering. Run the benchmark on your own hardware before relying on them.
 
+## Live data
+
+A grid can stay in step with a server. An edit in one browser reaches the server and then every other browser showing the same rows.
+
+- [The live data protocol](docs/PROTOCOL.md) is a written contract any backend can implement. HTTP polling is the baseline. SSE and WebSocket are optional.
+- `@cobalt-grid/sync` is the client: optimistic edits, rollback on rejection, per-field conflict checks, reconnect and resync.
+- Two reference servers show the server half: [Node with SQLite](examples/server-node) and [plain PHP with SQLite](examples/server-php).
+- A [conformance kit](tools/protocol-conformance) checks any server against the protocol from its URL.
+
+This is new and has not been used in production.
+
+## Bundle size
+
+Measured with `npm run size`. Each figure is one minified ES module.
+
+| Package | Minified | Gzipped |
+| --- | ---: | ---: |
+| `@cobalt-grid/core` | 168 kB | 56.7 kB |
+| `@cobalt-grid/react`, with core, React external | 240 kB | 79.5 kB |
+| `@cobalt-grid/web-components`, with core | 137 kB | 45.0 kB |
+
 ## How it compares on licensing
 
 Cobalt Grid is new and has no production track record. What it offers is a different licence line: features that AG Grid lists under its Enterprise licence are MIT licensed here.
@@ -174,6 +196,8 @@ The AG Grid column below comes from AG Grid's own [pricing page](https://www.ag-
 | Sparklines | MIT | Enterprise |
 | Formulas | MIT | Enterprise |
 | Integrated charts | MIT | Enterprise bundle |
+
+For what Cobalt Grid lacks next to AG Grid, feature by feature, see the [feature matrix](docs/FEATURE_MATRIX.md).
 
 RevoGrid has an MIT core, and its [pricing page](https://rv-grid.com/pricing) lists paid Pro tiers that add features including pivot tables, Kanban and Gantt. Cobalt Grid includes its own versions of those under MIT.
 
@@ -201,7 +225,11 @@ RevoGrid has an MIT core, and its [pricing page](https://rv-grid.com/pricing) li
 - [Architecture](docs/ARCHITECTURE.md)
 - [Formula reference](docs/FORMULA_REFERENCE.md)
 - [Theming](docs/THEMING.md)
+- [Keyboard and mouse](docs/KEYBOARD.md)
+- [Live data protocol](docs/PROTOCOL.md)
+- [Feature matrix against AG Grid](docs/FEATURE_MATRIX.md)
 - [Migrating from AG Grid or MUI DataGrid](docs/MIGRATION_GUIDE.md)
+- [Roadmap](ROADMAP.md)
 - [Changelog](CHANGELOG.md)
 
 ## Development
@@ -210,9 +238,12 @@ RevoGrid has an MIT core, and its [pricing page](https://rv-grid.com/pricing) li
 npm install        # install and link the workspaces
 npm run dev        # demo site with hot reload
 npm test           # unit and component tests (Vitest)
+npm run test:e2e   # browser tests (Playwright, run `npx playwright install` once)
+npm run lint       # ESLint
 npm run typecheck  # strict TypeScript across all packages
 npm run build      # build packages and the demo site
 npm run bench      # engine benchmarks (run build:packages first)
+npm run size       # bundle sizes against their budgets
 ```
 
 Requires Node 20 or later.
@@ -225,7 +256,6 @@ Requires Node 20 or later.
 - No right-to-left layout yet.
 - Formulas do not support whole-column references, sheet-qualified references, `OFFSET` or `INDIRECT`.
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.
-- Tree data has no aggregation up the tree.
 
 ## Contributing
 

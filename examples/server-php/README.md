@@ -63,20 +63,28 @@ Set these as environment variables before starting PHP.
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `CG_DB` | `data/cobalt.sqlite` | Path of the SQLite file. |
-| `CG_MAX_WAIT` | `0` | Longest long-poll wait in seconds, 0 to 30. `0` turns long polling off. |
+| `CG_MAX_WAIT` | `25` with the built-in server and `PHP_CLI_SERVER_WORKERS` above 1, else `0` | Longest long-poll wait in seconds, 0 to 30. `0` turns long polling off. The built-in server with one worker ignores a higher value and uses `0`. |
 | `CG_SSE` | off | Set to `1` to serve `/events`. |
 | `CG_CONFORMANCE` | on | Set to `0` to remove `/conformance/reset`. |
 | `CG_TOKEN` | none | When set, every request needs `Authorization: Bearer <token>`. SSE also takes `?token=`. |
 
 ### Long polling and SSE need more than one worker
 
-The built-in server runs one request at a time. A held long poll or an open event stream would block every other request, including the mutation that should wake it. That is why both are off by default. To try them, start more workers:
+The built-in server runs one request at a time unless `PHP_CLI_SERVER_WORKERS` is above 1. A held long poll or an open event stream would block every other request, including the mutation that should wake it.
+
+Long polling is therefore on by default only when the built-in server has more than one worker. It then waits up to 25 seconds, so the conformance kit runs test 63:
 
 ```bash
-PHP_CLI_SERVER_WORKERS=4 CG_MAX_WAIT=25 CG_SSE=1 php -S localhost:8080 -t public
+PHP_CLI_SERVER_WORKERS=4 php -S localhost:8080 -t public
 ```
 
-PHP-FPM and Apache also run requests side by side. Without long polling, clients poll every two seconds, as the protocol says. The SSE endpoint closes after 30 seconds and the browser reconnects with `Last-Event-ID`.
+With one worker, long polling is off even if `CG_MAX_WAIT` is set, so a held request cannot block the only worker. Under PHP-FPM or Apache the server cannot tell how many workers there are, so set `CG_MAX_WAIT` yourself. SSE is always opt-in. To add it:
+
+```bash
+PHP_CLI_SERVER_WORKERS=4 CG_SSE=1 php -S localhost:8080 -t public
+```
+
+`PHP_CLI_SERVER_WORKERS` is not available on Windows. Without long polling, clients poll every two seconds, as the protocol says. The SSE endpoint closes after 30 seconds and the browser reconnects with `Last-Event-ID`.
 
 ## Files
 
@@ -96,11 +104,23 @@ PHP-FPM and Apache also run requests side by side. Without long polling, clients
 - **Natural order** is an integer `ord` column. Adding or moving a row shifts later rows up by one inside the transaction.
 - **One transaction per mutation.** `BEGIN IMMEDIATE` takes the SQLite write lock first. The replay check, the operations, the change event, the new `seq` and the stored result commit together. Two requests cannot take the same `seq`, and a duplicate waits for the original and then reads its stored result.
 - **Consistent reads.** A block read runs in one transaction, so rows, `totalRows` and `seq` match. SQLite runs in WAL mode so readers do not block the writer.
+- **Fixture reset** raises `seq` by one without recording an event. It discards history, so `retainedFrom` becomes the new `seq` and every earlier client gets a `reset`. It also clears stored results and the removed-keys record.
+- **Removed keys are retired.** A removed row's key goes into the `cg_removed` table. An `add` with a client key that is there is rejected with `duplicate_key`. Only the fixture reset clears it. A database file from an earlier version gets the table on the next request. Keys removed before the upgrade are not in it.
+- **Long polling and SSE** read the stored history again each time they wake, so a reset or expiry during the wait is answered with `reset`.
+- **Temporary keys.** A `set`, `remove` or `move` with a `tmp:` key that no accepted `add` earlier in the same mutation created is rejected with `unknown_row`.
 - **History** keeps the latest 1000 events. Older ones are deleted and a client behind them gets a `reset` with reason `expired`. Stored results are kept for three days.
 
 ## Limits of this example
 
-- There is no user model. `CG_TOKEN` is one shared secret. A real server must authenticate every request and check access per table, row and column, as the protocol's security section says.
+- There is no per-row authorisation. Of the security requirements in the protocol, this example does not implement:
+  - 1, per-user authentication. `CG_TOKEN` is one shared secret, and with it unset there is none.
+  - 2, authorisation per table, row and column. Every caller sees every row and column. Only the fixed `editable` flag on columns is enforced. The add and remove entries for rows that become visible or hidden do not arise.
+  - 6, rate limiting.
+  - 9, presence identity. Presence is not offered.
+  - 12 and the SSE token rules. The `?token=` value is the same long-lived `CG_TOKEN`, not a one-use token that expires within 60 seconds, and the query string is not redacted from logs. Use a cookie or put a token service in front.
+  - 10 is met only if you set `CG_CONFORMANCE=0`. The reset endpoint is on by default.
+
+  It does meet 3, 4, 5, 7, 8 and 11: allow-listed columns, bound parameters, limits and a 1 MiB body cap, value validation, no regex, and generic error messages.
 - `/conformance/reset` is on by default so the test kit works. Turn it off outside a test deployment.
 - There is no rate limiting.
 - Quick search and sorting fold ASCII letters only, which is what the protocol requires. Other letters are compared as they are.

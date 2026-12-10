@@ -202,9 +202,28 @@ describe('remove and move', () => {
     assert.equal(first(await s.mutate([{ op: 'remove', key: 'r004', baseVersion: 1 }])).status, 'applied');
   });
 
-  test('a removed key can be added again', async () => {
+  test('a removed key is retired until a fixture reset', async () => {
     await s.mutate([{ op: 'remove', key: 'r003' }]);
-    assert.equal(first(await s.mutate([{ op: 'add', key: 'r003', values: {} }])).status, 'applied');
+    assert.equal(first(await s.mutate([{ op: 'add', key: 'r003', values: {} }])).error.code, 'duplicate_key');
+    const same = await s.mutate([{ op: 'remove', key: 'r004' }, { op: 'add', key: 'r004', values: {} }]);
+    assert.equal(same.body.results[1].error.code, 'duplicate_key');
+    await s.reset();
+    assert.equal((await s.keys({ endRow: 3 })).at(2), 'r003');
+    assert.equal(first(await s.mutate([{ op: 'add', key: 'k-1', values: {} }])).status, 'applied');
+    assert.equal(first(await s.mutate([{ op: 'remove', key: 'r003' }])).status, 'applied');
+    await s.reset();
+    assert.equal(first(await s.mutate([{ op: 'add', key: 'r003', values: {} }])).error.code, 'duplicate_key');
+  });
+
+  test('a tmp: key no add created is unknown_row for set, remove and move', async () => {
+    const r = await s.mutate([
+      set('tmp:zzz', 'qty', 1, null),
+      { op: 'remove', key: 'tmp:zzz' },
+      { op: 'move', key: 'tmp:zzz', afterKey: null },
+      { op: 'move', key: 'r001', afterKey: 'tmp:zzz' },
+    ]);
+    assert.deepEqual(r.body.results.map((x) => x.error.code), ['unknown_row', 'unknown_row', 'unknown_row', 'unknown_row']);
+    assert.equal((await s.info()).seq, S);
   });
 
   test('move', async () => {

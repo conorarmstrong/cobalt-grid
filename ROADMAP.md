@@ -11,13 +11,24 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Area | State |
 | --- | --- |
 | Release | 1.0.0 committed. No git tag. Not on npm. |
-| Tests | 679 tests in 17 files, all in jsdom. No real-browser tests. |
-| CI | Build, typecheck, test and bench on Node 20 and 22. No lint, no coverage gate, no release job. |
-| Packages | ESM only, built with `tsc`. No bundled or minified build. |
+| Tests | 1,977 unit and component tests in jsdom, a Playwright suite, 68 protocol conformance checks and the reference servers' own tests. |
+| CI | Lint, build, size budget, typecheck, coverage, bench, package checks and a consumer smoke test. A tag-only release workflow exists and has never run. |
+| Packages | Four, ESM only. The custom element also ships as one bundled file. |
 | Renderers | The React grid is complete. The custom element is a plain table without virtualisation. |
-| Server | No server code in the repository. The server-side demo fakes its server in the browser. |
-| Live data | `onCellValueChanged` reports edits and `applyTransaction` applies pushed rows. Nothing connects them to a server. |
-| Demo site | Ten demos. The Pages workflow is manual. |
+| Live data | Protocol version 1, the `@cobalt-grid/sync` client, and Node and PHP reference servers. New and not used in production. |
+| Demo site | Eleven demos. Pages deploys on push to `main`. |
+
+## Progress
+
+The work below was done on the `integration/roadmap` branch on 10 December 2026. "Done" means built, tested and merged there. It does not mean released, and none of it has had a human review yet.
+
+| State | Items |
+| --- | --- |
+| Done | 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 2.1, 2.3, 2.6, 2.7, 2.8, 3.1, 3.2, 3.3, 3.4, 3.11, 3.12, 3.13, 3.14, 3.15, 4.6, 4.9, 4.12, 5.4, 5.7, 5.8, 5.9, 5.11 |
+| Partly done | 1.4: no Next.js smoke test. 2.2: axe runs on every demo, but the manual screen reader pass is not done and the violations in 2.9 are open. 3.5: the row event exists, but row adds and removes cannot be undone. 3.12: SQLite only, and the demo page does not use the grid component yet. 5.10: documented as a pattern, with no built-in option. 5.11: tests exist, six colour pairs fail and are allow-listed. |
+| Not started | 1.1, 1.2, 2.4, 2.5, 3.6, 3.7, 3.8, 3.9, 3.10, 3.16, 3.17, 3.18, 4.1, 4.2, 4.3, 4.4, 4.5, 4.7, 4.8, 4.10, 4.11, 5.1, 5.2, 5.3, 5.6, and all of Phase 6 |
+
+Phase 3 is not finished until 3.6 to 3.10 land. The sync package can apply pushed changes today, but selection still follows row index, an open editor is not protected by the grid, and there is no pending state in the UI.
 
 ## Phase 1: Ship it
 
@@ -48,6 +59,11 @@ Goal: the claims in the README are backed by tests that run in real browsers.
 | 2.6 | Coverage reporting | Coverage is configured in `vitest.config.ts` but not run. | CI publishes coverage and enforces a floor for `packages/core`. |
 | 2.7 | Formula conformance suite | 206 functions are claimed as Excel compatible. | A table of inputs and expected results, taken from Excel, runs as a test for every function. Known differences are listed in the formula reference. |
 | 2.8 | Fuzz the importers | CSV and XLSX import parse untrusted files. | Property tests feed malformed archives and CSV into the importers. None hangs or throws anything but a clear error. |
+| 2.9 | Fix the accessibility faults axe found | The browser suite found real violations in the grid: form controls in the floating filter row sit directly inside the grid header, rows use `aria-expanded` and `aria-level` under `role="grid"` where `treegrid` is needed, group rows hold their expand button outside a gridcell, and one badge colour is under 4.5 to 1. | Every demo page passes a clean axe scan and the `test.fixme` entries in `e2e/accessibility.spec.ts` are gone. |
+| 2.10 | Move focus into menus when they open | `docs/KEYBOARD.md` says the column menu and cell menu focus their first item. The browser tests show they do not. | Focus lands on the first item on open and returns to the trigger on close, in all three browsers. |
+| 2.11 | Copy and cut in Firefox | Firefox fires copy and cut only when text is selected, so Ctrl+C and Ctrl+X never reach the grid there. | Copy, cut and paste round-trip in Firefox in the browser suite. |
+| 2.12 | Compare numbers the way Excel does | Excel treats `0.1+0.2=0.3` as true by comparing at 15 significant digits. The engine compares exactly and returns false. This is the one disagreement the conformance suite found. | The case moves out of the known disagreements list in the formula conformance suite. |
+| 2.13 | Fix the six theme contrast failures | Primary button text in `obsidian`, muted text in `paper` and muted text on selected rows in `alpine` are under WCAG AA. | The allow-list in the theme contrast test is empty. |
 
 ## Phase 3: Live data and server integration
 
@@ -119,6 +135,8 @@ Goal: remove the items under "Known limits" in the README and "Trade-offs" in th
 | 4.10 | PDF text beyond Latin-1 | The PDF writer prints `?` for characters outside WinAnsi. Any non-Western user hits this at once. | A font can be embedded, or the limit is stated in the export API docs with a hook for a custom writer. |
 | 4.11 | Large file input and output | ZIP64 archives are rejected. The XLSX writer builds each part as one string. | Files past the ZIP32 limits import. Export of 1,000,000 rows completes without exhausting memory. |
 | 4.12 | Validation cost | Validators run over every row after each edit. | An edit validates only the rows it changed. |
+| 4.13 | Triage the feature matrix | `docs/FEATURE_MATRIX.md` marks 43 AG Grid features as missing and 37 as partial. Most have no roadmap item. The largest groups are a side bar with tool panels, an advanced filter builder, full-row and batch editing, group footers and grand totals, Excel export styling, and row class and style callbacks. | Each missing feature is either given a roadmap item or listed under "Not planned" with a reason. The AG Grid facts in the matrix marked as not confirmed are checked by hand. |
+| 4.14 | Read-only aggregate cells in trees | With tree aggregation on, a parent cell that shows an aggregate can still be edited, and the edit writes to the parent's own value. | Aggregate cells on parent rows are read-only. |
 
 ## Phase 5: Grow adoption
 
@@ -129,7 +147,7 @@ Goal: make the grid easy to find, evaluate and switch to.
 | 5.1 | Thin framework wrappers | The custom element works in Vue, Angular and Svelte, but typed props and events need hand-written glue. | Typed wrapper packages or documented recipes exist for Vue and Angular. This depends on 4.4. |
 | 5.2 | Editable examples | Readers want to change code and see the result. | Each demo has a StackBlitz link. |
 | 5.3 | A migration codemod | `migrations.ts` converts column definitions at runtime. Most of the work in a migration is in the source. | A command-line tool rewrites AG Grid and MUI column definitions and reports what it could not convert. |
-| 5.4 | A feature matrix against AG Grid | The README compares licences. Evaluators also need to know what is missing. | The migration guide lists AG Grid features with supported, partial or missing against each. |
+| 5.4 | A feature matrix against AG Grid | The README compares licences. Evaluators also need to know what is missing. | `docs/FEATURE_MATRIX.md`, linked from the migration guide, lists AG Grid features with supported, partial or missing against each. |
 | 5.5 | Generated API reference | `docs/API.md` is 70 KB and written by hand. It will drift from the types. | The reference is generated from the source with TypeDoc, or a CI check fails when an export is undocumented. |
 | 5.6 | Server-side rendering guide | Next.js is the default React stack. | The React grid is tested under SSR and the guide covers the App Router. |
 | 5.7 | Locale packs | `localeText` accepts overrides, but only English ships. | A few community-maintained locale files ship as separate entry points. |

@@ -9,11 +9,14 @@
 //   replay-twice      does not store results, so a resend is applied again
 //   reject-bumps-seq  an all-rejected mutation still moves seq
 //   nulls-first       empty cells sort first by default
+//   reset-keeps-seq   a fixture reset leaves seq where it is
+//   reuse-keys        a removed key can be added again
+//   stale-long-poll   a held long poll that a reset overtakes still answers changes
 
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 
-export const MODES = ['ignore-versions', 'replay-twice', 'reject-bumps-seq', 'nulls-first'];
+export const MODES = ['ignore-versions', 'replay-twice', 'reject-bumps-seq', 'nulls-first', 'reset-keeps-seq', 'reuse-keys', 'stale-long-poll'];
 
 const TABLE = 'cg_conformance';
 const LIMITS = { maxBlockSize: 500, maxOperations: 500, maxChanges: 500, maxWait: 10 };
@@ -110,6 +113,7 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
     retainedFrom: 0,
     history: [], // change events, seq ascending
     results: new Map(), // `${clientId}\0${mutationId}` -> mutationResult
+    removed: new Set(), // retired keys, cleared only by a fixture reset
     nextKey: 9000,
     waiters: new Set(),
   };
@@ -264,6 +268,7 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
 
   function applyMutation(body) {
     const draft = state.rows.map(cloneRow);
+    const removed = new Set(state.removed);
     const temps = new Map(); // temporary key -> real key, only for applied adds
     const usedTemps = new Set();
     const resolve = (k) => temps.get(k) ?? k;
@@ -336,7 +341,7 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
       }
 
       // 6. duplicate
-      if (op.op === 'add' && !temporary && find(op.key) >= 0) return R('duplicate_key', 'a row with this key exists');
+      if (op.op === 'add' && !temporary && (find(op.key) >= 0 || (mode !== 'reuse-keys' && removed.has(op.key)))) return R('duplicate_key', 'a row has or had this key');
 
       // 7. values
       if (op.op === 'set' && !validateValue(COL.get(op.column), op.value)) return R('validation_failed', `bad value for ${op.column}`, { column: op.column });
@@ -371,7 +376,7 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
           do {
             state.nextKey += 1;
             realKey = String(state.nextKey);
-          } while (find(realKey) >= 0 || state.rows.some((r) => r.key === realKey));
+          } while (find(realKey) >= 0 || removed.has(realKey) || state.rows.some((r) => r.key === realKey));
           temps.set(op.key, realKey);
         }
         const row = { key: realKey, version: 1, values: fullValues(op.values) };
@@ -388,6 +393,7 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
         entries.push({ kind: 'add', key: realKey, version: 1, values: { ...row.values }, afterKey, ...(temporary ? { tempKey: op.key } : {}) });
       } else if (op.op === 'remove') {
         draft.splice(at, 1);
+        removed.add(key);
         results.push({ index, op: 'remove', status: 'applied', key });
         entries.push({ kind: 'remove', key });
       } else {
@@ -401,7 +407,7 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
       }
     });
 
-    return { draft, entries, results };
+    return { draft, entries, results, removed };
   }
 
   function mutate(body, table) {
@@ -416,10 +422,11 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
     if (!Array.isArray(body.operations) || body.operations.length === 0) throw bad('operations must be a non-empty array');
     if (body.operations.length > LIMITS.maxOperations) throw new RequestError(413, 'too_large', `more than ${LIMITS.maxOperations} operations`);
 
-    const { draft, entries, results } = applyMutation(body);
+    const { draft, entries, results, removed } = applyMutation(body);
     let seq = null;
     if (entries.length > 0 || mode === 'reject-bumps-seq') {
       state.rows = draft;
+      state.removed = removed;
       state.seq += 1;
       seq = state.seq;
       state.history.push({ type: 'change', table, seq, clientId: body.clientId, mutationId: body.mutationId, at: new Date().toISOString(), entries });
@@ -519,7 +526,9 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
         await readBody(req);
         state.rows = seedRows();
         state.history = [];
+        if (mode !== 'reset-keeps-seq') state.seq += 1;
         state.retainedFrom = state.seq;
+        state.removed = new Set();
         state.results = new Map();
         wake();
         return send(res, 200, { type: 'resetDone', table: TABLE, seq: state.seq });
@@ -555,7 +564,9 @@ export function createReferenceServer({ mode = null, regex = false } = {}) {
         const finish = () => {
           clearTimeout(timer);
           state.waiters.delete(check);
-          if (!res.writableEnded) send(res, 200, changesReply(table, since, limit));
+          if (res.writableEnded) return;
+          if (mode === 'stale-long-poll') send(res, 200, { type: 'changes', table, since, seq: since, events: [], hasMore: false });
+          else send(res, 200, changesReply(table, since, limit));
         };
         const check = () => {
           const r = changesReply(table, since, limit);

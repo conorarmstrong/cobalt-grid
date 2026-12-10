@@ -1,4 +1,10 @@
-import type { CellMutation, ServerBlockRequest, ServerBlockResponse, ServerDataSource } from '@cobalt-grid/core';
+import type {
+  CellMutation,
+  RowsChangedEvent,
+  ServerBlockRequest,
+  ServerBlockResponse,
+  ServerDataSource,
+} from '@cobalt-grid/core';
 import { Backoff, type BackoffOptions } from './backoff.js';
 import { EngineAdapter, type SyncEngine } from './engine-adapter.js';
 import { TransportError } from './errors.js';
@@ -155,6 +161,11 @@ export class SyncClient<T = Record<string, unknown>> {
   private ownMaxSeq = 0;
   private held = new Map<number, ChangeEvent>();
   private invalidateQueued = false;
+  /** Keys this client has removed or seen removed. It never adds one again. */
+  private retired = new Set<string>();
+  private unlisten: (() => void) | null = null;
+  /** What the server-side row model last asked for, to decide which updates make blocks stale. */
+  private view = { sort: new Set<string>(), filter: new Set<string>(), search: false };
 
   // Outbound.
   private queue: Operation[] = [];
@@ -233,10 +244,15 @@ export class SyncClient<T = Record<string, unknown>> {
     if (this.running) return;
     this.running = true;
     this.paused = false;
+    if (this.mode === 'rows' && !this.unlisten) {
+      this.unlisten = this.adapter!.onLocalRowChanges((e) => this.onEngineRows(e));
+    }
     try {
       await this.load(false);
     } catch (err) {
       this.running = false;
+      this.unlisten?.();
+      this.unlisten = null;
       throw err;
     }
     if (!this.running) return;
@@ -247,6 +263,8 @@ export class SyncClient<T = Record<string, unknown>> {
   /** Stop following and sending. Pending operations are kept. `start` begins again. */
   stop(): void {
     this.running = false;
+    this.unlisten?.();
+    this.unlisten = null;
     this.followGen++;
     this.closeSession();
     if (this.sendTimer !== null) {
@@ -313,25 +331,91 @@ export class SyncClient<T = Record<string, unknown>> {
    * Add a row now and send it. Returns its key. In `rows` mode the row is inserted straight
    * after `afterKey`: absent or unknown means the end, null the start. A table whose
    * `keyMode` is `server` gets a temporary key that is swapped for the real one in place.
+   * A key this client has removed is never used again: asking for one throws.
+   * A row added to the engine directly reaches the same place without this call.
    */
   addRow(values: Record<string, unknown>, options: { key?: string; afterKey?: string | null } = {}): string {
     const temporary = options.key === undefined && this.info?.keyMode === 'server';
-    const key = options.key ?? (temporary ? `tmp:${this.nextTempKey++}` : this.makeKey());
+    let key: string;
+    if (options.key !== undefined) {
+      key = options.key;
+      if (this.retired.has(key)) throw new Error(`The key ${key} was removed and cannot be used again`);
+    } else if (temporary) {
+      key = `tmp:${this.nextTempKey++}`;
+    } else {
+      key = this.freshKey();
+    }
+    return this.enqueueAdd(key, values, options.afterKey, temporary, true);
+  }
+
+  private freshKey(): string {
+    for (let i = 0; i < 100; i++) {
+      const key = this.makeKey();
+      if (!this.retired.has(key) && !this.rows.has(key)) return key;
+    }
+    throw new Error('generateKey keeps returning keys that are taken or were removed');
+  }
+
+  private enqueueAdd(
+    key: string,
+    values: Record<string, unknown>,
+    afterKey: string | null | undefined,
+    temporary: boolean,
+    insertInEngine: boolean
+  ): string {
     const wire: WireValues = {};
     for (const [k, v] of Object.entries(values)) {
       if (k === this.idField && !this.info?.columns.some((c) => c.key === k)) continue;
       wire[k] = this.toWire(this.info?.columns.find((c) => c.key === k), v);
     }
     this.rows.set(key, { version: 1, values: wire, pendingAdd: true, pendingRemove: false });
-    if (this.mode === 'rows') {
-      this.adapter!.insert(key, this.displayData(key), options.afterKey);
-    }
+    if (this.mode === 'rows' && insertInEngine) this.adapter!.insert(key, this.displayData(key), afterKey);
     const op: Operation = { op: 'add', key, values: { ...wire } };
     if (temporary) op.temporary = true;
-    if (options.afterKey !== undefined) op.afterKey = options.afterKey;
+    if (afterKey !== undefined) op.afterKey = afterKey;
     this.queue.push(op);
     this.pump();
     return key;
+  }
+
+  /**
+   * Row adds, removes and moves made on the engine by the app or a row drag. The engine has
+   * already applied them, so they are only recorded and sent. Changes this client makes
+   * carry `SYNC_SOURCE` and never arrive here.
+   */
+  private onEngineRows(e: RowsChangedEvent<T>): void {
+    if (!this.running || !this.info) return;
+    for (const { row } of e.removed) this.removeRow(String(row.id));
+    for (const { row, index } of e.added) {
+      const afterKey = this.adapter!.keyBefore(index);
+      let key = String(row.id);
+      if (this.rows.has(key) && !this.rows.get(key)!.pendingRemove) continue;
+      const mode = this.info.keyMode;
+      let temporary = key.startsWith('tmp:');
+      if (mode === 'server' && !temporary) {
+        temporary = true;
+        const tmp = `tmp:${this.nextTempKey++}`;
+        this.adapter!.replaceKey(key, tmp, this.idField);
+        key = tmp;
+      }
+      if (this.retired.has(key)) {
+        this.emit({
+          type: 'rejected',
+          operation: { op: 'add', key, values: {} },
+          error: { code: 'duplicate_key', message: `The key ${key} was removed and cannot be used again` },
+        });
+        this.adapter!.remove(key);
+        continue;
+      }
+      const data = row.data as Record<string, unknown>;
+      const values: Record<string, unknown> = {};
+      for (const col of this.info.columns) if (col.key in data) values[col.key] = data[col.key];
+      this.enqueueAdd(key, values, afterKey, temporary, false);
+    }
+    for (const m of e.moved) {
+      const after = this.adapter!.keyBefore(m.toIndex);
+      this.moveRow(String(m.rowId), after);
+    }
   }
 
   /** Delete a row now and send it. Returns false when the client does not hold the row. */
@@ -350,6 +434,7 @@ export class SyncClient<T = Record<string, unknown>> {
     const op: Operation = { op: 'remove', key };
     if (!this.hasPending(key)) op.baseVersion = row.version;
     row.pendingRemove = true;
+    this.retired.add(key);
     if (this.mode === 'rows') this.adapter!.remove(key);
     this.queue.push(op);
     this.pump();
@@ -387,6 +472,11 @@ export class SyncClient<T = Record<string, unknown>> {
       blockSize,
       maxCachedBlocks: options.maxCachedBlocks,
       getRows: async (request: ServerBlockRequest): Promise<ServerBlockResponse<T>> => {
+        this.view = {
+          sort: new Set(request.sortModel.map((s) => String(s.colKey))),
+          filter: new Set(request.filters.map((f) => String(f.colKey))),
+          search: request.quickSearch.trim() !== '',
+        };
         const res = await this.transport.getBlock({
           type: 'blockRequest',
           table: this.table,
@@ -465,6 +555,7 @@ export class SyncClient<T = Record<string, unknown>> {
       const pages: BlockResponse[] = [];
       let total = Infinity;
       let seq = -1;
+      let lowest = Infinity;
       let stable = true;
       for (let start = 0; start < total; start += size) {
         const res = await this.transport.getBlock({
@@ -484,10 +575,12 @@ export class SyncClient<T = Record<string, unknown>> {
           break;
         }
         total = res.totalRows;
+        lowest = Math.min(lowest, res.seq);
         pages.push(res);
       }
       if (!stable) continue;
-      this.installRows(pages, seq);
+      // Follow from the lowest seq among the pages kept. Replaying older events is harmless.
+      this.installRows(pages, lowest);
       return;
     }
     throw new TransportError('unavailable', 'The table kept changing while it was being loaded');
@@ -498,13 +591,17 @@ export class SyncClient<T = Record<string, unknown>> {
     const old = this.rows;
     const next = new Map<string, MirrorRow>();
     const order: string[] = [];
+    // A remove that was answered `unknown_row` leaves its flag set until the remove event
+    // comes. A reload ends that wait, and after a fixture reset the row is back.
+    const removing = new Set<string>();
+    for (const op of this.allOps()) if (op.op === 'remove') removing.add(op.key);
     for (const page of pages) {
       for (const r of page.rows) {
         next.set(r.key, {
           version: r.version,
           values: { ...r.values },
           pendingAdd: false,
-          pendingRemove: old.get(r.key)?.pendingRemove ?? false,
+          pendingRemove: removing.has(r.key) && (old.get(r.key)?.pendingRemove ?? false),
         });
         order.push(r.key);
       }
@@ -682,7 +779,7 @@ export class SyncClient<T = Record<string, unknown>> {
       case 'move':
         if (awaitEvent) this.awaiting.push({ seq, key });
         if (this.mode === 'rows') this.orderDirty = true;
-        else this.invalidateQueued = true;
+        else if (op.op === 'remove' || this.view.sort.size === 0) this.invalidateQueued = true;
         break;
     }
     touched.add(key);
@@ -1017,9 +1114,7 @@ export class SyncClient<T = Record<string, unknown>> {
         }
         this.placeInOrder(entry.key, entry.afterKey);
         const held = this.rows.get(entry.key)!;
-        if (!held.pendingRemove && !this.adapter!.has(entry.key)) {
-          this.adapter!.insert(entry.key, this.displayData(entry.key), entry.afterKey);
-        }
+        if (!held.pendingRemove) this.adapter!.insert(entry.key, this.displayData(entry.key), entry.afterKey);
         if (own || structuralBusy) this.orderDirty = true;
         touched.add(entry.key);
         break;
@@ -1035,7 +1130,8 @@ export class SyncClient<T = Record<string, unknown>> {
       case 'remove': {
         const i = this.order.indexOf(entry.key);
         if (i >= 0) this.order.splice(i, 1);
-        if (this.rows.delete(entry.key) && this.adapter!.has(entry.key)) this.adapter!.remove(entry.key);
+        this.retired.add(entry.key);
+        if (this.rows.delete(entry.key)) this.adapter!.remove(entry.key);
         if (own || structuralBusy) this.orderDirty = true;
         break;
       }
@@ -1051,19 +1147,29 @@ export class SyncClient<T = Record<string, unknown>> {
     }
   }
 
+  /**
+   * Which loaded blocks go stale. An update to a loaded row is applied in place unless a
+   * field is a column the current sort, filters or search use. An update to a row we do not
+   * hold matters only when a filter or search is on and a field is a filtered or searched
+   * column. Adds and removes always matter. A move matters only with no sort.
+   */
   private applyEntryToBlocks(entry: ChangeEntry, own: boolean): void {
     const row = this.rows.get(entry.key);
     switch (entry.kind) {
-      case 'update':
-        if (row && entry.version > row.version) {
+      case 'update': {
+        if (row) {
+          if (entry.version <= row.version) break;
           row.version = entry.version;
           Object.assign(row.values, entry.fields);
-          if (!own) this.invalidateQueued = true;
+          if (this.usedByView(Object.keys(entry.fields), true)) this.invalidateQueued = true;
+        } else if (this.usedByView(Object.keys(entry.fields), false)) {
+          this.invalidateQueued = true;
         }
         break;
+      }
       case 'move':
         if (row && entry.version > row.version) row.version = entry.version;
-        this.invalidateQueued = true;
+        if (this.view.sort.size === 0) this.invalidateQueued = true;
         break;
       case 'add':
         if (own && entry.tempKey !== undefined && entry.tempKey !== entry.key) {
@@ -1073,9 +1179,21 @@ export class SyncClient<T = Record<string, unknown>> {
         break;
       case 'remove':
         this.rows.delete(entry.key);
+        this.retired.add(entry.key);
         this.invalidateQueued = true;
         break;
     }
+  }
+
+  /** Does a change to these fields touch a column the current query depends on? */
+  private usedByView(fields: string[], loaded: boolean): boolean {
+    const { sort, filter, search } = this.view;
+    for (const f of fields) {
+      if (filter.has(f)) return true;
+      if (search && this.info?.columns.find((c) => c.key === f)?.searchable !== false) return true;
+      if (loaded && sort.has(f)) return true;
+    }
+    return false;
   }
 
   private placeInOrder(key: string, afterKey: string | null): void {

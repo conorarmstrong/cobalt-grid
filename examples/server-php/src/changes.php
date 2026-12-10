@@ -131,7 +131,7 @@ function cg_events(array $t): void
     }
 }
 
-/** Puts the fixture table back to its seed. Test servers only. */
+/** Puts the fixture table back to its seed and uses up one sequence number. Test servers only. */
 function cg_conformance_reset(): string
 {
     $t = cg_table('cg_conformance');
@@ -141,7 +141,9 @@ function cg_conformance_reset(): string
         cg_seed($pdo, $t);
         cg_query($pdo, 'DELETE FROM cg_changes WHERE tbl = ?', [$t['name']]);
         cg_query($pdo, 'DELETE FROM cg_results WHERE tbl = ?', [$t['name']]);
-        cg_query($pdo, 'UPDATE cg_meta SET retained_from = seq, next_key = 9001 WHERE tbl = ?', [$t['name']]);
+        cg_query($pdo, 'DELETE FROM cg_removed WHERE tbl = ?', [$t['name']]);
+        // seq goes up by one and no event is recorded, so every earlier client is behind retained_from.
+        cg_query($pdo, 'UPDATE cg_meta SET seq = seq + 1, retained_from = seq + 1, next_key = 9001 WHERE tbl = ?', [$t['name']]);
         $seq = cg_meta($pdo, $t['name'])['seq'];
         $pdo->exec('COMMIT');
     } catch (Throwable $e) {

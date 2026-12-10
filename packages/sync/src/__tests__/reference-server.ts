@@ -70,6 +70,9 @@ export class ReferenceServer {
   private retainedFrom = 0;
   private results = new Map<string, MutationResult>();
   private nextRealKey = 9000;
+  /** Keys of removed rows. They are never accepted again until a fixture reset. */
+  private removedKeys = new Set<string>();
+  private readonly seedCount: number;
   private readonly retain: number;
   private subscribers = new Set<(ev: ChangeEvent) => void>();
   /** Count of mutations whose operations were applied, for tests that check idempotency. */
@@ -82,11 +85,17 @@ export class ReferenceServer {
     this.maxOperations = options.maxOperations ?? 100;
     this.maxChanges = options.maxChanges ?? 100;
     this.retain = options.retain ?? 1000;
-    const n = options.rows ?? 0;
-    for (let i = 1; i <= n; i++) {
+    this.seedCount = options.rows ?? 0;
+    this.rows = this.seedRows();
+  }
+
+  private seedRows(): Row[] {
+    const rows: Row[] = [];
+    for (let i = 1; i <= this.seedCount; i++) {
       const key = `r${String(i).padStart(3, '0')}`;
-      this.rows.push({ key, version: 1, values: { name: `Row ${i}`, qty: i, note: null, code: `C-${i}` } });
+      rows.push({ key, version: 1, values: { name: `Row ${i}`, qty: i, note: null, code: `C-${i}` } });
     }
+    return rows;
   }
 
   // ==================== READS ====================
@@ -157,6 +166,20 @@ export class ReferenceServer {
     this.retainedFrom = this.seq;
   }
 
+  /**
+   * The fixture reset of the protocol: seed rows at version 1, seq up by exactly 1 with no
+   * event, history gone, removed keys and stored results forgotten. Returns the new seq.
+   */
+  fixtureReset(): number {
+    this.rows = this.seedRows();
+    this.seq++;
+    this.history = [];
+    this.retainedFrom = this.seq;
+    this.removedKeys.clear();
+    this.results.clear();
+    return this.seq;
+  }
+
   // ==================== WRITES ====================
 
   mutate(m: Mutation): MutationResult {
@@ -218,6 +241,7 @@ export class ReferenceServer {
         const i = this.rows.findIndex((r) => r.key === key);
         if (i < 0) return;
         this.rows.splice(i, 1);
+        this.removedKeys.add(key);
         entries.push({ kind: 'remove', key });
       },
     };
@@ -326,7 +350,9 @@ export class ReferenceServer {
         if (temporary && this.keyMode === 'client') return reject('bad_request', 'temporary keys refused', op.key);
         if (!temporary && this.keyMode === 'server') return reject('bad_request', 'client keys refused', op.key);
         if (temporary && tempKeys.has(op.key)) return reject('bad_request', 'temporary key reused', op.key);
-        if (!temporary && this.find(op.key)) return reject('duplicate_key', 'key exists', op.key);
+        if (!temporary && (this.find(op.key) || this.removedKeys.has(op.key))) {
+          return reject('duplicate_key', 'key exists or was removed', op.key);
+        }
         const values: WireValues = { name: null, qty: null, note: null, code: null };
         for (const [c, v] of Object.entries(op.values ?? {})) {
           if (!colKnown(c)) return reject('bad_request', 'unknown column', op.key);
@@ -365,6 +391,7 @@ export class ReferenceServer {
           });
         }
         this.rows.splice(i, 1);
+        this.removedKeys.add(key);
         entries.push({ kind: 'remove', key });
         return { index, op: 'remove', status: 'applied', key };
       }

@@ -146,7 +146,7 @@ export function makeHarness(
   const server = new ReferenceServer({ rows: 5, ...options.server });
   const transport = new FakeTransport(server);
   if (options.push) transport.enablePush();
-  const engine = new GridEngine({ columns: COLUMNS, rows: [] });
+  const engine = new GridEngine({ columns: COLUMNS, rows: [], strictRowKeys: true });
   let keyN = 0;
   const client = new SyncClient({
     transport,

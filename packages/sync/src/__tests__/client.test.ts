@@ -376,7 +376,7 @@ describe('reconnecting a push stream', () => {
     await h.start();
     expect(h.transport.subscribeCalls).toEqual([0]);
     h.server.external((api) => api.set('r001', 'note', 'a'));
-    h.transport.pushEvent(h.transport.eventsAfter(0)[0]);
+    for (const ev of h.transport.eventsAfter(0)) h.transport.pushEvent(ev);
 
     h.transport.handlers!.onClose(new TransportError('network', 'dropped'));
     await h.run(900);
@@ -650,11 +650,13 @@ describe('server-side row model', () => {
     const transport = new FakeTransport(server);
     let refreshed = 0;
     const engine = {
-      applyTransaction: () => ({ added: [], updated: [], removed: [] }),
+      applyTransaction: () => ({ added: [], updated: [], removed: [], unmatchedUpdates: [], unmatchedRemoves: [] }),
       getRowById: () => undefined,
       getState: () => ({ rawRows: [] }),
       setRows: () => undefined,
       moveRow: () => false,
+      replaceRowId: () => false,
+      onRowsChanged: () => () => undefined,
       refreshServerSide: () => {
         refreshed++;
       },
@@ -667,5 +669,230 @@ describe('server-side row model', () => {
     server.external((api) => api.add({ name: 'new' }, null));
     await sim.runFor(1100);
     expect(refreshed).toBe(before + 1);
+  });
+});
+
+describe('server-side row model staleness', () => {
+  async function setup() {
+    const sim = new Sim();
+    const server = new ReferenceServer({ rows: 5 });
+    const transport = new FakeTransport(server);
+    const client = new SyncClient({ transport, table: 'items', mode: 'blocks', clientId: 'me', timers: sim.timers, pollIntervalMs: 1000 });
+    const p = client.start();
+    await sim.runFor(50);
+    await p;
+    let invalidations = 0;
+    client.subscribe((e) => e.type === 'invalidate' && invalidations++);
+    const ds = client.createServerDataSource({ blockSize: 3 });
+    const load = (over: Partial<Parameters<typeof ds.getRows>[0]> = {}) =>
+      ds.getRows({ startRow: 0, endRow: 3, sortModel: [], filters: [], quickSearch: '', groupColumns: [], ...over });
+    return { sim, server, client, load, count: () => invalidations };
+  }
+  const settle = (sim: Sim) => sim.runFor(1100);
+
+  it('applies an update to a loaded row in place when no query column changed', async () => {
+    const { sim, server, load, count } = await setup();
+    await load({ sortModel: [{ colKey: 'name', direction: 'asc' }], filters: [{ colKey: 'qty', operator: 'equals', value: 1 }] });
+    server.external((api) => api.set('r001', 'note', 'x'));
+    await settle(sim);
+    expect(count()).toBe(0);
+    const res = await load();
+    expect((res.rows[0] as Record<string, unknown>).note).toBe('x');
+  });
+
+  it('shows the new values and marks blocks stale when a sorted column changes', async () => {
+    const { sim, server, load, count } = await setup();
+    await load({ sortModel: [{ colKey: 'name', direction: 'asc' }] });
+    server.external((api) => api.set('r001', 'name', 'zzz'));
+    await settle(sim);
+    expect(count()).toBe(1);
+    expect(((await load()).rows[0] as Record<string, unknown>).name).toBe('zzz');
+  });
+
+  it('marks blocks stale when a filtered column of a loaded row changes', async () => {
+    const { sim, server, load, count } = await setup();
+    await load({ filters: [{ colKey: 'qty', operator: 'greaterThan', value: 0 }] });
+    server.external((api) => api.set('r001', 'qty', 0));
+    await settle(sim);
+    expect(count()).toBe(1);
+  });
+
+  it('marks blocks stale when quick search is on and a searchable column changes', async () => {
+    const { sim, server, load, count } = await setup();
+    await load({ quickSearch: 'row' });
+    server.external((api) => api.set('r001', 'note', 'x'));
+    await settle(sim);
+    expect(count()).toBe(1);
+  });
+
+  it('skips an update to a row that is not loaded unless a filter or search column changed', async () => {
+    const { sim, server, load, count } = await setup();
+    await load();
+    server.external((api) => api.set('r005', 'name', 'far'));
+    await settle(sim);
+    expect(count()).toBe(0);
+    await load({ filters: [{ colKey: 'qty', operator: 'equals', value: 9 }] });
+    server.external((api) => api.set('r005', 'note', 'far'));
+    await settle(sim);
+    expect(count()).toBe(0);
+    server.external((api) => api.set('r005', 'qty', 9));
+    await settle(sim);
+    expect(count()).toBe(1);
+  });
+
+  it('ignores a sorted column for a row that is not loaded', async () => {
+    const { sim, server, load, count } = await setup();
+    await load({ sortModel: [{ colKey: 'name', direction: 'asc' }] });
+    server.external((api) => api.set('r005', 'name', 'far'));
+    await settle(sim);
+    expect(count()).toBe(0);
+  });
+
+  it('marks blocks stale for a move only when the sort model is empty', async () => {
+    const { sim, server, client, load, count } = await setup();
+    await load({ sortModel: [{ colKey: 'name', direction: 'asc' }] });
+    client.moveRow('r001', 'r003');
+    await settle(sim);
+    expect(count()).toBe(0);
+    await load();
+    const before = count();
+    client.moveRow('r002', null);
+    await settle(sim);
+    expect(count()).toBeGreaterThan(before);
+    expect(server.rows[0].key).toBe('r002');
+  });
+
+  it('marks blocks stale for every add and remove', async () => {
+    const { sim, server, load, count } = await setup();
+    await load({ sortModel: [{ colKey: 'name', direction: 'asc' }] });
+    server.external((api) => api.add({ name: 'n' }, null));
+    await settle(sim);
+    expect(count()).toBe(1);
+    server.external((api) => api.remove('r001'));
+    await settle(sim);
+    expect(count()).toBe(2);
+  });
+});
+
+describe('resync after a reset', () => {
+  it('starts from the seq that follows a fixture reset', async () => {
+    const h = makeHarness();
+    await h.start();
+    h.edit('r001', 'name', 'a');
+    await h.run(2500);
+    const before = h.server.seq;
+    expect(h.server.fixtureReset()).toBe(before + 1);
+    await h.run(2500);
+    expect(h.events).toContainEqual({ type: 'resync', reason: 'expired' });
+    expect(h.client.lastAppliedSeq).toBe(before + 1);
+    expect(h.cell('r001', 'name')).toBe('Row 1');
+  });
+});
+
+describe('retired keys', () => {
+  it('does not accept a removed key again and the client does not reuse it', async () => {
+    const h = makeHarness();
+    await h.start();
+    h.client.removeRow('r003');
+    await h.run(2500);
+    expect(() => h.client.addRow({ name: 'again' }, { key: 'r003' })).toThrow();
+    const res = h.server.mutate({
+      type: 'mutation',
+      table: 'items',
+      clientId: 'other',
+      mutationId: '1',
+      operations: [{ op: 'add', key: 'r003', values: { name: 'x' } }],
+    });
+    expect(res.results[0].error?.code).toBe('duplicate_key');
+  });
+
+  it('draws another key when the generator returns a retired one', async () => {
+    const seq = ['dup', 'dup', 'fresh'];
+    const h = makeHarness({ client: { generateKey: () => seq.shift() ?? 'last' } });
+    await h.start();
+    const first = h.client.addRow({ name: 'a' });
+    expect(first).toBe('dup');
+    await h.run(2500);
+    h.client.removeRow('dup');
+    await h.run(2500);
+    expect(h.client.addRow({ name: 'b' })).toBe('fresh');
+  });
+
+  it('forgets retired keys on a fixture reset in the server only', async () => {
+    const h = makeHarness();
+    await h.start();
+    h.server.external((api) => api.remove('r002'));
+    h.server.fixtureReset();
+    const res = h.server.mutate({
+      type: 'mutation',
+      table: 'items',
+      clientId: 'other',
+      mutationId: '2',
+      operations: [{ op: 'add', key: 'k-1', values: { name: 'x' } }],
+    });
+    expect(res.results[0].status).toBe('applied');
+    expect(h.server.rows.map((r) => r.key)).toContain('r002');
+  });
+});
+
+describe('engine row events', () => {
+  it('sends a row added straight to the engine, with its position', async () => {
+    const h = makeHarness();
+    await h.start();
+    h.engine.addRow({ id: 'mine', name: 'direct', qty: 3 }, 2);
+    await h.run(2500);
+    expect(h.transport.mutations[0].operations[0]).toEqual({
+      op: 'add',
+      key: 'mine',
+      values: { name: 'direct', qty: 3 },
+      afterKey: 'r002',
+    });
+    expect(h.server.rows.map((r) => r.key)).toEqual(['r001', 'r002', 'mine', 'r003', 'r004', 'r005']);
+  });
+
+  it('sends rows removed and moved on the engine', async () => {
+    const h = makeHarness();
+    await h.start();
+    h.engine.removeRows(['r002']);
+    h.engine.moveRow('r005', 'r001');
+    await h.run(2500);
+    expect(h.server.rows.map((r) => r.key)).toEqual(keys(h));
+    expect(h.server.rows.map((r) => r.key)).toEqual(['r005', 'r001', 'r003', 'r004']);
+  });
+
+  it('gives an engine-added row a temporary key when the server picks keys', async () => {
+    const h = makeHarness({ server: { keyMode: 'server' } });
+    await h.start();
+    h.engine.addRow({ id: 'local', name: 'direct' });
+    expect(keys(h)).toContain('tmp:1');
+    await h.run(2500);
+    expect(h.transport.mutations[0].operations[0]).toMatchObject({ op: 'add', key: 'tmp:1', temporary: true });
+    expect(keys(h)).toContain('s9000');
+    expect(h.server.rows.map((r) => r.key)).toEqual(keys(h));
+  });
+
+  it('does not send what the client itself applies', async () => {
+    const h = makeHarness({ push: true });
+    await h.start();
+    h.server.external((api) => api.add({ name: 'ext' }, 'r001'));
+    h.server.external((api) => api.remove('r004'));
+    await h.run(100);
+    for (const ev of h.transport.eventsAfter(0)) h.transport.pushEvent(ev);
+    h.client.addRow({ name: 'own' });
+    await h.run(2500);
+    expect(h.transport.mutations).toHaveLength(1);
+    expect(h.transport.mutations[0].operations).toHaveLength(1);
+    expect(h.server.rows.map((r) => r.key)).toEqual(keys(h));
+  });
+
+  it('keeps selection on a row whose temporary key is replaced', async () => {
+    const h = makeHarness({ server: { keyMode: 'server' } });
+    await h.start();
+    const key = h.client.addRow({ name: 'new' });
+    h.engine.toggleRowSelection(key, true);
+    await h.run(2500);
+    const real = keys(h).find((k) => k.startsWith('s'))!;
+    expect(h.engine.getState().selectedRowIds.has(real)).toBe(true);
+    expect(h.engine.getState().selectedRowIds.has(key)).toBe(false);
   });
 });

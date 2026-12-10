@@ -65,7 +65,7 @@ async function runScenario(sc: Scenario): Promise<string[]> {
 
   const clients: Array<{ engine: GridEngine; transport: SimTransport; client: SyncClient }> = [];
   for (let i = 0; i < sc.clients; i++) {
-    const engine = new GridEngine({ columns: COLUMNS, rows: [] });
+    const engine = new GridEngine({ columns: COLUMNS, rows: [], strictRowKeys: true });
     const transport = new SimTransport(server, sim, rng, { push: sc.push });
     let keyN = 0;
     const client = new SyncClient({
@@ -122,18 +122,29 @@ async function runScenario(sc: Scenario): Promise<string[]> {
       c.client.applyLocalChanges([{ rowId: row.id, colKey: col, before, after: value }], 'edit');
     } else if (roll < 56) {
       const after = rng() < 0.2 ? undefined : rng() < 0.2 || rows.length === 0 ? null : String(pick(rows).id);
-      const added = c.client.addRow({ name: `n${valueN++}`, qty: Math.floor(rng() * 30) }, after === undefined ? {} : { afterKey: after });
-      trace.push(`${clients.indexOf(c)} t=${sim.now} add ${added} after ${String(after)}`);
+      const idx = clients.indexOf(c);
+      if (rng() < 0.4) {
+        // Add on the engine and let the row event reach the client.
+        const at = after === undefined ? undefined : after === null ? 0 : c.engine.getState().rawRows.findIndex((r) => r.id === after) + 1;
+        const key = `e${idx}-${valueN++}`;
+        c.engine.addRow({ id: key, name: `n${valueN++}`, qty: Math.floor(rng() * 30) }, at);
+        trace.push(`${idx} t=${sim.now} engine add ${key} at ${String(at)}`);
+      } else {
+        const added = c.client.addRow({ name: `n${valueN++}`, qty: Math.floor(rng() * 30) }, after === undefined ? {} : { afterKey: after });
+        trace.push(`${idx} t=${sim.now} add ${added} after ${String(after)}`);
+      }
     } else if (roll < 68 && rows.length > 0) {
       const gone = String(pick(rows).id);
       trace.push(`${clients.indexOf(c)} t=${sim.now} remove ${gone}`);
-      c.client.removeRow(gone);
+      if (rng() < 0.4) c.engine.removeRows([gone]);
+      else c.client.removeRow(gone);
     } else if (roll < 79 && rows.length > 1) {
       const row = pick(rows);
       const target = rng() < 0.2 ? null : String(pick(rows).id);
       if (target !== String(row.id)) {
         trace.push(`${clients.indexOf(c)} t=${sim.now} move ${String(row.id)} after ${String(target)}`);
-        c.client.moveRow(String(row.id), target);
+        if (rng() < 0.4) c.engine.moveRow(row.id, target === null ? rows[0].id : target);
+        else c.client.moveRow(String(row.id), target);
       }
     } else if (roll < 85) {
       const live = server.rows;
@@ -152,6 +163,9 @@ async function runScenario(sc: Scenario): Promise<string[]> {
       }, 500 + rng() * 15_000);
     } else if (roll < 94) {
       server.expireHistory();
+    } else if (roll < 97) {
+      server.fixtureReset();
+      trace.push(`t=${sim.now} fixture reset`);
     }
     await sim.runFor(rng() * 1500);
   }

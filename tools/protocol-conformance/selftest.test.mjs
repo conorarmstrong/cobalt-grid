@@ -35,14 +35,14 @@ function runCli(args) {
   });
 }
 
-test('the kit covers every checklist number from 1 to 64', () => {
-  assert.deepEqual(tests.map((t) => t.n).sort((a, b) => a - b), Array.from({ length: 64 }, (_, i) => i + 1));
+test('the kit covers every checklist number from 1 to 68', () => {
+  assert.deepEqual(tests.map((t) => t.n).sort((a, b) => a - b), Array.from({ length: 68 }, (_, i) => i + 1));
 });
 
 test('the correct reference server passes every test', async () => {
   await withServer({}, async (url) => {
     const results = await runKit({ url });
-    assert.equal(results.length, 64);
+    assert.equal(results.length, 68);
     const failed = results.filter((r) => r.status === 'fail');
     assert.deepEqual(failed, []);
     assert.equal(results.filter((r) => r.status === 'skip').length, 0);
@@ -61,6 +61,9 @@ const BROKEN = {
   'replay-twice': [51, 53],
   'reject-bumps-seq': [35],
   'nulls-first': [17],
+  'reset-keeps-seq': [61, 65, 68],
+  'reuse-keys': [66],
+  'stale-long-poll': [68],
 };
 
 for (const [mode, expected] of Object.entries(BROKEN)) {

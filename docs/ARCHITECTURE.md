@@ -251,7 +251,7 @@ With `serverSide` set, the engine keeps no rows. Two layers share the work: the 
 
 **Failure.** A rejected `getRows` clears the failed blocks from the engine's tracking, sets `serverSide.error`, and leaves the cache as it was. The grid shows the message with a Retry button.
 
-The block request uses a half-open interval (`startRow` inclusive, `endRow` exclusive), while `ensureRowsLoaded` takes an inclusive range. Rows are identified by `data.id`, not by `getRowId`.
+The block request uses a half-open interval (`startRow` inclusive, `endRow` exclusive), while `ensureRowsLoaded` takes an inclusive range. Rows are identified by `getRowId` when it is set, otherwise by `data.id`.
 
 ## The formula engine
 

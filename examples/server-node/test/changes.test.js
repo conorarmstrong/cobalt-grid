@@ -58,6 +58,39 @@ describe('changes since N', () => {
     assert.ok(Date.now() - t0 < 2000);
   });
 
+  test('a fixture reset raises seq by exactly 1 and expires followers', async () => {
+    await rename(1);
+    const before = (await s.info()).seq;
+    const newSeq = await s.reset();
+    assert.equal(newSeq, before + 1);
+    const info = await s.info();
+    assert.equal(info.seq, newSeq);
+    const r = await s.changes(before);
+    assert.deepEqual(r.body, { type: 'reset', table: T, seq: newSeq, reason: 'expired' });
+    const now = await s.changes(newSeq);
+    assert.equal(now.body.type, 'changes');
+    assert.deepEqual(now.body.events, []);
+  });
+
+  test('a reset clears stored mutation results', async () => {
+    const opts = { clientId: 'kit', mutationId: 'same' };
+    assert.equal((await s.mutate([set('r001', 'name', 'A', 'Row 001')], opts)).body.seq, S + 1);
+    await s.reset();
+    const again = await s.mutate([set('r001', 'name', 'B', 'ROW 001')], opts);
+    assert.equal(again.body.results[0].status, 'applied');
+    assert.equal(again.body.results[0].value, 'B');
+  });
+
+  test('a held long poll answers reset when a fixture reset happens', { timeout: 10000 }, async () => {
+    const t0 = Date.now();
+    const waiting = s.changes(S, '&wait=5');
+    await sleep(150);
+    const newSeq = await s.reset();
+    const r = await waiting;
+    assert.deepEqual(r.body, { type: 'reset', table: T, seq: newSeq, reason: 'expired' });
+    assert.ok(Date.now() - t0 < 3000);
+  });
+
   test('ahead and expired give a reset', async () => {
     const ahead = await s.changes(S + 1);
     assert.deepEqual(ahead.body, { type: 'reset', table: T, seq: S, reason: 'ahead' });
@@ -174,6 +207,16 @@ describe('SSE', () => {
     assert.equal(await sse.next(), null);
   });
 
+  test('a held stream gets a reset when a fixture reset happens', async () => {
+    const sse = await open(`/tables/${T}/events?since=${S}`);
+    await sse.next();
+    const newSeq = await s.reset();
+    const r = parse(await sse.next());
+    assert.equal(r.event, 'reset');
+    assert.deepEqual(JSON.parse(r.data), { type: 'reset', table: T, seq: newSeq, reason: 'expired' });
+    assert.equal(await sse.next(), null);
+  });
+
   test('errors before the stream use HTTP', async () => {
     assert.equal((await s.call('GET', `/tables/${T}/events`)).status, 400);
     assert.equal((await s.call('GET', '/tables/nope/events?since=0')).status, 404);
@@ -272,6 +315,15 @@ describe('WebSocket', () => {
     c.send({ type: 'subscribe', table: T, clientId: 'x', since: S });
     await s.mutate([set('r001', 'qty', 3, 1)]);
     assert.equal((await c.next()).seq, S + 1);
+    c.ws.close();
+  });
+
+  test('a subscribed socket gets a reset when a fixture reset happens', async () => {
+    const c = await connect();
+    c.send({ type: 'subscribe', table: T, clientId: 'x', since: S });
+    await sleep(50);
+    const newSeq = await s.reset();
+    assert.deepEqual(await c.next(), { type: 'reset', table: T, seq: newSeq, reason: 'expired' });
     c.ws.close();
   });
 
