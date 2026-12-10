@@ -19,4 +19,9 @@ describe('audit formula A: TEXT formats', () => {
     expect(ev('=TEXT(42,"@")')).toBe('42');
     expect(ev('=TEXT(1/3,"@")')).toBe('0.333333333333333');
   });
+
+  it('prints fractional seconds', () => {
+    expect(ev('=TEXT(45000.123456,"hh:mm:ss.000")')).toBe('02:57:46.598');
+    expect(ev('=TEXT(45000.123456,"ss.0")')).toBe('46.6');
+  });
 });

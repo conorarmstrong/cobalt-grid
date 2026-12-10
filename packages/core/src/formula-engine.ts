@@ -1177,7 +1177,18 @@ function tokenizeFormat(sec: string): FmtToken[] {
 
 function formatDateTokens(serial: number, toks: FmtToken[]): string {
   const ymd = serialToYMD(serial);
-  const total = Math.round((serial - Math.floor(serial)) * 86400);
+  // digits after a seconds token followed by a dot, such as ss.000
+  let fracDigits = 0;
+  toks.forEach((t, i) => {
+    if (t.k !== 'dot' || i === 0 || (toks[i - 1].k !== 's' && !(toks[i - 1].k === 'elapsed' && (toks[i - 1] as { unit: string }).unit === 's'))) return;
+    let n = 0;
+    while (toks[i + 1 + n]?.k === 'ph') n++;
+    fracDigits = Math.max(fracDigits, n);
+  });
+  const pow = Math.pow(10, fracDigits);
+  const ticks = Math.round((serial - Math.floor(serial)) * 86400 * pow);
+  const fracStr = String(ticks % pow).padStart(fracDigits, '0');
+  const total = Math.floor(ticks / pow);
   const secs = total % 60;
   const mins = Math.floor(total / 60) % 60;
   const hours = Math.floor(total / 3600) % 24;
@@ -1234,7 +1245,12 @@ function formatDateTokens(serial: number, toks: FmtToken[]): string {
       case 'dot': out += '.'; break;
       case 'comma': out += ','; break;
       case 'pct': out += '%'; break;
-      case 'ph': out += t.c; break;
+      case 'ph': {
+        let k = idx;
+        while (k > 0 && toks[k - 1].k === 'ph') k--;
+        out += k > 0 && toks[k - 1].k === 'dot' && fracDigits > 0 ? (fracStr[idx - k] ?? '0') : t.c;
+        break;
+      }
       default: break;
     }
   });
