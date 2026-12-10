@@ -9,7 +9,10 @@
     "start": "node src/index.js",
     "start:conformance": "CONFORMANCE=1 node src/index.js",
     "seed": "node src/seed.js",
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "demo:install": "npm install --prefix demo",
+    "demo:build": "npm run build --prefix demo",
+    "demo:dev": "npm run dev --prefix demo"
   },
   "dependencies": {
     "better-sqlite3": "^12.0.0",

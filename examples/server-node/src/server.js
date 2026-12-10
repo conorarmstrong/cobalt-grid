@@ -2,7 +2,7 @@
 
 import { createServer as createHttpServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { dirname, extname, join, normalize, sep } from 'node:path';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { RequestError, badRequest, errorBody, notFound, tooLarge } from './errors.js';
@@ -13,7 +13,8 @@ import { isProtocolInt } from './values.js';
 const MAX_BODY = 1024 * 1024;
 const ID_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
 const SUBPROTOCOL = 'cobalt-grid.v1';
-const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+// The built demo page. Run `npm run demo:build` to make it.
+const DEFAULT_PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'demo', 'dist');
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -31,6 +32,7 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
  * @param {string} [options.dbPath]        SQLite file. Default ':memory:'.
  * @param {string} [options.databaseUrl]   PostgreSQL connection string. When set, Postgres is used and dbPath is ignored.
  * @param {boolean} [options.conformance]  Add the cg_conformance table and POST /conformance/reset. Test servers only.
+ * @param {string} [options.publicDir]     Folder of static files served at /. Default: the built demo page in demo/dist.
  * @param {number} [options.heartbeatMs]   Heartbeat interval for SSE and WebSocket. Default 20000.
  * @param {number} [options.historyKeep]   Change events kept per table. Default 5000.
  * @param {string|null} [options.corsOrigin] Value of Access-Control-Allow-Origin. Default '*'. null turns CORS off.
@@ -42,6 +44,7 @@ export function createServer(options = {}) {
     dbPath = ':memory:',
     databaseUrl,
     conformance = false,
+    publicDir: publicDirOption = DEFAULT_PUBLIC_DIR,
     heartbeatMs = 20000,
     historyKeep,
     corsOrigin = '*',
@@ -49,6 +52,7 @@ export function createServer(options = {}) {
     log = (...args) => console.error(...args),
   } = options;
 
+  const publicDir = resolve(publicDirOption);
   const tables = [ordersTable];
   if (conformance) tables.push(conformanceTable);
   const store = new Store({ path: dbPath, databaseUrl, tables, historyKeep });
@@ -327,8 +331,8 @@ export function createServer(options = {}) {
     } catch {
       rel = '';
     }
-    const file = join(PUBLIC_DIR, rel);
-    if (!rel || !file.startsWith(PUBLIC_DIR + sep)) {
+    const file = join(publicDir, rel);
+    if (!rel || !file.startsWith(publicDir + sep)) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not found');
       return;
@@ -339,7 +343,7 @@ export function createServer(options = {}) {
       res.end(req.method === 'HEAD' ? undefined : data);
     } catch {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not found');
+      res.end(pathname === '/' ? 'The demo page is not built. Run npm run demo:build.' : 'Not found');
     }
   }
 
