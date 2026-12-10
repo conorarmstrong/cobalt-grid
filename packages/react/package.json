@@ -49,7 +49,8 @@
     "LICENSE",
     "README.md",
     "dist",
-    "src/styles/cobalt-grid.css"
+    "src/styles/cobalt-grid.css",
+    "src/styles/cobalt-workbook.css"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",

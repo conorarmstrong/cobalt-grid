@@ -16,6 +16,7 @@ import {
   type CellMutation,
   type CellRange,
   type CellUpdate,
+  type FormulaCellProvider,
   type ColumnDef,
   type ColumnKey,
   type GridOptions,
@@ -48,6 +49,10 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
 }
 
 export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridOptions<T> {
+  /** Use an engine you own, such as a workbook sheet's. The hook then leaves its lifetime to you. */
+  engine?: GridEngine<T>;
+  /** Wrap the formula provider, for example to reach other sheets */
+  extendFormulaProvider?: (base: FormulaCellProvider) => FormulaCellProvider;
   /** Fired after any committed edit, paste, fill, clear, undo or redo */
   onCellValueChanged?: (changes: CellMutation[], source: string) => void;
   /** Fired after rows are added, removed, moved or re-keyed. Cell edits are not reported. */
@@ -67,9 +72,13 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const auditRef = useRef<AuditGovernanceManager | null>(null);
 
   if (!engineRef.current) {
-    const eng = new GridEngine<T>(options);
-    eng.registerPipelineHook(createEnterprisePipelineHook<T>());
-    engineRef.current = eng;
+    if (options.engine) {
+      engineRef.current = options.engine;
+    } else {
+      const eng = new GridEngine<T>(options);
+      eng.registerPipelineHook(createEnterprisePipelineHook<T>());
+      engineRef.current = eng;
+    }
   }
   if (!formulaRef.current) {
     formulaRef.current = new FormulaEngine();
@@ -86,14 +95,17 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const history = historyRef.current;
   const audit = auditRef.current;
 
+  const ownsEngine = !options.engine;
   const [state, setState] = useState<GridState<T>>(() => engine.getState());
 
   // Release the engine's subscriptions on unmount. `attach` undoes `destroy`, so the
   // setup, cleanup, setup sequence React StrictMode runs in development is safe.
   useEffect(() => {
     engine.attach();
-    return () => engine.destroy();
-  }, [engine]);
+    return () => {
+      if (ownsEngine) engine.destroy();
+    };
+  }, [engine, ownsEngine]);
 
   useEffect(() => {
     // Catch anything that changed between first render and subscription
@@ -156,8 +168,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     }
   }, [engine, options.pinnedBottomRows]);
 
+  const extendProvider = options.extendFormulaProvider;
   const provider = useMemo(
-    () => ({
+    () => (extendProvider ?? ((p: FormulaCellProvider) => p))({
       getRawCellValue: (r: number, c: number) => {
         const row = state.visibleRows[r];
         const col = state.visibleColumns[c];
@@ -174,7 +187,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         return typeof raw === 'string' && raw.startsWith('=') ? raw : undefined;
       },
     }),
-    [state.visibleRows, state.visibleColumns]
+    [state.visibleRows, state.visibleColumns, extendProvider]
   );
 
   const formulaSeenRef = useRef(false);

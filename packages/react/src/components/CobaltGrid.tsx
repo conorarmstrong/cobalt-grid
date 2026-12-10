@@ -24,7 +24,7 @@ import {
   type RowId,
   type RowsChangedEvent,
 } from '@cobalt-grid/core';
-import { useCobaltGrid, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
+import { useCobaltGrid, type UseCobaltGridOptions, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { IntegratedChart, type ChartDatum, type ChartSeries, type ChartType } from './IntegratedChart.js';
 import {
   GridRowView,
@@ -81,6 +81,10 @@ export interface ContextMenuParams<T = Record<string, unknown>> {
 
 export interface CobaltGridProps<T = Record<string, unknown>> extends Omit<GridOptions<T>, 'columns'> {
   columns: CobaltGridColumn<T>[];
+  /** An engine you own, such as a workbook sheet's. See `useCobaltGrid`. */
+  engine?: UseCobaltGridOptions<T>['engine'];
+  /** Wrap the formula provider, for example to reach other sheets */
+  extendFormulaProvider?: UseCobaltGridOptions<T>['extendFormulaProvider'];
   theme?: CobaltGridTheme;
   height?: number | string;
   className?: string;
