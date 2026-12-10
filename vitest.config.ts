@@ -16,6 +16,15 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],
+      include: ['packages/core/src/**/*.ts'],
+      exclude: ['packages/core/src/**/*.test.ts', 'packages/core/src/**/__tests__/**'],
+      // Floor set a few points under the measured 97 / 90 / 99 / 97.
+      thresholds: {
+        statements: 94,
+        branches: 86,
+        functions: 95,
+        lines: 94,
+      },
     },
   },
 });
