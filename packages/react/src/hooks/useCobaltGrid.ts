@@ -11,6 +11,7 @@ import {
   parseClipboardMatrix,
   coercePastedValue,
   serializeRangeToTSV,
+  isCellEditable,
   validateGridRows,
   revalidateGridRows,
   type CellMutation,
@@ -54,8 +55,8 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
   onRowsChanged?: (event: RowsChangedEvent<T>) => void;
 }
 
-function isEditable<T>(col: ColumnDef<T>, row: GridRow<T>): boolean {
-  return typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable);
+function isEditable<T>(col: ColumnDef<T>, row: GridRow<T>, s: GridState<T>): boolean {
+  return isCellEditable(col, row, s.treeData);
 }
 
 export function useCobaltGrid<T = Record<string, unknown>>(
@@ -268,7 +269,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         const row = s.visibleRows[item.rowIndex];
         const col = s.visibleColumns[item.colIndex];
         if (!row || !col || row.kind === 'group' || row.kind === 'detail') continue;
-        if (!isEditable(col, row)) continue;
+        if (!isEditable(col, row, s)) continue;
         const before = row.formulas?.[col.key] ?? getCellValue(row, col);
         updates.push({ rowId: row.id, colKey: col.key, value: item.value });
         mutations.push({ rowId: row.id, colKey: col.key, before, after: item.value });
@@ -310,7 +311,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         if (!row || row.kind === 'group' || row.kind === 'detail') return;
         rowCells.forEach((rawStr, dc) => {
           const col = s.visibleColumns[startColIndex + dc];
-          if (!col || !isEditable(col, row)) return;
+          if (!col || !isEditable(col, row, s)) return;
           const coerced = coercePastedValue(rawStr, col);
           const before = row.formulas?.[col.key] ?? getCellValue(row, col);
           if (before === coerced) return;
@@ -351,7 +352,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           if (!row || row.kind === 'group' || row.kind === 'detail') continue;
           for (let c = c0; c <= c1; c++) {
             const col = s.visibleColumns[c];
-            if (!col || !isEditable(col, row)) continue;
+            if (!col || !isEditable(col, row, s)) continue;
             const key = `${String(row.id)}\u0000${col.key}`;
             if (seen.has(key)) continue;
             seen.add(key);

@@ -11,6 +11,7 @@ import {
   formatCellValue,
   getCellValue,
   parseClipboardMatrix,
+  isCellEditable,
   resolveCellSpans,
   serializeRangeToTSV,
   validationCellKey,
@@ -436,7 +437,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (col.dataType === 'boolean' || col.dataType === 'sparkline') return false;
       // Server-side rows are owned by the server; in-grid editing is not wired to it
       if (s.serverSide.enabled) return false;
-      const editable = typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable);
+      const editable = isCellEditable(col, row, stateRef.current.treeData);
       if (!editable) return false;
       editInitialText.current = initialText ?? null;
       scrollToCell(rowIndex, colIndex);
@@ -729,6 +730,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.renderCell = renderCell;
   rowCtx.renderDetailRow = renderDetailRow;
   rowCtx.treeEnabled = state.treeData.enabled;
+  rowCtx.treeAggregate = Boolean(state.treeData.aggregate);
   rowCtx.masterDetailEnabled = state.masterDetail.enabled;
   rowCtx.editInitialText = editInitialText.current;
   rowCtx.commitEdit = commitEdit;
@@ -1147,7 +1149,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     if (key === ' ') {
       if (row && col?.dataType === 'boolean') {
-        const editable = typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable);
+        const editable = isCellEditable(col, row, stateRef.current.treeData);
         if (editable) {
           e.preventDefault();
           commitCellEdit(row.id, col.key, !getCellValue(row, col));
@@ -1487,7 +1489,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                   row.kind !== 'group' &&
                   row.kind !== 'detail' &&
                   !stateRef.current.serverSide.enabled &&
-                  (typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable));
+                  isCellEditable(col, row, stateRef.current.treeData);
                 if (row && col && editable) {
                   commitCellEdit(row.id, col.key, coerceInput(col, formulaBarValue), 'Formula Bar Edit');
                 }

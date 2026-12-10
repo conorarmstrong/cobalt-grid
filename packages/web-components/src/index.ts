@@ -8,6 +8,7 @@ import {
   exportToXlsxBytes,
   formatCellValue,
   getCellValue,
+  isTreeAggregateCell,
   isFormulaError,
   type ColumnDef,
   type GridRow,
@@ -616,7 +617,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         } else {
           const val = this.evaluateCell(rIdx, cIdx);
           td.textContent = formatCellValue(val, row, col);
-          if (isEditableAttr || col.editable) {
+          if (!isTreeAggregateCell(col, row, state.treeData) && (isEditableAttr || col.editable)) {
             td.addEventListener('dblclick', () => {
               this.editing = { rowIndex: rIdx, colIndex: cIdx };
               this.render();

@@ -339,6 +339,7 @@ Set `treeData.aggregate` to `true` and parent rows show an aggregate of their le
 
 - A leaf is a row with no children. Only leaves are aggregated. Intermediate parents are not double counted.
 - A parent can carry its own data. In a column with an `aggFunc`, the parent shows the aggregate and its own value is not included. Other columns keep the parent's own values. The input row is not changed. Only the parent row in the output has the new values.
+- An aggregate cell on a parent row is read-only, whatever the column's `editable` says. That is a parent row, in a column with an `aggFunc`, while `aggregate` is on. Other columns on the parent stay editable, and so do leaf rows. Typing, paste, fill, clear and the formula bar all skip these cells. `isCellEditable(col, row, treeData)` and `isTreeAggregateCell(col, row, treeData)` from `@cobalt-grid/core` give the same answer. `engine.updateCell` is a programmatic write and does not apply the check.
 - In a path tree, a filler parent with no row of its own is a `group` row. Its aggregates sit in `data`, and `data.name` holds the label.
 - Rows that share a path with another row are leaves of the shared node's parent.
 - Aggregates cover the whole subtree, including rows hidden by a collapsed ancestor. Expanding or collapsing never changes them.
