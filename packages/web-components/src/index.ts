@@ -576,12 +576,19 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
             if (finished) return;
             finished = true;
             this.editing = null;
+            const raw0 = getCellValue(row, col);
+            if (inp.value === (raw0 == null ? '' : String(raw0))) {
+              this.render();
+              return;
+            }
+            const numeric = ['number', 'currency', 'percent', 'progress', 'rating'].includes(col.dataType ?? '');
+            const bool = inp.value.trim().toLowerCase();
             const nextVal =
-              col.dataType === 'number' || col.dataType === 'currency'
-                ? inp.value.trim() !== '' && !Number.isNaN(Number(inp.value))
-                  ? Number(inp.value)
-                  : inp.value
-                : inp.value;
+              numeric && inp.value.trim() !== '' && !Number.isNaN(Number(inp.value))
+                ? Number(inp.value)
+                : col.dataType === 'boolean' && (bool === 'true' || bool === 'false')
+                  ? bool === 'true'
+                  : inp.value;
             this.engine.updateCell(row.id, col.key, nextVal);
             this.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value: nextVal });
           };
