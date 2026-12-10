@@ -27,6 +27,8 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 19. [Standalone React components](#standalone-react-components)
 20. [The custom element](#the-custom-element)
 21. [localeText keys](#localetext-keys)
+22. [Supporting core types](#supporting-core-types)
+23. [The sync package](#the-sync-package)
 
 ## Packages and imports
 
@@ -247,6 +249,8 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 ### Other exported types
 
 `CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'json' \| 'pdf'`), `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
+
+Each standalone component also exports its props type: `SparklineProps`, `IntegratedChartProps`, `KanbanViewProps`, `GanttViewProps` and `CalendarViewProps`. Their props are listed under [Standalone React components](#standalone-react-components).
 
 ## CobaltGridApi and useCobaltGrid
 
@@ -987,7 +991,7 @@ If the element contains a `<table>` and has no columns yet, it reads it in `conn
 
 Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, and `announceFiltered` takes `{n}`.
 
-The toolbar's `aria-label` ("Grid toolbar"), the formula input's `aria-label` ("Formula"), the chart drawer including its legend and text alternative, and the Kanban, Gantt and calendar views use fixed English text and are not covered by `localeText`. `copyMarkdown` is defined but is not shown anywhere at present.
+The chart drawer including its legend and text alternative, and the Kanban, Gantt and calendar views use fixed English text and are not covered by `localeText`. `copyMarkdown` is defined but is not shown anywhere at present.
 
 | Key | Default text |
 | --- | --- |
@@ -1089,6 +1093,8 @@ The toolbar's `aria-label` ("Grid toolbar"), the formula input's `aria-label` ("
 | `announceGroupExpanded` | {group} expanded |
 | `ascending` | ascending |
 | `descending` | descending |
+| `toolbarLabel` | Grid toolbar |
+| `formulaLabel` | Formula |
 
 ### Locale packs
 
@@ -1102,3 +1108,121 @@ import { de } from '@cobalt-grid/react/locales/de';
 ```
 
 The other packs are `@cobalt-grid/react/locales/fr` (export `fr`) and `@cobalt-grid/react/locales/es` (export `es`). To change a few strings, spread the pack: `localeText={{ ...de, noRows: 'Nichts da' }}`. Every pack keeps the `{n}`, `{col}` and `{dir}` placeholders.
+
+## Supporting core types
+
+Types exported from `@cobalt-grid/core` that appear in the signatures above.
+
+| Type | Definition | Used by |
+| --- | --- | --- |
+| `CellValue` | `unknown` | An alias for a cell's raw value. |
+| `SortDirection` | `'asc' \| 'desc'` | `SortModelItem`. |
+| `GridRowKind` | `'data' \| 'group' \| 'detail' \| 'pinned-top' \| 'pinned-bottom' \| 'loading'` | The `kind` of a `GridRow`. |
+| `RowKeyErrorCode` | `'missing-key' \| 'duplicate-key'` | The `code` of `RowKeyError`. |
+| `RowPredicate<T>` | `(row: GridRow<T>) => boolean` | The tests that `filterRows` builds from a filter. |
+| `GridListener<T>` | `(state: GridState<T>) => void` | The argument of `engine.subscribe`. |
+| `RowsChangedListener<T>` | `(event: RowsChangedEvent<T>) => void` | The argument of `engine.onRowsChanged`. |
+| `CellCoord` | `{ col, row, absCol?, absRow? }`, zero-based | `parseCellRef` and `formatCellRef`. `absCol` and `absRow` mark `$` references. |
+| `NormalizedRange` | `{ minRow, maxRow, minCol, maxCol }` | Returned by `normalizeRange`. |
+| `SelectionStats` | `{ count, numericCount, sum, avg, min, max }` | Returned by `computeSelectionStats`. `avg`, `min` and `max` are `number \| null`. |
+| `PivotResult<T>` | `{ columns, rows }` | Returned by `buildPivotTable`. |
+| `TransposedResult` | `{ columns, rows }` | Returned by `transposeGrid`. |
+| `AutoMergeSpan` | `{ rowSpan, covered }` | The values of the map from `computeAutoMergeSpans`. |
+| `CellVisualStyle` | `{ background?, color?, fontWeight?: 'normal' \| 'bold', fontStyle?: 'normal' \| 'italic' }` | `CellFormatStore.setCellStyle` and `getCellStyle`. |
+| `AIGridSchemaColumn` | `{ key, title, dataType, editable, nullable, sampleValues, options?, description? }` | The `columns` of an `AIGridSchema`. |
+| `AIPromptActionContext<T>` | `{ prompt, rows, columns, selectedRowIds, schema }` | The argument of `AIPromptAction.run`. |
+| `AIPromptActionResult` | `{ summary, changes, outputText? }` | What `AIPromptAction.run` returns. Each change is `{ rowId, colKey, before, after }`. |
+| `AIPromptAction<T>` | `{ id, label, description, run }` | What `AIPromptActionRegistry.register` takes. `run` may return a promise. |
+| `AgGridNodeLike` | `{ data, id? }` | A row node for the AG Grid converters. |
+| `AgGridColDefLike` | AG Grid column fields such as `field`, `headerName`, `width`, `pinned` | The column shape `fromAgGridColumns` reads. See the [migration guide](MIGRATION_GUIDE.md). |
+| `MuiGridColDefLike` | MUI column fields such as `field`, `headerName`, `type`, `valueOptions` | The column shape `fromMuiDataGridColumns` reads. |
+| `MuiConversionOptions` | `{ columnVisibilityModel?: Record<string, boolean>, pinnedColumns?: { left?: string[], right?: string[] } }` | The second argument of `fromMuiDataGridColumns`. A `false` visibility entry hides the column. |
+| `VirtualRange` | `{ startIndex, endIndex, offsetStart, totalSize, items }` | Returned by `AxisVirtualizer.getRange`. Each item is `{ index, offset, size }`. |
+| `ViewportMetrics` | Scroll position, viewport size, row and centre column ranges, pinned column lists and widths | Returned by `GridVirtualizer`. |
+| `AxisVirtualizerOptions` | `{ count, defaultSize, getItemSize?, overscan? }` | The `AxisVirtualizer` constructor. |
+| `GridVirtualizerInput<T>` | `{ rowCount, defaultRowHeight, getRowHeight?, rowOverscan?, columns, columnWidths, pinnedColumns, defaultColumnWidth, colOverscan? }` | The `GridVirtualizer` input. |
+
+## The sync package
+
+`@cobalt-grid/sync` keeps a `GridEngine` in step with a server that speaks the [live data protocol](PROTOCOL.md). Its behaviour, events and limits are described in the [package README](../packages/sync/README.md). This section lists the exports. It depends only on `@cobalt-grid/core`.
+
+### Client
+
+| Name | Description |
+| --- | --- |
+| `SyncClient` | `new SyncClient(options)`. See `SyncClientOptions`. |
+| `SyncClientOptions<T>` | `transport` and `table` are required. Optional: `engine`, `mode`, `clientId`, `generateKey`, `rowIdField` (default `'id'`, `null` leaves it out), `onConflict`, `pollIntervalMs` (2000), `silenceTimeoutMs` (60000), `maxLoadAttempts` (5), `backoff`, `timers`, `random`. |
+| `SyncEngine<T>` | The part of `GridEngine` the client uses. A `GridEngine` satisfies it as it is. |
+| `SyncStatus` | `'idle' \| 'loading' \| 'live' \| 'offline' \| 'error' \| 'stopped'`. |
+| `SyncMode` | `'rows'` keeps every row in the engine. `'blocks'` uses a server-side row model. |
+| `SyncEvent` | The events from `client.subscribe`: `status`, `remote`, `rejected`, `resync`, `invalidate`, `error`. |
+| `ConflictInfo` | `{ key, column, value, before, current }`, passed to `onConflict`. It returns `'discard'` or `'overwrite'`. |
+| `RejectedError` | `{ code, message, column? }`, carried by a `rejected` event. |
+| `ServerDataSourceOptions` | `{ blockSize?, maxCachedBlocks? }` for `client.createServerDataSource`. `blockSize` defaults to 100 and is capped by the server limit. `maxCachedBlocks` defaults to 20. |
+
+### Transports
+
+| Name | Description |
+| --- | --- |
+| `Transport` | The interface a transport implements: `getTableInfo`, `getBlock`, `sendMutation`, `getChanges`, and optional `subscribe` and `close`. |
+| `HttpTransport` | Polling over `fetch`. |
+| `SseTransport` | Server-Sent Events. |
+| `WebSocketTransport` | WebSocket, with mutations over the socket when it is open. |
+| `HttpTransportOptions` | `baseUrl` and `table` are required. Optional: `fetch`, `headers`, `credentials`, `timeoutMs` (30000), `timers`. |
+| `SseTransportOptions` | `HttpTransportOptions` plus `eventSource` and `token`. |
+| `WebSocketTransportOptions` | `HttpTransportOptions` plus `webSocket` and `token`. |
+| `HeaderSource` | A headers object, or a function returning one or a promise of one. Called for every request. |
+| `FetchLike` | `(input: string, init?: RequestInit) => Promise<Response>`. |
+| `EventSourceLike`, `EventSourceConstructor` | The part of `EventSource` that is used, and its constructor type. |
+| `WebSocketLike`, `WebSocketConstructor` | The part of `WebSocket` that is used, and its constructor type. |
+| `ChangesOptions` | `{ wait?, limit? }` for `getChanges`. `wait` is a long-poll time in seconds. |
+| `PushHandlers` | `onChange`, `onReset`, `onHeartbeat`, `onClose` and optional `onOpen`. |
+| `PushSubscription` | `{ close() }`. |
+| `SubscribeContext` | `{ clientId }`. |
+
+### Errors, timing and constants
+
+| Name | Description |
+| --- | --- |
+| `TransportError` | An `Error` with `code`, `status?`, `retryAfter?`, `fatal` and a `retryable` getter. |
+| `TransportErrorCode` | The protocol error codes plus `'network'`, `'timeout'`, `'bad_response'` and `'closed'`. |
+| `TransportErrorInit` | `{ status?, retryAfter?, fatal? }`, the third constructor argument. |
+| `Backoff` | `failure(retryAfterSeconds?)` returns the next wait in milliseconds. `success()` resets. `failureCount` is a getter. |
+| `BackoffOptions` | `{ initialMs?, maxMs?, jitter?, random? }`. Defaults 1000, 30000 and 0.2. |
+| `Timers` | `{ setTimeout, clearTimeout }`, injectable so tests need no real time. |
+| `defaultTimers` | `Timers` backed by the global functions. |
+| `PROTOCOL_VERSION` | `1`. |
+| `WEBSOCKET_SUBPROTOCOL` | `'cobalt-grid.v1'`. |
+
+### Wire types
+
+These describe the messages in the [protocol](PROTOCOL.md). Row keys are always strings on the wire.
+
+| Name | Description |
+| --- | --- |
+| `WireScalar` | `string \| number \| boolean \| null`. |
+| `WireValues` | `Record<string, WireScalar>`. |
+| `ColumnType` | `'text' \| 'number' \| 'boolean' \| 'date'`. |
+| `KeyMode` | `'client' \| 'server' \| 'both'`. Who may choose a row key. |
+| `TableColumn` | `{ key, type, nullable, editable, sortable, filterable, searchable }`. |
+| `TableLimits` | `{ maxBlockSize, maxOperations, maxChanges, maxWait }`. |
+| `TableFeatures` | `{ longPoll, sse, websocket, presence, regex }`. |
+| `TableInfo` | The table description: `protocol`, `table`, `keyMode`, `seq`, `columns`, `limits`, `features`. |
+| `WireSortItem` | `{ colKey, direction, nullsPosition? }`. |
+| `WireFilter` | `{ colKey, operator, value?, valueTo?, caseSensitive? }`. |
+| `BlockRequest` | Asks for rows `startRow` to `endRow` with a sort, filters, quick search and group columns. |
+| `WireRow` | `{ key, version, values }`. |
+| `BlockResponse` | The rows, `totalRows` and the `seq` they were read at. |
+| `Operation` | One of `set`, `add`, `remove` or `move`. |
+| `Mutation` | A batch of operations with `clientId` and `mutationId`. |
+| `OperationErrorCode` | `'version_conflict'`, `'unknown_row'`, `'validation_failed'`, `'forbidden'`, `'bad_request'` or `'duplicate_key'`. |
+| `OperationResult` | The outcome of one operation. `status` is `'applied'` or `'rejected'`. |
+| `MutationResult` | The results of a mutation, with the `seq` it produced, or `null`. |
+| `ChangeEntry` | One change inside an event: `update`, `add`, `remove` or `move`. |
+| `ChangeEvent` | A pushed change with its `seq` and the entries. |
+| `ChangesReply` | Events since a `seq`, with `hasMore`. |
+| `ResetReply` | Tells the client to reload. `reason` is `'expired'` or `'ahead'`. |
+| `Heartbeat` | `{ type: 'heartbeat', seq }`. |
+| `SubscribeMessage` | The first message on a WebSocket: `table`, `clientId` and `since`. |
+| `ErrorCode` | The request error codes, such as `'unauthorized'` and `'rate_limited'`. |
+| `ErrorMessage` | `{ type: 'error', code, message, mutationId? }`. |

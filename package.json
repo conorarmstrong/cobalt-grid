@@ -24,6 +24,7 @@
     "test:coverage": "vitest run --coverage",
     "check:packages": "node scripts/check-packages.mjs",
     "check:starters": "node scripts/check-starters.mjs",
+    "check:docs": "node scripts/check-api-docs.mjs",
     "smoke:consumer": "node scripts/smoke-consumer.mjs",
     "smoke:consumer:next": "node scripts/smoke-consumer-next.mjs",
     "build:bundle": "npm run build --workspace=@cobalt-grid/core && npm run build --workspace=@cobalt-grid/web-components",
