@@ -9,16 +9,17 @@ This guide takes you from an empty page to a grid with editing, filtering, group
 3. [Column definitions](#column-definitions)
 4. [Column data types](#column-data-types)
 5. [Editing](#editing)
-6. [Sorting](#sorting)
-7. [Filtering](#filtering)
-8. [Row selection](#row-selection)
-9. [Grouping, pivot, tree data and master-detail](#grouping-pivot-tree-data-and-master-detail)
-10. [Formulas](#formulas)
-11. [Streaming updates](#streaming-updates)
-12. [The server-side row model](#the-server-side-row-model)
-13. [Import and export](#import-and-export)
-14. [The custom element](#the-custom-element)
-15. [Known limits](#known-limits)
+6. [Controlled state](#controlled-state)
+7. [Sorting](#sorting)
+8. [Filtering](#filtering)
+9. [Row selection](#row-selection)
+10. [Grouping, pivot, tree data and master-detail](#grouping-pivot-tree-data-and-master-detail)
+11. [Formulas](#formulas)
+12. [Streaming updates](#streaming-updates)
+13. [The server-side row model](#the-server-side-row-model)
+14. [Import and export](#import-and-export)
+15. [The custom element](#the-custom-element)
+16. [Known limits](#known-limits)
 
 ## Install
 
@@ -92,7 +93,7 @@ Three habits matter from the start.
 
 - **Keep `rows` and `columns` stable.** A new array identity makes the grid call `setRows` or `setColumns`. Define columns at module level or in `useMemo`. Pass rows from state, not from an inline literal.
 - **Give rows ids.** The id is `data.id`, or the result of `getRowId(data, index)`. Without either, ids are `row-<index>`, taken from each row's position in the array you pass, so they change when that order changes.
-- **Most options are read once.** `rows`, `columns`, `pinnedTopRows`, `pinnedBottomRows`, `rowHeight` and `enableFormulas` are live. Options such as `grouping`, `pivot`, `sortModel` and `pagination` set the initial state only. Change them later through the engine, as shown in the sections below.
+- **Most options are read once.** `rows`, `columns`, `pinnedTopRows`, `pinnedBottomRows`, `rowHeight` and `enableFormulas` are live. Options such as `grouping`, `pivot`, `sortModel` and `pagination` set the initial state, unless you also pass the matching `onChange` callback. Then they are controlled, as described in [Controlled state](#controlled-state). Otherwise change them later through the engine, as shown in the sections below.
 
 The grid needs a height. It defaults to 540 px. Set `height` as a number (pixels) or a CSS string such as `"100%"`, and give its parent a height in the second case.
 
@@ -239,6 +240,26 @@ The grid keeps its own copy of the rows. Edits do not flow back into your `rows`
 Typed text is converted by column type. Numeric columns (`number`, `currency`, `percent`, `progress`, `rating`) turn numeric text into numbers and blank into `null`. A trailing `%` is removed, and on a `percent` column it also divides by 100. Boolean columns accept `true`, `1`, `yes` or `y`. Text that starts with `=` is stored as a formula. Undo and redo cover cell edits, pastes, fills and clears. They do not cover row adds, removes or transactions.
 
 Validators run across all rows on mount, when the `rows` or `columns` props change, and after each committed change. A failing cell gets a red outline and its message as a tooltip. A result with `severity: 'warning'` gets an amber one. Validation does not block the edit.
+
+## Controlled state
+
+Sort, filters, quick search, grouping, expanded groups, pivot, pagination, column state and selected rows can be controlled. Pass the value and its callback together.
+
+```tsx
+const [sortModel, setSortModel] = useState<SortModelItem[]>([]);
+const [page, setPage] = useState({ enabled: true, pageIndex: 0, pageSize: 25 });
+
+<CobaltGrid
+  rows={rows}
+  columns={columns}
+  sortModel={sortModel}
+  onSortModelChange={setSortModel}
+  pagination={page}
+  onPaginationChange={setPage}
+/>
+```
+
+When the user clicks a header, the grid calls `onSortModelChange` and keeps the old sort until you update `sortModel`. Without the value prop, the grid keeps its own state and still calls the callback. A value without a callback stays an initial value. The full list of props is in the [API reference](API.md#controlled-props).
 
 ## Sorting
 

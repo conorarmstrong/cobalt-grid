@@ -94,19 +94,56 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `getRowId` | `(data: T, index: number) => RowId` | `data.id`, else `row-<index>` | Read once at creation. Used by both row models. |
 | `strictRowKeys` | `boolean` | `false` | Read once at creation. Throws `RowKeyError` for a row with no real key and for a repeated key. See [Row keys and row events](#row-keys-and-row-events). |
 | `defaultColumnWidth` | `number` | `150` | Read once at creation. |
-| `sortModel` | `SortModelItem[]` | `[]` | Initial value only. |
-| `filters` | `ColumnFilter[]` | `[]` | Initial value only. |
+| `sortModel` | `SortModelItem[]` | `[]` | Initial value, or controlled with `onSortModelChange`. See [Controlled props](#controlled-props). |
+| `filters` | `ColumnFilter[]` | `[]` | Initial value, or controlled with `onFiltersChange`. See [Controlled props](#controlled-props). |
 | `compoundFilter` | `CompoundFilter \| null` | `null` | Initial value only. |
-| `quickSearch` | `string` | `''` | Initial value only. |
-| `pagination` | `Partial<PaginationState>` | `{ enabled: false, pageIndex: 0, pageSize: 50 }` | Initial value only. |
-| `grouping` | `Partial<GroupingState>` | `{ columns: [], expandedGroups: {}, defaultExpanded: true }` | Initial value only. |
+| `quickSearch` | `string` | `''` | Initial value, or controlled with `onQuickSearchChange`. See [Controlled props](#controlled-props). |
+| `pagination` | `Partial<PaginationState>` | `{ enabled: false, pageIndex: 0, pageSize: 50 }` | Initial value, or controlled with `onPaginationChange`. See [Controlled props](#controlled-props). |
+| `grouping` | `Partial<GroupingState>` | `{ columns: [], expandedGroups: {}, defaultExpanded: true }` | Initial value, or controlled with `onGroupingChange`. See [Controlled props](#controlled-props). |
 | `treeData` | `Partial<TreeDataConfig<T>>` | `{ enabled: false, defaultExpanded: true }` | Initial value only. |
-| `pivot` | `Partial<PivotConfig>` | `{ enabled: false, showRowTotals: true, showGrandTotal: true }` | Initial value only. |
+| `pivot` | `Partial<PivotConfig>` | `{ enabled: false, showRowTotals: true, showGrandTotal: true }` | Initial value, or controlled with `onPivotChange`. See [Controlled props](#controlled-props). |
 | `masterDetail` | `Partial<MasterDetailConfig<T>>` | `{ enabled: false, detailHeight: 220 }` | Initial value only. There is no engine setter, so it cannot change after mount. |
 | `maxUndoHistory` | `number` | `100` | Initial value only. |
 | `serverSide` | `ServerDataSource<T>` | none | Initial value only. Create the data source once, for example with `useMemo`. |
 
 "Initial value only" means the engine is created once from the first render's props. To change these later, call the engine through `apiRef` or `onGridReady`, for example `api.engine.setPivot({ enabled: true, ... })`.
+
+### Controlled props
+
+These state slices can be controlled. Each has a value prop and a change callback.
+
+| State | Value prop | Callback | Callback argument |
+| --- | --- | --- | --- |
+| Sort | `sortModel` | `onSortModelChange` | `SortModelItem[]` |
+| Column filters | `filters` | `onFiltersChange` | `ColumnFilter[]` |
+| Quick search | `quickSearch` | `onQuickSearchChange` | `string` |
+| Grouping columns | `grouping` | `onGroupingChange` | `{ columns, defaultExpanded }` |
+| Expanded groups | `expandedGroups` | `onExpandedGroupsChange` | `Record<string, boolean>` |
+| Pivot | `pivot` | `onPivotChange` | `PivotConfig` |
+| Pagination | `pagination` | `onPaginationChange` | `PaginationState` |
+| Column state | `columnState` | `onColumnStateChange` | `CobaltColumnState` |
+| Selected rows | `selectedRowIds` | `onSelectionChanged` | `RowId[]` |
+
+A slice is controlled when its value prop and its callback are both given.
+
+- **Controlled.** The grid shows the prop. When the user, or code calling the engine, asks for a change, the grid calls the callback with the requested value and keeps showing the prop. Update the prop to accept the change. Leave it alone to refuse.
+- **Uncontrolled.** Without a value prop the grid owns the state and still calls the callback after each change.
+- **Value without callback.** The prop is an initial value, as before. This keeps existing code working.
+- A new array or object that equals the current state by value does nothing, so inline literals are safe. The comparison is by value, not by identity.
+- A callback fires only when the value changes. It is not called on mount.
+- Programmatic engine calls are reported and, for controlled state, undone in the same way as user actions.
+- The engine can adjust a value, for example a page index past the last page. The callback then receives the adjusted value.
+
+`grouping`, `pivot`, `pagination` and `columnState` are partial. A field you leave out is not controlled. `grouping` controls `columns` and `defaultExpanded`. Use `expandedGroups` for the open and closed state of groups, and the `expandedGroups` inside `grouping` is ignored once that slice is controlled. `columnWidths` controls the widths you list. Pass the callback value straight back to control everything.
+
+`CobaltColumnState` is `{ columnOrder: ColumnKey[]; columnWidths: Record<ColumnKey, number>; hiddenColumns: ColumnKey[]; pinnedColumns: Record<ColumnKey, 'left' | 'right' | null> }`. `CobaltGroupingChange` and `CobaltGridControlledProps` are exported too.
+
+```tsx
+const [sort, setSort] = useState<SortModelItem[]>([]);
+<CobaltGrid rows={rows} columns={columns} sortModel={sort} onSortModelChange={setSort} />
+```
+
+The hook behind this is `useControlledGridState(engine, props)`. The component calls it for you. Changing a controlled filter or search resets the page to the first page in the engine, as it always has. If `pagination` is uncontrolled, that reset applies.
 
 ## Column definitions
 
