@@ -1,0 +1,845 @@
+// Conformance checklist from docs/PROTOCOL.md, "Checklist". One test per number.
+// Only the baseline HTTP polling binding is used.
+
+import { isDeepStrictEqual } from 'node:util';
+import { TABLE, COLUMNS, COLUMN_KEYS, seedValues, range, where } from './fixture.mjs';
+
+// ---------- assertions ----------
+
+const show = (v) => JSON.stringify(v);
+
+function fail(msg) {
+  throw new Error(msg);
+}
+
+function ok(cond, label) {
+  if (!cond) fail(label);
+}
+
+function eq(actual, expected, label) {
+  if (!isDeepStrictEqual(actual, expected)) {
+    fail(`${label}: expected ${show(expected)}, got ${show(actual)}`);
+  }
+}
+
+/** Every key in `expected` must match in `actual`. Extra keys in `actual` are allowed. */
+function subset(actual, expected, label) {
+  if (actual === null || typeof actual !== 'object') fail(`${label}: expected an object, got ${show(actual)}`);
+  for (const [k, v] of Object.entries(expected)) {
+    if (!isDeepStrictEqual(actual[k], v)) {
+      fail(`${label}.${k}: expected ${show(v)}, got ${show(actual[k])}`);
+    }
+  }
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- context ----------
+
+let clientCounter = 0;
+
+function makeContext({ base, headers, log, timeoutMs }) {
+  const ctx = {
+    S: 0,
+    clientId: '',
+    nextMid: 0,
+    newClient() {
+      clientCounter += 1;
+      ctx.clientId = `kit-${process.pid}-${Date.now().toString(36)}-${clientCounter}`;
+      ctx.nextMid = 0;
+    },
+    mid() {
+      ctx.nextMid += 1;
+      return String(ctx.nextMid);
+    },
+
+    async http(method, path, opts = {}) {
+      const h = { Accept: 'application/json', ...headers };
+      if (opts.protocol !== null) h['Cobalt-Protocol'] = opts.protocol ?? '1';
+      let body;
+      if (opts.raw !== undefined) {
+        body = opts.raw;
+        h['Content-Type'] = opts.contentType ?? 'application/json';
+      } else if (opts.json !== undefined) {
+        body = JSON.stringify(opts.json);
+        h['Content-Type'] = opts.contentType ?? 'application/json';
+      }
+      Object.assign(h, opts.headers);
+      const res = await fetch(base + path, {
+        method,
+        headers: h,
+        body,
+        signal: AbortSignal.timeout(opts.timeoutMs ?? timeoutMs),
+      });
+      const text = await res.text();
+      let json = null;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        // leave json as null
+      }
+      const out = { status: res.status, headers: res.headers, text, json };
+      log.push({ method, path, status: out.status, contentType: res.headers.get('content-type'), cacheControl: res.headers.get('cache-control') });
+      return out;
+    },
+
+    async reset() {
+      const res = await ctx.http('POST', '/conformance/reset');
+      eq(res.status, 200, 'reset status');
+      eq(res.json?.type, 'resetDone', 'reset type');
+      ok(Number.isSafeInteger(res.json.seq), 'reset seq is an integer');
+      return res.json.seq;
+    },
+
+    async info() {
+      const res = await ctx.http('GET', `/tables/${TABLE}`);
+      eq(res.status, 200, 'tableInfo status');
+      eq(res.json?.type, 'tableInfo', 'tableInfo type');
+      return res.json;
+    },
+
+    blockBody(startRow, endRow, extra = {}) {
+      return {
+        type: 'blockRequest',
+        table: TABLE,
+        startRow,
+        endRow,
+        sortModel: [],
+        filters: [],
+        quickSearch: '',
+        groupColumns: [],
+        ...extra,
+      };
+    },
+
+    block(startRow, endRow, extra = {}) {
+      return ctx.http('POST', `/tables/${TABLE}/blocks`, { json: ctx.blockBody(startRow, endRow, extra) });
+    },
+
+    async blockOk(startRow, endRow, extra = {}) {
+      const res = await ctx.block(startRow, endRow, extra);
+      eq(res.status, 200, `block ${startRow}-${endRow} status`);
+      eq(res.json?.type, 'blockResponse', 'blockResponse type');
+      ok(Array.isArray(res.json.rows), 'rows is an array');
+      return res.json;
+    },
+
+    async keys(startRow, endRow, extra = {}) {
+      const b = await ctx.blockOk(startRow, endRow, extra);
+      return b.rows.map((r) => r.key);
+    },
+
+    mutationBody(operations, o = {}) {
+      return {
+        type: 'mutation',
+        table: TABLE,
+        clientId: o.clientId ?? ctx.clientId,
+        mutationId: o.mutationId ?? ctx.mid(),
+        operations,
+      };
+    },
+
+    mutate(operations, o = {}) {
+      return ctx.http('POST', `/tables/${TABLE}/mutations`, { json: ctx.mutationBody(operations, o) });
+    },
+
+    async mutateOk(operations, o = {}) {
+      const res = await ctx.mutate(operations, o);
+      eq(res.status, 200, 'mutation status');
+      eq(res.json?.type, 'mutationResult', 'mutationResult type');
+      ok(Array.isArray(res.json.results), 'results is an array');
+      eq(res.json.results.length, operations.length, 'results length');
+      res.json.results.forEach((r, i) => eq(r.index, i, `results[${i}].index`));
+      return res.json;
+    },
+
+    changes(query) {
+      return ctx.http('GET', `/tables/${TABLE}/changes?${query}`);
+    },
+
+    async changesOk(query) {
+      const res = await ctx.changes(query);
+      eq(res.status, 200, 'changes status');
+      return res.json;
+    },
+  };
+  return ctx;
+}
+
+function expectError(res, status, code, label) {
+  eq(res.status, status, `${label} status`);
+  eq(res.json?.type, 'error', `${label} body type`);
+  eq(res.json?.code, code, `${label} code`);
+  ok(typeof res.json.message === 'string', `${label} message is a string`);
+}
+
+function expectApplied(result, label) {
+  if (result?.status !== 'applied') fail(`${label}: expected applied, got ${show(result)}`);
+}
+
+function expectRejected(result, code, label) {
+  if (result?.status !== 'rejected' || result.error?.code !== code) {
+    fail(`${label}: expected rejected with ${code}, got ${show(result)}`);
+  }
+}
+
+// ---------- operation builders ----------
+
+const set = (key, column, value, before, baseVersion = 1) => ({ op: 'set', key, column, value, before, baseVersion });
+const add = (key, values = {}, extra = {}) => ({ op: 'add', key, values, ...extra });
+
+const nameSetR001 = () => set('r001', 'name', 'Alpha', 'Row 001', 1);
+
+// ---------- tests ----------
+
+export const tests = [];
+const test = (n, name, fn) => tests.push({ n, name, fn });
+
+// Fixture and discovery
+
+test(1, 'reset returns resetDone for cg_conformance with an integer seq', async (c) => {
+  const res = await c.http('POST', '/conformance/reset');
+  eq(res.status, 200, 'status');
+  eq(res.json?.type, 'resetDone', 'type');
+  eq(res.json?.table, TABLE, 'table');
+  ok(Number.isSafeInteger(res.json?.seq), 'seq is an integer');
+});
+
+test(2, 'tableInfo has protocol 1, keyMode both, seq S and the fixture columns', async (c) => {
+  const info = await c.info();
+  eq(info.protocol, 1, 'protocol');
+  eq(info.table, TABLE, 'table');
+  eq(info.keyMode, 'both', 'keyMode');
+  eq(info.seq, c.S, 'seq');
+  ok(Array.isArray(info.columns), 'columns is an array');
+  const flags = ['key', 'type', 'nullable', 'editable', 'sortable', 'filterable', 'searchable'];
+  const got = info.columns.map((col) => Object.fromEntries(flags.map((f) => [f, col[f]])));
+  eq(got, COLUMNS, 'columns');
+});
+
+test(3, 'limits are at least the minimums and features has five booleans', async (c) => {
+  const { limits, features } = await c.info();
+  for (const k of ['maxBlockSize', 'maxOperations', 'maxChanges']) {
+    ok(Number.isSafeInteger(limits?.[k]) && limits[k] >= 100, `limits.${k} must be an integer of at least 100, got ${show(limits?.[k])}`);
+  }
+  ok(Number.isSafeInteger(limits.maxWait) && limits.maxWait >= 0 && limits.maxWait <= 30, `limits.maxWait must be 0 to 30, got ${show(limits.maxWait)}`);
+  for (const k of ['longPoll', 'sse', 'websocket', 'presence', 'regex']) {
+    eq(typeof features?.[k], 'boolean', `features.${k} type`);
+  }
+});
+
+test(4, 'unknown table returns 404 not_found', async (c) => {
+  expectError(await c.http('GET', '/tables/no_such_table'), 404, 'not_found', 'GET');
+});
+
+test(5, 'Cobalt-Protocol: 2 returns 400 unsupported_version', async (c) => {
+  expectError(await c.http('GET', `/tables/${TABLE}`, { protocol: '2' }), 400, 'unsupported_version', 'GET');
+});
+
+test(6, 'a request without Cobalt-Protocol succeeds as version 1', async (c) => {
+  const res = await c.http('GET', `/tables/${TABLE}`, { protocol: null });
+  eq(res.status, 200, 'status');
+  eq(res.json?.type, 'tableInfo', 'type');
+});
+
+// Test 7 reads the reply log, so the runner evaluates it after every other test.
+test(7, 'every reply has Content-Type application/json and Cache-Control no-store', async (c, run) => {
+  ok(run.log.length > 0, 'no replies were recorded');
+  const bad = run.log.filter(
+    (e) => !/^application\/json(\s*;\s*charset=utf-8)?$/i.test(e.contentType ?? '') || !/(^|,)\s*no-store\s*(,|$)/i.test(e.cacheControl ?? ''),
+  );
+  if (bad.length) {
+    const e = bad[0];
+    fail(`${bad.length} of ${run.log.length} replies failed, first: ${e.method} ${e.path} -> ${e.status}, Content-Type ${show(e.contentType)}, Cache-Control ${show(e.cacheControl)}`);
+  }
+});
+
+test(8, 'POST /blocks with Content-Type text/plain returns 415', async (c) => {
+  const res = await c.http('POST', `/tables/${TABLE}/blocks`, { raw: JSON.stringify(c.blockBody(0, 1)), contentType: 'text/plain' });
+  eq(res.status, 415, 'status');
+  eq(res.json?.type, 'error', 'body type');
+  eq(res.json?.code, 'bad_request', 'code');
+});
+
+// Reading
+
+test(9, 'block 0-10 returns the seed rows exactly', async (c) => {
+  const b = await c.blockOk(0, 10);
+  eq(b.totalRows, 50, 'totalRows');
+  eq(b.seq, c.S, 'seq');
+  eq(b.rows.map((r) => r.key), range(1, 10), 'keys');
+  b.rows.forEach((r, k) => {
+    eq(r.version, 1, `${r.key} version`);
+    eq(Object.keys(r.values).sort(), [...COLUMN_KEYS].sort(), `${r.key} value keys`);
+    eq(r.values, seedValues(k + 1), `${r.key} values`);
+  });
+});
+
+test(10, 'block 45-55 returns r046 to r050 and totalRows 50', async (c) => {
+  const b = await c.blockOk(45, 55);
+  eq(b.rows.map((r) => r.key), range(46, 50), 'keys');
+  eq(b.totalRows, 50, 'totalRows');
+});
+
+test(11, 'block 60-70 returns no rows and totalRows 50', async (c) => {
+  const b = await c.blockOk(60, 70);
+  eq(b.rows, [], 'rows');
+  eq(b.totalRows, 50, 'totalRows');
+});
+
+test(12, 'bad row ranges return 400 bad_request', async (c) => {
+  for (const [s, e] of [[5, 5], [10, 5], [-1, 10], [0, 5.5], [0.5, 5], [0, '10']]) {
+    expectError(await c.block(s, e), 400, 'bad_request', `block ${show(s)} to ${show(e)}`);
+  }
+});
+
+test(13, 'block of maxBlockSize + 1 rows returns 413 too_large', async (c) => {
+  const { limits } = await c.info();
+  expectError(await c.block(0, limits.maxBlockSize + 1), 413, 'too_large', 'oversize block');
+  const b = await c.blockOk(0, limits.maxBlockSize);
+  eq(b.rows.length, 50, 'a block of exactly maxBlockSize is allowed');
+});
+
+test(14, 'block body with a different table, or a missing or wrong type, returns 400', async (c) => {
+  const path = `/tables/${TABLE}/blocks`;
+  const good = c.blockBody(0, 5);
+  expectError(await c.http('POST', path, { json: { ...good, table: 'other_table' } }), 400, 'bad_request', 'table mismatch');
+  const { type, ...noType } = good;
+  expectError(await c.http('POST', path, { json: noType }), 400, 'bad_request', 'missing type');
+  expectError(await c.http('POST', path, { json: { ...good, type: 'mutation' } }), 400, 'bad_request', 'wrong type');
+});
+
+test(15, 'sort qty desc gives r050, r049, r048', async (c) => {
+  eq(await c.keys(0, 3, { sortModel: [{ colKey: 'qty', direction: 'desc' }] }), ['r050', 'r049', 'r048'], 'keys');
+});
+
+test(16, 'sort name asc is case-insensitive and gives r001 to r050', async (c) => {
+  eq(await c.keys(0, 50, { sortModel: [{ colKey: 'name', direction: 'asc' }] }), range(1, 50), 'keys');
+});
+
+const NULL_STATUS = ['r010', 'r020', 'r030', 'r040', 'r050'];
+
+test(17, 'sort status asc puts empty cells last, in natural order', async (c) => {
+  const keys = await c.keys(0, 50, { sortModel: [{ colKey: 'status', direction: 'asc' }] });
+  eq(keys.length, 50, 'key count');
+  eq(keys.slice(-5), NULL_STATUS, 'last five');
+});
+
+test(18, 'sort status asc with nullsPosition first puts empty cells first', async (c) => {
+  const keys = await c.keys(0, 50, { sortModel: [{ colKey: 'status', direction: 'asc', nullsPosition: 'first' }] });
+  eq(keys.slice(0, 5), NULL_STATUS, 'first five');
+});
+
+test(19, 'sort status desc starts r003, r006, r009 and still ends with empty cells', async (c) => {
+  const keys = await c.keys(0, 50, { sortModel: [{ colKey: 'status', direction: 'desc' }] });
+  eq(keys.slice(0, 3), ['r003', 'r006', 'r009'], 'first three');
+  eq(keys.slice(-5), NULL_STATUS, 'last five');
+});
+
+test(20, 'sort status asc then qty desc starts r049, r046, r043, r037, r034', async (c) => {
+  const keys = await c.keys(0, 50, {
+    sortModel: [
+      { colKey: 'status', direction: 'asc' },
+      { colKey: 'qty', direction: 'desc' },
+    ],
+  });
+  eq(keys.slice(0, 5), ['r049', 'r046', 'r043', 'r037', 'r034'], 'first five');
+});
+
+test(21, 'sorted pages 0-25 and 25-50 together equal block 0-50', async (c) => {
+  const sortModel = [{ colKey: 'active', direction: 'asc' }];
+  const whole = await c.keys(0, 50, { sortModel });
+  const joined = [...(await c.keys(0, 25, { sortModel })), ...(await c.keys(25, 50, { sortModel }))];
+  eq(new Set(joined).size, 50, 'distinct keys across pages');
+  eq(joined, whole, 'paged order');
+  eq(whole.slice(0, 25), where((i) => i % 2 === 0), 'false rows first, natural order');
+});
+
+const hasStatus = (s) => (i) => i % 10 !== 0 && ['open', 'closed', 'held'][i % 3] === s;
+const f = (colKey, operator, extra = {}) => ({ colKey, operator, ...extra });
+
+const FILTER_CASES = [
+  ['name contains "row 01"', [f('name', 'contains', { value: 'row 01' })], range(10, 19)],
+  ['name contains "ROW 01" case sensitive', [f('name', 'contains', { value: 'ROW 01', caseSensitive: true })], ['r010', 'r015']],
+  ['status notContains "o"', [f('status', 'notContains', { value: 'o' })], where(hasStatus('held'))],
+  ['status equals "OPEN"', [f('status', 'equals', { value: 'OPEN' })], where(hasStatus('open'))],
+  ['status equals "OPEN" case sensitive', [f('status', 'equals', { value: 'OPEN', caseSensitive: true })], []],
+  ['status notEquals "open"', [f('status', 'notEquals', { value: 'open' })], where((i) => hasStatus('closed')(i) || hasStatus('held')(i))],
+  ['name startsWith "row 00"', [f('name', 'startsWith', { value: 'row 00' })], range(1, 9)],
+  ['name endsWith "5"', [f('name', 'endsWith', { value: '5' })], ['r005', 'r015', 'r025', 'r035', 'r045']],
+  ['qty gt 45', [f('qty', 'gt', { value: 45 })], range(46, 50)],
+  ['qty gte 45', [f('qty', 'gte', { value: 45 })], range(45, 50)],
+  ['qty lt 3', [f('qty', 'lt', { value: 3 })], ['r001', 'r002']],
+  ['qty lte 3', [f('qty', 'lte', { value: 3 })], range(1, 3)],
+  ['qty between 10 and 20', [f('qty', 'between', { value: 10, valueTo: 20 })], range(10, 20)],
+  ['qty between 20 and 10', [f('qty', 'between', { value: 20, valueTo: 10 })], range(10, 20)],
+  ['due between 2026-03-01 and 2026-03-03', [f('due', 'between', { value: '2026-03-01', valueTo: '2026-03-03' })], ['r001', 'r002', 'r003', 'r029', 'r030', 'r031']],
+  ['due gt 2026-03-27', [f('due', 'gt', { value: '2026-03-27' })], ['r028']],
+  ['name gt "row 045"', [f('name', 'gt', { value: 'row 045' })], range(46, 50)],
+  ['amount equals 25', [f('amount', 'equals', { value: 25 })], ['r010']],
+  ['active equals true', [f('active', 'equals', { value: true })], where((i) => i % 2 === 1)],
+  ['status in ["held", null]', [f('status', 'in', { value: ['held', null] })], where((i) => hasStatus('held')(i) || i % 10 === 0)],
+  ['status notIn ["held"]', [f('status', 'notIn', { value: ['held'] })], where((i) => !hasStatus('held')(i))],
+  ['status in []', [f('status', 'in', { value: [] })], []],
+  ['status isEmpty', [f('status', 'isEmpty')], NULL_STATUS],
+  ['status isNotEmpty', [f('status', 'isNotEmpty')], where((i) => i % 10 !== 0)],
+  ['status equals "held" and qty lt 20', [f('status', 'equals', { value: 'held' }), f('qty', 'lt', { value: 20 })], ['r002', 'r005', 'r008', 'r011', 'r014', 'r017']],
+];
+
+test(22, 'every filter in the checklist table returns exactly the listed keys', async (c) => {
+  const failures = [];
+  for (const [label, filters, expected] of FILTER_CASES) {
+    try {
+      const b = await c.blockOk(0, 50, { filters });
+      eq(b.rows.map((r) => r.key), expected, 'keys');
+      eq(b.totalRows, expected.length, 'totalRows');
+    } catch (e) {
+      failures.push(`[${label}] ${e.message}`);
+    }
+  }
+  if (failures.length) fail(`${failures.length} of ${FILTER_CASES.length} filters failed: ${failures.join(' | ')}`);
+});
+
+test(23, 'quick search follows the token rules', async (c) => {
+  eq(await c.keys(0, 50, { quickSearch: 'row 01 held' }), ['r011', 'r014', 'r017'], '"row 01 held"');
+  eq(await c.keys(0, 50, { quickSearch: '  HELD  ' }), where(hasStatus('held')), '"  HELD  "');
+  eq(await c.keys(0, 50, { quickSearch: 'c-04' }), range(40, 49), '"c-04"');
+  eq(await c.keys(0, 50, { quickSearch: '   ' }), range(1, 50), 'blank search');
+});
+
+test(24, 'groupColumns is checked and otherwise ignored', async (c) => {
+  eq(await c.keys(0, 50, { groupColumns: ['status'] }), await c.keys(0, 50), 'grouped keys');
+  expectError(await c.block(0, 50, { groupColumns: ['nope'] }), 400, 'bad_request', 'unknown group column');
+});
+
+test(25, 'unknown columns, unknown operators and bad operator or value types return 400', async (c) => {
+  const cases = [
+    ['sort on unknown column', { sortModel: [{ colKey: 'nope', direction: 'asc' }] }],
+    ['filter on unknown column', { filters: [f('nope', 'equals', { value: 1 })] }],
+    ['unknown operator', { filters: [f('qty', 'sounds_like', { value: 1 })] }],
+    ['contains on qty', { filters: [f('qty', 'contains', { value: '1' })] }],
+    ['between on name', { filters: [f('name', 'between', { value: 'a', valueTo: 'b' })] }],
+    ['qty equals "10"', { filters: [f('qty', 'equals', { value: '10' })] }],
+  ];
+  const failures = [];
+  for (const [label, extra] of cases) {
+    try {
+      expectError(await c.block(0, 10, extra), 400, 'bad_request', label);
+    } catch (e) {
+      failures.push(e.message);
+    }
+  }
+  if (failures.length) fail(failures.join(' | '));
+});
+
+test(26, 'regex filter is refused, or works, as features.regex says', async (c) => {
+  const { features } = await c.info();
+  const filters = [f('name', 'regex', { value: '^row 0[12]' })];
+  if (features.regex === false) {
+    expectError(await c.block(0, 50, { filters }), 400, 'bad_request', 'regex filter');
+  } else {
+    const b = await c.blockOk(0, 50, { filters });
+    eq(b.rows.map((r) => r.key), range(10, 29), 'keys');
+  }
+});
+
+// Writing and results
+
+test(27, 'a set on r001 name is applied and visible in a block and tableInfo', async (c) => {
+  const m = await c.mutateOk([nameSetR001()]);
+  eq(m.seq, c.S + 1, 'seq');
+  subset(m.results[0], { index: 0, op: 'set', status: 'applied', key: 'r001', version: 2, value: 'Alpha' }, 'results[0]');
+  const b = await c.blockOk(0, 1);
+  eq(b.rows[0].values.name, 'Alpha', 'name');
+  eq(b.rows[0].version, 2, 'version');
+  eq(b.seq, c.S + 1, 'block seq');
+  eq((await c.info()).seq, c.S + 1, 'tableInfo seq');
+});
+
+test(28, 'a set on a different field after a version bump is applied', async (c) => {
+  await c.mutateOk([nameSetR001()]);
+  const m = await c.mutateOk([set('r001', 'qty', 7, 1, 1)]);
+  subset(m.results[0], { status: 'applied', version: 3 }, 'results[0]');
+});
+
+test(29, 'a set on the same field with a stale version is rejected with version_conflict', async (c) => {
+  await c.mutateOk([nameSetR001()]);
+  const m = await c.mutateOk([set('r001', 'name', 'Beta', 'Row 001', 1)]);
+  const r = m.results[0];
+  expectRejected(r, 'version_conflict', 'results[0]');
+  eq(r.error.column, 'name', 'error.column');
+  eq(r.current?.version, 2, 'current.version');
+  eq(Object.keys(r.current?.values ?? {}).sort(), [...COLUMN_KEYS].sort(), 'current.values keys');
+  eq(r.current.values.name, 'Alpha', 'current.values.name');
+});
+
+test(30, 'a set with a matching version and a stale before is applied', async (c) => {
+  const m = await c.mutateOk([set('r010', 'name', 'Changed', 'not the real value', 1)]);
+  expectApplied(m.results[0], 'results[0]');
+});
+
+test(31, 'a set on key zzz is rejected with unknown_row', async (c) => {
+  const m = await c.mutateOk([set('zzz', 'name', 'x', null, 1)]);
+  expectRejected(m.results[0], 'unknown_row', 'results[0]');
+});
+
+test(32, 'a set on code is rejected with forbidden', async (c) => {
+  const m = await c.mutateOk([set('r001', 'code', 'X', 'C-001', 1)]);
+  expectRejected(m.results[0], 'forbidden', 'results[0]');
+});
+
+test(33, 'a set on column nope is rejected with bad_request', async (c) => {
+  const m = await c.mutateOk([set('r001', 'nope', 'x', null, 1)]);
+  expectRejected(m.results[0], 'bad_request', 'results[0]');
+});
+
+test(34, 'invalid values are rejected with validation_failed', async (c) => {
+  const ops = [
+    set('r001', 'status', 'done', null),
+    set('r001', 'qty', 1.5, 1),
+    set('r001', 'qty', '3', 1),
+    set('r001', 'due', '2026-02-30', '2026-03-01'),
+    set('r001', 'name', 'x'.repeat(201), 'Row 001'),
+  ];
+  const m = await c.mutateOk(ops);
+  m.results.forEach((r, i) => expectRejected(r, 'validation_failed', `results[${i}]`));
+});
+
+test(35, 'a mutation with every operation rejected returns seq null and no change', async (c) => {
+  const m = await c.mutateOk([set('zzz', 'name', 'x', null), set('r001', 'code', 'x', 'C-001')]);
+  eq(m.seq, null, 'seq');
+  eq((await c.info()).seq, c.S, 'tableInfo seq');
+  const ch = await c.changesOk(`since=${c.S}`);
+  eq(ch.type, 'changes', 'changes type');
+  eq(ch.events, [], 'events');
+});
+
+test(36, 'a valid set then an invalid set applies the first and records one entry', async (c) => {
+  const m = await c.mutateOk([nameSetR001(), set('r002', 'status', 'done', null)]);
+  eq(m.seq, c.S + 1, 'seq');
+  expectApplied(m.results[0], 'results[0]');
+  expectRejected(m.results[1], 'validation_failed', 'results[1]');
+  const ch = await c.changesOk(`since=${c.S}`);
+  eq(ch.events.length, 1, 'event count');
+  eq(ch.events[0].seq, c.S + 1, 'event seq');
+  eq(ch.events[0].entries.length, 1, 'entry count');
+});
+
+test(37, 'two sets on one row in one mutation get versions 2 and 3', async (c) => {
+  // The second set has baseVersion 1 but the row is now at 2, so its `before` must hold the current value.
+  const m = await c.mutateOk([set('r002', 'name', 'Two', 'Row 002', 1), set('r002', 'qty', 22, 2, 1)]);
+  subset(m.results[0], { status: 'applied', version: 2 }, 'results[0]');
+  subset(m.results[1], { status: 'applied', version: 3 }, 'results[1]');
+});
+
+test(38, 'an add with a client key is applied at the end with every column', async (c) => {
+  const m = await c.mutateOk([add('k-1', { name: 'New' })]);
+  const r = m.results[0];
+  subset(r, { index: 0, op: 'add', status: 'applied', key: 'k-1', version: 1, afterKey: 'r050' }, 'results[0]');
+  eq(r.values, { name: 'New', qty: null, amount: null, active: null, due: null, status: null, code: null }, 'values');
+  const b = await c.blockOk(50, 51);
+  eq(b.rows.map((x) => x.key), ['k-1'], 'keys');
+  eq(b.totalRows, 51, 'totalRows');
+});
+
+test(39, 'an add with an existing key is rejected with duplicate_key', async (c) => {
+  const m = await c.mutateOk([add('r005')]);
+  expectRejected(m.results[0], 'duplicate_key', 'results[0]');
+});
+
+test(40, 'afterKey null, a key and an unknown key place the row as specified', async (c) => {
+  let m = await c.mutateOk([add('a-first', {}, { afterKey: null })]);
+  eq(m.results[0].afterKey, null, 'null hint afterKey');
+  eq((await c.keys(0, 1))[0], 'a-first', 'first row');
+
+  await c.reset();
+  m = await c.mutateOk([add('a-mid', {}, { afterKey: 'r010' })]);
+  eq(m.results[0].afterKey, 'r010', 'key hint afterKey');
+  eq((await c.keys(0, 50))[10], 'a-mid', 'row at index 10');
+
+  await c.reset();
+  m = await c.mutateOk([add('a-last', {}, { afterKey: 'zzz' })]);
+  eq(m.results[0].afterKey, 'r050', 'unknown hint afterKey');
+  eq((await c.keys(50, 51))[0], 'a-last', 'last row');
+});
+
+test(41, 'a temporary add gets a real key that later operations in the mutation can use', async (c) => {
+  const m = await c.mutateOk([add('tmp:a', {}, { temporary: true }), set('tmp:a', 'qty', 7, null, 1)]);
+  const a = m.results[0];
+  expectApplied(a, 'results[0]');
+  ok(typeof a.key === 'string' && !a.key.startsWith('tmp:'), `real key must not start with tmp:, got ${show(a.key)}`);
+  eq(a.tempKey, 'tmp:a', 'tempKey');
+  expectApplied(m.results[1], 'results[1]');
+  subset(m.results[1], { key: a.key, version: 2 }, 'results[1]');
+  const ch = await c.changesOk(`since=${c.S}`);
+  const entry = ch.events?.[0]?.entries?.[0];
+  subset(entry, { kind: 'add', key: a.key, tempKey: 'tmp:a' }, 'add entry');
+});
+
+test(42, 'a bad temporary flag or key is rejected with bad_request', async (c) => {
+  const m = await c.mutateOk([add('x1', {}, { temporary: true }), add('tmp:x', {}, { temporary: false })]);
+  expectRejected(m.results[0], 'bad_request', 'temporary true, plain key');
+  expectRejected(m.results[1], 'bad_request', 'temporary false, tmp: key');
+});
+
+test(43, 'a set on the temporary key of a rejected add fails with unknown_row', async (c) => {
+  const m = await c.mutateOk([add('tmp:b', { status: 'bad' }, { temporary: true }), set('tmp:b', 'qty', 1, null, 1)]);
+  expectRejected(m.results[0], 'validation_failed', 'results[0]');
+  expectRejected(m.results[1], 'unknown_row', 'results[1]');
+});
+
+test(44, 'an add that gives code is rejected with forbidden', async (c) => {
+  const m = await c.mutateOk([add('k-code', { code: 'X' })]);
+  expectRejected(m.results[0], 'forbidden', 'results[0]');
+});
+
+test(45, 'a remove deletes the row and a second remove is rejected with unknown_row', async (c) => {
+  const m = await c.mutateOk([{ op: 'remove', key: 'r003' }]);
+  expectApplied(m.results[0], 'results[0]');
+  const b = await c.blockOk(0, 50);
+  eq(b.totalRows, 49, 'totalRows');
+  ok(!b.rows.some((r) => r.key === 'r003'), 'r003 is gone');
+  const again = await c.mutateOk([{ op: 'remove', key: 'r003' }]);
+  expectRejected(again.results[0], 'unknown_row', 'second remove');
+});
+
+test(46, 'a remove checks baseVersion', async (c) => {
+  const bad = await c.mutateOk([{ op: 'remove', key: 'r004', baseVersion: 2 }]);
+  expectRejected(bad.results[0], 'version_conflict', 'baseVersion 2');
+  const good = await c.mutateOk([{ op: 'remove', key: 'r004', baseVersion: 1 }]);
+  expectApplied(good.results[0], 'baseVersion 1');
+});
+
+test(47, 'a move changes natural order and bumps the version', async (c) => {
+  const m = await c.mutateOk([{ op: 'move', key: 'r050', afterKey: null }]);
+  subset(m.results[0], { op: 'move', status: 'applied', version: 2, afterKey: null }, 'results[0]');
+  eq(await c.keys(0, 1), ['r050'], 'first row');
+  const m2 = await c.mutateOk([{ op: 'move', key: 'r001', afterKey: 'r005' }]);
+  expectApplied(m2.results[0], 'second move');
+  eq(m2.results[0].afterKey, 'r005', 'second move afterKey');
+  const keys = await c.keys(0, 50);
+  eq(keys[keys.indexOf('r005') + 1], 'r001', 'row after r005');
+});
+
+test(48, 'bad moves are rejected with the right codes', async (c) => {
+  const m = await c.mutateOk([
+    { op: 'move', key: 'r001', afterKey: 'r001' },
+    { op: 'move', key: 'r001', afterKey: 'zzz' },
+    { op: 'move', key: 'r006', afterKey: null, baseVersion: 9 },
+  ]);
+  expectRejected(m.results[0], 'bad_request', 'afterKey is own key');
+  expectRejected(m.results[1], 'unknown_row', 'afterKey unknown');
+  expectRejected(m.results[2], 'version_conflict', 'baseVersion 9');
+});
+
+test(49, 'malformed envelopes return 400 bad_request and apply nothing', async (c) => {
+  const op = [nameSetR001()];
+  const good = c.mutationBody(op);
+  const { mutationId, ...noMid } = good;
+  const bodies = [
+    ['no mutationId', noMid],
+    ['empty operations', { ...good, operations: [] }],
+    ['operations not an array', { ...good, operations: 'nope' }],
+    ['bad clientId', { ...good, clientId: 'bad id!' }],
+  ];
+  for (const [label, json] of bodies) {
+    expectError(await c.http('POST', `/tables/${TABLE}/mutations`, { json }), 400, 'bad_request', label);
+  }
+  eq((await c.info()).seq, c.S, 'tableInfo seq');
+  eq((await c.blockOk(0, 1)).rows[0].values.name, 'Row 001', 'r001 name');
+});
+
+test(50, 'maxOperations + 1 operations returns 413 too_large and applies nothing', async (c) => {
+  const { limits } = await c.info();
+  const ops = Array.from({ length: limits.maxOperations + 1 }, () => nameSetR001());
+  expectError(await c.mutate(ops), 413, 'too_large', 'oversize mutation');
+  eq((await c.info()).seq, c.S, 'tableInfo seq');
+  eq((await c.blockOk(0, 1)).rows[0].values.name, 'Row 001', 'r001 name');
+});
+
+// Idempotent replay
+
+test(51, 'replaying the mutation of test 38 returns the original result and applies nothing', async (c) => {
+  const body = c.mutationBody([add('k-1', { name: 'New' })]);
+  const path = `/tables/${TABLE}/mutations`;
+  const first = await c.http('POST', path, { json: body });
+  eq(first.status, 200, 'first status');
+  expectApplied(first.json.results[0], 'first result');
+  const second = await c.http('POST', path, { json: body });
+  eq(second.status, 200, 'replay status');
+  eq(second.json, first.json, 'replayed body');
+  expectApplied(second.json.results[0], 'replayed result');
+  eq((await c.info()).seq, c.S + 1, 'tableInfo seq');
+  const b = await c.blockOk(0, 60);
+  eq(b.rows.filter((r) => r.key === 'k-1').length, 1, 'copies of k-1');
+});
+
+test(52, 'replaying an all-rejected mutation returns the same results and seq null', async (c) => {
+  const body = c.mutationBody([set('zzz', 'name', 'x', null)]);
+  const path = `/tables/${TABLE}/mutations`;
+  const first = await c.http('POST', path, { json: body });
+  eq(first.json?.seq, null, 'first seq');
+  const second = await c.http('POST', path, { json: body });
+  eq(second.status, 200, 'replay status');
+  eq(second.json, first.json, 'replayed body');
+  eq(second.json.seq, null, 'replayed seq');
+});
+
+test(53, 'the same mutation id with different operations returns the original and applies nothing', async (c) => {
+  const path = `/tables/${TABLE}/mutations`;
+  const mutationId = c.mid();
+  const first = await c.http('POST', path, { json: c.mutationBody([nameSetR001()], { mutationId }) });
+  eq(first.status, 200, 'first status');
+  const other = await c.http('POST', path, { json: c.mutationBody([set('r002', 'name', 'Two', 'Row 002', 1)], { mutationId }) });
+  eq(other.status, 200, 'second status');
+  eq(other.json, first.json, 'second body');
+  eq((await c.blockOk(1, 2)).rows[0].values.name, 'Row 002', 'r002 name');
+  eq((await c.info()).seq, c.S + 1, 'tableInfo seq');
+});
+
+test(54, 'the same mutation id from a different client id is a new mutation', async (c) => {
+  const mutationId = 'shared-1';
+  const a = await c.mutateOk([nameSetR001()], { clientId: c.clientId + '-a', mutationId });
+  const b = await c.mutateOk([set('r002', 'name', 'Two', 'Row 002', 1)], { clientId: c.clientId + '-b', mutationId });
+  expectApplied(a.results[0], 'client a');
+  expectApplied(b.results[0], 'client b');
+  eq(b.seq, c.S + 2, 'client b seq');
+});
+
+test(55, 'a mutation refused with 400 can be resent, corrected, with the same id', async (c) => {
+  const mutationId = c.mid();
+  const refused = await c.http('POST', `/tables/${TABLE}/mutations`, { json: c.mutationBody([], { mutationId }) });
+  expectError(refused, 400, 'bad_request', 'empty operations');
+  const m = await c.mutateOk([nameSetR001()], { mutationId });
+  expectApplied(m.results[0], 'results[0]');
+  eq(m.seq, c.S + 1, 'seq');
+});
+
+// Changes and resync
+
+test(56, 'changes since S returns the one event for test 27', async (c) => {
+  const mutationId = c.mid();
+  await c.mutateOk([nameSetR001()], { mutationId });
+  const ch = await c.changesOk(`since=${c.S}`);
+  subset(ch, { type: 'changes', since: c.S, seq: c.S + 1, hasMore: false }, 'changes');
+  eq(ch.events.length, 1, 'event count');
+  subset(ch.events[0], { type: 'change', seq: c.S + 1, clientId: c.clientId, mutationId }, 'event');
+  eq(ch.events[0].entries, [{ kind: 'update', key: 'r001', version: 2, fields: { name: 'Alpha' } }], 'entries');
+});
+
+test(57, 'three mutations give three ordered events with matching entries', async (c) => {
+  await c.mutateOk([nameSetR001()]);
+  await c.mutateOk([add('k-1', { name: 'New' })]);
+  await c.mutateOk([{ op: 'remove', key: 'r003' }, { op: 'move', key: 'r010', afterKey: null }]);
+  const ch = await c.changesOk(`since=${c.S}`);
+  eq(ch.events.map((e) => e.seq), [c.S + 1, c.S + 2, c.S + 3], 'event seqs');
+  eq(ch.seq, c.S + 3, 'seq');
+  eq(ch.events[0].entries, [{ kind: 'update', key: 'r001', version: 2, fields: { name: 'Alpha' } }], 'event 1 entries');
+  const e2 = ch.events[1].entries;
+  eq(e2.length, 1, 'event 2 entry count');
+  subset(e2[0], { kind: 'add', key: 'k-1', version: 1, afterKey: 'r050' }, 'event 2 entry');
+  eq(e2[0].values?.name, 'New', 'event 2 values.name');
+  const e3 = ch.events[2].entries;
+  eq(e3.length, 2, 'event 3 entry count');
+  subset(e3[0], { kind: 'remove', key: 'r003' }, 'event 3 entry 0');
+  subset(e3[1], { kind: 'move', key: 'r010', version: 2, afterKey: null }, 'event 3 entry 1');
+});
+
+test(58, 'limit=1 pages through events with hasMore', async (c) => {
+  for (const key of ['r001', 'r002', 'r003']) {
+    await c.mutateOk([set(key, 'qty', 100, null, 1)]);
+  }
+  const first = await c.changesOk(`since=${c.S}&limit=1`);
+  eq(first.events.map((e) => e.seq), [c.S + 1], 'first page');
+  eq(first.hasMore, true, 'first hasMore');
+  const second = await c.changesOk(`since=${c.S + 1}&limit=1`);
+  eq(second.events.map((e) => e.seq), [c.S + 2], 'second page');
+});
+
+test(59, 'changes since the current seq with wait=0 returns at once with no events', async (c) => {
+  const started = Date.now();
+  const ch = await c.changesOk(`since=${c.S}&wait=0`);
+  ok(Date.now() - started < 2000, 'reply took 2 seconds or more');
+  eq(ch.type, 'changes', 'type');
+  eq(ch.events, [], 'events');
+  eq(ch.seq, c.S, 'seq');
+});
+
+test(60, 'changes since seq + 1 returns reset with reason ahead', async (c) => {
+  const ch = await c.changesOk(`since=${c.S + 1}`);
+  subset(ch, { type: 'reset', reason: 'ahead', seq: c.S }, 'reset');
+});
+
+test(61, 'changes since a seq discarded by a fixture reset returns reset expired', async (c) => {
+  await c.mutateOk([nameSetR001()]);
+  const before = (await c.info()).seq;
+  await c.reset();
+  const ch = await c.changesOk(`since=${c.S}`);
+  eq(ch.type, 'reset', 'type');
+  eq(ch.reason, 'expired', 'reason');
+  const after = (await c.info()).seq;
+  ok(after >= before, `seq went down across a reset: ${before} to ${after}`);
+  eq(ch.seq, after, 'reset seq');
+});
+
+test(62, 'bad since or limit returns 400 bad_request', async (c) => {
+  for (const q of ['', 'since=-1', 'since=abc', `since=${c.S}&limit=0`]) {
+    expectError(await c.changes(q), 400, 'bad_request', `query "${q}"`);
+  }
+});
+
+test(63, 'long poll waits, then replies early when a change arrives', async (c) => {
+  const { limits } = await c.info();
+  if (limits.maxWait < 2) return 'skipped, maxWait is below 2';
+  let started = Date.now();
+  const idle = await c.changesOk(`since=${c.S}&wait=2`);
+  let took = Date.now() - started;
+  ok(took >= 1500 && took <= 5000, `idle wait took ${took} ms, expected 1500 to 5000`);
+  eq(idle.events, [], 'idle events');
+
+  started = Date.now();
+  const pending = c.changesOk(`since=${c.S}&wait=2`);
+  await sleep(300);
+  await c.mutateOk([nameSetR001()]);
+  const woken = await pending;
+  took = Date.now() - started;
+  ok(took < 1500, `woken wait took ${took} ms, expected an early reply`);
+  eq(woken.events.map((e) => e.seq), [c.S + 1], 'woken events');
+});
+
+test(64, 'a block read after a mutation carries that mutation seq', async (c) => {
+  const m = await c.mutateOk([nameSetR001()]);
+  eq((await c.blockOk(0, 1)).seq, m.seq, 'block seq');
+});
+
+// ---------- runner ----------
+
+/**
+ * Run the kit against `url`. `only` is an optional list of test numbers.
+ * `onResult` gets each result as it lands. Returns every result, by number.
+ */
+export async function runKit({ url, headers = {}, only, onResult = () => {}, timeoutMs = 15000 }) {
+  const base = url.replace(/\/+$/, '');
+  const log = [];
+  const ctx = makeContext({ base, headers, log, timeoutMs });
+  const chosen = tests.filter((t) => !only || only.includes(t.n));
+  // Test 7 inspects every reply, so it goes last.
+  const ordered = [...chosen.filter((t) => t.n !== 7), ...chosen.filter((t) => t.n === 7)];
+  const results = [];
+  for (const t of ordered) {
+    let result;
+    try {
+      ctx.newClient();
+      if (t.n !== 7) ctx.S = await ctx.reset();
+      const note = await t.fn(ctx, { log });
+      result = typeof note === 'string' ? { n: t.n, name: t.name, status: 'skip', message: note } : { n: t.n, name: t.name, status: 'pass' };
+    } catch (e) {
+      const cause = e.cause?.code ?? e.cause?.message;
+      result = { n: t.n, name: t.name, status: 'fail', message: cause ? `${e.message} (${cause})` : e.message };
+    }
+    results.push(result);
+  }
+  results.sort((a, b) => a.n - b.n);
+  for (const r of results) onResult(r);
+  return results;
+}
