@@ -21,6 +21,7 @@
     "format:check": "prettier --check eslint.config.js .prettierrc.json apps/demos/src/main.tsx apps/demos/src/styles.css apps/demos/vite.config.ts packages/core/src/index.ts packages/core/src/__tests__/stage8.test.ts packages/react/src/index.ts packages/react/src/components/Sparkline.tsx packages/react/src/components/grid/locale.ts packages/web-components/src/__tests__/stage6.test.ts",
     "test:coverage": "vitest run --coverage",
     "check:packages": "node scripts/check-packages.mjs",
+    "check:starters": "node scripts/check-starters.mjs",
     "smoke:consumer": "node scripts/smoke-consumer.mjs",
     "smoke:consumer:next": "node scripts/smoke-consumer-next.mjs",
     "build:bundle": "npm run build --workspace=@cobalt-grid/core && npm run build --workspace=@cobalt-grid/web-components",
