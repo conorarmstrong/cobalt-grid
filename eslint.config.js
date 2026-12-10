@@ -43,6 +43,13 @@ export default tseslint.config(
     },
   },
   {
+    // The rendering benchmark passes functions to page.evaluate, which run in the browser.
+    files: ['bench/**/*.mjs'],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
+    },
+  },
+  {
     files: ['examples/**/public/**/*.js'],
     languageOptions: {
       globals: { ...globals.browser },
