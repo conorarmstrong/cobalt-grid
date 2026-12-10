@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes @cobalt-grid/core, react, web-components and sync to npm.
+# Publishes @cobalt-grid/core, react, web-components, sync and codemod to npm.
 # Runs only for a version tag such as v1.1.0. It never runs on a branch push,
 # a pull request or a manual dispatch.
 #
@@ -47,7 +47,7 @@ jobs:
       - name: Require the tag to match every package version
         run: |
           tag="${GITHUB_REF_NAME#v}"
-          for pkg in core react web-components sync; do
+          for pkg in core react web-components sync codemod; do
             version=$(node -p "require('./packages/$pkg/package.json').version")
             if [ "$version" != "$tag" ]; then
               echo "Tag v$tag does not match packages/$pkg version $version" >&2
@@ -72,6 +72,6 @@ jobs:
             *-*) dist_tag=next ;;
             *) dist_tag=latest ;;
           esac
-          for pkg in core react web-components sync; do
+          for pkg in core react web-components sync codemod; do
             npm publish --workspace="@cobalt-grid/$pkg" --provenance --access public --tag "$dist_tag"
           done

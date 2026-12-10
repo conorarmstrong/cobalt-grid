@@ -8,12 +8,12 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace=@cobalt-grid/core && npm run build --workspace=@cobalt-grid/react && npm run build --workspace=@cobalt-grid/web-components && npm run build --workspace=@cobalt-grid/sync && npm run build --workspace=@cobalt-grid/demos",
-    "build:packages": "npm run build --workspace=@cobalt-grid/core && npm run build --workspace=@cobalt-grid/react && npm run build --workspace=@cobalt-grid/web-components && npm run build --workspace=@cobalt-grid/sync",
+    "build": "npm run build --workspace=@cobalt-grid/core && npm run build --workspace=@cobalt-grid/react && npm run build --workspace=@cobalt-grid/web-components && npm run build --workspace=@cobalt-grid/sync && npm run build --workspace=@cobalt-grid/codemod && npm run build --workspace=@cobalt-grid/demos",
+    "build:packages": "npm run build --workspace=@cobalt-grid/core && npm run build --workspace=@cobalt-grid/react && npm run build --workspace=@cobalt-grid/web-components && npm run build --workspace=@cobalt-grid/sync && npm run build --workspace=@cobalt-grid/codemod",
     "dev": "npm run dev --workspace=@cobalt-grid/demos",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "npm run typecheck --workspace=@cobalt-grid/core && npm run typecheck --workspace=@cobalt-grid/react && npm run typecheck --workspace=@cobalt-grid/web-components && npm run typecheck --workspace=@cobalt-grid/sync && npm run typecheck --workspace=@cobalt-grid/demos",
+    "typecheck": "npm run typecheck --workspace=@cobalt-grid/core && npm run typecheck --workspace=@cobalt-grid/react && npm run typecheck --workspace=@cobalt-grid/web-components && npm run typecheck --workspace=@cobalt-grid/sync && npm run typecheck --workspace=@cobalt-grid/codemod && npm run typecheck --workspace=@cobalt-grid/demos",
     "bench": "node scripts/benchmark.mjs",
     "test:conformance": "node --test tools/protocol-conformance/",
     "preview": "npm run preview --workspace=@cobalt-grid/demos",
