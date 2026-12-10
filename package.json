@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "typecheck": "npm run typecheck --workspace=@cobalt-grid/core && npm run typecheck --workspace=@cobalt-grid/react && npm run typecheck --workspace=@cobalt-grid/web-components && npm run typecheck --workspace=@cobalt-grid/demos",
     "bench": "node scripts/benchmark.mjs",
+    "test:conformance": "node --test tools/protocol-conformance/",
     "preview": "npm run preview --workspace=@cobalt-grid/demos"
   },
   "devDependencies": {
