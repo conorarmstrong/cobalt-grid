@@ -694,7 +694,8 @@ export class GridEngine<T = Record<string, unknown>> {
     const last = Math.max(first, Math.floor(endRow / this.ssrmBlockSize));
     const requested: number[] = [];
     for (let b = first; b <= last; b++) {
-      if (!this.ssrmBlocks.has(b)) {
+      const refetch = ssrm.isBlockStale(b) && !this.ssrmPending.has(b);
+      if (!this.ssrmBlocks.has(b) || refetch) {
         this.ssrmBlocks.add(b);
         this.ssrmPending.add(b);
         requested.push(b);
@@ -721,7 +722,8 @@ export class GridEngine<T = Record<string, unknown>> {
       }
       for (const b of requested) this.ssrmPending.delete(b);
       if (error) {
-        for (const b of requested) this.ssrmBlocks.delete(b);
+        // A stale block keeps its old rows and stays tracked, so it is retried when next in view
+        for (const b of requested) if (!ssrm.isBlockStale(b)) this.ssrmBlocks.delete(b);
       }
       this.state.serverSide = {
         enabled: true,
@@ -730,6 +732,8 @@ export class GridEngine<T = Record<string, unknown>> {
         error,
       };
       this.recompute(true, 'rows');
+      // A block marked stale while in flight arrives stale: fetch it again if it is in view
+      if (!error && ssrm.getStaleBlockCount() > 0) this.ensureRowsLoaded(...this.ssrmLastRange);
     };
     ssrm.ensureRangeLoaded(startRow, endRow, this.serverQuery()).then(
       () => done(null),
@@ -744,12 +748,45 @@ export class GridEngine<T = Record<string, unknown>> {
     this.ssrm.invalidate();
   }
 
+  /**
+   * Server-side mode: replace fields of a loaded row, found by key, without a refetch.
+   * Returns false when no cached block holds the row.
+   */
+  public updateServerRow(rowId: RowId, patch: Partial<T>): boolean {
+    return this.ssrm ? this.ssrm.updateRow(rowId, patch) : false;
+  }
+
+  /**
+   * Server-side mode: mark cached blocks stale, all of them when `blocks` is omitted.
+   * Stale blocks keep showing their old rows. Those in view refetch at once, the rest
+   * when they next come into view. The scroll position is not touched.
+   */
+  public markServerBlocksStale(blocks?: number[]): void {
+    const ssrm = this.ssrm;
+    if (!ssrm) return;
+    ssrm.markStale(blocks);
+    if (ssrm.getStaleBlockCount() === 0) return;
+    const [a, b] = this.ssrmLastRange;
+    this.ensureRowsLoaded(a, b);
+  }
+
+  /** Server-side mode: correct the total row count, for example after a pushed add or remove. */
+  public setServerTotalRows(total: number): void {
+    this.ssrm?.setTotalRows(total);
+  }
+
   /** Server-side mode: block cache statistics for diagnostics and dashboards. */
-  public getServerSideInfo(): { blockSize: number; cachedBlocks: number; pendingBlocks: number } {
+  public getServerSideInfo(): {
+    blockSize: number;
+    cachedBlocks: number;
+    pendingBlocks: number;
+    staleBlocks: number;
+  } {
     return {
       blockSize: this.ssrmBlockSize,
       cachedBlocks: this.ssrm ? this.ssrm.getCachedBlockCount() : 0,
       pendingBlocks: this.ssrmPending.size,
+      staleBlocks: this.ssrm ? this.ssrm.getStaleBlockCount() : 0,
     };
   }
 
