@@ -19,6 +19,18 @@ export interface ChangeRejection extends ChangeReason {
   seq: number;
 }
 
+/**
+ * A value that arrived while the user had the cell's editor open. The editor keeps the
+ * user's text. This is the value and row version that were held back.
+ */
+export interface ChangedElsewhere {
+  rowId: RowId;
+  colKey: ColumnKey;
+  value: unknown;
+  /** The row version the value came with, when the source gave one. */
+  version?: number;
+}
+
 export interface PendingChangesState {
   /** Cells with an optimistic change not yet accepted, keyed by `rowId::colKey`. */
   cells: Record<string, true>;
@@ -27,10 +39,12 @@ export interface PendingChangesState {
   /** The latest rejection for a cell (`rowId::colKey`) or a row (row id). */
   rejections: Record<string, ChangeRejection>;
   rejectionSeq: number;
+  /** Cells whose value changed elsewhere while their editor was open, keyed `rowId::colKey`. */
+  elsewhere: Record<string, ChangedElsewhere>;
 }
 
 export function emptyPendingChanges(): PendingChangesState {
-  return { cells: {}, rows: {}, rejections: {}, rejectionSeq: 0 };
+  return { cells: {}, rows: {}, rejections: {}, rejectionSeq: 0, elsewhere: {} };
 }
 
 export function changeKey(rowId: RowId, colKey?: ColumnKey): string {
@@ -69,6 +83,7 @@ export function withRejected(s: PendingChangesState, t: ChangeTarget, reason: Ch
     rows: t.colKey === undefined ? without(s.rows, key) : s.rows,
     rejections: { ...s.rejections, [key]: rejection },
     rejectionSeq: seq,
+    elsewhere: s.elsewhere,
   };
 }
 
@@ -76,6 +91,16 @@ export function withoutRejection(s: PendingChangesState, t: ChangeTarget): Pendi
   const key = changeKey(t.rowId, t.colKey);
   if (!(key in s.rejections)) return s;
   return { ...s, rejections: without(s.rejections, key) };
+}
+
+export function withElsewhere(s: PendingChangesState, entry: ChangedElsewhere): PendingChangesState {
+  return { ...s, elsewhere: { ...s.elsewhere, [changeKey(entry.rowId, entry.colKey)]: entry } };
+}
+
+export function withoutElsewhere(s: PendingChangesState, t: ChangeTarget): PendingChangesState {
+  const key = changeKey(t.rowId, t.colKey);
+  if (!(key in s.elsewhere)) return s;
+  return { ...s, elsewhere: without(s.elsewhere, key) };
 }
 
 /** Carry every flag on a row over to its new id. */
@@ -92,9 +117,10 @@ export function withRenamedRow(s: PendingChangesState, oldId: RowId, newId: RowI
     return out;
   };
   const touches = (map: Record<string, unknown>) => Object.keys(map).some((k) => k === oldKey || k.startsWith(prefix));
-  if (!touches(s.cells) && !touches(s.rows) && !touches(s.rejections)) return s;
+  if (!touches(s.cells) && !touches(s.rows) && !touches(s.rejections) && !touches(s.elsewhere)) return s;
   return {
     ...s,
+    elsewhere: rename(s.elsewhere, (e) => ({ ...e, rowId: newId })),
     cells: rename(s.cells),
     rows: rename(s.rows),
     rejections: rename(s.rejections, (r) => ({ ...r, rowId: newId })),

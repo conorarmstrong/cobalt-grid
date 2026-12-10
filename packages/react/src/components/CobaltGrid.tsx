@@ -692,14 +692,30 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       );
     }
   }, [state.sortModel, t]);
+  // A refusal the grid raises itself carries a code, and its text comes from the locale.
+  const rejectionText = (r: { code?: string; message: string }) =>
+    r.code === 'undo_dropped' ? t('undoDropped') : r.message;
+  const localiseRejection = <R extends { code?: string; message: string }>(r: R | undefined): R | undefined =>
+    r && r.code === 'undo_dropped' ? { ...r, message: rejectionText(r) } : r;
   const lastRejectionSeq = useRef(state.pendingChanges.rejectionSeq);
   useEffect(() => {
     const pc = state.pendingChanges;
     if (pc.rejectionSeq === lastRejectionSeq.current) return;
     lastRejectionSeq.current = pc.rejectionSeq;
     const latest = Object.values(pc.rejections).find((r) => r.seq === pc.rejectionSeq);
-    if (latest) setAnnouncement(t('announceChangeRejected', { message: latest.message }));
+    if (latest) setAnnouncement(t('announceChangeRejected', { message: rejectionText(latest) }));
   }, [state.pendingChanges, t]);
+  const announcedElsewhere = useRef<Record<string, unknown>>({});
+  useEffect(() => {
+    const now = state.pendingChanges.elsewhere;
+    const seen = announcedElsewhere.current;
+    for (const [k, e] of Object.entries(now)) {
+      if (seen[k] === e) continue;
+      const title = state.columns.find((c) => c.key === e.colKey)?.title ?? e.colKey;
+      setAnnouncement(t('announceChangedElsewhere', { col: title }));
+    }
+    announcedElsewhere.current = now;
+  }, [state.pendingChanges.elsewhere, state.columns, t]);
   const firstFilterAnnounce = useRef(true);
   useEffect(() => {
     if (firstFilterAnnounce.current) {
@@ -738,9 +754,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getValidation = (row, col) => state.validationErrors[validationCellKey(row.id, col.key)];
   rowCtx.getChange = (row, col) => {
     const pc = state.pendingChanges;
-    if (!col) return { pending: String(row.id) in pc.rows, rejection: pc.rejections[changeKey(row.id)] };
+    if (!col) return { pending: String(row.id) in pc.rows, rejection: localiseRejection(pc.rejections[changeKey(row.id)]) };
     const key = changeKey(row.id, col.key);
-    return { pending: key in pc.cells, rejection: pc.rejections[key] };
+    return {
+      pending: key in pc.cells,
+      rejection: localiseRejection(pc.rejections[key]),
+      elsewhere: key in pc.elsewhere,
+    };
   };
   rowCtx.getSpan = spanMap ? (r, c) => spanMap.get(`${r}:${c}`) : () => undefined;
   rowCtx.getColumnTitle = (key) => state.columns.find((c) => c.key === key)?.title ?? key;

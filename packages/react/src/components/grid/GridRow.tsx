@@ -60,7 +60,10 @@ export interface RowContext<T = Record<string, unknown>> {
   getEditValue: (rowIndex: number, colIndex: number) => unknown;
   getValidation: (row: GridRowModel<T>, col: ColumnDef<T>) => ValidationResult | undefined;
   /** Pending and rejected state of a row, or of one of its cells when `col` is given */
-  getChange: (row: GridRowModel<T>, col?: ColumnDef<T>) => { pending: boolean; rejection?: ChangeRejection };
+  getChange: (
+    row: GridRowModel<T>,
+    col?: ColumnDef<T>
+  ) => { pending: boolean; rejection?: ChangeRejection; elsewhere?: boolean };
   getSpan: (rowIndex: number, colIndex: number) => CellSpanInfo | undefined;
   getColumnTitle: (colKey: string) => string;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
@@ -458,8 +461,10 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     const change = interactive ? ctx.getChange(row, col) : undefined;
     if (change?.pending) cls += ' cg-cell-pending';
     if (change?.rejection) cls += ' cg-cell-rejected';
+    if (change?.elsewhere) cls += ' cg-cell-elsewhere';
 
-    let title: string | undefined = validation?.message ?? change?.rejection?.message;
+    let title: string | undefined =
+      validation?.message ?? change?.rejection?.message ?? (change?.elsewhere ? ctx.t('changedElsewhere') : undefined);
     if (!title && col.tooltip) title = col.tooltip(value, row);
 
     let content: React.ReactNode;
@@ -584,6 +589,9 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         {change?.pending && <span className="cg-sr-only">{ctx.t('changePending')}</span>}
         {change?.rejection && (
           <span className="cg-reject-marker" role="img" aria-label={ctx.t('changeRejected', { message: change.rejection.message })} />
+        )}
+        {change?.elsewhere && (
+          <span className="cg-elsewhere-marker" role="img" aria-label={ctx.t('changedElsewhere')} />
         )}
         {fillCol === ci && !isEditing && (
           <span className="cg-fill-handle" data-fill="1" title={ctx.t('fillHandle')} />

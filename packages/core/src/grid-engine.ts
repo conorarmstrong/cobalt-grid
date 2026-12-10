@@ -8,12 +8,16 @@ import {
 } from './data-pipeline.js';
 import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
 import {
+  changeKey,
   emptyPendingChanges,
   withConfirmed,
+  withElsewhere,
   withPending,
   withRejected,
   withRenamedRow,
+  withoutElsewhere,
   withoutRejection,
+  type ChangedElsewhere,
   type ChangeReason,
   type ChangeTarget,
 } from './pending-changes.js';
@@ -1268,6 +1272,12 @@ export class GridEngine<T = Record<string, unknown>> {
     }
 
     s.pendingChanges = withRenamedRow(s.pendingChanges, oldId, newId);
+    const externalPrefix = `${String(oldId)}::`;
+    for (const [k, v] of [...this.externalAt]) {
+      if (!k.startsWith(externalPrefix)) continue;
+      this.externalAt.delete(k);
+      this.externalAt.set(`${String(newId)}::${k.slice(externalPrefix.length)}`, v);
+    }
 
     const treeKey = String(oldId);
     const expandedIds = tree.expandedIds;
@@ -1649,8 +1659,22 @@ export class GridEngine<T = Record<string, unknown>> {
     this.emit();
   }
 
+  private externalSeq = 0;
+  private externalAt = new Map<string, number>();
+
   public setEditingCell(address: CellAddress | null): void {
+    const prev = this.state.editingCell;
     this.state.editingCell = address ? this.fill(address) : null;
+    const next = this.state.editingCell;
+    if (prev && prev.rowId !== undefined && prev.colKey !== undefined && (!next || next.rowId !== prev.rowId || next.colKey !== prev.colKey)) {
+      const { rowId, colKey } = prev;
+      const key = changeKey(rowId, colKey);
+      // A commit follows this call at once and takes the held value. If nobody takes it, the
+      // edit was cancelled, so the value that arrived while it was open is shown.
+      if (key in this.state.pendingChanges.elsewhere) {
+        queueMicrotask(() => this.settleChangedElsewhere({ rowId, colKey }));
+      }
+    }
     // Ending the edit settles held rows
     if (!address && this.held) this.recompute(true, 'rows');
     else this.emit();
@@ -1725,6 +1749,88 @@ export class GridEngine<T = Record<string, unknown>> {
       this.state.pendingChanges = withRejected(this.state.pendingChanges, target, reason);
       this.emit();
     });
+  }
+
+  // ==================== CHANGES FROM OUTSIDE ====================
+
+  /**
+   * Write cell values that arrived from outside the user's own edits, such as a server
+   * push. A value for the cell whose editor is open is not written: the editor keeps the
+   * user's text and the value is remembered in `pendingChanges.elsewhere` with `version`.
+   * Cells tracked by `trackExternalChanges` are marked as changed from outside.
+   * Returns false when the engine holds no such row.
+   */
+  public applyExternalUpdate(
+    rowId: RowId,
+    fields: Record<ColumnKey, unknown>,
+    options: { version?: number; source?: string } = {}
+  ): boolean {
+    if (!this.getRowById(rowId)) return false;
+    const editing = this.state.editingCell;
+    const write: Record<string, unknown> = {};
+    let held = false;
+    for (const [colKey, value] of Object.entries(fields)) {
+      const key = changeKey(rowId, colKey);
+      if (this.externalAt.has(key)) this.externalAt.set(key, ++this.externalSeq);
+      if (editing && editing.rowId === rowId && editing.colKey === colKey) {
+        this.state.pendingChanges = withElsewhere(this.state.pendingChanges, {
+          rowId,
+          colKey,
+          value,
+          version: options.version,
+        });
+        held = true;
+      } else {
+        write[colKey] = value;
+      }
+    }
+    if (held) this.emit();
+    if (Object.keys(write).length === 0) return true;
+    const res = this.applyTransaction({
+      update: [{ id: rowId, data: write, kind: 'data' } as unknown as GridRow<T>],
+      merge: true,
+      source: options.source,
+    });
+    return res.unmatchedUpdates.length === 0;
+  }
+
+  /** The value held back from an open editor for this cell, if any. */
+  public getChangedElsewhere(target: { rowId: RowId; colKey: ColumnKey }): ChangedElsewhere | undefined {
+    return this.state.pendingChanges.elsewhere[changeKey(target.rowId, target.colKey)];
+  }
+
+  /** Remove and return the held value for a cell. The caller decides what the cell shows. */
+  public takeChangedElsewhere(target: { rowId: RowId; colKey: ColumnKey }): ChangedElsewhere | undefined {
+    const entry = this.getChangedElsewhere(target);
+    if (!entry) return undefined;
+    this.state.pendingChanges = withoutElsewhere(this.state.pendingChanges, target);
+    this.emit();
+    return entry;
+  }
+
+  private settleChangedElsewhere(target: { rowId: RowId; colKey: ColumnKey }): void {
+    const editing = this.state.editingCell;
+    if (editing && editing.rowId === target.rowId && editing.colKey === target.colKey) return;
+    const entry = this.takeChangedElsewhere(target);
+    if (entry) this.updateCell(entry.rowId, entry.colKey, entry.value);
+  }
+
+  /**
+   * Start noting when these cells change from outside, and return a stamp for
+   * `changedExternallySince`. Undo history uses this to tell whether someone else has
+   * changed a cell since the user edited it.
+   */
+  public trackExternalChanges(cells: Array<{ rowId: RowId; colKey: ColumnKey }>): number {
+    for (const c of cells) {
+      const key = changeKey(c.rowId, c.colKey);
+      if (!this.externalAt.has(key)) this.externalAt.set(key, 0);
+    }
+    return this.externalSeq;
+  }
+
+  /** True when a tracked cell was changed from outside after `stamp` was taken. */
+  public changedExternallySince(rowId: RowId, colKey: ColumnKey, stamp: number): boolean {
+    return (this.externalAt.get(changeKey(rowId, colKey)) ?? 0) > stamp;
   }
 
   /** Forget the recorded rejection for a cell or row. */

@@ -100,3 +100,30 @@ describe('pending locale strings', () => {
     }
   });
 });
+
+describe('changed elsewhere while editing', () => {
+  it('marks the cell, announces it and keeps the editor text', () => {
+    const m = mount();
+    act(() => m.engine().setEditingCell({ rowIndex: 0, colIndex: 0, rowId: 1, colKey: 'name' }));
+    const input = m.container.querySelector('[data-ri="0"] input') as HTMLInputElement;
+    expect(input).not.toBeNull();
+    act(() => m.engine().applyExternalUpdate(1, { name: 'Zed' }, { version: 2 }));
+    const cell = m.container.querySelector('[data-ri="0"] [data-ci="0"]') as HTMLElement;
+    expect(cell.classList.contains('cg-cell-elsewhere')).toBe(true);
+    expect(cell.querySelector('.cg-elsewhere-marker')).not.toBeNull();
+    expect((m.container.querySelector('[data-ri="0"] input') as HTMLInputElement).value).toBe('Alice');
+    expect(m.container.querySelector('[aria-live="polite"]')?.textContent).toBe(
+      'Name was changed by someone else while you were editing'
+    );
+  });
+
+  it('shows a dropped undo in the locale text', () => {
+    const m = mount();
+    act(() => m.engine().rejectChange({ rowId: 1, colKey: 'name' }, { code: 'undo_dropped', message: 'raw' }));
+    const cell = m.container.querySelector('[data-ri="0"] [data-ci="0"]') as HTMLElement;
+    expect(cell.getAttribute('title')).toBe('Not undone: this cell was changed by someone else');
+    expect(m.container.querySelector('[aria-live="polite"]')?.textContent).toBe(
+      'Change rejected: Not undone: this cell was changed by someone else'
+    );
+  });
+});

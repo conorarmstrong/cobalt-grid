@@ -78,3 +78,37 @@ describe('formula cells and plain edits', () => {
     expect(shown(r, 0)).toBe(3);
   });
 });
+
+describe('undo after a change from someone else', () => {
+  it('drops the step, leaves their value and reports it on the cell', () => {
+    const r = mount();
+    act(() => r.current.commitCellEdit(1, 'b', 10));
+    act(() => {
+      r.current.engine.applyExternalUpdate(1, { b: 77 });
+    });
+    act(() => r.current.undo());
+    expect((r.current.engine.getRowById(1)?.data as Rec).b).toBe(77);
+    const rejection = r.current.engine.getState().pendingChanges.rejections['1::b'];
+    expect(rejection?.code).toBe('undo_dropped');
+    expect(r.current.canUndo).toBe(false);
+    expect(r.current.canRedo).toBe(false);
+  });
+
+  it('still undoes a step nobody else touched', () => {
+    const r = mount();
+    act(() => r.current.commitCellEdit(1, 'b', 10));
+    act(() => {
+      r.current.engine.applyExternalUpdate(2, { b: 77 });
+    });
+    act(() => r.current.undo());
+    expect((r.current.engine.getRowById(1)?.data as Rec).b).toBe(2);
+  });
+
+  it('keeps pushed changes out of the undo stack', () => {
+    const r = mount();
+    act(() => {
+      r.current.engine.applyExternalUpdate(1, { b: 77 });
+    });
+    expect(r.current.canUndo).toBe(false);
+  });
+});
