@@ -435,10 +435,10 @@ Checks per operation, in this order. The first that fails decides the error code
 | --- | --- | --- | --- |
 | 1 | `op` is one of the four, and every required field is present with the right JSON type. | all | `bad_request` |
 | 2 | Every column key named is a visible column. | `set`, `add` | `bad_request` |
-| 3 | The key is well formed. A temporary key starts with `tmp:`. A non-temporary key does not. `temporary` matches `keyMode`: `true` is refused by `"client"` tables, `false` by `"server"` tables. A temporary key is not reused within the mutation. `afterKey` on a `move` is not the moved key. | all | `bad_request` |
+| 3 | The key is well formed. On an `add`, a temporary key starts with `tmp:` and a non-temporary key does not. On `set`, `remove` and `move`, a key that starts with `tmp:` is well formed, and if no accepted `add` earlier in the mutation created it, the operation fails check 5 with `unknown_row`. `temporary` matches `keyMode`: `true` is refused by `"client"` tables, `false` by `"server"` tables. A temporary key is not reused within the mutation. `afterKey` on a `move` is not the moved key. | all | `bad_request` |
 | 4 | The caller may make this change: the row is not withheld from them and every column named is `editable`. | all | `forbidden` |
 | 5 | The row exists. For `move`, the `afterKey` row exists too, when not `null`. | `set`, `remove`, `move` | `unknown_row` |
-| 6 | No row has this key. | `add` with a client key | `duplicate_key` |
+| 6 | No row has this key, and no removed row ever had it. | `add` with a client key | `duplicate_key` |
 | 7 | Every value suits its column type, nullability and the server's own rules. | `set`, `add` | `validation_failed` |
 | 8 | The version check below. | `set`, `remove` and `move` with `baseVersion` | `version_conflict` |
 
@@ -460,10 +460,10 @@ For `remove` and `move` with `baseVersion`, the row's current version MUST equal
 | --- | --- |
 | `set` | The cell takes `value`, or a normalised form of it chosen by the server, such as trimmed text. The version goes up by 1. A `set` to the value already held still counts. |
 | `add` | The row is created with version `1` at the place the hint gives. Under a temporary key, the server picks a fresh real key that does not start with `tmp:`. Later operations in the same mutation may use the temporary key in `key` or `afterKey`. It then means the real key. |
-| `remove` | The row is deleted. Its key may be used again by a later `add`. |
+| `remove` | The row is deleted. Its key is retired and MUST NOT be accepted again. The server keeps a record of removed keys, and a later `add` with a retired key is rejected with `duplicate_key`. Only a fixture reset clears the record. |
 | `move` | The row moves in natural order. The version goes up by 1. |
 
-A temporary key means something only inside the mutation that creates it. Later operations that use the temporary key of an `add` that was rejected fail with `unknown_row`.
+A temporary key means something only inside the mutation that creates it. Later operations that use the temporary key of an `add` that was rejected fail with `unknown_row`. So do operations that use a temporary key no `add` in the mutation created.
 
 ## Mutation results
 
@@ -589,7 +589,7 @@ The version test makes stale entries harmless. A block fetched later than the cl
 
 Echo suppression: when `clientId` is the client's own id, the event confirms one of its own mutations. The client takes the new versions, marks the matching pending changes confirmed if the result has not already done so, and does not flash cells, record undo steps or raise change events for it.
 
-In the server-side row model the client holds only some blocks. It applies `update` and `move` entries to loaded rows in place. An `add` or `remove` shifts every later row and may or may not pass the current filters, so the client marks the affected blocks stale, refetches them when next in view and takes the corrected `totalRows` from the next block response.
+In the server-side row model the client holds only some blocks. An `update` to a loaded row is applied in place when none of its `fields` is a column used by the current `sortModel`, `filters` or `quickSearch`. Otherwise the row may now sort elsewhere or no longer pass the filters, so the client still shows the new values but marks every loaded block stale. An `update` to a row that is not loaded is skipped when no filter or search is active. With a filter or search active the row may have just come into the result, so the client marks every loaded block stale if any of its `fields` is a filtered or searched column. An `add` or `remove` shifts every later row and may or may not pass the current filters, and a `move` changes natural order, so for these the client marks the affected blocks stale too. A `move` needs this only when `sortModel` is empty. Stale blocks are refetched when next in view, and the corrected `totalRows` comes from the next block response.
 
 ## Ordering, gaps and resync
 
@@ -654,7 +654,7 @@ On `reset` the client:
 1. Drops every cached row and block.
 2. Keeps its unsent and in-flight mutations. They are still sent, or resent with the same mutation id, and their results decide them.
 3. Reloads: fetches `tableInfo` or the visible blocks again.
-4. Sets its last applied `seq` to the `seq` of the first `blockResponse` received after the reset, or of `tableInfo` if it fetched no blocks, and follows changes from there. The version test in [Applying a change](#applying-a-change-on-the-client) covers blocks read at a later `seq`.
+4. Sets its last applied `seq` to the lowest `seq` among the `blockResponse` messages it keeps from the reload, or to that of `tableInfo` if it fetched no blocks, and follows changes from there. Events up to a block's own `seq` are already in that block. Replaying them is harmless: the version test in [Applying a change](#applying-a-change-on-the-client) skips stale `update`, `add` and `move` entries, a `remove` of a row that is not held does nothing, and a retired key can never come back as a different row.
 5. Puts its pending optimistic values back on top of the reloaded rows.
 
 ### Gap detection
@@ -791,7 +791,7 @@ Every server MUST implement this binding. It needs no long-lived process, so it 
 | `POST` | `{base}/tables/{table}/blocks` | `blockRequest` | `200` `blockResponse` |
 | `POST` | `{base}/tables/{table}/mutations` | `mutation` | `200` `mutationResult` |
 | `GET` | `{base}/tables/{table}/changes?since={N}&wait={S}&limit={L}` | none | `200` `changes` or `reset` |
-| `GET` | `{base}/tables/{table}/presence` | none | `200` `presenceList`. Only with `features.presence`. |
+| `GET` | `{base}/tables/{table}/presence?clientId={id}` | none | `200` `presenceList`. `clientId` is required and is the caller's client id, so the server can leave the caller's own entry out. Missing or malformed: `400 bad_request`. Only with `features.presence`. |
 | `POST` | `{base}/tables/{table}/presence` | client `presence` | `200` `presenceList`. Only with `features.presence`. |
 | `POST` | `{base}/conformance/reset` | none, or `{}` | `200` `resetDone`. Test servers only. See [The fixture](#the-fixture). |
 
@@ -805,7 +805,7 @@ A method a path does not support gets `405` with an `error` of code `bad_request
 | `wait` | no | Integer seconds `>= 0`, default `0`. Invalid: `400 bad_request`. Values above `limits.maxWait` are treated as `limits.maxWait`. |
 | `limit` | no | Integer `>= 1`, default and cap `limits.maxChanges`. Invalid: `400 bad_request`. |
 
-Long polling: when `wait` is greater than `0` and there are no events after `since`, the server holds the request until an event arrives or `wait` seconds pass, then replies. An empty `events` array after the full wait is a normal reply. A server with `features.longPoll: false` has `limits.maxWait: 0` and answers at once. A `reset` is never delayed.
+Long polling: when `wait` is greater than `0` and there are no events after `since`, the server holds the request until an event arrives or `wait` seconds pass, then replies. An empty `events` array after the full wait is a normal reply. A server with `features.longPoll: false` has `limits.maxWait: 0` and answers at once. A `reset` is never delayed. When a held request wakes, for any reason, the server checks `since` against its history again, exactly as for a new request. If a fixture reset or history expiry happened during the wait, the reply is a `reset`, not `changes`.
 
 ### Headers
 
@@ -892,7 +892,7 @@ Accept: text/event-stream
 - `since` is required, as for `changes`, unless a `Last-Event-ID` header is present. When both are present, `Last-Event-ID` wins. Browsers send it on automatic reconnect.
 - Errors before the stream starts use the HTTP status codes and `error` bodies of the HTTP binding.
 - `Cobalt-Protocol` is not sent, because `EventSource` cannot set headers. Servers MUST NOT require it here.
-- `EventSource` cannot set `Authorization` either. Servers authenticate this request by cookie, or by a short-lived token in a `token` query parameter, and MUST apply the same checks as for the HTTP binding.
+- `EventSource` cannot set `Authorization` either. Servers authenticate this request by cookie, or by a token in a `token` query parameter, and MUST apply the same checks as for the HTTP binding. Query strings are written to server, proxy and browser logs, so this token MUST NOT be the caller's long-lived credential. It MUST be issued for this purpose, expire within 60 seconds, and be accepted once.
 
 ### Reply
 
@@ -997,7 +997,7 @@ A client that receives nothing, heartbeats included, for 60 seconds closes the s
 The protocol takes sorts, filters, searches and edits from the browser. Treat every field as hostile. A server:
 
 1. MUST authenticate every request in every binding, including SSE and WebSocket, before reading or writing.
-2. MUST authorise per table, per row and per column. Rows a caller may not see are left out of `totalRows`, blocks and change events. Columns a caller may not see are left out of `tableInfo`, `values`, `fields` and `current`. A `set`, `add`, `remove` or `move` the caller may not make is rejected with `forbidden`.
+2. MUST authorise per table, per row and per column. Rows a caller may not see are left out of `totalRows`, blocks and change events. When a change makes a row visible to a caller who could not see it before, that caller's change event carries it as an `add` entry with the whole row. When a change hides a row from a caller, that caller's event carries a `remove` entry. Presence entries for rows or columns a caller may not see are left out of that caller's `presenceList` and pushed presence. Columns a caller may not see are left out of `tableInfo`, `values`, `fields` and `current`. A `set`, `add`, `remove` or `move` the caller may not make is rejected with `forbidden`.
 3. MUST check every column key in `sortModel`, `filters`, `groupColumns`, `set` and `add` against an allow-list of the table's visible columns, and every operator against the operator table for that column's type, before building a query. Column keys MUST NOT be pasted into SQL. Map them to known column names.
 4. MUST pass every value from the client, filter values, search tokens, cell values and keys, to the database as a bound parameter. Strings built from client input MUST NOT be concatenated into SQL. When translating `contains`, `startsWith` and `endsWith` to `LIKE`, escape `%`, `_` and the escape character in the value.
 5. MUST enforce `limits.maxBlockSize` and `limits.maxOperations`, and SHOULD cap request bodies, for example at 1 MiB, with `413 too_large`.
@@ -1007,6 +1007,7 @@ The protocol takes sorts, filters, searches and edits from the browser. Treat ev
 9. MUST take presence identity from its own authentication, never from the message.
 10. MUST NOT expose `{base}/conformance/reset` outside a test deployment.
 11. MUST NOT reveal internal details, such as SQL text or stack traces, in `message` fields.
+12. MUST redact the `token` query parameter of the SSE and WebSocket bindings from its logs where it can, and MUST meet the token rules in the SSE binding.
 
 ## Conformance
 
@@ -1051,8 +1052,9 @@ So `r010` is `{ "name": "ROW 010", "qty": 10, "amount": 25, "active": false, "du
 **Reset endpoint.** `POST {base}/conformance/reset`, with no body or `{}`. In one step it:
 
 - restores `cg_conformance` to exactly the seed rows, at version `1`, in seed order;
-- discards all history, so `retainedFrom` becomes the current `seq`;
-- leaves `seq` where it is. `seq` never goes down;
+- raises `seq` by exactly 1, without recording a change event. `seq` never goes down;
+- discards all history, so `retainedFrom` becomes the new `seq`. Every client that followed the table before the reset holds a lower number and gets a `reset`;
+- clears the record of removed keys;
 - clears stored mutation results and presence for the table.
 
 It replies `200`:
@@ -1065,7 +1067,7 @@ It replies `200`:
 | --- | --- | --- | --- |
 | `type` | `"resetDone"` | yes | |
 | `table` | `"cg_conformance"` | yes | |
-| `seq` | integer | yes | The current sequence number. |
+| `seq` | integer | yes | The sequence number after the reset, one more than before it. |
 
 The fixture's limits are at least the protocol minimums: `maxBlockSize`, `maxOperations` and `maxChanges` each at least `100`.
 
@@ -1180,6 +1182,10 @@ Each line is a MUST that the kit tests. The kit calls the reset endpoint before 
 62. Changes without `since`, with `since=-1`, with `since=abc`, or with `limit=0` returns `400 bad_request`.
 63. If `limits.maxWait` is at least 2, changes since the current `seq` with `wait=2` replies after at least 1.5 and at most 5 seconds with `events: []`. A mutation sent during that wait makes it reply early with that event.
 64. The `seq` of a block response read after a mutation equals that mutation's `seq`.
+65. A fixture reset raises `seq` by exactly 1: the `seq` in `resetDone` is one more than `tableInfo.seq` read just before. Changes since that earlier `seq`, with no mutation in between, returns a `reset` with reason `expired`.
+66. After the `remove` of test 45, an `add` with key `r003` is rejected with `duplicate_key`. After a further fixture reset, `r003` is a seed row again and an `add` with key `k-1` is applied.
+67. A `set`, a `remove` and a `move` on key `tmp:zzz`, which no `add` in the mutation created, are each rejected with `unknown_row`.
+68. If `limits.maxWait` is at least 2, a fixture reset sent while changes since the current `seq` is held with `wait=2` makes that request reply with a `reset`, not `changes`.
 
 ## Decisions
 
@@ -1192,7 +1198,8 @@ These are judgement calls made in writing version 1. Each was picked for being s
 - **Temporary keys start with `tmp:`.** Real keys may not, so the two can never collide and a server can spot a malformed add.
 - **Keys are always strings on the wire.** Integer ids are sent as their decimal string, so every language agrees on equality.
 - **Last write wins is a client policy, not a server mode.** There is no unconditional `set`. A client that wants last write wins resends with the version from the conflict. Every write the server accepts was made knowing the current value.
-- **`seq` never goes down.** A fixture reset discards history instead of restarting the count. A stale client then always gets a `reset` instead of silently matching a new history. No separate epoch field is needed.
+- **`seq` never goes down.** A fixture reset discards history instead of restarting the count, and uses up one sequence number itself. Every client that held the table before the reset, even one that was fully up to date, is then below `retainedFrom` and gets a `reset` instead of silently matching a new history. No separate epoch field is needed.
+- **Removed keys are retired.** A key is never reused for a different row. Without this, an edit made against a removed row could pass the version check on a new row that happens to share its key and version. The cost is a table of removed keys on the server.
 - **Block reads use `POST`.** Filters and sorts are nested structures that do not fit a query string cleanly. The read changes nothing, and every reply carries `Cache-Control: no-store`.
 - **HTTP status reflects the request, not the operations.** A mutation with rejected operations is still a `200`. The per-operation results carry the outcome. A `reset` is also a `200`.
 - **`groupColumns` is checked and ignored.** The grid sends it today but builds no group rows from server data. Grouped replies wait for roadmap item 3.16.
