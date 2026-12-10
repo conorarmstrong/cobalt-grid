@@ -402,7 +402,7 @@ export function createServer(options = {}) {
     } else if (action === 'mutations') {
       checkMethod(req, ['POST']);
       const body = await readJson(req);
-      const wait = typeof body.clientId === 'string' ? limiter?.take(`client:${body.clientId}`) : 0;
+      const wait = typeof body.clientId === 'string' ? limiter?.take(`client:${user.id}:${body.clientId}`) : 0;
       if (wait) throw rateLimited(wait);
       sendJson(res, 200, (await store.mutate(t, body, acc)).result);
     } else if (action === 'changes') {
@@ -613,7 +613,7 @@ export function createServer(options = {}) {
       } else if (msg.type === 'mutation') {
         const mutationId = typeof msg.mutationId === 'string' ? msg.mutationId : undefined;
         try {
-          const wait = limiter && (limiter.take(authenticate ? `user:${acc.user.id}` : address) || (typeof msg.clientId === 'string' && limiter.take(`client:${msg.clientId}`)));
+          const wait = limiter && (limiter.take(authenticate ? `user:${acc.user.id}` : address) || (typeof msg.clientId === 'string' && limiter.take(`client:${acc.user.id}:${msg.clientId}`)));
           if (wait) throw rateLimited(wait);
           send((await store.mutate(t, msg, acc)).result);
         } catch (err) {
