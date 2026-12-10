@@ -1286,8 +1286,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         icon: 'cut',
         shortcut: k('X'),
         onSelect: () => {
-          write(copyRangeToTSV(range, false));
-          clearRanges([range], 'Cut');
+          const text = copyRangeToTSV(range, false);
+          // Only clear once the clipboard holds the data
+          navigator.clipboard
+            ?.writeText(text)
+            .then(() => clearRanges([range], 'Cut'))
+            .catch(() => undefined);
         },
       },
       {

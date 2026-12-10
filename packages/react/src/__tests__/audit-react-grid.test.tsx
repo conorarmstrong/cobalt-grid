@@ -182,4 +182,21 @@ describe('audit react grid', () => {
     expect(data(m, 1).name).toBe('Alice');
   });
 
+  it('context-menu Cut keeps cells when the clipboard write fails', async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    try {
+      const m = mount();
+      clickCell(m, 1, 0);
+      mouse(cell(m, 1, 0), 'contextmenu', {}, 2);
+      const cut = qa(document.body, '.cg-popover [role="menuitem"]').find((b) => (b.textContent ?? '').startsWith('Cut')) as HTMLElement;
+      act(() => cut.click());
+      await act(async () => {});
+      expect(data(m, 2).name).toBe('Bob');
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original);
+      else delete (navigator as unknown as Record<string, unknown>).clipboard;
+    }
+  });
+
 });
