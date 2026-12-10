@@ -195,3 +195,117 @@ export function resolveFilterType<T>(col: ColumnDef<T>): 'text' | 'number' | 'da
   }
   return 'text';
 }
+
+// ==================== Right-to-left ====================
+
+export type GridDirection = 'ltr' | 'rtl';
+
+/** `auto` follows the document direction */
+export type GridDirectionProp = GridDirection | 'auto';
+
+/** Resolves the `dir` prop against the direction of the surrounding document. */
+export function resolveDirection(
+  prop: GridDirectionProp | undefined,
+  documentDir: string | null | undefined
+): GridDirection {
+  if (prop === 'rtl' || prop === 'ltr') return prop;
+  return documentDir === 'rtl' ? 'rtl' : 'ltr';
+}
+
+/**
+ * How a browser reports `scrollLeft` in a right-to-left scroller.
+ * `negative`: 0 at the start (right) edge, negative towards the end (the spec, all modern engines).
+ * `positive-from-end`: 0 at the end (left) edge, growing towards the start (old Chrome).
+ * `positive-from-start`: 0 at the start edge, growing towards the end (old Edge and IE).
+ */
+export type RtlScrollType = 'negative' | 'positive-from-end' | 'positive-from-start';
+
+let cachedRtlScrollType: RtlScrollType | null = null;
+
+/** Probes the browser once. Environments with no layout (jsdom) report the spec behaviour. */
+export function detectRtlScrollType(): RtlScrollType {
+  if (cachedRtlScrollType) return cachedRtlScrollType;
+  let type: RtlScrollType = 'negative';
+  if (typeof document !== 'undefined' && document.body) {
+    const outer = document.createElement('div');
+    outer.dir = 'rtl';
+    outer.style.cssText = 'position:absolute;top:-9999px;width:4px;height:1px;overflow:scroll;visibility:hidden';
+    const inner = document.createElement('div');
+    inner.style.cssText = 'width:8px;height:1px';
+    outer.appendChild(inner);
+    document.body.appendChild(outer);
+    if (outer.scrollWidth > outer.clientWidth) {
+      if (outer.scrollLeft > 0) {
+        type = 'positive-from-end';
+      } else {
+        outer.scrollLeft = 1;
+        type = outer.scrollLeft === 0 ? 'negative' : 'positive-from-start';
+      }
+    }
+    document.body.removeChild(outer);
+  }
+  cachedRtlScrollType = type;
+  return type;
+}
+
+export interface ScrollMetrics {
+  scrollWidth: number;
+  clientWidth: number;
+}
+
+/**
+ * Distance scrolled from the start edge, never negative. In left-to-right this
+ * is `scrollLeft`. In right-to-left the browser differences are removed, so the
+ * column maths treats both directions the same way.
+ */
+export function toLogicalScrollLeft(
+  scrollLeft: number,
+  rtl: boolean,
+  metrics: ScrollMetrics,
+  type: RtlScrollType = detectRtlScrollType()
+): number {
+  if (!rtl) return scrollLeft;
+  let v: number;
+  if (type === 'negative') v = -scrollLeft;
+  else if (type === 'positive-from-end') v = metrics.scrollWidth - metrics.clientWidth - scrollLeft;
+  else v = scrollLeft;
+  return Math.max(0, v);
+}
+
+/** Inverse of `toLogicalScrollLeft`: the value to assign to `scrollLeft`. */
+export function toNativeScrollLeft(
+  logical: number,
+  rtl: boolean,
+  metrics: ScrollMetrics,
+  type: RtlScrollType = detectRtlScrollType()
+): number {
+  if (!rtl) return logical;
+  if (type === 'negative') return logical === 0 ? 0 : -logical;
+  if (type === 'positive-from-end') return metrics.scrollWidth - metrics.clientWidth - logical;
+  return logical;
+}
+
+/**
+ * New logical scroll position that brings the span [x0, x1) of the center zone
+ * into view, or null if it already is. `visible` is the center zone's visible width.
+ */
+export function scrollOffsetToReveal(x0: number, x1: number, current: number, visible: number): number | null {
+  if (x0 < current) return x0;
+  if (x1 > current + visible) return x1 - visible;
+  return null;
+}
+
+/** Which way a physical arrow key moves along the column axis: 1 towards the end, -1 towards the start, 0 for other keys. */
+export function columnStepForKey(key: string, rtl: boolean): 1 | -1 | 0 {
+  if (key !== 'ArrowLeft' && key !== 'ArrowRight') return 0;
+  return (key === 'ArrowRight') !== rtl ? 1 : -1;
+}
+
+/**
+ * Whether a pointer at `clientX` is on the start half of a cell with the given
+ * box. That is the left half in left-to-right and the right half in right-to-left.
+ */
+export function isStartHalf(clientX: number, rect: { left: number; width: number }, rtl: boolean): boolean {
+  const leftHalf = clientX < rect.left + rect.width / 2;
+  return rtl ? !leftHalf : leftHalf;
+}

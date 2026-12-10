@@ -4,12 +4,12 @@ import React, {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
+import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js';
 import {
   Workbook,
   WorkbookError,
@@ -301,7 +301,7 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
     setRenaming(null);
   };
 
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!renaming && refocusTab.current) {
       tabRefs.current.get(refocusTab.current)?.focus();
       refocusTab.current = null;
@@ -482,7 +482,7 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
   const appliedColumns = useRef(new WeakMap<object, ColumnDef<Rec>[]>());
   const displayColumns = (sheet: WorkbookSheet): ColumnDef<Rec>[] =>
     readOnly ? readOnlyColumns(sheet.columns) : sheet.columns;
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     for (const sheet of sheets) {
       const wanted = displayColumns(sheet);
       const had = appliedColumns.current.get(sheet.engine) ?? sheet.columns;

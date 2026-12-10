@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import type { GridState } from '@cobalt-grid/core';
 import type { HeaderContext } from './Header.js';
-import type { ColumnLayout } from './layout.js';
+import { columnStepForKey, type ColumnLayout } from './layout.js';
 
 /** The rows a keyboard user can reach above the body, top to bottom. */
 export type HeaderLevel = 'band' | 'header' | 'filter';
@@ -145,8 +145,9 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
     if (mod && (lower === 'z' || lower === 'y')) return false;
 
     // Resize and move
-    if ((key === 'ArrowLeft' || key === 'ArrowRight') && target.level === 'header') {
-      const dir = key === 'ArrowRight' ? 1 : -1;
+    const arrowStep = columnStepForKey(key, o.ctx.rtl);
+    if (arrowStep !== 0 && target.level === 'header') {
+      const dir = arrowStep;
       if (e.altKey && e.shiftKey && !mod) {
         if (col.resizable !== false) {
           o.ctx.engine.setColumnWidth(col.key, lay.widths[target.ci] + dir * RESIZE_STEP);
@@ -181,10 +182,8 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
     // Move between cells
     switch (key) {
       case 'ArrowLeft':
-        step(-1);
-        return swallow();
       case 'ArrowRight':
-        step(1);
+        step(arrowStep as 1 | -1);
         return swallow();
       case 'Home':
         goTo(starts ? starts[0] : 0);

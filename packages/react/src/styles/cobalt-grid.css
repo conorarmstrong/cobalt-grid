@@ -814,7 +814,8 @@
   align-items: center;
   gap: 4px;
   height: 24px;
-  padding: 0 4px 0 10px;
+  padding-block: 0;
+  padding-inline: 10px 4px;
   font-size: 12px;
   font-weight: 500;
   color: var(--cg-text);
@@ -902,13 +903,14 @@
   align-items: center;
   gap: 4px;
   height: 100%;
-  padding: 0 6px 0 var(--cg-cell-padding);
+  padding-block: 0;
+  padding-inline: var(--cg-cell-padding) 6px;
   font-size: 0.92em;
   font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--cg-text-muted);
   background: var(--cg-header-bg);
-  border-right: 1px solid var(--cg-border);
+  border-inline-end: 1px solid var(--cg-border);
   cursor: pointer;
   flex: none;
   overflow: hidden;
@@ -939,7 +941,7 @@
 }
 
 .cg-header-right .cg-header-label {
-  text-align: right;
+  text-align: end;
 }
 
 .cg-header-band {
@@ -1014,7 +1016,7 @@
 .cg-resize-handle {
   position: absolute;
   top: 0;
-  right: -1px;
+  inset-inline-end: -1px;
   width: 7px;
   height: 100%;
   cursor: col-resize;
@@ -1026,7 +1028,7 @@
   position: absolute;
   top: 25%;
   bottom: 25%;
-  right: 3px;
+  inset-inline-end: 3px;
   width: 1px;
   background: transparent;
   transition: background-color 0.1s;
@@ -1036,16 +1038,16 @@
   top: 0;
   bottom: 0;
   width: 2px;
-  right: 2px;
+  inset-inline-end: 2px;
   background: var(--cg-accent);
 }
 
 .cg-drop-before {
-  box-shadow: inset 2px 0 0 var(--cg-accent);
+  box-shadow: inset calc(2px * var(--cg-dir-sign, 1)) 0 0 var(--cg-accent);
 }
 
 .cg-drop-after {
-  box-shadow: inset -2px 0 0 var(--cg-accent);
+  box-shadow: inset calc(-2px * var(--cg-dir-sign, 1)) 0 0 var(--cg-accent);
 }
 
 .cg-floating-filter-row {
@@ -1059,7 +1061,7 @@
   height: 100%;
   padding: 0 5px;
   background: var(--cg-header-bg);
-  border-right: 1px solid var(--cg-border);
+  border-inline-end: 1px solid var(--cg-border);
   flex: none;
 }
 
@@ -1092,14 +1094,15 @@
 
 .cg-body-rows {
   position: absolute;
-  inset: 0 auto auto 0;
+  inset-block-start: 0;
+  inset-inline-start: 0;
   width: 100%;
   will-change: transform;
 }
 
 .cg-row {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   display: flex;
   align-items: stretch;
   min-width: 100%;
@@ -1147,7 +1150,7 @@
   align-items: center;
   height: 100%;
   padding: 0 var(--cg-cell-padding);
-  border-right: 1px solid var(--cg-border);
+  border-inline-end: 1px solid var(--cg-border);
   flex: none;
   overflow: hidden;
   white-space: nowrap;
@@ -1227,14 +1230,14 @@
 }
 
 .cg-pinned-left-last {
-  border-right-color: var(--cg-border-strong);
-  box-shadow: 4px 0 8px -4px var(--cg-pin-shadow);
+  border-inline-end-color: var(--cg-border-strong);
+  box-shadow: calc(4px * var(--cg-dir-sign, 1)) 0 8px -4px var(--cg-pin-shadow);
 }
 
 .cg-pinned-right-first {
-  margin-left: auto;
-  border-left: 1px solid var(--cg-border-strong);
-  box-shadow: -4px 0 8px -4px var(--cg-pin-shadow);
+  margin-inline-start: auto;
+  border-inline-start: 1px solid var(--cg-border-strong);
+  box-shadow: calc(-4px * var(--cg-dir-sign, 1)) 0 8px -4px var(--cg-pin-shadow);
 }
 
 /* Selection */
@@ -1256,11 +1259,11 @@
 }
 
 .cg-range-left {
-  --cg-rl: inset 1px 0 0 var(--cg-accent);
+  --cg-rl: inset calc(1px * var(--cg-dir-sign, 1)) 0 0 var(--cg-accent);
 }
 
 .cg-range-right {
-  --cg-rr: inset -1px 0 0 var(--cg-accent);
+  --cg-rr: inset calc(-1px * var(--cg-dir-sign, 1)) 0 0 var(--cg-accent);
 }
 
 .cg-cell-active {
@@ -1293,20 +1296,20 @@
   content: '';
   position: absolute;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   border: 4px solid transparent;
   border-top-color: var(--cg-danger);
-  border-right-color: var(--cg-danger);
+  border-inline-end-color: var(--cg-danger);
 }
 
 .cg-cell-warning::after {
   border-top-color: var(--cg-warning);
-  border-right-color: var(--cg-warning);
+  border-inline-end-color: var(--cg-warning);
 }
 
 .cg-fill-handle {
   position: absolute;
-  right: -1px;
+  inset-inline-end: -1px;
   bottom: -1px;
   width: 8px;
   height: 8px;
@@ -1339,7 +1342,7 @@
 }
 
 .cg-cell-editor-num {
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1411,7 +1414,7 @@
 .cg-progress-label {
   min-width: 32px;
   font-size: 0.85em;
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
   color: var(--cg-text-muted);
 }
@@ -1502,12 +1505,12 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: calc(var(--cg-cell-padding) - 4px);
+  margin-inline-start: calc(var(--cg-cell-padding) - 4px);
   cursor: pointer;
 }
 
 .cg-row-group .cg-cell {
-  border-right-color: transparent;
+  border-inline-end-color: transparent;
 }
 
 .cg-row-detail,
@@ -1517,7 +1520,7 @@
 
 .cg-detail-inner {
   position: sticky;
-  left: 0;
+  inset-inline-start: 0;
   width: var(--cg-viewport-width, 100%);
   max-width: 100vw;
   height: 100%;
@@ -1665,7 +1668,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-right: 6px;
+  margin-inline-end: 6px;
 }
 
 .cg-chart-drawer {
@@ -1719,7 +1722,8 @@
   gap: 8px;
   width: 100%;
   height: 30px;
-  padding: 0 10px 0 6px;
+  padding-block: 0;
+  padding-inline: 6px 10px;
   font: inherit;
   font-size: 12.5px;
   color: var(--cg-text);
@@ -1727,7 +1731,7 @@
   border: 0;
   border-radius: 6px;
   cursor: pointer;
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
 }
 
@@ -1807,7 +1811,7 @@
 .cg-dot {
   position: absolute;
   top: 8px;
-  right: calc(50% - 12px);
+  inset-inline-end: calc(50% - 12px);
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -1941,4 +1945,44 @@
     outline: 1px dashed Highlight;
     outline-offset: -1px;
   }
+}
+
+/* Wrapped text and automatic row height */
+.cg-cell-wrap {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  white-space: normal;
+}
+
+.cg-cell-wrap .cg-cell-text {
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+/* Right-to-left. Layout uses logical properties, so only the cases below need rules. */
+.cg-root[dir='rtl'],
+.cg-portal[dir='rtl'] {
+  --cg-dir-sign: -1;
+}
+
+/* Direction arrows point along the inline axis */
+[dir='rtl'] .cg-icon-dir {
+  transform: scaleX(-1);
+}
+
+/* Numbers stay left to right and sit at the end of the cell */
+.cg-root[dir='rtl'] .cg-cell-right,
+.cg-root[dir='rtl'] .cg-cell-editor-num,
+.cg-root[dir='rtl'] .cg-progress-label {
+  direction: ltr;
+}
+
+.cg-root[dir='rtl'] .cg-cell-right {
+  justify-content: flex-start;
+}
+
+.cg-root[dir='rtl'] .cg-cell-editor-num,
+.cg-root[dir='rtl'] .cg-progress-label {
+  text-align: right;
 }

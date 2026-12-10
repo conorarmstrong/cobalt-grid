@@ -252,6 +252,11 @@ export class GridVirtualizer<T = Record<string, unknown>> {
     return this.rowVirt.getOffsetForIndex(rowIndex);
   }
 
+  /** The index of the row that covers a vertical offset. */
+  public getRowIndexAtOffset(offset: number): number {
+    return this.rowVirt.findIndexAtOffset(offset);
+  }
+
   public getRowHeight(rowIndex: number): number {
     return this.rowVirt.getSizeForIndex(rowIndex);
   }

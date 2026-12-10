@@ -16,7 +16,8 @@ Related pages: [API reference](API.md), [Architecture](ARCHITECTURE.md), [Gettin
 8. [Styling cells and headers](#styling-cells-and-headers)
 9. [Built-in renderer classes](#built-in-renderer-classes)
 10. [Reduced motion and forced colours](#reduced-motion-and-forced-colours)
-11. [The custom element](#the-custom-element)
+11. [Right-to-left styling](#right-to-left-styling)
+12. [The custom element](#the-custom-element)
 
 ## The seven themes
 
@@ -677,6 +678,21 @@ The `sparkline` renderer draws an `<svg>` with `aria-label="Sparkline"` and no c
 **Reduced motion.** Under `prefers-reduced-motion: reduce`, every animation and transition inside the grid root and inside popovers is cut to 0.01 ms. That covers the cell flash, hover transitions and the loading spinner. The rule uses `!important`, so it overrides animations you add inside `.cg-root`.
 
 **Forced colours.** Under `forced-colors: active`, the stylesheet adds two rules: the active cell outline uses the system `Highlight` colour, and cells in a selected range get a dashed `Highlight` outline. Everything else is left to the browser's forced-colours handling. The `high-contrast` theme is a separate, authored theme for people who want a high-contrast look without the operating system mode.
+
+## Right-to-left styling
+
+The stylesheet uses CSS logical properties, so one rule set serves both directions. Write your own overrides the same way: `padding-inline-start` instead of `padding-left`, `inset-inline-end` instead of `right`, `text-align: start` and `end` instead of `left` and `right`. A physical `left` or `right` in an override stays fixed in a right-to-left grid and will look wrong there.
+
+When `dir="rtl"` is set, the root and each popover carry `dir="rtl"`. Target it with `.cg-root[dir='rtl']` and `.cg-portal[dir='rtl']`.
+
+| Name | Where | Meaning |
+| --- | --- | --- |
+| `--cg-dir-sign` | Root and popovers | `1` in left to right, `-1` in right to left. Multiply an x offset by it to mirror a shadow or an inset. Set by the stylesheet, so do not set it yourself. |
+| `.cg-icon-dir` | Directional icons | Chevrons, undo and redo. Flipped with `scaleX(-1)` in right-to-left. Add the class to your own icons that point along the row. |
+| `.cg-pinned-left`, `.cg-pinned-right` | Pinned cells | Names are kept for compatibility. They mean the start and end sides. |
+| `.cg-range-left`, `.cg-range-right` | Range edge cells | The start and end edge of a selected range. |
+
+Number columns keep `direction: ltr`. Your own number renderers should do the same, or wrap the value in an element with `dir="ltr"`.
 
 ## The custom element
 

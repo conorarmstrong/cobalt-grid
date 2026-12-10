@@ -40,6 +40,18 @@ const SECTIONS: DemoSection[] = [
         blurb: 'Ten million rows, fetched as you scroll',
         component: load(() => import('./demos/ServerSideDemo'), 'ServerSideDemo'),
       },
+      {
+        id: 'wrap',
+        label: 'Wrapped text',
+        blurb: 'Rows sized to fit their content',
+        component: load(() => import('./demos/WrapTextDemo'), 'WrapTextDemo'),
+      },
+      {
+        id: 'rtl',
+        label: 'Right to left',
+        blurb: 'Mirrored layout with pinned columns',
+        component: load(() => import('./demos/RtlDemo'), 'RtlDemo'),
+      },
     ],
   },
   {

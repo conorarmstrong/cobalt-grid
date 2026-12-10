@@ -54,6 +54,7 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `theme` | `CobaltGridThemeSetting` | `'obsidian'` | One of `'obsidian'`, `'alpine'`, `'liquid-glass'`, `'compact-terminal'`, `'high-contrast'`, `'midnight'`, `'paper'`. Adds the class `cg-theme-<name>` to the root. Also `'auto'`, or `{ light, dark }` with two theme names (type `CobaltGridAutoTheme`), to follow `prefers-color-scheme`. `'auto'` is `{ light: 'alpine', dark: 'obsidian' }`. See [Theming](THEMING.md#built-in-automatic-theme). |
 | `height` | `number \| string` | `540` | Root height. A number is pixels. A string is used as a CSS value. |
 | `className` | `string` | `''` | Extra class names on the root element. Not applied to popovers, which render in a portal. |
+| `dir` | `'ltr' \| 'rtl' \| 'auto'` | `'ltr'` | Layout direction. `'rtl'` mirrors the grid. `'auto'` follows the `dir` attribute of the document and updates when it changes. See [Right-to-left layout](#right-to-left-layout). |
 | `style` | `React.CSSProperties` | none | Inline style on the root, merged after `height`. Also copied onto popovers, so `--cg-*` overrides placed here reach menus. |
 | `showToolbar` | `boolean` | `true` | Search box, undo and redo, chart toggle, columns panel and export menu. |
 | `showFormulaBar` | `boolean` | `false` | Address box and input that mirror the active cell. Enter commits, Escape reverts. |
@@ -67,6 +68,7 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
 | `rowHeight` | `number` | theme default | Row height in px. Falls back to `defaultRowHeight`, then 28 for `compact-terminal`, then 36. Applied live. With an automatic theme, the theme in effect decides. |
+| `measureRow` | `RowMeasurer<T>` | DOM measurer | Replaces the function that measures a rendered row for [automatic row height](#automatic-row-height). For tests, where there is no layout. |
 | `autoMergeColumns` | `string[]` | none | Column keys whose vertically adjacent identical values are merged into one tall cell. |
 | `loading` | `boolean` | `false` | Shows a loading overlay. For data you fetch yourself. Server-side mode shows its own overlay until the first block arrives. |
 | `localeText` | `Partial<LocaleText>` | none | Overrides for UI strings. See [localeText keys](#localetext-keys). |
@@ -83,6 +85,23 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `onRowMoved` | `(movedRowId: RowId, targetRowId: RowId) => void` | none | After a row is dropped on another row with `enableRowDrag`, once `engine.moveRow` has moved it. |
 | `onRowsChanged` | `(event: RowsChangedEvent<T>) => void` | none | After rows are added, removed, moved or re-keyed, whatever the cause: the engine API, a transaction, or a row drag (source `'drag'`). Cell edits are not reported here. See [Row keys and row events](#row-keys-and-row-events). |
 
+### Right-to-left layout
+
+Set `dir="rtl"` for a mirrored grid. `dir="auto"` reads the `dir` attribute on `<html>`, or on `<body>` when `<html>` has none, and follows later changes. The grid sets `dir` on its root and on its popovers, so menus inherit it.
+
+What mirrors:
+
+- Column order runs right to left. The first column sits at the right edge.
+- Pinned left becomes pinned start, on the right. Pinned right becomes pinned end, on the left. The values `'left'` and `'right'` in `pinned` keep their names and mean start and end.
+- Arrow Left and Arrow Right swap. Home and End still go to the first and last column. See [Keyboard](KEYBOARD.md).
+- Column resize and move mirror, by drag and by keyboard.
+- The fill handle, range edges, tree indentation, group chevrons, the group panel, the toolbar and the status bar mirror.
+- Menus open on the correct side of their anchor and clamp to the window.
+
+Columns with `dataType` `number`, `currency` or `percent` stay left to right inside their cells. They sit at the end side of the cell.
+
+Scroll positions follow the browser. In right-to-left, `scrollLeft` is zero at the right edge and negative towards the left in current browsers. The grid turns it into a distance from the start edge, and also copes with older browsers that count the other way, so the column virtualisation behaves the same in both directions. Your own code that sets `scrollLeft` on the viewport must use the browser's sign. Prefer `api.scrollToCell`.
+
 ### Props inherited from GridOptions
 
 `GridOptions<T>` is defined in core. In the React component these props are read in two different ways.
@@ -93,23 +112,61 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `pinnedTopRows` | `Array<T \| GridRow<T>>` | none | Live. A new array identity calls `engine.setPinnedTopRows`. |
 | `pinnedBottomRows` | `Array<T \| GridRow<T>>` | none | Live. A new array identity calls `engine.setPinnedBottomRows`. |
 | `defaultRowHeight` | `number` | `36` | Live through `rowHeight`. Minimum 12 in the engine. |
+| `autoHeight` | `boolean` | `false` | Size rows to fit every column that sets `wrapText: true`. A column's own `autoHeight` overrides it. See [automatic row height](#automatic-row-height). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
 | `getRowId` | `(data: T, index: number) => RowId` | `data.id`, else `row-<index>` | Read once at creation. Used by both row models. |
 | `strictRowKeys` | `boolean` | `false` | Read once at creation. Throws `RowKeyError` for a row with no real key and for a repeated key. See [Row keys and row events](#row-keys-and-row-events). |
 | `defaultColumnWidth` | `number` | `150` | Read once at creation. |
-| `sortModel` | `SortModelItem[]` | `[]` | Initial value only. |
-| `filters` | `ColumnFilter[]` | `[]` | Initial value only. |
+| `sortModel` | `SortModelItem[]` | `[]` | Initial value, or controlled with `onSortModelChange`. See [Controlled props](#controlled-props). |
+| `filters` | `ColumnFilter[]` | `[]` | Initial value, or controlled with `onFiltersChange`. See [Controlled props](#controlled-props). |
 | `compoundFilter` | `CompoundFilter \| null` | `null` | Initial value only. |
-| `quickSearch` | `string` | `''` | Initial value only. |
-| `pagination` | `Partial<PaginationState>` | `{ enabled: false, pageIndex: 0, pageSize: 50 }` | Initial value only. |
-| `grouping` | `Partial<GroupingState>` | `{ columns: [], expandedGroups: {}, defaultExpanded: true }` | Initial value only. |
+| `quickSearch` | `string` | `''` | Initial value, or controlled with `onQuickSearchChange`. See [Controlled props](#controlled-props). |
+| `pagination` | `Partial<PaginationState>` | `{ enabled: false, pageIndex: 0, pageSize: 50 }` | Initial value, or controlled with `onPaginationChange`. See [Controlled props](#controlled-props). |
+| `grouping` | `Partial<GroupingState>` | `{ columns: [], expandedGroups: {}, defaultExpanded: true }` | Initial value, or controlled with `onGroupingChange`. See [Controlled props](#controlled-props). |
 | `treeData` | `Partial<TreeDataConfig<T>>` | `{ enabled: false, defaultExpanded: true }` | Initial value only. |
-| `pivot` | `Partial<PivotConfig>` | `{ enabled: false, showRowTotals: true, showGrandTotal: true }` | Initial value only. |
+| `pivot` | `Partial<PivotConfig>` | `{ enabled: false, showRowTotals: true, showGrandTotal: true }` | Initial value, or controlled with `onPivotChange`. See [Controlled props](#controlled-props). |
 | `masterDetail` | `Partial<MasterDetailConfig<T>>` | `{ enabled: false, detailHeight: 220 }` | Initial value only. There is no engine setter, so it cannot change after mount. |
 | `maxUndoHistory` | `number` | `100` | Initial value only. |
 | `serverSide` | `ServerDataSource<T>` | none | Initial value only. Create the data source once, for example with `useMemo`. |
 
 "Initial value only" means the engine is created once from the first render's props. To change these later, call the engine through `apiRef` or `onGridReady`, for example `api.engine.setPivot({ enabled: true, ... })`.
+
+### Controlled props
+
+These state slices can be controlled. Each has a value prop and a change callback.
+
+| State | Value prop | Callback | Callback argument |
+| --- | --- | --- | --- |
+| Sort | `sortModel` | `onSortModelChange` | `SortModelItem[]` |
+| Column filters | `filters` | `onFiltersChange` | `ColumnFilter[]` |
+| Quick search | `quickSearch` | `onQuickSearchChange` | `string` |
+| Grouping columns | `grouping` | `onGroupingChange` | `{ columns, defaultExpanded }` |
+| Expanded groups | `expandedGroups` | `onExpandedGroupsChange` | `Record<string, boolean>` |
+| Pivot | `pivot` | `onPivotChange` | `PivotConfig` |
+| Pagination | `pagination` | `onPaginationChange` | `PaginationState` |
+| Column state | `columnState` | `onColumnStateChange` | `CobaltColumnState` |
+| Selected rows | `selectedRowIds` | `onSelectionChanged` | `RowId[]` |
+
+A slice is controlled when its value prop and its callback are both given.
+
+- **Controlled.** The grid shows the prop. When the user, or code calling the engine, asks for a change, the grid calls the callback with the requested value and keeps showing the prop. Update the prop to accept the change. Leave it alone to refuse.
+- **Uncontrolled.** Without a value prop the grid owns the state and still calls the callback after each change.
+- **Value without callback.** The prop is an initial value, as before. This keeps existing code working.
+- A new array or object that equals the current state by value does nothing, so inline literals are safe. The comparison is by value, not by identity.
+- A callback fires only when the value changes. It is not called on mount.
+- Programmatic engine calls are reported and, for controlled state, undone in the same way as user actions.
+- The engine can adjust a value, for example a page index past the last page. The callback then receives the adjusted value.
+
+`grouping`, `pivot`, `pagination` and `columnState` are partial. A field you leave out is not controlled. `grouping` controls `columns` and `defaultExpanded`. Use `expandedGroups` for the open and closed state of groups, and the `expandedGroups` inside `grouping` is ignored once that slice is controlled. `columnWidths` controls the widths you list. Pass the callback value straight back to control everything.
+
+`CobaltColumnState` is `{ columnOrder: ColumnKey[]; columnWidths: Record<ColumnKey, number>; hiddenColumns: ColumnKey[]; pinnedColumns: Record<ColumnKey, 'left' | 'right' | null> }`. `CobaltGroupingChange` and `CobaltGridControlledProps` are exported too.
+
+```tsx
+const [sort, setSort] = useState<SortModelItem[]>([]);
+<CobaltGrid rows={rows} columns={columns} sortModel={sort} onSortModelChange={setSort} />
+```
+
+The hook behind this is `useControlledGridState(engine, props)`. The component calls it for you. Changing a controlled filter or search resets the page to the first page in the engine, as it always has. If `pagination` is uncontrolled, that reset applies.
 
 ## Column definitions
 
@@ -154,8 +211,48 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `headerClass` | `string` | none | Extra class on the header cell. |
 | `description` | `string` | none | Header `title` text. Falls back to `title`. |
 | `flashOnChange` | `boolean` | `false` | Flash the cell when its value changes. Green when the number rises or stays level, red when it falls. 0.9 s. |
+| `wrapText` | `boolean` | `false` | Wrap long text onto several lines. The row keeps its height and clips the overflow, unless the column also takes part in automatic height. |
+| `autoHeight` | `boolean` | none | Size each row to fit this column. Implies `wrapText` unless `wrapText` is `false`. Overrides the grid option. |
 | `filterType` | `'text' \| 'number' \| 'date' \| 'set'` | from `dataType` | Which filter UI to offer. |
 | `suppressMenu` | `boolean` | `false` | Hides the menu button and the header right-click menu. |
+
+### Automatic row height
+
+A column takes part when it sets `autoHeight: true`, or when the grid option `autoHeight` is on and the column sets `wrapText: true`. A column with `wrapText: false` never takes part. When no visible column takes part, nothing changes and rows stay at the uniform height.
+
+```tsx
+<CobaltGrid
+  rows={rows}
+  columns={[
+    { key: 'id', title: 'ID', pinned: 'left' },
+    { key: 'note', title: 'Note', width: 260, autoHeight: true },
+  ]}
+/>
+```
+
+How it works:
+- Rendered rows are measured after each render, and again when the content resizes, with a `ResizeObserver`. Row height is the tallest taking-part cell, never below the row height.
+- Heights are cached by row id. A height is re-measured when the value of a taking-part column, the width of a taking-part column, the font or the row height changes. Until then a stale height serves as the estimate.
+- Rows that have not been measured use the row height as their estimate. When rows above the first visible row are measured, the grid moves `scrollTop` by the difference so the visible rows stay put. This also works on very tall grids with scroll scaling.
+- A row with its own `height` keeps it. Group, detail and pinned rows are not measured.
+- The browser's own scroll anchoring is turned off on the viewport while this is active.
+
+Limits:
+- Only rendered cells are measured. A taking-part column that is scrolled out horizontally counts once it has been on screen.
+- Server-side row model grids are not measured.
+- Merged and spanned cells are not measured.
+- Cells with a custom renderer are measured by their first element, so the renderer should let that element size itself.
+
+`measureRow` replaces the DOM measurer. It receives the row element and the row, its index and the taking-part columns, and returns the needed height per column key, or `null`.
+
+```ts
+type RowMeasurer<T> = (
+  rowEl: HTMLElement,
+  ctx: { row: GridRow<T>; rowIndex: number; columns: ColumnDef<T>[] }
+) => Map<ColumnKey, number> | null;
+```
+
+The core exports the pieces: `isAutoHeightColumn`, `isWrapColumn`, `RowHeightCache`, `rowValueSignature`, `virtualToScrollTop` and `scrollTopToVirtual`. The React package exports `useAutoRowHeight` and `measureRowFromDom`.
 
 Using `colSpan`, `rowSpan` or `autoMergeColumns` switches off column virtualisation, because a span may start off screen. Spans are not resolved in server-side mode.
 
@@ -567,6 +664,8 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | --- | --- | --- |
 | `setViewportWidth` | `(width: number) => void` | Width available to columns. Drives `flex`. The React component calls it for you. |
 | `setDefaultRowHeight` | `(height: number) => void` | Minimum 12. |
+| `setRowHeightResolver` | `(resolver: ((row: GridRow<T>, index: number) => number \| undefined) \| null) => void` | Supplies measured row heights. A row's own `height` wins. `null` restores the uniform fast path. Ignored in server-side mode. |
+| `refreshRowHeights` | `() => void` | Rebuilds the row offsets from the resolver and notifies listeners, with no filter or sort work. |
 | `getDefaultRowHeight` | `() => number` | Current default. |
 | `getColumnWidth` | `(colKey: ColumnKey) => number` | Resolved width, then explicit width, then the default. |
 

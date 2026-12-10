@@ -275,8 +275,8 @@ Counts are of the rows above. Header keyboard navigation and sorting from the ke
 | Mark | Rows |
 | --- | ---: |
 | Supported | 49 |
-| Partial | 37 |
-| Missing | 41 |
+| Partial | 38 |
+| Missing | 40 |
 
 A row counts for one, whatever its size. The totals are a rough guide, not a score.
 

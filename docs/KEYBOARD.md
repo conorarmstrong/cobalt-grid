@@ -48,6 +48,23 @@ Tab at the very last cell, and Shift + Tab at the first, are not intercepted, so
 
 Arrow Up from the first row moves into the header. See [Header navigation](#header-navigation).
 
+### Right-to-left grids
+
+With `dir="rtl"` the arrow keys follow the screen. Arrow Left moves to the next column, which is the one on the left. Arrow Right moves to the previous column.
+
+| Key | Left to right | Right to left |
+| --- | --- | --- |
+| Arrow Right | Next column | Previous column |
+| Arrow Left | Previous column | Next column |
+| Ctrl + Right | Last column | First column |
+| Ctrl + Left | First column | Last column |
+| Home | First column | First column, at the right edge |
+| End | Last column | Last column, at the left edge |
+| Shift + Right | Extend the range to the next column | Extend the range to the previous column |
+| Shift + Left | Extend the range to the previous column | Extend the range to the next column |
+
+Tab and Shift + Tab keep their meaning: next and previous cell in reading order. Header navigation, column resize (Alt + Shift + arrow) and column move (Ctrl + Shift + arrow) mirror in the same way. Arrow Left widens a column and Ctrl + Shift + Left moves it towards the end. Page Up, Page Down, Ctrl + Up and Ctrl + Down are unchanged. See [Right-to-left layout](API.md#right-to-left-layout).
+
 The jumps go to the grid's edges. They do not stop at the edge of a block of data as a spreadsheet does.
 
 ## Header navigation
@@ -245,6 +262,8 @@ The column menu, cell menu, export menu and columns panel open as popovers.
 | Letter keys | Type-ahead. Focus moves to the next item whose label starts with what you typed. |
 | Tab | In a menu list, close the menu. In the filter panel and the columns panel, move through the controls, such as the tabs and the inputs. |
 | Shift + Tab | In the column menu, move back to its tabs. In the cell menu and the export menu, close the menu. |
+
+In a right-to-left grid, popovers open towards the start side of their anchor, which is leftwards from a header or a cell, and the keys in this table are the same.
 
 The first enabled item takes focus when a menu opens. In the columns panel and the filter panel, the first input takes focus. A click outside the popover, or a resize of the window, also closes it.
 
