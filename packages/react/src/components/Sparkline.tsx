@@ -22,8 +22,10 @@ export const Sparkline: React.FC<SparklineProps> = ({
   const pad = 2;
   const w = width - pad * 2;
   const h = height - pad * 2;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+  const finite = values.filter((v) => Number.isFinite(v));
+  if (finite.length === 0) return null;
+  const min = Math.min(...finite);
+  const max = Math.max(...finite);
   const span = max - min || 1;
   const color = config.color ?? 'var(--cg-accent, #6366f1)';
   const negColor = config.negativeColor ?? '#ef4444';
@@ -34,6 +36,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
     return (
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-label="Sparkline">
         {values.map((v, i) => {
+          if (!Number.isFinite(v)) return null;
           const x = pad + (i * w) / values.length;
           if (config.type === 'winloss') {
             const isPos = v >= 0;
@@ -66,10 +69,11 @@ export const Sparkline: React.FC<SparklineProps> = ({
     );
   }
 
-  const points = values.map((v, i) => {
+  const points = values.flatMap((v, i) => {
+    if (!Number.isFinite(v)) return [];
     const x = pad + (values.length === 1 ? w / 2 : (i / (values.length - 1)) * w);
     const y = pad + h - ((v - min) / span) * h;
-    return { x, y };
+    return [{ x, y }];
   });
 
   const polyline = points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');

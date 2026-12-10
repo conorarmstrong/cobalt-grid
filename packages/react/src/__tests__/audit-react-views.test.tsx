@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { GridRow } from '@cobalt-grid/core';
+import { Sparkline } from '../components/Sparkline.js';
 import { KanbanView } from '../components/MultiViews.js';
 import { IntegratedChart, type ChartDatum, type ChartType } from '../components/IntegratedChart.js';
 
@@ -132,5 +133,24 @@ describe('KanbanView lanes prop', () => {
     expect(text).toContain('Alpha');
     expect(text).toContain('Bravo');
     expect(text).toContain('Charlie');
+  });
+});
+
+describe('Sparkline non-finite values', () => {
+  it('draws the finite points of a line when a value is NaN', () => {
+    const c = mount(<Sparkline values={[3, NaN, 7]} />);
+    const points = c.querySelector('polyline')!.getAttribute('points')!;
+    expect(points).not.toContain('NaN');
+    expect(points.split(' ')).toHaveLength(2);
+  });
+
+  it('gives bars a finite height when a value is NaN', () => {
+    const c = mount(<Sparkline values={[3, NaN, 7]} config={{ type: 'bar' }} />);
+    const rects = Array.from(c.querySelectorAll('rect'));
+    expect(rects.length).toBeGreaterThan(0);
+    for (const r of rects) {
+      expect(Number.isFinite(Number(r.getAttribute('height')))).toBe(true);
+      expect(Number.isFinite(Number(r.getAttribute('y')))).toBe(true);
+    }
   });
 });
