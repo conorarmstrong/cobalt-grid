@@ -66,12 +66,12 @@ test.describe('column menu', () => {
     const h = header(page, 'owner');
     await h.click();
     await expect(h).toHaveAttribute('aria-sort', 'ascending');
-    await expect(page.locator('[aria-live="polite"]')).toContainText('Sorted by Owner');
+    await expect(page.locator('[aria-live="polite"]:not([data-remote-cursor-announcer])')).toContainText('Sorted by Owner');
     await h.click();
     await expect(h).toHaveAttribute('aria-sort', 'descending');
     await h.click();
     await expect(h).toHaveAttribute('aria-sort', 'none');
-    await expect(page.locator('[aria-live="polite"]')).toContainText('Sort cleared');
+    await expect(page.locator('[aria-live="polite"]:not([data-remote-cursor-announcer])')).toContainText('Sort cleared');
   });
 
   test('hide column removes it from the grid', async ({ page }) => {
@@ -154,7 +154,7 @@ test.describe('filters', () => {
     await expect.poll(() => rowCount(page)).toBeLessThan(total);
     const n = await rowCount(page);
     expect(n).toBeGreaterThan(0);
-    await expect(page.locator('[aria-live="polite"]')).toContainText(`${n} rows shown`);
+    await expect(page.locator('[aria-live="polite"]:not([data-remote-cursor-announcer])')).toContainText(`${n} rows shown`);
     for (let ri = 0; ri < Math.min(n, 5); ri++) {
       expect(Number((await textOf(page, ri, ARR)).replace(/[^0-9.-]/g, ''))).toBeGreaterThan(200000);
     }

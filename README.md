@@ -251,10 +251,11 @@ Requires Node 20 or later.
 ## Known limits
 
 - The packages are not published to npm yet.
-- The `<cobalt-grid>` custom element has its own lighter renderer. It does not yet have the column menu, set filters or column virtualisation that the React component has.
-- Formula references address the visible grid, so `A1` means the first visible column and row. Sorting a sheet changes what a reference points at. Turn sorting off on formula sheets.
-- No right-to-left layout yet.
-- Formulas do not support whole-column references, sheet-qualified references, `OFFSET` or `INDIRECT`.
+- The `<cobalt-grid>` custom element has its own renderer. It has virtualisation, menus, filters, paging, range selection and every theme, but no grouping panel, charts, row selection, undo or server-side rows.
+- A reference to another sheet counts rows in that sheet's stored order. References within a sheet follow their records.
+- `INDIRECT` reads `A1` text only. There are no named ranges.
+- PDF export needs a TrueType font from you for text beyond Western European. It does not shape right-to-left or complex scripts.
+- Live data, workbooks and the custom element's new renderer have not been used in production.
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.
 
 ## Contributing
