@@ -109,15 +109,18 @@ try {
     'app/server/page.tsx',
     [
       "import { CobaltGrid } from '@cobalt-grid/react';",
+      "import { Backoff } from '@cobalt-grid/sync';",
       '',
       'export default function Page() {',
+      '  // Evaluated during prerender, so the sync package must load on the server.',
+      '  void Backoff;',
       "  return <CobaltGrid rows={[{ id: 1 }]} columns={[{ key: 'id', title: 'Id', field: 'id' }]} height={300} />;",
       '}',
       '',
     ].join('\n'),
   );
 
-  const flags =['--no-audit', '--no-fund'];
+  const flags = ['--no-audit', '--no-fund'];
   run('npm', ['install', ...flags, ...tarballs]);
   run('npm', ['install', ...flags, 'next@^15', 'react@^19', 'react-dom@^19']);
   run('npm', [
