@@ -134,7 +134,7 @@ export class SyncClient<T = Record<string, unknown>> {
   readonly mode: SyncMode;
 
   private readonly transport: Transport;
-  private readonly adapter: EngineAdapter<T> | null;
+  private adapter: EngineAdapter<T> | null;
   private readonly timers: Timers;
   private readonly idField: string | null;
   private readonly makeKey: () => string;
@@ -460,10 +460,21 @@ export class SyncClient<T = Record<string, unknown>> {
   // ==================== SERVER-SIDE ROW MODEL ====================
 
   /**
+   * Hand the client the engine that uses `createServerDataSource()`. The engine needs the
+   * data source to exist, so it cannot be passed in the options. Pushed updates then patch
+   * loaded rows in place and changes that move rows mark its blocks stale. Blocks mode only.
+   */
+  attachEngine(engine: SyncEngine<T>): void {
+    if (this.mode !== 'blocks') throw new Error('attachEngine is for blocks mode. Rows mode takes the engine in its options.');
+    this.adapter = new EngineAdapter<T>(engine);
+  }
+
+  /**
    * A data source for the engine's server-side row model. Blocks are fetched over the
    * transport. Rows get `id` set to the row key, unless `rowIdField` says otherwise, and
    * pending edits are laid over them. Add `serverSide: client.createServerDataSource()`
-   * to the engine options, and subscribe to `invalidate` events to refresh.
+   * to the engine options, then call `attachEngine(engine)`. Without an engine, subscribe to
+   * `invalidate` events to refresh.
    */
   createServerDataSource(options: ServerDataSourceOptions = {}): ServerDataSource<T> {
     const limit = this.info?.limits.maxBlockSize ?? 100;
@@ -1045,7 +1056,7 @@ export class SyncClient<T = Record<string, unknown>> {
   private flushInvalidate(): void {
     if (this.invalidateQueued) {
       this.invalidateQueued = false;
-      this.invalidateNow();
+      this.staleNow();
     }
   }
 
@@ -1163,6 +1174,8 @@ export class SyncClient<T = Record<string, unknown>> {
           if (entry.version <= row.version) break;
           row.version = entry.version;
           Object.assign(row.values, entry.fields);
+          // Show the new values at once, then let blocks refetch if the row may now sort or filter elsewhere
+          this.adapter?.patchLoaded(entry.key, this.displayData(entry.key));
           if (this.usedByView(Object.keys(entry.fields), true)) this.invalidateQueued = true;
         } else if (this.usedByView(Object.keys(entry.fields), false)) {
           this.invalidateQueued = true;
@@ -1338,6 +1351,12 @@ export class SyncClient<T = Record<string, unknown>> {
   }
 
   // ==================== MISC ====================
+
+  /** Pushed changes made cached blocks stale. They refetch when next in view. */
+  private staleNow(): void {
+    this.adapter?.markStale();
+    this.emit({ type: 'invalidate' });
+  }
 
   private invalidateNow(): void {
     this.adapter?.invalidate();

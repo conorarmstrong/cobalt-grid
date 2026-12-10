@@ -19,6 +19,10 @@ export interface SyncEngine<T = Record<string, unknown>> {
   onRowsChanged(listener: (event: RowsChangedEvent<T>) => void): () => void;
   /** Present when the engine has a server-side row model. */
   refreshServerSide?(): void;
+  /** Present when the engine's server-side row model can patch one cached row by key. */
+  updateServerRow?(rowId: RowId, patch: Partial<T>): boolean;
+  /** Present when the engine's server-side row model can mark blocks stale. */
+  markServerBlocksStale?(blocks?: number[]): void;
 }
 
 /** The `source` of every row change this package makes, so its own changes are not sent back. */
@@ -161,6 +165,20 @@ export class EngineAdapter<T = Record<string, unknown>> {
 
   replaceAll(rows: Array<{ key: string; data: Record<string, unknown> }>): void {
     this.engine.setRows(rows.map((r) => this.toRow(r.key, r.data)));
+  }
+
+  /** Show new values on a row the server-side cache holds, with no refetch. False when it is not cached. */
+  patchLoaded(key: string, data: Record<string, unknown>): boolean {
+    return this.engine.updateServerRow?.(key, data as Partial<T>) ?? false;
+  }
+
+  /**
+   * Mark every cached block stale. The old rows stay on screen and each block refetches when
+   * next in view. An engine without that falls back to dropping the cache.
+   */
+  markStale(): void {
+    if (this.engine.markServerBlocksStale) this.engine.markServerBlocksStale();
+    else this.engine.refreshServerSide?.();
   }
 
   /** Ask a server-side engine to refetch what it holds. */
