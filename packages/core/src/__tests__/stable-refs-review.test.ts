@@ -95,3 +95,18 @@ describe('a formula that returns an array', () => {
     expect(inc.evaluate(next[2], columns[1])).toBe(70);
   });
 });
+
+describe('a view with group and detail rows', () => {
+  it('counts only records when A1 is typed and shown', () => {
+    const r1: GridRow<Rec> = { id: 'r1', data: { a: 5, b: 0 } };
+    const r2: GridRow<Rec> = { id: 'r2', data: { a: 6, b: 0 } };
+    const group: GridRow<Rec> = { id: 'g:x', kind: 'group', data: {} };
+    const detail: GridRow<Rec> = { id: 'r1:detail', kind: 'detail', data: {} };
+    const sheet = new StableFormulaSheet<Rec>();
+    sheet.setData([r1, r2], columns);
+    sheet.setView([group, r1, detail, r2], columns);
+    expect(sheet.bind('=A1+A2')).toBe('=[r1|a]+[r2|a]');
+    r2.formulas = { b: '=[r1|a]+[r2|a]' };
+    expect(sheet.display(r2, columns[1])).toBe('=A1+A2');
+  });
+});

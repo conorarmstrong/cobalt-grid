@@ -207,6 +207,7 @@ export class StableFormulaSheet<T = Record<string, unknown>> {
   readonly engine: FormulaEngine;
   private rows: GridRow<T>[] = [];
   private cols: ColumnDef<T>[] = [];
+  private viewInput: GridRow<T>[] = [];
   private viewRows: GridRow<T>[] = [];
   private viewCols: ColumnDef<T>[] = [];
   private frame: DataFrame | null = null;
@@ -250,8 +251,11 @@ export class StableFormulaSheet<T = Record<string, unknown>> {
 
   /** Sets what the user sees: the visible rows in order and the visible columns in order. */
   setView(rows: GridRow<T>[], columns: ColumnDef<T>[]): void {
-    if (rows === this.viewRows && columns === this.viewCols) return;
-    this.viewRows = rows;
+    if (rows === this.viewInput && columns === this.viewCols) return;
+    this.viewInput = rows;
+    const isRecord = (r: GridRow<T>): boolean => r.kind !== 'group' && r.kind !== 'detail' && r.kind !== 'loading';
+    // A1 counts records, so group headers, detail panels and loading rows take no number
+    this.viewRows = rows.every(isRecord) ? rows : rows.filter(isRecord);
     this.viewCols = columns;
     this.viewMaps = null;
   }
