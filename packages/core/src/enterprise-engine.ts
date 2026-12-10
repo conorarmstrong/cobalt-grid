@@ -1,5 +1,6 @@
 import { filterRows, getCellValue } from './data-pipeline.js';
 import type { RowPipelineHook } from './grid-engine.js';
+import { RowKeyError } from './types.js';
 import type {
   AggregationFnName,
   AuditEntry,
@@ -1067,7 +1068,13 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   private epoch = 0;
   private tick = 0;
 
-  constructor(private dataSource: ServerDataSource<T>) {
+  constructor(
+    private dataSource: ServerDataSource<T>,
+    private keyOptions: {
+      getRowId?: (data: T, index: number) => RowId;
+      strictRowKeys?: boolean;
+    } = {}
+  ) {
     const bs = dataSource.blockSize ?? 100;
     const mc = dataSource.maxCachedBlocks ?? 20;
     this.blockSize = Number.isFinite(bs) && bs >= 1 ? Math.floor(bs) : 100;
@@ -1150,12 +1157,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
           endRow: blockEnd,
         });
         if (epoch !== this.epoch) return; // stale: invalidated or query changed while in flight
+        const normalized = this.normalizeBlock(res.rows, blockStart);
         this.totalRows = res.totalRows;
-        const normalized: GridRow<T>[] = res.rows.map((data, i) => ({
-          id: ((data as Record<string, unknown>).id as RowId | undefined) ?? `ssrm-${blockStart + i}`,
-          data,
-          kind: 'data',
-        }));
         this.cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.tick });
         for (const k of Array.from(this.cache.keys())) {
           if (k * this.blockSize >= this.totalRows) this.cache.delete(k);
@@ -1171,6 +1174,37 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     }
 
     await Promise.all(promises);
+  }
+
+  /** Wrap a block of records as rows. Keys come from `getRowId`, then `id`, then `ssrm-N`. */
+  private normalizeBlock(records: T[], blockStart: number): GridRow<T>[] {
+    const { getRowId, strictRowKeys } = this.keyOptions;
+    const seen = strictRowKeys ? new Set<RowId>() : null;
+    return records.map((data, i) => {
+      const index = blockStart + i;
+      const key = getRowId ? getRowId(data, index) : (data as Record<string, unknown>).id as RowId | undefined;
+      if (strictRowKeys && (key === undefined || key === null || key === '')) {
+        throw new RowKeyError(
+          'missing-key',
+          `Server row ${index} has no key. Strict row keys are on, so set getRowId or send an id field.`,
+          undefined,
+          index
+        );
+      }
+      const id: RowId = key ?? `ssrm-${index}`;
+      if (seen) {
+        if (seen.has(id)) {
+          throw new RowKeyError(
+            'duplicate-key',
+            `Server row ${index} repeats the key ${String(id)} within one block.`,
+            id,
+            index
+          );
+        }
+        seen.add(id);
+      }
+      return { id, data, kind: 'data' };
+    });
   }
 
   private evictLRU(): void {
@@ -1243,6 +1277,26 @@ export class AuditGovernanceManager {
 
   public getLog(): AuditEntry[] {
     return this.log.map(cloneEntry);
+  }
+
+  /**
+   * Point every logged change and every proposal at a new row key, so rollback and
+   * approval still find the row after `GridEngine.replaceRowId`. Returns how many
+   * changes were rewritten.
+   */
+  public replaceRowId(oldId: RowId, newId: RowId): number {
+    let count = 0;
+    const swap = (changes: ProposalChange[]) => {
+      for (const c of changes) {
+        if (c.rowId === oldId) {
+          c.rowId = newId;
+          count++;
+        }
+      }
+    };
+    for (const entry of this.log) swap(entry.changes);
+    for (const prop of this.proposals.values()) swap(prop.changes);
+    return count;
   }
 
   public createAIProposal(

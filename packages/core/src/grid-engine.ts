@@ -20,6 +20,8 @@ import {
   GridState,
   PinPosition,
   RowId,
+  RowKeyError,
+  RowsChangedEvent,
   RowTransaction,
   RowTransactionResult,
   SerializedGridState,
@@ -31,6 +33,7 @@ import {
 import { GridVirtualizer } from './virtualizer.js';
 
 export type GridListener<T = Record<string, unknown>> = (state: GridState<T>) => void;
+export type RowsChangedListener<T = Record<string, unknown>> = (event: RowsChangedEvent<T>) => void;
 
 export interface RowPipelineHook<T = Record<string, unknown>> {
   transformRows?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T>[];
@@ -39,6 +42,10 @@ export interface RowPipelineHook<T = Record<string, unknown>> {
 
 const STATE_SCHEMA_VERSION = 1;
 
+function isMissingKey(id: unknown): boolean {
+  return id === undefined || id === null || id === '';
+}
+
 /**
  * Cobalt Grid — Core Reactive Engine (100% framework-agnostic).
  * Works directly in Vanilla JS, HTMX, Angular, Vue, Svelte, Solid, and React.
@@ -46,9 +53,12 @@ const STATE_SCHEMA_VERSION = 1;
 export class GridEngine<T = Record<string, unknown>> {
   private state: GridState<T>;
   private listeners = new Set<GridListener<T>>();
+  private rowListeners = new Set<RowsChangedListener<T>>();
+  private queuedRowEvents: RowsChangedEvent<T>[] = [];
   private defaultRowHeight: number;
   private defaultColumnWidth: number;
   private getRowId?: (data: T, index: number) => RowId;
+  private strictRowKeys: boolean;
   private virtualizer: GridVirtualizer<T>;
   private pipelineHooks: RowPipelineHook<T>[] = [];
 
@@ -95,8 +105,10 @@ export class GridEngine<T = Record<string, unknown>> {
     this.defaultRowHeight = options.defaultRowHeight ?? 36;
     this.defaultColumnWidth = options.defaultColumnWidth ?? 150;
     this.getRowId = options.getRowId;
+    this.strictRowKeys = options.strictRowKeys ?? false;
 
     const rawRows = this.normalizeRows(options.rows ?? []);
+    this.assertUniqueKeys(rawRows);
     this.autoRowIndex = rawRows.length;
     const pinnedTopRows = this.normalizeRows(options.pinnedTopRows ?? [], 'pinned-top');
     const pinnedBottomRows = this.normalizeRows(options.pinnedBottomRows ?? [], 'pinned-bottom');
@@ -181,7 +193,10 @@ export class GridEngine<T = Record<string, unknown>> {
     };
 
     if (options.serverSide) {
-      this.ssrm = new ServerSideRowModel<T>(options.serverSide);
+      this.ssrm = new ServerSideRowModel<T>(options.serverSide, {
+        getRowId: options.getRowId,
+        strictRowKeys: this.strictRowKeys,
+      });
       this.ssrmBlockSize = options.serverSide.blockSize ?? 100;
       this.ssrmUnsub = this.ssrm.subscribe(() => this.recompute(true, 'rows'));
     }
@@ -204,6 +219,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.ssrmUnsub?.();
     this.ssrmUnsub = null;
     this.listeners.clear();
+    this.rowListeners.clear();
   }
 
   /**
@@ -240,18 +256,53 @@ export class GridEngine<T = Record<string, unknown>> {
   ): GridRow<T>[] {
     return items.map((item, i) => {
       const index = i + indexOffset;
+      const strict = this.strictRowKeys && !kindOverride;
       if (isGridRow<T>(item)) {
+        if (strict && isMissingKey(item.id)) throw this.missingKeyError(index);
         return kindOverride ? { ...item, kind: kindOverride } : { ...item };
       }
       const record = item as Record<string, unknown>;
-      const id = this.getRowId
-        ? this.getRowId(item, index)
-        : (record.id as RowId | undefined) ?? `row-${index}`;
+      const key = this.getRowId ? this.getRowId(item, index) : (record.id as RowId | undefined);
+      if (strict && isMissingKey(key)) throw this.missingKeyError(index);
+      const id = this.getRowId ? key as RowId : key ?? `row-${index}`;
       return {
         id,
         data: item,
         kind: kindOverride ?? 'data',
       };
+    });
+  }
+
+  private missingKeyError(index: number): RowKeyError {
+    return new RowKeyError(
+      'missing-key',
+      `Row at position ${index} has no key. Strict row keys are on, so set getRowId or give every row an id.`,
+      undefined,
+      index
+    );
+  }
+
+  /**
+   * Strict mode only. Throws if two rows in `rows` share a key, or if a key is
+   * already held by a row in `existing` that `ignore` does not release.
+   */
+  private assertUniqueKeys(
+    rows: GridRow<T>[],
+    existing?: Map<RowId, number>,
+    ignore?: Set<RowId> | null
+  ): void {
+    if (!this.strictRowKeys) return;
+    const seen = new Set<RowId>();
+    rows.forEach((r, index) => {
+      if (seen.has(r.id) || (existing?.has(r.id) && !ignore?.has(r.id))) {
+        throw new RowKeyError(
+          'duplicate-key',
+          `Row key ${String(r.id)} is already in use. Strict row keys are on, so every key must be unique.`,
+          r.id,
+          index
+        );
+      }
+      seen.add(r.id);
     });
   }
 
@@ -287,6 +338,35 @@ export class GridEngine<T = Record<string, unknown>> {
     };
   }
 
+  /**
+   * Listen for rows being added, removed, moved or re-keyed. Cell edits are not
+   * reported. Inside `batch` the event is held until the batch has been applied.
+   * `setRows` replaces the whole data set and does not fire.
+   */
+  public onRowsChanged(listener: RowsChangedListener<T>): () => void {
+    this.rowListeners.add(listener);
+    return () => {
+      this.rowListeners.delete(listener);
+    };
+  }
+
+  private emitRowsChanged(event: RowsChangedEvent<T>): void {
+    if (this.rowListeners.size === 0) return;
+    if (
+      event.added.length === 0 &&
+      event.removed.length === 0 &&
+      event.moved.length === 0 &&
+      event.replaced.length === 0
+    ) {
+      return;
+    }
+    if (this.batchDepth > 0) {
+      this.queuedRowEvents.push(event);
+      return;
+    }
+    for (const listener of Array.from(this.rowListeners)) listener(event);
+  }
+
   private emit(): void {
     if (this.batchDepth > 0) {
       this.pendingEmit = true;
@@ -316,6 +396,9 @@ export class GridEngine<T = Record<string, unknown>> {
         if (rows) this.recompute(true, 'all');
         else if (cols) this.recompute(true, 'columns');
         else if (emit) this.emit();
+        const queued = this.queuedRowEvents;
+        this.queuedRowEvents = [];
+        for (const event of queued) this.emitRowsChanged(event);
       }
     }
   }
@@ -747,7 +830,9 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public setRows(rows: Array<T | GridRow<T>>): void {
-    this.state.rawRows = this.normalizeRows(rows);
+    const normalized = this.normalizeRows(rows);
+    this.assertUniqueKeys(normalized);
+    this.state.rawRows = normalized;
     this.autoRowIndex = rows.length;
     // Row data objects are shared with the caller, not copied. A caller that mutated
     // them in place and passed them again must not get stale cached search text.
@@ -756,33 +841,52 @@ export class GridEngine<T = Record<string, unknown>> {
     this.recompute(true, 'rows');
   }
 
-  public addRow(row: T | GridRow<T>, index?: number): GridRow<T> {
+  public addRow(row: T | GridRow<T>, index?: number, source = 'api'): GridRow<T> {
     // Offset so a row without an id never collides with an existing `row-N`
-    const [normalized] = this.normalizeRows([row], undefined, this.autoRowIndex++);
+    const [normalized] = this.normalizeRows([row], undefined, this.autoRowIndex);
+    this.assertUniqueKeys([normalized], this.getRowIndexMap());
+    this.autoRowIndex++;
     const next = this.state.rawRows.slice();
+    let at: number;
     if (index === undefined || index < 0 || index >= next.length) {
+      at = next.length;
       next.push(normalized);
     } else {
+      at = index;
       next.splice(index, 0, normalized);
     }
     this.state.rawRows = next;
     this.touchData();
     this.recompute(true, 'rows');
+    this.emitRowsChanged({
+      source,
+      added: [{ row: normalized, index: at }],
+      removed: [],
+      moved: [],
+      replaced: [],
+    });
     return normalized;
   }
 
-  public removeRows(rowIds: RowId[]): void {
+  public removeRows(rowIds: RowId[], source = 'api'): void {
     const idSet = new Set(rowIds);
-    this.state.rawRows = this.state.rawRows.filter((r) => !idSet.has(r.id));
+    const removed: Array<{ row: GridRow<T>; index: number }> = [];
+    const kept: GridRow<T>[] = [];
+    this.state.rawRows.forEach((r, index) => {
+      if (idSet.has(r.id)) removed.push({ row: r, index });
+      else kept.push(r);
+    });
+    this.state.rawRows = kept;
     for (const id of rowIds) {
       this.state.selectedRowIds.delete(id);
       this.state.expandedMasterRows.delete(id);
     }
     this.touchData();
     this.recompute(true, 'rows');
+    this.emitRowsChanged({ source, added: [], removed, moved: [], replaced: [] });
   }
 
-  public moveRow(fromRowId: RowId, toRowId: RowId): boolean {
+  public moveRow(fromRowId: RowId, toRowId: RowId, source = 'api'): boolean {
     if (fromRowId === toRowId) return false;
     const map = this.getRowIndexMap();
     const fromIdx = map.get(fromRowId);
@@ -794,15 +898,60 @@ export class GridEngine<T = Record<string, unknown>> {
     this.state.rawRows = next;
     this.touchData();
     this.recompute(true, 'rows');
+    this.emitRowsChanged({
+      source,
+      added: [],
+      removed: [],
+      moved: [{ rowId: fromRowId, fromIndex: fromIdx, toIndex: toIdx }],
+      replaced: [],
+    });
     return true;
   }
 
   /**
    * Apply adds, updates and removes in one pass. This is the fast path for
    * streaming data: thousands of updates per call cost a single pipeline run.
+   * Updates run first, then removes, then adds. In strict mode a bad key throws
+   * before anything is changed.
    */
   public applyTransaction(tx: RowTransaction<T>): RowTransactionResult<T> {
-    const result: RowTransactionResult<T> = { added: [], updated: [], removed: [] };
+    const result: RowTransactionResult<T> = {
+      added: [],
+      updated: [],
+      removed: [],
+      unmatchedUpdates: [],
+      unmatchedRemoves: [],
+    };
+    const removeSet = tx.remove && tx.remove.length > 0 ? new Set(tx.remove) : null;
+
+    // Normalise first so a bad key throws before any state moves
+    let addRows =
+      tx.add && tx.add.length > 0 ? this.normalizeRows(tx.add, undefined, this.autoRowIndex) : [];
+    const updateRows = tx.update && tx.update.length > 0 ? this.normalizeRows(tx.update) : [];
+    const addCount = addRows.length;
+
+    if (addRows.length > 0) {
+      if (tx.upsert) {
+        const existing = this.getRowIndexMap();
+        const fresh: GridRow<T>[] = [];
+        const freshAt = new Map<RowId, number>();
+        for (const r of addRows) {
+          const at = freshAt.get(r.id);
+          if (at !== undefined) {
+            fresh[at] = tx.merge ? { ...fresh[at], data: { ...fresh[at].data, ...r.data } } : r;
+          } else if (existing.has(r.id) && !removeSet?.has(r.id)) {
+            updateRows.push(r);
+          } else {
+            freshAt.set(r.id, fresh.length);
+            fresh.push(r);
+          }
+        }
+        addRows = fresh;
+      } else {
+        this.assertUniqueKeys(addRows, this.getRowIndexMap(), removeSet);
+      }
+    }
+
     let next = this.state.rawRows;
     let copied = false;
     const ensureCopy = () => {
@@ -811,13 +960,17 @@ export class GridEngine<T = Record<string, unknown>> {
         copied = true;
       }
     };
+    const removedAt: Array<{ row: GridRow<T>; index: number }> = [];
+    const addedAt: Array<{ row: GridRow<T>; index: number }> = [];
 
-    if (tx.update && tx.update.length > 0) {
+    if (updateRows.length > 0) {
       const map = this.getRowIndexMap();
-      const updates = this.normalizeRows(tx.update);
-      for (const u of updates) {
+      for (const u of updateRows) {
         const idx = map.get(u.id);
-        if (idx === undefined) continue;
+        if (idx === undefined) {
+          result.unmatchedUpdates.push(u.id);
+          continue;
+        }
         ensureCopy();
         const current = next[idx];
         const data = tx.merge ? ({ ...current.data, ...u.data } as T) : u.data;
@@ -830,13 +983,16 @@ export class GridEngine<T = Record<string, unknown>> {
       if (copied) this.rowIndexMapFor = next;
     }
 
-    if (tx.remove && tx.remove.length > 0) {
-      const idSet = new Set(tx.remove);
+    if (removeSet) {
       const kept: GridRow<T>[] = [];
-      for (const r of next) {
-        if (idSet.has(r.id)) result.removed.push(r);
-        else kept.push(r);
-      }
+      next.forEach((r, index) => {
+        if (removeSet.has(r.id)) {
+          result.removed.push(r);
+          removedAt.push({ row: r, index });
+        } else kept.push(r);
+      });
+      const matched = new Set(result.removed.map((r) => r.id));
+      for (const id of removeSet) if (!matched.has(id)) result.unmatchedRemoves.push(id);
       if (result.removed.length > 0) {
         next = kept;
         copied = true;
@@ -847,16 +1003,19 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
 
-    if (tx.add && tx.add.length > 0) {
-      const added = this.normalizeRows(tx.add, undefined, this.autoRowIndex);
-      this.autoRowIndex += added.length;
+    if (addCount > 0) this.autoRowIndex += addCount;
+    if (addRows.length > 0) {
       ensureCopy();
+      let start: number;
       if (tx.addIndex === undefined || tx.addIndex < 0 || tx.addIndex >= next.length) {
-        for (const r of added) next.push(r);
+        start = next.length;
+        for (const r of addRows) next.push(r);
       } else {
-        next = next.slice(0, tx.addIndex).concat(added, next.slice(tx.addIndex));
+        start = tx.addIndex;
+        next = next.slice(0, tx.addIndex).concat(addRows, next.slice(tx.addIndex));
       }
-      result.added = added;
+      addRows.forEach((row, i) => addedAt.push({ row, index: start + i }));
+      result.added = addRows;
     }
 
     if (copied) {
@@ -868,8 +1027,110 @@ export class GridEngine<T = Record<string, unknown>> {
       this.state.rawRows = next;
       this.touchData();
       this.recompute(true, 'rows');
+      this.emitRowsChanged({
+        source: tx.source ?? 'transaction',
+        added: addedAt,
+        removed: removedAt,
+        moved: [],
+        replaced: [],
+      });
     }
     return result;
+  }
+
+  /**
+   * Swap a row key in place, for example when a server replies with the real key for
+   * a row created under a temporary one. The row keeps its position and data.
+   * Selection, expanded master rows, the active cell, the editing cell, selection
+   * ranges, validation errors and tree expansion follow the new key. With
+   * `treeData.parentIdField` and no `idField`, children whose parent field holds the
+   * old key are rewritten to the new key. Returns false if `oldId` is not a row.
+   * Throws `RowKeyError` if `newId` is already taken.
+   */
+  public replaceRowId(oldId: RowId, newId: RowId, source = 'api'): boolean {
+    if (oldId === newId) return false;
+    const map = this.getRowIndexMap();
+    const idx = map.get(oldId);
+    if (idx === undefined) return false;
+    if (map.has(newId)) {
+      throw new RowKeyError(
+        'duplicate-key',
+        `Cannot replace row key ${String(oldId)} with ${String(newId)}: that key is already in use.`,
+        newId
+      );
+    }
+    const s = this.state;
+    const nextRows = s.rawRows.slice();
+    nextRows[idx] = { ...nextRows[idx], id: newId };
+
+    const tree = s.treeData;
+    if (tree.enabled && !tree.getDataPath && tree.parentIdField && !tree.idField) {
+      const field = tree.parentIdField;
+      const old = String(oldId);
+      for (let i = 0; i < nextRows.length; i++) {
+        const data = nextRows[i].data as Record<string, unknown>;
+        const parent = data[field];
+        if (parent !== null && parent !== undefined && String(parent) === old) {
+          nextRows[i] = { ...nextRows[i], data: { ...data, [field]: newId } as T };
+        }
+      }
+    }
+
+    s.rawRows = nextRows;
+    map.delete(oldId);
+    map.set(newId, idx);
+    this.rowIndexMapFor = nextRows;
+
+    if (s.selectedRowIds.has(oldId)) {
+      const next = new Set(s.selectedRowIds);
+      next.delete(oldId);
+      next.add(newId);
+      s.selectedRowIds = next;
+    }
+    if (s.expandedMasterRows.has(oldId)) {
+      const next = new Set(s.expandedMasterRows);
+      next.delete(oldId);
+      next.add(newId);
+      s.expandedMasterRows = next;
+    }
+
+    const swap = (a: CellAddress): CellAddress => (a.rowId === oldId ? { ...a, rowId: newId } : a);
+    if (s.activeCell) s.activeCell = swap(s.activeCell);
+    if (s.editingCell) s.editingCell = swap(s.editingCell);
+    if (s.selectionRanges.some((r) => r.start.rowId === oldId || r.end.rowId === oldId)) {
+      s.selectionRanges = s.selectionRanges.map((r) => ({ start: swap(r.start), end: swap(r.end) }));
+    }
+
+    const prefix = `${String(oldId)}::`;
+    const errorKeys = Object.keys(s.validationErrors).filter(
+      (k) => k.startsWith(prefix) && s.columns.some((c) => c.key === k.slice(prefix.length))
+    );
+    if (errorKeys.length > 0) {
+      const errors = { ...s.validationErrors };
+      for (const k of errorKeys) {
+        errors[`${String(newId)}::${k.slice(prefix.length)}`] = errors[k];
+        delete errors[k];
+      }
+      s.validationErrors = errors;
+    }
+
+    const treeKey = String(oldId);
+    const expandedIds = tree.expandedIds;
+    if (expandedIds && treeKey in expandedIds && (tree.getDataPath || !tree.idField)) {
+      const { [treeKey]: expanded, ...rest } = expandedIds;
+      s.treeData = { ...tree, expandedIds: { ...rest, [String(newId)]: expanded } };
+    }
+
+    this.touchData();
+    this.recompute(true, 'rows');
+    this.emitRowsChanged({
+      source,
+      added: [],
+      removed: [],
+      moved: [],
+      replaced: [{ oldId, newId }],
+    });
+    return true;
   }
 
   private writeCell(source: GridRow<T>, col: ColumnDef<T>, value: unknown): GridRow<T> {

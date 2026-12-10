@@ -1882,3 +1882,57 @@ describe('CobaltGrid header keyboard focus', () => {
     expect(qa(m.container, '.cg-header-focused')).toHaveLength(0);
   });
 });
+
+describe('row lifecycle', () => {
+  it('onRowsChanged reports engine adds, removes and moves with their source', () => {
+    const onRowsChanged = vi.fn();
+    const m = mount({ onRowsChanged });
+    act(() => {
+      m.api.engine.addRow({ id: 99, name: 'Zed' }, undefined, 'server');
+    });
+    expect(onRowsChanged).toHaveBeenCalledTimes(1);
+    expect(onRowsChanged.mock.calls[0][0].source).toBe('server');
+    expect(onRowsChanged.mock.calls[0][0].added[0].row.id).toBe(99);
+    act(() => {
+      m.api.engine.removeRows([1]);
+      m.api.engine.moveRow(2, 3);
+    });
+    expect(onRowsChanged).toHaveBeenCalledTimes(3);
+    expect(onRowsChanged.mock.calls[1][0].removed[0].row.id).toBe(1);
+    expect(onRowsChanged.mock.calls[2][0].moved[0].rowId).toBe(2);
+  });
+
+  it('uses the latest onRowsChanged callback', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const m = mount({ onRowsChanged: first });
+    m.rerender({ onRowsChanged: second });
+    act(() => {
+      m.api.engine.addRow({ id: 50, name: 'New' });
+    });
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('replaceRowId keeps undo history and the audit log on the same row', () => {
+    const m = mount();
+    act(() => {
+      m.api.commitCellEdit(2, 'name', 'Robert');
+    });
+    expect(m.api.audit.getLog()[0].changes[0].rowId).toBe(2);
+    act(() => {
+      m.api.engine.replaceRowId(2, 'srv-2');
+    });
+    expect(m.api.audit.getLog()[0].changes[0].rowId).toBe('srv-2');
+    act(() => {
+      m.api.undo();
+    });
+    expect((m.api.engine.getRowById('srv-2') as GridRow<Rec>).data.name).toBe('Bob');
+  });
+
+  it('strictRowKeys flows through to the engine', () => {
+    expect(() => mount({ strictRowKeys: true, getRowId: undefined, rows: [{ name: 'no id' }] })).toThrow(
+      /no key/
+    );
+  });
+});

@@ -78,6 +78,7 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `onRowClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | On mouse down with the primary button on a body cell. |
 | `onRowDoubleClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | On double click of a body cell. |
 | `onRowMoved` | `(movedRowId: RowId, targetRowId: RowId) => void` | none | After a row is dropped on another row with `enableRowDrag`, once `engine.moveRow` has moved it. |
+| `onRowsChanged` | `(event: RowsChangedEvent<T>) => void` | none | After rows are added, removed, moved or re-keyed, whatever the cause: the engine API, a transaction, or a row drag (source `'drag'`). Cell edits are not reported here. See [Row keys and row events](#row-keys-and-row-events). |
 
 ### Props inherited from GridOptions
 
@@ -90,7 +91,8 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `pinnedBottomRows` | `Array<T \| GridRow<T>>` | none | Live. A new array identity calls `engine.setPinnedBottomRows`. |
 | `defaultRowHeight` | `number` | `36` | Live through `rowHeight`. Minimum 12 in the engine. |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
-| `getRowId` | `(data: T, index: number) => RowId` | `data.id`, else `row-<index>` | Read once at creation. |
+| `getRowId` | `(data: T, index: number) => RowId` | `data.id`, else `row-<index>` | Read once at creation. Used by both row models. |
+| `strictRowKeys` | `boolean` | `false` | Read once at creation. Throws `RowKeyError` for a row with no real key and for a repeated key. See [Row keys and row events](#row-keys-and-row-events). |
 | `defaultColumnWidth` | `number` | `150` | Read once at creation. |
 | `sortModel` | `SortModelItem[]` | `[]` | Initial value only. |
 | `filters` | `ColumnFilter[]` | `[]` | Initial value only. |
@@ -285,7 +287,7 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 
 ### useCobaltGrid
 
-`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`. The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
+`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged` and `onRowsChanged`. The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
 
 ## Core data types
 
@@ -355,6 +357,18 @@ Cost is one pass over the tree. `sum`, `avg`, `min`, `max` and `count` merge chi
 | `CellUpdate` | `rowId`, `colKey`, `value`. |
 | `CellMutation` | `rowId`, `colKey`, `before`, `after`. |
 | `ValidationResult` | `valid: boolean`, `message?`, `severity?: 'error' \| 'warning'`. |
+
+### Row keys and row events
+
+Every row has a `RowId`, a string or a number. It comes from `getRowId`, a `GridRow`'s own `id`, or the record's `id` field, in that order. A plain record with none of these gets the positional key `row-<index>`. That key means a different record in a different browser, so a grid that is kept in step with a server should turn on `strictRowKeys`.
+
+| Option or type | Description |
+| --- | --- |
+| `GridOptions.strictRowKeys` | Off by default. When `true`, the engine throws a `RowKeyError` for a row with no real key (no `getRowId` result, no `id`, or an empty value) and for a key that is already in use. This covers the constructor, `setRows`, `addRow`, `applyTransaction` and server-side blocks. A rejected call changes nothing. Pinned rows are not checked. In a server block the key is checked within the block only. |
+| `RowKeyError` | `code: 'missing-key' \| 'duplicate-key'`, `rowId?` (the repeated key), `index?` (position in the input). The message says what to fix. |
+| `RowsChangedEvent<T>` | `source: string`, `added: Array<{ row, index }>`, `removed: Array<{ row, index }>`, `moved: Array<{ rowId, fromIndex, toIndex }>`, `replaced: Array<{ oldId, newId }>`. Positions are into `rawRows`. `added` indexes are after the change and `removed` indexes are before it. |
+
+`source` is `'api'` for direct engine calls, `'transaction'` for `applyTransaction`, `'drag'` for a row drag in the React grid, or the value you pass. One call gives one event. Inside `engine.batch` events are held until the outermost batch has been applied, then delivered in order. `setRows` replaces the whole data set and does not fire. Cell edits do not fire; use `onCellValueChanged`.
 
 ### SerializedGridState
 
@@ -429,9 +443,10 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 
 | Method | Signature | Description |
 | --- | --- | --- |
-| `destroy` | `() => void` | Removes listeners and the server-side subscription. |
+| `destroy` | `() => void` | Removes state and row listeners and the server-side subscription. |
 | `getState` | `() => GridState<T>` | Current state. |
 | `subscribe` | `(listener: (state: GridState<T>) => void) => () => void` | Adds a listener. Returns the unsubscribe function. |
+| `onRowsChanged` | `(listener: (event: RowsChangedEvent<T>) => void) => () => void` | Listens for rows being added, removed, moved or re-keyed. Returns the unsubscribe function. `destroy` removes these listeners too. See [Row keys and row events](#row-keys-and-row-events). |
 | `getVirtualizer` | `() => GridVirtualizer<T>` | The 2D virtualiser. |
 | `registerPipelineHook` | `(hook: RowPipelineHook<T>) => () => void` | Adds a hook and recomputes. Returns a function that removes it. |
 | `batch` | `<R>(fn: () => R) => R` | Runs several mutations with one recompute and one notification. Batches nest. |
@@ -441,10 +456,11 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 
 | Method | Signature | Description |
 | --- | --- | --- |
-| `setRows` | `(rows: Array<T \| GridRow<T>>) => void` | Replaces all rows. |
-| `addRow` | `(row: T \| GridRow<T>, index?: number) => GridRow<T>` | Adds one row. Appends when `index` is omitted or out of range. |
-| `removeRows` | `(rowIds: RowId[]) => void` | Removes rows and drops them from the selection. |
-| `moveRow` | `(fromRowId: RowId, toRowId: RowId) => boolean` | Moves a row in the stored order. Returns `false` if either id is unknown. While a sort is active the visible order does not change. |
+| `setRows` | `(rows: Array<T \| GridRow<T>>) => void` | Replaces all rows. Does not fire `onRowsChanged`. With `strictRowKeys` it throws before replacing anything. |
+| `addRow` | `(row: T \| GridRow<T>, index?: number, source?: string) => GridRow<T>` | Adds one row. Appends when `index` is omitted or out of range. `source` defaults to `'api'`. With `strictRowKeys` it throws on a missing or taken key. |
+| `removeRows` | `(rowIds: RowId[], source?: string) => void` | Removes rows and drops them from the selection. Unknown ids are ignored. |
+| `moveRow` | `(fromRowId: RowId, toRowId: RowId, source?: string) => boolean` | Moves a row in the stored order. Returns `false` if either id is unknown. While a sort is active the visible order does not change. |
+| `replaceRowId` | `(oldId: RowId, newId: RowId, source?: string) => boolean` | Swaps a row's key in place. The row keeps its position and data. Returns `false` if `oldId` is not a row or the keys are equal. Throws `RowKeyError` if `newId` is already used. See below. |
 | `applyTransaction` | `(tx: RowTransaction<T>) => RowTransactionResult<T>` | Adds, updates and removes in one pass. See [Row transactions](#row-transactions). |
 | `updateCell` | `(rowId: RowId, colKey: ColumnKey, value: unknown) => boolean` | Writes one cell. Returns `false` if the row or column is unknown. Uses `valueSetter` when present. Does not touch history or audit. |
 | `updateCells` | `(updates: CellUpdate[]) => number` | Writes many cells with one recompute. Returns how many applied. |
@@ -454,6 +470,15 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 | `getCellValue` | `(row: GridRow<T>, colKey: ColumnKey) => unknown` | Raw value through `valueGetter`, `field` or `key`. Not the computed value of a formula. |
 | `formatCellValue` | `(row: GridRow<T>, colKey: ColumnKey) => string` | Display text. |
 | `getDistinctValues` | `(colKey: ColumnKey, limit?: number) => unknown[]` | Distinct raw values in natural order, for set filters. `limit` defaults to 5000. Blanks appear once as `null`, first. Objects are skipped. |
+
+`replaceRowId` is for rows created under a temporary key that the server then replaces with its own. These follow the row to the new key:
+
+- `selectedRowIds` and `expandedMasterRows`.
+- `activeCell`, `editingCell` and `selectionRanges`, where their `rowId` matches. Their `rowIndex` is not changed.
+- Validation errors for the row.
+- Tree expansion in `treeData.expandedIds`, when nodes are keyed by row id (path mode, or parent mode without `idField`). With `parentIdField` and no `idField`, children whose parent field holds the old key are rewritten to the new key, so the tree stays joined. Those rewrites are not reported as events.
+
+Undo history and the audit log live outside the engine. In React, `useCobaltGrid` swaps them for you. If you keep your own `HistoryManager` or `AuditGovernanceManager`, listen with `onRowsChanged` and call their `replaceRowId`. Group expansion is keyed by group value, not by row, and is not affected. A call fires one `onRowsChanged` event with `replaced` set.
 
 ### Sorting
 
@@ -549,7 +574,7 @@ Behaviour to know:
 - `compoundFilter` is not sent. Only `filters` and `quickSearch`.
 - A change to sort, filters, quick search or group columns drops the cache and starts again from the top. A response that arrives for an older query is discarded.
 - A rejected `getRows` shows the error overlay with a Retry button and leaves the cache unchanged.
-- Row ids come from each record's `id` property, or `ssrm-<index>` when it has none. `getRowId` is not used.
+- Row ids come from `getRowId(data, index)` when it is set, where `index` is the position in the whole result set. Otherwise they come from the record's `id` property, or `ssrm-<index>` when it has none. With `strictRowKeys`, a block with a missing key, or a key repeated inside the block, fails to load and shows the error overlay.
 - Rows are not stored in `rawRows`, so cell edits are not applied. Treat server-side grids as read-only and call `refreshServerSide()` after changing data on the server.
 - `groupColumns` is passed through, but the grid does not build group rows from server data, and the column menu hides "Group by".
 - Pagination is ignored. The set filter lists only a column's `options`.
@@ -563,13 +588,25 @@ Behaviour to know:
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `update` | `Array<T \| GridRow<T>>` | Rows matched by id. Unknown ids are ignored. The data replaces the row's data, or is shallow-merged when `merge` is `true`. |
+| `update` | `Array<T \| GridRow<T>>` | Rows matched by id. Unknown ids are dropped and listed in `unmatchedUpdates`. The data replaces the row's data, or is shallow-merged when `merge` is `true`. |
 | `remove` | `RowId[]` | Ids to remove. Removed rows leave the selection. |
 | `add` | `Array<T \| GridRow<T>>` | New rows. |
 | `addIndex` | `number` | Insert position. Appends when omitted or out of range. |
-| `merge` | `boolean` | Merge `update` payloads into existing data. |
+| `merge` | `boolean` | Merge `update` payloads into existing data. Also applies to rows that `upsert` turns into updates. |
+| `upsert` | `boolean` | An `add` whose key already exists becomes an update of that row, so replaying a transaction is harmless. A key repeated inside `add` is folded into one row, the last one winning. A key that the same transaction removes is added as new. Off by default; without it, adding an existing key creates a second row. |
+| `source` | `string` | Reported on the `onRowsChanged` event. Default `'transaction'`. |
 
-`RowTransactionResult<T>` is `{ added, updated, removed }`, each a `GridRow<T>[]`. An empty transaction does not notify.
+`RowTransactionResult<T>` has these fields.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `added` | `GridRow<T>[]` | Rows added. |
+| `updated` | `GridRow<T>[]` | Rows changed by `update`, and adds that `upsert` turned into updates. |
+| `removed` | `GridRow<T>[]` | Rows removed. |
+| `unmatchedUpdates` | `RowId[]` | Keys in `update` that matched no row. |
+| `unmatchedRemoves` | `RowId[]` | Keys in `remove` that matched no row. |
+
+An empty transaction does not notify. A transaction that only updates fires no row event, because no row was added, removed or moved. With `strictRowKeys`, a missing or duplicate key throws a `RowKeyError` before anything is changed. Strict mode accepts an add of a key that the same transaction removes.
 
 ## Data pipeline helpers
 
@@ -669,6 +706,7 @@ Undo and redo stacks of cell mutations. It records and returns entries. It does 
 | `canUndo`, `canRedo` | `() => boolean` | Whether an entry exists. |
 | `getUndoCount`, `getRedoCount` | `() => number` | Stack sizes. |
 | `clear` | `() => void` | Empties both stacks. |
+| `replaceRowId` | `(oldId: RowId, newId: RowId) => number` | Points every undo and redo mutation at the new key. Returns how many mutations changed. `useCobaltGrid` calls it when `engine.replaceRowId` runs. |
 
 `HistoryEntry` is `{ id, label, timestamp, mutations: CellMutation[] }`.
 
@@ -685,6 +723,7 @@ An append-only log of edits plus a review workflow for proposed changes, such as
 | `approveProposal` | `(proposalId: string, applyChange: (rowId, colKey, value) => void) => boolean` | Applies each change's `after` value through your callback and marks the proposal `approved`. Returns `false` unless the status is `pending`. If the callback throws, applied changes are reverted and the error is rethrown. |
 | `rejectProposal` | `(proposalId: string) => boolean` | Marks a pending proposal `rejected`. Nothing is applied. |
 | `rollbackProposal` | `(proposalId: string, applyChange) => boolean` | Restores each `before` value, in reverse order, for an `approved` proposal. Marks it `rolled-back`. |
+| `replaceRowId` | `(oldId: RowId, newId: RowId) => number` | Rewrites the row key in every logged change and every proposal, so approval and rollback still find the row after `engine.replaceRowId`. Returns how many changes were rewritten. Called for you by `useCobaltGrid`. |
 
 `GovernedProposal`: `id`, `actorLabel`, `summary`, `changes: Array<{ rowId, colKey, before, after }>`, `status: 'pending' \| 'approved' \| 'rejected' \| 'rolled-back'`, `createdAt`.
 
@@ -886,6 +925,7 @@ All events bubble and are composed, so they cross the shadow boundary.
 | `cobalt-filter-change` | `{ quickSearch, filters }` | `setQuickSearch` runs, including from the search box. |
 | `cobalt-row-click` | `{ rowId, row }` | A row is clicked. `row` is the record. |
 | `cobalt-cell-edit` | `{ rowId, colKey, value }` | An edit is committed. |
+| `cobalt-rows-changed` | `{ source, added, removed, moved, replaced }` | Rows are added, removed, moved or re-keyed through the engine, for example `el.gridEngine.addRow(...)`. The detail has the shape of `RowsChangedEvent`. See [Row keys and row events](#row-keys-and-row-events). |
 | `cobalt-export` | `{ format, content }` for CSV, `{ format, byteLength }` for XLSX and PDF | An export button is pressed. |
 
 ### Table hydration

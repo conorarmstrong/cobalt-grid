@@ -978,6 +978,18 @@ describe('GridEngine incremental updates equal a freshly built engine (property 
     const e = new GridEngine<Rec>({ columns: columns(), rows });
     let checks = 0;
 
+    // Replay the row events onto a shadow list. It must always match rawRows.
+    let shadow: Array<string | number> = e.getState().rawRows.map((r) => r.id);
+    e.onRowsChanged((ev) => {
+      for (const { index } of [...ev.removed].sort((a, b) => b.index - a.index)) shadow.splice(index, 1);
+      for (const { row, index } of [...ev.added].sort((a, b) => a.index - b.index)) shadow.splice(index, 0, row.id);
+      for (const m of ev.moved) {
+        shadow.splice(m.fromIndex, 1);
+        shadow.splice(m.toIndex, 0, m.rowId);
+      }
+      for (const { oldId, newId } of ev.replaced) shadow = shadow.map((id) => (id === oldId ? newId : id));
+    });
+
     const rawIds = () => e.getState().rawRows.map((r) => r.id);
     const anyId = () => (rnd() < 0.05 ? 'ghost' : pick(rnd, rawIds().length ? rawIds() : [0]));
     const randomValue = (colKey: string): unknown => {
@@ -991,7 +1003,7 @@ describe('GridEngine incremental updates equal a freshly built engine (property 
     const cellKeys = ['name', 'score', 'grp', 'scoreCopy', 'both', 'calc', 'byLen', 'id'];
 
     const op = (): string => {
-      const k = Math.floor(rnd() * 15);
+      const k = Math.floor(rnd() * 17);
       switch (k) {
         case 0: e.setSortModel(randomSort(rnd)); return 'sort';
         case 1: e.setFilters(randomFilters(rnd)); return 'filters';
@@ -1028,6 +1040,23 @@ describe('GridEngine incremental updates equal a freshly built engine (property 
         case 11: if (rawIds().length > 3) e.removeRows([pick(rnd, rawIds())]); return 'removeRows';
         case 12: { const p = rawIds(); e.moveRow(pick(rnd, p), pick(rnd, p)); return 'moveRow'; }
         case 13: e.setColumnWidth('name', 100 + Math.floor(rnd() * 100)); return 'width';
+        case 15: {
+          const target = pick(rnd, rawIds());
+          e.replaceRowId(target, `k${nextId++}`);
+          return 'replaceRowId';
+        }
+        case 16: {
+          const present = rawIds();
+          const merge = rnd() < 0.5;
+          const add = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () =>
+            rnd() < 0.6
+              ? { id: pick(rnd, present), data: randomRecord(rnd, 0) }
+              : randomRecord(rnd, nextId++)
+          );
+          const remove = rnd() < 0.2 ? [pick(rnd, present)] : [];
+          e.applyTransaction({ add, remove, upsert: true, merge, addIndex: rnd() < 0.5 ? 0 : undefined });
+          return `upsert merge=${merge} a=${add.length} r=${remove.length}`;
+        }
         default: {
           e.setCompoundFilter(
             rnd() < 0.4
@@ -1051,6 +1080,7 @@ describe('GridEngine incremental updates equal a freshly built engine (property 
         label = `seed=${seed} step=${step} ${op()}`;
       }
       assertEquivalent(e, label);
+      expect(shadow, `${label} row events`).toEqual(e.getState().rawRows.map((r) => r.id));
       checks++;
     }
     return checks;
