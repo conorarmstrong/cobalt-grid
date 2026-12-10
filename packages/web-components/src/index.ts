@@ -254,16 +254,27 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.render();
   }
 
+  private appliedQs: string | null = null;
+  private appliedPagination = '';
+
   private syncAttributes(): void {
+    // Apply an attribute only when it changed, so runtime state is not reverted
     const qs = this.getAttribute('quick-search');
-    if (qs !== null && qs !== this.engine.getState().quickSearch) {
-      this.engine.setQuickSearch(qs);
+    if (qs !== this.appliedQs) {
+      this.appliedQs = qs;
+      if (qs !== null && qs !== this.engine.getState().quickSearch) {
+        this.engine.setQuickSearch(qs);
+      }
     }
     const pag = this.hasAttribute('pagination');
     const pageSize = Number(this.getAttribute('page-size')) || 50;
-    const curPag = this.engine.getState().pagination;
-    if (curPag.enabled !== pag || curPag.pageSize !== pageSize) {
-      this.engine.setPagination({ enabled: pag, pageSize });
+    const pagKey = `${pag}:${pageSize}`;
+    if (pagKey !== this.appliedPagination) {
+      this.appliedPagination = pagKey;
+      const curPag = this.engine.getState().pagination;
+      if (curPag.enabled !== pag || curPag.pageSize !== pageSize) {
+        this.engine.setPagination({ enabled: pag, pageSize });
+      }
     }
   }
 
@@ -281,7 +292,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       return { key, title, dataType, sortable: true, filterable: true, editable };
     });
 
-    const bodyRows = Array.from(table.querySelectorAll('tbody tr'));
+    const bodyRows = Array.from(table.querySelectorAll('tbody tr')).filter((tr) => tr.querySelector('td'));
     const rows = bodyRows.map((tr, rIdx) => {
       const cells = Array.from(tr.querySelectorAll('td'));
       const rec: Record<string, unknown> = {
@@ -289,7 +300,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       };
       columns.forEach((col, cIdx) => {
         const text = cells[cIdx]?.textContent?.trim() ?? '';
-        if (col.dataType === 'number' || col.dataType === 'currency') {
+        if (text !== '' && (col.dataType === 'number' || col.dataType === 'currency')) {
           const n = Number(text.replace(/[$,\s]/g, ''));
           rec[col.key] = Number.isNaN(n) ? text : n;
         } else {
@@ -304,6 +315,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   private loadedSrc: string | null = null;
+  private autoColumns = false;
 
   public async loadFromUrl(url: string): Promise<void> {
     this.loadedSrc = url;
@@ -311,7 +323,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       const res = await fetch(url);
       const data = await res.json();
       if (Array.isArray(data)) {
-        if (data.length > 0 && this.engine.getState().columns.length === 0) {
+        if (data.length > 0 && (this.autoColumns || this.engine.getState().columns.length === 0)) {
           const editable = this.hasAttribute('editable');
           const cols: ColumnDef<T>[] = Object.keys(data[0]).map((k) => ({
             key: k,
@@ -321,10 +333,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
             editable,
           }));
           this.engine.setColumns(cols);
+          this.autoColumns = true;
         }
         this.engine.setRows(data);
       } else if (data && Array.isArray(data.rows)) {
-        if (Array.isArray(data.columns)) this.engine.setColumns(data.columns);
+        if (Array.isArray(data.columns)) {
+          this.engine.setColumns(data.columns);
+          this.autoColumns = false;
+        }
         this.engine.setRows(data.rows);
       }
     } catch {
@@ -339,6 +355,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   public set columns(cols: ColumnDef<T>[]) {
+    this.autoColumns = false;
     this.engine.setColumns(cols);
   }
 
@@ -565,12 +582,19 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
             if (finished) return;
             finished = true;
             this.editing = null;
+            const raw0 = getCellValue(row, col);
+            if (inp.value === (raw0 == null ? '' : String(raw0))) {
+              this.render();
+              return;
+            }
+            const numeric = ['number', 'currency', 'percent', 'progress', 'rating'].includes(col.dataType ?? '');
+            const bool = inp.value.trim().toLowerCase();
             const nextVal =
-              col.dataType === 'number' || col.dataType === 'currency'
-                ? inp.value.trim() !== '' && !Number.isNaN(Number(inp.value))
-                  ? Number(inp.value)
-                  : inp.value
-                : inp.value;
+              numeric && inp.value.trim() !== '' && !Number.isNaN(Number(inp.value))
+                ? Number(inp.value)
+                : col.dataType === 'boolean' && (bool === 'true' || bool === 'false')
+                  ? bool === 'true'
+                  : inp.value;
             this.engine.updateCell(row.id, col.key, nextVal);
             this.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value: nextVal });
           };
