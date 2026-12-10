@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { areaPath, barRects, baselineY, buildDomain, linePoints, pieShares, scaleY, type PlotBox } from './chartMath.js';
 
 export type ChartType = 'bar' | 'line' | 'area' | 'pie' | 'scatter';
 
@@ -8,8 +9,20 @@ export interface ChartDatum {
   x?: number;
 }
 
+/** One numeric series. `values[i]` lines up with `data[i]`. */
+export interface ChartSeries {
+  name: string;
+  values: number[];
+}
+
 export interface IntegratedChartProps {
   data: ChartDatum[];
+  /**
+   * Numeric series for a multi-series chart. When set, these replace the
+   * `value` fields of `data` for plotting, and `data` supplies the labels.
+   * At most 8 series are drawn. Pie charts use the first series only.
+   */
+  series?: ChartSeries[];
   type: ChartType;
   title?: string;
   height?: number;
@@ -17,7 +30,12 @@ export interface IntegratedChartProps {
   onClose?: () => void;
 }
 
-const PALETTE = ['#6366f1', '#22c55e', '#38bdf8', '#f59e0b', '#ec4899', '#a855f7', '#14b8a6', '#f97316'];
+const MAX_POINTS = 24;
+const MAX_SERIES = 8;
+const PALETTE = ['var(--cg-accent)', '#22c55e', '#38bdf8', '#f59e0b', '#ec4899', '#a855f7', '#14b8a6', '#f97316'];
+const CHART_TYPES: ChartType[] = ['bar', 'line', 'area', 'pie', 'scatter'];
+
+const fmt = (n: number) => n.toLocaleString();
 
 /**
  * Zero-dependency Integrated Interactive SVG Chart component
@@ -25,6 +43,7 @@ const PALETTE = ['#6366f1', '#22c55e', '#38bdf8', '#f59e0b', '#ec4899', '#a855f7
  */
 export const IntegratedChart: React.FC<IntegratedChartProps> = ({
   data,
+  series,
   type,
   title = 'Integrated Chart',
   height = 220,
@@ -32,8 +51,14 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
   onClose,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const sliced = data.slice(0, 24);
-  const maxVal = Math.max(1, ...sliced.map((d) => Math.abs(d.value)));
+  const sliced = data.slice(0, MAX_POINTS);
+  const allSeries: ChartSeries[] =
+    series && series.length > 0
+      ? series.slice(0, MAX_SERIES)
+      : [{ name: 'Value', values: sliced.map((d) => d.value) }];
+  const multi = allSeries.length > 1;
+  const seriesValues = allSeries.map((s) => sliced.map((_, i) => s.values[i] ?? 0));
+  const domain = buildDomain(seriesValues.flat());
   const svgW = 680;
   const svgH = height;
   const padL = 48;
@@ -42,6 +67,19 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
   const padB = 34;
   const chartW = svgW - padL - padR;
   const chartH = svgH - padT - padB;
+  const box: PlotBox = { left: padL, top: padT, width: chartW, height: chartH };
+  const zeroY = baselineY(domain, box);
+  const seriesColor = (s: number) => PALETTE[s % PALETTE.length];
+
+  const summary = (() => {
+    if (sliced.length === 0) return `${title}. No numeric data to plot.`;
+    const shown = type === 'pie' ? 1 : allSeries.length;
+    const parts: string[] = [];
+    for (let s = 0; s < shown; s++) {
+      parts.push(`${allSeries[s].name}: ${sliced.map((d, i) => `${d.label} ${fmt(seriesValues[s][i])}`).join(', ')}`);
+    }
+    return `${title}. ${type} chart with ${shown} series and ${sliced.length} points. ${parts.join('. ')}.`;
+  })();
 
   const renderChart = () => {
     if (sliced.length === 0) {
@@ -53,7 +91,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
     }
 
     if (type === 'pie') {
-      const total = sliced.reduce((s, d) => s + Math.max(0, d.value), 0) || 1;
+      const shares = pieShares(seriesValues[0]);
       const cx = svgW * 0.34;
       const cy = svgH / 2;
       const r = Math.min(cx - 20, svgH / 2 - 14);
@@ -62,7 +100,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
       return (
         <g>
           {sliced.map((d, i) => {
-            const share = Math.max(0, d.value) / total;
+            const share = shares[i];
             const nextAngle = angle + share * Math.PI * 2;
             const x1 = cx + r * Math.cos(angle);
             const y1 = cy + r * Math.sin(angle);
@@ -88,7 +126,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
             <g key={i} transform={`translate(${svgW * 0.62}, ${20 + i * 22})`}>
               <rect width={10} height={10} rx={2} fill={PALETTE[i % PALETTE.length]} />
               <text x={16} y={9} fontSize={11} fill="var(--cg-text)">
-                {d.label.slice(0, 16)}: {d.value.toLocaleString()}
+                {d.label.slice(0, 16)}: {fmt(seriesValues[0][i])}
               </text>
             </g>
           ))}
@@ -96,90 +134,86 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
       );
     }
 
-    const stepX = chartW / Math.max(1, sliced.length);
-
     if (type === 'bar') {
-      const barW = Math.max(6, stepX * 0.62);
+      const rects = barRects(seriesValues, sliced.length, domain, box);
+      const step = chartW / sliced.length;
       return (
         <g>
-          {sliced.map((d, i) => {
-            const h = (Math.max(0, d.value) / maxVal) * chartH;
-            const x = padL + i * stepX + (stepX - barW) / 2;
-            const y = padT + chartH - h;
-            return (
-              <g
-                key={i}
-                onMouseEnter={() => setHoveredIdx(i)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                style={{ cursor: 'pointer' }}
-              >
-                <rect
-                  x={x}
-                  y={y}
-                  width={barW}
-                  height={h}
-                  rx={3}
-                  fill={PALETTE[i % PALETTE.length]}
-                  opacity={hoveredIdx === null || hoveredIdx === i ? 0.9 : 0.45}
-                />
-                <text
-                  x={x + barW / 2}
-                  y={padT + chartH + 16}
-                  textAnchor="middle"
-                  fontSize={10}
-                  fill="var(--cg-text-muted)"
-                >
-                  {d.label.slice(0, 8)}
-                </text>
-              </g>
-            );
-          })}
+          {sliced.map((d, i) => (
+            <text
+              key={`l${i}`}
+              x={padL + i * step + step / 2}
+              y={padT + chartH + 16}
+              textAnchor="middle"
+              fontSize={10}
+              fill="var(--cg-text-muted)"
+            >
+              {d.label.slice(0, 8)}
+            </text>
+          ))}
+          {rects.map((b) => (
+            <rect
+              key={`${b.series}-${b.index}`}
+              x={b.x}
+              y={b.y}
+              width={b.width}
+              height={b.height}
+              rx={3}
+              fill={multi ? seriesColor(b.series) : PALETTE[b.index % PALETTE.length]}
+              opacity={hoveredIdx === null || hoveredIdx === b.index ? 0.9 : 0.45}
+              onMouseEnter={() => setHoveredIdx(b.index)}
+              onMouseLeave={() => setHoveredIdx(null)}
+              style={{ cursor: 'pointer' }}
+            />
+          ))}
         </g>
       );
     }
 
     // Line / Area / Scatter
-    const pts = sliced.map((d, i) => ({
-      x: padL + (sliced.length === 1 ? chartW / 2 : (i / (sliced.length - 1)) * chartW),
-      y: padT + chartH - (Math.max(0, d.value) / maxVal) * chartH,
-      datum: d,
-    }));
-
-    const lineStr = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-    const areaPath = `M ${pts[0].x},${padT + chartH} L ${pts
-      .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
-      .join(' L ')} L ${pts[pts.length - 1].x},${padT + chartH} Z`;
-
+    const labelEvery = Math.max(1, Math.ceil(sliced.length / 8));
+    const lines = seriesValues.map((v) => linePoints(v, domain, box));
     return (
       <g>
-        {type === 'area' && <path d={areaPath} fill={PALETTE[0]} fillOpacity={0.22} />}
-        {type !== 'scatter' && (
-          <polyline fill="none" stroke={PALETTE[0]} strokeWidth={2.2} points={lineStr} />
+        {sliced.map((d, i) =>
+          i % labelEvery === 0 ? (
+            <text
+              key={`l${i}`}
+              x={lines[0][i].x}
+              y={padT + chartH + 16}
+              textAnchor="middle"
+              fontSize={10}
+              fill="var(--cg-text-muted)"
+            >
+              {d.label.slice(0, 8)}
+            </text>
+          ) : null,
         )}
-        {pts.map((p, i) => (
-          <g
-            key={i}
-            onMouseEnter={() => setHoveredIdx(i)}
-            onMouseLeave={() => setHoveredIdx(null)}
-            style={{ cursor: 'pointer' }}
-          >
-            <circle
-              cx={p.x}
-              cy={p.y}
-              r={hoveredIdx === i ? 5.5 : 3.5}
-              fill={PALETTE[type === 'scatter' ? i % PALETTE.length : 0]}
-            />
-            {i % Math.max(1, Math.ceil(sliced.length / 8)) === 0 && (
-              <text
-                x={p.x}
-                y={padT + chartH + 16}
-                textAnchor="middle"
-                fontSize={10}
-                fill="var(--cg-text-muted)"
-              >
-                {p.datum.label.slice(0, 8)}
-              </text>
+        {lines.map((pts, s) => (
+          <g key={s}>
+            {type === 'area' && (
+              <path d={areaPath(pts, zeroY)} fill={seriesColor(s)} fillOpacity={multi ? 0.16 : 0.22} />
             )}
+            {type !== 'scatter' && (
+              <polyline
+                fill="none"
+                stroke={seriesColor(s)}
+                strokeWidth={2.2}
+                points={pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+              />
+            )}
+            {pts.map((p, i) => (
+              <circle
+                key={i}
+                cx={p.x}
+                cy={p.y}
+                r={hoveredIdx === i ? 5.5 : 3.5}
+                fill={type === 'scatter' && !multi ? PALETTE[i % PALETTE.length] : seriesColor(s)}
+                onMouseEnter={() => setHoveredIdx(i)}
+                onMouseLeave={() => setHoveredIdx(null)}
+                style={{ cursor: 'pointer' }}
+              />
+            ))}
           </g>
         ))}
       </g>
@@ -193,12 +227,15 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
           <strong style={{ fontSize: 13 }}>{title}</strong>
           {hoveredIdx !== null && sliced[hoveredIdx] && (
             <span className="cg-badge">
-              {sliced[hoveredIdx].label}: {sliced[hoveredIdx].value.toLocaleString()}
+              {sliced[hoveredIdx].label}:{' '}
+              {type === 'pie' || !multi
+                ? fmt(seriesValues[0][hoveredIdx])
+                : allSeries.map((s, si) => `${s.name} ${fmt(seriesValues[si][hoveredIdx])}`).join(', ')}
             </span>
           )}
         </div>
         <div style={{ display: 'flex', gap: 4 }}>
-          {(['bar', 'line', 'area', 'pie', 'scatter'] as ChartType[]).map((t) => (
+          {CHART_TYPES.map((t) => (
             <button
               key={t}
               type="button"
@@ -215,32 +252,54 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
           )}
         </div>
       </div>
+      {multi && type !== 'pie' && (
+        <ul
+          aria-label="Legend"
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 12, listStyle: 'none', margin: '0 0 6px', padding: 0, fontSize: 11 }}
+        >
+          {allSeries.map((s, si) => (
+            <li key={si} style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--cg-text)' }}>
+              <span
+                aria-hidden="true"
+                style={{ width: 10, height: 10, borderRadius: 2, background: seriesColor(si), display: 'inline-block' }}
+              />
+              {s.name}
+            </li>
+          ))}
+        </ul>
+      )}
       <svg
+        role="img"
+        aria-label={`${title}, ${type} chart`}
         width="100%"
         height={svgH}
         viewBox={`0 0 ${svgW} ${svgH}`}
         style={{ display: 'block', overflow: 'visible' }}
       >
-        {type !== 'pie' && (
+        <title>{`${title}, ${type} chart`}</title>
+        <desc>{summary}</desc>
+        {type !== 'pie' && sliced.length > 0 && (
           <g>
-            {[0, 0.5, 1].map((ratio, idx) => {
-              const y = padT + chartH * (1 - ratio);
+            {domain.ticks.map((tick) => {
+              const y = scaleY(tick, domain, box);
               return (
-                <g key={idx}>
-                  <line
-                    x1={padL}
-                    y1={y}
-                    x2={svgW - padR}
-                    y2={y}
-                    stroke="var(--cg-border)"
-                    strokeDasharray="3 3"
-                  />
+                <g key={tick}>
+                  <line x1={padL} y1={y} x2={svgW - padR} y2={y} stroke="var(--cg-border)" strokeDasharray="3 3" />
                   <text x={padL - 6} y={y + 4} textAnchor="end" fontSize={10} fill="var(--cg-text-muted)">
-                    {Math.round(maxVal * ratio).toLocaleString()}
+                    {fmt(tick)}
                   </text>
                 </g>
               );
             })}
+            <line
+              className="cg-chart-zero"
+              x1={padL}
+              y1={zeroY}
+              x2={svgW - padR}
+              y2={zeroY}
+              stroke="var(--cg-border-strong)"
+              strokeWidth={1.2}
+            />
           </g>
         )}
         {renderChart()}
