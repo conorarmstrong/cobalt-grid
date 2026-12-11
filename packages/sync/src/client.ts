@@ -148,6 +148,18 @@ function sameValue(a: unknown, b: unknown): boolean {
   return false;
 }
 
+/** Events past a gap that a client keeps before it reads the table again. */
+const MAX_HELD_EVENTS = 1000;
+
+function validTotal(n: unknown): n is number {
+  return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+}
+
+/** Copy fields as own data. A `__proto__` key from JSON is skipped, not allowed to replace the prototype. */
+function copyFields(target: Record<string, unknown>, fields: Record<string, unknown>): void {
+  for (const k of Object.keys(fields)) if (k !== '__proto__') target[k] = fields[k];
+}
+
 /**
  * Keeps a grid in step with a server that speaks docs/PROTOCOL.md.
  *
@@ -625,6 +637,9 @@ export class SyncClient<T = Record<string, unknown>> {
           ...(grouped ? { groupKeys: (request.groupKeys ?? []) as WireScalar[] } : {}),
           ...(aggregates.length > 0 ? { aggregates: aggregates.map((a) => ({ colKey: String(a.colKey), fn: a.fn })) } : {}),
         });
+        if (!validTotal(res.totalRows)) {
+          throw new TransportError('bad_response', 'The server gave a row count that is not a whole number of 0 or more');
+        }
         if (res.groups) {
           return {
             rows: [],
@@ -725,6 +740,9 @@ export class SyncClient<T = Record<string, unknown>> {
         if (res.seq !== seq) {
           stable = false;
           break;
+        }
+        if (!validTotal(res.totalRows) || res.rows.length !== Math.min(size, res.totalRows - start)) {
+          throw new TransportError('bad_response', 'The server gave a row count its pages do not match');
         }
         total = res.totalRows;
         lowest = Math.min(lowest, res.seq);
@@ -1257,6 +1275,11 @@ export class SyncClient<T = Record<string, unknown>> {
     if (this.resyncing) return;
     if (ev.seq <= this.lastSeq) return;
     if (ev.seq > this.lastSeq + 1) {
+      if (!this.held.has(ev.seq) && this.held.size >= MAX_HELD_EVENTS) {
+        // A server that runs this far ahead of the gap is not worth waiting for: read again
+        void this.resync({ type: 'reset', table: this.table, reason: 'expired', seq: this.lastSeq } as ResetReply);
+        return;
+      }
       this.held.set(ev.seq, ev);
       void this.catchUp(this.followGen);
       return;
@@ -1371,7 +1394,7 @@ export class SyncClient<T = Record<string, unknown>> {
         const row = this.rows.get(entry.key);
         if (!row || entry.version <= row.version) break;
         row.version = entry.version;
-        Object.assign(row.values, entry.fields);
+        copyFields(row.values, entry.fields);
         if (!own) {
           const ext = this.external.get(entry.key) ?? { version: entry.version, columns: new Set<string>() };
           ext.version = entry.version;
@@ -1416,7 +1439,7 @@ export class SyncClient<T = Record<string, unknown>> {
           if (entry.version <= row.version) break;
           const was = this.groupPath(row.values);
           row.version = entry.version;
-          Object.assign(row.values, entry.fields);
+          copyFields(row.values, entry.fields);
           // Show the new values at once, then let blocks refetch if the row may now sort or filter elsewhere
           this.adapter?.patchLoaded(entry.key, this.displayData(entry.key));
           if (this.usedByView(fields, true)) this.invalidateQueued = true;

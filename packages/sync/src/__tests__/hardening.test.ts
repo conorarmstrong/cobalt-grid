@@ -25,3 +25,44 @@ describe('rows added while stopped', () => {
     expect(h.events.filter((e) => e.type === 'rejected')).toHaveLength(0);
   });
 });
+
+describe('trusting the server', () => {
+  it('copies a __proto__ field as data and keeps the row prototype', async () => {
+    const h = makeHarness({ push: true });
+    await h.start();
+    const ev = JSON.parse(
+      `{"type":"change","table":"items","seq":${h.server.seq + 1},"clientId":"other","mutationId":null,"entries":[{"kind":"update","key":"r001","version":99,"fields":{"__proto__":{"evil":1},"name":"x"}}]}`
+    );
+    h.transport.pushEvent(ev);
+    const row = (h.client as unknown as { rows: Map<string, { values: object }> }).rows.get('r001')!;
+    expect(Object.getPrototypeOf(row.values)).toBe(Object.prototype);
+    expect((row.values as Record<string, unknown>).evil).toBeUndefined();
+    expect(h.cell('r001', 'name')).toBe('x');
+  });
+
+  it('resyncs when too many future events are held', async () => {
+    const h = makeHarness({ push: true });
+    await h.start();
+    h.events.length = 0;
+    for (let i = 0; i < 1500; i++) {
+      h.transport.pushEvent({ type: 'change', table: 'items', seq: 100 + i, clientId: 'other', mutationId: null, entries: [] } as never);
+    }
+    const held = (h.client as unknown as { held: Map<number, unknown> }).held;
+    expect(held.size).toBeLessThanOrEqual(1000);
+    expect(h.events.some((e) => e.type === 'resync')).toBe(true);
+  });
+
+  for (const total of [-1, 1.5, Number.NaN, 1e9, '5' as unknown as number]) {
+    it(`treats totalRows ${String(total)} as a bad response`, async () => {
+      const h = makeHarness();
+      const real = h.transport.getBlock.bind(h.transport);
+      h.transport.getBlock = async (req) => ({ ...(await real(req)), totalRows: total });
+      const started = h.client.start();
+      started.catch(() => undefined);
+      await h.run(3000);
+      h.client.stop();
+      expect(h.transport.blockRequests.length).toBeLessThan(20);
+      expect(h.rowsView()).toEqual([]);
+    });
+  }
+});
