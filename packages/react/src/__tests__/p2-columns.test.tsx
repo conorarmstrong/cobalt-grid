@@ -185,3 +185,27 @@ describe('selectColumnOnHeaderClick', () => {
     expect(ev.defaultPrevented).toBe(true);
   });
 });
+
+describe('header, group header and filter row heights', () => {
+  const head = (m: Mounted) => q(m.container, '.cg-header') as HTMLElement;
+
+  it('sets nothing without the props', () => {
+    const m = mount();
+    expect(head(m).style.getPropertyValue('--cg-header-height')).toBe('');
+    expect(head(m).getAttribute('style')).not.toContain('--cg-');
+  });
+
+  it('sets the three heights as custom properties, and follows a change', () => {
+    const m = mount({ headerHeight: 52, groupHeaderHeight: 20, floatingFilterHeight: 44 });
+    expect(head(m).style.getPropertyValue('--cg-header-height')).toBe('52px');
+    expect(head(m).style.getPropertyValue('--cg-group-header-height')).toBe('20px');
+    expect(head(m).style.getPropertyValue('--cg-filter-row-height')).toBe('44px');
+    m.rerender({ headerHeight: 60 });
+    expect(head(m).style.getPropertyValue('--cg-header-height')).toBe('60px');
+  });
+
+  it('ignores a size that is not a positive number', () => {
+    const m = mount({ headerHeight: 0, groupHeaderHeight: -3, floatingFilterHeight: NaN });
+    expect(head(m).getAttribute('style')).not.toContain('--cg-');
+  });
+});

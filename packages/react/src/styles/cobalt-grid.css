@@ -1232,7 +1232,7 @@
 }
 
 .cg-header-row-bands {
-  height: 28px;
+  height: var(--cg-group-header-height, 28px);
 }
 
 .cg-center {
@@ -1395,7 +1395,7 @@
 }
 
 .cg-floating-filter-row {
-  height: 32px;
+  height: var(--cg-filter-row-height, 32px);
   background: var(--cg-header-bg);
 }
 

@@ -92,6 +92,7 @@ import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-gr
 import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowSelection } from './grid/rowSelection.js';
+import { headerSizeStyle } from './grid/headerSizing.js';
 import { useColumnSelect } from './grid/columnSelect.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
 import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
@@ -332,6 +333,12 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
    * longer sorts. Sort with Enter on a header, or from the column menu.
    */
   selectColumnOnHeaderClick?: boolean;
+  /** The height of the column name row in pixels. Without it the theme's `--cg-header-height`. */
+  headerHeight?: number;
+  /** The height of each row of group headers in pixels. Default 28. */
+  groupHeaderHeight?: number;
+  /** The height of the floating filter row in pixels. Default 32. */
+  floatingFilterHeight?: number;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -441,6 +448,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     defaultColumn,
     columnTypes,
     selectColumnOnHeaderClick = false,
+    headerHeight,
+    groupHeaderHeight,
+    floatingFilterHeight,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
@@ -2315,7 +2325,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           onCut={(e) => onCopy(e, true)}
           onPaste={onPaste}
         >
-          <div ref={headerRef} className="cg-header" role="rowgroup" style={{ width: layout.totalWidth }}>
+          <div ref={headerRef} className="cg-header" role="rowgroup" style={{ width: layout.totalWidth, ...headerSizeStyle({ headerHeight, groupHeaderHeight, floatingFilterHeight }) }}>
             <Header<T>
               layout={layout}
               colStart={colStart}
