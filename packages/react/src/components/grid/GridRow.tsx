@@ -47,6 +47,26 @@ export interface CellRendererParams<T = Record<string, unknown>> {
   colIndex: number;
 }
 
+/** What `groupRowRenderer` is given for a group row. */
+export interface GroupRowRendererParams<T = Record<string, unknown>> {
+  row: GridRowModel<T>;
+  rowIndex: number;
+  /** The value the group is made of. `null` or empty for the blank group. */
+  value: unknown;
+  /** Key of the column the group is made from */
+  field: string | undefined;
+  /** Title of that column */
+  title: string;
+  /** Rows under the group */
+  count: number;
+  depth: number;
+  expanded: boolean;
+  /** Opens or closes the group */
+  toggle: () => void;
+  /** The group's aggregates, by column field */
+  aggregates: T;
+}
+
 export interface CellEditorParams<T = Record<string, unknown>> {
   /** Current raw value (the formula text when the cell holds a formula) */
   value: unknown;
@@ -85,6 +105,8 @@ export interface FilterComponentParams<T = Record<string, unknown>> {
 /** Column definition with React-specific renderer and editor hooks. */
 export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
   cellRenderer?: (params: CellRendererParams<T>) => React.ReactNode;
+  /** Draws this column's cell on a group row, for the columns that show an aggregate. The cell that holds the group label is drawn by `groupRowRenderer`. */
+  groupCellRenderer?: (params: CellRendererParams<T>) => React.ReactNode;
   cellEditor?: (params: CellEditorParams<T>) => React.ReactNode;
   headerRenderer?: (column: ColumnDef<T>) => React.ReactNode;
   /** The cells of this column name their row, so screen readers announce them as row headers */
@@ -118,6 +140,7 @@ export interface RowContext<T = Record<string, unknown>> {
   getSpan: (rowIndex: number, colIndex: number) => CellSpanInfo | undefined;
   getColumnTitle: (colKey: string) => string;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
+  renderGroupRow?: (params: GroupRowRendererParams<T>) => React.ReactNode;
   renderDetailRow?: (row: GridRowModel<T>) => React.ReactNode;
   renderLoadingCell?: (params: { rowIndex: number; colIndex: number; column: ColumnDef<T> }) => React.ReactNode;
   treeEnabled: boolean;
@@ -693,13 +716,15 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         if (findHere) cls += findCurrent ? ' cg-find-match cg-find-match-current' : ' cg-find-match';
       }
       const rendererParams: CellRendererParams<T> | null =
-        reactCol.cellRenderer || ctx.renderCell
+        reactCol.cellRenderer || ctx.renderCell || (isGroup && reactCol.groupCellRenderer)
           ? { value, formattedValue: formatted, row, column: col, rowIndex, colIndex: ci }
           : null;
 
       let inner: React.ReactNode;
       if (loading) {
         inner = <span className="cg-cell-text">{FORMULA_LOADING}</span>;
+      } else if (reactCol.groupCellRenderer && isGroup && !isTotal) {
+        inner = reactCol.groupCellRenderer(rendererParams as CellRendererParams<T>);
       } else if (reactCol.cellRenderer && !isGroup && !isTotal) {
         inner = reactCol.cellRenderer(rendererParams as CellRendererParams<T>);
       } else if (ctx.renderCell && !isGroup && !isTotal) {
@@ -871,17 +896,32 @@ function GridRowInner<T>(props: GridRowProps<T>) {
             >
               <Icon name={(row.isExpanded ?? true) ? 'chevronDown' : 'chevronRight'} size={12} />
             </button>
-            <span className="cg-group-label">
-              {row.groupField && (
-                <span className="cg-group-field">{ctx.getColumnTitle(row.groupField)}</span>
-              )}
-              <span className="cg-group-value">
-                {row.groupValue === null || row.groupValue === undefined || row.groupValue === ''
-                  ? ctx.t('blanks')
-                  : String(row.groupValue)}
+            {ctx.renderGroupRow ? (
+              ctx.renderGroupRow({
+                row,
+                rowIndex,
+                value: row.groupValue,
+                field: row.groupField,
+                title: row.groupField ? ctx.getColumnTitle(row.groupField) : '',
+                count: row.groupChildCount ?? 0,
+                depth: row.depth ?? 0,
+                expanded: row.isExpanded ?? true,
+                toggle: () => ctx.toggleExpand(row),
+                aggregates: row.data,
+              })
+            ) : (
+              <span className="cg-group-label">
+                {row.groupField && (
+                  <span className="cg-group-field">{ctx.getColumnTitle(row.groupField)}</span>
+                )}
+                <span className="cg-group-value">
+                  {row.groupValue === null || row.groupValue === undefined || row.groupValue === ''
+                    ? ctx.t('blanks')
+                    : String(row.groupValue)}
+                </span>
+                <span className="cg-group-count">{(row.groupChildCount ?? 0).toLocaleString(ctx.locale)}</span>
               </span>
-              <span className="cg-group-count">{(row.groupChildCount ?? 0).toLocaleString(ctx.locale)}</span>
-            </span>
+            )}
           </span>
         </div>
       )}

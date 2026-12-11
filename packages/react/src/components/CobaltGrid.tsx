@@ -49,6 +49,7 @@ import { useFind } from './grid/useFind.js';
 import {
   GridRowView,
   type CellRendererParams,
+  type GroupRowRendererParams,
   type CobaltGridColumn,
   type EditMove,
   type RowContext,
@@ -260,6 +261,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   /** Extra controls rendered at the end of the toolbar */
   toolbarExtras?: React.ReactNode;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
+  /** Draws the label of a group row, or of a tree parent that is a group, in place of the field, value and count. The chevron stays. Called once for the row, not per column. Use a column's `groupCellRenderer` for the aggregate cells. */
+  groupRowRenderer?: (params: GroupRowRendererParams<T>) => React.ReactNode;
   renderDetailRow?: (row: GridRow<T>) => React.ReactNode;
   /** Append custom entries to the cell context menu */
   getContextMenuItems?: (params: ContextMenuParams<T>) => MenuEntry[];
@@ -420,6 +423,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     remoteCursors,
     toolbarExtras,
     renderCell,
+    groupRowRenderer,
     renderDetailRow,
     getContextMenuItems,
     onGridReady,
@@ -1323,6 +1327,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getSpan = spanMap ? (r, c) => spanMap.get(`${r}:${c}`) : () => undefined;
   rowCtx.getColumnTitle = (key) => state.columns.find((c) => c.key === key)?.title ?? key;
   rowCtx.renderCell = renderCell;
+  rowCtx.renderGroupRow = groupRowRenderer;
   rowCtx.renderDetailRow = renderDetailRow;
   rowCtx.renderLoadingCell = renderLoadingCell;
   rowCtx.treeEnabled = state.treeData.enabled;
@@ -2689,7 +2694,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
   );
 }
 
-export type { CellRendererParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams } from './grid/GridRow.js';
+export type { CellRendererParams, GroupRowRendererParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams } from './grid/GridRow.js';
 export type { MenuEntry } from './grid/Menus.js';
 export type { ExportOptions } from './grid/exportSelection.js';
 export type { FillOperationParams } from './grid/fillRules.js';

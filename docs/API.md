@@ -109,6 +109,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `localeText` | `Partial<LocaleText>` | none | Overrides for UI strings. See [localeText keys](#localetext-keys). |
 | `remoteCursors` | `RemoteCursor[]` | none | Other users' active cells. See [Remote cursors](#remote-cursors). |
 | `toolbarExtras` | `React.ReactNode` | none | Rendered at the end of the toolbar. |
+| `groupRowRenderer` | `(params: GroupRowRendererParams<T>) => React.ReactNode` | none | Draws the label of a group row, in place of the field name, value and count. The chevron stays. Called once for the row. A click inside it still opens or closes the group unless you stop it, or call `toggle` yourself. For the aggregate cells use a column's `groupCellRenderer`. |
 | `renderCell` | `(params: CellRendererParams<T>) => React.ReactNode` | none | Grid-wide cell renderer. A column's own `cellRenderer` wins. Not called for group rows. |
 | `renderDetailRow` | `(row: GridRow<T>) => React.ReactNode` | none | Content of an expanded master-detail row. Without it the row's data is shown as JSON. |
 | `getContextMenuItems` | `(params: ContextMenuParams<T>) => MenuEntry[]` | none | Entries appended to the cell context menu after a separator. |
@@ -542,6 +543,7 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | Field | Type | Description |
 | --- | --- | --- |
 | `cellRenderer` | `(params: CellRendererParams<T>) => React.ReactNode` | Replaces the built-in rendering for the column. Not called for group rows. |
+| `groupCellRenderer` | `(params: CellRendererParams<T>) => React.ReactNode` | Draws this column's cell on group rows, where `row` is the group row and `value` its aggregate. Not used for the cell that holds the group label, which `groupRowRenderer` draws, or for totals rows. |
 | `cellEditor` | `(params: CellEditorParams<T>) => React.ReactNode` | Replaces the built-in editor. You must call `commit` or `cancel`. |
 | `headerRenderer` | `(column: ColumnDef<T>) => React.ReactNode` | Replaces the header label. Sorting, menu and resize still work. |
 | `rowHeader` | `boolean` | The cells of this column name their row. They get `role="rowheader"` instead of `gridcell`, so a screen reader reads the cell as the heading of its row. The header stays a `columnheader`. |
@@ -702,6 +704,21 @@ The value goes to `onChange`, and is stored as `{ operator: 'custom', value }`. 
 | `column` | `ColumnDef<T>` | The column. |
 | `rowIndex` | `number` | Index in `state.visibleRows`. |
 | `colIndex` | `number` | Index in `state.visibleColumns`. |
+
+### GroupRowRendererParams
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `row` | `GridRow<T>` | The group row. |
+| `rowIndex` | `number` | Index in `state.visibleRows`. |
+| `value` | `unknown` | The value the group is made of. `null` or empty for the blank group. |
+| `field` | `string \| undefined` | Key of the column the group is made from. |
+| `title` | `string` | Title of that column. |
+| `count` | `number` | Rows under the group. |
+| `depth` | `number` | Nesting level, from 0. |
+| `expanded` | `boolean` | Whether the group is open. |
+| `toggle` | `() => void` | Opens or closes the group. |
+| `aggregates` | `T` | The group's aggregates, by column field. |
 
 ### CellEditorParams
 
