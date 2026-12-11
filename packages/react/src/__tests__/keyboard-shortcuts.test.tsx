@@ -214,3 +214,37 @@ describe('onBeforeAction', () => {
     expect(m.api().state.visibleColumns[1].key).toBe('name');
   });
 });
+
+describe('focusCellControls', () => {
+  const renderCell = (p: { column: { key: string }; rowIndex: number; formattedValue: string }) =>
+    p.column.key === 'team' ? <button type="button" data-testid={`b${p.rowIndex}`}>Open</button> : p.formattedValue;
+  const cols = COLUMNS.map((c) => (c.key === 'team' ? { ...c, editable: false } : c));
+
+  it('does nothing extra when it is not set', () => {
+    const m = mount({ columns: cols, renderCell: renderCell as never });
+    act(() => m.api().engine.setActiveCell({ rowIndex: 2, colIndex: 2 }));
+    m.press('Enter');
+    expect(document.activeElement?.tagName).not.toBe('BUTTON');
+    expect(m.active()).toMatchObject({ rowIndex: 3, colIndex: 2 });
+  });
+
+  it('Enter focuses the button and Escape gives focus back', () => {
+    const m = mount({ columns: cols, renderCell: renderCell as never, focusCellControls: true });
+    act(() => m.api().engine.setActiveCell({ rowIndex: 2, colIndex: 2 }));
+    m.press('Enter');
+    const btn = document.activeElement as HTMLElement;
+    expect(btn.dataset.testid).toBe('b2');
+    expect(m.active()).toMatchObject({ rowIndex: 2, colIndex: 2 });
+    const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => void btn.dispatchEvent(ev));
+    expect(document.activeElement).toBe(m.container.querySelector('.cg-viewport'));
+  });
+
+  it('an editable cell still opens its editor', () => {
+    const m = mount({ columns: COLUMNS.map((c) => ({ ...c, editable: true })), renderCell: renderCell as never, focusCellControls: true });
+    act(() => m.api().engine.setActiveCell({ rowIndex: 2, colIndex: 2 }));
+    m.press('Enter');
+    expect(document.activeElement?.tagName).not.toBe('BUTTON');
+    expect(m.container.querySelector('.cg-cell-editor, .cg-editor, input.cg-input')).not.toBeNull();
+  });
+});

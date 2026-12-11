@@ -101,6 +101,7 @@ import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
 import { useTouchInput } from './grid/useTouchInput.js';
 import { TouchHandles } from './grid/touchHandles.js';
+import { focusCellControl, inBodyCell } from './grid/cellControls.js';
 import { guardEngine, type BeforeActionHandler, type BeforeActionParams } from './grid/beforeAction.js';
 import { askNavigate, type NavigateParams, type NavigateResult } from './grid/navigateCallback.js';
 import { createShortcutMatcher, type KeyboardShortcuts, type ShortcutAction } from './grid/shortcuts.js';
@@ -325,6 +326,11 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
    * to stop it. Calls made through the API are not asked.
    */
   onBeforeAction?: (params: BeforeActionParams) => boolean | void;
+  /**
+   * Enter on a cell that holds a link, button or input drawn by `renderCell` moves focus to the first one,
+   * and Escape in it gives focus back to the grid. A cell you can edit still opens its editor.
+   */
+  focusCellControls?: boolean;
   /** Decide where an arrow key, Home, End, Page Up, Page Down or Tab moves. Return a cell, or `false` to stay. */
   navigateToNextCell?: (params: NavigateParams<T>) => NavigateResult;
   /** Change the cell menu. Gets the built-in entries, each with a `key`, and returns the whole list. */
@@ -457,6 +463,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     keyboardShortcuts,
     navigateToNextCell,
     onBeforeAction,
+    focusCellControls = false,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
@@ -1699,6 +1706,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     // onCellKeyDown has run already. If it called preventDefault, the key is the app's.
     if (props.onCellKeyDown && e.nativeEvent.defaultPrevented) return;
     if (headerNav.onKeyDown(e)) return;
+    if (focusCellControls && e.key === 'Escape' && !stateRef.current.editingCell && !e.nativeEvent.defaultPrevented && inBodyCell(e.target, e.currentTarget)) {
+      e.preventDefault();
+      focusGrid();
+      return;
+    }
     if (e.target !== e.currentTarget && isFormField(e.target)) return;
     const s = stateRef.current;
     if (s.editingCell) return;
@@ -1850,6 +1862,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
     // Enter on a row actions cell moves focus to its first button
     if (key === 'Enter' && !mod && !e.altKey && col?.dataType === 'actions' && focusRowActions(document.getElementById(`${gridId}-active`))) {
+      e.preventDefault();
+      return;
+    }
+    if (
+      focusCellControls &&
+      key === 'Enter' &&
+      !mod &&
+      !e.altKey &&
+      row &&
+      row.kind !== 'group' &&
+      !(col && isCellEditable(col, row, stateRef.current.treeData)) &&
+      focusCellControl(document.getElementById(`${gridId}-active`))
+    ) {
       e.preventDefault();
       return;
     }

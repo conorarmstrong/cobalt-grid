@@ -120,6 +120,16 @@ A column with `dataType: 'actions'` has buttons in each cell. They are not in th
 | Escape | A button in the cell | Return focus to the grid, with the cell still active. |
 | Tab, Shift + Tab | A button in the cell | Leave the cell for the next or previous control, as for any button. |
 
+### Controls you draw in cells
+
+With `focusCellControls`, the same works for any cell whose `renderCell` or `cellRenderer` draws a link, button or input.
+
+| Key | Context | Action |
+| --- | --- | --- |
+| Enter | Active cell that is not editable and holds a control | Move focus to the first control. Without one, Enter moves down as usual. |
+| Tab, Shift + Tab | A control in the cell | Next or previous control, as for any control. |
+| Escape | A control in the cell | Return focus to the grid, with the cell still active. |
+
 ## Selecting cells
 
 | Key or action | Context | Action |
