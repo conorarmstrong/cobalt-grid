@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { ColumnKey, GridEngine, GridRow, GridState, RowDropPosition, RowId } from '@cobalt-grid/core';
+import type { GridEngine, GridRow, GridState, RowDropPosition, RowId } from '@cobalt-grid/core';
 import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import type { Translate } from './locale.js';
 import { rowDragPart } from '../lazyParts.js';
