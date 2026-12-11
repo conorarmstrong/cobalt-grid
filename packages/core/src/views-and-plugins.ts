@@ -351,7 +351,8 @@ function parseNLValue<T>(raw: string, col: ColumnDef<T>): unknown {
     let n = Number(m[2].replace(/,/g, ''));
     if (m[3]) n *= NUM_SUFFIX[m[3].toLowerCase()];
     if (m[1]) n = -n;
-    if (m[4] && col.dataType === 'percent') n /= 100;
+    // A number on a percent column is a percentage, with or without the sign. Rounded so 1.1 gives 0.011.
+    if (col.dataType === 'percent') n = Number((n / 100).toPrecision(15));
     if (Number.isFinite(n)) return n;
   }
   return text;

@@ -1,4 +1,4 @@
-import { numberToEditText } from '@cobalt-grid/core';
+import { normalizeNumberText, numberToEditText } from '@cobalt-grid/core';
 
 /**
  * Moves the decimal point of a plain decimal text by `places`, without going through a float,
@@ -37,6 +37,15 @@ export function percentToRatio(cleaned: string): number {
   // The nearest double to the decimal result, so 1.1 gives 0.011 and 33.33333333333333 reads back exactly
   if (m) return Number(`${m[1]}e${(m[2] ? Number(m[2]) : 0) - 2}`);
   return Number(cleaned) / 100;
+}
+
+/**
+ * Filter text typed as a percentage, `10` or `10%`, as the ratio the filter stores.
+ * Text that is not a number comes back as it was, so it can be reported.
+ */
+export function percentFilterValue(text: string, locale: string | undefined): number | string {
+  const cleaned = normalizeNumberText(text.trim().replace(/%$/, '').trim(), locale);
+  return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(cleaned) ? percentToRatio(cleaned) : text;
 }
 
 /** What the formula bar shows for a cell: the raw value, with a percent column as a percentage. */

@@ -12,6 +12,7 @@ import {
 } from '@cobalt-grid/core';
 import { Icon, type IconName } from './icons.js';
 import { resolveFilterType } from './layout.js';
+import { percentFilterValue, ratioToPercentNumber } from './percent.js';
 import type { LocaleKey, Translate } from './locale.js';
 
 // ==================== POPOVER ====================
@@ -314,11 +315,14 @@ export function FilterPanel<T>({ column, engine, state, t }: FilterPanelProps<T>
   const [op, setOp] = useState<FilterOperator>(() =>
     existing && !existingIsSet ? existing.operator : ops[0][0]
   );
+  // A percent filter stores a ratio and the boxes show a percentage
+  const isPercent = column.dataType === 'percent' && type === 'number';
+  const boxText = (x: unknown) => (isPercent && typeof x === 'number' ? ratioToPercentNumber(x) : String(x));
   const [v1, setV1] = useState(() =>
-    existing && !existingIsSet && existing.value != null ? String(existing.value) : ''
+    existing && !existingIsSet && existing.value != null ? boxText(existing.value) : ''
   );
   const [v2, setV2] = useState(() =>
-    existing && !existingIsSet && existing.valueTo != null ? String(existing.valueTo) : ''
+    existing && !existingIsSet && existing.valueTo != null ? boxText(existing.valueTo) : ''
   );
   const [search, setSearch] = useState('');
   const dirtyRef = useRef(false);
@@ -333,13 +337,14 @@ export function FilterPanel<T>({ column, engine, state, t }: FilterPanelProps<T>
         engine.setColumnFilter(null, column.key);
       } else {
         const filter: ColumnFilter = { colKey: column.key, operator: op };
-        if (!valueless) filter.value = v1;
-        if (op === 'between') filter.valueTo = v2;
+        const stored = (x: string) => (isPercent ? percentFilterValue(x, undefined) : x);
+        if (!valueless) filter.value = stored(v1);
+        if (op === 'between') filter.valueTo = stored(v2);
         engine.setColumnFilter(filter);
       }
     }, 160);
     return () => clearTimeout(handle);
-  }, [op, v1, v2, mode, engine, column.key]);
+  }, [op, v1, v2, mode, engine, column.key, isPercent]);
 
   const selected = useMemo<Set<unknown> | null>(() => {
     if (!existing || !existingIsSet) return null;

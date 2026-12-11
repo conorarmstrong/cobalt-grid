@@ -295,6 +295,11 @@ describe('applyNaturalLanguageQuery: filters', () => {
     applyNaturalLanguageQuery(pct, 'rate > 10%');
     expect(pct.getState().filters[0].value).toBe(0.1);
     expect(pct.getState().visibleRows.map((r) => r.id)).toEqual(['2']);
+    // A bare number on a percent column is a percentage too
+    applyNaturalLanguageQuery(pct, 'rate > 10');
+    expect(pct.getState().filters[0].value).toBe(0.1);
+    applyNaturalLanguageQuery(pct, 'rate > 1.1');
+    expect(pct.getState().filters[0].value).toBe(0.011);
     const m = run('revenue > 1.5k');
     expect(m.e.getState().filters[0].value).toBe(1500);
     expect(run('active is true').e.getState().filters[0].value).toBe(true);

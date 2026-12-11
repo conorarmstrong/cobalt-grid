@@ -11,6 +11,7 @@ import {
 } from './layout.js';
 import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
+import { percentEditText, percentFilterValue } from './percent.js';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
 
 /** Selectable rows per processed-rows array, so the header does not recount on every render. */
@@ -65,7 +66,9 @@ export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnF
   const colKey = col.key;
 
   if (type === 'number' || type === 'date') {
-    const num = (x: string) => (type === 'number' ? normalizeNumberText(x.trim(), col.locale) : x);
+    const percent = col.dataType === 'percent' && type === 'number';
+    const num = (x: string) =>
+      percent ? percentFilterValue(x, col.locale) : type === 'number' ? normalizeNumberText(x.trim(), col.locale) : x;
     if (/^[<>=!]+$/.test(raw)) return null; // operator typed, value pending
     const between = raw.match(/^(.+?)\s*\.\.\s*(.+)$/);
     if (between) return { colKey, operator: 'between', value: num(between[1]), valueTo: num(between[2]) };
@@ -88,9 +91,12 @@ export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnF
   return { colKey, operator: 'contains', value: raw };
 }
 
-function filterToText(filter: ColumnFilter | undefined): string {
+function filterToText(filter: ColumnFilter | undefined, col: ColumnDef<unknown>): string {
   if (!filter) return '';
-  const v = filter.value == null ? '' : String(filter.value);
+  // A percent filter stores a ratio and is shown as a percentage
+  const show = (x: unknown) =>
+    x == null ? '' : col.dataType === 'percent' && typeof x === 'number' ? percentEditText(x, col.locale).slice(0, -1) : String(x);
+  const v = show(filter.value);
   switch (filter.operator) {
     case 'contains':
       return v;
@@ -113,7 +119,7 @@ function filterToText(filter: ColumnFilter | undefined): string {
     case 'lte':
       return `<=${v}`;
     case 'between':
-      return `${v}..${filter.valueTo == null ? '' : String(filter.valueTo)}`;
+      return `${v}..${show(filter.valueTo)}`;
     default:
       return '';
   }
@@ -128,12 +134,12 @@ function FloatingFilter<T>({
   filter: ColumnFilter | undefined;
   ctx: HeaderContext<T>;
 }) {
-  const [text, setText] = useState(() => filterToText(filter));
+  const [text, setText] = useState(() => filterToText(filter, col as ColumnDef<unknown>));
   const lastApplied = useRef(text);
 
   // Follow external changes (menu filter, clear filters) without fighting the user's typing
   useEffect(() => {
-    const external = filterToText(filter);
+    const external = filterToText(filter, col as ColumnDef<unknown>);
     const mine = parseFloatingFilter(lastApplied.current, col);
     const same =
       (!filter && !mine) ||
