@@ -234,6 +234,7 @@ export const DEFAULT_LOCALE_TEXT = {
   cannotReadObject: 'Could not read this as JSON. The text was kept.',
   rowActionsMore: 'More actions',
   filterTime: 'Time',
+  formulaSuggestions: 'Function suggestions',
   calPrev: 'Prev',
   calNext: 'Next',
   calUndated: 'Undated events',

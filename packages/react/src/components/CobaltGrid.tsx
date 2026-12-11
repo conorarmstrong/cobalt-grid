@@ -59,6 +59,7 @@ import { columnsToToggle } from './grid/groupCollapse.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
 import { useHeaderFocus } from './grid/headerFocus.js';
 import { formulaBarText, percentToRatio } from '@cobalt-grid/core/internal';
+import { FormulaRefsHost, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
 import { writeClipboardText } from '@cobalt-grid/core/internal';
 import type {
@@ -350,6 +351,8 @@ function isFormField(target: EventTarget | null): boolean {
 function writers() {
   return exportPart.get() as NonNullable<ReturnType<typeof exportPart.get>>;
 }
+
+const FALLBACK_FUNCTIONS: string[] = [];
 
 function holdsFormula<T>(state: GridState<T>): boolean {
   return state.processedRows.some(
@@ -1287,6 +1290,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const draggingColumn = useRef<string | null>(null);
 
   const rowCtx = useRef<RowContext<T>>({} as RowContext<T>).current;
+  const assistCtx = useRef<FormulaAssistContext>({
+    point: { current: null as FormulaPointHost | null },
+    draft: createFormulaDraft(),
+    functions: () => FALLBACK_FUNCTIONS,
+    names: () => [],
+    t,
+  }).current;
   rowCtx.gridId = gridId;
   rowCtx.t = t;
   rowCtx.locale = gridOptions.locale;
@@ -1317,6 +1327,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.cancelEdit = cancelEdit;
   rowCtx.rowEditCell = cellEditing.rowEditCell;
   rowCtx.editorExtras = cellEditing.editorExtras;
+  assistCtx.t = t;
+  assistCtx.functions = () => hook.formulaEngine?.getRegisteredFunctions() ?? FALLBACK_FUNCTIONS;
+  rowCtx.formulaAssist = props.enableFormulas !== false ? assistCtx : undefined;
   rowCtx.toggleExpand = (row) => {
     // Tree mode also uses `group` rows for path segments with no row of their own;
     // their expansion lives in the tree state, keyed by node id.
@@ -1496,6 +1509,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return;
     }
 
+    // While a formula is typed, a click where a cell may go puts the cell in the formula
+    if (s.editingCell && assistCtx.point.current?.start(hit.ri, hit.ci)) {
+      e.preventDefault();
+      return;
+    }
     if (s.editingCell) {
       // A blocked entry, or a row that will not save, keeps the editor and the click goes nowhere
       if (cellEditing.settle(hit.ri) === 'stay') {
@@ -2341,6 +2359,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             >
               {bodyRows}
             </div>
+            {state.editingCell && <FormulaRefsHost draft={assistCtx.draft} />}
             {touch && !state.editingCell && <TouchHandles ranges={state.selectionRanges} rtl={rtl} />}
           </div>
 

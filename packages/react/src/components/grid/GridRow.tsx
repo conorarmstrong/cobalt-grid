@@ -24,6 +24,7 @@ import { ActionsCell } from './ActionsCell.js';
 import { Icon } from './icons.js';
 import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
+import { LazyFormulaAssist, type FormulaAssistContext } from './formulaPoint.js';
 import { percentEditText } from '@cobalt-grid/core/internal';
 import { LazySearchEditor } from './LazySearchEditor.js';
 import {
@@ -69,6 +70,8 @@ export interface CellEditorParams<T = Record<string, unknown>> {
   draft?: unknown;
   /** In row editing, call with the editor's value as it changes, so it survives being scrolled out of view */
   onDraft?: (value: unknown) => void;
+  /** Suggestions, argument hints and click-to-insert for a formula in the built-in editor */
+  assist?: FormulaAssistContext;
 }
 
 /** What a column's `filterComponent` is given. */
@@ -138,6 +141,8 @@ export interface RowContext<T = Record<string, unknown>> {
   onRowDragEnd: () => void;
   /** Opens the overflow menu of an actions cell, under `anchor` */
   openActionMenu?: (anchor: HTMLElement, items: MenuEntry[]) => void;
+  /** Formula help for the cell editor */
+  formulaAssist?: FormulaAssistContext;
 }
 
 export interface GridRowProps<T = Record<string, unknown>> {
@@ -234,6 +239,8 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
   );
   const inputRef = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
   const doneRef = useRef(false);
+  const assistKeys = useRef<((e: React.KeyboardEvent) => boolean) | null>(null);
+  const assistSel = useRef<[number, number] | null>(null);
   // In row editing, only an editor the user changed has something to save
   const touched = useRef(restored !== undefined || (rowMode === true && initialText !== null));
 
@@ -264,6 +271,20 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
     onDraft?.(text);
   };
 
+  const assist = params.assist;
+  const helping = assist !== undefined && draft.startsWith('=') && column.dataType !== 'boolean' && column.dataType !== 'select' && !(column.dataType === 'badge' && column.options);
+  useEffect(() => {
+    if (!assist) return;
+    assist.draft.set(helping ? draft : '');
+  }, [assist, draft, helping]);
+  useEffect(() => () => assist?.draft.set(''), [assist]);
+  useLayoutEffect(() => {
+    const sel = assistSel.current;
+    const el = inputRef.current;
+    if (sel && el instanceof HTMLInputElement) el.setSelectionRange(sel[0], sel[1]);
+    assistSel.current = null;
+  });
+
   const finish = (text: string, move: EditMove) => {
     if (rowMode) {
       // The editor stays open after a commit, so it only stops once Escape has closed the row
@@ -277,6 +298,10 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     e.stopPropagation();
+    if (assistKeys.current?.(e)) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === 'Enter') {
       e.preventDefault();
       finish(draft, e.shiftKey ? 'up' : 'down');
@@ -345,6 +370,7 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
   const numeric = isNumericColumn(column);
   const native = nativeInput(column, draft, initialText !== null);
   return (
+    <>
     <input
       ref={inputRef as React.RefObject<HTMLInputElement>}
       className={`cg-cell-editor${numeric ? ' cg-cell-editor-num' : ''}${error ? ' cg-cell-editor-invalid' : ''}`}
@@ -361,6 +387,19 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
       aria-invalid={error ? true : undefined}
       title={error}
     />
+    {helping && (
+      <LazyFormulaAssist
+        assist={assist}
+        input={inputRef as React.RefObject<HTMLInputElement | null>}
+        text={draft}
+        apply={(text, start, end) => {
+          assistSel.current = [start, end];
+          change(text);
+        }}
+        keys={assistKeys}
+      />
+    )}
+    </>
   );
 }
 
@@ -667,6 +706,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         column: col,
         commit: (v, move) => ctx.commitEdit(rowIndex, ci, v, move ?? null),
         cancel: ctx.cancelEdit,
+        assist: ctx.formulaAssist,
         ...ctx.editorExtras?.(row, col),
       };
       content = reactCol.cellEditor ? (
