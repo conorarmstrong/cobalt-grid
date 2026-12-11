@@ -113,6 +113,9 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `renderDetailRow` | `(row: GridRow<T>) => React.ReactNode` | none | Content of an expanded master-detail row. Without it the row's data is shown as JSON. |
 | `getContextMenuItems` | `(params: ContextMenuParams<T>) => MenuEntry[]` | none | Entries appended to the cell context menu after a separator. |
 | `onGridReady` | `(api: CobaltGridApi<T>) => void` | none | Called once after mount. |
+| `onBodyScroll` | `(params: BodyScrollParams) => void` | none | The sheet scrolled, from the user or the API. At most one call a frame. `params` is `{ top, left, direction }`. `top` and `left` are pixels of the sheet, so they match `api.scrollTo` and are not the scroll bar's own position in a scaled grid. `direction` is `{ vertical: 'up' \| 'down' \| null, horizontal: 'start' \| 'end' \| null }`. |
+| `onViewportChanged` | `(params: ViewportChangedParams) => void` | none | The rows or columns in view changed. `params` is `{ firstRow, lastRow, firstColumn, lastColumn }`, indexes into `visibleRows` and `visibleColumns`. A row or column only partly in view counts. Columns pinned to an edge are always in view. Not called while there are no rows. |
+| `onFirstDataRendered` | `(params: { rowCount: number }) => void` | none | Called once, when rows are first drawn. With `serverSide` it waits for the first block. |
 | `apiRef` | `React.MutableRefObject<CobaltGridApi<T> \| null>` | none | Receives the API object. |
 | `onCellValueChanged` | `(changes: CellMutation[], source: string) => void` | none | After an edit, paste, fill, clear, undo or redo. `source` is `'edit'`, `'paste'`, `'fill'`, `'clear'`, `'undo'` or `'redo'`. |
 | `onSelectionChanged` | `(selectedRowIds: RowId[]) => void` | none | When the checkbox row selection changes. Not called on mount. |
@@ -125,6 +128,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onBeforeCut` | `(params: CopyBeforeParams) => boolean \| void` | none | As `onBeforeCopy`, for a cut. `false` stops the copy and the clearing. |
 | `onBeforePaste` | `(params: PasteBeforeParams) => boolean \| string[][] \| void` | none | Before a paste is applied. `params` is `{ text, rows, startRow, startColumn }`. Return `false` to stop it, or a matrix of text to paste instead of `rows`. |
 | `onBeforeDelete` | `(params: DeleteBeforeParams) => boolean \| void` | none | Before the Delete or Backspace key, or Clear cells in the context menu, blanks cells. `params` is `{ ranges }`. Return `false` to stop it. |
+| `onBeforeAction` | `(params: BeforeActionParams) => boolean \| void` | none | Before the user sorts, filters, moves, resizes, pins or hides a column, or drags a row. Return `false` to stop it. See [Stopping an action](#stopping-an-action). |
 | `processCopyValue` | `(params: ProcessCopyParams<T>) => unknown` | none | Changes each cell as it is copied or cut, in the text and the HTML. `params` is `{ value, row, column, rowIndex, colIndex }`. Return the value to copy. The formula guard runs after it. |
 | `processPasteValue` | `(params: ProcessPasteParams<T>) => unknown` | none | Changes each cell's text as it is pasted. `params` is `{ value, row, column, rowIndex, colIndex }`. Return a string to have the column read it as usual, any other value to store it as it is, or `undefined` to keep the pasted text. |
 | `pasteAddsRows` | `boolean \| NewPasteRow<T>` | `false` | A paste that runs past the last row adds rows. `true` adds `{}` and gives the key through `getRowId` or an `id` field. A function `({ index, rowIndex }) => T` makes each new record. See [Paste that adds rows](#paste-that-adds-rows). |
@@ -145,6 +149,9 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onCellDoubleClick` | `(params: CellEventParams<T>) => void` | none | A double click on a body cell. |
 | `onCellContextMenu` | `(params: CellEventParams<T>) => void` | none | A right click on a body cell. The grid still opens its own menu when `enableContextMenu` is on. |
 | `onCellKeyDown` | `(params: CellKeyEventParams<T>) => void` | none | A key pressed while the grid has focus, for its active cell. Runs before the grid's own keys. `event.preventDefault()` stops them. |
+| `keyboardShortcuts` | `KeyboardShortcuts` | none | Moves or switches off the grid's own keys. See [Changing keys](#changing-keys). |
+| `navigateToNextCell` | `(params: NavigateParams<T>) => NavigateResult` | none | Decides where an arrow key, Home, End, Page Up, Page Down, a Ctrl combination of those, or Tab moves. See [Changing keys](#changing-keys). |
+| `focusCellControls` | `boolean` | `false` | Enter on a cell that holds a link, button or input drawn by `renderCell` or `cellRenderer` moves focus to the first one, and Escape returns focus to the grid with the cell still active. Tab and Shift + Tab then move between the cell's controls and on. A cell you can edit still opens its editor, and group rows still toggle. Controls with `tabindex="-1"` are skipped. |
 | `onCellMouseEnter` | `(params: CellEventParams<T>) => void` | none | The pointer moves onto a cell. |
 | `onCellMouseLeave` | `(params: CellEventParams<T>) => void` | none | The pointer leaves a cell, for another cell, other parts of the grid, or outside it. |
 | `onHeaderClick` | `(params: HeaderEventParams<T>) => void` | none | A click on a column header. Sorting still runs. |
@@ -800,7 +807,54 @@ The cell, header and group events are delegated: the grid adds one listener each
 | `ColumnPinnedEvent` | `colKey`, `pinned` (`'left'`, `'right'` or `null`). |
 | `ColumnVisibilityEvent` | `colKey`, `visible`. |
 
-`ColumnEventHandlers` lists the four callbacks.
+`ColumnEventHandlers` lists the four callbacks. `ScrollEventHandlers` lists `onBodyScroll`, `onViewportChanged` and `onFirstDataRendered`.
+
+### Stopping an action
+
+`onBeforeAction` is asked before something the user does with the grid's own controls. It gets one `BeforeActionParams`, told apart by `action`. Return `false` to stop it. Anything else lets it through. Calls made with `api` or `api.engine` are not asked, so your own code is never blocked. Copy, cut, paste, delete and cell changes have `onBeforeCopy`, `onBeforeCut`, `onBeforePaste`, `onBeforeDelete` and `onBeforeCellChange`.
+
+| `action` | Other fields | When |
+| --- | --- | --- |
+| `'sort'` | `colKey`, `multi` for a header click or key. `sortModel` when the column menu sets a whole sort. | Header click, Enter on a header, column menu. |
+| `'filter'` | `colKey` (`null` for Clear filters), `filter` (`null` to remove). | A floating filter, the column menu. A floating filter asks as the user types. |
+| `'columnMove'` | `colKey`, `targetKey`, `position` (`'before'` or `'after'`). | Dragging a header, the move keys. |
+| `'columnResize'` | `colKey`, and `width` for a key press. | A resize drag asks once, when it starts, without `width`. The resize keys ask for each step. Double click autosize is not asked. |
+| `'columnPin'` | `colKey`, `pinned`. | Column menu. |
+| `'columnVisibility'` | `colKey`, `visible`. | Column menu, columns panel. |
+| `'rowMove'` | `rowId`, `targetRowId`. | Dragging a row, with a mouse or a finger. |
+
+The toolbar Clear filters button, grouping by dragging to the panel and column group buttons do not ask.
+
+### Changing keys
+
+`keyboardShortcuts` is an object of `ShortcutAction` names. Mod means Ctrl or Cmd in the table. Each value is a `ShortcutKeys`: a key such as `'Ctrl+Shift+Z'`, a list of keys, or `false` to switch the action off. An action you leave out keeps its keys. Pass a new object to change them, as the grid reads it by identity.
+
+| Action | Default keys | What it does |
+| --- | --- | --- |
+| `undo` | Mod + Z | Undo. |
+| `redo` | Mod + Shift + Z, Mod + Y | Redo. |
+| `selectAll` | Mod + A | Select every cell. |
+| `find` | Mod + F | Open the find bar, with `enableFind`. |
+| `fillDown` | Mod + D | Fill the selection down from its first row. |
+| `startEdit` | Enter, F2 | Open the editor, or open or close a group or tree row. |
+| `clearCells` | Delete, Backspace | Blank the selected cells. |
+| `contextMenu` | The Menu key, Shift + F10 | Open the cell menu. |
+| `columnMenu` | Alt + Down | Open the column menu. |
+
+Write a key as modifiers and a key joined by `+`. The modifiers are Ctrl, Cmd, Meta and Mod, which all mean Ctrl or Cmd as everywhere else in the grid, then `Shift` and `Alt`. The key is a `KeyboardEvent.key` value, or a letter, not case sensitive. Space, Esc, Del, Up, Down, Left and Right are accepted as names for those keys. Modifiers must match exactly, so `'Ctrl+K'` does not fire for Ctrl + Shift + K. A set action replaces its default keys. To keep one and add another, list both. A key that has no action does nothing. Copy, cut and paste follow the browser's own clipboard events and cannot be changed here. Arrow keys, Home, End, Page Up, Page Down and Tab are steered with `navigateToNextCell`. Keys in an editor, the find bar and menus are not changed.
+
+`navigateToNextCell` gets `NavigateParams`: `key`, `previousCell`, `nextCell`, `event` and `api`. `nextCell` is where the grid would go, which is `previousCell` at an edge, and `null` for Tab at the last cell or Shift + Tab at the first, where focus would leave the grid. Return a `{ rowIndex, colIndex }` to go there instead. Return `false` or `null` to stay, which for Tab keeps focus in the grid. Return nothing to let the grid go on. Shift extends the selection to the cell you return, as it does for the grid's own move. The result type is `NavigateResult`. To handle other keys, use `onCellKeyDown`.
+
+### Announcements
+
+The grid has one polite live region. It says:
+
+- A sort, a filter, a rejected change and a change made by someone else, as before.
+- A cell edit: `announceEdited` names the column and the new value, cut to 60 characters. A batch, such as a paste or a fill, says `announceCellsChanged` with the count. Undo and redo say `announceUndone` and `announceRedone`.
+- The size of a selection of more than one cell, `announceSelection`, a quarter of a second after it stops changing, so a drag does not read out every size.
+- Anything the grid shows as a notice, such as a value a validator refused or a paste that skipped cells.
+
+Pass `localeText` to change the wording. The text of one cell as it becomes the active cell comes from the cell itself, through `aria-activedescendant`.
 
 ### Overlays and loading cells
 
@@ -880,6 +934,8 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `findNext`, `findPrevious` | `() => void` | Move to the next or previous match, wrapping round. |
 | `closeFind` | `() => void` | Closes the bar and clears the highlights. |
 | `scrollToRow` | `(rowIndex: number, align?: 'start' \| 'nearest') => void` | `'start'` (default) puts the row at the top. `'nearest'` moves the minimum distance. The index is clamped. |
+| `getScrollPosition` | `() => ScrollPosition` | The scroll position as `{ top, left }`, in pixels of the sheet. In a scaled grid of very many rows `top` is the position on the full sheet. `left` is a distance from the start edge in both directions. |
+| `scrollTo` | `(position: Partial<ScrollPosition>) => void` | Scrolls to a pixel position of the sheet. Leave out `top` or `left` to keep that axis. Values are clamped by the browser. To restore a position, pass what `getScrollPosition` returned once the rows are in place. With `serverSide`, rows past those loaded do not exist yet. |
 | `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
 | `exportAs` | `(format: ExportFormat, filenameOrOptions?: string \| ExportOptions) => Promise<void>` | Downloads a file. A string is the filename without extension, default `grid-export`. With no options it exports all processed rows, not only the current page, and the visible columns. Pass `ExportOptions` to choose rows and columns. See [Choosing what to export](#choosing-what-to-export). CSV uses formatted values. The XLSX sheet is named `Data`. |
 | `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline`, `progress` and `actions`. Capped at 640 px. |
@@ -2493,6 +2549,12 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `findPrev` | Previous match |
 | `findClose` | Close find |
 | `findCappedNote` | Search stopped at {n} matches. Narrow the text. |
+| `announceEdited` | {col} set to {value} |
+| `announceEmptyValue` | empty |
+| `announceCellsChanged` | {n} cells changed |
+| `announceUndone` | Undone |
+| `announceRedone` | Redone |
+| `announceSelection` | {n} cells selected, {rows} by {cols} |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |

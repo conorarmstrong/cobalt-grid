@@ -38,6 +38,15 @@ export type {
   ColumnResizedEvent,
   ColumnVisibilityEvent,
 } from './hooks/useColumnEvents.js';
+export type {
+  BodyScrollParams,
+  ScrollEventHandlers,
+  ScrollPosition,
+  ViewportChangedParams,
+} from './components/grid/scrollEvents.js';
+export type { BeforeActionParams } from './components/grid/beforeAction.js';
+export type { NavigateParams, NavigateResult } from './components/grid/navigateCallback.js';
+export type { KeyboardShortcuts, ShortcutAction, ShortcutKeys } from './components/grid/shortcuts.js';
 export type { PagerParams, PageSizeOption } from './components/grid/Pager.js';
 export type {
   BeforeCellChangeParams,

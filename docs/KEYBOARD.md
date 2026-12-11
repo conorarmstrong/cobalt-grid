@@ -120,6 +120,16 @@ A column with `dataType: 'actions'` has buttons in each cell. They are not in th
 | Escape | A button in the cell | Return focus to the grid, with the cell still active. |
 | Tab, Shift + Tab | A button in the cell | Leave the cell for the next or previous control, as for any button. |
 
+### Controls you draw in cells
+
+With `focusCellControls`, the same works for any cell whose `renderCell` or `cellRenderer` draws a link, button or input.
+
+| Key | Context | Action |
+| --- | --- | --- |
+| Enter | Active cell that is not editable and holds a control | Move focus to the first control. Without one, Enter moves down as usual. |
+| Tab, Shift + Tab | A control in the cell | Next or previous control, as for any control. |
+| Escape | A control in the cell | Return focus to the grid, with the cell still active. |
+
 ## Selecting cells
 
 | Key or action | Context | Action |
@@ -400,3 +410,7 @@ Applies to the cell menu and the column menu when an entry has `items`.
 ## Hooks for the app
 
 `onCellKeyDown` runs before the grid's own handling of a key on the body. If it calls `event.preventDefault()`, the grid does nothing with that key. See [Events](./API.md#events).
+
+`keyboardShortcuts` moves or switches off undo, redo, select all, find, fill down, edit, clear, the cell menu and the column menu. `navigateToNextCell` decides where the arrow keys, Home, End, Page Up, Page Down and Tab go. See [Changing keys](./API.md#changing-keys).
+
+The grid also says edits, the size of a selection and refused changes aloud. See [Announcements](./API.md#announcements).
