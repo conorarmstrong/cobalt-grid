@@ -146,6 +146,36 @@ Formulas, Excel and PDF export, menus and charts are downloaded when first used.
 | `onColumnResized` | `(event: ColumnResizedEvent) => void` | none | A column changes width. |
 | `onColumnPinned` | `(event: ColumnPinnedEvent) => void` | none | A column is pinned or unpinned. |
 | `onColumnVisibilityChanged` | `(event: ColumnVisibilityEvent) => void` | none | A column is hidden or shown. |
+| `aria-label` | `string` | none | The accessible name of the grid. It goes on the element with the `grid` role, the scrolling body, and not on the outer element. Without a name or `aria-labelledby`, screen readers announce an unnamed grid. |
+| `aria-labelledby` | `string` | none | The id of an element that names the grid. Goes on the grid element. |
+| `aria-describedby` | `string` | none | The id of an element that describes the grid. Goes on the grid element. |
+| `id` | `string` | none | The `id` of the outer element. |
+| `data-*` | `string \| number \| boolean` | none | Any `data-` attribute, such as `data-testid`. Goes on the outer element. |
+| `rootProps` | `React.HTMLAttributes<HTMLDivElement>` | none | Other attributes and event handlers for the outer element, such as `title`, `onFocus` or `role`. Its `className` is added to the grid's classes and its `style` is merged after `style`. The grid's own `ref`, `dir` and `data-theme` win. Any other `aria-*` attribute goes on the grid element. |
+
+Any `aria-*` attribute not listed above is also put on the grid element. Neither these attributes nor `rootProps` reach the engine, so they never change its options.
+
+### Touch and pen
+
+Fingers and pens work as well as the mouse. Nothing needs turning on. The mouse behaves as before, including drag and drop of headers and rows.
+
+| Gesture | Result |
+| --- | --- |
+| Tap a cell | Select it. |
+| Double tap a cell | Edit it. A group row, or the first cell of a row with children, opens or closes. |
+| Drag one finger on the body | Scroll, as the browser does. It does not select. |
+| Press and hold a cell | Open the cell menu (`enableContextMenu`), with the cell chosen as for a right click. |
+| Drag a corner handle | Extend the selection. Two round handles sit at the top start and bottom end corners. They show once the last press on the grid was by a finger or a pen, and go when the mouse is used. The root gets the class `cg-touch` while they show. |
+| Drag the fill handle | Fill. See [Fill](KEYBOARD.md#fill). It has a larger target for a finger. |
+| Drag the end of a header | Resize the column. The touch target is the last 22px of the header, or less on a narrow column. Double tap there to fit the column to its content. |
+| Press and hold a header, then drag | Move the column. Drop it on another header, or on the group panel to group by it. The column being moved is marked, a label follows the finger, and the target shows where it will land. `reorderable: false` stops this. |
+| Press and hold a header, then lift | Open the column menu (`enableColumnMenu`). |
+| Drag a header quickly | Scroll the sheet. Headers take the touch, so the grid scrolls it by hand and without momentum. |
+| Drag a row handle | Move the row (`enableRowDrag`). |
+
+Buttons, chips, expand arrows and the fill handle can be hit within at least 24px. With a coarse pointer, or once a finger or a pen has been used on the grid, the room is 44px. The look does not change, except that the column menu button shows all the time where there is no hover.
+
+While a selection, the fill handle, a row or a column is dragged, the sheet scrolls when the pointer is within 32px of an edge of the scrolling area, or past it. This works for the mouse, a finger and a pen. The speed rises with the distance, from a slow crawl to 2400px a second, in pixels of the sheet, so zoom does not change how fast rows go by. In a scaled sheet of very many rows the speed is in rows too, not in scroll bar pixels. It follows the screen, so it is right in a right-to-left grid.
 
 #### Formula edits in onCellValueChanged
 
@@ -441,6 +471,7 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `cellRenderer` | `(params: CellRendererParams<T>) => React.ReactNode` | Replaces the built-in rendering for the column. Not called for group rows. |
 | `cellEditor` | `(params: CellEditorParams<T>) => React.ReactNode` | Replaces the built-in editor. You must call `commit` or `cancel`. |
 | `headerRenderer` | `(column: ColumnDef<T>) => React.ReactNode` | Replaces the header label. Sorting, menu and resize still work. |
+| `rowHeader` | `boolean` | The cells of this column name their row. They get `role="rowheader"` instead of `gridcell`, so a screen reader reads the cell as the heading of its row. The header stays a `columnheader`. |
 
 ### CellDataType
 

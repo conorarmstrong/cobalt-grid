@@ -115,9 +115,10 @@ describe('cell events', () => {
     const bare = types();
     spy.mockClear();
     mount({ onCellClick: () => undefined });
-    const added = types().filter((t) => !bare.includes(t) || t === 'click');
-    expect(added.filter((t) => t === 'click')).toHaveLength(1);
-    for (const t of ['dblclick', 'contextmenu', 'mouseover', 'keydown']) expect(types()).not.toContain(t);
+    const count = (list: string[], type: string) => list.filter((t) => t === type).length;
+    const now = types();
+    expect(count(now, 'click') - count(bare, 'click')).toBe(1);
+    for (const t of ['dblclick', 'contextmenu', 'mouseover', 'keydown']) expect(count(now, t)).toBe(count(bare, t));
     spy.mockRestore();
   });
 

@@ -86,6 +86,9 @@ import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
 import { useColumnEvents, type ColumnEventHandlers } from '../hooks/useColumnEvents.js';
 import { usePagerSize } from '../hooks/usePagerSize.js';
 import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
+import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
+import { useTouchInput } from './grid/touchInput.js';
+import { TouchHandles } from './grid/touchHandles.js';
 
 export type CobaltGridTheme =
   | 'obsidian'
@@ -142,7 +145,8 @@ export interface LoadingCellParams<T = Record<string, unknown>> {
 
 export interface CobaltGridProps<T = Record<string, unknown>>
   extends Omit<GridOptions<T>, 'columns'>,
-    CobaltGridControlledProps {
+    CobaltGridControlledProps,
+    PassThroughProps {
   columns: CobaltGridColumn<T>[];
   /** An engine you own, such as a workbook sheet's. See `useCobaltGrid`. */
   engine?: UseCobaltGridOptions<T>['engine'];
@@ -382,8 +386,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     autoPageSize,
     pageButtons,
     renderPager,
-    ...gridOptions
+    ...restProps
   } = props;
+  const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
+  const rootProps = props.rootProps;
 
   const resolvedTheme = useResolvedTheme(theme);
   const effectiveRowHeight =
@@ -1290,6 +1296,20 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     headerFocused: () => headerNav.activeId != null,
   });
 
+  const { touch } = useTouchInput<T>({
+    viewportRef,
+    rootRef,
+    engine,
+    stateRef,
+    layoutRef,
+    scaleRef,
+    headerCtx,
+    rtl,
+    dragRowId,
+    setDragOverRowId,
+    onRowMoved,
+  });
+
   // ---------- Pointer interaction (delegated from the body) ----------
   const dragMode = useRef<'select' | 'fill' | null>(null);
   const fillSource = useRef<CellRange | null>(null);
@@ -1949,12 +1969,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     .map((k) => state.columns.find((c) => c.key === k))
     .filter((c): c is ColumnDef<T> => Boolean(c));
 
-  const rootStyle: React.CSSProperties = { height, ...(minHeight !== undefined && { minHeight }), ...(maxHeight !== undefined && { maxHeight }), ...style };
+  const rootStyle: React.CSSProperties = { height, ...(minHeight !== undefined && { minHeight }), ...(maxHeight !== undefined && { maxHeight }), ...style, ...rootProps?.style };
 
   return (
     <div
+      {...rootProps}
+      {...rootAttrs}
       ref={rootRef}
-      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}`}
+      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
       style={rootStyle}
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
@@ -2128,6 +2150,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           aria-colcount={layout.columns.length}
           aria-multiselectable={gridOptions.selectionMode !== 'single'}
           aria-busy={showLoading || undefined}
+          {...gridAttrs}
           aria-activedescendant={headerNav.activeId ?? (state.activeCell ? `${gridId}-active` : undefined)}
           style={{ '--cg-viewport-width': `${viewport.width}px`, ...(zoom !== 1 ? { zoom } : null) } as React.CSSProperties}
           onScroll={onScroll}
@@ -2174,6 +2197,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             >
               {bodyRows}
             </div>
+            {touch && !state.editingCell && <TouchHandles ranges={state.selectionRanges} rtl={rtl} />}
           </div>
 
           {state.pinnedBottomRows.length > 0 && (

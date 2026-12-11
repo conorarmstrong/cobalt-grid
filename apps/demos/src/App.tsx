@@ -127,6 +127,12 @@ const SECTIONS: DemoSection[] = [
         blurb: 'Governed edits, AG Grid and MUI adapters',
         component: load(() => import('./demos/AIGovernanceMigrationDemo'), 'AIGovernanceMigrationDemo'),
       },
+      {
+        id: 'touch',
+        label: 'Touch and pen',
+        blurb: 'Resize, move, select and fill by finger',
+        component: load(() => import('./demos/TouchDemo'), 'TouchDemo'),
+      },
     ],
   },
 ];
