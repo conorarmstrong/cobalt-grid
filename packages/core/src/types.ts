@@ -363,6 +363,14 @@ export interface MasterDetailConfig<T = Record<string, unknown>> {
   enabled: boolean;
   detailHeight?: number;
   isRowMaster?: (row: GridRow<T>) => boolean;
+  /** The height of one detail row, or undefined for `detailHeight`. A measured height wins over it. */
+  getDetailHeight?: (row: GridRow<T>) => number | undefined;
+  /** Open at most one detail row at a time. Opening one closes the others. */
+  singleOpen?: boolean;
+  /** Detail rows are measured and take the height of their content. The React grid and `engine.setDetailHeight` do the measuring. */
+  autoDetailHeight?: boolean;
+  /** Heights set with `engine.setDetailHeight`, by master row id. Set by the engine. */
+  measuredHeights?: ReadonlyMap<RowId, number>;
 }
 
 export interface ServerBlockRequest {

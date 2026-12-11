@@ -115,6 +115,9 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `enableRowPinning` | `boolean` | `false` | Adds Pin to top and Pin to bottom to the row menu (Unpin all rows too, once any row is pinned), and a menu on a pinned row with Unpin row. Acts on the selected rows when the row is selected. See [Pinning rows](#pinning-rows). |
 | `pinSelectedRows` | `'top' \| 'bottom'` | none | Selected rows stay pinned to the top or bottom while they are selected. Unselecting a row in the pinned zone puts it back. |
 | `onRowsPinned` | `(params: { rowIds: RowId[]; position: 'top' \| 'bottom' \| null }) => void` | none | After a user pins or unpins rows with the menu. `null` means unpinned. |
+| `expandedDetailRows` | `RowId[]` | none | The open detail rows, by master row id. Controlled when set: a click calls `onExpandedDetailRowsChange` and the grid waits for the new list. See [Detail rows](#detail-rows). |
+| `defaultExpandedDetailRows` | `RowId[]` | none | The detail rows open at first, when `expandedDetailRows` is not set. |
+| `onExpandedDetailRowsChange` | `(rowIds: RowId[]) => void` | none | A user opened or closed a detail row. Gets every row that is open after the change. |
 | `onRowsDragEnd` | `(params: RowsDragEndParams<T>) => void` | none | A drag of rows ended and no grid took the rows. Gets `rows`, `dropEffect` and the `target` element under the pointer. Use it to take rows dropped on your own target. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
 | `enableFind` | `boolean` | `false` | Ctrl or Cmd+F over the grid opens a find bar, and `api.find` works. See [Find](#find). |
@@ -490,6 +493,16 @@ interface RowsDragEndParams<T> { rows: GridRow<T>[]; dropEffect: 'none' | 'copy'
 ### Row density
 
 `density` scales the row height: compact is 75%, comfortable 125%. It applies to `rowHeight`, the theme height and `defaultRowHeight`. A row with its own `height`, a `getRowHeight` answer, or a height a user set keeps it. `CobaltGridDensityProps` holds these props.
+
+### Detail rows
+
+`masterDetail` turns on the expand arrow in the first column and the detail panel under an open row. Besides `enabled`, `detailHeight` and `isRowMaster`, three settings change how the panels size and open. They are read when the grid is made, like the rest of `masterDetail`.
+
+- `autoDetailHeight`: each panel is measured and the row takes the height of its content, at least 24 px. It follows the content as it changes. `detailHeight` is the height until the first measure. Needs layout, so it does nothing on the server.
+- `getDetailHeight(row)`: a height for one master row, used before `detailHeight`. A measured height wins over both.
+- `singleOpen`: opening one detail row closes the others.
+
+`expandedDetailRows` controls which rows are open. Without it the grid keeps the list itself, and `defaultExpandedDetailRows` sets where it starts. `CobaltGridDetailRowProps` holds these props.
 
 ### Pinning rows
 
@@ -985,7 +998,7 @@ How the operators behave is described under [Filtering](GETTING_STARTED.md#filte
 | `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`. Group keys look like `region=EMEA` and nested keys join with `::`. |
 | `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `aggregate?: boolean`. With `getDataPath` the tree is built from paths. Otherwise `parentIdField` (with optional `idField`) builds it from an adjacency list. `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). |
 | `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. |
-| `MasterDetailConfig<T>` | `enabled`, `detailHeight?` (default 220), `isRowMaster?: (row) => boolean`. |
+| `MasterDetailConfig<T>` | `enabled`, `detailHeight?` (default 220), `isRowMaster?: (row) => boolean`, `getDetailHeight?: (row) => number \| undefined` (a height for one detail row, before `detailHeight`), `singleOpen?` (open one detail row at a time), `autoDetailHeight?` (detail rows take the height of their content) and `measuredHeights?` (set by `setDetailHeight`). See [Detail rows](#detail-rows). |
 
 When a pivot is active it takes over: grouping, tree data and master-detail are skipped. When tree data is enabled, grouping is skipped.
 
@@ -1293,8 +1306,10 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | `setTreeData` | `(treeData: Partial<TreeDataConfig<T>>) => void` | Merges tree settings. |
 | `toggleTreeNodeExpanded` | `(nodeId: string) => void` | Flips one tree node. |
 | `setPivot` | `(pivot: Partial<PivotConfig>) => void` | Merges pivot settings. |
-| `toggleMasterRowExpanded` | `(rowId: RowId) => void` | Opens or closes a master row's detail. |
-| `setMasterDetail` | `(config: Partial<MasterDetailConfig<T>>) => void` | Merges master-detail settings: `enabled`, `detailHeight` and `isRowMaster`. Rows are worked out again. |
+| `toggleMasterRowExpanded` | `(rowId: RowId, expanded?: boolean) => void` | Opens or closes a master row's detail, or sets it when `expanded` is given. With `singleOpen`, opening one closes the others. |
+| `setExpandedMasterRows` | `(rowIds: Iterable<RowId>) => void` | Replaces the open detail rows. With `singleOpen` only the first id is kept. Does nothing when the set is the same. |
+| `setDetailHeight` | `(masterRowId: RowId, height: number \| null) => void` | Gives a detail row the height its content needs, at least 24 px, or with `null` takes it back to `getDetailHeight` or `detailHeight`. The React grid calls it for `autoDetailHeight`. |
+| `setMasterDetail` | `(config: Partial<MasterDetailConfig<T>>) => void` | Merges master-detail settings: `enabled`, `detailHeight`, `isRowMaster`, `getDetailHeight`, `singleOpen` and `autoDetailHeight`. Rows are worked out again. |
 
 ### Layout
 

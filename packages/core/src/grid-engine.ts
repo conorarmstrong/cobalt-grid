@@ -273,6 +273,9 @@ export class GridEngine<T = Record<string, unknown>> {
         enabled: options.masterDetail?.enabled ?? false,
         detailHeight: options.masterDetail?.detailHeight ?? 220,
         isRowMaster: options.masterDetail?.isRowMaster,
+        getDetailHeight: options.masterDetail?.getDetailHeight,
+        singleOpen: options.masterDetail?.singleOpen,
+        autoDetailHeight: options.masterDetail?.autoDetailHeight,
       },
       expandedMasterRows: new Set<RowId>(),
       selectedRowIds: new Set<RowId>(),
@@ -2744,12 +2747,40 @@ export class GridEngine<T = Record<string, unknown>> {
     this.recompute(true);
   }
 
-  public toggleMasterRowExpanded(rowId: RowId): void {
-    const next = new Set(this.state.expandedMasterRows);
-    if (next.has(rowId)) next.delete(rowId);
-    else next.add(rowId);
+  public toggleMasterRowExpanded(rowId: RowId, expanded?: boolean): void {
+    const open = this.state.expandedMasterRows.has(rowId);
+    const want = expanded ?? !open;
+    if (want === open) return;
+    const next = this.state.masterDetail.singleOpen ? new Set<RowId>() : new Set(this.state.expandedMasterRows);
+    if (want) next.add(rowId);
+    else next.delete(rowId);
     this.state.expandedMasterRows = next;
     this.recompute(true);
+  }
+
+  /** Replaces the open detail rows. Keeps only the first id with `masterDetail.singleOpen`. Does nothing when the set is the same. */
+  public setExpandedMasterRows(rowIds: Iterable<RowId>): void {
+    let next = new Set(rowIds);
+    if (this.state.masterDetail.singleOpen && next.size > 1) next = new Set([next.values().next().value as RowId]);
+    const now = this.state.expandedMasterRows;
+    if (next.size === now.size && [...next].every((id) => now.has(id))) return;
+    this.state.expandedMasterRows = next;
+    this.recompute(true);
+  }
+
+  /**
+   * Gives a detail row the height its content needs, by master row id, or with `null` takes it back
+   * to `getDetailHeight` or `detailHeight`. The React grid calls it when `masterDetail.autoDetailHeight` is on.
+   */
+  public setDetailHeight(masterRowId: RowId, height: number | null): void {
+    const prev = this.state.masterDetail.measuredHeights;
+    const next = Math.max(24, Math.ceil(height ?? 0));
+    if (height === null ? !prev?.has(masterRowId) : prev?.get(masterRowId) === next) return;
+    const map = new Map(prev);
+    if (height === null) map.delete(masterRowId);
+    else map.set(masterRowId, next);
+    this.state.masterDetail = { ...this.state.masterDetail, measuredHeights: map };
+    this.recompute(true, 'rows');
   }
 
   // ==================== STATE PERSISTENCE ====================

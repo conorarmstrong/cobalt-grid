@@ -16,11 +16,13 @@ import {
   type ChangeRejection,
   type ColumnDef,
   type GridRow as GridRowModel,
+  type RowId,
   type ValidationResult,
 } from '@cobalt-grid/core';
 import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
 import { Sparkline } from '../Sparkline.js';
 import { ActionsCell } from './ActionsCell.js';
+import { DetailMeasure } from './detailRows.js';
 import { Icon } from './icons.js';
 import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
@@ -143,6 +145,8 @@ export interface RowContext<T = Record<string, unknown>> {
   /** Starts a drag on a row's bottom edge to set its height. Absent when users cannot resize rows. */
   rowResizeStart?: (row: GridRowModel<T>, e: React.PointerEvent<HTMLElement>) => void;
   rowResizeClear?: (row: GridRowModel<T>) => void;
+  /** Reports the height a detail row's content needs. Set when `masterDetail.autoDetailHeight` is on. */
+  measureDetail?: (masterRowId: RowId, height: number) => void;
   /** True for a pinned row that is a row of the data, so it has a menu and a checkbox */
   pinnedChoosable?: (row: GridRowModel<T>) => boolean;
   /** Opens the overflow menu of an actions cell, under `anchor` */
@@ -571,7 +575,15 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     return (
       <div className="cg-row cg-row-detail" style={rowStyle} role="row" data-ri={rowIndex}>
         <div className="cg-detail-inner" role="gridcell">
-          {ctx.renderDetailRow ? (
+          {ctx.measureDetail && row.masterRowId !== undefined ? (
+            <DetailMeasure onHeight={(h) => ctx.measureDetail?.(row.masterRowId as RowId, h)}>
+              {ctx.renderDetailRow ? (
+                ctx.renderDetailRow(row)
+              ) : (
+                <pre className="cg-detail-json">{JSON.stringify(row.data, null, 2)}</pre>
+              )}
+            </DetailMeasure>
+          ) : ctx.renderDetailRow ? (
             ctx.renderDetailRow(row)
           ) : (
             <pre className="cg-detail-json">{JSON.stringify(row.data, null, 2)}</pre>

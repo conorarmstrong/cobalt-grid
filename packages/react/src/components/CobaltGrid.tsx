@@ -93,6 +93,7 @@ import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './gr
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
+import { useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
 import { pinMenuItems, pinnedRowMenu, useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning.js';
 import { useRowResize, type CobaltGridRowResizeProps } from './grid/rowResize.js';
 import { useRowSelection } from './grid/rowSelection.js';
@@ -332,7 +333,7 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
 }
 
 // Row drag and row resize props are declared in `grid/rowDrag.ts` and `grid/rowResize.ts`
-export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGridRowDragProps<T>, CobaltGridRowResizeProps, CobaltGridDensityProps, CobaltGridRowPinningProps {
+export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGridRowDragProps<T>, CobaltGridRowResizeProps, CobaltGridDensityProps, CobaltGridRowPinningProps, CobaltGridDetailRowProps {
   /** `true` stripes every other row, even in a theme that has no stripe. `false` takes the stripes away. Unset keeps the theme's. */
   stripedRows?: boolean;
   /** `false` hides the line under each row. Defaults to `true`. */
@@ -733,6 +734,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   });
 
   useRowPinning(engine, props);
+  const detailRows = useDetailRows(engine, props);
   const rowGap = engine.getRowSpacing();
   const rowHeightFn = engine.getRowHeightFn();
   const totalRowsHeight = useMemo(
@@ -1373,7 +1375,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     else if (row.groupKey) engine.toggleGroupExpanded(row.groupKey);
     else engine.toggleTreeNodeExpanded(String(row.id));
   };
-  rowCtx.toggleMaster = (row) => engine.toggleMasterRowExpanded(row.id);
+  rowCtx.toggleMaster = detailRows.toggle;
+  rowCtx.measureDetail = state.masterDetail.autoDetailHeight ? (id, h) => engine.setDetailHeight(id, h) : undefined;
   rowCtx.toggleRowSelected = rowSelect.toggle;
   rowCtx.setCellValue = (row, col, value) => void commitCellEdit(row.id, col.key, value, 'Cell Edit', 'toggle');
   rowCtx.onRowDragStart = rowDrag.start;

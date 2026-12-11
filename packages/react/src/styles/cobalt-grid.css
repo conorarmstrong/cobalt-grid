@@ -2881,3 +2881,7 @@
 .cg-no-column-lines .cg-floating-filter-cell {
   border-inline-end-color: transparent;
 }
+
+.cg-detail-measure {
+  display: flow-root;
+}
