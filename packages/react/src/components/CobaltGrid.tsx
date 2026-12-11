@@ -9,10 +9,7 @@ import {
   cellCopyText,
   coercePastedValue,
   isRichType,
-  exportToCSV,
-  exportToJSON,
   type ServerFetchResult,
-  exportToMarkdown,
   exportPart,
   formulasPart,
   formatCellValue,
@@ -576,6 +573,11 @@ function isFormField(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON' || target.isContentEditable;
 }
 
+/** A table as Markdown. The writer loads with the export part, which the export menu asks for when it opens. */
+function markdownOf<T>(rows: GridRow<T>[], columns: ColumnDef<T>[]): Promise<string> {
+  return exportPart.load().then((m) => m.exportToMarkdown(rows, columns));
+}
+
 /** The Excel and PDF writers, once `exportPart` has loaded */
 function writers() {
   return exportPart.get() as NonNullable<ReturnType<typeof exportPart.get>>;
@@ -788,6 +790,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [viewport, setViewport] = useState({ width: 960, height: 420 });
   const [chrome, setChrome] = useState({ header: 40, bottom: 0 });
   const [popover, setPopover] = useState<PopoverState<T>>(null);
+  useEffect(() => {
+    if (popover?.kind === 'export') exportPart.request();
+  }, [popover?.kind]);
   const [chartState, setChartState] = useState<{ open: boolean; type: ChartType }>({ open: false, type: 'bar' });
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   useGroupShowStart(engine, resolvedColumns, collapsedGroups);
@@ -1468,9 +1473,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() + (s.serverSide.moreRows ? '+' : '') }));
     }
     if (format === 'csv') {
-      downloadBlob(new Blob([exportToCSV(sheetRows, cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
+      downloadBlob(new Blob([writers().exportToCSV(sheetRows, cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
     } else if (format === 'json') {
-      downloadBlob(new Blob([exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
+      downloadBlob(new Blob([writers().exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
     } else if (format === 'xlsx') {
       const bytes = writers().exportToXlsxBytes(sheetRows, cols, {
         sheetName: t('exportSheetName'),
@@ -1507,7 +1512,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return;
     }
     const loads: Promise<unknown>[] = [];
-    if ((format === 'xlsx' || format === 'pdf') && !exportPart.get()) loads.push(exportPart.load());
+    if (!exportPart.get()) loads.push(exportPart.load());
     // A CSV holds the results of formulas, so it needs them worked out
     if (format === 'csv' && formulasRef.current && !hookRef.current.formulaEngine && holdsFormula(stateRef.current)) {
       loads.push(formulasPart.load());
@@ -3105,7 +3110,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                 icon: 'copy',
                 onSelect: () => {
                   const chosen = chooseExport(stateRef.current);
-                  void copyText(exportToMarkdown(prepareRowsForExport(chosen.rows, chosen.columns), chosen.columns));
+                  void markdownOf(prepareRowsForExport(chosen.rows, chosen.columns), chosen.columns).then(copyText);
                 },
               },
               ...(state.selectedRowIds.size > 0
@@ -3120,7 +3125,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                       icon: 'copy' as const,
                       onSelect: () => {
                         const chosen = chooseExport(stateRef.current, { rows: 'selected' });
-                        void copyText(exportToMarkdown(prepareRowsForExport(chosen.rows, chosen.columns), chosen.columns));
+                        void markdownOf(prepareRowsForExport(chosen.rows, chosen.columns), chosen.columns).then(copyText);
                       },
                     },
                   ]

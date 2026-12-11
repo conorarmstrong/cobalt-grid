@@ -6,6 +6,7 @@ export * from './public-names.js';
 export * from './public-pdf.js';
 export * from './public-pivot.js';
 export * from './public-server-groups.js';
+export * from './public-text-io.js';
 export * from './public-workbook.js';
 export * from './types.js';
 export * from './virtualizer.js';
