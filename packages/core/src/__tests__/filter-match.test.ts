@@ -146,3 +146,37 @@ describe('engine options', () => {
     expect(shown(e)).toEqual([2, 3]);
   });
 });
+
+describe('filter facets', () => {
+  const nums: ColumnDef<Rec>[] = [
+    { key: 'city', title: 'City' },
+    { key: 'n', title: 'N', dataType: 'number' },
+    { key: 'd', title: 'D', dataType: 'date' },
+  ];
+  const recs = [
+    { id: 1, city: 'Cork', n: 4, d: '2024-03-04' },
+    { id: 2, city: 'Cork', n: 9, d: '2024-05-01' },
+    { id: 3, city: 'Oslo', n: 2, d: '2024-01-01' },
+    { id: 4, city: '', n: null, d: null },
+  ];
+  it('counts by value, leaving out the column\'s own filter', () => {
+    const e = new GridEngine<Rec>({ columns: nums, rows: recs });
+    expect(Object.fromEntries(e.getFilterFacets('city').counts)).toEqual({ Cork: 2, Oslo: 1, null: 1 });
+    e.setColumnFilter({ colKey: 'city', operator: 'in', value: ['Oslo'] });
+    expect(e.getFilterFacets('city').counts.get('Cork')).toBe(2);
+    e.setColumnFilter({ colKey: 'n', operator: 'gt', value: 3 });
+    const f = e.getFilterFacets('city');
+    expect(f.counts.get('Cork')).toBe(2);
+    expect(f.counts.get('Oslo')).toBeUndefined();
+  });
+  it('gives the range of numbers and dates', () => {
+    const e = new GridEngine<Rec>({ columns: nums, rows: recs });
+    expect(e.getFilterFacets('n')).toMatchObject({ min: 2, max: 9 });
+    expect(e.getFilterFacets('d')).toMatchObject({ min: '2024-01-01', max: '2024-05-01' });
+    expect(e.getFilterFacets('city')).toMatchObject({ min: null, max: null });
+  });
+  it('is empty on a server-side grid', () => {
+    const e = new GridEngine<Rec>({ columns: nums, serverSide: { getRows: async () => ({ rows: [], totalRows: 0 }) } });
+    expect(e.getFilterFacets('city').counts.size).toBe(0);
+  });
+});

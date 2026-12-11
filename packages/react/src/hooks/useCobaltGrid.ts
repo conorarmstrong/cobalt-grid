@@ -43,6 +43,7 @@ import {
   type ValidationResult,
 } from '@cobalt-grid/core';
 import { useColumnSettings } from './useColumnSettings.js';
+import { useFilterOptions } from './useFilterOptions.js';
 import { createTranslator } from '../components/grid/locale.js';
 import {
   canPasteAddRows,
@@ -432,6 +433,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   }, [engine, ownsEngine, locale, currency]);
 
   useColumnSettings(engine, ownsEngine, options);
+  useFilterOptions(engine, ownsEngine, options);
 
   useEffect(() => {
     if (options.columns !== prevColsRef.current) {

@@ -14,6 +14,7 @@ import {
 } from './data-pipeline.js';
 import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
 import { fitWidths } from './column-fit.js';
+import { computeFacets, type FilterFacets } from './filter-facets.js';
 import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
 import {
   changeKey,
@@ -1489,6 +1490,17 @@ export class GridEngine<T = Record<string, unknown>> {
     out.push(...Array.from(dates.values()).sort((a, b) => a.getTime() - b.getTime()));
     if (hasBlank) out.unshift(null);
     return out;
+  }
+
+  /**
+   * How many rows hold each value of a column, and its smallest and largest value, among the rows
+   * that pass every other filter, quick search and `externalFilter`. A server-side grid has none of this and gets empty counts.
+   */
+  public getFilterFacets(colKey: ColumnKey): FilterFacets {
+    const col = this.getColumn(colKey);
+    if (!col || this.ssrm) return { counts: new Map(), min: null, max: null };
+    const s = this.state;
+    return computeFacets(s.rawRows, s.columns, s.filters, s.compoundFilter, s.quickSearch, s.filterOptions, col);
   }
 
   // ==================== DATA MUTATIONS ====================
