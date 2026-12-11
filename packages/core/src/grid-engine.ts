@@ -49,6 +49,7 @@ import {
   SerializedGridState,
   ServerAggregate,
   ServerBlockRequest,
+  ServerDataSource,
   SortDirection,
   SortModelItem,
   ValidationResult,
@@ -303,6 +304,40 @@ export class GridEngine<T = Record<string, unknown>> {
       this.ssrmUnsub = this.ssrm.subscribe(() => this.recompute(true, 'rows'));
       this.recompute(true, 'rows');
     }
+  }
+
+  /**
+   * Swap the server-side data source, or pass null to go back to client-side rows. Blocks already
+   * fetched are dropped, and answers still in flight are ignored. The first block loads at once.
+   */
+  public setServerSide(source: ServerDataSource<T> | null): void {
+    this.ssrmUnsub?.();
+    this.ssrmUnsub = null;
+    this.ssrm = null;
+    this.ssrmBlocks.clear();
+    this.ssrmPending.clear();
+    this.ssrmEpoch++;
+    this.ssrmInflight = 0;
+    this.ssrmQuerySig = '';
+    this.ssrmLastRange = [0, 0];
+    this.state.serverSide = { enabled: source !== null, loading: source !== null, initialLoad: source !== null, error: null };
+    if (source) {
+      this.ssrm = new ServerSideRowModel<T>(source, {
+        getRowId: this.getRowId,
+        strictRowKeys: this.strictRowKeys,
+        fieldFor: (colKey) => this.state.columns.find((c) => c.key === colKey)?.field ?? colKey,
+      });
+      this.ssrmBlockSize = source.blockSize ?? 100;
+      this.ssrmUnsub = this.ssrm.subscribe(() => this.recompute(true, 'rows'));
+    }
+    this.recompute(true, 'rows');
+    if (this.ssrm) this.ensureRowsLoaded(0, this.ssrmBlockSize - 1);
+  }
+
+  /** Change the master-detail settings after the grid was made. */
+  public setMasterDetail(config: Partial<GridState<T>['masterDetail']>): void {
+    this.state.masterDetail = { ...this.state.masterDetail, ...config };
+    this.recompute(true, 'rows');
   }
 
   private cacheEpoch = 0;
