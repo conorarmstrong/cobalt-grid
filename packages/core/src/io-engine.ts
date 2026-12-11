@@ -1193,7 +1193,8 @@ function buildPackageParts(
   names: string[],
   filterNames: string[],
   options: XlsxWorkbookOptions,
-  shared: boolean
+  shared: boolean,
+  extra?: { drawings: number; exts: string[] }
 ) {
   const XML = XML_DECL;
   const n = count;
@@ -1201,6 +1202,8 @@ function buildPackageParts(
     `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
     `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
     `<Default Extension="xml" ContentType="application/xml"/>` +
+    (extra?.exts ?? []).map((e) => `<Default Extension="${e}" ContentType="image/${e}"/>`).join('') +
+    Array.from({ length: extra?.drawings ?? 0 }, (_, i) => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('') +
     `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
     Array.from({ length: count }, (_, i) => i)
       .map(
@@ -1270,7 +1273,7 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
 ): Uint8Array {
   const list = (sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [], columns: [] }]).map((s) => ({ ...s, columns: dataColumns(s.columns) }));
   const names = sanitizeSheetNames(list.map((s) => s.name));
-  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings(), cut: newCut() };
+  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings(), cut: newCut(), media: new Map() };
   const enc = new TextEncoder();
 
   const sheetFiles: ZipFile[] = [];
@@ -1278,16 +1281,29 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
   list.forEach((sheet, i) => {
     const built = buildSheetXml(sheet as XlsxSheet<T>, ctx, i === 0);
     sheetFiles.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: enc.encode(built.xml) });
+    if (built.parts.rels) {
+      sheetFiles.push({ name: `xl/worksheets/_rels/sheet${i + 1}.xml.rels`, data: enc.encode(built.parts.rels) });
+    }
+    if (built.parts.drawing) {
+      const d = built.parts.drawing;
+      sheetFiles.push({ name: `xl/drawings/drawing${d.index}.xml`, data: enc.encode(d.xml) });
+      sheetFiles.push({ name: `xl/drawings/_rels/drawing${d.index}.xml.rels`, data: enc.encode(d.rels) });
+    }
     if ((sheet.autoFilter ?? false) && sheet.columns.length > 0) {
       const last = colIndexToLetter(sheet.columns.length - 1);
       const q = names[i].replace(/'/g, "''");
       filterNames.push(
-        `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlAttr(q)}'!$A$1:$${last}$${built.lastRow}</definedName>`
+        `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlAttr(q)}'!$A$${built.headerRow}:$${last}$${built.lastRow}</definedName>`
       );
     }
   });
+  const media = [...(ctx.media?.values() ?? [])];
+  for (const m of media) sheetFiles.push({ name: m.path, data: m.bytes });
 
-  const pkg = buildPackageParts(list.length, names, filterNames, options, true);
+  const pkg = buildPackageParts(list.length, names, filterNames, options, true, {
+    drawings: ctx.drawings ?? 0,
+    exts: [...new Set(media.map((m) => m.ext))],
+  });
 
   const files: ZipFile[] = [
     { name: '[Content_Types].xml', data: enc.encode(pkg.contentTypes) },
