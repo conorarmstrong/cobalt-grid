@@ -2814,6 +2814,114 @@
   padding: 8px 12px;
 }
 
+/* Ready-made editors: large text, slider, stepper, colour, mask and several values */
+.cg-editor-ghost {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  box-sizing: border-box;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cg-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  box-sizing: border-box;
+}
+
+.cg-editor-range {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--cg-accent);
+}
+
+.cg-editor-value {
+  min-width: 2.5ch;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.cg-editor-bare {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 2px;
+  font: inherit;
+  color: var(--cg-text);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.cg-editor-step {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font: inherit;
+  line-height: 1;
+  color: var(--cg-text);
+  background: var(--cg-accent-soft);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cg-editor-swatch {
+  flex: none;
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--cg-border-strong);
+  background: none;
+  cursor: pointer;
+}
+
+.cg-editor-pop {
+  padding: 4px;
+}
+
+.cg-editor-textarea {
+  box-sizing: border-box;
+  width: min(360px, 90vw);
+  min-width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--cg-text);
+  background: var(--cg-surface-elevated);
+  border: 2px solid var(--cg-accent);
+  border-radius: 6px;
+  outline: none;
+  resize: both;
+}
+
+.cg-editor-hint {
+  padding: 4px 4px 0;
+  font-size: 0.85em;
+  color: var(--cg-text-muted);
+}
+
+.cg-editor-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cg-editor-tick {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.cg-editor-tick svg {
+  width: 16px;
+  height: 16px;
+}
+
 
 /* Totals rows: group totals and the pinned grand total */
 .cg-row-total,
