@@ -301,7 +301,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         kind === 'move' ? 'Move Row' : kind === 'add' ? 'Add Rows' : kind === 'remove' ? 'Delete Rows' : 'Change Rows';
       const withRows = pasteStepRef.current;
       pasteStepRef.current = null;
-      const entry = history.pushRows(label, changes, withRows ?? []);
+      const entry = history.pushRows(source === 'paste' ? 'Paste' : label, changes, withRows ?? []);
       if (entry && withRows && withRows.length > 0) entry.stamp = engine.trackExternalChanges(withRows);
       audit.record({
         actor: 'user',

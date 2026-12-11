@@ -303,7 +303,7 @@ describe('exportAs options', () => {
     const text = blob
       ? await new Promise<string>((done) => {
           const r = new FileReader();
-          r.onload = () => done(String(r.result).replace(/^﻿/, ''));
+          r.onload = () => done(String(r.result).replace(/^\uFEFF/, ''));
           r.readAsText(blob as Blob);
         })
       : null;

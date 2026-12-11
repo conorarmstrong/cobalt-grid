@@ -742,6 +742,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [engine, focusGrid]);
 
   // ---------- Clipboard ----------
+  // The clipboard hooks are read when they run, so a new function each render does not remake the callbacks
+  const propsRef = useRef(props);
+  propsRef.current = props;
   const rangeToHtml = useCallback(
     (range: CellRange): string => {
       const r = normalizeRect(range);
@@ -750,7 +753,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         html += '<tr>';
         for (let ci = r.c0; ci <= r.c1; ci++) {
           let v = getEvaluatedValue(ri, ci);
-          const process = props.processCopyValue;
+          const process = propsRef.current.processCopyValue;
           const sourceRow = stateRef.current.visibleRows[ri];
           const sourceCol = stateRef.current.visibleColumns[ci];
           if (process && sourceRow && sourceCol) v = process({ value: v, row: sourceRow, column: sourceCol, rowIndex: ri, colIndex: ci });
@@ -773,7 +776,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (!text || !target) return;
       const rect = normalizeRect(target);
       let matrix = parseClipboardMatrix(text);
-      const before = props.onBeforePaste?.({ text, rows: matrix, startRow: rect.r0, startColumn: rect.c0 });
+      const before = propsRef.current.onBeforePaste?.({ text, rows: matrix, startRow: rect.r0, startColumn: rect.c0 });
       if (before === false) return;
       if (Array.isArray(before)) matrix = before;
       const single = matrix.length === 1 && matrix[0].length === 1;
