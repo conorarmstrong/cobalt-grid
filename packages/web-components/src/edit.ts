@@ -5,7 +5,6 @@ import {
   getCellValue,
   isRemoteRowSource,
   isUnreadableEntry,
-  numberToEditText,
   parseClipboardMatrix,
   serializeRangeToTSV,
   type CellMutation,
@@ -21,10 +20,7 @@ import {
 import type { Translate } from './locale.js';
 import { normalizeRect } from './selection.js';
 
-// Text that starts like a formula runs as one when pasted into Excel, so a copy puts a quote in front
-// of it. Text that already starts with quotes before such a character gets one more, so the grid's
-// own paste can take exactly one off again. The same rule as the React grid.
-const FORMULA_LOOKALIKE = /^'*=/;
+// A copy puts a quote in front of text that looks like a formula, and a paste takes exactly one off
 const GUARDED_LOOKALIKE = /^'+=/;
 
 /** What a paste did, in cells. `skipped` did not fit or could not be changed. `unparsed` was kept as text. */
@@ -42,8 +38,6 @@ export interface EditHost<T extends Record<string, unknown>> {
   bind(value: unknown): unknown;
   /** The raw value of a cell by visible position, a formula as A1 text */
   rawAt(rowIndex: number, colIndex: number): unknown;
-  /** The value a copy takes from a cell by visible position, with formulas worked out */
-  copyAt(rowIndex: number, colIndex: number): unknown;
   isEditable(col: ColumnDef<T>, row: GridRow<T>): boolean;
   runValidation(rowIds: Array<GridRow<T>['id']>): void;
   emit(name: string, detail: Record<string, unknown>): void;
@@ -102,26 +96,6 @@ export class EditController<T extends Record<string, unknown>> {
     this.host.runValidation([row.id]);
     this.host.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
     this.host.emit('cobalt-cells-changed', { changes: [mutation], source: 'edit' });
-  }
-
-  // ---------- Copy ----------
-
-  /** A range as tab-separated text. With `guard`, text that looks like a formula gets a quote in front. */
-  public copyText(range: CellRange, withHeaders: boolean, guard: boolean): string {
-    const s = this.host.engine.getState();
-    const cols = s.visibleColumns;
-    const headers = withHeaders ? cols.map((c) => c.title) : undefined;
-    const value = (r: number, c: number): unknown => {
-      const v = this.host.copyAt(r, c);
-      if (guard && typeof v === 'string' && FORMULA_LOOKALIKE.test(v)) {
-        const type = cols[c]?.dataType;
-        const raw = this.host.rawAt(r, c);
-        if ((type === undefined || type === 'text') && !(typeof raw === 'string' && raw.startsWith('='))) return `'${v}`;
-      }
-      // In the form the column's locale reads back, so a paste gives the same number
-      return typeof v === 'number' ? numberToEditText(v, cols[c]?.locale) : v;
-    };
-    return serializeRangeToTSV(range, value, headers);
   }
 
   // ---------- Paste ----------

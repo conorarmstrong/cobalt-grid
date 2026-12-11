@@ -121,6 +121,45 @@ describe('@cobalt-grid/vue', () => {
     w.unmount();
   });
 
+  it('maps the editing props, forwards the events and reaches undo and redo', async () => {
+    const items = vi.fn((_p: unknown, defaults: unknown[]) => defaults.slice(0, 1));
+    const w = mount(CobaltGrid, {
+      props: {
+        columns: [{ key: 'name', title: 'Name', editable: true }],
+        rows,
+        rowSelection: true,
+        contextMenu: true,
+        formulaBar: true,
+        exportMenu: true,
+        undoButtons: true,
+        noFillHandle: true,
+        contextMenuItems: items,
+      },
+      attachTo: document.body,
+    });
+    await ready();
+    const el = w.element as GridEl & { contextMenuItems: unknown };
+    for (const name of ['row-selection', 'context-menu', 'formula-bar', 'export-menu', 'undo-buttons', 'no-fill-handle']) {
+      expect(el.hasAttribute(name), name).toBe(true);
+    }
+    expect(el.contextMenuItems).toBe(items);
+
+    const handle = w.vm as unknown as { undo(): void; redo(): void };
+    el.dispatchEvent(new CustomEvent('cobalt-paste', { detail: { applied: 2, skipped: 1, unparsed: 0 } }));
+    el.dispatchEvent(new CustomEvent('cobalt-row-selection-change', { detail: { selectedRowIds: [1] } }));
+    expect(w.emitted('cobalt-paste')![0]).toEqual([{ applied: 2, skipped: 1, unparsed: 0 }]);
+    expect(w.emitted('cobalt-row-selection-change')![0]).toEqual([{ selectedRowIds: [1] }]);
+
+    // A change from the grid goes out through v-model:rows
+    el.dispatchEvent(new CustomEvent('cobalt-cells-changed', { detail: { changes: [], source: 'paste' } }));
+    expect(w.emitted('update:rows')).toHaveLength(1);
+    expect(() => {
+      handle.undo();
+      handle.redo();
+    }).not.toThrow();
+    w.unmount();
+  });
+
   it('renders on the server without touching HTMLElement', async () => {
     const saved = (globalThis as { HTMLElement?: unknown }).HTMLElement;
     const savedCE = (globalThis as { customElements?: unknown }).customElements;

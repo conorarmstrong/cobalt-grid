@@ -9,9 +9,9 @@ import {
   type PropType,
 } from 'vue';
 import type { ColumnDef, ColumnFilter, GridRow, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CobaltGridElement, WebComponentTheme } from '@cobalt-grid/web-components';
+import type { CobaltGridElement, ContextMenuParams, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
 
-export type { WebComponentTheme };
+export type { ContextMenuParams, MenuEntry, PasteResult, WebComponentTheme };
 
 type Data = Record<string, unknown>;
 
@@ -39,9 +39,19 @@ export interface ZoomChangeDetail {
   zoom: number;
 }
 
-/** Detail of `cobalt-export`. CSV carries `content`, the binary formats carry `byteLength`. */
+/** Detail of `cobalt-cells-changed`. */
+export interface CellsChangedDetail {
+  changes: Array<{ rowId: RowId; colKey: string; before: unknown; after: unknown }>;
+  source: 'edit' | 'paste' | 'clear' | 'fill' | 'undo' | 'redo';
+}
+/** Detail of `cobalt-row-selection-change`. */
+export interface RowSelectionChangeDetail {
+  selectedRowIds: RowId[];
+}
+
+/** Detail of `cobalt-export`. CSV and JSON carry `content`, the binary formats carry `byteLength`. */
 export interface ExportDetail {
-  format: 'csv' | 'xlsx' | 'pdf';
+  format: 'csv' | 'json' | 'xlsx' | 'pdf';
   content?: string;
   byteLength?: number;
 }
@@ -61,6 +71,8 @@ export interface CobaltGridHandle<T extends Data = Data> {
   exportPDF(): Promise<Uint8Array>;
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
+  undo(): void;
+  redo(): void;
 }
 
 /** Custom events the wrapper re-emits with their `detail` as the payload. */
@@ -72,6 +84,9 @@ const EVENTS = {
   'cobalt-rows-changed': 'onCobaltRowsChanged',
   'cobalt-export': 'onCobaltExport',
   'cobalt-zoom-change': 'onCobaltZoomChange',
+  'cobalt-paste': 'onCobaltPaste',
+  'cobalt-cells-changed': 'onCobaltCellsChanged',
+  'cobalt-row-selection-change': 'onCobaltRowSelectionChange',
 } as const;
 
 const TAG = 'cobalt-grid';
@@ -95,6 +110,20 @@ export const CobaltGrid = defineComponent({
     zoomControl: { type: Boolean, default: false },
     /** URL the element loads rows from. */
     src: { type: String, default: undefined },
+    /** A checkbox column. The ticked rows come through `cobalt-row-selection-change`. */
+    rowSelection: { type: Boolean, default: false },
+    /** The cell context menu. */
+    contextMenu: { type: Boolean, default: false },
+    /** Replaces the context menu. It gets the cell and the default entries, and returns the whole list. */
+    contextMenuItems: { type: Function as PropType<(params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]>, default: undefined },
+    /** The formula bar. */
+    formulaBar: { type: Boolean, default: false },
+    /** One Export menu in place of the CSV, XLSX and PDF buttons. */
+    exportMenu: { type: Boolean, default: false },
+    /** Undo and Redo buttons in the toolbar. */
+    undoButtons: { type: Boolean, default: false },
+    /** Turns off the fill handle and Ctrl+D. */
+    noFillHandle: { type: Boolean, default: false },
   },
   emits: {
     'update:rows': (_rows: GridRow<Data>[]) => true,
@@ -105,6 +134,9 @@ export const CobaltGrid = defineComponent({
     'cobalt-rows-changed': (_detail: RowsChangedEvent<Data>) => true,
     'cobalt-export': (_detail: ExportDetail) => true,
     'cobalt-zoom-change': (_detail: ZoomChangeDetail) => true,
+    'cobalt-paste': (_detail: PasteResult) => true,
+    'cobalt-cells-changed': (_detail: CellsChangedDetail) => true,
+    'cobalt-row-selection-change': (_detail: RowSelectionChangeDetail) => true,
   },
   setup(props, { emit, expose }) {
     const el = shallowRef<CobaltGridElement<Data> | null>(null);
@@ -143,6 +175,14 @@ export const CobaltGrid = defineComponent({
       { flush: 'post' },
     );
 
+    watch(
+      [ready, () => props.contextMenuItems],
+      () => {
+        if (ready.value && el.value) el.value.contextMenuItems = props.contextMenuItems as never;
+      },
+      { flush: 'post' },
+    );
+
     const publishRows = () => {
       if (!el.value) return;
       const next = el.value.rows;
@@ -165,6 +205,8 @@ export const CobaltGrid = defineComponent({
       exportPDF: () => need().exportPDF(),
       loadFromUrl: (url: string) => need().loadFromUrl(url),
       hydrateFromHtmlTable: (t: HTMLTableElement) => need().hydrateFromHtmlTable(t),
+      undo: () => need().undo(),
+      redo: () => need().redo(),
     } satisfies CobaltGridHandle);
 
     return () => {
@@ -179,10 +221,16 @@ export const CobaltGrid = defineComponent({
       // `^` keeps it an attribute: Vue would set the property, which the element's attribute then overrules
       if (props.zoom !== undefined) attrs['^zoom'] = props.zoom;
       if (props.zoomControl) attrs['zoom-control'] = '';
+      if (props.rowSelection) attrs['row-selection'] = '';
+      if (props.contextMenu) attrs['context-menu'] = '';
+      if (props.formulaBar) attrs['formula-bar'] = '';
+      if (props.exportMenu) attrs['export-menu'] = '';
+      if (props.undoButtons) attrs['undo-buttons'] = '';
+      if (props.noFillHandle) attrs['no-fill-handle'] = '';
       for (const [name, handler] of Object.entries(EVENTS)) {
         attrs[handler] = (event: Event) => {
           (emit as (name: string, detail: unknown) => void)(name, (event as CustomEvent).detail);
-          if (name === 'cobalt-cell-edit' || name === 'cobalt-rows-changed') publishRows();
+          if (name === 'cobalt-cell-edit' || name === 'cobalt-rows-changed' || name === 'cobalt-cells-changed') publishRows();
         };
       }
       // Undeclared props, attributes and listeners fall through to the element.

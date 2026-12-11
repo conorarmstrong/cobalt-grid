@@ -105,7 +105,7 @@ export class EditUi<T extends Record<string, unknown>> {
       onFail: () => this.notify(ctx.t('clipboardFailed')),
       read: () => {
         const range = ctx.engine.getState().selectionRanges.at(-1);
-        return range ? { text: h.edit.copyText(range, false, true), html: h.selection.copyHtml(range, false) } : null;
+        return range ? { text: h.selection.copyText(range, false, true), html: h.selection.copyHtml(range, false) } : null;
       },
       onCut: () => {
         const range = ctx.engine.getState().selectionRanges.at(-1);
@@ -118,8 +118,9 @@ export class EditUi<T extends Record<string, unknown>> {
     h.body.addEventListener('mousedown', (e) => this.onFillDown(e), true);
     h.body.addEventListener('mouseover', (e) => this.onFillOver(e));
     h.body.addEventListener('contextmenu', (e) => this.onContextMenu(e));
-    h.grid.addEventListener('copy', (e) => this.onCopy(e as ClipboardEvent, false));
-    h.grid.addEventListener('cut', (e) => this.onCopy(e as ClipboardEvent, true));
+    // The grid answers a copy itself. This only tells the Firefox fallback that the event came.
+    h.grid.addEventListener('copy', () => this.keys.disarm('c'));
+    h.grid.addEventListener('cut', (e) => this.onCut(e as ClipboardEvent));
     h.grid.addEventListener('paste', (e) => this.onPaste(e as ClipboardEvent));
     this.relabel();
   }
@@ -478,19 +479,19 @@ export class EditUi<T extends Record<string, unknown>> {
 
   // ---------- Clipboard events ----------
 
-  private onCopy(e: ClipboardEvent, cut: boolean): void {
+  private onCut(e: ClipboardEvent): void {
     if (isFormField(e.target)) return;
     const { edit, selection, ctx } = this.h;
     const range = ctx.engine.getState().selectionRanges.at(-1);
     if (!range) return;
-    this.keys.disarm(cut ? 'x' : 'c');
-    const text = edit.copyText(range, false, true);
+    this.keys.disarm('x');
+    const text = selection.copyText(range, false, true);
     e.preventDefault();
     e.clipboardData?.setData('text/plain', text);
     e.clipboardData?.setData('text/html', selection.copyHtml(range, false));
     const n = normalizeRect(range);
-    ctx.emit(cut ? 'cobalt-cut' : 'cobalt-copy', { text, rows: n.r1 - n.r0 + 1, columns: n.c1 - n.c0 + 1 });
-    if (cut) edit.clear([range], 'Cut');
+    ctx.emit('cobalt-cut', { text, rows: n.r1 - n.r0 + 1, columns: n.c1 - n.c0 + 1 });
+    edit.clear([range], 'Cut');
   }
 
   private onPaste(e: ClipboardEvent): void {

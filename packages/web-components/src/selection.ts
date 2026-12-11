@@ -1,6 +1,11 @@
-import { numberToEditText, serializeRangeToTSV, type CellAddress, type CellRange } from '@cobalt-grid/core';
+import { getCellValue, numberToEditText, serializeRangeToTSV, type CellAddress, type CellRange } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import { columnStepForKey, type Rect } from './layout.js';
+
+// Text that starts like a formula runs as one when pasted into Excel, so a copy puts a quote in front
+// of it. Text that already starts with quotes before such a character gets one more, so the grid's
+// own paste can take exactly one off again. The same rule as the React grid.
+const FORMULA_LOOKALIKE = /^'*=/;
 
 export function normalizeRect(range: CellRange): Rect {
   return {
@@ -219,12 +224,20 @@ export class SelectionController<T extends Record<string, unknown>> {
 
   // ---------- Copy ----------
 
-  public copyText(range: CellRange, withHeaders: boolean): string {
+  /** A range as tab-separated text. With `guard`, text that looks like a formula gets a quote in front. */
+  public copyText(range: CellRange, withHeaders: boolean, guard = false): string {
     const s = this.ctx.engine.getState();
-    const headers = withHeaders ? s.visibleColumns.map((c) => c.title) : undefined;
-    const cols = this.ctx.engine.getState().visibleColumns;
+    const cols = s.visibleColumns;
+    const headers = withHeaders ? cols.map((c) => c.title) : undefined;
     const value = (r: number, c: number): unknown => {
       const v = this.ctx.copyCell(r, c);
+      if (guard && typeof v === 'string' && FORMULA_LOOKALIKE.test(v)) {
+        const col = cols[c];
+        const row = s.visibleRows[r];
+        const raw = row && col ? (row.formulas?.[col.key] ?? getCellValue(row, col)) : undefined;
+        if ((col?.dataType === undefined || col.dataType === 'text') && !(typeof raw === 'string' && raw.startsWith('='))) return `'${v}`;
+      }
+      // In the form the column's locale reads back, so a paste gives the same number
       return typeof v === 'number' ? numberToEditText(v, cols[c]?.locale) : v;
     };
     return serializeRangeToTSV(range, value, headers);

@@ -1,0 +1,64 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CobaltGridElement } from '../index';
+
+let tag = 0;
+
+async function fresh() {
+  vi.resetModules();
+  const lib = await import('../index');
+  const parts = await import('../parts');
+  const name = `edit-lazy-${tag++}`;
+  customElements.define(name, class extends lib.CobaltGridElement {});
+  const mount = (attrs: string[] = []) => {
+    const el = document.createElement(name) as CobaltGridElement;
+    for (const a of attrs) el.setAttribute(a, '');
+    document.body.appendChild(el);
+    el.columns = [{ key: 'a', title: 'A', editable: true }];
+    el.rows = [{ id: 1, a: 'x' }, { id: 2, a: 'y' }];
+    return el;
+  };
+  return { parts, mount };
+}
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('<cobalt-grid> loading the editing code', () => {
+  it('leaves it alone on a grid that cannot be edited', async () => {
+    const { parts } = await fresh();
+    const el = document.createElement('cobalt-grid') as CobaltGridElement;
+    document.body.appendChild(el);
+    el.columns = [{ key: 'a', title: 'A' }];
+    el.rows = [{ id: 1, a: 'x' }];
+    expect(parts.editingPart.status()).toBe('idle');
+    expect(parts.extrasPart.status()).toBe('idle');
+  });
+
+  it('loads it for an editable grid, and the menus only when one opens', async () => {
+    const { parts, mount } = await fresh();
+    const el = mount();
+    await vi.waitFor(() => expect(parts.editingPart.status()).toBe('ready'));
+    expect(parts.extrasPart.status()).toBe('idle');
+    el.shadowRoot!.querySelector<HTMLElement>('.cell')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.fill')).not.toBeNull());
+    el.setAttribute('formula-bar', '');
+    await vi.waitFor(() => expect(parts.extrasPart.status()).toBe('ready'));
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.fbar')).not.toBeNull());
+  });
+
+  it('keeps editing before the code has arrived, without undo', async () => {
+    const { mount } = await fresh();
+    const el = mount();
+    const seen: unknown[] = [];
+    el.addEventListener('cobalt-cell-edit', (e) => seen.push((e as CustomEvent).detail));
+    const cell = el.shadowRoot!.querySelector<HTMLElement>('.row[data-ri="0"] .cell')!;
+    cell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const input = cell.querySelector('input')!;
+    input.value = 'z';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(seen).toEqual([{ rowId: 1, colKey: 'a', value: 'z' }]);
+    expect(el.canUndo).toBe(false);
+  });
+});

@@ -1,6 +1,7 @@
 // The menus and the formula bar. This module loads the first time one is wanted, so a grid that
 // shows neither does not pay for it.
 import { colIndexToLetter, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
+import { writeClipboardText } from './clipboard.js';
 import { coerceEditValue } from './editor.js';
 import { el } from './dom.js';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
@@ -79,26 +80,41 @@ export class Extras<T extends Record<string, unknown>> {
     return menu;
   }
 
+  /** Writes text to the clipboard, and says so when it cannot */
+  private async copy(text: string): Promise<boolean> {
+    const ok = await writeClipboardText(text);
+    if (!ok) this.h.notify(this.h.ctx.t('clipboardFailed'));
+    return ok;
+  }
+
+  /** Reads the clipboard and pastes it at the selection, and says so when it cannot */
+  private pasteFromClipboard(): void {
+    const clip = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
+    const fail = () => this.h.notify(this.h.ctx.t('clipboardFailed'));
+    if (!clip?.readText) fail();
+    else clip.readText().then((text) => this.h.edit.pasteText(text), fail);
+  }
+
   private defaultItems(rowIndex: number, colIndex: number): MenuEntry[] {
-    const { ctx, edit } = this.h;
+    const { ctx, edit, selection } = this.h;
     const t = ctx.t;
     const s = ctx.engine.getState();
     const range = s.selectionRanges.at(-1) ?? { start: { rowIndex, colIndex }, end: { rowIndex, colIndex } };
     const k = (letter: string) => (isMac() ? `⌘${letter}` : `Ctrl+${letter}`);
     const items: MenuEntry[] = [
-      { label: t('copy'), shortcut: k('C'), onSelect: () => void this.h.copyText(edit.copyText(range, false, true)) },
-      { label: t('copyWithHeaders'), onSelect: () => void this.h.copyText(edit.copyText(range, true, true)) },
+      { label: t('copy'), shortcut: k('C'), onSelect: () => void this.copy(selection.copyText(range, false, true)) },
+      { label: t('copyWithHeaders'), onSelect: () => void this.copy(selection.copyText(range, true, true)) },
       {
         label: t('cut'),
         shortcut: k('X'),
         onSelect: () => {
           // Only clear once the clipboard holds the data
-          void this.h.copyText(edit.copyText(range, false, true)).then((ok) => {
+          void this.copy(selection.copyText(range, false, true)).then((ok) => {
             if (ok) edit.clear([range], 'Cut');
           });
         },
       },
-      { label: t('paste'), shortcut: k('V'), onSelect: () => this.h.pasteFromClipboard() },
+      { label: t('paste'), shortcut: k('V'), onSelect: () => this.pasteFromClipboard() },
       { label: t('clearCells'), shortcut: 'Del', onSelect: () => edit.clear(s.selectionRanges.length > 0 ? s.selectionRanges : [range]) },
     ];
     const row = s.visibleRows[rowIndex];
@@ -152,7 +168,7 @@ export class Extras<T extends Record<string, unknown>> {
       format(t('exportJson'), 'json'),
       format(t('exportPdf'), 'pdf'),
       { kind: 'separator' },
-      { label: t('copyMarkdown'), onSelect: () => void this.h.copyText(this.h.markdown()) },
+      { label: t('copyMarkdown'), onSelect: () => void this.copy(this.h.markdown()) },
     ];
     menu.show(this.render(items, () => menu.close()), t('export'), { x: ctx.isRtl() ? anchor.right : anchor.left, y: anchor.bottom + 2 });
     ctx.emit('cobalt-menu-open', { menu: 'export' });

@@ -1,4 +1,4 @@
-import type { CellRange, ColumnDef, GridRow } from '@cobalt-grid/core';
+import type { ColumnDef, GridRow } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import type { EditController } from './edit.js';
 import type { MenuController } from './menu.js';
@@ -43,10 +43,8 @@ export interface ExtrasHost<T extends Record<string, unknown>> {
   wrap: HTMLElement;
   /** The formula bar goes before this node */
   before: HTMLElement;
-  /** Writes text to the clipboard, and says so when it cannot */
-  copyText(text: string): Promise<boolean>;
-  /** Reads the clipboard and pastes it at the selection, and says so when it cannot */
-  pasteFromClipboard(): void;
+  /** Shows a short notice and announces it */
+  notify(text: string): void;
   exportAs(format: ExportFormat): void;
   /** The grid as a Markdown table */
   markdown(): string;
@@ -56,5 +54,4 @@ export interface ExtrasHost<T extends Record<string, unknown>> {
   rawAt(rowIndex: number, colIndex: number): unknown;
   isEditable(col: ColumnDef<T>, row: GridRow<T>): boolean;
   focusGrid(): void;
-  lastRange(): CellRange | undefined;
 }

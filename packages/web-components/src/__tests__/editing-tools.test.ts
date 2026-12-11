@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
-import { extrasPart } from '../parts';
+import { editingPart, extrasPart } from '../parts';
 import { parseFloatingFilter, filterToText } from '../filters';
 
 defineCobaltGridElement();
+
+// The editing code loads on demand, so it is loaded first to keep the tests in step
+await editingPart.load();
 
 type Row = Record<string, unknown>;
 
