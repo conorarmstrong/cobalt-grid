@@ -278,12 +278,6 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
   };
 
   const assist = params.assist;
-  const helping = assist !== undefined && draft.startsWith('=') && column.dataType !== 'boolean' && column.dataType !== 'select' && !(column.dataType === 'badge' && column.options);
-  useEffect(() => {
-    if (!assist) return;
-    assist.draft.set(helping ? draft : '');
-  }, [assist, draft, helping]);
-  useEffect(() => () => assist?.draft.set(''), [assist]);
   useLayoutEffect(() => {
     const sel = assistSel.current;
     const el = inputRef.current;
@@ -393,7 +387,7 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
       aria-invalid={error ? true : undefined}
       title={error}
     />
-    {helping && (
+    {assist && draft.startsWith('=') && (
       <LazyFormulaAssist
         assist={assist}
         input={inputRef as React.RefObject<HTMLInputElement | null>}

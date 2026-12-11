@@ -533,38 +533,11 @@ export class FormulaSheet<T = Record<string, unknown>> {
   }
 
   /**
-   * Gives a range a name, so a formula can say `=SUM(Sales)`. `range` is `A1` text read against the current
-   * view, such as `B2:B10`, `$A$1`, `C:C` or `2:4`, and is bound to row and column keys now, so the name keeps
-   * its cells when rows move. Returns false, and changes nothing, when the name or the range cannot be used.
-   * A name reads in any case. Results that use it are worked out again.
-   */
-  defineName(name: string, range: string): boolean {
-    if (!isValidRangeName(name) || !NAME_RANGE.test(range)) return false;
-    const bound = this.positional ? range.trim() : this.bind('=' + range.trim()).slice(1);
-    if (bound.includes('#REF!')) return false;
-    this.names.set(name.toUpperCase(), { name, bound });
-    this.namesChanged();
-    return true;
-  }
-
-  /** Removes a name. Formulas that used it give `#NAME?`. Returns false when there was none. */
-  removeName(name: string): boolean {
-    const had = this.names.delete(name.toUpperCase());
-    if (had) this.namesChanged();
-    return had;
-  }
-
-  /** The names and the ranges they hold, as `A1` text for the current view */
-  getNames(): Record<string, string> {
-    const out: Record<string, string> = {};
-    const maps = this.getViewMaps();
-    for (const { name, bound } of this.names.values()) out[name] = bindingToText('=' + bound, maps, false).slice(1);
-    return out;
-  }
-
-  /**
-   * Replaces every name with `names`, read against the current view. Does nothing when `names` holds what it
-   * held last time, so it can be called on every draw. A name that cannot be used is left out.
+   * Gives ranges names, so a formula can say `=SUM(Sales)`. Replaces every name. Each range is `A1` text read
+   * against the current view, such as `B2:B10`, `$A$1`, `C:C` or `2:4`, and is bound to row and column keys now,
+   * so a name keeps its cells when rows move. A name or range that cannot be used is left out. Does nothing
+   * when `names` holds what it held last time, so it can be called on every draw. Results that use a name are
+   * worked out again when the names change.
    */
   setNames(names: Record<string, string> | undefined): void {
     const key = names ? JSON.stringify(names) : '';

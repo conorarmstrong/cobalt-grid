@@ -1697,15 +1697,9 @@ The code loads when the first formula is typed, as part `'formulaAssist'`. The o
 
 ### Named ranges
 
-`namedRanges` on the grid, or `defineName`, `removeName`, `getNames` and `setNames` on a `FormulaSheet`, give a range a name that formulas can use.
+`namedRanges` on the grid, or `setNames` on a `FormulaSheet` you own, give ranges names that formulas can use. `setNames(names: Record<string, string> | undefined)` replaces every name. It does nothing when `names` holds what it held last time, so it is safe to call on every draw.
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `defineName` | `(name: string, range: string) => boolean` | `range` is `A1` text read against the current view: `B2:B10`, `$A$1`, `C:C` or `2:4`. It is bound to keys at once. Returns `false`, and changes nothing, for a name or range that cannot be used. |
-| `removeName` | `(name: string) => boolean` | Formulas that used it give `#NAME?`. |
-| `getNames` | `() => Record<string, string>` | Each name with its range as `A1` text for the current view. |
-| `setNames` | `(names: Record<string, string> \| undefined) => void` | Replaces every name. Does nothing when `names` holds what it held last time. |
-| `isValidRangeName` | `(name: string) => boolean` | Letters, digits, underscores and dots, not starting with a digit, not a cell address such as `Q4` and not `TRUE` or `FALSE`. |
+Each range is `A1` text read against the current view: `B2:B10`, `$A$1`, `C:C` or `2:4`. It is bound to row and column keys when the names change, so a name keeps its cells through sorting and filtering. A name or range that cannot be used is left out. `isValidRangeName(name)` is true for letters, digits, underscores and dots, not starting with a digit, that are not a cell address such as `Q4` and not `TRUE` or `FALSE`.
 
 A name is replaced by its range where the formula is read, outside strings and function calls. A name works in the same sheet only. `forExport` and the XLSX export write the range, since a file has no names of ours.
 

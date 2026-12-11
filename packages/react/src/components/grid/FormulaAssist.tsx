@@ -32,6 +32,12 @@ export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssis
   const state = useRef({ text, caret });
   state.current = { text, caret };
 
+  // The cells the formula names are outlined by the grid body, which reads the text from here
+  useEffect(() => {
+    assist.draft.set(text);
+  }, [assist, text]);
+  useEffect(() => () => assist.draft.set(''), [assist]);
+
   // The caret moves without the text changing, for example on an arrow key or a click in the box
   useEffect(() => {
     const el = input.current;
