@@ -3,7 +3,7 @@ import { filterRows, getCellValue } from './data-pipeline.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
 import { ServerGroupTree } from './server-groups.js';
-import { querySignature, resolveLevelSize } from './server-total.js';
+import { fetchBlock, querySignature, resolveLevelSize } from './server-total.js';
 import type {
   AggregationFnName,
   AuditEntry,
@@ -1172,6 +1172,8 @@ interface CachedBlock<T> {
   rows: GridRow<T>[];
   /** Monotonic access counter (Date.now() ties made eviction order wrong). */
   lastAccessed: number;
+  /** When the response arrived, for `cacheTtl`. */
+  loadedAt: number;
 }
 
 /**
@@ -1203,6 +1205,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   private previous: Map<number, CachedBlock<T>> | null = null;
   /** Blocks of the new query that have to arrive before `previous` is dropped. */
   private awaiting: Set<number> | null = null;
+  /** Set by a refresh: blocks are fetched without asking the data source's cache, until the query changes. */
+  private skipCache = false;
   /** Lazy groups, used when the query has group columns. Each group has its own block cache. */
   public readonly groups: ServerGroupTree<T>;
 
@@ -1333,11 +1337,20 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     const sig = querySignature(query);
     if (sig === this.querySignature) return;
     this.querySignature = sig;
+    this.skipCache = false;
     this.reset();
   }
 
+  /** True when the block was marked stale, or has outlived `cacheTtl`. */
   public isBlockStale(blockIndex: number): boolean {
-    return this.stale.has(blockIndex);
+    if (this.stale.has(blockIndex)) return true;
+    const ttl = this.dataSource.cacheTtl;
+    const block = this.cache.get(blockIndex);
+    if (block && typeof ttl === 'number' && ttl >= 0 && Date.now() - block.loadedAt > ttl) {
+      this.stale.add(blockIndex);
+      return true;
+    }
+    return false;
   }
 
   public getStaleBlockCount(): number {
@@ -1394,6 +1407,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   }
 
   public invalidate(): void {
+    this.skipCache = true;
+    this.groups.bypassCache();
     this.reset();
     this.notify();
   }
@@ -1420,7 +1435,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       if (cached) {
         cached.lastAccessed = ++this.tick;
         // A stale block is refetched, with its old rows kept until the new ones arrive
-        if (!this.stale.has(b)) continue;
+        if (!this.isBlockStale(b)) continue;
       }
       if (pending) {
         if (first) this.awaiting!.add(b);
@@ -1434,18 +1449,18 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       const blockStart = b * this.blockSize;
       const blockEnd = blockStart + this.blockSize;
       const load = (async () => {
-        const res: ServerBlockResponse<T> = await this.dataSource.getRows({
-          ...query,
-          startRow: blockStart,
-          endRow: blockEnd,
-        });
+        const res: ServerBlockResponse<T> = await fetchBlock(
+          this.dataSource,
+          { ...query, startRow: blockStart, endRow: blockEnd },
+          Boolean(cached) || this.skipCache
+        );
         if (epoch !== this.epoch) return; // stale: invalidated or query changed while in flight
         const normalized = this.normalizeBlock(res.rows, blockStart);
         ({ total: this.totalRows, more: this.more } = resolveLevelSize(res, blockStart, res.rows.length, this.blockSize, {
           total: this.totalRows,
           more: this.more,
         }));
-        this.cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.tick });
+        this.cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.tick, loadedAt: Date.now() });
         this.places = null;
         if (this.awaiting) {
           this.awaiting.delete(b);

@@ -459,6 +459,23 @@ export interface ServerEditError {
   rowIds?: RowId[];
 }
 
+/** Where a data source keeps block responses, so a block seen before is not asked for again. */
+export interface ServerBlockCache<T = Record<string, unknown>> {
+  /** The response kept for `key`, or `undefined`. May answer later. */
+  get: (key: string) => ServerBlockResponse<T> | undefined | Promise<ServerBlockResponse<T> | undefined>;
+  set: (key: string, response: ServerBlockResponse<T>) => void;
+  /** Called by `refreshServerSide`. Without it, a refresh still skips the cache for the blocks it fetches. */
+  clear?: () => void;
+}
+
+/** Block settings for one level of server-side groups. */
+export interface ServerLevelOptions {
+  /** Rows or groups per block at this level. */
+  blockSize?: number;
+  /** Blocks kept for each open group at this level. */
+  maxCachedBlocks?: number;
+}
+
 /** A failed block load, given to `ServerDataSource.onLoadError`. */
 export interface ServerLoadError {
   /** What `getRows` rejected with. */
@@ -483,6 +500,21 @@ export interface ServerDataSource<T = Record<string, unknown>> {
    * is true meanwhile. Flat grids only. Off by default.
    */
   keepPreviousRows?: boolean;
+  /**
+   * How long, in milliseconds, a loaded block is trusted. An older block keeps showing and is
+   * fetched again when it is next in view. Without it a block stays until evicted or marked stale.
+   */
+  cacheTtl?: number;
+  /**
+   * Keeps responses outside the grid, keyed by the request. A hit answers without calling
+   * `getRows`. A block that is stale, or fetched after `refreshServerSide`, skips it. See `createServerCache`.
+   */
+  cache?: ServerBlockCache<T>;
+  /**
+   * Block settings by level of server-side groups. Index 0 is the outermost groups, and the index
+   * after the last group column is the rows. A level left out uses `blockSize` and `maxCachedBlocks`.
+   */
+  levels?: ServerLevelOptions[];
   /**
    * Makes cells editable. Called with the edited cells, one entry per row. The grid shows
    * the edit at once as pending, and confirms or rolls it back from the result. A rejected

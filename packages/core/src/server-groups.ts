@@ -6,7 +6,7 @@ import type {
   ServerDataSource,
   ServerGroup,
 } from './types.js';
-import { querySignature, resolveLevelSize } from './server-total.js';
+import { fetchBlock, querySignature, resolveLevelSize } from './server-total.js';
 
 type Query = Omit<ServerBlockRequest, 'startRow' | 'endRow'>;
 
@@ -20,11 +20,16 @@ interface Cached<T> {
   /** The group path of each row that is a group, `null` for a leaf row. */
   paths: Array<unknown[] | null>;
   lastAccessed: number;
+  /** When the response arrived, for `cacheTtl`. */
+  loadedAt: number;
 }
 
 /** The rows or groups of one position in the tree, with its own block cache. */
 interface Level<T> {
   path: unknown[];
+  /** Rows or groups per block at this level. */
+  blockSize: number;
+  maxCachedBlocks: number;
   total: number;
   /** True when the server gave no total and more rows follow the known ones. */
   more: boolean;
@@ -36,6 +41,9 @@ interface Level<T> {
   staleInFlight: Set<number>;
   lastAccessed: number;
 }
+
+const positive = (n: number | undefined, fallback: number): number =>
+  typeof n === 'number' && Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
 
 const pathId = (path: unknown[]): string => JSON.stringify(path);
 
@@ -60,6 +68,8 @@ export class ServerGroupTree<T = Record<string, unknown>> {
   private epoch = 0;
   private tick = 0;
   private rootTotalHint = 0;
+  /** Set by `skipCache`: blocks are fetched without asking the data source's cache until the query changes. */
+  private skipCache = false;
   private listeners = new Set<() => void>();
 
   constructor(
@@ -83,8 +93,11 @@ export class ServerGroupTree<T = Record<string, unknown>> {
     const id = pathId(path);
     let lv = this.levels.get(id);
     if (!lv) {
+      const own = this.dataSource.levels?.[path.length];
       lv = {
         path,
+        blockSize: positive(own?.blockSize, this.blockSize),
+        maxCachedBlocks: positive(own?.maxCachedBlocks, this.maxCachedBlocks),
         total,
         more: false,
         loaded: false,
@@ -125,8 +138,26 @@ export class ServerGroupTree<T = Record<string, unknown>> {
     this.columns = query.groupColumns;
     if (sig === this.querySignature) return false;
     this.querySignature = sig;
+    this.skipCache = false;
     this.reset();
     return true;
+  }
+
+  /** Make every block fetched from now on skip the data source's cache. */
+  public bypassCache(): void {
+    this.skipCache = true;
+  }
+
+  /** True when the block was marked stale, or has outlived `cacheTtl`. */
+  private isStale(lv: Level<T>, b: number): boolean {
+    if (lv.stale.has(b)) return true;
+    const ttl = this.dataSource.cacheTtl;
+    const block = lv.blocks.get(b);
+    if (block && typeof ttl === 'number' && ttl >= 0 && Date.now() - block.loadedAt > ttl) {
+      lv.stale.add(b);
+      return true;
+    }
+    return false;
   }
 
   public getCachedBlockCount(): number {
@@ -224,12 +255,12 @@ export class ServerGroupTree<T = Record<string, unknown>> {
     const rows: GridRow<T>[] = [];
     let loading = 0;
     const wanted: Array<{ level: Level<T>; block: number }> = [];
-    const bs = this.blockSize;
     let idx = 0;
     const innermost = this.columns.length;
 
     const walk = (lv: Level<T>): void => {
       lv.lastAccessed = ++this.tick;
+      const bs = lv.blockSize;
       // A level whose size is not known yet has no blocks to walk. Ask for its first.
       if (range && !lv.loaded && lv.total === 0 && idx <= range[1]) wanted.push({ level: lv, block: 0 });
       for (let start = 0, b = 0; start < lv.total; start += bs, b++) {
@@ -257,7 +288,7 @@ export class ServerGroupTree<T = Record<string, unknown>> {
           }
         }
         // The block's span in the flat list includes any groups opened inside it
-        if (range && blockFirst <= range[1] && idx - 1 >= range[0] && (!block || lv.stale.has(b))) {
+        if (range && blockFirst <= range[1] && idx - 1 >= range[0] && (!block || this.isStale(lv, b))) {
           wanted.push({ level: lv, block: b });
         }
       }
@@ -314,21 +345,22 @@ export class ServerGroupTree<T = Record<string, unknown>> {
 
   private load(lv: Level<T>, b: number, query: Query): Promise<void> {
     const epoch = this.epoch;
-    const blockStart = b * this.blockSize;
+    const blockStart = b * lv.blockSize;
+    // A block already held is being refreshed, so the cache would only give the same rows back
+    const fresh = lv.blocks.has(b) || this.skipCache;
     lv.staleInFlight.delete(b);
     const run = (async () => {
-      const res: ServerBlockResponse<T> = await this.dataSource.getRows({
-        ...query,
-        groupKeys: lv.path,
-        startRow: blockStart,
-        endRow: blockStart + this.blockSize,
-      });
+      const res: ServerBlockResponse<T> = await fetchBlock(
+        this.dataSource,
+        { ...query, groupKeys: lv.path, startRow: blockStart, endRow: blockStart + lv.blockSize },
+        fresh
+      );
       if (epoch !== this.epoch) return;
       ({ total: lv.total, more: lv.more } = resolveLevelSize(
         res,
         blockStart,
         res.groups ? res.groups.length : res.rows.length,
-        this.blockSize,
+        lv.blockSize,
         { total: lv.loaded ? lv.total : 0, more: lv.more }
       ));
       lv.loaded = true;
@@ -336,7 +368,7 @@ export class ServerGroupTree<T = Record<string, unknown>> {
       if (lv.staleInFlight.delete(b)) lv.stale.add(b);
       else lv.stale.delete(b);
       for (const k of Array.from(lv.blocks.keys())) {
-        if (k * this.blockSize >= lv.total) {
+        if (k * lv.blockSize >= lv.total) {
           lv.blocks.delete(k);
           lv.stale.delete(k);
         }
@@ -370,14 +402,14 @@ export class ServerGroupTree<T = Record<string, unknown>> {
         rows.push(this.groupRow(g, groupKey, field, depth, data as T));
         paths.push(path);
       }
-      return { rows, paths, lastAccessed: ++this.tick };
+      return { rows, paths, lastAccessed: ++this.tick, loadedAt: Date.now() };
     }
     const leaves = this.normalize(res.rows, blockStart).map((r) => {
       // Fallback ids are positional, so keep them apart between groups
       const id = depth > 0 && typeof r.id === 'string' && r.id.startsWith('ssrm-') ? `${r.id}@${pathId(lv.path)}` : r.id;
       return { ...r, id, kind: 'data' as const, depth };
     });
-    return { rows: leaves, paths: leaves.map(() => null), lastAccessed: ++this.tick };
+    return { rows: leaves, paths: leaves.map(() => null), lastAccessed: ++this.tick, loadedAt: Date.now() };
   }
 
   private groupRow(g: ServerGroup, groupKey: string, field: ColumnKey, depth: number, data: T): GridRow<T> {
@@ -396,7 +428,7 @@ export class ServerGroupTree<T = Record<string, unknown>> {
   }
 
   private evictBlocks(lv: Level<T>): void {
-    while (lv.blocks.size > this.maxCachedBlocks) {
+    while (lv.blocks.size > lv.maxCachedBlocks) {
       let oldest: number | null = null;
       let at = Infinity;
       for (const [k, v] of lv.blocks) {

@@ -1,3 +1,5 @@
+import type { ServerBlockRequest, ServerBlockResponse, ServerDataSource } from './types.js';
+
 /** What a block response says about the size of its level. */
 export interface TotalSource {
   totalRows?: number;
@@ -32,4 +34,25 @@ export function resolveLevelSize(res: TotalSource, blockStart: number, count: nu
 /** A query as text, to see whether it has changed. A filter value may be a bigint, which JSON cannot hold. */
 export function querySignature(query: unknown): string {
   return JSON.stringify(query, (_k, v: unknown) => (typeof v === 'bigint' ? `${v}n` : v));
+}
+
+/**
+ * Ask for a block, through the data source's `cache` when it has one. `fresh` skips the lookup,
+ * for a block that is known to be out of date. A response is kept either way.
+ */
+export async function fetchBlock<T>(
+  ds: ServerDataSource<T>,
+  request: ServerBlockRequest,
+  fresh: boolean
+): Promise<ServerBlockResponse<T>> {
+  const cache = ds.cache;
+  if (!cache) return ds.getRows(request);
+  const key = querySignature(request);
+  if (!fresh) {
+    const hit = await cache.get(key);
+    if (hit) return hit;
+  }
+  const res = await ds.getRows(request);
+  cache.set(key, res);
+  return res;
 }

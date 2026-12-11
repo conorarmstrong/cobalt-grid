@@ -1274,6 +1274,7 @@ export class GridEngine<T = Record<string, unknown>> {
   public refreshServerSide(): void {
     if (!this.ssrm) return;
     this.ssrmQuerySig = '\u0000refresh';
+    this.serverSource?.cache?.clear?.();
     this.ssrm.invalidate();
   }
 
