@@ -26,3 +26,4 @@ export * from './find-search.js';
 export * from './column-defaults.js';
 export * from './column-groups.js';
 export * from './rich-types.js';
+export * from './sheet-tools.js';
