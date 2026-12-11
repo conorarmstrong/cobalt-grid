@@ -11,7 +11,8 @@ function escapeText(text: string): string {
  * Prints an HTML table through the browser's print dialog, from a hidden frame so the page itself is
  * not touched. `table` must be escaped HTML, as `exportToHTML` writes it. The page is not changed.
  */
-export function printTable(table: string, title: string, dir: 'ltr' | 'rtl'): void {
+export function printTable(table: string, title: string, rtl: boolean): void {
+  const dir = rtl ? 'rtl' : 'ltr';
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.tabIndex = -1;
