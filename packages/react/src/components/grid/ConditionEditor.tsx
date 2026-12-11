@@ -7,7 +7,7 @@ import { charFilter, dayText, relativeChoices, RELATIVE_LABELS } from './filterP
 import type { Translate } from './locale.js';
 import { percentBoxText, percentFilterValue } from '@cobalt-grid/core/internal';
 
-interface Row {
+export interface Row {
   id: number;
   op: string;
   v1: string;
@@ -53,7 +53,7 @@ function blankRow(choices: OperatorChoice[], startOp?: string): Row {
 }
 
 /** Builds the filter for the rows that are filled in, or null when none is. */
-function buildFilter(
+export function buildFilter(
   colKey: string,
   rows: Row[],
   choices: OperatorChoice[],
