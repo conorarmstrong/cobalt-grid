@@ -232,7 +232,7 @@ History covers cell edits, formula bar edits, paste, cut, clear, fill and boolea
 | Ctrl + mouse wheel | With `enableZoom`, zoom the sheet. |
 | Click a chevron | Expand or collapse a group, tree node or master-detail row. |
 
-Dragging does not scroll the grid when you reach an edge. To extend a range past the visible area, scroll first and Shift + click, or use Shift with the arrow keys.
+Dragging a range, the fill handle, a row or a column past an edge of the grid scrolls it, faster the further the pointer goes. Fingers and pens work too. See [Touch and pen](API.md#touch-and-pen).
 
 ## Mouse: headers
 
@@ -291,14 +291,14 @@ The attributes below are what the code sets.
 
 | Element | Role and attributes |
 | --- | --- |
-| Scrolling body | `role="grid"`, or `role="treegrid"` when grouping, tree data or master-detail is on. It has `tabindex="0"`, `aria-multiselectable="true"`, `aria-rowcount` (data rows plus one for the header), `aria-colcount` (visible columns, not counting the checkbox and drag columns), `aria-busy` while loading, `aria-activedescendant` pointing at the focused header cell, or else the active cell. |
+| Scrolling body | `role="grid"`, with `aria-label`, `aria-labelledby` and `aria-describedby` from the props, or `role="treegrid"` when grouping, tree data or master-detail is on. It has `tabindex="0"`, `aria-multiselectable="true"`, `aria-rowcount` (data rows plus one for the header), `aria-colcount` (visible columns, not counting the checkbox and drag columns), `aria-busy` while loading, `aria-activedescendant` pointing at the focused header cell, or else the active cell. |
 | Header block and body | `role="rowgroup"`. |
 | Header row | `role="row"`, `aria-rowindex="1"`. |
 | Column band row | `role="row"`. Bands are `role="columnheader"`, with `aria-expanded` when they can collapse. |
 | Header cell | `role="columnheader"`, `aria-colindex`, `aria-sort` (`ascending`, `descending`, or `none`; omitted when the column is not sortable). It has an id, so `aria-activedescendant` can point at it. |
 | Floating filter row | `role="row"` with no `aria-rowindex`. Each cell is `role="gridcell"` with `aria-colindex` and an id for `aria-activedescendant`. Each input has `aria-label="Filter <title>"`. The checkbox and drag cells at the start of the header and filter rows are `role="columnheader"` and `role="gridcell"`, so no input sits directly in a row. |
 | Body row | `role="row"`, `aria-rowindex` (index plus 2), `aria-selected` when row selection is on, `aria-expanded` for group and expandable rows, `aria-level` (depth plus 1) when the row has a depth (both are valid because the root is then a treegrid), `aria-busy` on server-side placeholder rows. |
-| Body cell | `role="gridcell"`, `aria-colindex`, `aria-selected` on the active cell, `aria-invalid` on cells with an error (not a warning). The active cell has the id that `aria-activedescendant` refers to. |
+| Body cell | `role="gridcell"`, or `role="rowheader"` in a column with `rowHeader`, `aria-colindex`, `aria-selected` on the active cell, `aria-invalid` on cells with an error (not a warning). The active cell has the id that `aria-activedescendant` refers to. |
 | Pinned top and bottom rows | `role="row"` and cells, with no `aria-rowindex`. |
 | Group row | `role="row"`. The expand button sits in a `role="gridcell"` overlay, so it is never a direct child of the row. |
 | Master-detail row | `role="row"` with one `role="gridcell"` holding the detail content. |
