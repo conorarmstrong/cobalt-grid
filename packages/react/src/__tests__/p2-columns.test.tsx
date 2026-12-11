@@ -348,3 +348,83 @@ describe('autoSizeOptions', () => {
     expect(widthOf(m)).toBe(60 * 8 + 24 + 2);
   });
 });
+
+describe('dragToPin and dragToHide', () => {
+  const dragEvent = (type: string, el: Element, extra: Record<string, unknown> = {}) => {
+    const transfer = { effectAllowed: '', dropEffect: 'move', setData: () => undefined, getData: () => '' };
+    const ev = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer: transfer }, extra);
+    act(() => {
+      el.dispatchEvent(ev);
+    });
+    return ev;
+  };
+  const rect = (el: Element, r: { left: number; right: number; top: number; bottom: number }) => {
+    el.getBoundingClientRect = () => ({ ...r, x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top, toJSON: () => ({}) }) as DOMRect;
+  };
+  const setup = (props: Partial<Props>) => {
+    const m = mount({ columns: [...COLS, { key: 'id', title: 'Id', width: 100 }], ...props });
+    const root = q(m.container, '.cg-root') as HTMLElement;
+    rect(viewport(m), { left: 0, right: 500, top: 0, bottom: 300 });
+    rect(root, { left: 0, right: 500, top: 0, bottom: 300 });
+    return { m, root };
+  };
+
+  it('does nothing without the props', () => {
+    const { m, root } = setup({});
+    dragEvent('dragstart', header(m, 'n'));
+    dragEvent('dragover', header(m, 'a'), { clientX: 5, clientY: 20 });
+    expect(root.className).not.toContain('cg-drag-pin');
+    dragEvent('drop', header(m, 'a'), { clientX: 5, clientY: 20 });
+    expect(state(m).pinnedColumns.n).toBeUndefined();
+  });
+
+  it('pins at the start and end edges, and shows where', () => {
+    const { m, root } = setup({ dragToPin: true });
+    dragEvent('dragstart', header(m, 'n'));
+    const over = dragEvent('dragover', header(m, 'a'), { clientX: 10, clientY: 20 });
+    expect(over.defaultPrevented).toBe(true);
+    expect(root.classList.contains('cg-drag-pin-start')).toBe(true);
+    dragEvent('drop', header(m, 'a'), { clientX: 10, clientY: 20 });
+    expect(state(m).pinnedColumns.n).toBe('left');
+    expect(root.classList.contains('cg-drag-pin-start')).toBe(false);
+    dragEvent('dragend', header(m, 'n'), { dataTransfer: { dropEffect: 'move' } });
+    dragEvent('dragstart', header(m, 'id'));
+    dragEvent('dragover', header(m, 'a'), { clientX: 495, clientY: 20 });
+    expect(root.classList.contains('cg-drag-pin-end')).toBe(true);
+    dragEvent('drop', header(m, 'a'), { clientX: 495, clientY: 20 });
+    expect(state(m).pinnedColumns.id).toBe('right');
+  });
+
+  it('mid-grid is an ordinary drag, and a lockPinned column is not pinned', () => {
+    const { m, root } = setup({ dragToPin: true, columns: [{ key: 'a', title: 'A', width: 100, lockPinned: true }, COLS[1]] });
+    dragEvent('dragstart', header(m, 'a'));
+    dragEvent('dragover', header(m, 'n'), { clientX: 10, clientY: 20 });
+    expect(root.className).not.toContain('cg-drag-pin');
+    dragEvent('drop', header(m, 'n'), { clientX: 10, clientY: 20 });
+    expect(state(m).pinnedColumns.a).toBeUndefined();
+    dragEvent('dragend', header(m, 'a'), { dataTransfer: { dropEffect: 'none' } });
+    dragEvent('dragstart', header(m, 'n'));
+    dragEvent('dragover', header(m, 'a'), { clientX: 250, clientY: 20 });
+    expect(root.className).not.toContain('cg-drag-pin');
+  });
+
+  it('hides a column dropped outside the grid, and not one dropped inside it', () => {
+    const { m } = setup({ dragToHide: true });
+    dragEvent('dragstart', header(m, 'n'));
+    dragEvent('dragover', header(m, 'a'), { clientX: 250, clientY: 20 });
+    dragEvent('dragend', header(m, 'n'), { dataTransfer: { dropEffect: 'none' } });
+    expect(state(m).hiddenColumns.has('n')).toBe(false);
+    dragEvent('dragstart', header(m, 'n'));
+    dragEvent('dragover', document.body, { clientX: 900, clientY: 20 });
+    dragEvent('dragend', header(m, 'n'), { dataTransfer: { dropEffect: 'none' } });
+    expect(state(m).hiddenColumns.has('n')).toBe(true);
+  });
+
+  it('keeps the last column and honours lockVisible', () => {
+    const { m } = setup({ dragToHide: true, columns: [{ key: 'a', title: 'A', width: 100, lockVisible: true }, COLS[1]] });
+    dragEvent('dragstart', header(m, 'a'));
+    dragEvent('dragover', document.body, { clientX: 900, clientY: 20 });
+    dragEvent('dragend', header(m, 'a'), { dataTransfer: { dropEffect: 'none' } });
+    expect(state(m).hiddenColumns.has('a')).toBe(false);
+  });
+});

@@ -95,6 +95,7 @@ import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './gr
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowSelection } from './grid/rowSelection.js';
 import { headerSizeStyle } from './grid/headerSizing.js';
+import { useColumnDragActions } from './grid/columnDragActions.js';
 import { useColumnSelect } from './grid/columnSelect.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
 import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
@@ -346,6 +347,14 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
    * fit columns to content. See `AutoSizeOptions`.
    */
   autoSizeOptions?: AutoSizeOptions<T>;
+  /**
+   * Drag a column header to the start or end edge of the grid and drop it to pin it there. A pinned
+   * column dropped on an unpinned one is unpinned. Columns with `lockPinned` or `pinnable: false` are left alone.
+   * Mouse and pen only. The column menu does the same from the keyboard.
+   */
+  dragToPin?: boolean;
+  /** Drag a column header out of the grid and drop it to hide it. Mouse and pen only. The column menu does the same from the keyboard. */
+  dragToHide?: boolean;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -459,6 +468,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     groupHeaderHeight,
     floatingFilterHeight,
     autoSizeOptions,
+    dragToPin = false,
+    dragToHide = false,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
@@ -531,6 +542,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [chartState, setChartState] = useState<{ open: boolean; type: ChartType }>({ open: false, type: 'bar' });
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   useGroupShowStart(engine, resolvedColumns, collapsedGroups);
+  useColumnDragActions({ rootRef, engine, dragToPin, dragToHide, rtl });
   const [dragOverRowId, setDragOverRowId] = useState<RowId | null>(null);
   const [groupPanelOver, setGroupPanelOver] = useState(false);
   const [formulaBarValue, setFormulaBarValue] = useState('');
