@@ -34,6 +34,7 @@ import {
   type ColumnLayout,
 } from './layout.js';
 import type { Translate } from './locale.js';
+import type { CellFlash } from './useCellFlash.js';
 import { RemoteCursorMarks, cursorsForColumn, type RemoteCursor } from './remoteCursors.js';
 
 export type EditMove = 'down' | 'up' | 'right' | 'left' | null;
@@ -187,6 +188,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   selectable?: boolean;
   /** The number the row numbers column shows, undefined for rows that have none */
   rowNumber?: number;
+  /** Flashes asked for by `api.flashCells` on this row's cells, by column key */
+  flashes?: ReadonlyMap<string, CellFlash>;
 }
 
 // ==================== CELL EDITOR ====================
@@ -486,6 +489,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     extraStyle,
     selectable,
     rowNumber,
+    flashes,
   } = props;
 
   const segments = useMemo(() => parseRowRangeKey(rangeKey), [rangeKey]);
@@ -793,6 +797,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       }
     }
 
+    const manual = interactive ? flashes?.get(col.key) : undefined;
+
     return (
       <div
         key={col.key}
@@ -809,6 +815,14 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         data-ck={wrap && interactive ? col.key : undefined}
       >
         {flash}
+        {manual && (
+          <span
+            key={`m${manual.seq}`}
+            className={`cg-flash cg-flash-${manual.tone}`}
+            style={{ animationDuration: `${manual.duration}ms` }}
+            aria-hidden="true"
+          />
+        )}
         {content}
         {marks && <RemoteCursorMarks cursors={marks} t={ctx.t} />}
         {change?.pending && <span className="cg-sr-only">{ctx.t('changePending')}</span>}

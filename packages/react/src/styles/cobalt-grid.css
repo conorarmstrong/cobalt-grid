@@ -2835,3 +2835,8 @@
 .cg-row-footer .cg-footer-cell {
   font-variant-numeric: tabular-nums;
 }
+
+/* Flash from api.flashCells */
+.cg-flash-neutral {
+  background: var(--cg-flash-neutral, color-mix(in srgb, var(--cg-accent) 32%, transparent));
+}

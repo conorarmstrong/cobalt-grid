@@ -49,3 +49,4 @@ export type {
   RowEditStartParams,
   RowEditStopParams,
 } from './components/grid/editing.js';
+export type { FlashCellRef, FlashOptions } from './components/grid/useCellFlash.js';

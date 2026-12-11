@@ -99,6 +99,7 @@ import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.j
 import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
 import { useColumnEvents, type ColumnEventHandlers } from '../hooks/useColumnEvents.js';
 import { usePagerSize } from '../hooks/usePagerSize.js';
+import { useCellFlash, type FlashCellRef, type FlashOptions } from './grid/useCellFlash.js';
 import { ColumnFooterRow } from './grid/ColumnFooterRow.js';
 import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
@@ -150,6 +151,12 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   findPrevious: () => void;
   /** Close the find bar and clear the highlights. */
   closeFind: () => void;
+  /**
+   * Flashes cells for a while, by row id and column key. Cells that are not in view flash when
+   * they are scrolled to, until the time is up. Unknown cells are ignored. At most 5000 cells a call.
+   * Nothing is drawn when the user prefers reduced motion.
+   */
+  flashCells: (cells: FlashCellRef[], options?: FlashOptions) => void;
   /** The grid's `context` prop, as it is now. For callbacks that are given `api` but not `context`. */
   getContext: () => unknown;
 }
@@ -1184,6 +1191,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     exportNowRef.current(format, options);
   }, [showNotice, t]);
 
+  const { flashRows, flashCells } = useCellFlash();
   const contextRef = useRef(context);
   contextRef.current = context;
 
@@ -1220,6 +1228,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       findPrevious: () => findRef.current.findPrevious(),
       closeFind: () => findRef.current.closeFind(),
       getContext: () => contextRef.current,
+      flashCells,
     };
     return new Proxy(target, {
       get(obj, prop: string) {
@@ -1230,7 +1239,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return prop in obj || prop in hookRef.current;
       },
     }) as unknown as CobaltGridApi<T>;
-  }, [autoSizeColumns, engine, exportAs, focusGrid, scrollToCell, setZoom, startEditing]);
+  }, [autoSizeColumns, engine, exportAs, flashCells, focusGrid, scrollToCell, setZoom, startEditing]);
 
   const readyFired = useRef(false);
   useEffect(() => {
@@ -1980,6 +1989,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         extraStyle={styling?.style}
         selectable={row && layout.selectsRows ? engine.isRowSelectable(row) : undefined}
         rowNumber={rowNums && row ? rowNums.at(item.index) : undefined}
+        flashes={row ? flashRows.get(row.id) : undefined}
       />
     );
   }
