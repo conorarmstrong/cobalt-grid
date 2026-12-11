@@ -6,6 +6,8 @@ export interface SparklineProps {
   config?: SparklineConfig;
   width?: number;
   height?: number;
+  /** Accessible name. Default `Sparkline`. */
+  label?: string;
 }
 
 /**
@@ -16,6 +18,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
   config = { type: 'line' },
   width = 110,
   height = 24,
+  label = 'Sparkline',
 }) => {
   if (!Array.isArray(values) || values.length === 0) return null;
 
@@ -34,7 +37,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
     const barW = Math.max(2, w / values.length - 1.5);
     const midY = pad + h / 2;
     return (
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-label="Sparkline">
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-label={label}>
         {values.map((v, i) => {
           if (!Number.isFinite(v)) return null;
           const x = pad + (i * w) / values.length;
@@ -82,7 +85,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
     .join(' L ')} L ${points[points.length - 1].x.toFixed(1)},${pad + h} Z`;
 
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-label="Sparkline">
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-label={label}>
       {config.type === 'area' && (
         <path d={areaPath} fill={color} fillOpacity={config.fillOpacity ?? 0.22} />
       )}

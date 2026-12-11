@@ -61,6 +61,8 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
 export interface RowContext<T = Record<string, unknown>> {
   gridId: string;
   t: Translate;
+  /** The grid's locale, for counts. Without it the browser's is used. */
+  locale?: string;
   getValue: (rowIndex: number, colIndex: number) => unknown;
   getEditValue: (rowIndex: number, colIndex: number) => unknown;
   getValidation: (row: GridRowModel<T>, col: ColumnDef<T>) => ValidationResult | undefined;
@@ -224,7 +226,7 @@ function renderBuiltIn<T>(
   switch (col.dataType) {
     case 'sparkline':
       return Array.isArray(value) && value.length > 0 ? (
-        <Sparkline values={value as number[]} config={col.sparkline} />
+        <Sparkline values={value as number[]} config={col.sparkline} label={ctx.t('sparklineLabel')} />
       ) : null;
     case 'badge': {
       if (value === null || value === undefined || value === '') return null;
@@ -262,7 +264,7 @@ function renderBuiltIn<T>(
       if (value === null || value === undefined || value === '') return null;
       const stars = Math.max(0, Math.min(5, Math.round(Number(value) || 0)));
       return (
-        <span className="cg-rating" role="img" aria-label={`${stars} / 5`}>
+        <span className="cg-rating" role="img" aria-label={ctx.t('ratingLabel', { n: stars })}>
           <span className="cg-rating-on">{'★'.repeat(stars)}</span>
           <span className="cg-rating-off">{'★'.repeat(5 - stars)}</span>
         </span>
@@ -675,7 +677,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
                   ? ctx.t('blanks')
                   : String(row.groupValue)}
               </span>
-              <span className="cg-group-count">{(row.groupChildCount ?? 0).toLocaleString()}</span>
+              <span className="cg-group-count">{(row.groupChildCount ?? 0).toLocaleString(ctx.locale)}</span>
             </span>
           </span>
         </div>

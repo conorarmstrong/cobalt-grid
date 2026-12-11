@@ -674,16 +674,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     } else if (format === 'json') {
       downloadBlob(new Blob([exportToJSON(rows, cols)], { type: 'application/json' }), `${base}.json`);
     } else if (format === 'xlsx') {
-      const bytes = exportToXlsxBytes(rows, cols, { sheetName: 'Data', formulas: formulasRef.current ? 'safe' : 'none' });
+      const bytes = exportToXlsxBytes(rows, cols, { sheetName: t('exportSheetName'), formulas: formulasRef.current ? 'safe' : 'none' });
       downloadBlob(
         new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
         `${base}.xlsx`
       );
     } else {
-      const bytes = exportToPdfBytes(rows, cols, 'Grid export');
+      const bytes = exportToPdfBytes(rows, cols, t('exportTitle'));
       downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${base}.pdf`);
     }
-  }, [prepareRowsForExport]);
+  }, [prepareRowsForExport, t]);
 
   // ---------- Imperative API (stable object, live getters) ----------
   const hookRef = useRef(hook);
@@ -779,7 +779,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       firstFilterAnnounce.current = false;
       return;
     }
-    setAnnouncement(t('announceFiltered', { n: state.filteredRowCount.toLocaleString() }));
+    setAnnouncement(t('announceFiltered', { n: state.filteredRowCount.toLocaleString(gridOptions.locale) }));
   }, [state.filters, state.quickSearch, state.filteredRowCount, t]);
 
   // Keep the toolbar search box in step with external changes
@@ -806,6 +806,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const rowCtx = useRef<RowContext<T>>({} as RowContext<T>).current;
   rowCtx.gridId = gridId;
   rowCtx.t = t;
+  rowCtx.locale = gridOptions.locale;
   rowCtx.getValue = getEvaluatedValue;
   rowCtx.getEditValue = getRawFormulaOrValue;
   rowCtx.getValidation = (row, col) => state.validationErrors[validationCellKey(row.id, col.key)];
@@ -1317,7 +1318,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rects, ranges, getEvaluatedValue, state.dataVersion]);
 
-  const chartModel = useMemo<{ data: ChartDatum[]; series: ChartSeries[] }>(() => {
+  const chartModel = useMemo<{ data: ChartDatum[]; series: ChartSeries[]; format?: ChartFormat }>(() => {
     const empty = { data: [], series: [] };
     if (!chartState.open) return empty;
     const cols = state.visibleColumns;
@@ -1345,21 +1346,24 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (valueIdx === -1) return empty;
     if (labelIdx === -1) labelIdx = 0;
     const out: ChartDatum[] = [];
+    const rowsAt: GridRow<T>[] = [];
     const extra: number[][] = valueIdxs.map(() => []);
     for (let r = rowFrom; r <= rowTo; r++) {
       const row = state.visibleRows[r];
       if (!row || row.kind === 'detail') continue;
       const val = Number(getEvaluatedValue(r, valueIdx));
       const label = row.kind === 'group' ? row.groupValue : getEvaluatedValue(r, labelIdx);
-      out.push({ label: String(label ?? `Row ${r + 1}`), value: Number.isNaN(val) ? 0 : val });
+      out.push({ label: String(label ?? t('rowLabel', { n: r + 1 })), value: Number.isNaN(val) ? 0 : val });
+      rowsAt.push(row);
       valueIdxs.forEach((vi, k) => {
         const n = Number(getEvaluatedValue(r, vi));
         extra[k].push(Number.isNaN(n) ? 0 : n);
       });
     }
     const series = valueIdxs.length > 1 ? valueIdxs.map((vi, k) => ({ name: cols[vi].title, values: extra[k] })) : [];
-    return { data: out, series };
-  }, [chartState.open, state.visibleRows, state.visibleColumns, getEvaluatedValue, currentRect]);
+    const valueCols = (valueIdxs.length ? valueIdxs : [valueIdx]).map((i) => cols[i]);
+    return { data: out, series, format: chartFormat(valueCols, rowsAt) };
+  }, [chartState.open, state.visibleRows, state.visibleColumns, getEvaluatedValue, currentRect, t]);
 
   // ---------- Render rows ----------
   const slotCount = Math.max(8, Math.ceil((rowRange.items.length + 2) / 8) * 8);
@@ -1779,6 +1783,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         <IntegratedChart
           data={chartModel.data}
           series={chartModel.series.length > 1 ? chartModel.series : undefined}
+          locale={gridOptions.locale}
+          localeText={localeText}
+          formatValue={chartModel.format}
           type={chartState.type}
           onTypeChange={(type) => setChartState({ open: true, type })}
           onClose={() => setChartState((c) => ({ ...c, open: false }))}
@@ -1786,7 +1793,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       )}
 
       {showStatusBar && (
-        <StatusBar state={state} t={t} engine={engine} stats={selectionStats} loading={serverSide && state.serverSide.loading} />
+        <StatusBar state={state} t={t} locale={gridOptions.locale} engine={engine} stats={selectionStats} loading={serverSide && state.serverSide.loading} />
       )}
 
       <div className="cg-sr-only" aria-live="polite">
@@ -1801,6 +1808,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             engine={engine}
             state={state}
             t={t}
+            locale={gridOptions.locale}
             initialTab={popover.tab}
             onAutoSize={(key) => autoSizeColumns([key])}
             onAutoSizeAll={() => autoSizeColumns()}
@@ -1852,43 +1860,67 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   );
 }
 
+// ==================== CHART FORMAT ====================
+
+type ChartFormat = (value: number, series: number, index?: number) => string;
+
+/**
+ * Chart text in the format of the column each series comes from. Currency and
+ * percent columns, and columns with decimals or a valueFormatter, show as the
+ * grid shows them. Other columns return undefined so the chart uses the locale.
+ */
+function chartFormat<T>(cols: ColumnDef<T>[], rows: GridRow<T>[]): ChartFormat | undefined {
+  const own = (c: ColumnDef<T>) =>
+    c.valueFormatter || c.dataType === 'currency' || c.dataType === 'percent' || c.decimals !== undefined;
+  if (!cols.some(own)) return undefined;
+  return (value, series, index) => {
+    const col = cols[Math.min(series, cols.length - 1)];
+    if (!own(col)) return value.toLocaleString(col.locale);
+    // An axis tick belongs to no row, so a valueFormatter is not run for it
+    const useFormatter = index !== undefined;
+    return formatCellValue(value, rows[index ?? 0], useFormatter ? col : { ...col, valueFormatter: undefined });
+  };
+}
+
 // ==================== STATUS BAR ====================
 
 interface StatusBarProps<T> {
   state: GridState<T>;
   engine: UseCobaltGridResult<T>['engine'];
   t: ReturnType<typeof createTranslator>;
+  locale?: string;
   stats: ReturnType<typeof computeSelectionStats> | null;
   loading: boolean;
 }
 
-function fmt(n: number | null | undefined): string {
+function fmt(n: number | null | undefined, locale?: string): string {
   if (n === null || n === undefined) return '';
-  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return n.toLocaleString(locale, { maximumFractionDigits: 2 });
 }
 
-function StatusBar<T>({ state, engine, t, stats, loading }: StatusBarProps<T>) {
+function StatusBar<T>({ state, engine, t, locale, stats, loading }: StatusBarProps<T>) {
   const { pagination } = state;
+  const num = (n: number) => n.toLocaleString(locale);
   return (
     <div className="cg-status-bar">
       <div className="cg-status-group">
         <span>
-          {t('rows')}: <strong>{state.filteredRowCount.toLocaleString()}</strong>
+          {t('rows')}: <strong>{num(state.filteredRowCount)}</strong>
           {state.filteredRowCount !== state.totalRowCount && (
             <span>
               {' '}
-              {t('of')} {state.totalRowCount.toLocaleString()}
+              {t('of')} {num(state.totalRowCount)}
             </span>
           )}
         </span>
         {state.selectedRowIds.size > 0 && (
           <span>
-            {t('selected')}: <strong>{state.selectedRowIds.size.toLocaleString()}</strong>
+            {t('selected')}: <strong>{num(state.selectedRowIds.size)}</strong>
           </span>
         )}
         {state.reorderHeld && !state.editingCell && (
           <span className="cg-status-held">
-            {t('rowsOutOfPlace', { n: state.reorderHeldCount.toLocaleString() })}{' '}
+            {t('rowsOutOfPlace', { n: num(state.reorderHeldCount) })}{' '}
             <button type="button" className="cg-btn cg-btn-chip" onClick={() => engine.refreshOrder()}>
               {t('refreshOrder')}
             </button>
@@ -1905,21 +1937,21 @@ function StatusBar<T>({ state, engine, t, stats, loading }: StatusBarProps<T>) {
       {stats && stats.count > 0 && (
         <div className="cg-status-group cg-status-stats">
           <span>
-            {t('count')} <strong>{stats.count.toLocaleString()}</strong>
+            {t('count')} <strong>{num(stats.count)}</strong>
           </span>
           {stats.numericCount > 0 && (
             <>
               <span>
-                {t('sum')} <strong>{fmt(stats.sum)}</strong>
+                {t('sum')} <strong>{fmt(stats.sum, locale)}</strong>
               </span>
               <span>
-                {t('avg')} <strong>{fmt(stats.avg)}</strong>
+                {t('avg')} <strong>{fmt(stats.avg, locale)}</strong>
               </span>
               <span>
-                {t('min')} <strong>{fmt(stats.min)}</strong>
+                {t('min')} <strong>{fmt(stats.min, locale)}</strong>
               </span>
               <span>
-                {t('max')} <strong>{fmt(stats.max)}</strong>
+                {t('max')} <strong>{fmt(stats.max, locale)}</strong>
               </span>
             </>
           )}
@@ -1949,7 +1981,7 @@ function StatusBar<T>({ state, engine, t, stats, loading }: StatusBarProps<T>) {
             <Icon name="chevronLeft" />
           </button>
           <span>
-            {t('page')} <strong>{pagination.pageIndex + 1}</strong> {t('of')} {state.pageCount.toLocaleString()}
+            {t('page')} <strong>{pagination.pageIndex + 1}</strong> {t('of')} {num(state.pageCount)}
           </span>
           <button type="button" className="cg-btn cg-btn-icon" disabled={pagination.pageIndex >= state.pageCount - 1} onClick={() => engine.setPageIndex(pagination.pageIndex + 1)} aria-label={t('nextPage')} title={t('nextPage')}>
             <Icon name="chevronRight" />
