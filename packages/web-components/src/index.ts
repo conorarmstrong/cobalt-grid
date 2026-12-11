@@ -1,16 +1,15 @@
 import {
   AxisVirtualizer,
-  FormulaEngine,
-  StableFormulaSheet,
+  FORMULA_PENDING,
+  FormulaSheet,
+  exportPart,
+  formulasPart,
   GridEngine,
   createEnterprisePipelineHook,
   exportToCSV,
   exportToJSON,
-  exportToPdfBytes,
-  exportToXlsxBytes,
   isTreeAggregateCell,
   isFormulaError,
-  pdfPageSizeForLocale,
   getCellValue,
   normalizeNumberText,
   revalidateGridRows,
@@ -20,7 +19,7 @@ import {
   type GridRow,
   type GridState,
 } from '@cobalt-grid/core';
-import { BodyRenderer, type EditingState } from './body.js';
+import { BodyRenderer, FORMULA_LOADING, type EditingState } from './body.js';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
@@ -52,6 +51,7 @@ export type WebComponentTheme =
   | 'high-contrast';
 
 export type { LocaleText } from './locale.js';
+export { preload, type CorePart } from '@cobalt-grid/core';
 
 const THEME_ROW_HEIGHT: Record<string, number> = { 'compact-terminal': 28 };
 const FALLBACK_WIDTH = 960;
@@ -94,8 +94,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   private shadow: ShadowRoot;
   private engine: GridEngine<T>;
-  private formulaEngine = new FormulaEngine();
-  private sheet = new StableFormulaSheet<T>(this.formulaEngine);
+  private sheet = new FormulaSheet<T>();
+  private formulasPending = false;
+  private loadFailed: 'formulas' | 'export' | null = null;
+  private unsubFormulas: (() => void) | null = null;
   private unsub: (() => void) | null = null;
   private unsubRows: (() => void) | null = null;
   private resizeObserver: ResizeObserver | null = null;
@@ -119,6 +121,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private retryBtn!: HTMLButtonElement;
   private statusRows!: HTMLSpanElement;
   private statusSelection!: HTMLSpanElement;
+  private partError!: HTMLSpanElement;
+  private partErrorText!: HTMLSpanElement;
+  private partRetry!: HTMLButtonElement;
   private liveEl!: HTMLDivElement;
   private header!: HeaderRenderer<T>;
   private body!: BodyRenderer<T>;
@@ -150,6 +155,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       uid: this.uid,
       emit: (name, detail) => this.emit(name, detail),
       evaluateCell: (r, c) => this.evaluateCell(r, c),
+      copyCell: (r, c) => this.copyCell(r, c),
       isEditable: (col, row) => this.isEditable(col, row),
       focusGrid: () => this.focusGrid(),
       isRtl: () => this.rtl,
@@ -159,6 +165,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   public connectedCallback(): void {
     this.unsub = this.engine.subscribe(() => this.render());
+    this.unsubFormulas = formulasPart.subscribe(() => this.onFormulasPart());
+    // It may have loaded or failed while the element was out of the page
+    this.onFormulasPart();
     this.unsubRows = this.engine.onRowsChanged((event) => {
       // Formulas on new rows are bound now, so a later insert above them cannot shift what they read
       for (const { oldId, newId } of event.replaced) this.sheet.alias(oldId, newId);
@@ -219,6 +228,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.unsub = null;
     this.unsubRows?.();
     this.unsubRows = null;
+    this.unsubFormulas?.();
+    this.unsubFormulas = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.dirObserver?.disconnect();
@@ -465,12 +476,16 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     return exportToJSON(this.exportRows(), s.visibleColumns);
   }
 
-  public exportXLSX(): Uint8Array {
+  /** Loads the Excel writer first if it has not loaded. Rejects if it cannot. */
+  public async exportXLSX(): Promise<Uint8Array> {
+    const { exportToXlsxBytes } = await exportPart.load();
     const s = this.engine.getState();
     return exportToXlsxBytes(this.exportRows(), s.visibleColumns, 'CobaltGrid');
   }
 
-  public exportPDF(): Uint8Array {
+  /** Loads the PDF writer first if it has not loaded. Rejects if it cannot. */
+  public async exportPDF(): Promise<Uint8Array> {
+    const { exportToPdfBytes, pdfPageSizeForLocale } = await exportPart.load();
     const s = this.engine.getState();
     return exportToPdfBytes(this.exportRows(), s.visibleColumns, 'Cobalt Grid Report', {
       pageSize: pdfPageSizeForLocale(this.engine.getFormat().locale),
@@ -587,8 +602,70 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const row = s.visibleRows[rowIndex];
     const col = s.visibleColumns[colIndex];
     if (!row || !col) return undefined;
+    if (!this.sheet.engine && formulasPart.get()) this.attachFormulas();
     const res = this.sheet.evaluate(row, col);
+    if (res === FORMULA_PENDING) {
+      this.formulasPending = true;
+      formulasPart.request();
+      if (formulasPart.status() === 'failed') queueMicrotask(() => this.onFormulasPart());
+      return FORMULA_LOADING;
+    }
     return isFormulaError(res) ? res.code : res;
+  }
+
+  /** A cell for the clipboard. A formula that is not worked out yet is copied as a formula. */
+  private copyCell(rowIndex: number, colIndex: number): unknown {
+    const s = this.engine.getState();
+    const row = s.visibleRows[rowIndex];
+    const col = s.visibleColumns[colIndex];
+    if (!row || !col) return undefined;
+    const value = this.evaluateCell(rowIndex, colIndex);
+    return value === FORMULA_LOADING && !this.sheet.engine ? this.displayValue(row, col) : value;
+  }
+
+  private attachFormulas(): void {
+    const mod = formulasPart.get();
+    if (mod && !this.sheet.engine) this.sheet.attachEngine(new mod.FormulaEngine());
+  }
+
+  /** Formulas loaded, or could not be */
+  private onFormulasPart(): void {
+    const status = formulasPart.status();
+    if (status === 'failed') {
+      if (this.formulasPending) this.showLoadFailed('formulas');
+      return;
+    }
+    if (status !== 'ready') return;
+    this.attachFormulas();
+    if (this.loadFailed === 'formulas') this.showLoadFailed(null);
+    if (!this.formulasPending) return;
+    this.formulasPending = false;
+    // Every formula cell is drawn again
+    this.engine.invalidateCaches();
+  }
+
+  private showLoadFailed(part: 'formulas' | 'export' | null): void {
+    if (part === this.loadFailed) return;
+    this.loadFailed = part;
+    if (!this.shellMounted) return;
+    this.partError.hidden = part === null;
+    this.partErrorText.textContent = part === null ? '' : this.ctx.t('loadFailed');
+    this.partRetry.textContent = this.ctx.t('retry');
+    if (part !== null) this.liveEl.textContent = this.ctx.t('loadFailed');
+  }
+
+  private async exportFile(format: 'xlsx' | 'pdf'): Promise<void> {
+    try {
+      await exportPart.load();
+    } catch {
+      this.showLoadFailed('export');
+      return;
+    }
+    if (this.loadFailed === 'export') this.showLoadFailed(null);
+    const bytes = await (format === 'xlsx' ? this.exportXLSX() : this.exportPDF());
+    this.emit('cobalt-export', { format, byteLength: bytes.length });
+    const type = format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf';
+    this.download(bytes.buffer as ArrayBuffer, type, `cobalt-grid.${format}`);
   }
 
   // ==================== SHELL ====================
@@ -634,17 +711,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       this.download(csv, 'text/csv', 'cobalt-grid.csv');
     });
     const xlsxBtn = el('button', 'btn', { type: 'button' });
-    xlsxBtn.addEventListener('click', () => {
-      const bytes = this.exportXLSX();
-      this.emit('cobalt-export', { format: 'xlsx', byteLength: bytes.length });
-      this.download(bytes.buffer as ArrayBuffer, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'cobalt-grid.xlsx');
-    });
+    xlsxBtn.addEventListener('click', () => void this.exportFile('xlsx'));
     const pdfBtn = el('button', 'btn', { type: 'button' });
-    pdfBtn.addEventListener('click', () => {
-      const bytes = this.exportPDF();
-      this.emit('cobalt-export', { format: 'pdf', byteLength: bytes.length });
-      this.download(bytes.buffer as ArrayBuffer, 'application/pdf', 'cobalt-grid.pdf');
-    });
+    pdfBtn.addEventListener('click', () => void this.exportFile('pdf'));
     this.exportBtns = [csvBtn, xlsxBtn, pdfBtn];
     actions.append(csvBtn, xlsxBtn, pdfBtn);
     toolbar.appendChild(actions);
@@ -677,7 +746,21 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const status = el('div', 'status');
     this.statusRows = el('span');
     this.statusSelection = el('span');
-    status.append(this.statusRows, this.statusSelection);
+    this.partError = el('span');
+    this.partErrorText = el('span');
+    this.partRetry = el('button', 'btn', { type: 'button' });
+    this.partRetry.addEventListener('click', () => {
+      if (this.loadFailed === 'formulas') void formulasPart.load().catch(() => undefined);
+      else {
+        exportPart.load().then(
+          () => this.showLoadFailed(null),
+          () => undefined
+        );
+      }
+    });
+    this.partError.append(this.partErrorText, ' ', this.partRetry);
+    this.partError.hidden = true;
+    status.append(this.statusRows, this.partError, this.statusSelection);
     wrap.appendChild(status);
 
     this.liveEl = el('div', 'sr-only', { 'aria-live': 'polite', role: 'status' });

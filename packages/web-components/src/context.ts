@@ -12,6 +12,7 @@ export interface GridContext<T extends Record<string, unknown> = Record<string, 
   emit(name: string, detail: Record<string, unknown>): void;
   /** Value of a cell by visible row and column index, with formulas evaluated */
   evaluateCell(rowIndex: number, colIndex: number): unknown;
+  copyCell(rowIndex: number, colIndex: number): unknown;
   isEditable(col: ColumnDef<T>, row: GridRow<T>): boolean;
   focusGrid(): void;
   /** True while the grid draws right to left */

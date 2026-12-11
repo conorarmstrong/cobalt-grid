@@ -20,8 +20,9 @@ This guide takes you from an empty page to a grid with editing, filtering, group
 14. [Import and export](#import-and-export)
 15. [Workbooks](#workbooks)
 16. [The custom element](#the-custom-element)
-17. [Server-side rendering](#server-side-rendering)
-18. [Known limits](#known-limits)
+17. [Loading on demand](#loading-on-demand)
+18. [Server-side rendering](#server-side-rendering)
+19. [Known limits](#known-limits)
 
 ## Install
 
@@ -948,7 +949,7 @@ The full list is in the [API reference](API.md#events).
 
 ### Plain HTML
 
-A bare module specifier needs a bundler or an import map. This example uses an import map pointing at a built copy of the package.
+Copy the `dist/standalone` folder of the package to your site as `cobalt-grid`. See [Loading on demand](#on-a-plain-web-page).
 
 ```html
 <!doctype html>
@@ -956,11 +957,8 @@ A bare module specifier needs a bundler or an import map. This example uses an i
   <body>
     <cobalt-grid id="grid" theme="alpine" height="420px" editable></cobalt-grid>
 
-    <script type="importmap">
-      { "imports": { "@cobalt-grid/web-components": "./vendor/cobalt-grid-web-components.js" } }
-    </script>
     <script type="module">
-      import '@cobalt-grid/web-components';
+      import './cobalt-grid/cobalt-grid.js';
 
       const grid = document.getElementById('grid');
       grid.columns = [
@@ -979,8 +977,6 @@ A bare module specifier needs a bundler or an import map. This example uses an i
   </body>
 </html>
 ```
-
-The import map target must also resolve `@cobalt-grid/core`. A bundler is the simpler route.
 
 ### Vue
 
@@ -1143,6 +1139,43 @@ Page:
 Two cautions. The element reads its table once, when it is added to the page and has no columns. Swapping new rows into an element that is already on the page does nothing, so replace the whole element, for example with `hx-swap="outerHTML"` targeting it, or call `grid.hydrateFromHtmlTable(table)` yourself. And `currency` cells are parsed after stripping `$`, commas and spaces, so `$2.50` becomes the number 2.5, while a currency such as `£2.50` would stay text.
 
 For data that is not in a table, set `src="/orders.json"`. The response can be an array of objects, or `{ "columns": [...], "rows": [...] }`.
+
+## Loading on demand
+
+The grid downloads its larger parts the first time they are needed. You import it as usual and do nothing else.
+
+| Part | Loads when |
+| --- | --- |
+| `formulas` | The grid meets a cell that starts with `=`. The cell shows `…` until it has its result. |
+| `export` | The user first exports to Excel or PDF. |
+| `menus` | The page goes quiet after the grid appears. React only. |
+| `chart` | A chart first opens. React only. |
+
+### Loading parts early
+
+Call `preload` once your app is running, and the user never waits:
+
+```ts
+import { preload } from '@cobalt-grid/react';
+
+preload();                    // every part
+preload('formulas', 'chart'); // or the ones you name
+```
+
+It returns a promise, which rejects if a part cannot be loaded. `await preload('formulas')` before you render if code reads formula results as soon as the grid appears. `@cobalt-grid/web-components` and `@cobalt-grid/core` export `preload` too, for `formulas` and `export`.
+
+If a download fails, the grid says so. It offers Retry for formulas, and the other parts try again when next used. `CobaltWorkbook` has formulas from the start.
+
+### On a plain web page
+
+Copy the whole `dist/standalone` folder of `@cobalt-grid/web-components` to your site, and include one script. It needs no stylesheet.
+
+```html
+<script type="module" src="/cobalt-grid/cobalt-grid.js"></script>
+<cobalt-grid id="grid" height="420px"></cobalt-grid>
+```
+
+The script fetches what it needs from the `chunks` folder beside it, so the two must stay together. `dist/cobalt-grid.bundle.js` is everything in one file, if you would rather host only that.
 
 ## Server-side rendering
 

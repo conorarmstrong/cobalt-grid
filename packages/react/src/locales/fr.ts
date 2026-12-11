@@ -109,6 +109,7 @@ export const fr: LocaleText = {
   clipboardFailed: 'Le presse-papiers n’est pas disponible. Utilisez le clavier ou une page sécurisée (https).',
   cannotReadNumber: 'Lecture comme nombre impossible. Le texte a été conservé.',
   cannotReadDate: 'Lecture comme date impossible. Le texte a été conservé.',
+  loadFailed: 'Une partie de la grille n’a pas pu être chargée. Vérifiez votre connexion et réessayez.',
   noticeDismiss: 'Fermer',
   pasteNotice: '{applied} cellules collées. {skipped} ignorées, {unparsed} conservées comme texte car illisibles.',
   exportCutRows: 'Export tronqué : {n} lignes ne tenaient pas dans le fichier.',

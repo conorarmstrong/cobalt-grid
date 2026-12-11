@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { exportToXlsxBytes, importFromCSV, importFromXlsx } from '../io-engine.js';
+import { exportToXlsxBytes, importFromCSV, importFromXlsx } from '../index.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
 function crc32(buf: Uint8Array): number {

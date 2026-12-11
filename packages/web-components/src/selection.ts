@@ -221,7 +221,7 @@ export class SelectionController<T extends Record<string, unknown>> {
     const headers = withHeaders ? s.visibleColumns.map((c) => c.title) : undefined;
     const cols = this.ctx.engine.getState().visibleColumns;
     const value = (r: number, c: number): unknown => {
-      const v = this.ctx.evaluateCell(r, c);
+      const v = this.ctx.copyCell(r, c);
       return typeof v === 'number' ? numberToEditText(v, cols[c]?.locale) : v;
     };
     return serializeRangeToTSV(range, value, headers);
@@ -239,7 +239,7 @@ export class SelectionController<T extends Record<string, unknown>> {
     }
     for (let r = n.r0; r <= n.r1; r++) {
       html += '<tr>';
-      for (let c = n.c0; c <= n.c1; c++) html += cell('td', this.ctx.evaluateCell(r, c));
+      for (let c = n.c0; c <= n.c1; c++) html += cell('td', this.ctx.copyCell(r, c));
       html += '</tr>';
     }
     return `${html}</table>`;

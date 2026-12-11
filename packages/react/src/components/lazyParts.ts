@@ -1,0 +1,24 @@
+import { createLazyPart, preload as preloadCore } from '@cobalt-grid/core';
+
+// The parts of the React grid that load when first used
+
+export const menusPart = createLazyPart('menus', () => import('./grid/Menus.js'));
+export const chartPart = createLazyPart('chart', () => import('./IntegratedChart.js'));
+
+export type GridPart = 'formulas' | 'export' | 'menus' | 'chart';
+
+const loaders: Record<GridPart, () => Promise<unknown>> = {
+  formulas: () => preloadCore('formulas'),
+  export: () => preloadCore('export'),
+  menus: () => menusPart.preload(),
+  chart: () => chartPart.preload(),
+};
+
+/**
+ * Loads parts of the grid before they are needed, so the user never waits for them. With no names
+ * it loads them all. The promise rejects when a part cannot be loaded.
+ */
+export async function preload(...parts: GridPart[]): Promise<void> {
+  const names = parts.length > 0 ? parts : (Object.keys(loaders) as GridPart[]);
+  await Promise.all(names.map((name) => loaders[name]()));
+}

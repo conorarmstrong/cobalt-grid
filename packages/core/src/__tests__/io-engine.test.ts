@@ -12,7 +12,7 @@ import {
   exportWorkbookToXlsxBytes,
   importFromCSV,
   importFromXlsx,
-} from '../io-engine.js';
+} from '../index.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
 type Rec = Record<string, unknown>;

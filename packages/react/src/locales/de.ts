@@ -109,6 +109,7 @@ export const de: LocaleText = {
   clipboardFailed: 'Die Zwischenablage ist nicht verfügbar. Verwenden Sie die Tastatur oder eine sichere Seite (https).',
   cannotReadNumber: 'Als Zahl nicht lesbar. Der Text wurde beibehalten.',
   cannotReadDate: 'Als Datum nicht lesbar. Der Text wurde beibehalten.',
+  loadFailed: 'Ein Teil der Tabelle konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
   noticeDismiss: 'Schließen',
   pasteNotice: '{applied} Zellen eingefügt. {skipped} übersprungen, {unparsed} als Text beibehalten, weil sie nicht lesbar waren.',
   exportCutRows: 'Export gekürzt: {n} Zeilen passten nicht in die Datei.',

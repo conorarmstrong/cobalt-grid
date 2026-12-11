@@ -1,15 +1,19 @@
-// Emits dist/cobalt-grid.bundle.js: one minified ES module with @cobalt-grid/core inlined.
-// Run after tsc and after @cobalt-grid/core is built. An optional argument sets the output path.
+// Emits two builds of the element for a plain web page, both with @cobalt-grid/core inlined.
+//   dist/standalone/cobalt-grid.js   loads the files in dist/standalone/chunks when it needs them
+//   dist/cobalt-grid.bundle.js       everything in one file
+// Run after tsc and after @cobalt-grid/core is built. An optional argument sets the output path of
+// the single file, and then only that one is built.
 import { build } from 'esbuild';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const outfile = process.argv[2] ? path.resolve(process.argv[2]) : path.join(root, 'dist/cobalt-grid.bundle.js');
+const only = process.argv[2];
+const outfile = only ? path.resolve(only) : path.join(root, 'dist/cobalt-grid.bundle.js');
+const standalone = path.join(root, 'dist/standalone');
 
-await build({
-  entryPoints: [path.join(root, 'src/index.ts')],
-  outfile,
+const shared = {
   bundle: true,
   minify: true,
   format: 'esm',
@@ -17,4 +21,18 @@ await build({
   target: 'es2022',
   legalComments: 'none',
   logLevel: 'warning',
-});
+};
+
+await build({ ...shared, entryPoints: [path.join(root, 'src/index.ts')], outfile });
+
+if (!only) {
+  // Chunk names change with their content, so old ones would pile up
+  rmSync(standalone, { recursive: true, force: true });
+  await build({
+    ...shared,
+    entryPoints: { 'cobalt-grid': path.join(root, 'src/index.ts') },
+    outdir: standalone,
+    splitting: true,
+    chunkNames: 'chunks/[name]-[hash]',
+  });
+}

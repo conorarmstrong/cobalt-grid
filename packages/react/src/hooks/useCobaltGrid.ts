@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   AuditGovernanceManager,
-  FormulaEngine,
+  FORMULA_PENDING,
+  FormulaSheet,
   GridEngine,
   HistoryManager,
-  StableFormulaSheet,
+  formulasPart,
   computeSmartFill,
   createEnterprisePipelineHook,
   type EnterpriseLabels,
@@ -26,6 +27,9 @@ import {
   type CellRange,
   type CellUpdate,
   type FormulaCellProvider,
+  type FormulaEngine,
+  type StableFormulaSheet,
+  type LazyStatus,
   type ColumnDef,
   type ColumnKey,
   type GridOptions,
@@ -56,7 +60,12 @@ export interface PasteResult {
 export interface UseCobaltGridResult<T = Record<string, unknown>> {
   engine: GridEngine<T>;
   state: GridState<T>;
-  formulaEngine: FormulaEngine;
+  /** The formula engine, or null until formulas have loaded. See `loadFormulas`. */
+  formulaEngine: FormulaEngine | null;
+  /** Loads formulas, if they have not loaded, and gives this grid's engine. */
+  loadFormulas: () => Promise<FormulaEngine>;
+  /** How far the formula download has got */
+  formulaStatus: LazyStatus;
   history: HistoryManager;
   audit: AuditGovernanceManager;
   getEvaluatedValue: (rowIndex: number, colIndex: number) => unknown;
@@ -119,6 +128,11 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
   onRowsChanged?: (event: RowsChangedEvent<T>) => void;
 }
 
+/** What a formula cell reads as while formulas are loading. */
+export const FORMULA_LOADING = '\u2026';
+
+const serverFormulaStatus = (): LazyStatus => (formulasPart.preloaded() ? 'ready' : 'idle');
+
 function isEditable<T>(col: ColumnDef<T>, row: GridRow<T>, s: GridState<T>): boolean {
   // Server-side rows are not the engine's to change, so an edit would be reported and then lost
   return !s.serverSide.enabled && isCellEditable(col, row, s.treeData);
@@ -128,8 +142,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   options: UseCobaltGridOptions<T>
 ): UseCobaltGridResult<T> {
   const engineRef = useRef<GridEngine<T> | null>(null);
-  const formulaRef = useRef<FormulaEngine | null>(null);
-  const sheetRef = useRef<StableFormulaSheet<T> | null>(null);
+  const sheetRef = useRef<FormulaSheet<T> | null>(null);
   const historyRef = useRef<HistoryManager | null>(null);
   const auditRef = useRef<AuditGovernanceManager | null>(null);
   const enterpriseRef = useRef<ReturnType<typeof createEnterprisePipelineHook<T>> | null>(null);
@@ -151,10 +164,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     }
   }
   if (!sheetRef.current) {
-    sheetRef.current = options.formulaSheet ?? new StableFormulaSheet<T>(formulaRef.current ?? undefined);
-  }
-  if (!formulaRef.current) {
-    formulaRef.current = sheetRef.current.engine;
+    sheetRef.current = options.formulaSheet ?? new FormulaSheet<T>();
   }
   if (!historyRef.current) {
     historyRef.current = new HistoryManager(options.maxUndoHistory ?? 100);
@@ -164,8 +174,21 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   }
 
   const engine = engineRef.current;
-  const formulaEngine = formulaRef.current;
   const sheet = sheetRef.current;
+  // Formulas load when the first one is met. A hydrating render must match what the server sent, so
+  // it goes by the store and not by what this page happens to have loaded.
+  const partStatus = useSyncExternalStore(formulasPart.subscribe, formulasPart.status, serverFormulaStatus);
+  const takeEngine = useCallback((): FormulaEngine | null => {
+    const mod = formulasPart.get();
+    if (!sheet.engine && mod) sheet.attachEngine(new mod.FormulaEngine());
+    return sheet.engine;
+  }, [sheet]);
+  const formulaEngine = options.formulaSheet ? sheet.engine : partStatus === 'ready' ? takeEngine() : null;
+  const formulaStatus: LazyStatus = formulaEngine ? 'ready' : partStatus;
+  const loadFormulas = useCallback(async () => {
+    await formulasPart.load();
+    return takeEngine() as FormulaEngine;
+  }, [takeEngine]);
   const history = historyRef.current;
   const audit = auditRef.current;
 
@@ -359,6 +382,13 @@ export function useCobaltGrid<T = Record<string, unknown>>(
 
   const formulaSeenRef = useRef(false);
 
+  const pendingValue = useCallback((): unknown => {
+    formulaSeenRef.current = true;
+    // A server sends the page without waiting, so it has nothing to load for
+    if (typeof window !== 'undefined') formulasPart.request();
+    return FORMULA_LOADING;
+  }, []);
+
   const getRawFormulaOrValue = useCallback(
     (rowIndex: number, colIndex: number): unknown => {
       const row = state.visibleRows[rowIndex];
@@ -376,19 +406,23 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         const row = state.visibleRows[rowIndex];
         const col = state.visibleColumns[colIndex];
         if (!row || !col) return undefined;
+        if (!formulaEngine) {
+          return sheet.boundFormula(row, col) === undefined ? sheet.display(row, col) : pendingValue();
+        }
         const out = sheet.evaluate(row, col);
         if (!formulaSeenRef.current && sheet.boundFormula(row, col) !== undefined) formulaSeenRef.current = true;
         return isFormulaError(out) ? out.code : out;
       }
       const raw = getRawFormulaOrValue(rowIndex, colIndex);
       if (options.enableFormulas !== false && typeof raw === 'string' && raw.startsWith('=')) {
+        if (!formulaEngine) return pendingValue();
         formulaSeenRef.current = true;
         const result = formulaEngine.evaluate(raw, provider, { row: rowIndex, col: colIndex });
         return isFormulaError(result) ? result.code : result;
       }
       return raw;
     },
-    [formulaEngine, getRawFormulaOrValue, options.enableFormulas, provider, sheet, stable, state.visibleRows, state.visibleColumns]
+    [formulaEngine, getRawFormulaOrValue, options.enableFormulas, pendingValue, provider, sheet, stable, state.visibleRows, state.visibleColumns]
   );
 
   // Cells that were edited or pasted and hold text a number or date column could not read. Only these
@@ -542,7 +576,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const headers = includeHeaders ? state.visibleColumns.map((c) => c.title) : undefined;
       const cols = state.visibleColumns;
       const copied = (r: number, c: number): unknown => {
-        const v = getEvaluatedValue(r, c);
+        let v = getEvaluatedValue(r, c);
+        // Not worked out yet, so the formula is copied and not the mark that stands for it
+        if (v === FORMULA_LOADING && !formulaEngine) v = getRawFormulaOrValue(r, c);
         if (guardFormulas && typeof v === 'string' && FORMULA_LOOKALIKE.test(v)) {
           const type = cols[c]?.dataType;
           const raw = getRawFormulaOrValue(r, c);
@@ -553,7 +589,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       };
       return serializeRangeToTSV(range, copied, headers);
     },
-    [getEvaluatedValue, getRawFormulaOrValue, options.enableFormulas, state.visibleColumns]
+    [formulaEngine, getEvaluatedValue, getRawFormulaOrValue, options.enableFormulas, state.visibleColumns]
   );
 
   const pasteTSVAt = useCallback(
@@ -755,6 +791,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       if (options.enableFormulas === false) return rows;
       const s = engine.getState();
       if (stable) sheet.setData(s.rawRows, s.columns);
+      const fe = takeEngine();
       const colIndex = new Map(s.visibleColumns.map((c, i) => [c.key, i]));
       let rowIndex: Map<RowId, number> | undefined;
       return rows.map((row) => {
@@ -772,12 +809,14 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           let value: unknown;
           if (stable) {
             const out = sheet.evaluate(row, col);
+            if (out === FORMULA_PENDING) continue;
             value = isFormulaError(out) ? out.code : out;
           } else {
             rowIndex ??= new Map(s.visibleRows.map((r, i) => [r.id, i]));
             const ri = rowIndex.get(row.id);
             const ci = colIndex.get(col.key);
             if (ri === undefined || ci === undefined) continue;
+            if (!fe) continue;
             value = getEvaluatedValue(ri, ci);
           }
           data ??= { ...own };
@@ -786,7 +825,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         return data ? { ...row, data: data as T } : row;
       });
     },
-    [engine, getEvaluatedValue, options.enableFormulas, sheet, stable]
+    [engine, getEvaluatedValue, options.enableFormulas, sheet, stable, takeEngine]
   );
 
   const undo = useCallback(() => {
@@ -838,6 +877,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     engine,
     state,
     formulaEngine,
+    loadFormulas,
+    formulaStatus,
     history,
     audit,
     getEvaluatedValue,
@@ -856,6 +897,6 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     canUndo: history.canUndo(),
     canRedo: history.canRedo(),
     formulaSeen: formulaSeenRef,
-    rowDataTick: (row) => (stable ? sheet.rowVersion(row.id) : state.dataVersion),
+    rowDataTick: (row) => (stable ? sheet.rowVersion(row.id) : formulaEngine ? state.dataVersion : -1),
   };
 }

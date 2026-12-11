@@ -1,6 +1,6 @@
 import { isDayFirst, toISODate, toWallClockMs } from './dates.js';
 import { normalizeNumberText } from './number-format.js';
-import { shiftFormulaReferences } from './formula-engine.js';
+import { shiftFormulaReferences } from './formula-refs.js';
 import type {
   CellAddress,
   CellRange,

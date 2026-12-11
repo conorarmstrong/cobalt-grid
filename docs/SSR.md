@@ -31,6 +31,10 @@ Set `height` to a number or a CSS length you control, and the container never ch
 
 Grouping, pinned columns and pinned rows render on the server as they do in the browser. Group rows follow `grouping.defaultExpanded` and `grouping.expandedGroups`. Pinned columns render with their sticky offsets.
 
+### Formulas
+
+The server does not wait for formulas to load, so it sends `…` in those cells and the browser fills them in. To send results, call `await preload('formulas')` on the server before you render, and in the browser before you hydrate. Do both, or the two renders will not match.
+
 ### Server-side row model
 
 A grid with `serverSide` does not call `getRows` during a server render. The server sends the toolbar, the header and loading rows. The browser requests the first block after hydration. The server markup and the first browser render both show the loading state, so they match.

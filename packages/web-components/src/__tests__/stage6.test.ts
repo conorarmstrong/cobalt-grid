@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 
 describe('Stage 6 — @cobalt-grid/web-components (<cobalt-grid> Custom Element)', () => {
-  it('registers <cobalt-grid> and hydrates declarative HTML <table> for HTMX progressive enhancement', () => {
+  it('registers <cobalt-grid> and hydrates declarative HTML <table> for HTMX progressive enhancement', async () => {
     defineCobaltGridElement();
     const el = document.createElement('cobalt-grid') as CobaltGridElement;
     el.setAttribute('theme', 'alpine');
@@ -35,8 +35,8 @@ describe('Stage 6 — @cobalt-grid/web-components (<cobalt-grid> Custom Element)
     expect(sortSpy).toHaveBeenCalledTimes(1);
 
     expect(el.exportCSV()).toContain('Product,Price');
-    expect(el.exportXLSX().length).toBeGreaterThan(400);
-    expect(el.exportPDF().length).toBeGreaterThan(200);
+    expect((await el.exportXLSX()).length).toBeGreaterThan(400);
+    expect((await el.exportPDF()).length).toBeGreaterThan(200);
 
     // Verify search input DOM node is preserved across re-renders (no focus loss!)
     const searchBefore = el.shadowRoot?.querySelector('input[type="search"]') as HTMLInputElement;

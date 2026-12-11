@@ -4,6 +4,9 @@ import { el, setAttr, setClass, setStyle, syncChildren } from './dom.js';
 import { toBoolean } from './editor.js';
 import { isNumericColumn, type ColInfo, type GridLayout, type Rect, type RowScale } from './layout.js';
 
+/** What a formula cell shows while formulas are loading */
+export const FORMULA_LOADING = '\u2026';
+
 interface CellRec<T> {
   el: HTMLElement;
   /** What the cell content was built from, so unchanged cells are left alone */
@@ -12,6 +15,7 @@ interface CellRec<T> {
   dv: number;
   ver: number;
   formula: boolean;
+  loading: boolean;
   text: string;
   /** Present while the cell shows an editor */
   editor: HTMLElement | null;
@@ -146,6 +150,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
             dv: -1,
             ver: -1,
             formula: false,
+            loading: false,
             text: '',
             editor: null,
             shape: '',
@@ -239,7 +244,9 @@ export class BodyRenderer<T extends Record<string, unknown>> {
       const raw = getCellValue(row, col);
       cell.formula = typeof raw === 'string' && raw.startsWith('=');
       const value = cell.formula ? this.ctx.evaluateCell(rowIndex, info.ci) : raw;
-      text = group && info.ci !== 0 && !col.aggFunc ? '' : formatCellValue(value, row, col);
+      // A formula still loading is shown as it is, not read as a number, a date or a tick
+      cell.loading = cell.formula && value === FORMULA_LOADING;
+      text = cell.loading ? FORMULA_LOADING : group && info.ci !== 0 && !col.aggFunc ? '' : formatCellValue(value, row, col);
       cell.row = row;
       cell.col = col;
       cell.dv = state.dataVersion;
@@ -261,7 +268,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
         node.replaceChildren(tog, span);
         cell.shape = shape;
       }
-    } else if (col.dataType === 'boolean' && !group) {
+    } else if (col.dataType === 'boolean' && !group && !cell.loading) {
       const checked = toBoolean(cell.formula ? this.ctx.evaluateCell(rowIndex, info.ci) : getCellValue(row, col));
       const editable = this.ctx.isEditable(col, row);
       const shape = `b|${checked}|${editable}`;

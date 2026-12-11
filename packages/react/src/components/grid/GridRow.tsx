@@ -12,6 +12,7 @@ import {
   type GridRow as GridRowModel,
   type ValidationResult,
 } from '@cobalt-grid/core';
+import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
 import { Sparkline } from '../Sparkline.js';
 import { Icon } from './icons.js';
 import { percentEditText } from './percent.js';
@@ -65,6 +66,8 @@ export interface RowContext<T = Record<string, unknown>> {
   /** The grid's locale, for counts. Without it the browser's is used. */
   locale?: string;
   getValue: (rowIndex: number, colIndex: number) => unknown;
+  /** True until formulas have loaded */
+  formulasLoading?: boolean;
   getEditValue: (rowIndex: number, colIndex: number) => unknown;
   getValidation: (row: GridRowModel<T>, col: ColumnDef<T>) => ValidationResult | undefined;
   /** Pending and rejected state of a row, or of one of its cells when `col` is given */
@@ -463,11 +466,15 @@ function GridRowInner<T>(props: GridRowProps<T>) {
 
     const value = pinned ? getCellValue(row, col) : ctx.getValue(rowIndex, ci);
 
-    if (col.cellClass) {
+    // A renderer expects a value, so it is not asked to draw a formula that has none yet
+    const loading =
+      !pinned && ctx.formulasLoading === true && value === FORMULA_LOADING && String(ctx.getEditValue(rowIndex, ci)).startsWith('=');
+
+    if (col.cellClass && !loading) {
       const extra = typeof col.cellClass === 'function' ? col.cellClass(value, row) : col.cellClass;
       if (extra) cls += ` ${extra}`;
     }
-    const userStyle = col.cellStyle?.(value, row);
+    const userStyle = loading ? undefined : col.cellStyle?.(value, row);
     const cellStyle = userStyle ? { ...userStyle, ...style } : style;
 
     const validation = interactive ? ctx.getValidation(row, col) : undefined;
@@ -483,7 +490,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
 
     let title: string | undefined =
       validation?.message ?? change?.rejection?.message ?? (change?.elsewhere ? ctx.t('changedElsewhere') : undefined);
-    if (!title && col.tooltip) title = col.tooltip(value, row);
+    if (!title && col.tooltip && !loading) title = col.tooltip(value, row);
 
     let content: React.ReactNode;
     if (isEditing) {
@@ -499,7 +506,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       };
       content = reactCol.cellEditor ? reactCol.cellEditor(params) : <DefaultCellEditor params={params} />;
     } else {
-      const formatted = formatCellValue(value, row, col);
+      const formatted = loading ? FORMULA_LOADING : formatCellValue(value, row, col);
       const reactCol = col as CobaltGridColumn<T>;
       const rendererParams: CellRendererParams<T> | null =
         reactCol.cellRenderer || ctx.renderCell
@@ -507,7 +514,9 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           : null;
 
       let inner: React.ReactNode;
-      if (reactCol.cellRenderer && !isGroup) {
+      if (loading) {
+        inner = <span className="cg-cell-text">{FORMULA_LOADING}</span>;
+      } else if (reactCol.cellRenderer && !isGroup) {
         inner = reactCol.cellRenderer(rendererParams as CellRendererParams<T>);
       } else if (ctx.renderCell && !isGroup) {
         inner = ctx.renderCell(rendererParams as CellRendererParams<T>);
@@ -572,7 +581,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
 
     // Live-data flash: compare against the value this row slot last painted
     let flash: React.ReactNode = null;
-    if (col.flashOnChange && interactive && !isGroup) {
+    if (col.flashOnChange && interactive && !isGroup && !loading) {
       const prev = flashRef.current?.get(col.key);
       let entry = prev;
       if (!prev || prev.rowId !== row.id) {
@@ -596,7 +605,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         aria-colindex={ci + 1}
         aria-selected={interactive ? isActive || undefined : undefined}
         aria-invalid={validation && validation.severity !== 'warning' ? true : undefined}
-        aria-busy={change?.pending || undefined}
+        aria-busy={change?.pending || loading || undefined}
         className={cls}
         style={cellStyle}
         title={title}

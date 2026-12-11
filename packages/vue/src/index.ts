@@ -53,8 +53,8 @@ export interface CobaltGridHandle<T extends Data = Data> {
   setQuickSearch(query: string): void;
   exportCSV(): string;
   exportJSON(): string;
-  exportXLSX(): Uint8Array;
-  exportPDF(): Uint8Array;
+  exportXLSX(): Promise<Uint8Array>;
+  exportPDF(): Promise<Uint8Array>;
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
 }

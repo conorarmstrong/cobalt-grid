@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { filterRows, sortRows } from '../data-pipeline.js';
 import { buildGroupedRows, buildPivotTable, createEnterprisePipelineHook } from '../enterprise-engine.js';
 import { GridEngine } from '../grid-engine.js';
-import { applyNaturalLanguageQuery, exportToPdfBytes, pdfPageSizeForLocale } from '../views-and-plugins.js';
+import { applyNaturalLanguageQuery, exportToPdfBytes, pdfPageSizeForLocale } from '../index.js';
 import { FormulaEngine, isFormulaError } from '../formula-engine.js';
 import { isGridRow, type ColumnDef, type GridRow } from '../types.js';
 

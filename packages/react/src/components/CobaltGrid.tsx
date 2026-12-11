@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   colIndexToLetter,
   computeAutoMergeSpans,
@@ -8,9 +8,8 @@ import {
   exportToCSV,
   exportToJSON,
   exportToMarkdown,
-  exportToPdfBytes,
-  pdfPageSizeForLocale,
-  exportToXlsxBytes,
+  exportPart,
+  formulasPart,
   formatCellValue,
   getCellValue,
   parseClipboardMatrix,
@@ -28,6 +27,7 @@ import {
   type GridOptions,
   type GridRow,
   type GridState,
+  type LazyStatus,
   type RowId,
   type RowsChangedEvent,
 } from '@cobalt-grid/core';
@@ -36,7 +36,8 @@ import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js
 import { useControlledGridState, type CobaltGridControlledProps } from '../hooks/useControlledGridState.js';
 import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js';
 import { useDirection } from '../hooks/useDirection.js';
-import { IntegratedChart, type ChartDatum, type ChartSeries, type ChartType } from './IntegratedChart.js';
+import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
+import { chartPart, menusPart } from './lazyParts.js';
 import {
   GridRowView,
   type CellRendererParams,
@@ -49,8 +50,8 @@ import { useHeaderFocus } from './grid/headerFocus.js';
 import { formulaBarText, percentToRatio } from './grid/percent.js';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
 import { writeClipboardText } from './grid/clipboardCopy.js';
-import { Notice, useNotice } from './grid/notice.js';
-import { ColumnMenu, ColumnsPanel, MenuList, Popover, type MenuEntry } from './grid/Menus.js';
+import { Notice, useNotice, type NoticeAction } from './grid/notice.js';
+import type { MenuEntry } from './grid/Menus.js';
 import { Icon } from './grid/icons.js';
 import {
   MAX_CANVAS_HEIGHT,
@@ -89,7 +90,8 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   scrollToRow: (rowIndex: number, align?: 'start' | 'nearest') => void;
   /** Fit columns to their content. Omit `colKeys` to fit every visible column. */
   autoSizeColumns: (colKeys?: string[]) => void;
-  exportAs: (format: ExportFormat, filename?: string) => void;
+  /** Downloads the grid as a file. Resolves once the file has been handed to the browser. */
+  exportAs: (format: ExportFormat, filename?: string) => Promise<void>;
   startEditing: (rowIndex: number, colIndex: number) => void;
   focus: () => void;
 }
@@ -189,6 +191,24 @@ function isFormField(target: EventTarget | null): boolean {
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON' || target.isContentEditable;
 }
+
+/** The Excel and PDF writers, once `exportPart` has loaded */
+function writers() {
+  return exportPart.get() as NonNullable<ReturnType<typeof exportPart.get>>;
+}
+
+function holdsFormula<T>(state: GridState<T>): boolean {
+  return state.processedRows.some(
+    (row) =>
+      row?.data != null &&
+      state.visibleColumns.some((col) => {
+        const v = row.formulas?.[col.key] ?? getCellValue(row, col);
+        return typeof v === 'string' && v.startsWith('=');
+      })
+  );
+}
+
+const loadStatus = (): LazyStatus => 'idle';
 
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -312,14 +332,57 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const showNoticeText = notice.show;
   const noticeCount = useRef(0);
   // Shows the notice and says it aloud. The mark makes the same text announce again.
-  const showNotice = useCallback((text: string) => {
-    showNoticeText(text);
+  const showNotice = useCallback((text: string, action?: NoticeAction) => {
+    showNoticeText(text, action);
     noticeCount.current++;
     setAnnouncement(text + (noticeCount.current % 2 ? '' : '\u200b'));
   }, [showNoticeText]);
 
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  // ---------- Parts that load when first used ----------
+  useSyncExternalStore(menusPart.subscribe, menusPart.status, loadStatus);
+  useSyncExternalStore(chartPart.subscribe, chartPart.status, loadStatus);
+  const menus = menusPart.get();
+  const IntegratedChart = chartPart.get()?.IntegratedChart;
+  const formulaStatus = hook.formulaStatus;
+  // Menus are fetched once the page is quiet, so the first one opens at once
+  useEffect(() => {
+    if (menusPart.status() !== 'idle') return;
+    if (typeof requestIdleCallback === 'function') {
+      const id = requestIdleCallback(() => menusPart.request(), { timeout: 3000 });
+      return () => cancelIdleCallback(id);
+    }
+    const id = setTimeout(() => menusPart.request(), 500);
+    return () => clearTimeout(id);
+  }, []);
+  const tRef = useRef(t);
+  tRef.current = t;
+  const menuOpen = popover !== null;
+  useEffect(() => {
+    if (!menuOpen || menusPart.get()) return;
+    menusPart.load().catch(() => {
+      setPopover(null);
+      showNotice(tRef.current('loadFailed'));
+    });
+  }, [menuOpen, showNotice]);
+  const chartOpen = chartState.open;
+  useEffect(() => {
+    if (!chartOpen || chartPart.get()) return;
+    chartPart.load().catch(() => {
+      setChartState((c) => ({ ...c, open: false }));
+      showNotice(tRef.current('loadFailed'));
+    });
+  }, [chartOpen, showNotice]);
+  const formulaFailed = formulaStatus === 'failed' && formulaSeen.current;
+  useEffect(() => {
+    if (!formulaFailed) return;
+    showNotice(tRef.current('loadFailed'), {
+      label: tRef.current('retry'),
+      run: () => void formulasPart.load().catch(() => undefined),
+    });
+  }, [formulaFailed, showNotice]);
 
   // ---------- Row height follows theme / prop changes ----------
   useEffect(() => {
@@ -693,10 +756,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     [engine]
   );
 
+  const hookRef = useRef(hook);
+  hookRef.current = hook;
+
   // ---------- Export ----------
   const formulasRef = useRef(true);
   formulasRef.current = props.enableFormulas !== false;
-  const exportAs = useCallback((format: ExportFormat, filename?: string) => {
+  const exportNow = useCallback((format: ExportFormat, filename?: string) => {
     const s = stateRef.current;
     // Formulas leave as A1 text for the layout of the export, in every format
     const rows = prepareRowsForExport(
@@ -716,7 +782,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     } else if (format === 'json') {
       downloadBlob(new Blob([exportToJSON(rows, cols)], { type: 'application/json' }), `${base}.json`);
     } else if (format === 'xlsx') {
-      const bytes = exportToXlsxBytes(rows, cols, {
+      const bytes = writers().exportToXlsxBytes(rows, cols, {
         sheetName: t('exportSheetName'),
         formulas: formulasRef.current ? 'safe' : 'none',
         onTruncate: (info) => {
@@ -729,8 +795,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         `${base}.xlsx`
       );
     } else {
-      const bytes = exportToPdfBytes(rows, cols, t('exportTitle'), {
-        pageSize: pdfPageSizeForLocale(engine.getFormat().locale),
+      const bytes = writers().exportToPdfBytes(rows, cols, t('exportTitle'), {
+        pageSize: writers().pdfPageSizeForLocale(engine.getFormat().locale),
         pageLabel: (page, pages) => t('pdfPage', { page, pages }),
         truncatedLabel: (shown, total) => t('pdfTruncated', { shown, total }),
       });
@@ -739,9 +805,29 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (cut.length > 0) showNotice(cut.join(' '));
   }, [engine, prepareRowsForExport, showNotice, t, valuesForExport]);
 
+  const exportNowRef = useRef(exportNow);
+  exportNowRef.current = exportNow;
+  const exportAs = useCallback(async (format: ExportFormat, filename?: string) => {
+    const loads: Promise<unknown>[] = [];
+    if ((format === 'xlsx' || format === 'pdf') && !exportPart.get()) loads.push(exportPart.load());
+    // A CSV holds the results of formulas, so it needs them worked out
+    if (format === 'csv' && formulasRef.current && !hookRef.current.formulaEngine && holdsFormula(stateRef.current)) {
+      loads.push(formulasPart.load());
+    }
+    if (loads.length > 0) {
+      try {
+        await Promise.all(loads);
+        // The grid has drawn again by now, with its formulas worked out
+        await new Promise((done) => setTimeout(done));
+      } catch {
+        showNotice(t('loadFailed'));
+        return;
+      }
+    }
+    exportNowRef.current(format, filename);
+  }, [showNotice, t]);
+
   // ---------- Imperative API (stable object, live getters) ----------
-  const hookRef = useRef(hook);
-  hookRef.current = hook;
   const api = useMemo<CobaltGridApi<T>>(() => {
     const target = {
       scrollToCell,
@@ -864,6 +950,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.t = t;
   rowCtx.locale = gridOptions.locale;
   rowCtx.getValue = getEvaluatedValue;
+  rowCtx.formulasLoading = !hook.formulaEngine;
   rowCtx.getEditValue = getRawFormulaOrValue;
   rowCtx.getValidation = (row, col) => state.validationErrors[validationCellKey(row.id, col.key)];
   rowCtx.getChange = (row, col) => {
@@ -1844,7 +1931,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         )}
       </div>
 
-      {chartState.open && (
+      {chartState.open && IntegratedChart && (
         <IntegratedChart
           data={chartModel.data}
           series={chartModel.series.length > 1 ? chartModel.series : undefined}
@@ -1864,12 +1951,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       <div className="cg-sr-only" aria-live="polite">
         {announcement}
       </div>
-      {notice.text !== null && <Notice text={notice.text} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
+      {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
       <RemoteCursorAnnouncer cursors={remoteCursors} t={t} />
 
-      {popover?.kind === 'column' && (
-        <Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title} returnFocus={focusGrid}>
-          <ColumnMenu
+      {menus && popover?.kind === 'column' && (
+        <menus.Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title} returnFocus={focusGrid}>
+          <menus.ColumnMenu
             column={popover.column}
             engine={engine}
             state={state}
@@ -1880,22 +1967,22 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             onAutoSizeAll={() => autoSizeColumns()}
             onClose={closePopover}
           />
-        </Popover>
+        </menus.Popover>
       )}
-      {popover?.kind === 'context' && (
-        <Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} returnFocus={focusGrid}>
-          <MenuList
+      {menus && popover?.kind === 'context' && (
+        <menus.Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} returnFocus={focusGrid}>
+          <menus.MenuList
             items={buildContextItems(popover.rowIndex, popover.colIndex)}
             onDone={() => {
               closePopover();
               focusGrid();
             }}
           />
-        </Popover>
+        </menus.Popover>
       )}
-      {popover?.kind === 'export' && (
-        <Popover dir={direction} x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('export')} returnFocus={() => (popover.opener?.isConnected ? popover.opener.focus() : focusGrid())}>
-          <MenuList
+      {menus && popover?.kind === 'export' && (
+        <menus.Popover dir={direction} x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('export')} returnFocus={() => (popover.opener?.isConnected ? popover.opener.focus() : focusGrid())}>
+          <menus.MenuList
             items={[
               { label: t('exportXlsx'), icon: 'download', onSelect: () => exportAs('xlsx') },
               { label: t('exportCsv'), onSelect: () => exportAs('csv') },
@@ -1915,12 +2002,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             ]}
             onDone={closePopover}
           />
-        </Popover>
+        </menus.Popover>
       )}
-      {popover?.kind === 'columns' && (
-        <Popover dir={direction} x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('columns')} returnFocus={() => (popover.opener?.isConnected ? popover.opener.focus() : focusGrid())}>
-          <ColumnsPanel engine={engine} state={state} t={t} />
-        </Popover>
+      {menus && popover?.kind === 'columns' && (
+        <menus.Popover dir={direction} x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('columns')} returnFocus={() => (popover.opener?.isConnected ? popover.opener.focus() : focusGrid())}>
+          <menus.ColumnsPanel engine={engine} state={state} t={t} />
+        </menus.Popover>
       )}
     </div>
   );

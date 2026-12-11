@@ -40,7 +40,25 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 | `@cobalt-grid/react/styles.css` | CSS | Required. All grid styling and the `--cg-*` variables. |
 | `@cobalt-grid/web-components` | `index.ts` | `CobaltGridElement`, `defineCobaltGridElement`, `WebComponentTheme`, `LocaleText`. Importing the package registers `<cobalt-grid>`. |
 
+| `@cobalt-grid/web-components/standalone` | `cobalt-grid.js` | The element and core for a page with no bundler. It fetches other parts from the `chunks` folder beside it. |
+| `@cobalt-grid/web-components/bundle` | `cobalt-grid.bundle.js` | The element and core in one file. |
+
 The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#install).
+
+### Loading parts on demand
+
+Formulas, Excel and PDF export, menus and charts are downloaded when first used. See [Loading on demand](GETTING_STARTED.md#loading-on-demand).
+
+| Name | Package | Description |
+| --- | --- | --- |
+| `preload(...parts)` | all three | Loads parts before they are needed, or every part when none is named. Resolves when they are ready and rejects if one cannot be loaded. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart'`. What `preload` takes in React. |
+| `CorePart` | core, web-components | `'formulas' \| 'export'`. What `preload` takes elsewhere. |
+| `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
+| `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |
+| `FormulaSheet` | core | `StableFormulaSheet` without its engine. `engine` is `null` until you call `attachEngine(engine)`. It binds, shows and exports formulas without one. |
+| `formulasPart`, `exportPart` | core | The two core parts, each a `LazyPart`. |
+| `LazyPart`, `LazyStatus`, `createLazyPart(name, load)` | core | A part with `get`, `status`, `preloaded`, `load`, `request`, `preload` and `subscribe`. The status is `'idle'`, `'loading'`, `'ready'` or `'failed'`. |
 
 ## CobaltGrid props
 
@@ -420,7 +438,7 @@ Each standalone component also exports its props type: `SparklineProps`, `Integr
 | `scrollToCell` | `(rowIndex: number, colIndex: number) => void` | Scrolls the minimum distance to show the cell. Indexes are into `visibleRows` and `visibleColumns`. |
 | `scrollToRow` | `(rowIndex: number, align?: 'start' \| 'nearest') => void` | `'start'` (default) puts the row at the top. `'nearest'` moves the minimum distance. The index is clamped. |
 | `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
-| `exportAs` | `(format: ExportFormat, filename?: string) => void` | Downloads a file. Filename without extension, default `grid-export`. Exports all processed rows, not only the current page, and the visible columns. CSV uses formatted values. The XLSX sheet is named `Data`. |
+| `exportAs` | `(format: ExportFormat, filename?: string) => Promise<void>` | Downloads a file. Filename without extension, default `grid-export`. Exports all processed rows, not only the current page, and the visible columns. CSV uses formatted values. The XLSX sheet is named `Data`. |
 | `startEditing` | `(rowIndex: number, colIndex: number) => void` | Opens the editor if the cell is editable. Boolean and sparkline cells never open an editor. |
 | `focus` | `() => void` | Moves keyboard focus to the grid body. |
 
@@ -430,10 +448,12 @@ Each standalone component also exports its props type: `SparklineProps`, `Integr
 | --- | --- | --- |
 | `engine` | `GridEngine<T>` | The engine. Use it for anything not exposed as a prop. |
 | `state` | `GridState<T>` | The current state. |
-| `formulaEngine` | `FormulaEngine` | The grid's formula engine, for `registerFunction`. |
+| `formulaEngine` | `FormulaEngine \| null` | The grid's formula engine, or `null` until formulas have loaded. |
+| `loadFormulas` | `() => Promise<FormulaEngine>` | Loads formulas if need be and gives the grid's engine. To add a function: `const fe = await api.loadFormulas(); fe.registerFunction(name, fn); api.engine.invalidateCaches();` |
+| `formulaStatus` | `LazyStatus` | How far the formula download has got. |
 | `history` | `HistoryManager` | Undo and redo stacks. |
 | `audit` | `AuditGovernanceManager` | Audit log and proposals. |
-| `getEvaluatedValue` | `(rowIndex: number, colIndex: number) => unknown` | Display value. Formula results are computed. Errors come back as their code, such as `'#DIV/0!'`. |
+| `getEvaluatedValue` | `(rowIndex: number, colIndex: number) => unknown` | Display value. Formula results are computed, and read `'…'` while formulas load. Errors come back as their code, such as `'#DIV/0!'`. |
 | `getRawFormulaOrValue` | `(rowIndex: number, colIndex: number) => unknown` | The stored value, or the formula text. |
 | `commitCellEdit` | `(rowId: RowId, colKey: ColumnKey, nextValue: unknown, label?: string) => void` | Writes one cell, records history and an audit entry, runs validation and fires `onCellValueChanged` with source `'edit'`. Does nothing when the value is unchanged or the row is not in the client-side row array. |
 | `applySmartFill` | `(sourceRange: CellRange, targetRange: CellRange) => void` | Fills the target from the source. Skips non-editable cells. |
@@ -1375,8 +1395,8 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `setQuickSearch(query)` | `void` | Sets the search and fires `cobalt-filter-change`. |
 | `exportCSV()` | `string` | Formatted CSV of the processed rows and visible columns. |
 | `exportJSON()` | `string` | JSON of the same. |
-| `exportXLSX()` | `Uint8Array` | Workbook with a sheet named `CobaltGrid`. |
-| `exportPDF()` | `Uint8Array` | PDF titled `Cobalt Grid Report`. |
+| `exportXLSX()` | `Promise<Uint8Array>` | Workbook with a sheet named `CobaltGrid`. |
+| `exportPDF()` | `Promise<Uint8Array>` | PDF titled `Cobalt Grid Report`. |
 | `hydrateFromHtmlTable(table)` | `void` | Builds columns and rows from a `<table>`. |
 | `loadFromUrl(url)` | `Promise<boolean>` | The code behind `src`. Resolves `false` on failure, and raises `cobalt-load-error`. |
 | `copySelection(includeHeaders = false)` | `string` | The last selected range as tab-separated text, with formulas evaluated. Empty when nothing is selected. |
@@ -1608,6 +1628,7 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `clipboardFailed` | The clipboard is not available. Use the keyboard, or a secure (https) page. |
 | `cannotReadNumber` | Could not read this as a number. The text was kept. |
 | `cannotReadDate` | Could not read this as a date. The text was kept. |
+| `loadFailed` | Part of the grid could not be loaded. Check your connection and try again. |
 | `noticeDismiss` | Dismiss |
 | `pasteNotice` | Pasted {applied} cells. {skipped} skipped, {unparsed} kept as text because they could not be read. |
 | `exportCutRows` | Export cut short: {n} rows did not fit in the file. |

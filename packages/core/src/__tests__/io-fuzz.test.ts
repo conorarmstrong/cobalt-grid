@@ -8,7 +8,7 @@ import {
   exportWorkbookToXlsxStream,
   importFromCSV,
   importFromXlsx,
-} from '../io-engine.js';
+} from '../index.js';
 import { toWallClockMs } from '../dates.js';
 import type { ColumnDef, GridRow } from '../types.js';
 

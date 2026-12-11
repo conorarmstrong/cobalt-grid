@@ -1,0 +1,33 @@
+// @vitest-environment node
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { build } from 'esbuild';
+import { describe, expect, it } from 'vitest';
+
+describe('standalone build', () => {
+  it('holds no formula evaluator or export writer in what loads first', async () => {
+    const core = path.resolve(__dirname, '../../../core/src/index.ts');
+    const result = await build({
+      entryPoints: [path.resolve(__dirname, '../index.ts')],
+      bundle: true,
+      splitting: true,
+      minify: true,
+      format: 'esm',
+      outdir: path.join(tmpdir(), 'cg-split'),
+      write: false,
+      metafile: true,
+      alias: { '@cobalt-grid/core': core },
+    });
+    const outs = result.metafile.outputs;
+    const first = new Set<string>();
+    const walk = (name: string) => {
+      if (first.has(name)) return;
+      first.add(name);
+      for (const i of outs[name]!.imports) if (i.kind === 'import-statement') walk(i.path);
+    };
+    walk(Object.keys(outs).find((k) => outs[k]!.entryPoint?.endsWith('web-components/src/index.ts'))!);
+    const files = [...first].flatMap((name) => Object.entries(outs[name]!.inputs).filter(([, i]) => i.bytesInOutput > 0).map(([f]) => path.basename(f)));
+    expect(files).toContain('grid-engine.ts');
+    for (const lazy of ['formula-engine.ts', 'io-engine.ts', 'pdf-export.ts']) expect(files).not.toContain(lazy);
+  });
+});

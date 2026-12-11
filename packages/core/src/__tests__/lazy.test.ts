@@ -1,0 +1,81 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FORMULA_PENDING, FormulaEngine, FormulaSheet, createLazyPart, exportPart, formulasPart, preload } from '../index.js';
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('createLazyPart', () => {
+  it('loads once however often it is asked', async () => {
+    const load = vi.fn(async () => 'part');
+    const part = createLazyPart('x', load);
+    const seen: string[] = [];
+    part.subscribe(() => seen.push(part.status()));
+    expect(part.get()).toBeUndefined();
+    const [a, b] = await Promise.all([part.load(), part.load()]);
+    part.request();
+    await part.load();
+    expect([a, b, part.get()]).toEqual(['part', 'part', 'part']);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual(['loading', 'ready']);
+    expect(part.preloaded()).toBe(false);
+  });
+
+  it('does not keep asking after a failure, and tries again when told to', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let ok = false;
+    const load = vi.fn(async () => {
+      if (!ok) throw new Error('offline');
+      return 'part';
+    });
+    const part = createLazyPart('x', load);
+    part.request();
+    await vi.waitFor(() => expect(part.status()).toBe('failed'));
+    part.request();
+    await Promise.resolve();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(String(log.mock.calls[0]![0])).toContain('could not load "x"');
+    await expect(part.load()).rejects.toThrow('could not load "x"');
+    ok = true;
+    await expect(part.load()).resolves.toBe('part');
+    expect(part.status()).toBe('ready');
+  });
+
+  it('asks after the current draw, not during it', async () => {
+    const load = vi.fn(async () => 1);
+    createLazyPart('x', load).request();
+    expect(load).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('preload', () => {
+  it('loads what it is told to, then everything', async () => {
+    await preload('formulas');
+    expect(formulasPart.preloaded()).toBe(true);
+    expect(exportPart.get()).toBeUndefined();
+    await preload();
+    expect(typeof exportPart.get()?.exportToXlsxBytes).toBe('function');
+  });
+});
+
+describe('FormulaSheet with no engine', () => {
+  it('binds and shows formulas, and works them out once it has one', () => {
+    const cols = [{ key: 'a', title: 'A' }, { key: 'b', title: 'B' }];
+    const rows = [
+      { id: 'x', data: { a: 2 } },
+      { id: 'y', data: { a: 3, b: '=A1+A2' } },
+    ];
+    const sheet = new FormulaSheet();
+    sheet.setLocale('en-GB');
+    sheet.setData(rows, cols);
+    sheet.setView(rows, cols);
+    expect(sheet.evaluate(rows[1]!, cols[1]!)).toBe(FORMULA_PENDING);
+    expect(sheet.evaluate(rows[0]!, cols[0]!)).toBe(2);
+    expect(sheet.display(rows[1]!, cols[1]!)).toBe('=A1+A2');
+    expect(sheet.bind('=A1')).toBe('=[x|a]');
+    const before = sheet.rowVersion('y');
+    sheet.attachEngine(new FormulaEngine());
+    expect(sheet.rowVersion('y')).not.toBe(before);
+    expect(sheet.evaluate(rows[1]!, cols[1]!)).toBe(5);
+  });
+});

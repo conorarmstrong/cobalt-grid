@@ -21,6 +21,7 @@ export const DEFAULT_LOCALE = {
   lastPage: 'Last page',
   noRows: 'No rows to show',
   loadError: 'Could not load rows',
+  loadFailed: 'Part of the grid could not be loaded. Check your connection and try again.',
   noMatches: 'No rows match the current filters',
   sortAsc: 'Sort ascending',
   sortDesc: 'Sort descending',

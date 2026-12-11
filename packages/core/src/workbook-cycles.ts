@@ -1,4 +1,4 @@
-import { colLetterToIndex, parseCellRef } from './formula-engine.js';
+import { colLetterToIndex, parseCellRef } from './formula-refs.js';
 import { scanReferences, sheetNameKey } from './workbook-references.js';
 import type { Workbook, WorkbookSheet } from './workbook.js';
 

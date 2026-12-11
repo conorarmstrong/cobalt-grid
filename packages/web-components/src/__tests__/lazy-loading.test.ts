@@ -1,0 +1,95 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CobaltGridElement } from '../index';
+
+let tag = 0;
+
+async function fresh() {
+  vi.resetModules();
+  const core = await import('@cobalt-grid/core');
+  const lib = await import('../index');
+  // A name can be taken once for the whole file, and these are new classes each time
+  const name = `lazy-grid-${tag++}`;
+  customElements.define(name, class extends lib.CobaltGridElement {});
+  const mount = () => {
+    const el = document.createElement(name) as CobaltGridElement;
+    document.body.appendChild(el);
+    el.columns = [{ key: 'a', title: 'A', dataType: 'number' }, { key: 'b', title: 'B', dataType: 'boolean' }, { key: 'c', title: 'C', dataType: 'number' }];
+    el.rows = [{ id: 1, a: 2 }, { id: 2, a: 3, b: '=A1>1', c: '=A1+A2' }];
+    const vp = el.shadowRoot!.querySelector('.viewport') as HTMLElement;
+    Object.defineProperty(vp, 'clientWidth', { configurable: true, get: () => 800 });
+    Object.defineProperty(vp, 'clientHeight', { configurable: true, get: () => 300 });
+    vp.dispatchEvent(new Event('scroll'));
+    return el;
+  };
+  const cell = (el: CobaltGridElement, ci: number) => el.shadowRoot!.querySelector(`.row[data-ri="1"] .cell[data-ci="${ci}"]`) as HTMLElement;
+  return { core, lib, mount, cell };
+}
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+describe('<cobalt-grid> loading its parts', () => {
+  it('fetches formulas when it meets one', async () => {
+    const { core, mount, cell } = await fresh();
+    const el = mount();
+    expect(cell(el, 2).textContent).toBe('…');
+    expect(cell(el, 1).querySelector('input')).toBeNull();
+    await vi.waitFor(() => expect(core.formulasPart.status()).toBe('ready'));
+    expect(cell(el, 2).textContent).toBe('5');
+    expect(cell(el, 1).querySelector('input')!.checked).toBe(true);
+  });
+
+  it('has results at once after preload', async () => {
+    const { lib, mount, cell } = await fresh();
+    await lib.preload('formulas');
+    expect(cell(mount(), 2).textContent).toBe('5');
+  });
+
+  it('catches up when it was out of the page while formulas loaded', async () => {
+    const { core, mount, cell } = await fresh();
+    const el = mount();
+    el.remove();
+    await core.formulasPart.load();
+    document.body.appendChild(el);
+    expect(cell(el, 2).textContent).toBe('5');
+  });
+
+  it('copies a formula that is not worked out yet as a formula', async () => {
+    const { core, mount } = await fresh();
+    vi.spyOn(core.formulasPart, 'request').mockImplementation(() => undefined);
+    const el = mount();
+    el.gridEngine.setSelectionRanges([{ start: { rowIndex: 1, colIndex: 2 }, end: { rowIndex: 1, colIndex: 2 } }]);
+    expect(el.copySelection()).toBe('=A1+A2');
+  });
+
+  it('shows a message and a Retry button when a part cannot load', async () => {
+    const { core, mount, cell } = await fresh();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let ok = false;
+    const real = core.formulasPart.load;
+    Object.assign(
+      core.formulasPart,
+      core.createLazyPart('formulas', async () => {
+        if (!ok) throw new Error('offline');
+        return real();
+      })
+    );
+    const el = mount();
+    const status = el.shadowRoot!.querySelector('.status') as HTMLElement;
+    await vi.waitFor(() => expect(status.textContent).toContain('could not be loaded'));
+    ok = true;
+    status.querySelector<HTMLButtonElement>('button')!.click();
+    await vi.waitFor(() => expect(cell(el, 2).textContent).toBe('5'));
+    expect(status.querySelector<HTMLElement>('button')!.parentElement!.hidden).toBe(true);
+  });
+
+  it('loads the writers for exportXLSX and exportPDF', async () => {
+    const { core, mount } = await fresh();
+    const el = mount();
+    expect(core.exportPart.get()).toBeUndefined();
+    expect((await el.exportXLSX()).length).toBeGreaterThan(400);
+    expect((await el.exportPDF()).length).toBeGreaterThan(200);
+  });
+});
