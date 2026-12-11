@@ -145,10 +145,7 @@ Goal: remove the items under "Known limits" in the README and "Trade-offs" in th
 | 4.22 | Workbook gaps | Frozen rows are stored per sheet and have no effect. References to another sheet count rows in stored order, so they do not follow a record. | Frozen rows work, and cross-sheet references bind to records. |
 | 4.23 | Undo position after remote changes | Undoing a row delete puts the row back at its old index, which is wrong if other rows have since moved. | The row returns beside its old neighbours. |
 | 4.24 | Custom element gaps | The element lacks undo, paste, row selection, cell renderers, validation and reordering columns by drag. | Settled by decision 6.1. |
-| 4.25 | Say when data is left out | Cells skipped by a paste, text typed into a number column, short CSV or XLSX rows, and exports cut at Excel's limits all pass without a word. | Paste and import report what they left out, and the grid shows it. |
-| 4.26 | Language everywhere | `locale` covers cells. The status bar, charts, calendar, group and pivot labels, and natural-language queries still mix browser locale and English. Sorting has no locale option. | One `locale` drives all of them, and every fixed string goes through `localeText`. |
-| 4.27 | Percent entry | Typing `12.5` in a percent column stores 1250%. Only `12.5%` stores what most people mean. | A bare number is read as a percentage, as Excel does, in cells and filters. |
-| 4.28 | Slow patterns | A regular expression filter can freeze the page on a hostile pattern, and a saved view can carry one. | Patterns are limited, and restored state is checked. |
+| 4.25 | Server-side data in the custom element | The element has loading and error states for server-side rows, and no way to give it a data source. | A `serverSide` property works as in React. |
 
 ## Phase 5: Grow adoption
 

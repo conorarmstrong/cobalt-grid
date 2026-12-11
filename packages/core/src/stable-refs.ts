@@ -335,6 +335,16 @@ export class StableFormulaSheet<T = Record<string, unknown>> {
     this.cache.reset();
   }
 
+  private locale: string | undefined;
+
+  /** The locale that decides how numeric dates in formulas are read. See `FormulaEngine.setLocale`. */
+  setLocale(locale: string | undefined): void {
+    if (this.locale === locale) return;
+    this.locale = locale;
+    this.engine.setLocale(locale);
+    this.cache.reset();
+  }
+
   /** A number for a row that changes when a formula result in it may have changed. */
   rowVersion(rowId: RowId): number {
     return this.cache.rowVersion(rowId);

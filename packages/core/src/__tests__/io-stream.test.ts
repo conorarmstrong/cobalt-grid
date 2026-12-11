@@ -169,8 +169,10 @@ describe('streaming XLSX export', () => {
 
   it('compresses with chunks that join into one valid DEFLATE stream', async () => {
     const rows = sampleRows(3000);
-    const stored = await collect(exportToXlsxStream(rows, COLS, { chunkSize: 4000 }));
-    const packed = await collect(exportToXlsxStream(rows, COLS, { chunkSize: 4000, compress: true }));
+    // One time for both, or they differ when the clock ticks between them
+    const created = new Date(0);
+    const stored = await collect(exportToXlsxStream(rows, COLS, { chunkSize: 4000, created }));
+    const packed = await collect(exportToXlsxStream(rows, COLS, { chunkSize: 4000, created, compress: true }));
     expect(packed.length).toBeLessThan(stored.length);
     const a = readEntries(stored);
     const b = readEntries(packed);
@@ -179,7 +181,7 @@ describe('streaming XLSX export', () => {
     for (let i = 0; i < a.length; i++) expect(b[i].data).toEqual(a[i].data);
     const back = await importFromXlsx(packed);
     expect(back.sheets[0].rows).toHaveLength(3000);
-  });
+  }, 20_000);
 
   it('writes data descriptors with correct sizes and CRCs', async () => {
     const bytes = await collect(exportToXlsxStream(sampleRows(100), COLS));

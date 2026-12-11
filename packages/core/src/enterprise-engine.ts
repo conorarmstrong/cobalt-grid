@@ -112,6 +112,21 @@ export function computeAggregation<T = Record<string, unknown>>(
   }
 }
 
+/**
+ * Words the group and pivot rows show. Group keys and pivot column keys stay English whatever
+ * is set here, because saved state refers to them.
+ */
+export interface EnterpriseLabels {
+  /** Shown for a missing value. Default `(Blank)`. */
+  blank?: string;
+  /** The one pivot column when no column is pivoted. Default `All`. */
+  all?: string;
+  /** The title of a pivot row-total column, given the value column's name. Default `Total X`. */
+  total?: (name: string) => string;
+  /** The pivot grand total row. Default `Grand Total`. */
+  grandTotal?: string;
+}
+
 // ==================== MULTI-LEVEL ROW GROUPING ====================
 
 const BLANK_BUCKET = Symbol('blank');
@@ -119,7 +134,8 @@ const BLANK_BUCKET = Symbol('blank');
 export function buildGroupedRows<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
-  grouping: GroupingState
+  grouping: GroupingState,
+  labels?: EnterpriseLabels
 ): GridRow<T>[] {
   if (grouping.columns.length === 0) return rows;
 
@@ -168,7 +184,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
       usedKeys.add(groupKey);
 
       const isExpanded = grouping.expandedGroups[groupKey] ?? grouping.defaultExpanded ?? true;
-      const displayValue = bucket.value ?? '(Blank)';
+      const displayValue = bucket.value ?? labels?.blank ?? '(Blank)';
 
       const summaryData: Record<string, unknown> = {};
       for (const aggCol of aggCols) {
@@ -412,7 +428,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
         const nodeAgg = aggByNode.get(node);
         const hasChildren = node.children.size > 0;
         const nodeId = node.row ? String(node.row.id) : `tree::${node.path.join('/')}`;
-        const isExpanded = expandedIds[nodeId] ?? defaultExpanded;
+        const isExpanded = (Object.hasOwn(expandedIds, nodeId) ? expandedIds[nodeId] : undefined) ?? defaultExpanded;
 
         if (node.row) {
           out.push({
@@ -521,7 +537,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
         const id = keyOf(row);
         const kids = (childrenMap.get(id) ?? []).filter((k) => !visited.has(k));
         const hasChildren = kids.length > 0;
-        const isExpanded = expandedIds[id] ?? defaultExpanded;
+        const isExpanded = (Object.hasOwn(expandedIds, id) ? expandedIds[id] : undefined) ?? defaultExpanded;
 
         let outRow: GridRow<T> | null = null;
         if (visible) {
@@ -643,7 +659,12 @@ function pivotValueDataType<T>(
 interface PivotKeyInfo {
   id: string;
   parts: string[];
+  /** Which parts are a missing value and not the text "(Blank)". */
+  blanks: boolean[];
+  /** English, used in column keys. Saved state depends on it. */
   label: string;
+  /** What the header shows. Differs from `label` only when a blank is translated. */
+  title: string;
 }
 
 interface PivotPlan<T> {
@@ -656,22 +677,46 @@ interface PivotPlan<T> {
   columns: ColumnDef<T>[];
 }
 
-function pivotPartsOf<T>(row: GridRow<T>, cols: Array<ColumnDef<T> | undefined>): string[] {
+function pivotPartsOf<T>(
+  row: GridRow<T>,
+  cols: Array<ColumnDef<T> | undefined>
+): { parts: string[]; blanks: boolean[]; id: string } {
   const parts = new Array<string>(cols.length);
+  const blanks = new Array<boolean>(cols.length);
+  let id = '';
   for (let i = 0; i < cols.length; i++) {
     const c = cols[i];
     const v = c ? getCellValue(row, c) : undefined;
-    parts[i] = v === null || v === undefined ? PIVOT_BLANK : plainText(v, c?.dataType === 'date');
+    const blank = v === null || v === undefined;
+    parts[i] = blank ? PIVOT_BLANK : plainText(v, c?.dataType === 'date');
+    // A missing value and the text "(Blank)" share one pivot column, as they always have
+    blanks[i] = parts[i] === PIVOT_BLANK;
+    id += (i > 0 ? PIVOT_SEP : '') + parts[i];
   }
-  return parts;
+  return { parts, blanks, id };
 }
 
-function comparePivotParts(a: string[], b: string[]): number {
-  for (let i = 0; i < a.length; i++) {
-    const aBlank = a[i] === PIVOT_BLANK;
-    const bBlank = b[i] === PIVOT_BLANK;
-    if (aBlank !== bBlank) return aBlank ? 1 : -1;
-    const c = pivotCollator.compare(a[i], b[i]);
+const pivotCollators = new Map<string, Intl.Collator>();
+
+/** Pivot headers sort in English unless the column has a locale. */
+function pivotCollatorFor(locale: string | undefined): Intl.Collator {
+  const key = locale ?? '';
+  let c = pivotCollators.get(key);
+  if (!c) {
+    try {
+      c = locale ? new Intl.Collator(locale, { numeric: true, sensitivity: 'variant' }) : pivotCollator;
+    } catch {
+      c = pivotCollator;
+    }
+    pivotCollators.set(key, c);
+  }
+  return c;
+}
+
+function comparePivotParts(a: PivotKeyInfo, b: PivotKeyInfo, locales: Array<string | undefined>): number {
+  for (let i = 0; i < a.parts.length; i++) {
+    if (a.blanks[i] !== b.blanks[i]) return a.blanks[i] ? 1 : -1;
+    const c = pivotCollatorFor(locales[i]).compare(a.parts[i], b.parts[i]);
     if (c !== 0) return c;
   }
   return 0;
@@ -680,24 +725,29 @@ function comparePivotParts(a: string[], b: string[]): number {
 function planPivot<T>(
   rows: GridRow<T>[],
   sourceColumns: ColumnDef<T>[],
-  pivot: PivotConfig
+  pivot: PivotConfig,
+  labels?: EnterpriseLabels
 ): PivotPlan<T> {
   const colMap = new Map<ColumnKey, ColumnDef<T>>();
   for (const col of sourceColumns) colMap.set(col.key, col);
   const rgCols = pivot.rowGroupColumns.map((k) => colMap.get(k));
   const pvCols = pivot.pivotColumns.map((k) => colMap.get(k));
+  const blankText = labels?.blank ?? PIVOT_BLANK;
 
   const keyMap = new Map<string, PivotKeyInfo>();
   if (pvCols.length === 0) {
-    keyMap.set('All', { id: 'All', parts: ['All'], label: 'All' });
+    keyMap.set('All', { id: 'All', parts: ['All'], blanks: [false], label: 'All', title: labels?.all ?? 'All' });
   } else {
     for (const row of rows) {
-      const parts = pivotPartsOf(row, pvCols);
-      const id = parts.join(PIVOT_SEP);
-      if (!keyMap.has(id)) keyMap.set(id, { id, parts, label: parts.join(' / ') });
+      const { parts, blanks, id } = pivotPartsOf(row, pvCols);
+      if (!keyMap.has(id)) {
+        const shown = parts.map((p, i) => (blanks[i] ? blankText : p));
+        keyMap.set(id, { id, parts, blanks, label: parts.join(' / '), title: shown.join(' / ') });
+      }
     }
   }
-  const pivotKeys = Array.from(keyMap.values()).sort((a, b) => comparePivotParts(a.parts, b.parts));
+  const pvLocales = pvCols.map((c) => c?.locale);
+  const pivotKeys = Array.from(keyMap.values()).sort((a, b) => comparePivotParts(a, b, pvLocales));
 
   const usedKeys = new Set<string>();
   const uniqueKey = (base: string): string => {
@@ -730,12 +780,12 @@ function planPivot<T>(
       const key = uniqueKey(`pivot::${escapePivotSegment(pk.label)}::${vc.colKey}::${vc.aggFunc}`);
       keysForPivot.push(key);
       const label =
-        pivot.valueColumns.length === 1 ? pk.label : `${pk.label} (${vc.label ?? srcCol?.title ?? vc.colKey})`;
+        pivot.valueColumns.length === 1 ? pk.title : `${pk.title} (${vc.label ?? srcCol?.title ?? vc.colKey})`;
       const { dataType, keepFormat } = pivotValueDataType(srcCol, vc.aggFunc);
       columns.push({
         key,
         title: label,
-        groupHeader: pk.label,
+        groupHeader: pk.title,
         dataType,
         currency: keepFormat ? srcCol?.currency : undefined,
         locale: srcCol?.locale,
@@ -757,7 +807,7 @@ function planPivot<T>(
       const { dataType, keepFormat } = pivotValueDataType(srcCol, vc.aggFunc);
       columns.push({
         key,
-        title: `Total ${vc.label ?? srcCol?.title ?? vc.colKey}`,
+        title: labels?.total ? labels.total(vc.label ?? srcCol?.title ?? vc.colKey) : `Total ${vc.label ?? srcCol?.title ?? vc.colKey}`,
         dataType,
         currency: keepFormat ? srcCol?.currency : undefined,
         locale: srcCol?.locale,
@@ -780,13 +830,14 @@ function pivotIsActive(pivot: PivotConfig): boolean {
 export function buildPivotTable<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   sourceColumns: ColumnDef<T>[],
-  pivot: PivotConfig
+  pivot: PivotConfig,
+  labels?: EnterpriseLabels
 ): PivotResult<T> {
   if (!pivotIsActive(pivot)) {
     return { columns: sourceColumns, rows };
   }
 
-  const plan = planPivot(rows, sourceColumns, pivot);
+  const plan = planPivot(rows, sourceColumns, pivot, labels);
   const { rgCols, pvCols, pivotKeys, colKeys, totalKeys, columns } = plan;
   const colMap = new Map<ColumnKey, ColumnDef<T>>();
   for (const col of sourceColumns) colMap.set(col.key, col);
@@ -813,7 +864,7 @@ export function buildPivotTable<T = Record<string, unknown>>(
       const v = c ? getCellValue(row, c) : undefined;
       const blank = v === null || v === undefined;
       bucketParts[i] = blank ? PIVOT_BLANK : plainText(v, c?.dataType === 'date');
-      groupVals[pivot.rowGroupColumns[i]] = blank ? PIVOT_BLANK : v instanceof Date ? bucketParts[i] : v;
+      groupVals[pivot.rowGroupColumns[i]] = blank ? (labels?.blank ?? PIVOT_BLANK) : v instanceof Date ? bucketParts[i] : v;
       // Distinguish a real null from the literal string "(Blank)".
       bucketId += (blank ? '\u0000' : bucketParts[i]) + PIVOT_SEP;
     }
@@ -824,7 +875,7 @@ export function buildPivotTable<T = Record<string, unknown>>(
     }
     bucket.items.push(row);
 
-    const pid = pvCols.length === 0 ? 'All' : pivotPartsOf(row, pvCols).join(PIVOT_SEP);
+    const pid = pvCols.length === 0 ? 'All' : pivotPartsOf(row, pvCols).id;
     const pi = pivotIndex.get(pid)!;
     (bucket.byPivot[pi] ??= []).push(row);
     (globalByPivot[pi] ??= []).push(row);
@@ -878,7 +929,7 @@ export function buildPivotTable<T = Record<string, unknown>>(
   if (pivot.showGrandTotal && outRows.length > 0) {
     const totalData: Record<string, unknown> = {};
     if (pivot.rowGroupColumns.length > 0) {
-      totalData[pivot.rowGroupColumns[0]] = 'Grand Total';
+      totalData[pivot.rowGroupColumns[0]] = labels?.grandTotal ?? 'Grand Total';
     }
     fillCells(totalData, globalByPivot, rows);
     outRows.push({
@@ -886,7 +937,7 @@ export function buildPivotTable<T = Record<string, unknown>>(
       data: totalData as T,
       kind: 'group',
       groupKey: 'pivot-grand-total',
-      groupValue: 'Grand Total',
+      groupValue: labels?.grandTotal ?? 'Grand Total',
     });
   }
 
@@ -1003,7 +1054,11 @@ export function resolveCellSpans<T = Record<string, unknown>>(
  * Combined Enterprise Pipeline Hook for GridEngine.
  * Enables Pivot Tables, Tree Data, Multi-level Row Grouping, and Master-Detail seamlessly.
  */
-export function createEnterprisePipelineHook<T = Record<string, unknown>>(): RowPipelineHook<T> {
+export function createEnterprisePipelineHook<T = Record<string, unknown>>(options: { labels?: EnterpriseLabels } = {}): RowPipelineHook<T> & {
+  /** Change the labels. The engine needs `invalidateCaches()` after this to show them. */
+  setLabels(labels: EnterpriseLabels | undefined): void;
+} {
+  let labels = options.labels;
   // GridEngine resolves columns BEFORE rows, so pivot columns must be derived here
   // from the same filtered rows the row transform will see (not from a previous run).
   let memo: {
@@ -1039,16 +1094,19 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(): Row
   };
 
   return {
+    setLabels(next) {
+      labels = next;
+    },
     transformRows(rows, state) {
       if (pivotIsActive(state.pivot)) {
-        return buildPivotTable(rows, state.columns, state.pivot).rows;
+        return buildPivotTable(rows, state.columns, state.pivot, labels).rows;
       }
 
       let next = rows;
       if (state.treeData.enabled) {
         next = buildTreeRows(next, state.treeData, state.columns);
       } else if (state.grouping.columns.length > 0) {
-        next = buildGroupedRows(next, state.columns, state.grouping);
+        next = buildGroupedRows(next, state.columns, state.grouping, labels);
       }
 
       if (state.masterDetail.enabled) {
@@ -1059,7 +1117,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(): Row
     },
     transformColumns(columns, state) {
       if (!pivotIsActive(state.pivot)) return columns;
-      return planPivot(filteredFor(state), state.columns, state.pivot).columns;
+      return planPivot(filteredFor(state), state.columns, state.pivot, labels).columns;
     },
   };
 }

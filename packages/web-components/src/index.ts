@@ -10,6 +10,7 @@ import {
   exportToXlsxBytes,
   isTreeAggregateCell,
   isFormulaError,
+  pdfPageSizeForLocale,
   getCellValue,
   normalizeNumberText,
   revalidateGridRows,
@@ -471,7 +472,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   public exportPDF(): Uint8Array {
     const s = this.engine.getState();
-    return exportToPdfBytes(this.exportRows(), s.visibleColumns, 'Cobalt Grid Report');
+    return exportToPdfBytes(this.exportRows(), s.visibleColumns, 'Cobalt Grid Report', {
+      pageSize: pdfPageSizeForLocale(this.engine.getFormat().locale),
+    });
   }
 
   /** The selected range as tab-separated text, as Copy puts it on the clipboard. Empty when nothing is selected. */

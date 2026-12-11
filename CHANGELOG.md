@@ -4,6 +4,39 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Changed
+
+- A number typed into a percent cell is a percentage, as in Google Sheets: `12.5` and `12.5%` both store `0.125`. The editor and formula bar open on `12.5%`. Percent filters and natural-language queries read percentages too. Pasting, stored values and saved filters are unchanged.
+- `importFromXlsx` throws for a `sheet` that does not exist. It used to return no sheets.
+- Regular expression filters refuse patterns that could freeze the page. The rules are in the API reference, and some harmless patterns are refused as well.
+- PDF export from the grid uses A4 unless the locale is for the US or Canada, or none is set.
+- A plain row with a column named `data` is no longer taken for a wrapped `GridRow`.
+- `<cobalt-grid>` draws booleans as checkboxes, and edits dates and choices with proper controls.
+- The PHP example sends no CORS headers once `CG_TOKEN` is set, unless `CG_CORS_ORIGIN` names a site.
+
+### Added
+
+- Paste says what it left out: `pasteTSVAt` returns counts, `CobaltGrid` has `onPasteResult`, and the grid shows a short notice. The notice also covers clipboard failures and exports that were cut short.
+- Text that a number or date column cannot read is kept, with a warning on the cell.
+- `importFromCSV` and `importFromXlsx` return `warnings`. `importFromCSV` takes `decimal: ','`. XLSX writers take `onTruncate`.
+- `locale` now reaches sorting, searching, formula dates, the status bar, charts, and the Kanban, Gantt and calendar views, which take `locale`, `localeText` and `weekStart`. Every fixed word in the React grid, its views and group and pivot labels goes through `localeText`. Natural-language queries read column names in any script.
+- `validateFilter` and `engine.getFilterProblems()` say why a filter does nothing, and the grid marks its input. `restoreState` checks saved state and returns what it dropped.
+- `<cobalt-grid>`: validators run, right-to-left layout, and safe import on a server.
+- Codemod: `--strict`, and reports for skipped folders, `.vue` and `.html` files, and columns added later.
+
+### Fixed
+
+- Context menu Copy and Cut work on pages with no secure context. Dates and formula-like text copy to Excel as they are.
+- The grid's CSV download holds the results of formulas.
+- A Gantt row or calendar event with an unreadable date is shown and marked, not placed on a made-up day or dropped.
+- `SyncClient` reports rows added while it was stopped, resyncs rather than hold unlimited events, and no longer trusts bad limits or keys from a server. A WebSocket error with no mutation id settles pending mutations.
+- Columns and tree nodes named `constructor` or `__proto__`.
+- Example servers: presence entries are bounded, and Postgres pool errors are logged.
+
+### Security
+
+- GitHub Actions are pinned to commits. In the release workflow only the publishing job can sign, and it runs no project code.
+
 ## [1.1.1] - 2026-12-11
 
 Fixes from the first integrator, and from a search for other faults of the same kinds.

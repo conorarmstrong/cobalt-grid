@@ -5,6 +5,7 @@ import {
   type FilterProblem,
   formatCellValue,
   getCellValue,
+  naturalCollator,
   paginateRows,
   sortRows,
   type QuickSearchCache,
@@ -1208,7 +1209,7 @@ export class GridEngine<T = Record<string, unknown>> {
         if (!Number.isNaN(v.getTime()) && !dates.has(key)) dates.set(key, v);
       } else if (typeof v !== 'object') seen.add(v);
     }
-    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    const collator = naturalCollator(col.locale);
     const out: unknown[] = Array.from(seen).sort((a, b) =>
       typeof a === 'number' && typeof b === 'number' ? a - b : collator.compare(String(a), String(b))
     );
@@ -1885,6 +1886,11 @@ export class GridEngine<T = Record<string, unknown>> {
     const { locale, currency } = this.format;
     if (!locale && !currency) return [...columns];
     return columns.map((c) => ({ ...c, locale: c.locale ?? locale, currency: c.currency ?? currency }));
+  }
+
+  /** The locale and currency set for the whole grid. */
+  public getFormat(): { locale?: string; currency?: string } {
+    return { ...this.format };
   }
 
   /** Change the locale and currency for the whole grid. Leave one out to go back to the default. */

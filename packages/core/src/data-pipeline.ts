@@ -1,4 +1,4 @@
-import { plainText, toISODate } from './dates.js';
+import { isDayFirst, plainText, toISODate } from './dates.js';
 import { formatISODate, formatNumber } from './number-format.js';
 import { MAX_REGEX_TEXT, regexRefusal, type RegexRefusal } from './regex-safety.js';
 import type {
@@ -124,7 +124,7 @@ export function formatCellValue<T = Record<string, unknown>>(
 const DATE_LIKE =
   /^\d{4}-\d{1,2}(-\d{1,2})?([T ].*)?$|^\d{1,2}\/\d{1,2}\/\d{4}([T ].*)?$|^\d{4}\/\d{1,2}\/\d{1,2}([T ].*)?$/;
 
-function toComparableNumber(val: unknown): number | null {
+function toComparableNumber(val: unknown, dayFirst = false): number | null {
   if (typeof val === 'number') return Number.isNaN(val) ? null : val;
   if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val.getTime();
   if (typeof val === 'string' && val.trim() !== '') {
@@ -132,7 +132,9 @@ function toComparableNumber(val: unknown): number | null {
     if (!Number.isNaN(n)) return n;
     const trimmed = val.trim();
     if (DATE_LIKE.test(trimmed)) {
-      const t = Date.parse(trimmed);
+      // A day-first locale writes 3/5/2024 as the 3rd of May. Date.parse reads month first.
+      const m = dayFirst ? /^(\d{1,2})\/(\d{1,2})\/(\d{4})(.*)$/.exec(trimmed) : null;
+      const t = Date.parse(m ? `${m[2]}/${m[1]}/${m[3]}${m[4]}` : trimmed);
       if (!Number.isNaN(t)) return t;
     }
   }
@@ -153,6 +155,19 @@ function isDayOnly(v: unknown): boolean {
   return v instanceof Date || (typeof v === 'string' && /^\s*\d{4}-\d{1,2}-\d{1,2}\s*$/.test(v));
 }
 
+/** Languages whose lower-casing differs from the default (Unicode SpecialCasing). */
+const SPECIAL_CASE_LANGS: ReadonlySet<string> = new Set(['tr', 'az', 'lt']);
+
+/** Lower-case text for a case-blind match. With a locale, Turkish `İ` folds to `i`. Nothing else is folded. */
+export function foldCase(text: string, locale?: string): string {
+  if (!locale || !SPECIAL_CASE_LANGS.has(locale.split(/[-_]/)[0].toLowerCase())) return text.toLowerCase();
+  try {
+    return text.toLocaleLowerCase(locale);
+  } catch {
+    return text.toLowerCase();
+  }
+}
+
 export type RowPredicate<T = Record<string, unknown>> = (row: GridRow<T>) => boolean;
 
 function isEmptyValue(raw: unknown): boolean {
@@ -162,12 +177,13 @@ function isEmptyValue(raw: unknown): boolean {
 /** How a filter reads a value as a number. A date column compares calendar days, so a Date at local midnight equals its ISO text. */
 function filterComparable<T>(filter: ColumnFilter, column: ColumnDef<T>): (v: unknown) => number | null {
   const dayFilter = column.dataType === 'date' && isDayOnly(filter.value);
+  const dayFirst = column.dataType === 'date' && isDayFirst(column.locale);
   return (v) => {
     if (dayFilter) {
       const iso = toISODate(v);
       if (iso !== null) return Date.parse(iso);
     }
-    return toComparableNumber(v);
+    return toComparableNumber(v, dayFirst);
   };
 }
 
@@ -247,9 +263,9 @@ export function compileColumnFilter<T = Record<string, unknown>>(
       ? ''
       : cs
         ? String(filter.value)
-        : String(filter.value).toLowerCase();
+        : foldCase(String(filter.value), column.locale);
   const dayOnly = column.dataType === 'date';
-  const str = (raw: unknown) => (cs ? plainText(raw, dayOnly) : plainText(raw, dayOnly).toLowerCase());
+  const str = (raw: unknown) => (cs ? plainText(raw, dayOnly) : foldCase(plainText(raw, dayOnly), column.locale));
   const comparable = filterComparable(filter, column);
   const numTarget = comparable(filter.value);
 
@@ -418,7 +434,9 @@ export function filterRows<T = Record<string, unknown>>(
   quickSearch: string,
   searchCache?: QuickSearchCache
 ): GridRow<T>[] {
-  const trimmedSearch = quickSearch.trim().toLowerCase();
+  const rawSearch = quickSearch.trim();
+  const searchLocale = rawSearch ? columns.find((c) => c.locale)?.locale : undefined;
+  const trimmedSearch = foldCase(rawSearch, searchLocale);
   const hasFilters = filters.length > 0;
   const hasCompound = compoundFilter !== null && compoundFilter.conditions.length > 0;
 
@@ -459,7 +477,7 @@ export function filterRows<T = Record<string, unknown>>(
         for (let c = 0; c < searchable.length; c++) {
           const val = getCellValue(row, searchable[c]);
           if (val !== null && val !== undefined && val !== '') {
-            combined += plainText(val, searchable[c].dataType === 'date').toLowerCase() + '\u0001';
+            combined += foldCase(plainText(val, searchable[c].dataType === 'date'), searchLocale) + '\u0001';
           }
         }
         if (searchCache && cacheKey !== null && typeof cacheKey === 'object') {
@@ -481,6 +499,41 @@ const NATURAL_COLLATOR = new Intl.Collator(undefined, {
   sensitivity: 'base',
 });
 
+const naturalCollators = new Map<string, Intl.Collator>();
+
+/** The natural-order text collator for a locale. Without one it follows the host, as it always did. */
+export function naturalCollator(locale?: string): Intl.Collator {
+  if (!locale) return NATURAL_COLLATOR;
+  let c = naturalCollators.get(locale);
+  if (!c) {
+    try {
+      c = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
+    } catch {
+      c = NATURAL_COLLATOR;
+    }
+    naturalCollators.set(locale, c);
+  }
+  return c;
+}
+
+/**
+ * Languages where plain code-point order of lower-cased letters, digits and spaces gives the
+ * collator's order. A test checks each against Intl.Collator. Languages with their own letters
+ * or digraphs (Danish, Estonian, Czech, Hungarian, Turkish and others) are left out.
+ */
+const ASCII_ORDER_LANGS: ReadonlySet<string> = new Set([
+  'en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'ro', 'ca', 'ga', 'is', 'sv', 'fi', 'pl', 'sl', 'vi',
+  'ja', 'zh', 'ko', 'ru', 'el', 'id', 'ms', 'sw', 'eu', 'gl', 'mt', 'af', 'lb',
+]);
+const PLAIN_ASCII = /^[A-Za-z0-9 ]*$/;
+
+/** True when the ASCII key path orders strings the way the collator for this locale does. */
+function asciiOrderMatches(locale: string | undefined): boolean {
+  if (!locale) return true;
+  if (/-u-/i.test(locale)) return false;
+  return ASCII_ORDER_LANGS.has(locale.split(/[-_]/)[0].toLowerCase());
+}
+
 /**
  * Text form used to order values in columns that mix types. Everything compares
  * as natural-order text so the order is a consistent total order (comparing
@@ -490,9 +543,9 @@ function textKey(v: unknown): string {
   return v instanceof Date ? v.toISOString() : String(v);
 }
 
-function defaultCompareValues(a: unknown, b: unknown): number {
+function defaultCompareValues(a: unknown, b: unknown, collator: Intl.Collator = NATURAL_COLLATOR): number {
   if (a === b) return 0;
-  return NATURAL_COLLATOR.compare(textKey(a), textKey(b));
+  return collator.compare(textKey(a), textKey(b));
 }
 
 type IndexComparator = (a: number, b: number) => number;
@@ -505,11 +558,13 @@ const DIGIT_RUN = /\d+/g;
  * ("item2" before "item10") that sort correctly with plain `<`. Returns null
  * when any value is not an ASCII string, so the caller falls back to Intl.Collator.
  */
-function buildAsciiNaturalKeys(values: unknown[]): string[] | null {
+function buildAsciiNaturalKeys(values: unknown[], locale?: string): string[] | null {
+  if (!asciiOrderMatches(locale)) return null;
   const keys: string[] = new Array(values.length);
   for (let i = 0; i < values.length; i++) {
     const v = values[i];
     if (typeof v !== 'string' || NON_ASCII.test(v)) return null;
+    if (locale && !PLAIN_ASCII.test(v)) return null;
     const lower = v.toLowerCase();
     keys[i] =
       lower.search(/\d/) === -1
@@ -634,7 +689,7 @@ export function sortRows<T = Record<string, unknown>>(
       }
       const order = reps.map((_, i) => i);
       const rankOfSlot = new Float64Array(reps.length);
-      const asciiKeys = buildAsciiNaturalKeys(reps);
+      const asciiKeys = buildAsciiNaturalKeys(reps, col.locale);
       let rank = 0;
       if (asciiKeys) {
         // Plain string comparison on precomputed natural keys: far cheaper than a collator
@@ -644,9 +699,10 @@ export function sortRows<T = Record<string, unknown>>(
           rankOfSlot[order[i]] = rank;
         }
       } else {
-        order.sort((a, b) => defaultCompareValues(reps[a], reps[b]));
+        const collator = naturalCollator(col.locale);
+        order.sort((a, b) => defaultCompareValues(reps[a], reps[b], collator));
         for (let i = 0; i < order.length; i++) {
-          if (i > 0 && defaultCompareValues(reps[order[i - 1]], reps[order[i]]) !== 0) rank++;
+          if (i > 0 && defaultCompareValues(reps[order[i - 1]], reps[order[i]], collator) !== 0) rank++;
           rankOfSlot[order[i]] = rank;
         }
       }

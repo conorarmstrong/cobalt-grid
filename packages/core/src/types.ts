@@ -568,13 +568,29 @@ export function createGridRowsFromRecords<T extends Record<string, unknown>>(
   });
 }
 
+// Typed so that a field added to GridRow must be added here, or the build fails.
+const GRID_ROW_KEY_TABLE: Record<keyof GridRow, true> = {
+  id: true, data: true, kind: true, depth: true, groupKey: true, groupField: true, groupValue: true,
+  groupChildCount: true, treePath: true, parentId: true, hasChildren: true, isExpanded: true,
+  masterRowId: true, height: true, formulas: true,
+};
+const GRID_ROW_KEYS: ReadonlySet<string> = new Set(Object.keys(GRID_ROW_KEY_TABLE));
+
+/**
+ * True for a wrapped row. A record with `id` and `data` is a row only when every key it has is one a
+ * `GridRow` has, so a table with a column called `data` is not taken for wrapped rows.
+ */
 export function isGridRow<T>(item: T | GridRow<T>): item is GridRow<T> {
-  return (
-    typeof item === 'object' &&
-    item !== null &&
-    'id' in item &&
-    'data' in item &&
-    typeof (item as GridRow<T>).data === 'object' &&
-    (item as GridRow<T>).data !== null
-  );
+  if (
+    typeof item !== 'object' ||
+    item === null ||
+    !('id' in item) ||
+    !('data' in item) ||
+    typeof (item as GridRow<T>).data !== 'object' ||
+    (item as GridRow<T>).data === null
+  ) {
+    return false;
+  }
+  for (const key of Object.keys(item)) if (!GRID_ROW_KEYS.has(key)) return false;
+  return true;
 }

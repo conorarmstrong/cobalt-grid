@@ -9,6 +9,7 @@ import {
   exportToJSON,
   exportToMarkdown,
   exportToPdfBytes,
+  pdfPageSizeForLocale,
   exportToXlsxBytes,
   formatCellValue,
   getCellValue,
@@ -244,8 +245,18 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     rowHeight ?? gridOptions.defaultRowHeight ?? THEME_ROW_HEIGHT[resolvedTheme] ?? 36;
 
   const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const groupLabels = useMemo(() => {
+    return {
+      blank: t('groupBlank'),
+      all: t('pivotAll'),
+      total: (name: string) => t('pivotTotal', { name }),
+      grandTotal: t('pivotGrandTotal'),
+    };
+  }, [t]);
+
   const hook = useCobaltGrid<T>({
     ...(gridOptions as GridOptions<T>),
+    labels: groupLabels,
     defaultRowHeight: effectiveRowHeight,
     onCellValueChanged,
     onRowsChanged,
@@ -719,11 +730,15 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         `${base}.xlsx`
       );
     } else {
-      const bytes = exportToPdfBytes(rows, cols, t('exportTitle'));
+      const bytes = exportToPdfBytes(rows, cols, t('exportTitle'), {
+        pageSize: pdfPageSizeForLocale(engine.getFormat().locale),
+        pageLabel: (page, pages) => t('pdfPage', { page, pages }),
+        truncatedLabel: (shown, total) => t('pdfTruncated', { shown, total }),
+      });
       downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${base}.pdf`);
     }
     if (cut.length > 0) showNotice(cut.join(' '));
-  }, [prepareRowsForExport, showNotice, t, valuesForExport]);
+  }, [engine, prepareRowsForExport, showNotice, t, valuesForExport]);
 
   // ---------- Imperative API (stable object, live getters) ----------
   const hookRef = useRef(hook);

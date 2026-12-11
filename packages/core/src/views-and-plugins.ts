@@ -1,4 +1,5 @@
 import { formatCellValue, getCellValue } from './data-pipeline.js';
+import { decimalSeparator, normalizeNumberText } from './number-format.js';
 import type { GridEngine, RowPipelineHook } from './grid-engine.js';
 import { buildToUnicode, bytesToBinaryString, parseTrueType, type ParsedTrueType } from './pdf-font.js';
 import type { ColumnDef, ColumnFilter, ColumnKey, GridRow, GridState, SortModelItem } from './types.js';
@@ -227,7 +228,7 @@ function singularWord(w: string): string {
 /** Splits camelCase, snake_case and spaced text into lower-cased singular words. */
 function wordTokens(text: string): Array<{ word: string; end: number }> {
   const toks: Array<{ word: string; end: number }> = [];
-  const re = /[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+/g;
+  const re = /\p{Lu}+(?!\p{Ll})|\p{Lu}?(?:\p{Ll}|\p{M})+|(?:\p{Lo}|\p{Lm}|\p{Lt}|\p{M})+|\p{N}+/gu;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     toks.push({ word: singularWord(m[0].toLowerCase()), end: m.index + m[0].length });
@@ -339,6 +340,20 @@ class NLContext<T> {
   }
 }
 
+/** A number with an optional sign, any currency symbol, a k m b suffix and a percent sign. */
+const NL_NUMBER = /^(-?)\s*\p{Sc}?\s*(\d[\d,]*\.?\d*|\.\d+)\s*([kmb])?\s*(%)?\s*\p{Sc}?$/iu;
+/** The same where the comma is the decimal separator and the dot or an apostrophe groups thousands. */
+const NL_NUMBER_DECIMAL_COMMA = /^(-?)\s*\p{Sc}?\s*(\d[\d.'’]*,?\d*|,\d+)\s*([kmb])?\s*(%)?\s*\p{Sc}?$/iu;
+
+function usesDecimalComma(locale: string | undefined): boolean {
+  if (!locale) return false;
+  try {
+    return decimalSeparator(locale) === ',';
+  } catch {
+    return false;
+  }
+}
+
 function parseNLValue<T>(raw: string, col: ColumnDef<T>): unknown {
   const text = raw.trim().replace(/^["']|["']$/g, '');
   if (col.dataType === 'boolean') {
@@ -346,8 +361,16 @@ function parseNLValue<T>(raw: string, col: ColumnDef<T>): unknown {
     if (['true', 'yes', 'y', '1', 'on'].includes(l)) return true;
     if (['false', 'no', 'n', '0', 'off'].includes(l)) return false;
   }
-  const m = /^(-?)\s*[$€£]?\s*(\d[\d,]*\.?\d*|\.\d+)\s*([kmb])?\s*(%)?$/i.exec(text);
-  if (m) {
+  const decimalComma = usesDecimalComma(col.locale);
+  const m = NL_NUMBER.exec(text);
+  const dm = decimalComma ? NL_NUMBER_DECIMAL_COMMA.exec(text) : null;
+  if (dm) {
+    let n = Number(normalizeNumberText(dm[2], col.locale));
+    if (dm[3]) n *= NUM_SUFFIX[dm[3].toLowerCase()];
+    if (dm[1]) n = -n;
+    if (dm[4] && col.dataType === 'percent') n /= 100;
+    if (Number.isFinite(n)) return n;
+  } else if (m) {
     let n = Number(m[2].replace(/,/g, ''));
     if (m[3]) n *= NUM_SUFFIX[m[3].toLowerCase()];
     if (m[1]) n = -n;
@@ -412,8 +435,9 @@ function parseNLCondition<T>(
     if (valueText === '') continue;
     const phrase = m[0].trim();
     if (rule.op === 'in') {
+      // Where the comma is a decimal point, items are split by a comma and a space
       const list = valueText
-        .split(/\s*,\s*|\s+or\s+/i)
+        .split(usesDecimalComma(col.locale) ? /\s*,\s+|\s+or\s+/i : /\s*,\s*|\s+or\s+/i)
         .filter(Boolean)
         .map((v) => parseNLValue(v, col));
       return { filter: { ...base, operator: 'in', value: list }, label: `${phrase} ${valueText}` };
@@ -904,6 +928,23 @@ export interface PdfExportOptions {
    * this option the output uses Helvetica and WinAnsi, as before.
    */
   font?: Uint8Array;
+  /** Paper size. `letter` is 8.5 by 11 inches and is the default. `a4` is 210 by 297 mm. */
+  pageSize?: 'a4' | 'letter';
+  /** The footer text of a page. Default `Page 1 of 3`. */
+  pageLabel?: (page: number, pages: number) => string;
+  /** The note when rows were cut. Default `Showing first 10000 of 12000 rows`. */
+  truncatedLabel?: (shown: number, total: number) => string;
+}
+
+/** `a4` for a locale whose region is not the US or Canada, and `letter` for those or when there is no locale. */
+export function pdfPageSizeForLocale(locale: string | undefined): 'a4' | 'letter' {
+  if (!locale) return 'letter';
+  try {
+    const region = new Intl.Locale(locale).maximize().region;
+    return region && region !== 'US' && region !== 'CA' ? 'a4' : 'letter';
+  } catch {
+    return 'letter';
+  }
 }
 
 function isBlankCodePoint(cp: number): boolean {
@@ -968,8 +1009,11 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
   const truncated = allRows.length - dataRows.length;
 
   const landscape = columns.length > 6;
-  const pageW = landscape ? 792 : 612;
-  const pageH = landscape ? 612 : 792;
+  const a4 = options.pageSize === 'a4';
+  const longSide = a4 ? 842 : 792;
+  const shortSide = a4 ? 595 : 612;
+  const pageW = landscape ? longSide : shortSide;
+  const pageH = landscape ? shortSide : longSide;
   const margin = 36;
   const contentW = pageW - margin * 2;
   const fontSize = 9;
@@ -1047,7 +1091,7 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
     }
     cmds.push('ET');
     if (idx >= dataRows.length && truncated > 0) {
-      const note = codec.encode(`Showing first ${dataRows.length} of ${allRows.length} rows`);
+      const note = codec.encode(options.truncatedLabel ? options.truncatedLabel(dataRows.length, allRows.length) : `Showing first ${dataRows.length} of ${allRows.length} rows`);
       cmds.push(`BT /F1 8 Tf 1 0 0 1 ${margin} ${bottom - 4} Tm ${codec.show(note)} Tj ET`);
     }
     pages.push(cmds);
@@ -1055,7 +1099,7 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
 
   // Footers need the final page count.
   const streams = pages.map((cmds, p) => {
-    const label = codec.encode(`Page ${p + 1} of ${pages.length}`);
+    const label = codec.encode(options.pageLabel ? options.pageLabel(p + 1, pages.length) : `Page ${p + 1} of ${pages.length}`);
     const w = textWidth(label, 8, false, codec);
     const footer = `BT /F1 8 Tf 1 0 0 1 ${fmt(pageW / 2 - w / 2)} ${margin - 12} Tm ${codec.show(label)} Tj ET`;
     return [...cmds, footer].join('\n');

@@ -9,6 +9,7 @@ import {
   StableFormulaSheet,
   computeSmartFill,
   createEnterprisePipelineHook,
+  type EnterpriseLabels,
   getCellValue,
   isRemoteRowSource,
   isFormulaError,
@@ -104,6 +105,11 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
   extendFormulaProvider?: (base: FormulaCellProvider) => FormulaCellProvider;
   /** The warning text for a cell holding text a number or date column could not read. English when omitted. */
   unreadableMessage?: (column: ColumnDef<T>) => string;
+  /**
+   * Words for blank groups, the pivot `All` column, row totals and the grand total. Group keys and
+   * pivot column keys stay English. Ignored when you pass your own `engine`.
+   */
+  labels?: EnterpriseLabels;
   /** Fired after any committed edit, paste, fill, clear, undo or redo */
   onCellValueChanged?: (changes: CellMutation[], source: string) => void;
   /**
@@ -126,6 +132,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const sheetRef = useRef<StableFormulaSheet<T> | null>(null);
   const historyRef = useRef<HistoryManager | null>(null);
   const auditRef = useRef<AuditGovernanceManager | null>(null);
+  const enterpriseRef = useRef<ReturnType<typeof createEnterprisePipelineHook<T>> | null>(null);
 
   if (!engineRef.current) {
     if (options.engine) {
@@ -137,7 +144,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           ? { ...options.serverSide, getRows: () => new Promise<never>(() => undefined) }
           : options.serverSide;
       const eng = new GridEngine<T>(serverSide === options.serverSide ? options : { ...options, serverSide });
-      eng.registerPipelineHook(createEnterprisePipelineHook<T>());
+      const enterprise = createEnterprisePipelineHook<T>({ labels: options.labels });
+      enterpriseRef.current = enterprise;
+      eng.registerPipelineHook(enterprise);
       engineRef.current = eng;
     }
   }
@@ -167,6 +176,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const stable = options.enableFormulas !== false && options.formulaReferences !== 'positional';
   // The sheet is shared with code that reads it, so its mode follows this grid
   sheet.setPositional(options.formulaReferences === 'positional');
+  // The grid's locale decides whether 3/5/2024 in a formula is March or May
+  sheet.setLocale(engine.getFormat().locale);
   // invalidateCaches leaves the rows as they were, so the sheet has to be told
   sheet.setEpoch(engine.cacheVersion);
   sheet.setData(state.rawRows, state.columns);
@@ -288,6 +299,14 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   // Before the columns effect, so new columns take the new format. An engine you own keeps its own unless you set one.
   const { locale, currency } = options;
   const formatSeen = useRef(false);
+  const labelsSeen = useRef(options.labels);
+  useEffect(() => {
+    if (labelsSeen.current === options.labels) return;
+    labelsSeen.current = options.labels;
+    enterpriseRef.current?.setLabels(options.labels);
+    engine.invalidateCaches();
+  }, [engine, options.labels]);
+
   useEffect(() => {
     if (locale === undefined && currency === undefined && !ownsEngine && !formatSeen.current) return;
     formatSeen.current = true;

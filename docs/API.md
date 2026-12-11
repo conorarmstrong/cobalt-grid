@@ -156,7 +156,7 @@ interface RemoteCursor {
 | `pinnedTopRows` | `Array<T \| GridRow<T>>` | none | Live. A new array identity calls `engine.setPinnedTopRows`. |
 | `pinnedBottomRows` | `Array<T \| GridRow<T>>` | none | Live. A new array identity calls `engine.setPinnedBottomRows`. |
 | `defaultRowHeight` | `number` | `36` | Live through `rowHeight`. Minimum 12 in the engine. |
-| `locale` | `string` | none | Live. BCP 47 locale for numbers and dates, such as `'en-IE'`. Without it numbers use en-US and dates are `yyyy-mm-dd`. A column's own `locale` wins. |
+| `locale` | `string` | none | Live. BCP 47 locale for numbers and dates, such as `'en-IE'`. Without it numbers use en-US and dates are `yyyy-mm-dd`. A column's own `locale` wins. It also drives text sort order, case folding in search and text filters (Turkish `İ`), numeric dates in formulas and filters, numbers in natural-language queries, and the PDF page size. |
 | `currency` | `string` | `'USD'` | Live. Currency code for currency columns that set none. |
 | `autoHeight` | `boolean` | `false` | Size rows to fit every column that sets `wrapText: true`. A column's own `autoHeight` overrides it. See [automatic row height](#automatic-row-height). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
@@ -451,7 +451,7 @@ Each standalone component also exports its props type: `SparklineProps`, `Integr
 
 ### useCobaltGrid
 
-`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`, `onRowsChanged` and `unreadableMessage?: (column: ColumnDef<T>) => string`, the text of the warning on a cell whose text a number or date column could not read (English when omitted). The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
+`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`, `onRowsChanged`, `labels` (an `EnterpriseLabels` for blank groups and pivot headers, which `<CobaltGrid />` fills from `localeText`) and `unreadableMessage?: (column: ColumnDef<T>) => string`, the text of the warning on a cell whose text a number or date column could not read (English when omitted). The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
 
 ## Core data types
 
@@ -471,7 +471,7 @@ Each standalone component also exports its props type: `SparklineProps`, `Integr
 | `height` | `number` | Per-row height override in px. |
 | `formulas` | `Record<ColumnKey, string>` | Formula text per column, for example `{ total: '=SUM(B1:B5)' }`. A string value that starts with `=` works as well. |
 
-Plain records passed as `rows` are wrapped. The id comes from `getRowId`, then `data.id`, then `row-<index>`. The fallback index is the row's position in the array given to `setRows` (or the initial rows), and rows added later continue the count. It is not stable across `setRows` calls with reordered data, so supply real ids. `createGridRowsFromRecords(records, getRowId?)` does the wrapping yourself. Its type parameter must extend `Record<string, unknown>`, so declare row shapes with `type` rather than `interface` when you use it. `isGridRow(item)` tests for the wrapped form.
+Plain records passed as `rows` are wrapped. The id comes from `getRowId`, then `data.id`, then `row-<index>`. The fallback index is the row's position in the array given to `setRows` (or the initial rows), and rows added later continue the count. It is not stable across `setRows` calls with reordered data, so supply real ids. `createGridRowsFromRecords(records, getRowId?)` does the wrapping yourself. Its type parameter must extend `Record<string, unknown>`, so declare row shapes with `type` rather than `interface` when you use it. `isGridRow(item)` tests for the wrapped form. A record is wrapped only when every key it has is a `GridRow` key, so a table with a column called `data` is not mistaken for wrapped rows. A record that has only the keys `id` and `data`, with an object in `data`, still counts as wrapped.
 
 ### Sorting, filtering and pagination
 
@@ -695,6 +695,7 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | Method | Signature | Description |
 | --- | --- | --- |
 | `setColumns` | `(columns: ColumnDef<T>[]) => void` | Replaces definitions. Keeps user order and user-set widths for keys that still exist. |
+| `getFormat` | `() => { locale?, currency? }` | The locale and currency set for the whole grid with the options or `setFormat`. |
 | `setColumnWidth` | `(colKey: ColumnKey, width: number) => void` | Clamps to `minWidth` (default 48) and `maxWidth` (default 1200). Marks the column as user-sized, so it leaves flex distribution. |
 | `setColumnPinned` | `(colKey: ColumnKey, pin: PinPosition) => void` | `'left'`, `'right'` or `null`. |
 | `setColumnHidden` | `(colKey: ColumnKey, hidden: boolean) => void` | Shows or hides one column. |
@@ -918,6 +919,7 @@ These pure functions power the engine and can be used on their own.
 | `formatCellValue(value, row, column)` | Display text. `valueFormatter` first, then the data type formatter (`true` or `false`, numbers, currency and dates). Uses the column's `locale`, or en-US numbers and `yyyy-mm-dd` dates without one. |
 | `toISODate(value)` | The calendar day of a `Date` or date text as `yyyy-mm-dd`, or `null`. A `Date` at exactly midnight UTC is that UTC day. Any other is its day in local time. |
 | `toWallClockMs(value)` | The date and time a value shows, as milliseconds whose UTC fields hold it, or `null`. |
+| `naturalCollator(locale?)`, `foldCase(text, locale?)` | The collator that sorts text and set-filter values, and the lower-casing that search and text filters use. With a `locale` the collator follows it and `foldCase` folds Turkish, Azeri and Lithuanian capitals correctly. Without one they follow the host and `toLowerCase()`. No accents are folded. |
 | `numberToEditText(n, locale)`, `normalizeNumberText(text, locale)` | A number as the locale types it, and typed text in the form JavaScript reads. |
 | `filterValueKey(value, column)` | What a set filter compares. Date columns compare days. |
 | `filterRows(rows, columns, filters, compoundFilter, quickSearch, searchCache?)` | Applies column filters, the compound filter and quick search. |
@@ -928,12 +930,13 @@ These pure functions power the engine and can be used on their own.
 | `sortRows(rows, columns, sortModel)` | Stable multi-column sort. Returns the input array when nothing sorts. |
 | `paginateRows(rows, pagination)` | Returns `{ pageRows, pageCount, clampedPageIndex }`. |
 | `computeAggregation(aggFunc, values, rows)` | One aggregate. |
-| `buildGroupedRows(rows, columns, grouping)` | Group rows with aggregates. |
+| `buildGroupedRows(rows, columns, grouping, labels?)` | Group rows with aggregates. `labels` is an `EnterpriseLabels`. |
 | `buildTreeRows(rows, treeConfig, columns?)` | Tree flattening. Pass `columns` and set `treeConfig.aggregate` to aggregate up the tree. |
-| `buildPivotTable(rows, sourceColumns, pivot)` | Returns `{ columns, rows }`. |
+| `buildPivotTable(rows, sourceColumns, pivot, labels?)` | Returns `{ columns, rows }`. |
 | `interleaveMasterDetailRows(rows, state)` | Inserts detail rows under open masters. |
 | `resolveCellSpans(rows, columns)` | Resolves `colSpan` and `rowSpan` into a `Map<'row:col', CellSpanInfo>`. |
-| `createEnterprisePipelineHook()` | The hook that applies pivot, tree, grouping and master-detail. |
+| `createEnterprisePipelineHook(options?)` | The hook that applies pivot, tree, grouping and master-detail. `options.labels` is an `EnterpriseLabels`. The hook has `setLabels(labels)`, and the engine needs `invalidateCaches()` after it to show them. |
+| `EnterpriseLabels` | `{ blank?, all?, total?(name), grandTotal? }`. The words for a blank group, the pivot column shown when nothing is pivoted, a pivot row-total column and the pivot grand total. They default to `(Blank)`, All, Total X and Grand Total. Group keys and pivot column keys stay English whatever you set, because saved state refers to them. |
 
 `QuickSearchCache` is a `WeakMap<object, string>` of per-row search text.
 
@@ -1010,7 +1013,7 @@ Streaming export notes:
 
 ### PDF
 
-`exportToPdfBytes(rows, columns, title?, options?: PdfExportOptions): Uint8Array`. The title defaults to `'Cobalt Grid Export'`. `PdfExportOptions.maxRows` defaults to `10000`. A note on the last page says when rows were cut. Output is PDF 1.4 with Helvetica. Text is WinAnsi, so characters outside Latin-1 and common punctuation print as `?`, unless you pass `PdfExportOptions.font`. Tables with more than six columns use landscape. Column widths follow `ColumnDef.width`, clamped to 40 to 400. Numeric types are right aligned unless `align` is set. Group rows are bold and the first column is indented by depth.
+`exportToPdfBytes(rows, columns, title?, options?: PdfExportOptions): Uint8Array`. `PdfExportOptions.pageSize` is `'letter'` (default) or `'a4'`. `PdfExportOptions.pageLabel(page, pages)` and `truncatedLabel(shown, total)` replace the fixed strings `Page 1 of 3` and `Showing first 10000 of 12000 rows`. `pdfPageSizeForLocale(locale)` gives `'a4'` unless the locale's region is the US or Canada, or there is no locale. The React grid uses it with its `locale` and takes the two strings from `localeText`. The title defaults to `'Cobalt Grid Export'`. `PdfExportOptions.maxRows` defaults to `10000`. A note on the last page says when rows were cut. Output is PDF 1.4 with Helvetica. Text is WinAnsi, so characters outside Latin-1 and common punctuation print as `?`, unless you pass `PdfExportOptions.font`. Tables with more than six columns use landscape. Column widths follow `ColumnDef.width`, clamped to 40 to 400. Numeric types are right aligned unless `align` is set. Group rows are bold and the first column is indented by depth.
 
 `PdfExportOptions.font` is a TrueType font as a `Uint8Array`. It must have `glyf` outlines. OpenType files with CFF outlines and `.ttc` collections throw an error. With it, all text is set in that font, embedded as a Type0 font with a CIDFontType2 descendant, Identity-H encoding and a ToUnicode map, so Greek, Cyrillic, CJK and other text prints and can be selected and searched. Core reads the `cmap`, `hmtx` and `head` tables itself to map characters to glyphs and to measure text for fitting and ellipsis. Only the glyphs used are embedded, and glyph indexes are kept. The font stream is not compressed, because the platform compression API is asynchronous and the writer is synchronous. Bold is simulated by stroking the glyphs. A character the font lacks prints as the font's `?` glyph, or its missing-glyph box if it has none. You are responsible for the font licence, and for checking that it allows embedding. Right-to-left shaping, ligatures, combining marks and other complex-script shaping are not supported. Text runs left to right, one glyph per code point. Without `font` the output is unchanged.
 
@@ -1081,6 +1084,7 @@ console.log(isFormulaError(result) ? result.code : result); // 6
 | `beginPass` | `() => void` | Starts memoising results across `evaluate` calls. |
 | `endPass` | `() => void` | Stops memoising. |
 | `invalidate` | `() => void` | Clears the pass memo. Call it when data changes while a pass is open. |
+| `setLocale` | `(locale: string \| undefined) => void` | Sets the locale that decides how numeric dates are read. In a day-first locale `3/5/2024` is the 3rd of May, and `3.5.2024` and `3-5-2024` are read as dates too. Without one it is month first. `DOLLAR` is not affected. The grid sets it from its `locale`. `StableFormulaSheet` has the same method. |
 | `parse` | `(formula: string) => ASTNode` | Parses with an AST cache of up to 20,000 entries. The node type is not exported. |
 | `extractDependencies` | `(formula: string) => string[]` | Cell keys (`'row:col'`, zero based) the formula reads. Ranges are expanded. |
 | `updateDependencies` | `(row: number, col: number, formula: string \| undefined) => void` | Records edges in the dependency graph. |
@@ -1124,7 +1128,7 @@ These are core utilities. The React component does not use any of them itself. T
 | `PluginManager<T>` | `new PluginManager(engine)`. `register(plugin)`, `unregister(name)`, `list()`, `destroyAll()`. A `CobaltGridPlugin<T>` has `name`, optional `version`, `pipelineHook`, `onInit(engine)`, `onStateChange(state, engine)`, `onDestroy()`. A plugin whose `onInit` throws is unregistered. |
 | `transposeGrid(rows, columns, labelColumnKey?)` | Returns `{ columns, rows }` where each original column becomes a row. Values are formatted text. |
 | `computeAutoMergeSpans(rows, columns, autoMergeColumns)` | Map of `'row:col'` to `{ rowSpan, covered }`. Used by `autoMergeColumns`. |
-| `applyNaturalLanguageQuery(engine, query)` | Parses plain English into sort, filter, group, search, column and reset operations and applies them. Returns an `NLQueryAction` (`type`, `summary`, optional `actions`). Unrecognised text becomes a quick search. |
+| `applyNaturalLanguageQuery(engine, query)` | Parses plain English into sort, filter, group, search, column and reset operations and applies them. Returns an `NLQueryAction` (`type`, `summary`, optional `actions`). Unrecognised text becomes a quick search. The commands stay English: `sort`, `filter`, `top`, `over`, `between` and the rest are not translated. Column names can be in any script, so `Größe`, `Prénom` and `名前` match. Numbers follow the column's `locale`, so `over 1,5` in German is 1.5. Any currency symbol is accepted before or after a number. Where the comma is the decimal point, list items are separated by a comma and a space. |
 | `generateAISchema(columns, rows, sampleLimit?)` | Returns an `AIGridSchema`: column descriptors with sample values and a JSON Schema for a row. `sampleLimit` defaults to 5. |
 | `AIPromptActionRegistry<T>` | `register(action)`, `list()`, `execute(actionId, ctx, governance?)`. When a governance manager is passed and the action returns changes, they become a pending proposal. |
 | `CellFormatStore` | In-memory cell colours and merges: `setCellStyle`, `getCellStyle`, `clearCellStyle`, `mergeCells(rowIndex, colIndex, rowSpan, colSpan)`, `unmergeCells`, `getMerge`. |
@@ -1491,7 +1495,7 @@ The CSV download writes the computed value of a formula cell. `exportToCSV` itse
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` takes `{date}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` takes `{date}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
 
 The chart, Kanban, Gantt and calendar keys also apply when those components are used alone, through their own `localeText` prop. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -1555,6 +1559,12 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `filterSearchValues` | Search values |
 | `selectAll` | Select all |
 | `blanks` | (Blanks) |
+| `groupBlank` | (Blank) |
+| `pdfPage` | Page {page} of {pages} |
+| `pdfTruncated` | Showing first {shown} of {total} rows |
+| `pivotAll` | All |
+| `pivotTotal` | Total {name} |
+| `pivotGrandTotal` | Grand Total |
 | `clear` | Clear |
 | `and` | and |
 | `tooManyValues` | Showing the first {n} values. Search to narrow. |
