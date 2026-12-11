@@ -192,6 +192,8 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
   formulaSheet?: StableFormulaSheet<T>;
   /** Wrap the formula provider, for example to reach other sheets */
   extendFormulaProvider?: (base: FormulaCellProvider) => FormulaCellProvider;
+  /** Names for ranges, such as `{ Sales: 'B2:B10' }`, so a formula can say `=SUM(Sales)`. Read against the grid as it is when this changes. */
+  namedRanges?: Record<string, string>;
   /** The warning text for a cell holding text a number or date column could not read. English when omitted. */
   unreadableMessage?: (column: ColumnDef<T>) => string;
   /**
@@ -315,6 +317,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   sheet.setEpoch(engine.cacheVersion);
   sheet.setData(state.rawRows, state.columns);
   sheet.setView(state.visibleRows, state.visibleColumns);
+  if (!options.formulaSheet || options.namedRanges) sheet.setNames(options.namedRanges);
   // In stable mode formulas are evaluated by the sheet, so the wrapper goes there
   sheet.wrapProvider(stable ? options.extendFormulaProvider : undefined);
   /** Turns typed A1 text into the bound text that is stored */

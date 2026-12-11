@@ -31,3 +31,4 @@ export * from './rich-types.js';
 export * from './filter-facets.js';
 export * from './server-cache.js';
 export * from './server-export.js';
+export * from './sheet-tools.js';

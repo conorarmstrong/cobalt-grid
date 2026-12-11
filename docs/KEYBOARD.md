@@ -145,6 +145,10 @@ The status bar shows count, sum, average, minimum and maximum for a selection of
 | Key | Context | Action |
 | --- | --- | --- |
 | F2 | Active cell | Start editing, with the content selected. |
+| Shift + F2 | Active cell, with `enableCellNotes` | Open the note editor for the cell. Ctrl or Cmd with Enter saves, Escape closes. |
+| Up, Down | Cell editor, while function suggestions are listed | Move through the suggestions. |
+| Enter, Tab | Cell editor, while function suggestions are listed | Complete the chosen name. It does not end the edit. |
+| Escape | Cell editor, while function suggestions are listed | Close the list and keep editing. |
 | Enter | Active cell | Start editing, with the content selected. |
 | A key an input method has taken (Chinese, Japanese, Korean) | Active cell | Start editing with an empty editor, so the text goes on in it. |
 | A printable character | Active cell | Start editing and replace the content with that character. Ignored with Ctrl, Cmd or Alt held. |

@@ -24,6 +24,7 @@ export {
   type RowMeasurer,
   type UseAutoRowHeightOptions,
 } from './hooks/useAutoRowHeight.js';
+export type { SheetToolProps } from './hooks/useSheetTools.js';
 export type { RemoteCursor } from './components/grid/remoteCursors.js';
 export type {
   CellEventParams,

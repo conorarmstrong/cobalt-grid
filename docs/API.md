@@ -21,7 +21,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 13. [HistoryManager](#historymanager)
 14. [AuditGovernanceManager](#auditgovernancemanager)
 15. [FormulaEngine](#formulaengine)
-16. [Spreadsheet helpers](#spreadsheet-helpers)
+16. [Spreadsheet helpers](#spreadsheet-helpers), [Sheet tools](#sheet-tools)
 17. [Views, plugins and AI helpers](#views-plugins-and-ai-helpers)
 18. [Migration converters](#migration-converters)
 19. [Standalone React components](#standalone-react-components)
@@ -55,6 +55,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'editors'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'editors'` is the ready-made editors of a column's `editor`. |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'filters' \| 'filterBuilder'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'filters'` and `'filterBuilder'` are the standalone [FiltersPanel and FilterBuilder](#filterspanel-and-filterbuilder). |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'pivotPanel'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'formulaAssist' \| 'sheetDialogs'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'formulaAssist'` is the help while a formula is typed. `'sheetDialogs'` is the note editor and the conditional formatting panel. |
 | `CorePart` | core, web-components | `'formulas' \| 'export'`. What `preload` takes elsewhere. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
 | `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |
@@ -172,6 +173,16 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `id` | `string` | none | The `id` of the outer element. |
 | `data-*` | `string \| number \| boolean` | none | Any `data-` attribute, such as `data-testid`. Goes on the outer element. |
 | `rootProps` | `React.HTMLAttributes<HTMLDivElement>` | none | Other attributes and event handlers for the outer element, such as `title`, `onFocus` or `role`. Its `className` is added to the grid's classes and its `style` is merged after `style`. The grid's own `ref`, `dir` and `data-theme` win. Any other `aria-*` attribute goes on the grid element. |
+| `namedRanges` | `Record<string, string>` | none | Names for ranges, such as `{ Sales: 'B2:B10' }`, so a formula can say `=SUM(Sales)`. Each range is `A1` text read against the grid as it is when the prop changes, and is bound to row and column keys then, so a name keeps its cells through sorting and filtering. A name reads in any case. A name that is not valid, or a range that is not a cell, a range of cells, whole columns or whole rows, is left out. The names also appear in the formula suggestions. Exports write the range a name stands for. See [Sheet tools](#sheet-tools). |
+| `cellNotes` | `CellNote[]` | none | Notes on cells, each `{ rowId, colKey, text }`. A cell with a note has a coloured corner, a tooltip and an `aria-description`. Controlled with `onCellNotesChange`. With only `cellNotes` it is the first value. |
+| `onCellNotesChange` | `(params: { notes: CellNote[]; rowId: RowId; colKey: ColumnKey; text: string \| null }) => void` | none | A note is added, changed or removed. `notes` is the whole list. `text` is `null` for a removed note. |
+| `enableCellNotes` | `boolean` | `false` | Adds Add note, Edit note and Delete note to the cell menu, and opens the note editor with Shift+F2 on the active cell. Notes in `cellNotes` are drawn whatever this is set to. |
+| `mergedCells` | `CellMerge[]` | none | Cells drawn as one. Each is `{ rowId, colKey, rowSpan, colSpan }`, with the top left cell named and the block running over the rows and columns that follow it in the current view. Covered cells keep their data and are not drawn. Controlled with `onMergedCellsChange`. A grid with merges draws every centre column, as one with `colSpan` does. Not used in server-side mode. |
+| `onMergedCellsChange` | `(params: { merges: CellMerge[] }) => void` | none | The user merged or unmerged cells. `merges` is the whole list. |
+| `enableMergeCells` | `boolean` | `false` | Adds Merge cells and Unmerge cells to the cell menu, for the selected range. |
+| `conditionalFormats` | `ConditionalFormat[]` | none | Rules that style cells by their value. Controlled with `onConditionalFormatsChange`. |
+| `onConditionalFormatsChange` | `(params: { formats: ConditionalFormat[] }) => void` | none | The user added or removed a rule. `formats` is the whole list. |
+| `enableConditionalFormatting` | `boolean` | `false` | Adds Conditional formatting to the cell menu. It opens a panel to list, add and remove rules. |
 
 Any `aria-*` attribute not listed above is also put on the grid element. Neither these attributes nor `rootProps` reach the engine, so they never change its options.
 
@@ -801,6 +812,7 @@ The custom element's filter menu does not show these buttons, controls, value li
 | `onDraft` | `(value: unknown) => void \| undefined` | In row editing, call it as the editor's value changes, so the value survives scrolling out of view. |
 | `cancelOnBlur` | `() => boolean \| undefined` | Call it when the editor loses focus to something else. When it answers `true` (the grid's `editBlur="cancel"`), call `cancel` and not `commit`. |
 | `commitRange` | `(value: unknown) => void \| undefined` | For Ctrl or Cmd with Enter: saves the value into every editable cell of the selection, as one undo step. Absent in row editing. With one cell selected it saves that cell. |
+| `assist` | `FormulaAssistContext \| undefined` | For the built-in editor only: the hooks for formula help, which a custom `cellEditor` can ignore. See [Typing a formula](#typing-a-formula). |
 
 `EditMove` is `'down' \| 'up' \| 'right' \| 'left' \| null`. It moves the active cell after the edit.
 
@@ -2015,6 +2027,79 @@ The `plugins` prop takes a list of `CobaltGridPlugin<T>`. After the first draw t
 const audit: CobaltGridPlugin = { name: 'audit', onStateChange: (s) => log(s.sortModel) };
 <CobaltGrid rows={rows} columns={columns} plugins={[audit]} />
 ```
+## Sheet tools
+
+These make the grid behave more like a spreadsheet. None of them is on until you use its prop, and none loads code at first draw.
+
+`SheetToolProps` is the type of the notes, merge, conditional format and `namedRanges` props, for code that passes them on.
+
+### Typing a formula
+
+While a cell editor holds text that starts with `=`:
+
+- Each cell or range the formula names is outlined on the grid, in one of six colours. The same cells always get the same colour. A line under the editor shows the formula with the same colours. Whole columns and rows are outlined where they are drawn.
+- Typing the start of a function name lists matching functions. Names from `namedRanges` are listed too. Up and Down choose, and Enter or Tab completes, adding `(` after a function. Escape closes the list and leaves the edit open.
+- The line under the editor also shows the arguments of the function the caret is in, with the current one in bold. A hint is shown for the common functions. Any function still completes.
+- A click or drag on a cell puts it in the formula, as `A1` or `A1:B3`, when the caret follows an operator, an opening bracket or a comma. Dragging again replaces the reference just added. Anywhere else a click ends the edit as before. Typing a reference is the keyboard route.
+- The list is a combobox: the editor gets `role="combobox"`, `aria-expanded`, `aria-controls` and `aria-activedescendant`, and the hint is its `aria-describedby`.
+
+The code loads when the first formula is typed, as part `'formulaAssist'`. The outlines and the hint line are in the grid body and a popup in the grid root, so a zoomed or right-to-left grid shows them in place. Not in the formula bar or the custom element.
+
+`@cobalt-grid/core/internal` holds the text tools these use (`findEditRefs`, `pointSlot`, `callContext` and others). They are not public.
+
+### Named ranges
+
+`namedRanges` on the grid, or `setNames` on a `FormulaSheet` you own, give ranges names that formulas can use. `setNames(names: Record<string, string> | undefined)` replaces every name. It does nothing when `names` holds what it held last time, so it is safe to call on every draw.
+
+Each range is `A1` text read against the current view: `B2:B10`, `$A$1`, `C:C` or `2:4`. It is bound to row and column keys when the names change, so a name keeps its cells through sorting and filtering. A name or range that cannot be used is left out. `isValidRangeName(name)` is true for letters, digits, underscores and dots, not starting with a digit, that are not a cell address such as `Q4` and not `TRUE` or `FALSE`.
+
+A name is replaced by its range where the formula is read, outside strings and function calls. A name works in the same sheet only. `forExport` and the XLSX export write the range, since a file has no names of ours.
+
+### Notes
+
+`CellNote` is `{ rowId: RowId; colKey: ColumnKey; text: string }`. A note belongs to a row id, so it follows its row.
+
+| Function | Description |
+| --- | --- |
+| `cellNoteKey(rowId, colKey)` | The key `noteMap` uses. |
+| `noteMap(notes)` | A `Map` of key to text. A blank note is left out and a later note on a cell wins. |
+| `withCellNote(notes, rowId, colKey, text)` | The list with one cell set. Blank text or `null` removes the note. |
+
+The note editor is a panel with a text box and Save, Delete note and Cancel. Ctrl or Cmd with Enter saves. Notes are not part of undo and redo.
+
+### Merged cells
+
+`CellMerge` is `{ rowId: RowId; colKey: ColumnKey; rowSpan: number; colSpan: number }`. `CellBlock` is `{ r0, c0, r1, c1 }`, zero based positions in the current view.
+
+| Function | Description |
+| --- | --- |
+| `mergeBlock(merges, rows, columns, block)` | The list with `block` merged and any merge it overlaps replaced. `null` for one cell, a block off the grid or one that runs over a group or detail row. |
+| `unmergeBlock(merges, rows, columns, block)` | The list without the merges that touch `block`. The same array when none do. |
+| `applyCellMerges(spans, merges, rows, columns)` | Adds merges to the `Map` that `resolveCellSpans` gives, and returns it. A merge is cut short at the grid edge and at a group or detail row, and left out when it would touch a cell another span owns. |
+
+Merging does not change any data, so it is not an edit and not part of undo. Sorting or filtering changes which rows follow the top left cell, so a merge suits a grid whose order is fixed. The cell menu entries are not offered in server-side mode, where merges are not drawn.
+
+### Conditional formatting
+
+A rule is a filter condition and a style. The test uses the same operators and reads values as the column filter does, so `gt`, `between`, `contains`, `isEmpty` and the others behave as they do there.
+
+`ConditionalFormat` extends `FilterCondition` (`operator`, `value`, `valueTo`, `caseSensitive`) with:
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | Names the rule. |
+| `columns` | `ColumnKey[]` | The columns it applies to. Left out, every column. |
+| `style` | `ConditionalFormatStyle` | `{ color?, backgroundColor?, bold?, italic?, strikethrough? }`. Colours are any CSS colour. |
+
+| Function | Description |
+| --- | --- |
+| `compileConditionalFormats(rules, columns)` | One function `(row, column) => Record<string, string> \| undefined` that gives the inline style of a cell. Each rule is compiled once. Every matching rule applies, and a later rule wins where two set the same property. The cost of a cell is one test per rule that names its column. |
+| `conditionalFormatCss(style)` | The inline style for a `ConditionalFormatStyle`. |
+| `isConditionalFormat(value)` | True for an object with an `id`, an `operator` and a `style`. |
+
+A rule's style is drawn over the column's `cellStyle`. The panel offers three colour pairs with a contrast of at least 4.5 to 1, bold and strikethrough. Rules read the value in the row's data, so a cell that holds a formula is tested on its formula text.
+
+Not in the custom element: formula help, notes, merges set by hand, named ranges and conditional formatting rules.
 
 ## Views, plugins and AI helpers
 
@@ -2478,6 +2563,7 @@ The element does not have these React grid features:
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
 - Charts (`enableCharts`) and the multi views.
 - `PivotPanel`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
+- Formula help, cell notes, merging cells by hand, `namedRanges` and conditional formatting rules. See [Sheet tools](#sheet-tools).
 - The aggregate row of the status bar beyond count, sum, average, minimum and maximum.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. There is no grid-level `renderCell` for every column, and no `headerRenderer`.
 - Pinned rows and detail rows cannot be selected or edited, and detail rows cannot be reached with the keyboard.
@@ -2901,6 +2987,30 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `builderGroup` | Group |
 | `builderEmpty` | Add a condition to start. |
 | `builderColumn` | Column |
+| `formulaSuggestions` | Function suggestions |
+| `noteLabel` | Cell note |
+| `noteAdd` | Add note |
+| `noteEdit` | Edit note |
+| `noteDelete` | Delete note |
+| `noteSave` | Save |
+| `noteCancel` | Cancel |
+| `mergeCells` | Merge cells |
+| `unmergeCells` | Unmerge cells |
+| `cfOpen` | Conditional formatting |
+| `cfNone` | No rules |
+| `cfAllColumns` | All columns |
+| `cfRemove` | Remove |
+| `cfColumn` | Column |
+| `cfValue` | Value |
+| `cfValueTo` | To |
+| `cfStyle` | Format |
+| `cfAdd` | Add rule |
+| `cfClose` | Close |
+| `cfRed` | Light red fill, dark red text |
+| `cfYellow` | Light yellow fill, dark yellow text |
+| `cfGreen` | Light green fill, dark green text |
+| `cfBold` | Bold text |
+| `cfStrike` | Strikethrough |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |

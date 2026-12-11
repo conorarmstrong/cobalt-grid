@@ -25,6 +25,7 @@ import { ActionsCell } from './ActionsCell.js';
 import { Icon } from './icons.js';
 import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
+import { LazyFormulaAssist, type FormulaAssistContext } from './formulaPoint.js';
 import { percentEditText } from '@cobalt-grid/core/internal';
 import { LazySearchEditor } from './LazySearchEditor.js';
 import { LazyExtraEditor } from './LazyExtraEditor.js';
@@ -76,6 +77,8 @@ export interface CellEditorParams<T = Record<string, unknown>> {
   cancelOnBlur?: () => boolean;
   /** Ctrl or Cmd with Enter: save the value into every editable cell of the selection. Absent in row editing. */
   commitRange?: (value: unknown) => void;
+  /** Suggestions, argument hints and click-to-insert for a formula in the built-in editor */
+  assist?: FormulaAssistContext;
 }
 
 /** What a column's `filterComponent` is given. */
@@ -170,6 +173,12 @@ export interface RowContext<T = Record<string, unknown>> {
   onRowDragEnd: () => void;
   /** Opens the overflow menu of an actions cell, under `anchor` */
   openActionMenu?: (anchor: HTMLElement, items: MenuEntry[]) => void;
+  /** Formula help for the cell editor */
+  formulaAssist?: FormulaAssistContext;
+  /** The note on a cell, if any */
+  getNote?: (row: GridRowModel<T>, col: ColumnDef<T>) => string | undefined;
+  /** The style the conditional format rules give a cell, if any */
+  getCellFormat?: (row: GridRowModel<T>, col: ColumnDef<T>) => React.CSSProperties | undefined;
 }
 
 export interface GridRowProps<T = Record<string, unknown>> {
@@ -195,6 +204,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   spanTick: unknown;
   /** Identity of the pending and rejected change state */
   changeTick?: unknown;
+  /** Changes when notes or conditional formats do */
+  sheetTick?: unknown;
   /** Changes when the editors of the row being edited need to draw again */
   editTick?: number;
   pinned?: 'top' | 'bottom';
@@ -266,6 +277,9 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
   );
   const inputRef = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
   const doneRef = useRef(false);
+  const assistKeys = useRef<((e: React.KeyboardEvent) => boolean) | null>(null);
+  const assistSel = useRef<[number, number] | null>(null);
+  const [, drawAgain] = useState(0);
   // In row editing, only an editor the user changed has something to save
   const touched = useRef(restored !== undefined || (rowMode === true && initialText !== null));
 
@@ -296,6 +310,14 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
     onDraft?.(text);
   };
 
+  const assist = params.assist;
+  useLayoutEffect(() => {
+    const sel = assistSel.current;
+    const el = inputRef.current;
+    if (sel && el instanceof HTMLInputElement) el.setSelectionRange(sel[0], sel[1]);
+    assistSel.current = null;
+  });
+
   const finish = (text: string, move: EditMove) => {
     if (rowMode) {
       // The editor stays open after a commit, so it only stops once Escape has closed the row
@@ -319,6 +341,10 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     e.stopPropagation();
+    if (assistKeys.current?.(e)) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && params.commitRange) {
       e.preventDefault();
       if (doneRef.current) return;
@@ -395,6 +421,7 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
   const numeric = isNumericColumn(column);
   const native = nativeInput(column, draft, initialText !== null);
   return (
+    <>
     <input
       ref={inputRef as React.RefObject<HTMLInputElement>}
       className={`cg-cell-editor${numeric ? ' cg-cell-editor-num' : ''}${error ? ' cg-cell-editor-invalid' : ''}`}
@@ -411,6 +438,20 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
       aria-invalid={error ? true : undefined}
       title={error}
     />
+    {assist && draft.startsWith('=') && (
+      <LazyFormulaAssist
+        assist={assist}
+        input={inputRef as React.RefObject<HTMLInputElement | null>}
+        text={draft}
+        apply={(text, start, end) => {
+          assistSel.current = [start, end];
+          change(text);
+          drawAgain((n) => n + 1);
+        }}
+        keys={assistKeys}
+      />
+    )}
+    </>
   );
 }
 
@@ -689,7 +730,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       if (extra) cls += ` ${extra}`;
     }
     const userStyle = loading ? undefined : col.cellStyle?.(value, row);
-    const cellStyle = userStyle ? { ...userStyle, ...style } : style;
+    const ruleStyle = interactive && !loading ? ctx.getCellFormat?.(row, col) : undefined;
+    const cellStyle = userStyle || ruleStyle ? { ...userStyle, ...ruleStyle, ...style } : style;
 
     const validation = interactive ? ctx.getValidation(row, col) : undefined;
     if (validation) cls += validation.severity === 'warning' ? ' cg-cell-warning' : ' cg-cell-invalid';
@@ -705,6 +747,11 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     let title: string | undefined =
       validation?.message ?? change?.rejection?.message ?? (change?.elsewhere ? ctx.t('changedElsewhere') : undefined);
     if (!title && col.tooltip && !loading) title = col.tooltip(value, row);
+    const note = interactive ? ctx.getNote?.(row, col) : undefined;
+    if (note) {
+      cls += ' cg-cell-note';
+      title ??= note;
+    }
 
     let content: React.ReactNode;
     if (isEditing) {
@@ -717,6 +764,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         column: rowColumn(col, row),
         commit: (v, move) => ctx.commitEdit(rowIndex, ci, v, move ?? null),
         cancel: ctx.cancelEdit,
+        assist: ctx.formulaAssist,
         ...ctx.editorExtras?.(row, col),
       };
       content = reactCol.cellEditor ? (
@@ -845,6 +893,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         aria-selected={interactive ? isActive || undefined : undefined}
         aria-invalid={validation && validation.severity !== 'warning' ? true : undefined}
         aria-busy={(change?.pending && !change.held) || loading || undefined}
+        aria-description={note}
         className={cls}
         style={cellStyle}
         title={title}
