@@ -92,6 +92,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `enableRowSelection` | `boolean` | `false` | Adds a checkbox column. 38 px wide. The checkbox is disabled for a row `isRowSelectable` refuses, and the header box is left out in `selectionMode: 'single'`. |
 | `selectRowOnClick` | `boolean` | `false` | Click a row to select it. In multiple mode Shift selects the rows back to the last one clicked and Ctrl or Cmd toggles a row. A plain click selects that row alone. It adds no checkbox column, and works with or without `enableRowSelection`. Space selects the active row from the keyboard. Rows `isRowSelectable` refuses are skipped. See [Row selection](#row-selection). |
 | `rowNumbers` | `boolean \| { width?: number }` | `false` | A column at the start edge, after the drag and checkbox columns, that numbers the rows. See [Row numbers](#row-numbers). |
+| `testIds` | `boolean` | `false` | Puts `data-row-id` on each row and `data-col-key` on each cell, so tests can find them. Header cells always have `data-col-key`. Read when a row is drawn. See [Test helpers](#test-helpers). |
 | `getRowClass` | `(row: GridRow<T>) => string \| undefined \| null \| false` | none | A class name for a row. Runs for body, group and pinned rows. See [Row class and style](#row-class-and-style). |
 | `getRowStyle` | `(row: GridRow<T>) => React.CSSProperties \| undefined \| null` | none | An inline style for a row. Runs for body, group and pinned rows. The row keeps its own position, height and width. See [Row class and style](#row-class-and-style). |
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
@@ -136,6 +137,10 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `autoPageSize` | `boolean` | `false` | Sets the page size to the rows that fit, and again when the grid is resized. Hides the size list. See [Pager](#pager). |
 | `pageButtons` | `boolean` | `false` | Shows numbered page buttons, with gaps, in place of "Page x of y". See [Pager](#pager). |
 | `renderPager` | `(params: PagerParams) => React.ReactNode` | none | Replaces the pager in the status bar. See [Pager](#pager). |
+| `plugins` | `readonly CobaltGridPlugin<T>[]` | none | Plugins for this grid. See [Plugins in the React grid](#plugins-in-the-react-grid). |
+| `renderToolbar` | `(params: GridPartParams<T>) => React.ReactNode` | none | Replaces the toolbar. `params` is `{ api, defaultNode }`. Return `defaultNode` to keep it, wrap it, or return `null` for nothing. Shows only while `showToolbar` is on. |
+| `renderFormulaBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the formula bar. Shows only with `showFormulaBar`. |
+| `renderStatusBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the status bar. Shows only while `showStatusBar` is on. Use `renderPager` to change only the pager. |
 | `onCellClick` | `(params: CellEventParams<T>) => void` | none | A click on a body cell. See [Events](#events). |
 | `onCellDoubleClick` | `(params: CellEventParams<T>) => void` | none | A double click on a body cell. |
 | `onCellContextMenu` | `(params: CellEventParams<T>) => void` | none | A right click on a body cell. The grid still opens its own menu when `enableContextMenu` is on. |
@@ -305,18 +310,18 @@ interface RemoteCursor {
 | `fitColumns` | `'width' \| 'content'` | none | Live. `'width'` scales the columns that can be resized so that together they fill the grid, as the grid or the window changes size. Columns with `resizable: false`, columns with `flex`, and columns the user has resized keep their width and the rest share what is left, within each column's `minWidth` and `maxWidth`. Turning it off brings back the set widths. `'content'` fits columns to what they hold once, when rows first arrive, as `api.autoSizeColumns` does. A column the user resized is left alone. Neither counts as the user's own resize. |
 | `sortModel` | `SortModelItem[]` | `[]` | Initial value, or controlled with `onSortModelChange`. See [Controlled props](#controlled-props). |
 | `filters` | `ColumnFilter[]` | `[]` | Initial value, or controlled with `onFiltersChange`. See [Controlled props](#controlled-props). |
-| `compoundFilter` | `CompoundFilter \| null` | `null` | Initial value only. |
+| `compoundFilter` | `CompoundFilter \| null` | `null` | Live. A changed filter is applied, compared by its content, and removing it clears the filter. Ignored when you pass your own `engine`. |
 | `quickSearch` | `string` | `''` | Initial value, or controlled with `onQuickSearchChange`. See [Controlled props](#controlled-props). |
 | `pagination` | `Partial<PaginationState>` | `{ enabled: false, pageIndex: 0, pageSize: 50 }` | Initial value, or controlled with `onPaginationChange`. See [Controlled props](#controlled-props). |
 | `grouping` | `Partial<GroupingState>` | `{ columns: [], expandedGroups: {}, defaultExpanded: true }` | Initial value, or controlled with `onGroupingChange`. See [Controlled props](#controlled-props). |
-| `treeData` | `Partial<TreeDataConfig<T>>` | `{ enabled: false, defaultExpanded: true }` | Initial value only. |
+| `treeData` | `Partial<TreeDataConfig<T>>` | `{ enabled: false, defaultExpanded: true }` | Live. A change calls `engine.setTreeData`. An inline object with the same settings is not a change, but a new function such as `getDataPath` is, so wrap it in `useCallback`. Removing the prop turns tree data off. Ignored when you pass your own `engine`. |
 | `pivot` | `Partial<PivotConfig>` | `{ enabled: false, showRowTotals: true, showGrandTotal: true }` | Initial value, or controlled with `onPivotChange`. See [Controlled props](#controlled-props). |
-| `masterDetail` | `Partial<MasterDetailConfig<T>>` | `{ enabled: false, detailHeight: 220 }` | Initial value only in the React component. The engine has `setMasterDetail`, which the element uses. |
+| `masterDetail` | `Partial<MasterDetailConfig<T>>` | `{ enabled: false, detailHeight: 220 }` | Live. A change calls `engine.setMasterDetail`, with the same rules as `treeData`. Removing the prop turns master-detail off. Ignored when you pass your own `engine`. |
 | `maxUndoHistory` | `number` | `100` | Initial value only. |
-| `serverSide` | `ServerDataSource<T>` | none | Initial value only. Create the data source once, for example with `useMemo`. |
+| `asyncTransactionWaitMillis` | `number` | `50` | Initial value only. How long `engine.queueTransaction` collects transactions before it applies them. See [Queued transactions](#queued-transactions). |
 | `groupTotals` | `'top' \| 'bottom'` | none | A totals row at that end of each open group. Follows the prop when it changes. See [Group and grand totals](#group-and-grand-totals). |
 | `grandTotal` | `'top' \| 'bottom'` | none | A pinned totals row for the filtered rows, over all pages. Follows the prop when it changes. See [Group and grand totals](#group-and-grand-totals). |
-| `serverSide` | `ServerDataSource<T>` | none | Initial value only. Create the data source once, for example with `useMemo`. The engine has `setServerSide` to swap it later. |
+| `serverSide` | `ServerDataSource<T>` | none | Live. A new object calls `engine.setServerSide`, which drops the blocks fetched so far. Create the data source once, for example with `useMemo`, or every render will reload. Removing it goes back to client rows. Ignored when you pass your own `engine`. |
 
 "Initial value only" means the engine is created once from the first render's props. To change these later, call the engine through `apiRef` or `onGridReady`, for example `api.engine.setPivot({ enabled: true, ... })`.
 
@@ -818,6 +823,37 @@ With `pagination.enabled`, the status bar shows a pager.
 
 Each standalone component also exports its props type: `SparklineProps`, `IntegratedChartProps`, `KanbanViewProps`, `GanttViewProps` and `CalendarViewProps`. Their props are listed under [Standalone React components](#standalone-react-components).
 
+## Development warnings
+
+When `NODE_ENV` is `development`, the grid logs a `console.warn` for settings that look wrong. Each message is logged once. Nothing runs in any other build, and no warning can throw or change how the grid behaves. A plain browser page with no `process` logs nothing. The checks load on demand, so they add nothing to the first load.
+
+| Warning | When |
+| --- | --- |
+| Repeated column key, or a column with no key | Creation and `setColumns`. |
+| Two rows share a key | Creation and `setRows`, over the first 50,000 rows. Without `strictRowKeys` the grid keeps both rows. |
+| Rows with no `id` and no `getRowId` | Creation and `setRows`. Each key is then the row's position, so keys move between records on a sort or insert. |
+| `treeData` is on with neither `getDataPath` nor `parentIdField` | Creation and `setTreeData`. |
+| Grouping or sorting uses a column that does not exist | Creation, `setColumns` and `setGrouping`. |
+| A filter does nothing useful | See `getFilterProblems`. |
+| `columns` or `serverSide` is a new object on 10 renders within 2 seconds | The React component. Define them outside the component or wrap them in `useMemo`. |
+
+## Test helpers
+
+Pure DOM functions for tests, exported from the React package. Each takes the grid element or a container around it. Set `testIds` on the grid first. A virtualised grid draws only the rows in view, so a row outside the view returns `null`.
+
+| Function | Returns |
+| --- | --- |
+| `getGridRow(scope, rowId)` | The row element, or `null`. |
+| `getGridCell(scope, rowId, colKey)` | The cell element, or `null`. |
+| `getGridCellText(scope, rowId, colKey)` | The trimmed text of the cell, or `null`. |
+| `getGridHeaderCell(scope, colKey)` | The header cell. Works without `testIds`. |
+| `getRenderedRowIds(scope)` | The ids of the drawn rows as text, in document order. |
+
+```tsx
+render(<CobaltGrid rows={rows} columns={columns} testIds />);
+expect(getGridCellText(container, 7, 'name')).toBe('Ada');
+```
+
 ## Find
 
 With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over the top right of the grid: a box, `n of m`, previous and next buttons and close. Enter goes to the next match and Shift+Enter to the previous. Escape closes the bar and puts focus back on the grid. The bar loads when it is first opened.
@@ -1087,6 +1123,8 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 | `moveRow` | `(fromRowId: RowId, toRowId: RowId, source?: string) => boolean` | Moves a row in the stored order. Returns `false` if either id is unknown. While a sort is active the visible order does not change. |
 | `replaceRowId` | `(oldId: RowId, newId: RowId, source?: string) => boolean` | Swaps a row's key in place. The row keeps its position and data. Returns `false` if `oldId` is not a row or the keys are equal. Throws `RowKeyError` if `newId` is already used. See below. |
 | `applyTransaction` | `(tx: RowTransaction<T>) => RowTransactionResult<T>` | Adds, updates and removes in one pass. See [Row transactions](#row-transactions). |
+| `queueTransaction` | `(tx: RowTransaction<T>) => Promise<RowTransactionResult<T>>` | Collects transactions for `asyncTransactionWaitMillis`, then applies them in order as one batch. See [Queued transactions](#queued-transactions). |
+| `flushTransactions` | `() => void` | Applies the queued transactions now. |
 | `updateCell` | `(rowId: RowId, colKey: ColumnKey, value: unknown) => boolean` | Writes one cell. Returns `false` if the row or column is unknown. Uses `valueSetter` when present. Does not touch history or audit. |
 | `updateCells` | `(updates: CellUpdate[]) => number` | Writes many cells with one recompute. Returns how many applied. |
 | `setPinnedTopRows`, `setPinnedBottomRows` | `(rows: Array<T \| GridRow<T>>) => void` | Replaces pinned rows. |
@@ -1420,6 +1458,17 @@ When data changes on the server, call `markServerGroupsStale(paths)` with the gr
 
 An empty transaction does not notify. A transaction that only updates fires no row event, because no row was added, removed or moved. With `strictRowKeys`, a missing or duplicate key throws a `RowKeyError` before anything is changed. Strict mode accepts an add of a key that the same transaction removes.
 
+### Queued transactions
+
+A feed that sends many small updates a second can call `engine.queueTransaction(tx)` instead of `applyTransaction`. Transactions queued within `asyncTransactionWaitMillis` (a `GridOptions` field, default 50) are applied together, in the order they were queued, inside one `engine.batch`. That costs one pipeline pass and one notification for the whole burst.
+
+- The promise resolves with that transaction's own `RowTransactionResult`.
+- A transaction that fails, for example a repeated key under `strictRowKeys`, rejects its own promise and changes nothing. The others still run.
+- `engine.applyTransaction` first applies anything queued, so a direct call never overtakes a queued one.
+- `engine.flushTransactions()` applies the queue at once. `destroy` drops it and rejects what was waiting.
+- `onRowsChanged` fires once for each queued transaction, after the batch is applied.
+- Queued transactions are not undoable unless you give them a `source`, as with `applyTransaction`.
+
 ### Deferred reordering
 
 A row should not jump away while someone is editing. Two `GridOptions` control this.
@@ -1664,9 +1713,26 @@ The React grid does not use the dependency graph. It evaluates each visible cell
 | `validateCellValue(value, row, column)`, `validateGridRows(rows, columns, getValue)`, `revalidateGridRows(previous, changedRows, columns, getValue)`, `validationCellKey(rowId, colKey)` | Validation. |
 | `moveAddress(current, dRow, dCol, rowCount, colCount)` | Moves an address, clamped to the grid. |
 
+## Plugins in the React grid
+
+The `plugins` prop takes a list of `CobaltGridPlugin<T>`. After the first draw the grid registers each one with a `PluginManager` on its engine. This works with an engine you pass in as well.
+
+- `pipelineHook` joins the row pipeline. Its `transformRows` and `transformColumns` run after the grid's own hooks, in list order.
+- `onInit(engine)` runs once the plugin is registered. `onStateChange(state, engine)` runs on every state notification, so keep it short.
+- `onDestroy()` runs when the list changes, the grid unmounts or the plugin is removed.
+- A new array holding the same plugin objects is not a change. Keep plugins in a constant or in `useMemo`, because a new plugin object stops the old one and starts the new one.
+- A plugin whose `onInit` throws is left out. The error is logged with `console.error` and the grid still draws.
+- A plugin has no server render, because plugins start in an effect.
+- The custom element has no `plugins` prop. Call `new PluginManager(element.gridEngine)` yourself.
+
+```tsx
+const audit: CobaltGridPlugin = { name: 'audit', onStateChange: (s) => log(s.sortModel) };
+<CobaltGrid rows={rows} columns={columns} plugins={[audit]} />
+```
+
 ## Views, plugins and AI helpers
 
-These are core utilities. The React component does not use any of them itself. The demos show how to wire them.
+These are core utilities. The React component uses `PluginManager` for its `plugins` prop and none of the others. The demos show how to wire them.
 
 | Item | Description |
 | --- | --- |

@@ -33,6 +33,9 @@ import { ServerSideRowModel } from './enterprise-engine.js';
 import { querySignature } from './server-total.js';
 import { ServerEdits, type ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
+import { TransactionQueue } from './transaction-queue.js';
+import { isDevelopment } from './internal/dev.js';
+import type { DevCheckInput } from './dev-warnings.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
 import {
   CellAddress,
@@ -182,8 +185,11 @@ export class GridEngine<T = Record<string, unknown>> {
   private ssrmQuerySig = '';
   private ssrmEpoch = 0;
   private ssrmUnsub: (() => void) | null = null;
+  private txQueue: TransactionQueue<T> | null = null;
+  private txWait: number;
 
   constructor(options: GridOptions<T>) {
+    this.txWait = options.asyncTransactionWaitMillis ?? 50;
     this.defaultRowHeight = options.defaultRowHeight ?? 36;
     this.rowHeightFn = options.getRowHeight ?? null;
     this.rowSpacing = Math.max(0, Math.round(options.rowSpacing ?? 0));
@@ -305,11 +311,21 @@ export class GridEngine<T = Record<string, unknown>> {
 
     this.recompute(false);
     this.warnFilterProblems();
+    this.devCheck(['columns', 'rows', 'tree', 'grouping', 'sort']);
     if (this.ssrm) this.ensureRowsLoaded(0, this.ssrmBlockSize - 1);
+  }
+
+  /** Checks for settings that look wrong, in development only. The checks load on demand and never throw. */
+  private devCheck(parts: DevCheckInput<T>['parts']): void {
+    if (!isDevelopment()) return;
+    import('./dev-warnings.js')
+      .then((m) => m.checkDevelopment({ state: this.state, hasGetRowId: this.getRowId !== undefined, parts }))
+      .catch(() => undefined);
   }
 
   /** Release subscriptions (server-side row model). */
   public destroy(): void {
+    this.txQueue?.cancel(new Error('The grid was destroyed before the queued transaction ran'));
     this.ssrmUnsub?.();
     this.ssrmUnsub = null;
     this.listeners.clear();
@@ -1488,6 +1504,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.held = null;
     this.state.rawRows = normalized;
     this.autoRowIndex = rows.length;
+    this.devCheck(['rows']);
     // Row data objects are shared with the caller, not copied. A caller that mutated
     // them in place and passed them again must not get stale cached search text.
     this.searchCache = new WeakMap();
@@ -1597,12 +1614,49 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   /**
+   * Queue a transaction and apply it, with the others queued meanwhile, after
+   * `asyncTransactionWaitMillis` (default 50). They run in order inside one batch, so a burst costs
+   * one pipeline pass and one notification. The promise gives this transaction's own result, or
+   * rejects with its own `RowKeyError`; one bad transaction does not stop the rest.
+   */
+  public queueTransaction(tx: RowTransaction<T>): Promise<RowTransactionResult<T>> {
+    if (!this.txQueue) {
+      this.txQueue = new TransactionQueue<T>(
+        () => this.txWait,
+        (items) => {
+          this.batch(() => {
+            for (const { tx: t, done } of items) {
+              try {
+                done(this.applyTransactionNow(t));
+              } catch (e) {
+                done(e instanceof Error ? e : new Error(String(e)));
+              }
+            }
+          });
+        }
+      );
+    }
+    return this.txQueue.add(tx);
+  }
+
+  /** Apply the queued transactions now instead of waiting. Does nothing when none are queued. */
+  public flushTransactions(): void {
+    this.txQueue?.flush();
+  }
+
+  /**
    * Apply adds, updates and removes in one pass. This is the fast path for
    * streaming data: thousands of updates per call cost a single pipeline run.
    * Updates run first, then removes, then adds. In strict mode a bad key throws
    * before anything is changed.
    */
   public applyTransaction(tx: RowTransaction<T>): RowTransactionResult<T> {
+    // A queued transaction must not be overtaken by one applied now
+    if (this.txQueue && this.txQueue.size > 0) this.txQueue.flush();
+    return this.applyTransactionNow(tx);
+  }
+
+  private applyTransactionNow(tx: RowTransaction<T>): RowTransactionResult<T> {
     const result: RowTransactionResult<T> = {
       added: [],
       updated: [],
@@ -2209,6 +2263,7 @@ export class GridEngine<T = Record<string, unknown>> {
   public setColumns(columns: ColumnDef<T>[]): void {
     const s = this.state;
     this.baseColumns = columns;
+    this.devCheck(['columns', 'grouping', 'sort']);
     s.columns = this.withFormat(columns);
     // Keep the user's ordering for columns that still exist; append new ones
     const incoming = new Set(columns.map((c) => c.key));
@@ -2554,6 +2609,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public setGrouping(grouping: Partial<GridState<T>['grouping']>): void {
     this.state.grouping = { ...this.state.grouping, ...grouping };
+    this.devCheck(['grouping']);
     this.recompute(true);
   }
 
@@ -2576,6 +2632,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public setTreeData(treeData: Partial<GridState<T>['treeData']>): void {
     this.state.treeData = { ...this.state.treeData, ...treeData };
+    this.devCheck(['tree']);
     this.recompute(true);
   }
 

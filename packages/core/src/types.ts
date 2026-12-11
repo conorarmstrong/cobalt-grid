@@ -740,6 +740,11 @@ export interface GridOptions<T = Record<string, unknown>> {
    * without grouping. Not for tree data, pivots or server-side grids.
    */
   grandTotal?: TotalsPosition;
+  /**
+   * How long `engine.queueTransaction` waits, in milliseconds, to collect transactions before it
+   * applies them together. Default 50.
+   */
+  asyncTransactionWaitMillis?: number;
 }
 
 export interface VirtualRange {

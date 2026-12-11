@@ -102,6 +102,8 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
  */
 export interface RowContext<T = Record<string, unknown>> {
   gridId: string;
+  /** Mark rows and cells with `data-row-id` and `data-col-key` */
+  testIds?: boolean;
   t: Translate;
   /** The grid's locale, for counts. Without it the browser's is used. */
   locale?: string;
@@ -798,6 +800,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         title={title}
         data-ci={interactive ? ci : undefined}
         data-ck={wrap && interactive ? col.key : undefined}
+        data-col-key={ctx.testIds ? col.key : undefined}
       >
         {flash}
         {content}
@@ -850,6 +853,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       aria-busy={rowChange?.pending || undefined}
       title={rowChange?.rejection?.message}
       data-ri={pinned ? undefined : rowIndex}
+      data-row-id={ctx.testIds ? String(row.id) : undefined}
     >
       {isGroup && !pinned && (
         <div className="cg-group-overlay" role="gridcell" style={{ insetInlineStart: layout.leading }}>
