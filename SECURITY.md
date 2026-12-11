@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes go into the latest release.
+Security fixes go into the latest release. The previous major also gets them for 6 months after the next major ships. See the [support policy](docs/SUPPORT.md).
 
 ## Reporting a vulnerability
 

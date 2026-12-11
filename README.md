@@ -277,7 +277,7 @@ npm run bench      # engine benchmarks (run build:packages first)
 npm run size       # bundle sizes against their budgets
 ```
 
-The packages run on Node 20 or later. Working on them needs Node 20.19, 22.13, or 24 and later, and the browser tests need 22.13 or later.
+The packages run on Node 22 or later. The [support policy](docs/SUPPORT.md) lists the React, Node and browser versions and how long a major version gets fixes. Working on them needs Node 20.19, 22.13, or 24 and later, and the browser tests need 22.13 or later.
 
 ## Known limits
 

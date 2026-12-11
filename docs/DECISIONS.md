@@ -186,6 +186,8 @@ Run an experiment in the element only. Load `FormulaEngine` the first time a val
 
 ## 6.3 What is the support policy?
 
+**Status: decided.** The proposed policy below was adopted. The written policy is in [SUPPORT.md](SUPPORT.md). The floors in `engines` and the React peer range were raised to match, and CI now tests Node 22, 24 and 26 and a React 18 job.
+
 **Decision:** state which React, Node, browser and TypeScript versions are supported, and for how long a major version gets fixes.
 
 ### Where things stand

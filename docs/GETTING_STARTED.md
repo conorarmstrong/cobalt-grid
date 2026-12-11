@@ -35,7 +35,7 @@ npm install
 npm run dev
 ```
 
-You need Node 20 or later. `npm run dev` starts the demo site from `apps/demos`. The npm workspaces link the packages into it, so a new file under `apps/demos/src/demos` can import `@cobalt-grid/react` and try any example below.
+You need Node 22 or later. `npm run dev` starts the demo site from `apps/demos`. The npm workspaces link the packages into it, so a new file under `apps/demos/src/demos` can import `@cobalt-grid/react` and try any example below.
 
 Once the packages are published, the imports in this guide will work as written:
 
