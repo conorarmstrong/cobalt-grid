@@ -1,6 +1,8 @@
 import {
   filterRows,
   filterValueKey,
+  validateFilter,
+  type FilterProblem,
   formatCellValue,
   getCellValue,
   paginateRows,
@@ -32,10 +34,12 @@ import {
   ColumnFilter,
   ColumnKey,
   CompoundFilter,
+  FilterOperator,
   GridOptions,
   GridRow,
   GridState,
   PinPosition,
+  PivotConfig,
   RowId,
   RowKeyError,
   RowsChangedEvent,
@@ -60,6 +64,38 @@ export interface RowPipelineHook<T = Record<string, unknown>> {
 }
 
 const STATE_SCHEMA_VERSION = 1;
+
+// Set by bundlers and Node. Not there in a plain browser page, where nothing is logged.
+declare const process: { env?: { NODE_ENV?: string } } | undefined;
+
+/**
+ * Column keys and ids come from data and saved views, so a key can be `constructor` or `__proto__`.
+ * Reading `map['constructor']` on a plain object gives a function, and writing `map['__proto__']`
+ * changes the prototype, so maps keyed by them are read and written through these two.
+ */
+const hasOwn = (map: object, key: string): boolean => Object.prototype.hasOwnProperty.call(map, key);
+function own<V>(map: Record<string, V> | undefined, key: string): V | undefined {
+  return map && hasOwn(map, key) ? map[key] : undefined;
+}
+function setOwn<V>(map: Record<string, V>, key: string, value: V): void {
+  Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** One filter that does nothing useful, from `getFilterProblems`. */
+export interface FilterProblemReport {
+  colKey: ColumnKey;
+  operator: FilterOperator;
+  reason: FilterProblem;
+}
+
+/** What `restoreState` left out of a saved state, and why. */
+export interface RestoreReport {
+  dropped: Array<{ path: string; reason: string }>;
+}
 
 function isMissingKey(id: unknown): boolean {
   return id === undefined || id === null || id === '';
@@ -149,9 +185,9 @@ export class GridEngine<T = Record<string, unknown>> {
     const pinnedColumns: Record<ColumnKey, PinPosition> = {};
 
     for (const col of options.columns) {
-      if (col.width !== undefined) columnWidths[col.key] = col.width;
+      if (col.width !== undefined) setOwn(columnWidths, col.key, col.width);
       if (col.hidden) hiddenColumns.add(col.key);
-      if (col.pinned) pinnedColumns[col.key] = col.pinned;
+      if (col.pinned) setOwn(pinnedColumns, col.key, col.pinned);
     }
 
     this.state = {
@@ -245,6 +281,7 @@ export class GridEngine<T = Record<string, unknown>> {
     });
 
     this.recompute(false);
+    this.warnFilterProblems();
     if (this.ssrm) this.ensureRowsLoaded(0, this.ssrmBlockSize - 1);
   }
 
@@ -525,7 +562,7 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   private pinOf(col: ColumnDef<T>): PinPosition {
-    const explicit = this.state.pinnedColumns[col.key];
+    const explicit = own(this.state.pinnedColumns, col.key);
     return explicit !== undefined ? explicit : col.pinned ?? null;
   }
 
@@ -581,8 +618,8 @@ export class GridEngine<T = Record<string, unknown>> {
         flexCols.push(col);
         flexTotal += col.flex as number;
       } else {
-        const w = s.columnWidths[col.key] ?? col.width ?? this.defaultColumnWidth;
-        resolved[col.key] = w;
+        const w = own(s.columnWidths, col.key) ?? col.width ?? this.defaultColumnWidth;
+        setOwn(resolved, col.key, w);
         fixedTotal += w;
       }
     }
@@ -596,7 +633,7 @@ export class GridEngine<T = Record<string, unknown>> {
         if (i === flexCols.length - 1) w = Math.max(w, spare - used);
         w = Math.max(min, Math.min(max, w));
         used += w;
-        resolved[col.key] = w;
+        setOwn(resolved, col.key, w);
       });
     }
 
@@ -1123,8 +1160,8 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public getColumnWidth(colKey: ColumnKey): number {
     return (
-      this.state.resolvedWidths[colKey] ??
-      this.state.columnWidths[colKey] ??
+      own(this.state.resolvedWidths, colKey) ??
+      own(this.state.columnWidths, colKey) ??
       this.defaultColumnWidth
     );
   }
@@ -1763,6 +1800,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.state.filters = [...filters];
     this.state.pagination = { ...this.state.pagination, pageIndex: 0 };
     this.recompute(true);
+    this.warnFilterProblems();
   }
 
   public setColumnFilter(filter: ColumnFilter | null, colKey?: ColumnKey): void {
@@ -1779,6 +1817,42 @@ export class GridEngine<T = Record<string, unknown>> {
     this.state.compoundFilter = compoundFilter;
     this.state.pagination = { ...this.state.pagination, pageIndex: 0 };
     this.recompute(true);
+    this.warnFilterProblems();
+  }
+
+  /**
+   * The filters that do nothing useful: an unknown column or operator, a regex that is invalid,
+   * too long or refused as unsafe, or a `between` with a bound that cannot be read. It covers
+   * column filters and the conditions of the compound filter. Nothing throws, so this is how to
+   * find out. In development each distinct problem is also logged once with `console.warn`.
+   */
+  public getFilterProblems(): FilterProblemReport[] {
+    const out: FilterProblemReport[] = [];
+    const check = (f: ColumnFilter) => {
+      const reason = validateFilter(f, this.state.columns);
+      if (reason) out.push({ colKey: f.colKey, operator: f.operator, reason });
+    };
+    const walk = (c: CompoundFilter) => {
+      for (const cond of c.conditions) {
+        if ('logic' in cond) walk(cond);
+        else check(cond);
+      }
+    };
+    for (const f of this.state.filters) check(f);
+    if (this.state.compoundFilter) walk(this.state.compoundFilter);
+    return out;
+  }
+
+  private warnedFilterProblems = new Set<string>();
+
+  private warnFilterProblems(): void {
+    if (typeof process === 'undefined' || process.env?.NODE_ENV !== 'development') return;
+    for (const p of this.getFilterProblems()) {
+      const id = `${p.colKey}\u0000${p.operator}\u0000${p.reason}`;
+      if (this.warnedFilterProblems.has(id)) continue;
+      this.warnedFilterProblems.add(id);
+      console.warn(`[cobalt-grid] The ${p.operator} filter on "${p.colKey}" does nothing useful: ${p.reason}.`);
+    }
   }
 
   public clearFilters(): void {
@@ -1834,7 +1908,7 @@ export class GridEngine<T = Record<string, unknown>> {
       : [...kept, ...columns.map((c) => c.key).filter((k) => !keptSet.has(k))];
     const widths = { ...s.columnWidths };
     for (const col of columns) {
-      if (col.width !== undefined && !this.userSizedColumns.has(col.key)) widths[col.key] = col.width;
+      if (col.width !== undefined && !this.userSizedColumns.has(col.key)) setOwn(widths, col.key, col.width);
     }
     s.columnWidths = widths;
     this.recompute(true);
@@ -2134,7 +2208,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public toggleTreeNodeExpanded(nodeId: string): void {
     const expandedIds = this.state.treeData.expandedIds ?? {};
-    const current = expandedIds[nodeId] ?? this.state.treeData.defaultExpanded ?? true;
+    const current = own(expandedIds, nodeId) ?? this.state.treeData.defaultExpanded ?? true;
     this.state.treeData = {
       ...this.state.treeData,
       expandedIds: { ...expandedIds, [nodeId]: !current },
@@ -2183,26 +2257,180 @@ export class GridEngine<T = Record<string, unknown>> {
     };
   }
 
-  public restoreState(snapshot: Partial<SerializedGridState>): void {
-    if (snapshot.columnOrder) this.state.columnOrder = [...snapshot.columnOrder];
-    if (snapshot.columnWidths) {
-      this.state.columnWidths = { ...this.state.columnWidths, ...snapshot.columnWidths };
+  /**
+   * Applies a saved state. A saved view can come from storage or a server, so it is checked first:
+   * columns must exist, filter operators and sort directions must be known, the page size must be a
+   * whole number from 1 to 10000 and widths must be finite and above zero. What is not valid is left
+   * out, the rest is applied, and what was left out is returned.
+   */
+  public restoreState(snapshot: Partial<SerializedGridState>): RestoreReport {
+    const dropped: RestoreReport['dropped'] = [];
+    const drop = (path: string, reason: string) => void dropped.push({ path, reason });
+    if (!isRecord(snapshot)) {
+      drop('state', 'not an object');
+      return { dropped };
     }
-    if (snapshot.userSizedColumns) this.userSizedColumns = new Set(snapshot.userSizedColumns);
-    if (snapshot.hiddenColumns) this.state.hiddenColumns = new Set(snapshot.hiddenColumns);
-    if (snapshot.pinnedColumns) this.state.pinnedColumns = { ...snapshot.pinnedColumns };
-    if (snapshot.sortModel) this.state.sortModel = [...snapshot.sortModel];
-    if (snapshot.filters) this.state.filters = [...snapshot.filters];
-    if (snapshot.quickSearch !== undefined) this.state.quickSearch = snapshot.quickSearch;
-    if (snapshot.pagination) {
-      this.state.pagination = { ...this.state.pagination, ...snapshot.pagination };
+    const known = new Set(this.state.columns.map((c) => c.key));
+    const keyList = (path: string, v: unknown): ColumnKey[] | undefined => {
+      if (!Array.isArray(v)) {
+        drop(path, 'not a list');
+        return undefined;
+      }
+      const kept = v.filter((k): k is string => typeof k === 'string' && known.has(k));
+      if (kept.length !== v.length) drop(path, 'unknown column');
+      return kept;
+    };
+    const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
+
+    const order = snapshot.columnOrder !== undefined ? keyList('columnOrder', snapshot.columnOrder) : undefined;
+    if (order) this.state.columnOrder = order;
+
+    if (snapshot.columnWidths !== undefined) {
+      if (!isRecord(snapshot.columnWidths)) drop('columnWidths', 'not an object');
+      else {
+        const widths = { ...this.state.columnWidths };
+        for (const [k, w] of Object.entries(snapshot.columnWidths)) {
+          if (!known.has(k)) drop(`columnWidths.${k}`, 'unknown column');
+          else if (typeof w !== 'number' || !Number.isFinite(w) || w <= 0) drop(`columnWidths.${k}`, 'width must be a number above zero');
+          else setOwn(widths, k, w);
+        }
+        this.state.columnWidths = widths;
+      }
     }
-    if (snapshot.grouping) {
-      this.state.grouping = { ...this.state.grouping, ...snapshot.grouping };
+    const sized = snapshot.userSizedColumns !== undefined ? keyList('userSizedColumns', snapshot.userSizedColumns) : undefined;
+    if (sized) this.userSizedColumns = new Set(sized);
+    const hidden = snapshot.hiddenColumns !== undefined ? keyList('hiddenColumns', snapshot.hiddenColumns) : undefined;
+    if (hidden) this.state.hiddenColumns = new Set(hidden);
+
+    if (snapshot.pinnedColumns !== undefined) {
+      if (!isRecord(snapshot.pinnedColumns)) drop('pinnedColumns', 'not an object');
+      else {
+        const pins: Record<ColumnKey, PinPosition> = {};
+        for (const [k, pin] of Object.entries(snapshot.pinnedColumns)) {
+          if (!known.has(k)) drop(`pinnedColumns.${k}`, 'unknown column');
+          else if (pin !== 'left' && pin !== 'right' && pin !== null) drop(`pinnedColumns.${k}`, 'unknown pin position');
+          else setOwn(pins, k, pin);
+        }
+        this.state.pinnedColumns = pins;
+      }
     }
-    if (snapshot.pivot) {
-      this.state.pivot = { ...this.state.pivot, ...snapshot.pivot };
+
+    if (snapshot.sortModel !== undefined) {
+      if (!Array.isArray(snapshot.sortModel)) drop('sortModel', 'not a list');
+      else {
+        const model: SortModelItem[] = [];
+        snapshot.sortModel.forEach((item: unknown, i) => {
+          if (!isRecord(item) || typeof item.colKey !== 'string' || !known.has(item.colKey)) drop(`sortModel[${i}]`, 'unknown column');
+          else if (item.direction !== 'asc' && item.direction !== 'desc') drop(`sortModel[${i}]`, 'unknown sort direction');
+          else {
+            const clean: SortModelItem = { colKey: item.colKey, direction: item.direction };
+            if (item.nullsPosition === 'first' || item.nullsPosition === 'last') clean.nullsPosition = item.nullsPosition;
+            model.push(clean);
+          }
+        });
+        this.state.sortModel = model;
+      }
     }
+
+    if (snapshot.filters !== undefined) {
+      if (!Array.isArray(snapshot.filters)) drop('filters', 'not a list');
+      else {
+        const kept: ColumnFilter[] = [];
+        snapshot.filters.forEach((f: unknown, i) => {
+          if (!isRecord(f)) return drop(`filters[${i}]`, 'not an object');
+          const problem = validateFilter(f as unknown as ColumnFilter, this.state.columns);
+          // A regex that is refused stays, and is reported by getFilterProblems. It matches nothing.
+          if (problem === 'unknownColumn' || problem === 'unknownOperator') drop(`filters[${i}]`, problem);
+          else kept.push(f as unknown as ColumnFilter);
+        });
+        this.state.filters = kept;
+      }
+    }
+
+    if (snapshot.quickSearch !== undefined) {
+      if (typeof snapshot.quickSearch === 'string') this.state.quickSearch = snapshot.quickSearch;
+      else drop('quickSearch', 'not text');
+    }
+
+    if (snapshot.pagination !== undefined) {
+      const pg = snapshot.pagination as unknown;
+      if (!isRecord(pg)) drop('pagination', 'not an object');
+      else {
+        const next = { ...this.state.pagination };
+        if (pg.enabled !== undefined) {
+          if (isFlag(pg.enabled)) next.enabled = pg.enabled;
+          else drop('pagination.enabled', 'not true or false');
+        }
+        if (pg.pageIndex !== undefined) {
+          if (Number.isInteger(pg.pageIndex) && (pg.pageIndex as number) >= 0) next.pageIndex = pg.pageIndex as number;
+          else drop('pagination.pageIndex', 'must be a whole number from 0');
+        }
+        if (pg.pageSize !== undefined) {
+          if (Number.isInteger(pg.pageSize) && (pg.pageSize as number) >= 1 && (pg.pageSize as number) <= 10000) next.pageSize = pg.pageSize as number;
+          else drop('pagination.pageSize', 'must be a whole number from 1 to 10000');
+        }
+        this.state.pagination = next;
+      }
+    }
+
+    if (snapshot.grouping !== undefined) {
+      const g = snapshot.grouping as unknown;
+      if (!isRecord(g)) drop('grouping', 'not an object');
+      else {
+        const next = { ...this.state.grouping };
+        const cols = g.columns !== undefined ? keyList('grouping.columns', g.columns) : undefined;
+        if (cols) next.columns = cols;
+        if (g.expandedGroups !== undefined) {
+          if (!isRecord(g.expandedGroups)) drop('grouping.expandedGroups', 'not an object');
+          else {
+            const open: Record<string, boolean> = {};
+            for (const [k, v] of Object.entries(g.expandedGroups)) {
+              if (isFlag(v)) setOwn(open, k, v);
+              else drop(`grouping.expandedGroups.${k}`, 'not true or false');
+            }
+            next.expandedGroups = open;
+          }
+        }
+        if (g.defaultExpanded !== undefined) {
+          if (isFlag(g.defaultExpanded)) next.defaultExpanded = g.defaultExpanded;
+          else drop('grouping.defaultExpanded', 'not true or false');
+        }
+        this.state.grouping = next;
+      }
+    }
+
+    if (snapshot.pivot !== undefined) {
+      const pv = snapshot.pivot as unknown;
+      if (!isRecord(pv)) drop('pivot', 'not an object');
+      else {
+        const next = { ...this.state.pivot };
+        for (const flag of ['enabled', 'showRowTotals', 'showGrandTotal'] as const) {
+          if (pv[flag] === undefined) continue;
+          if (isFlag(pv[flag])) next[flag] = pv[flag] as boolean;
+          else drop(`pivot.${flag}`, 'not true or false');
+        }
+        for (const list of ['rowGroupColumns', 'pivotColumns'] as const) {
+          const kept = pv[list] !== undefined ? keyList(`pivot.${list}`, pv[list]) : undefined;
+          if (kept) next[list] = kept;
+        }
+        if (pv.valueColumns !== undefined) {
+          if (!Array.isArray(pv.valueColumns)) drop('pivot.valueColumns', 'not a list');
+          else {
+            const values: PivotConfig['valueColumns'] = [];
+            pv.valueColumns.forEach((v: unknown, i) => {
+              if (!isRecord(v) || typeof v.colKey !== 'string' || !known.has(v.colKey) || typeof v.aggFunc !== 'string') {
+                drop(`pivot.valueColumns[${i}]`, 'unknown column or aggregation');
+              } else values.push(v as unknown as PivotConfig['valueColumns'][number]);
+            });
+            next.valueColumns = values;
+          }
+        }
+        this.state.pivot = next;
+      }
+    }
+
     this.recompute(true);
+    this.warnFilterProblems();
+    return { dropped };
   }
 }
