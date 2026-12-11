@@ -266,6 +266,7 @@ export const OverviewDemo: React.FC<OverviewDemoProps> = ({ demos }) => {
           showGroupPanel
           enableRowSelection
           enableZoom
+          enableFind
         />
       </section>
 
