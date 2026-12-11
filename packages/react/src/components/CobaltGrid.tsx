@@ -358,8 +358,6 @@ function writers() {
   return exportPart.get() as NonNullable<ReturnType<typeof exportPart.get>>;
 }
 
-const FALLBACK_FUNCTIONS: string[] = [];
-
 function holdsFormula<T>(state: GridState<T>): boolean {
   return state.processedRows.some(
     (row) =>
@@ -1309,7 +1307,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const assistCtx = useRef<FormulaAssistContext>({
     point: { current: null as FormulaPointHost | null },
     draft: createFormulaDraft(),
-    functions: () => FALLBACK_FUNCTIONS,
+    functions: () => [],
     names: () => [],
     t,
   }).current;
@@ -1347,7 +1345,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getCellFormat = sheet.getCellFormat;
   assistCtx.t = t;
   assistCtx.names = () => Object.keys(props.namedRanges ?? {});
-  assistCtx.functions = () => hook.formulaEngine?.getRegisteredFunctions() ?? FALLBACK_FUNCTIONS;
+  assistCtx.functions = () => {
+    // Typing a formula is reason enough to load them
+    formulasPart.request();
+    return hook.formulaEngine?.getRegisteredFunctions() ?? Object.keys(formulasPart.get()?.BUILTIN_FORMULA_FUNCTIONS ?? {});
+  };
   rowCtx.formulaAssist = props.enableFormulas !== false ? assistCtx : undefined;
   rowCtx.toggleExpand = (row) => {
     // Tree mode also uses `group` rows for path segments with no row of their own;

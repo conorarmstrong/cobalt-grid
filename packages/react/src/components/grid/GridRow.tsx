@@ -247,6 +247,7 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
   const doneRef = useRef(false);
   const assistKeys = useRef<((e: React.KeyboardEvent) => boolean) | null>(null);
   const assistSel = useRef<[number, number] | null>(null);
+  const [, drawAgain] = useState(0);
   // In row editing, only an editor the user changed has something to save
   const touched = useRef(restored !== undefined || (rowMode === true && initialText !== null));
 
@@ -395,6 +396,7 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
         apply={(text, start, end) => {
           assistSel.current = [start, end];
           change(text);
+          drawAgain((n) => n + 1);
         }}
         keys={assistKeys}
       />

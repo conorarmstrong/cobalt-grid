@@ -107,6 +107,8 @@ describe('formula help in the cell editor', () => {
     mouse(window as unknown as Element, 'mouseup');
     expect(editor(c)).toBeTruthy();
     expect(editor(c).value).toBe('=SUM(B2:B3');
+    expect(editor(c).selectionStart).toBe(10);
+    expect(editor(c).selectionEnd).toBe(10);
   });
 
   it('commits as before when the click is not where a cell can go', () => {

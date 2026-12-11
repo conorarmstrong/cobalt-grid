@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { formulasPart } from '@cobalt-grid/core';
 import {
   callContext,
   drawnScale,
@@ -22,6 +23,8 @@ const refColour = (n: number) => `var(--cg-ref-${n + 1})`;
 
 export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssistProps) {
   const { t } = assist;
+  // The function names come from the formula code, which may still be on its way
+  useSyncExternalStore(formulasPart.subscribe, formulasPart.status, () => 'idle');
   const id = useId();
   const listId = `${id}-list`;
   const hintId = `${id}-hint`;
@@ -53,13 +56,14 @@ export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssis
 
   const ctx = useMemo(() => callContext(text, caret), [text, caret]);
   const nameList = assist.names();
+  const fnList = assist.functions();
   const items = useMemo(() => {
     if (dismissed === text) return [];
-    const fns = suggestNames(ctx.prefix, assist.functions(), 8).map((n) => ({ name: n, fn: true }));
+    const fns = suggestNames(ctx.prefix, fnList, 8).map((n) => ({ name: n, fn: true }));
     const named = suggestNames(ctx.prefix, nameList, 8).map((n) => ({ name: n, fn: false }));
     return [...named, ...fns].slice(0, 8);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ctx.prefix, dismissed, text, nameList.join('|')]);
+  }, [ctx.prefix, dismissed, text, nameList.join('|'), fnList.length]);
   const open = items.length > 0;
   const active = Math.min(index, Math.max(0, items.length - 1));
 
@@ -142,6 +146,8 @@ export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssis
         const stop = () => {
           window.removeEventListener('mouseover', move);
           window.removeEventListener('mouseup', stop);
+          // The caret ends up after the reference, ready for the next operator
+          apply(at.text, at.end, at.end);
           input.current?.focus({ preventScroll: true });
         };
         window.addEventListener('mouseover', move);
