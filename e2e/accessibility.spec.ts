@@ -45,6 +45,8 @@ test('axe finds no violations in the open column menu', async ({ page }) => {
   await header(page, 'arr').hover();
   await header(page, 'arr').locator('.cg-header-menu-btn').click();
   await expect(page.locator('.cg-popover')).toBeVisible();
+  // The menu fades in, and faint text part way through is not a fault
+  await page.locator('.cg-popover').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const results = await new AxeBuilder({ page })
     .include('.cg-popover')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -57,6 +59,8 @@ test('axe finds no violations in the open cell menu', async ({ page }) => {
   await page.locator('.cg-body .cg-row[data-ri]').first().waitFor();
   await page.locator('.cg-body [data-ci="3"]').first().click({ button: 'right' });
   await expect(page.locator('.cg-popover')).toBeVisible();
+  // The menu fades in, and faint text part way through is not a fault
+  await page.locator('.cg-popover').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const results = await new AxeBuilder({ page })
     .include('.cg-popover')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

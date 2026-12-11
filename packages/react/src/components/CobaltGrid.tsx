@@ -2228,7 +2228,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom }
             aria-valuetext={zoom.toLocaleString(locale, { style: 'percent' })}
             onChange={(e) => onZoom(Number(e.target.value) / 100)}
           />
-          <button type="button" className="cg-btn cg-btn-chip" title={t('zoomReset')} onClick={() => onZoom(1)}>
+          <button type="button" className="cg-btn" title={t('zoomReset')} onClick={() => onZoom(1)}>
             {zoom.toLocaleString(locale, { style: 'percent' })}
           </button>
         </div>
