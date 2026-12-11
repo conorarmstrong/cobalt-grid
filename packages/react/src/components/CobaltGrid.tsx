@@ -150,7 +150,7 @@ export type CobaltGridTheme =
   | 'midnight'
   | 'paper';
 
-export type ExportFormat = 'csv' | 'xlsx' | 'json' | 'pdf' | 'print';
+export type ExportFormat = 'csv' | 'xlsx' | 'json' | 'pdf';
 
 /** Imperative handle passed to `onGridReady` and `apiRef`. Always reads live state. */
 export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGridResult<T>, PanelApi {
@@ -177,8 +177,7 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   fitColumns: (mode?: 'width' | 'content') => void;
   /**
    * Downloads the grid as a file. Resolves once the file has been handed to the browser. The second argument is
-   * a file name, or `ExportOptions` to choose the rows and columns. `'print'` opens the browser's print
-   * dialog for the rows and columns, and writes no file.
+   * a file name, or `ExportOptions` to choose the rows and columns.
    */
   exportAs: (format: ExportFormat, filenameOrOptions?: string | ExportOptions) => Promise<void>;
   /** Opens the editor of a cell. False when the cell cannot be edited or `onCellEditStart` refused. */
@@ -587,9 +586,6 @@ function markdownOf<T>(rows: GridRow<T>[], columns: ColumnDef<T>[]): Promise<str
 function texts() {
   return textPart.get() as NonNullable<ReturnType<typeof textPart.get>>;
 }
-
-/** The extras of an export, once an export has started */
-let extrasPart: typeof import('./grid/exportExtras.js') | undefined;
 
 /** The Excel and PDF writers, once `exportPart` has loaded */
 function writers() {
@@ -1476,7 +1472,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     // The pinned grand total is part of a CSV or XLSX file that holds every row, as the first or last row
     const grand = (options.rows ?? 'all') === 'all' ? s.pinnedTopRows.concat(s.pinnedBottomRows).find((r) => r.total === 'grand') : undefined;
     // A CSV holds values, so formulas go out as what they compute. They are read before they become A1 text.
-    const body = format === 'csv' || format === 'print' ? valuesForExport(rows, cols) : prepareRowsForExport(rows, cols);
+    const body = format === 'csv' ? valuesForExport(rows, cols) : prepareRowsForExport(rows, cols);
     const withGrand =
       grand && (format === 'csv' || format === 'xlsx')
         ? grand.kind === 'pinned-top'
@@ -1484,7 +1480,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           : [...body, { ...grand, kind: 'group' as const }]
         : body;
     let sheetRows = labelTotalRows(withGrand, cols);
-    const started = extrasPart!.startExport<T>(format, options, sheetRows, cols, base, (format === 'xlsx' || format === 'pdf' ? writers() : texts()) as never, props);
+    const started = (exportPart.get() ?? textPart.get())!.startExport(format, options, sheetRows, cols, base, props);
     if (!started) return;
     sheetRows = started.rows;
     cols = started.columns;
@@ -1512,7 +1508,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
         `${base}.xlsx`
       );
-    } else if (format === 'pdf') {
+    } else {
       const bytes = writers().exportToPdfBytes(sheetRows, cols, t('exportTitle'), {
         pageSize: writers().pdfPageSizeForLocale(engine.getFormat().locale),
         pageLabel: (page, pages) => t('pdfPage', { page, pages }),
@@ -1520,9 +1516,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       });
       downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${base}.pdf`);
     }
-    started.finish(format === 'print' ? { title: t('exportTitle'), rtl } : undefined);
+    started.finish();
     if (cut.length > 0) showNotice(cut.join(' '));
-  }, [engine, prepareRowsForExport, props, rtl, showNotice, t, valuesForExport]);
+  }, [engine, prepareRowsForExport, props, showNotice, t, valuesForExport]);
 
   const exportAllRef = useRef(exportAllFromServer);
   exportAllRef.current = exportAllFromServer;
@@ -1536,11 +1532,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return;
     }
     const loads: Promise<unknown>[] = [];
-    if (!extrasPart) loads.push(import('./grid/exportExtras.js').then((m) => (extrasPart = m)));
     if ((format === 'xlsx' || format === 'pdf') && !exportPart.get()) loads.push(exportPart.load());
-    if ((format === 'csv' || format === 'json' || format === 'print') && !textPart.get()) loads.push(textPart.load());
+    if ((format === 'csv' || format === 'json') && !textPart.get()) loads.push(textPart.load());
     // A CSV holds the results of formulas, so it needs them worked out
-    if ((format === 'csv' || format === 'print') && formulasRef.current && !hookRef.current.formulaEngine && holdsFormula(stateRef.current)) {
+    if ((format === 'csv') && formulasRef.current && !hookRef.current.formulaEngine && holdsFormula(stateRef.current)) {
       loads.push(formulasPart.load());
     }
     if (loads.length > 0) {

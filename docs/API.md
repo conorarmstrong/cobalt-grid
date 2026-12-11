@@ -1269,7 +1269,7 @@ With `pagination.enabled`, the status bar shows a pager.
 
 ### Other exported types
 
-`RemoteCursor`, `CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'json' \| 'pdf' \| 'print'`), `ExportOptions`, `CopyBeforeParams`, `PasteBeforeParams`, `DeleteBeforeParams`, `ProcessCopyParams`, `ProcessPasteParams`, `NewPasteRow`, `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
+`RemoteCursor`, `CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'json' \| 'pdf'`), `ExportOptions`, `CopyBeforeParams`, `PasteBeforeParams`, `DeleteBeforeParams`, `ProcessCopyParams`, `ProcessPasteParams`, `NewPasteRow`, `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
 
 Each standalone component also exports its props type: `SparklineProps`, `IntegratedChartProps`, `KanbanViewProps`, `GanttViewProps` and `CalendarViewProps`. Their props are listed under [Standalone React components](#standalone-react-components).
 
@@ -3049,17 +3049,18 @@ The element does not have these React grid features:
 | `hyperlinks` | `boolean \| (params) => string \| null \| undefined` | `false` | XLSX: link text that starts with `http://`, `https://` or `mailto:`, or the address the function returns. Other schemes are never written. At most 65,530 links. |
 | `images` | `boolean \| (params) => string \| null \| undefined` | `false` | XLSX: put a picture in a cell that holds a `data:image/png`, `jpeg` or `gif` base64 URL, or the URL the function returns. The picture fills the cell and the cell holds no text. Pictures over 2 MB are left out. |
 
-`api.exportAs('print', options)` opens the browser's print dialog for the same rows and columns, from a hidden frame, and writes no file. `rows`, `columns`, `processCell`, `skipRow` and the events below apply. The print title is the `exportTitle` text.
+`printGrid(api, options?: PrintOptions): Promise<void>` opens the browser's print dialog for the rows and columns of a grid, as a plain table from a hidden frame. It writes no file. Pass `apiRef.current`. `PrintOptions` takes `rows`, `columns`, `processCell`, `skipRow`, `onBeforeExport`, `onAfterExport`, a `title` (default the `exportTitle` text) and `localeText`. The table holds the values stored in the rows, and takes its direction from the page. It is not part of the grid's first load.
 
 The XLSX options above work with `exportToXlsxBytes` and `exportWorkbookToXlsxBytes` under the same names, and `shapeExport(rows, columns, shape, format)` applies `processCell` and `skipRow` to the rows and columns of any writer. The streaming XLSX writer ignores the XLSX options other than the existing ones.
 
-Two props tell the app about an export, whichever way it starts:
+Two props tell the app about an export. Both get the same object, and `printGrid` calls them too:
 
 | Type | Description |
 | --- | --- |
 | `ExportEventParams` | `{ format, filename, options, rowCount, columnCount }`. Rows are counted after `skipRow`, and group and total rows count. |
+| `ExportEvent<O>` | The same object in core, with `options` of type `O`. `startExport(format, options, rows, columns, filename, events)` runs `skipRow` and `processCell`, calls `onBeforeExport`, and returns `null` when it returned `false`, or `{ rows, columns, finish }`, where `finish()` calls `onAfterExport`. |
 
-`ExportCellParams` is `{ value, row, column, rowIndex, format }`, `ExportRowParams` is `{ row, rowIndex, format }`, `ExportShape` is `{ processCell?, skipRow? }`, `ExportKind` is `'csv' | 'xlsx' | 'json' | 'pdf' | 'print'`, and `ExportExtraCell` is `string | number | boolean | null | undefined`. `isLiteralColumn(column)` is true for a column made by `shapeExport` with `processCell`, whose text the XLSX writer never reads as a formula.
+`ExportCellParams` is `{ value, row, column, rowIndex, format }`, `ExportRowParams` is `{ row, rowIndex, format }`, `ExportShape` is `{ processCell?, skipRow? }`, `ExportKind` is `'csv' | 'xlsx' | 'json' | 'pdf' | 'print'`, where `'print'` only comes from `printGrid`, and `ExportExtraCell` is `string | number | boolean | null | undefined`. `isLiteralColumn(column)` is true for a column made by `shapeExport` with `processCell`, whose text the XLSX writer never reads as a formula.
 
 A column with `exportable: false` is never written, even when its key is in `columns`. This holds for CSV, JSON, XLSX, PDF and Copy as Markdown.
 

@@ -87,3 +87,33 @@ export function shapeExport<T>(
   });
   return { rows: kept, columns: made };
 }
+
+/** What `onBeforeExport` and `onAfterExport` are told. */
+export interface ExportEvent<O = unknown> {
+  format: ExportKind;
+  /** File name without the extension. */
+  filename: string;
+  /** The options the export was asked for. */
+  options: O;
+  /** Rows in the file, after `skipRow`. Group and total rows count. */
+  rowCount: number;
+  columnCount: number;
+}
+
+/**
+ * Runs `skipRow` and `processCell`, then tells `onBeforeExport`. Returns `null` when it returned `false`.
+ * Otherwise returns the rows and columns to write, and `finish`, which tells `onAfterExport`.
+ */
+export function startExport<T, O extends object>(
+  format: ExportKind,
+  options: O,
+  rows: GridRow<T>[],
+  columns: ColumnDef<T>[],
+  filename: string,
+  events: { onBeforeExport?: (event: ExportEvent<O>) => boolean | void; onAfterExport?: (event: ExportEvent<O>) => void }
+): { rows: GridRow<T>[]; columns: ColumnDef<T>[]; finish: () => void } | null {
+  ({ rows, columns } = shapeExport(rows, columns, options as unknown as ExportShape<T>, format));
+  const event: ExportEvent<O> = { format, filename, options, rowCount: rows.length, columnCount: columns.length };
+  if (events.onBeforeExport?.(event) === false) return null;
+  return { rows, columns, finish: () => events.onAfterExport?.(event) };
+}

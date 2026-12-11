@@ -1,7 +1,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../index.js';
+import { CobaltGrid, printGrid, type CobaltGridApi, type CobaltGridProps } from '../index.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -80,7 +80,7 @@ it('tells onBeforeExport and onAfterExport, and a false from the first cancels',
 it('prints the rows from a hidden frame, with text escaped', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined); // jsdom has no print
   const api = mount({ rows: [{ id: 1, name: '<b>Ann</b>', amount: 3 }] });
-  await act(async () => api.current!.exportAs('print', { skipRow: () => false }));
+  await act(async () => printGrid(api.current!, { skipRow: () => false }));
   await act(async () => new Promise((done) => setTimeout(done, 20)));
   const frame = document.body.querySelector('iframe');
   expect(frame?.getAttribute('aria-hidden')).toBe('true');

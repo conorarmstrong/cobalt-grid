@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the options are not generic over the row type */
-import type { ColumnDef, ExportExtraCell, ExportShape, GridRow, GridState, XlsxSheetOptions } from '@cobalt-grid/core';
+import type { ColumnDef, ExportEvent, ExportExtraCell, ExportShape, GridRow, GridState, XlsxSheetOptions } from '@cobalt-grid/core';
 
 /** Which rows and columns an export holds, and how the file is made. */
 export interface ExportOptions {
@@ -53,16 +53,7 @@ export interface ExportOptions {
 }
 
 /** What `onBeforeExport` and `onAfterExport` are told. */
-export interface ExportEventParams {
-  format: 'csv' | 'xlsx' | 'json' | 'pdf' | 'print';
-  /** File name without the extension. */
-  filename: string;
-  /** The options the export was asked for. */
-  options: ExportOptions;
-  /** Rows in the file, after `skipRow`. Group and total rows count. */
-  rowCount: number;
-  columnCount: number;
-}
+export type ExportEventParams = ExportEvent<ExportOptions>;
 
 /** The rows and columns an export holds. Server rows that have not loaded are left out. */
 export function chooseExport<T>(
