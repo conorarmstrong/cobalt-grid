@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { LazyStatus } from '@cobalt-grid/core';
 import { sideBarPart } from '../lazyParts.js';
 import type { SideBarOptions } from './panelTypes.js';
 
-const loadStatus = (): LazyStatus => 'idle';
+const idle = (): LazyStatus => 'idle';
 
 export interface SideBarControl<T> {
   enabled: boolean;
@@ -19,29 +19,19 @@ export interface SideBarControl<T> {
 
 /** The side bar's open panel, which the app may control, and its lazy part. */
 export function useSideBar<T>(option: boolean | SideBarOptions<T> | undefined, onLoadFailed: () => void): SideBarControl<T> {
-  const enabled = option !== undefined && option !== false;
+  const enabled = !!option;
   const options: SideBarOptions<T> = typeof option === 'object' ? option : {};
   const [own, setOwn] = useState<string | null>(options.defaultOpen ?? null);
-  const controlled = options.open !== undefined;
-  const open = controlled ? (options.open ?? null) : own;
-  const optionsRef = useRef(options);
-  optionsRef.current = options;
-  const openRef = useRef(open);
-  openRef.current = open;
-
-  const setOpen = useCallback((key: string | null) => {
-    if (openRef.current === key) return;
-    if (optionsRef.current.open === undefined) setOwn(key);
-    optionsRef.current.onOpenChange?.(key);
-  }, []);
-
-  useSyncExternalStore(sideBarPart.subscribe, sideBarPart.status, loadStatus);
+  const open = options.open === undefined ? own : options.open;
+  useSyncExternalStore(sideBarPart.subscribe, sideBarPart.status, idle);
   const failed = useRef(onLoadFailed);
   failed.current = onLoadFailed;
   useEffect(() => {
-    if (!enabled || sideBarPart.get()) return;
-    sideBarPart.load().catch(() => failed.current());
+    if (enabled) sideBarPart.load().catch(() => failed.current());
   }, [enabled]);
-
+  const setOpen = (key: string | null) => {
+    if (options.open === undefined) setOwn(key);
+    options.onOpenChange?.(key);
+  };
   return { enabled, options, open, setOpen, part: enabled ? sideBarPart.get() : undefined };
 }

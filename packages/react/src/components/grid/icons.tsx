@@ -58,36 +58,18 @@ export const IconOverridesContext = createContext<IconOverrides | undefined>(und
 /** Inline stroke icon. Inherits `currentColor`, so it follows the theme. */
 export const Icon: React.FC<IconProps> = ({ name, size = 14, className, title }) => {
   const custom = useContext(IconOverridesContext)?.[name];
-  if (custom !== undefined && custom !== null) {
-    const node = typeof custom === 'function' ? custom({ name, size }) : custom;
+  const own = custom !== undefined && custom !== null;
+  const cls = `cg-icon${own ? ' cg-icon-custom' : ''}${DIRECTIONAL.has(name) ? ' cg-icon-dir' : ''}${className ? ` ${className}` : ''}`;
+  const a11y = { 'aria-hidden': title ? undefined : true, role: title ? 'img' : undefined, 'aria-label': title } as const;
+  if (own) {
     return (
-      <span
-        className={`cg-icon cg-icon-custom${DIRECTIONAL.has(name) ? ' cg-icon-dir' : ''}${className ? ` ${className}` : ''}`}
-        style={{ width: size, height: size }}
-        aria-hidden={title ? undefined : true}
-        role={title ? 'img' : undefined}
-        aria-label={title}
-      >
-        {node}
+      <span className={cls} style={{ width: size, height: size }} {...a11y}>
+        {typeof custom === 'function' ? custom({ name, size }) : custom}
       </span>
     );
   }
   return (
-    <svg
-      className={`cg-icon${DIRECTIONAL.has(name) ? ' cg-icon-dir' : ''}${className ? ` ${className}` : ''}`}
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden={title ? undefined : true}
-      role={title ? 'img' : undefined}
-      aria-label={title}
-      focusable="false"
-    >
+    <svg className={cls} width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" {...a11y} focusable="false">
       <path d={PATHS[name]} />
     </svg>
   );

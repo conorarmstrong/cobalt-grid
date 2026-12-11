@@ -6,11 +6,11 @@ import type { LocaleKey } from './locale.js';
 import type { SideBarPanelParams } from './panelTypes.js';
 
 const AGG_NAMES: Array<[AggregationFnName, LocaleKey]> = [
-  ['sum', 'panelAggSum'],
-  ['avg', 'panelAggAvg'],
-  ['min', 'panelAggMin'],
-  ['max', 'panelAggMax'],
-  ['count', 'panelAggCount'],
+  ['sum', 'sum'],
+  ['avg', 'avg'],
+  ['min', 'min'],
+  ['max', 'max'],
+  ['count', 'count'],
   ['first', 'panelAggFirst'],
   ['last', 'panelAggLast'],
   ['distinctCount', 'panelAggDistinctCount'],

@@ -50,15 +50,8 @@ export interface ToolbarProps<T> {
   searchText: string;
   onSearch: (text: string) => void;
   filterCount: number;
-  onClearFilters: () => void;
-  canUndo: boolean;
-  canRedo: boolean;
-  undo: () => void;
-  redo: () => void;
-  enableCharts: boolean;
-  chartOpen: boolean;
-  onToggleChart: () => void;
-  columnCount: { shown: number; total: number };
+  /** The chart button, or `null` without `enableCharts` */
+  chart: { open: boolean; toggle: () => void } | null;
   openMenu: (kind: 'columns' | 'export', button: HTMLElement) => void;
   fullScreen: { on: boolean; toggle: () => void } | null;
   extras: React.ReactNode;
@@ -71,11 +64,11 @@ export interface ToolbarProps<T> {
 export function Toolbar<T>(p: ToolbarProps<T>) {
   const { t } = p;
   const draw = (item: ToolbarItem<T>): React.ReactNode => {
-    if (typeof item === 'object') return <React.Fragment key={item.key}>{item.render({ api: p.api })}</React.Fragment>;
+    if (typeof item === 'object') return item.render({ api: p.api });
     switch (item) {
       case 'search':
         return (
-          <label key={item} className="cg-search">
+          <label className="cg-search">
             <Icon name="search" />
             <input
               type="search"
@@ -90,7 +83,7 @@ export function Toolbar<T>(p: ToolbarProps<T>) {
       case 'clearFilters':
         return (
           p.filterCount > 0 && (
-            <button key={item} type="button" className="cg-btn cg-btn-chip" onClick={p.onClearFilters}>
+            <button type="button" className="cg-btn cg-btn-chip" onClick={() => p.api.engine.clearFilters()}>
               <Icon name="filter" size={12} />
               {t('clearFilters')}
               <span className="cg-count">{p.filterCount}</span>
@@ -98,21 +91,18 @@ export function Toolbar<T>(p: ToolbarProps<T>) {
           )
         );
       case 'undo':
+      case 'redo': {
+        const undo = item === 'undo';
         return (
-          <button key={item} type="button" className="cg-btn cg-btn-icon" disabled={!p.canUndo} onClick={p.undo} title={t('undo')} aria-label={t('undo')}>
-            <Icon name="undo" />
+          <button type="button" className="cg-btn cg-btn-icon" disabled={!p.api[undo ? 'canUndo' : 'canRedo']} onClick={p.api[undo ? 'undo' : 'redo']} title={t(item)} aria-label={t(item)}>
+            <Icon name={item} />
           </button>
         );
-      case 'redo':
-        return (
-          <button key={item} type="button" className="cg-btn cg-btn-icon" disabled={!p.canRedo} onClick={p.redo} title={t('redo')} aria-label={t('redo')}>
-            <Icon name="redo" />
-          </button>
-        );
+      }
       case 'chart':
         return (
-          p.enableCharts && (
-            <button key={item} type="button" className={`cg-btn${p.chartOpen ? ' cg-btn-primary' : ''}`} aria-pressed={p.chartOpen} onClick={p.onToggleChart}>
+          p.chart && (
+            <button type="button" className={`cg-btn${p.chart.open ? ' cg-btn-primary' : ''}`} aria-pressed={p.chart.open} onClick={p.chart.toggle}>
               <Icon name="chart" />
               {t('chart')}
             </button>
@@ -120,17 +110,17 @@ export function Toolbar<T>(p: ToolbarProps<T>) {
         );
       case 'columns':
         return (
-          <button key={item} type="button" className="cg-btn" aria-haspopup="dialog" onClick={(e) => p.openMenu('columns', e.currentTarget)}>
+          <button type="button" className="cg-btn" aria-haspopup="dialog" onClick={(e) => p.openMenu('columns', e.currentTarget)}>
             <Icon name="columns" />
             {t('columns')}
             <span className="cg-count">
-              {p.columnCount.shown}/{p.columnCount.total}
+              {p.api.state.visibleColumns.length}/{p.api.state.columns.length}
             </span>
           </button>
         );
       case 'export':
         return (
-          <button key={item} type="button" className="cg-btn" aria-haspopup="menu" onClick={(e) => p.openMenu('export', e.currentTarget)}>
+          <button type="button" className="cg-btn" aria-haspopup="menu" onClick={(e) => p.openMenu('export', e.currentTarget)}>
             <Icon name="download" />
             {t('export')}
           </button>
@@ -139,7 +129,7 @@ export function Toolbar<T>(p: ToolbarProps<T>) {
         return (
           p.fullScreen && (
             <button
-              key={item}
+             
               type="button"
               className="cg-btn cg-btn-icon"
               aria-pressed={p.fullScreen.on}
@@ -152,7 +142,7 @@ export function Toolbar<T>(p: ToolbarProps<T>) {
           )
         );
       case 'extras':
-        return <React.Fragment key={item}>{p.extras}</React.Fragment>;
+        return p.extras;
       default:
         return null;
     }
@@ -164,7 +154,9 @@ export function Toolbar<T>(p: ToolbarProps<T>) {
     <div className="cg-toolbar" role="toolbar" aria-label={t('toolbarLabel')}>
       {groups.map((group, i) => (
         <div key={i} className="cg-toolbar-group">
-          {group.map(draw)}
+          {group.map((item) => (
+            <React.Fragment key={typeof item === 'object' ? item.key : item}>{draw(item)}</React.Fragment>
+          ))}
         </div>
       ))}
     </div>

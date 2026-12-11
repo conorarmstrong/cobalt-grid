@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef } from 'react';
+import { useRef } from 'react';
 import type { GridEngine, RestoreReport, SerializedGridState } from '@cobalt-grid/core';
 import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect.js';
 
@@ -31,34 +31,44 @@ function defaultStorage(): StateStorage | null {
   }
 }
 
+function resolve(option: string | PersistStateOptions | undefined): { key: string; store: StateStorage | null; config: PersistStateOptions } | null {
+  if (!option) return null;
+  const config: PersistStateOptions = typeof option === 'string' ? { key: option } : option;
+  return { key: config.key, store: config.storage ?? defaultStorage(), config };
+}
+
+/** Forgets the layout saved under the option's key. */
+export function clearSaved(option: string | PersistStateOptions | undefined): void {
+  const found = resolve(option);
+  try {
+    found?.store?.removeItem(found.key);
+  } catch {
+    // Nothing to forget
+  }
+}
+
 /**
  * Saves the layout (column order, widths, visibility, pinning, sort, filters, paging, grouping and pivot)
  * to storage as it changes, and applies the saved one when the grid first draws. Storage that is full,
  * blocked or holds something unreadable is ignored, and the grid starts as if nothing was saved.
- * Returns a function that forgets the saved layout.
+ * It is a separate part, loaded when `persistState` is set. It draws nothing.
  */
-export function usePersistedState<T>(engine: GridEngine<T>, option: string | PersistStateOptions | undefined): () => void {
-  const config: PersistStateOptions | null = option ? (typeof option === 'string' ? { key: option } : option) : null;
-  const key = config?.key;
-  const storageOption = config?.storage;
-  const delay = config?.delay ?? 300;
-  const onRestoreRef = useRef(config?.onRestore);
-  onRestoreRef.current = config?.onRestore;
-  const storeRef = useRef<StateStorage | null>(null);
-  storeRef.current = key === undefined ? null : (storageOption ?? defaultStorage());
-  const keyRef = useRef(key);
-  keyRef.current = key;
+export function PersistState<T>({ engine, option }: { engine: GridEngine<T>; option: string | PersistStateOptions }): null {
+  const found = resolve(option);
+  const key = found?.key;
+  const delay = found?.config.delay ?? 300;
+  const store = found?.store ?? null;
+  const onRestoreRef = useRef(found?.config.onRestore);
+  onRestoreRef.current = found?.config.onRestore;
 
   useIsomorphicLayoutEffect(() => {
-    const store = storeRef.current;
     if (key === undefined || !store) return;
     let last = '';
     try {
       const saved = store.getItem(key);
       if (saved) {
         last = saved;
-        const parsed = JSON.parse(saved) as Partial<SerializedGridState>;
-        const report = engine.restoreState(parsed);
+        const report = engine.restoreState(JSON.parse(saved) as Partial<SerializedGridState>);
         onRestoreRef.current?.(report);
       }
     } catch {
@@ -87,13 +97,6 @@ export function usePersistedState<T>(engine: GridEngine<T>, option: string | Per
         save();
       }
     };
-  }, [engine, key, delay]);
-
-  return useCallback(() => {
-    try {
-      if (keyRef.current !== undefined) storeRef.current?.removeItem(keyRef.current);
-    } catch {
-      // Nothing to forget
-    }
-  }, []);
+  }, [engine, key, store, delay]);
+  return null;
 }

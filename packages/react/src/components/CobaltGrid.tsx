@@ -44,7 +44,7 @@ import { useRowOptions } from '../hooks/useRowOptions.js';
 import { useDirection } from '../hooks/useDirection.js';
 import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, findPart, menusPart, tooltipsPart } from './lazyParts.js';
+import { chartPart, findPart, menusPart, panelsPart } from './lazyParts.js';
 import { useFind } from './grid/useFind.js';
 import {
   GridRowView,
@@ -104,7 +104,6 @@ import { TouchHandles } from './grid/touchHandles.js';
 import { Toolbar, defaultToolbarItems, DEFAULT_STATUS_BAR_ITEMS, type StatusBarItem, type StatusBarKey } from './grid/Toolbar.js';
 import { useFullScreen } from './grid/fullScreen.js';
 import { useSideBar } from './grid/useSideBar.js';
-import { usePersistedState } from '../hooks/usePersistedState.js';
 import { IconOverridesContext } from './grid/icons.js';
 import type { PanelApi, PanelProps } from './grid/panelTypes.js';
 
@@ -492,8 +491,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     deleteRows,
     undo,
     redo,
-    canUndo,
-    canRedo,
     formulaSeen,
     rowDataTick,
   } = hook;
@@ -1171,14 +1168,18 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [showNotice, t]);
 
   // ---------- Panels: full screen, side bar, tooltips, saved layout ----------
-  const fullScreen = useFullScreen(rootRef, enableFullScreen, onFullScreenChange);
+  const fullScreen = useFullScreen(rootRef, enableFullScreen);
   const sideBarControl = useSideBar<T>(sideBar, () => showNotice(t('loadFailed')));
-  useSyncExternalStore(tooltipsPart.subscribe, tooltipsPart.status, loadStatus);
+  // Tooltips, full screen and saved layouts run from one small part, loaded only when one is asked for
+  const wantsPanels = !!tooltips || enableFullScreen || !!persistState;
+  useSyncExternalStore(panelsPart.subscribe, panelsPart.status, loadStatus);
   useEffect(() => {
-    if (tooltips) tooltipsPart.request();
-  }, [tooltips]);
-  const TooltipsView = tooltips ? tooltipsPart.get()?.Tooltips : undefined;
-  const clearSavedState = usePersistedState(engine, persistState);
+    if (wantsPanels) panelsPart.request();
+  }, [wantsPanels]);
+  const panelsRuntime = wantsPanels ? panelsPart.get() : undefined;
+  const persistRef = useRef(persistState);
+  persistRef.current = persistState;
+  const clearSavedState = () => panelsPart.get()?.clearSaved(persistRef.current);
   const toolbarItemList = toolbarItems ?? defaultToolbarItems(enableFullScreen);
   const statusItemList: StatusBarItem<T>[] = statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS;
   const live = useRef({ fullScreen, sideBar: sideBarControl, clearSavedState });
@@ -2177,7 +2178,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const sideBarStart = sideBarAtStart ? sideBarNode : null;
   const sideBarEnd = sideBarAtStart ? null : sideBarNode;
 
-  const rootStyle: React.CSSProperties = { height, ...(minHeight !== undefined && { minHeight }), ...(maxHeight !== undefined && { maxHeight }), ...style, ...rootProps?.style };
+  // Hidden until the saved layout is applied, so the default one never shows
+  const rootStyle: React.CSSProperties = { ...(persistState && !panelsRuntime && panelsPart.status() !== 'failed' && { visibility: 'hidden' as const }), height, ...(minHeight !== undefined && { minHeight }), ...(maxHeight !== undefined && { maxHeight }), ...style, ...rootProps?.style };
 
   return (
     <IconOverridesContext.Provider value={icons}>
@@ -2202,15 +2204,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             setSearchText(engine.getState().quickSearch);
           }}
           filterCount={filterCount}
-          onClearFilters={() => engine.clearFilters()}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          undo={undo}
-          redo={redo}
-          enableCharts={enableCharts}
-          chartOpen={chartState.open}
-          onToggleChart={() => setChartState((c) => ({ ...c, open: !c.open }))}
-          columnCount={{ shown: state.visibleColumns.length, total: state.columns.length }}
+          chart={enableCharts ? { open: chartState.open, toggle: () => setChartState((c) => ({ ...c, open: !c.open })) } : null}
           openMenu={(kind, button) => {
             const r = button.getBoundingClientRect();
             setPopover({ kind, x: rtl ? r.left : r.right, y: r.bottom + 4, opener: button });
@@ -2432,7 +2426,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {find.open && FindBar && <FindBar {...find.bar} t={t} locale={gridOptions.locale} />}
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
       <RemoteCursorAnnouncer cursors={remoteCursors} t={t} />
-      {TooltipsView && tooltips && <TooltipsView options={tooltips} host={{ rootRef, themeClass, themeStyle: style, dir: direction }} />}
+      {panelsRuntime && persistState && <panelsRuntime.PersistState engine={engine} option={persistState} />}
+      {panelsRuntime && enableFullScreen && <panelsRuntime.FullScreenRuntime rootRef={rootRef} control={fullScreen} onChange={onFullScreenChange} />}
+      {panelsRuntime && tooltips && <panelsRuntime.Tooltips options={tooltips} host={{ rootRef, themeClass, themeStyle: style, dir: direction }} />}
 
       {menus && popover?.kind === 'column' && (
         <menus.Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title} returnFocus={focusGrid}>

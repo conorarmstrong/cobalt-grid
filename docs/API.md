@@ -53,7 +53,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | Name | Package | Description |
 | --- | --- | --- |
 | `preload(...parts)` | all three | Loads parts before they are needed, or every part when none is named. Resolves when they are ready and rejects if one cannot be loaded. |
-| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'sidebar' \| 'panels'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'sidebar'` is the side bar. `'panels'` is the code behind `tooltips`, `enableFullScreen` and `persistState`. |
 | `CorePart` | core, web-components | `'formulas' \| 'export'`. What `preload` takes elsewhere. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
 | `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |
@@ -891,7 +891,7 @@ Tooltips are for the pointer. Keyboard users read a cut-off cell in the formula 
 
 ### Side bar
 
-`sideBar` adds a strip of buttons at one edge of the rows. A button opens its panel beside the rows, and the rows narrow to make room. `true` shows the panels the grid provides. The panel code loads as a separate part, so grids without a side bar do not carry it. Each button is a toggle with `aria-expanded`. Escape inside an open panel closes it and gives focus back to its button.
+`sideBar` adds a strip of buttons at one edge of the rows. A button opens its panel beside the rows, and the rows narrow to make room. `true` shows the panels the grid provides. The panel code loads as a separate part, `'sidebar'`, so grids without a side bar do not carry it. While it loads, the strip's place is held, so the rows do not jump. With `persistState` the grid stays hidden until the saved layout is applied, which waits for the `'panels'` part; call `preload('panels')` early to avoid the wait. Each button is a toggle with `aria-expanded`. Escape inside an open panel closes it and gives focus back to its button.
 
 | `SideBarOptions` member | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -2558,11 +2558,6 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `panelAsValue` | Use as a value |
 | `panelAsLabel` | Use as a column label |
 | `panelAggregation` | Aggregation |
-| `panelAggSum` | Sum |
-| `panelAggAvg` | Average |
-| `panelAggMin` | Minimum |
-| `panelAggMax` | Maximum |
-| `panelAggCount` | Count |
 | `panelAggFirst` | First |
 | `panelAggLast` | Last |
 | `panelAggDistinctCount` | Distinct count |
