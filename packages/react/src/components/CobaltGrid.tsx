@@ -51,7 +51,7 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, findPart, menusPart, panelsPart, expressionPart } from './lazyParts.js';
+import { chartPart, findPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
 import { heldBarPart } from './grid/heldBarPart.js';
 import { useRecordForm } from './grid/useRecordForm.js';
@@ -128,7 +128,6 @@ import { FooterSlot } from './grid/FooterSlot.js';
 import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
 import { useTouchInput } from './grid/useTouchInput.js';
-import { TouchHandles } from './grid/touchHandles.js';
 import { focusCellControl, inBodyCell } from './grid/cellControls.js';
 import { guardEngine, type BeforeActionHandler, type BeforeActionParams } from './grid/beforeAction.js';
 import { askNavigate, type NavigateParams, type NavigateResult } from './grid/navigateCallback.js';
@@ -835,6 +834,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   useSyncExternalStore(chartPart.subscribe, chartPart.status, loadStatus);
   const menus = menusPart.get();
   const IntegratedChart = chartPart.get()?.IntegratedChart;
+  // Touch input has loaded by the time `touch` is true, and brings the handles with it
+  const TouchHandles = touchPart.get()?.TouchHandles;
   const formulaStatus = hook.formulaStatus;
   // Menus are fetched once the page is quiet, so the first one opens at once
   useEffect(() => {
@@ -2949,7 +2950,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               {bodyRows}
             </div>
             {state.editingCell && <FormulaRefsHost draft={assistCtx.draft} />}
-            {touch && !state.editingCell && <TouchHandles ranges={state.selectionRanges} rtl={rtl} />}
+            {touch && !state.editingCell && TouchHandles && <TouchHandles ranges={state.selectionRanges} rtl={rtl} />}
           </div>
 
           {(state.pinnedBottomRows.length > 0 || hasFooters) && (

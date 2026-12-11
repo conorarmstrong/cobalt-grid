@@ -7,6 +7,8 @@ import { canGroupColumn, drawnScale } from '@cobalt-grid/core/internal';
 
 type Ref<V> = { current: V };
 
+export { TouchHandles } from './touchHandles.js';
+
 export interface TouchInputOptions<T> {
   viewportRef: Ref<HTMLDivElement | null>;
   rootRef: Ref<HTMLDivElement | null>;
