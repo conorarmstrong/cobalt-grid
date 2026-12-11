@@ -14,6 +14,7 @@ import {
 } from './text-io.js';
 import type { ColumnDef, GridRow } from './types.js';
 import { ZipStreamWriter, crc32Update } from './zip-writer.js';
+import { parseCellStyle, type XlsxBorderSide, type XlsxCellStyle } from './xlsx-styles.js';
 
 /** Worksheet row of the first data row (row 1 is the header) */
 const FIRST_DATA_ROW = 2;
@@ -332,6 +333,11 @@ export interface XlsxSheetOptions<T = Record<string, unknown>> {
   groupOutline?: boolean;
   /** Supplies the cached result stored next to a formula. */
   formulaValue?: (row: GridRow<T>, column: ColumnDef<T>, formula: string) => unknown;
+  /**
+   * Write what a column's `cellStyle` gives as cell styles: colours, fill, bold, italic, underline,
+   * strike-through, alignment, borders, font size and font. Default true. Set false to leave them out.
+   */
+  styles?: boolean;
 }
 
 /** What an XLSX export cut to fit the format. Cell text is limited to 32,767 characters and a sheet to 1,048,576 rows. */
@@ -418,6 +424,25 @@ interface XfKey {
   bold: boolean;
   header: boolean;
   align?: string;
+  /** What a column's `cellStyle` gave, read once by `StyleRegistry.style` */
+  css?: XlsxCellStyle | null;
+}
+
+const BASE_FONT = '<font><sz val="11"/><name val="Calibri"/><family val="2"/></font>';
+const BOLD_FONT = '<font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font>';
+const NO_FILL = '<fill><patternFill patternType="none"/></fill>';
+const GRAY_FILL = '<fill><patternFill patternType="gray125"/></fill>';
+const HEADER_FILL =
+  '<fill><patternFill patternType="solid"><fgColor rgb="FFD9E1F2"/><bgColor indexed="64"/></patternFill></fill>';
+const NO_BORDER = '<border><left/><right/><top/><bottom/><diagonal/></border>';
+const HEADER_BORDER =
+  '<border><left/><right/><top/><bottom style="thin"><color auto="1"/></bottom><diagonal/></border>';
+/** Excel stops at 64,000 cell formats */
+const MAX_XFS = 64000;
+
+function borderSide(tag: string, side: XlsxBorderSide | null): string {
+  if (!side) return `<${tag}/>`;
+  return `<${tag} style="${side.style}"><color ${side.color ? `rgb="${side.color}"` : 'auto="1"'}/></${tag}>`;
 }
 
 class StyleRegistry {
@@ -425,9 +450,40 @@ class StyleRegistry {
   private xfIndex = new Map<string, number>();
   private xfs: Array<{ numFmtId: number; font: number; fill: number; border: number; align?: string }> =
     [{ numFmtId: 0, font: 0, fill: 0, border: 0 }];
+  private fonts = [BASE_FONT, BOLD_FONT];
+  private fills = [NO_FILL, GRAY_FILL, HEADER_FILL];
+  private borders = [NO_BORDER, HEADER_BORDER];
+  private fontIndex = new Map(this.fonts.map((x, i) => [x, i]));
+  private fillIndex = new Map(this.fills.map((x, i) => [x, i]));
+  private borderIndex = new Map(this.borders.map((x, i) => [x, i]));
+  // A cellStyle that returns the same object each time is read once
+  private byObject = new WeakMap<object, XlsxCellStyle | null>();
+  private bySig = new Map<string, XlsxCellStyle>();
+
+  /** Reads a `cellStyle` result. Equal styles come back as the same object. */
+  style(css: Record<string, string | number> | null | undefined): XlsxCellStyle | null {
+    if (!css || typeof css !== 'object') return null;
+    const seen = this.byObject.get(css);
+    if (seen !== undefined) return seen;
+    const read = parseCellStyle(css);
+    const found = read ? (this.bySig.get(read.sig) ?? (this.bySig.set(read.sig, read), read)) : null;
+    this.byObject.set(css, found);
+    return found;
+  }
+
+  private slot(list: string[], index: Map<string, number>, xml: string): number {
+    let at = index.get(xml);
+    if (at === undefined) {
+      at = list.length;
+      list.push(xml);
+      index.set(xml, at);
+    }
+    return at;
+  }
 
   xf(key: XfKey): number {
-    const id = `${key.fmt ?? ''}|${key.bold ? 1 : 0}|${key.header ? 1 : 0}|${key.align ?? ''}`;
+    const css = this.xfs.length < MAX_XFS ? key.css : null;
+    const id = `${key.fmt ?? ''}|${key.bold ? 1 : 0}|${key.header ? 1 : 0}|${key.align ?? ''}${css ? `|${css.sig}` : ''}`;
     const existing = this.xfIndex.get(id);
     if (existing !== undefined) return existing;
     let numFmtId = 0;
@@ -450,7 +506,32 @@ class StyleRegistry {
       border: key.header ? 1 : 0,
       align: key.align,
     };
-    if (numFmtId === 0 && entry.font === 0 && entry.fill === 0 && !entry.align) {
+    if (css) {
+      entry.font = this.slot(
+        this.fonts,
+        this.fontIndex,
+        `<font>${key.bold || css.bold ? '<b/>' : ''}${css.italic ? '<i/>' : ''}${css.strike ? '<strike/>' : ''}` +
+          `${css.underline ? '<u/>' : ''}<sz val="${css.size ?? 11}"/>${css.color ? `<color rgb="${css.color}"/>` : ''}` +
+          `<name val="${xmlAttr(css.name ?? 'Calibri')}"/>${css.name ? '' : '<family val="2"/>'}</font>`
+      );
+      if (css.fill) {
+        entry.fill = this.slot(
+          this.fills,
+          this.fillIndex,
+          `<fill><patternFill patternType="solid"><fgColor rgb="${css.fill}"/><bgColor indexed="64"/></patternFill></fill>`
+        );
+      }
+      if (css.left || css.right || css.top || css.bottom) {
+        entry.border = this.slot(
+          this.borders,
+          this.borderIndex,
+          `<border>${borderSide('left', css.left)}${borderSide('right', css.right)}${borderSide('top', css.top)}` +
+            `${borderSide('bottom', css.bottom)}<diagonal/></border>`
+        );
+      }
+      if (css.align) entry.align = css.align;
+    }
+    if (numFmtId === 0 && entry.font === 0 && entry.fill === 0 && entry.border === 0 && !entry.align) {
       this.xfIndex.set(id, 0);
       return 0;
     }
@@ -480,13 +561,9 @@ class StyleRegistry {
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
       `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
       (fmts ? `<numFmts count="${this.customFmts.size}">${fmts}</numFmts>` : '') +
-      `<fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font>` +
-      `<font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts>` +
-      `<fills count="3"><fill><patternFill patternType="none"/></fill>` +
-      `<fill><patternFill patternType="gray125"/></fill>` +
-      `<fill><patternFill patternType="solid"><fgColor rgb="FFD9E1F2"/><bgColor indexed="64"/></patternFill></fill></fills>` +
-      `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>` +
-      `<border><left/><right/><top/><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders>` +
+      `<fonts count="${this.fonts.length}">${this.fonts.join('')}</fonts>` +
+      `<fills count="${this.fills.length}">${this.fills.join('')}</fills>` +
+      `<borders count="${this.borders.length}">${this.borders.join('')}</borders>` +
       `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
       `<cellXfs count="${this.xfs.length}">${xfs}</cellXfs>` +
       `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
@@ -582,12 +659,15 @@ function sheetCell<T>(
   ctx: XlsxContext,
   bold: boolean,
   formula?: string,
-  cached?: unknown
+  cached?: unknown,
+  /** Given when the column's `cellStyle` is to be written for this cell */
+  styleRow?: GridRow<T>
 ): string {
   const colFmt = numFmtFor(col);
   const align = col.align;
+  const css = styleRow && col.cellStyle ? ctx.styles.style(col.cellStyle(formula !== undefined ? cached : raw, styleRow)) : null;
   const sty = (fmt: string | null): string => {
-    const s = ctx.styles.xf({ fmt, bold, header: false, align });
+    const s = ctx.styles.xf({ fmt, bold, header: false, align, css });
     return s ? ` s="${s}"` : '';
   };
 
@@ -634,7 +714,7 @@ function sheetCell<T>(
   }
 
   const enc = encode(raw);
-  if (!enc) return bold ? `<c r="${ref}"${sty(null)}/>` : '';
+  if (!enc) return bold || css ? `<c r="${ref}"${sty(null)}/>` : '';
   if (enc.t === 'str') {
     return stringCell(ctx, ref, sty(null), enc.v);
   }
@@ -655,6 +735,7 @@ function buildRowXml<T>(
   const { columns } = sheet;
   const outline = sheet.groupOutline ?? true;
   const isGroup = row.kind === 'group';
+  const styled = !isGroup && sheet.styles !== false;
   const cells: string[] = [];
   columns.forEach((col, ci) => {
     const ref = `${colIndexToLetter(ci)}${rowNum}`;
@@ -681,10 +762,10 @@ function buildRowXml<T>(
       let cachedValue: unknown;
       if (sheet.formulaValue) cachedValue = sheet.formulaValue(row, col, formula);
       else if (raw !== formula && !(typeof raw === 'string' && raw.startsWith('='))) cachedValue = raw;
-      cells.push(sheetCell(ref, raw, col, ctx, isGroup, text, cachedValue));
+      cells.push(sheetCell(ref, raw, col, ctx, isGroup, text, cachedValue, styled ? row : undefined));
     } else {
       // A formula that is not written as one still shows its text
-      cells.push(sheetCell(ref, mode === 'none' || held === undefined ? raw : held, col, ctx, isGroup));
+      cells.push(sheetCell(ref, mode === 'none' || held === undefined ? raw : held, col, ctx, isGroup, undefined, undefined, styled ? row : undefined));
     }
   });
   const level = outline ? Math.min(maxLevel, Math.max(0, row.depth ?? 0)) : 0;
