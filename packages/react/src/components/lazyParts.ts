@@ -9,7 +9,7 @@ export const findPart = createLazyPart('find', () => import('./grid/FindBar.js')
 export const touchPart = createLazyPart('touch', () => import('./grid/touchInput.js'));
 export const editorsPart = createLazyPart('editors', () => import('./grid/ExtraEditors.js'));
 
-export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder' | 'pivotPanel' | 'formulaAssist' | 'sheetDialogs';
+export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder' | 'pivotPanel' | 'formulaAssist' | 'sheetDialogs' | 'sidebar' | 'panels';
 export const filtersPart = createLazyPart('filters', () => import('./grid/FiltersPanel.js'));
 export const filterBuilderPart = createLazyPart('filterBuilder', () => import('./grid/FilterBuilder.js'));
 
@@ -17,6 +17,9 @@ export const pivotPanelPart = createLazyPart('pivotPanel', () => import('./Pivot
 
 export const sheetDialogsPart = createLazyPart('sheetDialogs', () => import('./grid/SheetDialogs.js'));
 export const formulaAssistPart = createLazyPart('formulaAssist', () => import('./grid/FormulaAssist.js'));
+
+export const panelsPart = createLazyPart('panels', () => import('./grid/panelsRuntime.js'));
+export const sideBarPart = createLazyPart('sidebar', () => import('./grid/SideBar.js'));
 
 
 const loaders: Record<GridPart, () => Promise<unknown>> = {
@@ -33,6 +36,8 @@ const loaders: Record<GridPart, () => Promise<unknown>> = {
   pivotPanel: () => pivotPanelPart.preload(),
   formulaAssist: () => formulaAssistPart.preload(),
   sheetDialogs: () => sheetDialogsPart.preload(),
+  sidebar: () => sideBarPart.preload(),
+  panels: () => panelsPart.preload(),
 };
 
 /**

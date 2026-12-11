@@ -18,6 +18,7 @@ import type { CobaltGridColumn } from './GridRow.js';
 import { columnFilterForMenu, operatorChoices } from './filterOps.js';
 import { DATE_OPS, NUMBER_OPS, TEXT_OPS } from '@cobalt-grid/core/internal';
 import type { Translate } from './locale.js';
+import { portalHost } from './fullScreen.js';
 import { MenuList, type MenuEntry } from './menuTree.js';
 
 // ==================== POPOVER ====================
@@ -150,7 +151,7 @@ export const Popover: React.FC<PopoverProps> = ({
         {children}
       </div>
     </div>,
-    document.body
+    portalHost()
   );
 };
 

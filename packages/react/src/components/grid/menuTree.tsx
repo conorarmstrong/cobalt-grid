@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './icons.js';
+import { portalHost } from './fullScreen.js';
 
 /**
  * One entry of a menu. An entry with `items` opens a submenu. `key` names the entry so a
@@ -256,7 +257,7 @@ function Submenu({ id, labelledBy, anchorRef, items, focusOnMount, onDone, onClo
 
   // Drawn beside the popover, not in it. The popover animates a transform as it opens, and that
   // would make it the frame of a fixed submenu and throw the placement off.
-  const host = anchorRef.current?.closest('.cg-portal') ?? document.body;
+  const host = anchorRef.current?.closest('.cg-portal') ?? portalHost();
   return createPortal(
     <div
       ref={ref}

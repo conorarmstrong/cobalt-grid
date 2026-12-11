@@ -16,9 +16,10 @@ Related pages: [API reference](API.md), [Architecture](ARCHITECTURE.md), [Gettin
 8. [Styling cells and headers](#styling-cells-and-headers)
 9. [Built-in renderer classes](#built-in-renderer-classes)
 10. [Remote cursors](#remote-cursors)
-11. [Reduced motion and forced colours](#reduced-motion-and-forced-colours)
-12. [Right-to-left styling](#right-to-left-styling)
-13. [The custom element](#the-custom-element)
+11. [CSS layers](#css-layers)
+12. [Reduced motion and forced colours](#reduced-motion-and-forced-colours)
+13. [Right-to-left styling](#right-to-left-styling)
+14. [The custom element](#the-custom-element)
 
 ## The seven themes
 
@@ -706,6 +707,10 @@ The label text is white by default. Pick cursor colours with enough contrast aga
 ```
 
 In forced colours mode the outline and labels use `CanvasText` and `Canvas`, so users are told apart by their names and not by colour.
+
+## CSS layers
+
+`@cobalt-grid/react/styles.layered.css` is the stylesheet inside the layer `cobalt-grid`. CSS you write outside any layer beats layered CSS whatever its specificity, so overrides need no `!important`. Use the file in place of `styles.css`, and keep it beside `cobalt-grid.css`, which it imports. To order the grid among your own layers, declare them first: `@layer reset, cobalt-grid, app;`. The rules for a strict content security policy are in [API.md](./API.md#content-security-policy-and-css-layers).
 
 ## Reduced motion and forced colours
 

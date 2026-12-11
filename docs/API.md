@@ -30,6 +30,26 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 22. [localeText keys](#localetext-keys)
 23. [Supporting core types](#supporting-core-types)
 24. [The sync package](#the-sync-package)
+6. [Panels, toolbar and tooltips](#panels-toolbar-and-tooltips)
+7. [Core data types](#core-data-types)
+8. [GridState](#gridstate)
+9. [GridEngine](#gridengine)
+10. [Server-side row model](#server-side-row-model)
+11. [Row transactions](#row-transactions)
+12. [Data pipeline helpers](#data-pipeline-helpers)
+13. [Input and output](#input-and-output)
+14. [HistoryManager](#historymanager)
+15. [AuditGovernanceManager](#auditgovernancemanager)
+16. [FormulaEngine](#formulaengine)
+17. [Spreadsheet helpers](#spreadsheet-helpers)
+18. [Views, plugins and AI helpers](#views-plugins-and-ai-helpers)
+19. [Migration converters](#migration-converters)
+20. [Standalone React components](#standalone-react-components)
+21. [Workbook](#workbook)
+22. [The custom element](#the-custom-element)
+23. [localeText keys](#localetext-keys)
+24. [Supporting core types](#supporting-core-types)
+25. [The sync package](#the-sync-package)
 
 ## Packages and imports
 
@@ -56,6 +76,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'filters' \| 'filterBuilder'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'filters'` and `'filterBuilder'` are the standalone [FiltersPanel and FilterBuilder](#filterspanel-and-filterbuilder). |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'pivotPanel'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'formulaAssist' \| 'sheetDialogs'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'formulaAssist'` is the help while a formula is typed. `'sheetDialogs'` is the note editor and the conditional formatting panel. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'sidebar' \| 'panels'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'sidebar'` is the side bar. `'panels'` is the code behind `tooltips`, `enableFullScreen` and `persistState`. |
 | `CorePart` | core, web-components | `'formulas' \| 'export'`. What `preload` takes elsewhere. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
 | `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |
@@ -112,6 +133,14 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `localeText` | `Partial<LocaleText>` | none | Overrides for UI strings. See [localeText keys](#localetext-keys). |
 | `remoteCursors` | `RemoteCursor[]` | none | Other users' active cells. See [Remote cursors](#remote-cursors). |
 | `toolbarExtras` | `React.ReactNode` | none | Rendered at the end of the toolbar. |
+| `toolbarItems` | `ToolbarItem<T>[]` | all, in the usual order | Which parts the toolbar holds, and in what order. See [Toolbar and status bar](#toolbar-and-status-bar). |
+| `statusBarItems` | `StatusBarItem<T>[]` | `['rows', 'stats', 'pager', 'zoom']` | Which parts the status bar holds, and in what order. |
+| `icons` | `IconOverrides` | none | Your own icons in place of the built-in ones. See [Icons](#icons). |
+| `tooltips` | `boolean \| TooltipOptions` | off | Tooltips the grid draws, in place of the browser's. See [Tooltips](#tooltips). |
+| `persistState` | `string \| PersistStateOptions` | off | Saves the layout to browser storage as it changes and applies it on load. See [Saving the layout](#saving-the-layout). |
+| `enableFullScreen` | `boolean` | `false` | A toolbar button, and `setFullScreen`, to fill the screen with the grid. |
+| `onFullScreenChange` | `(on: boolean) => void` | none | Fired when the grid enters or leaves full screen. |
+| `sideBar` | `boolean \| SideBarOptions<T>` | off | A side bar of panels beside the rows. See [Side bar](#side-bar). |
 | `renderCell` | `(params: CellRendererParams<T>) => React.ReactNode` | none | Grid-wide cell renderer. A column's own `cellRenderer` wins. Not called for group rows. |
 | `renderDetailRow` | `(row: GridRow<T>) => React.ReactNode` | none | Content of an expanded master-detail row. Without it the row's data is shown as JSON. |
 | `getContextMenuItems` | `(params: ContextMenuParams<T>) => MenuEntry[]` | none | Entries appended to the cell context menu after a separator. |
@@ -1028,6 +1057,105 @@ Pure DOM functions for tests, exported from the React package. Each takes the gr
 render(<CobaltGrid rows={rows} columns={columns} testIds />);
 expect(getGridCellText(container, 7, 'name')).toBe('Ada');
 ```
+## Panels, toolbar and tooltips
+
+### Toolbar and status bar
+
+`toolbarItems` is a list. A name picks a built-in part, and `{ key, render }` adds one of your own. `render` gets `{ api }`. Without the prop the toolbar is as it always was. `'fill'` is the gap that pushes what follows it to the far end: the items before it sit in the first group and the rest in the second. Without `'fill'` all items share one group.
+
+| Name | Part |
+| --- | --- |
+| `'search'` | The search box. |
+| `'clearFilters'` | The button that clears filters. It shows only while a filter is set. |
+| `'fill'` | The gap. |
+| `'undo'`, `'redo'` | The history buttons. |
+| `'chart'` | The chart button. It shows only with `enableCharts`. |
+| `'columns'` | The columns menu. |
+| `'export'` | The export menu. |
+| `'fullScreen'` | The full screen button. It shows only with `enableFullScreen`, and is in the default list then. |
+| `'extras'` | `toolbarExtras`. |
+
+`statusBarItems` works the same way, with `'rows'` (row count, selection, held rows and loading), `'stats'` (the selection's count, sum, average, minimum and maximum), `'pager'` and `'zoom'`. A part that has nothing to show, such as `'pager'` without `pagination`, draws nothing.
+
+| Type | Description |
+| --- | --- |
+| `ToolbarKey` | The built-in toolbar names above. |
+| `StatusBarKey` | The built-in status bar names. |
+| `CustomBarItem<T>` | `{ key: string; render: (params: BarItemParams<T>) => React.ReactNode }`. |
+| `BarItemParams<T>` | `{ api: CobaltGridApi<T> }`. |
+| `ToolbarItem<T>` | `ToolbarKey` or `CustomBarItem<T>`. |
+| `StatusBarItem<T>` | `StatusBarKey` or `CustomBarItem<T>`. |
+
+### Icons
+
+`icons` maps an icon name to an element, or to a function of `{ name, size }` that returns one. The grid draws it in a box of the built-in icon's size, inside the same buttons and menus, so colour, direction and spacing are unchanged. Icons you do not list stay as they are. The names are those of `IconName`, such as `search`, `filter`, `undo`, `redo`, `chart`, `columns`, `download`, `close`, `sortAsc`, `sortDesc`, `pin`, `group`, `expand`, `collapse`, `sideBar` and `pivot`. Right-to-left layouts mirror the arrows and chevrons for you.
+
+| Type | Description |
+| --- | --- |
+| `IconOverrides` | `Partial<Record<IconName, IconOverride>>`. |
+| `IconOverride` | `React.ReactNode` or `(params: { name: IconName; size: number }) => React.ReactNode`. |
+
+### Tooltips
+
+`tooltips` turns on tooltips the grid draws, in place of the browser's. `true` takes the defaults. One set of listeners serves every cell, so nothing is added per cell. A tooltip shows for a cell, or a header, whose text is cut off, and for text a column's `tooltip`, a header's `description` or a cell message supplies. It hides when the pointer leaves, on a click, on scroll and on Escape, and the pointer may move onto it. The browser's own tooltip is held back while the grid's is in charge, and put back after.
+
+| `TooltipOptions` member | Type | Default | Description |
+| --- | --- | --- | --- |
+| `showDelay` | `number` | `400` | Milliseconds the pointer rests before the tooltip shows. |
+| `hideDelay` | `number` | `0` | Milliseconds a tooltip stays up before it hides. `0` keeps it until the pointer leaves. |
+| `onlyWhenTruncated` | `boolean` | `false` | Show a tooltip only where the text is cut off, whatever text it would hold. |
+| `render` | `(params: TooltipParams) => React.ReactNode` | the text | Replaces the content. `TooltipParams` is `{ text, kind: 'cell' \| 'header', element }`. |
+
+Tooltips are for the pointer. Keyboard users read a cut-off cell in the formula bar, by widening the column, or with the cell's own text.
+
+### Saving the layout
+
+`persistState` takes a storage key, or `PersistStateOptions`. It saves what `serializeState` holds: column order, widths, visibility and pinning, sort, filters, paging, grouping and pivot. It saves a short time after the last change, and applies the saved layout before the first paint in the browser. Storage that is full, blocked or holds something unreadable is ignored. What `restoreState` cannot apply, such as a column that no longer exists, is skipped. Rows and cell values are never saved. On a server nothing is read or written. `api.clearSavedState()` forgets the layout.
+
+| `PersistStateOptions` member | Type | Default | Description |
+| --- | --- | --- | --- |
+| `key` | `string` | required | The storage key. Give each grid its own. |
+| `storage` | `StateStorage` | `window.localStorage` | Any object with `getItem`, `setItem` and `removeItem`, such as `sessionStorage`. |
+| `delay` | `number` | `300` | Milliseconds to wait after a change before saving. |
+| `onRestore` | `(report: RestoreReport) => void` | none | Called once after a saved layout is applied, with what was left out. |
+
+### Side bar
+
+`sideBar` adds a strip of buttons at one edge of the rows. A button opens its panel beside the rows, and the rows narrow to make room. `true` shows the panels the grid provides. The panel code loads as a separate part, `'sidebar'`, so grids without a side bar do not carry it. While it loads, the strip's place is held, so the rows do not jump. With `persistState` the grid stays hidden until the saved layout is applied, which waits for the `'panels'` part; call `preload('panels')` early to avoid the wait. Each button is a toggle with `aria-expanded`. Escape inside an open panel closes it and gives focus back to its button.
+
+| `SideBarOptions` member | Type | Default | Description |
+| --- | --- | --- | --- |
+| `panels` | `Array<string \| SideBarPanel<T>>` | every panel the grid provides | A name picks a panel the grid provides. An object is a panel of your own. A name the grid does not provide is left out. |
+| `defaultOpen` | `string \| null` | `null` | The key of the panel open at the start. |
+| `open` | `string \| null` | none | The key of the open panel. Set it to control the side bar, with `onOpenChange`. |
+| `onOpenChange` | `(key: string \| null) => void` | none | Fired when a panel opens or closes. |
+| `position` | `'start' \| 'end'` | `'end'` | The edge it sits on. It follows the layout direction. |
+| `width` | `number` | `280` | Width of the open panel in pixels. |
+
+A panel of your own is `SideBarPanel<T>`: `{ key, title, icon?, render }`. `icon` is an `IconName` or any element, and `render` gets `SideBarPanelParams<T>`: `{ api, engine, state, t, close }`.
+
+The panels the grid provides are `'columns'`. The columns panel lists every column with a checkbox to show or hide it, buttons to move it up or down and to group by it, and a drag handle to reorder. Columns can also be dragged from a header into its areas. Its Pivot mode checkbox switches pivoting on. The Row groups area holds the grouping columns, and in pivot mode the Values area holds each value column with its aggregation, and the Column labels area holds the pivot columns. Every chip has a remove button.
+
+| Type | Description |
+| --- | --- |
+| `PanelProps<T>` | The props of this section, as one type. |
+| `PanelApi` | The api members of this section. |
+| `SideBarOptions<T>` | The `sideBar` object. |
+| `SideBarPanel<T>` | A panel of your own. |
+| `SideBarPanelParams<T>` | What a panel's `render` is given. |
+| `PersistStateOptions` | The `persistState` object. |
+| `StateStorage` | The storage `persistState` writes to. |
+| `TooltipOptions`, `TooltipParams` | The `tooltips` object and what `render` is given. |
+
+### Full screen
+
+`enableFullScreen` adds a button to the toolbar, and `api.setFullScreen(true)` does the same. The grid uses the browser's full screen mode, and menus and tooltips draw inside it. Where the browser has none, or refuses, as on iPhone, the grid fills the window instead and Escape leaves it. `onFullScreenChange` fires on either.
+
+### Content security policy and CSS layers
+
+The grid needs no `unsafe-inline` for styles, no `unsafe-eval` and no workers. React sets styles through the DOM, which a policy allows. The custom element adds its CSS as constructable style sheets. In a browser without them it adds a `<style>` element and copies the element's `nonce` attribute to it, so list that nonce in `style-src`. A page rendered on a server writes `style` attributes into its markup, and `style-src-attr` must allow those or the page must be rendered in the browser.
+
+`@cobalt-grid/react/styles.layered.css` holds the same rules inside the layer `cobalt-grid`, so your own unlayered CSS wins without a higher specificity. It imports `cobalt-grid.css`, so keep the two files in one folder. Use it in place of `styles.css`.
 
 ## Find
 
@@ -1070,6 +1198,12 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `getEditingCell` | `() => { rowIndex: number; colIndex: number; rowId: RowId; colKey: string } \| null` | The cell being edited, or `null`. In row editing it is the cell that has focus. |
 | `setZoom` | `(zoom: number) => void` | Sets the zoom, from `0.5` to `2`. With a `zoom` prop it only fires `onZoomChange`. |
 | `focus` | `() => void` | Moves keyboard focus to the grid body. |
+| `setFullScreen` | `(on: boolean) => void` | Enters or leaves full screen. Needs `enableFullScreen`. |
+| `isFullScreen` | `() => boolean` | True while the grid is full screen. |
+| `openSideBar` | `(key?: string) => void` | Opens a side bar panel. Without a key it opens the first. |
+| `closeSideBar` | `() => void` | Closes the open side bar panel. |
+| `getSideBarPanel` | `() => string \| null` | The key of the open side bar panel, or `null`. |
+| `clearSavedState` | `() => void` | Forgets the layout saved by `persistState`. |
 
 ### Members from useCobaltGrid
 
@@ -2391,6 +2525,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `group-panel` | boolean attribute | Shows the strip above the grid where a header is dropped to group by that column. Each grouped column is a chip with a button to remove it. The column menu also gets a Group by item. |
 | `floating-filters` | boolean attribute | Shows a row of filter inputs under the header. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`. Numbers and dates accept `>5`, `>=5`, `<5`, `<=5`, `=5`, `!=5` and `5..10`. Columns with `options` get a select. |
 | `zoom` | number | How large the sheet is drawn, from `0.5` to `2`. Default `1`. |
+| `nonce` | string | The nonce for the `<style>` element the element adds in a browser without constructable style sheets. Browsers that have them need no nonce. See [Content security policy and CSS layers](#content-security-policy-and-css-layers). |
 | `zoom-control` | boolean | Lets the user zoom, with Ctrl and the mouse wheel over the sheet, and with a slider in the status bar. |
 | `row-height` | number | Row height in px. Defaults to 28 for `compact-terminal` and 36 otherwise. |
 | `row-selection` | boolean attribute | Draws a checkbox column with a header checkbox. Space on the active row ticks it, and Shift with a checkbox or Space ticks the rows between. The ticked rows are `selectedRowIds`. |
@@ -3011,6 +3146,24 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `cfGreen` | Light green fill, dark green text |
 | `cfBold` | Bold text |
 | `cfStrike` | Strikethrough |
+| `fullScreen` | Full screen |
+| `exitFullScreen` | Exit full screen |
+| `sideBar` | Side bar |
+| `sideBarClose` | Close panel |
+| `panelPivotMode` | Pivot mode |
+| `panelRowGroups` | Row groups |
+| `panelValues` | Values |
+| `panelColumnLabels` | Column labels |
+| `panelDropHere` | Drag columns here |
+| `panelMoveUp` | Move up |
+| `panelMoveDown` | Move down |
+| `panelRemove` | Remove |
+| `panelAsValue` | Use as a value |
+| `panelAsLabel` | Use as a column label |
+| `panelAggregation` | Aggregation |
+| `panelAggFirst` | First |
+| `panelAggLast` | Last |
+| `panelAggDistinctCount` | Distinct count |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |

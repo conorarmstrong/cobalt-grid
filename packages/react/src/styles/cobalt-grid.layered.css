@@ -1,0 +1,8 @@
+/*
+ * The Cobalt Grid stylesheet inside the CSS layer `cobalt-grid`. Your own unlayered CSS then wins over the
+ * grid's without raising specificity. Use this file in place of cobalt-grid.css, not with it, and keep the
+ * two files in one folder if you copy them. To place the layer among yours, declare the order first:
+ * `@layer reset, cobalt-grid, app;`
+ */
+@layer cobalt-grid;
+@import url('./cobalt-grid.css') layer(cobalt-grid);

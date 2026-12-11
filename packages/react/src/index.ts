@@ -75,3 +75,21 @@ export type {
   RowEditStartParams,
   RowEditStopParams,
 } from './components/grid/editing.js';
+export type {
+  PanelApi,
+  PanelProps,
+  SideBarOptions,
+  SideBarPanel,
+  SideBarPanelParams,
+} from './components/grid/panelTypes.js';
+export type {
+  BarItemParams,
+  CustomBarItem,
+  StatusBarItem,
+  StatusBarKey,
+  ToolbarItem,
+  ToolbarKey,
+} from './components/grid/Toolbar.js';
+export type { TooltipOptions, TooltipParams } from './components/grid/tooltips.js';
+export type { PersistStateOptions, StateStorage } from './hooks/usePersistedState.js';
+export type { IconOverride, IconOverrides } from './components/grid/icons.js';

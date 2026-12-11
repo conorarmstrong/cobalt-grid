@@ -24,6 +24,7 @@ Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [
 13. [Menus and popovers](#menus-and-popovers)
 14. [What the keyboard cannot do](#what-the-keyboard-cannot-do)
 15. [Accessibility semantics](#accessibility-semantics)
+16. [Side bar, tooltips and full screen](#side-bar-tooltips-and-full-screen)
 
 ## Focus
 
@@ -445,6 +446,19 @@ Applies to the cell menu and the column menu when an entry has `items`.
 | Left (Right in right-to-left) | Inside a submenu | Close it and return to its parent entry. |
 | Escape | Inside a submenu | The same. A second Escape closes the menu. |
 | Up, Down, Home, End, a letter | Inside a menu or submenu | Move within that list. |
+
+## Side bar, tooltips and full screen
+
+| Key | Context | Action |
+| --- | --- | --- |
+| Tab, Shift + Tab | Side bar | Move through the tab buttons, then into the open panel. |
+| Enter, Space | A side bar tab button | Open its panel, or close it if it is open. |
+| Escape | Inside an open side bar panel | Close the panel and return focus to its tab button. |
+| Tab, Enter, Space | Columns panel | Each column has buttons to show or hide it, move it up or down, group by it and, in pivot mode, use it as a value or a column label. Each chip in an area has a remove button. Nothing in the panel needs the mouse. |
+| Escape | A tooltip is showing | Hide it. |
+| Escape | Full screen where the browser has no full screen mode | Leave full screen. The browser's own full screen mode takes Escape itself. |
+
+Tooltips from the `tooltips` prop are for the pointer. A cut-off cell is read in the formula bar, or by widening the column.
 
 ## Hooks for the app
 
