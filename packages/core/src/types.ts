@@ -828,8 +828,10 @@ export interface GridOptions<T = Record<string, unknown>> {
   ignoreAccents?: boolean;
   /** How quick search reads its text: any word, quoted phrases, exclusions and chosen columns. */
   searchOptions?: QuickSearchOptions;
+  /**
    * Your own test, applied with the column filters and quick search. Return true to keep the row.
    * It has no effect on a server-side grid. Call `engine.refreshExternalFilter()` after what it reads changes.
+   */
   externalFilter?: ((row: GridRow<T>) => boolean) | null;
 }
 
