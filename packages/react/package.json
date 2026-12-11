@@ -1,6 +1,6 @@
 {
   "name": "@cobalt-grid/react",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "React data grid component for Cobalt Grid: virtualised rows and columns, range selection, formulas, grouping, pivoting, themes and charts.",
   "keywords": [
     "data-grid",
@@ -56,7 +56,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@cobalt-grid/core": "^1.2.3"
+    "@cobalt-grid/core": "^1.2.4"
   },
   "peerDependencies": {
     "react": ">=18.0.0",

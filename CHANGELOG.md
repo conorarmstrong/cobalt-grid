@@ -4,6 +4,17 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-11
+
+### Added
+
+- Items can be added, changed and deleted in `KanbanView`, `GanttView` and `CalendarView`, with `onEditItem`, `onCreateItem` and `onDeleteItem`. Views without them stay as they were.
+- `CalendarView`: events can be dragged to another day, and `endField` draws an event on every day it covers.
+
+### Changed
+
+- The calendar's seven columns are always the same width.
+
 ## [1.2.3] - 2026-12-11
 
 ### Added
