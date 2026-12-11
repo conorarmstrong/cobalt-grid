@@ -47,7 +47,7 @@ export function RowsDemo() {
         {...common}
         height={460}
         rowNumbers
-        pinnedTopRows={[{ id: 'top', name: 'Pinned', team: '', qty: 0, locked: false }]}
+        pinnedTopRows={[{ id: 'top', data: { id: 0, name: 'Pinned', team: '', qty: 0, locked: false } }]}
         pagination={q.get('page') ? { enabled: true, pageSize: 10 } : undefined}
         showFloatingFilters
         enableRowSelection
