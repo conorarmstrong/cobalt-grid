@@ -174,7 +174,7 @@ describe('selectColumnOnHeaderClick', () => {
     expect(ranges(m)).toEqual([[0, 0, 2, 2]]);
   });
 
-  it('Ctrl+Space selects the active cell's column', () => {
+  it('Ctrl+Space selects the active column', () => {
     const m = mount({ selectColumnOnHeaderClick: true });
     act(() => m.api.engine.setActiveCell({ rowIndex: 1, colIndex: 1 }));
     const ev = new KeyboardEvent('keydown', { key: ' ', ctrlKey: true, bubbles: true, cancelable: true });
