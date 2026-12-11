@@ -1352,7 +1352,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
   headerCtx.toggleGroupBand = (name, keys) => {
-    const next = !collapsedGroups[name];
+    const next = collapsedGroups[name] !== true;
     setCollapsedGroups((prev) => ({ ...prev, [name]: next }));
     engine.setColumnsHidden(columnsToToggle(stateRef.current.columns, { ...collapsedGroups, [name]: next }, keys, next), next);
   };

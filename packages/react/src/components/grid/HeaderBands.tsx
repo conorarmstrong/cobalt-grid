@@ -36,7 +36,7 @@ export function HeaderBands<T>({ layout, state, collapsedGroups, ctx, gridId, he
     const renderBand = (b: (typeof bands)[number], style: React.CSSProperties, cls: string) => {
       const keys = b.name ? columnsInGroup(state.columns, b.key, level) : [];
       const collapsible = Boolean(b.name) && keys.length > 1;
-      const collapsed = Boolean(collapsedGroups[b.key]);
+      const collapsed = collapsedGroups[b.key] === true;
       const levelName = bandLevelName(level);
       return (
         <div

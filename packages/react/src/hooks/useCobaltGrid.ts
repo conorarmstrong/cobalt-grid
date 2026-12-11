@@ -787,7 +787,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         if (guardFormulas && typeof v === 'string' && FORMULA_LOOKALIKE.test(v)) {
           const type = cols[c]?.dataType;
           const raw = getRawFormulaOrValue(r, c);
-          if ((type === undefined || type === 'text') && !(options.enableFormulas !== false && typeof raw === 'string' && raw.startsWith('='))) return `'${v}`;
+          if ((type === undefined || type === 'text' || type === 'object') && !(options.enableFormulas !== false && typeof raw === 'string' && raw.startsWith('='))) return `'${v}`;
         }
         const asText = cols[c] ? cellCopyText(v, cols[c]) : undefined;
         if (asText !== undefined) return asText;

@@ -599,27 +599,23 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   public exportCSV(): string {
-    const s = this.engine.getState();
-    return exportToCSV(this.exportRows(), s.visibleColumns, { formatted: true });
+    return exportToCSV(this.exportRows(), this.exportColumns(), { formatted: true });
   }
 
   public exportJSON(): string {
-    const s = this.engine.getState();
-    return exportToJSON(this.exportRows(), s.visibleColumns);
+    return exportToJSON(this.exportRows(), this.exportColumns());
   }
 
   /** Loads the Excel writer first if it has not loaded. Rejects if it cannot. */
   public async exportXLSX(): Promise<Uint8Array> {
     const { exportToXlsxBytes } = await exportPart.load();
-    const s = this.engine.getState();
-    return exportToXlsxBytes(this.exportRows(), s.visibleColumns, 'CobaltGrid');
+    return exportToXlsxBytes(this.exportRows(), this.exportColumns(), 'CobaltGrid');
   }
 
   /** Loads the PDF writer first if it has not loaded. Rejects if it cannot. */
   public async exportPDF(): Promise<Uint8Array> {
     const { exportToPdfBytes, pdfPageSizeForLocale } = await exportPart.load();
-    const s = this.engine.getState();
-    return exportToPdfBytes(this.exportRows(), s.visibleColumns, 'Cobalt Grid Report', {
+    return exportToPdfBytes(this.exportRows(), this.exportColumns(), 'Cobalt Grid Report', {
       pageSize: pdfPageSizeForLocale(this.engine.getFormat().locale),
     });
   }
@@ -763,9 +759,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   /** Rows with every formula written as A1 text, for an export */
+  /** The columns a file holds */
+  private exportColumns(): ColumnDef<T>[] {
+    return this.engine.getState().visibleColumns.filter((c) => c.exportable !== false);
+  }
+
   private exportRows(): GridRow<T>[] {
     const s = this.syncSheet();
-    return this.sheet.forExport(s.processedRows, s.visibleColumns);
+    return this.sheet.forExport(s.processedRows, this.exportColumns());
   }
 
   private evaluateCell(rowIndex: number, colIndex: number): unknown {
@@ -1331,7 +1332,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       before: this.gridEl.parentElement as HTMLElement,
       notify: (text) => this.notify(text),
       exportAs: (format) => this.runExport(format),
-      markdown: () => exportToMarkdown(this.exportRows(), this.engine.getState().visibleColumns),
+      markdown: () => exportToMarkdown(this.exportRows(), this.exportColumns()),
       customItems: (params, defaults) => (this.menuItems ? this.menuItems(params, defaults) : defaults),
       rawAt: (r, c) => this.rawAt(r, c),
       isEditable: (col, row) => this.isEditable(col, row),
@@ -1434,7 +1435,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   /** Collapses a group band to its first column, or opens it again. */
   private toggleBand(name: string, keys: string[]): void {
-    const next = !this.collapsedBands[name];
+    const next = this.collapsedBands[name] !== true;
     this.collapsedBands = { ...this.collapsedBands, [name]: next };
     this.engine.setColumnsHidden(keys.slice(1), next);
   }

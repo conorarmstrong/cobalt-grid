@@ -76,7 +76,7 @@ export class BandRow<T extends Record<string, unknown>> {
       }
       const keys = keysOf.get(band.name) ?? [];
       const collapsible = band.name !== '' && keys.length > 1;
-      const collapsed = Boolean(input.collapsed?.[band.name]);
+      const collapsed = input.collapsed?.[band.name] === true;
       const focused = input.focus?.level === 'band' && input.focus.ci === band.start;
       setClass(node, `hc band${band.name ? '' : ' none'}${collapsible ? ' tap' : ''}${focused ? ' focused' : ''}`);
       node.id = `${this.ctx.uid}-hb-${band.start}`;

@@ -105,3 +105,11 @@ it('counts a master row once when its detail panel is in the range', async () =>
   el.engine.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 1 }, end: { rowIndex: 2, colIndex: 1 } }]);
   expect(el.shadowRoot!.textContent).toContain('Sum: 12');
 });
+
+it('leaves a column out of every file when it is not exportable', () => {
+  const el = mount();
+  el.columns = [columns[0], { ...columns[1], exportable: false }];
+  el.rows = [{ id: 1, g: 'a', n: 'secret' }];
+  expect(el.exportCSV()).not.toContain('secret');
+  expect(el.exportJSON()).not.toContain('secret');
+});

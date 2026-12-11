@@ -241,7 +241,7 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
         const groupKey = groupKeyAt(path, targetBand);
         const keys = name ? columnsInGroup(s.columns, groupKey, targetBand) : [];
         if (name && keys.length > 1) {
-          const collapsing = !o.collapsedGroups[groupKey];
+          const collapsing = o.collapsedGroups[groupKey] !== true;
           o.ctx.toggleGroupBand(groupKey, keys);
           o.announce(o.ctx.t(collapsing ? 'announceGroupCollapsed' : 'announceGroupExpanded', { group: name }));
         }

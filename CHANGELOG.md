@@ -4,6 +4,8 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-11
+
 ### Changed
 
 - `<cobalt-grid>` grids that can be edited now take undo, redo, paste, cut, Delete and a fill handle with no new attribute. `no-fill-handle` turns the handle off.
@@ -11,6 +13,8 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - Excel exports carry the colours and fonts of a column's `cellStyle`. Pass `styles: false` to leave them out.
 - `exportAs` takes options. `applySmartFill` and `commitCellEdit` return what happened.
 - `ServerBlockResponse.totalRows` is optional, so code that reads it must allow for that.
+- Types are wider: `groupHeader` may be a list of names, and `dataType` has five more values. Code that covers every case must allow for them.
+- `@cobalt-grid/sync` reports a filter that uses OR as an error. It ignored it before.
 - With group headers, `aria-rowindex` and `aria-rowcount` count their rows.
 
 ### Added
@@ -33,6 +37,9 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 - Right to left: number columns were drawn away from their headers.
 - JSON export no longer fails on a big integer.
+- Swapping or removing a server-side source no longer leaves edits going to the old one.
+- A CSV of formula cells is right when the grid is sorted.
+- Deleting selected rows reports the new selection.
 
 ## [1.2.5] - 2026-12-11
 
