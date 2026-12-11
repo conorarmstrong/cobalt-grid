@@ -10,7 +10,10 @@ import {
   exportToXlsxBytes,
   isTreeAggregateCell,
   isFormulaError,
+  getCellValue,
   normalizeNumberText,
+  revalidateGridRows,
+  validateGridRows,
   numberToEditText,
   toISODate,
   type CellRange,
@@ -144,6 +147,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         const s = this.engine.getState();
         this.sheet.setData(s.rawRows, s.columns);
         this.sheet.bindLoaded(event.added.map((a) => a.row));
+        this.runValidation(event.added.map((a) => a.row.id));
       }
       this.emit('cobalt-rows-changed', { ...event });
     });
@@ -344,6 +348,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         throw new Error('Expected an array of rows, or an object with a rows array');
       }
       this.lastLoadError = null;
+      this.runValidation();
       if (this.shellMounted) this.render();
       this.emit('cobalt-load', { url, rowCount: this.engine.getState().rawRows.length });
       return true;
@@ -499,6 +504,27 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private bindLoaded(): void {
     const s = this.syncSheet();
     this.sheet.bindLoaded(s.rawRows);
+    this.runValidation();
+  }
+
+  /** Runs column validators on every row, or only on the rows given, as the React grid does */
+  private runValidation(rowIds?: Array<GridRow<T>['id']>): void {
+    const s = this.engine.getState();
+    if (!s.columns.some((c) => c.validators && c.validators.length > 0)) {
+      if (Object.keys(s.validationErrors).length > 0) this.engine.setValidationErrors({});
+      return;
+    }
+    const value = (row: GridRow<T>, col: ColumnDef<T>) => getCellValue(row, col);
+    if (rowIds) {
+      const changed: GridRow<T>[] = [];
+      for (const id of new Set(rowIds)) {
+        const row = this.engine.getRowById(id);
+        if (row) changed.push(row);
+      }
+      this.engine.setValidationErrors(revalidateGridRows(s.validationErrors, changed, s.columns, value));
+      return;
+    }
+    this.engine.setValidationErrors(validateGridRows(s.rawRows, s.columns, value));
   }
 
   /** Rows with every formula written as A1 text, for an export */
@@ -763,6 +789,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
           // A formula is stored with its references bound to rows and columns
           const value = typeof typed === 'string' && typed.startsWith('=') ? this.bindTyped(typed) : typed;
           this.engine.updateCell(row.id, col.key, value);
+          this.runValidation([row.id]);
           this.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
         }
         if (exit === 'enter') this.selection.select(rowIndex + 1, colIndex);

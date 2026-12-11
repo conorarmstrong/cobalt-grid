@@ -195,6 +195,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     if (isActive) cls += ' active';
     const validation = row ? state.validationErrors[validationCellKey(row.id, col.key)] : undefined;
     if (validation && validation.severity !== 'warning') cls += ' invalid';
+    setAttr(node, 'title', validation?.message ?? null);
     setAttr(node, 'aria-selected', isActive ? 'true' : null);
     setAttr(node, 'aria-invalid', validation && validation.severity !== 'warning' ? 'true' : null);
 
