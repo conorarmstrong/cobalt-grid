@@ -19,6 +19,7 @@ import {
   type RowId,
   type ColumnDef,
 } from '@cobalt-grid/core';
+import type { UseCobaltGridOptions } from './useCobaltGrid.js';
 import type { MenuEntry } from '../components/grid/menuTree.js';
 import type { Translate } from '../components/grid/locale.js';
 import { normalizeRect } from '../components/grid/layout.js';
@@ -44,6 +45,8 @@ export interface SheetToolProps<_T = unknown> {
   onConditionalFormatsChange?: (params: { formats: ConditionalFormat[] }) => void;
   /** Offers Conditional formatting in the cell menu, where users add and remove rules. */
   enableConditionalFormatting?: boolean;
+  /** Names for ranges, such as `{ Sales: 'B2:B10' }`, so a formula can say `=SUM(Sales)`. See `UseCobaltGridOptions`. */
+  namedRanges?: UseCobaltGridOptions['namedRanges'];
 }
 
 const NO_NOTES: CellNote[] = [];

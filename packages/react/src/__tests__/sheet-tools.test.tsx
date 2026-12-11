@@ -165,3 +165,39 @@ describe('conditional formats', () => {
     expect(arg.style.backgroundColor).toBe('#ffc7ce');
   });
 });
+
+describe('named ranges', () => {
+  const rows: Rec[] = [1, 2, 3, 4].map((n) => ({ id: n, a: n * 10, b: n, c: n === 4 ? '=SUM(Sales)' : '' }));
+  it('lets a formula use a name, and follows a change of the map', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const draw = (names: Record<string, string>) =>
+      act(() => root.render(<CobaltGrid<Rec> rows={rows} columns={COLUMNS} getRowId={(d) => d.id as number} namedRanges={names} />));
+    live.push({ root, container });
+    draw({ Sales: 'B1:B3' });
+    expect(cell(container, 3, 2)!.textContent).toBe('6');
+    draw({ Sales: 'A1:A3' });
+    expect(cell(container, 3, 2)!.textContent).toBe('60');
+    draw({});
+    expect(cell(container, 3, 2)!.textContent).toBe('#NAME?');
+  });
+  it('lists names with the suggestions', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<CobaltGrid<Rec> rows={rows} columns={COLUMNS.map((c) => ({ ...c, editable: true }))} getRowId={(d) => d.id as number} namedRanges={{ Sales: 'B1:B3' }} />));
+    live.push({ root, container });
+    down(cell(container, 0, 2)!);
+    act(() => {
+      container.querySelector('.cg-viewport')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }));
+    });
+    const input = container.querySelector<HTMLInputElement>('.cg-cell-editor')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '=Sal');
+      input.setSelectionRange(4, 4);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toContain('Sales');
+  });
+});

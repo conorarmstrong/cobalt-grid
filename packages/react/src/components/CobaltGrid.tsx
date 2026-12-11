@@ -1346,6 +1346,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getNote = sheet.getNote;
   rowCtx.getCellFormat = sheet.getCellFormat;
   assistCtx.t = t;
+  assistCtx.names = () => Object.keys(props.namedRanges ?? {});
   assistCtx.functions = () => hook.formulaEngine?.getRegisteredFunctions() ?? FALLBACK_FUNCTIONS;
   rowCtx.formulaAssist = props.enableFormulas !== false ? assistCtx : undefined;
   rowCtx.toggleExpand = (row) => {
