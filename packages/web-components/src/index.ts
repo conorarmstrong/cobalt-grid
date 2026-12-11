@@ -1687,11 +1687,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.ui?.sync();
     this.syncEditing();
 
-    const empty = rowCount === 0 && !state.serverSide.enabled;
+    // A row feature that has not loaded its code has no rows to show yet, which is not an empty grid
+    const waiting = this.engine.isLoadingParts();
+    const empty = rowCount === 0 && !state.serverSide.enabled && !waiting;
     const failed = this.lastLoadError !== null && state.totalRowCount === 0;
     const ss = state.serverSide;
     const blockError = ss.enabled ? ss.error : null;
-    const firstLoad = ss.enabled && ss.initialLoad && blockError === null;
+    const firstLoad = (ss.enabled && ss.initialLoad && blockError === null) || waiting;
     this.overlayEl.hidden = !(empty || blockError !== null || firstLoad);
     this.overlayEl.style.top = `${this.topEl.offsetHeight || FALLBACK_HEADER}px`;
     if (this.hasAttribute('group-panel')) this.loadChrome();

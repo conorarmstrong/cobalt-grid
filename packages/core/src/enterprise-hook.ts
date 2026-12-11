@@ -24,6 +24,12 @@ export function createLazyEnterpriseHook<T = Record<string, unknown>>(options: {
     return (real ??= mod.createEnterprisePipelineHook<T>({ labels }));
   };
   const pivotOn = (s: GridState<T>): boolean => s.pivot.enabled && s.pivot.valueColumns.length > 0;
+  const needed = (s: GridState<T>): boolean => pivotOn(s) || s.treeData.enabled || s.grouping.columns.length > 0 || s.masterDetail.enabled;
+  // Once the page is quiet, so a grid that turns one of these on later has it at once
+  if (typeof window !== 'undefined') {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => enterprisePart.request(), { timeout: 3000 });
+    else setTimeout(() => enterprisePart.request(), 500);
+  }
   return {
     setLabels(next) {
       labels = next;
@@ -34,9 +40,11 @@ export function createLazyEnterpriseHook<T = Record<string, unknown>>(options: {
         if (enterprisePart.status() === 'ready') notify();
       });
     },
+    pending: (state) => needed(state) && !enterprisePart.get(),
     transformRows(rows, state) {
-      if (!pivotOn(state) && !state.treeData.enabled && state.grouping.columns.length === 0 && !state.masterDetail.enabled) return rows;
-      return take()?.transformRows?.(rows, state) ?? rows;
+      if (!needed(state)) return rows;
+      // Until the code has loaded the rows would be the raw records, which are not what was asked for
+      return take()?.transformRows?.(rows, state) ?? [];
     },
     grandTotal(rows, state) {
       if (!state.totals?.grandTotal) return null;

@@ -94,6 +94,8 @@ export interface RowPipelineHook<T = Record<string, unknown>> {
   serverGrandTotal?: (values: Record<ColumnKey, unknown>, state: GridState<T>) => GridRow<T> | null;
   /** For a hook that loads its code later: calls `notify` when it has, and returns a way to stop. */
   onReady?: (notify: () => void) => () => void;
+  /** True while the hook is waiting for its code, so the rows are not yet the ones to show */
+  pending?: (state: GridState<T>) => boolean;
 }
 
 const STATE_SCHEMA_VERSION = 1;
@@ -571,6 +573,11 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   /** Register an extensible pipeline hook (used by Grouping, Tree, Pivot, Master-Detail, Formulas). */
+  /** True while a row feature that is turned on is still loading its code, so the grid has no rows to show yet. */
+  public isLoadingParts(): boolean {
+    return this.pipelineHooks.some((h) => h.pending?.(this.state) === true);
+  }
+
   public registerPipelineHook(hook: RowPipelineHook<T>): () => void {
     this.pipelineHooks.push(hook);
     const stopReady = hook.onReady?.(() => this.recompute(true));

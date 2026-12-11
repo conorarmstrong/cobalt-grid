@@ -1068,6 +1068,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   autoRowHeight.windowKeyRef.current = `${rowRange.startIndex}-${rowRange.endIndex}-${rebase}`;
 
   useScrollAnchor(viewportRef, virtualizer, state, scaled);
+  // Grouping, tree, pivot or master-detail still loading its code: no rows to show yet, and a loading overlay
+  const partsLoading = engine.isLoadingParts();
   useScrollEvents<T>({
     virtualizer,
     layout,
@@ -1076,7 +1078,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     bodyHeight: bodyViewHeight,
     viewportWidth: viewport.width,
     rowCount,
-    loading: loading || (state.serverSide.enabled && state.serverSide.initialLoad),
+    loading: loading || (state.serverSide.enabled && state.serverSide.initialLoad) || partsLoading,
     onBodyScroll,
     onViewportChanged,
     onFirstDataRendered,
@@ -1667,11 +1669,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const readyFired = useRef(false);
   useEffect(() => {
     if (apiRef) apiRef.current = api;
-    if (!readyFired.current && onGridReady) {
+    // A grid whose row feature is still loading has no rows yet, so it is not ready
+    if (!readyFired.current && onGridReady && !partsLoading) {
       readyFired.current = true;
       onGridReady(api);
     }
-  }, [api, apiRef, onGridReady]);
+  }, [api, apiRef, onGridReady, partsLoading]);
 
   // ---------- Notifications ----------
   const firstAnnounce = useRef(true);
@@ -2732,7 +2735,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     ? `${colIndexToLetter(state.activeCell.colIndex)}${state.activeCell.rowIndex + 1}`
     : '';
   const filterCount = state.filters.length + (state.quickSearch ? 1 : 0) + (state.compoundFilter ? 1 : 0);
-  const showLoading = loading || (serverSide && state.serverSide.initialLoad);
+  const showLoading = loading || (serverSide && state.serverSide.initialLoad) || partsLoading;
   const isEmpty = !showLoading && rowCount === 0;
   const groupedColumns = state.grouping.columns
     .map((k) => state.columns.find((c) => c.key === k))
