@@ -36,6 +36,7 @@ writeFileSync(path.join(docs, 'BIG.md'), '# Big\n\n## One\n\n' + 'x '.repeat(110
 const store = new DocStore(docs);
 let n = 0;
 const call = (method: string, params?: Record<string, unknown>) =>
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
   handleMessage(store, { jsonrpc: '2.0', id: ++n, method, params }) as { result?: any; error?: { code: number; message: string } };
 const tool = (name: string, args: Record<string, unknown> = {}) => call('tools/call', { name, arguments: args }).result;
 

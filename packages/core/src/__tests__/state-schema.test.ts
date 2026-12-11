@@ -9,7 +9,7 @@ const columns: ColumnDef<Row>[] = [
 
 describe('generateStateSchema', () => {
   const schema = generateStateSchema(columns);
-  const props = schema.properties as Record<string, any>;
+  const props = schema.properties as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
   it('limits column keys to the grid columns, with titles', () => {
     const keys = props.sortModel.items.properties.colKey.oneOf;
