@@ -29,7 +29,7 @@ Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [
 +----------------------------+   +-------------------------------+
 | @cobalt-grid/react         |   | @cobalt-grid/web-components   |
 | <CobaltGrid />, hooks,     |   | <cobalt-grid>, Shadow DOM,    |
-| charts, sparklines, views  |   | its own small table renderer  |
+| charts, sparklines, views  |   | its own virtualised renderer  |
 +----------------------------+   +-------------------------------+
               \                         /
                v                       v
@@ -44,7 +44,7 @@ Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [
 
 Core holds every decision about data: what rows are visible, in what order, with what widths. It has no DOM dependency and runs under Node. The two UI packages are thin. They create a `GridEngine`, register `createEnterprisePipelineHook()`, subscribe to it, and turn `GridState` into elements.
 
-The split has two consequences. Anything the engine can do is available to every front end, and the engine can be tested without a browser. The cost is that the React component and the custom element do not share a renderer, so they drift apart. The custom element today renders a plain table and omits most interaction features. The [README](../README.md#known-limits) says so.
+The split has two consequences. Anything the engine can do is available to every front end, and the engine can be tested without a browser. The cost is that the React component and the custom element do not share a renderer, so they drift apart. The custom element has its own virtualised renderer and lacks some of the React grid's features. They are listed in [Not in the element](API.md#not-in-the-element).
 
 Dependencies point one way. React and web-components import core. Core imports nothing.
 

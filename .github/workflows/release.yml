@@ -73,5 +73,10 @@ jobs:
             *) dist_tag=latest ;;
           esac
           for pkg in core react web-components vue sync codemod; do
+            # A rerun after a partial failure carries on past what is already published
+            if npm view "@cobalt-grid/$pkg@${GITHUB_REF_NAME#v}" version >/dev/null 2>&1; then
+              echo "@cobalt-grid/$pkg is already published"
+              continue
+            fi
             npm publish --workspace="@cobalt-grid/$pkg" --provenance --access public --tag "$dist_tag"
           done

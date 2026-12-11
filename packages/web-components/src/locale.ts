@@ -73,7 +73,7 @@ export type Translate = (key: LocaleKey, vars?: Record<string, string | number>)
 export function createTranslator(overrides?: Partial<Record<string, string>>): Translate {
   return (key, vars) => {
     let text: string = overrides?.[key] ?? DEFAULT_LOCALE[key] ?? key;
-    if (vars) for (const k of Object.keys(vars)) text = text.replace(`{${k}}`, String(vars[k]));
+    if (vars) for (const k of Object.keys(vars)) text = text.split(`{${k}}`).join(String(vars[k]));
     return text;
   };
 }

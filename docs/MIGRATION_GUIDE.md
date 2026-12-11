@@ -23,7 +23,7 @@ Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [
 2. Convert the columns with a converter and render them in `<CobaltGrid />`.
 3. Move the grid-level options: row data, ids, pagination, selection, grouping.
 4. Replace renderers, editors and event handlers by hand.
-5. Check the [limits](#what-has-no-equivalent), especially if you use column groups, wrapped text or custom filters.
+5. Check the [limits](#what-has-no-equivalent), especially if you use nested column groups or custom filters.
 
 The converters are plain functions. They run at build time or at runtime, they have no side effects, and their output is a normal `ColumnDef[]`, so you can keep them while you port and then paste the result into your code.
 
@@ -419,12 +419,9 @@ These are gaps in Cobalt Grid compared with what a migration might use. Each is 
 - **Custom tooltips.** `tooltip` returns text for the native `title` attribute.
 - **Side bar and tool panels.** The toolbar has a columns panel, and the column menu has filter and column tabs. There is no tool panel for grouping, pivoting or values.
 - **Full-row editing.** Editing is per cell.
-- **Server-side grouping, pivot, tree data and edits.** The server-side row model is flat and read-only. See [Getting started](GETTING_STARTED.md#the-server-side-row-model).
+- **Server-side pivot, tree data and edits.** The server-side row model can group, and is read-only. See [Getting started](GETTING_STARTED.md#the-server-side-row-model).
 - **An unknown total.** Server-side mode needs `totalRows` in every response.
-- **Undo for row operations.** Undo and redo cover cell edits, paste, fill and clear. Adds, removes and transactions are not recorded.
+- **Undo for transactions.** Undo and redo cover edits, paste, fill, clear, and rows added, removed or moved. Rows streamed in with `applyTransaction` are not recorded.
 - **Per-cell styles in exports.** XLSX export writes number formats, a styled header, widths and outline levels. It does not write cell colours or fonts from `cellStyle` or `cellClass`.
-- **Several chart series.** "Chart selection" draws one value column against one label column, up to 24 points.
 - **Removing built-in menu items.** `getContextMenuItems` only adds entries.
-- **Right-to-left layout.**
-- **Formulas that reference stable cells.** References are positional. See [Formulas](GETTING_STARTED.md#formulas).
 - **Typed dot-path fields.** `field` is typed `keyof T & string`, so a nested path needs a cast, and edits to a nested field need a `valueSetter`.

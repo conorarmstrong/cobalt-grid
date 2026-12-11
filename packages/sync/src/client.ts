@@ -8,6 +8,7 @@ import type {
 import { Backoff, type BackoffOptions } from './backoff.js';
 import { EngineAdapter, type SyncEngine } from './engine-adapter.js';
 import { TransportError } from './errors.js';
+import { PROTOCOL_VERSION } from './protocol.js';
 import type {
   BlockResponse,
   ChangeEntry,
@@ -233,6 +234,8 @@ export class SyncClient<T = Record<string, unknown>> {
   private reconnectTimer: unknown = null;
   private catchingUp = false;
   private resyncing = false;
+  /** Goes up on every stop, so a load that was in flight knows it is out of date */
+  private loadGen = 0;
   private wakers = new Set<() => void>();
 
   constructor(options: SyncClientOptions<T>) {
@@ -306,7 +309,7 @@ export class SyncClient<T = Record<string, unknown>> {
       this.unlisten = this.adapter!.onLocalRowChanges((e) => this.onEngineRows(e));
     }
     try {
-      await this.load(false);
+      if (!(await this.load())) return;
     } catch (err) {
       this.running = false;
       this.unlisten?.();
@@ -321,6 +324,8 @@ export class SyncClient<T = Record<string, unknown>> {
   /** Stop following and sending. Pending operations are kept. `start` begins again. */
   stop(): void {
     this.running = false;
+    this.loadGen++;
+    this.resyncing = false;
     this.unlisten?.();
     this.unlisten = null;
     this.followGen++;
@@ -618,19 +623,22 @@ export class SyncClient<T = Record<string, unknown>> {
 
   // ==================== LOADING ====================
 
-  private async load(isResync: boolean): Promise<void> {
+  /** Returns false when the client was stopped, or stopped and started again, before it finished. */
+  private async load(): Promise<boolean> {
+    const gen = this.loadGen;
     this.setStatus('loading');
     const backoff = this.loadBackoff;
     for (;;) {
       try {
         const info = await this.transport.getTableInfo();
-        if (info.protocol !== 1) {
+        if (gen !== this.loadGen) return false;
+        if (info.protocol !== PROTOCOL_VERSION) {
           throw new TransportError('unsupported_version', `Server speaks protocol ${info.protocol}`, { fatal: true });
         }
         this.info = info;
         this.maxOps = Math.min(this.maxOps, info.limits.maxOperations);
         if (this.mode === 'rows') {
-          await this.loadAllRows(info);
+          if (!(await this.loadAllRows(info, gen))) return false;
         } else {
           this.rows.clear();
           this.lastSeq = info.seq;
@@ -640,9 +648,9 @@ export class SyncClient<T = Record<string, unknown>> {
         backoff.success();
         this.followBackoff.success();
         this.setStatus('live');
-        return;
+        return true;
       } catch (err) {
-        if (!this.running && !isResync) throw err;
+        if (gen !== this.loadGen) return false;
         const e = toError(err);
         if (e instanceof TransportError && !e.retryable) {
           this.fail(e);
@@ -651,12 +659,12 @@ export class SyncClient<T = Record<string, unknown>> {
         this.setStatus('offline');
         const delay = backoff.failure(e instanceof TransportError ? e.retryAfter : undefined);
         await this.sleep(delay);
-        if (!this.running) throw new TransportError('closed', 'The client was stopped');
+        if (gen !== this.loadGen) return false;
       }
     }
   }
 
-  private async loadAllRows(info: TableInfo): Promise<void> {
+  private async loadAllRows(info: TableInfo, gen: number): Promise<boolean> {
     const size = info.limits.maxBlockSize;
     for (let attempt = 0; attempt < this.maxLoadAttempts; attempt++) {
       const pages: BlockResponse[] = [];
@@ -675,6 +683,7 @@ export class SyncClient<T = Record<string, unknown>> {
           quickSearch: '',
           groupColumns: [],
         });
+        if (gen !== this.loadGen) return false;
         if (seq === -1) seq = res.seq;
         // Rows can shift between pages if the table changes while we read it.
         if (res.seq !== seq) {
@@ -688,7 +697,7 @@ export class SyncClient<T = Record<string, unknown>> {
       if (!stable) continue;
       // Follow from the lowest seq among the pages kept. Replaying older events is harmless.
       this.installRows(pages, lowest);
-      return;
+      return true;
     }
     throw new TransportError('unavailable', 'The table kept changing while it was being loaded');
   }
@@ -1269,7 +1278,8 @@ export class SyncClient<T = Record<string, unknown>> {
     if (reset.reason === 'ahead') this.ownMaxSeq = 0;
     this.emit({ type: 'resync', reason: reset.reason });
     try {
-      await this.load(true);
+      // Stopped meanwhile: `stop` has already cleared the flag, and a new start may have begun
+      if (!(await this.load())) return;
     } catch {
       this.resyncing = false;
       return;

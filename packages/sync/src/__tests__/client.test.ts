@@ -123,6 +123,30 @@ describe('optimistic edits', () => {
 });
 
 describe('results and stopping', () => {
+  it('stays stopped when stop is called while the first load is in flight', async () => {
+    for (const call of ['getTableInfo', 'getBlock'] as const) {
+      const h = makeHarness();
+      const real = (h.transport[call] as (...a: unknown[]) => Promise<unknown>).bind(h.transport);
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      (h.transport as unknown as Record<string, unknown>)[call] = async (...a: unknown[]) => {
+        await gate;
+        return real(...a);
+      };
+      const started = h.client.start();
+      await h.run(10);
+      h.client.stop();
+      release();
+      await h.run(50);
+      await started;
+      expect(h.client.currentStatus).toBe('stopped');
+      expect(h.rowsView()).toEqual([]);
+      await h.start();
+      expect(h.client.currentStatus).toBe('live');
+      expect(h.rowsView()).toHaveLength(5);
+    }
+  });
+
   it('shows a null the server stored in place of the typed value', async () => {
     const h = makeHarness();
     await h.start();

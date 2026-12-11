@@ -50,7 +50,7 @@ The "Plan" column is filled for every feature marked Partial or Missing. It hold
 
 Cobalt Grid marks come from the source and the docs in this repository. The pages that carry the detail are [API](API.md), [Keyboard and mouse](KEYBOARD.md), [Getting started](GETTING_STARTED.md) and the [migration guide](MIGRATION_GUIDE.md#what-has-no-equivalent). Every Cobalt Grid feature here is MIT licensed. Nothing is paid.
 
-Unless a row says otherwise, Cobalt Grid features are in the React component. The custom element is far smaller. See [its row](#theming-and-frameworks).
+Unless a row says otherwise, Cobalt Grid features are in the React component. The custom element has fewer. See [its row](#theming-and-frameworks).
 
 ## What was checked, and what was not
 
@@ -83,10 +83,10 @@ Known limits of this check:
 | Row virtualisation | Community | Supported | Rows are recycled. Scroll scaling lifts the browser height limit. | - |
 | Column virtualisation | Community | Supported | It switches off while `colSpan`, `rowSpan` or `autoMergeColumns` is in use. | - |
 | Infinite row model | Community | Partial | Blocks load as the user scrolls, with sort, filter and search sent to your API. Every response must carry `totalRows`, so an unknown total is not possible. Read-only. Pagination is ignored. | Proposed: let a response omit `totalRows` and carry `hasMore`. Size: medium. |
-| Server-side row model | Enterprise | Partial | The same flat block loader as above. See the next four rows for what it lacks. | 3.10, 3.16 |
+| Server-side row model | Enterprise | Partial | Blocks load on demand, with sort, filter and search sent to your API. See the next four rows for what it lacks. | See the next four rows. |
 | Server-side grouping and aggregation | Enterprise | Partial | Groups load lazily, one level at a time, with child counts, skeleton rows and sum, avg, min, max and count aggregates. The column menu does not offer "Group by" in this mode, and there is no server-side pivot. | - |
 | Server-side pivot and tree data | Enterprise | Missing | Client-side only. | Not planned: each backend would need its own pivot and tree contract. Client-side pivot and tree cover data that fits in memory. |
-| Server-side edits and transactions | Enterprise | Missing | Cell edits are not applied to server rows. Call `refreshServerSide()` after changing data. | 3.8, 3.11 |
+| Server-side edits and transactions | Enterprise | Partial | Users cannot edit server-side cells in the grid. Your code can change a loaded row with `updateServerRow` and mark blocks stale. `@cobalt-grid/sync` does this for changes pushed by a server. | Proposed: editing server-side cells in the grid. Size: medium. |
 | Viewport row model | Not checked | Missing | No such model. | Not planned: server-side blocks with pushed changes (3.10) serve the same need. |
 | Client-side transactions | Not checked | Supported | `applyTransaction` takes `add`, `update`, `remove` and `merge`. | - |
 | Cell flashing on change | Not checked | Partial | `flashOnChange` flashes a cell when its numeric value changes. There is no call to flash chosen cells. | Proposed: add `api.flashCells(rowIds, colKeys)`. Size: small. |
@@ -130,7 +130,7 @@ Known limits of this check:
 | Row dragging | Community (inferred) | Partial | One row per drag, by a handle column, and it reorders the stored order. The visible order does not change while a sort is on. No multi-row drag, drag between grids or external drop zones. | Proposed: multi-row drag and a managed order that works while a sort is on. Size: medium. |
 | Row spanning | Community (inferred) | Supported | `rowSpan`, and `autoMergeColumns` for equal neighbours. AG Grid needs `CellSpanModule`. | - |
 | Variable row height by callback | Community | Partial | Fixed height, or `GridRow.height` per row. There is no callback. | Proposed: add `getRowHeight(row)`, built with 4.5. Size: small. |
-| Wrapped text and auto row height | Not confirmed | Missing | Cells are one line and clip. AG Grid has `wrapText` and `autoHeight`, and does not state an edition for them. | 4.5 |
+| Wrapped text and auto row height | Not confirmed | Supported | `wrapText` and `autoHeight` on a column. AG Grid has both, and does not state an edition for them. | - |
 | Full-width rows | Not checked | Missing | Detail rows span the width, but there is no full-width renderer for ordinary rows. | Proposed: a `fullWidthRow` predicate and renderer, reusing the detail row layout. Size: small. |
 | Row numbers column | Enterprise | Missing |  | Proposed: a `rowNumbers` option that adds a pinned index column. Size: small. |
 | Tooltips | Not checked | Partial | `tooltip` returns text for the native `title` attribute. No custom tooltip component and no timing options. | Proposed: custom tooltip renderer with show and hide delays. Size: small. |
@@ -175,7 +175,7 @@ Known limits of this check:
 | Full-row editing | Not confirmed | Missing | Editing is per cell. AG Grid has full-row editing and its events. | Proposed: edit a whole row, commit or cancel it as one step. Size: medium. |
 | Batch editing | Not confirmed | Missing | Each edit commits at once. AG Grid has a batch editing mode. | Proposed: hold edits until a commit call, with one undo step. Shares code with full-row editing. Size: medium. |
 | Validation | Not confirmed | Partial | Validators flag a cell with an error or warning after the edit. The invalid value is still saved. | Proposed: an option to refuse invalid values instead of saving them. Size: small. |
-| Undo and redo | Not confirmed | Partial | Covers edits, paste, fill and clear, 100 steps by default. Row adds, removes and transactions are not recorded. | 3.5 |
+| Undo and redo | Not confirmed | Supported | Edits, paste, fill, clear, and rows added, removed or moved. 100 steps by default. Streaming transactions are left out on purpose. | - |
 | Editing events | Community (inferred) | Partial | `onCellValueChanged` only. There are no events for editing started or stopped. AG Grid has seven editing events. | Proposed: `onCellEditingStarted` and `onCellEditingStopped`. Size: small. |
 | Read-only edit mode | Not checked | Missing | Edits always write into the grid's own copy of the rows. | Proposed: `onCellEditRequest` with an option that skips the local write. Size: small. |
 | Fill handle | Enterprise | Supported | Drag, or Ctrl + D. Continues numbers, dates, month and weekday names, text with a trailing number and formulas. | - |
@@ -211,9 +211,9 @@ Known limits of this check:
 | Aggregation functions | Enterprise | Supported | `sum`, `avg`, `min`, `max`, `count`, `first`, `last` and `distinctCount`. | - |
 | Custom aggregation functions | Enterprise | Supported | `CustomAggregationFn`, per column. | - |
 | Pivot mode | Enterprise | Partial | `setPivot` builds pivot columns, row totals and a grand total. There is no pivot toggle or panel, no drag to pivot or value zones, and the output is read-only. | Proposed: pivot toggle and value and column zones in the side bar. Size: large. |
-| Tree data | Enterprise | Partial | Paths or parent ids. Parent rows can show aggregates of their descendants with `aggregate`, and those cells are read-only. A path prefix with no row becomes a group row. | 4.6, 4.14 |
+| Tree data | Enterprise | Supported | Paths or parent ids. Parent rows can show aggregates of their descendants, and those cells are read-only. A path prefix with no row becomes a group row. | - |
 | Master-detail | Enterprise | Partial | A chevron opens a detail panel. The grid draws what `renderDetailRow` returns, and a nested `CobaltGrid` works. `masterDetail` is read once and cannot change after mount. The panel has one fixed height. | Proposed: allow `masterDetail` to change after mount and give each detail row its own height. Size: small. |
-| Group, tree and pivot in the server-side model | Enterprise | Missing | See [Rendering and scale](#rendering-and-scale). | 3.16. Tree and pivot are not planned, see above. |
+| Group, tree and pivot in the server-side model | Enterprise | Partial | Grouping only. See [Rendering and scale](#rendering-and-scale). | Tree and pivot are not planned, see above. |
 
 ## Import and export
 
@@ -254,7 +254,7 @@ Known limits of this check:
 | ARIA grid roles and live announcements | Community | Partial | Roles, `aria-sort`, `aria-activedescendant` and sort and filter announcements. Edits, selection and validation are not announced. No conformance report is published. | Proposed: announce edits, selection and validation. 2.2 covers the manual screen reader pass. Size: small. |
 | Cell keyboard navigation | Community | Supported | Arrows, Home, End, Page Up and Down, Tab, F2, Enter and type to edit. | - |
 | Header keyboard navigation | Community | Supported | Headers take focus. Sort, resize, reorder and the column menu work from the keyboard. See [Keyboard and mouse](KEYBOARD.md#header-navigation). | - |
-| Right-to-left layout | Community (inferred) | Missing | AG Grid has `enableRtl`. | 4.7 |
+| Right-to-left layout | Community (inferred) | Supported | `dir="rtl"` or `dir="auto"`, in the React component. AG Grid has `enableRtl`. | - |
 | Text translation | Not checked | Partial | `localeText` replaces most strings. German, French and Spanish ship as entry points. The toolbar and formula `aria-label` values and the chart and view components are fixed English. | Proposed: route the remaining fixed English strings through `localeText`. Size: small. |
 | Locale-aware number and date formats | Not checked | Partial | Built-in formats are en-US numbers and ISO dates. Use `valueFormatter`. | Proposed: a `locale` option that drives `Intl` formats. Size: small. |
 | Reduced motion and forced colours | Not checked | Supported | Handled in the stylesheet. | - |
@@ -263,20 +263,20 @@ Known limits of this check:
 
 | Feature | AG Grid edition | Cobalt Grid | Note | Plan |
 | --- | --- | --- | --- | --- |
-| Themes and CSS styling | Community | Partial | Seven themes and `--cg-*` variables. There is no theme builder yet. | 5.8, 5.9 |
+| Themes and CSS styling | Community | Supported | Seven themes, `--cg-*` variables, an automatic light and dark pair, and a theme builder in the demo site. | - |
 | React | Community | Supported | React 18 and 19. | - |
-| Angular, Vue and plain JavaScript | Community | Partial | Through `<cobalt-grid>`, a plain table. It has no virtualisation, column menu, set filter, selection, pinning, resizing, reordering or keyboard navigation. It shows 500 rows. There are no typed wrappers. | 4.4, 5.1 |
-| Server-side rendering | Not checked | Missing | Not tested. | 5.6 |
+| Angular, Vue and plain JavaScript | Community | Partial | Through `<cobalt-grid>`, which is virtualised and has the column menu, filters, pinning, paging, range selection and keyboard navigation. It lacks undo, paste, row selection, cell renderers and more. See [Not in the element](API.md#not-in-the-element). Vue has a typed package. Angular has a guide. | 4.24 |
+| Server-side rendering | Not checked | Supported | Tested with `renderToString`, hydration and a Next.js build. See [Server rendering](SSR.md). | - |
 
 ## Totals
 
-Counts are of the rows above. Header keyboard navigation and sorting from the keyboard moved to Supported after item 2.3.
+Counts are of the rows above.
 
 | Mark | Rows |
 | --- | ---: |
-| Supported | 49 |
-| Partial | 38 |
-| Missing | 40 |
+| Supported | 55 |
+| Partial | 37 |
+| Missing | 35 |
 
 A row counts for one, whatever its size. The totals are a rough guide, not a score.
 
@@ -284,10 +284,10 @@ A row counts for one, whatever its size. The totals are a rough guide, not a sco
 
 1. No side bar or tool panels. Grouping, pivoting, values and filters are set in code or through the header.
 2. The server-side row model is read-only. It has lazy server-side groups, but no pivot, tree data, edits or unknown total.
-3. No wrapped text and no automatic row height.
-4. No nested column groups and no right-to-left layout.
+3. No nested column groups.
+4. No group footers or grand total row.
 5. Charts have five types and no tool panels.
 6. Excel export is plain. No cell styles, images, merged cells or hyperlinks.
 7. No filter builder, multi filter or custom filter components. The UI sets one condition per column.
-8. The custom element is a small table, so Vue and Angular users get a much weaker grid than React users.
+8. The custom element lacks features the React component has, so Vue and Angular users get less.
 9. No full-row or batch editing, and no value parser.

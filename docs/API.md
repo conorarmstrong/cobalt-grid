@@ -1,6 +1,6 @@
 # API reference
 
-This page lists the public surface of the three packages. Every name, type and default here was checked against the source in `packages/`. Where a limit applies, it is stated next to the item.
+This page lists the public surface of the core and React packages, the custom element, and parts of the sync package. Every name, type and default here was checked against the source in `packages/`. Where a limit applies, it is stated next to the item.
 
 Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTURE.md), [Theming](THEMING.md), [Keyboard and mouse](KEYBOARD.md), [Formula reference](FORMULA_REFERENCE.md), [Migration guide](MIGRATION_GUIDE.md).
 

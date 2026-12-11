@@ -145,7 +145,7 @@ export function createTranslator(overrides?: Partial<LocaleText>): Translate {
   return (key, vars) => {
     let text: string = table[key] ?? key;
     if (vars) {
-      for (const k of Object.keys(vars)) text = text.replace(`{${k}}`, String(vars[k]));
+      for (const k of Object.keys(vars)) text = text.split(`{${k}}`).join(String(vars[k]));
     }
     return text;
   };

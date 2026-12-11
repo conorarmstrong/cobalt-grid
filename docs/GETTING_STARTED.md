@@ -34,7 +34,7 @@ npm install
 npm run dev
 ```
 
-You need Node 20 or later. `npm run dev` starts the demo site from `apps/demos`. The npm workspaces link the three packages into it, so a new file under `apps/demos/src/demos` can import `@cobalt-grid/react` and try any example below.
+You need Node 20 or later. `npm run dev` starts the demo site from `apps/demos`. The npm workspaces link the packages into it, so a new file under `apps/demos/src/demos` can import `@cobalt-grid/react` and try any example below.
 
 Once the packages are published, the imports in this guide will work as written:
 
@@ -1150,8 +1150,6 @@ The React grid renders on the server and hydrates without warnings. See [Server-
 - The custom element has its own DOM renderer. It does not have row checkboxes, the context menu, undo and redo, paste, the fill handle, charts, cell renderers or the group panel. See [Not in the element](API.md#not-in-the-element).
 - Formula references bind to row and column keys by default. With `formulaReferences="positional"` they address the visible grid, and sorting changes what a reference points at.
 - Formulas have no R1C1 style references or named ranges. `OFFSET` and `INDIRECT` return values, not references. Whole-column and sheet-qualified references need the provider to implement `getUsedRange` and `resolveSheet`. In the default mode a reference to another sheet counts rows and columns in the order that sheet stores them, and it is not bound to records.
-- No right-to-left layout.
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.
-- Tree data has no aggregation up the tree.
-- Server-side grids are read-only and cannot group, pivot or paginate.
-- Cells are one line tall. Text is clipped with an ellipsis, and there is no wrapping or automatic row height.
+- Server-side grids are read-only and cannot pivot or paginate. They can group when the server supports it.
+- Cells are one line tall unless a column sets `wrapText`.
