@@ -701,10 +701,16 @@ export function ColumnMenu<T>({
 
   const items: MenuEntry[] = [];
   if (sortable) {
-    items.push(
-      { label: t('sortAsc'), icon: 'sortAsc', checked: sortItem?.direction === 'asc', onSelect: () => setSort('asc') },
-      { label: t('sortDesc'), icon: 'sortDesc', checked: sortItem?.direction === 'desc', onSelect: () => setSort('desc') }
-    );
+    // The directions the column's sort cycle offers, in its order
+    for (const direction of engine.getSortCycle(column.key)) {
+      if (direction === null) continue;
+      items.push({
+        label: t(direction === 'asc' ? 'sortAsc' : 'sortDesc'),
+        icon: direction === 'asc' ? 'sortAsc' : 'sortDesc',
+        checked: sortItem?.direction === direction,
+        onSelect: () => setSort(direction),
+      });
+    }
     if (sortItem) items.push({ label: t('clearSort'), onSelect: () => setSort(null) });
     items.push({ kind: 'separator' });
   }

@@ -69,6 +69,8 @@ Formulas, Excel and PDF export, menus and charts are downloaded when first used.
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `columns` | `CobaltGridColumn<T>[]` | required | Column definitions. A new array identity calls `engine.setColumns`, so memoise it. |
+| `defaultColumn` | `ColumnDefaults<CobaltGridColumn<T>>` | none | Settings every column starts from, such as `{ width: 120, sortable: false }`. A column's own settings, and those of its `type`, win over these. The merge runs again only when the settings change, not when the object is a new one with the same settings, so an inline object is fine. See [Defaults and types for columns](#defaults-and-types-for-columns). |
+| `columnTypes` | `ColumnTypes<CobaltGridColumn<T>>` | none | Named sets of column settings. A column picks them with `type: 'name'` or `type: ['a', 'b']`. A later name wins over an earlier one, and the column's own settings win over all. A name nobody defined is ignored. |
 | `engine` | `GridEngine<T>` | none | An engine you own, such as a workbook sheet's. The grid then leaves its lifetime to you and does not destroy it on unmount. |
 | `formulaSheet` | `StableFormulaSheet<T>` | none | A formula sheet you own, such as a workbook sheet's. The grid uses it and its `FormulaEngine` instead of making its own, so other code reads the same bound formulas. |
 | `extendFormulaProvider` | `(base: FormulaCellProvider) => FormulaCellProvider` | none | Wraps the formula provider, for example to reach other sheets. Used in stable formula mode. |
@@ -186,6 +188,8 @@ interface RemoteCursor {
 | `getRowId` | `(data: T, index: number) => RowId` | `data.id`, else `row-<index>` | Read once at creation. Used by both row models. |
 | `strictRowKeys` | `boolean` | `false` | Read once at creation. Throws `RowKeyError` for a row with no real key and for a repeated key. See [Row keys and row events](#row-keys-and-row-events). |
 | `defaultColumnWidth` | `number` | `150` | Read once at creation. |
+| `sortCycle` | `Array<SortDirection \| null>` | `['asc', 'desc', null]` | Live. The order a header click, Enter on a header and `engine.toggleSort` go through, where `null` is unsorted. `['desc', 'asc', null]` starts with descending. A cycle without `null` never returns to unsorted from the header, and the column menu still has Clear sort. A column's own `sortCycle` wins. The column menu lists only the directions the cycle holds, in its order. |
+| `fitColumns` | `'width' \| 'content'` | none | Live. `'width'` scales the columns that can be resized so that together they fill the grid, as the grid or the window changes size. Columns with `resizable: false`, columns with `flex`, and columns the user has resized keep their width and the rest share what is left, within each column's `minWidth` and `maxWidth`. Turning it off brings back the set widths. `'content'` fits columns to what they hold once, when rows first arrive, as `api.autoSizeColumns` does. A column the user resized is left alone. Neither counts as the user's own resize. |
 | `sortModel` | `SortModelItem[]` | `[]` | Initial value, or controlled with `onSortModelChange`. See [Controlled props](#controlled-props). |
 | `filters` | `ColumnFilter[]` | `[]` | Initial value, or controlled with `onFiltersChange`. See [Controlled props](#controlled-props). |
 | `compoundFilter` | `CompoundFilter \| null` | `null` | Initial value only. |
@@ -257,7 +261,7 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `key` | `string` | required | Unique column id. Used in sort, filter, pin and width state. |
 | `title` | `string` | required | Header text. Also the default tooltip. |
 | `field` | `keyof T & string` | `key` | Property read from the row data. Dot paths such as `address.city` are read. Edits write a flat property named by the whole string, so use `valueSetter` for nested fields. |
-| `dataType` | `CellDataType` | text behaviour | Selects the renderer, editor, filter type and formatting. See [column data types](GETTING_STARTED.md#column-data-types). |
+| `dataType` | `CellDataType` | text behaviour | Selects the renderer, editor, filter type and formatting. See [column data types](GETTING_STARTED.md#column-data-types) and [Date and time, big integer and object columns](#date-and-time-big-integer-and-object-columns). |
 | `width` | `number` | `150` | Starting width in px. |
 | `minWidth` | `number` | `60` for flex, `48` for resize | Lower bound. |
 | `maxWidth` | `number` | no limit for flex, `1200` for resize | Upper bound. |
@@ -270,7 +274,10 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `resizable` | `boolean` | `true` | Shows the resize handle. |
 | `reorderable` | `boolean` | `true` | Makes the header draggable. |
 | `align` | `'left' \| 'center' \| 'right'` | right for number, currency and percent; centre for boolean; else left | Cell and header alignment. |
-| `groupHeader` | `string` | none | Columns that share a value form a band above the header. A band with more than one column can be collapsed, which hides all but its first column. |
+| `groupHeader` | `string \| string[]` | none | Columns that share a value form a band above the header. A band with more than one column can be collapsed, which hides all but its first column. An array is a path from the outermost group to the innermost, such as `['Sales', 'Q1']`, and gives one row of bands for each level. A column with a shorter path has an empty cell on the rows it lacks. Groups at each level collapse on their own. A group with the same name under two parents is two groups. See [Nested column groups](#nested-column-groups). |
+| `type` | `string \| string[]` | none | Names of the grid's `columnTypes` that this column starts from. |
+| `sortCycle` | `Array<SortDirection \| null>` | grid's `sortCycle` | The sort order of this column's header click, as for the grid prop. |
+| `actions` | `(row: GridRow<T>) => RowAction<T>[]` | none | For `dataType: 'actions'`. The buttons and menu entries of one row. See [Row actions](#row-actions). |
 | `valueGetter` | `(row: GridRow<T>) => unknown` | none | Computed value. Used for display, sorting, filtering, search, grouping and export. |
 | `valueSetter` | `(row: GridRow<T>, value: unknown) => T` | writes `field ?? key` | Returns the new row data after an edit. |
 | `valueFormatter` | `(value: unknown, row: GridRow<T>, column: ColumnDef<T>) => string` | by `dataType` | Display text. Also used by formatted CSV, Markdown, HTML and PDF export. |
@@ -349,7 +356,88 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 
 ### CellDataType
 
-`'text' \| 'number' \| 'currency' \| 'percent' \| 'date' \| 'boolean' \| 'select' \| 'badge' \| 'sparkline' \| 'progress' \| 'rating' \| 'custom'`
+`'text' \| 'number' \| 'currency' \| 'percent' \| 'date' \| 'boolean' \| 'select' \| 'badge' \| 'sparkline' \| 'progress' \| 'rating' \| 'custom' \| 'datetime' \| 'time' \| 'bigint' \| 'object' \| 'actions'`
+
+### Defaults and types for columns
+
+`defaultColumn` and `columnTypes` are merged under each column's own settings, so a table of similar columns says things once:
+
+```tsx
+<CobaltGrid
+  defaultColumn={{ resizable: true, minWidth: 80 }}
+  columnTypes={{
+    money: { dataType: 'currency', currency: 'EUR', align: 'right' },
+    id: { width: 70, sortable: false },
+  }}
+  columns={[
+    { key: 'id', title: 'Id', type: 'id' },
+    { key: 'total', title: 'Total', type: 'money', width: 140 },
+  ]}
+/>
+```
+
+Order of precedence, lowest first: `defaultColumn`, each name in `type` in order, the column. A setting left out, or set to `undefined`, comes from the layer below. Settings are replaced as a whole and not merged inside, so a column's `validators` replaces a type's. A column that gets nothing from either is the same object as the one you passed. The helpers `resolveColumn` and `resolveColumns` do the same merge outside the component.
+
+### Nested column groups
+
+A `groupHeader` path puts the column under a group at each level:
+
+```tsx
+{ key: 'q1net', title: 'Net', groupHeader: ['Sales', 'Q1'] }
+```
+
+The header gets one row for each level of the deepest path. A band spans the neighbouring columns that share the group at its level and every group above it, and never crosses between the left pinned, centre and right pinned zones. Moving a column out of a group splits the band into two cells, and collapsing either hides the same columns, since a group is all columns that share its path. A group of more than one column has a chevron and `aria-expanded`. Collapsing it hides all its columns but the first. Collapsing a group inside another keeps its columns hidden when the outer group expands again. Each band cell is a `columnheader` with `aria-colindex` for its first column and `aria-colspan` when it spans more. The rows of bands have `aria-rowindex` from 1, the column names come after them, and the body rows and `aria-rowcount` follow on. Grids with no band keep `aria-rowindex` 2 for the first row. The helpers `groupPath`, `groupDepth`, `groupBands` and `columnsInGroup` give the same cells outside the component. Keyboard use is in [Header navigation](KEYBOARD.md#header-navigation).
+
+### Date and time, big integer and object columns
+
+| `dataType` | Value | Shown | Edited as |
+| --- | --- | --- | --- |
+| `datetime` | A `Date`, or ISO text such as `2026-03-01T10:30` or `2026-03-01 10:30:15`. A number is not read. | By the column's `locale`, or `yyyy-mm-dd hh:mm`. Seconds are shown only when not zero. | The browser's date and time input. Typed or pasted text such as `3/1/2026 2:30 PM` is read by the locale's day order and stored as `yyyy-mm-ddThh:mm`, with seconds and a zone when the text had them. |
+| `time` | `HH:mm`, `HH:mm:ss`, `h:mm pm`, or a `Date` or ISO text by its clock time | By the locale, or `HH:mm`. | The browser's time input. Stored as `HH:mm` or `HH:mm:ss`. |
+| `bigint` | A `bigint`, a whole `number`, or text of digits with a sign and the locale's grouping | Digits grouped by the locale, never rounded. Right aligned. | Text. Stored as a `bigint`. A fraction is not a whole number, so it stays text and gets the unreadable warning. |
+| `object` | Any object or array | JSON text, or what `valueFormatter` returns. | Not editable unless `editable` is set. Then JSON text, stored as the parsed object or array. Text that is not JSON for an object stays text with the unreadable warning. |
+
+Dates and times are read as [`toWallClockMs`](#data-pipeline-helpers) reads them: a `Date` at exactly midnight UTC is that UTC day and any other `Date` is its clock time in the user's zone, and text with no zone keeps the clock time it spells out. Text with a zone is an instant, shown in the user's zone. Text that is not ISO is shown as it is.
+
+- Sorting: by instant for `datetime`, by time of day for `time`, exactly for `bigint` (two integers past 2^53 that differ by one stay in order), and by JSON text for `object`. Values that cannot be read sort with the empty cells.
+- Filtering: `datetime` and `time` use the date filter operators. The menu filter takes a day and an optional time, and a filter that names only a day matches every time on it. Typing `>2026-03-01 08:00` in the floating filter works as for dates. `bigint` filters compare exactly and offer the number operators. `object` filters as text on its JSON.
+- Search, copy and CSV: text as above. Copy writes `yyyy-mm-ddThh:mm` for a `Date` in a `datetime` column, digits for a `bigint` and JSON for an `object`, all of which a paste reads back.
+- Export: CSV, Markdown, HTML and PDF use the formatted text. XLSX writes `datetime` and `time` as real date and time cells, a `bigint` as a number when it is within 2^53 and as text when it is not, since a spreadsheet number would round it, and an `object` as JSON text. JSON export writes a `bigint` as a string.
+- A paste or edit that cannot be read keeps its text and gets the warning `cannotReadDateTime`, `cannotReadTime`, `cannotReadBigInt` or `cannotReadObject`.
+
+### Row actions
+
+A column with `dataType: 'actions'` holds buttons for each row and no data:
+
+```tsx
+{
+  key: 'ops',
+  title: '',
+  dataType: 'actions',
+  width: 160,
+  actions: (row) => [
+    { key: 'edit', label: 'Edit', onSelect: (r) => openEditor(r.id) },
+    { key: 'docs', label: 'Open', href: `/items/${row.id}` },
+    { key: 'del', label: 'Delete', inMenu: true, onSelect: (r) => remove(r.id) },
+  ],
+}
+```
+
+Each `RowAction` is `{ key, label, icon?, onSelect?, disabled?, href?, inMenu? }`. Actions without `inMenu` are buttons in the cell. Those with `inMenu` go into a menu opened by a "More actions" button, which only appears when there are any. `icon` is the name of one of the grid's icons or a short text such as an emoji, and a button with an icon uses `label` as its accessible name and tooltip. `href` makes the button a link. Only `http:`, `https:`, `mailto:`, `tel:` and relative addresses are followed, and any other scheme, such as `javascript:`, leaves the action as a button that does nothing. `onSelect` runs when the action is chosen and is not called when it is `disabled`. An action in the menu with an `href` runs `onSelect`, then goes to the address. Group, detail and loading rows have no actions, and an `actions` function that throws shows none.
+
+The column cannot be sorted, filtered, edited, searched, copied (it copies as an empty cell) or exported, whatever `sortable`, `filterable` and `editable` say. The buttons are not in the tab order. See [Row actions in KEYBOARD.md](KEYBOARD.md#row-actions-cells) for the keys.
+
+### RowAction
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `key` | `string` | Names the action. Unique within one row. A repeat is dropped. |
+| `label` | `string` | The visible text and the accessible name. |
+| `icon` | `string` | A grid icon name, or text. |
+| `onSelect` | `(row: GridRow<T>) => void` | Runs when the action is chosen. |
+| `disabled` | `boolean` | Shows the button disabled. |
+| `href` | `string` | Makes the action a link. |
+| `inMenu` | `boolean` | Puts the action in the overflow menu. |
 
 ### AggregationFnName
 
@@ -441,7 +529,8 @@ Each standalone component also exports its props type: `SparklineProps`, `Integr
 | --- | --- | --- |
 | `scrollToCell` | `(rowIndex: number, colIndex: number) => void` | Scrolls the minimum distance to show the cell. Indexes are into `visibleRows` and `visibleColumns`. |
 | `scrollToRow` | `(rowIndex: number, align?: 'start' \| 'nearest') => void` | `'start'` (default) puts the row at the top. `'nearest'` moves the minimum distance. The index is clamped. |
-| `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
+| `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline`, `progress` and `actions`. Capped at 640 px. |
+| `fitColumns` | `(mode?: 'width' \| 'content') => void` | Fits the columns once. `'width'` scales the columns that can be resized to fill the grid, and `'content'` fits them to what they hold. Without `mode` it uses the grid's `fitColumns`, else `'width'`. Columns the user resized, columns with `flex` and, for `'width'`, columns with `resizable: false` are left alone. The widths are not counted as the user's own. |
 | `exportAs` | `(format: ExportFormat, filename?: string) => Promise<void>` | Downloads a file. Filename without extension, default `grid-export`. Exports all processed rows, not only the current page, and the visible columns. CSV uses formatted values. The XLSX sheet is named `Data`. |
 | `startEditing` | `(rowIndex: number, colIndex: number) => void` | Opens the editor if the cell is editable. Boolean and sparkline cells never open an editor. |
 | `setZoom` | `(zoom: number) => void` | Sets the zoom, from `0.5` to `2`. With a `zoom` prop it only fires `onZoomChange`. |
@@ -697,7 +786,9 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | Method | Signature | Description |
 | --- | --- | --- |
 | `setSortModel` | `(sortModel: SortModelItem[]) => void` | Replaces the sort model. |
-| `toggleSort` | `(colKey: ColumnKey, multi?: boolean) => void` | Cycles ascending, descending, off. With `multi` the other sorts are kept. |
+| `toggleSort` | `(colKey: ColumnKey, multi?: boolean) => void` | Goes to the next step of the column's sort cycle: ascending, descending, off by default. With `multi` the other sorts are kept. |
+| `getSortCycle` | `(colKey?: ColumnKey) => ReadonlyArray<SortDirection \| null>` | The cycle for a column: its own `sortCycle`, else the grid's, else `['asc', 'desc', null]`. Entries that are not `'asc'`, `'desc'` or `null` are dropped, and so are repeats. |
+| `setSortCycle` | `(cycle?: Array<SortDirection \| null>) => void` | Changes the grid's `sortCycle`. |
 | `refreshOrder` | `() => void` | Settles held rows into their sorted and filtered place. Does nothing when nothing is held. See [Deferred reordering](#deferred-reordering). |
 | `setDeferReordering` | `(on: boolean) => void` | Turns the hold-until-refresh option on or off. Turning it off settles held rows. |
 
@@ -823,6 +914,11 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | `refreshRowHeights` | `() => void` | Rebuilds the row offsets from the resolver and notifies listeners, with no filter or sort work. |
 | `getDefaultRowHeight` | `() => number` | Current default. |
 | `getColumnWidth` | `(colKey: ColumnKey) => number` | Resolved width, then explicit width, then the default. |
+| `getFitColumns` | `() => 'width' \| 'content' \| undefined` | The `fitColumns` mode. |
+| `setFitColumns` | `(mode?: 'width' \| 'content') => void` | Changes the mode. `'width'` takes effect on the next layout, and `undefined` brings back the set widths. `'content'` is carried out by the component. |
+| `fitColumnsToWidth` | `() => void` | Scales the columns that can be resized to fill the viewport once, and keeps the widths as set widths. Skips user-sized and `flex` columns. |
+| `setFittedWidth` | `(colKey: ColumnKey, width: number) => void` | Sets a width as a fit and not as the user's own, so it clamps to `minWidth` and `maxWidth` but does not leave flex or `fitColumns`. Does nothing for a user-sized column. |
+| `isColumnSizedByUser` | `(colKey: ColumnKey) => boolean` | True after `setColumnWidth` or a drag on the handle. |
 
 ### Server-side
 
@@ -953,6 +1049,12 @@ These pure functions power the engine and can be used on their own.
 | `regexRefusal(pattern)` | `'regexTooLong'`, `'regexUnsafe'` or `null`. Refuses a pattern longer than 200 characters, a repeated group (`*`, `+` or `{n,m}` above 1) that holds a quantifier or a quantified group, a repeated group with alternatives that do not each start with a different plain character, and more than three open-ended quantifiers in all. It is cautious and does not prove a pattern safe. It does not look at back references. |
 | `evaluateColumnFilter(row, filter, columnMap)`, `evaluateCompoundFilter(row, compound, columnMap)` | One-off evaluation against a `Map<string, ColumnDef>`. |
 | `sortRows(rows, columns, sortModel)` | Stable multi-column sort. Returns the input array when nothing sorts. |
+| `resolveColumn(column, defaultColumn?, columnTypes?)`, `resolveColumns(columns, defaultColumn?, columnTypes?)` | The merge behind `defaultColumn` and `columnTypes`. They return the input when nothing changes. `ColumnDefaults` and `ColumnTypes` are the types of the two. |
+| `resolveSortCycle(column, gridCycle?)`, `nextInSortCycle(cycle, current)`, `DEFAULT_SORT_CYCLE` | The sort cycle a column uses, the step after `current` in it (`null` is unsorted), and the default. |
+| `groupPath(column)`, `groupDepth(columns)`, `groupKeyAt(path, level)`, `groupBands(columns, level, zoneOf?)`, `columnsInGroup(all, key, level)` | Nested column groups. The path of a column, the rows of bands the columns need, the key that names a group together with those above it, the cells of one row of bands (`GroupBand`: `{ name, key, level, start, span }`), and the keys of the columns under a group. `Grouped` is `{ groupHeader?: string \| string[] }`. |
+| `isRichType(dataType)`, `readDateTime(value)`, `readTime(value)`, `readBigInt(value, locale?)`, `isSafeBigInt(big)`, `dayOfMs(ms)` | Reading the `datetime`, `time`, `bigint` and `object` types. `readDateTime` gives the wall clock milliseconds as `toWallClockMs` does, for a `Date` or ISO text only. `readTime` gives seconds since midnight. `readBigInt` gives a `bigint` or `null`. `isSafeBigInt` is true within 2^53. `dayOfMs` is midnight of the day. |
+| `formatDateTime(ms, locale?)`, `formatTime(seconds, locale?)`, `formatBigInt(big, locale?)`, `objectText(value)`, `timeToText(seconds)`, `dateTimeToEditText(ms)` | Showing them. `objectText` is JSON that never throws and writes a cycle as `[circular]` and a `bigint` as text. |
+| `cellText(value, column)`, `cellCopyText(value, column)`, `richSortValue(column, value)`, `dataColumns(columns)` | The text of a raw value for search and export, the text that goes on the clipboard (`undefined` when the type copies as it always did), what a sort compares, and the columns without `actions` columns, which every exporter leaves out. |
 | `paginateRows(rows, pagination)` | Returns `{ pageRows, pageCount, clampedPageIndex }`. |
 | `computeAggregation(aggFunc, values, rows)` | One aggregate. |
 | `buildGroupedRows(rows, columns, grouping, labels?)` | Group rows with aggregates. `labels` is an `EnterpriseLabels`. |
@@ -1665,6 +1767,12 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `clipboardFailed` | The clipboard is not available. Use the keyboard, or a secure (https) page. |
 | `cannotReadNumber` | Could not read this as a number. The text was kept. |
 | `cannotReadDate` | Could not read this as a date. The text was kept. |
+| `cannotReadDateTime` | Could not read this as a date and time. The text was kept. |
+| `cannotReadTime` | Could not read this as a time. The text was kept. |
+| `cannotReadBigInt` | Could not read this as a whole number. The text was kept. |
+| `cannotReadObject` | Could not read this as JSON. The text was kept. |
+| `rowActionsMore` | More actions |
+| `filterTime` | Time |
 | `loadFailed` | Part of the grid could not be loaded. Check your connection and try again. |
 | `zoom` | Zoom |
 | `zoomReset` | Back to 100% |

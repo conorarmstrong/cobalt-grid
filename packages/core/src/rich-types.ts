@@ -174,7 +174,7 @@ export function readBigInt(value: unknown, locale?: string): bigint | null {
   if (typeof value === 'bigint') return value;
   if (typeof value === 'number') return Number.isInteger(value) ? BigInt(value) : null;
   if (typeof value !== 'string') return null;
-  let s = value.trim().replace(/[\s  _']/g, '');
+  let s = value.trim().replace(/[\s\u00a0\u202f_']/g, '');
   const group = groupSeparator(locale);
   if (group && /[,.]/.test(group)) s = s.split(group).join('');
   return INTEGER_TEXT.test(s) ? BigInt(s) : null;

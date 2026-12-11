@@ -52,6 +52,12 @@ const SECTIONS: DemoSection[] = [
         blurb: 'Mirrored layout with pinned columns',
         component: load(() => import('./demos/RtlDemo'), 'RtlDemo'),
       },
+      {
+        id: 'columns',
+        label: 'Column groups and types',
+        blurb: 'Nested headers, date and time, row actions',
+        component: load(() => import('./demos/ColumnTypesDemo'), 'ColumnTypesDemo'),
+      },
     ],
   },
   {
