@@ -40,7 +40,6 @@ import type { ServerHost } from './server-engine.js';
 import { enterprisePart } from './lazy.js';
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
-import { querySignature } from './server-total.js';
 import type { ServerEdits, ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
 import { TransactionQueue } from './transaction-queue.js';
@@ -73,7 +72,6 @@ import {
   RowTransactionResult,
   SerializedGridState,
   AggregationFnName,
-  ServerAggregate,
   ServerBlockRequest,
   SelectAllScope,
   ServerDataSource,

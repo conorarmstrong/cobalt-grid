@@ -1,5 +1,5 @@
 import { drawnScale } from '@cobalt-grid/core/internal';
-import type { GridRow, RowId } from '@cobalt-grid/core';
+import type { RowId } from '@cobalt-grid/core';
 import { ROW_RESIZE_MAX, ROW_RESIZE_MIN, type Input, type RowResize } from './rowResize.js';
 
 const STEP = 10;

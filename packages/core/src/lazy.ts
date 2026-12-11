@@ -86,14 +86,17 @@ export const exportPart = createLazyPart('export', () => import('./export-part.j
 /** Grouping, tree data, pivot, master-detail and server-side rows. */
 export const enterprisePart = createLazyPart('enterprise', () => import('./enterprise-part.js'));
 
-export type CorePart = 'formulas' | 'export' | 'enterprise';
+/** The CSV, JSON and Markdown writers. */
+export const textPart = createLazyPart('text', () => import('./text-part.js'));
+
+export type CorePart = 'formulas' | 'export' | 'enterprise' | 'text';
 
 /**
  * Loads parts of the library before they are needed, so nothing waits for them later. With no
  * names it loads them all. The promise rejects when a part cannot be loaded.
  */
 export async function preload(...parts: CorePart[]): Promise<void> {
-  const all = { formulas: formulasPart, export: exportPart, enterprise: enterprisePart };
+  const all = { formulas: formulasPart, export: exportPart, enterprise: enterprisePart, text: textPart };
   const names = parts.length > 0 ? parts : (Object.keys(all) as CorePart[]);
   await Promise.all(names.map((name) => all[name].preload()));
 }

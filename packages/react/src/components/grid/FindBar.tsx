@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Icon } from './icons.js';
 import type { Translate } from './locale.js';
 
-export { FindRunner } from './FindRunner.js';
+export { createFindController } from './findController.js';
 
 export interface FindBarProps {
   query: string;

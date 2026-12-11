@@ -3,7 +3,7 @@
 import { expect } from 'vitest';
 
 const file = expect.getState().testPath ?? '';
-if (/packages\/core\//.test(file)) {
+if (/packages\/(core|sync)\//.test(file)) {
   // The core tests of the engine need the row features, which load with an option, ready at once
   const { preload } = await import('@cobalt-grid/core');
   await preload('enterprise');

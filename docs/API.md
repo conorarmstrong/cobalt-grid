@@ -79,11 +79,11 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'sidebar' \| 'panels'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'sidebar'` is the side bar. `'panels'` is the code behind `tooltips`, `enableFullScreen` and `persistState`. |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'expression' \| 'content' \| 'footer' \| 'infer'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'expression'` reads calculated columns and draws their form, `'content'` draws tags, links, pictures, avatars, buttons and Markdown, `'footer'` draws column footers and `'infer'` reads column types from the data. |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'columns'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'columns'` is the code for header drags that pin and hide, `selectColumnOnHeaderClick`, `headerHeight: 'auto'`, `headerComponent` and `columnGroupShow`. |
-| `CorePart` | core, web-components | `'formulas' \| 'export'`. What `preload` takes elsewhere. |
+| `CorePart` | core, web-components | `'formulas' \| 'export' \| 'enterprise' \| 'text'`. What `preload` takes elsewhere. `'enterprise'` is the code for grouping, tree data, pivot, master-detail and server-side rows. It loads when an option turns one of them on. `'text'` is the CSV, JSON and Markdown writers. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
 | `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |
 | `FormulaSheet` | core | `StableFormulaSheet` without its engine. `engine` is `null` until you call `attachEngine(engine)`. It binds, shows and exports formulas without one. |
-| `formulasPart`, `exportPart` | core | The two core parts, each a `LazyPart`. |
+| `formulasPart`, `exportPart`, `enterprisePart`, `textPart` | core | The four core parts, each a `LazyPart`. |
 | `LazyPart`, `LazyStatus`, `createLazyPart(name, load)` | core | A part with `get`, `status`, `preloaded`, `load`, `request`, `preload` and `subscribe`. The status is `'idle'`, `'loading'`, `'ready'` or `'failed'`. |
 
 ## CobaltGrid props

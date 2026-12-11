@@ -11,6 +11,7 @@ import {
   isRichType,
   type ServerFetchResult,
   exportPart,
+  textPart,
   formulasPart,
   formatCellValue,
   getCellValue,
@@ -572,9 +573,14 @@ function isFormField(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON' || target.isContentEditable;
 }
 
-/** A table as Markdown. The writer loads with the export part, which the export menu asks for when it opens. */
+/** A table as Markdown. The writer loads with the text part, which the export menu asks for when it opens. */
 function markdownOf<T>(rows: GridRow<T>[], columns: ColumnDef<T>[]): Promise<string> {
-  return exportPart.load().then((m) => m.exportToMarkdown(rows, columns));
+  return textPart.load().then((m) => m.exportToMarkdown(rows, columns));
+}
+
+/** The CSV and JSON writers, once `textPart` has loaded */
+function texts() {
+  return textPart.get() as NonNullable<ReturnType<typeof textPart.get>>;
 }
 
 /** The Excel and PDF writers, once `exportPart` has loaded */
@@ -790,7 +796,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [chrome, setChrome] = useState({ header: 40, bottom: 0 });
   const [popover, setPopover] = useState<PopoverState<T>>(null);
   useEffect(() => {
-    if (popover?.kind === 'export') exportPart.request();
+    if (popover?.kind === 'export') textPart.request();
   }, [popover?.kind]);
   const [chartState, setChartState] = useState<{ open: boolean; type: ChartType }>({ open: false, type: 'bar' });
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -1475,9 +1481,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() + (s.serverSide.moreRows ? '+' : '') }));
     }
     if (format === 'csv') {
-      downloadBlob(new Blob([writers().exportToCSV(sheetRows, cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
+      downloadBlob(new Blob([texts().exportToCSV(sheetRows, cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
     } else if (format === 'json') {
-      downloadBlob(new Blob([writers().exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
+      downloadBlob(new Blob([texts().exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
     } else if (format === 'xlsx') {
       const bytes = writers().exportToXlsxBytes(sheetRows, cols, {
         sheetName: t('exportSheetName'),
@@ -1514,7 +1520,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return;
     }
     const loads: Promise<unknown>[] = [];
-    if (!exportPart.get()) loads.push(exportPart.load());
+    if ((format === 'xlsx' || format === 'pdf') && !exportPart.get()) loads.push(exportPart.load());
+    if ((format === 'csv' || format === 'json') && !textPart.get()) loads.push(textPart.load());
     // A CSV holds the results of formulas, so it needs them worked out
     if (format === 'csv' && formulasRef.current && !hookRef.current.formulaEngine && holdsFormula(stateRef.current)) {
       loads.push(formulasPart.load());
@@ -3029,7 +3036,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       <div className="cg-sr-only" aria-live="polite">
         {announcement}
       </div>
-      {find.runner}
       {find.open && FindBar && <FindBar {...find.bar} t={t} locale={gridOptions.locale} />}
       {recordForm.element}
       {HeldBar && hook.heldEdits.count > 0 && <HeldBar held={hook.heldEdits} t={t} onSave={() => void hook.saveEdits()} onRevert={hook.revertEdits} />}

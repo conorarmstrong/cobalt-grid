@@ -244,4 +244,10 @@ export const LAZY_LOCALE_TEXT = {
   calPrev: 'Prev',
   calNext: 'Next',
   calUndated: 'Undated events',
+  sparklineLabel: 'Sparkline',
+  rowActionsMore: 'More actions',
+  pinRowTop: 'Pin to top',
+  pinRowBottom: 'Pin to bottom',
+  unpinRow: 'Unpin row',
+  unpinAllRows: 'Unpin all rows',
 } as const;

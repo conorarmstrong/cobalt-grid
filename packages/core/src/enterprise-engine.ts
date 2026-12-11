@@ -1,4 +1,4 @@
-import { plainText, toWallClockMs } from './dates.js';
+import { plainText } from './dates.js';
 import { filterRows, getCellValue, sortRows } from './data-pipeline.js';
 import {
   type PivotAggregate,
@@ -18,11 +18,9 @@ import { ServerGroupTree } from './server-groups.js';
 import { fetchBlock, querySignature, resolveLevelSize } from './server-total.js';
 import type {
   AggregationFnName,
-  AuditEntry,
   CellDataType,
   ColumnDef,
   ColumnKey,
-  CustomAggregationFn,
   GridRow,
   GridState,
   GroupingState,
