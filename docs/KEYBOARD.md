@@ -179,6 +179,18 @@ With `editMode="row"`, Enter, F2 or a double click opens an editor in every edit
 
 A `select` editor saves as soon as you choose an option. A `date` column uses the browser's date input. A custom `cellEditor` decides its own keys and calls `commit` or `cancel`.
 
+With `checkEdits`, Enter, Tab or a click away starts the check, and the editor stays open until it answers. Further commits are ignored while it runs. Escape drops the answer. A refusal keeps the editor open with the message.
+
+With `holdEdits`, a bar over the bottom of the grid has Save changes and Revert changes buttons. They are in the Tab order after the grid. Ctrl + Z still undoes each edit, and an undone edit stops being held.
+
+The record form, from `api.editRecord` or `api.addRecord`, is a dialog:
+
+| Key | Action |
+| --- | --- |
+| Tab, Shift + Tab | Move between the fields and buttons. Focus wraps round inside the form. |
+| Enter | Save, as the Save button. It waits for `checkEdits`, then closes the form. |
+| Escape | Close the form without writing. Focus returns to where it was. |
+
 Double-clicking a cell also starts editing, except on a group row or on the first cell of a row with children, where it expands or collapses instead.
 
 In the formula bar (`showFormulaBar`), Enter commits the typed value to the active cell and returns focus to the grid. Escape restores the cell's current content.

@@ -45,6 +45,7 @@ import { useDirection } from '../hooks/useDirection.js';
 import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
 import { chartPart, findPart, menusPart } from './lazyParts.js';
+import type { EditFlowOptions } from '../hooks/editFlow.js';
 import { heldBarPart } from './grid/heldBarPart.js';
 import { useRecordForm } from './grid/useRecordForm.js';
 import { useFind } from './grid/useFind.js';
@@ -190,7 +191,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   extends Omit<GridOptions<T>, 'columns'>,
     CobaltGridControlledProps,
     PassThroughProps,
-    CobaltGridEditingProps<T> {
+    CobaltGridEditingProps<T>,
+    EditFlowOptions<T> {
   columns: CobaltGridColumn<T>[];
   /**
    * Settings every column starts from. A column's own settings, and those of its `type`, win over these.
