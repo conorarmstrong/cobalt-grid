@@ -233,6 +233,8 @@ export const de: LocaleText = {
   cannotReadObject: 'Als JSON nicht lesbar. Der Text wurde beibehalten.',
   rowActionsMore: 'Weitere Aktionen',
   filterTime: 'Uhrzeit',
+  exportFetching: 'Alle Zeilen werden vom Server geholt',
+  exportCutServer: 'Der Export wurde bei {n} Zeilen beendet.',
   calPrev: 'Zurück',
   calNext: 'Weiter',
   calUndated: 'Ereignisse ohne Datum',

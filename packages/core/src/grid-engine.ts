@@ -30,6 +30,7 @@ import {
   type ChangeTarget,
 } from './pending-changes.js';
 import { ServerSideRowModel } from './enterprise-engine.js';
+import { fetchAllServerRows, type ServerFetchOptions, type ServerFetchResult } from './server-export.js';
 import { querySignature } from './server-total.js';
 import { ServerEdits, type ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
@@ -1346,6 +1347,16 @@ export class GridEngine<T = Record<string, unknown>> {
     } catch {
       // A failing callback must not break the grid
     }
+  }
+
+  /**
+   * Server-side mode: read every row for the sort, filters and search now in use, from the data
+   * source, a block after another. Rows go in no cache and the grid is not touched. Use it for an
+   * export of all rows. With `maxRows` the result may stop short and say so.
+   */
+  public fetchServerRows(options?: ServerFetchOptions): Promise<ServerFetchResult<T>> {
+    if (!this.serverSource) return Promise.reject(new Error('The grid has no server-side data source'));
+    return fetchAllServerRows(this.serverSource, this.serverQuery(), this.getRowId, options);
   }
 
   /** Server-side mode: drop every cached block and refetch the current viewport. */

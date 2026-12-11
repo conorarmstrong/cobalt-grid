@@ -233,6 +233,8 @@ export const es: LocaleText = {
   cannotReadObject: 'No se pudo leer como JSON. Se conservó el texto.',
   rowActionsMore: 'Más acciones',
   filterTime: 'Hora',
+  exportFetching: 'Obteniendo todas las filas del servidor',
+  exportCutServer: 'La exportación se detuvo en {n} filas.',
   calPrev: 'Ant.',
   calNext: 'Sig.',
   calUndated: 'Eventos sin fecha',

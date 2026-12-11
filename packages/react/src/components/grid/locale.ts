@@ -234,6 +234,8 @@ export const DEFAULT_LOCALE_TEXT = {
   cannotReadObject: 'Could not read this as JSON. The text was kept.',
   rowActionsMore: 'More actions',
   filterTime: 'Time',
+  exportFetching: 'Fetching all rows from the server',
+  exportCutServer: 'The export stopped at {n} rows.',
   calPrev: 'Prev',
   calNext: 'Next',
   calUndated: 'Undated events',

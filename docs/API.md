@@ -136,6 +136,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `autoPageSize` | `boolean` | `false` | Sets the page size to the rows that fit, and again when the grid is resized. Hides the size list. See [Pager](#pager). |
 | `pageButtons` | `boolean` | `false` | Shows numbered page buttons, with gaps, in place of "Page x of y". See [Pager](#pager). |
 | `renderPager` | `(params: PagerParams) => React.ReactNode` | none | Replaces the pager in the status bar. See [Pager](#pager). |
+| `exportAllFromServer` | `boolean` | `false` | Server-side grids: every export fetches all the rows from the server first. See [Exporting every row from the server](#exporting-every-row-from-the-server). |
 | `onCellClick` | `(params: CellEventParams<T>) => void` | none | A click on a body cell. See [Events](#events). |
 | `onCellDoubleClick` | `(params: CellEventParams<T>) => void` | none | A double click on a body cell. |
 | `onCellContextMenu` | `(params: CellEventParams<T>) => void` | none | A right click on a body cell. The grid still opens its own menu when `enableContextMenu` is on. |
@@ -1261,6 +1262,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | --- | --- | --- |
 | `ensureRowsLoaded` | `(startRow: number, endRow: number) => void` | Loads the blocks covering both inclusive row indexes. Safe to call on every scroll frame. |
 | `setServerSide` | `(source: ServerDataSource<T> \| null) => void` | Swaps the data source after the engine was made. The cached blocks are dropped, answers still in flight are ignored and the first block loads at once. `null` goes back to client-side rows. |
+| `fetchServerRows` | `(options?: ServerFetchOptions) => Promise<ServerFetchResult<T>>` | Reads every row for the sort, filters and search now in use, from the data source, a block after another. Nothing is cached and the grid is not touched. Rejects with an `AbortError` when `signal` aborts. See [Exporting every row from the server](#exporting-every-row-from-the-server). |
 | `refreshServerSide` | `() => void` | Drops every cached block and refetches the current viewport. |
 | `updateServerRow` | `(rowId: RowId, patch: Partial<T>) => boolean` | Merges `patch` into a loaded row, found by key, without a refetch. Returns `false` when no cached block holds the row. |
 | `markServerBlocksStale` | `(blocks?: number[]) => void` | Marks cached blocks stale, all of them when `blocks` is omitted. Their old rows stay on screen. Stale blocks in view refetch at once and the rest when next in view. The scroll position is kept. A failed refetch keeps the old rows and the stale mark. |
@@ -1307,7 +1309,7 @@ Behaviour to know:
 - Rows are not stored in `rawRows`. Without `updateRows` the grid is read-only: cells do not edit, and paste, fill, clear and undo do nothing. Call `refreshServerSide()` after changing data on the server. With `updateRows`, see [Editing server-side rows](#editing-server-side-rows).
 - Groups load on demand. See [Server-side grouping](#server-side-grouping). The column menu still hides "Group by" in this mode, so set `grouping.columns` in the options or with `setGrouping`.
 - Pagination is ignored, unless the data source sets `paging`. See [Pages](#pages). The set filter lists only a column's `options`.
-- `exportAs` exports only the rows that are currently loaded.
+- `exportAs` exports only the rows that are currently loaded, unless `allFromServer` is set.
 
 ### Editing server-side rows
 
@@ -1370,7 +1372,7 @@ A response may leave out `totalRows`. Say whether more follows with `hasMore`.
 - The status bar shows `n+`, and `aria-rowcount` is `-1`, which the ARIA specification gives for an unknown count.
 - Group levels work the same, one level at a time, including the groups themselves.
 - A response with `totalRows` ends the unknown state at once. `setServerTotalRows` does too.
-- An export holds only the rows loaded, and says so.
+- An export holds only the rows loaded, and says so, unless it fetches all rows. See [Exporting every row from the server](#exporting-every-row-from-the-server).
 - `@cobalt-grid/sync` always has a total, because its protocol requires one.
 
 ### Totals from the server
@@ -2185,10 +2187,26 @@ The element does not have these React grid features:
 | `rows` | `'all' \| 'selected' \| 'page'` | `'all'` | `'all'` is every row that passes the filters, in sort order. `'selected'` is the rows ticked in the row selection. `'page'` is the rows now on show, which is the current page when pagination is on. With `'selected'` and no row selected, nothing is written and the grid shows a notice. |
 | `columns` | `string[]` | the visible columns | Keys of the columns to write, in the order given. Hidden columns may be listed. Keys that match no column are ignored. |
 | `styles` | `boolean` | `true` | For XLSX, write the styles from `cellStyle`. |
+| `allFromServer` | `boolean` | the grid's `exportAllFromServer` | Server-side grids with `rows: 'all'`. Fetches every row from the data source first, see [Exporting every row from the server](#exporting-every-row-from-the-server). |
+| `maxRows` | `number` | no limit | With `allFromServer`: stop after this many rows. The file is written and a notice says it stopped. |
+| `signal` | `AbortSignal` | none | With `allFromServer`: stops the fetch. No file is written. |
+| `onProgress` | `(progress: { loaded: number; total?: number }) => void` | none | With `allFromServer`: called after each block. |
 
 A column with `exportable: false` is never written, even when its key is in `columns`. This holds for CSV, JSON, XLSX, PDF and Copy as Markdown.
 
 When rows are selected, the export menu adds an item for each format, labelled Export selected rows, and Copy selected rows as Markdown table. They use the `'selected'` rows and the visible exportable columns.
+
+### Exporting every row from the server
+
+A server-side grid holds only the rows it has loaded, so an export holds those and says so. With `allFromServer: true` in the options, or `exportAllFromServer` on the grid, the export first reads every row for the sort, filters and search now in use. `engine.fetchServerRows` does it: block after block, in order, straight from `getRows`, with the cache left alone and the grid untouched.
+
+- A block is `blockSize` rows, or 100. The request has `groupColumns: []` and no `aggregates`, so a grouped grid exports plain rows.
+- It stops when the server has no more rows, or at `maxRows`. A failed block stops it, shows the error in a notice and writes no file. Aborting `signal` stops it without a notice.
+- The sort, filters and search are read once, when the export starts. A change to them while it runs does not affect it.
+- The grand total row, when the grid shows one, is written as usual. The notice "Fetching all rows from the server" shows while it runs.
+- Edits still waiting for the server are not in the file. The rows are what the server says now.
+
+`ServerFetchOptions`: `maxRows?`, `blockSize?`, `signal?` and `onProgress?`. `ServerFetchResult<T>`: `rows: GridRow<T>[]`, `complete: boolean` (false when `maxRows` stopped it) and `total?: number`.
 
 ## XLSX cell styles
 
@@ -2228,8 +2246,8 @@ The CSV download writes the computed value of a formula cell. `exportToCSV` itse
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `exportCutRows`, `exportCutCells` and `exportCutServer` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows`, `exportCutCells` and `exportCutServer` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
 
 The chart, Kanban, Gantt and calendar keys also apply when those components are used alone, through their own `localeText` prop. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -2356,6 +2374,8 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `exportCutRows` | Export cut short: {n} rows did not fit in the file. |
 | `exportCutCells` | Export cut short: {n} cells were cut to 32,767 characters. |
 | `exportLoadedOnly` | Only the {n} of {total} rows loaded so far were exported. |
+| `exportFetching` | Fetching all rows from the server |
+| `exportCutServer` | The export stopped at {n} rows. |
 | `announceColumnMoved` | Moved {col} to position {n} |
 | `announceColumnResized` | {col} width {n} pixels |
 | `announceGroupCollapsed` | {group} collapsed |
