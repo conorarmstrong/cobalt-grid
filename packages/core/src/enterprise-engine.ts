@@ -2,6 +2,7 @@ import { plainText, toWallClockMs } from './dates.js';
 import { filterRows, getCellValue } from './data-pipeline.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
+import { groupByValue } from './group-by.js';
 import { computeStatAggregation, isStatAggregation } from './stat-aggregations.js';
 import { ServerGroupTree } from './server-groups.js';
 import { querySignature, resolveLevelSize } from './server-total.js';
@@ -166,8 +167,8 @@ export function buildGroupedRows<T = Record<string, unknown>>(
     const groupCol = groupCols[depth];
     const buckets = new Map<string | symbol, { value: unknown; items: GridRow<T>[] }>();
     for (const row of levelRows) {
-      const val = getCellValue(row, groupCol);
-      const bucketId = val === null || val === undefined ? BLANK_BUCKET : plainText(val, groupCol.dataType === 'date');
+      const val = groupCol.groupBy ? groupByValue(groupCol.groupBy, getCellValue(row, groupCol), row) : getCellValue(row, groupCol);
+      const bucketId = val === null || val === undefined ? BLANK_BUCKET : plainText(val, groupCol.dataType === 'date' && !groupCol.groupBy);
       let bucket = buckets.get(bucketId);
       if (!bucket) {
         bucket = { value: val instanceof Date ? bucketId : val, items: [] };

@@ -148,6 +148,13 @@ export interface ColumnDef<T = Record<string, unknown>> {
   actions?: (row: GridRow<T>) => RowAction<T>[];
   /** Value getter for computed or nested fields */
   valueGetter?: (row: GridRow<T>) => unknown;
+  /**
+   * What rows are grouped by when this column is a grouping column, in place of the cell value.
+   * `'year'`, `'quarter'` and `'month'` read a date cell and group by `2024`, `2024 Q1` or `2024-03`.
+   * A function gets the cell value and the row and returns the value to group by, where `null` or
+   * `undefined` is the blank group. Not used by pivot or server-side groups.
+   */
+  groupBy?: 'year' | 'quarter' | 'month' | ((value: unknown, row: GridRow<T>) => unknown);
   /** Value setter for custom write-back */
   valueSetter?: (row: GridRow<T>, value: unknown) => T;
   /** Display formatter */

@@ -413,6 +413,7 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `valueFormatter` | `(value: unknown, row: GridRow<T>, column: ColumnDef<T>) => string` | by `dataType` | Display text. Also used by formatted CSV, Markdown, HTML and PDF export. |
 | `comparator` | `(a, b, rowA, rowB) => number` | built-in | Custom sort. Blank values are placed before the comparator is called. |
 | `aggFunc` | `AggregationFnName \| CustomAggregationFn<T>` | none | Aggregate shown on group rows. Pivot value columns carry their own `aggFunc`. |
+| `groupBy` | `'year' \| 'quarter' \| 'month' \| ((value: unknown, row: GridRow<T>) => unknown)` | none | What rows are grouped by when this column is a grouping column, in place of the cell value. The three names read a date cell and group by `2024`, `2024 Q1` or `2024-03`. A function gets the cell value and the row and returns the value to group by. `null` and `undefined`, and a cell that is not a date for the three names, fall in the blank group. The group key is built from the value returned, as `when=2024-03`. Groups appear in the order the rows hold, so sort the column for time order. Not used by pivot or server-side groups. |
 | `options` | `SelectOption[]` | none | Choices for `select` and `badge`. |
 | `currency` | `string` | grid's `currency`, then `'USD'` | ISO currency code for `currency`. |
 | `locale` | `string` | grid's `locale` | BCP 47 locale for this column's numbers and dates, such as `'en-IE'`. Numbers typed and pasted are read the same way. |
