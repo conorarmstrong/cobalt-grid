@@ -21,3 +21,14 @@ export {
   type UseAutoRowHeightOptions,
 } from './hooks/useAutoRowHeight.js';
 export type { RemoteCursor } from './components/grid/remoteCursors.js';
+export type {
+  BeforeCellChangeParams,
+  BeforeCellChangeResult,
+  CellChangeSource,
+  CellEditStartParams,
+  CellEditStopParams,
+  CobaltGridEditingProps,
+  InvalidEdits,
+  RowEditStartParams,
+  RowEditStopParams,
+} from './components/grid/editing.js';
