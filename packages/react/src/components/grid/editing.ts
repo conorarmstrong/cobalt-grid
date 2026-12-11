@@ -308,7 +308,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
 
   const commitEdit = useCallback<CellEditing<T>['commitEdit']>(
     (rowIndex, colIndex, value, move) => {
-      const { engine, stateRef, hook, moveAfterEdit, focusGrid, showNotice, t } = a.current;
+      const { engine, stateRef, hook, focusGrid, t } = a.current;
       const s = stateRef.current;
       const row = s.visibleRows[rowIndex];
       const col = s.visibleColumns[colIndex];

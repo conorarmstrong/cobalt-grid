@@ -190,7 +190,7 @@ export function useEditFlow<T>(engine: GridEngine<T>, options: EditFlowOptions<T
     if (changes.length === 0) return true;
     saving.current = true;
     setStatus({ saving: true, failed: false });
-    let ok = true;
+    let ok: boolean;
     try {
       ok = (await opts.current.onSaveEdits?.({ changes })) !== false;
     } catch {
