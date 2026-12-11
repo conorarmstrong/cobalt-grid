@@ -82,14 +82,19 @@ export function useColumnDragActions<T>({ rootRef, engine, dragToPin, dragToHide
       engine.setColumnPinned(key, edge === 'start' ? 'left' : 'right');
     };
     const onLeave = (e: Event) => {
-      if ((e as DragEvent).relatedTarget === null) outside = true;
+      // Chrome gives no relatedTarget on any dragleave, so only a leave at the window's edge counts
+      const d = e as DragEvent;
+      const win = doc.defaultView;
+      if (d.relatedTarget === null && win && (d.clientX <= 0 || d.clientY <= 0 || d.clientX >= win.innerWidth - 1 || d.clientY >= win.innerHeight - 1)) outside = true;
     };
     const onEnd = (e: Event) => {
       const d = e as DragEvent;
       const wasKey = key;
       const nowhere = d.dataTransfer?.dropEffect === 'none';
       const r = root.getBoundingClientRect();
-      const away = outside || !last || last.x < r.left || last.x > r.right || last.y < r.top || last.y > r.bottom;
+      // Firefox puts 0 in clientX on dragend and a position that is not the pointer's in clientY, so the last dragover stands in
+      const at = d.clientX !== 0 && d.clientY !== 0 ? { x: d.clientX, y: d.clientY } : last;
+      const away = outside || !at || at.x < r.left || at.x > r.right || at.y < r.top || at.y > r.bottom;
       reset();
       if (!wasKey || !dragToHide || !nowhere || !away) return;
       const s = engine.getState();
