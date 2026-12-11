@@ -390,6 +390,49 @@ describe('WebSocketTransport', () => {
     expect(ws.readyState).toBe(1);
   });
 
+  it('fails every pending mutation, retryably, on a rate limit or internal error with no mutation id', async () => {
+    for (const code of ['rate_limited', 'internal', 'unavailable']) {
+      const { t } = make();
+      t.subscribe(0, recorder().handlers, { clientId: 'c' });
+      const ws = FakeWebSocket.all[0];
+      ws.open();
+      const p1 = t.sendMutation(mutation('1')).catch((e: unknown) => e);
+      const p2 = t.sendMutation(mutation('2')).catch((e: unknown) => e);
+      ws.receive({ type: 'error', code, message: 'slow down' });
+      for (const err of [(await p1) as TransportError, (await p2) as TransportError]) {
+        expect(err.code).toBe(code);
+        expect(err.retryable).toBe(true);
+      }
+      expect(ws.readyState).toBe(1);
+    }
+  });
+
+  it('fails pending mutations on an unauthorized error with no mutation id, not retryably', async () => {
+    const { t } = make();
+    t.subscribe(0, recorder().handlers, { clientId: 'c' });
+    const ws = FakeWebSocket.all[0];
+    ws.open();
+    const p = t.sendMutation(mutation('1')).catch((e: unknown) => e);
+    ws.receive({ type: 'error', code: 'unauthorized', message: 'no' });
+    const err = (await p) as TransportError;
+    expect(err).toMatchObject({ code: 'unauthorized', retryable: false });
+  });
+
+  it('leaves pending mutations alone on a bad_request with no mutation id', async () => {
+    const { t } = make();
+    t.subscribe(0, recorder().handlers, { clientId: 'c' });
+    const ws = FakeWebSocket.all[0];
+    ws.open();
+    let settled = false;
+    t.sendMutation(mutation('1')).then(
+      () => (settled = true),
+      () => (settled = true)
+    );
+    ws.receive({ type: 'error', code: 'bad_request', message: 'bad presence' });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+  });
+
   it('fails pending mutations with a retryable error when the socket closes', async () => {
     const { t } = make();
     const { log, handlers } = recorder();

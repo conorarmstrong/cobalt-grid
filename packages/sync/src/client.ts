@@ -148,6 +148,21 @@ function sameValue(a: unknown, b: unknown): boolean {
   return false;
 }
 
+/** Events past a gap that a client keeps before it reads the table again. */
+const MAX_HELD_EVENTS = 1000;
+
+/** Removed keys a client remembers locally. */
+const MAX_RETIRED_KEYS = 10_000;
+
+function validTotal(n: unknown): n is number {
+  return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+}
+
+/** Copy fields as own data. A `__proto__` key from JSON is skipped, not allowed to replace the prototype. */
+function copyFields(target: Record<string, unknown>, fields: Record<string, unknown>): void {
+  for (const k of Object.keys(fields)) if (k !== '__proto__') target[k] = fields[k];
+}
+
 /**
  * Keeps a grid in step with a server that speaks docs/PROTOCOL.md.
  *
@@ -306,8 +321,9 @@ export class SyncClient<T = Record<string, unknown>> {
     if (this.running) return;
     this.running = true;
     this.paused = false;
+    if (this.mode === 'rows' && this.info) this.reportRowsAddedWhileStopped();
     if (this.mode === 'rows' && !this.unlisten) {
-      this.unlisten = this.adapter!.onLocalRowChanges((e) => this.onEngineRows(e));
+      this.unlisten =this.adapter!.onLocalRowChanges((e) => this.onEngineRows(e));
     }
     try {
       if (!(await this.load())) return;
@@ -320,6 +336,28 @@ export class SyncClient<T = Record<string, unknown>> {
     if (!this.running) return;
     this.startFollowing();
     this.kick();
+  }
+
+  /**
+   * Rows the engine gained while the client was stopped never reached `onEngineRows`, and the
+   * next load replaces the engine's rows. Each is reported as `rejected` and not sent: a
+   * restarted client may be far behind the server, or running for another session, and a
+   * write that nobody asked for at restart time could re-create data that others removed.
+   * The app can add the row again if it still wants it.
+   */
+  private reportRowsAddedWhileStopped(): void {
+    const info = this.info!;
+    for (const key of this.adapter!.keys()) {
+      if (this.rows.has(key)) continue;
+      const data = this.adapter!.getData(key) ?? {};
+      const values: Record<string, unknown> = {};
+      for (const col of info.columns) if (col.key in data) values[col.key] = data[col.key];
+      this.emit({
+        type: 'rejected',
+        operation: { op: 'add', key, values: values as WireValues },
+        error: { code: 'unknown_row', message: `Row ${key} was added while the client was stopped, so it was not sent` },
+      });
+    }
   }
 
   /** Stop following and sending. Pending operations are kept. `start` begins again. */
@@ -470,6 +508,20 @@ export class SyncClient<T = Record<string, unknown>> {
   }
 
   /**
+   * Remember a removed key so this client never reuses it. The server keeps the authoritative
+   * record and answers `duplicate_key` for a retired key, so this set is only an early local
+   * check. It holds the newest MAX_RETIRED_KEYS keys. If the app reuses a key older than that,
+   * the server rejects the add with `duplicate_key`, so a key is still never accepted twice.
+   */
+  private retire(key: string): void {
+    this.retired.delete(key);
+    this.retired.add(key);
+    if (this.retired.size > MAX_RETIRED_KEYS) {
+      this.retired.delete(this.retired.values().next().value as string);
+    }
+  }
+
+  /**
    * Row adds, removes and moves made on the engine by the app or a row drag. The engine has
    * already applied them, so they are only recorded and sent. Changes this client makes
    * carry `SYNC_SOURCE` and never arrive here.
@@ -525,7 +577,7 @@ export class SyncClient<T = Record<string, unknown>> {
     const op: Operation = { op: 'remove', key };
     if (!this.hasPending(key)) op.baseVersion = row.version;
     row.pendingRemove = true;
-    this.retired.add(key);
+    this.retire(key);
     if (this.mode === 'rows') this.adapter!.remove(key);
     this.queue.push(op);
     this.pump();
@@ -602,6 +654,9 @@ export class SyncClient<T = Record<string, unknown>> {
           ...(grouped ? { groupKeys: (request.groupKeys ?? []) as WireScalar[] } : {}),
           ...(aggregates.length > 0 ? { aggregates: aggregates.map((a) => ({ colKey: String(a.colKey), fn: a.fn })) } : {}),
         });
+        if (!validTotal(res.totalRows)) {
+          throw new TransportError('bad_response', 'The server gave a row count that is not a whole number of 0 or more');
+        }
         if (res.groups) {
           return {
             rows: [],
@@ -702,6 +757,9 @@ export class SyncClient<T = Record<string, unknown>> {
         if (res.seq !== seq) {
           stable = false;
           break;
+        }
+        if (!validTotal(res.totalRows) || res.rows.length !== Math.min(size, res.totalRows - start)) {
+          throw new TransportError('bad_response', 'The server gave a row count its pages do not match');
         }
         total = res.totalRows;
         lowest = Math.min(lowest, res.seq);
@@ -1234,6 +1292,11 @@ export class SyncClient<T = Record<string, unknown>> {
     if (this.resyncing) return;
     if (ev.seq <= this.lastSeq) return;
     if (ev.seq > this.lastSeq + 1) {
+      if (!this.held.has(ev.seq) && this.held.size >= MAX_HELD_EVENTS) {
+        // A server that runs this far ahead of the gap is not worth waiting for: read again
+        void this.resync({ type: 'reset', table: this.table, reason: 'expired', seq: this.lastSeq } as ResetReply);
+        return;
+      }
       this.held.set(ev.seq, ev);
       void this.catchUp(this.followGen);
       return;
@@ -1348,7 +1411,7 @@ export class SyncClient<T = Record<string, unknown>> {
         const row = this.rows.get(entry.key);
         if (!row || entry.version <= row.version) break;
         row.version = entry.version;
-        Object.assign(row.values, entry.fields);
+        copyFields(row.values, entry.fields);
         if (!own) {
           const ext = this.external.get(entry.key) ?? { version: entry.version, columns: new Set<string>() };
           ext.version = entry.version;
@@ -1361,7 +1424,7 @@ export class SyncClient<T = Record<string, unknown>> {
       case 'remove': {
         const i = this.order.indexOf(entry.key);
         if (i >= 0) this.order.splice(i, 1);
-        this.retired.add(entry.key);
+        this.retire(entry.key);
         if (this.rows.delete(entry.key)) this.adapter!.remove(entry.key);
         if (own || structuralBusy) this.orderDirty = true;
         break;
@@ -1393,7 +1456,7 @@ export class SyncClient<T = Record<string, unknown>> {
           if (entry.version <= row.version) break;
           const was = this.groupPath(row.values);
           row.version = entry.version;
-          Object.assign(row.values, entry.fields);
+          copyFields(row.values, entry.fields);
           // Show the new values at once, then let blocks refetch if the row may now sort or filter elsewhere
           this.adapter?.patchLoaded(entry.key, this.displayData(entry.key));
           if (this.usedByView(fields, true)) this.invalidateQueued = true;
@@ -1423,7 +1486,7 @@ export class SyncClient<T = Record<string, unknown>> {
       case 'remove':
         if (this.view.group.length > 0) this.markGroupPath(row ? this.groupPath(row.values) : null);
         this.rows.delete(entry.key);
-        this.retired.add(entry.key);
+        this.retire(entry.key);
         if (this.view.group.length === 0) this.invalidateQueued = true;
         break;
     }

@@ -31,6 +31,8 @@ function cg_settings(): array
         'sse' => getenv('CG_SSE') === '1',
         'conformance' => getenv('CG_CONFORMANCE') === '1',
         'token' => (string) (getenv('CG_TOKEN') ?: ''),
+        // With a token set, CORS is off unless this names the one origin allowed. Without a token it is open.
+        'cors' => getenv('CG_CORS_ORIGIN') ?: (getenv('CG_TOKEN') ? '' : '*'),
         'history' => 1000,
     ];
 }

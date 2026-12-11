@@ -1,6 +1,8 @@
 name: Release
 
 # Publishes @cobalt-grid/core, react, web-components, vue, sync and codemod to npm.
+# A build job with read access builds, tests and packs the tarballs. A separate publish job,
+# the only one with id-token: write, publishes exactly those tarballs.
 # Runs only for a version tag such as v1.1.0. It never runs on a branch push,
 # a pull request or a manual dispatch.
 #
@@ -20,24 +22,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     # Second guard on top of the trigger: only a real tag, never a branch.
     if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    environment: npm
     permissions:
       contents: read
-      # Required for npm provenance.
-      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
-          registry-url: https://registry.npmjs.org
 
       - name: Require the tag commit to be on main
         run: |
@@ -62,21 +60,56 @@ jobs:
       - run: npm run check:packages
       - run: npm run smoke:consumer
 
+      # The tarballs that were tested are the ones that get published.
+      - name: Pack
+        run: |
+          mkdir tarballs
+          for pkg in core react web-components vue sync codemod; do
+            npm pack --workspace="@cobalt-grid/$pkg" --pack-destination tarballs
+          done
+          ls -l tarballs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tarballs
+          path: tarballs/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      # Required for npm provenance. Only this job has it, and it runs no project code.
+      id-token: write
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: tarballs
+          path: tarballs
+
       # Dependency order: core first, then the packages that depend on it.
       # A version with a hyphen, such as 1.1.0-rc.1, goes to the `next` tag.
       - name: Publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          version="${GITHUB_REF_NAME#v}"
           case "$GITHUB_REF_NAME" in
             *-*) dist_tag=next ;;
             *) dist_tag=latest ;;
           esac
           for pkg in core react web-components vue sync codemod; do
             # A rerun after a partial failure carries on past what is already published
-            if npm view "@cobalt-grid/$pkg@${GITHUB_REF_NAME#v}" version >/dev/null 2>&1; then
+            if npm view "@cobalt-grid/$pkg@$version" version >/dev/null 2>&1; then
               echo "@cobalt-grid/$pkg is already published"
               continue
             fi
-            npm publish --workspace="@cobalt-grid/$pkg" --provenance --access public --tag "$dist_tag"
+            npm publish "tarballs/cobalt-grid-$pkg-$version.tgz" --provenance --access public --tag "$dist_tag"
           done

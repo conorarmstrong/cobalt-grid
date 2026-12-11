@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { CobaltGrid, type CobaltGridApi } from '@cobalt-grid/react';
 import type { ColumnDef, GridEngine, GridState, SelectOption } from '@cobalt-grid/core';
+import { daysUntil } from './daysUntil';
 import {
   buildAccounts,
   buildOrgTree,
@@ -173,7 +174,7 @@ const AccountDetail: React.FC<{ account: AccountRecord }> = ({ account }) => {
   const paid = orders.filter((o) => o.status === 'Paid').reduce((s, o) => s + o.amount, 0);
   const open = orders.filter((o) => o.status === 'Open').reduce((s, o) => s + o.amount, 0);
   const overdue = orders.filter((o) => o.status === 'Overdue').reduce((s, o) => s + o.amount, 0);
-  const daysToRenewal = Math.round((Date.parse(`${account.renewal}T00:00:00Z`) - Date.now()) / 86400000);
+  const daysToRenewal = daysUntil(account.renewal);
   const facts: Array<[string, string]> = [
     ['Account', account.id],
     ['Owner', account.owner],

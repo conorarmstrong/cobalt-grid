@@ -133,6 +133,33 @@ export function resolveArray(sf: ts.SourceFile, expr: ts.Expression | undefined)
   return found;
 }
 
+/**
+ * Columns added to a list after it was built are not converted, so each add is reported.
+ * Only a list named by an identifier can be added to.
+ */
+export function flagLaterColumns(ctx: Ctx, expr: ts.Expression | undefined): void {
+  if (!expr) return;
+  const id = unwrap(expr);
+  if (!ts.isIdentifier(id)) return;
+  const visitNode = (n: ts.Node): void => {
+    if (
+      ts.isCallExpression(n) &&
+      ts.isPropertyAccessExpression(n.expression) &&
+      ['push', 'unshift', 'splice'].includes(n.expression.name.text) &&
+      ts.isIdentifier(n.expression.expression) &&
+      n.expression.expression.text === id.text
+    ) {
+      const { line, character } = ctx.sf.getLineAndCharacterOfPosition(n.getStart(ctx.sf));
+      const seen = ctx.findings.some((f) => f.line === line + 1 && f.column === character + 1 && f.construct === `${id.text}.${(n.expression as ts.PropertyAccessExpression).name.text}`);
+      if (!seen) {
+        ctx.todoBefore(n, `${id.text}.${n.expression.name.text}`, 'columns added to the list after it is built are not converted: convert them by hand');
+      }
+    }
+    ts.forEachChild(n, visitNode);
+  };
+  visitNode(ctx.sf);
+}
+
 function booleanLiteralMap(expr: ts.Expression | undefined): Map<string, boolean> | undefined {
   if (!expr || !ts.isObjectLiteralExpression(unwrap(expr))) return undefined;
   const out = new Map<string, boolean>();
@@ -155,7 +182,12 @@ export function convertGridElement(ctx: Ctx, el: Opening, platform: Platform, co
   const attrs = new Map<string, ts.JsxAttribute>();
   for (const a of el.attributes.properties) {
     if (ts.isJsxSpreadAttribute(a)) commentOutAttr(ctx, a, 'spread props', 'spread props cannot be analysed, so none of their props were converted');
-    else attrs.set(attrName(a), a);
+    else {
+      const earlier = attrs.get(attrName(a));
+      // React uses the last one, so the earlier one is dead. Say so rather than drop it unseen.
+      if (earlier) commentOutAttr(ctx, earlier, attrName(a), `the attribute ${attrName(a)} is given more than once on this element and the last one is used, so this one was commented out`);
+      attrs.set(attrName(a), a);
+    }
   }
   const handled = new Set<string>();
   const cc: ColumnContext = {};
@@ -192,6 +224,7 @@ export function convertGridElement(ctx: Ctx, el: Opening, platform: Platform, co
     handled.add(colsAttr.name.getText());
     if (platform === 'ag') renameAttr(ctx, colsAttr, 'columns');
     const arr = resolveArray(ctx.sf, attrExpr(colsAttr));
+    flagLaterColumns(ctx, attrExpr(colsAttr));
     if (arr) {
       if (!converted.has(arr)) {
         converted.add(arr);

@@ -8,7 +8,7 @@ const numbered = (sql) => {
   return sql.replace(/\?/g, () => `$${++n}`);
 };
 
-export async function openPostgres({ url, poolSize = 10 }) {
+export async function openPostgres({ url, poolSize = 10, log = (...args) => console.error(...args) }) {
   let pg;
   try {
     ({ default: pg } = await import('pg'));
@@ -21,8 +21,8 @@ export async function openPostgres({ url, poolSize = 10 }) {
     // bigint (type 20) comes back as a string by default. Sequence numbers and positions fit a double.
     types: { getTypeParser: (id, format) => (id === 20 ? Number : pg.types.getTypeParser(id, format)) },
   });
-  // An idle client that loses its connection must not crash the process.
-  pool.on('error', () => {});
+  // An idle client that loses its connection must not crash the process, but it must be seen.
+  pool.on('error', (err) => log('postgres pool error:', err?.message ?? err));
 
   const over = (c) => ({
     get: async (sql, params = []) => (await c.query(numbered(sql), params)).rows[0],

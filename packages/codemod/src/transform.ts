@@ -3,7 +3,7 @@ import { applyEdits, Ctx, EditConflictError, type Finding, type Platform, unwrap
 import { convertColumns, convertSingleColumn } from './columns.js';
 import { collectApiNames, convertApiCall } from './calls.js';
 import { collectImports, finishImports, type ImportInfo } from './imports.js';
-import { convertGridElement, resolveArray } from './jsx.js';
+import { convertGridElement, flagLaterColumns, resolveArray } from './jsx.js';
 import { flagOtherModuleUses } from './other-uses.js';
 
 export interface TransformResult {
@@ -65,7 +65,10 @@ function convertAnnotated(ctx: Ctx, info: ImportInfo, converted: Set<ts.ArrayLit
     if (ts.isVariableDeclaration(n) || ts.isPropertyDeclaration(n)) {
       const platform = typeIsColumnArray(n.type, info);
       if (platform && n.type && n.initializer) {
-        if (isArrayType(n.type)) handleArray(resolveArray(ctx.sf, n.initializer), platform);
+        if (isArrayType(n.type)) {
+          handleArray(resolveArray(ctx.sf, n.initializer), platform);
+          if (ts.isIdentifier(n.name)) flagLaterColumns(ctx, n.name);
+        }
         else if (ts.isObjectLiteralExpression(unwrap(n.initializer))) convertSingleColumn(ctx, unwrap(n.initializer) as ts.ObjectLiteralExpression, platform, counter);
       }
     }
@@ -120,7 +123,11 @@ export function transformSource(source: string, file: string): TransformResult {
     if (ctx.skip.has(n)) return;
     if (ts.isIdentifier(n)) {
       const to = info.renames.get(n.text);
-      if (to && isReference(n)) ctx.replaceNode(n, to);
+      if (to === 'CobaltGrid' && n.parent && ts.isTypeReferenceNode(n.parent) && n.parent.typeName === n) {
+        // The component is a value. A type argument such as useRef<AgGridReact> has no Cobalt Grid equivalent.
+        ctx.todoBefore(n, n.text, 'a grid component used as a type has no Cobalt Grid equivalent: use apiRef, whose current value is the API');
+        ctx.replaceNode(n, 'unknown');
+      } else if (to && isReference(n)) ctx.replaceNode(n, to);
     } else if (ts.isTypeReferenceNode(n) && ts.isIdentifier(n.typeName) && n.typeArguments && n.typeArguments.length > 1) {
       const to = info.renames.get(n.typeName.text);
       if (to && DROP_EXTRA_ARGS.has(to)) ctx.add(n.typeArguments[0].end, n.typeArguments[n.typeArguments.length - 1].end, '');

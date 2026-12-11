@@ -12,16 +12,20 @@ Options:
   --dry-run        Print a diff and change nothing.
   --report <file>  Write the report to <file>. A .json name gives JSON, anything else Markdown.
                    Default when files are written: cobalt-grid-codemod-report.md
+  --strict         Exit 1 when anything was left unconverted, including unsupported
+                   files and skipped directories that mention AG Grid or MUI DataGrid.
   -h, --help       Show this help.
 `;
 
 function main(argv: string[]): number {
   const paths: string[] = [];
   let dryRun = false;
+  let strict = false;
   let report: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--dry-run') dryRun = true;
+    else if (a === '--strict') strict = true;
     else if (a === '--report') {
       report = argv[++i];
       if (!report) {
@@ -64,7 +68,11 @@ function main(argv: string[]): number {
   for (const f of result.findings.filter((x) => x.level === 'unconverted')) {
     console.error(`${path.relative(root, f.file)}:${f.line}:${f.column} ${f.construct}: ${f.reason}`);
   }
-  return 0;
+  if (result.skippedDirs.length) {
+    const names = result.skippedDirs.map((d) => path.relative(root, d)).join(', ');
+    console.error(`Skipped directories by name: ${names}`);
+  }
+  return strict && unconverted > 0 ? 1 : 0;
 }
 
 process.exitCode = main(process.argv.slice(2));
