@@ -199,12 +199,12 @@ describe('filter buttons and rules', () => {
 });
 
 describe('value lists', () => {
-  const names = (m: ReturnType<typeof mount>) => qa(pop(), '.cg-check-label').map((e) => e.textContent);
+  const names = () => qa(pop(), '.cg-check-label').map((e) => e.textContent);
   it('uses your order and labels', () => {
     const m = mount({ columns: cols({ city: { filterParams: { values: [{ value: 'Rome', label: 'Roma' }, 'Cork', { value: 'Oslo' }] } } }) });
     openFilter(m, 'city');
     tab('Values');
-    expect(names(m)).toEqual(['Roma', 'Cork', 'Oslo']);
+    expect(names()).toEqual(['Roma', 'Cork', 'Oslo']);
     click(qa(pop(), '.cg-check-row input')[2]); // Cork
     expect(m.api.engine.getState().filters).toEqual([{ colKey: 'city', operator: 'in', value: ['Rome', 'Oslo'] }]);
   });
@@ -227,13 +227,13 @@ describe('value lists', () => {
     fail = false;
     click(button('Retry'));
     await wait(300);
-    expect(names(m)).toEqual(['Cork (all)', 'Oslo']);
+    expect(names()).toEqual(['Cork (all)', 'Oslo']);
     setValue(q<HTMLInputElement>(pop(), 'input[type="search"]') as HTMLInputElement, 'co');
     await wait(100);
     expect(calls.at(-1)).toBe('');
     await wait(300);
     expect(calls.at(-1)).toBe('co');
-    expect(names(m)[0]).toBe('Cork (co)');
+    expect(names()[0]).toBe('Cork (co)');
     // A tick on a listed value keeps the values the list does not hold
     act(() => m.api.engine.setColumnFilter({ colKey: 'city', operator: 'in', value: ['Rome', 'Oslo'] }));
     click(qa(pop(), '.cg-check-row input')[1]);

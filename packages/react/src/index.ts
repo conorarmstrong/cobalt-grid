@@ -38,6 +38,7 @@ export type {
   ColumnVisibilityEvent,
 } from './hooks/useColumnEvents.js';
 export type { PagerParams, PageSizeOption } from './components/grid/Pager.js';
+export * from './components/FilterPanels.js';
 export type {
   BeforeCellChangeParams,
   BeforeCellChangeResult,

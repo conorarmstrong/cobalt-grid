@@ -321,6 +321,10 @@ The column menu, cell menu, export menu and columns panel open as popovers.
 
 In a right-to-left grid, popovers open towards the start side of their anchor, which is leftwards from a header or a cell, and the keys in this table are the same.
 
+Filter settings add a few keys. With an Apply button (`filterParams.buttons`), Enter in a condition box applies the conditions. The slider control is two range inputs, so Left and Right, Up and Down, Home, End, Page Up and Page Down move a thumb as they do in any browser. The tick box control cycles on Space. The autocomplete box offers its suggestions on Arrow Down, as a browser does for a list.
+
+In the [FiltersPanel and FilterBuilder](API.md#filterspanel-and-filterbuilder), every control is a native button, input or select in the tab order. A column name in the panel is a button that opens or closes its editor on Enter or Space, and says so with `aria-expanded`. The builder's groups are named groups.
+
 The first enabled item takes focus when a menu opens. In the columns panel and the filter panel, the first input takes focus. A click outside the popover, or a resize of the window, also closes it.
 
 When a popover closes, focus returns to where it came from. The export menu and the columns panel return it to their toolbar button. The column menu and the cell menu return it to the grid, so a header cell that was focused stays focused.

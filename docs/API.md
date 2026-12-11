@@ -52,7 +52,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | Name | Package | Description |
 | --- | --- | --- |
 | `preload(...parts)` | all three | Loads parts before they are needed, or every part when none is named. Resolves when they are ready and rejects if one cannot be loaded. |
-| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'filters' \| 'filterBuilder'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'filters'` and `'filterBuilder'` are the standalone [FiltersPanel and FilterBuilder](#filterspanel-and-filterbuilder). |
 | `CorePart` | core, web-components | `'formulas' \| 'export'`. What `preload` takes elsewhere. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
 | `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |
@@ -317,6 +317,9 @@ interface RemoteCursor {
 | `groupTotals` | `'top' \| 'bottom'` | none | A totals row at that end of each open group. Follows the prop when it changes. See [Group and grand totals](#group-and-grand-totals). |
 | `grandTotal` | `'top' \| 'bottom'` | none | A pinned totals row for the filtered rows, over all pages. Follows the prop when it changes. See [Group and grand totals](#group-and-grand-totals). |
 | `serverSide` | `ServerDataSource<T>` | none | Initial value only. Create the data source once, for example with `useMemo`. The engine has `setServerSide` to swap it later. |
+| `ignoreAccents` | `boolean` | `false` | Live. Quick search and text conditions treat `e` and `é` as the same letter. A column's `filterParams.ignoreAccents` wins. Regular expressions and set filters are not changed. See [Filter settings and search](#filter-settings-and-search). |
+| `searchOptions` | `QuickSearchOptions` | none | Live. How quick search reads its text: any word, quoted phrases, exclusions and chosen columns. A new object with the same settings is not a change. |
+| `externalFilter` | `((row: GridRow<T>) => boolean) \| null` | none | Live. Your own test, applied with the column filters and quick search. Return `true` to keep the row. A new function replaces the old one. It has no effect on a server-side grid. See [Filter settings and search](#filter-settings-and-search). |
 
 "Initial value only" means the engine is created once from the first render's props. To change these later, call the engine through `apiRef` or `onGridReady`, for example `api.engine.setPivot({ enabled: true, ... })`.
 
@@ -429,6 +432,7 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `filterOperators` | `Array<FilterOperator \| CustomFilterOperator>` | the usual list for the type | The conditions the filter menu offers. A built-in name keeps that condition, in this order. An object `{ key, label, test(value, filterValue, row), valueless? }` adds your own. `label` is not translated. See [Own conditions and filter components](#own-conditions-and-filter-components). |
 | `filterComponent` | `(params: FilterComponentParams) => ReactNode` | none | React only. Your own filter tab for the column. It gets `{ column, value, onChange, close }`. `onChange(undefined)`, `null` or `''` clears the filter. It stores its value under the operator `custom`, and `filterTest` decides which rows pass. |
 | `filterTest` | `(value, filterValue, row) => boolean` | none | The test for a `filterComponent` filter. Without it, that filter matches every row and `getFilterProblems` reports an unknown operator. |
+| `filterParams` | `FilterParams` | none | Settings for this column's filter: match rules, allowed characters, date limits, buttons, named date ranges, another control, your own value list and counts. See [Filter settings and search](#filter-settings-and-search). |
 | `suppressMenu` | `boolean` | `false` | Hides the menu button and the header right-click menu. |
 
 ### Row class and style
@@ -677,6 +681,49 @@ The filter is stored with `operator: 'vowel'`. A column's own condition is known
 
 The value goes to `onChange`, and is stored as `{ operator: 'custom', value }`. The tab has a Clear button of its own. `filterTest` runs for every row. In server-side mode the filter is sent with `operator: 'custom'` and the value. The floating filter box is read only for these filters.
 
+### Filter settings and search
+
+`ColumnDef.filterParams` holds the settings of one column's filter. All are optional, and a column without it filters as before.
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `caseSensitive` | `boolean` | `false` | Text conditions tell capitals apart. A condition's own `caseSensitive` wins. The menu writes it into each filter it makes, so a server sees it. |
+| `ignoreAccents` | `boolean` | grid `ignoreAccents` | Text conditions treat `e` and `é` as the same letter. Letters with no accent, such as `ø` and `ß`, are not changed. Regular expressions and set filters are not changed. |
+| `trimInput` | `boolean` | `false` | The menu removes spaces from the start and end of what is typed. |
+| `allowedChars` | `string` | none | A regular expression that one typed character must match, such as `'[0-9.,-]'`. Other characters are dropped as they are typed. An expression that is invalid is ignored. |
+| `minDate`, `maxDate` | `string \| Date` | none | The limits of the date boxes in the menu. A date outside them marks the box invalid and is left out of the filter. |
+| `buttons` | `FilterButton[]` | none | Buttons under the conditions, in the order given. Without `'apply'`, conditions apply as you type, as they always did. With it they apply on Apply, or on Enter in a box. `'clear'` empties the boxes and changes nothing else. `'reset'` empties them and removes the filter. `'cancel'` puts back the filter the menu opened with, and closes it. Not shown with `control`, and not on the value list. Without `buttons` the menu has its Clear button. |
+| `defaultOperator` | `FilterOperator \| string` | first offered | The condition a new row starts with, if the column offers it. It also starts the floating filter picker. |
+| `relativeDates` | `boolean \| RelativeDate[]` | off | Offer the `relative` condition on a date column, with all named ranges or those listed. |
+| `weekStartsOn` | `0 \| 1 \| 2 \| 3 \| 4 \| 5 \| 6` | `1` | The first day of the week for `thisWeek`, `lastWeek` and `nextWeek`. 0 is Sunday. |
+| `floatingOperator` | `boolean` | `false` | A condition picker beside the floating filter box. The box then holds only the value, so `>` is not read as a condition. `between` takes `5..10`. The picker offers the same conditions as the menu, and the box and picker follow filters set elsewhere. A column with several filters, or a set filter, falls back to the usual box. |
+| `control` | `FilterControl` | none | Replaces the condition tab. `'slider'` is two range inputs over the column's lowest and highest number and sets `between`. `'dateRange'` is From and To dates, and a list of named ranges when `relativeDates` is on. `'autocomplete'` is a box with the column's values as suggestions: a name from the list sets `equals` and other text sets `contains`. `'checkbox'` cycles any, ticked and not ticked on a boolean column. The value list tab is not offered. |
+| `values` | `Array<unknown \| FilterValueOption> \| ((params: FilterValuesParams) => Promise<Array<unknown \| FilterValueOption>>)` | the column's values | The value list, in your order and with your labels. An entry is a value, or `{ value, label }`. A function is called when the menu opens and again 250 ms after the user stops typing in the search box, with the text typed. It is meant for a server, which narrows the list. It shows a loading line, and an error line with Retry. An answer to an older call is dropped. Ticking a value keeps the values in the filter that the answer does not list. With `values`, the list tab is always offered, and server-side grids get a list too. |
+| `valueCounts` | `boolean` | `false` | Show how many rows hold each value, among the rows the column's own filter is not hiding. It reads every row when the menu opens and when other filters change. Server-side grids show no counts. |
+
+A `relative` condition is stored as `{ operator: 'relative', value: 'thisWeek' }`. It is read when the filter runs, from the local date, as a range of whole days. It works on `date` and `datetime` columns, and a `datetime` compares days. A filter kept over midnight is not moved until the rows are filtered again. A server-side grid sends it as it is, and your data source works out the dates. A name that is not a `RelativeDate` matches nothing, and `getFilterProblems` reports `unknownRelativeDate`.
+
+`GridOptions.ignoreAccents`, `searchOptions` and `externalFilter` are grid-wide. `searchOptions` is a `QuickSearchOptions`:
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `match` | `'all' \| 'any'` | `'all'` | `'all'`: every word must be found in the row. `'any'`: one word is enough. |
+| `phrases` | `boolean` | `false` | Read `"two words"` as one term. Without it quotes are plain characters. |
+| `exclude` | `boolean` | `false` | Read `-word` as a word the row must not hold. `-"two words"` leaves out a phrase. A lone `-` is plain text. A search of exclusions only keeps every other row. |
+| `columns` | `ColumnKey[]` | every column with text | Search only these columns. |
+
+Search matches the text the cells show, without case. With `match: 'any'` and exclusions, a row needs one of the words and none of the excluded ones. Server-side grids send the typed text as it is in `quickSearch`, and your data source decides what it means.
+
+`externalFilter` is your own test, called once per row each time the rows are filtered. Keep it cheap, and keep its identity steady with `useCallback` or a function outside the component, because a new function filters again. When what it reads changes without the function changing, call `engine.refreshExternalFilter()`.
+
+```tsx
+const [region, setRegion] = useState('EMEA');
+const onlyRegion = useCallback((row: GridRow<Sale>) => row.data.region === region, [region]);
+<CobaltGrid rows={sales} columns={columns} externalFilter={onlyRegion} ignoreAccents searchOptions={{ match: 'any', phrases: true, exclude: true }} />
+```
+
+The custom element's filter menu does not show these buttons, controls, value lists or the condition picker. The match rules of a column's `filterParams` still apply to its filters.
+
 ## Renderer, editor and menu types
 
 ### CellRendererParams
@@ -916,10 +963,18 @@ Plain records passed as `rows` are wrapped. The id comes from `getRowId`, then `
 | `FilterCondition` | `operator`, `value?`, `valueTo?`, `caseSensitive?`. One condition of a `ColumnFilter`, without its column. |
 | `CustomFilterOperator` | `key: string`, `label: string`, `test: (value, filterValue, row) => boolean`, `valueless?: boolean`. A column's own condition. See `ColumnDef.filterOperators`. |
 | `FilterComponentParams` | `column`, `value`, `onChange(value)`, `close()`. What a React `filterComponent` is given. |
-| `CompoundFilter` | `logic: 'AND' \| 'OR'`, `conditions: Array<ColumnFilter \| CompoundFilter>`. Nests to any depth. The built-in UI does not create these. Set one with `setCompoundFilter`. To tell the two apart in a `conditions` list, test `'logic' in condition`. A `ColumnFilter` has `extraLogic`, not `logic`. |
+| `CompoundFilter` | `logic: 'AND' \| 'OR'`, `conditions: Array<ColumnFilter \| CompoundFilter>`. Nests to any depth. The [FilterBuilder](#filterspanel-and-filterbuilder) edits it, and the grid menus do not. Set one with `setCompoundFilter`. To tell the two apart in a `conditions` list, test `'logic' in condition`. A `ColumnFilter` has `extraLogic`, not `logic`. |
 | `PaginationState` | `enabled: boolean`, `pageIndex: number` (zero based), `pageSize: number`. |
+| `FilterParams` | The settings of `ColumnDef.filterParams`. See [Filter settings and search](#filter-settings-and-search). |
+| `FilterButton` | `'apply' \| 'reset' \| 'clear' \| 'cancel'`. A button of the filter menu. |
+| `FilterControl` | `'slider' \| 'dateRange' \| 'autocomplete' \| 'checkbox'`. The control `FilterParams.control` picks. |
+| `FilterValueOption` | `value: unknown`, `label?: string`. One entry of `FilterParams.values`. |
+| `FilterValuesParams` | `column`, `search: string`. What a `FilterParams.values` function is given. |
+| `RelativeDate` | `'today' \| 'yesterday' \| 'tomorrow' \| 'thisWeek' \| 'lastWeek' \| 'nextWeek' \| 'thisMonth' \| 'lastMonth' \| 'nextMonth' \| 'thisQuarter' \| 'lastQuarter' \| 'nextQuarter' \| 'thisYear' \| 'lastYear' \| 'nextYear' \| 'last7Days' \| 'last30Days' \| 'next7Days' \| 'next30Days'`. The value of a `relative` condition. |
+| `QuickSearchOptions` | `match?: 'all' \| 'any'`, `phrases?: boolean`, `exclude?: boolean`, `columns?: ColumnKey[]`. See `GridOptions.searchOptions`. |
+| `FilterFacets` | `counts: Map<unknown, number>`, `min: number \| string \| null`, `max: number \| string \| null`. What `engine.getFilterFacets` returns. |
 
-`FilterOperator` is `'contains' \| 'notContains' \| 'equals' \| 'notEquals' \| 'startsWith' \| 'endsWith' \| 'gt' \| 'gte' \| 'lt' \| 'lte' \| 'between' \| 'in' \| 'notIn' \| 'isEmpty' \| 'isNotEmpty' \| 'regex'`.
+`FilterOperator` is `'contains' \| 'notContains' \| 'equals' \| 'notEquals' \| 'startsWith' \| 'endsWith' \| 'gt' \| 'gte' \| 'lt' \| 'lte' \| 'between' \| 'in' \| 'notIn' \| 'isEmpty' \| 'isNotEmpty' \| 'regex' \| 'relative'`.
 
 How the operators behave is described under [Filtering](GETTING_STARTED.md#filtering).
 
@@ -1124,7 +1179,10 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `setFilters` | `(filters: ColumnFilter[]) => void` | Replaces column filters and returns to page 1. |
 | `setColumnFilter` | `(filter: ColumnFilter \| null, colKey?: ColumnKey) => void` | Sets or clears the filter for one column. Pass `null` plus `colKey` to clear. |
 | `setCompoundFilter` | `(compoundFilter: CompoundFilter \| null) => void` | Sets the compound filter. |
-| `getFilterProblems` | `() => FilterProblemReport[]` | The filters, and the conditions of the compound filter, that do nothing useful. Each is `{ colKey, operator, reason }`. `reason` is a `FilterProblem`: `unknownColumn`, `unknownOperator`, `invalidRegex`, `regexTooLong`, `regexUnsafe` or `unreadableBetween`. Setting a filter never throws. In development, with `NODE_ENV` set to `development`, each distinct problem is also logged once with `console.warn`. |
+| `setFilterOptions` | `(options: { ignoreAccents?, searchOptions?, externalFilter? }) => void` | Changes how filters and quick search match, then filters again and returns to page 1. A setting left out goes back to its default. The grid props of the same names call it. |
+| `refreshExternalFilter` | `() => void` | Runs `externalFilter` again. Call it after something the function reads has changed. |
+| `getFilterFacets` | `(colKey: ColumnKey) => FilterFacets` | Rows per value, and the smallest and largest value, of a column, among the rows that pass every other filter, quick search and `externalFilter`. Counts are keyed as a set filter keys values. Empty on a server-side grid. It reads every row, so call it when a menu opens and not per frame. |
+| `getFilterProblems` | `() => FilterProblemReport[]` | The filters, and the conditions of the compound filter, that do nothing useful. Each is `{ colKey, operator, reason }`. `reason` is a `FilterProblem`: `unknownColumn`, `unknownOperator`, `invalidRegex`, `regexTooLong`, `regexUnsafe`, `unreadableBetween` or `unknownRelativeDate`. Setting a filter never throws. In development, with `NODE_ENV` set to `development`, each distinct problem is also logged once with `console.warn`. |
 | `clearFilters` | `() => void` | Clears column filters, the compound filter and quick search. |
 | `setPagination` | `(partial: Partial<PaginationState>) => void` | Merges paging settings. |
 | `setPageIndex` | `(pageIndex: number) => void` | Zero based. Clamped during recompute. |
@@ -1451,11 +1509,13 @@ These pure functions power the engine and can be used on their own.
 | `formatCellValue(value, row, column)` | Display text. `valueFormatter` first, then the data type formatter (`true` or `false`, numbers, currency and dates). Uses the column's `locale`, or en-US numbers and `yyyy-mm-dd` dates without one. |
 | `toISODate(value)` | The calendar day of a `Date` or date text as `yyyy-mm-dd`, or `null`. A `Date` at exactly midnight UTC is that UTC day. Any other is its day in local time. |
 | `toWallClockMs(value)` | The date and time a value shows, as milliseconds whose UTC fields hold it, or `null`. |
-| `naturalCollator(locale?)`, `foldCase(text, locale?)` | The collator that sorts text and set-filter values, and the lower-casing that search and text filters use. With a `locale` the collator follows it and `foldCase` folds Turkish, Azeri and Lithuanian capitals correctly. Without one they follow the host and `toLowerCase()`. No accents are folded. |
+| `naturalCollator(locale?)`, `foldCase(text, locale?)` | The collator that sorts text and set-filter values, and the lower-casing that search and text filters use. With a `locale` the collator follows it and `foldCase` folds Turkish, Azeri and Lithuanian capitals correctly. Without one they follow the host and `toLowerCase()`. No accents are folded. See `ignoreAccents` for that. |
 | `numberToEditText(n, locale)`, `normalizeNumberText(text, locale)` | A number as the locale types it, and typed text in the form JavaScript reads. |
 | `filterValueKey(value, column)` | What a set filter compares. Date columns compare days. |
-| `filterRows(rows, columns, filters, compoundFilter, quickSearch, searchCache?)` | Applies column filters, the compound filter and quick search. |
-| `compileColumnFilter(filter, column)` | Turns a filter into a reusable predicate. A regex that is invalid or refused matches nothing, and only the first 500 characters of a cell are tested. |
+| `filterRows(rows, columns, filters, compoundFilter, quickSearch, searchCache?, options?)` | Applies column filters, the compound filter and quick search. `options` is a `FilterRowsOptions`: `ignoreAccents?`, `now?` (the moment `relative` conditions count from), `search?` (a `QuickSearchOptions`) and `external?` (your own test). |
+| `FilterRowsOptions` | The type of the `options` of `filterRows`. |
+| `computeFacets(rows, columns, filters, compound, quickSearch, options, column)` | What `engine.getFilterFacets` runs: counts per value and the range of one column, among the rows that pass every filter except the column's own. Returns a `FilterFacets`. |
+| `compileColumnFilter(filter, column, env?)` | Turns a filter into a reusable predicate. A regex that is invalid or refused matches nothing, and only the first 500 characters of a cell are tested. |
 | `validateFilter(filter, columns)` | Why a filter does nothing useful, as a `FilterProblem`, or `null`. Never throws. |
 | `regexRefusal(pattern)` | `'regexTooLong'`, `'regexUnsafe'` or `null`. Refuses a pattern longer than 200 characters, a repeated group (`*`, `+` or `{n,m}` above 1) that holds a quantifier or a quantified group, a repeated group with alternatives that do not each start with a different plain character, and more than three open-ended quantifiers in all. It is cautious and does not prove a pattern safe. It does not look at back references. |
 | `filterConditions(filter)` | A column filter as single-condition filters, the first condition and then `extraConditions`. `null` when `extraConditions` is not a list of objects. |
@@ -1686,6 +1746,23 @@ These are core utilities. The React component does not use any of them itself. T
 ## Standalone React components
 
 These use the `--cg-*` variables. Outside a grid they fall back to a dark palette. To theme them, wrap them in an element with classes `cg-vars` and a theme class such as `cg-theme-alpine`.
+
+### FiltersPanel and FilterBuilder
+
+Two components that sit beside the grid and are driven by its engine, so they fit a side bar or a dialog. Pass `api.engine`, or the engine from `useCobaltGrid`. Their code loads the first time one is drawn, as the parts `'filters'` and `'filterBuilder'`, and they draw nothing until it has. `preload('filters', 'filterBuilder')` loads them early. They use the `--cg-*` variables, so put them inside an element with the grid's theme classes.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `engine` | `GridEngine<T>` | required | The engine whose filters are shown and edited. |
+| `localeText` | `Partial<LocaleText>` | English | Words for the labels. Pass the grid's `localeText`. |
+| `locale` | `string` | none | `FiltersPanel` only. BCP 47 locale for the numbers in value counts. |
+| `className` | `string` | none | Added to the root element. |
+
+`FiltersPanel` (props type `FiltersPanelProps`) shows a quick search box, a box that narrows the column list, and every filterable column. A column's name opens the same editor its filter menu has, with its `filterParams`, under the name. A column with a filter shows what it does beside its name, and a button that removes it. Clear filters clears column filters, the compound filter and quick search. The panel follows changes made elsewhere.
+
+`FilterBuilder` (props type `FilterBuilderProps`) edits `engine.getState().compoundFilter`. A group joins its rows by AND or OR. Add condition adds a row: a column, a condition and a value. Add group nests a group, which starts with the other join. Changes apply after a short pause, and a row not yet filled in is left out of the filter and kept in the form. A condition it cannot edit, such as a value list, is shown as text and kept in the filter. A column filter with several conditions shows as a group. The builder follows a compound filter set elsewhere, and clearing filters empties it. In server-side mode the compound filter goes to your `getRows` with each request.
+
+Every control is a native input, select or button, in the tab order. The groups are `role="group"` with a name.
 
 ### Sparkline
 
@@ -2427,6 +2504,46 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `findPrev` | Previous match |
 | `findClose` | Close find |
 | `findCappedNote` | Search stopped at {n} matches. Narrow the text. |
+| `filterApply` | Apply |
+| `filterReset` | Reset |
+| `filterCancel` | Cancel |
+| `opRelative` | Relative date |
+| `relToday` | Today |
+| `relYesterday` | Yesterday |
+| `relTomorrow` | Tomorrow |
+| `relThisWeek` | This week |
+| `relLastWeek` | Last week |
+| `relNextWeek` | Next week |
+| `relThisMonth` | This month |
+| `relLastMonth` | Last month |
+| `relNextMonth` | Next month |
+| `relThisQuarter` | This quarter |
+| `relLastQuarter` | Last quarter |
+| `relNextQuarter` | Next quarter |
+| `relThisYear` | This year |
+| `relLastYear` | Last year |
+| `relNextYear` | Next year |
+| `relLast7Days` | Last 7 days |
+| `relLast30Days` | Last 30 days |
+| `relNext7Days` | Next 7 days |
+| `relNext30Days` | Next 30 days |
+| `filterProblemUnknownRelative` | This is not a date range the filter knows. |
+| `filterValuesLoading` | Loading values |
+| `filterValuesError` | Could not load the values. |
+| `filterValueCount` | {n} rows |
+| `filterRangeLow` | Lowest |
+| `filterRangeHigh` | Highest |
+| `filterRangeNote` | From {min} to {max} |
+| `filterFrom` | From |
+| `filterTo` | To |
+| `filterCheckbox` | Click to cycle: any, ticked, not ticked |
+| `filtersPanelNone` | No filters are set. |
+| `filterRemove` | Remove filter on {column} |
+| `builderAddGroup` | Add group |
+| `builderRemoveGroup` | Remove group |
+| `builderGroup` | Group |
+| `builderEmpty` | Add a condition to start. |
+| `builderColumn` | Column |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |

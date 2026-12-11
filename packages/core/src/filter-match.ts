@@ -13,7 +13,6 @@ const MARKS = /[̀-ͯ]/g;
 /** Removes accents: `é` becomes `e`. Letters with no accent, such as `ø` and `ß`, stay as they are. */
 export function foldAccents(text: string): string {
   // ASCII has nothing to fold, and most cells are ASCII
-  // eslint-disable-next-line no-control-regex
   if (/^[\u0000-\u007f]*$/.test(text)) return text;
   return text.normalize('NFD').replace(MARKS, '');
 }
