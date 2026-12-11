@@ -4,6 +4,8 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-11
+
 ### Changed
 
 - A number typed into a percent cell is a percentage, as in Google Sheets: `12.5` and `12.5%` both store `0.125`. The editor and formula bar open on `12.5%`. Percent filters and natural-language queries read percentages too. Pasting, stored values and saved filters are unchanged.

@@ -10,7 +10,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 
 | Area | State |
 | --- | --- |
-| Release | 1.1.1 tagged. Not on npm. |
+| Release | 1.1.2. Not on npm. |
 | Tests | Over 2,900 unit and component tests in jsdom, a Playwright suite in three browsers, 92 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A tag-only release workflow exists and has never run. |
 | Packages | Six, ESM only: core, react, web-components, vue, sync and codemod. The custom element also ships as one bundled file. |
@@ -26,7 +26,7 @@ The work below was done on the `integration/roadmap` branch on 10 and 11 Decembe
 | --- | --- |
 | Done | 1.3 to 1.8, 2.1, 2.3, 2.4, 2.5, 2.6 to 2.13, 3.1 to 3.18, 4.1 to 4.15, 5.1 to 5.11 |
 | Partly done | 2.2: axe runs on every demo, but nobody has done the manual pass with VoiceOver and NVDA. 2.5: the stored baseline was made on a busy machine and must be made again. 5.2: the StackBlitz links work only after the first npm release. 5.7: the translations need native speakers. |
-| Not started | 1.1, which is the owner's to do. 1.2 is settled: the first publish will be 1.1.1 or later. All of Phase 6: recommendations are in [docs/DECISIONS.md](docs/DECISIONS.md). 4.16 onwards. |
+| Not started | 1.1, which is the owner's to do. 1.2 is settled: the first publish will be 1.1.2 or later. All of Phase 6: recommendations are in [docs/DECISIONS.md](docs/DECISIONS.md). 4.16 onwards. |
 
 ## Phase 1: Ship it
 
