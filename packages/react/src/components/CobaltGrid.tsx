@@ -659,8 +659,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const col = s.visibleColumns[colIndex];
       if (!row || !col || row.kind === 'group' || row.kind === 'detail') return false;
       if (col.dataType === 'boolean' || col.dataType === 'sparkline') return false;
-      // Server-side rows are owned by the server; in-grid editing is not wired to it
-      if (s.serverSide.enabled) return false;
+      // Server-side rows are owned by the server; only a data source with updateRows takes edits
+      if (s.serverSide.enabled && !s.serverSide.editable) return false;
       const editable = isCellEditable(col, row, stateRef.current.treeData);
       if (!editable) return false;
       editInitialText.current = initialText ?? null;
@@ -839,8 +839,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const base = filename ?? 'grid-export';
     const cut: string[] = [];
     // Server rows that are not loaded are not in the file
-    if (s.serverSide.enabled && rows.length < s.filteredRowCount) {
-      cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() }));
+    if (s.serverSide.enabled && (rows.length < s.filteredRowCount || s.serverSide.moreRows)) {
+      cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() + (s.serverSide.moreRows ? '+' : '') }));
     }
     if (format === 'csv') {
       // A CSV holds values, so formulas go out as what they compute
@@ -1697,15 +1697,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       { label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => clearRanges(s.selectionRanges) },
     ];
     const menuRow = s.visibleRows[rowIndex];
-    if (menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && !s.serverSide.enabled) {
-      const rawAt = s.rawRows.findIndex((r) => r.id === menuRow.id);
+    const sse = s.serverSide.enabled ? engine.serverEditing() : null;
+    if (menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && (!sse || sse.add || sse.remove)) {
+      // A flat server-side grid passes the row's place in the result. Grouped, the server decides.
+      const rawAt = sse ? (s.grouping.columns.length > 0 ? -1 : rowIndex) : s.rawRows.findIndex((r) => r.id === menuRow.id);
       const doomed = s.selectedRowIds.has(menuRow.id) ? Array.from(s.selectedRowIds) : [menuRow.id];
-      items.push(
-        { kind: 'separator' },
-        { label: t('insertRowAbove'), onSelect: () => insertRow(rawAt) },
-        { label: t('insertRowBelow'), onSelect: () => insertRow(rawAt + 1) },
-        { label: t('deleteRows'), icon: 'trash', onSelect: () => deleteRows(doomed) }
-      );
+      items.push({ kind: 'separator' });
+      if (!sse || sse.add) {
+        items.push(
+          { label: t('insertRowAbove'), onSelect: () => insertRow(rawAt) },
+          { label: t('insertRowBelow'), onSelect: () => insertRow(rawAt < 0 ? rawAt : rawAt + 1) }
+        );
+      }
+      if (!sse || sse.remove) items.push({ label: t('deleteRows'), icon: 'trash', onSelect: () => deleteRows(doomed) });
     }
     if (enableCharts) {
       items.push({ kind: 'separator' }, { label: t('chartRange'), icon: 'chart', onSelect: () => setChartState({ open: true, type: 'bar' }) });
@@ -1848,7 +1852,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                   col &&
                   row.kind !== 'group' &&
                   row.kind !== 'detail' &&
-                  !stateRef.current.serverSide.enabled &&
+                  (!stateRef.current.serverSide.enabled || stateRef.current.serverSide.editable) &&
                   isCellEditable(col, row, stateRef.current.treeData);
                 if (row && col && editable) {
                   commitCellEdit(row.id, col.key, coerceInput(col, formulaBarValue), 'Formula Bar Edit');
@@ -1913,7 +1917,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           className="cg-viewport"
           role={state.treeData.enabled || state.masterDetail.enabled || state.grouping.columns.length > 0 ? 'treegrid' : 'grid'}
           tabIndex={0}
-          aria-rowcount={rowCount + 1}
+          aria-rowcount={state.serverSide.moreRows ? -1 : rowCount + 1}
           aria-colcount={layout.columns.length}
           aria-multiselectable="true"
           aria-busy={showLoading || undefined}
@@ -2129,7 +2133,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom }
     <div className="cg-status-bar">
       <div className="cg-status-group">
         <span>
-          {t('rows')}: <strong>{num(state.filteredRowCount)}</strong>
+          {t('rows')}: <strong>{num(state.filteredRowCount)}{state.serverSide.moreRows ? '+' : ''}</strong>
           {state.filteredRowCount !== state.totalRowCount && (
             <span>
               {' '}

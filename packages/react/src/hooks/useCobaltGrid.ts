@@ -134,8 +134,8 @@ export const FORMULA_LOADING = '\u2026';
 const serverFormulaStatus = (): LazyStatus => (formulasPart.preloaded() ? 'ready' : 'idle');
 
 function isEditable<T>(col: ColumnDef<T>, row: GridRow<T>, s: GridState<T>): boolean {
-  // Server-side rows are not the engine's to change, so an edit would be reported and then lost
-  return !s.serverSide.enabled && isCellEditable(col, row, s.treeData);
+  // Server-side rows are the server's to change, so only a data source with updateRows takes edits
+  return (!s.serverSide.enabled || Boolean(s.serverSide.editable)) && isCellEditable(col, row, s.treeData);
 }
 
 export function useCobaltGrid<T = Record<string, unknown>>(

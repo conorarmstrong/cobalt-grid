@@ -1205,7 +1205,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (this.searchInputEl.value !== state.quickSearch) this.searchInputEl.value = state.quickSearch;
 
     const rowCount = state.visibleRows.length;
-    this.gridEl.setAttribute('aria-rowcount', String(rowCount + 1));
+    this.gridEl.setAttribute('aria-rowcount', state.serverSide.moreRows ? '-1' : String(rowCount + 1));
     this.gridEl.setAttribute('aria-colcount', String(state.visibleColumns.length));
     this.clearFiltersBtn.hidden = !(state.filters.length > 0 || state.compoundFilter || state.quickSearch);
     this.pager.update(state);
@@ -1229,8 +1229,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     this.statusRows.replaceChildren();
     const strong = el('strong');
-    strong.textContent = this.ctx.num(state.filteredRowCount);
-    this.statusRows.append(`${t('rows')}: `, strong, ` / ${this.ctx.num(state.totalRowCount)}`);
+    strong.textContent = this.ctx.num(state.filteredRowCount) + (state.serverSide.moreRows ? '+' : '');
+    this.statusRows.append(`${t('rows')}: `, strong, ` / ${this.ctx.num(state.totalRowCount)}${state.serverSide.moreRows ? '+' : ''}`);
     this.statusSelection.textContent = this.selectionSummary(state);
 
     this.paint();
