@@ -36,6 +36,7 @@ import {
   type ChangeTarget,
 } from './pending-changes.js';
 import type { ServerSideRowModel } from './enterprise-engine.js';
+import type { ServerHost } from './server-engine.js';
 import { enterprisePart } from './lazy.js';
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
@@ -1155,36 +1156,13 @@ export class GridEngine<T = Record<string, unknown>> {
 
   // ==================== SERVER-SIDE ROW MODEL ====================
 
+  /** The server-side code, which has loaded by the time a grid has a row model. */
+  private serverApi(): NonNullable<ReturnType<typeof enterprisePart.get>>['serverRows'] {
+    return (enterprisePart.get() as NonNullable<ReturnType<typeof enterprisePart.get>>).serverRows;
+  }
+
   private serverQuery(): Omit<ServerBlockRequest, 'startRow' | 'endRow'> {
-    const s = this.state;
-    // A filter with several conditions goes in the compound filter, so `filters` stays one condition each
-    const single: ColumnFilter[] = [];
-    const parts: Array<ColumnFilter | CompoundFilter> = [];
-    for (const f of s.filters) {
-      const list = f.extraConditions?.length ? filterConditions(f) : null;
-      if (!list) single.push(f);
-      else parts.push({ logic: f.extraLogic === 'OR' ? 'OR' : 'AND', conditions: list });
-    }
-    if (s.compoundFilter && s.compoundFilter.conditions.length > 0) parts.push(s.compoundFilter);
-    const query: Omit<ServerBlockRequest, 'startRow' | 'endRow'> = {
-      sortModel: s.sortModel,
-      filters: single,
-      ...(parts.length > 0 ? { compoundFilter: parts.length === 1 && 'logic' in parts[0] ? parts[0] : { logic: 'AND' as const, conditions: parts } } : {}),
-      quickSearch: s.quickSearch,
-      groupColumns: s.grouping.columns,
-    };
-    if (s.grouping.columns.length > 0 || s.totals.grandTotal) {
-      // Columns with a built-in aggregate the server can compute show it on their group rows and the grand total
-      const custom = this.serverSource?.customAggregates === true;
-      const aggregates: ServerAggregate[] = [];
-      for (const c of s.columns) {
-        const fn = c.aggFunc;
-        if (fn === 'sum' || fn === 'avg' || fn === 'min' || fn === 'max' || fn === 'count') aggregates.push({ colKey: c.key, fn });
-        else if (custom && fn !== undefined) aggregates.push({ colKey: c.key, fn: typeof fn === 'function' ? 'custom' : fn });
-      }
-      if (aggregates.length > 0) query.aggregates = aggregates;
-    }
-    return query;
+    return this.serverApi().serverQuery(this as unknown as ServerHost<T>);
   }
 
   /** Server-side mode with tree data: rows load lazily, one level per open row. */
@@ -1204,75 +1182,7 @@ export class GridEngine<T = Record<string, unknown>> {
   private isServerGroupOpen = (groupKey: string): boolean =>
     this.isServerTree() ? this.state.treeData.expandedIds?.[groupKey] === true : this.state.grouping.expandedGroups[groupKey] === true;
 
-  private recomputeServerGroups(): void {
-    const ssrm = this.ssrm as ServerSideRowModel<T>;
-    const s = this.state;
-    const query = this.serverQuery();
-    const sig = querySignature(query);
-    const queryChanged = sig !== this.ssrmQuerySig;
-    const refreshing = this.ssrmQuerySig === '\u0000refresh';
-    if (queryChanged) {
-      this.ssrmEpoch++;
-      this.ssrmQuerySig = sig;
-      this.ssrmBlocks.clear();
-      this.ssrmPending.clear();
-      ssrm.groups.setQuery(query);
-    }
-    const { rows, loading } = ssrm.groups.layout(this.isServerGroupOpen);
-    s.processedRows = rows;
-    s.visibleRows = rows;
-    s.totalRowCount = rows.length - loading;
-    s.filteredRowCount = rows.length - loading;
-    s.pageCount = 1;
-    this.setServerMore(loading > 0);
-    this.virtualizer.updateRows(rows.length, this.defaultRowHeight + this.rowSpacing, undefined);
-    if (queryChanged) {
-      const [a, b] = this.ssrmLastRange;
-      const span = Math.max(this.ssrmBlockSize - 1, b - a);
-      const from = refreshing ? a : 0;
-      this.ssrmLastRange = [from, from + span];
-      this.ensureRowsLoaded(from, from + span);
-    }
-  }
 
-  private ensureServerGroupsLoaded(startRow: number, endRow: number): void {
-    const ssrm = this.ssrm as ServerSideRowModel<T>;
-    this.ssrmLastRange = [startRow, endRow];
-    const epoch = this.ssrmEpoch;
-    const load = ssrm.groups.ensureRangeLoaded(startRow, endRow, this.serverQuery(), this.isServerGroupOpen);
-    if (!load) return;
-    this.ssrmInflight++;
-    if (!this.state.serverSide.loading) {
-      this.state.serverSide = { ...this.state.serverSide, loading: true, error: null };
-      this.emit();
-    }
-    const done = (error: string | null, cause?: unknown) => {
-      this.ssrmInflight = Math.max(0, this.ssrmInflight - 1);
-      if (epoch !== this.ssrmEpoch) {
-        // Answer for an old query: drop it, but do not leave the loading flag on
-        if (this.ssrmInflight === 0 && this.state.serverSide.loading) {
-          this.state.serverSide = { ...this.state.serverSide, loading: false };
-          this.emit();
-        }
-        return;
-      }
-      this.state.serverSide = {
-        ...this.state.serverSide,
-        enabled: true,
-        loading: this.ssrmInflight > 0,
-        initialLoad: error ? this.state.serverSide.initialLoad : false,
-        error,
-      };
-      this.recompute(true, 'rows');
-      if (error) this.reportServerLoadError(cause, error, epoch, startRow, endRow);
-      // A level marked stale while in flight arrives stale: fetch it again if it is in view
-      if (!error && ssrm.groups.getStaleBlockCount() > 0) this.ensureRowsLoaded(...this.ssrmLastRange);
-    };
-    load.then(
-      () => done(null),
-      (err: unknown) => done(err instanceof Error ? err.message : String(err), err)
-    );
-  }
 
   /** Record whether the server has more rows than it has said, so the UI can show `n+`. */
   private setServerMore(more: boolean): void {
@@ -1296,136 +1206,13 @@ export class GridEngine<T = Record<string, unknown>> {
   /** The page last asked for, so a failed page is not asked for again by every recompute. */
   private ssrmPage = -1;
 
-  /** Keep the model's block the size of a page while paging, and its own size otherwise. True when paging. */
   private syncServerPaging(): boolean {
-    const ssrm = this.ssrm;
-    if (!ssrm) return false;
-    const paged = this.serverPaged();
-    const own = this.serverSource?.blockSize;
-    const want = paged ? this.state.pagination.pageSize : Number.isFinite(own) && (own as number) >= 1 ? Math.floor(own as number) : 100;
-    if (ssrm.getBlockSize() !== want) {
-      ssrm.resize(want);
-      this.ssrmBlockSize = want;
-      this.ssrmBlocks.clear();
-      this.ssrmPending.clear();
-      this.ssrmEpoch++;
-      this.ssrmPage = -1;
-    }
-    return paged;
+    return this.serverApi().syncServerPaging(this as unknown as ServerHost<T>);
   }
 
-  /** One page of rows, with its page count, for the pager. */
-  private layoutServerPage(ssrm: ServerSideRowModel<T>, queryChanged: boolean): void {
-    const s = this.state;
-    const size = this.ssrmBlockSize;
-    const total = ssrm.getTotalRows();
-    const more = ssrm.hasMoreRows();
-    const cursor = this.serverSource?.paging === 'cursor';
-    let pageCount = Math.max(1, Math.ceil(total / size) + (more ? 1 : 0));
-    // Only pages whose cursor is known can be asked for
-    if (cursor) pageCount = Math.min(pageCount, ssrm.lastReachableBlock() + 1);
-    // Until a response has counted the rows, a page number cannot be said to be too high. With cursors it can.
-    let page = s.pagination.pageIndex;
-    if ((cursor || ssrm.isSized()) && page > pageCount - 1) page = pageCount - 1;
-    if (page !== s.pagination.pageIndex) s.pagination = { ...s.pagination, pageIndex: page };
-    const start = page * size;
-    const len = total > 0 && !more ? Math.max(0, Math.min(size, total - start)) : size;
-    const rows: GridRow<T>[] = new Array(len);
-    for (let i = 0; i < len; i++) {
-      const row = ssrm.getRow(start + i) ?? ssrm.getPreviousRow(start + i);
-      if (row) rows[i] = row;
-    }
-    this.setServerPrevious(ssrm.isShowingPrevious());
-    s.processedRows = rows;
-    s.visibleRows = rows;
-    s.totalRowCount = total;
-    s.filteredRowCount = total;
-    s.pageCount = pageCount;
-    this.setServerMore(more);
-    this.virtualizer.updateRows(len, this.defaultRowHeight + this.rowSpacing, undefined);
-    if (queryChanged || page !== this.ssrmPage) {
-      this.ssrmPage = page;
-      this.ensureRowsLoaded(start, start + size - 1);
-    }
-  }
 
   private recomputeServerRows(): void {
-    if (this.isServerGrouped()) {
-      this.recomputeServerGroups();
-      return;
-    }
-    const ssrm = this.ssrm as ServerSideRowModel<T>;
-    const s = this.state;
-    const paged = this.syncServerPaging();
-
-    const query = this.serverQuery();
-    const sig = querySignature(query);
-    const queryChanged = sig !== this.ssrmQuerySig;
-    const refreshing = this.ssrmQuerySig === '\u0000refresh';
-    if (queryChanged) {
-      // New epoch: responses to requests issued before this point are stale, even if a
-      // refresh brings back the very same query signature.
-      this.ssrmEpoch++;
-      this.ssrmQuerySig = sig;
-      this.ssrmBlocks.clear();
-      this.ssrmPending.clear();
-      // Lets the model put the rows it has on show as the previous ones, before they are dropped
-      ssrm.setQuery(query);
-    }
-    if (paged) {
-      this.layoutServerPage(ssrm, queryChanged);
-      return;
-    }
-
-    const total = ssrm.getTotalRows();
-    // With no total from the server, one block of loading rows stands after the known rows
-    const more = ssrm.hasMoreRows();
-    const shown = more ? total + this.ssrmBlockSize : total;
-    // Sparse array: unloaded rows are holes and render as skeleton rows
-    const rows: GridRow<T>[] = new Array(shown);
-    if (!queryChanged) {
-      for (const b of Array.from(this.ssrmBlocks)) {
-        const start = b * this.ssrmBlockSize;
-        if (ssrm.getRow(start) === null) {
-          // Evicted from the LRU cache (or empty): forget it so it can be refetched
-          if (!this.ssrmPending.has(b)) this.ssrmBlocks.delete(b);
-          continue;
-        }
-        const end = Math.min(total, start + this.ssrmBlockSize);
-        for (let i = start; i < end; i++) {
-          const row = ssrm.getRow(i);
-          if (row) rows[i] = row;
-        }
-      }
-    }
-    // Rows of the last query stand in for those of the new one until its blocks arrive
-    for (const b of ssrm.getPreviousBlocks()) {
-      const end = Math.min(total, (b + 1) * this.ssrmBlockSize);
-      for (let i = b * this.ssrmBlockSize; i < end; i++) {
-        if (rows[i]) continue;
-        const row = ssrm.getPreviousRow(i);
-        if (row) rows[i] = row;
-      }
-    }
-    this.setServerPrevious(ssrm.isShowingPrevious());
-
-    s.processedRows = rows;
-    s.visibleRows = rows;
-    s.totalRowCount = total;
-    s.filteredRowCount = total;
-    s.pageCount = 1;
-    this.setServerMore(more);
-    this.virtualizer.updateRows(shown, this.defaultRowHeight + this.rowSpacing, undefined);
-
-    if (queryChanged) {
-      const [a, b] = this.ssrmLastRange;
-      const span = Math.max(this.ssrmBlockSize - 1, b - a);
-      // A refresh keeps the user's place; a new query starts from the top (the grid
-      // requests the real viewport once it re-renders)
-      const from = refreshing ? a : 0;
-      this.ssrmLastRange = [from, from + span];
-      this.ensureRowsLoaded(from, from + span);
-    }
+    this.serverApi().recomputeServerRows(this as unknown as ServerHost<T>);
   }
 
   /**
@@ -1434,92 +1221,9 @@ export class GridEngine<T = Record<string, unknown>> {
    * de-duplicated and cached.
    */
   public ensureRowsLoaded(startRow: number, endRow: number): void {
-    const ssrm = this.ssrm;
-    if (!ssrm) return;
-    if (this.isServerGrouped()) {
-      this.ensureServerGroupsLoaded(startRow, endRow);
-      return;
-    }
-    if (this.syncServerPaging()) {
-      // The viewport is in the page. The page is the request.
-      const size = this.ssrmBlockSize;
-      const page = Math.min(this.state.pagination.pageIndex, this.serverSource?.paging === 'cursor' ? ssrm.lastReachableBlock() : Infinity);
-      startRow = page * size;
-      endRow = startRow + size - 1;
-    }
-    this.ssrmLastRange = [startRow, endRow];
-    const first = Math.max(0, Math.floor(startRow / this.ssrmBlockSize));
-    const last = Math.max(first, Math.floor(endRow / this.ssrmBlockSize));
-    const requested: number[] = [];
-    for (let b = first; b <= last; b++) {
-      const refetch = ssrm.isBlockStale(b) && !this.ssrmPending.has(b);
-      if (!this.ssrmBlocks.has(b) || refetch) {
-        this.ssrmBlocks.add(b);
-        this.ssrmPending.add(b);
-        requested.push(b);
-      }
-    }
-    if (requested.length === 0) return;
-
-    const epoch = this.ssrmEpoch;
-    this.ssrmInflight++;
-    if (!this.state.serverSide.loading) {
-      this.state.serverSide = { ...this.state.serverSide, loading: true, error: null };
-      this.emit();
-    }
-    const done = (error: string | null, cause?: unknown) => {
-      this.ssrmInflight = Math.max(0, this.ssrmInflight - 1);
-      if (epoch !== this.ssrmEpoch) {
-        // Stale response for an old query: drop the data, but if it was the last
-        // request still in flight the loading flag must not stay stuck on.
-        if (this.ssrmInflight === 0 && this.state.serverSide.loading) {
-          this.state.serverSide = { ...this.state.serverSide, loading: false };
-          this.emit();
-        }
-        return;
-      }
-      for (const b of requested) this.ssrmPending.delete(b);
-      if (error) {
-        // A stale block keeps its old rows and stays tracked, so it is retried when next in view
-        for (const b of requested) if (!ssrm.isBlockStale(b)) this.ssrmBlocks.delete(b);
-      }
-      this.state.serverSide = {
-        ...this.state.serverSide,
-        enabled: true,
-        loading: this.ssrmInflight > 0,
-        initialLoad: error ? this.state.serverSide.initialLoad : false,
-        error,
-      };
-      this.recompute(true, 'rows');
-      if (error) this.reportServerLoadError(cause, error, epoch, startRow, endRow);
-      // A block marked stale while in flight arrives stale: fetch it again if it is in view
-      if (!error && ssrm.getStaleBlockCount() > 0) this.ensureRowsLoaded(...this.ssrmLastRange);
-    };
-    ssrm.ensureRangeLoaded(startRow, endRow, this.serverQuery()).then(
-      () => done(null),
-      (err: unknown) => done(err instanceof Error ? err.message : String(err), err)
-    );
+    if (this.ssrm) this.serverApi().ensureRowsLoaded(this as unknown as ServerHost<T>, startRow, endRow);
   }
 
-  /** Tell the data source a load failed. Only for the query and source still in use. */
-  private reportServerLoadError(cause: unknown, message: string, epoch: number, startRow: number, endRow: number): void {
-    const hook = this.serverSource?.onLoadError;
-    if (!hook || epoch !== this.ssrmEpoch) return;
-    try {
-      hook({
-        error: cause,
-        message,
-        startRow,
-        endRow,
-        query: this.serverQuery(),
-        retry: () => {
-          if (epoch === this.ssrmEpoch) this.ensureRowsLoaded(startRow, endRow);
-        },
-      });
-    } catch {
-      // A failing callback must not break the grid
-    }
-  }
 
   /**
    * Server-side mode: read every row for the sort, filters and search now in use, from the data
@@ -1556,12 +1260,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * when they next come into view. The scroll position is not touched.
    */
   public markServerBlocksStale(blocks?: number[]): void {
-    const ssrm = this.ssrm;
-    if (!ssrm) return;
-    ssrm.markStale(blocks);
-    if (ssrm.getStaleBlockCount() === 0) return;
-    const [a, b] = this.ssrmLastRange;
-    this.ensureRowsLoaded(a, b);
+    if (this.ssrm) this.serverApi().markServerBlocksStale(this as unknown as ServerHost<T>, blocks);
   }
 
   /**
@@ -1572,12 +1271,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * refetch when in view.
    */
   public markServerGroupsStale(paths?: unknown[][]): void {
-    const ssrm = this.ssrm;
-    if (!ssrm || !this.isServerGrouped()) return;
-    ssrm.groups.markStale(paths);
-    if (ssrm.groups.getStaleBlockCount() === 0) return;
-    const [a, b] = this.ssrmLastRange;
-    this.ensureRowsLoaded(a, b);
+    if (this.ssrm) this.serverApi().markServerGroupsStale(this as unknown as ServerHost<T>, paths);
   }
 
   /** Server-side mode: correct the total row count, for example after a pushed add or remove. */

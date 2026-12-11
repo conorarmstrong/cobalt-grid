@@ -5,3 +5,4 @@ export { ServerEdits } from './server-edits.js';
 export { fetchAllServerRows } from './server-export.js';
 export { buildGroupMembers } from './group-selection.js';
 export { getPivotRecords } from './pivot-view.js';
+export * as serverRows from './server-engine.js';
