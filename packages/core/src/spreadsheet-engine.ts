@@ -1,5 +1,6 @@
 import { isDayFirst, toISODate, toWallClockMs } from './dates.js';
 import { normalizeNumberText } from './number-format.js';
+import { parseTagsText } from './cell-content.js';
 import { readBigInt, readDateTime, readTime, timeToText } from './rich-types.js';
 import { shiftFormulaReferences } from './formula-refs.js';
 import type {
@@ -740,6 +741,8 @@ export function coercePastedValue<T = Record<string, unknown>>(
       return readBigInt(raw, column.locale) ?? raw;
     case 'object':
       return parseObjectInput(raw) ?? raw;
+    case 'tags':
+      return parseTagsText(raw, column);
     default:
       return raw;
   }

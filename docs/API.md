@@ -77,6 +77,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'pivotPanel'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'formulaAssist' \| 'sheetDialogs'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'formulaAssist'` is the help while a formula is typed. `'sheetDialogs'` is the note editor and the conditional formatting panel. |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'sidebar' \| 'panels'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'sidebar'` is the side bar. `'panels'` is the code behind `tooltips`, `enableFullScreen` and `persistState`. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'expression' \| 'content' \| 'footer' \| 'infer'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'expression'` reads calculated columns and draws their form, `'content'` draws tags, links, pictures, avatars, buttons and Markdown, `'footer'` draws column footers and `'infer'` reads column types from the data. |
 | `CorePart` | core, web-components | `'formulas' \| 'export'`. What `preload` takes elsewhere. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
 | `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |
@@ -212,6 +213,11 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `conditionalFormats` | `ConditionalFormat[]` | none | Rules that style cells by their value. Controlled with `onConditionalFormatsChange`. |
 | `onConditionalFormatsChange` | `(params: { formats: ConditionalFormat[] }) => void` | none | The user added or removed a rule. `formats` is the whole list. |
 | `enableConditionalFormatting` | `boolean` | `false` | Adds Conditional formatting to the cell menu. It opens a panel to list, add and remove rules. |
+| `context` | `unknown` | none | Your own data. It comes back as `context` in the params of `cellRenderer`, `renderCell`, `cellEditor`, `renderLoadingCell` and `footerRenderer`, and from `api.getContext()` for callbacks that get `api`. The grid never reads it. A new value does not draw rows again, so a renderer sees it the next time its row draws. |
+| `inferColumnTypes` | `boolean \| InferTypesOptions<T>` | `false` | Gives a data type to each column that has none, read from the first 200 rows. See [Column types from the data](#column-types-from-the-data). |
+| `enableCalculatedColumns` | `boolean` | `false` | A toolbar button that opens a form to add a column from an expression. Needs `showToolbar`. See [Calculated columns](#calculated-columns). |
+| `defaultCalculatedColumns` | `CalculatedColumn[]` | none | The calculated columns to start with. Read once. |
+| `onCalculatedColumnsChange` | `(columns: CalculatedColumn[]) => void` | none | Gets the whole list after one is added or removed, by the form or the api. Keep it to bring the columns back later. |
 
 Any `aria-*` attribute not listed above is also put on the grid element. Neither these attributes nor `rootProps` reach the engine, so they never change its options.
 
@@ -513,6 +519,10 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `filterTest` | `(value, filterValue, row) => boolean` | none | The test for a `filterComponent` filter. Without it, that filter matches every row and `getFilterProblems` reports an unknown operator. |
 | `filterParams` | `FilterParams` | none | Settings for this column's filter: match rules, allowed characters, date limits, buttons, named date ranges, another control, your own value list and counts. See [Filter settings and search](#filter-settings-and-search). |
 | `suppressMenu` | `boolean` | `false` | Hides the menu button and the header right-click menu. |
+| `footer` | `string \| ColumnFooter<T>` | none | A cell under the column in a band that stays at the bottom. A string is a fixed label. See [Column footers](#column-footers). |
+| `meta` | `Record<string, unknown>` | none | Your own notes on the column. The grid never reads them, and every callback that gets the column gets them. |
+| `content` | `CellContent<T>` | none | Settings for the `link`, `image`, `avatar`, `button` and `masked` types. See [Tags, links, pictures and more](#tags-links-pictures-and-more). |
+| `expression` | `string` | none | Makes the column calculated, from other columns, such as `{price} * {qty}`. It is not editable. A `valueGetter` of your own wins. See [Calculated columns](#calculated-columns). |
 
 ### Row class and style
 
@@ -622,10 +632,82 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `editDecimals` | `number` | Rounds edited numbers to this many decimal places before they are stored. Unlike `decimals`, which only formats, this changes the stored value. |
 | `mask` | `string` | The pattern of a `'mask'` editor. `#` takes a digit, `A` a letter, `*` either, and any other character is fixed text. For example `(###) ###-####`. |
 | `rowHeader` | `boolean` | The cells of this column name their row. They get `role="rowheader"` instead of `gridcell`, so a screen reader reads the cell as the heading of its row. The header stays a `columnheader`. |
+| `footerRenderer` | `(params: { column, value, text, context? }) => React.ReactNode` | Draws the column's footer cell. `value` is the aggregate and `text` the text the grid would show. A renderer that throws shows `text`. |
 
 ### CellDataType
 
-`'text' \| 'number' \| 'currency' \| 'percent' \| 'date' \| 'boolean' \| 'select' \| 'badge' \| 'sparkline' \| 'progress' \| 'rating' \| 'custom' \| 'datetime' \| 'time' \| 'bigint' \| 'object' \| 'actions'`
+`'text' \| 'number' \| 'currency' \| 'percent' \| 'date' \| 'boolean' \| 'select' \| 'badge' \| 'sparkline' \| 'progress' \| 'rating' \| 'custom' \| 'datetime' \| 'time' \| 'bigint' \| 'object' \| 'actions' \| 'tags' \| 'link' \| 'image' \| 'avatar' \| 'button' \| 'masked' \| 'markdown'`
+
+### Column footers
+
+A column with `footer` gets a cell in a band under the rows. The band stays at the bottom while the rows scroll, lines up with the columns, and scrolls sideways with them. It is below any pinned bottom rows. Its code loads the first time a grid has a footer, and until then an empty band holds its place.
+
+```tsx
+{ key: 'region', title: 'Region', footer: 'Total' },
+{ key: 'amount', title: 'Amount', dataType: 'currency', footer: { aggFunc: 'sum' } },
+{ key: 'amount', title: 'Largest', footer: { aggFunc: 'max', label: 'Max' } },
+```
+
+`ColumnFooter<T>`:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `aggFunc` | `AggregationFnName \| CustomAggregationFn<T>` | Worked out over the data rows that pass the filters, from raw cell values. Not worked out for server-side rows, which are only partly loaded. Then the value is `undefined`. |
+| `label` | `string` | Text before the value, such as the word Total. Alone, it is the whole cell. |
+| `format` | `(params: ColumnFooterParams<T>) => string` | Replaces the text of the value. The label still goes before it. A `format` that throws gives no text. |
+
+`ColumnFooterParams<T>` is `{ column, value, rows }`. Without `format`, the value is shown as the column shows its cells, except that `count` and `distinctCount` are plain numbers. Cells are aligned as the column's are. Columns with no `footer` have an empty cell. Group, totals and detail rows are not counted. The band is a row named by the `columnFooter` text. Use `footerRenderer` to draw the cell yourself.
+
+`computeColumnFooters(columns, rows, { aggregate? })` gives one `ColumnFooterCell` (`{ text, value }`) or `null` for each column. `hasColumnFooters(columns)` and `footerOf(column)` read the setting.
+
+### Column types from the data
+
+`inferColumnTypes` gives a `dataType` to each column that has none. It reads the first 200 non-empty values of the `rows` prop, once per column, when rows with values first arrive, and keeps the answer, so live data does not change a type later. A column with a `dataType`, after `defaultColumn` and `columnTypes` are applied, is never touched. The reading code loads on first use, so columns get their type a moment after the first draw.
+
+| Values | Type |
+| --- | --- |
+| All booleans | `boolean` |
+| All finite numbers | `number` |
+| All bigints | `bigint` |
+| All `Date` objects or ISO text, none with a time | `date` |
+| The same, some with a time | `datetime` |
+| All arrays of text | `tags` |
+| All other objects or arrays | `object` |
+| Anything mixed, text, numbers written as text, formulas | no change |
+
+Pass an object to change this: `{ sample?: number, infer?: (values, column) => CellDataType \| Partial<ColumnDef> \| undefined }`. `sample` is how many rows to read, up to 5000. `infer` runs first, with the non-empty values it found. A data type name sets `dataType`. An object is merged into the column, so `{ type: 'money' }` picks a set from `columnTypes`. `undefined` leaves it to the built-in rules. A rule that throws is ignored. Your own types are `columnTypes`. See [Defaults and types for columns](#defaults-and-types-for-columns). The column's own settings win over what is inferred. The core functions are `inferColumnType(column, rows, options?)` and `builtInColumnType(values)`.
+
+### Tags, links, pictures and more
+
+| `dataType` | Value | What it shows |
+| --- | --- | --- |
+| `tags` | An array, or text split at commas | One pill for each value. `options` give the labels and colours. Copied, exported, searched and edited as labels joined by a comma and a space. Pasted text is split at commas and each part that names an option, by label or value, becomes its value. Sorted by that text. |
+| `link` | An address | A link. Only `http:`, `https:`, `mailto:`, `tel:` and relative addresses are followed. Any other, such as `javascript:`, shows as text. `content.url` gives the address when the value is not it, and `content.text` the words. |
+| `image` | An address | A small picture that fits the row. Only `http:`, `https:`, `blob:`, relative addresses and `data:` raster images (PNG, JPEG, GIF, WebP, AVIF, BMP) are shown. SVG `data:` and every other scheme is not. `content.url` and `content.text` (the description) are as for `link`. |
+| `avatar` | A name | A round picture, or the initials when there is no picture or it fails to load, then the name. The picture is from `content.url`, checked as for `image`. `content.text` replaces the name. |
+| `button` | Anything | A button named by `content.text`, else the column title. `content.onClick({ value, row, column })` runs when it is pressed, and `content.disabled` greys it. It holds no data: it is left out of exports and copies, and is never editable. |
+| `masked` | Text | Dots in place of the text, `\u2022`. `content.keep` characters at the end stay readable, and `content.maskChar` changes the dot. At most 16 dots are drawn, so the length is hidden. The real value is kept and edited. Copy, every export, search and text filters see the dots. |
+| `markdown` | Text | Bold (`**x**`), italic (`*x*`), strike-through (`~~x~~`), code (`` `x` ``), links (`[text](address)`) and line breaks. Nothing else is read: headings, lists and HTML stay as text, and an image shows its description. It never makes HTML: the cell is built from elements, so text such as `<script>` shows as it is. A link address goes through the same check as `link`, and one that fails shows as plain text. Text past 2000 characters is cut. |
+
+Links and buttons are the same controls as [row actions](#row-actions). Enter on the cell moves focus to the control, the arrow keys move between controls, and Escape gives focus back to the grid. See [KEYBOARD.md](KEYBOARD.md#row-actions-cells). The code that draws these types loads when the first cell needs it, and until then a cell shows its text.
+
+`CellContent<T>` is `{ url?, text?, onClick?, disabled?, keep?, maskChar? }`. `url(value, row)` and `text(value, row)` return a string. Core has `tagValues`, `tagItems`, `tagsText`, `parseTagsText`, `maskText`, `parseInlineMarkdown` and `markdownPlainText`. `MarkdownNode` and `TagItem` are their types. A `tags` cell is edited as comma-separated text.
+
+### Calculated columns
+
+A column with `expression` shows a value worked out from the other columns of its row:
+
+```tsx
+{ key: 'total', title: 'Total', dataType: 'currency', expression: '{price} * {qty}' }
+```
+
+Names in braces are column keys or titles, matched without regard to case. The column is not editable, and a `valueGetter` of your own replaces the expression. A column can use another calculated column. One that uses itself, however far round, shows `#CYCLE!`. An expression that cannot be read shows `#NAME?`. Its code loads on first use, so until then the cells are empty.
+
+The language is parsed and walked, never run as script, so an expression reaches nothing but the row's values. Operators from loosest to tightest: `=` `<>` `<` `<=` `>` `>=` (also `==` and `!=`), `&` joins text, `+` `-`, `*` `/` `%`, `^`, and a leading `-` or `+`. Text is in double or single quotes, and `true` and `false` are booleans. A blank cell counts as 0 in sums. Text that is a number is read as one. Functions: `IF`, `IFERROR`, `AND`, `OR`, `NOT`, `ABS`, `ROUND`, `FLOOR`, `CEILING`, `SQRT`, `POWER`, `MOD`, `MIN`, `MAX`, `SUM`, `AVERAGE`, `LEN`, `UPPER`, `LOWER`, `TRIM`, `CONCAT`, `LEFT`, `RIGHT` and `ISBLANK`. `IF` and `IFERROR` only work out the branch they use. A value that cannot be worked out is the text `#DIV/0!`, `#VALUE!` or `#NUM!`, and it passes on to anything that uses it. An expression is at most 500 characters.
+
+With `enableCalculatedColumns` the toolbar gets a button that opens a form: a name, an expression, buttons that insert a column name, a choice of a text result (the default is a number), and the list of columns added so far with a button to remove each. A refused expression says why under the box. Added columns go at the end. The same is available from code: `api.addCalculatedColumn(column)`, `api.removeCalculatedColumn(key)` and `api.getCalculatedColumns()`. `onCalculatedColumnsChange` gets the whole list on each change, and `defaultCalculatedColumns` brings it back.
+
+`CalculatedColumn` is `{ key, title, expression, dataType? }`. `addCalculatedColumn` resolves with `{ ok: true }` or `{ ok: false, problem }`, where `problem.code` is `'duplicateKey'`, `'noTitle'`, `'cycle'`, `'empty'`, `'syntax'`, `'unknownColumn'`, `'unknownFunction'`, `'tooDeep'` or `'tooLong'`. `AddCalculatedColumnResult` and `CalculatedColumnProblem` are those types. In core, `compileExpression(source, resolve)` returns `{ ok: true, refs, evaluate(read) }` or `{ ok: false, problem }`. `ExpressionProblem`, `ExpressionErrorCode`, `CompiledExpression` and `MAX_EXPRESSION_LENGTH` go with it.
 
 ### Defaults and types for columns
 
@@ -822,6 +904,7 @@ The custom element's filter menu does not show these buttons, controls, value li
 | `column` | `ColumnDef<T>` | The column. |
 | `rowIndex` | `number` | Index in `state.visibleRows`. |
 | `colIndex` | `number` | Index in `state.visibleColumns`. |
+| `context` | `unknown` | The grid's `context` prop. |
 
 ### CellEditorParams
 
@@ -842,6 +925,7 @@ The custom element's filter menu does not show these buttons, controls, value li
 | `cancelOnBlur` | `() => boolean \| undefined` | Call it when the editor loses focus to something else. When it answers `true` (the grid's `editBlur="cancel"`), call `cancel` and not `commit`. |
 | `commitRange` | `(value: unknown) => void \| undefined` | For Ctrl or Cmd with Enter: saves the value into every editable cell of the selection, as one undo step. Absent in row editing. With one cell selected it saves that cell. |
 | `assist` | `FormulaAssistContext \| undefined` | For the built-in editor only: the hooks for formula help, which a custom `cellEditor` can ignore. See [Typing a formula](#typing-a-formula). |
+| `context` | `unknown` | The grid's `context` prop. |
 
 `EditMove` is `'down' \| 'up' \| 'right' \| 'left' \| null`. It moves the active cell after the edit.
 
@@ -1010,7 +1094,7 @@ Pass `localeText` to change the wording. The text of one cell as it becomes the 
 
 `renderOverlay(kind, defaultNode)` is called for each message over the rows. `kind` is `'loading'`, `'empty'` (no rows), `'noMatches'` (filters or search hide every row) or `'error'` (a server-side load failed). `defaultNode` is the built-in content, so you can return it unchanged. The grid keeps the overlay element and its `role`, so the message is still announced. Return `null` to show nothing. The built-in `noMatches` message already has a Clear filters button.
 
-`renderLoadingCell({ rowIndex, colIndex, column })` replaces the grey bar in a cell of a server-side row that has not arrived. `LoadingCellParams<T>` is that object, and `OverlayKind` is the union of the four kinds.
+`renderLoadingCell({ rowIndex, colIndex, column, context })` replaces the grey bar in a cell of a server-side row that has not arrived. `LoadingCellParams<T>` is that object, and `OverlayKind` is the union of the four kinds.
 
 ### Pager
 
@@ -1182,6 +1266,11 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `find` | `(text: string) => Promise<number>` | Opens the find bar and searches. Needs `enableFind`, otherwise it resolves `0`. Resolves with the number of matching cells when the search ends. The first match becomes the active cell. See [Find](#find). |
 | `findNext`, `findPrevious` | `() => void` | Move to the next or previous match, wrapping round. |
 | `closeFind` | `() => void` | Closes the bar and clears the highlights. |
+| `getContext` | `() => unknown` | The grid's `context` prop, as it is now. |
+| `flashCells` | `(cells: FlashCellRef[], options?: FlashOptions) => void` | Flashes cells for a while. A cell is `{ rowId, colKey }`. `options.duration` is in milliseconds, from 50 to 60000, default 900. `options.tone` is `'up'` (green), `'down'` (red) or `'neutral'` (the accent colour, the default). A cell not in view flashes when it scrolls into view, until its time is up. Cells that do not exist are ignored, as are those past 5000 in one call. Flashing a cell again starts it over. The flash is not announced and is not drawn with `prefers-reduced-motion`. `FlashCellRef` and `FlashOptions` are the types. |
+| `addCalculatedColumn` | `(column: CalculatedColumn) => Promise<AddCalculatedColumnResult>` | Adds a column from an expression. See [Calculated columns](#calculated-columns). |
+| `removeCalculatedColumn` | `(key: string) => void` | Removes a column added that way. Columns from the `columns` prop are not removed. |
+| `getCalculatedColumns` | `() => CalculatedColumn[]` | The columns added so far, and those in `defaultCalculatedColumns`. |
 | `scrollToRow` | `(rowIndex: number, align?: 'start' \| 'nearest') => void` | `'start'` (default) puts the row at the top. `'nearest'` moves the minimum distance. The index is clamped. |
 | `getScrollPosition` | `() => ScrollPosition` | The scroll position as `{ top, left }`, in pixels of the sheet. In a scaled grid of very many rows `top` is the position on the full sheet. `left` is a distance from the start edge in both directions. |
 | `scrollTo` | `(position: Partial<ScrollPosition>) => void` | Scrolls to a pixel position of the sheet. Leave out `top` or `left` to keep that axis. Values are clamped by the browser. To restore a position, pass what `getScrollPosition` returned once the rows are in place. With `serverSide`, rows past those loaded do not exist yet. |
@@ -3176,6 +3265,23 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `itemRequired` | {field} is needed |
 | `itemEndBeforeStart` | The end is before the start |
 | `calUndated` | Undated events |
+| `columnFooter` | Column totals |
+| `calcColumnAdd` | Add calculated column |
+| `calcColumnName` | Name |
+| `calcColumnExpression` | Expression |
+| `calcColumnHelp` | Put a column name in braces, for example {example}. Functions include IF, ROUND, SUM, MIN, MAX and UPPER. |
+| `calcColumnInsert` | Insert a column into the expression |
+| `calcColumnText` | The result is text |
+| `calcColumnSubmit` | Add column |
+| `calcColumnList` | Calculated columns |
+| `calcColumnRemove` | Remove {title} |
+| `calcErrEmpty` | Type an expression. |
+| `calcErrSyntax` | The expression could not be read. |
+| `calcErrColumn` | There is no column called {name}. |
+| `calcErrFunction` | There is no function called {name}. |
+| `calcErrCycle` | A column cannot use itself, even through another column. |
+| `calcErrKey` | Give the column a name that no other column has. |
+| `calcErrLong` | The expression is too long or too deeply nested. |
 
 ### Locale packs
 

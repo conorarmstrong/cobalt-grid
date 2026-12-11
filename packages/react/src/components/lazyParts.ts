@@ -9,7 +9,7 @@ export const findPart = createLazyPart('find', () => import('./grid/FindBar.js')
 export const touchPart = createLazyPart('touch', () => import('./grid/touchInput.js'));
 export const editorsPart = createLazyPart('editors', () => import('./grid/ExtraEditors.js'));
 
-export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder' | 'pivotPanel' | 'formulaAssist' | 'sheetDialogs' | 'sidebar' | 'panels';
+export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder' | 'pivotPanel' | 'formulaAssist' | 'sheetDialogs' | 'sidebar' | 'panels' | 'expression' | 'content' | 'footer' | 'infer';
 export const filtersPart = createLazyPart('filters', () => import('./grid/FiltersPanel.js'));
 export const filterBuilderPart = createLazyPart('filterBuilder', () => import('./grid/FilterBuilder.js'));
 
@@ -20,6 +20,11 @@ export const formulaAssistPart = createLazyPart('formulaAssist', () => import('.
 
 export const panelsPart = createLazyPart('panels', () => import('./grid/panelsRuntime.js'));
 export const sideBarPart = createLazyPart('sidebar', () => import('./grid/SideBar.js'));
+
+export const contentPart = createLazyPart('content', () => import('./grid/CellContent.js'));
+export const footerPart = createLazyPart('footer', () => import('./grid/ColumnFooterRow.js'));
+export const inferPart = createLazyPart('infer', () => import('./grid/inferTypes.js'));
+export const expressionPart = createLazyPart('expression', () => import('./grid/calculatedColumns.js'));
 
 
 const loaders: Record<GridPart, () => Promise<unknown>> = {
@@ -38,6 +43,10 @@ const loaders: Record<GridPart, () => Promise<unknown>> = {
   sheetDialogs: () => sheetDialogsPart.preload(),
   sidebar: () => sideBarPart.preload(),
   panels: () => panelsPart.preload(),
+  expression: () => expressionPart.preload(),
+  content: () => contentPart.preload(),
+  footer: () => footerPart.preload(),
+  infer: () => inferPart.preload(),
 };
 
 /**

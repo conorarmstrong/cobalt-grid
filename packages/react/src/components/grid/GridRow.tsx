@@ -6,6 +6,7 @@ import {
   isCellEditable,
   numberToEditText,
   objectText,
+  tagsText,
   readDateTime,
   readTime,
   timeToText,
@@ -22,6 +23,7 @@ import {
 import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
 import { Sparkline } from '../Sparkline.js';
 import { ActionsCell } from './ActionsCell.js';
+import { ContentCell } from './ContentCell.js';
 import { Icon } from './icons.js';
 import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
@@ -38,6 +40,7 @@ import {
   type ColumnLayout,
 } from './layout.js';
 import type { Translate } from './locale.js';
+import type { CellFlash } from './useCellFlash.js';
 import { RemoteCursorMarks, cursorsForColumn, type RemoteCursor } from './remoteCursors.js';
 
 export type EditMove = 'down' | 'up' | 'right' | 'left' | null;
@@ -49,6 +52,8 @@ export interface CellRendererParams<T = Record<string, unknown>> {
   column: ColumnDef<T>;
   rowIndex: number;
   colIndex: number;
+  /** The grid's `context` prop */
+  context?: unknown;
 }
 
 export interface CellEditorParams<T = Record<string, unknown>> {
@@ -79,6 +84,8 @@ export interface CellEditorParams<T = Record<string, unknown>> {
   commitRange?: (value: unknown) => void;
   /** Suggestions, argument hints and click-to-insert for a formula in the built-in editor */
   assist?: FormulaAssistContext;
+  /** The grid's `context` prop */
+  context?: unknown;
 }
 
 /** What a column's `filterComponent` is given. */
@@ -127,6 +134,8 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
    * the operator `custom`, and `filterTest` decides which rows pass.
    */
   filterComponent?: (params: FilterComponentParams<T>) => React.ReactNode;
+  /** What the column's footer cell shows, in place of its text. Gets the text the grid would show as `text`. */
+  footerRenderer?: (params: { column: ColumnDef<T>; value: unknown; text: string; context?: unknown }) => React.ReactNode;
 };
 
 /**
@@ -154,7 +163,9 @@ export interface RowContext<T = Record<string, unknown>> {
   getColumnTitle: (colKey: string) => string;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
   renderDetailRow?: (row: GridRowModel<T>) => React.ReactNode;
-  renderLoadingCell?: (params: { rowIndex: number; colIndex: number; column: ColumnDef<T> }) => React.ReactNode;
+  renderLoadingCell?: (params: { rowIndex: number; colIndex: number; column: ColumnDef<T>; context?: unknown }) => React.ReactNode;
+  /** The grid's `context` prop */
+  context?: unknown;
   treeEnabled: boolean;
   treeAggregate: boolean;
   masterDetailEnabled: boolean;
@@ -222,6 +233,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   selectable?: boolean;
   /** The number the row numbers column shows, undefined for rows that have none */
   rowNumber?: number;
+  /** Flashes asked for by `api.flashCells` on this row's cells, by column key */
+  flashes?: ReadonlyMap<string, CellFlash>;
 }
 
 // ==================== CELL EDITOR ====================
@@ -244,6 +257,7 @@ function toEditText(value: unknown, col: ColumnDef<unknown>): string {
     return s === null ? String(value) : timeToText(s);
   }
   if (col.dataType === 'object') return objectText(value);
+  if (col.dataType === 'tags') return tagsText(value, col);
   if (typeof value === 'number' && col.dataType === 'percent') return percentEditText(value, col.locale);
   if (typeof value === 'number' && isNumericColumn(col)) return numberToEditText(value, col.locale);
   return String(value);
@@ -531,6 +545,13 @@ function renderBuiltIn<T>(
     }
     case 'actions':
       return <ActionsCell row={row} col={col} t={ctx.t} openMenu={ctx.openActionMenu} />;
+    case 'tags':
+    case 'link':
+    case 'image':
+    case 'avatar':
+    case 'button':
+    case 'markdown':
+      return <ContentCell col={col} value={value} formatted={formatted} row={row} t={ctx.t} openMenu={ctx.openActionMenu} />;
     default:
       return <span className="cg-cell-text">{find ? highlightText(formatted, find, current === true) : formatted}</span>;
   }
@@ -569,6 +590,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     extraStyle,
     selectable,
     rowNumber,
+    flashes,
   } = props;
 
   const segments = useMemo(() => parseRowRangeKey(rangeKey), [rangeKey]);
@@ -594,7 +616,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     const cells: React.ReactNode[] = [];
     // The grey bar, or what `renderLoadingCell` gives
     const skeleton = (ci: number, width: string): React.ReactNode =>
-      ctx.renderLoadingCell?.({ rowIndex, colIndex: ci, column: layout.columns[ci] }) ?? (
+      ctx.renderLoadingCell?.({ rowIndex, colIndex: ci, column: layout.columns[ci], context: ctx.context }) ?? (
         <span className="cg-skeleton" style={{ width }} />
       );
     const pushSkeleton = (ci: number, style: React.CSSProperties, cls: string) => {
@@ -765,6 +787,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         commit: (v, move) => ctx.commitEdit(rowIndex, ci, v, move ?? null),
         cancel: ctx.cancelEdit,
         assist: ctx.formulaAssist,
+        context: ctx.context,
         ...ctx.editorExtras?.(row, col),
       };
       content = reactCol.cellEditor ? (
@@ -791,7 +814,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       }
       const rendererParams: CellRendererParams<T> | null =
         reactCol.cellRenderer || ctx.renderCell
-          ? { value, formattedValue: formatted, row, column: col, rowIndex, colIndex: ci }
+          ? { value, formattedValue: formatted, row, column: col, rowIndex, colIndex: ci, context: ctx.context }
           : null;
 
       let inner: React.ReactNode;
@@ -884,6 +907,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       }
     }
 
+    const manual = interactive ? flashes?.get(col.key) : undefined;
+
     return (
       <div
         key={col.key}
@@ -902,6 +927,14 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         data-col-key={ctx.testIds ? col.key : undefined}
       >
         {flash}
+        {manual && (
+          <span
+            key={`m${manual.seq}`}
+            className={`cg-flash cg-flash-${manual.tone}`}
+            style={{ animationDuration: `${manual.duration}ms` }}
+            aria-hidden="true"
+          />
+        )}
         {content}
         {marks && <RemoteCursorMarks cursors={marks} t={ctx.t} />}
         {change?.pending && <span className="cg-sr-only">{ctx.t(change.held ? 'changeUnsaved' : 'changePending')}</span>}

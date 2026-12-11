@@ -12,6 +12,7 @@ export type ToolbarKey =
   | 'redo'
   | 'pivot'
   | 'chart'
+  | 'calc'
   | 'columns'
   | 'export'
   | 'fullScreen'
@@ -36,7 +37,7 @@ export type StatusBarItem<T = Record<string, unknown>> = StatusBarKey | CustomBa
 
 /** The toolbar as it was before `toolbarItems`. Full screen is added only when `enableFullScreen` is on. */
 export function defaultToolbarItems(fullScreen: boolean): ToolbarKey[] {
-  const items: ToolbarKey[] = ['search', 'clearFilters', 'fill', 'undo', 'redo', 'pivot', 'chart', 'columns', 'export'];
+  const items: ToolbarKey[] = ['search', 'clearFilters', 'fill', 'undo', 'redo', 'pivot', 'chart', 'calc', 'columns', 'export'];
   if (fullScreen) items.push('fullScreen');
   items.push('extras');
   return items;
@@ -53,6 +54,8 @@ export interface ToolbarProps<T> {
   filterCount: number;
   /** The switch between the pivot and the normal view, or `null` without `enablePivotSwitch` or a value column */
   pivot?: { on: boolean; toggle: () => void } | null;
+  /** Opens the form that adds a calculated column, or `null` without `enableCalculatedColumns` */
+  calc?: ((button: HTMLElement) => void) | null;
   /** The chart button, or `null` without `enableCharts` */
   chart: { open: boolean; toggle: () => void } | null;
   openMenu: (kind: 'columns' | 'export', button: HTMLElement) => void;
@@ -110,6 +113,17 @@ export function Toolbar<T>(p: ToolbarProps<T>) {
             </button>
           )
         );
+      case 'calc': {
+        const open = p.calc;
+        return (
+          open && (
+            <button type="button" className="cg-btn" aria-haspopup="dialog" onClick={(e) => open(e.currentTarget)}>
+              <Icon name="plus" />
+              {t('calcColumnAdd')}
+            </button>
+          )
+        );
+      }
       case 'chart':
         return (
           p.chart && (

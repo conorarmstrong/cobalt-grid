@@ -1,3 +1,5 @@
+import type { ColumnDef } from '@cobalt-grid/core';
+
 const CONTROL = [
   '[data-cg-action]:not(:disabled)',
   'a[href]',
@@ -29,4 +31,9 @@ export function inBodyCell(target: EventTarget | null, grid: HTMLElement): boole
   if (!(target instanceof Element) || target === grid) return false;
   const cell = target.closest('[role="gridcell"]');
   return cell !== null && grid.contains(cell);
+}
+
+/** Types whose cell holds a button or link that Enter on the cell moves focus to. */
+export function hasCellControls(col: Pick<ColumnDef<unknown>, 'dataType'> | undefined): boolean {
+  return col?.dataType === 'actions' || col?.dataType === 'link' || col?.dataType === 'button';
 }
