@@ -187,3 +187,36 @@ describe('@cobalt-grid/vue', () => {
     expect(src).not.toMatch(/^import\s+\{[^}]*\}\s+from\s+['"]@cobalt-grid\/web-components['"]/m);
   });
 });
+
+describe('@cobalt-grid/vue slots', () => {
+  it('draws a cell-<key> slot into the cells and a detail slot into expanded rows', async () => {
+    const w = mount(CobaltGrid, {
+      props: { columns, rows, height: '300px', masterDetail: { enabled: true } },
+      slots: {
+        'cell-name': ({ value }: { value: unknown }) => h('b', { class: 'slotted' }, `v:${String(value)}`),
+        detail: ({ row }: { row: { data: { name: string } } }) => h('i', { class: 'detail' }, `d:${row.data.name}`),
+      },
+      attachTo: document.body,
+    });
+    await ready();
+    const el = w.element as GridEl;
+    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('.cell[data-ci="0"] b.slotted')?.textContent).toBe('v:Widgets'));
+    (el.shadowRoot?.querySelector('.body .row .tog') as HTMLElement).click();
+    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('.row.detail i.detail')?.textContent).toBe('d:Widgets'));
+    // Other columns stay plain
+    expect(el.shadowRoot?.querySelector('.cell[data-ci="1"]')?.textContent).toBe('4');
+    w.unmount();
+  });
+
+  it('passes autoMergeColumns and groupPanel to the element', async () => {
+    const w = mount(CobaltGrid, {
+      props: { columns, rows: [{ id: 1, name: 'A', qty: 1 }, { id: 2, name: 'A', qty: 2 }], autoMergeColumns: ['name'], groupPanel: true },
+      attachTo: document.body,
+    });
+    await ready();
+    const el = w.element as GridEl & { autoMergeColumns: string[] };
+    expect(el.autoMergeColumns).toEqual(['name']);
+    expect(el.hasAttribute('group-panel')).toBe(true);
+    w.unmount();
+  });
+});

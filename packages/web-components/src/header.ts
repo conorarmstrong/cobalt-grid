@@ -4,14 +4,14 @@ import { el, setAttr, setClass, setStyle, syncChildren } from './dom.js';
 import { filterToText, isLockedFilter, isOpaqueFilter, parseFloatingFilter } from './filters.js';
 import { isNumericColumn, type ColInfo, type GridLayout } from './layout.js';
 
-interface Zones {
+export interface Zones {
   row: HTMLElement;
   l: HTMLElement;
   c: HTMLElement;
   r: HTMLElement;
 }
 
-function makeRow(cls: string, role: string): Zones {
+export function makeRow(cls: string, role: string): Zones {
   const row = el('div', cls, { role });
   const l = el('div', 'pl', { role: 'presentation' });
   const c = el('div', 'pc', { role: 'presentation' });
@@ -36,6 +36,47 @@ interface FilterCell {
   applied: string;
 }
 
+/** Name of a column's group band. A path of names gives its outermost level. */
+export function bandName<T>(col: ColumnDef<T>): string {
+  const g = (col as { groupHeader?: string | string[] }).groupHeader;
+  return (Array.isArray(g) ? g[0] : g) ?? '';
+}
+
+export interface Band {
+  name: string;
+  /** Index of the first column in `visibleColumns` */
+  start: number;
+  /** Index of the last column */
+  end: number;
+  zone: 'left' | 'center' | 'right';
+}
+
+/** Runs of neighbouring columns with the same band name. A band never crosses a pinned edge. */
+export function bandsOf<T>(layout: GridLayout<T>): Band[] {
+  const out: Band[] = [];
+  for (const [zone, infos] of [['left', layout.left], ['center', layout.center], ['right', layout.right]] as const) {
+    for (const info of infos) {
+      const name = bandName(info.col);
+      const last = out[out.length - 1];
+      if (last && last.zone === zone && last.name === name) last.end = info.ci;
+      else out.push({ name, start: info.ci, end: info.ci, zone });
+    }
+  }
+  return out;
+}
+
+/** Where keyboard focus sits in the rows above the body. */
+export interface HeaderFocus {
+  level: 'band' | 'header' | 'filter';
+  /** Column index. A band uses its first column. */
+  ci: number;
+}
+
+export interface DragState {
+  /** Key of the column being dragged */
+  key: string | null;
+}
+
 export interface HeaderInput<T> {
   state: GridState<T>;
   layout: GridLayout<T>;
@@ -44,24 +85,31 @@ export interface HeaderInput<T> {
   rowWidth: number;
   floatingFilters: boolean;
   menuEnabled: boolean;
+  focus?: HeaderFocus | null;
+  /** Bands the user collapsed, by name */
+  collapsed?: Record<string, boolean>;
 }
 
 export interface HeaderHooks<T> {
   openMenu(col: ColumnDef<T>, anchor: { x: number; y: number }): void;
   startResize(e: MouseEvent, col: ColumnDef<T>, width: number): void;
   autosize(colKeys: string[]): void;
+  drag?: DragState;
+  toggleBand?(name: string, keys: string[]): void;
 }
 
 /** The sticky header: column headers and the optional floating filter row. */
 export class HeaderRenderer<T extends Record<string, unknown>> {
   public readonly el = el('div', 'header', { role: 'rowgroup' });
+  /** Draws the group bands. Set once the module that does so has loaded. */
+  public bandRow: { update(input: HeaderInput<T>, parent: HTMLElement, before: HTMLElement): void } | null = null;
   private head = makeRow('hrow', 'row');
   private filterRow = makeRow('hrow frow', 'row');
   private cells = new Map<string, HeaderCell>();
   private filterCells = new Map<string, FilterCell>();
   private columnDefs: unknown = null;
 
-  constructor(private ctx: GridContext<T>, private hooks: HeaderHooks<T>) {
+  constructor(private ctx: GridContext<T>, public readonly hooks: HeaderHooks<T>) {
     this.head.row.setAttribute('aria-rowindex', '1');
     this.el.append(this.head.row);
   }
@@ -89,6 +137,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
       setClass(z.r, layout.right.length ? 'pr edge' : 'pr');
     }
 
+    this.bandRow?.update(input, this.el, this.head.row);
     const wanted = new Set<string>();
     const build = (infos: ColInfo<T>[], zone: HTMLElement, center: boolean) => {
       const nodes = infos.map((info) => {
@@ -148,7 +197,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
     const hasFilter = state.filters.some((f) => f.colKey === col.key);
     const node = cell.el;
 
-    setClass(node, `hc${isNumericColumn(col) || col.align === 'right' ? ' right' : ''}${sortItem ? ' sorted' : ''}${col.headerClass ? ` ${col.headerClass}` : ''}`);
+    setClass(node, `hc${isNumericColumn(col) || col.align === 'right' ? ' right' : ''}${sortItem ? ' sorted' : ''}${col.headerClass ? ` ${col.headerClass}` : ''}${input.focus?.level === 'header' && input.focus.ci === info.ci ? ' focused' : ''}`);
     setAttr(node, 'aria-colindex', info.ci + 1);
     setAttr(node, 'aria-sort', sortItem ? (sortItem.direction === 'asc' ? 'ascending' : 'descending') : sortable ? 'none' : null);
     setAttr(node, 'title', col.description ?? col.title);
@@ -187,6 +236,40 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
       return { x: ctx.isRtl() ? r.right : r.left, y: r.bottom + 2 };
     };
     const current = () => ctx.engine.getState().visibleColumns.find((c) => c.key === col.key) ?? col;
+    const drag = this.hooks.drag;
+    if (drag) {
+      node.draggable = col.reorderable !== false;
+      node.addEventListener('dragstart', (e) => {
+        drag.key = col.key;
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', col.title);
+        }
+      });
+      node.addEventListener('dragend', () => {
+        drag.key = null;
+        delete node.dataset.drop;
+      });
+      const sideOf = (e: DragEvent): 'before' | 'after' => {
+        const r = node.getBoundingClientRect();
+        const first = e.clientX < r.left + r.width / 2;
+        return first !== ctx.isRtl() ? 'before' : 'after';
+      };
+      node.addEventListener('dragover', (e) => {
+        if (!drag.key || drag.key === col.key) return;
+        e.preventDefault();
+        node.dataset.drop = sideOf(e);
+      });
+      node.addEventListener('dragleave', () => delete node.dataset.drop);
+      node.addEventListener('drop', (e) => {
+        const from = drag.key;
+        delete node.dataset.drop;
+        if (!from || from === col.key) return;
+        e.preventDefault();
+        drag.key = null;
+        ctx.engine.moveColumn(from, col.key, sideOf(e));
+      });
+    }
     node.addEventListener('click', (e) => {
       const c = current();
       if (c.sortable !== false) ctx.engine.toggleSort(c.key, e.shiftKey || e.metaKey || e.ctrlKey);
@@ -233,6 +316,8 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
       this.filterCells.set(col.key, cell);
     }
     setAttr(cell.el, 'aria-colindex', info.ci + 1);
+    cell.el.id = `${this.ctx.uid}-hf-${info.ci}`;
+    setClass(cell.el, input.focus?.level === 'filter' && input.focus.ci === info.ci ? 'hc fc focused' : 'hc fc');
     this.position(cell.el, info, center);
     const inner = cell.input;
     if (!inner) return cell.el;

@@ -5,3 +5,31 @@ export const editingPart = createLazyPart('editing', () => import('./editing.js'
 
 /** The menus and the formula bar, which download the first time one is wanted. */
 export const extrasPart = createLazyPart('menus', () => import('./extras.js'));
+
+/** A module the element loads the first time something needs it, so the first load stays small. */
+export interface Part<M> {
+  /** The module once it has loaded, else null */
+  get(): M | null;
+  /** Starts loading, once. Resolves null when the module could not be loaded. */
+  load(): Promise<M | null>;
+}
+
+export function lazyPart<M>(loader: () => Promise<M>): Part<M> {
+  let mod: M | null = null;
+  let failed = false;
+  let pending: Promise<M | null> | null = null;
+  return {
+    get: () => mod,
+    load() {
+      if (mod || failed) return Promise.resolve(mod);
+      return (pending ??= loader().then(
+        (m) => (mod = m),
+        () => {
+          // The features it draws are left out, and the grid keeps working
+          failed = true;
+          return null;
+        }
+      ));
+    },
+  };
+}

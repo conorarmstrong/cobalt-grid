@@ -5,6 +5,8 @@ import { buildFilterPanel } from './filters.js';
 
 export interface MenuActions {
   autosize(colKeys?: string[]): void;
+  /** True when the grid has a group panel, so the menu offers to group by a column */
+  canGroup?(): boolean;
 }
 
 /**
@@ -61,6 +63,13 @@ export class MenuController<T extends Record<string, unknown>> {
     sep();
     item(t('autosizeColumn'), () => this.actions.autosize([col.key]));
     item(t('autosizeAll'), () => this.actions.autosize());
+    if (this.actions.canGroup?.()) {
+      sep();
+      const grouped = state.grouping.columns.includes(col.key);
+      item(grouped ? t('ungroup') : `${t('groupBy')} ${col.title}`, () =>
+        engine.setGrouping({ columns: grouped ? state.grouping.columns.filter((k) => k !== col.key) : [...state.grouping.columns, col.key] })
+      );
+    }
     sep();
     item(t('hideColumn'), () => engine.setColumnHidden(col.key, true));
     if (state.hiddenColumns.size > 0) {

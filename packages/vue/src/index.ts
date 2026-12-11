@@ -1,14 +1,16 @@
 import {
+  Teleport,
   defineComponent,
   h,
   onBeforeUnmount,
   onMounted,
   ref,
+  shallowReactive,
   shallowRef,
   watch,
   type PropType,
 } from 'vue';
-import type { ColumnDef, ColumnFilter, GridRow, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
+import type { ColumnDef, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
 import type { CobaltGridElement, ContextMenuParams, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
 
 export type { ContextMenuParams, MenuEntry, PasteResult, WebComponentTheme };
@@ -124,6 +126,14 @@ export const CobaltGrid = defineComponent({
     undoButtons: { type: Boolean, default: false },
     /** Turns off the fill handle and Ctrl+D. */
     noFillHandle: { type: Boolean, default: false },
+    /** Shows the strip where a header is dropped to group by it. */
+    groupPanel: { type: Boolean, default: false },
+    /** Columns, by key, whose equal neighbouring cells are merged. */
+    autoMergeColumns: { type: Array as PropType<string[]>, default: undefined },
+    /** A server-side data source. */
+    serverSide: { type: Object as PropType<ServerDataSource<Data>>, default: undefined },
+    /** Master-detail settings. The `detail` slot turns it on. */
+    masterDetail: { type: Object as PropType<Partial<MasterDetailConfig<Data>>>, default: undefined },
   },
   emits: {
     'update:rows': (_rows: GridRow<Data>[]) => true,
@@ -138,7 +148,7 @@ export const CobaltGrid = defineComponent({
     'cobalt-cells-changed': (_detail: CellsChangedDetail) => true,
     'cobalt-row-selection-change': (_detail: RowSelectionChangeDetail) => true,
   },
-  setup(props, { emit, expose }) {
+  setup(props, { emit, expose, slots }) {
     const el = shallowRef<CobaltGridElement<Data> | null>(null);
     // True once the element module has loaded and the tag is upgraded. Properties
     // set before that would shadow the element's accessors, so we wait.
@@ -157,10 +167,37 @@ export const CobaltGrid = defineComponent({
       disposed = true;
     });
 
+    // The `cell-<key>` and `detail` slots are drawn into the cells the element hands over, through Teleport
+    const hosts = shallowReactive(new Map<HTMLElement, { id: number; slot: string; arg: unknown }>());
+    let hostId = 0;
+    const own = (slot: string) => (host: HTMLElement, arg: unknown) => void hosts.set(host, { id: hostId++, slot, arg });
+    const columnsWithSlots = () =>
+      props.columns?.map((c) =>
+        slots[`cell-${c.key}`]
+          ? { ...c, mountCell: own(`cell-${c.key}`), unmountCell: (host: HTMLElement) => void hosts.delete(host) }
+          : c,
+      );
     watch(
       [ready, () => props.columns],
       () => {
-        if (ready.value && el.value && props.columns) el.value.columns = props.columns;
+        if (ready.value && el.value && props.columns) el.value.columns = columnsWithSlots() as ColumnDef<Data>[];
+      },
+      { flush: 'post' },
+    );
+    watch(
+      [ready, () => props.autoMergeColumns, () => props.serverSide, () => props.masterDetail],
+      () => {
+        const grid = el.value;
+        if (!ready.value || !grid) return;
+        if (props.autoMergeColumns) grid.autoMergeColumns = props.autoMergeColumns;
+        if (props.serverSide) grid.serverSide = props.serverSide;
+        if (props.masterDetail) grid.masterDetail = props.masterDetail;
+        if (slots.detail) {
+          grid.renderDetailRow = (row, host) => {
+            own('detail')(host, { row });
+            return () => void hosts.delete(host);
+          };
+        }
       },
       { flush: 'post' },
     );
@@ -227,6 +264,7 @@ export const CobaltGrid = defineComponent({
       if (props.exportMenu) attrs['export-menu'] = '';
       if (props.undoButtons) attrs['undo-buttons'] = '';
       if (props.noFillHandle) attrs['no-fill-handle'] = '';
+      if (props.groupPanel) attrs['group-panel'] = '';
       for (const [name, handler] of Object.entries(EVENTS)) {
         attrs[handler] = (event: Event) => {
           (emit as (name: string, detail: unknown) => void)(name, (event as CustomEvent).detail);
@@ -234,7 +272,8 @@ export const CobaltGrid = defineComponent({
         };
       }
       // Undeclared props, attributes and listeners fall through to the element.
-      return h(TAG, attrs);
+      const slotted = [...hosts].map(([host, { id, slot, arg }]) => h(Teleport as never, { to: host, key: id }, slots[slot]?.(arg)));
+      return h(TAG, attrs, slotted);
     };
   },
 });
