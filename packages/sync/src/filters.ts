@@ -1,0 +1,45 @@
+import type { CompoundFilter, ServerBlockRequest } from '@cobalt-grid/core';
+import { TransportError } from './errors.js';
+import type { WireFilter } from './protocol.js';
+
+type Leaf = ServerBlockRequest['filters'][number];
+
+function fail(why: string): never {
+  throw new TransportError('bad_request', `The server protocol cannot take this filter: ${why}`);
+}
+
+function leaf(f: Leaf): WireFilter {
+  if (f.extraConditions && f.extraConditions.length > 0) fail('a column filter with several conditions must come in the compound filter');
+  const { extraConditions: _c, extraLogic: _l, ...rest } = f;
+  return { ...rest } as WireFilter;
+}
+
+function flatten(c: CompoundFilter, out: WireFilter[]): void {
+  if (c.conditions.length === 0) return;
+  if (c.logic === 'OR' && c.conditions.length > 1) fail('protocol version 1 joins filters by AND only, so an OR cannot be sent');
+  for (const cond of c.conditions) {
+    if ('logic' in cond) flatten(cond, out);
+    else {
+      if (!cond.extraConditions || cond.extraConditions.length === 0) out.push(leaf(cond));
+      else {
+        if (cond.extraLogic === 'OR') fail('protocol version 1 joins filters by AND only, so an OR cannot be sent');
+        const { extraConditions, extraLogic: _l, ...first } = cond;
+        out.push(leaf(first));
+        for (const extra of extraConditions) out.push(leaf({ ...extra, colKey: cond.colKey }));
+      }
+    }
+  }
+}
+
+/**
+ * The filters to put on the wire for a block request. Protocol version 1 holds a list of filters
+ * joined by AND, so an AND-only compound filter is flattened into it and the same column may
+ * appear more than once. A filter the protocol cannot express, an OR of several conditions, throws a
+ * `bad_request` error and the grid shows its error state. An operator the server does not know, such
+ * as a column's own, is sent by key as it is, and the server answers `bad_request`.
+ */
+export function wireFilters(request: Pick<ServerBlockRequest, 'filters' | 'compoundFilter'>): WireFilter[] {
+  const out = request.filters.map(leaf);
+  if (request.compoundFilter) flatten(request.compoundFilter, out);
+  return out;
+}

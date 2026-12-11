@@ -336,6 +336,8 @@ Rules that apply to all of them:
 - A blank cell (`null`, `undefined` or an empty string) matches only `isEmpty`, and `in` or `notIn` when the list contains a blank. It does not match `notEquals` or `notContains`.
 - Filters read the stored value. They do not see formatted text or the result of a formula.
 
+The filter tab of the column menu takes several conditions on one column, joined by AND or OR. Add one with Add condition. They are stored as one `ColumnFilter` with `extraConditions`, see [the API](API.md#several-conditions-on-a-column). A column can offer its own conditions and its own filter tab, see [own conditions](API.md#own-conditions-and-filter-components).
+
 Compound filters combine conditions with `AND` or `OR`, nested to any depth. The built-in interface does not build them. Set one with `engine.setCompoundFilter({ logic: 'OR', conditions: [...] })`, or pass `compoundFilter` as an initial value.
 
 ### Set filter
@@ -690,7 +692,7 @@ A request looks like this:
 }
 ```
 
-`startRow` is inclusive and `endRow` is exclusive. Filter values from the interface arrive as strings, such as `"100"`. A `between` filter also carries `valueTo`. A set filter arrives as `operator: "in"` with an array in `value`. Respond with `{ rows, totalRows }`, where `totalRows` is the count after filtering. The grid does not send `compoundFilter`.
+`startRow` is inclusive and `endRow` is exclusive. Filter values from the interface arrive as strings, such as `"100"`. A `between` filter also carries `valueTo`. A set filter arrives as `operator: "in"` with an array in `value`. Respond with `{ rows, totalRows }`, where `totalRows` is the count after filtering. The request carries `compoundFilter` when there is a compound filter or a column filter with several conditions. See [the server-side row model](API.md#server-side-row-model).
 
 This example is complete. It uses the core `filterRows` and `sortRows` functions in place of a real backend, which is also a quick way to prototype one:
 

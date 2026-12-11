@@ -5,6 +5,7 @@ import type {
   ColumnDef,
   ColumnFilter,
   CompoundFilter,
+  CustomFilterOperator,
   FilterOperator,
   GridRow,
   PaginationState,
@@ -209,8 +210,46 @@ export { regexRefusal } from './regex-safety.js';
  * `between` with a bound that cannot be read match no rows.
  */
 export function validateFilter<T>(filter: ColumnFilter, columns: ReadonlyArray<ColumnDef<T>>): FilterProblem | null {
+  if (!columns.some((c) => c.key === filter.colKey)) return 'unknownColumn';
+  const parts = filterConditions(filter);
+  if (!parts) return 'unknownOperator';
+  for (const part of parts) {
+    const problem = validateCondition(part, columns);
+    if (problem) return problem;
+  }
+  return null;
+}
+
+/**
+ * A column filter as single-condition filters, the first condition and then the rest. The
+ * logic that joins them is `filter.extraLogic`. Null when `extraConditions` is not a list of objects.
+ */
+export function filterConditions(filter: ColumnFilter): ColumnFilter[] | null {
+  const { extraConditions, extraLogic: _logic, ...first } = filter;
+  if (extraConditions === undefined || extraConditions === null) return [first];
+  if (!Array.isArray(extraConditions)) return null;
+  const out: ColumnFilter[] = [first];
+  for (const c of extraConditions) {
+    if (typeof c !== 'object' || c === null || Array.isArray(c)) return null;
+    out.push({ ...c, colKey: filter.colKey });
+  }
+  return out;
+}
+
+/** The own-operator entry of a column for a key, if it has one. */
+function customOperator<T>(column: ColumnDef<T>, key: string): CustomFilterOperator<T> | undefined {
+  for (const o of column.filterOperators ?? []) if (typeof o === 'object' && o.key === key) return o;
+  return undefined;
+}
+
+/** The operator a column's `filterComponent` filter is stored under. */
+export const COMPONENT_FILTER_OPERATOR = 'custom';
+
+function validateCondition<T>(filter: ColumnFilter, columns: ReadonlyArray<ColumnDef<T>>): FilterProblem | null {
   const column = columns.find((c) => c.key === filter.colKey);
   if (!column) return 'unknownColumn';
+  if (customOperator(column, filter.operator)) return null;
+  if (filter.operator === COMPONENT_FILTER_OPERATOR && column.filterTest) return null;
   if (!FILTER_OPERATORS.has(filter.operator)) return 'unknownOperator';
   if (filter.operator === 'regex') {
     const pattern = String(filter.value ?? '');
@@ -239,7 +278,49 @@ export function compileColumnFilter<T = Record<string, unknown>>(
   column: ColumnDef<T> | undefined
 ): RowPredicate<T> {
   if (!column) return () => true;
+  if (filter.extraConditions !== undefined) {
+    const list = filterConditions(filter);
+    // A list that cannot be read is an unknown operator, which matches every row
+    if (!list) return () => true;
+    if (list.length > 1) {
+      const parts = list.map((c) => compileColumnFilter(c, column));
+      if (filter.extraLogic === 'OR') {
+        return (row) => {
+          for (let i = 0; i < parts.length; i++) if (parts[i](row)) return true;
+          return false;
+        };
+      }
+      return (row) => {
+        for (let i = 0; i < parts.length; i++) if (!parts[i](row)) return false;
+        return true;
+      };
+    }
+    filter = list[0];
+  }
   const op = filter.operator;
+
+  const own = customOperator(column, op);
+  if (own) {
+    const arg = filter.value;
+    return (row) => {
+      try {
+        return Boolean(own.test(getCellValue(row, column), arg, row));
+      } catch {
+        return false;
+      }
+    };
+  }
+  if (op === COMPONENT_FILTER_OPERATOR && column.filterTest) {
+    const test = column.filterTest;
+    const arg = filter.value;
+    return (row) => {
+      try {
+        return Boolean(test(getCellValue(row, column), arg, row));
+      } catch {
+        return false;
+      }
+    };
+  }
 
   if (op === 'isEmpty') return (row) => isEmptyValue(getCellValue(row, column));
   if (op === 'isNotEmpty') return (row) => !isEmptyValue(getCellValue(row, column));

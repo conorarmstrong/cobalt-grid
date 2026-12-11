@@ -268,7 +268,9 @@ With an empty `sortModel`, rows come in natural order.
 
 ### Filtering
 
-Every filter in `filters` must pass. They are joined by AND. The same column may appear in more than one filter. `CompoundFilter` is not sent in version 1, matching the grid today.
+Every filter in `filters` must pass. They are joined by AND. The same column may appear in more than one filter. `CompoundFilter` is not part of version 1, and the wire format has not changed.
+
+The grid can hold more than this: several conditions on one column joined by OR, and a compound filter. `@cobalt-grid/sync` sends only what the list above can say. A compound filter that joins by AND only, and a column filter with several conditions joined by AND, are flattened into `filters`, so `qty > 1` and `qty < 5` go as two filters on `qty`. A filter that needs OR cannot be said in version 1. The client does not send it, and does not send part of it. The block request fails with a `bad_request` error that names the reason, and the grid shows its error overlay. Operators that are not in the table, such as a grid column's own conditions, are sent by key and a server answers `400 bad_request`, as for any unknown operator.
 
 The operators are exactly the members of `FilterOperator`. A filter whose operator is not allowed for the column's type is a `400 bad_request`. So is a `value` of the wrong JSON type: a `number` column takes numbers, a `date` column takes `YYYY-MM-DD` strings, a `boolean` column takes booleans, a `text` column takes strings.
 
@@ -1339,7 +1341,7 @@ These are judgement calls made in writing version 1. Each was picked for being s
 - **Groups open one level at a time.** The client asks for the groups of one level, then the groups or rows under the one the user expands. A reply never nests. This keeps every reply the same size as a flat block and makes each level pageable.
 - **Group keys are exact values, empty cells are `null`.** Equality is the same as for `equals` with `caseSensitive: true`, and `""` in a text column is empty. One rule for every language, and no separate way to name the group of blanks.
 - **`regex` is optional.** SQLite has no regex by default, and patterns can hang a backtracking engine. Servers opt in.
-- **`compoundFilter` is not part of version 1.** The grid does not send it today.
+- **`compoundFilter` is not part of version 1.** The grid can build one, and `@cobalt-grid/sync` flattens it into `filters` when it only uses AND, and refuses it when it uses OR.
 - **Reads stay on HTTP in every binding.** SSE and WebSocket only add faster delivery of changes, and for WebSocket a way to send mutations. A server can add them without touching the read path.
 - **Heartbeats are messages, not transport pings.** Browsers cannot see WebSocket ping frames or SSE comments. A heartbeat with `seq` also lets an idle client spot a missed change.
 - **The fixture defines its own expected results.** Every number in the checklist follows from the seed rule, so the kit and the servers need nothing but this page.

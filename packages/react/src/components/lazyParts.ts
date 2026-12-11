@@ -5,8 +5,9 @@ import { createLazyPart, preload as preloadCore } from '@cobalt-grid/core';
 export const menusPart = createLazyPart('menus', () => import('./grid/Menus.js'));
 export const chartPart = createLazyPart('chart', () => import('./IntegratedChart.js'));
 export const searchPart = createLazyPart('search', () => import('./grid/SearchSelectEditor.js'));
+export const findPart = createLazyPart('find', () => import('./grid/FindBar.js'));
 
-export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search';
+export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find';
 
 const loaders: Record<GridPart, () => Promise<unknown>> = {
   formulas: () => preloadCore('formulas'),
@@ -14,6 +15,7 @@ const loaders: Record<GridPart, () => Promise<unknown>> = {
   menus: () => menusPart.preload(),
   chart: () => chartPart.preload(),
   search: () => searchPart.preload(),
+  find: () => findPart.preload(),
 };
 
 /**

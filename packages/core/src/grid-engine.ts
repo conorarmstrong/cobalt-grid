@@ -1,4 +1,5 @@
 import {
+  filterConditions,
   filterRows,
   filterValueKey,
   validateFilter,
@@ -89,7 +90,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 /** One filter that does nothing useful, from `getFilterProblems`. */
 export interface FilterProblemReport {
   colKey: ColumnKey;
-  operator: FilterOperator;
+  operator: FilterOperator | (string & {});
   reason: FilterProblem;
 }
 
@@ -911,9 +912,19 @@ export class GridEngine<T = Record<string, unknown>> {
 
   private serverQuery(): Omit<ServerBlockRequest, 'startRow' | 'endRow'> {
     const s = this.state;
+    // A filter with several conditions goes in the compound filter, so `filters` stays one condition each
+    const single: ColumnFilter[] = [];
+    const parts: Array<ColumnFilter | CompoundFilter> = [];
+    for (const f of s.filters) {
+      const list = f.extraConditions?.length ? filterConditions(f) : null;
+      if (!list) single.push(f);
+      else parts.push({ logic: f.extraLogic === 'OR' ? 'OR' : 'AND', conditions: list });
+    }
+    if (s.compoundFilter && s.compoundFilter.conditions.length > 0) parts.push(s.compoundFilter);
     const query: Omit<ServerBlockRequest, 'startRow' | 'endRow'> = {
       sortModel: s.sortModel,
-      filters: s.filters,
+      filters: single,
+      ...(parts.length > 0 ? { compoundFilter: parts.length === 1 && 'logic' in parts[0] ? parts[0] : { logic: 'AND' as const, conditions: parts } } : {}),
       quickSearch: s.quickSearch,
       groupColumns: s.grouping.columns,
     };
@@ -1887,8 +1898,11 @@ export class GridEngine<T = Record<string, unknown>> {
   public getFilterProblems(): FilterProblemReport[] {
     const out: FilterProblemReport[] = [];
     const check = (f: ColumnFilter) => {
-      const reason = validateFilter(f, this.state.columns);
-      if (reason) out.push({ colKey: f.colKey, operator: f.operator, reason });
+      // Each condition of a multi-condition filter is reported with its own operator
+      for (const part of filterConditions(f) ?? [{ ...f, extraConditions: undefined }]) {
+        const reason = validateFilter(part, this.state.columns);
+        if (reason) out.push({ colKey: f.colKey, operator: part.operator, reason });
+      }
     };
     const walk = (c: CompoundFilter) => {
       for (const cond of c.conditions) {

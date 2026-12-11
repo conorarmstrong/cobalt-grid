@@ -9,6 +9,7 @@ import type {
 import { Backoff, type BackoffOptions } from './backoff.js';
 import { EngineAdapter, type SyncEngine } from './engine-adapter.js';
 import { TransportError } from './errors.js';
+import { wireFilters } from './filters.js';
 import { PROTOCOL_VERSION } from './protocol.js';
 import type {
   BlockResponse,
@@ -631,9 +632,10 @@ export class SyncClient<T = Record<string, unknown>> {
         const grouped = request.groupColumns.length > 0 && this.info?.features.grouping === true;
         // A server answers 400 to an aggregate it cannot compute, so only send the ones it can
         const aggregates = grouped ? (request.aggregates ?? []).filter((a) => this.canAggregate(String(a.colKey), a.fn)) : [];
+        const filters = wireFilters(request);
         this.view = {
           sort: new Set(request.sortModel.map((s) => String(s.colKey))),
-          filter: new Set(request.filters.map((f) => String(f.colKey))),
+          filter: new Set(filters.map((f) => f.colKey)),
           search: request.quickSearch.trim() !== '',
           group: grouped ? request.groupColumns.map(String) : [],
           aggregated: new Set(aggregates.map((a) => String(a.colKey))),
@@ -648,7 +650,7 @@ export class SyncClient<T = Record<string, unknown>> {
             direction: s.direction,
             ...(s.nullsPosition ? { nullsPosition: s.nullsPosition } : {}),
           })),
-          filters: request.filters.map((f) => ({ ...f }) as never),
+          filters,
           quickSearch: request.quickSearch,
           groupColumns: grouped ? request.groupColumns : [],
           ...(grouped ? { groupKeys: (request.groupKeys ?? []) as WireScalar[] } : {}),

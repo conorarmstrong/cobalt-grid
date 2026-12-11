@@ -47,6 +47,23 @@ async function setup(rows = 8) {
 }
 
 describe('sync with the engine server-side row model', () => {
+  it('sends a multi-condition AND filter as several filters, and shows an error for an OR', async () => {
+    const { sim, engine, blocks } = await setup();
+    const calls = blocks();
+    engine.setColumnFilter({ colKey: 'qty', operator: 'gt', value: 1, extraConditions: [{ operator: 'lt', value: 5 }] });
+    await sim.runFor(10);
+    engine.ensureRowsLoaded(0, 7);
+    await sim.runFor(10);
+    expect(blocks()).toBeGreaterThan(calls);
+    expect(engine.getState().serverSide.error).toBeFalsy();
+    engine.setColumnFilter({ colKey: 'qty', operator: 'lt', value: 1, extraLogic: 'OR', extraConditions: [{ operator: 'gt', value: 5 }] });
+    await sim.runFor(10);
+    engine.ensureRowsLoaded(0, 7);
+    await sim.runFor(10);
+    expect(engine.getState().serverSide.error).toMatch(/OR/);
+    engine.destroy();
+  });
+
   it('patches a loaded row in place and does not refetch', async () => {
     const { sim, server, engine, note, blocks } = await setup();
     const before = engine.getServerSideInfo();

@@ -116,6 +116,21 @@ export function isOpaqueFilter(filter: ColumnFilter | undefined): boolean {
   return op === 'in' || op === 'notIn' || op === 'regex' || op === 'isEmpty' || op === 'isNotEmpty';
 }
 
+const BUILT_IN_OPERATORS = new Set([
+  'contains', 'notContains', 'equals', 'notEquals', 'startsWith', 'endsWith', 'gt', 'gte', 'lt', 'lte',
+  'between', 'in', 'notIn', 'isEmpty', 'isNotEmpty', 'regex',
+]);
+
+/**
+ * True when a column's filters are more than the floating box can show and edit: several filters,
+ * several conditions in one, or a condition of a column's own. The box then leaves them alone.
+ */
+export function isLockedFilter(filters: ColumnFilter[]): boolean {
+  if (filters.length > 1) return true;
+  const f = filters[0];
+  return f !== undefined && ((f.extraConditions?.length ?? 0) > 0 || !BUILT_IN_OPERATORS.has(String(f.operator)));
+}
+
 function valueLabel<T extends Record<string, unknown>>(ctx: GridContext<T>, col: ColumnDef<T>, value: unknown): string {
   if (value === null || value === undefined || value === '') return ctx.t('blanks');
   const opt = col.options?.find((o) => o.value === value);
@@ -143,7 +158,7 @@ export function buildFilterPanel<T extends Record<string, unknown>>(ctx: GridCon
     canUseValues && (existingIsSet || (type === 'set' && !existing)) ? 'values' : 'condition';
 
   const ops = type === 'number' ? NUMBER_OPS : type === 'date' ? DATE_OPS : TEXT_OPS;
-  let op: FilterOperator = existing && !existingIsSet ? existing.operator : ops[0][0];
+  let op: FilterOperator = existing && !existingIsSet ? (existing.operator as FilterOperator) : ops[0][0];
   // A percent filter stores a ratio and the boxes show a percentage
   const isPercent = column.dataType === 'percent' && type === 'number';
   const boxText = (x: unknown) => (isPercent && typeof x === 'number' ? percentBoxText(x, column.locale) : String(x));
