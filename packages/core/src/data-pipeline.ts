@@ -428,6 +428,41 @@ const NATURAL_COLLATOR = new Intl.Collator(undefined, {
   sensitivity: 'base',
 });
 
+const naturalCollators = new Map<string, Intl.Collator>();
+
+/** The natural-order text collator for a locale. Without one it follows the host, as it always did. */
+export function naturalCollator(locale?: string): Intl.Collator {
+  if (!locale) return NATURAL_COLLATOR;
+  let c = naturalCollators.get(locale);
+  if (!c) {
+    try {
+      c = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
+    } catch {
+      c = NATURAL_COLLATOR;
+    }
+    naturalCollators.set(locale, c);
+  }
+  return c;
+}
+
+/**
+ * Languages where plain code-point order of lower-cased letters, digits and spaces gives the
+ * collator's order. A test checks each against Intl.Collator. Languages with their own letters
+ * or digraphs (Danish, Estonian, Czech, Hungarian, Turkish and others) are left out.
+ */
+const ASCII_ORDER_LANGS: ReadonlySet<string> = new Set([
+  'en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'ro', 'ca', 'ga', 'is', 'sv', 'fi', 'pl', 'sl', 'vi',
+  'ja', 'zh', 'ko', 'ru', 'el', 'id', 'ms', 'sw', 'eu', 'gl', 'mt', 'af', 'lb',
+]);
+const PLAIN_ASCII = /^[A-Za-z0-9 ]*$/;
+
+/** True when the ASCII key path orders strings the way the collator for this locale does. */
+export function asciiOrderMatches(locale: string | undefined): boolean {
+  if (!locale) return true;
+  if (/-u-/i.test(locale)) return false;
+  return ASCII_ORDER_LANGS.has(locale.split(/[-_]/)[0].toLowerCase());
+}
+
 /**
  * Text form used to order values in columns that mix types. Everything compares
  * as natural-order text so the order is a consistent total order (comparing
@@ -437,9 +472,9 @@ function textKey(v: unknown): string {
   return v instanceof Date ? v.toISOString() : String(v);
 }
 
-function defaultCompareValues(a: unknown, b: unknown): number {
+function defaultCompareValues(a: unknown, b: unknown, collator: Intl.Collator = NATURAL_COLLATOR): number {
   if (a === b) return 0;
-  return NATURAL_COLLATOR.compare(textKey(a), textKey(b));
+  return collator.compare(textKey(a), textKey(b));
 }
 
 type IndexComparator = (a: number, b: number) => number;
@@ -452,11 +487,13 @@ const DIGIT_RUN = /\d+/g;
  * ("item2" before "item10") that sort correctly with plain `<`. Returns null
  * when any value is not an ASCII string, so the caller falls back to Intl.Collator.
  */
-function buildAsciiNaturalKeys(values: unknown[]): string[] | null {
+function buildAsciiNaturalKeys(values: unknown[], locale?: string): string[] | null {
+  if (!asciiOrderMatches(locale)) return null;
   const keys: string[] = new Array(values.length);
   for (let i = 0; i < values.length; i++) {
     const v = values[i];
     if (typeof v !== 'string' || NON_ASCII.test(v)) return null;
+    if (locale && !PLAIN_ASCII.test(v)) return null;
     const lower = v.toLowerCase();
     keys[i] =
       lower.search(/\d/) === -1
@@ -581,7 +618,7 @@ export function sortRows<T = Record<string, unknown>>(
       }
       const order = reps.map((_, i) => i);
       const rankOfSlot = new Float64Array(reps.length);
-      const asciiKeys = buildAsciiNaturalKeys(reps);
+      const asciiKeys = buildAsciiNaturalKeys(reps, col.locale);
       let rank = 0;
       if (asciiKeys) {
         // Plain string comparison on precomputed natural keys: far cheaper than a collator
@@ -591,9 +628,10 @@ export function sortRows<T = Record<string, unknown>>(
           rankOfSlot[order[i]] = rank;
         }
       } else {
-        order.sort((a, b) => defaultCompareValues(reps[a], reps[b]));
+        const collator = naturalCollator(col.locale);
+        order.sort((a, b) => defaultCompareValues(reps[a], reps[b], collator));
         for (let i = 0; i < order.length; i++) {
-          if (i > 0 && defaultCompareValues(reps[order[i - 1]], reps[order[i]]) !== 0) rank++;
+          if (i > 0 && defaultCompareValues(reps[order[i - 1]], reps[order[i]], collator) !== 0) rank++;
           rankOfSlot[order[i]] = rank;
         }
       }

@@ -3,6 +3,7 @@ import {
   filterValueKey,
   formatCellValue,
   getCellValue,
+  naturalCollator,
   paginateRows,
   sortRows,
   type QuickSearchCache,
@@ -1171,7 +1172,7 @@ export class GridEngine<T = Record<string, unknown>> {
         if (!Number.isNaN(v.getTime()) && !dates.has(key)) dates.set(key, v);
       } else if (typeof v !== 'object') seen.add(v);
     }
-    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    const collator = naturalCollator(col.locale);
     const out: unknown[] = Array.from(seen).sort((a, b) =>
       typeof a === 'number' && typeof b === 'number' ? a - b : collator.compare(String(a), String(b))
     );
