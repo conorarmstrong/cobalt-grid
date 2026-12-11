@@ -199,6 +199,7 @@ export const DEFAULT_LOCALE_TEXT = {
   itemDeleteConfirm: 'Confirm delete',
   itemRequired: '{field} is needed',
   itemEndBeforeStart: 'The end is before the start',
+  rowNumbersCorner: 'Select all cells',
   calPrev: 'Prev',
   calNext: 'Next',
   calUndated: 'Undated events',

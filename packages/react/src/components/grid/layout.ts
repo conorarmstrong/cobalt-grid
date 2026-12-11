@@ -3,6 +3,8 @@ import type { CellRange, ColumnDef, GridState, PinPosition } from '@cobalt-grid/
 /** Width of the leading utility columns */
 export const ROW_DRAG_WIDTH = 30;
 export const ROW_SELECT_WIDTH = 38;
+/** Width of the row number column when `rowNumbers` gives none */
+export const ROW_NUMBER_WIDTH = 48;
 
 /**
  * Browsers cap element height (Firefox near 17.8M px, Chrome and Safari near
@@ -41,14 +43,23 @@ export interface ColumnLayout<T = Record<string, unknown>> {
   rightWidth: number;
   totalWidth: number;
   hasRowDrag: boolean;
+  /** The checkbox column is drawn */
   hasRowSelect: boolean;
+  /** Width of the row number column, 0 when there is none. It sits after the drag and checkbox columns. */
+  rowNumberWidth: number;
+  /** Distance from the start edge to the row number column */
+  rowNumberStart: number;
+  /** Rows can be selected, by checkbox or by click. Rows then carry `aria-selected`. */
+  selectsRows: boolean;
 }
 
 export function computeColumnLayout<T>(
   state: GridState<T>,
   defaultWidth: number,
   hasRowDrag: boolean,
-  hasRowSelect: boolean
+  hasRowSelect: boolean,
+  rowNumberWidth = 0,
+  selectsRows = hasRowSelect
 ): ColumnLayout<T> {
   const columns = state.visibleColumns;
   const n = columns.length;
@@ -57,7 +68,8 @@ export function computeColumnLayout<T>(
   const stickyLeft: number[] = new Array(n).fill(0);
   const stickyRight: number[] = new Array(n).fill(0);
   const centerOffsets: number[] = new Array(n).fill(0);
-  const leading = (hasRowDrag ? ROW_DRAG_WIDTH : 0) + (hasRowSelect ? ROW_SELECT_WIDTH : 0);
+  const rowNumberStart = (hasRowDrag ? ROW_DRAG_WIDTH : 0) + (hasRowSelect ? ROW_SELECT_WIDTH : 0);
+  const leading = rowNumberStart + rowNumberWidth;
 
   let leftCount = 0;
   let centerEnd = n;
@@ -108,6 +120,9 @@ export function computeColumnLayout<T>(
     totalWidth: leading + leftWidth + centerWidth + rightWidth,
     hasRowDrag,
     hasRowSelect,
+    rowNumberWidth,
+    rowNumberStart,
+    selectsRows,
   };
 }
 

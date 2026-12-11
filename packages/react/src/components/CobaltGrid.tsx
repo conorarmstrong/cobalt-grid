@@ -35,6 +35,7 @@ import { useCobaltGrid, type PasteResult, type UseCobaltGridOptions, type UseCob
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js';
 import { useControlledGridState, type CobaltGridControlledProps } from '../hooks/useControlledGridState.js';
 import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js';
+import { useRowOptions } from '../hooks/useRowOptions.js';
 import { useDirection } from '../hooks/useDirection.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
 import { chartPart, menusPart } from './lazyParts.js';
@@ -72,6 +73,10 @@ import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from './grid/zoom.js';
 import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
+import { useRowStyling } from './grid/rowStyling.js';
+import { useRowSelection } from './grid/rowSelection.js';
+import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
+import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
 
 export type CobaltGridTheme =
   | 'obsidian'
@@ -119,7 +124,16 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   extendFormulaProvider?: UseCobaltGridOptions<T>['extendFormulaProvider'];
   /** A theme name, `'auto'`, or `{ light, dark }` to follow the system setting */
   theme?: CobaltGridThemeSetting;
+  /**
+   * A number of pixels, a CSS length, or `'auto'` to be as tall as the rows. An automatic height
+   * stops at `maxHeight`, and without a number of pixels there it stops at 100 rows. Past that the
+   * grid scrolls and draws only the rows in view. Default 540.
+   */
   height?: number | string;
+  /** The least height of the grid, in pixels or as a CSS length. Useful with `height="auto"`. */
+  minHeight?: number | string;
+  /** The most height of the grid, in pixels or as a CSS length. Useful with `height="auto"`. */
+  maxHeight?: number | string;
   className?: string;
   /**
    * Layout direction. `rtl` mirrors the grid: column order, pinning, scrolling, keyboard movement and menus.
@@ -181,6 +195,24 @@ export interface CobaltGridProps<T = Record<string, unknown>>
    * date column could not read them. The grid also shows a short notice when any were skipped or kept.
    */
   onPasteResult?: (result: PasteResult) => void;
+  /**
+   * A class name for a row, from the row. It runs for body, group and pinned rows. A row is drawn
+   * again only when the class it returns changes.
+   */
+  getRowClass?: (row: GridRow<T>) => string | undefined | null | false;
+  /**
+   * An inline style for a row, from the row. It runs for body, group and pinned rows. The grid keeps
+   * the row's position, height and width. A row is drawn again only when the style's content changes.
+   */
+  getRowStyle?: (row: GridRow<T>) => React.CSSProperties | undefined | null;
+  /** Select a row by clicking it. Shift selects a range and Ctrl or Cmd toggles, in multiple mode. No checkbox column is added. */
+  selectRowOnClick?: boolean;
+  /**
+   * A column at the start edge that numbers the rows in view order, continuing across pages.
+   * Click a number to select the row's cells, drag or Shift-click for more, and use the corner for all.
+   * Pass `{ width }` to set the width. The numbers are not exported or copied.
+   */
+  rowNumbers?: RowNumbersOption;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -272,6 +304,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onRowMoved,
     onRowsChanged,
     onPasteResult,
+    minHeight,
+    maxHeight,
+    getRowClass,
+    getRowStyle,
+    selectRowOnClick = false,
+    rowNumbers,
     ...gridOptions
   } = props;
 
@@ -463,10 +501,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- Layout ----------
   const defaultColW = gridOptions.defaultColumnWidth ?? 150;
+  const rowNums = useMemo(
+    () => (rowNumbers ? buildRowNumber({ visibleRows: state.visibleRows, processedRows: state.processedRows, pagination: state.pagination }) : null),
+    [rowNumbers, state.visibleRows, state.processedRows, state.pagination]
+  );
+  const rowNumberWidth = rowNumberColumnWidth(rowNumbers, rowNums?.last ?? 0);
+  const selectsRows = enableRowSelection || selectRowOnClick;
   const layout = useMemo(
-    () => computeColumnLayout(state, defaultColW, enableRowDrag, enableRowSelection),
+    () => computeColumnLayout(state, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, defaultColW, enableRowDrag, enableRowSelection]
+    [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows]
   );
 
   useEffect(() => {
@@ -515,11 +559,36 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     getBodyHeight: () => bodyHeightRef.current,
     onScrollTop: (top) => setScroll((prev) => (prev.top === top ? prev : { ...prev, top })),
   });
+  useRowOptions<T>({
+    engine,
+    viewportRef,
+    getRowHeight: gridOptions.getRowHeight,
+    rowSpacing: gridOptions.rowSpacing,
+    selectionMode: gridOptions.selectionMode,
+    isRowSelectable: gridOptions.isRowSelectable,
+    maxCanvas: maxCanvasHeight(zoom),
+    getBodyHeight: () => bodyHeightRef.current,
+    onScrollTop: (top) => setScroll((prev) => (prev.top === top ? prev : { ...prev, top })),
+  });
+  const rowGap = engine.getRowSpacing();
+  const rowHeightFn = engine.getRowHeightFn();
   const totalRowsHeight = useMemo(
     () => (rowCount === 0 ? 0 : virtualizer.getRowOffset(rowCount - 1) + virtualizer.getRowHeight(rowCount - 1)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [virtualizer, rowCount, state.visibleRows, effectiveRowHeight, autoRowHeight.version]
+    [virtualizer, rowCount, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowGap, rowHeightFn]
   );
+  const autoHeightStyle = useAutoGridHeight({
+    auto: height === 'auto',
+    maxHeight,
+    rowCount,
+    rowHeight: effectiveRowHeight + rowGap,
+    totalRowsHeight,
+    capRowsHeight: rowCount === 0 ? 0 : virtualizer.getRowOffset(Math.min(rowCount, AUTO_HEIGHT_MAX_ROWS) - 1) + virtualizer.getRowHeight(Math.min(rowCount, AUTO_HEIGHT_MAX_ROWS) - 1),
+    header: chrome.header,
+    bottom: chrome.bottom,
+    zoom,
+    viewportRef,
+  });
   const maxCanvas = maxCanvasHeight(zoom);
   const scaled = totalRowsHeight > maxCanvas;
   const canvasHeight = scaled ? maxCanvas : totalRowsHeight;
@@ -532,7 +601,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const rowRange = useMemo(
     () => virtualizer.computeViewport(virtualTop, 0, bodyViewHeight || 1, viewport.width).rowRange,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight, autoRowHeight.version]
+    [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowGap, rowHeightFn]
   );
   autoRowHeight.windowKeyRef.current = `${rowRange.startIndex}-${rowRange.endIndex}-${rebase}`;
 
@@ -1008,7 +1077,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [showFormulaBar, state.activeCell, state.dataVersion, state.visibleColumns, getRawFormulaOrValue]);
 
   // ---------- Row + header contexts (stable identity) ----------
-  const lastSelectedIndex = useRef<number | null>(null);
+  const rowSelect = useRowSelection(engine, stateRef);
+  const scrollToRowOnly = useCallback((rowIndex: number) => scrollToCell(rowIndex, -1), [scrollToCell]);
+  const rowNumbersApi = useRowNumbers({ engine, stateRef, enabled: rowNumberWidth > 0, scrollToRow: scrollToRowOnly, focus: focusGrid });
+  const rowStyling = useRowStyling(getRowClass, getRowStyle);
   const dragRowId = useRef<RowId | null>(null);
   const draggingColumn = useRef<string | null>(null);
 
@@ -1048,22 +1120,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     else engine.toggleTreeNodeExpanded(String(row.id));
   };
   rowCtx.toggleMaster = (row) => engine.toggleMasterRowExpanded(row.id);
-  rowCtx.toggleRowSelected = (row, rowIndex, shiftKey) => {
-    const s = stateRef.current;
-    if (shiftKey && lastSelectedIndex.current !== null) {
-      const from = Math.min(lastSelectedIndex.current, rowIndex);
-      const to = Math.max(lastSelectedIndex.current, rowIndex);
-      const next = new Set(s.selectedRowIds);
-      for (let i = from; i <= to; i++) {
-        const r = s.visibleRows[i];
-        if (r && r.kind !== 'group' && r.kind !== 'detail') next.add(r.id);
-      }
-      engine.setSelectedRowIds(next);
-    } else {
-      engine.toggleRowSelection(row.id);
-    }
-    lastSelectedIndex.current = rowIndex;
-  };
+  rowCtx.toggleRowSelected = rowSelect.toggle;
   rowCtx.setCellValue = (row, col, value) => commitCellEdit(row.id, col.key, value);
   rowCtx.onRowDragStart = (row, e) => {
     dragRowId.current = row.id;
@@ -1081,6 +1138,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.t = t;
   headerCtx.draggingColumn = draggingColumn;
   headerCtx.rtl = rtl;
+  headerCtx.selectAllCells = rowNumbersApi.selectAllCells;
   headerCtx.autoSize = (key) => autoSizeColumns([key]);
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
@@ -1174,6 +1232,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   const onBodyMouseDown = (e: React.MouseEvent) => {
     if (isFormField(e.target)) return;
+    if (rowNumbersApi.onMouseDown(e)) return;
     const hit = cellFromEvent(e.target);
     if (!hit) return;
     const s = stateRef.current;
@@ -1208,10 +1267,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     window.addEventListener('mouseup', endDrag);
     focusGrid();
     const row = s.visibleRows[hit.ri];
+    if (row && selectRowOnClick) rowSelect.click(row, hit.ri, e);
     if (row && onRowClicked) onRowClicked(row, hit.ri);
   };
 
   const onBodyMouseOver = (e: React.MouseEvent) => {
+    if (rowNumbersApi.onMouseOver(e)) return;
     const mode = dragMode.current;
     if (!mode) return;
     const hit = cellFromEvent(e.target);
@@ -1385,7 +1446,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
     const last = s.selectionRanges[s.selectionRanges.length - 1];
     const cursor = e.shiftKey && last ? last.end : active;
-    const pageRows = Math.max(1, Math.floor(bodyViewHeight / effectiveRowHeight) - 1);
+    const pageRows = Math.max(1, Math.floor(bodyViewHeight / (effectiveRowHeight + rowGap)) - 1);
     let target: [number, number] | null = null;
 
     switch (key) {
@@ -1474,6 +1535,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
       return;
     }
+    if (!selectsRows && rowNumbersApi.onKeyDown(e)) return;
     if (key === ' ') {
       if (row && col?.dataType === 'boolean') {
         const editable = isCellEditable(col, row, stateRef.current.treeData);
@@ -1483,7 +1545,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           return;
         }
       }
-      if (enableRowSelection && row && row.kind !== 'group') {
+      if (selectsRows && row && row.kind !== 'group') {
         e.preventDefault();
         rowCtx.toggleRowSelected(row, active.rowIndex, e.shiftKey);
         return;
@@ -1587,13 +1649,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   for (const item of rowRange.items) {
     const row = state.visibleRows[item.index];
     const isDetail = row?.kind === 'detail';
+    const styling = row && rowStyling ? rowStyling(row) : null;
     bodyRows.push(
       <GridRowView<T>
         key={item.index % slotCount}
         row={row}
         rowIndex={item.index}
         top={item.offset - rebase}
-        height={item.size}
+        height={item.size - rowGap}
         layout={layout}
         colStart={colStart}
         colEnd={colEnd}
@@ -1610,34 +1673,44 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         changeTick={state.pendingChanges}
         spanTick={spanMap}
         ctx={rowCtx}
+        extraClass={styling?.className}
+        extraStyle={styling?.style}
+        selectable={row && layout.selectsRows ? engine.isRowSelectable(row) : undefined}
+        rowNumber={rowNums && row ? rowNums.at(item.index) : undefined}
       />
     );
   }
 
-  const pinnedRow = (row: GridRow<T>, kind: 'top' | 'bottom') => (
-    <GridRowView<T>
-      key={`${kind}-${String(row.id)}`}
-      row={row}
-      rowIndex={-1}
-      top={0}
-      height={effectiveRowHeight}
-      layout={layout}
-      colStart={colStart}
-      colEnd={colEnd}
-      activeCol={-1}
-      editingCol={-1}
-      rangeKey=""
-      fillCol={-1}
-      selected={false}
-      dragOver={false}
-      masterExpanded={false}
-      dataTick={0}
-      errorTick={null}
-      spanTick={null}
-      pinned={kind}
-      ctx={rowCtx}
-    />
-  );
+  const pinnedRow = (row: GridRow<T>, kind: 'top' | 'bottom') => {
+    const styling = rowStyling?.(row, kind);
+    const own = gridOptions.getRowHeight?.(row);
+    return (
+      <GridRowView<T>
+        key={`${kind}-${String(row.id)}`}
+        row={row}
+        rowIndex={-1}
+        top={0}
+        height={own !== undefined && Number.isFinite(own) && own > 0 ? own : effectiveRowHeight}
+        layout={layout}
+        colStart={colStart}
+        colEnd={colEnd}
+        activeCol={-1}
+        editingCol={-1}
+        rangeKey=""
+        fillCol={-1}
+        selected={false}
+        dragOver={false}
+        masterExpanded={false}
+        dataTick={0}
+        errorTick={null}
+        spanTick={null}
+        pinned={kind}
+        ctx={rowCtx}
+        extraClass={styling?.className}
+        extraStyle={styling?.style}
+      />
+    );
+  };
 
   // ---------- Popover content ----------
   const closePopover = useCallback(() => setPopover(null), []);
@@ -1738,7 +1811,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     .map((k) => state.columns.find((c) => c.key === k))
     .filter((c): c is ColumnDef<T> => Boolean(c));
 
-  const rootStyle: React.CSSProperties = { height, ...style };
+  const rootStyle: React.CSSProperties = { height, ...(minHeight !== undefined && { minHeight }), ...(maxHeight !== undefined && { maxHeight }), ...style };
 
   return (
     <div
@@ -1907,7 +1980,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </div>
       )}
 
-      <div className="cg-main">
+      <div className="cg-main" style={autoHeightStyle}>
         <div
           ref={viewportRef}
           className="cg-viewport"
@@ -1937,6 +2010,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               ctx={headerCtx}
               gridId={gridId}
               headerFocus={headerNav.target}
+              selectableVersion={engine.getSelectableVersion()}
             />
             {state.pinnedTopRows.length > 0 && (
               <div className="cg-pinned-rows cg-pinned-rows-top">

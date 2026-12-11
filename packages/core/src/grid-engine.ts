@@ -113,6 +113,11 @@ export class GridEngine<T = Record<string, unknown>> {
   private queuedRowEvents: RowsChangedEvent<T>[] = [];
   private defaultRowHeight: number;
   private rowHeightResolver: ((row: GridRow<T>, index: number) => number | undefined) | null = null;
+  private rowHeightFn: ((row: GridRow<T>) => number | undefined) | null = null;
+  private rowSpacing = 0;
+  private selectionMode: 'single' | 'multiple' = 'multiple';
+  private rowSelectableFn: ((row: GridRow<T>) => boolean) | null = null;
+  private selectableVersion = 0;
   private defaultColumnWidth: number;
   private getRowId?: (data: T, index: number) => RowId;
   private strictRowKeys: boolean;
@@ -166,6 +171,10 @@ export class GridEngine<T = Record<string, unknown>> {
 
   constructor(options: GridOptions<T>) {
     this.defaultRowHeight = options.defaultRowHeight ?? 36;
+    this.rowHeightFn = options.getRowHeight ?? null;
+    this.rowSpacing = Math.max(0, Math.round(options.rowSpacing ?? 0));
+    this.selectionMode = options.selectionMode === 'single' ? 'single' : 'multiple';
+    this.rowSelectableFn = options.isRowSelectable ?? null;
     this.format = { locale: options.locale, currency: options.currency };
     this.baseColumns = options.columns;
     this.defaultColumnWidth = options.defaultColumnWidth ?? 150;
@@ -815,20 +824,68 @@ export class GridEngine<T = Record<string, unknown>> {
     this.applyRowHeights(pageRows, hasCustomHeights);
   }
 
-  private applyRowHeights(pageRows: GridRow<T>[], hasCustomHeights: boolean): void {
+  private applyRowHeights(pageRows: GridRow<T>[], hasCustomHeights: boolean): boolean {
     const resolve = this.rowHeightResolver;
-    this.virtualizer.updateRows(
+    const fn = this.rowHeightFn;
+    const gap = this.rowSpacing;
+    const base = this.defaultRowHeight;
+    return this.virtualizer.updateRows(
       pageRows.length,
-      this.defaultRowHeight,
-      resolve
+      base + gap,
+      resolve || fn
         ? (i) => {
             const row = pageRows[i];
-            return row?.height ?? (row ? resolve(row, i) : undefined) ?? this.defaultRowHeight;
+            const own = row ? (row.height ?? fn?.(row)) : undefined;
+            const h = own !== undefined && Number.isFinite(own) && own > 0 ? own : undefined;
+            return (h ?? (row && resolve ? resolve(row, i) : undefined) ?? base) + gap;
           }
         : hasCustomHeights
-          ? (i) => pageRows[i]?.height ?? this.defaultRowHeight
+          ? (i) => (pageRows[i]?.height ?? base) + gap
           : undefined
     );
+  }
+
+  /**
+   * The height a row is given by its own `height` or by `getRowHeight`, before any measured
+   * automatic height. Undefined when neither sets one.
+   */
+  public getFixedRowHeight(row: GridRow<T>): number | undefined {
+    const h = row.height ?? this.rowHeightFn?.(row);
+    return h !== undefined && Number.isFinite(h) && h > 0 ? h : undefined;
+  }
+
+  /**
+   * Set or clear the `getRowHeight` function. Listeners are told only when a row ended up with
+   * another height, so a function made again on every render costs one pass and no redraw.
+   */
+  public setRowHeightFn(fn: ((row: GridRow<T>) => number | undefined) | null): void {
+    if (fn === this.rowHeightFn) return;
+    this.rowHeightFn = fn;
+    if (this.ssrm) return;
+    const rows = this.state.visibleRows;
+    if (this.applyRowHeights(rows, rows.some((r) => r.height !== undefined))) this.emit();
+  }
+
+  /** Set the space between rows, in pixels. */
+  public setRowSpacing(spacing: number): void {
+    const next = Math.max(0, Math.round(spacing) || 0);
+    if (next === this.rowSpacing) return;
+    this.rowSpacing = next;
+    if (this.ssrm) {
+      this.recompute(true, 'rows');
+      return;
+    }
+    const rows = this.state.visibleRows;
+    this.applyRowHeights(rows, rows.some((r) => r.height !== undefined));
+    this.emit();
+  }
+
+  public getRowHeightFn(): ((row: GridRow<T>) => number | undefined) | null {
+    return this.rowHeightFn;
+  }
+
+  public getRowSpacing(): number {
+    return this.rowSpacing;
   }
 
   /**
@@ -900,7 +957,7 @@ export class GridEngine<T = Record<string, unknown>> {
     s.totalRowCount = rows.length;
     s.filteredRowCount = rows.length;
     s.pageCount = 1;
-    this.virtualizer.updateRows(rows.length, this.defaultRowHeight, undefined);
+    this.virtualizer.updateRows(rows.length, this.defaultRowHeight + this.rowSpacing, undefined);
     if (queryChanged) {
       const [a, b] = this.ssrmLastRange;
       const span = Math.max(this.ssrmBlockSize - 1, b - a);
@@ -991,7 +1048,7 @@ export class GridEngine<T = Record<string, unknown>> {
     s.totalRowCount = total;
     s.filteredRowCount = total;
     s.pageCount = 1;
-    this.virtualizer.updateRows(total, this.defaultRowHeight, undefined);
+    this.virtualizer.updateRows(total, this.defaultRowHeight + this.rowSpacing, undefined);
 
     if (queryChanged) {
       const [a, b] = this.ssrmLastRange;
@@ -2016,28 +2073,77 @@ export class GridEngine<T = Record<string, unknown>> {
     else this.emit();
   }
 
+  /** True when a row may be selected: not a group or detail row, and `isRowSelectable` allows it. */
+  public isRowSelectable(row: GridRow<T> | undefined): boolean {
+    if (!row || row.kind === 'group' || row.kind === 'detail') return false;
+    return this.rowSelectableFn ? this.rowSelectableFn(row) !== false : true;
+  }
+
+  /** Without `isRowSelectable` every id is allowed. A row the engine does not hold, such as an unloaded server row, is too. */
+  private idSelectable(rowId: RowId): boolean {
+    if (!this.rowSelectableFn) return true;
+    const row = this.getRowById(rowId) ?? this.state.visibleRows.find((r) => r?.id === rowId);
+    return row ? this.isRowSelectable(row) : true;
+  }
+
+  /** Changes whenever `isRowSelectable` is replaced, for callers that cache counts of selectable rows. */
+  public getSelectableVersion(): number {
+    return this.selectableVersion;
+  }
+
+  public getSelectionMode(): 'single' | 'multiple' {
+    return this.selectionMode;
+  }
+
+  /** Change how many rows may be selected, and which. Rows already selected stay, up to one in single mode. */
+  public setSelectionOptions(options: {
+    selectionMode?: 'single' | 'multiple';
+    isRowSelectable?: ((row: GridRow<T>) => boolean) | null;
+  }): void {
+    if ('isRowSelectable' in options && (options.isRowSelectable ?? null) !== this.rowSelectableFn) {
+      this.rowSelectableFn = options.isRowSelectable ?? null;
+      this.selectableVersion++;
+    }
+    const mode = options.selectionMode === 'single' ? 'single' : 'multiple';
+    if ('selectionMode' in options && mode !== this.selectionMode) {
+      this.selectionMode = mode;
+      if (mode === 'single' && this.state.selectedRowIds.size > 1) {
+        this.state.selectedRowIds = new Set([this.state.selectedRowIds.values().next().value as RowId]);
+        this.emit();
+      }
+    }
+  }
+
   public toggleRowSelection(rowId: RowId, selected?: boolean): void {
     const next = new Set(this.state.selectedRowIds);
     const shouldSelect = selected ?? !next.has(rowId);
-    if (shouldSelect) next.add(rowId);
-    else next.delete(rowId);
+    if (shouldSelect) {
+      if (!this.idSelectable(rowId)) return;
+      if (this.selectionMode === 'single') next.clear();
+      next.add(rowId);
+    } else {
+      next.delete(rowId);
+    }
     this.state.selectedRowIds = next;
     this.emit();
   }
 
   public selectAllRows(selected: boolean): void {
-    this.state.selectedRowIds = selected
-      ? new Set(
-          this.state.processedRows
-            .filter((r) => r && r.kind !== 'group' && r.kind !== 'detail')
-            .map((r) => r.id)
-        )
-      : new Set();
+    this.state.selectedRowIds =
+      selected && this.selectionMode === 'multiple'
+        ? new Set(this.state.processedRows.filter((r) => this.isRowSelectable(r)).map((r) => r.id))
+        : new Set();
     this.emit();
   }
 
   public setSelectedRowIds(rowIds: Iterable<RowId>): void {
-    this.state.selectedRowIds = new Set(rowIds);
+    const next = new Set<RowId>();
+    for (const id of rowIds) {
+      if (!this.idSelectable(id)) continue;
+      next.add(id);
+      if (this.selectionMode === 'single') break;
+    }
+    this.state.selectedRowIds = next;
     this.emit();
   }
 

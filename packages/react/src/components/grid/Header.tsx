@@ -14,18 +14,7 @@ import type { CobaltGridColumn } from './GridRow.js';
 import { filterProblemText } from './filterProblem.js';
 import { percentBoxText, percentFilterValue } from './percent.js';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
-
-/** Selectable rows per processed-rows array, so the header does not recount on every render. */
-const selectableCounts = new WeakMap<object, number>();
-function countSelectable(rows: ReadonlyArray<{ kind?: string } | undefined>): number {
-  let n = selectableCounts.get(rows);
-  if (n === undefined) {
-    n = 0;
-    for (const r of rows) if (r && r.kind !== 'group' && r.kind !== 'detail') n++;
-    selectableCounts.set(rows, n);
-  }
-  return n;
-}
+import { selectionSummary } from './rowSelection.js';
 
 export const COLUMN_DRAG_MIME = 'application/x-cg-column';
 
@@ -40,6 +29,8 @@ export interface HeaderContext<T> {
   draggingColumn: { current: string | null };
   /** The grid is laid out right to left */
   rtl: boolean;
+  /** Select every cell, from the corner of the row numbers column */
+  selectAllCells?: () => void;
 }
 
 export interface HeaderProps<T> {
@@ -53,6 +44,8 @@ export interface HeaderProps<T> {
   ctx: HeaderContext<T>;
   gridId: string;
   headerFocus: HeaderFocusTarget | null;
+  /** Changes when `isRowSelectable` is replaced, so the select-all checkbox is worked out again */
+  selectableVersion?: number;
 }
 
 /**
@@ -399,7 +392,7 @@ function HeaderInner<T>({
     );
   };
 
-  const leading = (cellClass: string, content?: { drag?: React.ReactNode; select?: React.ReactNode }) => (
+  const leading = (cellClass: string, content?: { drag?: React.ReactNode; select?: React.ReactNode; corner?: React.ReactNode }) => (
     <>
       {layout.hasRowDrag && (
         <div className={`${cellClass} cg-cell-util cg-pinned-left`} role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'} style={{ width: ROW_DRAG_WIDTH, insetInlineStart: 0 }}>
@@ -413,6 +406,15 @@ function HeaderInner<T>({
           style={{ width: ROW_SELECT_WIDTH, insetInlineStart: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
         >
           {content?.select}
+        </div>
+      )}
+      {layout.rowNumberWidth > 0 && (
+        <div
+          className={`${cellClass} cg-cell-util cg-cell-rownum cg-pinned-left`}
+          role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'}
+          style={{ width: layout.rowNumberWidth, insetInlineStart: layout.rowNumberStart }}
+        >
+          {content?.corner}
         </div>
       )}
     </>
@@ -489,26 +491,18 @@ function HeaderInner<T>({
 
   const selectedCount = state.selectedRowIds.size;
   // Mirrors the rows selectAllRows picks, so ids selected before a filter do not count.
-  const selectableCount = countSelectable(state.processedRows);
-  // Only walk the rows when enough ids are selected for "all" to be possible.
-  let allSelected = false;
-  if (selectableCount > 0 && selectedCount >= selectableCount) {
-    allSelected = true;
-    for (const r of state.processedRows) {
-      if (!r || r.kind === 'group' || r.kind === 'detail') continue;
-      if (!state.selectedRowIds.has(r.id)) {
-        allSelected = false;
-        break;
-      }
-    }
-  }
+  const { allSelected } = selectionSummary(engine, state);
+  const single = engine.getSelectionMode() === 'single';
 
   return (
     <>
       {bandRow}
       <div className="cg-header-row" role="row" aria-rowindex={1}>
         {leading('cg-header-cell', {
-          select: (
+          corner: (
+            <button type="button" className="cg-rn-corner" aria-label={t('rowNumbersCorner')} title={t('rowNumbersCorner')} onClick={() => ctx.selectAllCells?.()} />
+          ),
+          select: single ? null : (
             <input
               type="checkbox"
               className="cg-checkbox"
