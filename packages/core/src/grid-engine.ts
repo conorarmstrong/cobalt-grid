@@ -126,6 +126,8 @@ export class GridEngine<T = Record<string, unknown>> {
   private defaultRowHeight: number;
   private rowHeightResolver: ((row: GridRow<T>, index: number) => number | undefined) | null = null;
   private rowHeightFn: ((row: GridRow<T>) => number | undefined) | null = null;
+  /** Heights people set by dragging a row's edge. They win over every other height. */
+  private userRowHeights = new Map<RowId, number>();
   private rowSpacing = 0;
   private selectionMode: 'single' | 'multiple' = 'multiple';
   private rowSelectableFn: ((row: GridRow<T>) => boolean) | null = null;
@@ -907,13 +909,14 @@ export class GridEngine<T = Record<string, unknown>> {
     const fn = this.rowHeightFn;
     const gap = this.rowSpacing;
     const base = this.defaultRowHeight;
+    const user = this.userRowHeights;
     return this.virtualizer.updateRows(
       pageRows.length,
       base + gap,
-      resolve || fn
+      resolve || fn || user.size > 0
         ? (i) => {
             const row = pageRows[i];
-            const own = row ? (row.height ?? fn?.(row)) : undefined;
+            const own = row ? (user.get(row.id) ?? row.height ?? fn?.(row)) : undefined;
             const h = own !== undefined && Number.isFinite(own) && own > 0 ? own : undefined;
             return (h ?? (row && resolve ? resolve(row, i) : undefined) ?? base) + gap;
           }
@@ -928,7 +931,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * automatic height. Undefined when neither sets one.
    */
   public getFixedRowHeight(row: GridRow<T>): number | undefined {
-    const h = row.height ?? this.rowHeightFn?.(row);
+    const h = this.userRowHeights.get(row.id) ?? row.height ?? this.rowHeightFn?.(row);
     return h !== undefined && Number.isFinite(h) && h > 0 ? h : undefined;
   }
 
@@ -956,6 +959,29 @@ export class GridEngine<T = Record<string, unknown>> {
     const rows = this.state.visibleRows;
     this.applyRowHeights(rows, rows.some((r) => r.height !== undefined));
     this.emit();
+  }
+
+  /**
+   * Gives a row the height a person chose, or with `null` takes it back to the height it had before.
+   * A chosen height wins over `row.height`, `getRowHeight` and automatic height. It is kept by row id
+   * and is not undone. Does nothing for a row from a server. Returns false when nothing changed.
+   */
+  public setRowHeight(rowId: RowId, height: number | null): boolean {
+    if (this.ssrm) return false;
+    const next = height === null ? undefined : Math.max(12, Math.round(height));
+    if (next !== undefined && !Number.isFinite(next)) return false;
+    if (this.userRowHeights.get(rowId) === next) return false;
+    if (next === undefined) this.userRowHeights.delete(rowId);
+    else this.userRowHeights.set(rowId, next);
+    const rows = this.state.visibleRows;
+    this.applyRowHeights(rows, rows.some((r) => r.height !== undefined));
+    this.emit();
+    return true;
+  }
+
+  /** The heights set with `setRowHeight`, by row id. */
+  public getRowHeightOverrides(): ReadonlyMap<RowId, number> {
+    return this.userRowHeights;
   }
 
   public getRowHeightFn(): ((row: GridRow<T>) => number | undefined) | null {

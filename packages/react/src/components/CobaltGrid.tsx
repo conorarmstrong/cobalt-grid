@@ -92,6 +92,7 @@ import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-gr
 import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
+import { useRowResize, type CobaltGridRowResizeProps } from './grid/rowResize.js';
 import { useRowSelection } from './grid/rowSelection.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
 import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
@@ -328,9 +329,9 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   renderPager?: (params: PagerParams) => React.ReactNode;
 }
 
-// Row drag props are declared in `grid/rowDrag.ts`
+// Row drag and row resize props are declared in `grid/rowDrag.ts` and `grid/rowResize.ts`
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGridRowDragProps<T> {}
+export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGridRowDragProps<T>, CobaltGridRowResizeProps {}
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
 const MAX_STATS_CELLS = 250_000;
@@ -704,12 +705,20 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     getBodyHeight: () => bodyHeightRef.current,
     onScrollTop: (top) => setScroll((prev) => (prev.top === top ? prev : { ...prev, top })),
   });
+  const rowResize = useRowResize<T>({
+    engine,
+    stateRef,
+    props,
+    setAnnouncement,
+    announce: (h) => (h === null ? t('announceRowHeightCleared') : t('announceRowHeight', { n: h })),
+  });
+
   const rowGap = engine.getRowSpacing();
   const rowHeightFn = engine.getRowHeightFn();
   const totalRowsHeight = useMemo(
     () => (rowCount === 0 ? 0 : virtualizer.getRowOffset(rowCount - 1) + virtualizer.getRowHeight(rowCount - 1)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [virtualizer, rowCount, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowGap, rowHeightFn]
+    [virtualizer, rowCount, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowResize.version, rowGap, rowHeightFn]
   );
   const autoHeightStyle = useAutoGridHeight({
     auto: height === 'auto',
@@ -735,7 +744,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const rowRange = useMemo(
     () => virtualizer.computeViewport(virtualTop, 0, bodyViewHeight || 1, viewport.width).rowRange,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowGap, rowHeightFn]
+    [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowResize.version, rowGap, rowHeightFn]
   );
   autoRowHeight.windowKeyRef.current = `${rowRange.startIndex}-${rowRange.endIndex}-${rebase}`;
 
@@ -1349,6 +1358,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.setCellValue = (row, col, value) => void commitCellEdit(row.id, col.key, value, 'Cell Edit', 'toggle');
   rowCtx.onRowDragStart = rowDrag.start;
   rowCtx.rowDraggable = rowDrag.canDrag;
+  rowCtx.rowResizeStart = props.enableRowResize ? rowResize.start : undefined;
+  rowCtx.rowResizeClear = rowResize.clear;
   rowCtx.dragWholeRow = Boolean(props.rowDragEntireRow);
   rowCtx.openActionMenu = (anchor, items) => {
     const r = anchor.getBoundingClientRect();
@@ -1648,6 +1659,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       redo();
       return;
     }
+    if (rowResize.onKey(e)) return;
     if (enableRowDrag && e.altKey && e.shiftKey && !mod && (key === 'ArrowUp' || key === 'ArrowDown') && rowDrag.moveByKey(key === 'ArrowUp' ? -1 : 1)) {
       e.preventDefault();
       return;

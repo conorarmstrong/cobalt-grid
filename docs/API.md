@@ -103,6 +103,8 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `isRowLocked` | `(row: GridRow<T>) => boolean` | none | Return `true` for a row that cannot be dragged, moved from the keyboard or dropped on. Other rows can still pass it. |
 | `onRowsMoved` | `(params: RowsMovedParams) => void` | none | After rows are moved inside this grid by a drag or Alt + Shift + Up or Down. Gets `rowIds`, `targetRowId` and `position`. |
 | `onRowsReceived` | `(params: RowsReceivedParams<T>) => GridRow<T>[] \| false \| void` | none | Rows are dropped here from another grid. Return other rows to add those, or `false` to refuse the drop. Without it the rows are added with the same data, and a row whose id is taken gets `-copy` added to it. |
+| `enableRowResize` | `boolean` | `false` | Users drag the bottom edge of a row, over the leading columns (row numbers, checkbox, drag handle, or the first 16 px when there are none), to set its height between 16 and 800 px. Double click clears it. Alt + Shift + Page Up and Page Down change the active row by 10 px and Alt + Shift + Home clears it. A set height beats `height`, `getRowHeight` and automatic height. It is kept by row id for the life of the grid and is not undone. Does nothing for rows from a server. |
+| `onRowResized` | `(params: RowResizedParams) => void` | none | After a user sets or clears a row's height. Gets `rowId` and `height`, which is `null` when cleared. |
 | `onRowsDragEnd` | `(params: RowsDragEndParams<T>) => void` | none | A drag of rows ended and no grid took the rows. Gets `rows`, `dropEffect` and the `target` element under the pointer. Use it to take rows dropped on your own target. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
 | `enableFind` | `boolean` | `false` | Ctrl or Cmd+F over the grid opens a find bar, and `api.find` works. See [Find](#find). |
@@ -474,6 +476,10 @@ interface RowsDragEndParams<T> { rows: GridRow<T>[]; dropEffect: 'none' | 'copy'
 ```
 
 `CobaltGridRowDragProps<T>` is the interface that holds these props.
+
+### Resizing rows
+
+`enableRowResize` lets users set a row's height by dragging its bottom edge. The grip sits over the leading columns and shows a row-resize cursor. While dragging, the row follows the pointer. The rows below move when it is released, so a long list stays smooth. `engine.setRowHeight` does the same from code. `CobaltGridRowResizeProps` holds these props.
 
 ### Row selection
 
@@ -1117,6 +1123,8 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 | `removeRows` | `(rowIds: RowId[], source?: string) => void` | Removes rows and drops them from the selection. Unknown ids are ignored. |
 | `moveRow` | `(fromRowId: RowId, toRowId: RowId, source?: string) => boolean` | Moves a row in the stored order. Returns `false` if either id is unknown. While a sort is active the visible order does not change. |
 | `moveRows` | `(rowIds: RowId[], targetRowId: RowId, position: RowDropPosition, source?: string) => boolean` | Moves rows to land together before or after a target row, keeping their order. One `onRowsChanged` event, so one undo step. Returns `false`, and changes nothing, when the target is missing or one of the rows, or when the rows come from a server. `RowDropPosition` is `'before' \| 'after'`. |
+| `setRowHeight` | `(rowId: RowId, height: number \| null) => boolean` | Gives a row a height of at least 12 px, or with `null` takes it back. It beats `height`, `getRowHeight` and automatic height. Kept by row id. Returns `false` when nothing changed or the rows come from a server. |
+| `getRowHeightOverrides` | `() => ReadonlyMap<RowId, number>` | The heights set with `setRowHeight`. |
 | `replaceRowId` | `(oldId: RowId, newId: RowId, source?: string) => boolean` | Swaps a row's key in place. The row keeps its position and data. Returns `false` if `oldId` is not a row or the keys are equal. Throws `RowKeyError` if `newId` is already used. See below. |
 | `applyTransaction` | `(tx: RowTransaction<T>) => RowTransactionResult<T>` | Adds, updates and removes in one pass. See [Row transactions](#row-transactions). |
 | `updateCell` | `(rowId: RowId, colKey: ColumnKey, value: unknown) => boolean` | Writes one cell. Returns `false` if the row or column is unknown. Uses `valueSetter` when present. Does not touch history or audit. |
@@ -2336,6 +2344,9 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `announceRowMoved` | Row moved to position {pos} of {total} |
 | `announceRowsMoved` | {count} rows moved. The first is now at position {pos}. |
 | `announceRowsNotMoved` | The rows cannot be moved. |
+| `resizeRow` | Drag to resize the row. Double click to reset it. |
+| `announceRowHeight` | Row height {n} pixels |
+| `announceRowHeightCleared` | Row height reset |
 | `toggleGroup` | Expand or collapse |
 | `toggleDetail` | Show or hide details |
 | `columnMenu` | Column menu |

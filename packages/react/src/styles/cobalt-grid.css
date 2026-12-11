@@ -2838,3 +2838,27 @@
 .cg-row-drop-after {
   box-shadow: inset 0 -2px 0 var(--cg-accent);
 }
+
+.cg-row-resize-anchor {
+  position: sticky;
+  inset-inline-start: 0;
+  flex: none;
+  width: 0;
+  height: 100%;
+  z-index: 7;
+}
+
+.cg-row-resize {
+  position: absolute;
+  bottom: 0;
+  inset-inline-start: 0;
+  height: 6px;
+  z-index: 3;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.cg-row-resize:hover {
+  background: var(--cg-accent);
+  opacity: 0.4;
+}

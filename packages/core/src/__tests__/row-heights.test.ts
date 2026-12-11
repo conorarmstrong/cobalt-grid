@@ -149,3 +149,39 @@ describe('engine row height resolver', () => {
     expect(v.getRowIndexAtOffset(100)).toBe(1);
   });
 });
+
+describe('set row heights', () => {
+  const rows = Array.from({ length: 10 }, (_, i) => ({ id: i, text: `row ${i}` }));
+  const cols: ColumnDef<Rec>[] = [{ key: 'text', title: 'Text' }];
+  const make = () => new GridEngine<Rec>({ rows, columns: cols, defaultRowHeight: 30 });
+
+  it('wins over row height and getRowHeight, and goes back when cleared', () => {
+    const engine = make();
+    engine.setRowHeightFn(() => 50);
+    const v = engine.getVirtualizer();
+    expect(engine.setRowHeight(rows[1].id as number, 90)).toBe(true);
+    expect(v.getRowHeight(1)).toBe(90);
+    expect(v.getRowOffset(2)).toBe(50 + 90);
+    expect(engine.getFixedRowHeight(engine.getState().visibleRows[1])).toBe(90);
+    expect(engine.setRowHeight(rows[1].id as number, 90)).toBe(false);
+    expect(engine.setRowHeight(rows[1].id as number, null)).toBe(true);
+    expect(v.getRowHeight(1)).toBe(50);
+  });
+
+  it('keeps the height with the row after a sort, and stops below 12 px', () => {
+    const engine = make();
+    engine.setRowHeight(rows[0].id as number, 2);
+    expect(engine.getRowHeightOverrides().get(rows[0].id as number)).toBe(12);
+    engine.setSortModel([{ colKey: 'text', direction: 'desc' }]);
+    const at = engine.getState().visibleRows.findIndex((r) => r.id === rows[0].id);
+    expect(engine.getVirtualizer().getRowHeight(at)).toBe(12);
+  });
+
+  it('tells subscribers', () => {
+    const engine = make();
+    let calls = 0;
+    engine.subscribe(() => calls++);
+    engine.setRowHeight(rows[0].id as number, 60);
+    expect(calls).toBe(1);
+  });
+});

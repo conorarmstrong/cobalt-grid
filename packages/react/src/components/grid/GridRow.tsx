@@ -140,6 +140,9 @@ export interface RowContext<T = Record<string, unknown>> {
   rowDraggable?: (row: GridRowModel<T>) => boolean;
   /** Drag from any part of the row, not only the handle */
   dragWholeRow?: boolean;
+  /** Starts a drag on a row's bottom edge to set its height. Absent when users cannot resize rows. */
+  rowResizeStart?: (row: GridRowModel<T>, e: React.PointerEvent<HTMLElement>) => void;
+  rowResizeClear?: (row: GridRowModel<T>) => void;
   /** Opens the overflow menu of an actions cell, under `anchor` */
   openActionMenu?: (anchor: HTMLElement, items: MenuEntry[]) => void;
 }
@@ -936,6 +939,21 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           data-rn={rowNumber !== undefined && !pinned ? '' : undefined}
         >
           {rowNumber !== undefined && !pinned && rowNumber.toLocaleString(ctx.locale, { useGrouping: false })}
+        </div>
+      )}
+      {ctx.rowResizeStart && !pinned && !isGroup && !isTotal && (
+        <div className="cg-row-resize-anchor">
+          <div
+            className="cg-row-resize"
+            style={{ width: layout.leading > 0 ? layout.leading : 16 }}
+            title={ctx.t('resizeRow')}
+            onPointerDown={(e) => ctx.rowResizeStart?.(row, e)}
+            onMouseDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              ctx.rowResizeClear?.(row);
+            }}
+          />
         </div>
       )}
       {left}
