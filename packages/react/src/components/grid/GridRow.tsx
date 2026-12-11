@@ -18,6 +18,7 @@ import {
   type ColumnDef,
   type GridRow as GridRowModel,
   type SelectOption,
+  type RowId,
   type ValidationResult,
 } from '@cobalt-grid/core';
 import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
@@ -25,6 +26,7 @@ import { Sparkline } from '../Sparkline.js';
 import { ActionsCell } from './ActionsCell.js';
 import { ContentCell } from './ContentCell.js';
 import type { HeaderComponentParams } from './HeaderComponent.js';
+import { DetailMeasure } from './detailRows.js';
 import { Icon } from './icons.js';
 import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
@@ -215,7 +217,21 @@ export interface RowContext<T = Record<string, unknown>> {
   /** Extra editor parameters for a cell */
   editorExtras?: (row: GridRowModel<T>, col: ColumnDef<T>) => Partial<CellEditorParams<T>> | undefined;
   onRowDragStart: (row: GridRowModel<T>, e: React.DragEvent) => void;
-  onRowDragEnd: () => void;
+  onRowDragEnd: (e?: React.DragEvent) => void;
+  /** False for a row that may not be dragged. Absent means every row may. */
+  rowDraggable?: (row: GridRowModel<T>) => boolean;
+  /** Drag from any part of the row, not only the handle */
+  dragWholeRow?: boolean;
+  /** Starts a drag on a row's bottom edge to set its height. Absent when users cannot resize rows. */
+  rowResizeStart?: (row: GridRowModel<T>, e: React.PointerEvent<HTMLElement>) => void;
+  rowResizeClear?: (row: GridRowModel<T>) => void;
+  /** True for a row drawn as one panel by `renderFullWidthRow` */
+  isFullWidthRow?: (row: GridRowModel<T>) => boolean;
+  renderFullWidthRow?: (params: { row: GridRowModel<T>; rowIndex: number }) => React.ReactNode;
+  /** Reports the height a detail row's content needs. Set when `masterDetail.autoDetailHeight` is on. */
+  measureDetail?: (masterRowId: RowId, height: number) => void;
+  /** True for a pinned row that is a row of the data, so it has a menu and a checkbox */
+  pinnedChoosable?: (row: GridRowModel<T>) => boolean;
   /** Opens the overflow menu of an actions cell, under `anchor` */
   openActionMenu?: (anchor: HTMLElement, items: MenuEntry[]) => void;
   /** Formula help for the cell editor */
@@ -242,6 +258,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   /** `groupSelectsChildren`: some, not all, of the rows under this group or parent are selected. Left out for any other row. */
   partial?: boolean;
   dragOver: boolean;
+  /** Where dropped rows would land, as a line on that edge of the row */
+  dropPosition?: 'before' | 'after' | 'inside';
   masterExpanded: boolean;
   /** Changes when formula results may have changed */
   dataTick: number;
@@ -618,6 +636,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     selected,
     partial,
     dragOver,
+    dropPosition,
     masterExpanded,
     pinned,
     remote,
@@ -704,12 +723,38 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     );
   }
 
+  // ---------- Full-width row: one panel in place of the cells ----------
+  if (!pinned && row.kind !== 'group' && row.kind !== 'detail' && !row.total && ctx.renderFullWidthRow && ctx.isFullWidthRow?.(row)) {
+    return (
+      <div
+        className={`cg-row cg-row-fullwidth${selected ? ' cg-row-selected' : ''}${extraClass ? ` ${extraClass}` : ''}`}
+        style={extraStyle ? { ...extraStyle, ...rowStyle } : rowStyle}
+        role="row"
+        aria-rowindex={rowIndex + 2 + layout.bandRows}
+        aria-selected={layout.selectsRows ? selected : undefined}
+        data-ri={rowIndex}
+      >
+        <div className="cg-fullwidth-inner" role="gridcell" aria-colspan={layout.columns.length}>
+          {ctx.renderFullWidthRow({ row, rowIndex })}
+        </div>
+      </div>
+    );
+  }
+
   // ---------- Master-detail panel ----------
   if (row.kind === 'detail') {
     return (
       <div className="cg-row cg-row-detail" style={rowStyle} role="row" data-ri={rowIndex}>
         <div className="cg-detail-inner" role="gridcell">
-          {ctx.renderDetailRow ? (
+          {ctx.measureDetail && row.masterRowId !== undefined ? (
+            <DetailMeasure onHeight={(h) => ctx.measureDetail?.(row.masterRowId as RowId, h)}>
+              {ctx.renderDetailRow ? (
+                ctx.renderDetailRow(row)
+              ) : (
+                <pre className="cg-detail-json">{JSON.stringify(row.data, null, 2)}</pre>
+              )}
+            </DetailMeasure>
+          ) : ctx.renderDetailRow ? (
             ctx.renderDetailRow(row)
           ) : (
             <pre className="cg-detail-json">{JSON.stringify(row.data, null, 2)}</pre>
@@ -1004,13 +1049,15 @@ function GridRowInner<T>(props: GridRowProps<T>) {
   if (isGroup) rowCls += ' cg-row-group';
   if (isTotal) rowCls += ` cg-row-total cg-row-total-${row.total}`;
   if (dragOver) rowCls += ' cg-row-drag-over';
+  if (dropPosition) rowCls += ` cg-row-drop-${dropPosition}`;
   if (extraClass) rowCls += ` ${extraClass}`;
 
   const rowChange = pinned || isGroup || isTotal ? undefined : ctx.getChange(row);
   if (rowChange?.pending) rowCls += ' cg-row-pending';
   if (rowChange?.rejection) rowCls += ' cg-row-rejected';
 
-  const draggableRow = layout.hasRowDrag && !isGroup && !isTotal && !pinned;
+  const draggableRow = layout.hasRowDrag && !isGroup && !isTotal && !pinned && (ctx.rowDraggable?.(row) ?? true);
+  const dragWhole = draggableRow && ctx.dragWholeRow === true && editingCol < 0;
 
   return (
     <div
@@ -1025,6 +1072,10 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       title={rowChange?.rejection?.message}
       data-ri={pinned ? undefined : rowIndex}
       data-row-id={ctx.testIds ? String(row.id) : undefined}
+      data-pid={pinned && ctx.pinnedChoosable?.(row) ? String(row.id) : undefined}
+      draggable={dragWhole || undefined}
+      onDragStart={dragWhole ? (e) => ctx.onRowDragStart(row, e) : undefined}
+      onDragEnd={dragWhole ? ctx.onRowDragEnd : undefined}
     >
       {isGroup && !pinned && (
         <div className="cg-group-overlay" role="gridcell" style={{ insetInlineStart: layout.leading }}>
@@ -1077,9 +1128,9 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           role="gridcell"
           className={`cg-cell cg-cell-util cg-pinned-left${draggableRow ? ' cg-drag-handle' : ''}`}
           style={{ width: ROW_DRAG_WIDTH, insetInlineStart: 0 }}
-          draggable={draggableRow}
-          onDragStart={draggableRow ? (e) => ctx.onRowDragStart(row, e) : undefined}
-          onDragEnd={draggableRow ? ctx.onRowDragEnd : undefined}
+          draggable={draggableRow && !dragWhole}
+          onDragStart={draggableRow && !dragWhole ? (e) => ctx.onRowDragStart(row, e) : undefined}
+          onDragEnd={draggableRow && !dragWhole ? ctx.onRowDragEnd : undefined}
           title={draggableRow ? ctx.t('dragRow') : undefined}
         >
           {draggableRow && <Icon name="grip" size={14} />}
@@ -1091,7 +1142,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           className="cg-cell cg-cell-util cg-pinned-left"
           style={{ width: ROW_SELECT_WIDTH, insetInlineStart: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
         >
-          {(!isGroup || partial !== undefined) && !isTotal && !pinned && (
+          {(!isGroup || partial !== undefined) && !isTotal && (!pinned || ctx.pinnedChoosable?.(row)) && (
             <input
               type="checkbox"
               className="cg-checkbox"
@@ -1103,7 +1154,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
               tabIndex={-1}
               aria-label={ctx.t('selectRow')}
               onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => ctx.toggleRowSelected(row, rowIndex, e.shiftKey)}
+              onClick={(e) => ctx.toggleRowSelected(row, rowIndex, pinned ? false : e.shiftKey)}
               onChange={() => undefined}
             />
           )}
@@ -1117,6 +1168,21 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           data-rn={rowNumber !== undefined && !pinned ? '' : undefined}
         >
           {rowNumber !== undefined && !pinned && rowNumber.toLocaleString(ctx.locale, { useGrouping: false })}
+        </div>
+      )}
+      {ctx.rowResizeStart && !pinned && !isGroup && !isTotal && (
+        <div className="cg-row-resize-anchor">
+          <div
+            className="cg-row-resize"
+            style={{ width: layout.leading > 0 ? layout.leading : 16 }}
+            title={ctx.t('resizeRow')}
+            onPointerDown={(e) => ctx.rowResizeStart?.(row, e)}
+            onMouseDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              ctx.rowResizeClear?.(row);
+            }}
+          />
         </div>
       )}
       {left}

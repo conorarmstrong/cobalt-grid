@@ -131,6 +131,36 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `getRowStyle` | `(row: GridRow<T>) => React.CSSProperties \| undefined \| null` | none | An inline style for a row. Runs for body, group and pinned rows. The row keeps its own position, height and width. See [Row class and style](#row-class-and-style). |
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. Double-clicking it fills down as far as the data beside the selection goes. |
+| `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. Alt + Shift + Up and Down move the active row from the keyboard. |
+| `rowDragEntireRow` | `boolean` | `false` | Drag a row by any part of it, not only the handle. Needs `enableRowDrag`. A row being edited cannot be dragged. Dragging with the mouse then starts a row drag instead of selecting a range. See [Dragging rows](#dragging-rows). |
+| `rowDragMultiple` | `boolean` | `false` | Dragging a selected row drags every selected row, which land together in their grid order. Needs `enableRowDrag`. Drops then land before or after the row under the pointer. See [Dragging rows](#dragging-rows). |
+| `rowDragGroup` | `string` | none | Grids with the same group name accept each other's dragged rows. Set it on both grids. See [Dragging rows](#dragging-rows). |
+| `rowDragMode` | `'move' \| 'copy'` | `'move'` | `'copy'` makes a drag to another grid leave the rows behind. With `'move'`, holding Ctrl (Option on a Mac) copies. |
+| `rowDragInto` | `boolean` | `false` | Dropping on a group row, or on a row in another group, sets the grouped columns of the dragged rows to that group's values. In a tree built with `treeData.parentIdField`, the middle half of a row puts the dragged rows under it and the top and bottom quarters move them beside it. The grid refuses the whole drop if a column is not editable, `onBeforeCellChange` refuses a change, or a row would go under itself. Needs `enableRowDrag`. See [Dragging rows](#dragging-rows). |
+| `canRowDrop` | `(params: RowDropParams<T>) => boolean` | none | Return `false` to refuse a drop. Called while the pointer moves over a row, so keep it quick. |
+| `isRowLocked` | `(row: GridRow<T>) => boolean` | none | Return `true` for a row that cannot be dragged, moved from the keyboard or dropped on. Other rows can still pass it. |
+| `onRowsMoved` | `(params: RowsMovedParams) => void` | none | After rows are moved inside this grid by a drag or Alt + Shift + Up or Down. Gets `rowIds`, `targetRowId` and `position`. |
+| `onRowsReceived` | `(params: RowsReceivedParams<T>) => GridRow<T>[] \| false \| void` | none | Rows are dropped here from another grid. Return other rows to add those, or `false` to refuse the drop. Without it the rows are added with the same data, and a row whose id is taken gets `-copy` added to it. |
+| `enableRowResize` | `boolean` | `false` | Users drag the bottom edge of a row, over the leading columns (row numbers, checkbox, drag handle, or the first 16 px when there are none), to set its height between 16 and 800 px. Double click clears it. Alt + Shift + Page Up and Page Down change the active row by 10 px and Alt + Shift + Home clears it. A set height beats `height`, `getRowHeight` and automatic height. It is kept by row id for the life of the grid and is not undone. Does nothing for rows from a server. |
+| `onRowResized` | `(params: RowResizedParams) => void` | none | After a user sets or clears a row's height. Gets `rowId` and `height`, which is `null` when cleared. |
+| `stripedRows` | `boolean` | theme | `true` shades every other row, even in a theme with no stripe. `false` takes the stripes away. Unset keeps the theme's own. |
+| `showRowLines` | `boolean` | `true` | `false` hides the line under each row. |
+| `showColumnLines` | `boolean` | `true` | `false` hides the lines between columns, in the header, the filter row and the body. |
+| `density` | `GridDensity` | none | `'compact'`, `'standard'` or `'comfortable'`: row height at 75%, 100% or 125% of `rowHeight` (never under 16 px). Controlled when set, so change it from `onDensityChange`. See [Row density](#row-density). |
+| `defaultDensity` | `GridDensity` | `'standard'` | The density to start at when `density` is not set. |
+| `onDensityChange` | `(density: GridDensity) => void` | none | After a user steps to another density with the toolbar button. |
+| `showDensityToggle` | `boolean` | `false` | Adds a toolbar button that shows the density and steps standard, compact, comfortable. The change is announced. |
+| `columnOverscan` | `number \| 'all'` | `2` | Columns drawn left and right of the visible ones. `'all'` draws every column, so keep it for few columns. The React grid only. |
+| `enableRowPinning` | `boolean` | `false` | Adds Pin to top and Pin to bottom to the row menu (Unpin all rows too, once any row is pinned), and a menu on a pinned row with Unpin row. Acts on the selected rows when the row is selected. See [Pinning rows](#pinning-rows). |
+| `pinSelectedRows` | `'top' \| 'bottom'` | none | Selected rows stay pinned to the top or bottom while they are selected. Unselecting a row in the pinned zone puts it back. |
+| `onRowsPinned` | `(params: { rowIds: RowId[]; position: 'top' \| 'bottom' \| null }) => void` | none | After a user pins or unpins rows with the menu. `null` means unpinned. |
+| `isFullWidthRow` | `(row: GridRow<T>) => boolean` | none | Rows this returns `true` for are drawn by `renderFullWidthRow` as one panel across the grid, in place of their cells. Group, detail and totals rows are never full width. |
+| `renderFullWidthRow` | `(params: { row: GridRow<T>; rowIndex: number }) => React.ReactNode` | none | Draws a full-width row. Needs `isFullWidthRow`. The row stays in the data: it sorts, filters, selects and exports as any row. No cell is drawn, so there is no active cell or editor on it. The panel is `aria-colspan` the width of the columns. |
+| `expandedDetailRows` | `RowId[]` | none | The open detail rows, by master row id. Controlled when set: a click calls `onExpandedDetailRowsChange` and the grid waits for the new list. See [Detail rows](#detail-rows). |
+| `defaultExpandedDetailRows` | `RowId[]` | none | The detail rows open at first, when `expandedDetailRows` is not set. |
+| `onExpandedDetailRowsChange` | `(rowIds: RowId[]) => void` | none | A user opened or closed a detail row. Gets every row that is open after the change. |
+| `onRowsDragEnd` | `(params: RowsDragEndParams<T>) => void` | none | A drag of rows ended and no grid took the rows. Gets `rows`, `dropEffect` and the `target` element under the pointer. Use it to take rows dropped on your own target. |
+| `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
 | `enableFind` | `boolean` | `false` | Ctrl or Cmd+F over the grid opens a find bar, and `api.find` works. See [Find](#find). |
 | `rowHeight` | `number` | theme default | Row height in px. Falls back to `defaultRowHeight`, then 28 for `compact-terminal`, then 36. Applied live. With an automatic theme, the theme in effect decides. |
 | `zoom` | `number` | none | How large the sheet is drawn, from `0.5` to `2`. `1` is full size. Toolbars, the status bar and menus keep their size. Set it to control the zoom yourself. |
@@ -395,6 +425,7 @@ interface RemoteCursor {
 | `FillOperationParams<T>` | `values`, `index`, `direction`, `row: GridRow<T>`, `column: ColumnDef<T>`, `rowIndex`, `colIndex`. See `fillOperation`. |
 | `SelectAllScope` | `'filtered'` | Live. What the select-all box and `selectAllRows` cover: `'filtered'` is every row that passes the filters, on all pages, `'page'` is the rows of the page shown, and `'all'` is every row whatever the filters. With a server-side source that has `getRowIds`, the first and last also cover rows not loaded yet. See [Row selection](#row-selection). |
 | `groupSelectsChildren` | `boolean` | `false` | Live. Group rows and tree parents get a checkbox that selects every row under them, collapsed or not. It shows mixed when some are selected. Space does the same on the active group row. Not for server-side groups or `selectionMode: 'single'`. See [Row selection](#row-selection). |
+| `rowOverscan` | `number \| 'all'` | `6` | Live. Rows drawn above and below the visible ones. A larger number draws more at once and shows fewer blank rows in a fast scroll. `'all'` draws every row and turns row virtualization off, so keep it for small sets. |
 | `selectionMode` | `'single' \| 'multiple'` | `'multiple'` | Live. `'single'` keeps at most one row selected. See [Row selection](#row-selection). |
 | `isRowSelectable` | `(row: GridRow<T>) => boolean` | none | Live. Return `false` to stop a row being selected. See [Row selection](#row-selection). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
@@ -566,6 +597,51 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 ```
 
 A row is drawn again only when its class, or the content of its style, changes. A callback that returns a new object each time, with the same content, costs a comparison and no redraw. The callbacks run for the rows in view on each render of the grid, so keep them cheap. Group rows have no `data`. Check `row.kind`.
+
+### Dragging rows
+
+`enableRowDrag` adds a handle column. By default one row is dragged by its handle and dropped on another row, which moves it to that row's place. These props change that. Using none of them keeps the default.
+
+- `rowDragMultiple`: dragging a selected row drags every selected row. They land together, in their grid order. The pointer then picks the edge: a line shows whether they land before or after the row under it.
+- `rowDragEntireRow`: any part of the row is the handle. Mouse drags then start a row drag, so selecting a range with the mouse is off. Keyboard and touch selection still work.
+- `rowDragInto`: drops on groups and tree parents change the rows' data. In a grouped grid every row and group header is a target, and the edits are the grouped cells. In a tree, the parent field must be a column (it may be hidden) and `getDataPath` trees cannot be dropped into. The edits are cell edits: they go through `onBeforeCellChange` with source `'rowEdit'`, are one undo step, and are refused whole if any is refused. The position is `'inside'`.
+- `canRowDrop` and `isRowLocked`: rules. A locked row cannot be dragged, moved by key or dropped on. Other rows can still pass it.
+- Alt + Shift + Up and Down move the active row, or every selected row with `rowDragMultiple`, one place in the shown order. A locked row is stepped over. The move is announced.
+- `rowDragGroup`: grids with the same name swap rows. Drag from one grid and drop on the other. The rows move, or copy with `rowDragMode="copy"` or Ctrl (Option on a Mac) held. The target adds copies of the rows with the same data, and the source removes its rows when the drag ends. They are two edits in two grids, so each grid has its own undo step. Use `onRowsReceived` to change or refuse the rows. A grid fed by a server refuses drops, and its rows can only be copied out.
+- `onRowsDragEnd`: for dropping rows outside any grid. The drag also carries `text/plain` (the ids, one per line) and `application/x-cobalt-rows` (JSON with `gridId`, `ids` and `rows`, the row data), which another page element can read in its own `drop` handler.
+
+Every drag or key move is one undo step and fires `onRowsChanged` with source `'drag'` or `'key'`. Moving rows with `engine.moveRows` does the same without the pointer. The order is the stored order, so while a sort is active the shown order does not change. Rows from a server cannot be moved.
+
+```ts
+interface RowDropParams<T> { rows: GridRow<T>[]; rowIds: RowId[]; targetRowId: RowId; position: RowDropPosition | 'inside' }
+interface RowsMovedParams { rowIds: RowId[]; targetRowId: RowId; position: RowDropPosition | 'inside' }
+interface RowsReceivedParams<T> { rows: GridRow<T>[]; sourceGridId: string; mode: 'move' | 'copy'; targetRowId: RowId | null; position: RowDropPosition }
+interface RowsDragEndParams<T> { rows: GridRow<T>[]; dropEffect: 'none' | 'copy' | 'move' | 'link'; target: Element | null }
+```
+
+`CobaltGridRowDragProps<T>` is the interface that holds these props.
+
+### Row density
+
+`density` scales the row height: compact is 75%, comfortable 125%. It applies to `rowHeight`, the theme height and `defaultRowHeight`. A row with its own `height`, a `getRowHeight` answer, or a height a user set keeps it. `CobaltGridDensityProps` holds these props.
+
+### Detail rows
+
+`masterDetail` turns on the expand arrow in the first column and the detail panel under an open row. Besides `enabled`, `detailHeight` and `isRowMaster`, three settings change how the panels size and open. They are read when the grid is made, like the rest of `masterDetail`.
+
+- `autoDetailHeight`: each panel is measured and the row takes the height of its content, at least 24 px. It follows the content as it changes. `detailHeight` is the height until the first measure. Needs layout, so it does nothing on the server.
+- `getDetailHeight(row)`: a height for one master row, used before `detailHeight`. A measured height wins over both.
+- `singleOpen`: opening one detail row closes the others.
+
+`expandedDetailRows` controls which rows are open. Without it the grid keeps the list itself, and `defaultExpandedDetailRows` sets where it starts. `CobaltGridDetailRowProps` holds these props.
+
+### Pinning rows
+
+Pinned rows from `pinnedTopRows` and `pinnedBottomRows` are set in code. These props and methods pin rows of the data. A pinned row stays in `rawRows` and `processedRows`, and so in exports, counts and select all. It leaves `visibleRows` and shows in the pinned zone, after the rows from the options, in the order it was pinned. In the zone it is read-only, and sort and filter do not move it. Pinning reaches the pinned zone only: a grouped grid still counts the row in its group, and paging counts it in its page. For a keyboard route, select rows with Space and set `pinSelectedRows`, or open the row menu with Shift + F10. `CobaltGridRowPinningProps` holds these props.
+
+### Resizing rows
+
+`enableRowResize` lets users set a row's height by dragging its bottom edge. The grip sits over the leading columns and shows a row-resize cursor. While dragging, the row follows the pointer. The rows below move when it is released, so a long list stays smooth. `engine.setRowHeight` does the same from code. `CobaltGridRowResizeProps` holds these props.
 
 ### Row selection
 
@@ -1477,7 +1553,7 @@ How the operators behave is described under [Filtering](GETTING_STARTED.md#filte
 | `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`, `expandLevel?: number`. `expandLevel` replaces `defaultExpanded` for groups with no entry in `expandedGroups`: a group opens when it is nested less than `expandLevel` deep. Group keys look like `region=EMEA` and nested keys join with `::`. |
 | `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `expandLevel?: number` (as on `GroupingState`, for tree depth), `aggregate?: boolean`. With `getDataPath` the tree is built from paths. Otherwise `parentIdField` (with optional `idField`) builds it from an adjacency list. `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). |
 | `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. |
-| `MasterDetailConfig<T>` | `enabled`, `detailHeight?` (default 220), `isRowMaster?: (row) => boolean`. |
+| `MasterDetailConfig<T>` | `enabled`, `detailHeight?` (default 220), `isRowMaster?: (row) => boolean`, `getDetailHeight?: (row) => number \| undefined` (a height for one detail row, before `detailHeight`), `singleOpen?` (open one detail row at a time), `autoDetailHeight?` (detail rows take the height of their content) and `measuredHeights?` (set by `setDetailHeight`). See [Detail rows](#detail-rows). |
 
 When a pivot is active it takes over: grouping, tree data and master-detail are skipped. When tree data is enabled, grouping is skipped.
 
@@ -1671,6 +1747,15 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 | `addRow` | `(row: T \| GridRow<T>, index?: number, source?: string) => GridRow<T>` | Adds one row. Appends when `index` is omitted or out of range. `source` defaults to `'api'`. With `strictRowKeys` it throws on a missing or taken key. |
 | `removeRows` | `(rowIds: RowId[], source?: string) => void` | Removes rows and drops them from the selection. Unknown ids are ignored. |
 | `moveRow` | `(fromRowId: RowId, toRowId: RowId, source?: string) => boolean` | Moves a row in the stored order. Returns `false` if either id is unknown. While a sort is active the visible order does not change. |
+| `moveRows` | `(rowIds: RowId[], targetRowId: RowId, position: RowDropPosition, source?: string) => boolean` | Moves rows to land together before or after a target row, keeping their order. One `onRowsChanged` event, so one undo step. Returns `false`, and changes nothing, when the target is missing or one of the rows, or when the rows come from a server. `RowDropPosition` is `'before' \| 'after'`. |
+| `setRowHeight` | `(rowId: RowId, height: number \| null) => boolean` | Gives a row a height of at least 12 px, or with `null` takes it back. It beats `height`, `getRowHeight` and automatic height. Kept by row id. Returns `false` when nothing changed or the rows come from a server. |
+| `setRowOverscan` | `(overscan: number \| 'all') => void` | Sets how many rows are drawn beyond the visible ones. The React grid calls it for `rowOverscan`. |
+| `getRowOverscan` | `() => number` | The rows drawn beyond the visible ones. Infinite when every row is drawn. |
+| `getRowHeightOverrides` | `() => ReadonlyMap<RowId, number>` | The heights set with `setRowHeight`. |
+| `pinRows` | `(rowIds: RowId[], position: 'top' \| 'bottom' \| null) => number` | Pins rows, or with `null` unpins them. Returns how many changed. Rows keep the order they were pinned in. Does nothing for rows from a server. |
+| `getPinnedRowIds` | `() => ReadonlyMap<RowId, 'top' \| 'bottom'>` | The rows pinned with `pinRows`. |
+| `getRowPin` | `(rowId: RowId) => 'top' \| 'bottom' \| undefined` | Where a row is pinned by `pinRows` or by `setPinSelectedRows`. |
+| `setPinSelectedRows` | `(position: 'top' \| 'bottom' \| null) => void` | Keeps selected rows pinned while they are selected. Every selection change then works the rows out again, so on a very large grid it costs a pass over the rows each time. The React grid calls it for `pinSelectedRows`. |
 | `replaceRowId` | `(oldId: RowId, newId: RowId, source?: string) => boolean` | Swaps a row's key in place. The row keeps its position and data. Returns `false` if `oldId` is not a row or the keys are equal. Throws `RowKeyError` if `newId` is already used. See below. |
 | `applyTransaction` | `(tx: RowTransaction<T>) => RowTransactionResult<T>` | Adds, updates and removes in one pass. See [Row transactions](#row-transactions). |
 | `queueTransaction` | `(tx: RowTransaction<T>) => Promise<RowTransactionResult<T>>` | Collects transactions for `asyncTransactionWaitMillis`, then applies them in order as one batch. See [Queued transactions](#queued-transactions). |
@@ -1839,6 +1924,10 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | `getPivotColumns` | `() => ColumnDef<T>[]` | Every column the pivot makes, including ones hidden by a closed column group. Empty when the pivot is off. |
 | `toggleMasterRowExpanded` | `(rowId: RowId) => void` | Opens or closes a master row's detail. |
 | `setMasterDetail` | `(config: Partial<MasterDetailConfig<T>>) => void` | Merges master-detail settings: `enabled`, `detailHeight` and `isRowMaster`. Rows are worked out again. |
+| `toggleMasterRowExpanded` | `(rowId: RowId, expanded?: boolean) => void` | Opens or closes a master row's detail, or sets it when `expanded` is given. With `singleOpen`, opening one closes the others. |
+| `setExpandedMasterRows` | `(rowIds: Iterable<RowId>) => void` | Replaces the open detail rows. With `singleOpen` only the first id is kept. Does nothing when the set is the same. |
+| `setDetailHeight` | `(masterRowId: RowId, height: number \| null) => void` | Gives a detail row the height its content needs, at least 24 px, or with `null` takes it back to `getDetailHeight` or `detailHeight`. The React grid calls it for `autoDetailHeight`. |
+| `setMasterDetail` | `(config: Partial<MasterDetailConfig<T>>) => void` | Merges master-detail settings: `enabled`, `detailHeight`, `isRowMaster`, `getDetailHeight`, `singleOpen` and `autoDetailHeight`. Rows are worked out again. |
 
 ### Layout
 
@@ -3131,6 +3220,21 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `selectAllRows` | Select all rows |
 | `selectRow` | Select row |
 | `dragRow` | Drag to reorder |
+| `announceRowMoved` | Row moved to position {pos} of {total} |
+| `announceRowsMoved` | {count} rows moved. The first is now at position {pos}. |
+| `announceRowsNotMoved` | The rows cannot be moved. |
+| `resizeRow` | Drag to resize the row. Double click to reset it. |
+| `announceRowHeight` | Row height {n} pixels |
+| `announceRowHeightCleared` | Row height reset |
+| `density` | Density |
+| `densityCompact` | Compact |
+| `densityStandard` | Standard |
+| `densityComfortable` | Comfortable |
+| `announceDensity` | Row density: {name} |
+| `pinRowTop` | Pin to top |
+| `pinRowBottom` | Pin to bottom |
+| `unpinRow` | Unpin row |
+| `unpinAllRows` | Unpin all rows |
 | `toggleGroup` | Expand or collapse |
 | `toggleDetail` | Show or hide details |
 | `columnMenu` | Column menu |

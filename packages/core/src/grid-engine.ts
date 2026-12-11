@@ -18,6 +18,7 @@ import { canMoveColumnTo, movedColumnOrder } from './internal/column-locks.js';
 import { isMultiSortGesture, limitSortColumns, type MultiSortKey, type SortGesture } from './internal/sort-rules.js';
 import { fitWidths } from './column-fit.js';
 import { computeFacets, type FilterFacets } from './filter-facets.js';
+import { planRowMoves } from './internal/row-order.js';
 import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
 import {
   changeKey,
@@ -62,6 +63,7 @@ import {
   PinPosition,
   PivotConfig,
   QuickSearchOptions,
+  RowDropPosition,
   RowId,
   RowKeyError,
   RowsChangedEvent,
@@ -142,6 +144,15 @@ export class GridEngine<T = Record<string, unknown>> {
   private defaultRowHeight: number;
   private rowHeightResolver: ((row: GridRow<T>, index: number) => number | undefined) | null = null;
   private rowHeightFn: ((row: GridRow<T>) => number | undefined) | null = null;
+  /** Heights people set by dragging a row's edge. They win over every other height. */
+  private userRowHeights = new Map<RowId, number>();
+  private rowOverscan = 6;
+  /** Rows a person pinned. They stay in the data and leave the scrolling rows. */
+  private userPins = new Map<RowId, 'top' | 'bottom'>();
+  /** Where rows stay pinned while they are selected, or null */
+  private pinSelected: 'top' | 'bottom' | null = null;
+  /** The rows now in the pinned zones because of `userPins` or `pinSelected` */
+  private appliedPins = new Set<RowId>();
   private rowSpacing = 0;
   private selectionMode: 'single' | 'multiple' = 'multiple';
   private rowSelectableFn: ((row: GridRow<T>) => boolean) | null = null;
@@ -221,6 +232,7 @@ export class GridEngine<T = Record<string, unknown>> {
   constructor(options: GridOptions<T>) {
     this.txWait = options.asyncTransactionWaitMillis ?? 50;
     this.defaultRowHeight = options.defaultRowHeight ?? 36;
+    if (options.rowOverscan !== undefined) this.rowOverscan = options.rowOverscan === 'all' ? Infinity : Math.max(0, Math.floor(Number(options.rowOverscan)) || 0);
     this.rowHeightFn = options.getRowHeight ?? null;
     this.rowSpacing = Math.max(0, Math.round(options.rowSpacing ?? 0));
     this.selectionMode = options.selectionMode === 'single' ? 'single' : 'multiple';
@@ -310,6 +322,9 @@ export class GridEngine<T = Record<string, unknown>> {
         enabled: options.masterDetail?.enabled ?? false,
         detailHeight: options.masterDetail?.detailHeight ?? 220,
         isRowMaster: options.masterDetail?.isRowMaster,
+        getDetailHeight: options.masterDetail?.getDetailHeight,
+        singleOpen: options.masterDetail?.singleOpen,
+        autoDetailHeight: options.masterDetail?.autoDetailHeight,
       },
       expandedMasterRows: new Set<RowId>(),
       selectedRowIds: new Set<RowId>(),
@@ -957,9 +972,12 @@ export class GridEngine<T = Record<string, unknown>> {
     }
 
     // Stage 4: paginate
-    const { pageRows, pageCount, clampedPageIndex } = paginateRows(processed, s.pagination);
+    const { pageRows: page, pageCount, clampedPageIndex } = paginateRows(processed, s.pagination);
 
     this.applyGrandTotal(sorted);
+    const pins = this.pinnedNow();
+    this.applyPins(pins);
+    const pageRows = pins ? page.filter((r) => !pins.ids.has(r.id)) : page;
     s.processedRows = processed;
     s.visibleRows = pageRows;
     s.totalRowCount = s.rawRows.length;
@@ -984,19 +1002,21 @@ export class GridEngine<T = Record<string, unknown>> {
     const fn = this.rowHeightFn;
     const gap = this.rowSpacing;
     const base = this.defaultRowHeight;
+    const user = this.userRowHeights;
     return this.virtualizer.updateRows(
       pageRows.length,
       base + gap,
-      resolve || fn
+      resolve || fn || user.size > 0
         ? (i) => {
             const row = pageRows[i];
-            const own = row ? (row.height ?? fn?.(row)) : undefined;
+            const own = row ? (user.get(row.id) ?? row.height ?? fn?.(row)) : undefined;
             const h = own !== undefined && Number.isFinite(own) && own > 0 ? own : undefined;
             return (h ?? (row && resolve ? resolve(row, i) : undefined) ?? base) + gap;
           }
         : hasCustomHeights
           ? (i) => (pageRows[i]?.height ?? base) + gap
-          : undefined
+          : undefined,
+      this.rowOverscan
     );
   }
 
@@ -1005,7 +1025,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * automatic height. Undefined when neither sets one.
    */
   public getFixedRowHeight(row: GridRow<T>): number | undefined {
-    const h = row.height ?? this.rowHeightFn?.(row);
+    const h = this.userRowHeights.get(row.id) ?? row.height ?? this.rowHeightFn?.(row);
     return h !== undefined && Number.isFinite(h) && h > 0 ? h : undefined;
   }
 
@@ -1033,6 +1053,42 @@ export class GridEngine<T = Record<string, unknown>> {
     const rows = this.state.visibleRows;
     this.applyRowHeights(rows, rows.some((r) => r.height !== undefined));
     this.emit();
+  }
+
+  /**
+   * Gives a row the height a person chose, or with `null` takes it back to the height it had before.
+   * A chosen height wins over `row.height`, `getRowHeight` and automatic height. It is kept by row id
+   * and is not undone. Does nothing for a row from a server. Returns false when nothing changed.
+   */
+  public setRowHeight(rowId: RowId, height: number | null): boolean {
+    if (this.ssrm) return false;
+    const next = height === null ? undefined : Math.max(12, Math.round(height));
+    if (next !== undefined && !Number.isFinite(next)) return false;
+    if (this.userRowHeights.get(rowId) === next) return false;
+    if (next === undefined) this.userRowHeights.delete(rowId);
+    else this.userRowHeights.set(rowId, next);
+    const rows = this.state.visibleRows;
+    this.applyRowHeights(rows, rows.some((r) => r.height !== undefined));
+    this.emit();
+    return true;
+  }
+
+  /** The heights set with `setRowHeight`, by row id. */
+  public getRowHeightOverrides(): ReadonlyMap<RowId, number> {
+    return this.userRowHeights;
+  }
+
+  /** Sets how many rows are drawn beyond the visible ones. `'all'` draws every row. */
+  public setRowOverscan(overscan: number | 'all'): void {
+    const next = overscan === 'all' ? Infinity : Math.max(0, Math.floor(Number(overscan)) || 0);
+    if (next === this.rowOverscan) return;
+    this.rowOverscan = next;
+    this.refreshRowHeights();
+  }
+
+  /** Rows drawn beyond the visible ones. `Infinity` when every row is drawn. */
+  public getRowOverscan(): number {
+    return this.rowOverscan;
   }
 
   public getRowHeightFn(): ((row: GridRow<T>) => number | undefined) | null {
@@ -1856,6 +1912,31 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   /**
+   * Moves rows next to a target row, keeping their order. One `onRowsChanged` event holds every
+   * move, so it is one undo step. Returns false, and changes nothing, when the target is missing
+   * or one of the rows, or when rows come from a server (their order is the server's).
+   */
+  public moveRows(rowIds: RowId[], targetRowId: RowId, position: RowDropPosition, source = 'api'): boolean {
+    if (this.ssrm) return false;
+    const raw = this.state.rawRows;
+    const plan = planRowMoves(
+      raw.map((r) => r.id),
+      rowIds,
+      targetRowId,
+      position
+    );
+    if (!plan) return false;
+    if (plan.steps.length === 0) return true;
+    const byId = this.getRowIndexMap();
+    this.held = null;
+    this.state.rawRows = plan.order.map((id) => raw[byId.get(id)!]);
+    this.touchData();
+    this.recompute(true, 'rows');
+    this.emitRowsChanged({ source, added: [], removed: [], moved: plan.steps, replaced: [] });
+    return true;
+  }
+
+  /**
    * Apply adds, updates and removes in one pass. This is the fast path for
    * streaming data: thousands of updates per call cost a single pipeline run.
    * Updates run first, then removes, then adds. In strict mode a bad key throws
@@ -2270,11 +2351,13 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public setPinnedTopRows(rows: Array<T | GridRow<T>>): void {
     this.state.pinnedTopRows = withGrandTotal(this.normalizeRows(rows, 'pinned-top'), this.grandRow?.kind === 'pinned-top' ? this.grandRow : null, 'top');
+    if (this.appliedPins.size > 0) this.applyPins(this.pinnedNow());
     this.emit();
   }
 
   public setPinnedBottomRows(rows: Array<T | GridRow<T>>): void {
     this.state.pinnedBottomRows = withGrandTotal(this.normalizeRows(rows, 'pinned-bottom'), this.grandRow?.kind === 'pinned-bottom' ? this.grandRow : null, 'bottom');
+    if (this.appliedPins.size > 0) this.applyPins(this.pinnedNow());
     this.emit();
   }
 
@@ -2812,14 +2895,14 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     this.state.selectedRowIds = next;
     this.selectionEpoch++;
-    this.emit();
+    this.selectionChanged();
   }
 
   public selectAllRows(selected: boolean): void {
     const all = selected && this.selectionMode === 'multiple';
     this.state.selectedRowIds = all ? new Set(this.getSelectAllRows().filter((r) => this.isRowSelectable(r)).map((r) => r.id)) : new Set();
     const epoch = ++this.selectionEpoch;
-    this.emit();
+    this.selectionChanged();
     if (all) this.selectUnloadedRows(epoch);
   }
 
@@ -2841,7 +2924,7 @@ export class GridEngine<T = Record<string, unknown>> {
         for (const id of ids) if (this.idSelectable(id)) next.add(id);
         this.state.selectedRowIds = next;
         this.selectionEpoch++;
-        this.emit();
+        this.selectionChanged();
       },
       () => undefined
     );
@@ -2856,7 +2939,93 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     this.state.selectedRowIds = next;
     this.selectionEpoch++;
-    this.emit();
+    this.selectionChanged();
+  }
+
+  /** Rows that follow the selection into the pinned zone need the rows worked out again. */
+  private selectionChanged(): void {
+    if (this.pinSelected && !this.ssrm) this.recompute(true, 'rows');
+    else this.emit();
+  }
+
+  /**
+   * Pins rows to the top or bottom, or with `null` unpins them. A pinned row stays in the data, in
+   * `rawRows`, `processedRows`, exports and selection, and leaves `visibleRows` for the pinned zone,
+   * where it is read-only and ignores sort and filter. Rows keep the order they were pinned in.
+   * Returns how many rows changed. Server rows cannot be pinned.
+   */
+  public pinRows(rowIds: RowId[], position: 'top' | 'bottom' | null): number {
+    if (this.ssrm) return 0;
+    let changed = 0;
+    for (const id of rowIds) {
+      if (position === null) {
+        if (this.userPins.delete(id)) changed++;
+      } else if (this.userPins.get(id) !== position && this.getRowById(id)) {
+        this.userPins.delete(id);
+        this.userPins.set(id, position);
+        changed++;
+      }
+    }
+    if (changed > 0) this.recompute(true, 'rows');
+    return changed;
+  }
+
+  /** The rows pinned with `pinRows`, with where each is pinned. Rows pinned by selection are not in it. */
+  public getPinnedRowIds(): ReadonlyMap<RowId, 'top' | 'bottom'> {
+    return this.userPins;
+  }
+
+  /** Where a row is pinned by `pinRows` or by `setPinSelectedRows`, or undefined. */
+  public getRowPin(rowId: RowId): 'top' | 'bottom' | undefined {
+    return this.userPins.get(rowId) ?? (this.pinSelected && this.state.selectedRowIds.has(rowId) ? this.pinSelected : undefined);
+  }
+
+  /**
+   * Keeps selected rows pinned to the top or bottom while they are selected, or with `null` stops.
+   * Every selection change then works the rows out again, so on a very large grid this costs a pass
+   * over the rows each time.
+   */
+  public setPinSelectedRows(position: 'top' | 'bottom' | null): void {
+    if (position === this.pinSelected) return;
+    this.pinSelected = position;
+    this.recompute(true, 'rows');
+  }
+
+  /** The rows to pin now, in order, or null when none. */
+  private pinnedNow(): { top: GridRow<T>[]; bottom: GridRow<T>[]; ids: Set<RowId> } | null {
+    const sel = this.pinSelected && this.state.selectedRowIds.size > 0 ? this.state.selectedRowIds : null;
+    if (this.userPins.size === 0 && !sel) return null;
+    const top: GridRow<T>[] = [];
+    const bottom: GridRow<T>[] = [];
+    const ids = new Set<RowId>();
+    const add = (id: RowId, where: 'top' | 'bottom') => {
+      const row = this.getRowById(id);
+      if (!row || ids.has(id)) return;
+      ids.add(id);
+      (where === 'top' ? top : bottom).push(row);
+    };
+    for (const [id, where] of this.userPins) add(id, where);
+    if (sel && this.pinSelected) {
+      const at = this.getRowIndexMap();
+      const chosen = [...sel].filter((id) => at.has(id)).sort((a, b) => at.get(a)! - at.get(b)!);
+      for (const id of chosen) add(id, this.pinSelected);
+    }
+    return ids.size === 0 ? null : { top, bottom, ids };
+  }
+
+  /** Puts the pinned rows in the zones, after the pinned rows of the options and the grand total. */
+  private applyPins(pins: { top: GridRow<T>[]; bottom: GridRow<T>[]; ids: Set<RowId> } | null): void {
+    const s = this.state;
+    const prev = this.appliedPins;
+    if (!pins && prev.size === 0) return;
+    const strip = (rows: GridRow<T>[]) => (prev.size > 0 ? rows.filter((r) => r.total || !prev.has(r.id)) : rows);
+    const topBase = strip(s.pinnedTopRows);
+    const bottomBase = strip(s.pinnedBottomRows);
+    const topGrand = topBase.filter((r) => r.total === 'grand');
+    const bottomGrand = bottomBase.filter((r) => r.total === 'grand');
+    s.pinnedTopRows = [...topGrand, ...topBase.filter((r) => r.total !== 'grand'), ...(pins?.top ?? [])];
+    s.pinnedBottomRows = [...bottomBase.filter((r) => r.total !== 'grand'), ...(pins?.bottom ?? []), ...bottomGrand];
+    this.appliedPins = pins ? pins.ids : new Set();
   }
 
   /** Show or hide several columns with one layout pass. */
@@ -3116,12 +3285,40 @@ export class GridEngine<T = Record<string, unknown>> {
     this.setPivot({ expandedRows: {}, defaultRowsExpanded: open });
   }
 
-  public toggleMasterRowExpanded(rowId: RowId): void {
-    const next = new Set(this.state.expandedMasterRows);
-    if (next.has(rowId)) next.delete(rowId);
-    else next.add(rowId);
+  public toggleMasterRowExpanded(rowId: RowId, expanded?: boolean): void {
+    const open = this.state.expandedMasterRows.has(rowId);
+    const want = expanded ?? !open;
+    if (want === open) return;
+    const next = this.state.masterDetail.singleOpen ? new Set<RowId>() : new Set(this.state.expandedMasterRows);
+    if (want) next.add(rowId);
+    else next.delete(rowId);
     this.state.expandedMasterRows = next;
     this.recompute(true);
+  }
+
+  /** Replaces the open detail rows. Keeps only the first id with `masterDetail.singleOpen`. Does nothing when the set is the same. */
+  public setExpandedMasterRows(rowIds: Iterable<RowId>): void {
+    let next = new Set(rowIds);
+    if (this.state.masterDetail.singleOpen && next.size > 1) next = new Set([next.values().next().value as RowId]);
+    const now = this.state.expandedMasterRows;
+    if (next.size === now.size && [...next].every((id) => now.has(id))) return;
+    this.state.expandedMasterRows = next;
+    this.recompute(true);
+  }
+
+  /**
+   * Gives a detail row the height its content needs, by master row id, or with `null` takes it back
+   * to `getDetailHeight` or `detailHeight`. The React grid calls it when `masterDetail.autoDetailHeight` is on.
+   */
+  public setDetailHeight(masterRowId: RowId, height: number | null): void {
+    const prev = this.state.masterDetail.measuredHeights;
+    const next = Math.max(24, Math.ceil(height ?? 0));
+    if (height === null ? !prev?.has(masterRowId) : prev?.get(masterRowId) === next) return;
+    const map = new Map(prev);
+    if (height === null) map.delete(masterRowId);
+    else map.set(masterRowId, next);
+    this.state.masterDetail = { ...this.state.masterDetail, measuredHeights: map };
+    this.recompute(true, 'rows');
   }
 
   // ==================== STATE PERSISTENCE ====================

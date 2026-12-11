@@ -19,7 +19,7 @@ const COLUMNS: CobaltGridColumn<Item>[] = [
 
 /**
  * Row features in one page. Choose with `?v=`: `click` (select by click), `numbers` (row numbers),
- * `heights` (getRowHeight and spacing), `groupselect` (groups that select their rows), `fill` (editable cells for the fill handle), `auto` (height="auto"), `autohuge` (auto with 200,000 rows).
+ * `drag` (row drag, resize, pinning, density), `heights` (getRowHeight and spacing), `groupselect` (groups that select their rows), `fill` (editable cells for the fill handle), `auto` (height="auto"), `autohuge` (auto with 200,000 rows).
  * Add `&dir=rtl` for right to left, `&zoom=2` for a zoomed sheet, `&rows=` for a row count.
  */
 export function RowsDemo() {
@@ -69,6 +69,40 @@ export function RowsDemo() {
   if (variant === 'fill') {
     const editable = COLUMNS.map((c) => ({ ...c, editable: true }));
     return <CobaltGrid<Item> {...common} columns={editable} height={460} />;
+  }
+  if (variant === 'drag') {
+    return (
+      <div style={{ display: 'flex', gap: 12 }}>
+        <div style={{ flex: 1 }} id="grid-a">
+          <CobaltGrid<Item>
+            {...common}
+            rows={rows.slice(0, 12)}
+            height={420}
+            rowHeight={30}
+            enableRowDrag
+            enableRowSelection
+            rowDragMultiple
+            rowDragGroup="demo"
+            rowDragEntireRow={q.get('whole') === '1'}
+            enableRowResize
+            enableRowPinning
+            showDensityToggle
+            isRowLocked={(r) => (r.data as Item).locked}
+          />
+        </div>
+        <div style={{ flex: 1 }} id="grid-b">
+          <CobaltGrid<Item>
+            {...common}
+            rows={rows.slice(20, 23).map((r) => ({ ...r, id: r.id + 1000 }))}
+            getRowId={(d: Item) => d.id}
+            height={420}
+            rowHeight={30}
+            enableRowDrag
+            rowDragGroup="demo"
+          />
+        </div>
+      </div>
+    );
   }
   if (variant === 'heights') {
     return (

@@ -288,7 +288,8 @@ export const PivotChartsDemo: React.FC = () => {
   const initialGrouping = useMemo(() => groupingFor(['region', 'country'], SALES_REGIONS), []);
   const onReady = useCallback((api: CobaltGridApi<SaleRow>) => setEngine(api.engine), []);
 
-  const grouping = useEngineSelect(engine, (s) => s.grouping, initialGrouping);
+  // Its columns are always ones this page grouped by
+  const grouping = useEngineSelect(engine, (s) => s.grouping as ReturnType<typeof groupingFor>, initialGrouping);
   const processedRows = useEngineSelect<SaleRow, GridRow<SaleRow>[] | null>(engine, (s) => s.processedRows, null);
   const filteredCount = useEngineSelect(engine, (s) => s.filteredRowCount, data.length);
 

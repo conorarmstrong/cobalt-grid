@@ -95,3 +95,14 @@ export type { PersistStateOptions, StateStorage } from './hooks/usePersistedStat
 export type { IconOverride, IconOverrides } from './components/grid/icons.js';
 export type { FlashCellRef, FlashOptions } from './components/grid/useCellFlash.js';
 export type { AddCalculatedColumnResult, CalculatedColumnProblem } from './hooks/useCalculatedColumns.js';
+export type {
+  CobaltGridRowDragProps,
+  RowDropParams,
+  RowsDragEndParams,
+  RowsMovedParams,
+  RowsReceivedParams,
+} from './components/grid/rowDrag.js';
+export type { CobaltGridRowResizeProps, RowResizedParams } from './components/grid/rowResize.js';
+export type { CobaltGridDensityProps, GridDensity } from './components/grid/density.js';
+export type { CobaltGridRowPinningProps } from './components/grid/rowPinning.js';
+export type { CobaltGridDetailRowProps } from './components/grid/detailRows.js';

@@ -662,6 +662,14 @@ export interface MasterDetailConfig<T = Record<string, unknown>> {
   enabled: boolean;
   detailHeight?: number;
   isRowMaster?: (row: GridRow<T>) => boolean;
+  /** The height of one detail row, or undefined for `detailHeight`. A measured height wins over it. */
+  getDetailHeight?: (row: GridRow<T>) => number | undefined;
+  /** Open at most one detail row at a time. Opening one closes the others. */
+  singleOpen?: boolean;
+  /** Detail rows are measured and take the height of their content. The React grid and `engine.setDetailHeight` do the measuring. */
+  autoDetailHeight?: boolean;
+  /** Heights set with `engine.setDetailHeight`, by master row id. Set by the engine. */
+  measuredHeights?: ReadonlyMap<RowId, number>;
 }
 
 /** What select-all covers. See `selectAllScope`. */
@@ -1057,6 +1065,9 @@ export class RowKeyError extends Error {
   }
 }
 
+/** Which side of a target row dropped rows go. */
+export type RowDropPosition = 'before' | 'after';
+
 /**
  * One batch of row lifecycle changes. Cell edits are not reported here; those go
  * through `onCellValueChanged`.
@@ -1117,6 +1128,8 @@ export interface GridOptions<T = Record<string, unknown>> {
   holdRowsWhileEditing?: boolean;
   pinnedTopRows?: Array<T | GridRow<T>>;
   pinnedBottomRows?: Array<T | GridRow<T>>;
+  /** Rows drawn beyond the visible ones, above and below. Defaults to 6. `'all'` draws every row, so keep it for small sets. Live through `engine.setRowOverscan`. */
+  rowOverscan?: number | 'all';
   defaultRowHeight?: number;
   /** Size rows to fit their wrapping columns (`wrapText: true`). Column `autoHeight` overrides it. */
   autoHeight?: boolean;

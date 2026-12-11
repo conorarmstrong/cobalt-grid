@@ -1155,6 +1155,7 @@ export function interleaveMasterDetailRows<T = Record<string, unknown>>(
 
   const detailHeight = state.masterDetail.detailHeight ?? 220;
   const isRowMaster = state.masterDetail.isRowMaster;
+  const getDetailHeight = state.masterDetail.getDetailHeight;
   const out: GridRow<T>[] = [];
 
   for (const row of rows) {
@@ -1167,7 +1168,7 @@ export function interleaveMasterDetailRows<T = Record<string, unknown>>(
           data: row.data,
           kind: 'detail',
           masterRowId: row.id,
-          height: detailHeight,
+          height: state.masterDetail.measuredHeights?.get(row.id) ?? getDetailHeight?.(row) ?? detailHeight,
         });
       }
     }

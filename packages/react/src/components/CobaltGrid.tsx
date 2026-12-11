@@ -112,6 +112,12 @@ import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSettin
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
+import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
+import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
+import { useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
+import { useRowOverscan } from './grid/rowOverscan.js';
+import { pinMenuItems, pinnedRowMenu, useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning.js';
+import { useRowResize, type CobaltGridRowResizeProps } from './grid/rowResize.js';
 import { useRowSelection } from './grid/rowSelection.js';
 import { headerSizeStyle, useAutoHeaderHeight } from './grid/headerSizing.js';
 import { resetGroupShow, toggleGroupShow, useColumnDragActions, useColumnSelect, useGroupShowStart } from './grid/useColumnParts.js';
@@ -535,6 +541,22 @@ export interface CobaltGridProps<T = Record<string, unknown>> {
   dragToHide?: boolean;
 }
 
+// Row drag and row resize props are declared in `grid/rowDrag.ts` and `grid/rowResize.ts`
+export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGridRowDragProps<T>, CobaltGridRowResizeProps, CobaltGridDensityProps, CobaltGridRowPinningProps, CobaltGridDetailRowProps {
+  /** Rows this returns `true` for are drawn by `renderFullWidthRow` as one panel across the grid, in place of their cells. They stay in the data. */
+  isFullWidthRow?: (row: GridRow<T>) => boolean;
+  /** Draws a full-width row. Needs `isFullWidthRow`. */
+  renderFullWidthRow?: (params: { row: GridRow<T>; rowIndex: number }) => React.ReactNode;
+  /** Columns drawn beyond the visible ones, each side. Defaults to 2. `'all'` draws every column, so keep it for few columns. */
+  columnOverscan?: number | 'all';
+  /** `true` stripes every other row, even in a theme that has no stripe. `false` takes the stripes away. Unset keeps the theme's. */
+  stripedRows?: boolean;
+  /** `false` hides the line under each row. Defaults to `true`. */
+  showRowLines?: boolean;
+  /** `false` hides the lines between columns, in the header and the body. Defaults to `true`. */
+  showColumnLines?: boolean;
+}
+
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
 const MAX_STATS_CELLS = 250_000;
 const MAX_VIEWPORT_PX = 8192;
@@ -558,6 +580,14 @@ function isFormField(target: EventTarget | null): boolean {
 function writers() {
   return exportPart.get() as NonNullable<ReturnType<typeof exportPart.get>>;
 }
+
+/** Root classes for the stripe and line switches. Nothing is added while a prop is unset. */
+function lineClasses(p: { stripedRows?: boolean; showRowLines?: boolean; showColumnLines?: boolean }): string {
+  return `${p.stripedRows === true ? ' cg-stripes' : p.stripedRows === false ? ' cg-no-stripes' : ''}${p.showRowLines === false ? ' cg-no-row-lines' : ''}${p.showColumnLines === false ? ' cg-no-column-lines' : ''}`;
+}
+
+const densityKey = (d: 'compact' | 'standard' | 'comfortable') =>
+  d === 'compact' ? 'densityCompact' : d === 'comfortable' ? 'densityComfortable' : 'densityStandard';
 
 function holdsFormula<T>(state: GridState<T>): boolean {
   return state.processedRows.some(
@@ -691,8 +721,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const resolvedColumns = calculated.columns;
 
   const resolvedTheme = useResolvedTheme(theme);
-  const effectiveRowHeight =
-    rowHeight ?? gridOptions.defaultRowHeight ?? THEME_ROW_HEIGHT[resolvedTheme] ?? 36;
+  const densityState = useDensity(props);
+  const effectiveRowHeight = densityRowHeight(
+    rowHeight ?? gridOptions.defaultRowHeight ?? THEME_ROW_HEIGHT[resolvedTheme] ?? 36,
+    densityState.density
+  );
 
   const t = useMemo(() => createTranslator(localeText), [localeText]);
   const groupLabels = useMemo(() => {
@@ -938,8 +971,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     () =>
       spanMap
         ? [layout.leftCount, layout.centerEnd]
-        : computeCenterColumnRange(layout, scroll.left, viewport.width),
-    [layout, scroll.left, viewport.width, spanMap]
+        : computeCenterColumnRange(layout, scroll.left, viewport.width, props.columnOverscan === 'all' ? Infinity : props.columnOverscan),
+    [layout, scroll.left, viewport.width, spanMap, props.columnOverscan]
   );
 
   // ---------- Vertical virtualization (with scaling for very tall grids) ----------
@@ -975,12 +1008,24 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     getBodyHeight: () => bodyHeightRef.current,
     onScrollTop: (top) => setScroll((prev) => (prev.top === top ? prev : { ...prev, top })),
   });
+  const rowResize = useRowResize<T>({
+    engine,
+    stateRef,
+    props,
+    setAnnouncement,
+    announce: (h) => (h === null ? t('announceRowHeightCleared') : t('announceRowHeight', { n: h })),
+  });
+
+  useRowPinning(engine, props);
+  useRowOverscan(engine, props.rowOverscan);
+  const overscan = engine.getRowOverscan();
+  const detailRows = useDetailRows(engine, props);
   const rowGap = engine.getRowSpacing();
   const rowHeightFn = engine.getRowHeightFn();
   const totalRowsHeight = useMemo(
     () => (rowCount === 0 ? 0 : virtualizer.getRowOffset(rowCount - 1) + virtualizer.getRowHeight(rowCount - 1)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [virtualizer, rowCount, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowGap, rowHeightFn]
+    [virtualizer, rowCount, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowResize.version, rowGap, rowHeightFn]
   );
   const autoHeightStyle = useAutoGridHeight({
     auto: height === 'auto',
@@ -1006,7 +1051,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const rowRange = useMemo(
     () => virtualizer.computeViewport(virtualTop, 0, bodyViewHeight || 1, viewport.width).rowRange,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowGap, rowHeightFn]
+    [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowResize.version, rowGap, rowHeightFn, overscan]
   );
   autoRowHeight.windowKeyRef.current = `${rowRange.startIndex}-${rowRange.endIndex}-${rebase}`;
 
@@ -1691,6 +1736,22 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const columnSelectApi = useColumnSelect({ engine, stateRef, enabled: selectColumnOnHeaderClick, scrollToColumn: scrollToColOnly, focus: focusGrid });
   const rowStyling = useRowStyling(getRowClass, getRowStyle);
   const dragRowId = useRef<RowId | null>(null);
+  const rowDrag = useRowDrag<T>({
+    engine,
+    stateRef,
+    gridId,
+    props,
+    dragRowId,
+    setDragOverRowId,
+    setAnnouncement,
+    t,
+    commitEdits: hook.commitCellEdits,
+    focusRow: (id) => {
+      const idx = stateRef.current.visibleRows.findIndex((r) => r.id === id);
+      const col = stateRef.current.activeCell?.colIndex ?? 0;
+      if (idx >= 0) selectCell(idx, col);
+    },
+  });
   const draggingColumn = useRef<string | null>(null);
 
   const rowCtx = useRef<RowContext<T>>({} as RowContext<T>).current;
@@ -1752,22 +1813,23 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     else if (row.groupKey) engine.toggleGroupExpanded(row.groupKey);
     else engine.toggleTreeNodeExpanded(String(row.id));
   };
-  rowCtx.toggleMaster = (row) => engine.toggleMasterRowExpanded(row.id);
+  rowCtx.toggleMaster = detailRows.toggle;
+  rowCtx.isFullWidthRow = props.isFullWidthRow;
+  rowCtx.renderFullWidthRow = props.renderFullWidthRow;
+  rowCtx.measureDetail = state.masterDetail.autoDetailHeight ? (id, h) => engine.setDetailHeight(id, h) : undefined;
   rowCtx.toggleRowSelected = rowSelect.toggle;
   rowCtx.setCellValue = (row, col, value) => void commitCellEdit(row.id, col.key, value, 'Cell Edit', 'toggle');
-  rowCtx.onRowDragStart = (row, e) => {
-    dragRowId.current = row.id;
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(row.id));
-  };
+  rowCtx.onRowDragStart = rowDrag.start;
+  rowCtx.rowDraggable = rowDrag.canDrag;
+  rowCtx.rowResizeStart = props.enableRowResize ? rowResize.start : undefined;
+  rowCtx.rowResizeClear = rowResize.clear;
+  rowCtx.pinnedChoosable = (row) => engine.getRowPin(row.id) !== undefined;
+  rowCtx.dragWholeRow = Boolean(props.rowDragEntireRow);
   rowCtx.openActionMenu = (anchor, items) => {
     const r = anchor.getBoundingClientRect();
     setPopover({ kind: 'actions', x: rtl ? r.right : r.left, y: r.bottom + 2, items, opener: anchor });
   };
-  rowCtx.onRowDragEnd = () => {
-    dragRowId.current = null;
-    setDragOverRowId(null);
-  };
+  rowCtx.onRowDragEnd = rowDrag.end;
 
   const beforeActionRef = useRef<BeforeActionHandler | undefined>(onBeforeAction);
   beforeActionRef.current = onBeforeAction;
@@ -1871,6 +1933,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     dragRowId,
     setDragOverRowId,
     onRowMoved,
+    dropRow: rowDrag.dropRow,
   });
 
   // ---------- Pointer interaction (delegated from the body) ----------
@@ -2051,33 +2114,18 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     setPopover({ kind: 'context', x: e.clientX, y: e.clientY, rowIndex: hit.ri, colIndex: hit.ci });
   };
 
-  const rowIdFromEvent = (target: EventTarget | null): RowId | null => {
-    if (!(target instanceof Element)) return null;
-    const rowEl = target.closest<HTMLElement>('[data-ri]');
-    if (!rowEl) return null;
-    const row = stateRef.current.visibleRows[Number(rowEl.dataset.ri)];
-    return row && row.kind !== 'group' && row.kind !== 'detail' ? row.id : null;
+  const onPinnedContextMenu = (e: React.MouseEvent) => {
+    if (!props.enableRowPinning || !(e.target instanceof Element)) return;
+    const el = e.target.closest<HTMLElement>('[data-pid]');
+    const row = [...stateRef.current.pinnedTopRows, ...stateRef.current.pinnedBottomRows].find((r) => String(r.id) === el?.dataset.pid);
+    const items = row ? pinnedRowMenu({ engine, props, t }, row.id) : [];
+    if (!el || items.length === 0) return;
+    e.preventDefault();
+    setPopover({ kind: 'actions', x: e.clientX, y: e.clientY, items, opener: el });
   };
 
-  const onBodyDragOver = (e: React.DragEvent) => {
-    if (dragRowId.current === null) return;
-    const id = rowIdFromEvent(e.target);
-    if (id === null) return;
-    e.preventDefault();
-    if (dragOverRowId !== id) setDragOverRowId(id);
-  };
-
-  const onBodyDrop = (e: React.DragEvent) => {
-    if (dragRowId.current === null) return;
-    e.preventDefault();
-    const id = rowIdFromEvent(e.target);
-    if (id !== null && id !== dragRowId.current) {
-      const moved = dragRowId.current;
-      if (controlEngine.moveRow(moved, id, 'drag')) onRowMoved?.(moved, id);
-    }
-    dragRowId.current = null;
-    setDragOverRowId(null);
-  };
+  const onBodyDragOver = rowDrag.over;
+  const onBodyDrop = rowDrag.drop;
 
   // ---------- Keyboard ----------
   /** The text to copy or cut, or null when `onBeforeCopy` or `onBeforeCut` stopped it */
@@ -2152,6 +2200,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       e.preventDefault();
       if (wantsRedo) redo();
       else undo();
+      return;
+    }
+    if (rowResize.onKey(e)) return;
+    if (enableRowDrag && e.altKey && e.shiftKey && !mod && (key === 'ArrowUp' || key === 'ArrowDown') && rowDrag.moveByKey(key === 'ArrowUp' ? -1 : 1)) {
+      e.preventDefault();
       return;
     }
     // Keyboard access to the menus: Alt+Down opens the column menu for the active
@@ -2476,6 +2529,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         selected={row ? (groupSel ? groupSel === 'all' : state.selectedRowIds.has(row.id)) : false}
         partial={groupSel ? groupSel === 'some' : undefined}
         dragOver={row ? dragOverRowId === row.id : false}
+        dropPosition={row && rowDrag.dropMark && rowDrag.dropMark.id === row.id ? rowDrag.dropMark.position : undefined}
         masterExpanded={row ? state.expandedMasterRows.has(row.id) : false}
         remote={row ? remoteByRow.get(String(row.id)) : undefined}
         find={find.highlight}
@@ -2512,7 +2566,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         editingCol={-1}
         rangeKey=""
         fillCol={-1}
-        selected={false}
+        selected={state.selectedRowIds.has(row.id)}
         dragOver={false}
         masterExpanded={false}
         dataTick={0}
@@ -2619,6 +2673,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         );
       }
       if (!sse || sse.remove) items.push({ key: 'deleteRows', label: t('deleteRows'), icon: 'trash', onSelect: () => deleteRows(doomed) });
+      const pins = pinMenuItems({ engine, props, t }, menuRow, s.selectedRowIds);
+      if (pins.length > 0) items.push({ kind: 'separator', key: 'separatorPins' }, ...pins);
     }
     const pivotColumn = s.visibleColumns[colIndex];
     if (onPivotDrillDown && s.pivot.enabled && menuRow && pivotColumn) {
@@ -2702,7 +2758,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {...rootProps}
       {...rootAttrs}
       ref={rootRef}
-      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${fullScreen.className}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
+      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${fullScreen.className}${lineClasses(props)}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
       style={rootStyle}
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
@@ -2729,6 +2785,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                 }
               : null
           }
+          density={props.showDensityToggle ? { label: `${t('density')}: ${t(densityKey(densityState.density))}`, next: () => setAnnouncement(t('announceDensity', { name: t(densityKey(densityState.next())) })) } : null}
           chart={enableCharts ? { open: chartState.open, toggle: () => setChartState((c) => ({ ...c, open: !c.open })) } : null}
           openMenu={(kind, button) => {
             const r = button.getBoundingClientRect();
@@ -2862,7 +2919,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               selectableVersion={engine.getSelectableVersion()}
             />
             {state.pinnedTopRows.length > 0 && (
-              <div className="cg-pinned-rows cg-pinned-rows-top">
+              <div className="cg-pinned-rows cg-pinned-rows-top" onContextMenu={onPinnedContextMenu}>
                 {state.pinnedTopRows.map((row) => pinnedRow(row, 'top'))}
               </div>
             )}
@@ -2891,7 +2948,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           </div>
 
           {(state.pinnedBottomRows.length > 0 || hasFooters) && (
-            <div ref={bottomRef} className="cg-pinned-rows cg-pinned-rows-bottom" style={{ width: layout.totalWidth }}>
+            <div ref={bottomRef} className="cg-pinned-rows cg-pinned-rows-bottom" style={{ width: layout.totalWidth }} onContextMenu={onPinnedContextMenu}>
               {state.pinnedBottomRows.map((row) => pinnedRow(row, 'bottom'))}
               {hasFooters && (
                 <FooterSlot<T>

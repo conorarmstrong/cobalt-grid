@@ -300,6 +300,9 @@ Anything else repeats the source cells in order. Source cells are never rewritte
 | Space | A group row, or a row with children, when it is not otherwise handled | Expand or collapse. |
 | Enter | A group row | Expand or collapse. |
 | Enter | First cell of a row with children, when that column is not editable | Expand or collapse. |
+| Alt + Shift + Up, Down | A body cell, with `enableRowDrag` | Move the active row one place up or down in the shown order, or every selected row with `rowDragMultiple`. Rows `isRowLocked` marks are stepped over, and a locked active row does not move. The move is announced and is one undo step. Does nothing for rows from a server. With `enableRowDrag` on, Alt + Shift + Down moves a row and no longer opens the column menu. Alt + Down alone still does. |
+| Alt + Shift + Page Up, Page Down | A body cell, with `enableRowResize` | Make the active row 10 px taller or shorter, between 16 and 800 px. The new height is announced. |
+| Alt + Shift + Home | A body cell, with `enableRowResize` | Clear the height set for the active row. |
 
 Space on a boolean cell toggles it when the column is editable. If that does not apply, row selection comes next, and expand and collapse after that. There are no arrow-key shortcuts to expand or collapse a node.
 
