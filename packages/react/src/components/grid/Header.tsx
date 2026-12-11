@@ -221,7 +221,7 @@ function HeaderInner<T>({
         role="columnheader"
         aria-colindex={ci + 1}
         aria-sort={sortItem ? (sortItem.direction === 'asc' ? 'ascending' : 'descending') : sortable ? 'none' : undefined}
-        className={`cg-header-cell${cls}${numeric ? ' cg-header-right' : ''}${sortItem ? ' cg-header-sorted' : ''}${isDrop ? ` cg-drop-${dropTarget?.side}` : ''}${col.headerClass ? ` ${col.headerClass}` : ''}${headerFocus?.level === 'header' && headerFocus.ci === ci ? ' cg-header-focused' : ''}`}
+        className={`cg-header-cell${cls}${numeric ? ' cg-header-right' : ''}${sortItem ? ' cg-header-sorted' : ''}${isDrop ? ` cg-drop-${dropTarget?.side}` : ''}${col.headerClass ? ` ${col.headerClass}` : ''}${col.headerOrientation === 'vertical' ? ' cg-header-vertical' : ''}${headerFocus?.level === 'header' && headerFocus.ci === ci ? ' cg-header-focused' : ''}`}
         style={style}
         title={col.description ?? col.title}
         data-col-key={col.key}
@@ -268,7 +268,7 @@ function HeaderInner<T>({
           ctx.openMenu(col, new DOMRect(e.clientX, e.clientY, 0, 0), 'general');
         }}
       >
-        <span className="cg-header-label">
+        <span className={`cg-header-label${col.wrapHeader ? ' cg-header-wrap' : ''}`}>
           {col.headerRenderer ? col.headerRenderer(col) : col.title}
         </span>
         {sortItem && (

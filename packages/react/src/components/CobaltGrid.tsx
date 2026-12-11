@@ -94,7 +94,7 @@ import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, 
 import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowSelection } from './grid/rowSelection.js';
-import { headerSizeStyle } from './grid/headerSizing.js';
+import { headerSizeStyle, useAutoHeaderHeight } from './grid/headerSizing.js';
 import { useColumnDragActions } from './grid/columnDragActions.js';
 import { useColumnSelect } from './grid/columnSelect.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
@@ -336,8 +336,11 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
    * longer sorts. Sort with Enter on a header, or from the column menu.
    */
   selectColumnOnHeaderClick?: boolean;
-  /** The height of the column name row in pixels. Without it the theme's `--cg-header-height`. */
-  headerHeight?: number;
+  /**
+   * The height of the column name row in pixels. Without it the theme's `--cg-header-height`.
+   * `'auto'` grows the row to fit columns with `wrapHeader` or a vertical `headerOrientation`, and never below the theme's height.
+   */
+  headerHeight?: number | 'auto';
   /** The height of each row of group headers in pixels. Default 28. */
   groupHeaderHeight?: number;
   /** The height of the floating filter row in pixels. Default 32. */
@@ -779,6 +782,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   scaleRef.current = { scaled, scaleRatio, bodyViewHeight, virtualTop };
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
+  const autoHeaderHeight = useAutoHeaderHeight(headerHeight === 'auto', headerRef, layout.columns as CobaltGridColumn<T>[], layout.widths);
 
   // Zooming can change how the scroll bar maps onto the rows, so the rows are put back where they were
   const lastVirtualTop = useRef(0);
@@ -2357,7 +2361,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           onCut={(e) => onCopy(e, true)}
           onPaste={onPaste}
         >
-          <div ref={headerRef} className="cg-header" role="rowgroup" style={{ width: layout.totalWidth, ...headerSizeStyle({ headerHeight, groupHeaderHeight, floatingFilterHeight }) }}>
+          <div ref={headerRef} className="cg-header" role="rowgroup" style={{ width: layout.totalWidth, ...headerSizeStyle({ headerHeight, groupHeaderHeight, floatingFilterHeight }, autoHeaderHeight) }}>
             <Header<T>
               layout={layout}
               colStart={colStart}

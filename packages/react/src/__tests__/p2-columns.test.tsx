@@ -428,3 +428,49 @@ describe('dragToPin and dragToHide', () => {
     expect(state(m).hiddenColumns.has('a')).toBe(false);
   });
 });
+
+describe('wrapHeader, headerOrientation and headerHeight auto', () => {
+  const head = (m: Mounted) => q(m.container, '.cg-header') as HTMLElement;
+  const realRect = Element.prototype.getBoundingClientRect;
+  beforeAll(() => {
+    // jsdom has no layout: a wrapped label is 40 px, a vertical one 90 px, and others 0
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const cls = this.className?.toString() ?? '';
+      const inVertical = this.parentElement?.className?.toString().includes('cg-header-vertical');
+      const height = cls.includes('cg-header-label') && this.closest('[aria-hidden="true"]') ? (inVertical ? 90 : cls.includes('cg-header-wrap') ? 40 : 0) : 0;
+      return { x: 0, y: 0, left: 0, top: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({}) } as DOMRect;
+    };
+  });
+  afterAll(() => {
+    Element.prototype.getBoundingClientRect = realRect;
+  });
+
+  it('marks wrapped and vertical headers', () => {
+    const m = mount({
+      columns: [
+        { key: 'a', title: 'A long title', width: 100, wrapHeader: true },
+        { key: 'n', title: 'N', width: 100, headerOrientation: 'vertical' },
+        { key: 'id', title: 'Id', width: 100 },
+      ],
+    });
+    expect(q(header(m, 'a'), '.cg-header-label')?.className).toContain('cg-header-wrap');
+    expect(header(m, 'n').className).toContain('cg-header-vertical');
+    expect(header(m, 'id').className).not.toContain('cg-header-vertical');
+    expect(q(header(m, 'id'), '.cg-header-label')?.className).not.toContain('cg-header-wrap');
+  });
+
+  it('auto grows the row to the tallest wrapped label, and a number is used as given', () => {
+    const wrapped: CobaltGridColumn<Rec>[] = [{ key: 'a', title: 'A long title', width: 60, wrapHeader: true }, COLS[1]];
+    const auto = mount({ columns: wrapped, headerHeight: 'auto' });
+    expect(head(auto).style.getPropertyValue('--cg-header-height')).toBe('54px');
+    const fixed = mount({ columns: wrapped, headerHeight: 70 });
+    expect(head(fixed).style.getPropertyValue('--cg-header-height')).toBe('70px');
+  });
+
+  it('auto follows a vertical label, and sets nothing when no column needs room', () => {
+    const vertical = mount({ columns: [{ key: 'a', title: 'Quarterly total', width: 40, headerOrientation: 'vertical' }, COLS[1]], headerHeight: 'auto' });
+    expect(head(vertical).style.getPropertyValue('--cg-header-height')).toBe('104px');
+    const plain = mount({ headerHeight: 'auto' });
+    expect(head(plain).style.getPropertyValue('--cg-header-height')).toBe('');
+  });
+});

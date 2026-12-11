@@ -1305,6 +1305,22 @@
   text-overflow: ellipsis;
 }
 
+.cg-header-label.cg-header-wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  text-overflow: clip;
+}
+
+.cg-header-vertical .cg-header-label {
+  flex: 0 1 auto;
+  margin-inline: auto;
+  max-block-size: 100%;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: nowrap;
+}
+
 .cg-header-right .cg-header-label {
   text-align: end;
 }

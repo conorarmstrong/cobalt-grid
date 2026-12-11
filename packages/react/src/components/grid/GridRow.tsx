@@ -87,6 +87,10 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
   cellRenderer?: (params: CellRendererParams<T>) => React.ReactNode;
   cellEditor?: (params: CellEditorParams<T>) => React.ReactNode;
   headerRenderer?: (column: ColumnDef<T>) => React.ReactNode;
+  /** Let the header text wrap onto several lines. Give the row room with the grid's `headerHeight`, or `'auto'`. */
+  wrapHeader?: boolean;
+  /** `'vertical'` runs the header text from bottom to top, for narrow columns. Default `'horizontal'`. */
+  headerOrientation?: 'horizontal' | 'vertical';
   /** The cells of this column name their row, so screen readers announce them as row headers */
   rowHeader?: boolean;
   /**
