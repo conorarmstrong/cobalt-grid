@@ -4,7 +4,7 @@ import { DateTimeBox } from './DateTimeBox.js';
 import { filterProblemText } from './filterProblem.js';
 import type { OperatorChoice } from './filterOps.js';
 import type { Translate } from './locale.js';
-import { percentBoxText, percentFilterValue } from './percent.js';
+import { percentBoxText, percentFilterValue } from '@cobalt-grid/core/internal';
 
 interface Row {
   id: number;

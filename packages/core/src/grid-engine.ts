@@ -17,10 +17,11 @@ import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-
 import {
   changeKey,
   emptyPendingChanges,
-  withConfirmed,
+  markConfirmed,
   withElsewhere,
-  withPending,
-  withRejected,
+  markPending,
+  markRejected,
+  copyPendingChanges,
   withRenamedRow,
   withoutElsewhere,
   withoutRejection,
@@ -555,6 +556,7 @@ export class GridEngine<T = Record<string, unknown>> {
     } finally {
       this.batchDepth--;
       if (this.batchDepth === 0) {
+        this.batchPending = null;
         const rows = this.pendingRows;
         const cols = this.pendingCols;
         const emit = this.pendingEmit;
@@ -2412,18 +2414,30 @@ export class GridEngine<T = Record<string, unknown>> {
 
   // ==================== PENDING, CONFIRMED AND REJECTED ====================
 
+  /** The copy of `pendingChanges` the batch now running may change */
+  private batchPending: GridState<T>['pendingChanges'] | null = null;
+
+  /** Puts a copy of the pending changes in the state, to be changed. A batch makes one copy however many cells it marks. */
+  private pendingChangesCopy(): GridState<T>['pendingChanges'] {
+    if (this.batchPending && this.batchPending === this.state.pendingChanges) return this.batchPending;
+    const copy = copyPendingChanges(this.state.pendingChanges);
+    this.state.pendingChanges = copy;
+    this.batchPending = this.batchDepth > 0 ? copy : null;
+    return copy;
+  }
+
   /**
    * Mark a cell (with `colKey`) or a whole row as changed optimistically and not yet
    * accepted by a server. Clears an earlier rejection for the same target.
    */
   public markPending(target: ChangeTarget): void {
-    this.state.pendingChanges = withPending(this.state.pendingChanges, target);
+    markPending(this.pendingChangesCopy(), target);
     this.emit();
   }
 
   /** The server accepted the change. Clears the pending mark and any rejection. */
   public confirmChange(target: ChangeTarget): void {
-    this.state.pendingChanges = withConfirmed(this.state.pendingChanges, target);
+    markConfirmed(this.pendingChangesCopy(), target);
     this.emit();
   }
 
@@ -2435,7 +2449,7 @@ export class GridEngine<T = Record<string, unknown>> {
   public rejectChange(target: ChangeTarget, reason: ChangeReason, restore?: { value: unknown }): void {
     this.batch(() => {
       if (restore && target.colKey !== undefined) this.updateCell(target.rowId, target.colKey, restore.value);
-      this.state.pendingChanges = withRejected(this.state.pendingChanges, target, reason);
+      markRejected(this.pendingChangesCopy(), target, reason);
       this.emit();
     });
   }

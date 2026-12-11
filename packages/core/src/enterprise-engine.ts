@@ -1248,23 +1248,34 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
 
   /** A cached row by key, in a flat block or a group level. */
   public findRow(rowId: RowId): GridRow<T> | undefined {
-    for (const block of this.cache.values()) {
-      const row = block.rows.find((r) => r.id === rowId);
-      if (row) return row;
-    }
-    return this.groups.findRow(rowId);
+    return this.locate(rowId)?.row ?? this.groups.findRow(rowId);
   }
 
   /** Replace a cached row, found by key, with what `fn` returns. False when no block holds it. */
   public mapRow(rowId: RowId, fn: (row: GridRow<T>) => GridRow<T>): boolean {
-    for (const block of this.cache.values()) {
-      const at = block.rows.findIndex((r) => r.id === rowId);
-      if (at < 0) continue;
-      block.rows[at] = fn(block.rows[at]);
-      this.notify();
-      return true;
+    const found = this.locate(rowId);
+    if (!found) return this.groups.mapRow(rowId, fn);
+    found.block.rows[found.at] = fn(found.row);
+    this.notify();
+    return true;
+  }
+
+  /** Where each cached row is, by key. Built when first asked for, and checked when read, so a block that has gone is never used. */
+  private places: Map<RowId, { block: number; at: number }> | null = null;
+
+  private locate(rowId: RowId): { block: { rows: GridRow<T>[] }; at: number; row: GridRow<T> } | null {
+    if (!this.places) {
+      this.places = new Map();
+      for (const [b, block] of this.cache) {
+        block.rows.forEach((r, at) => {
+          if (!this.places!.has(r.id)) this.places!.set(r.id, { block: b, at });
+        });
+      }
     }
-    return this.groups.mapRow(rowId, fn);
+    const place = this.places.get(rowId);
+    const block = place && this.cache.get(place.block);
+    const row = block?.rows[place!.at];
+    return block && row && row.id === rowId ? { block, at: place!.at, row } : null;
   }
 
   public getCachedBlockCount(): number {
@@ -1282,6 +1293,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   private reset(): void {
     this.epoch++;
     this.cache.clear();
+    this.places = null;
     this.inflight.clear();
     this.stale.clear();
     this.staleInFlight.clear();
@@ -1322,15 +1334,11 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
    * Returns false when no cached block holds the row. Notifies listeners on success.
    */
   public updateRow(rowId: RowId, patch: Partial<T>): boolean {
-    for (const block of this.cache.values()) {
-      const at = block.rows.findIndex((r) => r.id === rowId);
-      if (at < 0) continue;
-      const row = block.rows[at];
-      block.rows[at] = { ...row, data: { ...row.data, ...patch } };
-      this.notify();
-      return true;
-    }
-    return this.groups.updateRow(rowId, patch);
+    const found = this.locate(rowId);
+    if (!found) return this.groups.updateRow(rowId, patch);
+    found.block.rows[found.at] = { ...found.row, data: { ...found.row.data, ...patch } };
+    this.notify();
+    return true;
   }
 
   /** Set the total row count. Blocks that start past the new total are dropped. */
@@ -1343,6 +1351,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     for (const k of Array.from(this.cache.keys())) {
       if (k * this.blockSize >= next) {
         this.cache.delete(k);
+        this.places = null;
         this.stale.delete(k);
       }
     }
@@ -1402,11 +1411,13 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
           more: this.more,
         }));
         this.cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.tick });
+        this.places = null;
         if (this.staleInFlight.delete(b)) this.stale.add(b);
         else this.stale.delete(b);
         for (const k of Array.from(this.cache.keys())) {
           if (k * this.blockSize >= this.totalRows) {
             this.cache.delete(k);
+            this.places = null;
             this.stale.delete(k);
           }
         }
@@ -1470,6 +1481,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       }
       if (oldestKey === null) break;
       this.cache.delete(oldestKey);
+      this.places = null;
       this.stale.delete(oldestKey);
     }
   }

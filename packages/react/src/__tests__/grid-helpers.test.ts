@@ -1,4 +1,4 @@
-import { percentBoxText, percentFilterValue } from '../components/grid/percent.js';
+import { percentBoxText, percentFilterValue } from '@cobalt-grid/core/internal';
 import { describe, expect, it } from 'vitest';
 import { GridEngine, type CellRange, type ColumnDef } from '@cobalt-grid/core';
 import {
@@ -13,7 +13,7 @@ import {
   rowRangeKey,
   type ColumnLayout,
 } from '../components/grid/layout.js';
-import { parseFloatingFilter } from '../components/grid/Header.js';
+import { parseFloatingFilter } from '@cobalt-grid/core/internal';
 
 type Rec = Record<string, unknown>;
 const col = (key: string, extra: Partial<ColumnDef<Rec>> = {}): ColumnDef<Rec> => ({ key, title: key, ...extra });

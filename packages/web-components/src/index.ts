@@ -49,7 +49,7 @@ import {
 import { createTranslator, type LocaleText, type Translate } from './locale.js';
 import { MenuController } from './menu.js';
 import { Pager } from './pager.js';
-import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from './zoom.js';
+import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { SelectionController, isFormField, normalizeRect } from './selection.js';
 import { SpanCache } from './spans.js';
 import { SHADOW_STYLES } from './styles.js';

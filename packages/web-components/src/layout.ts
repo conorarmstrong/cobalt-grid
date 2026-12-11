@@ -1,21 +1,19 @@
 import type { ColumnDef, GridState, PinPosition } from '@cobalt-grid/core';
+import { maxCanvasHeight, SCALE_REBASE_STEP } from '@cobalt-grid/core/internal';
 
-/**
- * Browsers cap element height (Firefox near 17.8M px, Chrome and Safari near 33.5M px).
- * Past this size the body keeps a fixed-height canvas and maps the scrollbar onto the
- * full virtual height. Same limits as the React grid.
- */
-export const MAX_CANVAS_HEIGHT = 10_000_000;
+export {
+  detectRtlScrollType,
+  isNumericColumn,
+  MAX_CANVAS_HEIGHT,
+  maxCanvasHeight,
+  resolveFilterType,
+  SCALE_REBASE_STEP,
+  toLogicalScrollLeft,
+  toNativeScrollLeft,
+  type RtlScrollType,
+  type ScrollMetrics,
+} from '@cobalt-grid/core/internal';
 
-/**
- * The canvas limit at a zoom. Zooming in makes the canvas larger to the browser, so it gets fewer
- * pixels. In Firefox a sticky header in a zoomed element stops near 8.9M px.
- */
-export function maxCanvasHeight(zoom: number): number {
-  return zoom > 1 ? Math.round(8_000_000 / zoom) : MAX_CANVAS_HEIGHT;
-}
-/** Scaled mode re-bases row offsets in steps of this many pixels. */
-export const SCALE_REBASE_STEP = 200_000;
 /** A viewport is never measured larger than this, so a missing height cannot render every row. */
 export const MAX_VIEWPORT_PX = 8192;
 
@@ -98,18 +96,6 @@ export function computeRowScale(totalRowsHeight: number, bodyHeight: number, scr
   return { scaled, canvasHeight, virtualTop, rebase, shift, ratio };
 }
 
-export function isNumericColumn<T>(col: ColumnDef<T>): boolean {
-  return col.dataType === 'number' || col.dataType === 'currency' || col.dataType === 'percent';
-}
-
-export function resolveFilterType<T>(col: ColumnDef<T>): 'text' | 'number' | 'date' | 'set' {
-  if (col.filterType) return col.filterType;
-  if (isNumericColumn(col) || col.dataType === 'rating' || col.dataType === 'progress') return 'number';
-  if (col.dataType === 'date') return 'date';
-  if (col.dataType === 'badge' || col.dataType === 'select' || col.dataType === 'boolean') return 'set';
-  return 'text';
-}
-
 export interface Rect {
   r0: number;
   r1: number;
@@ -118,73 +104,7 @@ export interface Rect {
 }
 
 // ==================== Right-to-left ====================
-// The same rules as the React grid's layout.ts. Core has no DOM, so these stay with the element.
-
 export type GridDirection = 'ltr' | 'rtl';
-
-/** How a browser reports `scrollLeft` in a right-to-left scroller. `negative` is the specification. */
-export type RtlScrollType = 'negative' | 'positive-from-end' | 'positive-from-start';
-
-let cachedRtlScrollType: RtlScrollType | null = null;
-
-/** Probes the browser once. Environments with no layout report the specified behaviour. */
-export function detectRtlScrollType(): RtlScrollType {
-  if (cachedRtlScrollType) return cachedRtlScrollType;
-  let type: RtlScrollType = 'negative';
-  if (typeof document !== 'undefined' && document.body) {
-    const outer = document.createElement('div');
-    outer.dir = 'rtl';
-    outer.style.cssText = 'position:absolute;top:-9999px;width:4px;height:1px;overflow:scroll;visibility:hidden';
-    const inner = document.createElement('div');
-    inner.style.cssText = 'width:8px;height:1px';
-    outer.appendChild(inner);
-    document.body.appendChild(outer);
-    if (outer.scrollWidth > outer.clientWidth) {
-      if (outer.scrollLeft > 0) {
-        type = 'positive-from-end';
-      } else {
-        outer.scrollLeft = 1;
-        type = outer.scrollLeft === 0 ? 'negative' : 'positive-from-start';
-      }
-    }
-    document.body.removeChild(outer);
-  }
-  cachedRtlScrollType = type;
-  return type;
-}
-
-export interface ScrollMetrics {
-  scrollWidth: number;
-  clientWidth: number;
-}
-
-/** Distance scrolled from the start edge, never negative, whichever way the browser reports it. */
-export function toLogicalScrollLeft(
-  scrollLeft: number,
-  rtl: boolean,
-  metrics: ScrollMetrics,
-  type: RtlScrollType = detectRtlScrollType()
-): number {
-  if (!rtl) return scrollLeft;
-  let v: number;
-  if (type === 'negative') v = -scrollLeft;
-  else if (type === 'positive-from-end') v = metrics.scrollWidth - metrics.clientWidth - scrollLeft;
-  else v = scrollLeft;
-  return Math.max(0, v);
-}
-
-/** Inverse of `toLogicalScrollLeft`: the value to assign to `scrollLeft`. */
-export function toNativeScrollLeft(
-  logical: number,
-  rtl: boolean,
-  metrics: ScrollMetrics,
-  type: RtlScrollType = detectRtlScrollType()
-): number {
-  if (!rtl) return logical;
-  if (type === 'negative') return logical === 0 ? 0 : -logical;
-  if (type === 'positive-from-end') return metrics.scrollWidth - metrics.clientWidth - logical;
-  return logical;
-}
 
 /** Resolves a `dir` value against the direction found in the surroundings. */
 export function resolveDirection(value: string | null | undefined, inherited: string | null | undefined): GridDirection {

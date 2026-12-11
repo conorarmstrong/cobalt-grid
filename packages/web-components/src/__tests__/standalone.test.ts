@@ -16,7 +16,7 @@ describe('standalone build', () => {
       outdir: path.join(tmpdir(), 'cg-split'),
       write: false,
       metafile: true,
-      alias: { '@cobalt-grid/core': core },
+      alias: { '@cobalt-grid/core/internal': path.resolve(path.dirname(core), 'internal.ts'), '@cobalt-grid/core': core },
     });
     const outs = result.metafile.outputs;
     const first = new Set<string>();

@@ -13,7 +13,7 @@ import {
   type GridEngine,
   type GridRow,
 } from '@cobalt-grid/core';
-import { drawnScale } from '../components/grid/zoom.js';
+import { drawnScale } from '@cobalt-grid/core/internal';
 
 export interface RowMeasureContext<T> {
   row: GridRow<T>;

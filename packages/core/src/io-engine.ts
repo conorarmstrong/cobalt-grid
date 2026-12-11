@@ -464,6 +464,7 @@ class StyleRegistry {
   private borderIndex = new Map(this.borders.map((x, i) => [x, i]));
   // A cellStyle that returns the same object each time is read once
   private byObject = new WeakMap<object, XlsxCellStyle | null>();
+  private byText = new Map<string, XlsxCellStyle | null>();
   private bySig = new Map<string, XlsxCellStyle>();
 
   /** Reads a `cellStyle` result. Equal styles come back as the same object. */
@@ -471,8 +472,15 @@ class StyleRegistry {
     if (!css || typeof css !== 'object') return null;
     const seen = this.byObject.get(css);
     if (seen !== undefined) return seen;
-    const read = parseCellStyle(css);
-    const found = read ? (this.bySig.get(read.sig) ?? (this.bySig.set(read.sig, read), read)) : null;
+    // Most callbacks make a new object each time, with one of a few sets of values in it
+    let text = '';
+    for (const k in css) text += `${k}\u0001${css[k]}\u0002`;
+    let found = this.byText.get(text);
+    if (found === undefined) {
+      const read = parseCellStyle(css);
+      found = read ? (this.bySig.get(read.sig) ?? (this.bySig.set(read.sig, read), read)) : null;
+      if (this.byText.size < 10_000) this.byText.set(text, found);
+    }
     this.byObject.set(css, found);
     return found;
   }

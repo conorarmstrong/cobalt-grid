@@ -58,9 +58,9 @@ import { unreadableKey } from './grid/richColumns.js';
 import { columnsToToggle } from './grid/groupCollapse.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
 import { useHeaderFocus } from './grid/headerFocus.js';
-import { formulaBarText, percentToRatio } from './grid/percent.js';
+import { formulaBarText, percentToRatio } from '@cobalt-grid/core/internal';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
-import { writeClipboardText } from './grid/clipboardCopy.js';
+import { writeClipboardText } from '@cobalt-grid/core/internal';
 import type {
   CopyBeforeParams,
   DeleteBeforeParams,
@@ -88,7 +88,7 @@ import { useScrollAnchor } from './grid/useScrollAnchor.js';
 import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from './grid/editing.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
-import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from './grid/zoom.js';
+import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowSelection } from './grid/rowSelection.js';

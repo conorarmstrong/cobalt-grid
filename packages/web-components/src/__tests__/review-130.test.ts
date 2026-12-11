@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
+import { parseFloatingFilter } from '../filters';
 
 defineCobaltGridElement();
 type Row = Record<string, unknown>;
@@ -112,4 +113,9 @@ it('leaves a column out of every file when it is not exportable', () => {
   el.rows = [{ id: 1, g: 'a', n: 'secret' }];
   expect(el.exportCSV()).not.toContain('secret');
   expect(el.exportJSON()).not.toContain('secret');
+});
+
+it('reads a floating filter on a date and time column as dates', () => {
+  expect(parseFloatingFilter('>2024-01-01', { key: 'd', title: 'D', dataType: 'datetime' })).toMatchObject({ operator: 'gt' });
+  expect(parseFloatingFilter('>5', { key: 'b', title: 'B', dataType: 'bigint' })).toMatchObject({ operator: 'gt' });
 });

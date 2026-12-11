@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import type { CellRange } from '@cobalt-grid/core';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
 import { normalizeRect } from './layout.js';
-import { drawnScale } from './zoom.js';
+import { drawnScale } from '@cobalt-grid/core/internal';
 
 /** How far the middle of a handle sits outside the corner of the selection, in screen pixels */
 const OUT = 6;

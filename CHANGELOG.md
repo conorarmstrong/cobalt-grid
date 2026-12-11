@@ -4,6 +4,17 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-11
+
+### Changed
+
+- Pasting or filling many cells in a server-side grid is far faster. 2,000 cells take about 2 ms, down from 500 ms.
+- Excel exports of columns with a `cellStyle` take about a third less time.
+
+### Fixed
+
+- `<cobalt-grid>`: the filters of `datetime`, `time` and `bigint` columns offer date and number conditions.
+
 ## [1.3.0] - 2026-12-11
 
 ### Changed

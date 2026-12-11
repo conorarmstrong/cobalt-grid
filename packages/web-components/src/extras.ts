@@ -1,11 +1,11 @@
 // The menus and the formula bar. This module loads the first time one is wanted, so a grid that
 // shows neither does not pay for it.
 import { colIndexToLetter, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
-import { writeClipboardText } from './clipboard.js';
+import { writeClipboardText } from '@cobalt-grid/core/internal';
 import { coerceEditValue } from './editor.js';
 import { el } from './dom.js';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
-import { formulaBarText } from './percent.js';
+import { formulaBarText } from '@cobalt-grid/core/internal';
 
 const EXTRAS_CSS = `
 .mi[aria-disabled=true]{opacity:.45;cursor:default}

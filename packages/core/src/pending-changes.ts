@@ -59,34 +59,28 @@ function without<V>(map: Record<string, V>, key: string): Record<string, V> {
   return rest;
 }
 
-export function withPending(s: PendingChangesState, t: ChangeTarget): PendingChangesState {
-  const key = changeKey(t.rowId, t.colKey);
-  const rejections = without(s.rejections, key);
-  if (t.colKey === undefined) {
-    return { ...s, rows: { ...s.rows, [key]: true }, rejections };
-  }
-  return { ...s, cells: { ...s.cells, [key]: true }, rejections };
+/** A copy of the state that `markPending`, `markConfirmed` and `markRejected` may change. */
+export function copyPendingChanges(s: PendingChangesState): PendingChangesState {
+  return { ...s, cells: { ...s.cells }, rows: { ...s.rows }, rejections: { ...s.rejections } };
 }
 
-export function withConfirmed(s: PendingChangesState, t: ChangeTarget): PendingChangesState {
+export function markPending(s: PendingChangesState, t: ChangeTarget): void {
   const key = changeKey(t.rowId, t.colKey);
-  if (t.colKey === undefined) {
-    return { ...s, rows: without(s.rows, key), rejections: without(s.rejections, key) };
-  }
-  return { ...s, cells: without(s.cells, key), rejections: without(s.rejections, key) };
+  (t.colKey === undefined ? s.rows : s.cells)[key] = true;
+  delete s.rejections[key];
 }
 
-export function withRejected(s: PendingChangesState, t: ChangeTarget, reason: ChangeReason): PendingChangesState {
+export function markConfirmed(s: PendingChangesState, t: ChangeTarget): void {
   const key = changeKey(t.rowId, t.colKey);
-  const seq = s.rejectionSeq + 1;
-  const rejection: ChangeRejection = { rowId: t.rowId, colKey: t.colKey, code: reason.code, message: reason.message, seq };
-  return {
-    cells: t.colKey === undefined ? s.cells : without(s.cells, key),
-    rows: t.colKey === undefined ? without(s.rows, key) : s.rows,
-    rejections: { ...s.rejections, [key]: rejection },
-    rejectionSeq: seq,
-    elsewhere: s.elsewhere,
-  };
+  delete (t.colKey === undefined ? s.rows : s.cells)[key];
+  delete s.rejections[key];
+}
+
+export function markRejected(s: PendingChangesState, t: ChangeTarget, reason: ChangeReason): void {
+  const key = changeKey(t.rowId, t.colKey);
+  delete (t.colKey === undefined ? s.rows : s.cells)[key];
+  s.rejectionSeq++;
+  s.rejections[key] = { rowId: t.rowId, colKey: t.colKey, code: reason.code, message: reason.message, seq: s.rejectionSeq };
 }
 
 export function withoutRejection(s: PendingChangesState, t: ChangeTarget): PendingChangesState {

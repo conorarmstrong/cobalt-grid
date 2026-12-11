@@ -1,4 +1,4 @@
-import { normalizeNumberText, numberToEditText } from '@cobalt-grid/core';
+import { normalizeNumberText, numberToEditText } from '../number-format.js';
 
 /**
  * Moves the decimal point of a plain decimal text by `places`, without going through a float,

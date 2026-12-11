@@ -24,7 +24,7 @@ import { ActionsCell } from './ActionsCell.js';
 import { Icon } from './icons.js';
 import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
-import { percentEditText } from './percent.js';
+import { percentEditText } from '@cobalt-grid/core/internal';
 import { LazySearchEditor } from './LazySearchEditor.js';
 import {
   ROW_DRAG_WIDTH,

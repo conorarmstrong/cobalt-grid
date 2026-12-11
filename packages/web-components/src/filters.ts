@@ -1,40 +1,8 @@
-import { normalizeNumberText, filterValueKey, formatCellValue, type ColumnDef, type ColumnFilter, type FilterOperator, type GridRow } from '@cobalt-grid/core';
+import { filterValueKey, formatCellValue, type ColumnDef, type ColumnFilter, type FilterOperator, type GridRow } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
-import type { LocaleKey } from './locale.js';
 import { resolveFilterType } from './layout.js';
-import { percentBoxText, percentFilterValue } from './percent.js';
-
-const TEXT_OPS: Array<[FilterOperator, LocaleKey]> = [
-  ['contains', 'opContains'],
-  ['notContains', 'opNotContains'],
-  ['equals', 'opEquals'],
-  ['notEquals', 'opNotEquals'],
-  ['startsWith', 'opStartsWith'],
-  ['endsWith', 'opEndsWith'],
-  ['regex', 'opRegex'],
-  ['isEmpty', 'opIsEmpty'],
-  ['isNotEmpty', 'opIsNotEmpty'],
-];
-const NUMBER_OPS: Array<[FilterOperator, LocaleKey]> = [
-  ['equals', 'opEquals'],
-  ['notEquals', 'opNotEquals'],
-  ['gt', 'opGt'],
-  ['gte', 'opGte'],
-  ['lt', 'opLt'],
-  ['lte', 'opLte'],
-  ['between', 'opBetween'],
-  ['isEmpty', 'opIsEmpty'],
-  ['isNotEmpty', 'opIsNotEmpty'],
-];
-const DATE_OPS: Array<[FilterOperator, LocaleKey]> = [
-  ['equals', 'opEquals'],
-  ['lt', 'opBefore'],
-  ['gt', 'opAfter'],
-  ['between', 'opBetween'],
-  ['isEmpty', 'opIsEmpty'],
-  ['isNotEmpty', 'opIsNotEmpty'],
-];
+import { DATE_OPS, NUMBER_OPS, percentBoxText, percentFilterValue, TEXT_OPS } from '@cobalt-grid/core/internal';
 
 const MAX_SET_VALUES = 400;
 const STUB_ROW = { id: '', data: {} } as unknown as GridRow<never>;
@@ -42,73 +10,7 @@ const STUB_ROW = { id: '', data: {} } as unknown as GridRow<never>;
 /** Values a set filter reads from the data. */
 const DISTINCT_LIMIT = 5000;
 
-/**
- * Turns floating-filter text into a filter. Numbers and dates accept `>5`, `>=5`, `<5`,
- * `<=5`, `=5`, `!=5` and `5..10`. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`.
- * The same syntax as the React grid.
- */
-export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnFilter | null {
-  const raw = text.trim();
-  if (!raw) return null;
-  const type = resolveFilterType(col);
-  const colKey = col.key;
-
-  if (type === 'number' || type === 'date') {
-    // A percent filter stores a ratio: 10 and 10% both mean 0.1
-    const percent = col.dataType === 'percent' && type === 'number';
-    const num = (x: string) => (percent ? percentFilterValue(x, col.locale) : type === 'number' ? normalizeNumberText(x.trim(), col.locale) : x);
-    if (/^[<>=!]+$/.test(raw)) return null;
-    const between = raw.match(/^(.+?)\s*\.\.\s*(.+)$/);
-    if (between) return { colKey, operator: 'between', value: num(between[1]), valueTo: num(between[2]) };
-    const m = raw.match(/^(>=|<=|!=|<>|>|<|=)\s*(.+)$/);
-    if (m) {
-      const op: FilterOperator =
-        m[1] === '>=' ? 'gte' : m[1] === '<=' ? 'lte' : m[1] === '>' ? 'gt' : m[1] === '<' ? 'lt' : m[1] === '=' ? 'equals' : 'notEquals';
-      return { colKey, operator: op, value: num(m[2]) };
-    }
-    if (type === 'number' && !Number.isNaN(Number(num(raw)))) return { colKey, operator: 'equals', value: num(raw) };
-    return { colKey, operator: 'contains', value: raw };
-  }
-
-  if (raw.startsWith('=') && raw.length > 1) return { colKey, operator: 'equals', value: raw.slice(1) };
-  if (raw.startsWith('!') && raw.length > 1) return { colKey, operator: 'notContains', value: raw.slice(1) };
-  if (raw.startsWith('^') && raw.length > 1) return { colKey, operator: 'startsWith', value: raw.slice(1) };
-  if (raw.endsWith('$') && raw.length > 1) return { colKey, operator: 'endsWith', value: raw.slice(0, -1) };
-  return { colKey, operator: 'contains', value: raw };
-}
-
-export function filterToText<T>(filter: ColumnFilter | undefined, col?: ColumnDef<T>): string {
-  if (!filter) return '';
-  // A percent filter stores a ratio and is shown as a percentage
-  const show = (x: unknown) => (x == null ? '' : col?.dataType === 'percent' && typeof x === 'number' ? percentBoxText(x, col.locale) : String(x));
-  const v = show(filter.value);
-  switch (filter.operator) {
-    case 'contains':
-      return v;
-    case 'equals':
-      return `=${v}`;
-    case 'notEquals':
-      return `!=${v}`;
-    case 'notContains':
-      return `!${v}`;
-    case 'startsWith':
-      return `^${v}`;
-    case 'endsWith':
-      return `${v}$`;
-    case 'gt':
-      return `>${v}`;
-    case 'gte':
-      return `>=${v}`;
-    case 'lt':
-      return `<${v}`;
-    case 'lte':
-      return `<=${v}`;
-    case 'between':
-      return `${v}..${show(filter.valueTo)}`;
-    default:
-      return '';
-  }
-}
+export { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
 
 /** True when the floating filter cannot show this filter as text. */
 export function isOpaqueFilter(filter: ColumnFilter | undefined): boolean {

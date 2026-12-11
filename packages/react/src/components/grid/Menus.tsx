@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import {
   COMPONENT_FILTER_OPERATOR, filterValueKey, formatCellValue,
   type ColumnDef,
-  type FilterOperator,
   type GridEngine,
   type GridRow,
   type GridState,
@@ -14,7 +13,8 @@ import { resolveFilterType } from './layout.js';
 import { ConditionEditor } from './ConditionEditor.js';
 import type { CobaltGridColumn } from './GridRow.js';
 import { columnFilterForMenu, operatorChoices } from './filterOps.js';
-import type { LocaleKey, Translate } from './locale.js';
+import { DATE_OPS, NUMBER_OPS, TEXT_OPS } from '@cobalt-grid/core/internal';
+import type { Translate } from './locale.js';
 import { MenuList, type MenuEntry } from './menuTree.js';
 
 // ==================== POPOVER ====================
@@ -156,37 +156,6 @@ export const Popover: React.FC<PopoverProps> = ({
 export { MenuList, type MenuEntry } from './menuTree.js';
 
 // ==================== FILTER PANEL ====================
-
-const TEXT_OPS: Array<[FilterOperator, LocaleKey]> = [
-  ['contains', 'opContains'],
-  ['notContains', 'opNotContains'],
-  ['equals', 'opEquals'],
-  ['notEquals', 'opNotEquals'],
-  ['startsWith', 'opStartsWith'],
-  ['endsWith', 'opEndsWith'],
-  ['regex', 'opRegex'],
-  ['isEmpty', 'opIsEmpty'],
-  ['isNotEmpty', 'opIsNotEmpty'],
-];
-const NUMBER_OPS: Array<[FilterOperator, LocaleKey]> = [
-  ['equals', 'opEquals'],
-  ['notEquals', 'opNotEquals'],
-  ['gt', 'opGt'],
-  ['gte', 'opGte'],
-  ['lt', 'opLt'],
-  ['lte', 'opLte'],
-  ['between', 'opBetween'],
-  ['isEmpty', 'opIsEmpty'],
-  ['isNotEmpty', 'opIsNotEmpty'],
-];
-const DATE_OPS: Array<[FilterOperator, LocaleKey]> = [
-  ['equals', 'opEquals'],
-  ['lt', 'opBefore'],
-  ['gt', 'opAfter'],
-  ['between', 'opBetween'],
-  ['isEmpty', 'opIsEmpty'],
-  ['isNotEmpty', 'opIsNotEmpty'],
-];
 
 const STUB_ROW = { id: '', data: {} };
 const MAX_SET_VALUES = 400;

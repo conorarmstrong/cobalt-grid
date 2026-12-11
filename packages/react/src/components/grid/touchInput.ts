@@ -3,7 +3,7 @@ import type { CellRange, GridEngine, GridState, RowId } from '@cobalt-grid/core'
 import { createAutoScroller, type AutoScroller, type Insets } from './autoScroll.js';
 import type { HeaderContext } from './Header.js';
 import { isStartHalf, normalizeRect, type ColumnLayout } from './layout.js';
-import { drawnScale } from './zoom.js';
+import { drawnScale } from '@cobalt-grid/core/internal';
 
 type Ref<V> = { current: V };
 

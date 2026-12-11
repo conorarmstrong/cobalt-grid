@@ -1,18 +1,17 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import type { ColumnDef, ColumnFilter, GridEngine, GridState } from '@cobalt-grid/core';
-import { COMPONENT_FILTER_OPERATOR, filterConditions, normalizeNumberText } from '@cobalt-grid/core';
+import { COMPONENT_FILTER_OPERATOR, filterConditions } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import {
   ROW_DRAG_WIDTH,
   ROW_SELECT_WIDTH,
   isStartHalf,
-  resolveFilterType,
   type ColumnLayout,
 } from './layout.js';
 import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
 import { filterProblemText } from './filterProblem.js';
-import { percentBoxText, percentFilterValue } from './percent.js';
+import { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
 import { selectionSummary } from './rowSelection.js';
 import { HeaderBands } from './HeaderBands.js';
@@ -47,77 +46,6 @@ export interface HeaderProps<T> {
   headerFocus: HeaderFocusTarget | null;
   /** Changes when `isRowSelectable` is replaced, so the select-all checkbox is worked out again */
   selectableVersion?: number;
-}
-
-/**
- * Turns floating-filter text into a filter. Supports quick operators:
- * numbers and dates accept `>5`, `>=5`, `<5`, `<=5`, `=5`, `!=5` and `5..10`;
- * text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`.
- */
-export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnFilter | null {
-  const raw = text.trim();
-  if (!raw) return null;
-  const type = resolveFilterType(col);
-  const colKey = col.key;
-
-  if (type === 'number' || type === 'date') {
-    const percent = col.dataType === 'percent' && type === 'number';
-    const num = (x: string) =>
-      percent ? percentFilterValue(x, col.locale) : type === 'number' ? normalizeNumberText(x.trim(), col.locale) : x;
-    if (/^[<>=!]+$/.test(raw)) return null; // operator typed, value pending
-    const between = raw.match(/^(.+?)\s*\.\.\s*(.+)$/);
-    if (between) return { colKey, operator: 'between', value: num(between[1]), valueTo: num(between[2]) };
-    const m = raw.match(/^(>=|<=|!=|<>|>|<|=)\s*(.+)$/);
-    if (m) {
-      const op =
-        m[1] === '>=' ? 'gte' : m[1] === '<=' ? 'lte' : m[1] === '>' ? 'gt' : m[1] === '<' ? 'lt' : m[1] === '=' ? 'equals' : 'notEquals';
-      return { colKey, operator: op, value: num(m[2]) };
-    }
-    if (type === 'number' && !Number.isNaN(Number(num(raw)))) {
-      return { colKey, operator: 'equals', value: num(raw) };
-    }
-    return { colKey, operator: 'contains', value: raw };
-  }
-
-  if (raw.startsWith('=') && raw.length > 1) return { colKey, operator: 'equals', value: raw.slice(1) };
-  if (raw.startsWith('!') && raw.length > 1) return { colKey, operator: 'notContains', value: raw.slice(1) };
-  if (raw.startsWith('^') && raw.length > 1) return { colKey, operator: 'startsWith', value: raw.slice(1) };
-  if (raw.endsWith('$') && raw.length > 1) return { colKey, operator: 'endsWith', value: raw.slice(0, -1) };
-  return { colKey, operator: 'contains', value: raw };
-}
-
-function filterToText(filter: ColumnFilter | undefined, col: ColumnDef<unknown>): string {
-  if (!filter) return '';
-  // A percent filter stores a ratio and is shown as a percentage
-  const show = (x: unknown) =>
-    x == null ? '' : col.dataType === 'percent' && typeof x === 'number' ? percentBoxText(x, col.locale) : String(x);
-  const v = show(filter.value);
-  switch (filter.operator) {
-    case 'contains':
-      return v;
-    case 'equals':
-      return `=${v}`;
-    case 'notEquals':
-      return `!=${v}`;
-    case 'notContains':
-      return `!${v}`;
-    case 'startsWith':
-      return `^${v}`;
-    case 'endsWith':
-      return `${v}$`;
-    case 'gt':
-      return `>${v}`;
-    case 'gte':
-      return `>=${v}`;
-    case 'lt':
-      return `<${v}`;
-    case 'lte':
-      return `<=${v}`;
-    case 'between':
-      return `${v}..${show(filter.valueTo)}`;
-    default:
-      return '';
-  }
 }
 
 /**

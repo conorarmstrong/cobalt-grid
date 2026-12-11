@@ -99,3 +99,48 @@ it('an Excel export survives a cellStyle that throws, and a long integer keeps e
   const { sheets } = await importFromXlsx(bytes);
   expect(JSON.stringify(sheets[0].rows)).toContain('1234567890123456');
 });
+
+describe('editing many server-side cells', () => {
+  const make = async (updateRows: () => Promise<unknown>) => {
+    const engine = new GridEngine({
+      columns,
+      serverSide: {
+        blockSize: 100,
+        getRows: async (r) => ({ rows: Array.from({ length: 100 }, (_, i) => ({ id: r.startRow + i, name: `n${r.startRow + i}` })), totalRows: 400 }),
+        updateRows: updateRows as never,
+      },
+    });
+    engine.ensureRowsLoaded(0, 399);
+    await tick();
+    return engine;
+  };
+
+  it('marks every cell of a paste, tells subscribers once, and leaves earlier states alone', async () => {
+    let done!: (v: unknown) => void;
+    const engine = await make(() => new Promise((r) => (done = r)));
+    const before = engine.getState().pendingChanges;
+    const seen: number[] = [];
+    engine.subscribe(() => seen.push(Object.keys(engine.getState().pendingChanges.cells).length));
+    engine.updateCells(Array.from({ length: 250 }, (_, i) => ({ rowId: i, colKey: 'name', value: 'x' })));
+    expect(before.cells).toEqual({});
+    expect(seen).toEqual([250]);
+    const during = engine.getState().pendingChanges;
+    done({ rejected: [{ id: 7, colKey: 'name', message: 'no' }] });
+    await tick();
+    const after = engine.getState();
+    expect(Object.keys(during.cells)).toHaveLength(250);
+    expect(after.pendingChanges.cells).toEqual({});
+    expect(Object.keys(after.pendingChanges.rejections)).toEqual(['7::name']);
+    expect(after.visibleRows[7].data.name).toBe('n7');
+    expect(after.visibleRows[249].data.name).toBe('x');
+  });
+
+  it('finds a row in the block it is in now', async () => {
+    const engine = await make(async () => undefined);
+    engine.updateCell(250, 'name', 'x');
+    await tick();
+    engine.setServerTotalRows(150);
+    expect(engine.updateCell(250, 'name', 'y')).toBe(false);
+    expect(engine.updateCell(120, 'name', 'y')).toBe(true);
+  });
+});
