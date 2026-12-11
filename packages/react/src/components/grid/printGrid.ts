@@ -1,0 +1,33 @@
+const STYLE =
+  'body{font:12px/1.4 system-ui,sans-serif;color:#000;margin:16px}h1{font-size:16px;margin:0 0 12px}' +
+  'table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:3px 6px;text-align:start;vertical-align:top}' +
+  'th{background:#eee}thead{display:table-header-group}tr{break-inside:avoid}@page{margin:12mm}';
+
+function escapeText(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
+ * Prints an HTML table through the browser's print dialog, from a hidden frame so the page itself is
+ * not touched. `table` must be escaped HTML, as `exportToHTML` writes it. The page is not changed.
+ */
+export function printTable(table: string, title: string, dir: 'ltr' | 'rtl'): void {
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.tabIndex = -1;
+  frame.style.cssText = 'position:fixed;inset-inline-end:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  const remove = () => frame.remove();
+  frame.addEventListener('load', () => {
+    const win = frame.contentWindow;
+    if (!win) return remove();
+    win.addEventListener('afterprint', remove);
+    win.focus();
+    win.print();
+    // A browser that never fires `afterprint` still gets the frame removed
+    setTimeout(remove, 60000);
+  });
+  frame.srcdoc =
+    `<!DOCTYPE html><html dir="${dir}"><head><meta charset="utf-8"><title>${escapeText(title)}</title>` +
+    `<style>${STYLE}</style></head><body><h1>${escapeText(title)}</h1>${table}</body></html>`;
+  document.body.appendChild(frame);
+}

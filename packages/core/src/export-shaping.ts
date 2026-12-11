@@ -5,7 +5,7 @@ import type { ColumnDef, GridRow } from './types.js';
 export type ExportExtraCell = string | number | boolean | null | undefined;
 
 /** The formats an export can write. */
-export type ExportKind = 'csv' | 'xlsx' | 'json' | 'pdf';
+export type ExportKind = 'csv' | 'xlsx' | 'json' | 'pdf' | 'print';
 
 export interface ExportCellParams<T = Record<string, unknown>> {
   /** The cell's value, before any formatting. */

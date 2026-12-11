@@ -76,3 +76,16 @@ it('tells onBeforeExport and onAfterExport, and a false from the first cancels',
   const params = after.mock.calls[0][0];
   expect(params).toMatchObject({ format: 'csv', filename: 'two', rowCount: 2, columnCount: 2 });
 });
+
+it('prints the rows from a hidden frame, with text escaped', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined); // jsdom has no print
+  const api = mount({ rows: [{ id: 1, name: '<b>Ann</b>', amount: 3 }] });
+  await act(async () => api.current!.exportAs('print', { skipRow: () => false }));
+  await act(async () => new Promise((done) => setTimeout(done, 20)));
+  const frame = document.body.querySelector('iframe');
+  expect(frame?.getAttribute('aria-hidden')).toBe('true');
+  const doc = frame?.srcdoc ?? '';
+  expect(doc).toContain('&lt;b&gt;Ann&lt;/b&gt;');
+  expect(doc).not.toContain('<b>Ann');
+  expect(doc).toContain('<th>Name</th>');
+});

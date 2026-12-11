@@ -150,7 +150,7 @@ export type CobaltGridTheme =
   | 'midnight'
   | 'paper';
 
-export type ExportFormat = 'csv' | 'xlsx' | 'json' | 'pdf';
+export type ExportFormat = 'csv' | 'xlsx' | 'json' | 'pdf' | 'print';
 
 /** Imperative handle passed to `onGridReady` and `apiRef`. Always reads live state. */
 export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGridResult<T>, PanelApi {
@@ -177,7 +177,8 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   fitColumns: (mode?: 'width' | 'content') => void;
   /**
    * Downloads the grid as a file. Resolves once the file has been handed to the browser. The second argument is
-   * a file name, or `ExportOptions` to choose the rows and columns.
+   * a file name, or `ExportOptions` to choose the rows and columns. `'print'` opens the browser's print
+   * dialog for the rows and columns, and writes no file.
    */
   exportAs: (format: ExportFormat, filenameOrOptions?: string | ExportOptions) => Promise<void>;
   /** Opens the editor of a cell. False when the cell cannot be edited or `onCellEditStart` refused. */
@@ -1476,7 +1477,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     // The pinned grand total is part of a CSV or XLSX file that holds every row, as the first or last row
     const grand = (options.rows ?? 'all') === 'all' ? s.pinnedTopRows.concat(s.pinnedBottomRows).find((r) => r.total === 'grand') : undefined;
     // A CSV holds values, so formulas go out as what they compute. They are read before they become A1 text.
-    const body = format === 'csv' ? valuesForExport(rows, cols) : prepareRowsForExport(rows, cols);
+    const body = format === 'csv' || format === 'print' ? valuesForExport(rows, cols) : prepareRowsForExport(rows, cols);
     const withGrand =
       grand && (format === 'csv' || format === 'xlsx')
         ? grand.kind === 'pinned-top'
@@ -1485,7 +1486,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         : body;
     let sheetRows = labelTotalRows(withGrand, cols);
     if (options.processCell || options.skipRow) {
-      const shaped = (format === 'csv' || format === 'json' ? texts() : writers()).shapeExport<T>(sheetRows, cols, options as never, format);
+      const shaped = (format === 'csv' || format === 'json' || format === 'print' ? texts() : writers()).shapeExport<T>(sheetRows, cols, options as never, format);
       sheetRows = shaped.rows;
       cols = shaped.columns;
     }
@@ -1499,6 +1500,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     if (format === 'csv') {
       downloadBlob(new Blob([texts().exportToCSV(sheetRows, cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
+    } else if (format === 'print') {
+      const table = texts().exportToHTML(sheetRows, cols);
+      const dir = rtl ? 'rtl' : 'ltr';
+      void import('./grid/printGrid.js').then((m) => m.printTable(table, t('exportTitle'), dir));
     } else if (format === 'json') {
       downloadBlob(new Blob([texts().exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
     } else if (format === 'xlsx') {
@@ -1533,7 +1538,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     exportEventsRef.current.after?.(exportEvent);
     if (cut.length > 0) showNotice(cut.join(' '));
-  }, [engine, prepareRowsForExport, showNotice, t, valuesForExport]);
+  }, [engine, prepareRowsForExport, rtl, showNotice, t, valuesForExport]);
 
   const exportAllRef = useRef(exportAllFromServer);
   exportAllRef.current = exportAllFromServer;
@@ -1548,9 +1553,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     const loads: Promise<unknown>[] = [];
     if ((format === 'xlsx' || format === 'pdf') && !exportPart.get()) loads.push(exportPart.load());
-    if ((format === 'csv' || format === 'json') && !textPart.get()) loads.push(textPart.load());
+    if ((format === 'csv' || format === 'json' || format === 'print') && !textPart.get()) loads.push(textPart.load());
     // A CSV holds the results of formulas, so it needs them worked out
-    if (format === 'csv' && formulasRef.current && !hookRef.current.formulaEngine && holdsFormula(stateRef.current)) {
+    if ((format === 'csv' || format === 'print') && formulasRef.current && !hookRef.current.formulaEngine && holdsFormula(stateRef.current)) {
       loads.push(formulasPart.load());
     }
     if (loads.length > 0) {

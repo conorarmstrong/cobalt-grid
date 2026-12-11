@@ -53,7 +53,7 @@ export interface ExportOptions {
 
 /** What `onBeforeExport` and `onAfterExport` are told. */
 export interface ExportEventParams {
-  format: 'csv' | 'xlsx' | 'json' | 'pdf';
+  format: 'csv' | 'xlsx' | 'json' | 'pdf' | 'print';
   /** File name without the extension. */
   filename: string;
   /** The options the export was asked for. */
