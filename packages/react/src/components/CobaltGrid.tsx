@@ -92,6 +92,7 @@ import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-gr
 import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
+import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
 import { useRowResize, type CobaltGridRowResizeProps } from './grid/rowResize.js';
 import { useRowSelection } from './grid/rowSelection.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
@@ -330,8 +331,14 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
 }
 
 // Row drag and row resize props are declared in `grid/rowDrag.ts` and `grid/rowResize.ts`
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGridRowDragProps<T>, CobaltGridRowResizeProps {}
+export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGridRowDragProps<T>, CobaltGridRowResizeProps, CobaltGridDensityProps {
+  /** `true` stripes every other row, even in a theme that has no stripe. `false` takes the stripes away. Unset keeps the theme's. */
+  stripedRows?: boolean;
+  /** `false` hides the line under each row. Defaults to `true`. */
+  showRowLines?: boolean;
+  /** `false` hides the lines between columns, in the header and the body. Defaults to `true`. */
+  showColumnLines?: boolean;
+}
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
 const MAX_STATS_CELLS = 250_000;
@@ -356,6 +363,14 @@ function isFormField(target: EventTarget | null): boolean {
 function writers() {
   return exportPart.get() as NonNullable<ReturnType<typeof exportPart.get>>;
 }
+
+/** Root classes for the stripe and line switches. Nothing is added while a prop is unset. */
+function lineClasses(p: { stripedRows?: boolean; showRowLines?: boolean; showColumnLines?: boolean }): string {
+  return `${p.stripedRows === true ? ' cg-stripes' : p.stripedRows === false ? ' cg-no-stripes' : ''}${p.showRowLines === false ? ' cg-no-row-lines' : ''}${p.showColumnLines === false ? ' cg-no-column-lines' : ''}`;
+}
+
+const densityKey = (d: 'compact' | 'standard' | 'comfortable') =>
+  d === 'compact' ? 'densityCompact' : d === 'comfortable' ? 'densityComfortable' : 'densityStandard';
 
 function holdsFormula<T>(state: GridState<T>): boolean {
   return state.processedRows.some(
@@ -446,8 +461,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const resolvedColumns = useResolvedColumns(gridOptions.columns, defaultColumn, columnTypes);
 
   const resolvedTheme = useResolvedTheme(theme);
-  const effectiveRowHeight =
-    rowHeight ?? gridOptions.defaultRowHeight ?? THEME_ROW_HEIGHT[resolvedTheme] ?? 36;
+  const densityState = useDensity(props);
+  const effectiveRowHeight = densityRowHeight(
+    rowHeight ?? gridOptions.defaultRowHeight ?? THEME_ROW_HEIGHT[resolvedTheme] ?? 36,
+    densityState.density
+  );
 
   const t = useMemo(() => createTranslator(localeText), [localeText]);
   const groupLabels = useMemo(() => {
@@ -2125,7 +2143,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {...rootProps}
       {...rootAttrs}
       ref={rootRef}
-      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
+      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${lineClasses(props)}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
       style={rootStyle}
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
@@ -2163,6 +2181,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             <button type="button" className="cg-btn cg-btn-icon" disabled={!canRedo} onClick={redo} title={t('redo')} aria-label={t('redo')}>
               <Icon name="redo" />
             </button>
+            {props.showDensityToggle && (
+              <button
+                type="button"
+                className="cg-btn"
+                title={t('density')}
+                onClick={() => setAnnouncement(t('announceDensity', { name: t(densityKey(densityState.next())) }))}
+              >
+                {t('density')}: {t(densityKey(densityState.density))}
+              </button>
+            )}
             {enableCharts && (
               <button
                 type="button"

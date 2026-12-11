@@ -105,6 +105,13 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onRowsReceived` | `(params: RowsReceivedParams<T>) => GridRow<T>[] \| false \| void` | none | Rows are dropped here from another grid. Return other rows to add those, or `false` to refuse the drop. Without it the rows are added with the same data, and a row whose id is taken gets `-copy` added to it. |
 | `enableRowResize` | `boolean` | `false` | Users drag the bottom edge of a row, over the leading columns (row numbers, checkbox, drag handle, or the first 16 px when there are none), to set its height between 16 and 800 px. Double click clears it. Alt + Shift + Page Up and Page Down change the active row by 10 px and Alt + Shift + Home clears it. A set height beats `height`, `getRowHeight` and automatic height. It is kept by row id for the life of the grid and is not undone. Does nothing for rows from a server. |
 | `onRowResized` | `(params: RowResizedParams) => void` | none | After a user sets or clears a row's height. Gets `rowId` and `height`, which is `null` when cleared. |
+| `stripedRows` | `boolean` | theme | `true` shades every other row, even in a theme with no stripe. `false` takes the stripes away. Unset keeps the theme's own. |
+| `showRowLines` | `boolean` | `true` | `false` hides the line under each row. |
+| `showColumnLines` | `boolean` | `true` | `false` hides the lines between columns, in the header, the filter row and the body. |
+| `density` | `GridDensity` | none | `'compact'`, `'standard'` or `'comfortable'`: row height at 75%, 100% or 125% of `rowHeight` (never under 16 px). Controlled when set, so change it from `onDensityChange`. See [Row density](#row-density). |
+| `defaultDensity` | `GridDensity` | `'standard'` | The density to start at when `density` is not set. |
+| `onDensityChange` | `(density: GridDensity) => void` | none | After a user steps to another density with the toolbar button. |
+| `showDensityToggle` | `boolean` | `false` | Adds a toolbar button that shows the density and steps standard, compact, comfortable. The change is announced. |
 | `onRowsDragEnd` | `(params: RowsDragEndParams<T>) => void` | none | A drag of rows ended and no grid took the rows. Gets `rows`, `dropEffect` and the `target` element under the pointer. Use it to take rows dropped on your own target. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
 | `enableFind` | `boolean` | `false` | Ctrl or Cmd+F over the grid opens a find bar, and `api.find` works. See [Find](#find). |
@@ -476,6 +483,10 @@ interface RowsDragEndParams<T> { rows: GridRow<T>[]; dropEffect: 'none' | 'copy'
 ```
 
 `CobaltGridRowDragProps<T>` is the interface that holds these props.
+
+### Row density
+
+`density` scales the row height: compact is 75%, comfortable 125%. It applies to `rowHeight`, the theme height and `defaultRowHeight`. A row with its own `height`, a `getRowHeight` answer, or a height a user set keeps it. `CobaltGridDensityProps` holds these props.
 
 ### Resizing rows
 
@@ -2347,6 +2358,11 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `resizeRow` | Drag to resize the row. Double click to reset it. |
 | `announceRowHeight` | Row height {n} pixels |
 | `announceRowHeightCleared` | Row height reset |
+| `density` | Density |
+| `densityCompact` | Compact |
+| `densityStandard` | Standard |
+| `densityComfortable` | Comfortable |
+| `announceDensity` | Row density: {name} |
 | `toggleGroup` | Expand or collapse |
 | `toggleDetail` | Show or hide details |
 | `columnMenu` | Column menu |

@@ -2862,3 +2862,22 @@
   background: var(--cg-accent);
   opacity: 0.4;
 }
+
+/* Stripe and line switches. The classes are on the root only when a prop is set. */
+.cg-stripes .cg-row-odd:not(:hover) {
+  background: color-mix(in srgb, var(--cg-text) 4%, var(--cg-bg));
+}
+
+.cg-no-stripes .cg-row-odd:not(:hover) {
+  background: var(--cg-bg);
+}
+
+.cg-no-row-lines .cg-row {
+  border-bottom-color: transparent;
+}
+
+.cg-no-column-lines .cg-cell,
+.cg-no-column-lines .cg-header-cell,
+.cg-no-column-lines .cg-floating-filter-cell {
+  border-inline-end-color: transparent;
+}
