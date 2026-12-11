@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import type { ColumnDef, ColumnFilter, GridEngine, GridState } from '@cobalt-grid/core';
-import { normalizeNumberText } from '@cobalt-grid/core';
+import { COMPONENT_FILTER_OPERATOR, filterConditions, normalizeNumberText } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import {
   ROW_DRAG_WIDTH,
@@ -126,13 +126,39 @@ function filterToText(filter: ColumnFilter | undefined, col: ColumnDef<unknown>)
   }
 }
 
+/**
+ * The text of a filter the box cannot edit: several filters or conditions on the column, or a
+ * condition of the column's own. Null when the box can show and edit it.
+ */
+function lockedFilterText<T>(filters: ColumnFilter[], col: ColumnDef<T>, t: HeaderContext<T>['t']): string | null {
+  const own = (op: string) =>
+    op === COMPONENT_FILTER_OPERATOR || (col.filterOperators ?? []).some((o) => typeof o === 'object' && o.key === op);
+  const first = filters[0];
+  if (filters.length === 1 && !first.extraConditions?.length && !own(String(first.operator))) return null;
+  const word = (logic: 'AND' | 'OR') => ` ${logic === 'OR' ? t('or') : t('and')} `;
+  const one = (f: ColumnFilter) => {
+    const own1 = (col.filterOperators ?? []).find((o) => typeof o === 'object' && o.key === f.operator);
+    const text = own1 && typeof own1 === 'object' ? own1.label : filterToText(f, col as ColumnDef<unknown>) || String(f.operator);
+    return f.value != null && own1 ? `${text} ${String(f.value)}` : text;
+  };
+  return filters
+    .map((f) => {
+      const parts = filterConditions(f) ?? [f];
+      return parts.map(one).join(word(f.extraLogic ?? 'AND'));
+    })
+    .join(word('AND'));
+}
+
 function FloatingFilter<T>({
   col,
   filter,
+  filters,
   ctx,
 }: {
   col: ColumnDef<T>;
   filter: ColumnFilter | undefined;
+  /** Every filter on this column */
+  filters: ColumnFilter[];
   ctx: HeaderContext<T>;
 }) {
   const [text, setText] = useState(() => filterToText(filter, col as ColumnDef<unknown>));
@@ -153,6 +179,20 @@ function FloatingFilter<T>({
 
   const isSetFilter = filter?.operator === 'in' || filter?.operator === 'notIn';
   const opaque = isSetFilter || filter?.operator === 'regex' || filter?.operator === 'isEmpty' || filter?.operator === 'isNotEmpty';
+
+  const locked = filters.length > 0 ? lockedFilterText(filters, col, ctx.t) : null;
+  if (locked !== null) {
+    return (
+      <input
+        className="cg-floating-filter-input"
+        readOnly
+        value={locked}
+        title={ctx.t('filterEditInMenu')}
+        aria-label={`${ctx.t('filter')} ${col.title}`}
+        aria-description={ctx.t('filterEditInMenu')}
+      />
+    );
+  }
 
   if (col.options && (col.dataType === 'badge' || col.dataType === 'select')) {
     const current =
@@ -375,7 +415,12 @@ function HeaderInner<T>({
         style={style}
       >
         {filterable && (
-          <FloatingFilter col={col} filter={state.filters.find((f) => f.colKey === col.key)} ctx={ctx} />
+          <FloatingFilter
+            col={col}
+            filter={state.filters.find((f) => f.colKey === col.key)}
+            filters={state.filters.filter((f) => f.colKey === col.key)}
+            ctx={ctx}
+          />
         )}
       </div>
     );

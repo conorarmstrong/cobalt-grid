@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  filterValueKey, formatCellValue,
+  COMPONENT_FILTER_OPERATOR, filterValueKey, formatCellValue,
   type ColumnDef,
   type ColumnFilter,
   type FilterOperator,
@@ -12,8 +12,9 @@ import {
 } from '@cobalt-grid/core';
 import { Icon, type IconName } from './icons.js';
 import { resolveFilterType } from './layout.js';
-import { filterProblemText } from './filterProblem.js';
-import { percentBoxText, percentFilterValue } from './percent.js';
+import { ConditionEditor } from './ConditionEditor.js';
+import type { CobaltGridColumn } from './GridRow.js';
+import { columnFilterForMenu, operatorChoices } from './filterOps.js';
 import type { LocaleKey, Translate } from './locale.js';
 
 // ==================== POPOVER ====================
@@ -282,6 +283,8 @@ export interface FilterPanelProps<T> {
   state: GridState<T>;
   t: Translate;
   locale?: string;
+  /** Shuts the menu. Given to a column's `filterComponent`. */
+  onClose?: () => void;
 }
 
 function valueLabel<T>(col: ColumnDef<T>, value: unknown, t: Translate): string {
@@ -295,9 +298,9 @@ function valueLabel<T>(col: ColumnDef<T>, value: unknown, t: Translate): string 
 /** Values a set filter reads from the data. */
 const DISTINCT_LIMIT = 5000;
 
-export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanelProps<T>) {
+export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: FilterPanelProps<T>) {
   const type = resolveFilterType(column);
-  const existing = state.filters.find((f) => f.colKey === column.key);
+  const existing = columnFilterForMenu(state.filters, column.key);
   const serverSide = state.serverSide.enabled;
 
   const distinct = useMemo<unknown[]>(() => {
@@ -314,39 +317,11 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
   );
 
   const ops = type === 'number' ? NUMBER_OPS : type === 'date' ? DATE_OPS : TEXT_OPS;
-  const [op, setOp] = useState<FilterOperator>(() =>
-    existing && !existingIsSet ? existing.operator : ops[0][0]
-  );
+  const choices = useMemo(() => operatorChoices(column, ops, t), [column, ops, t]);
   // A percent filter stores a ratio and the boxes show a percentage
   const isPercent = column.dataType === 'percent' && type === 'number';
-  const boxText = (x: unknown) => (isPercent && typeof x === 'number' ? percentBoxText(x) : String(x));
-  const [v1, setV1] = useState(() =>
-    existing && !existingIsSet && existing.value != null ? boxText(existing.value) : ''
-  );
-  const [v2, setV2] = useState(() =>
-    existing && !existingIsSet && existing.valueTo != null ? boxText(existing.valueTo) : ''
-  );
   const [search, setSearch] = useState('');
-  const dirtyRef = useRef(false);
-
-  // Debounced apply for condition mode
-  useEffect(() => {
-    if (!dirtyRef.current || mode !== 'condition') return;
-    const handle = setTimeout(() => {
-      const valueless = op === 'isEmpty' || op === 'isNotEmpty';
-      const incomplete = valueless ? false : op === 'between' ? v1 === '' || v2 === '' : v1 === '';
-      if (incomplete) {
-        engine.setColumnFilter(null, column.key);
-      } else {
-        const filter: ColumnFilter = { colKey: column.key, operator: op };
-        const stored = (x: string) => (isPercent ? percentFilterValue(x, undefined) : x);
-        if (!valueless) filter.value = stored(v1);
-        if (op === 'between') filter.valueTo = stored(v2);
-        engine.setColumnFilter(filter);
-      }
-    }, 160);
-    return () => clearTimeout(handle);
-  }, [op, v1, v2, mode, engine, column.key, isPercent]);
+  const [editorKey, setEditorKey] = useState(0);
 
   const selected = useMemo<Set<unknown> | null>(() => {
     if (!existing || !existingIsSet) return null;
@@ -380,22 +355,37 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
   const noneChecked = matching.every((v) => !isChecked(v));
 
   const inputType = type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
-  const valueless = op === 'isEmpty' || op === 'isNotEmpty';
-  // What would be applied once the box is filled in
-  const incompleteDraft = valueless ? false : op === 'between' ? v1 === '' || v2 === '' : v1 === '';
-  const problem =
-    mode === 'condition' && !incompleteDraft
-      ? filterProblemText(
-          {
-            colKey: column.key,
-            operator: op,
-            ...(valueless ? {} : { value: isPercent ? percentFilterValue(v1, undefined) : v1 }),
-            ...(op === 'between' ? { valueTo: isPercent ? percentFilterValue(v2, undefined) : v2 } : {}),
-          },
-          state.columns,
-          t
-        )
-      : null;
+
+  const custom = (column as CobaltGridColumn<T>).filterComponent;
+  if (custom) {
+    const mine = state.filters.find((f) => f.colKey === column.key && f.operator === COMPONENT_FILTER_OPERATOR);
+    return (
+      <div className="cg-filter-panel">
+        {custom({
+          column,
+          value: mine?.value,
+          onChange: (v) =>
+            engine.setColumnFilter(
+              v === undefined || v === null || v === ''
+                ? null
+                : { colKey: column.key, operator: COMPONENT_FILTER_OPERATOR, value: v },
+              column.key
+            ),
+          close: () => onClose?.(),
+        })}
+        <div className="cg-filter-actions">
+          <button
+            type="button"
+            className="cg-btn cg-btn-ghost"
+            disabled={!existing}
+            onClick={() => engine.setColumnFilter(null, column.key)}
+          >
+            {t('clear')}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="cg-filter-panel">
@@ -417,59 +407,17 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
       )}
 
       {mode === 'condition' || !canUseValues ? (
-        <div className="cg-filter-condition">
-          <select
-            className="cg-input"
-            value={op}
-            aria-label={t('filterCondition')}
-            onChange={(e) => {
-              dirtyRef.current = true;
-              setOp(e.target.value as FilterOperator);
-            }}
-          >
-            {ops.map(([value, key]) => (
-              <option key={value} value={value}>
-                {t(key)}
-              </option>
-            ))}
-          </select>
-          {!valueless && (
-            <input
-              className={`cg-input${problem ? ' cg-invalid' : ''}`}
-              type={inputType}
-              value={v1}
-              aria-invalid={problem ? true : undefined}
-              autoFocus
-              placeholder={t('filterPlaceholder')}
-              aria-label={t('filterPlaceholder')}
-              onChange={(e) => {
-                dirtyRef.current = true;
-                setV1(e.target.value);
-              }}
-            />
-          )}
-          {op === 'between' && (
-            <>
-              <span className="cg-filter-and">{t('and')}</span>
-              <input
-                className={`cg-input${problem ? ' cg-invalid' : ''}`}
-                type={inputType}
-                value={v2}
-                aria-invalid={problem ? true : undefined}
-                aria-label={t('opBetween')}
-                onChange={(e) => {
-                  dirtyRef.current = true;
-                  setV2(e.target.value);
-                }}
-              />
-            </>
-          )}
-          {problem && (
-            <div className="cg-filter-error" role="alert">
-              {problem}
-            </div>
-          )}
-        </div>
+        <ConditionEditor
+          key={editorKey}
+          column={column}
+          engine={engine}
+          state={state}
+          t={t}
+          choices={choices}
+          inputType={inputType}
+          isPercent={isPercent}
+          existing={existing}
+        />
       ) : (
         <div className="cg-filter-values">
           <input
@@ -532,9 +480,7 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
           className="cg-btn cg-btn-ghost"
           disabled={!existing}
           onClick={() => {
-            dirtyRef.current = false;
-            setV1('');
-            setV2('');
+            setEditorKey((k) => k + 1);
             setSearch('');
             engine.setColumnFilter(null, column.key);
           }}
@@ -738,7 +684,7 @@ export function ColumnMenu<T>({
         ))}
       </div>
       {tab === 'general' && <MenuList items={items} onDone={onClose} allowShiftTab />}
-      {tab === 'filter' && <FilterPanel column={column} engine={engine} state={state} t={t} locale={locale} />}
+      {tab === 'filter' && <FilterPanel column={column} engine={engine} state={state} t={t} locale={locale} onClose={onClose} />}
       {tab === 'columns' && <ColumnsPanel engine={engine} state={state} t={t} />}
     </div>
   );

@@ -49,11 +49,27 @@ export interface CellEditorParams<T = Record<string, unknown>> {
   cancel: () => void;
 }
 
+/** What a column's `filterComponent` is given. */
+export interface FilterComponentParams<T = Record<string, unknown>> {
+  column: ColumnDef<T>;
+  /** What the component last passed to `onChange`, or undefined when there is no filter */
+  value: unknown;
+  /** Apply a filter value. `undefined`, `null` or an empty string clears the filter. */
+  onChange: (value: unknown) => void;
+  /** Shut the filter menu */
+  close: () => void;
+}
+
 /** Column definition with React-specific renderer and editor hooks. */
 export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
   cellRenderer?: (params: CellRendererParams<T>) => React.ReactNode;
   cellEditor?: (params: CellEditorParams<T>) => React.ReactNode;
   headerRenderer?: (column: ColumnDef<T>) => React.ReactNode;
+  /**
+   * Your own filter tab for this column, in place of the built-in one. It stores its value under
+   * the operator `custom`, and `filterTest` decides which rows pass.
+   */
+  filterComponent?: (params: FilterComponentParams<T>) => React.ReactNode;
 };
 
 /**
