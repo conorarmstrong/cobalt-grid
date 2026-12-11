@@ -7,8 +7,6 @@ import type { DEFAULT_LOCALE_TEXT } from './localeDefault.js';
 export { DEFAULT_LOCALE_TEXT } from './localeDefault.js';
 
 
-/** Every string, which is what `localeText` and the language packs are written against. */
-
 export type LocaleKey = keyof typeof DEFAULT_LOCALE_TEXT;
 export type LocaleText = Record<LocaleKey, string>;
 export type Translate = (key: LocaleKey, vars?: Record<string, string | number>) => string;
