@@ -2386,3 +2386,187 @@
     background: CanvasText;
   }
 }
+
+/* ==================== TOUCH AND PEN ==================== */
+
+/*
+ * Every control can be hit within at least 24px, and within 44px for a finger: by a coarse pointer, or once
+ * the last press on the grid was a finger or a pen. The look does not change; the room is an invisible layer.
+ */
+.cg-root {
+  --cg-hit-min: 24px;
+}
+
+@media (pointer: coarse) {
+  .cg-root {
+    --cg-hit-min: 44px;
+  }
+}
+
+.cg-root.cg-touch {
+  --cg-hit-min: 44px;
+}
+
+.cg-chip-remove,
+.cg-expand-btn {
+  position: relative;
+}
+
+.cg-header-btn::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--cg-hit-min) - 20px) / -2);
+}
+
+/* The menu button is shown on hover, so it has no room until it is shown */
+.cg-header-menu-btn::after {
+  display: none;
+}
+
+.cg-header-cell:hover .cg-header-menu-btn::after,
+.cg-header-menu-btn:focus-visible::after,
+.cg-root.cg-touch .cg-header-menu-btn::after {
+  display: block;
+}
+
+.cg-chip-remove::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--cg-hit-min) - 16px) / -2);
+}
+
+.cg-expand-btn::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--cg-hit-min) - 18px) / -2);
+}
+
+/* The cell clips what is outside it, so the fill handle's room is inside, towards the cell */
+.cg-fill-handle::after {
+  content: '';
+  position: absolute;
+  inset-block: calc(8px - var(--cg-hit-min)) 0;
+  inset-inline: calc(8px - var(--cg-hit-min)) 0;
+}
+
+.cg-root.cg-touch .cg-fill-handle {
+  width: 12px;
+  height: 12px;
+}
+
+.cg-root.cg-touch .cg-fill-handle::after {
+  inset-block: calc(12px - var(--cg-hit-min)) 0;
+  inset-inline: calc(12px - var(--cg-hit-min)) 0;
+}
+
+.cg-root.cg-touch .cg-btn {
+  position: relative;
+}
+
+.cg-root.cg-touch .cg-btn::after {
+  content: '';
+  position: absolute;
+  inset: -8px -2px;
+}
+
+/* No hover on a touch screen, so the column menu button is always there */
+@media (hover: none) {
+  .cg-header-menu-btn {
+    opacity: 1;
+    width: 20px;
+  }
+
+  .cg-header-menu-btn::after {
+    display: block;
+  }
+}
+
+.cg-root.cg-touch .cg-header-menu-btn {
+  opacity: 1;
+  width: 20px;
+}
+
+/* A finger on a header or a grip moves it, so the browser must not scroll or select there */
+.cg-header-cell[data-col-key],
+.cg-drag-handle,
+.cg-fill-handle,
+.cg-touch-handle {
+  touch-action: none;
+}
+
+.cg-root {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cg-cell,
+.cg-header-cell {
+  -webkit-touch-callout: none;
+}
+
+.cg-touch-lift {
+  background: var(--cg-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--cg-accent);
+}
+
+.cg-touch-drop-before {
+  box-shadow: inset calc(2px * var(--cg-dir-sign, 1)) 0 0 var(--cg-accent);
+}
+
+.cg-touch-drop-after {
+  box-shadow: inset calc(-2px * var(--cg-dir-sign, 1)) 0 0 var(--cg-accent);
+}
+
+.cg-touch-ghost {
+  position: absolute;
+  z-index: 40;
+  max-width: 240px;
+  padding: 6px 12px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cg-text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-accent);
+  border-radius: var(--cg-radius-sm);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  opacity: 0.92;
+  pointer-events: none;
+  transform: translate(-50%, -130%);
+}
+
+.cg-touch-handles {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.cg-touch-handle {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+}
+
+.cg-touch-handle::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px;
+  background: var(--cg-accent);
+  border: 2px solid var(--cg-bg);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+@media (forced-colors: active) {
+  .cg-touch-handle::before {
+    background: Highlight;
+    border-color: Canvas;
+  }
+}
