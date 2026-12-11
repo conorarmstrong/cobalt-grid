@@ -1298,6 +1298,15 @@ export class GridEngine<T = Record<string, unknown>> {
     return { update: Boolean(e?.canUpdate), add: Boolean(e?.canAdd), remove: Boolean(e?.canRemove) };
   }
 
+  /** Takes rows out of the selection. The set is replaced, so whoever compares sets sees the change. */
+  private unselect(ids: RowId[]): void {
+    const old = this.state.selectedRowIds;
+    if (!ids.some((id) => old.has(id))) return;
+    const next = new Set(old);
+    for (const id of ids) next.delete(id);
+    this.state.selectedRowIds = next;
+  }
+
   private serverEditHost(): ServerEditHost<T> {
     const ssrm = (): ServerSideRowModel<T> => this.ssrm as ServerSideRowModel<T>;
     return {
@@ -1324,7 +1333,7 @@ export class GridEngine<T = Record<string, unknown>> {
         else this.markServerBlocksStale();
       },
       removed: (ids) => {
-        for (const id of ids) this.state.selectedRowIds.delete(id);
+        this.unselect(ids);
       },
     };
   }
@@ -1553,8 +1562,8 @@ export class GridEngine<T = Record<string, unknown>> {
       else kept.push(r);
     });
     this.state.rawRows = kept;
+    this.unselect(rowIds);
     for (const id of rowIds) {
-      this.state.selectedRowIds.delete(id);
       this.state.expandedMasterRows.delete(id);
     }
     this.touchData();
@@ -1678,8 +1687,8 @@ export class GridEngine<T = Record<string, unknown>> {
       if (result.removed.length > 0) {
         next = kept;
         copied = true;
+        this.unselect(result.removed.map((r) => r.id));
         for (const r of result.removed) {
-          this.state.selectedRowIds.delete(r.id);
           this.state.expandedMasterRows.delete(r.id);
         }
       }

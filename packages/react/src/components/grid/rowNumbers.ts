@@ -51,6 +51,8 @@ interface Options<T> {
   enabled: boolean;
   scrollToRow: (rowIndex: number) => void;
   focus: () => void;
+  /** Saves or refuses an edit that is open, before the click selects a row */
+  settle: (rowIndex: number) => 'close' | 'stay';
 }
 
 export interface RowNumbers {
@@ -65,7 +67,9 @@ export interface RowNumbers {
 }
 
 /** Selecting cells from the row numbers: click for a row, drag or Shift for several, the corner for all. */
-export function useRowNumbers<T>({ engine, stateRef, enabled, scrollToRow, focus }: Options<T>): RowNumbers {
+export function useRowNumbers<T>({ engine, stateRef, enabled, scrollToRow, focus, settle }: Options<T>): RowNumbers {
+  const settleRef = useRef(settle);
+  settleRef.current = settle;
   const anchor = useRef<number | null>(null);
   const dragging = useRef(false);
   const stop = useCallback(() => {
@@ -113,7 +117,13 @@ export function useRowNumbers<T>({ engine, stateRef, enabled, scrollToRow, focus
         const ri = rowAt(e.target);
         if (ri === null) return true;
         const s = stateRef.current;
-        if (s.editingCell) engine.setEditingCell(null);
+        if (s.editingCell) {
+          if (settleRef.current(ri) === 'stay') {
+            e.preventDefault();
+            return true;
+          }
+          engine.setEditingCell(null);
+        }
         if (e.shiftKey && s.activeCell) {
           anchor.current = s.activeCell.rowIndex;
           rowRange(anchor.current, ri, false);

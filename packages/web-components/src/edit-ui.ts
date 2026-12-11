@@ -36,6 +36,8 @@ export interface UiHost<T extends Record<string, unknown>> {
   viewport: HTMLElement;
   header: HTMLElement;
   body: HTMLElement;
+  /** The pinned rows above and below the body */
+  pinned: HTMLElement[];
   /** The toolbar group that holds the buttons */
   actions: HTMLElement;
   /** The CSV, Excel and PDF buttons, which the export menu replaces */
@@ -162,7 +164,7 @@ export class EditUi<T extends Record<string, unknown>> {
 
   /** Width the checkbox column adds to every row */
   public leadWidth(): number {
-    return this.checks ? ROW_SELECT_WIDTH : 0;
+    return this.h.host.hasAttribute('row-selection') ? ROW_SELECT_WIDTH : 0;
   }
 
   /** Called after the rows are drawn. */
@@ -180,19 +182,23 @@ export class EditUi<T extends Record<string, unknown>> {
   private syncChecks(state: GridState<T>, on: boolean, header: HTMLElement, body: HTMLElement): void {
     const t = this.h.ctx.t;
     const lead = (row: Element, make: () => HTMLElement): HTMLElement | null => {
-      const have = row.firstElementChild?.classList.contains('rs') ? (row.firstElementChild as HTMLElement) : null;
+      const have = (Array.from(row.children).find((n) => n.classList.contains('rs')) as HTMLElement | undefined) ?? null;
       if (!on) {
         have?.remove();
         return null;
       }
-      if (have) return have;
+      if (have) {
+        // A row reused for a group has its label put in front
+        if (row.firstChild !== have) row.insertBefore(have, row.firstChild);
+        return have;
+      }
       const node = make();
       row.insertBefore(node, row.firstChild);
       return node;
     };
-    let headerRowIndex = 0;
+    const headerRow = Array.from(header.children).find((n) => !n.classList.contains('brow'));
     for (const row of Array.from(header.children)) {
-      const first = headerRowIndex++ === 0;
+      const first = row === headerRow;
       const cell = lead(row, () => {
         const node = el('div', 'rs', { role: first ? 'columnheader' : 'presentation' });
         if (first) {
@@ -214,6 +220,12 @@ export class EditUi<T extends Record<string, unknown>> {
     for (const rowEl of Array.from(body.querySelectorAll<HTMLElement>('.row[data-ri]'))) {
       const ri = Number(rowEl.dataset.ri);
       const row = state.visibleRows[ri];
+      // A detail panel is as wide as the view, and has no room for one
+      if (rowEl.classList.contains('detail')) {
+        rowEl.querySelector(':scope > .rs')?.remove();
+        rowEl.removeAttribute('aria-selected');
+        continue;
+      }
       const cell = lead(rowEl, () => el('div', 'rs', { role: 'gridcell' }));
       if (!cell) {
         rowEl.removeAttribute('aria-selected');
@@ -235,6 +247,10 @@ export class EditUi<T extends Record<string, unknown>> {
       }
       if (picked) rowEl.setAttribute('aria-selected', 'true');
       else rowEl.removeAttribute('aria-selected');
+    }
+    // Pinned rows have nothing to tick, but their columns start where the others do
+    for (const part of this.h.pinned) {
+      for (const rowEl of Array.from(part.querySelectorAll('.row'))) lead(rowEl, () => el('div', 'rs', { role: 'presentation' }));
     }
     this.selectedSpan.textContent = on && state.selectedRowIds.size > 0 ? `${t('selected')}: ${this.h.ctx.num(state.selectedRowIds.size)}` : '';
   }
@@ -262,7 +278,7 @@ export class EditUi<T extends Record<string, unknown>> {
 
   private syncFill(state: GridState<T>): void {
     const range = state.selectionRanges.at(-1);
-    const cell = range && this.fillOn() && !this.h.isEditing() && !state.serverSide.enabled ? this.cellAt(range) : null;
+    const cell = range && this.fillOn() && !this.h.isEditing() && (!state.serverSide.enabled || state.serverSide.editable) ? this.cellAt(range) : null;
     if (!cell) {
       this.fillEl.remove();
       return;
@@ -365,6 +381,7 @@ export class EditUi<T extends Record<string, unknown>> {
     this.fillSource = { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r1, colIndex: n.c1 } };
     const end = () => {
       document.removeEventListener('mouseup', end, true);
+      this.endFill = null;
       const src = this.fillSource;
       this.fillSource = null;
       const target = this.h.ctx.engine.getState().selectionRanges.at(-1);
@@ -374,7 +391,10 @@ export class EditUi<T extends Record<string, unknown>> {
       if (a.r0 !== b.r0 || a.r1 !== b.r1 || a.c0 !== b.c0 || a.c1 !== b.c1) this.h.edit.smartFill(src, target);
     };
     document.addEventListener('mouseup', end, true);
+    this.endFill = () => document.removeEventListener('mouseup', end, true);
   }
+
+  private endFill: (() => void) | null = null;
 
   private onFillOver(e: MouseEvent): void {
     const src = this.fillSource;
@@ -503,6 +523,9 @@ export class EditUi<T extends Record<string, unknown>> {
 
   public destroy(): void {
     this.keys.disarm('c', 'x', 'v');
+    this.endFill?.();
+    this.endFill = null;
+    this.fillSource = null;
     if (this.noticeTimer) clearTimeout(this.noticeTimer);
   }
 }

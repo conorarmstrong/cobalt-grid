@@ -69,8 +69,9 @@ export class EditController<T extends Record<string, unknown>> {
 
   private editable(col: ColumnDef<T> | undefined, row: GridRow<T> | undefined): row is GridRow<T> {
     if (!col || !row || row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading') return false;
-    // Server-side rows are not the engine's to change, so an edit would be reported and then lost
-    return !this.host.engine.getState().serverSide.enabled && this.host.isEditable(col, row);
+    // A server-side source that takes no edits would have them reported and then lost
+    const ss = this.host.engine.getState().serverSide;
+    return (!ss.enabled || Boolean(ss.editable)) && this.host.isEditable(col, row);
   }
 
   private record(label: string, mutations: CellMutation[]): void {

@@ -657,7 +657,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         if (before === nextValue) return { status: 'unchanged' };
       }
 
-      engine.updateCell(rowId, colKey, nextValue);
+      // A server-side source that takes no edits changes nothing
+      if (!engine.updateCell(rowId, colKey, nextValue)) return { status: 'unchanged' };
       const mutation: CellMutation = { rowId, colKey, before, after: nextValue };
       trackUnreadable([mutation], 'after');
       recordHistory(label, [mutation]);
@@ -869,15 +870,19 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       }
 
       // Rows go in first, so a key that cannot be made refuses the whole paste before anything changes
-      // A row whose every cell was refused is not added
-      const asked = new Set(pending.map((e) => e.draft));
-      const newRows = drafts.filter((_d, i) => filled.has(i) || !asked.has(i));
+      // A row that took no cell is not added
+      const newRows = drafts.filter((_d, i) => filled.has(i));
       const addedIds: RowId[] = [];
       if (newRows.length > 0) {
         pasteStepRef.current = mutations;
         try {
           const done = engine.applyTransaction({ add: newRows.map((d) => d.data), source: 'paste' });
           for (const r of done.added) addedIds.push(r.id);
+          const keys = [...filled].sort((x, y) => x - y);
+          trackUnreadable(
+            gated.accepted.flatMap((e) => (e.draft === undefined ? [] : [{ rowId: addedIds[keys.indexOf(e.draft)], colKey: e.col.key, before: undefined, after: bindEntry(e.value) }])),
+            'after'
+          );
           result.rowsAdded = done.added.length;
         } catch (err) {
           pasteStepRef.current = null;

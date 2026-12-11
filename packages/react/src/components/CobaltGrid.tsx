@@ -1081,28 +1081,27 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const exportNow = useCallback((format: ExportFormat, options: ExportOptions = {}) => {
     const s = stateRef.current;
     const chosen = chooseExport(s, options);
-    // Formulas leave as A1 text for the layout of the export, in every format
-    const rows = prepareRowsForExport(chosen.rows, chosen.columns);
+    const rows = chosen.rows;
     const cols = chosen.columns;
     const base = options.filename ?? 'grid-export';
     const cut: string[] = [];
-    // The pinned grand total is part of a CSV or XLSX file, as the first or last row
-    // It adds up every row, so it belongs with every row
+    // The pinned grand total is part of a CSV or XLSX file that holds every row, as the first or last row
     const grand = (options.rows ?? 'all') === 'all' ? s.pinnedTopRows.concat(s.pinnedBottomRows).find((r) => r.total === 'grand') : undefined;
+    // A CSV holds values, so formulas go out as what they compute. They are read before they become A1 text.
+    const body = format === 'csv' ? valuesForExport(chosen.rows, cols) : prepareRowsForExport(chosen.rows, cols);
     const withGrand =
       grand && (format === 'csv' || format === 'xlsx')
         ? grand.kind === 'pinned-top'
-          ? [{ ...grand, kind: 'group' as const }, ...rows]
-          : [...rows, { ...grand, kind: 'group' as const }]
-        : rows;
+          ? [{ ...grand, kind: 'group' as const }, ...body]
+          : [...body, { ...grand, kind: 'group' as const }]
+        : body;
     const sheetRows = labelTotalRows(withGrand, cols);
     // Server rows that are not loaded are not in the file
     if (s.serverSide.enabled && (options.rows ?? 'all') === 'all' && (rows.length < s.filteredRowCount || s.serverSide.moreRows)) {
       cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() + (s.serverSide.moreRows ? '+' : '') }));
     }
     if (format === 'csv') {
-      // A CSV holds values, so formulas go out as what they compute
-      downloadBlob(new Blob([exportToCSV(valuesForExport(sheetRows, cols), cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
+      downloadBlob(new Blob([exportToCSV(sheetRows, cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
     } else if (format === 'json') {
       downloadBlob(new Blob([exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
     } else if (format === 'xlsx') {
@@ -1282,7 +1281,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // ---------- Row + header contexts (stable identity) ----------
   const rowSelect = useRowSelection(engine, stateRef);
   const scrollToRowOnly = useCallback((rowIndex: number) => scrollToCell(rowIndex, -1), [scrollToCell]);
-  const rowNumbersApi = useRowNumbers({ engine, stateRef, enabled: rowNumberWidth > 0, scrollToRow: scrollToRowOnly, focus: focusGrid });
+  const rowNumbersApi = useRowNumbers({ engine, stateRef, enabled: rowNumberWidth > 0, scrollToRow: scrollToRowOnly, focus: focusGrid, settle: (ri) => cellEditing.settle(ri) });
   const rowStyling = useRowStyling(getRowClass, getRowStyle);
   const dragRowId = useRef<RowId | null>(null);
   const draggingColumn = useRef<string | null>(null);
@@ -2044,7 +2043,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           if (text === null) return;
           // Only clear once the clipboard holds the data
           void copyText(text).then((ok) => {
-            if (ok) clearRanges([range], 'Cut');
+            if (ok) clearRanges([range], 'Cut', 'cut');
           });
         },
       },

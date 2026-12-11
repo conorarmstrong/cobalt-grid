@@ -262,11 +262,11 @@ describe('pasteAddsRows', () => {
     expect(data(m, 101)).toEqual({ id: 101, secret: 'new', name: 'z' });
   });
 
-  it('skips read-only columns in new rows', () => {
+  it('adds no row for a paste into read-only columns alone', () => {
     const m = mount({ pasteAddsRows: ({ index }) => ({ id: 50 + index }) });
     select(m, 2, 3);
     paste(m, 'a\nb');
-    expect(data(m, 50)).toEqual({ id: 50 });
+    expect(state(m).rawRows).toHaveLength(3);
   });
 
   it('refuses the whole paste when strict keys leave a new row without one', () => {

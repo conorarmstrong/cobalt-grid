@@ -170,7 +170,11 @@ export const CobaltGrid = defineComponent({
     // The `cell-<key>` and `detail` slots are drawn into the cells the element hands over, through Teleport
     const hosts = shallowReactive(new Map<HTMLElement, { id: number; slot: string; arg: unknown }>());
     let hostId = 0;
-    const own = (slot: string) => (host: HTMLElement, arg: unknown) => void hosts.set(host, { id: hostId++, slot, arg });
+    const own = (slot: string) => (host: HTMLElement, arg: unknown) => {
+      const had = hosts.get(host);
+      // The same slot in the same cell keeps its key, so the component inside is updated and not made again
+      hosts.set(host, { id: had?.slot === slot ? had.id : hostId++, slot, arg });
+    };
     const columnsWithSlots = () =>
       props.columns?.map((c) =>
         slots[`cell-${c.key}`]
@@ -184,14 +188,17 @@ export const CobaltGrid = defineComponent({
       },
       { flush: 'post' },
     );
+    let set: { merge?: unknown; server?: unknown; detail?: unknown } = {};
     watch(
       [ready, () => props.autoMergeColumns, () => props.serverSide, () => props.masterDetail],
       () => {
         const grid = el.value;
         if (!ready.value || !grid) return;
-        if (props.autoMergeColumns) grid.autoMergeColumns = props.autoMergeColumns;
-        if (props.serverSide) grid.serverSide = props.serverSide;
-        if (props.masterDetail) grid.masterDetail = props.masterDetail;
+        // Only what differs is set: a source set again loads again, and a prop taken away is undone
+        if (props.autoMergeColumns !== set.merge) grid.autoMergeColumns = props.autoMergeColumns ?? [];
+        if (props.serverSide !== set.server) grid.serverSide = props.serverSide ?? null;
+        if (props.masterDetail !== set.detail) grid.masterDetail = props.masterDetail;
+        set = { merge: props.autoMergeColumns, server: props.serverSide, detail: props.masterDetail };
         if (slots.detail) {
           grid.renderDetailRow = (row, host) => {
             own('detail')(host, { row });

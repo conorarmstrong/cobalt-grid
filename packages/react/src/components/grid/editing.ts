@@ -403,7 +403,9 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
   useEffect(() => {
     if (editingCell) return;
     if (rowEdit.current) {
+      const row = a.current.engine.getRowById(rowEdit.current.rowId);
       rowEdit.current = null;
+      if (row) a.current.props.onRowEditStop?.({ row, changes: [], cancelled: true });
       bump();
     }
     if (open.current) closeCell(true, false);

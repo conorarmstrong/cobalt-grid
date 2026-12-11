@@ -167,4 +167,24 @@ describe('features together', () => {
     expect(lines(await read(texts[1]))).toBe(2);
     vi.restoreAllMocks();
   });
+
+  it('a formula in a CSV of some columns is worked out from the whole grid', async () => {
+    const blobs: Blob[] = [];
+    URL.createObjectURL = vi.fn((b: Blob) => (blobs.push(b), 'blob:x')) as never;
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    await mount({
+      rows: [{ id: 1, name: 'x', n: 10 }, { id: 2, name: 'y', n: '=B1*2' }] as never,
+      columns: [{ key: 'name', title: 'Name' }, { key: 'n', title: 'N', dataType: 'number' }] as never,
+    });
+    act(() => api.engine.setSelectedRowIds([2]));
+    await act(() => api.exportAs('csv', { rows: 'selected', columns: ['n'] }));
+    const text = await new Promise<string>((done) => {
+      const r = new FileReader();
+      r.onload = () => done(String(r.result));
+      r.readAsText(blobs[0]);
+    });
+    expect(text.trim().split(/\r?\n/)[1]).toBe('20');
+    vi.restoreAllMocks();
+  });
 });

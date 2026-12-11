@@ -127,14 +127,16 @@ export function applyChangeGate<T, E extends PendingCellEdit<T>>(
     out.accepted = passed;
     return out;
   }
+  // Rows a paste is about to add have no key yet
+  const rowOf = (e: E): unknown => (e.row.id === '' ? e.row : e.row.id);
   const byRow = new Map<unknown, E[]>();
   for (const e of passed) {
-    const list = byRow.get(e.row.id);
+    const list = byRow.get(rowOf(e));
     if (list) list.push(e);
-    else byRow.set(e.row.id, [e]);
+    else byRow.set(rowOf(e), [e]);
   }
   for (const e of passed) {
-    const group = byRow.get(e.row.id) as E[];
+    const group = byRow.get(rowOf(e)) as E[];
     const message = invalidEntryMessage(e.value, candidateRow(e.row, group), e.col, opts.unreadable);
     if (message === null) out.accepted.push(e);
     else out.invalid.push({ edit: e, message });

@@ -31,6 +31,7 @@ export class Extras<T extends Record<string, unknown>> {
   private input!: HTMLInputElement;
   /** What the bar last drew, so typing is not overwritten */
   private shown: unknown[] = [];
+  private typing = false;
 
   constructor(private h: ExtrasHost<T>) {
     this.style = el('style');
@@ -194,6 +195,13 @@ export class Extras<T extends Record<string, unknown>> {
     const fx = el('span', 'fx', { 'aria-hidden': 'true' });
     fx.textContent = 'fx';
     this.input = el('input', undefined, { type: 'text', spellcheck: 'false', autocomplete: 'off' });
+    this.input.addEventListener('input', () => (this.typing = true));
+    this.input.addEventListener('blur', () => {
+      if (!this.typing) return;
+      this.typing = false;
+      this.shown = [];
+      this.sync(this.h.ctx.engine.getState());
+    });
     this.input.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Enter') {
@@ -225,7 +233,7 @@ export class Extras<T extends Record<string, unknown>> {
     const active = s.activeCell;
     const row = active ? s.visibleRows[active.rowIndex] : undefined;
     const col = active ? s.visibleColumns[active.colIndex] : undefined;
-    if (!row || !col || row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading' || s.serverSide.enabled) return;
+    if (!row || !col || row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading' || (s.serverSide.enabled && !s.serverSide.editable)) return;
     if (!this.h.isEditable(col as ColumnDef<T>, row as GridRow<T>)) return;
     this.h.edit.commit(row as GridRow<T>, col as ColumnDef<T>, coerceEditValue(col, this.input.value), 'Formula Bar Edit');
   }
@@ -237,6 +245,10 @@ export class Extras<T extends Record<string, unknown>> {
     // Redrawn when the cell, or its data, or its columns changed, and not while someone types
     const key = [active?.rowIndex, active?.colIndex, state.dataVersion, state.visibleColumns];
     if (key.every((v, i) => v === this.shown[i])) return;
+    const root = this.input.getRootNode() as Document | ShadowRoot;
+    const sameCell = key[0] === this.shown[0] && key[1] === this.shown[1];
+    if (sameCell && this.typing && root.activeElement === this.input) return;
+    this.typing = false;
     this.shown = key;
     this.address.textContent = active ? this.cellLabel(active.rowIndex, active.colIndex) : ' ';
     if (!active) {

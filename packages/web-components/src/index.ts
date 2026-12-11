@@ -216,7 +216,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   public connectedCallback(): void {
     // A property set before the element was defined sits on the instance and hides the accessor
-    for (const name of ['serverSide', 'renderDetailRow', 'masterDetail', 'autoMergeColumns']) {
+    for (const name of ['serverSide', 'renderDetailRow', 'masterDetail', 'autoMergeColumns', 'contextMenuItems', 'selectedRowIds']) {
       if (Object.prototype.hasOwnProperty.call(this, name)) {
         const value = (this as Record<string, unknown>)[name];
         delete (this as Record<string, unknown>)[name];
@@ -263,6 +263,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     this.syncAttributes();
     this.render();
+    // It may have loaded while the element was out of the page
+    if (!this.rendererCss) this.onRenderers();
     if (typeof MutationObserver !== 'undefined') {
       // An ancestor's dir can change without any attribute on the element changing
       this.dirObserver = new MutationObserver(() => {
@@ -295,6 +297,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.dirObserver?.disconnect();
     this.dirObserver = null;
     if (this.shellMounted) {
+      for (const b of [this.body, this.pinnedTop, this.pinnedBottom]) b.releaseAll();
       this.menu.close(false);
       this.ui?.destroy();
     }
@@ -998,6 +1001,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.header.reset();
     this.ui?.relabel();
     this.extras?.relabel();
+    this.groupPanel?.relabel();
   }
 
   private wireEvents(): void {
@@ -1221,7 +1225,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       ['row-selection', 'undo-buttons', 'export-menu', 'formula-bar'].some((name) => this.hasAttribute(name));
     if (!wanted) return;
     const attach = (mod: NonNullable<ReturnType<typeof editingPart.get>>) => {
-      if (this.edit || !this.shellMounted) return;
+      // It may arrive after the element has left the page. Coming back asks for it again.
+      if (this.edit || !this.shellMounted || !this.isConnected) return;
       this.attachEditing(mod);
     };
     const ready = editingPart.get();
@@ -1268,6 +1273,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       viewport: this.viewportEl,
       header: this.header.el,
       body: this.body.el,
+      pinned: [this.pinnedTop.el, this.pinnedBottom.el],
       actions: this.actionsEl,
       exportButtons: this.exportBtns,
       status: this.statusEl,
@@ -1302,6 +1308,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     Promise.all([editingPart.load(), extrasPart.load()]).then(
       ([editing, mod]) => {
         this.extrasPending = false;
+        if (!this.isConnected) return;
         if (!this.edit && this.shellMounted) this.attachEditing(editing);
         if (!this.extras && this.shellMounted && this.edit) this.extras = mod.createExtras(this.extrasHost(this.edit));
         if (this.extras) fn(this.extras);
@@ -1338,7 +1345,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (this.extras) {
       this.extras.setFormulaBar(want);
       this.extras.sync(state);
-    } else if (want) {
+    } else if (want && extrasPart.status() !== 'failed' && editingPart.status() !== 'failed') {
       this.withExtras((extras) => {
         extras.setFormulaBar(true);
         extras.sync(this.engine.getState());
@@ -1363,11 +1370,15 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.shadow.appendChild(style);
   }
 
+  private rendererCss = false;
+
   /** The renderers module loaded: badges, bars, custom cells, `cellStyle` and the flash can be drawn. */
   private onRenderers(): void {
     const m = this.parts.renderers.get();
-    if (!m || !this.shellMounted) return;
-    this.addCss(m.RENDERER_CSS);
+    if (!m || !this.shellMounted || !this.isConnected) return;
+    // Each of the three bodies says when its renderers are in
+    if (!this.rendererCss) this.addCss(m.RENDERER_CSS);
+    this.rendererCss = true;
     for (const b of [this.body, this.pinnedTop, this.pinnedBottom]) b.invalidate();
     this.paint();
   }
@@ -1377,7 +1388,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (this.chromeAsked) return;
     this.chromeAsked = true;
     void this.parts.chrome.load().then((m) => {
-      if (!m || !this.shellMounted) return;
+      if (!m || !this.shellMounted || !this.isConnected) {
+        // Loaded after the element left the page, so asked for again when it comes back
+        if (m) this.chromeAsked = false;
+        return;
+      }
       this.addCss(m.CHROME_CSS);
       const navHooks: HeaderNavHooks<T> = {
         layout: () => this.layout,
@@ -1613,12 +1628,25 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.scale = scale;
     const rowRange = virt.computeViewport(scale.virtualTop, 0, bodyHeight || 1, width).rowRange;
 
+    // A merged cell is drawn by its first row, so that row stays while any of the cell is in view
+    const rowItems = [...rowRange.items];
+    if (spans && rowItems.length > 0) {
+      const top = rowItems[0].index;
+      const anchors = new Set<number>();
+      for (const { ci } of layout.cols) {
+        let r = top;
+        while (r > 0 && spans.get(`${r}:${ci}`)?.covered) r--;
+        if (r < top && (spans.get(`${r}:${ci}`)?.rowSpan ?? 1) > top - r) anchors.add(r);
+      }
+      for (const index of [...anchors].sort((a, b) => b - a)) rowItems.unshift({ index, offset: virt.getRowOffset(index), size: virt.getRowHeight(index) });
+    }
+
     this.body.renderDetail = this.detailRenderer;
     this.body.update({
       state,
       layout,
       scale,
-      rowItems: rowRange.items,
+      rowItems,
       centerVisible,
       rowWidth,
       rects,
@@ -1712,6 +1740,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       for (const range of state.selectionRanges) {
         const n = normalizeRect(range);
         for (let r = n.r0; r <= n.r1; r++) {
+          // It carries the data of the row above it
+          if (state.visibleRows[r]?.kind === 'detail') continue;
           for (let c = n.c0; c <= n.c1; c++) {
             const v = this.evaluateCell(r, c);
             if (typeof v === 'number' && Number.isFinite(v)) {

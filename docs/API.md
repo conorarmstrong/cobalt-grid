@@ -2139,7 +2139,7 @@ The element does not have these React grid features:
 
 `pasteAddsRows` lets a paste that runs past the last row add rows for the rest. Pass `true` to add empty records, or a function `({ index, rowIndex }) => T` to make each record. `index` counts from 0 over the new rows of this paste.
 
-- The new rows hold the pasted values. Cells in read-only columns are skipped, and counted in `skipped`.
+- The new rows hold the pasted values. Cells in read-only columns are skipped, and counted in `skipped`. A row that takes no cell is not added.
 - The new rows and the changes to cells already there are one undo step. `onRowsChanged` fires once, with source `'paste'`. The new cells are not sent to `onCellValueChanged`, since the rows carry them.
 - `PasteResult.rowsAdded` is the number of rows added. It is absent when none were.
 - Keys come from `getRowId`, then an `id` field on the record, then the positional `row-N` form. When `strictRowKeys` is on and a new row has no real key, or its key is taken, nothing is pasted. `PasteResult.refused` holds the reason and the grid shows it in a notice.

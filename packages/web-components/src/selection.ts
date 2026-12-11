@@ -230,6 +230,8 @@ export class SelectionController<T extends Record<string, unknown>> {
     const cols = s.visibleColumns;
     const headers = withHeaders ? cols.map((c) => c.title) : undefined;
     const value = (r: number, c: number): unknown => {
+      // A detail panel carries the data of the row above it
+      if (s.visibleRows[r]?.kind === 'detail') return '';
       const v = this.ctx.copyCell(r, c);
       if (guard && typeof v === 'string' && FORMULA_LOOKALIKE.test(v)) {
         const col = cols[c];
@@ -256,7 +258,7 @@ export class SelectionController<T extends Record<string, unknown>> {
     for (let r = n.r0; r <= n.r1; r++) {
       html += '<tr>';
       for (let c = n.c0; c <= n.c1; c++) {
-        const v = this.ctx.copyCell(r, c);
+        const v = s.visibleRows[r]?.kind === 'detail' ? '' : this.ctx.copyCell(r, c);
         // Tells Excel that this is text, so a cell that only looks like a formula does not run
         html += typeof v === 'string' && /^[=+\-@]/.test(v) ? cell('td', v).replace('<td>', `<td style="mso-number-format:'\\@'">`) : cell('td', v);
       }

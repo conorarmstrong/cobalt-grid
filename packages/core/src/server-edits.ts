@@ -113,6 +113,11 @@ export class ServerEdits<T> {
         const col = this.host.column(u.colKey);
         if (!row || !col) continue;
         let e = this.at(u.rowId, u.colKey);
+        // Undo of an edit the server refused asks for what is there already
+        if (!e && Object.is(this.host.readCell(row, col), u.value)) {
+          applied++;
+          continue;
+        }
         if (e) {
           e.latest = u.value;
           e.dirty = true;
