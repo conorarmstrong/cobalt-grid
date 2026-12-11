@@ -3,6 +3,8 @@
 import { useEffect, useRef } from 'react';
 import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect.js';
 import type {
+  CellAddress,
+  CellRange,
   ColumnFilter,
   ColumnKey,
   GridEngine,
@@ -26,6 +28,18 @@ export interface CobaltColumnState {
   hiddenColumns: ColumnKey[];
   /** Pinned side per column key. `null` or a missing key means not pinned. */
   pinnedColumns: Record<ColumnKey, PinPosition>;
+}
+
+/** A cell, by the id of its row and the key of its column. It follows its row through sorting and filtering. */
+export interface CobaltCellAddress {
+  rowId: RowId;
+  colKey: ColumnKey;
+}
+
+/** A block of cells from `start` to `end`, both corners included */
+export interface CobaltCellRange {
+  start: CobaltCellAddress;
+  end: CobaltCellAddress;
 }
 
 /** The parts of grouping that `onGroupingChange` reports. Expanded groups have their own prop. */
@@ -58,6 +72,12 @@ export interface CobaltGridControlledProps {
   /** Expanded state per group key. Controlled with `onExpandedGroupsChange`. */
   expandedGroups?: Record<string, boolean>;
   onExpandedGroupsChange?: (expandedGroups: Record<string, boolean>) => void;
+  /** The active cell, or `null` for none. Controlled with `onActiveCellChange`. */
+  activeCell?: CobaltCellAddress | null;
+  onActiveCellChange?: (activeCell: CobaltCellAddress | null) => void;
+  /** The selected blocks of cells. Controlled with `onCellSelectionChange`. */
+  cellSelection?: CobaltCellRange[];
+  onCellSelectionChange?: (cellSelection: CobaltCellRange[]) => void;
 }
 
 type ControlledProps<T> = CobaltGridControlledProps &
@@ -158,6 +178,27 @@ function columnStateEqual(a: InternalColumnState, b: InternalColumnState): boole
   );
 }
 
+function addressOf(a: CellAddress | null | undefined): CobaltCellAddress | null {
+  return a && a.rowId !== undefined && a.colKey !== undefined ? { rowId: a.rowId, colKey: a.colKey } : null;
+}
+
+function rangesOf(ranges: CellRange[]): CobaltCellRange[] {
+  const out: CobaltCellRange[] = [];
+  for (const r of ranges) {
+    const start = addressOf(r.start);
+    const end = addressOf(r.end);
+    if (start && end) out.push({ start, end });
+  }
+  return out;
+}
+
+/** The place of a cell in the rows and columns now shown, or null when its row or column is not shown */
+function locate<T>(state: GridState<T>, a: CobaltCellAddress): CellAddress | null {
+  const rowIndex = state.visibleRows.findIndex((r) => r?.id === a.rowId);
+  const colIndex = state.visibleColumns.findIndex((c) => c.key === a.colKey);
+  return rowIndex < 0 || colIndex < 0 ? null : { rowIndex, colIndex, rowId: a.rowId, colKey: a.colKey };
+}
+
 function buildSlices<T>(props: ControlledProps<T>): Slice<T>[] {
   return [
     slice<T, SortModelItem[]>({
@@ -246,6 +287,30 @@ function buildSlices<T>(props: ControlledProps<T>): Slice<T>[] {
         hiddenColumns: Array.from(v.hiddenColumns),
         pinnedColumns: { ...v.pinnedColumns },
       }),
+    }),
+    // A cell whose row or column is not shown cannot be selected, so it is cleared
+    slice<T, CobaltCellAddress | null>({
+      prop: props.activeCell,
+      onChange: props.onActiveCellChange,
+      deps: (s) => [s.activeCell],
+      read: (s) => addressOf(s.activeCell),
+      write: (e, v) => e.setActiveCell(v ? locate(e.getState(), v) : null),
+    }),
+    slice<T, CobaltCellRange[]>({
+      prop: props.cellSelection,
+      onChange: props.onCellSelectionChange,
+      deps: (s) => [s.selectionRanges],
+      read: (s) => rangesOf(s.selectionRanges),
+      write: (e, v) => {
+        const s = e.getState();
+        const ranges: CellRange[] = [];
+        for (const r of v) {
+          const start = locate(s, r.start);
+          const end = locate(s, r.end);
+          if (start && end) ranges.push({ start, end });
+        }
+        e.setSelectionRanges(ranges);
+      },
     }),
     slice<T, Set<RowId>, RowId[]>({
       prop: props.selectedRowIds,

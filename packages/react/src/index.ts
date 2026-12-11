@@ -8,6 +8,8 @@ export * from './hooks/useCobaltGrid.js';
 export * from './components/CobaltWorkbook.js';
 export {
   useControlledGridState,
+  type CobaltCellAddress,
+  type CobaltCellRange,
   type CobaltColumnState,
   type CobaltGridControlledProps,
   type CobaltGroupingChange,
@@ -21,3 +23,18 @@ export {
   type UseAutoRowHeightOptions,
 } from './hooks/useAutoRowHeight.js';
 export type { RemoteCursor } from './components/grid/remoteCursors.js';
+export type {
+  CellEventParams,
+  CellKeyEventParams,
+  GroupEventParams,
+  GridEventHandlers,
+  HeaderEventParams,
+} from './components/grid/gridEvents.js';
+export type {
+  ColumnEventHandlers,
+  ColumnMovedEvent,
+  ColumnPinnedEvent,
+  ColumnResizedEvent,
+  ColumnVisibilityEvent,
+} from './hooks/useColumnEvents.js';
+export type { PagerParams, PageSizeOption } from './components/grid/Pager.js';

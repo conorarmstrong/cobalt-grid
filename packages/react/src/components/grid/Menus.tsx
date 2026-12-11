@@ -15,6 +15,7 @@ import { resolveFilterType } from './layout.js';
 import { filterProblemText } from './filterProblem.js';
 import { percentBoxText, percentFilterValue } from './percent.js';
 import type { LocaleKey, Translate } from './locale.js';
+import { MenuList, type MenuEntry } from './menuTree.js';
 
 // ==================== POPOVER ====================
 
@@ -111,6 +112,8 @@ export const Popover: React.FC<PopoverProps> = ({
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // An open submenu takes the key first, and closes alone
+        if (ref.current?.querySelector('.cg-submenu')) return;
         e.stopPropagation();
         onClose();
       }
@@ -146,99 +149,7 @@ export const Popover: React.FC<PopoverProps> = ({
 
 // ==================== MENU LIST ====================
 
-export type MenuEntry =
-  | {
-      kind?: 'item';
-      label: string;
-      icon?: IconName;
-      shortcut?: string;
-      checked?: boolean;
-      disabled?: boolean;
-      danger?: boolean;
-      onSelect: () => void;
-    }
-  | { kind: 'separator' };
-
-export const MenuList: React.FC<{
-  items: MenuEntry[];
-  onDone: () => void;
-  /** Let Shift+Tab leave the list, for a menu that has controls before it */
-  allowShiftTab?: boolean;
-}> = ({ items, onDone, allowShiftTab }) => {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const typed = useRef({ text: '', at: 0 });
-
-  useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-  }, []);
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Tab') {
-      if (e.shiftKey && allowShiftTab) return;
-      e.preventDefault();
-      onDone();
-      return;
-    }
-    const typeAhead = e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey;
-    if (!typeAhead && e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
-    e.preventDefault();
-    const buttons = Array.from(
-      ref.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []
-    );
-    if (buttons.length === 0) return;
-    const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    if (typeAhead) {
-      const now = Date.now();
-      const buf = typed.current;
-      buf.text = now - buf.at > 600 ? e.key.toLowerCase() : buf.text + e.key.toLowerCase();
-      buf.at = now;
-      // A repeated single letter cycles, a longer prefix searches from the current item
-      const from = buf.text.length === 1 ? idx + 1 : idx;
-      for (let n = 0; n < buttons.length; n++) {
-        const b = buttons[(from + n) % buttons.length];
-        if (b.textContent?.trim().toLowerCase().startsWith(buf.text)) {
-          b.focus();
-          return;
-        }
-      }
-      return;
-    }
-    let next: number;
-    if (e.key === 'ArrowDown') next = (idx + 1) % buttons.length;
-    else if (e.key === 'ArrowUp') next = (idx - 1 + buttons.length) % buttons.length;
-    else if (e.key === 'Home') next = 0;
-    else next = buttons.length - 1;
-    buttons[next].focus();
-  };
-
-  return (
-    <div className="cg-menu" role="menu" ref={ref} onKeyDown={onKeyDown}>
-      {items.map((item, i) =>
-        item.kind === 'separator' ? (
-          <div key={`sep-${i}`} className="cg-menu-sep" role="separator" />
-        ) : (
-          <button
-            key={`${item.label}-${i}`}
-            type="button"
-            role="menuitem"
-            className={`cg-menu-item${item.danger ? ' cg-menu-item-danger' : ''}`}
-            disabled={item.disabled}
-            onClick={() => {
-              item.onSelect();
-              onDone();
-            }}
-          >
-            <span className="cg-menu-icon">
-              {item.checked ? <Icon name="check" /> : item.icon ? <Icon name={item.icon} /> : null}
-            </span>
-            <span className="cg-menu-label">{item.label}</span>
-            {item.shortcut && <span className="cg-menu-shortcut">{item.shortcut}</span>}
-          </button>
-        )
-      )}
-    </div>
-  );
-};
+export { MenuList, type MenuEntry } from './menuTree.js';
 
 // ==================== FILTER PANEL ====================
 
@@ -635,6 +546,8 @@ export interface ColumnMenuProps<T> {
   onAutoSize: (colKey: string) => void;
   onAutoSizeAll: () => void;
   onClose: () => void;
+  /** Lets the app change the entries of the general tab. It gets the built-in list and returns the whole list. */
+  transformItems?: (defaults: MenuEntry[]) => MenuEntry[];
 }
 
 export function ColumnMenu<T>({
@@ -647,6 +560,7 @@ export function ColumnMenu<T>({
   onAutoSize,
   onAutoSizeAll,
   onClose,
+  transformItems,
 }: ColumnMenuProps<T>) {
   const filterable = column.filterable !== false && column.dataType !== 'sparkline';
   const [tab, setTab] = useState<'general' | 'filter' | 'columns'>(
@@ -669,33 +583,35 @@ export function ColumnMenu<T>({
   const items: MenuEntry[] = [];
   if (sortable) {
     items.push(
-      { label: t('sortAsc'), icon: 'sortAsc', checked: sortItem?.direction === 'asc', onSelect: () => setSort('asc') },
-      { label: t('sortDesc'), icon: 'sortDesc', checked: sortItem?.direction === 'desc', onSelect: () => setSort('desc') }
+      { key: 'sortAsc', label: t('sortAsc'), icon: 'sortAsc', checked: sortItem?.direction === 'asc', onSelect: () => setSort('asc') },
+      { key: 'sortDesc', label: t('sortDesc'), icon: 'sortDesc', checked: sortItem?.direction === 'desc', onSelect: () => setSort('desc') }
     );
-    if (sortItem) items.push({ label: t('clearSort'), onSelect: () => setSort(null) });
-    items.push({ kind: 'separator' });
+    if (sortItem) items.push({ key: 'clearSort', label: t('clearSort'), onSelect: () => setSort(null) });
+    items.push({ kind: 'separator', key: 'separatorSort' });
   }
   items.push(
-    { label: t('pinLeft'), icon: 'pin', checked: pin === 'left', onSelect: () => engine.setColumnPinned(column.key, 'left') },
-    { label: t('pinRight'), icon: 'pin', checked: pin === 'right', onSelect: () => engine.setColumnPinned(column.key, 'right') }
+    { key: 'pinLeft', label: t('pinLeft'), icon: 'pin', checked: pin === 'left', onSelect: () => engine.setColumnPinned(column.key, 'left') },
+    { key: 'pinRight', label: t('pinRight'), icon: 'pin', checked: pin === 'right', onSelect: () => engine.setColumnPinned(column.key, 'right') }
   );
-  if (pin) items.push({ label: t('unpin'), onSelect: () => engine.setColumnPinned(column.key, null) });
+  if (pin) items.push({ key: 'unpin', label: t('unpin'), onSelect: () => engine.setColumnPinned(column.key, null) });
   items.push(
-    { kind: 'separator' },
-    { label: t('autosizeColumn'), icon: 'autosize', onSelect: () => onAutoSize(column.key) },
-    { label: t('autosizeAll'), onSelect: onAutoSizeAll }
+    { kind: 'separator', key: 'separatorSize' },
+    { key: 'autosizeColumn', label: t('autosizeColumn'), icon: 'autosize', onSelect: () => onAutoSize(column.key) },
+    { key: 'autosizeAll', label: t('autosizeAll'), onSelect: onAutoSizeAll }
   );
   if (canGroup) {
     items.push(
-      { kind: 'separator' },
+      { kind: 'separator', key: 'separatorGroup' },
       grouped
         ? {
+            key: 'ungroup',
             label: t('ungroup'),
             icon: 'group',
             onSelect: () =>
               engine.setGrouping({ columns: state.grouping.columns.filter((k) => k !== column.key) }),
           }
         : {
+            key: 'groupBy',
             label: `${t('groupBy')} ${column.title}`,
             icon: 'group',
             onSelect: () => engine.setGrouping({ columns: [...state.grouping.columns, column.key] }),
@@ -703,8 +619,9 @@ export function ColumnMenu<T>({
     );
   }
   items.push(
-    { kind: 'separator' },
+    { kind: 'separator', key: 'separatorHide' },
     {
+      key: 'hideColumn',
       label: t('hideColumn'),
       icon: 'eyeOff',
       disabled: state.visibleColumns.length <= 1,
@@ -737,7 +654,7 @@ export function ColumnMenu<T>({
           </button>
         ))}
       </div>
-      {tab === 'general' && <MenuList items={items} onDone={onClose} allowShiftTab />}
+      {tab === 'general' && <MenuList items={transformItems ? transformItems(items) : items} onDone={onClose} allowShiftTab />}
       {tab === 'filter' && <FilterPanel column={column} engine={engine} state={state} t={t} locale={locale} />}
       {tab === 'columns' && <ColumnsPanel engine={engine} state={state} t={t} />}
     </div>

@@ -2386,3 +2386,59 @@
     background: CanvasText;
   }
 }
+
+/* Submenus */
+.cg-menu-parent {
+  position: relative;
+}
+
+.cg-menu-more {
+  flex: none;
+  color: var(--cg-text-muted);
+}
+
+.cg-submenu {
+  position: fixed;
+  z-index: 10001;
+  min-width: 180px;
+  max-width: min(340px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  color: var(--cg-text);
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: 10px;
+  box-shadow: var(--cg-shadow);
+}
+
+/* Numbered page buttons */
+.cg-page-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cg-page-btn {
+  min-width: 28px;
+  padding: 0 6px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.cg-page-btn[aria-current='page'] {
+  font-weight: 700;
+  color: var(--cg-text);
+  background: var(--cg-accent-soft);
+  border-color: var(--cg-accent);
+}
+
+.cg-page-gap {
+  padding: 0 2px;
+  color: var(--cg-text-muted);
+}
+
+@media (forced-colors: active) {
+  .cg-page-btn[aria-current='page'] {
+    border-width: 2px;
+  }
+}
