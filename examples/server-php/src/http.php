@@ -45,9 +45,15 @@ function cg_json(mixed $v): string
 function cg_common_headers(): void
 {
     header('Cache-Control: no-store');
-    header('Access-Control-Allow-Origin: *');
-    header('Access-Control-Allow-Headers: Cobalt-Protocol, Content-Type, Authorization');
-    header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+    $cors = cg_settings()['cors'];
+    if ($cors !== '') {
+        header('Access-Control-Allow-Origin: ' . $cors);
+        if ($cors !== '*') {
+            header('Vary: Origin');
+        }
+        header('Access-Control-Allow-Headers: Cobalt-Protocol, Content-Type, Authorization');
+        header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+    }
 }
 
 /** Sends a JSON body. $json is already encoded. */

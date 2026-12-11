@@ -1186,7 +1186,25 @@ test('token is required', function () {
     check(http('GET', url('/tables/' . T), null, ['Authorization' => 'Bearer wrong'])['status'] === 401, 'wrong token');
     check(http('GET', url('/tables/' . T), null, ['Authorization' => 'Bearer secret'])['status'] === 200, 'right token');
 });
+test('no CORS headers when a token is set and no origin is given', function () {
+    $r = http('OPTIONS', url('/tables/' . T . '/mutations'));
+    check($r['status'] === 204, 'status');
+    check(!isset($r['headers']['access-control-allow-origin']), 'preflight origin');
+    check(!isset($r['headers']['access-control-allow-headers']), 'preflight headers');
+    $g = http('GET', url('/tables/' . T), null, ['Authorization' => 'Bearer secret']);
+    check(!isset($g['headers']['access-control-allow-origin']), 'reply origin');
+});
 proc_terminate($procC);
+
+echo "\nServer C2: bearer token and one allowed origin\n";
+[$procC2, $base] = start_server($root, "$tmp/c2.sqlite", ['CG_TOKEN' => 'secret', 'CG_CORS_ORIGIN' => 'https://app.example']);
+test('CORS only for the named origin', function () {
+    $r = http('OPTIONS', url('/tables/' . T . '/mutations'));
+    same($r['headers']['access-control-allow-origin'] ?? null, 'https://app.example', 'origin');
+    $g = http('GET', url('/tables/' . T), null, ['Authorization' => 'Bearer secret']);
+    same($g['headers']['access-control-allow-origin'] ?? null, 'https://app.example', 'reply origin');
+});
+proc_terminate($procC2);
 
 foreach (glob("$tmp/*") ?: [] as $file) {
     @unlink($file);

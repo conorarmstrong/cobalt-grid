@@ -67,6 +67,9 @@ Set these as environment variables before starting PHP.
 | `CG_SSE` | off | Set to `1` to serve `/events`. |
 | `CG_CONFORMANCE` | off | Set to `1` to add `/conformance/reset`, which wipes the table. For testing only. |
 | `CG_TOKEN` | none | When set, every request needs `Authorization: Bearer <token>`. SSE also takes `?token=`. |
+| `CG_CORS_ORIGIN` | `*` with no `CG_TOKEN`, else none | The one origin allowed to call the server from a browser, sent as `Access-Control-Allow-Origin`. With `CG_TOKEN` set and this unset, no CORS headers are sent. |
+
+Warning: without `CG_TOKEN` this server has no sign-in and, by default, allows every origin. Any web page you open in the same browser can read and change the table while the server runs. Set `CG_TOKEN`, or bind to a port you do not leave running, before you run it next to other sites.
 
 ### Long polling and SSE need more than one worker
 
