@@ -13,7 +13,7 @@ import {
   type GridEngine,
   type GridRow,
 } from '@cobalt-grid/core';
-import { MAX_CANVAS_HEIGHT } from '../components/grid/layout.js';
+import { drawnScale } from '../components/grid/zoom.js';
 
 export interface RowMeasureContext<T> {
   row: GridRow<T>;
@@ -33,6 +33,7 @@ export function measureRowFromDom<T>(rowEl: HTMLElement, ctx: RowMeasureContext<
   const keys = new Set<string>(ctx.columns.map((c) => c.key));
   const out = new Map<ColumnKey, number>();
   const view = rowEl.ownerDocument.defaultView;
+  const scale = drawnScale(rowEl);
   const border = view ? parseFloat(view.getComputedStyle(rowEl).borderBottomWidth) || 0 : 0;
   rowEl.querySelectorAll<HTMLElement>('[data-ck]').forEach((cell) => {
     const key = cell.getAttribute('data-ck');
@@ -41,7 +42,7 @@ export function measureRowFromDom<T>(rowEl: HTMLElement, ctx: RowMeasureContext<
     if (!content) return;
     const cs = view?.getComputedStyle(cell);
     const pad = cs ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 0;
-    out.set(key, content.getBoundingClientRect().height + pad + border);
+    out.set(key, content.getBoundingClientRect().height / scale + pad + border);
   });
   return out.size > 0 ? out : null;
 }
@@ -61,6 +62,8 @@ export interface UseAutoRowHeightOptions<T> {
   defaultRowHeight: number;
   viewportRef: React.RefObject<HTMLDivElement | null>;
   measure?: RowMeasurer<T>;
+  /** The tallest the scrolling canvas may be */
+  maxCanvas: number;
   /** Height of the body area, read at measuring time */
   getBodyHeight: () => number;
   /** Called after the hook moves the scroll position to keep the visible rows still */
@@ -164,7 +167,7 @@ export function useAutoRowHeight<T>(opts: UseAutoRowHeightOptions<T>): AutoRowHe
     const totalNow = () => (count === 0 ? 0 : virt.getRowOffset(count - 1) + virt.getRowHeight(count - 1));
     const body = o.getBodyHeight();
     const before = totalNow();
-    const vTop = scrollTopToVirtual(el.scrollTop, before, body, MAX_CANVAS_HEIGHT);
+    const vTop = scrollTopToVirtual(el.scrollTop, before, body, o.maxCanvas);
     const anchor = virt.getRowIndexAtOffset(vTop);
     const within = vTop - virt.getRowOffset(anchor);
 
@@ -175,7 +178,7 @@ export function useAutoRowHeight<T>(opts: UseAutoRowHeightOptions<T>): AutoRowHe
     if (!changed) return;
     engine.refreshRowHeights();
 
-    const target = virtualToScrollTop(virt.getRowOffset(anchor) + within, totalNow(), body, MAX_CANVAS_HEIGHT);
+    const target = virtualToScrollTop(virt.getRowOffset(anchor) + within, totalNow(), body, o.maxCanvas);
     if (Math.abs(target - el.scrollTop) >= 1) {
       el.scrollTop = target;
       o.onScrollTop(el.scrollTop);

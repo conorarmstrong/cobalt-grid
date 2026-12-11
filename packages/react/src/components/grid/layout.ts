@@ -10,6 +10,14 @@ export const ROW_SELECT_WIDTH = 38;
  * scrollbar position onto the full virtual height.
  */
 export const MAX_CANVAS_HEIGHT = 10_000_000;
+
+/**
+ * The canvas limit at a zoom. Zooming in makes the canvas larger to the browser, so it gets fewer
+ * pixels. In Firefox a sticky header in a zoomed element stops near 8.9M px.
+ */
+export function maxCanvasHeight(zoom: number): number {
+  return zoom > 1 ? Math.round(8_000_000 / zoom) : MAX_CANVAS_HEIGHT;
+}
 /** Scaled mode re-bases row offsets in steps of this many pixels */
 export const SCALE_REBASE_STEP = 200_000;
 

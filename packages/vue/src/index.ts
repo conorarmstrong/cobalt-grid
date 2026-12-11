@@ -35,6 +35,10 @@ export interface FilterChangeDetail {
   quickSearch: string;
   filters: ColumnFilter[];
 }
+export interface ZoomChangeDetail {
+  zoom: number;
+}
+
 /** Detail of `cobalt-export`. CSV carries `content`, the binary formats carry `byteLength`. */
 export interface ExportDetail {
   format: 'csv' | 'xlsx' | 'pdf';
@@ -67,6 +71,7 @@ const EVENTS = {
   'cobalt-filter-change': 'onCobaltFilterChange',
   'cobalt-rows-changed': 'onCobaltRowsChanged',
   'cobalt-export': 'onCobaltExport',
+  'cobalt-zoom-change': 'onCobaltZoomChange',
 } as const;
 
 const TAG = 'cobalt-grid';
@@ -84,6 +89,10 @@ export const CobaltGrid = defineComponent({
     pagination: { type: Boolean, default: false },
     pageSize: { type: Number, default: undefined },
     editable: { type: Boolean, default: false },
+    /** How large the sheet is drawn, from `0.5` to `2`. */
+    zoom: { type: Number, default: undefined },
+    /** Lets the user zoom, with Ctrl and the mouse wheel and a slider. */
+    zoomControl: { type: Boolean, default: false },
     /** URL the element loads rows from. */
     src: { type: String, default: undefined },
   },
@@ -95,6 +104,7 @@ export const CobaltGrid = defineComponent({
     'cobalt-filter-change': (_detail: FilterChangeDetail) => true,
     'cobalt-rows-changed': (_detail: RowsChangedEvent<Data>) => true,
     'cobalt-export': (_detail: ExportDetail) => true,
+    'cobalt-zoom-change': (_detail: ZoomChangeDetail) => true,
   },
   setup(props, { emit, expose }) {
     const el = shallowRef<CobaltGridElement<Data> | null>(null);
@@ -166,6 +176,9 @@ export const CobaltGrid = defineComponent({
       if (props.src !== undefined) attrs.src = props.src;
       if (props.pagination) attrs.pagination = '';
       if (props.editable) attrs.editable = '';
+      // `^` keeps it an attribute: Vue would set the property, which the element's attribute then overrules
+      if (props.zoom !== undefined) attrs['^zoom'] = props.zoom;
+      if (props.zoomControl) attrs['zoom-control'] = '';
       for (const [name, handler] of Object.entries(EVENTS)) {
         attrs[handler] = (event: Event) => {
           (emit as (name: string, detail: unknown) => void)(name, (event as CustomEvent).detail);

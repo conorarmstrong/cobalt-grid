@@ -229,6 +229,7 @@ History covers cell edits, formula bar edits, paste, cut, clear, fill and boolea
 | Click a row checkbox | Toggle the row. Shift + click selects the range back to the last toggled row. |
 | Click the header checkbox | Select all rows on every page. Group and detail rows are not selected. Click again to clear. |
 | Drag a row handle | With `enableRowDrag`. Drop it on another row to move it to that row's place in the stored order, then `onRowMoved` fires. While a sort is active the visible order does not change. |
+| Ctrl + mouse wheel | With `enableZoom`, zoom the sheet. |
 | Click a chevron | Expand or collapse a group, tree node or master-detail row. |
 
 Dragging does not scroll the grid when you reach an edge. To extend a range past the visible area, scroll first and Shift + click, or use Shift with the arrow keys.

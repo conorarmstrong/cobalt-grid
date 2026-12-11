@@ -111,6 +111,8 @@ export const DEFAULT_LOCALE_TEXT = {
   cannotReadNumber: 'Could not read this as a number. The text was kept.',
   cannotReadDate: 'Could not read this as a date. The text was kept.',
   loadFailed: 'Part of the grid could not be loaded. Check your connection and try again.',
+  zoom: 'Zoom',
+  zoomReset: 'Back to 100%',
   noticeDismiss: 'Dismiss',
   pasteNotice: 'Pasted {applied} cells. {skipped} skipped, {unparsed} kept as text because they could not be read.',
   exportCutRows: 'Export cut short: {n} rows did not fit in the file.',

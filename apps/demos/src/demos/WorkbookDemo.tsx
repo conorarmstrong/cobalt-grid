@@ -84,7 +84,7 @@ export const WorkbookDemo: React.FC = () => {
           <p>Edit a price on Orders and the Summary sheet follows. Import or export the whole workbook as .xlsx.</p>
         </div>
       </div>
-      <CobaltWorkbook defaultSheets={sheets} fileName="cobalt-workbook" height={520} />
+      <CobaltWorkbook gridProps={{ enableZoom: true }} defaultSheets={sheets} fileName="cobalt-workbook" height={520} />
     </div>
   );
 };

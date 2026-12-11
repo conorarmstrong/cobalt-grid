@@ -1989,6 +1989,22 @@
   gap: 6px;
 }
 
+/* The button has a fixed width, so the slider does not move under the pointer */
+.cg-zoom {
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.cg-zoom input {
+  width: 110px;
+  accent-color: var(--cg-accent);
+}
+
+.cg-zoom button {
+  min-width: 52px;
+  justify-content: center;
+}
+
 .cg-pagination {
   gap: 6px;
 }

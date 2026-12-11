@@ -89,6 +89,10 @@ Formulas, Excel and PDF export, menus and charts are downloaded when first used.
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
 | `rowHeight` | `number` | theme default | Row height in px. Falls back to `defaultRowHeight`, then 28 for `compact-terminal`, then 36. Applied live. With an automatic theme, the theme in effect decides. |
+| `zoom` | `number` | none | How large the sheet is drawn, from `0.5` to `2`. `1` is full size. Toolbars, the status bar and menus keep their size. Set it to control the zoom yourself. |
+| `defaultZoom` | `number` | `1` | The zoom to start with, when `zoom` is not set. |
+| `enableZoom` | `boolean` | `false` | Lets the user zoom, with Ctrl and the mouse wheel over the sheet, and with a slider in the status bar. While it is on, Ctrl and the wheel no longer zoom the page there. |
+| `onZoomChange` | `(zoom: number) => void` | none | Fired when the user or `setZoom` asks for another zoom. |
 | `measureRow` | `RowMeasurer<T>` | DOM measurer | Replaces the function that measures a rendered row for [automatic row height](#automatic-row-height). For tests, where there is no layout. |
 | `autoMergeColumns` | `string[]` | none | Column keys whose vertically adjacent identical values are merged into one tall cell. |
 | `loading` | `boolean` | `false` | Shows a loading overlay. For data you fetch yourself. Server-side mode shows its own overlay until the first block arrives. |
@@ -440,6 +444,7 @@ Each standalone component also exports its props type: `SparklineProps`, `Integr
 | `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
 | `exportAs` | `(format: ExportFormat, filename?: string) => Promise<void>` | Downloads a file. Filename without extension, default `grid-export`. Exports all processed rows, not only the current page, and the visible columns. CSV uses formatted values. The XLSX sheet is named `Data`. |
 | `startEditing` | `(rowIndex: number, colIndex: number) => void` | Opens the editor if the cell is editable. Boolean and sparkline cells never open an editor. |
+| `setZoom` | `(zoom: number) => void` | Sets the zoom, from `0.5` to `2`. With a `zoom` prop it only fires `onZoomChange`. |
 | `focus` | `() => void` | Moves keyboard focus to the grid body. |
 
 ### Members from useCobaltGrid
@@ -1376,6 +1381,8 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `locale`, `currency` | string | As the grid options of the same name. `locale` also sets the number format of the counts in the status bar and the pager. |
 | `dir` | `'ltr' \| 'rtl' \| 'auto'` | Direction. `auto`, or no attribute, follows the direction the element inherits, and changes when an ancestor's `dir` changes. |
 | `floating-filters` | boolean attribute | Shows a row of filter inputs under the header. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`. Numbers and dates accept `>5`, `>=5`, `<5`, `<=5`, `=5`, `!=5` and `5..10`. Columns with `options` get a select. |
+| `zoom` | number | How large the sheet is drawn, from `0.5` to `2`. Default `1`. |
+| `zoom-control` | boolean | Lets the user zoom, with Ctrl and the mouse wheel over the sheet, and with a slider in the status bar. |
 | `row-height` | number | Row height in px. Defaults to 28 for `compact-terminal` and 36 otherwise. |
 | `src` | URL | Fetches JSON and loads it. Either an array of objects or `{ columns, rows }`. For an array, columns are created from the first object's keys with capitalised titles. A failure raises `cobalt-load-error` and shows a message. |
 
@@ -1385,6 +1392,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | --- | --- | --- |
 | `columns` | `ColumnDef[]` | Get or set. |
 | `rows` | set: `Array<T \| GridRow<T>>`, get: `GridRow<T>[]` | Setting wraps plain objects. Getting returns the stored rows. |
+| `zoom` | `number` | Get or set the zoom, from `0.5` to `2`. |
 | `gridEngine` | `GridEngine<T>` | Read-only access to the engine, for anything the element does not expose. |
 | `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. Keys the element does not use are ignored. It uses the search, filter, column menu, pager, announcement, `loading`, `retry`, `loadError` and export keys. The export buttons read `exportCsv`, `exportXlsx` and `exportPdf`, which default to `CSV`, `XLSX` and `PDF` in the element, not the longer text the React grid shows. A column made from an untitled table header reads `defaultColumnTitle`, which is `Col {n}` and is used by the element only. See [localeText keys](#localetext-keys). |
 
@@ -1428,6 +1436,7 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-rows-changed` | `{ source, added, removed, moved, replaced }` | Rows are added, removed, moved or re-keyed through the engine, for example `el.gridEngine.addRow(...)`. The detail has the shape of `RowsChangedEvent`. See [Row keys and row events](#row-keys-and-row-events). |
 | `cobalt-export` | `{ format, content }` for CSV, `{ format, byteLength }` for XLSX and PDF | An export button is pressed. |
 | `cobalt-load` | `{ url, rowCount }` | Rows from `src` or `loadFromUrl` are in the grid. |
+| `cobalt-zoom-change` | `{ zoom }` | The user zooms. Setting `zoom` does not raise it. |
 | `cobalt-load-error` | `{ url, error, message }` | A load failed, or inline JSON did not parse (`url` is `null`). Rows already shown stay. The error is also on `el.loadError`. |
 
 ### Keyboard
@@ -1629,6 +1638,8 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `cannotReadNumber` | Could not read this as a number. The text was kept. |
 | `cannotReadDate` | Could not read this as a date. The text was kept. |
 | `loadFailed` | Part of the grid could not be loaded. Check your connection and try again. |
+| `zoom` | Zoom |
+| `zoomReset` | Back to 100% |
 | `noticeDismiss` | Dismiss |
 | `pasteNotice` | Pasted {applied} cells. {skipped} skipped, {unparsed} kept as text because they could not be read. |
 | `exportCutRows` | Export cut short: {n} rows did not fit in the file. |

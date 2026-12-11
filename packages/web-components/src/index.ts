@@ -37,6 +37,7 @@ import {
 import { createTranslator, type LocaleText, type Translate } from './locale.js';
 import { MenuController } from './menu.js';
 import { Pager } from './pager.js';
+import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from './zoom.js';
 import { SelectionController, isFormField, normalizeRect } from './selection.js';
 import { SHADOW_STYLES } from './styles.js';
 
@@ -89,7 +90,7 @@ const ElementBase = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement
  */
 export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends ElementBase {
   public static get observedAttributes(): string[] {
-    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'row-height', 'locale', 'currency', 'dir'];
+    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control'];
   }
 
   private shadow: ShadowRoot;
@@ -121,6 +122,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private retryBtn!: HTMLButtonElement;
   private statusRows!: HTMLSpanElement;
   private statusSelection!: HTMLSpanElement;
+  private zoomLevel = 1;
+  private drawnZoom = 1;
+  private appliedZoom: string | null = null;
+  private zoomBox!: HTMLSpanElement;
+  private zoomSlider!: HTMLInputElement;
+  private zoomReset!: HTMLButtonElement;
   private partError!: HTMLSpanElement;
   private partErrorText!: HTMLSpanElement;
   private partRetry!: HTMLButtonElement;
@@ -297,6 +304,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         this.engine.setPagination({ enabled: pag, pageSize });
       }
     }
+    const zoom = this.getAttribute('zoom');
+    if (zoom !== this.appliedZoom) {
+      this.appliedZoom = zoom;
+      this.zoomLevel = zoom === null ? 1 : clampZoom(parseFloat(zoom));
+    }
+    this.drawZoom();
     const rowHeight = Number(this.getAttribute('row-height')) || THEME_ROW_HEIGHT[this.getAttribute('theme') ?? ''] || 36;
     if (rowHeight !== this.appliedRowHeight) {
       this.appliedRowHeight = rowHeight;
@@ -423,6 +436,16 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   public get gridEngine(): GridEngine<T> {
     return this.engine;
+  }
+
+  /** How large the sheet is drawn, from `0.5` to `2`. Toolbars and menus keep their size. */
+  public get zoom(): number {
+    return this.zoomLevel;
+  }
+
+  public set zoom(zoom: number) {
+    this.zoomLevel = clampZoom(zoom);
+    this.drawZoom();
   }
 
   public set columns(cols: ColumnDef<T>[]) {
@@ -760,7 +783,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     });
     this.partError.append(this.partErrorText, ' ', this.partRetry);
     this.partError.hidden = true;
-    status.append(this.statusRows, this.partError, this.statusSelection);
+    this.zoomBox = el('span', 'zoom');
+    this.zoomSlider = el('input', undefined, { type: 'range', min: String(ZOOM_MIN * 100), max: String(ZOOM_MAX * 100), step: '10' });
+    this.zoomSlider.addEventListener('input', () => this.userZoom(Number(this.zoomSlider.value) / 100));
+    this.zoomReset = el('button', 'btn', { type: 'button' });
+    this.zoomReset.addEventListener('click', () => this.userZoom(1));
+    this.zoomBox.append(this.zoomSlider, this.zoomReset);
+    status.append(this.statusRows, this.partError, this.statusSelection, this.zoomBox);
     wrap.appendChild(status);
 
     this.liveEl = el('div', 'sr-only', { 'aria-live': 'polite', role: 'status' });
@@ -786,6 +815,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     });
     this.wireEvents();
     this.applyLocale();
+    this.drawZoom();
   }
 
   private applyLocale(): void {
@@ -798,12 +828,23 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.exportBtns[0].textContent = t('exportCsv');
     this.exportBtns[1].textContent = t('exportXlsx');
     this.exportBtns[2].textContent = t('exportPdf');
+    this.zoomSlider.setAttribute('aria-label', t('zoom'));
+    this.zoomReset.title = t('zoomReset');
     this.pager.relabel();
     this.header.reset();
   }
 
   private wireEvents(): void {
     const { viewportEl: viewport, gridEl: grid, body } = this;
+    viewport.addEventListener(
+      'wheel',
+      (e) => {
+        if (!e.ctrlKey || !this.hasAttribute('zoom-control')) return;
+        e.preventDefault(); // or the browser zooms the page
+        this.userZoom(wheelZoom(this.zoomLevel, e));
+      },
+      { passive: false }
+    );
     viewport.addEventListener(
       'scroll',
       () => {
@@ -967,11 +1008,42 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     else this.engine.toggleTreeNodeExpanded(String(row.id));
   }
 
+  // ==================== ZOOM ====================
+
+  private drawZoom(): void {
+    if (!this.shellMounted) return;
+    const zoom = this.zoomLevel;
+    const top = this.scale.scaled ? this.scale.virtualTop : this.viewportEl.scrollTop;
+    const moved = zoom !== this.drawnZoom;
+    this.drawnZoom = zoom;
+    if (zoom === 1) this.viewportEl.style.removeProperty('zoom');
+    else this.viewportEl.style.setProperty('zoom', String(zoom));
+    this.zoomBox.hidden = !this.hasAttribute('zoom-control');
+    this.zoomSlider.value = String(Math.round(zoom * 100));
+    const text = this.ctx.num(zoom, { style: 'percent' });
+    this.zoomSlider.setAttribute('aria-valuetext', text);
+    this.zoomReset.textContent = text;
+    if (!moved) return;
+    this.paint();
+    // The scroll bar can map onto the rows differently now, so they are put back where they were
+    this.viewportEl.scrollTop = top / this.scale.ratio;
+    this.paint();
+  }
+
+  /** A zoom the user asked for, which the page is told about */
+  private userZoom(zoom: number): void {
+    const next = clampZoom(zoom);
+    if (next === this.zoomLevel) return;
+    this.zoom = next;
+    this.emit('cobalt-zoom-change', { zoom: next });
+  }
+
   // ==================== COLUMN SIZING ====================
 
   private startResize(e: MouseEvent, col: ColumnDef<T>, width: number): void {
     const startX = e.clientX;
-    const move = (ev: MouseEvent) => this.engine.setColumnWidth(col.key, width + (this.rtl ? startX - ev.clientX : ev.clientX - startX));
+    const scale = drawnScale(this.viewportEl);
+    const move = (ev: MouseEvent) => this.engine.setColumnWidth(col.key, width + (this.rtl ? startX - ev.clientX : ev.clientX - startX) / scale);
     const up = () => {
       document.removeEventListener('mousemove', move, true);
       document.removeEventListener('mouseup', up, true);
@@ -1093,7 +1165,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const virt = this.engine.getVirtualizer();
     const rowCount = state.visibleRows.length;
     const total = rowCount === 0 ? 0 : virt.getRowOffset(rowCount - 1) + virt.getRowHeight(rowCount - 1);
-    const scale = computeRowScale(total, bodyHeight, vp.scrollTop);
+    const scale = computeRowScale(total, bodyHeight, vp.scrollTop, this.zoomLevel);
     this.scale = scale;
     const rowRange = virt.computeViewport(scale.virtualTop, 0, bodyHeight || 1, width).rowRange;
 

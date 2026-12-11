@@ -54,7 +54,7 @@ import { Notice, useNotice, type NoticeAction } from './grid/notice.js';
 import type { MenuEntry } from './grid/Menus.js';
 import { Icon } from './grid/icons.js';
 import {
-  MAX_CANVAS_HEIGHT,
+  maxCanvasHeight,
   SCALE_REBASE_STEP,
   columnStepForKey,
   computeCenterColumnRange,
@@ -70,6 +70,7 @@ import {
 import { useScrollAnchor } from './grid/useScrollAnchor.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
+import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from './grid/zoom.js';
 import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 
 export type CobaltGridTheme =
@@ -93,6 +94,8 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   /** Downloads the grid as a file. Resolves once the file has been handed to the browser. */
   exportAs: (format: ExportFormat, filename?: string) => Promise<void>;
   startEditing: (rowIndex: number, colIndex: number) => void;
+  /** Sets how large the sheet is drawn, from `0.5` to `2`. With a `zoom` prop it only fires `onZoomChange`. */
+  setZoom: (zoom: number) => void;
   focus: () => void;
 }
 
@@ -139,6 +142,14 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   enableFillHandle?: boolean;
   /** Row height in px. Defaults follow the theme (28 for compact-terminal, 36 otherwise). */
   rowHeight?: number;
+  /** How large the sheet is drawn, from `0.5` to `2`. `1` is full size. Toolbars and menus keep their size. */
+  zoom?: number;
+  /** The zoom to start with, when you do not set `zoom`. Default `1`. */
+  defaultZoom?: number;
+  /** Lets the user zoom, with Ctrl and the mouse wheel and a slider in the status bar. Default `false`. */
+  enableZoom?: boolean;
+  /** Fired when the user or `api.setZoom` asks for another zoom */
+  onZoomChange?: (zoom: number) => void;
   /** Replace the DOM measurer used by automatic row height. For tests, where there is no layout. */
   measureRow?: RowMeasurer<T>;
   autoMergeColumns?: string[];
@@ -240,6 +251,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     enableRowDrag = false,
     enableFillHandle = true,
     rowHeight,
+    zoom: zoomProp,
+    defaultZoom = 1,
+    enableZoom = false,
+    onZoomChange,
     measureRow,
     autoMergeColumns,
     loading = false,
@@ -389,6 +404,38 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     engine.setDefaultRowHeight(effectiveRowHeight);
   }, [engine, effectiveRowHeight]);
 
+  // ---------- Zoom ----------
+  const [ownZoom, setOwnZoom] = useState(() => clampZoom(defaultZoom));
+  const zoom = zoomProp === undefined ? ownZoom : clampZoom(zoomProp);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const zoomPropRef = useRef(zoomProp);
+  zoomPropRef.current = zoomProp;
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
+  const setZoom = useCallback((value: number) => {
+    const next = clampZoom(value);
+    if (next === zoomRef.current) return;
+    if (zoomPropRef.current === undefined) {
+      // The wheel can turn again before the grid draws
+      zoomRef.current = next;
+      setOwnZoom(next);
+    }
+    onZoomChangeRef.current?.(next);
+  }, []);
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el || !enableZoom) return;
+    // React's own wheel listener is passive, so it could not stop the browser zooming the page
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setZoom(wheelZoom(zoomRef.current, e));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [enableZoom, setZoom]);
+
   // ---------- Measure viewport and sticky chrome ----------
   useIsomorphicLayoutEffect(() => {
     const el = viewportRef.current;
@@ -464,6 +511,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     defaultRowHeight: effectiveRowHeight,
     viewportRef,
     measure: measureRow,
+    maxCanvas: maxCanvasHeight(zoom),
     getBodyHeight: () => bodyHeightRef.current,
     onScrollTop: (top) => setScroll((prev) => (prev.top === top ? prev : { ...prev, top })),
   });
@@ -472,8 +520,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [virtualizer, rowCount, state.visibleRows, effectiveRowHeight, autoRowHeight.version]
   );
-  const scaled = totalRowsHeight > MAX_CANVAS_HEIGHT;
-  const canvasHeight = scaled ? MAX_CANVAS_HEIGHT : totalRowsHeight;
+  const maxCanvas = maxCanvasHeight(zoom);
+  const scaled = totalRowsHeight > maxCanvas;
+  const canvasHeight = scaled ? maxCanvas : totalRowsHeight;
   const maxScrollTop = Math.max(1, canvasHeight - bodyViewHeight);
   const scaleRatio = scaled ? (totalRowsHeight - bodyViewHeight) / maxScrollTop : 1;
   const virtualTop = scaled ? Math.min(scroll.top, maxScrollTop) * scaleRatio : scroll.top;
@@ -493,6 +542,23 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   scaleRef.current = { scaled, scaleRatio, bodyViewHeight, virtualTop };
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
+
+  // Zooming can change how the scroll bar maps onto the rows, so the rows are put back where they were
+  const lastVirtualTop = useRef(0);
+  const zoomSeen = useRef(zoom);
+  useIsomorphicLayoutEffect(() => {
+    const el = viewportRef.current;
+    if (el && zoomSeen.current !== zoom) {
+      zoomSeen.current = zoom;
+      // The window on the rows has changed size too, and has not been measured yet
+      const body = Math.max(0, el.clientHeight - chrome.header - chrome.bottom);
+      el.scrollTop = scaled ? (lastVirtualTop.current * (canvasHeight - body)) / (totalRowsHeight - body) : lastVirtualTop.current;
+      const top = el.scrollTop;
+      setScroll((prev) => (prev.top === top ? prev : { ...prev, top }));
+    } else {
+      lastVirtualTop.current = virtualTop;
+    }
+  }, [zoom, chrome.header, chrome.bottom, scaled, canvasHeight, totalRowsHeight, virtualTop]);
 
   // Server-side: request the blocks under the viewport (debounced while flinging)
   const serverSide = state.serverSide.enabled;
@@ -849,6 +915,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       startEditing: (rowIndex: number, colIndex: number) => {
         startEditing(rowIndex, colIndex);
       },
+      setZoom,
       focus: focusGrid,
     };
     return new Proxy(target, {
@@ -860,7 +927,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return prop in obj || prop in hookRef.current;
       },
     }) as unknown as CobaltGridApi<T>;
-  }, [autoSizeColumns, engine, exportAs, focusGrid, scrollToCell, startEditing]);
+  }, [autoSizeColumns, engine, exportAs, focusGrid, scrollToCell, setZoom, startEditing]);
 
   const readyFired = useRef(false);
   useEffect(() => {
@@ -1029,12 +1096,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const col = lay.columns[colIndex];
     if (!col) return;
     const startX = e.clientX;
+    const scale = drawnScale(viewportRef.current);
     const startWidth = lay.widths[colIndex];
     const rightPinned = colIndex >= lay.centerEnd;
     let latest = startWidth;
     rootRef.current?.classList.add('cg-resizing');
     const onMove = (ev: MouseEvent) => {
-      const delta = (ev.clientX - startX) * (rtl ? -1 : 1);
+      const delta = ((ev.clientX - startX) / scale) * (rtl ? -1 : 1);
       latest = startWidth + (rightPinned ? -delta : delta);
       if (resizeFrame.current) return;
       resizeFrame.current = requestAnimationFrame(() => {
@@ -1850,7 +1918,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           aria-multiselectable="true"
           aria-busy={showLoading || undefined}
           aria-activedescendant={headerNav.activeId ?? (state.activeCell ? `${gridId}-active` : undefined)}
-          style={{ '--cg-viewport-width': `${viewport.width}px` } as React.CSSProperties}
+          style={{ '--cg-viewport-width': `${viewport.width}px`, ...(zoom !== 1 ? { zoom } : null) } as React.CSSProperties}
           onScroll={onScroll}
           onKeyDown={onKeyDown}
           onCopy={(e) => onCopy(e)}
@@ -1945,7 +2013,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       )}
 
       {showStatusBar && (
-        <StatusBar state={state} t={t} locale={gridOptions.locale} engine={engine} stats={selectionStats} loading={serverSide && state.serverSide.loading} />
+        <StatusBar state={state} t={t} locale={gridOptions.locale} engine={engine} stats={selectionStats} loading={serverSide && state.serverSide.loading} zoom={enableZoom ? zoom : undefined} onZoom={setZoom} />
       )}
 
       <div className="cg-sr-only" aria-live="polite">
@@ -2044,6 +2112,9 @@ interface StatusBarProps<T> {
   locale?: string;
   stats: ReturnType<typeof computeSelectionStats> | null;
   loading: boolean;
+  /** Undefined when the user may not zoom */
+  zoom?: number;
+  onZoom: (zoom: number) => void;
 }
 
 function fmt(n: number | null | undefined, locale?: string): string {
@@ -2051,7 +2122,7 @@ function fmt(n: number | null | undefined, locale?: string): string {
   return n.toLocaleString(locale, { maximumFractionDigits: 2 });
 }
 
-function StatusBar<T>({ state, engine, t, locale, stats, loading }: StatusBarProps<T>) {
+function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom }: StatusBarProps<T>) {
   const { pagination } = state;
   const num = (n: number) => n.toLocaleString(locale);
   return (
@@ -2141,6 +2212,24 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading }: StatusBarPro
           </button>
           <button type="button" className="cg-btn cg-btn-icon" disabled={pagination.pageIndex >= state.pageCount - 1} onClick={() => engine.setPageIndex(state.pageCount - 1)} aria-label={t('lastPage')} title={t('lastPage')}>
             <Icon name="chevronsRight" />
+          </button>
+        </div>
+      )}
+
+      {zoom !== undefined && (
+        <div className="cg-status-group cg-zoom">
+          <input
+            type="range"
+            min={ZOOM_MIN * 100}
+            max={ZOOM_MAX * 100}
+            step={10}
+            value={Math.round(zoom * 100)}
+            aria-label={t('zoom')}
+            aria-valuetext={zoom.toLocaleString(locale, { style: 'percent' })}
+            onChange={(e) => onZoom(Number(e.target.value) / 100)}
+          />
+          <button type="button" className="cg-btn cg-btn-chip" title={t('zoomReset')} onClick={() => onZoom(1)}>
+            {zoom.toLocaleString(locale, { style: 'percent' })}
           </button>
         </div>
       )}

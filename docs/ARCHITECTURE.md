@@ -237,7 +237,7 @@ The column menu, context menu, export menu and columns panel render into `docume
 
 Browsers cap the height of an element, near 17.8 million px in Firefox and 33.5 million px in Chrome and Safari. A grid of 300,000 rows at 36 px is already 10.8 million px tall.
 
-When the total row height exceeds 10,000,000 px, the grid stops giving the scroll area its true height. The scroll container's content is fixed at 10,000,000 px, and the scroll position is mapped to a virtual position:
+When the total row height exceeds 10,000,000 px, or 8,000,000 px divided by the zoom when zoomed in, the grid stops giving the scroll area its true height. The scroll container's content is fixed at 10,000,000 px, and the scroll position is mapped to a virtual position:
 
 ```text
  scaled      = totalRowsHeight > 10,000,000

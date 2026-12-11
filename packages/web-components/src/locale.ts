@@ -71,6 +71,8 @@ export const DEFAULT_LOCALE = {
   exportPdf: 'PDF',
   loading: 'Loading',
   retry: 'Retry',
+  zoom: 'Zoom',
+  zoomReset: 'Back to 100%',
   defaultColumnTitle: 'Col {n}',
 } as const;
 

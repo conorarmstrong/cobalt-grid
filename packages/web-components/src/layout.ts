@@ -6,6 +6,14 @@ import type { ColumnDef, GridState, PinPosition } from '@cobalt-grid/core';
  * full virtual height. Same limits as the React grid.
  */
 export const MAX_CANVAS_HEIGHT = 10_000_000;
+
+/**
+ * The canvas limit at a zoom. Zooming in makes the canvas larger to the browser, so it gets fewer
+ * pixels. In Firefox a sticky header in a zoomed element stops near 8.9M px.
+ */
+export function maxCanvasHeight(zoom: number): number {
+  return zoom > 1 ? Math.round(8_000_000 / zoom) : MAX_CANVAS_HEIGHT;
+}
 /** Scaled mode re-bases row offsets in steps of this many pixels. */
 export const SCALE_REBASE_STEP = 200_000;
 /** A viewport is never measured larger than this, so a missing height cannot render every row. */
@@ -77,9 +85,10 @@ export interface RowScale {
 }
 
 /** Maps the real scrollTop onto the virtual row space, scaling when the grid is taller than a browser allows. */
-export function computeRowScale(totalRowsHeight: number, bodyHeight: number, scrollTop: number): RowScale {
-  const scaled = totalRowsHeight > MAX_CANVAS_HEIGHT;
-  const canvasHeight = scaled ? MAX_CANVAS_HEIGHT : totalRowsHeight;
+export function computeRowScale(totalRowsHeight: number, bodyHeight: number, scrollTop: number, zoom = 1): RowScale {
+  const maxCanvas = maxCanvasHeight(zoom);
+  const scaled = totalRowsHeight > maxCanvas;
+  const canvasHeight = scaled ? maxCanvas : totalRowsHeight;
   const maxScrollTop = Math.max(1, canvasHeight - bodyHeight);
   const ratio = scaled ? (totalRowsHeight - bodyHeight) / maxScrollTop : 1;
   const clamped = Math.min(scrollTop, maxScrollTop);

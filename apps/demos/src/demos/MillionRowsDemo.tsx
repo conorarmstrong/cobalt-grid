@@ -252,6 +252,7 @@ export const MillionRowsDemo: React.FC = () => {
 
       {rows ? (
         <CobaltGrid<BigRow>
+          enableZoom
           key={rows.length}
           theme="obsidian"
           rows={rows}

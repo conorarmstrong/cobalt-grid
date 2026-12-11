@@ -110,6 +110,8 @@ export const es: LocaleText = {
   cannotReadNumber: 'No se pudo leer como número. Se conservó el texto.',
   cannotReadDate: 'No se pudo leer como fecha. Se conservó el texto.',
   loadFailed: 'No se pudo cargar una parte de la cuadrícula. Compruebe su conexión e inténtelo de nuevo.',
+  zoom: 'Zoom',
+  zoomReset: 'Volver al 100 %',
   noticeDismiss: 'Cerrar',
   pasteNotice: '{applied} celdas pegadas. {skipped} omitidas, {unparsed} conservadas como texto por no poder leerse.',
   exportCutRows: 'Exportación recortada: {n} filas no cabían en el archivo.',

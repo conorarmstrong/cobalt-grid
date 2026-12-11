@@ -262,6 +262,7 @@ const PlanSheet: React.FC<PlanSheetProps> = ({ initialRows, store, apiRef, onCha
       showFormulaBar
       showStatusBar
       enableColumnMenu={false}
+      enableZoom
       rowHeight={30}
       height={600}
       onCellValueChanged={onChange}
@@ -296,6 +297,7 @@ const GallerySheet: React.FC<GallerySheetProps> = ({ initialRows, store, apiRef 
       showFormulaBar
       showStatusBar
       enableColumnMenu={false}
+      enableZoom
       rowHeight={30}
       height={600}
     />

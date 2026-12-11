@@ -38,13 +38,13 @@ const grid = ref<CobaltGridHandle | null>(null);
 
 ## Props
 
-`rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable` and `src`. They map to the element's attributes and properties.
+`rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom` and `zoomControl`. They map to the element's attributes and properties.
 
 Any other attribute or listener, such as `@cobalt-future-event`, passes through to the element. A new element feature works before this package knows about it.
 
 ## Events
 
-`cobalt-cell-edit`, `cobalt-sort-change`, `cobalt-row-click`, `cobalt-filter-change`, `cobalt-rows-changed` and `cobalt-export`. Each handler gets the event `detail`, not the `CustomEvent`. The detail types are exported:
+`cobalt-cell-edit`, `cobalt-sort-change`, `cobalt-row-click`, `cobalt-filter-change`, `cobalt-rows-changed`, `cobalt-export` and `cobalt-zoom-change`. Each handler gets the event `detail`, not the `CustomEvent`. The detail types are exported:
 
 | Event | Detail type | Fields |
 | --- | --- | --- |
@@ -52,6 +52,7 @@ Any other attribute or listener, such as `@cobalt-future-event`, passes through 
 | `cobalt-sort-change` | `SortChangeDetail` | `sortModel` |
 | `cobalt-row-click` | `RowClickDetail<T>` | `rowId`, `row` |
 | `cobalt-filter-change` | `FilterChangeDetail` | `quickSearch`, `filters` |
+| `cobalt-zoom-change` | `ZoomChangeDetail` | `zoom` |
 | `cobalt-export` | `ExportDetail` | `format` (`'csv'`, `'xlsx'` or `'pdf'`), then `content` for CSV or `byteLength` for the binary formats |
 
 ## v-model
