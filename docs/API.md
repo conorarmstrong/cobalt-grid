@@ -47,12 +47,12 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 
 ### Loading parts on demand
 
-Formulas, Excel and PDF export, menus and charts are downloaded when first used. See [Loading on demand](GETTING_STARTED.md#loading-on-demand).
+Formulas, Excel and PDF export, menus, charts and the searchable drop-down editor are downloaded when first used. See [Loading on demand](GETTING_STARTED.md#loading-on-demand).
 
 | Name | Package | Description |
 | --- | --- | --- |
 | `preload(...parts)` | all three | Loads parts before they are needed, or every part when none is named. Resolves when they are ready and rejects if one cannot be loaded. |
-| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart'`. What `preload` takes in React. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. |
 | `CorePart` | core, web-components | `'formulas' \| 'export'`. What `preload` takes elsewhere. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
 | `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |
@@ -176,6 +176,49 @@ Fingers and pens work as well as the mouse. Nothing needs turning on. The mouse 
 Buttons, chips, expand arrows and the fill handle can be hit within at least 24px. With a coarse pointer, or once a finger or a pen has been used on the grid, the room is 44px. The look does not change, except that the column menu button shows all the time where there is no hover.
 
 While a selection, the fill handle, a row or a column is dragged, the sheet scrolls when the pointer is within 32px of an edge of the scrolling area, or past it. This works for the mouse, a finger and a pen. The speed rises with the distance, from a slow crawl to 2400px a second, in pixels of the sheet, so zoom does not change how fast rows go by. In a scaled sheet of very many rows the speed is in rows too, not in scroll bar pixels. It follows the screen, so it is right in a right-to-left grid.
+| `onCellEditStart` | `(params: CellEditStartParams<T>) => boolean \| void` | none | Before a cell editor opens. Return `false` to stop it. Not called with `editMode="row"`. See [Editing events and checks](#editing-events-and-checks). |
+| `onCellEditStop` | `(params: CellEditStopParams<T>) => void` | none | When a cell editor closes, after the value is saved or the edit is cancelled. |
+| `onBeforeCellChange` | `(params: BeforeCellChangeParams<T>) => BeforeCellChangeResult` | none | Before each cell a user changes is written. Return `false` to refuse it or `{ value }` to store another value. Covers the editor, formula bar, boolean toggle, paste, cut, clear, fill, undo, redo and row edit. |
+| `invalidEdits` | `'keep' \| 'block' \| 'revert'` | `'keep'` | What happens to a typed or pasted value that a validator or the unreadable-entry check rejects. |
+| `editMode` | `'cell' \| 'row'` | `'cell'` | `'row'` opens an editor in every editable cell of the row and saves them together. |
+| `onRowEditStart` | `(params: RowEditStartParams<T>) => boolean \| void` | none | Before a row edit opens. Return `false` to stop it. |
+| `onRowEditStop` | `(params: RowEditStopParams<T>) => boolean \| void` | none | When a row edit ends. Return `false` from a save to keep the editors open. |
+
+#### Editing events and checks
+
+`CobaltGridEditingProps<T>` is the type of the seven editing props above, for code that passes them on. `InvalidEdits` is `'keep' | 'block' | 'revert'`.
+
+`onCellEditStart` gets `CellEditStartParams`: `row`, `column`, `rowIndex`, `colIndex`, `value` (the raw value, or the formula text) and `initialText` (the character typed to start the edit, or `null`). Return `false` and no editor opens. `onCellEditStop` gets `CellEditStopParams`: the same position fields, `value` (what the cell holds now), `cancelled` (Escape, or the row or column went away) and `changed`. A blocked save, see `invalidEdits`, does not close the editor, so it fires no stop.
+
+`onBeforeCellChange` gets `BeforeCellChangeParams`: `row`, `column`, `oldValue` (a formula shows as `A1` text), `newValue` (after `valueParser` and the built-in parsing) and `source`, a `CellChangeSource`:
+
+| `source` | Change |
+| --- | --- |
+| `'edit'` | The cell editor. |
+| `'formulaBar'` | The formula bar. |
+| `'toggle'` | A boolean checkbox or the Space key. |
+| `'paste'` | A paste. |
+| `'cut'` | The clearing half of a cut. |
+| `'clear'` | Delete, Backspace and the context menu. |
+| `'fill'` | The fill handle and Ctrl + D. |
+| `'undo'`, `'redo'` | Undo and redo. |
+| `'rowEdit'` | Saving a row edit. |
+
+Return `false` to refuse the cell. Return `{ value }` to store that value instead, which is then checked by `invalidEdits`. Anything else lets the change through. The callback must answer at once: a promise is not awaited and counts as no answer. A callback that throws refuses the cell. It is not called for a value that is the same as the cell's.
+
+Each cell is asked on its own. A refused cell is left out and the others go ahead. A whole paste, fill, cut, clear or row edit is still one undo step and one `onCellValueChanged`. A refused paste or fill cell is counted in `skipped`. Undo and redo ask for each cell of the step with `oldValue` as what the cell holds and `newValue` as what it would go back to. They can refuse only, since `{ value }` is ignored. A refused cell is dropped from the step, as one changed by someone else is, and the rest of the step runs. The dropped cell is not undone later.
+
+`invalidEdits` uses the column `validators` and the unreadable-entry check (text a number or date column cannot read). A validator with severity `'warning'` never counts as invalid. The mode applies to the editor, the formula bar, paste, fill and row edit. It does not apply to the toggle, cut, clear, undo or redo, which write values the user did not type.
+
+- `'keep'` stores the value and marks the cell, as before.
+- `'block'` keeps the editor open, marks it `aria-invalid`, shows the message in the grid notice and announces it. Enter or Tab tries again. Escape cancels. A click on another cell does not leave the editor. In the formula bar the text stays and focus stays. In a row edit the row stays open with the bad editors marked. The first one takes focus.
+- `'revert'` closes the editor, keeps the old value and shows the `editReverted` notice with the message. In a row edit only the bad cells go back.
+
+Paste and fill in `'block'` or `'revert'` skip a bad cell. It counts in `skipped` of `PasteResult` and in the paste notice, which a fill also shows. Validators see the row as it would be with the new values, including other cells of the same paste or row edit, when the column has no `valueGetter` that hides them.
+
+`valueParser` on a column turns text into a value for typing, the formula bar and paste, before the built-in parsing. It gets the text, the row and the column. A value it returns that is not text is stored as it is, with no further parsing, so `null` clears the cell. Text it returns is read by the built-in parsing, as if it had been typed. `undefined` leaves the original text to the built-in parsing. Text that starts with `=` is a formula when `enableFormulas` is on, and the parser does not see it. An option picked from a drop-down is a value already and skips the parser. A parser that throws is ignored. Percent, locale numbers and dates are read by the built-in parsing, so a parser can stay simple: return `'12'` and the column still decides what that means.
+
+**Row editing.** With `editMode="row"`, Enter, F2 or a double click opens an editor in every editable cell of the row, including checkboxes for boolean columns. The cell you started in has focus. Tab and Shift + Tab move between the editors and wrap round. Enter saves the whole row as one undo step, one `onCellValueChanged` (source `'edit'`) and one `onRowEditStop`. Escape cancels all. Clicking a cell in another row saves the row first. A click in the same row, or outside the grid, leaves the editors open. `onRowEditStop` gets `{ row, changes, cancelled }`. `changes` is the list of cells that will be written. Return `false` for a save to keep the editors open, for example while you confirm with the user. Validation modes apply to the whole row at save time. Each cell still goes through `onBeforeCellChange` with source `'rowEdit'`. The cell events `onCellEditStart` and `onCellEditStop` do not fire in row mode. An editor scrolled out of view, under column virtualisation, keeps its draft and shows it again when it returns. A cell the user did not touch is never written.
 
 #### Formula edits in onCellValueChanged
 
@@ -357,6 +400,9 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `decimals` | `number` | `2` currency, `1` percent, none for number | Fraction digits. |
 | `sparkline` | `SparklineConfig` | line chart | Options for `sparkline`. |
 | `validators` | `CellValidator<T>[]` | none | Checked after each committed edit. See below. |
+| `valueParser` | `(text: string, row: GridRow<T>, column: ColumnDef<T>) => unknown` | none | Turns typed, formula bar and pasted text into a value, before the built-in parsing. See [Editing events and checks](#editing-events-and-checks). |
+| `searchable` | `boolean` | `false` | With `options`, the editor is a drop-down you can type in to narrow the list. See [Searchable drop-down](#searchable-drop-down). |
+| `loadOptions` | `(query: string, row: GridRow<T>) => Promise<SelectOption[]>` | none | Fetches the options of a searchable drop-down as the user types. Replaces the list from `options`. |
 | `colSpan` | `(row: GridRow<T>, rowIndex: number) => number` | none | Columns this cell spans. Clipped at the grid edge and never over a group or detail row. |
 | `rowSpan` | `(row: GridRow<T>, rowIndex: number) => number` | none | Rows this cell spans. Same clipping. |
 | `cellClass` | `string \| ((value: unknown, row: GridRow<T>) => string)` | none | Extra class on the cell. |
@@ -522,8 +568,22 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `column` | `ColumnDef<T>` | The column. |
 | `commit` | `(value: unknown, move?: EditMove) => void` | Saves and closes. String values are coerced by column type, as for the built-in editor. |
 | `cancel` | `() => void` | Closes without saving. |
+| `error` | `string \| undefined` | Set when `invalidEdits="block"` refused the last commit. The editor is still open. Show the message. |
+| `errorTick` | `number \| undefined` | Goes up each time a commit is blocked. A custom editor that stops after one `commit` should accept another when this changes, and take focus back. |
+| `autoFocus` | `boolean \| undefined` | In row editing, `true` for the editor that should have focus. Focus when it becomes `true`. |
+| `rowMode` | `boolean \| undefined` | `true` in row editing. Then `commit` keeps the value as a draft and the editor stays open. `move` of `'right'` or `'left'` goes to the next or previous editor. `'down'` or `'up'` saves the row. |
+| `draft` | `unknown` | In row editing, the value this editor held before it scrolled out of view, if any. |
+| `onDraft` | `(value: unknown) => void \| undefined` | In row editing, call it as the editor's value changes, so the value survives scrolling out of view. |
 
 `EditMove` is `'down' \| 'up' \| 'right' \| 'left' \| null`. It moves the active cell after the edit.
+
+### Searchable drop-down
+
+A column with `searchable: true` and `options`, or with `loadOptions`, edits in a combobox. Its code loads the first time one opens, as menus and charts do, and `preload('search')` loads it early. The list opens in a popover beside the cell, so the grid never clips it. It follows the cell as the grid scrolls, opens above when there is no room below, lines up with the start edge of the cell in right-to-left grids and uses the cell's drawn position under zoom.
+
+With `options` and `searchable`, typing narrows the list to labels that contain the text, ignoring case. With `loadOptions`, the editor asks for the list when it opens and then a quarter of a second after typing stops, with the text typed. It shows a loading line, an empty line, or an error line with a Try again button. An answer to an older query is dropped. `loadOptions` also fills the label of the current value when the answer holds it. The cell value is the chosen option's `value`.
+
+The input has `role="combobox"` with `aria-expanded`, `aria-controls`, `aria-activedescendant` and `aria-autocomplete="list"`. The list is a `listbox` of `option`s. A hidden status line announces loading, the number of options, no matches and errors. Keys are in [Keyboard](KEYBOARD.md#editing).
 
 ### ContextMenuParams
 
@@ -655,13 +715,14 @@ Each standalone component also exports its props type: `SparklineProps`, `Integr
 | `audit` | `AuditGovernanceManager` | Audit log and proposals. |
 | `getEvaluatedValue` | `(rowIndex: number, colIndex: number) => unknown` | Display value. Formula results are computed, and read `'…'` while formulas load. Errors come back as their code, such as `'#DIV/0!'`. |
 | `getRawFormulaOrValue` | `(rowIndex: number, colIndex: number) => unknown` | The stored value, or the formula text. |
-| `commitCellEdit` | `(rowId: RowId, colKey: ColumnKey, nextValue: unknown, label?: string) => void` | Writes one cell, records history and an audit entry, runs validation and fires `onCellValueChanged` with source `'edit'`. Does nothing when the value is unchanged or the row is not in the client-side row array. |
-| `applySmartFill` | `(sourceRange: CellRange, targetRange: CellRange) => void` | Fills the target from the source. Skips non-editable cells. |
+| `commitCellEdit` | `(rowId: RowId, colKey: ColumnKey, nextValue: unknown, label?: string, source?: CellChangeSource) => EditOutcome` | Writes one cell, records history and an audit entry, runs validation and fires `onCellValueChanged` with source `'edit'`. Asks `onBeforeCellChange` with `source`, default `'edit'`, and applies `invalidEdits` for sources that are typed. Does nothing when the value is unchanged or the row is not in the client-side row array. Returns `{ status }`: `'applied'`, `'unchanged'`, `'refused'`, or `'blocked'` or `'reverted'` with a `message`. |
+| `commitCellEdits` | `(edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[], label: string, confirm?: (mutations: CellMutation[]) => boolean) => CellEditsResult` | Writes several cells as one undo step and one `onCellValueChanged`, with source `'rowEdit'` for `onBeforeCellChange`. `confirm` sees the cells that will be written and can stop the write by returning `false`. Returns `{ ok, mutations, invalid, refused }`. With `invalidEdits="block"` nothing is written when a cell is invalid. The row editor uses it. |
+| `applySmartFill` | `(sourceRange: CellRange, targetRange: CellRange) => PasteResult` | Fills the target from the source. Skips non-editable cells. Cells refused by `onBeforeCellChange` or held back by `invalidEdits` count as `skipped`. |
 | `copyRangeToTSV` | `(range: CellRange, includeHeaders?: boolean, guardFormulas?: boolean) => string` | Evaluated values as tab-separated text. With `guardFormulas`, a text cell that is not a formula and starts with `=` gets a leading `'`, so Excel reads it as text. Text that already starts with `'` before such a character gets one more. The grid uses this for its clipboard copy. |
 | `pasteMatrixAt` | `(startRowIndex: number, startColIndex: number, matrix: string[][]) => PasteResult` | As `pasteTSVAt`, for text already read into rows and cells. Applies `processPasteValue` and `pasteAddsRows`. |
 | `pasteTSVAt` | `(startRowIndex: number, startColIndex: number, tsvText: string) => PasteResult` | Pastes a matrix at a position. Skips non-editable cells, group rows, detail rows and cells past the last row or column. Values are coerced by column type. Removes one leading `'` from a cell that starts with `'` and then `=`, `+`, `-` or `@`, which undoes `guardFormulas`. Returns counts of cells. |
 | `valuesForExport` | `(rows: GridRow<T>[], columns: ColumnDef<T>[]) => GridRow<T>[]` | Rows with each formula cell holding its computed value. The CSV download uses it. In positional mode a row that is not on the current page keeps its formula text. |
-| `clearRanges` | `(ranges: CellRange[], label?: string) => void` | Blanks editable cells as one undoable step. `false` for boolean columns, `null` otherwise. |
+| `clearRanges` | `(ranges: CellRange[], label?: string, source?: 'clear' \| 'cut') => void` | Blanks editable cells as one undoable step. `false` for boolean columns, `null` otherwise. `source` is what `onBeforeCellChange` sees, default `'clear'`. |
 | `insertRow` | `(index?: number) => RowId \| null` | Adds a blank row at a position in `rawRows`, at the end when omitted, with source `'ui'`. One undoable step. Returns the new key, or `null` if the engine refused it. |
 | `deleteRows` | `(rowIds: RowId[]) => void` | Removes rows with source `'ui'`. One undoable step. |
 | `undo` | `() => void` | Undoes the last history entry, including row adds, removes and moves. See [Undoing row changes](#undoing-row-changes). Cells that someone else has changed since are left out and marked with an `undo_dropped` rejection. |
@@ -673,6 +734,7 @@ Each standalone component also exports its props type: `SparklineProps`, `Integr
 ### useCobaltGrid
 
 `useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`, `onRowsChanged`, `processCopyValue`, `processPasteValue`, `pasteAddsRows`, `labels` (an `EnterpriseLabels` for blank groups and pivot headers, which `<CobaltGrid />` fills from `localeText`) and `unreadableMessage?: (column: ColumnDef<T>) => string`, the text of the warning on a cell whose text a number or date column could not read (English when omitted). The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
+`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`, `onBeforeCellChange`, `invalidEdits`, `onRowsChanged`, `labels` (an `EnterpriseLabels` for blank groups and pivot headers, which `<CobaltGrid />` fills from `localeText`) and `unreadableMessage?: (column: ColumnDef<T>) => string`, the text of the warning on a cell whose text a number or date column could not read (English when omitted). The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
 
 ## Core data types
 
@@ -1822,6 +1884,7 @@ Names may be camelCase or kebab-case. Colours may be hex in 3, 4, 6 or 8 digits,
 ## Paste, notices and lost data
 
 A paste can leave cells out. `pasteTSVAt` returns `{ applied, skipped, unparsed }`, and with `pasteAddsRows` also `rowsAdded`, or `refused` when the new rows could not be made. `skipped` counts cells past the last row or column, cells that are not editable, and cells in group or detail rows. `unparsed` counts cells in a number or date column whose text could not be read. That text is still stored, since throwing away what someone typed is worse. `<CobaltGrid />` passes the counts to `onPasteResult`. When `skipped` or `unparsed` is above 0, it also shows a short notice in the corner of the grid and announces it in the live region.
+A paste can leave cells out. `pasteTSVAt` returns `{ applied, skipped, unparsed }`. `skipped` counts cells past the last row or column, cells that are not editable, and cells in group or detail rows. `unparsed` counts cells in a number or date column whose text could not be read. That text is still stored, since throwing away what someone typed is worse, unless `invalidEdits` is `'block'` or `'revert'`. Then such a cell is skipped instead, as is a cell a validator rejects or `onBeforeCellChange` refuses. `<CobaltGrid />` passes the counts to `onPasteResult`. When `skipped` or `unparsed` is above 0, it also shows a short notice in the corner of the grid and announces it in the live region.
 
 The notice clears itself after 8 seconds and has a close button. It is styled with the `--cg-*` variables (`.cg-notice`). The grid uses it for:
 
@@ -1841,6 +1904,7 @@ The CSV download writes the computed value of a formula cell. `exportToCSV` itse
 ## localeText keys
 
 Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
 
 The chart, Kanban, Gantt and calendar keys also apply when those components are used alone, through their own `localeText` prop. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -2041,6 +2105,12 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `pageAll` | All |
 | `pagerLabel` | Pages |
 | `goToPage` | Go to page {n} |
+| `editReverted` | Not saved. {message} |
+| `searchLoading` | Loading options |
+| `searchEmpty` | No matches |
+| `searchError` | Could not load the options. Press Enter to try again. |
+| `searchRetry` | Try again |
+| `searchResults` | {count} options |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |

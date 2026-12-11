@@ -137,6 +137,29 @@ Inside the built-in editor:
 | Escape | Cancel. |
 | Click or focus elsewhere | Save and stay. |
 
+With `invalidEdits="block"`, Enter or Tab on a value that fails its checks keeps the editor open with an error. Fix it, or press Escape to cancel.
+
+A searchable drop-down (`searchable` or `loadOptions`) is a combobox:
+
+| Key | Action |
+| --- | --- |
+| Type | Narrow the list. |
+| Arrow Down, Arrow Up | Move through the options. Opens a closed list. |
+| Enter | Choose the highlighted option and save. With an empty box and nothing highlighted, clears the cell. After an error, loads the list again. |
+| Tab, Shift + Tab | Choose the highlighted option, if you typed, then save and move. |
+| Escape | Cancel and keep the old value. |
+| Click on an option | Choose it. |
+| Click or focus elsewhere | Keep the old value unless you chose an option. |
+
+With `editMode="row"`, Enter, F2 or a double click opens an editor in every editable cell of the row:
+
+| Key | Action |
+| --- | --- |
+| Tab, Shift + Tab | Move to the next or previous editor in the row. At the ends focus wraps round, and Escape leaves. |
+| Enter, Shift + Enter | Save every change in the row as one undo step. |
+| Escape | Cancel every change in the row. |
+| Click on a cell in another row | Save the row, then select the cell. |
+
 A `select` editor saves as soon as you choose an option. A `date` column uses the browser's date input. A custom `cellEditor` decides its own keys and calls `commit` or `cancel`.
 
 Double-clicking a cell also starts editing, except on a group row or on the first cell of a row with children, where it expands or collapses instead.

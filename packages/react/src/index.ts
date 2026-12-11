@@ -38,3 +38,14 @@ export type {
   ColumnVisibilityEvent,
 } from './hooks/useColumnEvents.js';
 export type { PagerParams, PageSizeOption } from './components/grid/Pager.js';
+export type {
+  BeforeCellChangeParams,
+  BeforeCellChangeResult,
+  CellChangeSource,
+  CellEditStartParams,
+  CellEditStopParams,
+  CobaltGridEditingProps,
+  InvalidEdits,
+  RowEditStartParams,
+  RowEditStopParams,
+} from './components/grid/editing.js';
