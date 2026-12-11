@@ -2914,3 +2914,85 @@
     transition: none;
   }
 }
+
+/* ==================== NOTES, MERGES AND RULES ==================== */
+
+.cg-cell-note {
+  position: relative;
+}
+
+.cg-cell-note::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  border-block-start: 7px solid var(--cg-accent);
+  border-inline-start: 7px solid transparent;
+  pointer-events: none;
+}
+
+.cg-root[dir='rtl'] .cg-cell-note::after {
+  border-inline-start: 0;
+  border-inline-end: 7px solid transparent;
+  inset-inline-end: auto;
+  inset-inline-start: 0;
+}
+
+.cg-sheet-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 300px;
+  max-width: 100%;
+  padding: 10px;
+  font-size: 12px;
+  color: var(--cg-text);
+}
+
+.cg-note-text {
+  height: auto;
+  min-height: 80px;
+  padding: 6px 8px;
+  resize: vertical;
+  font: inherit;
+}
+
+.cg-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cg-sheet-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cg-sheet-rules li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cg-sheet-rule-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cg-sheet-swatch {
+  padding: 0 6px;
+  border: 1px solid var(--cg-border);
+  border-radius: 3px;
+}
+
+.cg-sheet-form {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 8px;
+  align-items: center;
+}

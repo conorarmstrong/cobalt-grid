@@ -7,9 +7,10 @@ export const chartPart = createLazyPart('chart', () => import('./IntegratedChart
 export const searchPart = createLazyPart('search', () => import('./grid/SearchSelectEditor.js'));
 export const findPart = createLazyPart('find', () => import('./grid/FindBar.js'));
 export const touchPart = createLazyPart('touch', () => import('./grid/touchInput.js'));
+export const sheetDialogsPart = createLazyPart('sheetDialogs', () => import('./grid/SheetDialogs.js'));
 export const formulaAssistPart = createLazyPart('formulaAssist', () => import('./grid/FormulaAssist.js'));
 
-export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'formulaAssist';
+export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'formulaAssist' | 'sheetDialogs';
 
 const loaders: Record<GridPart, () => Promise<unknown>> = {
   formulas: () => preloadCore('formulas'),
@@ -20,6 +21,7 @@ const loaders: Record<GridPart, () => Promise<unknown>> = {
   find: () => findPart.preload(),
   touch: () => touchPart.preload(),
   formulaAssist: () => formulaAssistPart.preload(),
+  sheetDialogs: () => sheetDialogsPart.preload(),
 };
 
 /**

@@ -19,6 +19,7 @@ import {
   isCellEditable,
   labelTotalRows,
   resolveCellSpans,
+  applyCellMerges,
   normalizeNumberText,
   toISODate,
   validationCellKey,
@@ -59,6 +60,8 @@ import { columnsToToggle } from './grid/groupCollapse.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
 import { useHeaderFocus } from './grid/headerFocus.js';
 import { formulaBarText, percentToRatio } from '@cobalt-grid/core/internal';
+import { useSheetTools, type SheetToolProps } from '../hooks/useSheetTools.js';
+import { SheetDialogHost } from './grid/sheetDialogHost.js';
 import { FormulaRefsHost, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
 import { writeClipboardText } from '@cobalt-grid/core/internal';
@@ -328,6 +331,10 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   renderPager?: (params: PagerParams) => React.ReactNode;
 }
 
+// Notes, merged cells and conditional formats
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface CobaltGridProps<T = Record<string, unknown>> extends SheetToolProps<T> {}
+
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
 const MAX_STATS_CELLS = 250_000;
 const MAX_VIEWPORT_PX = 8192;
@@ -524,6 +531,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   const stateRef = useRef(state);
   stateRef.current = state;
+  const sheet = useSheetTools<T>({
+    props,
+    stateRef,
+    t,
+    gridId,
+    rtl,
+    fallbackAnchor: () => rootRef.current?.getBoundingClientRect(),
+  });
 
   // ---------- Parts that load when first used ----------
   useSyncExternalStore(menusPart.subscribe, menusPart.status, loadStatus);
@@ -651,9 +666,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const spanMap = useMemo(() => {
     const merge = autoMergeColumns && autoMergeColumns.length > 0 ? autoMergeColumns : null;
     const hasSpanDefs = state.visibleColumns.some((c) => c.colSpan || c.rowSpan);
-    if (!merge && !hasSpanDefs) return null;
+    if (!merge && !hasSpanDefs && sheet.merges.length === 0) return null;
     const rows = state.serverSide.enabled ? [] : state.visibleRows;
     const base = resolveCellSpans(rows, state.visibleColumns);
+    if (sheet.merges.length > 0) applyCellMerges(base, sheet.merges, rows, state.visibleColumns);
     if (merge) {
       const auto = computeAutoMergeSpans(rows, state.visibleColumns, merge);
       for (const [k, v] of auto.entries()) {
@@ -661,7 +677,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
     }
     return base;
-  }, [autoMergeColumns, state.visibleRows, state.visibleColumns, state.serverSide.enabled]);
+  }, [autoMergeColumns, state.visibleRows, state.visibleColumns, state.serverSide.enabled, sheet.merges]);
 
   const [colStart, colEnd] = useMemo(
     () =>
@@ -1327,6 +1343,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.cancelEdit = cancelEdit;
   rowCtx.rowEditCell = cellEditing.rowEditCell;
   rowCtx.editorExtras = cellEditing.editorExtras;
+  rowCtx.getNote = sheet.getNote;
+  rowCtx.getCellFormat = sheet.getCellFormat;
   assistCtx.t = t;
   assistCtx.functions = () => hook.formulaEngine?.getRegisteredFunctions() ?? FALLBACK_FUNCTIONS;
   rowCtx.formulaAssist = props.enableFormulas !== false ? assistCtx : undefined;
@@ -1698,6 +1716,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
       return;
     }
+    if (sheet.onKeyDown(e)) return;
     if (mod && lower === 'a') {
       if (rCount === 0 || cCount === 0) return;
       e.preventDefault();
@@ -1959,6 +1978,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         errorTick={state.validationErrors}
         editTick={editing && editing.rowIndex === item.index ? cellEditing.tick : 0}
         changeTick={state.pendingChanges}
+        sheetTick={sheet.tick}
         spanTick={spanMap}
         ctx={rowCtx}
         extraClass={styling?.className}
@@ -2099,6 +2119,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       { key: 'exportXlsx', label: `${t('export')} ${t('exportXlsx')}`, icon: 'download', onSelect: () => exportAs('xlsx') },
       { key: 'exportCsv', label: `${t('export')} ${t('exportCsv')}`, onSelect: () => exportAs('csv') }
     );
+    items.push(...sheet.contextItems(rowIndex, colIndex));
     if (getContextMenuItems) {
       const extra = getContextMenuItems({
         row: s.visibleRows[rowIndex],
@@ -2427,6 +2448,21 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {find.open && FindBar && <FindBar {...find.bar} t={t} locale={gridOptions.locale} />}
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
       <RemoteCursorAnnouncer cursors={remoteCursors} t={t} />
+      {sheet.dialog && (
+        <SheetDialogHost
+          dialog={sheet.dialog}
+          columns={state.visibleColumns as unknown as ColumnDef<unknown>[]}
+          formats={sheet.formats}
+          setFormats={sheet.setFormats}
+          setNote={sheet.setNote}
+          close={sheet.closeDialog}
+          t={t}
+          dir={direction}
+          themeClass={themeClass}
+          themeStyle={style}
+          returnFocus={focusGrid}
+        />
+      )}
 
       {menus && popover?.kind === 'column' && (
         <menus.Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title} returnFocus={focusGrid}>

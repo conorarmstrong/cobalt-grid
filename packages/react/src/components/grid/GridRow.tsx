@@ -143,6 +143,10 @@ export interface RowContext<T = Record<string, unknown>> {
   openActionMenu?: (anchor: HTMLElement, items: MenuEntry[]) => void;
   /** Formula help for the cell editor */
   formulaAssist?: FormulaAssistContext;
+  /** The note on a cell, if any */
+  getNote?: (row: GridRowModel<T>, col: ColumnDef<T>) => string | undefined;
+  /** The style the conditional format rules give a cell, if any */
+  getCellFormat?: (row: GridRowModel<T>, col: ColumnDef<T>) => React.CSSProperties | undefined;
 }
 
 export interface GridRowProps<T = Record<string, unknown>> {
@@ -168,6 +172,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   spanTick: unknown;
   /** Identity of the pending and rejected change state */
   changeTick?: unknown;
+  /** Changes when notes or conditional formats do */
+  sheetTick?: unknown;
   /** Changes when the editors of the row being edited need to draw again */
   editTick?: number;
   pinned?: 'top' | 'bottom';
@@ -678,7 +684,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       if (extra) cls += ` ${extra}`;
     }
     const userStyle = loading ? undefined : col.cellStyle?.(value, row);
-    const cellStyle = userStyle ? { ...userStyle, ...style } : style;
+    const ruleStyle = interactive && !loading ? ctx.getCellFormat?.(row, col) : undefined;
+    const cellStyle = userStyle || ruleStyle ? { ...userStyle, ...ruleStyle, ...style } : style;
 
     const validation = interactive ? ctx.getValidation(row, col) : undefined;
     if (validation) cls += validation.severity === 'warning' ? ' cg-cell-warning' : ' cg-cell-invalid';
@@ -694,6 +701,11 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     let title: string | undefined =
       validation?.message ?? change?.rejection?.message ?? (change?.elsewhere ? ctx.t('changedElsewhere') : undefined);
     if (!title && col.tooltip && !loading) title = col.tooltip(value, row);
+    const note = interactive ? ctx.getNote?.(row, col) : undefined;
+    if (note) {
+      cls += ' cg-cell-note';
+      title ??= note;
+    }
 
     let content: React.ReactNode;
     if (isEditing) {
@@ -833,6 +845,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         aria-selected={interactive ? isActive || undefined : undefined}
         aria-invalid={validation && validation.severity !== 'warning' ? true : undefined}
         aria-busy={change?.pending || loading || undefined}
+        aria-description={note}
         className={cls}
         style={cellStyle}
         title={title}

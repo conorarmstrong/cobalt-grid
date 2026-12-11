@@ -270,6 +270,16 @@ function bindingToText(text: string, maps: ViewMaps, strict: boolean, data?: Vie
   });
 }
 
+const NAME_OK = /^[A-Za-z_][A-Za-z0-9_.]*$/;
+// A name that reads as a cell, such as Q1 or Sales2024, would be taken for one
+const NAME_LOOKS_LIKE_CELL = /^\$?[A-Za-z]+\$?\d+$/;
+const NAME_RANGE = /^\s*(?:\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+)\s*$/;
+
+/** True when `name` can name a range: letters, digits, underscores and dots, not starting with a digit, and not a cell address or TRUE or FALSE. */
+export function isValidRangeName(name: string): boolean {
+  return NAME_OK.test(name) && name.length <= 255 && !NAME_LOOKS_LIKE_CELL.test(name) && !/^(?:TRUE|FALSE)$/i.test(name);
+}
+
 /** What `FormulaSheet.evaluate` gives for a formula while there is no engine to work it out. */
 export const FORMULA_PENDING: unique symbol = Symbol('formula pending');
 
@@ -309,6 +319,8 @@ export class FormulaSheet<T = Record<string, unknown>> {
   private extended: FormulaCellProvider | null = null;
   private positional = false;
   private epoch = 0;
+  private names = new Map<string, { name: string; bound: string }>();
+  private namesInput = '';
 
   constructor(engine: FormulaEngine | null = null, options: { incremental?: boolean } = {}) {
     this.incremental = options.incremental !== false;
@@ -497,9 +509,81 @@ export class FormulaSheet<T = Record<string, unknown>> {
     let text = frame.text.get(bound);
     if (text === undefined) {
       text = bindingToText(bound, frame, true);
+      if (this.names.size > 0) text = this.expandNames(text, frame);
       frame.text.set(bound, text);
     }
     return text;
+  }
+
+  /** Replaces each defined name outside strings and function calls with the range it stands for */
+  private expandNames(text: string, maps: ViewMaps): string {
+    let out = '';
+    let at = 0;
+    for (const m of text.matchAll(SCAN_RE)) {
+      if (m[0].length === 0 || !/^[A-Za-z_]/.test(m[0]) || m[1] !== undefined || m[5] !== undefined || m[9] !== undefined || m[13] !== undefined) continue;
+      const hit = this.names.get(m[0].toUpperCase());
+      if (!hit) continue;
+      const start = m.index ?? 0;
+      const end = start + m[0].length;
+      if (/^\s*\(/.test(text.slice(end))) continue;
+      out += text.slice(at, start) + bindingToText('=' + hit.bound, maps, true).slice(1);
+      at = end;
+    }
+    return at === 0 ? text : out + text.slice(at);
+  }
+
+  /**
+   * Gives a range a name, so a formula can say `=SUM(Sales)`. `range` is `A1` text read against the current
+   * view, such as `B2:B10`, `$A$1`, `C:C` or `2:4`, and is bound to row and column keys now, so the name keeps
+   * its cells when rows move. Returns false, and changes nothing, when the name or the range cannot be used.
+   * A name reads in any case. Results that use it are worked out again.
+   */
+  defineName(name: string, range: string): boolean {
+    if (!isValidRangeName(name) || !NAME_RANGE.test(range)) return false;
+    const bound = this.positional ? range.trim() : this.bind('=' + range.trim()).slice(1);
+    if (bound.includes('#REF!')) return false;
+    this.names.set(name.toUpperCase(), { name, bound });
+    this.namesChanged();
+    return true;
+  }
+
+  /** Removes a name. Formulas that used it give `#NAME?`. Returns false when there was none. */
+  removeName(name: string): boolean {
+    const had = this.names.delete(name.toUpperCase());
+    if (had) this.namesChanged();
+    return had;
+  }
+
+  /** The names and the ranges they hold, as `A1` text for the current view */
+  getNames(): Record<string, string> {
+    const out: Record<string, string> = {};
+    const maps = this.getViewMaps();
+    for (const { name, bound } of this.names.values()) out[name] = bindingToText('=' + bound, maps, false).slice(1);
+    return out;
+  }
+
+  /**
+   * Replaces every name with `names`, read against the current view. Does nothing when `names` holds what it
+   * held last time, so it can be called on every draw. A name that cannot be used is left out.
+   */
+  setNames(names: Record<string, string> | undefined): void {
+    const key = names ? JSON.stringify(names) : '';
+    if (key === this.namesInput) return;
+    this.namesInput = key;
+    this.names.clear();
+    for (const [name, range] of Object.entries(names ?? {})) {
+      if (!isValidRangeName(name) || !NAME_RANGE.test(range)) continue;
+      const bound = this.positional ? range.trim() : this.bind('=' + range.trim()).slice(1);
+      if (!bound.includes('#REF!')) this.names.set(name.toUpperCase(), { name, bound });
+    }
+    this.namesChanged();
+  }
+
+  private namesChanged(): void {
+    this.frame = null;
+    this.provider = null;
+    this.extended = null;
+    this.cache.reset();
   }
 
   /**
@@ -630,7 +714,9 @@ export class FormulaSheet<T = Record<string, unknown>> {
       for (const col of columns) {
         const bound = this.boundFormula(row, col);
         if (bound === undefined) continue;
-        const text = bindingToText(bound, maps, true);
+        let text = bindingToText(bound, maps, true);
+        // A file has no names of ours, so they go out as the ranges they stand for
+        if (this.names.size > 0) text = this.expandNames(text, maps);
         const field = col.field ?? col.key;
         const own = row.data as Record<string, unknown>;
         formulas ??= { ...row.formulas };

@@ -84,7 +84,7 @@ export function applyCellMerges<T>(
     const c = colAt.get(m.colKey);
     if (r === undefined || c === undefined || blockedRow(rows[r] as GridRow<unknown>)) continue;
     let rs = Math.min(Math.max(1, Math.floor(m.rowSpan) || 1), rows.length - r);
-    let cs = Math.min(Math.max(1, Math.floor(m.colSpan) || 1), columns.length - c);
+    const cs = Math.min(Math.max(1, Math.floor(m.colSpan) || 1), columns.length - c);
     for (let dr = 0; dr < rs; dr++) {
       if (dr > 0 && blockedRow(rows[r + dr] as GridRow<unknown>)) {
         rs = dr;
