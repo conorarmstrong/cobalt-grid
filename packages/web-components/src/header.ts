@@ -1,7 +1,7 @@
 import type { ColumnDef, GridState } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import { el, setAttr, setClass, setStyle, syncChildren } from './dom.js';
-import { filterToText, isOpaqueFilter, parseFloatingFilter } from './filters.js';
+import { filterToText, isLockedFilter, isOpaqueFilter, parseFloatingFilter } from './filters.js';
 import { isNumericColumn, type ColInfo, type GridLayout } from './layout.js';
 
 interface Zones {
@@ -226,6 +226,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
   private updateFilterCell(info: ColInfo<T>, input: HeaderInput<T>, center: boolean): HTMLElement {
     const { col } = info;
     const filter = input.state.filters.find((f) => f.colKey === col.key);
+    const locked = isLockedFilter(input.state.filters.filter((f) => f.colKey === col.key));
     let cell = this.filterCells.get(col.key);
     if (!cell) {
       cell = this.createFilterCell(col);
@@ -236,18 +237,20 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
     const inner = cell.input;
     if (!inner) return cell.el;
     if (inner instanceof HTMLSelectElement) {
+      inner.disabled = locked;
       const single = filter?.operator === 'in' && Array.isArray(filter.value) && filter.value.length === 1 ? String(filter.value[0]) : '';
-      const want = isOpaqueFilter(filter) && !single ? '__multi' : single;
+      const want = (locked || isOpaqueFilter(filter)) && !single ? '__multi' : single;
       if (inner.value !== want && Array.from(inner.options).some((o) => o.value === want)) inner.value = want;
     } else {
-      const external = isOpaqueFilter(filter) ? '' : filterToText(filter);
+      inner.readOnly = locked;
+      const external = locked || isOpaqueFilter(filter) ? '' : filterToText(filter);
       const mine = parseFloatingFilter(cell.applied, col);
       const same = (!filter && !mine) || (filter && mine && filter.operator === mine.operator && String(filter.value) === String(mine.value));
       if (!same) {
         cell.applied = external;
         inner.value = external;
       }
-      inner.placeholder = isOpaqueFilter(filter) ? '…' : '';
+      inner.placeholder = locked || isOpaqueFilter(filter) ? '…' : '';
     }
     return cell.el;
   }

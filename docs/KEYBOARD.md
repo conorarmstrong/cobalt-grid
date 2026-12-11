@@ -16,12 +16,13 @@ Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [
 6. [Clipboard](#clipboard)
 7. [Fill](#fill)
 8. [Rows, groups and trees](#rows-groups-and-trees)
-9. [Undo and redo](#undo-and-redo)
-10. [Mouse: body](#mouse-body)
-11. [Mouse: headers](#mouse-headers)
-12. [Menus and popovers](#menus-and-popovers)
-13. [What the keyboard cannot do](#what-the-keyboard-cannot-do)
-14. [Accessibility semantics](#accessibility-semantics)
+9. [Find](#find)
+10. [Undo and redo](#undo-and-redo)
+11. [Mouse: body](#mouse-body)
+12. [Mouse: headers](#mouse-headers)
+13. [Menus and popovers](#menus-and-popovers)
+14. [What the keyboard cannot do](#what-the-keyboard-cannot-do)
+15. [Accessibility semantics](#accessibility-semantics)
 
 ## Focus
 
@@ -204,6 +205,17 @@ Anything else repeats the source cells in order. Source cells are never rewritte
 | Enter | First cell of a row with children, when that column is not editable | Expand or collapse. |
 
 Space on a boolean cell toggles it when the column is editable. If that does not apply, row selection comes next, and expand and collapse after that. There are no arrow-key shortcuts to expand or collapse a node.
+
+## Find
+
+With `enableFind`. See [Find](API.md#find).
+
+| Key | Where | Action |
+| --- | --- | --- |
+| Ctrl + F | Grid body | Open the find bar, or put the cursor back in its box. The browser's own find does not open. |
+| Enter | Find box | Next match. |
+| Shift + Enter | Find box | Previous match. |
+| Escape | Find box | Close the bar and return focus to the grid. |
 
 ## Undo and redo
 

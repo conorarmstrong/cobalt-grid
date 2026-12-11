@@ -2288,7 +2288,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom }
   );
 }
 
-export type { CellRendererParams, CellEditorParams, CobaltGridColumn, EditMove } from './grid/GridRow.js';
+export type { CellRendererParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams } from './grid/GridRow.js';
 export type { MenuEntry } from './grid/Menus.js';
 export type { LocaleText, LocaleKey } from './grid/locale.js';
 export { DEFAULT_LOCALE_TEXT } from './grid/locale.js';

@@ -88,6 +88,7 @@ Formulas, Excel and PDF export, menus and charts are downloaded when first used.
 | `enableRowSelection` | `boolean` | `false` | Adds a checkbox column. 38 px wide. |
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
+| `enableFind` | `boolean` | `false` | Ctrl or Cmd+F over the grid opens a find bar, and `api.find` works. See [Find](#find). |
 | `rowHeight` | `number` | theme default | Row height in px. Falls back to `defaultRowHeight`, then 28 for `compact-terminal`, then 36. Applied live. With an automatic theme, the theme in effect decides. |
 | `zoom` | `number` | none | How large the sheet is drawn, from `0.5` to `2`. `1` is full size. Toolbars, the status bar and menus keep their size. Set it to control the zoom yourself. |
 | `defaultZoom` | `number` | `1` | The zoom to start with, when `zoom` is not set. |
@@ -293,6 +294,9 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `wrapText` | `boolean` | `false` | Wrap long text onto several lines. The row keeps its height and clips the overflow, unless the column also takes part in automatic height. |
 | `autoHeight` | `boolean` | none | Size each row to fit this column. Implies `wrapText` unless `wrapText` is `false`. Overrides the grid option. |
 | `filterType` | `'text' \| 'number' \| 'date' \| 'set'` | from `dataType` | Which filter UI to offer. |
+| `filterOperators` | `Array<FilterOperator \| CustomFilterOperator>` | the usual list for the type | The conditions the filter menu offers. A built-in name keeps that condition, in this order. An object `{ key, label, test(value, filterValue, row), valueless? }` adds your own. `label` is not translated. See [Own conditions and filter components](#own-conditions-and-filter-components). |
+| `filterComponent` | `(params: FilterComponentParams) => ReactNode` | none | React only. Your own filter tab for the column. It gets `{ column, value, onChange, close }`. `onChange(undefined)`, `null` or `''` clears the filter. It stores its value under the operator `custom`, and `filterTest` decides which rows pass. |
+| `filterTest` | `(value, filterValue, row) => boolean` | none | The test for a `filterComponent` filter. Without it, that filter matches every row and `getFilterProblems` reports an unknown operator. |
 | `suppressMenu` | `boolean` | `false` | Hides the menu button and the header right-click menu. |
 
 ### Automatic row height
@@ -373,6 +377,43 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `fillOpacity` | `number` | `0.22` | Area fill opacity. |
 | `showPoints` | `boolean` | `false` | Dots on line and area charts. |
 
+### Several conditions on a column
+
+The filter menu lets a user add conditions to a column and join them with AND or OR. They are stored as one `ColumnFilter`: the first condition in `operator`, `value` and `valueTo`, and the rest in `extraConditions`, joined to it by `extraLogic`. `{ colKey: 'qty', operator: 'lt', value: 10, extraLogic: 'OR', extraConditions: [{ operator: 'gt', value: 90 }] }` is `qty < 10 OR qty > 90`. A filter without them is unchanged, and so is a saved state from before: `serializeState` writes them in `filters`, and `restoreState` drops a filter when any of its conditions has an unknown operator.
+
+Each condition follows the column's own rules. A percent column stores ratios, a number column reads numbers in its `locale`, and a date column compares days. `validateFilter` and `getFilterProblems` check every condition, and report the operator of the one at fault. The floating filter box cannot show several conditions. It then shows them as text, read only, and leaves them alone. Several filters on one column, set from code with `setFilters`, all apply, and the menu shows them as conditions joined by AND. A natural language query on a column replaces every filter on it.
+
+### Own conditions and filter components
+
+`filterOperators` picks which conditions the menu offers for a column and adds your own:
+
+```tsx
+{
+  key: 'name',
+  title: 'Name',
+  filterOperators: [
+    'contains',
+    'equals',
+    { key: 'vowel', label: 'Starts with a vowel', valueless: true, test: (value) => /^[aeiou]/i.test(String(value)) },
+  ],
+}
+```
+
+The filter is stored with `operator: 'vowel'`. A column's own condition is known only to that column, so `restoreState` keeps it while the column is there and drops it otherwise. A `test` that throws counts as no match. In server-side mode the grid cannot run `test`. The operator is sent by its key with its `value`, inside `filters` or `compoundFilter`, and your data source decides what it means. `@cobalt-grid/sync` sends it as it is and the reference servers answer `bad_request`.
+
+`filterComponent` replaces the filter tab. It is a component, called as a function, so do not use hooks in it directly. Render a component of your own from it when you need state:
+
+```tsx
+{
+  key: 'qty',
+  title: 'Qty',
+  filterComponent: ({ value, onChange, close }) => <MinQty value={value} onChange={onChange} close={close} />,
+  filterTest: (cell, min) => Number(cell) >= Number(min),
+}
+```
+
+The value goes to `onChange`, and is stored as `{ operator: 'custom', value }`. The tab has a Clear button of its own. `filterTest` runs for every row. In server-side mode the filter is sent with `operator: 'custom'` and the value. The floating filter box is read only for these filters.
+
 ## Renderer, editor and menu types
 
 ### CellRendererParams
@@ -431,6 +472,19 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 
 Each standalone component also exports its props type: `SparklineProps`, `IntegratedChartProps`, `KanbanViewProps`, `GanttViewProps` and `CalendarViewProps`. Their props are listed under [Standalone React components](#standalone-react-components).
 
+## Find
+
+With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over the top right of the grid: a box, `n of m`, previous and next buttons and close. Enter goes to the next match and Shift+Enter to the previous. Escape closes the bar and puts focus back on the grid. The bar loads when it is first opened.
+
+- It searches the text the cells show, such as `1,234.50` or a badge label, and not the stored value. A formula cell matches on its result. The match is plain text, blind to case.
+- It searches every row left after filters and quick search, including rows that are not drawn, and every visible column. Group rows and columns that draw no text, such as ratings, progress bars, checkboxes and sparklines, have nothing to find. It hides no rows.
+- A match is a cell. The current match becomes the active cell and is scrolled into view. With pagination it moves to the right page.
+- Text the grid draws itself has each hit marked. A cell that a `cellRenderer` or `renderCell` draws is tinted but its content is not changed, because only your renderer knows how to mark it.
+- The search runs in slices of about 8 ms, so a grid of a million rows stays responsive and the count grows as it goes. It keeps at most 10,000 matching cells (`FIND_MATCH_CAP`), then stops and says so.
+- It starts again, keeping the current match, when the data, columns or page change.
+- In the server-side row model it searches the rows loaded so far.
+- On a paged grid, a formula cell on another page matches on its formula text, because formulas that refer to cells by position are worked out for the page shown.
+
 ## CobaltGridApi and useCobaltGrid
 
 `CobaltGridApi<T>` is the object given to `onGridReady` and `apiRef`. It is a stable proxy: its own methods are fixed, and every other property is read live from the latest `useCobaltGrid` result. So `api.state` is always current.
@@ -440,6 +494,9 @@ Each standalone component also exports its props type: `SparklineProps`, `Integr
 | Member | Signature | Description |
 | --- | --- | --- |
 | `scrollToCell` | `(rowIndex: number, colIndex: number) => void` | Scrolls the minimum distance to show the cell. Indexes are into `visibleRows` and `visibleColumns`. |
+| `find` | `(text: string) => Promise<number>` | Opens the find bar and searches. Needs `enableFind`, otherwise it resolves `0`. Resolves with the number of matching cells when the search ends. The first match becomes the active cell. See [Find](#find). |
+| `findNext`, `findPrevious` | `() => void` | Move to the next or previous match, wrapping round. |
+| `closeFind` | `() => void` | Closes the bar and clears the highlights. |
 | `scrollToRow` | `(rowIndex: number, align?: 'start' \| 'nearest') => void` | `'start'` (default) puts the row at the top. `'nearest'` moves the minimum distance. The index is clamped. |
 | `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
 | `exportAs` | `(format: ExportFormat, filename?: string) => Promise<void>` | Downloads a file. Filename without extension, default `grid-export`. Exports all processed rows, not only the current page, and the visible columns. CSV uses formatted values. The XLSX sheet is named `Data`. |
@@ -503,8 +560,11 @@ Plain records passed as `rows` are wrapped. The id comes from `getRowId`, then `
 | Type | Fields |
 | --- | --- |
 | `SortModelItem` | `colKey: ColumnKey`, `direction: 'asc' \| 'desc'`, `nullsPosition?: 'first' \| 'last'`. Blanks go last when `nullsPosition` is omitted, in both directions. |
-| `ColumnFilter` | `colKey`, `operator: FilterOperator`, `value?`, `valueTo?` (for `between`), `caseSensitive?` (default `false`). |
-| `CompoundFilter` | `logic: 'AND' \| 'OR'`, `conditions: Array<ColumnFilter \| CompoundFilter>`. Nests to any depth. The built-in UI does not create these. Set one with `setCompoundFilter`. |
+| `ColumnFilter` | `colKey`, `operator: FilterOperator` or the key of a column's own condition, `value?`, `valueTo?` (for `between`), `caseSensitive?` (default `false`), and for several conditions on one column `extraConditions?: FilterCondition[]` and `extraLogic?: 'AND' \| 'OR'` (default `'AND'`). |
+| `FilterCondition` | `operator`, `value?`, `valueTo?`, `caseSensitive?`. One condition of a `ColumnFilter`, without its column. |
+| `CustomFilterOperator` | `key: string`, `label: string`, `test: (value, filterValue, row) => boolean`, `valueless?: boolean`. A column's own condition. See `ColumnDef.filterOperators`. |
+| `FilterComponentParams` | `column`, `value`, `onChange(value)`, `close()`. What a React `filterComponent` is given. |
+| `CompoundFilter` | `logic: 'AND' \| 'OR'`, `conditions: Array<ColumnFilter \| CompoundFilter>`. Nests to any depth. The built-in UI does not create these. Set one with `setCompoundFilter`. To tell the two apart in a `conditions` list, test `'logic' in condition`. A `ColumnFilter` has `extraLogic`, not `logic`. |
 | `PaginationState` | `enabled: boolean`, `pageIndex: number` (zero based), `pageSize: number`. |
 
 `FilterOperator` is `'contains' \| 'notContains' \| 'equals' \| 'notEquals' \| 'startsWith' \| 'endsWith' \| 'gt' \| 'gte' \| 'lt' \| 'lte' \| 'between' \| 'in' \| 'notIn' \| 'isEmpty' \| 'isNotEmpty' \| 'regex'`.
@@ -601,7 +661,7 @@ Returned by `serializeState`. Fields: `version` (currently `1`), `columnOrder`, 
 | `hiddenColumns` | `Set<ColumnKey>` | Hidden keys. |
 | `pinnedColumns` | `Record<ColumnKey, PinPosition>` | Pin overrides. |
 | `sortModel` | `SortModelItem[]` | Active sorts, in priority order. |
-| `filters` | `ColumnFilter[]` | Column filters. At most one per column from the UI. |
+| `filters` | `ColumnFilter[]` | Column filters. At most one per column from the UI. Several conditions on one column are one filter, with `extraConditions`. A column can hold more than one filter when you set them from code. All apply, and the filter menu shows them as conditions joined by AND. |
 | `compoundFilter` | `CompoundFilter \| null` | Compound filter. |
 | `quickSearch` | `string` | Search text. |
 | `pagination` | `PaginationState` | Paging. |
@@ -851,14 +911,16 @@ Pass a `ServerDataSource` as the `serverSide` option. The grid then keeps no cli
 | Type | Fields |
 | --- | --- |
 | `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20). |
-| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
+| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]` (one condition each), `compoundFilter?: CompoundFilter \| null`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
 | `ServerBlockResponse<T>` | `rows: T[]`, `totalRows: number`, and for a group level `groups?: ServerGroup[]`. |
 | `ServerGroup` | `key: unknown` (`null` for empty cells), `count: number`, `aggregates?: Record<ColumnKey, unknown>`. |
 | `ServerAggregate` | `colKey: ColumnKey`, `fn: 'sum' \| 'avg' \| 'min' \| 'max' \| 'count'`. |
 
 Behaviour to know:
 
-- `compoundFilter` is not sent. Only `filters` and `quickSearch`.
+- `compoundFilter` is sent only when there is something for it. That is a compound filter set with `setCompoundFilter`, or a column filter with several conditions. Then it holds the whole of that part, with `logic: 'AND'` over its parts, and a column filter with several conditions is one part with its own `extraLogic` as `logic`. `filters` then holds only the single-condition filters. A change to `compoundFilter` drops the cache and refetches, like a change to `filters`. Your `getRows` must apply `compoundFilter`, or refuse the request. One that ignores it shows more rows than the filter allows.
+- A column's own conditions and `filterComponent` filters are sent by key, in `filters` or inside `compoundFilter`, with the operator you named, or `custom`. The grid cannot run them on the server. Your `getRows` decides what they mean.
+- `@cobalt-grid/sync` puts only what protocol version 1 can say on the wire. It flattens an AND-only `compoundFilter` into `filters`, so `qty > 1 AND qty < 5` becomes two filters on one column, which the protocol allows. It does not send an OR. A request with an OR over several conditions rejects with a `bad_request` error, and the grid shows its error overlay with the reason. Operators the server does not know, such as a column's own, go on the wire by key and the server answers `bad_request`. See [the protocol](PROTOCOL.md#filtering).
 - A change to sort, filters, quick search or group columns drops the cache and starts again from the top. A response that arrives for an older query is discarded.
 - A rejected `getRows` shows the error overlay with a Retry button and leaves the cache unchanged.
 - Row ids come from `getRowId(data, index)` when it is set, where `index` is the position in the whole result set. Otherwise they come from the record's `id` property, or `ssrm-<index>` when it has none. With `strictRowKeys`, a block with a missing key, or a key repeated inside the block, fails to load and shows the error overlay.
@@ -951,6 +1013,12 @@ These pure functions power the engine and can be used on their own.
 | `compileColumnFilter(filter, column)` | Turns a filter into a reusable predicate. A regex that is invalid or refused matches nothing, and only the first 500 characters of a cell are tested. |
 | `validateFilter(filter, columns)` | Why a filter does nothing useful, as a `FilterProblem`, or `null`. Never throws. |
 | `regexRefusal(pattern)` | `'regexTooLong'`, `'regexUnsafe'` or `null`. Refuses a pattern longer than 200 characters, a repeated group (`*`, `+` or `{n,m}` above 1) that holds a quantifier or a quantified group, a repeated group with alternatives that do not each start with a different plain character, and more than three open-ended quantifiers in all. It is cautious and does not prove a pattern safe. It does not look at back references. |
+| `filterConditions(filter)` | A column filter as single-condition filters, the first condition and then `extraConditions`. `null` when `extraConditions` is not a list of objects. |
+| `COMPONENT_FILTER_OPERATOR` | `'custom'`, the operator a `filterComponent` filter is stored under. |
+| `createFindSearch({ rows, columns, pattern, text, cap? })` | Returns a `FindSearch`, a find that runs in slices. `step(budgetMs)` searches for that long and returns `done`. `matches` lists `FindCell` entries, `{ rowIndex, colIndex }`, by row and then column. `capped` is true when it stopped at the cap. |
+| `findPattern(query)` | A case-blind regular expression for plain text, or `null` for empty text. |
+| `findCellText(value, row, column)` | The text a cell shows, or `''` for a column that draws none. |
+| `FIND_MATCH_CAP` | `10000`. The most matches a find keeps. |
 | `evaluateColumnFilter(row, filter, columnMap)`, `evaluateCompoundFilter(row, compound, columnMap)` | One-off evaluation against a `Map<string, ColumnDef>`. |
 | `sortRows(rows, columns, sortModel)` | Stable multi-column sort. Returns the input array when nothing sorts. |
 | `paginateRows(rows, pagination)` | Returns `{ pageRows, pageCount, clampedPageIndex }`. |
@@ -1745,6 +1813,21 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `ganttShiftLater` | Shift 1 day later |
 | `ganttGeneral` | General |
 | `ganttNoDates` | No dates |
+| `or` | or |
+| `filterAddCondition` | Add condition |
+| `filterRemoveCondition` | Remove condition |
+| `filterJoin` | Join conditions with |
+| `filterEditInMenu` | Several conditions. Edit them in the filter menu. |
+| `findLabel` | Find in grid |
+| `findPlaceholder` | Find |
+| `findCount` | {current} of {total} |
+| `findNone` | No matches |
+| `findCapped` | {n} or more |
+| `findSearching` | Searching |
+| `findNext` | Next match |
+| `findPrev` | Previous match |
+| `findClose` | Close find |
+| `findCappedNote` | Search stopped at {n} matches. Narrow the text. |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |
