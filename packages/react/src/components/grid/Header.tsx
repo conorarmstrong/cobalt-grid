@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ColumnDef, ColumnFilter, GridEngine, GridState } from '@cobalt-grid/core';
 import { COMPONENT_FILTER_OPERATOR, filterConditions } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
@@ -11,11 +11,11 @@ import {
 import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
 import { filterProblemText } from './filterProblem.js';
-import { FloatingOperatorFilter } from './FloatingOperator.js';
 import { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
 import { selectionSummary } from './rowSelection.js';
 import { HeaderBands } from './HeaderBands.js';
+import { menusPart } from '../lazyParts.js';
 
 export const COLUMN_DRAG_MIME = 'application/x-cg-column';
 
@@ -70,6 +70,19 @@ function lockedFilterText<T>(filters: ColumnFilter[], col: ColumnDef<T>, t: Head
       return parts.map(one).join(word(f.extraLogic ?? 'AND'));
     })
     .join(word('AND'));
+}
+
+const idleStatus = () => 'idle' as const;
+
+/** The condition picker beside a floating filter box. Its code comes with the menus, which load as soon as the page is quiet. */
+function LazyFloatingOperator<T>({ col, filter, ctx }: { col: ColumnDef<T>; filter: ColumnFilter | undefined; ctx: HeaderContext<T> }) {
+  useSyncExternalStore(menusPart.subscribe, menusPart.status, idleStatus);
+  useEffect(() => {
+    menusPart.request();
+  }, []);
+  const Picker = menusPart.get()?.FloatingOperatorFilter;
+  if (!Picker) return <input className="cg-floating-filter-input" disabled aria-label={`${ctx.t('filter')} ${col.title}`} />;
+  return <Picker col={col} filter={filter} engine={ctx.engine} t={ctx.t} />;
 }
 
 function FloatingFilter<T>({
@@ -147,7 +160,7 @@ function FloatingFilter<T>({
   }
 
   if (col.filterParams?.floatingOperator && !isSetFilter) {
-    return <FloatingOperatorFilter col={col} filter={filter} engine={ctx.engine} t={ctx.t} />;
+    return <LazyFloatingOperator col={col} filter={filter} ctx={ctx} />;
   }
 
   const problem = filterProblemText(filter, ctx.engine.getState().columns, ctx.t);
