@@ -25,4 +25,5 @@ export * from './row-heights.js';
 export * from './find-search.js';
 export * from './column-defaults.js';
 export * from './column-groups.js';
+export * from './export-shaping.js';
 export * from './rich-types.js';
