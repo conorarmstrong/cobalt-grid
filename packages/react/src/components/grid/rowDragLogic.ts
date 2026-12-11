@@ -251,7 +251,8 @@ export function createRowDrag<T>(
       const a = foreign();
       if (!a || engine.isServerSide()) return;
       e.preventDefault();
-      if (a.mode === 'copy') e.dataTransfer.dropEffect = 'copy';
+      // Ctrl, or Option on a Mac, copies. A browser may pick copy or move for itself, so say which.
+      e.dataTransfer.dropEffect = a.mode === 'copy' || e.ctrlKey || e.altKey ? 'copy' : 'move';
       const target = targetFor(e);
       mark(target ? { id: target.row.id, position: target.position } : null);
     },
@@ -274,7 +275,7 @@ export function createRowDrag<T>(
       const a = foreign();
       if (!a) return;
       e.preventDefault();
-      receive(a, targetFor(e), e.dataTransfer.dropEffect === 'copy');
+      receive(a, targetFor(e), e.ctrlKey || e.altKey);
       mark(null);
     },
     dropRow(movedId, targetId) {

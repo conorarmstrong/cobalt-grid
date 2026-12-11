@@ -111,14 +111,17 @@ export function useRowDrag<T>(input: RowDragInput<T>): RowDrag<T> {
   }, [wanted]);
   const part = useSyncExternalStore(rowDragPart.subscribe, rowDragPart.get, () => undefined);
   const handlers = useMemo(() => (part ? part.createRowDrag<T>(live, setDropMark) : null), [part]);
+  // Rows keep the functions they were drawn with, so these read the handlers when they run
+  const now = useRef(handlers);
+  now.current = handlers;
   return {
     dropMark,
     canDrag: (row) => plain(row) && live.current.props.isRowLocked?.(row) !== true,
-    start: (row, e) => handlers?.start(row, e),
-    end: (e) => handlers?.end(e),
-    over: (e) => handlers?.over(e),
-    drop: (e) => handlers?.drop(e),
-    dropRow: (a, b) => handlers?.dropRow(a, b),
-    moveByKey: (d) => handlers?.moveByKey(d) ?? false,
+    start: (row, e) => now.current?.start(row, e),
+    end: (e) => now.current?.end(e),
+    over: (e) => now.current?.over(e),
+    drop: (e) => now.current?.drop(e),
+    dropRow: (a, b) => now.current?.dropRow(a, b),
+    moveByKey: (d) => now.current?.moveByKey(d) ?? false,
   };
 }
