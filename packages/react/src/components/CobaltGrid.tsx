@@ -14,6 +14,7 @@ import {
   getCellValue,
   parseClipboardMatrix,
   isCellEditable,
+  labelTotalRows,
   resolveCellSpans,
   normalizeNumberText,
   serializeRangeToTSV,
@@ -724,7 +725,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       for (let ri = r.r0; ri <= r.r1; ri++) {
         html += '<tr>';
         for (let ci = r.c0; ci <= r.c1; ci++) {
-          const v = getEvaluatedValue(ri, ci);
+          const named = stateRef.current.visibleRows[ri];
+          const v =
+            named?.total && ci === Math.max(0, stateRef.current.visibleColumns.findIndex((c) => c.aggFunc === undefined))
+              ? named.groupValue
+              : getEvaluatedValue(ri, ci);
           const text = v === null || v === undefined ? '' : v instanceof Date ? (toISODate(v) ?? '') : String(v);
           // Tells Excel that this is text, so a cell that only looks like a formula does not run
           const asText = typeof v === 'string' && /^[=+\-@]/.test(v) ? ' style="mso-number-format:\'\\@\'"' : '';
@@ -838,17 +843,26 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const cols = s.visibleColumns;
     const base = filename ?? 'grid-export';
     const cut: string[] = [];
+    // The pinned grand total is part of a CSV or XLSX file, as the first or last row
+    const grand = s.pinnedTopRows.concat(s.pinnedBottomRows).find((r) => r.total === 'grand');
+    const withGrand =
+      grand && (format === 'csv' || format === 'xlsx')
+        ? grand.kind === 'pinned-top'
+          ? [{ ...grand, kind: 'group' as const }, ...rows]
+          : [...rows, { ...grand, kind: 'group' as const }]
+        : rows;
+    const sheetRows = labelTotalRows(withGrand, cols);
     // Server rows that are not loaded are not in the file
     if (s.serverSide.enabled && (rows.length < s.filteredRowCount || s.serverSide.moreRows)) {
       cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() + (s.serverSide.moreRows ? '+' : '') }));
     }
     if (format === 'csv') {
       // A CSV holds values, so formulas go out as what they compute
-      downloadBlob(new Blob([exportToCSV(valuesForExport(rows, cols), cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
+      downloadBlob(new Blob([exportToCSV(valuesForExport(sheetRows, cols), cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
     } else if (format === 'json') {
-      downloadBlob(new Blob([exportToJSON(rows, cols)], { type: 'application/json' }), `${base}.json`);
+      downloadBlob(new Blob([exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
     } else if (format === 'xlsx') {
-      const bytes = writers().exportToXlsxBytes(rows, cols, {
+      const bytes = writers().exportToXlsxBytes(sheetRows, cols, {
         sheetName: t('exportSheetName'),
         formulas: formulasRef.current ? 'safe' : 'none',
         onTruncate: (info) => {
@@ -861,7 +875,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         `${base}.xlsx`
       );
     } else {
-      const bytes = writers().exportToPdfBytes(rows, cols, t('exportTitle'), {
+      const bytes = writers().exportToPdfBytes(sheetRows, cols, t('exportTitle'), {
         pageSize: writers().pdfPageSizeForLocale(engine.getFormat().locale),
         pageLabel: (page, pages) => t('pdfPage', { page, pages }),
         truncatedLabel: (shown, total) => t('pdfTruncated', { shown, total }),
@@ -1251,7 +1265,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (!hit) return;
     const row = stateRef.current.visibleRows[hit.ri];
     if (row && onRowDoubleClicked) onRowDoubleClicked(row, hit.ri);
-    if (row && (row.kind === 'group' || (row.hasChildren && hit.ci === 0))) {
+    if (row && !row.total && (row.kind === 'group' || (row.hasChildren && hit.ci === 0))) {
       rowCtx.toggleExpand(row);
       return;
     }
@@ -1444,7 +1458,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
     if (key === 'Enter' || key === 'F2') {
       e.preventDefault();
-      if (row && (row.kind === 'group' || (row.hasChildren && active.colIndex === 0 && key === 'Enter' && !col?.editable))) {
+      if (row && !row.total && (row.kind === 'group' || (row.hasChildren && active.colIndex === 0 && key === 'Enter' && !col?.editable))) {
         rowCtx.toggleExpand(row);
       } else if (!startEditing(active.rowIndex, active.colIndex) && key === 'Enter') {
         selectCell(active.rowIndex + (e.shiftKey ? -1 : 1), active.colIndex);
@@ -1488,7 +1502,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         rowCtx.toggleRowSelected(row, active.rowIndex, e.shiftKey);
         return;
       }
-      if (row && (row.kind === 'group' || row.hasChildren)) {
+      if (row && !row.total && (row.kind === 'group' || row.hasChildren)) {
         e.preventDefault();
         rowCtx.toggleExpand(row);
         return;

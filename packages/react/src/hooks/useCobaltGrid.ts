@@ -357,6 +357,14 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     }
   }, [engine, options.pinnedBottomRows]);
 
+  const prevTotalsRef = useRef({ group: options.groupTotals, grand: options.grandTotal });
+  useEffect(() => {
+    const prev = prevTotalsRef.current;
+    if (prev.group === options.groupTotals && prev.grand === options.grandTotal) return;
+    prevTotalsRef.current = { group: options.groupTotals, grand: options.grandTotal };
+    engine.setTotals({ groupTotals: options.groupTotals ?? null, grandTotal: options.grandTotal ?? null });
+  }, [engine, options.groupTotals, options.grandTotal]);
+
   const extendProvider = options.extendFormulaProvider;
   const provider = useMemo(
     () => (extendProvider ?? ((p: FormulaCellProvider) => p))({
@@ -576,6 +584,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const headers = includeHeaders ? state.visibleColumns.map((c) => c.title) : undefined;
       const cols = state.visibleColumns;
       const copied = (r: number, c: number): unknown => {
+        // A totals row names itself in the first column that shows no total of its own
+        const named = state.visibleRows[r];
+        if (named?.total && c === Math.max(0, cols.findIndex((x) => x.aggFunc === undefined))) return named.groupValue;
         let v = getEvaluatedValue(r, c);
         // Not worked out yet, so the formula is copied and not the mark that stands for it
         if (v === FORMULA_LOADING && !formulaEngine) v = getRawFormulaOrValue(r, c);
@@ -589,7 +600,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       };
       return serializeRangeToTSV(range, copied, headers);
     },
-    [formulaEngine, getEvaluatedValue, getRawFormulaOrValue, options.enableFormulas, state.visibleColumns]
+    [formulaEngine, getEvaluatedValue, getRawFormulaOrValue, options.enableFormulas, state.visibleColumns, state.visibleRows]
   );
 
   const pasteTSVAt = useCallback(

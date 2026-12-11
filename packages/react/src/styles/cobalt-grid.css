@@ -2386,3 +2386,19 @@
     background: CanvasText;
   }
 }
+
+/* Totals rows: group totals and the pinned grand total */
+.cg-row-total,
+.cg-row-total:hover {
+  --cg-row-tint: var(--cg-group-bg);
+  background: var(--cg-group-bg);
+  font-weight: 600;
+}
+
+.cg-row-total-group {
+  border-block-start: 1px solid var(--cg-border);
+}
+
+.cg-row-total-grand {
+  border-block: 1px solid var(--cg-border);
+}

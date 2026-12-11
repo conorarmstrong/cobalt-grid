@@ -121,8 +121,9 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     const row = state.visibleRows[item.index] as GridRow<T> | undefined;
     const kind = row?.kind;
     const loading = !row || kind === 'loading';
-    const group = kind === 'group';
-    setClass(rec.el, `row${item.index % 2 ? ' odd' : ''}${group ? ' group' : ''}${loading ? ' loading' : ''}`);
+    const total = row?.total !== undefined;
+    const group = kind === 'group' && !total;
+    setClass(rec.el, `row${item.index % 2 ? ' odd' : ''}${group ? ' group' : ''}${total ? ' total' : ''}${loading ? ' loading' : ''}`);
     setStyle(rec.el, 'top', `${item.offset - scale.rebase}px`);
     setStyle(rec.el, 'height', `${item.size}px`);
     setStyle(rec.el, 'width', `${input.rowWidth}px`);
@@ -233,7 +234,8 @@ export class BodyRenderer<T extends Record<string, unknown>> {
       cell.row = null;
     }
 
-    const group = row.kind === 'group';
+    const total = row.total !== undefined;
+    const group = row.kind === 'group' && !total;
     const base = typeof col.cellClass === 'function' ? col.cellClass(getCellValue(row, col), row) : col.cellClass;
     setClass(node, base ? `${cls} ${base}` : cls);
 
@@ -247,6 +249,8 @@ export class BodyRenderer<T extends Record<string, unknown>> {
       // A formula still loading is shown as it is, not read as a number, a date or a tick
       cell.loading = cell.formula && value === FORMULA_LOADING;
       text = cell.loading ? FORMULA_LOADING : group && info.ci !== 0 && !col.aggFunc ? '' : formatCellValue(value, row, col);
+      // A totals row names itself in the first column that shows no total of its own
+      if (total && info.ci === Math.max(0, state.visibleColumns.findIndex((c) => c.aggFunc === undefined))) text = String(row.groupValue ?? '');
       cell.row = row;
       cell.col = col;
       cell.dv = state.dataVersion;
