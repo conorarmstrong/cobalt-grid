@@ -16,7 +16,7 @@ interface Props<T> {
 }
 
 /**
- * A `tags`, `link`, `image`, `avatar`, `button` or `markdown` cell. The drawing is a lazy part, so
+ * A `tags`, `link`, `image`, `avatar`, `button`, `markdown`, `sparkline` or `actions` cell. The drawing is a lazy part, so
  * a grid with none of these never loads it. Until it has loaded the cell shows its text.
  */
 export function ContentCell<T>(props: Props<T>) {
@@ -25,6 +25,6 @@ export function ContentCell<T>(props: Props<T>) {
   useEffect(() => {
     if (!part) contentPart.request();
   }, [part]);
-  if (!part) return <span className="cg-cell-text">{props.formatted}</span>;
+  if (!part) return props.col.dataType === 'sparkline' || props.col.dataType === 'actions' ? null : <span className="cg-cell-text">{props.formatted}</span>;
   return <>{part.renderContentCell(props)}</>;
 }

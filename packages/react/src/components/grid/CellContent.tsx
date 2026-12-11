@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { parseInlineMarkdown, tagItems, type ColumnDef, type GridRow, type MarkdownNode, type RowAction } from '@cobalt-grid/core';
+import { Sparkline } from '../Sparkline.js';
 import { ActionsCell, safeHref } from './ActionsCell.js';
 import type { Translate } from './locale.js';
 import type { MenuEntry } from './Menus.js';
@@ -89,6 +90,10 @@ export function renderContentCell<T>({ col, value, formatted, row, t, openMenu }
   const content = col.content;
   const empty = value === null || value === undefined || value === '';
   switch (col.dataType) {
+    case 'sparkline':
+      return Array.isArray(value) && value.length > 0 ? <Sparkline values={value as number[]} config={col.sparkline} label={t('sparklineLabel')} /> : null;
+    case 'actions':
+      return <ActionsCell row={row} col={col} t={t} openMenu={openMenu} />;
     case 'tags': {
       const items = tagItems(value, col);
       if (items.length === 0) return null;

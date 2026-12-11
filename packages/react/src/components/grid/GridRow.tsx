@@ -22,8 +22,6 @@ import {
   type ValidationResult,
 } from '@cobalt-grid/core';
 import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
-import { Sparkline } from '../Sparkline.js';
-import { ActionsCell } from './ActionsCell.js';
 import { ContentCell } from './ContentCell.js';
 import type { HeaderComponentParams } from './HeaderComponent.js';
 import { DetailMeasure } from './detailRows.js';
@@ -537,9 +535,7 @@ function renderBuiltIn<T>(
 ): React.ReactNode {
   switch (col.dataType) {
     case 'sparkline':
-      return Array.isArray(value) && value.length > 0 ? (
-        <Sparkline values={value as number[]} config={col.sparkline} label={ctx.t('sparklineLabel')} />
-      ) : null;
+      return Array.isArray(value) && value.length > 0 ? <ContentCell col={col} value={value} formatted="" row={row} t={ctx.t} openMenu={ctx.openActionMenu} /> : null;
     case 'badge': {
       if (value === null || value === undefined || value === '') return null;
       const opt = col.options?.find((o) => o.value === value);
@@ -598,7 +594,7 @@ function renderBuiltIn<T>(
       );
     }
     case 'actions':
-      return <ActionsCell row={row} col={col} t={ctx.t} openMenu={ctx.openActionMenu} />;
+      return <ContentCell col={col} value={value} formatted="" row={row} t={ctx.t} openMenu={ctx.openActionMenu} />;
     case 'tags':
     case 'link':
     case 'image':

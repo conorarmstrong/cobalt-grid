@@ -67,7 +67,7 @@ import {
   type EditMove,
   type RowContext,
 } from './grid/GridRow.js';
-import { focusRowActions } from './grid/ActionsCell.js';
+import { focusRowActions } from './grid/cellControls.js';
 import { hasCellControls } from './grid/cellControls.js';
 import { unreadableKey } from './grid/richColumns.js';
 import { columnsToToggle } from './grid/groupCollapse.js';

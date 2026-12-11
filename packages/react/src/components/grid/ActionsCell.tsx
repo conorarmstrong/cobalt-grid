@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ColumnDef, GridRow, RowAction } from '@cobalt-grid/core';
 import { Icon, isIconName } from './icons.js';
+import { ACTION_BUTTON as BUTTON } from './cellControls.js';
 import type { Translate } from './locale.js';
 import type { MenuEntry } from './Menus.js';
 
@@ -30,16 +31,6 @@ export function rowActions<T>(col: ColumnDef<T>, row: GridRow<T>): RowAction<T>[
     seen.add(a.key);
     return true;
   });
-}
-
-const BUTTON = '[data-cg-action]:not(:disabled)';
-
-/** Moves focus to the first enabled button of an actions cell. False when there is none. */
-export function focusRowActions(cell: HTMLElement | null): boolean {
-  const first = cell?.querySelector<HTMLElement>(BUTTON);
-  if (!first) return false;
-  first.focus({ preventScroll: true });
-  return true;
 }
 
 interface ActionsCellProps<T> {

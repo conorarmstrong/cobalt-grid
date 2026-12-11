@@ -1,5 +1,15 @@
 import type { ColumnDef } from '@cobalt-grid/core';
 
+export const ACTION_BUTTON = '[data-cg-action]:not(:disabled)';
+
+/** Moves focus to the first enabled button of an actions cell. False when there is none. */
+export function focusRowActions(cell: HTMLElement | null): boolean {
+  const first = cell?.querySelector<HTMLElement>(ACTION_BUTTON);
+  if (!first) return false;
+  first.focus({ preventScroll: true });
+  return true;
+}
+
 const CONTROL = [
   '[data-cg-action]:not(:disabled)',
   'a[href]',
