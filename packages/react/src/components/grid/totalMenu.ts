@@ -5,11 +5,11 @@ import type { LocaleKey, Translate } from './locale.js';
 const NUMERIC = new Set(['number', 'currency', 'percent', 'progress', 'rating']);
 
 const NUMBER_CHOICES: Array<[AggregationFnName, LocaleKey]> = [
-  ['sum', 'totalSum'],
-  ['avg', 'totalAvg'],
-  ['min', 'totalMin'],
-  ['max', 'totalMax'],
-  ['count', 'totalCount'],
+  ['sum', 'sum'],
+  ['avg', 'avg'],
+  ['min', 'min'],
+  ['max', 'max'],
+  ['count', 'count'],
   ['median', 'totalMedian'],
   ['stdDev', 'totalStdDev'],
   ['variance', 'totalVariance'],
@@ -17,11 +17,9 @@ const NUMBER_CHOICES: Array<[AggregationFnName, LocaleKey]> = [
   ['distinctCount', 'totalDistinct'],
 ];
 const OTHER_CHOICES: Array<[AggregationFnName, LocaleKey]> = [
-  ['count', 'totalCount'],
+  ['count', 'count'],
   ['distinctCount', 'totalDistinct'],
   ['uniqueValues', 'totalUnique'],
-  ['first', 'totalFirst'],
-  ['last', 'totalLast'],
 ];
 
 /** True when something in the grid shows totals, so a choice of total would have an effect. */

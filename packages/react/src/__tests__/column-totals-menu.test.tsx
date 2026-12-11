@@ -58,7 +58,7 @@ describe('choose the total of a column', () => {
     m.open();
     const total = seen[0].find((e) => e.kind !== 'separator' && e.key === 'columnTotal');
     expect(total && total.kind !== 'separator' && total.items?.map((i) => (i.kind === 'separator' ? '' : i.label))).toEqual([
-      'None', 'Sum', 'Average', 'Minimum', 'Maximum', 'Count', 'Median', 'Standard deviation', 'Variance', 'Range', 'Distinct count',
+      'None', 'Sum', 'Avg', 'Min', 'Max', 'Count', 'Median', 'Standard deviation', 'Variance', 'Range', 'Distinct count',
     ]);
     const sum = total && total.kind !== 'separator' ? total.items?.find((i) => i.kind !== 'separator' && i.key === 'total_sum') : undefined;
     expect(sum && sum.kind !== 'separator' && sum.checked).toBe(true);

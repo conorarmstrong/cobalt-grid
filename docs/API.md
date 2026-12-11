@@ -88,7 +88,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `showGroupPanel` | `boolean` | `false` | A bar above the header. Drop a column header on it to group by that column. |
 | `enableContextMenu` | `boolean` | `true` | Right-click menu on body cells. |
 | `enableColumnMenu` | `boolean` | `true` | Menu button on each header, and right-click on a header. |
-| `enableColumnTotals` | `boolean` | `false` | Adds a Total entry (key `columnTotal`, with `separatorTotal` before it) to the column menu. It lists the functions that suit the column, such as sum, median or distinct count, with the current one ticked, and sets what the column shows on group rows, totals rows and the grand total. Shown only when grouping, `groupTotals`, `grandTotal` or an aggregating tree shows totals, and not for server-side rows or a pivot. Calls `engine.setColumnAggFunc`. |
+| `enableColumnTotals` | `boolean` | `false` | Adds a Total entry (key `columnTotal`, with `separatorTotal` before it) to the column menu. It lists the functions that suit the column, with the current one ticked: for a numeric column sum, average, min, max, count, median, standard deviation, variance, range and distinct count, for any other count, distinct count and unique values. The names of the first five are the status bar's `sum`, `avg`, `min`, `max` and `count`. It sets what the column shows on group rows, totals rows and the grand total. Shown only when grouping, `groupTotals`, `grandTotal` or an aggregating tree shows totals, and not for server-side rows or a pivot. Calls `engine.setColumnAggFunc`. |
 | `enableCharts` | `boolean` | `true` | Shows the Chart toolbar button and the "Chart selection" menu entry. |
 | `enableRowSelection` | `boolean` | `false` | Adds a checkbox column. 38 px wide. The checkbox is disabled for a row `isRowSelectable` refuses, and the header box is left out in `selectionMode: 'single'`. |
 | `selectRowOnClick` | `boolean` | `false` | Click a row to select it. In multiple mode Shift selects the rows back to the last one clicked and Ctrl or Cmd toggles a row. A plain click selects that row alone. It adds no checkbox column, and works with or without `enableRowSelection`. Space selects the active row from the keyboard. Rows `isRowSelectable` refuses are skipped. See [Row selection](#row-selection). |
@@ -2334,19 +2334,12 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `copyRows` | Copy selected rows |
 | `columnTotal` | Total |
 | `totalNone` | None |
-| `totalSum` | Sum |
-| `totalAvg` | Average |
-| `totalMin` | Minimum |
-| `totalMax` | Maximum |
-| `totalCount` | Count |
 | `totalMedian` | Median |
 | `totalStdDev` | Standard deviation |
 | `totalVariance` | Variance |
 | `totalRange` | Range |
 | `totalDistinct` | Distinct count |
 | `totalUnique` | Unique values |
-| `totalFirst` | First |
-| `totalLast` | Last |
 | `cut` | Cut |
 | `paste` | Paste |
 | `clearCells` | Clear cells |
