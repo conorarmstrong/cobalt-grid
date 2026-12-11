@@ -14,4 +14,6 @@ export interface GridContext<T extends Record<string, unknown> = Record<string, 
   evaluateCell(rowIndex: number, colIndex: number): unknown;
   isEditable(col: ColumnDef<T>, row: GridRow<T>): boolean;
   focusGrid(): void;
+  /** True while the grid draws right to left */
+  isRtl(): boolean;
 }

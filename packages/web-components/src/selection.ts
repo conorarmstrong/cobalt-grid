@@ -1,6 +1,6 @@
 import { numberToEditText, serializeRangeToTSV, type CellAddress, type CellRange } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
-import type { Rect } from './layout.js';
+import { columnStepForKey, type Rect } from './layout.js';
 
 export function normalizeRect(range: CellRange): Rect {
   return {
@@ -140,11 +140,11 @@ export class SelectionController<T extends Record<string, unknown>> {
         target = [mod ? rCount - 1 : cursor.rowIndex + 1, cursor.colIndex];
         break;
       case 'ArrowLeft':
-        target = [cursor.rowIndex, mod ? 0 : cursor.colIndex - 1];
+      case 'ArrowRight': {
+        const step = columnStepForKey(key, this.ctx.isRtl());
+        target = [cursor.rowIndex, mod ? (step > 0 ? cCount - 1 : 0) : cursor.colIndex + step];
         break;
-      case 'ArrowRight':
-        target = [cursor.rowIndex, mod ? cCount - 1 : cursor.colIndex + 1];
-        break;
+      }
       case 'Home':
         target = [mod ? 0 : cursor.rowIndex, 0];
         break;

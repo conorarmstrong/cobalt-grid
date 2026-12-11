@@ -177,7 +177,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     node.id = `${this.ctx.uid}-c-${rowIndex}-${info.ci}`;
     setAttr(node, 'aria-colindex', info.ci + 1);
     setStyle(node, 'width', `${info.width}px`);
-    if (center) setStyle(node, 'left', `${info.offset}px`);
+    if (center) setStyle(node, 'inset-inline-start', `${info.offset}px`);
 
     // Selection classes
     let cls = 'cell';
@@ -255,12 +255,12 @@ export class BodyRenderer<T extends Record<string, unknown>> {
         tog.textContent = expanded ? '▾' : '▸';
         const span = el('span');
         span.textContent = label;
-        node.style.paddingLeft = `calc(var(--cg-cell-padding) + ${(row.depth ?? 0) * 18}px)`;
+        setStyle(node, 'padding-inline-start', `calc(var(--cg-cell-padding) + ${(row.depth ?? 0) * 18}px)`);
         node.replaceChildren(tog, span);
         cell.shape = shape;
       }
     } else if (cell.shape !== `p|${text}`) {
-      if (node.style.paddingLeft) node.style.paddingLeft = '';
+      if (node.style.getPropertyValue('padding-inline-start')) node.style.removeProperty('padding-inline-start');
       node.textContent = text;
       cell.shape = `p|${text}`;
     }

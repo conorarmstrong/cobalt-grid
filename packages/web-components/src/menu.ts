@@ -125,7 +125,11 @@ export class MenuController<T extends Record<string, unknown>> {
     const margin = 8;
     const vw = window.innerWidth || 1024;
     const vh = window.innerHeight || 768;
-    const x = Math.max(margin, Math.min(anchor.x, vw - rect.width - margin));
+    const rtl = this.ctx.isRtl();
+    pop.dir = rtl ? 'rtl' : 'ltr';
+    // In right to left the popover hangs to the left of the anchor, so its end edge meets it
+    const wanted = rtl ? anchor.x - rect.width : anchor.x;
+    const x = Math.max(margin, Math.min(wanted, vw - rect.width - margin));
     const y = Math.max(margin, Math.min(anchor.y, vh - rect.height - margin));
     pop.style.left = `${x - hostRect.left}px`;
     pop.style.top = `${y - hostRect.top}px`;

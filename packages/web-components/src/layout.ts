@@ -107,3 +107,84 @@ export interface Rect {
   c0: number;
   c1: number;
 }
+
+// ==================== Right-to-left ====================
+// The same rules as the React grid's layout.ts. Core has no DOM, so these stay with the element.
+
+export type GridDirection = 'ltr' | 'rtl';
+
+/** How a browser reports `scrollLeft` in a right-to-left scroller. `negative` is the specification. */
+export type RtlScrollType = 'negative' | 'positive-from-end' | 'positive-from-start';
+
+let cachedRtlScrollType: RtlScrollType | null = null;
+
+/** Probes the browser once. Environments with no layout report the specified behaviour. */
+export function detectRtlScrollType(): RtlScrollType {
+  if (cachedRtlScrollType) return cachedRtlScrollType;
+  let type: RtlScrollType = 'negative';
+  if (typeof document !== 'undefined' && document.body) {
+    const outer = document.createElement('div');
+    outer.dir = 'rtl';
+    outer.style.cssText = 'position:absolute;top:-9999px;width:4px;height:1px;overflow:scroll;visibility:hidden';
+    const inner = document.createElement('div');
+    inner.style.cssText = 'width:8px;height:1px';
+    outer.appendChild(inner);
+    document.body.appendChild(outer);
+    if (outer.scrollWidth > outer.clientWidth) {
+      if (outer.scrollLeft > 0) {
+        type = 'positive-from-end';
+      } else {
+        outer.scrollLeft = 1;
+        type = outer.scrollLeft === 0 ? 'negative' : 'positive-from-start';
+      }
+    }
+    document.body.removeChild(outer);
+  }
+  cachedRtlScrollType = type;
+  return type;
+}
+
+export interface ScrollMetrics {
+  scrollWidth: number;
+  clientWidth: number;
+}
+
+/** Distance scrolled from the start edge, never negative, whichever way the browser reports it. */
+export function toLogicalScrollLeft(
+  scrollLeft: number,
+  rtl: boolean,
+  metrics: ScrollMetrics,
+  type: RtlScrollType = detectRtlScrollType()
+): number {
+  if (!rtl) return scrollLeft;
+  let v: number;
+  if (type === 'negative') v = -scrollLeft;
+  else if (type === 'positive-from-end') v = metrics.scrollWidth - metrics.clientWidth - scrollLeft;
+  else v = scrollLeft;
+  return Math.max(0, v);
+}
+
+/** Inverse of `toLogicalScrollLeft`: the value to assign to `scrollLeft`. */
+export function toNativeScrollLeft(
+  logical: number,
+  rtl: boolean,
+  metrics: ScrollMetrics,
+  type: RtlScrollType = detectRtlScrollType()
+): number {
+  if (!rtl) return logical;
+  if (type === 'negative') return logical === 0 ? 0 : -logical;
+  if (type === 'positive-from-end') return metrics.scrollWidth - metrics.clientWidth - logical;
+  return logical;
+}
+
+/** Resolves a `dir` value against the direction found in the surroundings. */
+export function resolveDirection(value: string | null | undefined, inherited: string | null | undefined): GridDirection {
+  if (value === 'rtl' || value === 'ltr') return value;
+  return inherited === 'rtl' ? 'rtl' : 'ltr';
+}
+
+/** Which way a physical arrow key moves along the column axis: 1 towards the end, -1 towards the start, 0 for other keys. */
+export function columnStepForKey(key: string, rtl: boolean): 1 | -1 | 0 {
+  if (key !== 'ArrowLeft' && key !== 'ArrowRight') return 0;
+  return (key === 'ArrowRight') !== rtl ? 1 : -1;
+}

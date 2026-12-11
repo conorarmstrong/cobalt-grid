@@ -131,7 +131,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
 
   private position(node: HTMLElement, info: ColInfo<T>, center: boolean): void {
     setStyle(node, 'width', `${info.width}px`);
-    if (center) setStyle(node, 'left', `${info.offset}px`);
+    if (center) setStyle(node, 'inset-inline-start', `${info.offset}px`);
   }
 
   private updateCell(info: ColInfo<T>, input: HeaderInput<T>, center: boolean): HTMLElement {
@@ -184,7 +184,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
 
     const anchorOf = (b: HTMLElement) => {
       const r = b.getBoundingClientRect();
-      return { x: r.left, y: r.bottom + 2 };
+      return { x: ctx.isRtl() ? r.right : r.left, y: r.bottom + 2 };
     };
     const current = () => ctx.engine.getState().visibleColumns.find((c) => c.key === col.key) ?? col;
     node.addEventListener('click', (e) => {

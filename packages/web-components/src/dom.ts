@@ -41,6 +41,6 @@ export function setClass(node: Element, className: string): void {
   if (node.className !== className) node.className = className;
 }
 
-export function setStyle(node: HTMLElement, prop: 'width' | 'height' | 'left' | 'top' | 'transform', value: string): void {
-  if (node.style[prop] !== value) node.style[prop] = value;
+export function setStyle(node: HTMLElement, prop: 'width' | 'height' | 'top' | 'transform' | 'inset-inline-start' | 'padding-inline-start', value: string): void {
+  if (node.style.getPropertyValue(prop) !== value) node.style.setProperty(prop, value);
 }

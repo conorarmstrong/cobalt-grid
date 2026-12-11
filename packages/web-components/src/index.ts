@@ -26,7 +26,16 @@ import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import { buildEditor, coerceEditValue, type EditExit } from './editor.js';
 import { HeaderRenderer } from './header.js';
-import { MAX_VIEWPORT_PX, computeLayout, computeRowScale, type GridLayout, type RowScale } from './layout.js';
+import {
+  MAX_VIEWPORT_PX,
+  computeLayout,
+  computeRowScale,
+  resolveDirection,
+  toLogicalScrollLeft,
+  toNativeScrollLeft,
+  type GridLayout,
+  type RowScale,
+} from './layout.js';
 import { createTranslator, type LocaleText, type Translate } from './locale.js';
 import { MenuController } from './menu.js';
 import { Pager } from './pager.js';
@@ -81,7 +90,7 @@ const ElementBase = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement
  */
 export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends ElementBase {
   public static get observedAttributes(): string[] {
-    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'row-height', 'locale', 'currency'];
+    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'row-height', 'locale', 'currency', 'dir'];
   }
 
   private shadow: ShadowRoot;
@@ -91,6 +100,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private unsub: (() => void) | null = null;
   private unsubRows: (() => void) | null = null;
   private resizeObserver: ResizeObserver | null = null;
+  private dirObserver: MutationObserver | null = null;
+  private rtl = false;
   private editing: EditingState | null = null;
   private shellMounted = false;
   private tr: Translate = createTranslator();
@@ -142,6 +153,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       evaluateCell: (r, c) => this.evaluateCell(r, c),
       isEditable: (col, row) => this.isEditable(col, row),
       focusGrid: () => this.focusGrid(),
+      isRtl: () => this.rtl,
     };
   }
 
@@ -182,6 +194,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     this.syncAttributes();
     this.render();
+    if (typeof MutationObserver !== 'undefined') {
+      // An ancestor's dir can change without any attribute on the element changing
+      this.dirObserver = new MutationObserver(() => {
+        if (this.updateDirection()) this.render();
+      });
+      this.dirObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'], subtree: true });
+    }
     if (inlineError !== undefined) this.failLoad(inlineError, null);
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -202,6 +221,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.unsubRows = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    this.dirObserver?.disconnect();
+    this.dirObserver = null;
     if (this.shellMounted) this.menu.close(false);
   }
 
@@ -220,7 +241,26 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private appliedQs: string | null = null;
   private appliedPagination = '';
 
+  /** The element's `dir`, else the direction it inherits. Returns true when it changed. */
+  private updateDirection(): boolean {
+    let inherited: string | null = null;
+    const own = this.getAttribute('dir');
+    if (own !== 'rtl' && own !== 'ltr') {
+      const up = this.parentElement;
+      inherited = up?.closest('[dir="rtl"],[dir="ltr"]')?.getAttribute('dir') ?? (up ? getComputedStyle(up).direction : null);
+    }
+    const rtl = resolveDirection(own, inherited) === 'rtl';
+    if (rtl === this.rtl) return false;
+    this.rtl = rtl;
+    if (this.shellMounted) {
+      this.wrapEl.setAttribute('dir', rtl ? 'rtl' : 'ltr');
+      this.viewportEl.scrollLeft = 0;
+    }
+    return true;
+  }
+
   private syncAttributes(): void {
+    this.updateDirection();
     const locale = this.getAttribute('locale') ?? undefined;
     const currency = this.getAttribute('currency') ?? undefined;
     const format = `${locale ?? ''}|${currency ?? ''}`;
@@ -470,7 +510,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (!col) return;
     const cell = Array.from(this.header.el.querySelectorAll<HTMLElement>('[data-col-key]')).find((h) => h.dataset.colKey === colKey);
     const r = (cell ?? this.gridEl).getBoundingClientRect();
-    this.menu.openColumnMenu(col, { x: r.left, y: r.bottom });
+    this.menu.openColumnMenu(col, { x: this.rtl ? r.right : r.left, y: r.bottom });
   }
 
   public closeMenu(): void {
@@ -565,7 +605,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (this.shellMounted) return;
     this.shellMounted = true;
 
-    const wrap = el('div', 'wrap');
+    const wrap = el('div', 'wrap', { dir: this.rtl ? 'rtl' : 'ltr' });
     this.wrapEl = wrap;
 
     const toolbar = el('div', 'toolbar', { role: 'toolbar' });
@@ -581,7 +621,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.columnsBtn = el('button', 'btn', { type: 'button', 'aria-haspopup': 'dialog' });
     this.columnsBtn.addEventListener('click', () => {
       const r = this.columnsBtn.getBoundingClientRect();
-      this.menu.openColumnsPanel({ x: r.left, y: r.bottom + 2 });
+      this.menu.openColumnsPanel({ x: this.rtl ? r.right : r.left, y: r.bottom + 2 });
     });
     actions.append(this.clearFiltersBtn, this.columnsBtn);
 
@@ -827,7 +867,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   private startResize(e: MouseEvent, col: ColumnDef<T>, width: number): void {
     const startX = e.clientX;
-    const move = (ev: MouseEvent) => this.engine.setColumnWidth(col.key, width + ev.clientX - startX);
+    const move = (ev: MouseEvent) => this.engine.setColumnWidth(col.key, width + (this.rtl ? startX - ev.clientX : ev.clientX - startX));
     const up = () => {
       document.removeEventListener('mousemove', move, true);
       document.removeEventListener('mouseup', up, true);
@@ -904,8 +944,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       const viewW = Math.max(0, vp.clientWidth - this.layout.leftWidth - this.layout.rightWidth);
       const left = info.offset;
       const right = left + info.width;
-      if (left < vp.scrollLeft) vp.scrollLeft = left;
-      else if (viewW > 0 && right > vp.scrollLeft + viewW) vp.scrollLeft = right - viewW;
+      const at = toLogicalScrollLeft(vp.scrollLeft, this.rtl, vp);
+      if (left < at) vp.scrollLeft = toNativeScrollLeft(left, this.rtl, vp);
+      else if (viewW > 0 && right > at + viewW) vp.scrollLeft = toNativeScrollLeft(right - viewW, this.rtl, vp);
     }
   }
 
@@ -933,7 +974,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       this.colAxis.update({ count: widths.length, defaultSize: 150, getItemSize: (i) => widths[i], overscan: 3 });
     }
     const centerViewport = Math.max(0, width - layout.leftWidth - layout.rightWidth);
-    const colRange = this.colAxis.getRange(vp.scrollLeft, centerViewport);
+    const colRange = this.colAxis.getRange(toLogicalScrollLeft(vp.scrollLeft, this.rtl, vp), centerViewport);
     const centerVisible = colRange.items.map((item) => layout.center[item.index]).filter(Boolean);
 
     const rowWidth = Math.max(layout.totalWidth, width);
