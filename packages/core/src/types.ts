@@ -212,6 +212,8 @@ export interface ColumnDef<T = Record<string, unknown>> {
    * with no test here matches every row. `filterValue` is what the component passed to `onChange`.
    */
   filterTest?: (value: unknown, filterValue: unknown, row: GridRow<T>) => boolean;
+  /** Settings for this column's filter: match rules, allowed characters, date limits, buttons and value lists. */
+  filterParams?: FilterParams<T>;
   /** Hide the column menu button for this column */
   suppressMenu?: boolean;
 }
@@ -271,7 +273,80 @@ export type FilterOperator =
   | 'notIn'
   | 'isEmpty'
   | 'isNotEmpty'
-  | 'regex';
+  | 'regex'
+  | 'relative';
+
+/** A date range named from today, the value of a `relative` condition. */
+export type RelativeDate =
+  | 'today' | 'yesterday' | 'tomorrow'
+  | 'thisWeek' | 'lastWeek' | 'nextWeek'
+  | 'thisMonth' | 'lastMonth' | 'nextMonth'
+  | 'thisQuarter' | 'lastQuarter' | 'nextQuarter'
+  | 'thisYear' | 'lastYear' | 'nextYear'
+  | 'last7Days' | 'last30Days' | 'next7Days' | 'next30Days';
+
+/** A button of a column's filter menu. See `FilterParams.buttons`. */
+export type FilterButton = 'apply' | 'reset' | 'clear' | 'cancel';
+
+/** One value in a column's own value list. Without `label` the value is written as the cell would show it. */
+export interface FilterValueOption {
+  value: unknown;
+  label?: string;
+}
+
+/** What a `FilterParams.values` function is given. */
+export interface FilterValuesParams<T = Record<string, unknown>> {
+  column: ColumnDef<T>;
+  /** What the user typed in the value search box. Empty when the list is first asked for. */
+  search: string;
+}
+
+/** The kind of control a column's filter menu draws for its condition tab. */
+export type FilterControl = 'slider' | 'dateRange' | 'autocomplete' | 'checkbox';
+
+/** Settings for one column's filter. See `ColumnDef.filterParams`. */
+export interface FilterParams<T = Record<string, unknown>> {
+  /** Text conditions tell capitals apart. Default false. */
+  caseSensitive?: boolean;
+  /** Text conditions treat `e` and `é` as the same letter. Default is the grid's `ignoreAccents`. */
+  ignoreAccents?: boolean;
+  /** Remove spaces from the start and end of what is typed. Default false. */
+  trimInput?: boolean;
+  /** A regular expression that one typed character must match, such as `'[0-9.,]'`. Others are dropped as typed. */
+  allowedChars?: string;
+  /** The earliest and latest date the date boxes accept. */
+  minDate?: string | Date;
+  maxDate?: string | Date;
+  /** Buttons under the filter. With `'apply'`, conditions apply only when it is pressed. Default none, the filter applies as you type. */
+  buttons?: FilterButton[];
+  /** The condition a new row starts with. Default the first one offered. */
+  defaultOperator?: FilterOperator | (string & {});
+  /** Offer the `relative` condition on a date column: `true` for all of them, or a list. */
+  relativeDates?: boolean | RelativeDate[];
+  /** The first day of the week for `thisWeek`, `lastWeek` and `nextWeek`. 0 is Sunday. Default 1, Monday. */
+  weekStartsOn?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  /** Use another control for the condition tab. */
+  control?: FilterControl;
+  /**
+   * The value list, in your order and with your labels. A function can ask a server, and is
+   * called when the menu opens and again, after a short pause, when the user types in the search box.
+   */
+  values?: Array<unknown | FilterValueOption> | ((params: FilterValuesParams<T>) => Promise<Array<unknown | FilterValueOption>>);
+  /** Show how many rows hold each value, among rows the column's own filter is not hiding. */
+  valueCounts?: boolean;
+}
+
+/** How quick search reads its text. See `GridOptions.searchOptions`. */
+export interface QuickSearchOptions {
+  /** `'all'` (default): every word must match. `'any'`: one word is enough. */
+  match?: 'all' | 'any';
+  /** Read `"two words"` as one term. Default false. */
+  phrases?: boolean;
+  /** Read `-word` as a word the row must not hold. Default false. */
+  exclude?: boolean;
+  /** Search only these columns. Default every column that has text. */
+  columns?: ColumnKey[];
+}
 
 /** A condition of a column filter. The operator is a built-in one, or the key of a column's own `filterOperators` entry. */
 export interface FilterCondition {
@@ -560,6 +635,8 @@ export interface GridState<T = Record<string, unknown>> {
   serverSide: ServerSideState;
   /** Group and grand totals rows. */
   totals: TotalsState;
+  /** How filters and quick search match: accents, search options and your own test. Absent when none is set. */
+  filterOptions?: import('./data-pipeline.js').FilterRowsOptions<T>;
 }
 
 export interface ServerSideState {
@@ -740,6 +817,15 @@ export interface GridOptions<T = Record<string, unknown>> {
    * without grouping. Not for tree data, pivots or server-side grids.
    */
   grandTotal?: TotalsPosition;
+  /** Treat `e` and `é` as the same letter in quick search and text conditions. Default false. */
+  ignoreAccents?: boolean;
+  /** How quick search reads its text: any word, quoted phrases, exclusions and chosen columns. */
+  searchOptions?: QuickSearchOptions;
+  /**
+   * Your own test, applied with the column filters and quick search. Return true to keep the row.
+   * It has no effect on a server-side grid. Call `engine.refreshExternalFilter()` after what it reads changes.
+   */
+  externalFilter?: ((row: GridRow<T>) => boolean) | null;
 }
 
 export interface VirtualRange {

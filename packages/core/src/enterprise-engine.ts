@@ -1087,6 +1087,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     filters: GridState<T>['filters'];
     compound: GridState<T>['compoundFilter'];
     search: string;
+    options: GridState<T>['filterOptions'];
     filtered: GridRow<T>[];
   } | null = null;
 
@@ -1097,17 +1098,19 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       memo.columns === state.columns &&
       memo.filters === state.filters &&
       memo.compound === state.compoundFilter &&
-      memo.search === state.quickSearch
+      memo.search === state.quickSearch &&
+      memo.options === state.filterOptions
     ) {
       return memo.filtered;
     }
-    const filtered = filterRows(state.rawRows, state.columns, state.filters, state.compoundFilter, state.quickSearch);
+    const filtered = filterRows(state.rawRows, state.columns, state.filters, state.compoundFilter, state.quickSearch, undefined, state.filterOptions);
     memo = {
       rawRows: state.rawRows,
       columns: state.columns,
       filters: state.filters,
       compound: state.compoundFilter,
       search: state.quickSearch,
+      options: state.filterOptions,
       filtered,
     };
     return filtered;
