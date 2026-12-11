@@ -695,6 +695,8 @@ export interface GridOptions<T = Record<string, unknown>> {
   holdRowsWhileEditing?: boolean;
   pinnedTopRows?: Array<T | GridRow<T>>;
   pinnedBottomRows?: Array<T | GridRow<T>>;
+  /** Rows drawn beyond the visible ones, above and below. Defaults to 6. `'all'` draws every row, so keep it for small sets. Live through `engine.setRowOverscan`. */
+  rowOverscan?: number | 'all';
   defaultRowHeight?: number;
   /** Size rows to fit their wrapping columns (`wrapText: true`). Column `autoHeight` overrides it. */
   autoHeight?: boolean;

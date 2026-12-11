@@ -185,3 +185,29 @@ describe('set row heights', () => {
     expect(calls).toBe(1);
   });
 });
+
+describe('row overscan', () => {
+  const rows = Array.from({ length: 100 }, (_, i) => ({ id: i, text: `row ${i}` }));
+  const cols: ColumnDef<Rec>[] = [{ key: 'text', title: 'Text' }];
+  const shown = (e: GridEngine<Rec>) => e.getVirtualizer().computeViewport(300, 0, 300, 800).rowRange;
+
+  it('draws 6 extra rows by default, and the number you set', () => {
+    const e = new GridEngine<Rec>({ rows, columns: cols, defaultRowHeight: 30 });
+    expect(shown(e).startIndex).toBe(4);
+    e.setRowOverscan(0);
+    expect(shown(e).startIndex).toBe(10);
+    expect(e.getRowOverscan()).toBe(0);
+    expect(new GridEngine<Rec>({ rows, columns: cols, defaultRowHeight: 30, rowOverscan: 2 }).getVirtualizer().computeViewport(300, 0, 300, 800).rowRange.startIndex).toBe(8);
+  });
+
+  it('draws every row with all, and keeps the setting through a sort and a height change', () => {
+    const e = new GridEngine<Rec>({ rows, columns: cols, defaultRowHeight: 30, rowOverscan: 'all' });
+    expect(shown(e).startIndex).toBe(0);
+    expect(shown(e).endIndex).toBe(99);
+    e.setSortModel([{ colKey: 'text', direction: 'desc' }]);
+    e.setRowHeight(5, 50);
+    expect(shown(e).endIndex).toBe(99);
+    e.setRowOverscan(3);
+    expect(shown(e).startIndex).toBe(7);
+  });
+});

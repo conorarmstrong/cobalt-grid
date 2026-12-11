@@ -113,6 +113,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `defaultDensity` | `GridDensity` | `'standard'` | The density to start at when `density` is not set. |
 | `onDensityChange` | `(density: GridDensity) => void` | none | After a user steps to another density with the toolbar button. |
 | `showDensityToggle` | `boolean` | `false` | Adds a toolbar button that shows the density and steps standard, compact, comfortable. The change is announced. |
+| `columnOverscan` | `number \| 'all'` | `2` | Columns drawn left and right of the visible ones. `'all'` draws every column, so keep it for few columns. The React grid only. |
 | `enableRowPinning` | `boolean` | `false` | Adds Pin to top and Pin to bottom to the row menu (Unpin all rows too, once any row is pinned), and a menu on a pinned row with Unpin row. Acts on the selected rows when the row is selected. See [Pinning rows](#pinning-rows). |
 | `pinSelectedRows` | `'top' \| 'bottom'` | none | Selected rows stay pinned to the top or bottom while they are selected. Unselecting a row in the pinned zone puts it back. |
 | `onRowsPinned` | `(params: { rowIds: RowId[]; position: 'top' \| 'bottom' \| null }) => void` | none | After a user pins or unpins rows with the menu. `null` means unpinned. |
@@ -321,6 +322,7 @@ interface RemoteCursor {
 | `autoHeight` | `boolean` | `false` | Size rows to fit every column that sets `wrapText: true`. A column's own `autoHeight` overrides it. See [automatic row height](#automatic-row-height). |
 | `getRowHeight` | `(row: GridRow<T>) => number \| undefined` | none | Live. The height of a row in pixels, or `undefined` for the default. See [Row height and spacing](#row-height-and-spacing). |
 | `rowSpacing` | `number` | `0` | Live. Pixels of space between rows. See [Row height and spacing](#row-height-and-spacing). |
+| `rowOverscan` | `number \| 'all'` | `6` | Live. Rows drawn above and below the visible ones. A larger number draws more at once and shows fewer blank rows in a fast scroll. `'all'` draws every row and turns row virtualization off, so keep it for small sets. |
 | `selectionMode` | `'single' \| 'multiple'` | `'multiple'` | Live. `'single'` keeps at most one row selected. See [Row selection](#row-selection). |
 | `isRowSelectable` | `(row: GridRow<T>) => boolean` | none | Live. Return `false` to stop a row being selected. See [Row selection](#row-selection). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
@@ -1159,6 +1161,8 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 | `moveRow` | `(fromRowId: RowId, toRowId: RowId, source?: string) => boolean` | Moves a row in the stored order. Returns `false` if either id is unknown. While a sort is active the visible order does not change. |
 | `moveRows` | `(rowIds: RowId[], targetRowId: RowId, position: RowDropPosition, source?: string) => boolean` | Moves rows to land together before or after a target row, keeping their order. One `onRowsChanged` event, so one undo step. Returns `false`, and changes nothing, when the target is missing or one of the rows, or when the rows come from a server. `RowDropPosition` is `'before' \| 'after'`. |
 | `setRowHeight` | `(rowId: RowId, height: number \| null) => boolean` | Gives a row a height of at least 12 px, or with `null` takes it back. It beats `height`, `getRowHeight` and automatic height. Kept by row id. Returns `false` when nothing changed or the rows come from a server. |
+| `setRowOverscan` | `(overscan: number \| 'all') => void` | Sets how many rows are drawn beyond the visible ones. The React grid calls it for `rowOverscan`. |
+| `getRowOverscan` | `() => number` | The rows drawn beyond the visible ones. Infinite when every row is drawn. |
 | `getRowHeightOverrides` | `() => ReadonlyMap<RowId, number>` | The heights set with `setRowHeight`. |
 | `pinRows` | `(rowIds: RowId[], position: 'top' \| 'bottom' \| null) => number` | Pins rows, or with `null` unpins them. Returns how many changed. Rows keep the order they were pinned in. Does nothing for rows from a server. |
 | `getPinnedRowIds` | `() => ReadonlyMap<RowId, 'top' \| 'bottom'>` | The rows pinned with `pinRows`. |

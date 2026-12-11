@@ -94,6 +94,7 @@ import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
 import { useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
+import { useRowOverscan } from './grid/rowOverscan.js';
 import { pinMenuItems, pinnedRowMenu, useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning.js';
 import { useRowResize, type CobaltGridRowResizeProps } from './grid/rowResize.js';
 import { useRowSelection } from './grid/rowSelection.js';
@@ -338,6 +339,8 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGrid
   isFullWidthRow?: (row: GridRow<T>) => boolean;
   /** Draws a full-width row. Needs `isFullWidthRow`. */
   renderFullWidthRow?: (params: { row: GridRow<T>; rowIndex: number }) => React.ReactNode;
+  /** Columns drawn beyond the visible ones, each side. Defaults to 2. `'all'` draws every column, so keep it for few columns. */
+  columnOverscan?: number | 'all';
   /** `true` stripes every other row, even in a theme that has no stripe. `false` takes the stripes away. Unset keeps the theme's. */
   stripedRows?: boolean;
   /** `false` hides the line under each row. Defaults to `true`. */
@@ -694,8 +697,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     () =>
       spanMap
         ? [layout.leftCount, layout.centerEnd]
-        : computeCenterColumnRange(layout, scroll.left, viewport.width),
-    [layout, scroll.left, viewport.width, spanMap]
+        : computeCenterColumnRange(layout, scroll.left, viewport.width, props.columnOverscan === 'all' ? Infinity : props.columnOverscan),
+    [layout, scroll.left, viewport.width, spanMap, props.columnOverscan]
   );
 
   // ---------- Vertical virtualization (with scaling for very tall grids) ----------
@@ -738,6 +741,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   });
 
   useRowPinning(engine, props);
+  useRowOverscan(engine, props.rowOverscan);
+  const overscan = engine.getRowOverscan();
   const detailRows = useDetailRows(engine, props);
   const rowGap = engine.getRowSpacing();
   const rowHeightFn = engine.getRowHeightFn();
@@ -770,7 +775,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const rowRange = useMemo(
     () => virtualizer.computeViewport(virtualTop, 0, bodyViewHeight || 1, viewport.width).rowRange,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowResize.version, rowGap, rowHeightFn]
+    [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowResize.version, rowGap, rowHeightFn, overscan]
   );
   autoRowHeight.windowKeyRef.current = `${rowRange.startIndex}-${rowRange.endIndex}-${rebase}`;
 

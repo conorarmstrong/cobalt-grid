@@ -128,6 +128,7 @@ export class GridEngine<T = Record<string, unknown>> {
   private rowHeightFn: ((row: GridRow<T>) => number | undefined) | null = null;
   /** Heights people set by dragging a row's edge. They win over every other height. */
   private userRowHeights = new Map<RowId, number>();
+  private rowOverscan = 6;
   /** Rows a person pinned. They stay in the data and leave the scrolling rows. */
   private userPins = new Map<RowId, 'top' | 'bottom'>();
   /** Where rows stay pinned while they are selected, or null */
@@ -195,6 +196,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   constructor(options: GridOptions<T>) {
     this.defaultRowHeight = options.defaultRowHeight ?? 36;
+    if (options.rowOverscan !== undefined) this.rowOverscan = options.rowOverscan === 'all' ? Infinity : Math.max(0, Math.floor(Number(options.rowOverscan)) || 0);
     this.rowHeightFn = options.getRowHeight ?? null;
     this.rowSpacing = Math.max(0, Math.round(options.rowSpacing ?? 0));
     this.selectionMode = options.selectionMode === 'single' ? 'single' : 'multiple';
@@ -934,7 +936,8 @@ export class GridEngine<T = Record<string, unknown>> {
           }
         : hasCustomHeights
           ? (i) => (pageRows[i]?.height ?? base) + gap
-          : undefined
+          : undefined,
+      this.rowOverscan
     );
   }
 
@@ -994,6 +997,19 @@ export class GridEngine<T = Record<string, unknown>> {
   /** The heights set with `setRowHeight`, by row id. */
   public getRowHeightOverrides(): ReadonlyMap<RowId, number> {
     return this.userRowHeights;
+  }
+
+  /** Sets how many rows are drawn beyond the visible ones. `'all'` draws every row. */
+  public setRowOverscan(overscan: number | 'all'): void {
+    const next = overscan === 'all' ? Infinity : Math.max(0, Math.floor(Number(overscan)) || 0);
+    if (next === this.rowOverscan) return;
+    this.rowOverscan = next;
+    this.refreshRowHeights();
+  }
+
+  /** Rows drawn beyond the visible ones. `Infinity` when every row is drawn. */
+  public getRowOverscan(): number {
+    return this.rowOverscan;
   }
 
   public getRowHeightFn(): ((row: GridRow<T>) => number | undefined) | null {

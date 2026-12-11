@@ -122,3 +122,28 @@ describe('full-width rows', () => {
     expect(m.container.querySelector('.cg-row-fullwidth')).toBeNull();
   });
 });
+
+describe('overscan', () => {
+  const many: Rec[] = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, name: `n${i + 1}` }));
+  const drawn = (m: { container: HTMLElement }) => m.container.querySelectorAll('.cg-body [data-ri]').length;
+
+  it('draws every row with rowOverscan all, and fewer with a small number', () => {
+    const all = mount({ rows: many, rowOverscan: 'all' });
+    expect(drawn(all)).toBe(200);
+    const m = mount({ rows: many, rowOverscan: 0 });
+    const small = drawn(m);
+    m.rerender({ rowOverscan: 10 });
+    expect(drawn(m)).toBeGreaterThan(small);
+    expect(drawn(m)).toBeLessThan(200);
+  });
+
+  it('draws every column with columnOverscan all', () => {
+    const wide = Array.from({ length: 30 }, (_, i) => ({ key: `c${i}`, title: `C${i}`, width: 120 }));
+    const row = Object.fromEntries(wide.map((c) => [c.key, 1]));
+    const plain = mount({ columns: wide, rows: [{ id: 1, ...row }] });
+    const full = mount({ columns: wide, rows: [{ id: 1, ...row }], columnOverscan: 'all' });
+    const cells = (m: { container: HTMLElement }) => m.container.querySelectorAll('.cg-body [data-ri="0"] [data-ci]').length;
+    expect(cells(full)).toBe(30);
+    expect(cells(plain)).toBeLessThan(30);
+  });
+});
