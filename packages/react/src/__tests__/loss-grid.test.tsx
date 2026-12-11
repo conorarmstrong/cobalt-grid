@@ -189,7 +189,7 @@ describe('CSV download', () => {
       fr.onload = () => resolve(String(fr.result));
       fr.readAsText(blob as Blob);
     });
-    const lines = text.replace(/^﻿/, '').split('\r\n');
+    const lines = text.replace(/^\uFEFF/, '').split('\r\n');
     expect(lines[1]).toBe('1,2,3');
     expect(lines[2]).toBe('5,6,30');
     expect(text).not.toContain('=');

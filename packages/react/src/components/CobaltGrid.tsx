@@ -296,13 +296,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [searchText, setSearchText] = useState(state.quickSearch);
   const [announcement, setAnnouncement] = useState('');
   const notice = useNotice();
+  const showNoticeText = notice.show;
   const noticeCount = useRef(0);
   // Shows the notice and says it aloud. The mark makes the same text announce again.
   const showNotice = useCallback((text: string) => {
-    notice.show(text);
+    showNoticeText(text);
     noticeCount.current++;
     setAnnouncement(text + (noticeCount.current % 2 ? '' : '\u200b'));
-  }, [notice.show]);
+  }, [showNoticeText]);
 
   const stateRef = useRef(state);
   stateRef.current = state;

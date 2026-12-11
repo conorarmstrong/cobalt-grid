@@ -12,7 +12,7 @@ export function copyWithTextarea(text: string): boolean {
   area.tabIndex = -1;
   area.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0;pointer-events:none;';
   document.body.appendChild(area);
-  let ok = false;
+  let ok: boolean;
   try {
     area.select();
     area.setSelectionRange(0, text.length);
