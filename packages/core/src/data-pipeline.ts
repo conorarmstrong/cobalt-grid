@@ -13,6 +13,7 @@ import {
   readTime,
   richSortValue,
 } from './rich-types.js';
+import { maskText, tagsText } from './cell-content.js';
 import { MAX_REGEX_TEXT, regexRefusal, type RegexRefusal } from './regex-safety.js';
 import type {
   ColumnDef,
@@ -141,7 +142,12 @@ export function formatCellValue<T = Record<string, unknown>>(
     case 'object':
       return objectText(value);
     case 'actions':
+    case 'button':
       return '';
+    case 'tags':
+      return tagsText(value, column);
+    case 'masked':
+      return maskText(value, column.content?.keep, column.content?.maskChar);
     default:
       return plainText(value);
   }
@@ -186,6 +192,8 @@ export function filterValueKey<T>(v: unknown, column: ColumnDef<T>): unknown {
       return readBigInt(v, column.locale)?.toString() ?? v;
     case 'object':
       return v === null || v === undefined ? v : objectText(v);
+    case 'tags':
+      return v === null || v === undefined ? v : tagsText(v, column);
     default:
       break;
   }
@@ -494,7 +502,12 @@ export function compileColumnFilter<T = Record<string, unknown>>(
       return (row) => {
         const raw = getCellValue(row, column);
         if (isEmptyValue(raw)) return false;
-        const text = column.dataType === 'object' ? objectText(raw) : String(raw);
+        const text =
+          column.dataType === 'object'
+            ? objectText(raw)
+            : column.dataType === 'tags' || column.dataType === 'masked'
+              ? cellText(raw, column)
+              : String(raw);
         return re.test(text.length > MAX_REGEX_TEXT ? text.slice(0, MAX_REGEX_TEXT) : text);
       };
     }

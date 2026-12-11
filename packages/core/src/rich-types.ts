@@ -1,3 +1,4 @@
+import { maskText, tagsText } from './cell-content.js';
 import { plainText, toWallClockMs } from './dates.js';
 import type { CellDataType, ColumnDef } from './types.js';
 
@@ -12,7 +13,7 @@ import type { CellDataType, ColumnDef } from './types.js';
 
 const DAY_MS = 86_400_000;
 
-const RICH: ReadonlySet<string> = new Set<CellDataType>(['datetime', 'time', 'bigint', 'object']);
+const RICH: ReadonlySet<string> = new Set<CellDataType>(['datetime', 'time', 'bigint', 'object', 'tags']);
 
 /** True for the column types this file reads and shows. */
 export function isRichType(dataType: string | undefined): boolean {
@@ -225,7 +226,12 @@ export function cellText<T>(value: unknown, col: ColumnDef<T>): string {
       return s === null ? plainText(value) : timeToText(s);
     }
     case 'actions':
+    case 'button':
       return '';
+    case 'tags':
+      return tagsText(value, col);
+    case 'masked':
+      return maskText(value, col.content?.keep, col.content?.maskChar);
     default:
       return plainText(value, col.dataType === 'date');
   }
@@ -246,6 +252,10 @@ export function richSortValue<T>(col: ColumnDef<T>, value: unknown): number | bi
       return readBigInt(value, col.locale);
     case 'object':
       return value === null || value === undefined || value === '' ? null : objectText(value);
+    case 'tags': {
+      const text = tagsText(value, col);
+      return text === '' ? null : text;
+    }
     default:
       return undefined;
   }
@@ -253,7 +263,8 @@ export function richSortValue<T>(col: ColumnDef<T>, value: unknown): number | bi
 
 /** The columns that hold data: without `actions` columns, which are left out of exports and copies. */
 export function dataColumns<C extends { dataType?: string }>(columns: C[]): C[] {
-  return columns.some((c) => c.dataType === 'actions') ? columns.filter((c) => c.dataType !== 'actions') : columns;
+  const holdsNothing = (c: { dataType?: string }) => c.dataType === 'actions' || c.dataType === 'button';
+  return columns.some(holdsNothing) ? columns.filter((c) => !holdsNothing(c)) : columns;
 }
 
 /**
@@ -264,7 +275,12 @@ export function dataColumns<C extends { dataType?: string }>(columns: C[]): C[] 
 export function cellCopyText<T>(value: unknown, col: ColumnDef<T>): string | undefined {
   switch (col.dataType) {
     case 'actions':
+    case 'button':
       return '';
+    case 'tags':
+      return tagsText(value, col);
+    case 'masked':
+      return maskText(value, col.content?.keep, col.content?.maskChar);
     case 'datetime': {
       if (!(value instanceof Date)) return undefined;
       const ms = readDateTime(value);

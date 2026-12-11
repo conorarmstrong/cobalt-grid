@@ -35,7 +35,21 @@ export type CellDataType =
   /** Any object or array. Shown as JSON unless formatted. Not editable unless `editable` is set. */
   | 'object'
   /** Buttons and a menu for each row, from the column's `actions`. Holds no data. */
-  | 'actions';
+  | 'actions'
+  /** An array of values drawn as tags. `options` give labels and colours. Edited and pasted as comma-separated text. */
+  | 'tags'
+  /** An address drawn as a link. Only http, https, mailto, tel and relative addresses are followed. */
+  | 'link'
+  /** An address drawn as a small picture. Only http, https, blob, relative and raster `data:` addresses are shown. */
+  | 'image'
+  /** A name drawn as a round picture, or initials, then the name. The picture comes from `content.url`. */
+  | 'avatar'
+  /** A button. Holds no data. The label is `content.text`, else the column title. Press runs `content.onClick`. */
+  | 'button'
+  /** Text hidden behind dots. The real value is edited and kept, and copies and exports show the dots. */
+  | 'masked'
+  /** Text with inline Markdown: bold, italic, code, strike-through and links. Never HTML. */
+  | 'markdown';
 
 export type AggregationFnName =
   | 'sum'
@@ -221,6 +235,24 @@ export interface ColumnDef<T = Record<string, unknown>> {
   footer?: string | ColumnFooter<T>;
   /** Your own notes on the column. The grid never reads them. They come back in every callback that gets the column. */
   meta?: Record<string, unknown>;
+  /** Settings for the `link`, `image`, `avatar`, `button` and `masked` data types. */
+  content?: CellContent<T>;
+}
+
+/** What `ColumnDef.content` can set. Each data type reads the fields that suit it. */
+export interface CellContent<T = Record<string, unknown>> {
+  /** `link`, `image`, `avatar`: the address, when it is not the value itself. Checked before use. */
+  url?: (value: unknown, row: GridRow<T>) => string | undefined;
+  /** `link` and `button`: the visible text. `avatar`: the name. `image`: the description for screen readers. */
+  text?: (value: unknown, row: GridRow<T>) => string;
+  /** `button`: runs when the button is pressed. */
+  onClick?: (params: { value: unknown; row: GridRow<T>; column: ColumnDef<T> }) => void;
+  /** `button`: stops the press and greys the button. */
+  disabled?: (value: unknown, row: GridRow<T>) => boolean;
+  /** `masked`: how many characters at the end stay readable. Default 0. */
+  keep?: number;
+  /** `masked`: the character that hides the rest. Default a dot. */
+  maskChar?: string;
 }
 
 /** What `ColumnFooter.format` is given. */

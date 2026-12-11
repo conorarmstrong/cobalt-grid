@@ -6,6 +6,7 @@ import {
   isCellEditable,
   numberToEditText,
   objectText,
+  tagsText,
   readDateTime,
   readTime,
   timeToText,
@@ -21,6 +22,7 @@ import {
 import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
 import { Sparkline } from '../Sparkline.js';
 import { ActionsCell } from './ActionsCell.js';
+import { renderContentCell } from './CellContent.js';
 import { Icon } from './icons.js';
 import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
@@ -212,6 +214,7 @@ function toEditText(value: unknown, col: ColumnDef<unknown>): string {
     return s === null ? String(value) : timeToText(s);
   }
   if (col.dataType === 'object') return objectText(value);
+  if (col.dataType === 'tags') return tagsText(value, col);
   if (typeof value === 'number' && col.dataType === 'percent') return percentEditText(value, col.locale);
   if (typeof value === 'number' && isNumericColumn(col)) return numberToEditText(value, col.locale);
   return String(value);
@@ -451,6 +454,13 @@ function renderBuiltIn<T>(
     }
     case 'actions':
       return <ActionsCell row={row} col={col} t={ctx.t} openMenu={ctx.openActionMenu} />;
+    case 'tags':
+    case 'link':
+    case 'image':
+    case 'avatar':
+    case 'button':
+    case 'markdown':
+      return renderContentCell({ col, value, formatted, row, t: ctx.t, openMenu: ctx.openActionMenu });
     default:
       return <span className="cg-cell-text">{find ? highlightText(formatted, find, current === true) : formatted}</span>;
   }

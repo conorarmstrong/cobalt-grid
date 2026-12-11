@@ -21,6 +21,6 @@ export function isCellEditable<T>(
   row: GridRow<T>,
   treeData?: Pick<TreeDataConfig<T>, 'enabled' | 'aggregate'>
 ): boolean {
-  if (col.dataType === 'actions' || isTreeAggregateCell(col, row, treeData)) return false;
+  if (col.dataType === 'actions' || col.dataType === 'button' || isTreeAggregateCell(col, row, treeData)) return false;
   return typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable);
 }

@@ -106,7 +106,8 @@ export function exportToJSON<T = Record<string, unknown>>(
     .map((row) => {
       const obj: Record<string, unknown> = {};
       for (const col of columns) {
-        obj[col.key] = getCellValue(row, col);
+        // A masked value is never written out, whatever the file
+        obj[col.key] = col.dataType === 'masked' ? cellText(getCellValue(row, col), col) : getCellValue(row, col);
       }
       return obj;
     });

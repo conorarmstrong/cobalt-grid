@@ -56,6 +56,7 @@ import {
   type RowContext,
 } from './grid/GridRow.js';
 import { focusRowActions } from './grid/ActionsCell.js';
+import { hasCellControls } from './grid/CellContent.js';
 import { unreadableKey } from './grid/richColumns.js';
 import { columnsToToggle } from './grid/groupCollapse.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
@@ -1805,7 +1806,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const col = s.visibleColumns[active.colIndex];
 
     // Enter on a row actions cell moves focus to its first button
-    if (key === 'Enter' && !mod && !e.altKey && col?.dataType === 'actions' && focusRowActions(document.getElementById(`${gridId}-active`))) {
+    if (key === 'Enter' && !mod && !e.altKey && hasCellControls(col) && focusRowActions(document.getElementById(`${gridId}-active`))) {
       e.preventDefault();
       return;
     }
