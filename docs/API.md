@@ -433,6 +433,7 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `groupable` | `boolean` | `true` | Set `false` to take Group by out of the column's menu, and to refuse a drop on the group panel. `engine.setGrouping` still groups by it. |
 | `pasteable` | `boolean` | `true` | Set `false` to skip the column when pasting. Its cells keep their values and count in `skipped`. |
 | `fillable` | `boolean` | `true` | Set `false` to skip the column when filling with the fill handle or the keyboard. |
+| `columnGroupShow` | `'open' \| 'closed'` | none | With `groupHeader`: show the column only while its innermost group is open, or only while it is collapsed. Columns of that group with neither setting always show. A group with any such column does not keep its first column when it collapses, so leave at least one column that always shows. A `'closed'` column starts hidden, as groups start open. It uses the same hidden state as the columns panel. React only. |
 | `tooltip` | `(value: unknown, row: GridRow<T>) => string \| undefined` | none | Native `title` text for the cell. A validation message takes priority. |
 | `headerClass` | `string` | none | Extra class on the header cell. |
 | `description` | `string` | none | Header `title` text. Falls back to `title`. |

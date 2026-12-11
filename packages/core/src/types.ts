@@ -200,6 +200,13 @@ export interface ColumnDef<T = Record<string, unknown>> {
   hideable?: boolean;
   /** Set false to take Group by out of the column's menu and refuse a drop on the group panel. Default true. */
   groupable?: boolean;
+  /**
+   * With `groupHeader`: show the column only while its innermost group is open (`'open'`), or only
+   * while it is collapsed (`'closed'`). Columns of that group that set neither always show, and a
+   * group with any such column no longer keeps its first column when it collapses. A `'closed'`
+   * column starts hidden, as groups start open.
+   */
+  columnGroupShow?: 'open' | 'closed';
   /** Set false to skip this column when pasting. Its cells keep their values. Default true. */
   pasteable?: boolean;
   /** Set false to skip this column when filling with the fill handle. Default true. */

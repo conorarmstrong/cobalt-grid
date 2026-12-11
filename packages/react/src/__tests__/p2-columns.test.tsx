@@ -276,3 +276,35 @@ describe('column locks and switches', () => {
     expect(cellText(m, 0, 1)).toBe('55');
   });
 });
+
+describe('columnGroupShow', () => {
+  const COLS_G: CobaltGridColumn<Rec>[] = [
+    { key: 'a', title: 'A', width: 100 },
+    { key: 'n', title: 'N', width: 100, groupHeader: 'Sales' },
+    { key: 'detail', title: 'Detail', width: 100, groupHeader: 'Sales', columnGroupShow: 'open' },
+    { key: 'sum', title: 'Sum', width: 100, groupHeader: 'Sales', columnGroupShow: 'closed' },
+  ];
+  const shown = (m: Mounted) => state(m).visibleColumns.map((c) => c.key);
+  const band = (m: Mounted) => qa(m.container, '.cg-header-band').find((b) => b.textContent === 'Sales') as HTMLElement;
+
+  it('starts open: closed-only columns are hidden', () => {
+    const m = mount({ columns: COLS_G });
+    expect(shown(m)).toEqual(['a', 'n', 'detail']);
+  });
+
+  it('collapsing swaps them, and expanding swaps them back', () => {
+    const m = mount({ columns: COLS_G });
+    click(band(m));
+    expect(shown(m)).toEqual(['a', 'n', 'sum']);
+    click(band(m));
+    expect(shown(m)).toEqual(['a', 'n', 'detail']);
+  });
+
+  it('without the setting a collapsed group keeps its first column, as before', () => {
+    const m = mount({
+      columns: COLS_G.map(({ columnGroupShow: _s, ...c }) => c),
+    });
+    click(band(m));
+    expect(shown(m)).toEqual(['a', 'n']);
+  });
+});

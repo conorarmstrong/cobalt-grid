@@ -56,6 +56,7 @@ import {
 import { focusRowActions } from './grid/ActionsCell.js';
 import { unreadableKey } from './grid/richColumns.js';
 import { columnsToToggle } from './grid/groupCollapse.js';
+import { toggleGroupShow, useGroupShowStart } from './grid/groupShow.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
 import { useHeaderFocus } from './grid/headerFocus.js';
 import { formulaBarText, percentToRatio } from '@cobalt-grid/core/internal';
@@ -522,6 +523,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [popover, setPopover] = useState<PopoverState<T>>(null);
   const [chartState, setChartState] = useState<{ open: boolean; type: ChartType }>({ open: false, type: 'bar' });
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  useGroupShowStart(engine, resolvedColumns, collapsedGroups);
   const [dragOverRowId, setDragOverRowId] = useState<RowId | null>(null);
   const [groupPanelOver, setGroupPanelOver] = useState(false);
   const [formulaBarValue, setFormulaBarValue] = useState('');
@@ -1375,6 +1377,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.toggleGroupBand = (name, keys) => {
     const next = collapsedGroups[name] !== true;
     setCollapsedGroups((prev) => ({ ...prev, [name]: next }));
+    if (toggleGroupShow(engine, stateRef.current.columns, name, next)) return;
     engine.setColumnsHidden(columnsToToggle(stateRef.current.columns, { ...collapsedGroups, [name]: next }, keys, next), next);
   };
   headerCtx.startResize = (e, colIndex) => {
