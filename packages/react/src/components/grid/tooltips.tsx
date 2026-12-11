@@ -127,13 +127,14 @@ export function useTooltips(options: boolean | TooltipOptions | undefined, host:
     root.addEventListener('mouseout', onOut);
     root.addEventListener('mousedown', hide);
     root.addEventListener('scroll', hide, true);
-    root.addEventListener('keydown', onKey, true);
+    // On the document: the pointer may rest on a cell while focus is elsewhere
+    document.addEventListener('keydown', onKey, true);
     return () => {
       root.removeEventListener('mouseover', onOver);
       root.removeEventListener('mouseout', onOut);
       root.removeEventListener('mousedown', hide);
       root.removeEventListener('scroll', hide, true);
-      root.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('keydown', onKey, true);
       hide();
     };
   }, [active, host.rootRef, id]);
