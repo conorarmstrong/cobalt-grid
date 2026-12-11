@@ -33,6 +33,7 @@ import {
 } from './pending-changes.js';
 import { ServerSideRowModel } from './enterprise-engine.js';
 import { fetchAllServerRows, type ServerFetchOptions, type ServerFetchResult } from './server-export.js';
+import { PIVOT_GROUP_PREFIX } from './pivot-view.js';
 import { querySignature } from './server-total.js';
 import { ServerEdits, type ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
@@ -273,6 +274,13 @@ export class GridEngine<T = Record<string, unknown>> {
         valueColumns: options.pivot?.valueColumns ?? [],
         showRowTotals: options.pivot?.showRowTotals ?? true,
         showGrandTotal: options.pivot?.showGrandTotal ?? true,
+        sortColumns: options.pivot?.sortColumns,
+        processColumn: options.pivot?.processColumn,
+        rowSubtotals: options.pivot?.rowSubtotals,
+        columnSubtotals: options.pivot?.columnSubtotals,
+        expandedRows: options.pivot?.expandedRows ?? {},
+        defaultRowsExpanded: options.pivot?.defaultRowsExpanded ?? true,
+        filters: options.pivot?.filters,
       },
       masterDetail: {
         enabled: options.masterDetail?.enabled ?? false,
@@ -694,6 +702,13 @@ export class GridEngine<T = Record<string, unknown>> {
       if (hook.transformColumns) {
         visibleColumns = hook.transformColumns(visibleColumns, s);
       }
+    }
+    // Hiding a column the pivot made, as a closed column group does
+    this.pivotAll = s.pivot.enabled ? visibleColumns : null;
+    if (s.pivot.enabled && s.hiddenColumns.size > 0) {
+      const own = new Set(s.columns.map((c) => c.key));
+      const shown = visibleColumns.filter((c) => own.has(c.key) || !s.hiddenColumns.has(c.key));
+      if (shown.length !== visibleColumns.length) visibleColumns = shown;
     }
 
     // Visual order is always: pinned-left, center, pinned-right
@@ -2822,6 +2837,11 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public toggleGroupExpanded(groupKey: string): void {
+    if (groupKey.startsWith(PIVOT_GROUP_PREFIX) && this.state.pivot.enabled) {
+      const open = this.state.pivot.expandedRows?.[groupKey] ?? this.state.pivot.defaultRowsExpanded ?? true;
+      this.setPivot({ expandedRows: { ...this.state.pivot.expandedRows, [groupKey]: !open } });
+      return;
+    }
     const serverGroups = this.isServerGrouped();
     const current = serverGroups
       ? this.isServerGroupOpen(groupKey)
@@ -2866,6 +2886,21 @@ export class GridEngine<T = Record<string, unknown>> {
   public setPivot(pivot: Partial<GridState<T>['pivot']>): void {
     this.state.pivot = { ...this.state.pivot, ...pivot };
     this.recompute(true);
+  }
+
+  private pivotAll: ColumnDef<T>[] | null = null;
+
+  /**
+   * Every column the pivot makes, including ones hidden by a closed column group. Empty when the
+   * pivot is off.
+   */
+  public getPivotColumns(): ColumnDef<T>[] {
+    return this.state.pivot.enabled && this.pivotAll ? this.pivotAll : [];
+  }
+
+  /** Open or close every row group of a pivot that has `rowSubtotals`. */
+  public setPivotRowsExpanded(open: boolean): void {
+    this.setPivot({ expandedRows: {}, defaultRowsExpanded: open });
   }
 
   public toggleMasterRowExpanded(rowId: RowId): void {

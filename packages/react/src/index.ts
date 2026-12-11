@@ -4,6 +4,7 @@ export { preload, type GridPart } from './components/lazyParts.js';
 export * from './components/Sparkline.js';
 export * from './components/IntegratedChart.js';
 export * from './components/MultiViews.js';
+export { PivotPanel, type PivotPanelProps } from './components/PivotPanel.js';
 export * from './hooks/useCobaltGrid.js';
 export * from './testing.js';
 export * from './components/CobaltWorkbook.js';

@@ -1,5 +1,5 @@
 import React from 'react';
-import { columnsInGroup, groupBands, type ColumnDef, type GridState } from '@cobalt-grid/core';
+import { groupBands, type ColumnDef, type GridState } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import type { ColumnLayout } from './layout.js';
 import { headerCellId, bandLevelName, type HeaderFocusTarget } from './headerFocus.js';
@@ -21,7 +21,7 @@ interface HeaderBandsProps<T> {
  * spans the neighbouring columns that share the group. A group of more than one column can be
  * collapsed to its first column.
  */
-export function HeaderBands<T>({ layout, state, collapsedGroups, ctx, gridId, headerFocus, leading }: HeaderBandsProps<T>) {
+export function HeaderBands<T>({ layout, collapsedGroups, ctx, gridId, headerFocus, leading }: HeaderBandsProps<T>) {
   const n = layout.columns.length;
   const zoneOf = (ci: number) => (ci < layout.leftCount ? 0 : ci >= layout.centerEnd ? 2 : 1);
 
@@ -34,7 +34,7 @@ export function HeaderBands<T>({ layout, state, collapsedGroups, ctx, gridId, he
       return w;
     };
     const renderBand = (b: (typeof bands)[number], style: React.CSSProperties, cls: string) => {
-      const keys = b.name ? columnsInGroup(state.columns, b.key, level) : [];
+      const keys = b.name ? ctx.groupKeys(b.key, level) : [];
       const collapsible = Boolean(b.name) && keys.length > 1;
       const collapsed = collapsedGroups[b.key] === true;
       const levelName = bandLevelName(level);

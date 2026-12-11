@@ -9,9 +9,11 @@ export const findPart = createLazyPart('find', () => import('./grid/FindBar.js')
 export const touchPart = createLazyPart('touch', () => import('./grid/touchInput.js'));
 export const editorsPart = createLazyPart('editors', () => import('./grid/ExtraEditors.js'));
 
-export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder';
+export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder' | 'pivotPanel';
 export const filtersPart = createLazyPart('filters', () => import('./grid/FiltersPanel.js'));
 export const filterBuilderPart = createLazyPart('filterBuilder', () => import('./grid/FilterBuilder.js'));
+
+export const pivotPanelPart = createLazyPart('pivotPanel', () => import('./PivotPanelView.js'));
 
 
 const loaders: Record<GridPart, () => Promise<unknown>> = {
@@ -25,6 +27,7 @@ const loaders: Record<GridPart, () => Promise<unknown>> = {
   editors: () => editorsPart.preload(),
   filters: () => filtersPart.preload(),
   filterBuilder: () => filterBuilderPart.preload(),
+  pivotPanel: () => pivotPanelPart.preload(),
 };
 
 /**

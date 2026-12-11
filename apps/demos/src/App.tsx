@@ -127,6 +127,12 @@ const SECTIONS: DemoSection[] = [
         component: load(() => import('./demos/PivotChartsDemo'), 'PivotChartsDemo'),
       },
       {
+        id: 'pivot-panel',
+        label: 'Pivot panel',
+        blurb: 'Drag fields, subtotals, closable groups',
+        component: load(() => import('./demos/PivotPanelDemo'), 'PivotPanelDemo'),
+      },
+      {
         id: 'tree',
         label: 'Tree and master-detail',
         blurb: 'Hierarchies and nested grids',

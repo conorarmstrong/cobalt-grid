@@ -3104,7 +3104,120 @@
 
 .cg-held-failed {
   flex-basis: 100%;
+}
+
 /* Rows of the last query stay on show while a new one loads (keepPreviousRows) */
 .cg-viewport[data-cg-previous] {
   cursor: progress;
+}
+
+/* ==================== PIVOT PANEL ==================== */
+
+.cg-pivot-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  box-sizing: border-box;
+  font-family: var(--cg-font-family);
+  font-size: var(--cg-font-size);
+  color: var(--cg-text);
+  background: var(--cg-surface);
+  overflow: auto;
+}
+
+.cg-pivot-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cg-pivot-switch input:focus-visible,
+.cg-pivot-select:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 1px;
+}
+
+.cg-pivot-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cg-text);
+}
+
+.cg-pivot-hint,
+.cg-pivot-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--cg-text-muted);
+}
+
+.cg-pivot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cg-pivot-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding-inline: 6px;
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border);
+  border-radius: var(--cg-radius-sm);
+  cursor: grab;
+}
+
+.cg-pivot-grip {
+  display: inline-flex;
+  color: var(--cg-text-muted);
+}
+
+.cg-pivot-name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cg-pivot-select {
+  max-inline-size: 45%;
+  height: 24px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--cg-text);
+  background: var(--cg-bg);
+  border: 1px solid var(--cg-border);
+  border-radius: var(--cg-radius-sm);
+}
+
+.cg-pivot-area {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--cg-border-strong);
+  border-radius: var(--cg-radius-sm);
+}
+
+.cg-pivot-area-over {
+  border-style: solid;
+  border-color: var(--cg-accent);
+  background: var(--cg-accent-soft);
+}
+
+@media (forced-colors: active) {
+  .cg-pivot-area-over {
+    border-color: Highlight;
+  }
 }

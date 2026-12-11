@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
-import { columnsInGroup, groupBands, groupKeyAt, groupPath, type GridState } from '@cobalt-grid/core';
+import { groupBands, groupKeyAt, groupPath, type GridState } from '@cobalt-grid/core';
 import type { HeaderContext } from './Header.js';
 import { columnStepForKey, type ColumnLayout } from './layout.js';
 
@@ -240,7 +240,7 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
         const path = groupPath(col);
         const name = path[targetBand] ?? '';
         const groupKey = groupKeyAt(path, targetBand);
-        const keys = name ? columnsInGroup(s.columns, groupKey, targetBand) : [];
+        const keys = name ? o.ctx.groupKeys(groupKey, targetBand) : [];
         if (name && keys.length > 1) {
           const collapsing = o.collapsedGroups[groupKey] !== true;
           o.ctx.toggleGroupBand(groupKey, keys);

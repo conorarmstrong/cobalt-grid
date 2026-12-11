@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   colIndexToLetter,
+  columnsInGroup,
   computeAutoMergeSpans,
   computeSelectionStats,
   cellCopyText,
@@ -16,6 +17,7 @@ import {
   formulasPart,
   formatCellValue,
   getCellValue,
+  getPivotRecords,
   parseClipboardMatrix,
   isCellEditable,
   labelTotalRows,
@@ -189,6 +191,17 @@ export interface ContextMenuParams<T = Record<string, unknown>> {
   column: ColumnDef<T> | undefined;
   rowIndex: number;
   colIndex: number;
+  api: CobaltGridApi<T>;
+}
+
+/** What `onPivotDrillDown` is told about the cell whose records were asked for */
+export interface PivotDrillParams<T = Record<string, unknown>> {
+  /** The pivot row, which may be a subtotal or the grand total */
+  row: GridRow<T>;
+  /** The column the pivot made, or a row group column for the whole row */
+  column: ColumnDef<T>;
+  /** The records the cell was made from, in the order the pivot read them */
+  records: GridRow<T>[];
   api: CobaltGridApi<T>;
 }
 
@@ -402,6 +415,10 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   renderStatusBar?: (params: GridPartParams<T>) => React.ReactNode;
   /** In a server-side grid, make every export fetch all the rows from the server first. See `ExportOptions.allFromServer`. */
   exportAllFromServer?: boolean;
+  /** Show a toolbar button that switches between the pivot and the normal view. It shows once the pivot has a value column. */
+  enablePivotSwitch?: boolean;
+  /** Adds "Show records" to the menu of a pivot cell. Gets the records the cell was made from. */
+  onPivotDrillDown?: (params: PivotDrillParams<T>) => void;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -512,6 +529,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     autoPageSize,
     pageButtons,
     renderPager,
+    enablePivotSwitch = false,
+    onPivotDrillDown,
     defaultColumn,
     columnTypes,
     onBodyScroll,
@@ -1522,10 +1541,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.autoSize = (key) => autoSizeColumns([key]);
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
+  headerCtx.groupKeys = (key, level) => {
+    // A pivot makes its own columns. Its subtotal column stays when a group closes.
+    const made = engine.getPivotColumns();
+    if (made.length === 0) return columnsInGroup(stateRef.current.columns, key, level);
+    const keys = columnsInGroup(made, key, level);
+    const sub = keys.filter((k) => k.startsWith('pivot::TOTAL::') && made.find((c) => c.key === k)?.groupHeader !== undefined);
+    return [...sub, ...keys.filter((k) => !sub.includes(k))];
+  };
   headerCtx.toggleGroupBand = (name, keys) => {
     const next = collapsedGroups[name] !== true;
     setCollapsedGroups((prev) => ({ ...prev, [name]: next }));
-    engine.setColumnsHidden(columnsToToggle(stateRef.current.columns, { ...collapsedGroups, [name]: next }, keys, next), next);
+    const made = engine.getPivotColumns();
+    engine.setColumnsHidden(columnsToToggle(made.length > 0 ? made : stateRef.current.columns, { ...collapsedGroups, [name]: next }, keys, next), next);
   };
   headerCtx.startResize = (e, colIndex) => {
     e.stopPropagation();
@@ -2306,6 +2334,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
       if (!sse || sse.remove) items.push({ key: 'deleteRows', label: t('deleteRows'), icon: 'trash', onSelect: () => deleteRows(doomed) });
     }
+    const pivotColumn = s.visibleColumns[colIndex];
+    if (onPivotDrillDown && s.pivot.enabled && menuRow && pivotColumn) {
+      const records = getPivotRecords(menuRow, pivotColumn);
+      if (records.length > 0) {
+        items.push(
+          { kind: 'separator', key: 'separatorPivot' },
+          { key: 'pivotShowRecords', label: t('pivotShowRecords'), onSelect: () => onPivotDrillDown({ row: menuRow, column: pivotColumn, records, api }) }
+        );
+      }
+    }
     if (enableCharts) {
       items.push({ kind: 'separator', key: 'separatorChart' }, { key: 'chartRange', label: t('chartRange'), icon: 'chart', onSelect: () => setChartState({ open: true, type: 'bar' }) });
     }
@@ -2388,6 +2426,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             <button type="button" className="cg-btn cg-btn-icon" disabled={!canRedo} onClick={redo} title={t('redo')} aria-label={t('redo')}>
               <Icon name="redo" />
             </button>
+            {enablePivotSwitch && state.pivot.valueColumns.length > 0 && (
+              <button
+                type="button"
+                className={`cg-btn${state.pivot.enabled ? ' cg-btn-primary' : ''}`}
+                aria-pressed={state.pivot.enabled}
+                onClick={() => engine.setPivot({ enabled: !engine.getState().pivot.enabled })}
+              >
+                {t('pivot')}
+              </button>
+            )}
             {enableCharts && (
               <button
                 type="button"

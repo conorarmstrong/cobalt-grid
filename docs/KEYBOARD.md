@@ -288,6 +288,8 @@ Anything else repeats the source cells in order. Source cells are never rewritte
 
 Space on a boolean cell toggles it when the column is editable. If that does not apply, row selection comes next, and expand and collapse after that. There are no arrow-key shortcuts to expand or collapse a node.
 
+The subtotal rows of a pivot (`rowSubtotals`) are group rows, so Enter and Space open and close them. A pivot's column groups close from their band in the header, with Enter or Space on it, as other column groups do. The pivot panel is a form: Tab moves between its switch, selects and buttons, and the up and down buttons move a field within its area.
+
 ## Find
 
 With `enableFind`. See [Find](API.md#find).

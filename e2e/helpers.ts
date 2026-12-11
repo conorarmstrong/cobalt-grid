@@ -9,6 +9,7 @@ export const DEMO_ROUTES = [
   'spreadsheet',
   'import-export',
   'pivot',
+  'pivot-panel',
   'tree',
   'multiview',
   'themes',

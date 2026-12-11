@@ -54,6 +54,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `preload(...parts)` | all three | Loads parts before they are needed, or every part when none is named. Resolves when they are ready and rejects if one cannot be loaded. |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'editors'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'editors'` is the ready-made editors of a column's `editor`. |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'filters' \| 'filterBuilder'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'filters'` and `'filterBuilder'` are the standalone [FiltersPanel and FilterBuilder](#filterspanel-and-filterbuilder). |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'pivotPanel'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. |
 | `CorePart` | core, web-components | `'formulas' \| 'export'`. What `preload` takes elsewhere. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
 | `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |
@@ -147,6 +148,8 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `renderFormulaBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the formula bar. Shows only with `showFormulaBar`. |
 | `renderStatusBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the status bar. Shows only while `showStatusBar` is on. Use `renderPager` to change only the pager. |
 | `exportAllFromServer` | `boolean` | `false` | Server-side grids: every export fetches all the rows from the server first. See [Exporting every row from the server](#exporting-every-row-from-the-server). |
+| `enablePivotSwitch` | `boolean` | `false` | Shows a Pivot button in the toolbar that switches between the pivot and the normal view. It shows once `pivot.valueColumns` has an entry, and keeps the pivot settings while it is off. See [Pivot tables](#pivot-tables). |
+| `onPivotDrillDown` | `(params: PivotDrillParams<T>) => void` | none | Adds Show records to the menu of a pivot cell. Called with the records the cell was made from. See [Pivot tables](#pivot-tables). |
 | `onCellClick` | `(params: CellEventParams<T>) => void` | none | A click on a body cell. See [Events](#events). |
 | `onCellDoubleClick` | `(params: CellEventParams<T>) => void` | none | A double click on a body cell. |
 | `onCellContextMenu` | `(params: CellEventParams<T>) => void` | none | A right click on a body cell. The grid still opens its own menu when `enableContextMenu` is on. |
@@ -836,6 +839,15 @@ A time of day already has an editor: use `dataType: 'time'`, which opens the bro
 | `colIndex` | `number` | Index in `visibleColumns`. |
 | `api` | `CobaltGridApi<T>` | The grid API. |
 
+### PivotDrillParams
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `row` | `GridRow<T>` | The pivot row. It can be a subtotal row or the grand total. |
+| `column` | `ColumnDef<T>` | The column of the cell. A column the pivot made gives the records of that cell. A row group column gives every record of the row. |
+| `records` | `GridRow<T>[]` | The records the cell was made from, after the pivot's filters, in the order the pivot read them. |
+| `api` | `CobaltGridApi<T>` | The grid API. |
+
 ### ColumnMenuParams
 
 | Field | Type | Description |
@@ -867,7 +879,7 @@ A time of day already has an editor: use `dataType: 'time'`, which opens the bro
 
 `contextMenuItems(params, defaults)` and `columnMenuItems(params, defaults)` get the built-in entries and return the whole list, so you can remove, reorder, change or add entries. A separator that ends up first, last or next to another separator is left out.
 
-Keys of the cell menu: `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries from `getContextMenuItems` are in `defaults` too. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
+Keys of the cell menu: `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `pivotShowRecords`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorPivot`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries from `getContextMenuItems` are in `defaults` too. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
 
 Keys of the column menu: `sortAsc`, `sortDesc`, `clearSort`, `pinLeft`, `pinRight`, `unpin`, `autosizeColumn`, `autosizeAll`, `groupBy`, `ungroup`, `hideColumn`, and the separators `separatorSort`, `separatorSize`, `separatorGroup` and `separatorHide`.
 
@@ -1137,10 +1149,53 @@ How the operators behave is described under [Filtering](GETTING_STARTED.md#filte
 | --- | --- |
 | `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`. Group keys look like `region=EMEA` and nested keys join with `::`. |
 | `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `aggregate?: boolean`. With `getDataPath` the tree is built from paths. Otherwise `parentIdField` (with optional `idField`) builds it from an adjacency list. `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). |
-| `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. |
+| `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`, `sortColumns?`, `processColumn?`, `rowSubtotals?`, `columnSubtotals?`, `expandedRows?`, `defaultRowsExpanded?`, `filters?`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. See [Pivot tables](#pivot-tables). |
+| `PivotColumnParams` | `{ column, kind: 'value' \| 'rowTotal' \| 'subtotal', pivotValues: string[], valueColumn, aggFunc }`. What `processColumn` is given. |
+| `PivotFilter` | `{ colKey, label?, values?, total?, top? }`. See [Pivot filters](#pivot-filters). |
+| `PivotLabelOperator` | `'equals' \| 'notEquals' \| 'contains' \| 'notContains' \| 'startsWith' \| 'endsWith'`. |
+| `PivotTotalOperator` | `'gt' \| 'gte' \| 'lt' \| 'lte' \| 'equals' \| 'notEquals' \| 'between'`. |
 | `MasterDetailConfig<T>` | `enabled`, `detailHeight?` (default 220), `isRowMaster?: (row) => boolean`. |
 
 When a pivot is active it takes over: grouping, tree data and master-detail are skipped. When tree data is enabled, grouping is skipped.
+
+#### Pivot tables
+
+Everything below is off or unchanged until you set it. A pivot with none of these settings builds the rows and columns it always has.
+
+- **Switch.** `engine.setPivot({ enabled })` turns the pivot on and off and keeps the other settings, so turning it on again brings back the same pivot. Set `enablePivotSwitch` for a toolbar button that does it.
+- **Sort the result.** A sort on a column the pivot made, by a header click, `engine.toggleSort(key)` or `sortModel`, orders the pivot rows. Their keys look like `pivot::2024::revenue::sum`, and a row total is `pivot::TOTAL::revenue::sum`. A sort on a source column still orders the records first, as before. With `rowSubtotals`, groups are ordered by their own totals and rows within each group. The grand total stays last. `sortColumns: 'desc'` reverses the order of the columns made from `pivotColumns`. A blank label is last either way.
+- **Change the columns.** `processColumn` is called for every column the pivot makes, with a `PivotColumnParams`, and may return settings to change, such as `title`, `width` or `align`. The `key` cannot change. It runs each time the pivot is built, so keep it quick. When `pivot` is controlled, pass the same function each render, for example from `useCallback`, because a new function counts as a change.
+- **Records behind a cell.** `getPivotRecords(row, column?)` returns the records a pivot row or cell was made from, as the rows after the pivot's filters. Give a column the pivot made for one cell, or no column for the whole row. It works for subtotal rows, subtotal columns and the grand total, and returns an empty list for a row that is not from a pivot. With `onPivotDrillDown`, the menu of a pivot cell gets Show records. Use `contextMenuItems` to add your own entry.
+- **Subtotals.** With two or more `rowGroupColumns`, `rowSubtotals: 'top' | 'bottom'` adds a row for each group above the last column, placed above or below its rows. These are group rows (`kind: 'group'`) with a `groupKey` that starts `pivot-group::`, and show the totals of the group in each value column. With two or more `pivotColumns`, `columnSubtotals: 'start' | 'end'` adds a column for each group of pivot columns, at the start or end of the group, titled Total and the label of the group. With columns subtotalled, a made column puts its parent labels in `groupHeader` as a path, so the header has a row for each level.
+- **Open and close groups.** A subtotal row has a chevron. Click it, or press Enter or Space on it, as with grouped rows. `expandedRows` holds the state by `groupKey`, and `defaultRowsExpanded` (default `true`) is the state of a group not listed. `engine.toggleGroupExpanded(groupKey)` flips one group and `engine.setPivotRowsExpanded(open)` sets them all. A closed group shows only its own row. Column groups open and close from the header row above them, as other column groups do. A closed group keeps its subtotal column, and the other columns are hidden through `hiddenColumns`. `engine.getPivotColumns()` lists every column the pivot makes, hidden or not.
+- **Grand total.** Always the last row, and not a subtotal. Its position cannot be changed.
+
+#### Pivot filters
+
+`pivot.filters` narrows the records the pivot is made from. Filters run in order and each one sees the records the one before left, so the totals and the grand total follow. Each filter names a column in `rowGroupColumns` or `pivotColumns`, and may set several of these, which must all pass:
+
+| Field | Description |
+| --- | --- |
+| `label` | `{ operator: PivotLabelOperator, value }`. Keeps labels that pass the test. Case is ignored. |
+| `values` | The labels to keep. A missing value is `(Blank)`. |
+| `total` | `{ by?, operator: PivotTotalOperator, value, value2? }`. Keeps labels whose total passes. The total is the aggregate of `valueColumns[by]` (default 0) over the label's records. `value2` ends a `between`. |
+| `top` | `{ n, by?, bottom? }`. Keeps the `n` labels with the largest total, or the smallest with `bottom`. Labels are ranked among those under the same parents, so a filter on the second row group keeps the top `n` of each parent. |
+
+A filter on a column that is not in either list is ignored. These filters are separate from the grid's own filters, which still apply first.
+
+#### Pivot panel
+
+`PivotPanel` is a React component that sets the pivot of an engine. It is not part of the grid and has no side bar of its own, so put it in any side bar or page. It has a switch for the pivot view, a list of every column with the area it is in (Not used, Rows, Columns or Values), the three areas with each field's order and the function of each value, and a live region that says where a field went. Fields can be dragged to an area, or moved with the lists and the up and down buttons. Everything the mouse does the keyboard does. Its code is a lazy part, `'pivotPanel'`, and loads when the component first shows.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `engine` | `GridEngine<T>` | required | The engine of the grid. Get it from `onGridReady` or `apiRef.current.engine`. |
+| `localeText` | `Partial<LocaleText>` | none | The same overrides as the grid. |
+| `theme` | `CobaltGridThemeSetting` | `'obsidian'` | Match the grid's `theme`. |
+| `dir` | `'ltr' \| 'rtl'` | the page's | Text direction. |
+| `className`, `style` | `string`, `React.CSSProperties` | none | Added to the panel. |
+
+`PivotPanelProps<T>` is the type of the props.
 
 #### Tree aggregation
 
@@ -1439,11 +1494,13 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | Method | Signature | Description |
 | --- | --- | --- |
 | `setGrouping` | `(grouping: Partial<GroupingState>) => void` | Merges grouping settings. |
-| `toggleGroupExpanded` | `(groupKey: string) => void` | Flips one group. |
+| `toggleGroupExpanded` | `(groupKey: string) => void` | Flips one group. A key that starts `pivot-group::` flips a pivot row group. |
 | `setTotals` | `(totals: Partial<TotalsState>) => void` | Turns group totals rows and the grand totals row on, moves them or turns them off with `null`. See [Group and grand totals](#group-and-grand-totals). |
 | `setTreeData` | `(treeData: Partial<TreeDataConfig<T>>) => void` | Merges tree settings. |
 | `toggleTreeNodeExpanded` | `(nodeId: string) => void` | Flips one tree node. |
 | `setPivot` | `(pivot: Partial<PivotConfig>) => void` | Merges pivot settings. |
+| `setPivotRowsExpanded` | `(open: boolean) => void` | Opens or closes every row group of a pivot with `rowSubtotals`. |
+| `getPivotColumns` | `() => ColumnDef<T>[]` | Every column the pivot makes, including ones hidden by a closed column group. Empty when the pivot is off. |
 | `toggleMasterRowExpanded` | `(rowId: RowId) => void` | Opens or closes a master row's detail. |
 | `setMasterDetail` | `(config: Partial<MasterDetailConfig<T>>) => void` | Merges master-detail settings: `enabled`, `detailHeight` and `isRowMaster`. Rows are worked out again. |
 
@@ -1753,7 +1810,8 @@ These pure functions power the engine and can be used on their own.
 | `computeAggregation(aggFunc, values, rows)` | One aggregate. |
 | `buildGroupedRows(rows, columns, grouping, labels?, options?)` | Group rows with aggregates. `labels` is an `EnterpriseLabels`. `options.totals` adds a totals row to each open group, see [Group and grand totals](#group-and-grand-totals). |
 | `buildTreeRows(rows, treeConfig, columns?)` | Tree flattening. Pass `columns` and set `treeConfig.aggregate` to aggregate up the tree. |
-| `buildPivotTable(rows, sourceColumns, pivot, labels?)` | Returns `{ columns, rows }`. |
+| `buildPivotTable(rows, sourceColumns, pivot, labels?, sortModel?)` | Returns `{ columns, rows }`. A `sortModel` entry for a column the pivot made orders the rows. |
+| `getPivotRecords(row, column?)` | The records a pivot row or cell was made from. See [Pivot tables](#pivot-tables). |
 | `interleaveMasterDetailRows(rows, state)` | Inserts detail rows under open masters. |
 | `resolveCellSpans(rows, columns)` | Resolves `colSpan` and `rowSpan` into a `Map<'row:col', CellSpanInfo>`. |
 | `createEnterprisePipelineHook(options?)` | The hook that applies pivot, tree, grouping and master-detail. `options.labels` is an `EnterpriseLabels`. The hook has `setLabels(labels)`, and the engine needs `invalidateCaches()` after it to show them. |
@@ -2419,6 +2477,7 @@ The element does not have these React grid features:
 - `getContextMenuItems`. Use `contextMenuItems`, which gets the default entries and returns the whole list.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
 - Charts (`enableCharts`) and the multi views.
+- `PivotPanel`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
 - The aggregate row of the status bar beyond count, sum, average, minimum and maximum.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. There is no grid-level `renderCell` for every column, and no `headerRenderer`.
 - Pinned rows and detail rows cannot be selected or edited, and detail rows cannot be reached with the keyboard.
@@ -2528,6 +2587,8 @@ The CSV download writes the computed value of a formula cell. `exportToCSV` itse
 
 Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `exportCutRows`, `exportCutCells` and `exportCutServer` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
 Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows`, `exportCutCells` and `exportCutServer` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pivotAreaFor`, `pivotMoveUp`, `pivotMoveDown` and `pivotFunctionFor` take `{field}`, `announcePivotMoved` takes `{field}` and `{area}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pivotAreaFor`, `pivotMoveUp`, `pivotMoveDown` and `pivotFunctionFor` take `{field}`, `announcePivotMoved` takes `{field}` and `{area}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
 
 The chart, Kanban, Gantt and calendar keys also apply when those components are used alone, through their own `localeText` prop. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -2597,6 +2658,24 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `pivotAll` | All |
 | `pivotTotal` | Total {name} |
 | `pivotGrandTotal` | Grand Total |
+| `pivot` | Pivot |
+| `pivotShowRecords` | Show records |
+| `pivotPanelLabel` | Pivot fields |
+| `pivotFields` | Fields |
+| `pivotRowGroups` | Rows |
+| `pivotColumnLabels` | Columns |
+| `pivotValues` | Values |
+| `pivotEmptyArea` | Drag a field here, or choose an area for it in the field list. |
+| `pivotAreaFor` | Area for {field} |
+| `pivotAreaNone` | Not used |
+| `pivotMoveUp` | Move {field} up |
+| `pivotMoveDown` | Move {field} down |
+| `pivotFunctionFor` | Function for {field} |
+| `pivotAggFirst` | First |
+| `pivotAggLast` | Last |
+| `pivotAggDistinct` | Distinct count |
+| `pivotNeedsValue` | Add a field to Values to see the pivot. |
+| `announcePivotMoved` | {field} moved to {area} |
 | `clear` | Clear |
 | `and` | and |
 | `tooManyValues` | Showing the first {n} values. Search to narrow. |
