@@ -242,6 +242,7 @@ Anything else repeats the source cells in order. Source cells are never rewritte
 | --- | --- | --- |
 | Space | Row selection is on (`enableRowSelection` or `selectRowOnClick`), on a data row | Toggle the row's selection. Shift + Space selects the range back to the last toggled row. A row `isRowSelectable` refuses does nothing. In `selectionMode: 'single'` it selects that row alone. |
 | Shift + Space | `rowNumbers` is on and row selection is off | Select all the cells of the active row. |
+| Ctrl or Cmd + Space | `selectColumnOnHeaderClick` is on | Select all the cells of the active cell's column. |
 | Click | `selectRowOnClick` is on, on a body cell | Select the row alone. Shift + click selects the range back to the last row clicked, and Ctrl or Cmd + click toggles the row. |
 | Space | A group row, or a row with children, when it is not otherwise handled | Expand or collapse. |
 | Enter | A group row | Expand or collapse. |

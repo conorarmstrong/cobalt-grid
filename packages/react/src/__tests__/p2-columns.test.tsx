@@ -143,3 +143,45 @@ describe('multiSortKey and maxSortColumns', () => {
     expect(sorted(m)).toEqual(['n']);
   });
 });
+
+describe('selectColumnOnHeaderClick', () => {
+  const ranges = (m: Mounted) => state(m).selectionRanges.map((r) => [r.start.rowIndex, r.start.colIndex, r.end.rowIndex, r.end.colIndex]);
+
+  it('does nothing new without the prop: a header click sorts', () => {
+    const m = mount();
+    click(header(m, 'a'));
+    expect(state(m).sortModel).toHaveLength(1);
+    expect(state(m).selectionRanges).toHaveLength(0);
+  });
+
+  it('selects the column and does not sort', () => {
+    const m = mount({ selectColumnOnHeaderClick: true });
+    click(header(m, 'n'));
+    expect(ranges(m)).toEqual([[0, 1, 2, 1]]);
+    expect(state(m).sortModel).toHaveLength(0);
+  });
+
+  it('Ctrl adds a column and Shift extends from the active one', () => {
+    const m = mount({
+      selectColumnOnHeaderClick: true,
+      columns: [...COLS, { key: 'id', title: 'Id', width: 100 }],
+    });
+    click(header(m, 'a'));
+    clickWith(header(m, 'id'), { ctrlKey: true });
+    expect(ranges(m)).toEqual([[0, 0, 2, 0], [0, 2, 2, 2]]);
+    click(header(m, 'a'));
+    clickWith(header(m, 'id'), { shiftKey: true });
+    expect(ranges(m)).toEqual([[0, 0, 2, 2]]);
+  });
+
+  it('Ctrl+Space selects the active cell's column', () => {
+    const m = mount({ selectColumnOnHeaderClick: true });
+    act(() => m.api.engine.setActiveCell({ rowIndex: 1, colIndex: 1 }));
+    const ev = new KeyboardEvent('keydown', { key: ' ', ctrlKey: true, bubbles: true, cancelable: true });
+    act(() => {
+      viewport(m).dispatchEvent(ev);
+    });
+    expect(ranges(m)).toEqual([[0, 1, 2, 1]]);
+    expect(ev.defaultPrevented).toBe(true);
+  });
+});

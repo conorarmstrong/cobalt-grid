@@ -31,6 +31,8 @@ export interface HeaderContext<T> {
   rtl: boolean;
   /** Select every cell, from the corner of the row numbers column */
   selectAllCells?: () => void;
+  /** Select a column's cells from its header, for `selectColumnOnHeaderClick`. Returns true when it did. */
+  selectColumn?: (colIndex: number, mods: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => boolean;
 }
 
 export interface HeaderProps<T> {
@@ -256,6 +258,7 @@ function HeaderInner<T>({
           setDropTarget(null);
         }}
         onClick={(e) => {
+          if (ctx.selectColumn?.(ci, e)) return;
           if (sortable) engine.toggleSort(col.key, engine.isMultiSortGesture(e));
         }}
         onContextMenu={(e) => {

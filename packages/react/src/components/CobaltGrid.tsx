@@ -92,6 +92,7 @@ import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-gr
 import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowSelection } from './grid/rowSelection.js';
+import { useColumnSelect } from './grid/columnSelect.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
 import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
 import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
@@ -325,6 +326,12 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   pageButtons?: boolean;
   /** Replace the pager in the status bar */
   renderPager?: (params: PagerParams) => React.ReactNode;
+  /**
+   * A header click selects the cells of the column. Shift selects the columns from the active cell's,
+   * Ctrl or Cmd adds one, and Ctrl+Space selects the active cell's column. A header click then no
+   * longer sorts. Sort with Enter on a header, or from the column menu.
+   */
+  selectColumnOnHeaderClick?: boolean;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -433,6 +440,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     renderPager,
     defaultColumn,
     columnTypes,
+    selectColumnOnHeaderClick = false,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
@@ -1281,7 +1289,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // ---------- Row + header contexts (stable identity) ----------
   const rowSelect = useRowSelection(engine, stateRef);
   const scrollToRowOnly = useCallback((rowIndex: number) => scrollToCell(rowIndex, -1), [scrollToCell]);
+  const scrollToColOnly = useCallback((colIndex: number) => scrollToCell(-1, colIndex), [scrollToCell]);
   const rowNumbersApi = useRowNumbers({ engine, stateRef, enabled: rowNumberWidth > 0, scrollToRow: scrollToRowOnly, focus: focusGrid, settle: (ri) => cellEditing.settle(ri) });
+  const columnSelectApi = useColumnSelect({ engine, stateRef, enabled: selectColumnOnHeaderClick, scrollToColumn: scrollToColOnly, focus: focusGrid });
   const rowStyling = useRowStyling(getRowClass, getRowStyle);
   const dragRowId = useRef<RowId | null>(null);
   const draggingColumn = useRef<string | null>(null);
@@ -1348,6 +1358,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.draggingColumn = draggingColumn;
   headerCtx.rtl = rtl;
   headerCtx.selectAllCells = rowNumbersApi.selectAllCells;
+  headerCtx.selectColumn = selectColumnOnHeaderClick ? columnSelectApi.selectColumn : undefined;
   headerCtx.autoSize = (key) => autoSizeColumns([key]);
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
@@ -1801,6 +1812,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
       return;
     }
+    if (columnSelectApi.onKeyDown(e)) return;
     if (!selectsRows && rowNumbersApi.onKeyDown(e)) return;
     if (key === ' ') {
       if (row && col?.dataType === 'boolean') {
