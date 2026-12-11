@@ -329,7 +329,7 @@ test.describe('scrolling while dragging a selection', () => {
     expect(rates[0]).toBeGreaterThan(20);
     expect(rates[1]).toBeGreaterThan(rates[0] * 1.5);
     // The selection followed the scrolling
-    expect(await page.locator('.cg-cell-in-range').count()).toBeGreaterThan(10);
+    await expect.poll(() => page.locator('.cg-cell-in-range').count()).toBeGreaterThan(10);
   });
 
   test('a drag to the end edge scrolls sideways, whichever way the sheet runs', async ({ page }) => {

@@ -69,6 +69,31 @@ function cellAt(x: number, y: number): { el: HTMLElement; ri: number; ci: number
 }
 
 /**
+ * The cell under a point, or the one in that column in the nearest row drawn. In a fast scroll the rows at the
+ * edge may not be drawn yet, and a drag that found nothing there would leave the selection behind.
+ */
+function cellNear(body: Element, x: number, y: number): { el: HTMLElement; ri: number; ci: number } | null {
+  const hit = cellAt(x, y);
+  if (hit) return hit;
+  let row: Element | null = null;
+  let gap = Infinity;
+  for (const el of body.querySelectorAll('.cg-row[data-ri]')) {
+    const r = el.getBoundingClientRect();
+    const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+    if (d < gap) {
+      gap = d;
+      row = el;
+    }
+  }
+  if (!(row instanceof HTMLElement)) return null;
+  for (const el of row.querySelectorAll<HTMLElement>('[data-ci]')) {
+    const r = el.getBoundingClientRect();
+    if (x >= r.left && x <= r.right) return { el, ri: Number(row.dataset.ri), ci: Number(el.dataset.ci) };
+  }
+  return null;
+}
+
+/**
  * Touch and pen input for the grid, and edge scrolling for every kind of drag.
  *
  * Mouse input stays with the handlers in `CobaltGrid` and `Header`. Pointer Events for touch and pen start the
@@ -329,7 +354,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       let px = e.clientX;
       let py = e.clientY;
       const over = (x: number, y: number) => {
-        const hit = cellAt(x, y);
+        const hit = cellNear(viewport, x, y);
         if (hit) fireMouse('mouseover', hit.el, x, y);
       };
       const auto = scroller('both', (x, y, scrolled) => {
@@ -564,15 +589,19 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
     // ---------- Mouse: scroll at the edge of a selection drag, and of an HTML5 drag ----------
     let mouseDown = false;
     let dragging = false;
+    /** Where the pointer was held when the last frame scrolled */
+    let scrolledTo: { x: number; y: number } | null = null;
     let mx = 0;
     let my = 0;
     const mouseScroll = scroller('both', (x, y, scrolled) => {
       if (!mouseDown) return;
-      if (scrolled || x !== mx || y !== my) {
-        const hit = cellAt(x, y);
-        if (hit) fireMouse('mouseover', hit.el, x, y);
-      }
+      scrolledTo = scrolled ? { x, y } : null;
+      if (scrolled || x !== mx || y !== my) overCell(x, y);
     });
+    const overCell = (x: number, y: number) => {
+      const hit = cellNear(viewport, x, y);
+      if (hit) fireMouse('mouseover', hit.el, x, y);
+    };
     const mouseMove = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
       // Let go where the page could not see it, such as outside the window
@@ -587,6 +616,9 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       } else mouseScroll.move(mx, my);
     };
     const mouseUp = () => {
+      // Rows may have been drawn since the last frame
+      if (mouseDown && scrolledTo) overCell(scrolledTo.x, scrolledTo.y);
+      scrolledTo = null;
       mouseDown = false;
       dragging = false;
       mouseScroll.stop();
