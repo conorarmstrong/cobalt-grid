@@ -39,6 +39,7 @@ import {
   type GridRow,
   type GridState,
   type LazyStatus,
+  type ColumnKey,
   type RowId,
   type RowsChangedEvent,
 } from '@cobalt-grid/core';
@@ -122,7 +123,9 @@ import { resetGroupShow, toggleGroupShow, useColumnDragActions, useColumnSelect,
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
 import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
 import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
+import { cellBox, cellIndexAt, type CellFrame, type CellLocation } from './grid/cellGeometry.js';
 import { useColumnEvents, type ColumnEventHandlers } from '../hooks/useColumnEvents.js';
+import { useFilterGroupEvents, type FilterGroupEventHandlers } from '../hooks/useFilterGroupEvents.js';
 import { usePagerSize } from '../hooks/usePagerSize.js';
 import { useCellFlash, type FlashCellRef, type FlashOptions } from './grid/useCellFlash.js';
 import { FooterSlot } from './grid/FooterSlot.js';
@@ -239,6 +242,16 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
    * Resolves with true when the text reached the clipboard.
    */
   copySelectedRows: (options?: { headers?: boolean }) => Promise<boolean>;
+  /**
+   * The cell under a point on the screen, or `null` over the header, the scroll bars, a gap between rows or past
+   * the last row. It works for any row on show, whether or not it is drawn.
+   */
+  getCellAtPoint: (clientX: number, clientY: number) => CellLocation | null;
+  /**
+   * The box of a cell on the screen, from a row id or a row index and a column key. It is `null` for a row or
+   * column that is not shown. The box can lie outside the grid when the cell is scrolled out of sight.
+   */
+  getCellRect: (cell: { colKey: ColumnKey } & ({ rowId: RowId } | { rowIndex: number })) => DOMRect | null;
 }
 
 export interface ContextMenuParams<T = Record<string, unknown>> {
@@ -437,7 +450,7 @@ export interface CobaltGridProps<T = Record<string, unknown>>
 }
 
 // Declared apart so these props do not touch the list above
-export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventHandlers<T>, ColumnEventHandlers, ScrollEventHandlers, PanelProps<T> {
+export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventHandlers<T>, ColumnEventHandlers, ScrollEventHandlers, PanelProps<T>, FilterGroupEventHandlers {
   /** Change or switch off the grid's own keys, such as undo, find and the cell menu. See `KeyboardShortcuts`. */
   keyboardShortcuts?: KeyboardShortcuts;
   /**
@@ -783,6 +796,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   useControlledGridState(engine, props);
   const columnEvents = useColumnEvents(engine, props);
+  const filterGroupEvents = useFilterGroupEvents(engine, props);
 
   const direction = useDirection(dirProp);
   const rtl = direction === 'rtl';
@@ -1093,6 +1107,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   const autoHeaderHeight = useAutoHeaderHeight(headerHeight === 'auto', headerRef, layout.columns as CobaltGridColumn<T>[], layout.widths);
+  const chromeRef = useRef(chrome);
+  chromeRef.current = chrome;
 
   // Zooming can change how the scroll bar maps onto the rows, so the rows are put back where they were
   const lastVirtualTop = useRef(0);
@@ -1574,6 +1590,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // ---------- Panels: full screen, side bar, tooltips, saved layout ----------
   const fullScreen = useFullScreen(rootRef, enableFullScreen);
   const sideBarControl = useSideBar<T>(sideBar, () => showNotice(t('loadFailed')));
+  const filtersShown = sideBarControl.enabled && sideBarControl.open === 'filters';
+  useEffect(() => {
+    if (!filtersShown) return;
+    const events = filterGroupEvents;
+    events.current.onFilterOpened?.({ ui: 'sideBar' });
+    // The latest handler is the one to call when the panel closes
+    return () => events.current.onFilterClosed?.({ ui: 'sideBar' });
+  }, [filtersShown, filterGroupEvents]);
   // Tooltips, full screen and saved layouts run from one small part, loaded only when one is asked for
   const wantsPanels = !!tooltips || enableFullScreen || !!persistState;
   useSyncExternalStore(panelsPart.subscribe, panelsPart.status, loadStatus);
@@ -1609,6 +1633,44 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   calcRef.current = calculated;
   const contextRef = useRef(context);
   contextRef.current = context;
+
+  // ---------- Cell positions ----------
+  const fullWidthRender = props.renderFullWidthRow;
+  const fullWidthTest = props.isFullWidthRow;
+  const cellFrame = useCallback((): CellFrame<T> | null => {
+    const el = viewportRef.current;
+    if (!el) return null;
+    const box = el.getBoundingClientRect();
+    const s = scaleRef.current;
+    const virt = engine.getVirtualizer();
+    return {
+      left: box.left,
+      right: box.right,
+      top: box.top,
+      scale: drawnScale(el),
+      rtl,
+      clientWidth: el.clientWidth,
+      header: chromeRef.current.header,
+      bodyHeight: s.bodyViewHeight,
+      scrollTop: s.scaled ? s.virtualTop : el.scrollTop,
+      scrollLeft: toLogicalScrollLeft(el.scrollLeft, rtl, el),
+      layout: layoutRef.current,
+      rowCount: stateRef.current.visibleRows.length,
+      rowOffset: (i) => virt.getRowOffset(i),
+      rowHeight: (i) => virt.getRowHeight(i),
+      rowAtOffset: (o) => virt.getRowIndexAtOffset(o),
+      rowHasCells: (i) => {
+        const row = stateRef.current.visibleRows[i];
+        return Boolean(row) && row.kind !== 'detail' && !(row.kind !== 'group' && !row.total && fullWidthRender && fullWidthTest?.(row));
+      },
+    };
+  }, [engine, rtl, fullWidthRender, fullWidthTest]);
+  const locate = (rowIndex: number, colIndex: number): CellLocation | null => {
+    const s = stateRef.current;
+    const row = s.visibleRows[rowIndex];
+    const column = s.visibleColumns[colIndex];
+    return row && column ? { rowId: row.id, colKey: column.key, rowIndex, colIndex } : null;
+  };
 
   // ---------- Imperative API (stable object, live getters) ----------
   const api = useMemo<CobaltGridApi<T>>(() => {
@@ -1674,6 +1736,17 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       removeCalculatedColumn: (key: string) => calcRef.current.remove(key),
       getCalculatedColumns: () => calcRef.current.specs,
       copySelectedRows: (options?: { headers?: boolean }) => copySelectedRowsRef.current(options?.headers === true),
+      getCellAtPoint: (clientX: number, clientY: number): CellLocation | null => {
+        const f = cellFrame();
+        const hit = f && cellIndexAt(f, clientX, clientY);
+        return hit ? locate(hit.rowIndex, hit.colIndex) : null;
+      },
+      getCellRect: (cell: { colKey: ColumnKey } & ({ rowId: RowId } | { rowIndex: number })): DOMRect | null => {
+        const f = cellFrame();
+        const s = stateRef.current;
+        const rowIndex = 'rowIndex' in cell ? cell.rowIndex : s.visibleRows.findIndex((r) => r.id === cell.rowId);
+        return f ? cellBox(f, rowIndex, s.visibleColumns.findIndex((c) => c.key === cell.colKey)) : null;
+      },
     };
     return new Proxy(target, {
       get(obj, prop: string) {
@@ -1684,7 +1757,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return prop in obj || prop in hookRef.current;
       },
     }) as unknown as CobaltGridApi<T>;
-  }, [autoSizeColumns, engine, exportAs, flashCells, focusGrid, openRecord, panelApi, rtl, scrollToCell, setZoom, startEditing]);
+  }, [autoSizeColumns, cellFrame, engine, exportAs, flashCells, focusGrid, openRecord, panelApi, rtl, scrollToCell, setZoom, startEditing]);
 
   const readyFired = useRef(false);
   useEffect(() => {
@@ -3103,6 +3176,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             initialTab={popover.tab}
             onAutoSize={(key) => autoSizeAsked([key])}
             onAutoSizeAll={() => autoSizeAsked()}
+            onFilterShown={(shown) => filterGroupEvents.current[shown ? 'onFilterOpened' : 'onFilterClosed']?.({ ui: 'columnMenu', colKey: popover.column.key })}
             onClose={closePopover}
             chooseTotal={enableColumnTotals}
             transformItems={

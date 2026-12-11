@@ -18,6 +18,7 @@ import {
   type CellRange,
   type ColumnDef,
   type GridRow,
+  type ColumnFilter,
   type GridState,
   type RowId,
   type MasterDetailConfig,
@@ -48,7 +49,7 @@ import {
 import { createTranslator, type LocaleText, type Translate } from './locale.js';
 import { MenuController } from './menu.js';
 import { Pager } from './pager.js';
-import { ZOOM_MAX, ZOOM_MIN, clampZoom, createLazyEnterpriseHook, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
+import { ZOOM_MAX, ZOOM_MIN, clampZoom, columnFilterChanges, createLazyEnterpriseHook, drawnScale, groupSnapshot, groupToggles, wheelZoom, type GroupSnapshot } from '@cobalt-grid/core/internal';
 import { SelectionController, isFormField, normalizeRect } from './selection.js';
 import { SpanCache } from './spans.js';
 import { SHADOW_STYLES } from './styles.js';
@@ -91,6 +92,7 @@ interface Snapshot {
   hidden: unknown;
   order: unknown;
   rowSel: unknown;
+  groups: unknown;
 }
 
 function firstChangedKey(a: Record<string, unknown>, b: Record<string, unknown>): string | undefined {
@@ -1776,6 +1778,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       hidden: state.hiddenColumns,
       order: state.columnOrder,
       rowSel: state.selectedRowIds,
+      groups: groupSnapshot(state),
     };
     const prev = this.prev;
     this.prev = snap;
@@ -1795,6 +1798,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (prev.filters !== snap.filters || prev.compoundFilter !== snap.compoundFilter) {
       this.emit('cobalt-filter-change', { quickSearch: state.quickSearch, filters: state.filters });
       this.liveEl.textContent = t('announceFiltered', { n: state.filteredRowCount });
+      for (const change of columnFilterChanges(prev.filters as ColumnFilter[], state.filters)) this.emit('cobalt-column-filter-change', { colKey: change.colKey, filter: change.filter });
+    }
+    for (const { groupKey, level, open } of groupToggles(prev.groups as GroupSnapshot, groupSnapshot(state))) {
+      this.emit(open ? 'cobalt-group-open' : 'cobalt-group-close', { groupKey, level });
     }
     if (prev.pageIndex !== snap.pageIndex || prev.pageSize !== snap.pageSize) {
       this.emit('cobalt-page-change', {

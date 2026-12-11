@@ -236,6 +236,11 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onHeaderClick` | `(params: HeaderEventParams<T>) => void` | none | A click on a column header. Sorting still runs. |
 | `onHeaderContextMenu` | `(params: HeaderEventParams<T>) => void` | none | A right click on a column header. |
 | `onGroupClick` | `(params: GroupEventParams<T>) => void` | none | A click on a group row. |
+| `onGroupOpened` | `(event: GroupOpenEvent) => void` | none | A group or tree node is opened, by a click, a key, `expandToLevel`, the engine or a controlled `expandedGroups`. See [Filter and group events](#filter-and-group-events). |
+| `onGroupClosed` | `(event: GroupOpenEvent) => void` | none | A group is closed. |
+| `onColumnFilterChanged` | `(event: ColumnFilterChangedEvent) => void` | none | The filter of one column is set, changed or cleared. `onFiltersChange` gets the whole list. |
+| `onFilterOpened` | `(event: FilterMenuEvent) => void` | none | The Filter tab of a column menu, or the side bar's filters panel, is shown. |
+| `onFilterClosed` | `(event: FilterMenuEvent) => void` | none | That filter box goes away, or its menu or panel closes. |
 | `onColumnMoved` | `(event: ColumnMovedEvent) => void` | none | A column changes place. See [Column events](#column-events). |
 | `onColumnResized` | `(event: ColumnResizedEvent) => void` | none | A column changes width. |
 | `onColumnPinned` | `(event: ColumnPinnedEvent) => void` | none | A column is pinned or unpinned. |
@@ -1189,6 +1194,18 @@ The cell, header and group events are delegated: the grid adds one listener each
 
 `HeaderEventParams<T>` has `column`, `colIndex`, `event` and `api`. It is sent for the header cell, not for its sort, menu and resize controls. `onGroupClick` gets `GroupEventParams<T>`: `row` (the group row), `rowIndex`, `groupKey`, `groupField`, `groupValue`, `expanded` (before the click), `event` and `api`. `GridEventHandlers<T>` lists the nine callbacks.
 
+#### Filter and group events
+
+`onColumnFilterChanged`, `onGroupOpened` and `onGroupClosed` report a change whatever caused it: the user, a menu, the engine API or a controlled prop. Nothing is sent for the state the grid starts with.
+
+| Event type | Fields |
+| --- | --- |
+| `ColumnFilterChangedEvent` | `colKey`, `filter`. `filter` is the column's `ColumnFilter` now, or `null` once it is cleared. A change to another column sends nothing for this one. |
+| `FilterMenuEvent` | `ui`, `colKey`. For `onFilterOpened` and `onFilterClosed`. `ui` is `'columnMenu'`, the Filter tab of a column menu, with its `colKey`, or `'sideBar'`, the side bar's filters panel, with no `colKey`. Switching to another tab, closing the menu or opening another side bar panel calls `onFilterClosed`. Floating filters are always in view, so they send no open or close. A `FiltersPanel` or `FilterBuilder` you place yourself is yours to report. Use `onColumnFilterChanged` for the filters they set. |
+| `GroupOpenEvent` | `groupKey`, `level`. `groupKey` is the group key, or the row id of a tree node. `level` is the depth, `0` for the outermost. |
+
+A group is reported when it is on show both before and after the change, so a group that comes into view as its parent opens is not. Row groups, tree data and server-side groups and trees are covered, and `expandToLevel`, `expandAll` and `collapseAll` report each group they change. Changing the grouping columns sends no event. `onGroupClick` is the click on a group row, and `onGroupOpened` or `onGroupClosed` follows it when the click toggles the group. `FilterGroupEventHandlers` lists the five callbacks.
+
 #### Column events
 
 `onColumnMoved`, `onColumnResized`, `onColumnPinned` and `onColumnVisibilityChanged` report a change whatever caused it: the user, a menu, the engine API or a controlled `columnState`. Nothing is sent for the state the grid starts with. A change that a controlled parent refuses is not sent.
@@ -1403,6 +1420,27 @@ The grid needs no `unsafe-inline` for styles, no `unsafe-eval` and no workers. R
 
 `@cobalt-grid/react/styles.layered.css` holds the same rules inside the layer `cobalt-grid`, so your own unlayered CSS wins without a higher specificity. It imports `cobalt-grid.css`, so keep the two files in one folder. Use it in place of `styles.css`.
 
+## Cell positions
+
+`getCellAtPoint` and `getCellRect` use the same row heights, column widths, pinned columns, scroll position and zoom the grid draws with. They do not read the DOM cells, so a row that is not drawn has a box too.
+
+```tsx
+const cell = api.getCellAtPoint(e.clientX, e.clientY);
+if (cell) {
+  const box = api.getCellRect(cell); // `cell` has a `rowId` and a `colKey`
+  showTip(box.left, box.bottom);
+}
+```
+
+- Both are in screen pixels, as `getBoundingClientRect` gives. A box can lie outside the grid when its cell is scrolled out of sight.
+- `getCellRect` takes a row id or a row index, and a column key. The index is into `visibleRows`, and the row id must be on the current page.
+- A pinned column keeps its place as the grid scrolls, so a pinned cell is always inside the grid. A column pinned right stays at the end edge.
+- In a right-to-left grid the first column is at the right edge.
+- `CellLocation` is `{ rowId, colKey, rowIndex, colIndex }`. In a grid tall enough for the scroll bar to be scaled, the position follows the last scroll frame drawn.
+- A detail row and a full-width row have no cells, so `getCellRect` returns `null` for them and `getCellAtPoint` finds nothing there. Row heights from `getRowHeight`, row resizing, row spacing and detail rows sized to content are followed.
+- Pinned top and bottom rows and the header are not cells of the body, so a point over them finds nothing, and the header and pinned rows are counted in where the body starts.
+- Merged cells are not followed. A cell covered by a span is found as itself.
+
 ## Find
 
 With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over the top right of the grid: a box, `n of m`, previous and next buttons and close. Enter goes to the next match and Shift+Enter to the previous. Escape closes the bar and puts focus back on the grid. The bar loads when it is first opened.
@@ -1434,6 +1472,8 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `removeCalculatedColumn` | `(key: string) => void` | Removes a column added that way. Columns from the `columns` prop are not removed. |
 | `getCalculatedColumns` | `() => CalculatedColumn[]` | The columns added so far, and those in `defaultCalculatedColumns`. |
 | `copySelectedRows` | `(options?: { headers?: boolean }) => Promise<boolean>` | Copies the rows ticked in the row selection to the clipboard as tab-separated text, in view order, over the visible columns. Selected rows on other pages, and group, detail and totals rows, are left out. `onBeforeCopy` can stop it. Resolves with `true` when the text reached the clipboard. The cell menu has the same as Copy selected rows. |
+| `getCellAtPoint` | `(clientX: number, clientY: number) => CellLocation \| null` | The cell under a point on the screen, as `{ rowId, colKey, rowIndex, colIndex }`. `null` over the header, the scroll bars, a gap between rows and past the last row or column. It works for any row on show, drawn or not. See [Cell positions](#cell-positions). |
+| `getCellRect` | `(cell: { colKey } & ({ rowId } \| { rowIndex })) => DOMRect \| null` | The box of a cell on the screen, in `clientX` and `clientY` pixels. `null` for a row or column that is not shown. See [Cell positions](#cell-positions). |
 | `scrollToRow` | `(rowIndex: number, align?: 'start' \| 'nearest') => void` | `'start'` (default) puts the row at the top. `'nearest'` moves the minimum distance. The index is clamped. |
 | `getScrollPosition` | `() => ScrollPosition` | The scroll position as `{ top, left }`, in pixels of the sheet. In a scaled grid of very many rows `top` is the position on the full sheet. `left` is a distance from the start edge in both directions. |
 | `scrollTo` | `(position: Partial<ScrollPosition>) => void` | Scrolls to a pixel position of the sheet. Leave out `top` or `left` to keep that axis. Values are clamped by the browser. To restore a position, pass what `getScrollPosition` returned once the rows are in place. With `serverSide`, rows past those loaded do not exist yet. |
@@ -2881,6 +2921,9 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-cells-changed` | `{ changes, source }` | Cells changed through the grid. `changes` is a `CellMutation[]` with `rowId`, `colKey`, `before` and `after`. `source` is `'edit'`, `'paste'`, `'clear'`, `'fill'`, `'undo'` or `'redo'`. An edit raises `cobalt-cell-edit` as well. |
 | `cobalt-row-selection-change` | `{ selectedRowIds }` | The ticked rows change, from a checkbox, a key, the `selectedRowIds` property or the engine. |
 | `cobalt-scroll` | `{ scrollTop, scrollLeft }` | The grid scrolls. Throttle it in your handler if you do heavy work. |
+| `cobalt-column-filter-change` | `{ colKey, filter }` | The filter of one column is set, changed or cleared. `filter` is `null` once cleared. `cobalt-filter-change` still fires with the whole list. |
+| `cobalt-group-open` | `{ groupKey, level }` | A group or tree node is opened, including by `expandToLevel`. `groupKey` is the group key or the row id of a tree node. `level` is its depth, `0` for the outermost. |
+| `cobalt-group-close` | `{ groupKey, level }` | A group is closed. |
 | `cobalt-menu-open` | `{ menu, colKey? }` | The column menu (`menu: 'column'`), the columns panel (`'columns'`), the cell context menu (`'context'`, with `rowIndex` and `colIndex`) or the export menu (`'export'`) opens. |
 | `cobalt-menu-close` | `{}` | A menu closes. |
 | `cobalt-rows-changed` | `{ source, added, removed, moved, replaced }` | Rows are added, removed, moved or re-keyed through the engine, for example `el.gridEngine.addRow(...)`. The detail has the shape of `RowsChangedEvent`. See [Row keys and row events](#row-keys-and-row-events). |
@@ -2986,6 +3029,8 @@ The element does not have these React grid features:
 - Charts (`enableCharts`) and the multi views.
 - `PivotPanel`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
 - Formula help, cell notes, merging cells by hand, `namedRanges` and conditional formatting rules. See [Sheet tools](#sheet-tools).
+- `onFilterOpened` and `onFilterClosed`. The filter box is part of the column menu, so use `cobalt-menu-open` with `menu: 'column'` and `cobalt-menu-close`. The element has no side bar.
+- `getCellAtPoint` and `getCellRect`.
 - The aggregate row of the status bar beyond count, sum, average, minimum and maximum.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. There is no grid-level `renderCell` for every column, and no `headerRenderer`.
 - Pinned rows and detail rows cannot be selected or edited, and detail rows cannot be reached with the keyboard.

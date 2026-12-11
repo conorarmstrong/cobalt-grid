@@ -777,4 +777,49 @@ describe('grouping', () => {
     expect(bodyRows(el).length).toBe(before - 2);
     expect(qa(el, '.row.group')[0].getAttribute('aria-expanded')).toBe('false');
   });
+
+  it('raises cobalt-group-close and cobalt-group-open with the key and level', () => {
+    const el = mount();
+    el.columns = [
+      { key: 'team', title: 'Team', width: 120 },
+      { key: 'n', title: 'N', width: 80, dataType: 'number' },
+    ];
+    el.rows = [
+      { id: 1, team: 'A', n: 1 },
+      { id: 3, team: 'B', n: 3 },
+    ];
+    sizeViewport(el, 800, 300);
+    el.gridEngine.setGrouping({ columns: ['team'], defaultExpanded: true });
+    const seen: Array<[string, unknown]> = [];
+    for (const type of ['cobalt-group-close', 'cobalt-group-open']) {
+      el.addEventListener(type, (e) => seen.push([type, (e as CustomEvent).detail]));
+    }
+    const toggle = () => (qa(el, '.row.group')[0].querySelector('.tog') as HTMLElement).click();
+    toggle();
+    toggle();
+    expect(seen).toEqual([
+      ['cobalt-group-close', { groupKey: 'team=A', level: 0 }],
+      ['cobalt-group-open', { groupKey: 'team=A', level: 0 }],
+    ]);
+  });
+});
+
+describe('column filter event', () => {
+  it('raises cobalt-column-filter-change for the one column that changed', () => {
+    const el = mount();
+    el.columns = makeColumns(3);
+    el.rows = makeRows(5, 3);
+    sizeViewport(el, 800, 300);
+    const seen: unknown[] = [];
+    el.addEventListener('cobalt-column-filter-change', (e) => seen.push((e as CustomEvent).detail));
+    const a = { colKey: 'c1', operator: 'contains' as const, value: 'r1' };
+    el.gridEngine.setColumnFilter(a);
+    el.gridEngine.setColumnFilter({ colKey: 'c2', operator: 'contains', value: 'x' });
+    el.gridEngine.setColumnFilter(null, 'c1');
+    expect(seen).toEqual([
+      { colKey: 'c1', filter: a },
+      { colKey: 'c2', filter: { colKey: 'c2', operator: 'contains', value: 'x' } },
+      { colKey: 'c1', filter: null },
+    ]);
+  });
 });

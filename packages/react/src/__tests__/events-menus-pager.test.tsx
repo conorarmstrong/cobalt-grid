@@ -543,3 +543,170 @@ describe('pager', () => {
     spy.mockRestore();
   });
 });
+
+describe('filter and group events', () => {
+  it('does not fire on mount', () => {
+    const fns = { onFilterOpened: vi.fn(), onFilterClosed: vi.fn(), onColumnFilterChanged: vi.fn(), onGroupOpened: vi.fn(), onGroupClosed: vi.fn() };
+    mount(fns);
+    for (const f of Object.values(fns)) expect(f).not.toHaveBeenCalled();
+  });
+
+  it('reports one column when its filter is set, changed and cleared', () => {
+    const onColumnFilterChanged = vi.fn();
+    const m = mount({ onColumnFilterChanged });
+    act(() => m.engine.setColumnFilter({ colKey: 'team', operator: 'equals', value: 'red' }));
+    expect(onColumnFilterChanged).toHaveBeenLastCalledWith({ colKey: 'team', filter: { colKey: 'team', operator: 'equals', value: 'red' } });
+    act(() => m.engine.setColumnFilter({ colKey: 'qty', operator: 'greaterThan', value: 3 }));
+    // team did not change
+    expect(onColumnFilterChanged).toHaveBeenCalledTimes(2);
+    expect(onColumnFilterChanged.mock.calls[1][0].colKey).toBe('qty');
+    act(() => m.engine.setColumnFilter(null, 'team'));
+    expect(onColumnFilterChanged).toHaveBeenLastCalledWith({ colKey: 'team', filter: null });
+    expect(onColumnFilterChanged).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports the filter box opening and closing', () => {
+    const onFilterOpened = vi.fn();
+    const onFilterClosed = vi.fn();
+    const m = mount({ onFilterOpened, onFilterClosed });
+    // The general tab is not the filter box
+    act(() => {
+      (q(header(m, 'qty'), '.cg-header-menu-btn') as HTMLElement).click();
+    });
+    expect(onFilterOpened).not.toHaveBeenCalled();
+    const tab = qa(document.body, '.cg-popover [role="tab"]').find((t) => t.getAttribute('aria-label') === 'Filter') as HTMLElement;
+    act(() => tab.click());
+    expect(onFilterOpened).toHaveBeenCalledWith({ ui: 'columnMenu', colKey: 'qty' });
+    expect(onFilterClosed).not.toHaveBeenCalled();
+    fire(document.body, 'keydown', { key: 'Escape' });
+    expect(onFilterClosed).toHaveBeenCalledWith({ ui: 'columnMenu', colKey: 'qty' });
+  });
+
+  it('reports the side bar filters panel opening and closing', () => {
+    const onFilterOpened = vi.fn();
+    const onFilterClosed = vi.fn();
+    const m = mount({ onFilterOpened, onFilterClosed, sideBar: { defaultOpen: 'filters' } });
+    expect(onFilterOpened).toHaveBeenCalledWith({ ui: 'sideBar' });
+    act(() => (m.api as unknown as { closeSideBar: () => void }).closeSideBar());
+    expect(onFilterClosed).toHaveBeenCalledWith({ ui: 'sideBar' });
+  });
+
+  it('reports groups closed by expandToLevel', () => {
+    const onGroupClosed = vi.fn();
+    const m = mount({ onGroupClosed, grouping: { columns: ['team'], expandedGroups: {}, defaultExpanded: true } });
+    act(() => m.engine.expandToLevel(0));
+    expect(onGroupClosed).toHaveBeenCalledTimes(2);
+    expect(onGroupClosed.mock.calls[0][0].level).toBe(0);
+  });
+
+  it('reports a group opening and closing with its key and level', () => {
+    const onGroupOpened = vi.fn();
+    const onGroupClosed = vi.fn();
+    const m = mount({ onGroupOpened, onGroupClosed, grouping: { columns: ['team', 'name'], expandedGroups: {}, defaultExpanded: true } });
+    const key = m.engine.getState().visibleRows.find((r) => r.kind === 'group' && r.depth === 1)?.groupKey as string;
+    act(() => m.engine.toggleGroupExpanded(key));
+    expect(onGroupClosed).toHaveBeenCalledWith({ groupKey: key, level: 1 });
+    act(() => m.engine.toggleGroupExpanded(key));
+    expect(onGroupOpened).toHaveBeenCalledWith({ groupKey: key, level: 1 });
+    // A click on the group row is the same toggle
+    const first = q(m.container, '.cg-row-group .cg-group-label') as HTMLElement;
+    fire(first, 'click');
+    expect(onGroupClosed).toHaveBeenCalledTimes(2);
+    expect(onGroupClosed.mock.calls[1][0].level).toBe(0);
+  });
+
+  it('sends nothing when the grouping columns change', () => {
+    const onGroupOpened = vi.fn();
+    const onGroupClosed = vi.fn();
+    const m = mount({ onGroupOpened, onGroupClosed, grouping: { columns: ['team'], expandedGroups: {}, defaultExpanded: true } });
+    act(() => m.engine.setGrouping({ columns: ['name'], expandedGroups: {} }));
+    expect(onGroupOpened).not.toHaveBeenCalled();
+    expect(onGroupClosed).not.toHaveBeenCalled();
+  });
+});
+
+describe('cell positions', () => {
+  const place = (m: { container: HTMLElement }, box: { left: number; top: number; width: number }) => {
+    const el = q(m.container, '.cg-viewport') as HTMLElement;
+    el.getBoundingClientRect = () => new DOMRect(box.left, box.top, box.width, 400);
+    Object.defineProperty(el, 'clientWidth', { configurable: true, value: box.width });
+    return el;
+  };
+
+  it('finds the box of a cell by row id or by index, drawn or not', () => {
+    const m = mount();
+    place(m, { left: 100, top: 50, width: 400 });
+    // Row id 3 is index 2, and team is the second column, after name at 120px
+    const box = m.api.getCellRect({ rowId: 3, colKey: 'team' });
+    expect([box?.x, box?.y, box?.width, box?.height]).toEqual([220, 122, 100, 36]);
+    expect(m.api.getCellRect({ rowIndex: 2, colKey: 'team' })).toEqual(box);
+    // Row index 28 is far below the rows that are drawn
+    expect(cell(m, 28, 0)).toBeNull();
+    expect(m.api.getCellRect({ rowIndex: 28, colKey: 'name' })?.y).toBe(50 + 28 * 36);
+    expect(m.api.getCellRect({ rowId: 999, colKey: 'name' })).toBeNull();
+    expect(m.api.getCellRect({ rowId: 1, colKey: 'nope' })).toBeNull();
+  });
+
+  it('finds the cell under a point, following the scroll', () => {
+    const m = mount();
+    const el = place(m, { left: 100, top: 50, width: 400 });
+    expect(m.api.getCellAtPoint(230, 130)).toEqual({ rowId: 3, colKey: 'team', rowIndex: 2, colIndex: 1 });
+    // Left of, above and below the grid, and past the last column
+    expect(m.api.getCellAtPoint(90, 130)).toBeNull();
+    expect(m.api.getCellAtPoint(230, 40)).toBeNull();
+    expect(m.api.getCellAtPoint(480, 130)).toBeNull();
+    el.scrollTop = 900;
+    expect(m.api.getCellAtPoint(230, 60)).toEqual({ rowId: 26, colKey: 'team', rowIndex: 25, colIndex: 1 });
+    expect(m.api.getCellRect({ rowIndex: 25, colKey: 'team' })?.y).toBe(50);
+  });
+
+  it('has no cell in a detail row or a full-width row', () => {
+    const m = mount({
+      rows: ROWS.slice(0, 4),
+      isFullWidthRow: (r) => r.id === 2,
+      renderFullWidthRow: () => <div>full</div>,
+    });
+    place(m, { left: 0, top: 0, width: 400 });
+    expect(m.api.getCellRect({ rowId: 2, colKey: 'name' })).toBeNull();
+    expect(m.api.getCellAtPoint(10, 40)).toBeNull();
+    expect(m.api.getCellAtPoint(10, 80)?.rowId).toBe(3);
+  });
+
+  it('follows a row the user resized', () => {
+    const m = mount();
+    place(m, { left: 0, top: 0, width: 400 });
+    act(() => {
+      m.engine.setRowHeight(2, 100);
+    });
+    expect(m.api.getCellRect({ rowId: 2, colKey: 'name' })?.height).toBe(100);
+    expect(m.api.getCellRect({ rowId: 3, colKey: 'name' })?.y).toBe(136);
+    expect(m.api.getCellAtPoint(10, 120)?.rowId).toBe(2);
+  });
+
+  it('returns a point past the last row as null', () => {
+    const m = mount({ rows: ROWS.slice(0, 2) });
+    place(m, { left: 0, top: 0, width: 400 });
+    expect(m.api.getCellAtPoint(10, 10)?.rowIndex).toBe(0);
+    expect(m.api.getCellAtPoint(10, 200)).toBeNull();
+  });
+
+  it('counts from the right in right to left, and keeps pinned columns in place', () => {
+    const m = mount({ dir: 'rtl' });
+    place(m, { left: 100, top: 0, width: 400 });
+    // The first column is at the right edge
+    expect(m.api.getCellRect({ rowIndex: 0, colKey: 'name' })?.x).toBe(380);
+    expect(m.api.getCellAtPoint(450, 10)?.colKey).toBe('name');
+    expect(m.api.getCellAtPoint(300, 10)?.colKey).toBe('team');
+  });
+
+  it('puts a column pinned right at the end edge when the columns are wider than the grid', () => {
+    const m = mount();
+    act(() => m.engine.setColumnPinned('name', 'right'));
+    const el = place(m, { left: 0, top: 0, width: 200 });
+    // Columns are team 100, qty 100, name 120. Name stays at the end edge: 200 - 120.
+    expect(m.api.getCellRect({ rowIndex: 0, colKey: 'name' })?.x).toBe(80);
+    el.scrollLeft = 0;
+    expect(m.api.getCellAtPoint(150, 10)?.colKey).toBe('name');
+    expect(m.api.getCellAtPoint(30, 10)?.colKey).toBe('team');
+  });
+});
