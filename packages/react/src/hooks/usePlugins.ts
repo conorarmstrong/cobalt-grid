@@ -12,7 +12,7 @@ function samePlugins(a: readonly unknown[] | undefined, b: readonly unknown[] | 
  * A new array holding the same plugins is not a change. A plugin whose `onInit` throws is left out
  * and the error is logged, so the grid still draws.
  */
-export function usePlugins<T>(engine: GridEngine<T>, plugins: ReadonlyArray<CobaltGridPlugin<T>> | undefined): void {
+export function usePlugins<T>(engine: GridEngine<T>, plugins: readonly CobaltGridPlugin<T>[] | undefined): void {
   const steady = useRef(plugins);
   if (!samePlugins(steady.current, plugins)) steady.current = plugins;
   const list = steady.current;

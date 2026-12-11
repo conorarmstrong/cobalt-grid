@@ -137,7 +137,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `autoPageSize` | `boolean` | `false` | Sets the page size to the rows that fit, and again when the grid is resized. Hides the size list. See [Pager](#pager). |
 | `pageButtons` | `boolean` | `false` | Shows numbered page buttons, with gaps, in place of "Page x of y". See [Pager](#pager). |
 | `renderPager` | `(params: PagerParams) => React.ReactNode` | none | Replaces the pager in the status bar. See [Pager](#pager). |
-| `plugins` | `ReadonlyArray<CobaltGridPlugin<T>>` | none | Plugins for this grid. See [Plugins in the React grid](#plugins-in-the-react-grid). |
+| `plugins` | `readonly CobaltGridPlugin<T>[]` | none | Plugins for this grid. See [Plugins in the React grid](#plugins-in-the-react-grid). |
 | `renderToolbar` | `(params: GridPartParams<T>) => React.ReactNode` | none | Replaces the toolbar. `params` is `{ api, defaultNode }`. Return `defaultNode` to keep it, wrap it, or return `null` for nothing. Shows only while `showToolbar` is on. |
 | `renderFormulaBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the formula bar. Shows only with `showFormulaBar`. |
 | `renderStatusBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the status bar. Shows only while `showStatusBar` is on. Use `renderPager` to change only the pager. |

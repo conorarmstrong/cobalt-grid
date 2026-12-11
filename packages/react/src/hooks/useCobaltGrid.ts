@@ -217,7 +217,7 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
    * Plugins for this grid. Each can add a row pipeline hook and listen to state changes. They start
    * after the first draw and stop when the list changes or the grid unmounts. See the API guide.
    */
-  plugins?: ReadonlyArray<CobaltGridPlugin<T>>;
+  plugins?: readonly CobaltGridPlugin<T>[];
 }
 
 /** What a formula cell reads as while formulas are loading. */

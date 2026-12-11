@@ -344,7 +344,7 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   /** Replace the pager in the status bar */
   renderPager?: (params: PagerParams) => React.ReactNode;
   /** Plugins for this grid, each with an optional pipeline hook and state listener. See `CobaltGridPlugin`. */
-  plugins?: ReadonlyArray<CobaltGridPlugin<T>>;
+  plugins?: readonly CobaltGridPlugin<T>[];
   /** Replace the toolbar. Gets the grid's own toolbar as `defaultNode`. Return `null` to show nothing. */
   renderToolbar?: (params: GridPartParams<T>) => React.ReactNode;
   /** Replace the formula bar, which shows only with `showFormulaBar`. */

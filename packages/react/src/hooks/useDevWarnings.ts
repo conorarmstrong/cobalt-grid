@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { isDevelopment, warnOnce } from '@cobalt-grid/core/internal';
-import type { GridOptions } from '@cobalt-grid/core';
 
-type Watched = Pick<GridOptions, 'columns' | 'serverSide'>;
+type Watched = { columns: unknown; serverSide?: unknown };
 
 const WINDOW_MS = 2000;
 const LIMIT = 10;
