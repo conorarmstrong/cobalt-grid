@@ -2443,7 +2443,18 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 
 ### Locale packs
 
-German, French and Spanish packs ship as separate subpath exports. Each is a complete `LocaleText`. They are not exported from the main entry, so a pack you do not import is not bundled.
+Fifteen packs ship as separate subpath exports. Each is a complete `LocaleText`. They are not exported from the main entry, so a pack you do not import is not bundled.
+
+| Code | Language | Code | Language |
+| --- | --- | --- | --- |
+| `ar` | Arabic, right to left | `pl` | Polish |
+| `de` | German | `pt` | Portuguese |
+| `es` | Spanish | `ru` | Russian |
+| `fr` | French | `sv` | Swedish |
+| `he` | Hebrew, right to left | `tr` | Turkish |
+| `it` | Italian | `zh` | Simplified Chinese |
+| `ja` | Japanese | `nl` | Dutch |
+| `ko` | Korean | | |
 
 ```tsx
 import { CobaltGrid } from '@cobalt-grid/react';
@@ -2452,7 +2463,13 @@ import { de } from '@cobalt-grid/react/locales/de';
 <CobaltGrid columns={columns} rows={rows} localeText={de} />;
 ```
 
-The other packs are `@cobalt-grid/react/locales/fr` (export `fr`) and `@cobalt-grid/react/locales/es` (export `es`). To change a few strings, spread the pack: `localeText={{ ...de, noRows: 'Nichts da' }}`. Every pack keeps the `{n}`, `{col}`, `{dir}`, `{name}` and `{names}` placeholders.
+Each pack is imported by its code: `@cobalt-grid/react/locales/fr` exports `fr`, and so on. To change a few strings, spread the pack: `localeText={{ ...de, noRows: 'Nichts da' }}`. Every pack keeps the `{n}`, `{col}`, `{dir}`, `{name}` and `{names}` placeholders.
+
+A pack changes text only. For Arabic and Hebrew also set `dir="rtl"` on the grid, so the layout, the arrow keys and the menus run right to left.
+
+**No native speaker has checked these translations.** They were written without review and may have wrong terms, wrong tone or wrong grammar, in the longer sentences most of all. Have a native speaker read a pack before you ship it. The `ganttBarTitle` and `chartSummary` strings are the likeliest to read oddly, because they join several values into one sentence. Fixes are welcome as pull requests.
+
+A test reads every file in `packages/react/src/locales`. It fails when a pack lacks a key that `DEFAULT_LOCALE_TEXT` has, has a key it does not have, changes a placeholder, leaves a value empty or is mostly English. It also fails when `package.json` has no export for the pack. Add a key to `DEFAULT_LOCALE_TEXT` and every pack must get it.
 
 ## Supporting core types
 

@@ -256,7 +256,7 @@ Known limits of this check:
 | Cell keyboard navigation | Community | Supported | Arrows, Home, End, Page Up and Down, Tab, F2, Enter and type to edit. | - |
 | Header keyboard navigation | Community | Supported | Headers take focus. Sort, resize, reorder and the column menu work from the keyboard. See [Keyboard and mouse](KEYBOARD.md#header-navigation). | - |
 | Right-to-left layout | Community (inferred) | Supported | `dir="rtl"` or `dir="auto"`, in the React component. AG Grid has `enableRtl`. | - |
-| Text translation | Not checked | Partial | `localeText` replaces most strings. German, French and Spanish ship as entry points. The toolbar and formula `aria-label` values and the chart and view components are fixed English. | Proposed: route the remaining fixed English strings through `localeText`. Size: small. |
+| Text translation | Not checked | Partial | `localeText` replaces most strings. Fifteen language packs ship as entry points, unchecked by native speakers. The toolbar and formula `aria-label` values and the chart and view components are fixed English. | Proposed: route the remaining fixed English strings through `localeText`. Size: small. |
 | Locale-aware number and date formats | Not checked | Supported | `locale` and `currency` on the grid or a column. The status bar and charts still follow the browser. | - |
 | Reduced motion and forced colours | Not checked | Supported | Handled in the stylesheet. | - |
 
