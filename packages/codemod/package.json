@@ -1,6 +1,6 @@
 {
   "name": "@cobalt-grid/codemod",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Command-line codemod that rewrites AG Grid and MUI DataGrid source to Cobalt Grid and reports what it could not convert.",
   "keywords": [
     "codemod",

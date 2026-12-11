@@ -4,6 +4,16 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-11
+
+### Added
+
+- Zoom from 50% to 200%. Set `enableZoom` on the React grid, or `zoom-control` on `<cobalt-grid>`, for Ctrl and the mouse wheel and a slider. `zoom`, `defaultZoom`, `onZoomChange` and `setZoom` control it from code.
+
+### Fixed
+
+- Dragging a column edge follows the pointer when the page puts the grid inside its own `zoom` or `scale()`, and automatic row heights are right there too.
+
 ## [1.2.2] - 2026-12-11
 
 Nothing changes in the packages. The build workflows use actions that run on Node 24, and a release with no npm token skips publishing.
