@@ -279,6 +279,7 @@ export interface FilterPanelProps<T> {
   engine: GridEngine<T>;
   state: GridState<T>;
   t: Translate;
+  locale?: string;
 }
 
 function valueLabel<T>(col: ColumnDef<T>, value: unknown, t: Translate): string {
@@ -292,7 +293,7 @@ function valueLabel<T>(col: ColumnDef<T>, value: unknown, t: Translate): string 
 /** Values a set filter reads from the data. */
 const DISTINCT_LIMIT = 5000;
 
-export function FilterPanel<T>({ column, engine, state, t }: FilterPanelProps<T>) {
+export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanelProps<T>) {
   const type = resolveFilterType(column);
   const existing = state.filters.find((f) => f.colKey === column.key);
   const serverSide = state.serverSide.enabled;
@@ -470,7 +471,7 @@ export function FilterPanel<T>({ column, engine, state, t }: FilterPanelProps<T>
               }}
             />
             <span>
-              {t('selectAll')} <span className="cg-muted">({matching.length.toLocaleString()})</span>
+              {t('selectAll')} <span className="cg-muted">({matching.length.toLocaleString(locale)})</span>
             </span>
           </label>
           <div className="cg-check-list">
@@ -600,6 +601,8 @@ export interface ColumnMenuProps<T> {
   engine: GridEngine<T>;
   state: GridState<T>;
   t: Translate;
+  /** The grid's locale, for counts. Without it the browser's is used. */
+  locale?: string;
   initialTab?: 'general' | 'filter' | 'columns';
   onAutoSize: (colKey: string) => void;
   onAutoSizeAll: () => void;
@@ -611,6 +614,7 @@ export function ColumnMenu<T>({
   engine,
   state,
   t,
+  locale,
   initialTab = 'general',
   onAutoSize,
   onAutoSizeAll,
@@ -706,7 +710,7 @@ export function ColumnMenu<T>({
         ))}
       </div>
       {tab === 'general' && <MenuList items={items} onDone={onClose} allowShiftTab />}
-      {tab === 'filter' && <FilterPanel column={column} engine={engine} state={state} t={t} />}
+      {tab === 'filter' && <FilterPanel column={column} engine={engine} state={state} t={t} locale={locale} />}
       {tab === 'columns' && <ColumnsPanel engine={engine} state={state} t={t} />}
     </div>
   );

@@ -2,6 +2,55 @@
 
 import React, { useMemo, useState } from 'react';
 import { toWallClockMs, type ColumnKey, type GridRow, type RowId } from '@cobalt-grid/core';
+import { createTranslator, type LocaleText } from './grid/locale.js';
+
+/** Props the three views share for text and locale. */
+export interface ViewLocaleProps {
+  /** BCP 47 locale for month and weekday names, such as `'de-DE'`. Without it the names are English. */
+  locale?: string;
+  /** Overrides for the view's own text. */
+  localeText?: Partial<LocaleText>;
+}
+
+/**
+ * First day of the week, 0 for Sunday to 6 for Saturday. An explicit value wins,
+ * then the locale's own week info where the browser has it. Undefined when neither is known.
+ */
+function resolveWeekStart(locale: string | undefined, weekStart: number | undefined): number | undefined {
+  if (weekStart !== undefined && Number.isFinite(weekStart)) return ((Math.trunc(weekStart) % 7) + 7) % 7;
+  if (!locale) return undefined;
+  try {
+    const l = new Intl.Locale(locale) as Intl.Locale & {
+      getWeekInfo?: () => { firstDay: number };
+      weekInfo?: { firstDay: number };
+    };
+    const info = typeof l.getWeekInfo === 'function' ? l.getWeekInfo() : l.weekInfo;
+    return info ? info.firstDay % 7 : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A locale the browser accepts, or undefined. */
+function safeLocale(locale: string | undefined): string | undefined {
+  if (!locale) return undefined;
+  try {
+    return Intl.DateTimeFormat.supportedLocalesOf(locale).length > 0 ? locale : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Weekday names with Sunday first. */
+function weekdayNames(locale: string | undefined): string[] {
+  const f = new Intl.DateTimeFormat(safeLocale(locale) ?? 'en-US', { weekday: 'short', timeZone: 'UTC' });
+  // 4 January 2015 is a Sunday
+  return Array.from({ length: 7 }, (_, i) => f.format(new Date(Date.UTC(2015, 0, 4 + i))));
+}
+
+/** Colours for chips that sit on a bar or a tint. Theme variables, with the old fixed colours as fallbacks. */
+const CHIP_BG = 'var(--cg-surface-elevated, rgba(0,0,0,0.28))';
+const CHIP_TEXT = 'var(--cg-text, #fff)';
 
 const LANE_COLORS: Record<string, string> = {
   Todo: '#94a3b8',
@@ -32,7 +81,7 @@ function initials(name: string): string {
 
 // ==================== STUDIO KANBAN BOARD VIEW ====================
 
-export interface KanbanViewProps<T = Record<string, unknown>> {
+export interface KanbanViewProps<T = Record<string, unknown>> extends ViewLocaleProps {
   rows: GridRow<T>[];
   laneField: ColumnKey;
   titleField: ColumnKey;
@@ -52,7 +101,9 @@ export function KanbanView<T = Record<string, unknown>>({
   progressField,
   lanes,
   onMoveCard,
+  localeText,
 }: KanbanViewProps<T>) {
+  const t = useMemo(() => createTranslator(localeText), [localeText]);
   const [dragRowId, setDragRowId] = useState<RowId | null>(null);
   const [overLane, setOverLane] = useState<string | null>(null);
   const dataRows = rows.filter((r) => !r.kind || r.kind === 'data');
@@ -120,7 +171,7 @@ export function KanbanView<T = Record<string, unknown>>({
                     boxShadow: `0 0 8px ${accent}`,
                   }}
                 />
-                <strong style={{ fontSize: 13 }}>{lane}</strong>
+                <strong style={{ fontSize: 13 }}>{lane === 'Unassigned' ? t('kanbanUnassigned') : lane}</strong>
               </div>
               <span
                 className="cg-badge"
@@ -243,7 +294,7 @@ export function KanbanView<T = Record<string, unknown>>({
 
 export type GanttZoom = 'day' | 'week' | 'month';
 
-export interface GanttViewProps<T = Record<string, unknown>> {
+export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleProps {
   rows: GridRow<T>[];
   titleField: ColumnKey;
   startField: ColumnKey;
@@ -254,6 +305,8 @@ export interface GanttViewProps<T = Record<string, unknown>> {
   dependencyField?: ColumnKey;
   milestoneField?: ColumnKey;
   todayDate?: string;
+  /** First day of the week, 0 (Sunday) to 6. Default from `locale`, else Monday. */
+  weekStart?: number;
   onShiftTask?: (rowId: RowId, nextStart: string, nextEnd: string) => void;
 }
 
@@ -270,11 +323,12 @@ function localToday(): number {
  * below always runs the same hooks in the same order.
  */
 export function GanttView<T = Record<string, unknown>>(props: GanttViewProps<T>) {
+  const t = useMemo(() => createTranslator(props.localeText), [props.localeText]);
   const hasData = props.rows.some((r) => !r.kind || r.kind === 'data');
   if (!hasData) {
     return (
       <div style={{ padding: 20, color: 'var(--cg-text-muted, #94a3b8)', fontSize: 13 }}>
-        No scheduled items to display.
+        {t('ganttEmpty')}
       </div>
     );
   }
@@ -293,7 +347,16 @@ function GanttTimeline<T = Record<string, unknown>>({
   milestoneField,
   todayDate = new Date(localToday()).toISOString().slice(0, 10),
   onShiftTask,
+  locale,
+  localeText,
+  weekStart,
 }: GanttViewProps<T>) {
+  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const weekFirst = resolveWeekStart(locale, weekStart) ?? 1;
+  const dayNames = useMemo(
+    () => (safeLocale(locale) ? weekdayNames(locale).map((n) => n.slice(0, 2)) : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']),
+    [locale]
+  );
   const [zoom, setZoom] = useState<GanttZoom>('day');
   const [showCriticalPath, setShowCriticalPath] = useState(true);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -306,9 +369,11 @@ function GanttTimeline<T = Record<string, unknown>>({
       const rec = row.data as Record<string, unknown>;
       const startMs = toWallClockMs(rec[startField]);
       const endMs = toWallClockMs(rec[endField]);
-      const sMs = startMs === null ? localToday() : startMs;
+      // A row with no readable start has no place on the timeline, so it gets no bar
+      const dated = startMs !== null;
+      const sMs = startMs === null ? 0 : startMs;
       const eMs = endMs === null ? sMs + DAY_MS * 4 : Math.max(sMs, endMs);
-      const groupName = groupField ? String(rec[groupField] ?? 'General') : 'Tasks';
+      const groupName = groupField ? String(rec[groupField] ?? t('ganttGeneral')) : 'Tasks';
       if (!groupColorIdx.has(groupName)) {
         groupColorIdx.set(groupName, groupColorIdx.size);
       }
@@ -319,7 +384,7 @@ function GanttTimeline<T = Record<string, unknown>>({
         : typeof depsRaw === 'string' && depsRaw
           ? depsRaw.split(',').map((s) => s.trim())
           : [];
-      const isMilestone = milestoneField ? Boolean(rec[milestoneField]) : sMs === eMs;
+      const isMilestone = dated && (milestoneField ? Boolean(rec[milestoneField]) : sMs === eMs);
 
       return {
         row,
@@ -327,6 +392,7 @@ function GanttTimeline<T = Record<string, unknown>>({
         title: String(rec[titleField] ?? row.id),
         groupName,
         owner: ownerField ? String(rec[ownerField] ?? '') : '',
+        dated,
         startMs: sMs,
         endMs: eMs,
         progress: progressField ? Math.max(0, Math.min(100, Number(rec[progressField]) || 0)) : 100,
@@ -335,7 +401,7 @@ function GanttTimeline<T = Record<string, unknown>>({
         isMilestone,
       };
     });
-  }, [dataRows, startField, endField, titleField, groupField, ownerField, progressField, dependencyField, milestoneField]);
+  }, [dataRows, startField, endField, titleField, groupField, ownerField, progressField, dependencyField, milestoneField, t]);
 
   // Build display list with phase summary rows when groupField is provided
   const displayItems = useMemo(() => {
@@ -350,6 +416,7 @@ function GanttTimeline<T = Record<string, unknown>>({
       | {
           kind: 'phase';
           groupName: string;
+          dated: boolean;
           startMs: number;
           endMs: number;
           progress: number;
@@ -360,12 +427,14 @@ function GanttTimeline<T = Record<string, unknown>>({
     > = [];
 
     for (const [groupName, items] of byGroup.entries()) {
-      const startMs = Math.min(...items.map((i) => i.startMs));
-      const endMs = Math.max(...items.map((i) => i.endMs));
+      const datedItems = items.filter((i) => i.dated);
+      const startMs = Math.min(...datedItems.map((i) => i.startMs));
+      const endMs = Math.max(...datedItems.map((i) => i.endMs));
       const avgProg = Math.round(items.reduce((s, i) => s + i.progress, 0) / items.length);
       out.push({
         kind: 'phase',
         groupName,
+        dated: datedItems.length > 0,
         startMs,
         endMs,
         progress: avgProg,
@@ -379,8 +448,9 @@ function GanttTimeline<T = Record<string, unknown>>({
     return out;
   }, [parsed, groupField, collapsedGroups]);
 
-  const minMs = Math.min(...parsed.map((p) => p.startMs)) - DAY_MS * 2;
-  const maxMs = Math.max(...parsed.map((p) => p.endMs)) + DAY_MS * 3;
+  const datedTasks = useMemo(() => parsed.filter((p) => p.dated), [parsed]);
+  const minMs = (datedTasks.length ? Math.min(...datedTasks.map((p) => p.startMs)) : localToday()) - DAY_MS * 2;
+  const maxMs = (datedTasks.length ? Math.max(...datedTasks.map((p) => p.endMs)) : localToday()) + DAY_MS * 3;
   const totalDays = Math.max(7, Math.ceil((maxMs - minMs) / DAY_MS));
   const pxPerDay = zoom === 'day' ? 34 : zoom === 'week' ? 20 : 11;
   const timelineW = totalDays * pxPerDay;
@@ -408,7 +478,7 @@ function GanttTimeline<T = Record<string, unknown>>({
   const taskCoords = useMemo(() => {
     const map = new Map<string, { rowIdx: number; x1: number; x2: number; y: number }>();
     displayItems.forEach((item, idx) => {
-      if (item.kind !== 'task') return;
+      if (item.kind !== 'task' || !item.task.dated) return;
       const x1 = ((item.task.startMs - minMs) / DAY_MS) * pxPerDay;
       const x2 = Math.max(x1 + 14, ((item.task.endMs - minMs) / DAY_MS) * pxPerDay);
       map.set(item.task.id, { rowIdx: idx, x1, x2, y: idx * rowH + rowH / 2 });
@@ -417,17 +487,17 @@ function GanttTimeline<T = Record<string, unknown>>({
   }, [displayItems, minMs, pxPerDay]);
 
   // Identify critical path tasks (tasks with dependencies or ending latest)
-  const latestEnd = Math.max(...parsed.map((p) => p.endMs));
+  const latestEnd = Math.max(...datedTasks.map((p) => p.endMs));
   const criticalIds = useMemo(() => {
     const set = new Set<string>();
-    for (const t of parsed) {
-      if (t.endMs >= latestEnd - DAY_MS || t.deps.length > 0) {
-        set.add(t.id);
-        t.deps.forEach((d) => set.add(d));
+    for (const task of datedTasks) {
+      if (task.endMs >= latestEnd - DAY_MS || task.deps.length > 0) {
+        set.add(task.id);
+        task.deps.forEach((d) => set.add(d));
       }
     }
     return set;
-  }, [parsed, latestEnd]);
+  }, [datedTasks, latestEnd]);
 
   const shiftByDays = (task: (typeof parsed)[number], deltaDays: number) => {
     if (!onShiftTask || deltaDays === 0) return;
@@ -471,7 +541,7 @@ function GanttTimeline<T = Record<string, unknown>>({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-          <strong style={{ color: 'var(--cg-text)' }}>Timeline Scale:</strong>
+          <strong style={{ color: 'var(--cg-text)' }}>{t('ganttScale')}</strong>
           {(['day', 'week', 'month'] as GanttZoom[]).map((z) => (
             <button
               key={z}
@@ -479,7 +549,7 @@ function GanttTimeline<T = Record<string, unknown>>({
               className={`cg-btn ${zoom === z ? 'cg-btn-primary' : ''}`}
               onClick={() => setZoom(z)}
             >
-              {z.charAt(0).toUpperCase() + z.slice(1)}
+              {t(z === 'day' ? 'ganttZoomDay' : z === 'week' ? 'ganttZoomWeek' : 'ganttZoomMonth')}
             </button>
           ))}
         </div>
@@ -490,9 +560,9 @@ function GanttTimeline<T = Record<string, unknown>>({
               checked={showCriticalPath}
               onChange={(e) => setShowCriticalPath(e.target.checked)}
             />
-            <span>Highlight Critical Path &amp; Dependencies</span>
+            <span>{t('ganttCritical')}</span>
           </label>
-          <span style={{ color: '#f43f5e', fontWeight: 600 }}>│ Today ({todayDate})</span>
+          <span style={{ color: 'var(--cg-danger, #f43f5e)', fontWeight: 600 }}>│ {t('ganttToday', { date: todayDate })}</span>
         </div>
       </div>
 
@@ -524,9 +594,9 @@ function GanttTimeline<T = Record<string, unknown>>({
               zIndex: 5,
             }}
           >
-            <span>Task / Phase</span>
-            <span style={{ textAlign: 'center' }}>Owner</span>
-            <span style={{ textAlign: 'right' }}>Done</span>
+            <span>{t('ganttTaskPhase')}</span>
+            <span style={{ textAlign: 'center' }}>{t('ganttOwner')}</span>
+            <span style={{ textAlign: 'right' }}>{t('ganttDone')}</span>
           </div>
 
           {displayItems.map((item) => {
@@ -607,11 +677,16 @@ function GanttTimeline<T = Record<string, unknown>>({
                   title={task.title}
                 >
                   {task.isMilestone && (
-                    <span style={{ color: '#f59e0b', fontSize: 11 }} title="Milestone">
+                    <span style={{ color: 'var(--cg-warning, #f59e0b)', fontSize: 11 }} title={t('ganttMilestone')}>
                       ◆
                     </span>
                   )}
                   <span>{task.title}</span>
+                  {!task.dated && (
+                    <span className="cg-badge" style={{ fontSize: 10 }}>
+                      {t('ganttNoDates')}
+                    </span>
+                  )}
                 </span>
                 <span style={{ textAlign: 'center' }}>
                   {task.owner && (
@@ -622,7 +697,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                         borderRadius: 999,
                         fontSize: 10.5,
                         background: task.palette.soft,
-                        color: '#fff',
+                        color: CHIP_TEXT,
                       }}
                     >
                       {initials(task.owner)}
@@ -670,10 +745,10 @@ function GanttTimeline<T = Record<string, unknown>>({
                 >
                   {zoom === 'day' && (
                     <span style={{ fontSize: 9, opacity: 0.65 }}>
-                      {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][d.date.getUTCDay()]}
+                      {dayNames[d.date.getUTCDay()]}
                     </span>
                   )}
-                  {(zoom === 'day' || d.date.getUTCDay() === 1 || d.date.getUTCDate() === 1) && (
+                  {(zoom === 'day' || d.date.getUTCDay() === weekFirst || d.date.getUTCDate() === 1) && (
                     <strong>{d.label}</strong>
                   )}
                 </div>
@@ -763,6 +838,8 @@ function GanttTimeline<T = Record<string, unknown>>({
               {displayItems.map((item, idx) => {
                 const top = idx * rowH;
 
+                if (item.kind === 'phase' && !item.dated) return null;
+
                 if (item.kind === 'phase') {
                   const left = ((item.startMs - minMs) / DAY_MS) * pxPerDay;
                   const width = Math.max(20, ((item.endMs - item.startMs) / DAY_MS) * pxPerDay);
@@ -804,6 +881,29 @@ function GanttTimeline<T = Record<string, unknown>>({
                 }
 
                 const { task } = item;
+                if (!task.dated) {
+                  return (
+                    <div
+                      key={`bar-${task.id}`}
+                      style={{
+                        position: 'absolute',
+                        top,
+                        left: 0,
+                        right: 0,
+                        height: rowH,
+                        borderBottom: '1px solid var(--cg-border)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        paddingInlineStart: 10,
+                        fontSize: 11,
+                        fontStyle: 'italic',
+                        color: 'var(--cg-text-muted, #94a3b8)',
+                      }}
+                    >
+                      {t('ganttNoDates')}
+                    </div>
+                  );
+                }
                 const left = ((task.startMs - minMs) / DAY_MS) * pxPerDay;
                 const width = Math.max(18, ((task.endMs - task.startMs) / DAY_MS) * pxPerDay);
                 const durationDays = Math.max(1, Math.round((task.endMs - task.startMs) / DAY_MS));
@@ -823,7 +923,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                   >
                     {task.isMilestone ? (
                       <div
-                        title={`Milestone: ${task.title}`}
+                        title={`${t('ganttMilestone')}: ${task.title}`}
                         style={{
                           position: 'absolute',
                           left: left - 8,
@@ -839,7 +939,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                       />
                     ) : (
                       <div
-                        title={`${task.title} (${durationDays}d · ${task.progress}%) — drag horizontally to reschedule`}
+                        title={t('ganttBarTitle', { title: task.title, days: t('ganttDays', { n: durationDays }), pct: task.progress })}
                         onMouseDown={(e) => handleBarDragStart(e, task)}
                         style={{
                           position: 'absolute',
@@ -879,23 +979,33 @@ function GanttTimeline<T = Record<string, unknown>>({
                             padding: '0 7px',
                             fontSize: 11,
                             fontWeight: 600,
-                            color: '#ffffff',
+                            color: CHIP_TEXT,
                             textShadow: '0 1px 2px rgba(0,0,0,0.45)',
                           }}
                         >
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {task.title} ({durationDays}d)
+                          <span
+                            style={{
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              background: CHIP_BG,
+                              borderRadius: 4,
+                              padding: '0 5px',
+                            }}
+                          >
+                            {task.title} ({t('ganttDays', { n: durationDays })})
                           </span>
                           {onShiftTask && width > 85 && (
                             <span style={{ display: 'inline-flex', gap: 2 }}>
                               <button
                                 type="button"
                                 onClick={() => shiftByDays(task, -1)}
-                                title="Shift 1 day earlier"
+                                title={t('ganttShiftEarlier')}
+                                aria-label={t('ganttShiftEarlier')}
                                 style={{
-                                  background: 'rgba(0,0,0,0.28)',
+                                  background: CHIP_BG,
                                   border: 'none',
-                                  color: '#fff',
+                                  color: CHIP_TEXT,
                                   borderRadius: 3,
                                   cursor: 'pointer',
                                   fontSize: 10,
@@ -907,11 +1017,12 @@ function GanttTimeline<T = Record<string, unknown>>({
                               <button
                                 type="button"
                                 onClick={() => shiftByDays(task, 1)}
-                                title="Shift 1 day later"
+                                title={t('ganttShiftLater')}
+                                aria-label={t('ganttShiftLater')}
                                 style={{
-                                  background: 'rgba(0,0,0,0.28)',
+                                  background: CHIP_BG,
                                   border: 'none',
-                                  color: '#fff',
+                                  color: CHIP_TEXT,
                                   borderRadius: 3,
                                   cursor: 'pointer',
                                   fontSize: 10,
@@ -938,12 +1049,14 @@ function GanttTimeline<T = Record<string, unknown>>({
 
 // ==================== STUDIO CALENDAR / SCHEDULER VIEW ====================
 
-export interface CalendarViewProps<T = Record<string, unknown>> {
+export interface CalendarViewProps<T = Record<string, unknown>> extends ViewLocaleProps {
   rows: GridRow<T>[];
   titleField: ColumnKey;
   dateField: ColumnKey;
   year: number;
   month: number; // 0-indexed (0 = Jan)
+  /** First day of the week, 0 (Sunday) to 6. Default from `locale`, else Sunday. */
+  weekStart?: number;
 }
 
 export function CalendarView<T = Record<string, unknown>>({
@@ -952,20 +1065,29 @@ export function CalendarView<T = Record<string, unknown>>({
   dateField,
   year,
   month,
+  locale,
+  localeText,
+  weekStart,
 }: CalendarViewProps<T>) {
+  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const first = resolveWeekStart(locale, weekStart) ?? 0;
+  const names = weekdayNames(locale);
   const [curYear, setCurYear] = useState(year);
   const [curMonth, setCurMonth] = useState(month);
 
-  const firstDay = new Date(Date.UTC(curYear, curMonth, 1)).getUTCDay();
+  const firstDay = (new Date(Date.UTC(curYear, curMonth, 1)).getUTCDay() - first + 7) % 7;
   const daysInMonth = new Date(Date.UTC(curYear, curMonth + 1, 0)).getUTCDate();
   const dataRows = rows.filter((r) => !r.kind || r.kind === 'data');
 
   const eventsByDay = new Map<number, Array<{ title: string; color: string }>>();
+  const undated: string[] = [];
   dataRows.forEach((row, idx) => {
     const rec = row.data as Record<string, unknown>;
     const ms = toWallClockMs(rec[dateField]);
     const d = new Date(ms ?? NaN);
-    if (ms !== null && d.getUTCFullYear() === curYear && d.getUTCMonth() === curMonth) {
+    if (ms === null) {
+      undated.push(String(rec[titleField] ?? row.id));
+    } else if (d.getUTCFullYear() === curYear && d.getUTCMonth() === curMonth) {
       const day = d.getUTCDate();
       const list = eventsByDay.get(day) ?? [];
       list.push({
@@ -981,7 +1103,7 @@ export function CalendarView<T = Record<string, unknown>>({
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
   ];
 
-  const monthName = new Date(Date.UTC(curYear, curMonth, 1)).toLocaleString('en-US', {
+  const monthName = new Date(Date.UTC(curYear, curMonth, 1)).toLocaleString(safeLocale(locale) ?? 'en-US', {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
@@ -999,10 +1121,10 @@ export function CalendarView<T = Record<string, unknown>>({
         <strong style={{ fontSize: 15 }}>{monthName}</strong>
         <div style={{ display: 'flex', gap: 6 }}>
           <button type="button" className="cg-btn" onClick={() => stepMonth(-1)}>
-            ‹ Prev
+            ‹ {t('calPrev')}
           </button>
           <button type="button" className="cg-btn" onClick={() => stepMonth(1)}>
-            Next ›
+            {t('calNext')} ›
           </button>
         </div>
       </div>
@@ -1019,8 +1141,8 @@ export function CalendarView<T = Record<string, unknown>>({
           textAlign: 'center',
         }}
       >
-        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-          <div key={d}>{d}</div>
+        {Array.from({ length: 7 }, (_, i) => names[(first + i) % 7]).map((d, i) => (
+          <div key={i}>{d}</div>
         ))}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
@@ -1048,7 +1170,7 @@ export function CalendarView<T = Record<string, unknown>>({
                         borderRadius: 5,
                         background: `${ev.color}2b`,
                         borderLeft: `3px solid ${ev.color}`,
-                        color: '#f8fafc',
+                        color: 'var(--cg-text, #f8fafc)',
                         fontWeight: 500,
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
@@ -1064,6 +1186,18 @@ export function CalendarView<T = Record<string, unknown>>({
           </div>
         ))}
       </div>
+      {undated.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--cg-text-muted, #94a3b8)', marginBottom: 4 }}>
+            {t('calUndated')}
+          </div>
+          <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 11.5, color: 'var(--cg-text, #f8fafc)' }}>
+            {undated.map((title, i) => (
+              <li key={i}>{title}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

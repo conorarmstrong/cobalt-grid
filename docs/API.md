@@ -1139,6 +1139,7 @@ These use the `--cg-*` variables. Outside a grid they fall back to a dark palett
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `values` | `number[]` | required | Data points. Renders nothing when empty. |
+| `label` | `string` | `'Sparkline'` | Accessible name. The grid passes the `sparklineLabel` text. |
 | `config` | `SparklineConfig` | `{ type: 'line' }` | See [SparklineConfig](#sparklineconfig). |
 | `width` | `number` | `110` | SVG width in px. |
 | `height` | `number` | `24` | SVG height in px. |
@@ -1151,14 +1152,17 @@ The value axis always includes zero. Bars grow up or down from the zero line, an
 
 When the selection covers more than one numeric column, the grid passes one series per column, named after the column title. The chart then shows a legend and draws the series together. Bars are grouped. Lines, areas and scatter points are overlaid. Pie charts use the first series only. A single numeric column behaves as before.
 
-The SVG has `role="img"`, an accessible name and a `<desc>` that lists every plotted value as text. The chart text is fixed English and is not covered by `localeText`.
+The SVG has `role="img"`, an accessible name and a `<desc>` that lists every plotted value as text. The legend, chart type names and text alternative come from `localeText`. The grid passes its own `locale` and `localeText`, and formats values in the format of the column each series comes from: currency and percent columns, columns with `decimals`, and columns with a `valueFormatter`. The axis uses the format of the first series, and does not run a `valueFormatter`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `data` | `ChartDatum[]` | required | `{ label: string; value: number; x?: number }`. |
 | `series` | `ChartSeries[]` | none | `{ name: string; values: number[] }`. `values[i]` lines up with `data[i]`. When set, these are plotted in place of `data[].value`, and `data` supplies the labels. Missing or non-finite values count as 0. |
 | `type` | `ChartType` | required | `'bar' \| 'line' \| 'area' \| 'pie' \| 'scatter'`. |
-| `title` | `string` | `'Integrated Chart'` | Drawer title. |
+| `title` | `string` | `chartTitle` text, `'Integrated Chart'` | Drawer title. |
+| `locale` | `string` | browser locale | BCP 47 locale for numbers. |
+| `localeText` | `Partial<LocaleText>` | none | Overrides for the chart's text. See [localeText keys](#localetext-keys). |
+| `formatValue` | `(value: number, series: number, index?: number) => string` | `value.toLocaleString(locale)` | Text for a value. `index` is left out for an axis tick. |
 | `height` | `number` | `220` | SVG height in px. |
 | `onTypeChange` | `(type: ChartType) => void` | none | Called when a type button is pressed. The component does not hold the type itself. |
 | `onClose` | `() => void` | none | Shows a close button when set. |
@@ -1170,13 +1174,14 @@ Cards grouped into lanes by a field. The component does not change your data. Up
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `rows` | `GridRow<T>[]` | required | Data rows. Group and detail rows are ignored. |
-| `laneField` | `ColumnKey` | required | Field that picks the lane. Missing values go to `Unassigned`. |
+| `laneField` | `ColumnKey` | required | Field that picks the lane. Missing values go to the unassigned lane. |
 | `titleField` | `ColumnKey` | required | Card title. |
 | `subtitleField` | `ColumnKey` | none | Second line. |
 | `badgeField` | `ColumnKey` | none | Small badge. |
 | `progressField` | `ColumnKey` | none | Progress bar. |
 | `lanes` | `string[]` | in order of first appearance | Lane order. |
 | `onMoveCard` | `(rowId: RowId, nextLane: string) => void` | none | Called when a card is dropped on a lane. |
+| `localeText` | `Partial<LocaleText>` | none | Overrides for the view's text. The unassigned lane shows the `kanbanUnassigned` text. `onMoveCard` still receives `Unassigned`. |
 
 ### GanttView
 
@@ -1184,7 +1189,7 @@ Cards grouped into lanes by a field. The component does not change your data. Up
 | --- | --- | --- | --- |
 | `rows` | `GridRow<T>[]` | required | Data rows. Shows "No scheduled items to display." when there are none. |
 | `titleField` | `ColumnKey` | required | Task name. |
-| `startField` | `ColumnKey` | required | Start date. Parsed with `Date.parse`. An unparseable start becomes the current time. |
+| `startField` | `ColumnKey` | required | Start date. Parsed with `Date.parse`. A row with an unparseable start is listed with a `ganttNoDates` mark and no bar. It does not move the timeline. |
 | `endField` | `ColumnKey` | required | End date. An unparseable end becomes start plus 4 days. |
 | `progressField` | `ColumnKey` | none | Percent complete, 0 to 100. Without it bars show as complete. |
 | `groupField` | `ColumnKey` | none | Groups tasks into collapsible phase rows. |
@@ -1193,6 +1198,9 @@ Cards grouped into lanes by a field. The component does not change your data. Up
 | `milestoneField` | `ColumnKey` | none | Truthy marks a milestone. Without it, a task whose start equals its end is a milestone. |
 | `todayDate` | `string` | `'2026-12-12'` | Date of the "Today" marker, as `YYYY-MM-DD`. Pass the current date yourself. |
 | `onShiftTask` | `(rowId: RowId, nextStart: string, nextEnd: string) => void` | none | Called with `YYYY-MM-DD` dates when a bar is dragged or nudged by the day buttons. Without it bars are not draggable. |
+| `locale` | `string` | none | BCP 47 locale for weekday names. Without it they are English. |
+| `localeText` | `Partial<LocaleText>` | none | Overrides for the view's text. |
+| `weekStart` | `number` | from `locale`, else Monday | First day of the week, 0 (Sunday) to 6. It decides which day is labelled on the week and month scales. The default comes from `Intl.Locale` week info where the browser has it. |
 
 Zoom (`'day' \| 'week' \| 'month'`) and the critical path toggle are internal controls. The critical path is a heuristic: it highlights tasks that have dependencies or that end within a day of the latest end. It is not a computed longest path.
 
@@ -1205,8 +1213,13 @@ Zoom (`'day' \| 'week' \| 'month'`) and the critical path toggle are internal co
 | `dateField` | `ColumnKey` | Event date. Parsed with `new Date` and placed by its UTC day. |
 | `year` | `number` | Initial year. |
 | `month` | `number` | Initial month, zero based (0 is January). |
+| `locale` | `string` | BCP 47 locale for the month and weekday names. Without it they are English (en-US). |
+| `localeText` | `Partial<LocaleText>` | Overrides for the view's text. |
+| `weekStart` | `number` | First day of the week, 0 (Sunday) to 6. The default comes from `locale` through `Intl.Locale` week info where the browser has it, else Sunday. |
 
-Previous and next buttons change the month inside the component. It is read-only.
+Previous and next buttons change the month inside the component. It is read-only. An event with a date that cannot be read is listed under the month, below the `calUndated` heading. An event in another month is not listed.
+
+`KanbanView`, `GanttView` and `CalendarView` all take the shared `ViewLocaleProps` (`locale` and `localeText`). Text colours come from the theme variables `--cg-text`, `--cg-danger` and `--cg-warning`, and the bar label chips from `--cg-surface-elevated`. The old fixed colours are the fallbacks when a variable is not set.
 
 ## Workbook
 
@@ -1451,9 +1464,9 @@ The element does not have these React grid features:
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` takes `{date}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`.
 
-The chart drawer including its legend and text alternative, and the Kanban, Gantt and calendar views use fixed English text and are not covered by `localeText`. `copyMarkdown` is defined but is not shown anywhere at present.
+The chart, Kanban, Gantt and calendar keys also apply when those components are used alone, through their own `localeText` prop. `copyMarkdown` is defined but is not shown anywhere at present.
 
 | Key | Default text |
 | --- | --- |
@@ -1586,6 +1599,44 @@ The chart drawer including its legend and text alternative, and the Kanban, Gant
 | `remoteCursorOn` | {name} is on this cell |
 | `remoteCursorsJoined` | {names} joined |
 | `remoteCursorsLeft` | {names} left |
+| `chartTitle` | Integrated Chart |
+| `chartLegend` | Legend |
+| `chartSeriesValue` | Value |
+| `chartNoData` | No numeric data to plot |
+| `chartTypeBar` | bar |
+| `chartTypeLine` | line |
+| `chartTypeArea` | area |
+| `chartTypePie` | pie |
+| `chartTypeScatter` | scatter |
+| `chartClose` | Close chart |
+| `chartLabel` | {title}, {type} chart |
+| `chartSummary` | {title}. {type} chart with {series} series and {points} points. {details}. |
+| `ratingLabel` | {n} / 5 |
+| `sparklineLabel` | Sparkline |
+| `rowLabel` | Row {n} |
+| `exportSheetName` | Data |
+| `exportTitle` | Grid export |
+| `kanbanUnassigned` | Unassigned |
+| `ganttEmpty` | No scheduled items to display. |
+| `ganttTaskPhase` | Task / Phase |
+| `ganttOwner` | Owner |
+| `ganttDone` | Done |
+| `ganttScale` | Timeline Scale: |
+| `ganttZoomDay` | Day |
+| `ganttZoomWeek` | Week |
+| `ganttZoomMonth` | Month |
+| `ganttCritical` | Highlight Critical Path & Dependencies |
+| `ganttToday` | Today ({date}) |
+| `ganttMilestone` | Milestone |
+| `ganttDays` | {n}d |
+| `ganttBarTitle` | {title} ({days} · {pct}%) — drag horizontally to reschedule |
+| `ganttShiftEarlier` | Shift 1 day earlier |
+| `ganttShiftLater` | Shift 1 day later |
+| `ganttGeneral` | General |
+| `ganttNoDates` | No dates |
+| `calPrev` | Prev |
+| `calNext` | Next |
+| `calUndated` | Undated events |
 
 ### Locale packs
 

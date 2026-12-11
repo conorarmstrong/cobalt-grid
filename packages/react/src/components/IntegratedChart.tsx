@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { createTranslator, type LocaleText } from './grid/locale.js';
 import { areaPath, barRects, baselineY, buildDomain, linePoints, pieShares, scaleY, type PlotBox } from './chartMath.js';
 
 export type ChartType = 'bar' | 'line' | 'area' | 'pie' | 'scatter';
@@ -27,6 +28,15 @@ export interface IntegratedChartProps {
   series?: ChartSeries[];
   type: ChartType;
   title?: string;
+  /** BCP 47 locale for numbers. Without it the browser's locale is used. */
+  locale?: string;
+  /** Overrides for the chart's own text: legend, chart type names, text alternative. */
+  localeText?: Partial<LocaleText>;
+  /**
+   * Text for a plotted value. `series` is the series index. `index` is the point
+   * index, and is left out for an axis tick. Without it numbers use `locale`.
+   */
+  formatValue?: (value: number, series: number, index?: number) => string;
   height?: number;
   onTypeChange?: (type: ChartType) => void;
   onClose?: () => void;
@@ -36,8 +46,13 @@ const MAX_POINTS = 24;
 const MAX_SERIES = 8;
 const PALETTE = ['var(--cg-accent)', '#22c55e', '#38bdf8', '#f59e0b', '#ec4899', '#a855f7', '#14b8a6', '#f97316'];
 const CHART_TYPES: ChartType[] = ['bar', 'line', 'area', 'pie', 'scatter'];
-
-const fmt = (n: number) => n.toLocaleString();
+const TYPE_KEYS = {
+  bar: 'chartTypeBar',
+  line: 'chartTypeLine',
+  area: 'chartTypeArea',
+  pie: 'chartTypePie',
+  scatter: 'chartTypeScatter',
+} as const;
 
 /**
  * Zero-dependency Integrated Interactive SVG Chart component
@@ -47,17 +62,24 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
   data,
   series,
   type,
-  title = 'Integrated Chart',
+  title: titleProp,
+  locale,
+  localeText,
+  formatValue,
   height = 220,
   onTypeChange,
   onClose,
 }) => {
+  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const title = titleProp ?? t('chartTitle');
+  const fmt = (n: number, s = 0, i?: number) => (formatValue ? formatValue(n, s, i) : n.toLocaleString(locale));
+  const typeName = (c: ChartType) => t(TYPE_KEYS[c]);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const sliced = data.slice(0, MAX_POINTS);
   const allSeries: ChartSeries[] =
     series && series.length > 0
       ? series.slice(0, MAX_SERIES)
-      : [{ name: 'Value', values: sliced.map((d) => d.value) }];
+      : [{ name: t('chartSeriesValue'), values: sliced.map((d) => d.value) }];
   const multi = allSeries.length > 1;
   const seriesValues = allSeries.map((s) => sliced.map((_, i) => s.values[i] ?? 0));
   const domain = buildDomain(seriesValues.flat());
@@ -74,20 +96,22 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
   const seriesColor = (s: number) => PALETTE[s % PALETTE.length];
 
   const summary = (() => {
-    if (sliced.length === 0) return `${title}. No numeric data to plot.`;
+    if (sliced.length === 0) return `${title}. ${t('chartNoData')}.`;
     const shown = type === 'pie' ? 1 : allSeries.length;
     const parts: string[] = [];
     for (let s = 0; s < shown; s++) {
-      parts.push(`${allSeries[s].name}: ${sliced.map((d, i) => `${d.label} ${fmt(seriesValues[s][i])}`).join(', ')}`);
+      parts.push(`${allSeries[s].name}: ${sliced.map((d, i) => `${d.label} ${fmt(seriesValues[s][i], s, i)}`).join(', ')}`);
     }
-    return `${title}. ${type} chart with ${shown} series and ${sliced.length} points. ${parts.join('. ')}.`;
+    return t('chartSummary', { title, type: typeName(type), series: shown, points: sliced.length, details: parts.join('. ') });
   })();
+
+  const chartLabel = t('chartLabel', { title, type: typeName(type) });
 
   const renderChart = () => {
     if (sliced.length === 0) {
       return (
         <text x={svgW / 2} y={svgH / 2} textAnchor="middle" fill="var(--cg-text-muted)">
-          No numeric data to plot
+          {t('chartNoData')}
         </text>
       );
     }
@@ -130,7 +154,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
             <g key={i} transform={`translate(${svgW * 0.62}, ${20 + i * 22})`}>
               <rect width={10} height={10} rx={2} fill={PALETTE[i % PALETTE.length]} />
               <text x={16} y={9} fontSize={11} fill="var(--cg-text)">
-                {d.label.slice(0, 16)}: {fmt(seriesValues[0][i])}
+                {d.label.slice(0, 16)}: {fmt(seriesValues[0][i], 0, i)}
               </text>
             </g>
           ))}
@@ -233,24 +257,24 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
             <span className="cg-badge">
               {sliced[hoveredIdx].label}:{' '}
               {type === 'pie' || !multi
-                ? fmt(seriesValues[0][hoveredIdx])
-                : allSeries.map((s, si) => `${s.name} ${fmt(seriesValues[si][hoveredIdx])}`).join(', ')}
+                ? fmt(seriesValues[0][hoveredIdx], 0, hoveredIdx)
+                : allSeries.map((s, si) => `${s.name} ${fmt(seriesValues[si][hoveredIdx], si, hoveredIdx)}`).join(', ')}
             </span>
           )}
         </div>
         <div style={{ display: 'flex', gap: 4 }}>
-          {CHART_TYPES.map((t) => (
+          {CHART_TYPES.map((c) => (
             <button
-              key={t}
+              key={c}
               type="button"
-              className={`cg-btn ${type === t ? 'cg-btn-primary' : ''}`}
-              onClick={() => onTypeChange?.(t)}
+              className={`cg-btn ${type === c ? 'cg-btn-primary' : ''}`}
+              onClick={() => onTypeChange?.(c)}
             >
-              {t}
+              {typeName(c)}
             </button>
           ))}
           {onClose && (
-            <button type="button" className="cg-btn" onClick={onClose}>
+            <button type="button" className="cg-btn" onClick={onClose} aria-label={t('chartClose')} title={t('chartClose')}>
               ✕
             </button>
           )}
@@ -258,7 +282,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
       </div>
       {multi && type !== 'pie' && (
         <ul
-          aria-label="Legend"
+          aria-label={t('chartLegend')}
           style={{ display: 'flex', flexWrap: 'wrap', gap: 12, listStyle: 'none', margin: '0 0 6px', padding: 0, fontSize: 11 }}
         >
           {allSeries.map((s, si) => (
@@ -274,13 +298,13 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
       )}
       <svg
         role="img"
-        aria-label={`${title}, ${type} chart`}
+        aria-label={chartLabel}
         width="100%"
         height={svgH}
         viewBox={`0 0 ${svgW} ${svgH}`}
         style={{ display: 'block', overflow: 'visible' }}
       >
-        <title>{`${title}, ${type} chart`}</title>
+        <title>{chartLabel}</title>
         <desc>{summary}</desc>
         {type !== 'pie' && sliced.length > 0 && (
           <g>
@@ -290,7 +314,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
                 <g key={tick}>
                   <line x1={padL} y1={y} x2={svgW - padR} y2={y} stroke="var(--cg-border)" strokeDasharray="3 3" />
                   <text x={padL - 6} y={y + 4} textAnchor="end" fontSize={10} fill="var(--cg-text-muted)">
-                    {fmt(tick)}
+                    {fmt(tick, 0)}
                   </text>
                 </g>
               );
