@@ -14,6 +14,7 @@ import {
   getCellValue,
   parseClipboardMatrix,
   isCellEditable,
+  labelTotalRows,
   resolveCellSpans,
   normalizeNumberText,
   toISODate,
@@ -855,8 +856,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const col = s.visibleColumns[colIndex];
       if (!row || !col || row.kind === 'group' || row.kind === 'detail') return false;
       if (col.dataType === 'boolean' || col.dataType === 'sparkline') return false;
-      // Server-side rows are owned by the server; in-grid editing is not wired to it
-      if (s.serverSide.enabled) return false;
+      // Server-side rows are owned by the server; only a data source with updateRows takes edits
+      if (s.serverSide.enabled && !s.serverSide.editable) return false;
       const editable = isCellEditable(col, row, stateRef.current.treeData);
       if (!editable) return false;
       if (editingRef.current?.begin(rowIndex, colIndex, initialText) === 'refused') return false;
@@ -923,10 +924,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       for (let ri = r.r0; ri <= r.r1; ri++) {
         html += '<tr>';
         for (let ci = r.c0; ci <= r.c1; ci++) {
-          let v = getEvaluatedValue(ri, ci);
-          const process = propsRef.current.processCopyValue;
           const sourceRow = stateRef.current.visibleRows[ri];
           const sourceCol = stateRef.current.visibleColumns[ci];
+          let v =
+            sourceRow?.total && ci === Math.max(0, stateRef.current.visibleColumns.findIndex((c) => c.aggFunc === undefined))
+              ? sourceRow.groupValue
+              : getEvaluatedValue(ri, ci);
+          const process = propsRef.current.processCopyValue;
           if (process && sourceRow && sourceCol) v = process({ value: v, row: sourceRow, column: sourceCol, rowIndex: ri, colIndex: ci });
           const text = v === null || v === undefined ? '' : v instanceof Date ? (toISODate(v) ?? '') : String(v);
           // Tells Excel that this is text, so a cell that only looks like a formula does not run
@@ -1036,17 +1040,26 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const cols = chosen.columns;
     const base = options.filename ?? 'grid-export';
     const cut: string[] = [];
+    // The pinned grand total is part of a CSV or XLSX file, as the first or last row
+    const grand = s.pinnedTopRows.concat(s.pinnedBottomRows).find((r) => r.total === 'grand');
+    const withGrand =
+      grand && (format === 'csv' || format === 'xlsx')
+        ? grand.kind === 'pinned-top'
+          ? [{ ...grand, kind: 'group' as const }, ...rows]
+          : [...rows, { ...grand, kind: 'group' as const }]
+        : rows;
+    const sheetRows = labelTotalRows(withGrand, cols);
     // Server rows that are not loaded are not in the file
-    if (s.serverSide.enabled && (options.rows ?? 'all') === 'all' && rows.length < s.filteredRowCount) {
-      cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() }));
+    if (s.serverSide.enabled && (options.rows ?? 'all') === 'all' && (rows.length < s.filteredRowCount || s.serverSide.moreRows)) {
+      cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() + (s.serverSide.moreRows ? '+' : '') }));
     }
     if (format === 'csv') {
       // A CSV holds values, so formulas go out as what they compute
-      downloadBlob(new Blob([exportToCSV(valuesForExport(rows, cols), cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
+      downloadBlob(new Blob([exportToCSV(valuesForExport(sheetRows, cols), cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
     } else if (format === 'json') {
-      downloadBlob(new Blob([exportToJSON(rows, cols)], { type: 'application/json' }), `${base}.json`);
+      downloadBlob(new Blob([exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
     } else if (format === 'xlsx') {
-      const bytes = writers().exportToXlsxBytes(rows, cols, {
+      const bytes = writers().exportToXlsxBytes(sheetRows, cols, {
         sheetName: t('exportSheetName'),
         formulas: formulasRef.current ? 'safe' : 'none',
         styles: options.styles,
@@ -1060,7 +1073,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         `${base}.xlsx`
       );
     } else {
-      const bytes = writers().exportToPdfBytes(rows, cols, t('exportTitle'), {
+      const bytes = writers().exportToPdfBytes(sheetRows, cols, t('exportTitle'), {
         pageSize: writers().pdfPageSizeForLocale(engine.getFormat().locale),
         pageLabel: (page, pages) => t('pdfPage', { page, pages }),
         truncatedLabel: (shown, total) => t('pdfTruncated', { shown, total }),
@@ -1487,7 +1500,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (!hit) return;
     const row = stateRef.current.visibleRows[hit.ri];
     if (row && onRowDoubleClicked) onRowDoubleClicked(row, hit.ri);
-    if (row && (row.kind === 'group' || (row.hasChildren && hit.ci === 0))) {
+    if (row && !row.total && (row.kind === 'group' || (row.hasChildren && hit.ci === 0))) {
       rowCtx.toggleExpand(row);
       return;
     }
@@ -1697,7 +1710,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
     if (key === 'Enter' || key === 'F2') {
       e.preventDefault();
-      if (row && (row.kind === 'group' || (row.hasChildren && active.colIndex === 0 && key === 'Enter' && !col?.editable))) {
+      if (row && !row.total && (row.kind === 'group' || (row.hasChildren && active.colIndex === 0 && key === 'Enter' && !col?.editable))) {
         rowCtx.toggleExpand(row);
       } else if (!startEditing(active.rowIndex, active.colIndex) && key === 'Enter') {
         selectCell(active.rowIndex + (e.shiftKey ? -1 : 1), active.colIndex);
@@ -1744,7 +1757,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         rowCtx.toggleRowSelected(row, active.rowIndex, e.shiftKey);
         return;
       }
-      if (row && (row.kind === 'group' || row.hasChildren)) {
+      if (row && !row.total && (row.kind === 'group' || row.hasChildren)) {
         e.preventDefault();
         rowCtx.toggleExpand(row);
         return;
@@ -1987,15 +2000,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       { key: 'clearCells', label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => deleteCells(s.selectionRanges) },
     ];
     const menuRow = s.visibleRows[rowIndex];
-    if (menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && !s.serverSide.enabled) {
-      const rawAt = s.rawRows.findIndex((r) => r.id === menuRow.id);
+    const sse = s.serverSide.enabled ? engine.serverEditing() : null;
+    if (menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && (!sse || sse.add || sse.remove)) {
+      // A flat server-side grid passes the row's place in the result. Grouped, the server decides.
+      const rawAt = sse ? (s.grouping.columns.length > 0 ? -1 : rowIndex) : s.rawRows.findIndex((r) => r.id === menuRow.id);
       const doomed = s.selectedRowIds.has(menuRow.id) ? Array.from(s.selectedRowIds) : [menuRow.id];
-      items.push(
-        { kind: 'separator', key: 'separatorRows' },
-        { key: 'insertRowAbove', label: t('insertRowAbove'), onSelect: () => insertRow(rawAt) },
-        { key: 'insertRowBelow', label: t('insertRowBelow'), onSelect: () => insertRow(rawAt + 1) },
-        { key: 'deleteRows', label: t('deleteRows'), icon: 'trash', onSelect: () => deleteRows(doomed) }
-      );
+      items.push({ kind: 'separator', key: 'separatorRows' });
+      if (!sse || sse.add) {
+        items.push(
+          { key: 'insertRowAbove', label: t('insertRowAbove'), onSelect: () => insertRow(rawAt) },
+          { key: 'insertRowBelow', label: t('insertRowBelow'), onSelect: () => insertRow(rawAt < 0 ? rawAt : rawAt + 1) }
+        );
+      }
+      if (!sse || sse.remove) items.push({ key: 'deleteRows', label: t('deleteRows'), icon: 'trash', onSelect: () => deleteRows(doomed) });
     }
     if (enableCharts) {
       items.push({ kind: 'separator', key: 'separatorChart' }, { key: 'chartRange', label: t('chartRange'), icon: 'chart', onSelect: () => setChartState({ open: true, type: 'bar' }) });
@@ -2146,7 +2163,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                   col &&
                   row.kind !== 'group' &&
                   row.kind !== 'detail' &&
-                  !stateRef.current.serverSide.enabled &&
+                  (!stateRef.current.serverSide.enabled || stateRef.current.serverSide.editable) &&
                   isCellEditable(col, row, stateRef.current.treeData);
                 const outcome = row && col && editable ? cellEditing.commitFormulaBar(row, col, formulaBarValue) : 'done';
                 // A blocked entry stays in the bar. A reverted one goes back to what the cell holds.
@@ -2214,7 +2231,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           className="cg-viewport"
           role={state.treeData.enabled || state.masterDetail.enabled || state.grouping.columns.length > 0 ? 'treegrid' : 'grid'}
           tabIndex={0}
-          aria-rowcount={rowCount + 1}
+          aria-rowcount={state.serverSide.moreRows ? -1 : rowCount + 1}
           aria-colcount={layout.columns.length}
           aria-multiselectable={gridOptions.selectionMode !== 'single'}
           aria-busy={showLoading || undefined}
@@ -2490,7 +2507,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
     <div className="cg-status-bar">
       <div className="cg-status-group">
         <span>
-          {t('rows')}: <strong>{num(state.filteredRowCount)}</strong>
+          {t('rows')}: <strong>{num(state.filteredRowCount)}{state.serverSide.moreRows ? '+' : ''}</strong>
           {state.filteredRowCount !== state.totalRowCount && (
             <span>
               {' '}

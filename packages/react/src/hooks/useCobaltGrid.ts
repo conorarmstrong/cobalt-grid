@@ -214,8 +214,8 @@ export const FORMULA_LOADING = '\u2026';
 const serverFormulaStatus = (): LazyStatus => (formulasPart.preloaded() ? 'ready' : 'idle');
 
 function isEditable<T>(col: ColumnDef<T>, row: GridRow<T>, s: GridState<T>): boolean {
-  // Server-side rows are not the engine's to change, so an edit would be reported and then lost
-  return !s.serverSide.enabled && isCellEditable(col, row, s.treeData);
+  // Server-side rows are the server's to change, so only a data source with updateRows takes edits
+  return (!s.serverSide.enabled || Boolean(s.serverSide.editable)) && isCellEditable(col, row, s.treeData);
 }
 
 export function useCobaltGrid<T = Record<string, unknown>>(
@@ -448,6 +448,14 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       engine.setPinnedBottomRows(options.pinnedBottomRows);
     }
   }, [engine, options.pinnedBottomRows]);
+
+  const prevTotalsRef = useRef({ group: options.groupTotals, grand: options.grandTotal });
+  useEffect(() => {
+    const prev = prevTotalsRef.current;
+    if (prev.group === options.groupTotals && prev.grand === options.grandTotal) return;
+    prevTotalsRef.current = { group: options.groupTotals, grand: options.grandTotal };
+    engine.setTotals({ groupTotals: options.groupTotals ?? null, grandTotal: options.grandTotal ?? null });
+  }, [engine, options.groupTotals, options.grandTotal]);
 
   const extendProvider = options.extendFormulaProvider;
   const provider = useMemo(
@@ -759,6 +767,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const headers = includeHeaders ? state.visibleColumns.map((c) => c.title) : undefined;
       const cols = state.visibleColumns;
       const copied = (r: number, c: number): unknown => {
+        // A totals row names itself in the first column that shows no total of its own
+        const named = state.visibleRows[r];
+        if (named?.total && c === Math.max(0, cols.findIndex((x) => x.aggFunc === undefined))) return named.groupValue;
         let v = getEvaluatedValue(r, c);
         // Not worked out yet, so the formula is copied and not the mark that stands for it
         if (v === FORMULA_LOADING && !formulaEngine) v = getRawFormulaOrValue(r, c);

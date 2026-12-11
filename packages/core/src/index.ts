@@ -19,6 +19,7 @@ export * from './migrations.js';
 export * from './ai-and-formatting.js';
 export * from './views-and-plugins.js';
 export * from './cell-editability.js';
+export * from './totals.js';
 export * from './workbook-provider.js';
 export * from './row-heights.js';
 export * from './find-search.js';

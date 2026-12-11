@@ -41,6 +41,18 @@ const SECTIONS: DemoSection[] = [
         component: load(() => import('./demos/ServerSideDemo'), 'ServerSideDemo'),
       },
       {
+        id: 'server-edit',
+        label: 'Server-side editing',
+        blurb: 'Edit, add and remove rows on a server',
+        component: load(() => import('./demos/ServerEditDemo'), 'ServerEditDemo'),
+      },
+      {
+        id: 'totals',
+        label: 'Group and grand totals',
+        blurb: 'Totals rows for open groups and the whole grid',
+        component: load(() => import('./demos/TotalsDemo'), 'TotalsDemo'),
+      },
+      {
         id: 'wrap',
         label: 'Wrapped text',
         blurb: 'Rows sized to fit their content',

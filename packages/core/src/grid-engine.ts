@@ -27,6 +27,8 @@ import {
   type ChangeTarget,
 } from './pending-changes.js';
 import { ServerSideRowModel } from './enterprise-engine.js';
+import { ServerEdits, type ServerEditHost } from './server-edits.js';
+import { withGrandTotal } from './totals.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
 import {
   CellAddress,
@@ -63,6 +65,8 @@ export type RowsChangedListener<T = Record<string, unknown>> = (event: RowsChang
 export interface RowPipelineHook<T = Record<string, unknown>> {
   transformRows?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T>[];
   transformColumns?: (columns: ColumnDef<T>[], state: GridState<T>) => ColumnDef<T>[];
+  /** The pinned grand totals row for the rows that reach the pipeline, or null for none. */
+  grandTotal?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T> | null;
 }
 
 const STATE_SCHEMA_VERSION = 1;
@@ -159,6 +163,7 @@ export class GridEngine<T = Record<string, unknown>> {
   private pendingEmit = false;
 
   private ssrm: ServerSideRowModel<T> | null = null;
+  private serverEdits: ServerEdits<T> | null = null;
   private ssrmBlockSize = 100;
   private ssrmBlocks = new Set<number>();
   private ssrmPending = new Set<number>();
@@ -270,6 +275,7 @@ export class GridEngine<T = Record<string, unknown>> {
         initialLoad: Boolean(options.serverSide),
         error: null,
       },
+      totals: { groupTotals: options.groupTotals ?? null, grandTotal: options.grandTotal ?? null },
     };
 
     if (options.serverSide) {
@@ -277,7 +283,11 @@ export class GridEngine<T = Record<string, unknown>> {
         getRowId: options.getRowId,
         strictRowKeys: this.strictRowKeys,
         fieldFor: (colKey) => this.state.columns.find((c) => c.key === colKey)?.field ?? colKey,
+        decorate: (row) => (this.serverEdits ? this.serverEdits.decorate(row) : row),
       });
+      const ds = options.serverSide;
+      if (ds.updateRows || ds.addRows || ds.removeRows) this.serverEdits = new ServerEdits<T>(ds, this.serverEditHost());
+      if (ds.updateRows) this.state.serverSide = { ...this.state.serverSide, editable: true };
       this.ssrmBlockSize = options.serverSide.blockSize ?? 100;
       this.ssrmUnsub = this.ssrm.subscribe(() => this.recompute(true, 'rows'));
     }
@@ -806,6 +816,7 @@ export class GridEngine<T = Record<string, unknown>> {
     // Stage 4: paginate
     const { pageRows, pageCount, clampedPageIndex } = paginateRows(processed, s.pagination);
 
+    this.applyGrandTotal(sorted);
     s.processedRows = processed;
     s.visibleRows = pageRows;
     s.totalRowCount = s.rawRows.length;
@@ -962,12 +973,13 @@ export class GridEngine<T = Record<string, unknown>> {
       this.ssrmPending.clear();
       ssrm.groups.setQuery(query);
     }
-    const { rows } = ssrm.groups.layout(this.isServerGroupOpen);
+    const { rows, loading } = ssrm.groups.layout(this.isServerGroupOpen);
     s.processedRows = rows;
     s.visibleRows = rows;
-    s.totalRowCount = rows.length;
-    s.filteredRowCount = rows.length;
+    s.totalRowCount = rows.length - loading;
+    s.filteredRowCount = rows.length - loading;
     s.pageCount = 1;
+    this.setServerMore(loading > 0);
     this.virtualizer.updateRows(rows.length, this.defaultRowHeight + this.rowSpacing, undefined);
     if (queryChanged) {
       const [a, b] = this.ssrmLastRange;
@@ -1000,6 +1012,7 @@ export class GridEngine<T = Record<string, unknown>> {
         return;
       }
       this.state.serverSide = {
+        ...this.state.serverSide,
         enabled: true,
         loading: this.ssrmInflight > 0,
         initialLoad: error ? this.state.serverSide.initialLoad : false,
@@ -1013,6 +1026,13 @@ export class GridEngine<T = Record<string, unknown>> {
       () => done(null),
       (err: unknown) => done(err instanceof Error ? err.message : String(err))
     );
+  }
+
+  /** Record whether the server has more rows than it has said, so the UI can show `n+`. */
+  private setServerMore(more: boolean): void {
+    if (Boolean(this.state.serverSide.moreRows) === more) return;
+    const { moreRows: _was, ...rest } = this.state.serverSide;
+    this.state.serverSide = more ? { ...rest, moreRows: true } : rest;
   }
 
   private recomputeServerRows(): void {
@@ -1036,8 +1056,11 @@ export class GridEngine<T = Record<string, unknown>> {
     }
 
     const total = ssrm.getTotalRows();
+    // With no total from the server, one block of loading rows stands after the known rows
+    const more = ssrm.hasMoreRows();
+    const shown = more ? total + this.ssrmBlockSize : total;
     // Sparse array: unloaded rows are holes and render as skeleton rows
-    const rows: GridRow<T>[] = new Array(total);
+    const rows: GridRow<T>[] = new Array(shown);
     if (!queryChanged) {
       for (const b of Array.from(this.ssrmBlocks)) {
         const start = b * this.ssrmBlockSize;
@@ -1059,7 +1082,8 @@ export class GridEngine<T = Record<string, unknown>> {
     s.totalRowCount = total;
     s.filteredRowCount = total;
     s.pageCount = 1;
-    this.virtualizer.updateRows(total, this.defaultRowHeight + this.rowSpacing, undefined);
+    this.setServerMore(more);
+    this.virtualizer.updateRows(shown, this.defaultRowHeight + this.rowSpacing, undefined);
 
     if (queryChanged) {
       const [a, b] = this.ssrmLastRange;
@@ -1121,6 +1145,7 @@ export class GridEngine<T = Record<string, unknown>> {
         for (const b of requested) if (!ssrm.isBlockStale(b)) this.ssrmBlocks.delete(b);
       }
       this.state.serverSide = {
+        ...this.state.serverSide,
         enabled: true,
         loading: this.ssrmInflight > 0,
         initialLoad: error ? this.state.serverSide.initialLoad : false,
@@ -1205,6 +1230,41 @@ export class GridEngine<T = Record<string, unknown>> {
     return this.ssrm !== null;
   }
 
+  /** Which edits the server-side data source accepts: `updateRows`, `addRows` and `removeRows`. */
+  public serverEditing(): { update: boolean; add: boolean; remove: boolean } {
+    const e = this.serverEdits;
+    return { update: Boolean(e?.canUpdate), add: Boolean(e?.canAdd), remove: Boolean(e?.canRemove) };
+  }
+
+  private serverEditHost(): ServerEditHost<T> {
+    const ssrm = (): ServerSideRowModel<T> => this.ssrm as ServerSideRowModel<T>;
+    return {
+      findRow: (id) => ssrm().findRow(id),
+      mapRow: (id, fn) => ssrm().mapRow(id, fn),
+      column: (key) => this.getColumn(key),
+      readCell: (row, col) => getCellValue(row, col),
+      writeCell: (row, col, value) => this.writeCell(row, col, value),
+      batch: (fn) => this.batch(fn),
+      markPending: (t) => this.markPending(t),
+      confirm: (t) => this.confirmChange(t),
+      reject: (t, reason) => this.rejectChange(t, reason),
+      affectsOrder: (col) => this.editMayReorder(col, col.key),
+      updated: (reorder) => {
+        // Group counts and totals move with any edit. A flat grid only needs it for sort and filter
+        if (this.isServerGrouped()) this.markServerGroupsStale();
+        else if (reorder) this.markServerBlocksStale();
+      },
+      rowsChanged: (total) => {
+        if (total !== undefined) this.setServerTotalRows(total);
+        if (this.isServerGrouped()) this.markServerGroupsStale();
+        else this.markServerBlocksStale();
+      },
+      removed: (ids) => {
+        for (const id of ids) this.state.selectedRowIds.delete(id);
+      },
+    };
+  }
+
   // ==================== LAYOUT ====================
 
   /** Width available to columns; drives `flex` column sizing. */
@@ -1251,6 +1311,8 @@ export class GridEngine<T = Record<string, unknown>> {
   /** O(1) row lookup by id. */
   public getRowById(rowId: RowId): GridRow<T> | undefined {
     const idx = this.getRowIndexMap().get(rowId);
+    // A server-side grid that can be edited finds the rows it has loaded
+    if (idx === undefined && this.serverEdits) return this.ssrm?.findRow(rowId);
     return idx === undefined ? undefined : this.state.rawRows[idx];
   }
 
@@ -1306,6 +1368,9 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public addRow(row: T | GridRow<T>, index?: number, source = 'api'): GridRow<T> {
+    if (this.serverEdits?.canAdd) {
+      return this.serverEdits.add([isGridRow<T>(row) ? row.data : row], index);
+    }
     // Offset so a row without an id never collides with an existing `row-N`
     const [normalized] = this.normalizeRows([row], undefined, this.autoRowIndex);
     this.assertUniqueKeys([normalized], this.getRowIndexMap());
@@ -1359,6 +1424,10 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public removeRows(rowIds: RowId[], source = 'api'): void {
+    if (this.serverEdits?.canRemove) {
+      this.serverEdits.remove(rowIds);
+      return;
+    }
     const idSet = new Set(rowIds);
     const removed: Array<{ row: GridRow<T>; index: number }> = [];
     const kept: GridRow<T>[] = [];
@@ -1708,6 +1777,7 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public updateCell(rowId: RowId, colKey: ColumnKey, value: unknown): boolean {
+    if (this.serverEdits?.canUpdate) return this.serverEdits.edit([{ rowId, colKey, value }]) > 0;
     const s = this.state;
     const rowIdx = this.getRowIndexMap().get(rowId);
     if (rowIdx === undefined) return false;
@@ -1782,6 +1852,7 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Apply many cell edits with a single pipeline pass. Returns how many were applied. */
   public updateCells(updates: CellUpdate[]): number {
     if (updates.length === 0) return 0;
+    if (this.serverEdits?.canUpdate) return this.serverEdits.edit(updates);
     const s = this.state;
     const map = this.getRowIndexMap();
     const colMap = new Map<ColumnKey, ColumnDef<T>>();
@@ -1805,13 +1876,35 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public setPinnedTopRows(rows: Array<T | GridRow<T>>): void {
-    this.state.pinnedTopRows = this.normalizeRows(rows, 'pinned-top');
+    this.state.pinnedTopRows = withGrandTotal(this.normalizeRows(rows, 'pinned-top'), this.grandRow?.kind === 'pinned-top' ? this.grandRow : null, 'top');
     this.emit();
   }
 
   public setPinnedBottomRows(rows: Array<T | GridRow<T>>): void {
-    this.state.pinnedBottomRows = this.normalizeRows(rows, 'pinned-bottom');
+    this.state.pinnedBottomRows = withGrandTotal(this.normalizeRows(rows, 'pinned-bottom'), this.grandRow?.kind === 'pinned-bottom' ? this.grandRow : null, 'bottom');
     this.emit();
+  }
+
+  /** The grand totals row now pinned, if any. It sits in `pinnedTopRows` or `pinnedBottomRows` with `total: 'grand'`. */
+  private grandRow: GridRow<T> | null = null;
+
+  private applyGrandTotal(rows: GridRow<T>[]): void {
+    const s = this.state;
+    let grand: GridRow<T> | null = null;
+    if (s.totals.grandTotal) {
+      for (const hook of this.pipelineHooks) if (hook.grandTotal) grand = hook.grandTotal(rows, s) ?? grand;
+    }
+    this.grandRow = grand;
+    s.pinnedTopRows = withGrandTotal(s.pinnedTopRows, grand?.kind === 'pinned-top' ? grand : null, 'top');
+    s.pinnedBottomRows = withGrandTotal(s.pinnedBottomRows, grand?.kind === 'pinned-bottom' ? grand : null, 'bottom');
+  }
+
+  /** Show or hide group totals rows and the grand totals row. Omit a key to leave it as it is. */
+  public setTotals(totals: Partial<GridState<T>['totals']>): void {
+    const next = { ...this.state.totals, ...totals };
+    if (next.groupTotals === this.state.totals.groupTotals && next.grandTotal === this.state.totals.grandTotal) return;
+    this.state.totals = next;
+    this.recompute(true, 'rows');
   }
 
   public getCellValue(row: GridRow<T>, colKey: ColumnKey): unknown {

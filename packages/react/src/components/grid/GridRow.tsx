@@ -532,8 +532,12 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     );
   }
 
-  const isGroup = row.kind === 'group';
+  // A totals row is a group row that is not a group: no toggle, no checkbox, no change marks
+  const isTotal = row.total !== undefined;
+  const isGroup = row.kind === 'group' && !isTotal;
   const interactive = !pinned;
+  // The label goes in the first column that does not show a total of its own
+  const totalLabelCi = isTotal ? Math.max(0, layout.columns.findIndex((c) => c.aggFunc === undefined)) : -1;
 
   const renderCell = (ci: number, zone: 'left' | 'center' | 'right'): React.ReactNode => {
     const col = layout.columns[ci];
@@ -656,15 +660,21 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       let inner: React.ReactNode;
       if (loading) {
         inner = <span className="cg-cell-text">{FORMULA_LOADING}</span>;
-      } else if (reactCol.cellRenderer && !isGroup) {
+      } else if (reactCol.cellRenderer && !isGroup && !isTotal) {
         inner = reactCol.cellRenderer(rendererParams as CellRendererParams<T>);
-      } else if (ctx.renderCell && !isGroup) {
+      } else if (ctx.renderCell && !isGroup && !isTotal) {
         inner = ctx.renderCell(rendererParams as CellRendererParams<T>);
       } else {
         inner = renderBuiltIn(col, value, formatted, row, ctx, interactive, findHere ? find : null, findCurrent);
       }
 
-      if (isGroup && interactive && (ci === 0 || col.key === row.groupField)) {
+      if (ci === totalLabelCi) {
+        content = (
+          <span className="cg-total-label" style={{ paddingInlineStart: (row.depth ?? 0) * 18 }}>
+            {String(row.groupValue ?? '')}
+          </span>
+        );
+      } else if (isGroup && interactive && (ci === 0 || col.key === row.groupField)) {
         // The group label is drawn once as a sticky overlay (see below)
         content = null;
       } else if (ci === 0 && interactive && row.hasChildren) {
@@ -781,14 +791,15 @@ function GridRowInner<T>(props: GridRowProps<T>) {
   else rowCls += rowIndex % 2 === 0 ? ' cg-row-even' : ' cg-row-odd';
   if (selected) rowCls += ' cg-row-selected';
   if (isGroup) rowCls += ' cg-row-group';
+  if (isTotal) rowCls += ` cg-row-total cg-row-total-${row.total}`;
   if (dragOver) rowCls += ' cg-row-drag-over';
   if (extraClass) rowCls += ` ${extraClass}`;
 
-  const rowChange = pinned || isGroup ? undefined : ctx.getChange(row);
+  const rowChange = pinned || isGroup || isTotal ? undefined : ctx.getChange(row);
   if (rowChange?.pending) rowCls += ' cg-row-pending';
   if (rowChange?.rejection) rowCls += ' cg-row-rejected';
 
-  const draggableRow = layout.hasRowDrag && !isGroup && !pinned;
+  const draggableRow = layout.hasRowDrag && !isGroup && !isTotal && !pinned;
 
   return (
     <div
@@ -853,7 +864,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           className="cg-cell cg-cell-util cg-pinned-left"
           style={{ width: ROW_SELECT_WIDTH, insetInlineStart: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
         >
-          {!isGroup && !pinned && (
+          {!isGroup && !isTotal && !pinned && (
             <input
               type="checkbox"
               className="cg-checkbox"

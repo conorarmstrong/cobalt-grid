@@ -75,6 +75,7 @@ button.btn:focus-visible,input:focus-visible,select:focus-visible,.grid:focus-vi
 .row.odd{background:var(--cg-row-stripe)}
 .row:hover{background:var(--cg-row-hover)}
 .row.group{background:var(--cg-group-bg);font-weight:600}
+.row.total{background:var(--cg-group-bg);font-weight:600;border-block-start:1px solid var(--cg-border)}
 .row.loading .cell{background:var(--cg-skeleton);background-clip:content-box;padding-top:12px;padding-bottom:12px}
 .cell{display:flex;align-items:center;height:100%;padding:0 var(--cg-cell-padding);border-inline-end:1px solid var(--cg-border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;position:relative;cursor:cell}
 .cell>span{overflow:hidden;text-overflow:ellipsis}
