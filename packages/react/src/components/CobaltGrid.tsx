@@ -61,6 +61,7 @@ import { useHeaderFocus } from './grid/headerFocus.js';
 import { formulaBarText, percentToRatio } from '@cobalt-grid/core/internal';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
 import { selectedRowRanges, selectedRowsText } from './grid/copyRows.js';
+import { fillDownExtent, fillFromEdge } from './grid/fillRules.js';
 import { writeClipboardText } from '@cobalt-grid/core/internal';
 import type {
   CopyBeforeParams,
@@ -314,6 +315,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   processPasteValue?: UseCobaltGridOptions<T>['processPasteValue'];
   /** Let a paste past the last row add rows. See `UseCobaltGridOptions`. */
   pasteAddsRows?: UseCobaltGridOptions<T>['pasteAddsRows'];
+  /** Your own fill rule. See `UseCobaltGridOptions`. */
+  fillOperation?: UseCobaltGridOptions<T>['fillOperation'];
 }
 
 // Declared apart so these props do not touch the list above
@@ -1565,6 +1568,21 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (isFormField(e.target)) return;
     const hit = cellFromEvent(e.target);
     if (!hit) return;
+    if (hit.fill && enableFillHandle) {
+      // Double-clicking the fill handle fills down as far as the data beside the block goes
+      const s = stateRef.current;
+      const cur = s.selectionRanges[s.selectionRanges.length - 1];
+      const fill = cur && fillDownExtent(normalizeRect(cur), s.visibleColumns.length, (r, c) => {
+        const at = s.visibleRows[r];
+        const col = s.visibleColumns[c];
+        return at && col && at.kind !== 'group' && at.kind !== 'detail' ? getCellValue(at, col) : undefined;
+      });
+      if (fill) {
+        cellEditing.reportFill(applySmartFill(fill.source, fill.target));
+        engine.setSelectionRanges([fill.target]);
+      }
+      return;
+    }
     const row = stateRef.current.visibleRows[hit.ri];
     if (row && onRowDoubleClicked) onRowDoubleClicked(row, hit.ri);
     if (row && !row.total && (row.kind === 'group' || (row.hasChildren && hit.ci === 0))) {
@@ -1807,17 +1825,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
       return;
     }
-    if (mod && lower === 'd' && last) {
-      // Fill down from the first row of the range
-      const n = normalizeRect(last);
-      if (n.r1 > n.r0) {
+    if (mod && (lower === 'd' || lower === 'r') && last) {
+      // Ctrl+D fills down from the first row, Ctrl+R right from the first column. Shift fills up and left.
+      const way = lower === 'd' ? (e.shiftKey ? 'up' : 'down') : e.shiftKey ? 'left' : 'right';
+      const fill = fillFromEdge(normalizeRect(last), way);
+      if (fill) {
         e.preventDefault();
-        cellEditing.reportFill(
-          applySmartFill(
-            { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r0, colIndex: n.c1 } },
-            { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r1, colIndex: n.c1 } }
-          )
-        );
+        cellEditing.reportFill(applySmartFill(fill.source, fill.target));
       }
       return;
     }
@@ -2678,6 +2692,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
 export type { CellRendererParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams } from './grid/GridRow.js';
 export type { MenuEntry } from './grid/Menus.js';
 export type { ExportOptions } from './grid/exportSelection.js';
+export type { FillOperationParams } from './grid/fillRules.js';
 export type {
   CopyBeforeParams,
   DeleteBeforeParams,

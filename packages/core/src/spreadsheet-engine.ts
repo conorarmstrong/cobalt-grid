@@ -297,6 +297,21 @@ export interface FillCellResult {
   value: unknown;
 }
 
+export type FillDirection = 'up' | 'down' | 'left' | 'right';
+
+/** What a fill rule is told about one cell it may fill. `index` is how far the cell is from the first source cell along the fill axis, negative before it. */
+export interface FillRuleCell {
+  rowIndex: number;
+  colIndex: number;
+  direction: FillDirection;
+  index: number;
+  /** The raw values of the source cells in the line of this cell, from the first to the last */
+  values: unknown[];
+}
+
+/** Returns the value for a cell, or `undefined` to leave it to the built-in fill. */
+export type FillRule = (cell: FillRuleCell) => unknown;
+
 const WEEKDAYS_LONG = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const WEEKDAYS_SHORT = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const MONTHS_LONG = [
@@ -458,13 +473,19 @@ function fillLine(
   values: unknown[],
   srcStart: number,
   targets: number[],
-  shift: (formula: string, delta: number) => string
+  shift: (formula: string, delta: number) => string,
+  rule?: (pos: number, index: number) => unknown
 ): Array<{ pos: number; value: unknown }> {
   const series = buildSeries(values);
   const n = values.length;
   const out: Array<{ pos: number; value: unknown }> = [];
   for (const pos of targets) {
     const k = pos - srcStart;
+    const own = rule?.(pos, k);
+    if (own !== undefined) {
+      out.push({ pos, value: own });
+      continue;
+    }
     const idx = ((k % n) + n) % n;
     const base = values[idx];
     if (typeof base === 'string' && base.startsWith('=')) {
@@ -488,7 +509,8 @@ function fillLine(
 export function computeSmartFill(
   sourceRange: CellRange,
   targetRange: CellRange,
-  getValue: (rowIndex: number, colIndex: number) => unknown
+  getValue: (rowIndex: number, colIndex: number) => unknown,
+  rule?: FillRule
 ): FillCellResult[] {
   const src = normalizeRange(sourceRange);
   const dst = normalizeRange(targetRange);
@@ -503,8 +525,11 @@ export function computeSmartFill(
     for (let col = src.minCol; col <= src.maxCol; col++) {
       const series: unknown[] = [];
       for (let r = src.minRow; r <= src.maxRow; r++) series.push(getValue(r, col));
+      const byRule = rule
+        ? (pos: number, index: number) => rule({ rowIndex: pos, colIndex: col, direction: pos < src.minRow ? 'up' : 'down', index, values: series })
+        : undefined;
       for (const { pos, value } of fillLine(series, src.minRow, targets, (f, d) =>
-        shiftFormulaReferences(f, d, 0)
+        shiftFormulaReferences(f, d, 0), byRule
       )) {
         results.push({ rowIndex: pos, colIndex: col, value });
       }
@@ -520,8 +545,11 @@ export function computeSmartFill(
     for (let row = src.minRow; row <= src.maxRow; row++) {
       const series: unknown[] = [];
       for (let c = src.minCol; c <= src.maxCol; c++) series.push(getValue(row, c));
+      const byRule = rule
+        ? (pos: number, index: number) => rule({ rowIndex: row, colIndex: pos, direction: pos < src.minCol ? 'left' : 'right', index, values: series })
+        : undefined;
       for (const { pos, value } of fillLine(series, src.minCol, targets, (f, d) =>
-        shiftFormulaReferences(f, 0, d)
+        shiftFormulaReferences(f, 0, d), byRule
       )) {
         results.push({ rowIndex: row, colIndex: pos, value });
       }
