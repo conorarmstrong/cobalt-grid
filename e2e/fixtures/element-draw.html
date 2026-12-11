@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>cobalt-grid drawing features</title>
+    <style>
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; }
+    </style>
+  </head>
+  <body>
+    <cobalt-grid id="grid" height="420px" group-panel></cobalt-grid>
+
+    <script type="module">
+      import './cobalt-grid.bundle.js';
+
+      const grid = document.getElementById('grid');
+      const columns = [
+        { key: 'region', title: 'Region', width: 140, groupHeader: 'Where' },
+        { key: 'city', title: 'City', width: 140, groupHeader: 'Where' },
+        { key: 'status', title: 'Status', dataType: 'badge', width: 120, options: [{ label: 'Open', value: 'open', color: '#3366ff' }, { label: 'Done', value: 'done', color: '#16a34a' }] },
+        { key: 'score', title: 'Score', dataType: 'progress', width: 160 },
+        { key: 'stars', title: 'Stars', dataType: 'rating', width: 120 },
+        { key: 'qty', title: 'Qty', dataType: 'number', width: 100, flashOnChange: true },
+      ];
+      for (let c = 0; c < 12; c++) columns.push({ key: `x${c}`, title: `Extra ${c}`, width: 120 });
+      const regions = ['North', 'South'];
+      const rows = [];
+      for (let i = 0; i < 400; i++) {
+        rows.push({ id: i + 1, region: regions[Math.floor(i / 200)], city: `City ${Math.floor(i / 4)}`, status: i % 2 ? 'open' : 'done', score: i % 100, stars: i % 6, qty: i });
+        for (let c = 0; c < 12; c++) rows[i][`x${c}`] = `r${i}c${c}`;
+      }
+      grid.columns = columns;
+      grid.rows = rows;
+      grid.autoMergeColumns = ['region'];
+      grid.gridEngine.setPinnedTopRows([{ id: 'top', region: 'Top row', qty: 1 }]);
+      grid.gridEngine.setPinnedBottomRows([{ id: 'bottom', region: 'Bottom row', qty: 2 }]);
+      window.grid = grid;
+      window.__ready = true;
+    </script>
+  </body>
+</html>

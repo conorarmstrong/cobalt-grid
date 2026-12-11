@@ -160,7 +160,7 @@ test.describe('custom element in a plain HTML page', () => {
     await popover.locator('.list label', { hasText: 'Done' }).locator('input').uncheck();
     await popover.locator('.list label', { hasText: 'Held' }).locator('input').uncheck();
     await expect(page.locator('cobalt-grid .status')).toContainText('1,000 / 3,000');
-    await expect(cell(page, 0, 2)).toHaveText('open');
+    await expect(cell(page, 0, 2)).toHaveText('Open');
     await page.keyboard.press('Escape');
 
     await header(page, 'qty').locator('[aria-haspopup="dialog"]').click();
