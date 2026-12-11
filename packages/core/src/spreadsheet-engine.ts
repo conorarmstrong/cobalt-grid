@@ -696,6 +696,27 @@ export function coercePastedValue<T = Record<string, unknown>>(
   }
 }
 
+/**
+ * True when a number or date column holds text that could not be read as one. Such text is kept,
+ * since throwing away what someone typed is worse, so this is how a caller can tell it from a value.
+ * A formula, an empty string and a value that is not text are never unreadable.
+ */
+export function isUnreadableEntry<T = Record<string, unknown>>(value: unknown, column: ColumnDef<T>): boolean {
+  if (typeof value !== 'string' || value.trim() === '' || value.startsWith('=')) return false;
+  switch (column.dataType) {
+    case 'number':
+    case 'currency':
+    case 'percent':
+    case 'progress':
+    case 'rating':
+      return typeof coercePastedValue(value, column) === 'string';
+    case 'date':
+      return parseDateInput(value, column.locale) === null;
+    default:
+      return false;
+  }
+}
+
 // ==================== CELL VALIDATION ENGINE ====================
 
 export function validationCellKey(rowId: RowId, colKey: ColumnKey): string {
