@@ -1,5 +1,6 @@
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  findCellText,
   formatCellValue,
   isCellEditable,
   numberToEditText,
@@ -15,6 +16,7 @@ import {
 import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
 import { Sparkline } from '../Sparkline.js';
 import { Icon } from './icons.js';
+import { highlightText, type FindHighlight } from './findHighlight.js';
 import { percentEditText } from './percent.js';
 import {
   ROW_DRAG_WIDTH,
@@ -135,6 +137,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   pinned?: 'top' | 'bottom';
   /** Other users' cursors on this row */
   remote?: readonly RemoteCursor[];
+  /** The find in progress, for highlighting matches in text the grid draws */
+  find?: FindHighlight | null;
   ctx: RowContext<T>;
 }
 
@@ -242,7 +246,9 @@ function renderBuiltIn<T>(
   formatted: string,
   row: GridRowModel<T>,
   ctx: RowContext<T>,
-  interactive: boolean
+  interactive: boolean,
+  find?: FindHighlight | null,
+  current?: boolean
 ): React.ReactNode {
   switch (col.dataType) {
     case 'sparkline':
@@ -261,13 +267,13 @@ function renderBuiltIn<T>(
               : undefined
           }
         >
-          {opt?.label ?? String(value)}
+          {find ? highlightText(opt?.label ?? String(value), find, current === true) : (opt?.label ?? String(value))}
         </span>
       );
     }
     case 'select': {
       const opt = col.options?.find((o) => o.value === value);
-      return <span className="cg-cell-text">{opt?.label ?? formatted}</span>;
+      return <span className="cg-cell-text">{find ? highlightText(opt?.label ?? formatted, find, current === true) : (opt?.label ?? formatted)}</span>;
     }
     case 'progress': {
       if (value === null || value === undefined || value === '') return null;
@@ -307,7 +313,7 @@ function renderBuiltIn<T>(
       );
     }
     default:
-      return <span className="cg-cell-text">{formatted}</span>;
+      return <span className="cg-cell-text">{find ? highlightText(formatted, find, current === true) : formatted}</span>;
   }
 }
 
@@ -338,6 +344,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     masterExpanded,
     pinned,
     remote,
+    find,
     ctx,
   } = props;
 
@@ -524,6 +531,16 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     } else {
       const formatted = loading ? FORMULA_LOADING : formatCellValue(value, row, col);
       const reactCol = col as CobaltGridColumn<T>;
+      // A cell that holds a hit is tinted, whatever draws it. Text the grid draws also gets marks.
+      let findHere = false;
+      let findCurrent = false;
+      if (find && !loading && !isGroup && interactive) {
+        find.re.lastIndex = 0;
+        findHere = find.re.test(findCellText(value, row, col));
+        find.re.lastIndex = 0;
+        findCurrent = findHere && find.current?.rowId === row.id && find.current.colKey === col.key;
+        if (findHere) cls += findCurrent ? ' cg-find-match cg-find-match-current' : ' cg-find-match';
+      }
       const rendererParams: CellRendererParams<T> | null =
         reactCol.cellRenderer || ctx.renderCell
           ? { value, formattedValue: formatted, row, column: col, rowIndex, colIndex: ci }
@@ -537,7 +554,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       } else if (ctx.renderCell && !isGroup) {
         inner = ctx.renderCell(rendererParams as CellRendererParams<T>);
       } else {
-        inner = renderBuiltIn(col, value, formatted, row, ctx, interactive);
+        inner = renderBuiltIn(col, value, formatted, row, ctx, interactive, findHere ? find : null, findCurrent);
       }
 
       if (isGroup && interactive && (ci === 0 || col.key === row.groupField)) {

@@ -37,7 +37,8 @@ import { useControlledGridState, type CobaltGridControlledProps } from '../hooks
 import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js';
 import { useDirection } from '../hooks/useDirection.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, menusPart } from './lazyParts.js';
+import { chartPart, findPart, menusPart } from './lazyParts.js';
+import { useFind } from './grid/useFind.js';
 import {
   GridRowView,
   type CellRendererParams,
@@ -97,6 +98,18 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   /** Sets how large the sheet is drawn, from `0.5` to `2`. With a `zoom` prop it only fires `onZoomChange`. */
   setZoom: (zoom: number) => void;
   focus: () => void;
+  /**
+   * Opens the find bar and searches the text cells show, in every filtered row and visible column.
+   * Needs `enableFind`. It resolves with the number of matching cells once the search ends. The
+   * first match becomes the active cell. At most 10,000 matches are kept.
+   */
+  find: (text: string) => Promise<number>;
+  /** Move to the next match, wrapping round. */
+  findNext: () => void;
+  /** Move to the previous match, wrapping round. */
+  findPrevious: () => void;
+  /** Close the find bar and clear the highlights. */
+  closeFind: () => void;
 }
 
 export interface ContextMenuParams<T = Record<string, unknown>> {
@@ -140,6 +153,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   enableRowSelection?: boolean;
   enableRowDrag?: boolean;
   enableFillHandle?: boolean;
+  /** Ctrl or Cmd+F opens a find bar over the grid, and `api.find` works. It highlights matches and hides no rows. */
+  enableFind?: boolean;
   /** Row height in px. Defaults follow the theme (28 for compact-terminal, 36 otherwise). */
   rowHeight?: number;
   /** How large the sheet is drawn, from `0.5` to `2`. `1` is full size. Toolbars and menus keep their size. */
@@ -250,6 +265,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     enableRowSelection = false,
     enableRowDrag = false,
     enableFillHandle = true,
+    enableFind = false,
     rowHeight,
     zoom: zoomProp,
     defaultZoom = 1,
@@ -649,6 +665,34 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     [engine, scrollToCell]
   );
 
+  // ---------- Find ----------
+  useSyncExternalStore(findPart.subscribe, findPart.status, loadStatus);
+  const FindBar = findPart.get()?.FindBar;
+  const findVersion = useMemo(
+    () => ({}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.processedRows, state.visibleColumns, state.dataVersion, hook.formulaEngine, state.pagination.pageIndex]
+  );
+  const find = useFind<T>({
+    enabled: enableFind,
+    engine,
+    stateRef,
+    getValue: getEvaluatedValue,
+    scrollToCell,
+    focus: focusGrid,
+    version: findVersion,
+  });
+  const findRef = useRef(find);
+  findRef.current = find;
+  const findOpen = find.open;
+  useEffect(() => {
+    if (!findOpen || findPart.get()) return;
+    findPart.load().catch(() => {
+      findRef.current.closeFind();
+      showNotice(tRef.current('loadFailed'));
+    });
+  }, [findOpen, showNotice]);
+
   // ---------- Editing ----------
   const editInitialText = useRef<string | null>(null);
 
@@ -917,6 +961,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       },
       setZoom,
       focus: focusGrid,
+      find: (text: string) => findRef.current.find(text),
+      findNext: () => findRef.current.findNext(),
+      findPrevious: () => findRef.current.findPrevious(),
+      closeFind: () => findRef.current.closeFind(),
     };
     return new Proxy(target, {
       get(obj, prop: string) {
@@ -1326,6 +1374,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       clipboardKeys.arm(lower);
       return;
     }
+    if (find.onKeyDown(e)) return;
     if (mod && lower === 'z') {
       e.preventDefault();
       if (e.shiftKey) redo();
@@ -1605,6 +1654,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         dragOver={row ? dragOverRowId === row.id : false}
         masterExpanded={row ? state.expandedMasterRows.has(row.id) : false}
         remote={row ? remoteByRow.get(String(row.id)) : undefined}
+        find={find.highlight}
         dataTick={formulasSeen && row ? rowDataTick(row) : 0}
         errorTick={state.validationErrors}
         changeTick={state.pendingChanges}
@@ -2019,6 +2069,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       <div className="cg-sr-only" aria-live="polite">
         {announcement}
       </div>
+      {find.open && FindBar && <FindBar {...find.bar} t={t} locale={gridOptions.locale} />}
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
       <RemoteCursorAnnouncer cursors={remoteCursors} t={t} />
 
