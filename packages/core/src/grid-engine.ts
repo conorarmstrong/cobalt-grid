@@ -34,6 +34,7 @@ import { querySignature } from './server-total.js';
 import { ServerEdits, type ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
+import { buildGroupMembers, groupMemberKey, sameMembersKey, type GroupMembers, type GroupMembersKey } from './group-selection.js';
 import { normaliseSelectAllScope, selectAllQuery } from './select-all.js';
 import {
   CellAddress,
@@ -131,6 +132,11 @@ export class GridEngine<T = Record<string, unknown>> {
   private rowSelectableFn: ((row: GridRow<T>) => boolean) | null = null;
   private selectableVersion = 0;
   private selectAllScope: SelectAllScope = 'filtered';
+  private groupSelectsChildren = false;
+  /** Rows after filter and sort, before grouping, and what the group runs were built from */
+  private sortedRows: GridRow<T>[] = [];
+  private groupMembers: { key: GroupMembersKey<T>; members: GroupMembers<T> } | null = null;
+  private groupStates: { selected: Set<RowId>; version: number; members: GroupMembers<T>; states: Map<string, 'none' | 'some' | 'all'> } | null = null;
   /** Bumped by any change of the selection, so a slow answer for select-all does not undo it */
   private selectionEpoch = 0;
   private ssrmSource: ServerDataSource<T> | null = null;
@@ -196,6 +202,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.selectionMode = options.selectionMode === 'single' ? 'single' : 'multiple';
     this.rowSelectableFn = options.isRowSelectable ?? null;
     this.selectAllScope = normaliseSelectAllScope(options.selectAllScope);
+    this.groupSelectsChildren = options.groupSelectsChildren === true;
     this.format = { locale: options.locale, currency: options.currency };
     this.baseColumns = options.columns;
     this.sortCycle = options.sortCycle;
@@ -879,6 +886,7 @@ export class GridEngine<T = Record<string, unknown>> {
     s.reorderHeldCount = hold ? hold.changed.size : 0;
 
     // Stage 3: pipeline hooks (grouping / tree / pivot / master-detail)
+    this.sortedRows = sorted;
     let processed = sorted;
     for (const hook of this.pipelineHooks) {
       if (hook.transformRows) {
@@ -2359,6 +2367,75 @@ export class GridEngine<T = Record<string, unknown>> {
     return this.selectAllScope === 'page' ? s.visibleRows : this.selectAllScope === 'all' ? s.rawRows : s.processedRows;
   }
 
+  /** The rows under a group or tree parent, built once for the rows, columns and grouping it came from. */
+  private membersFor(): GroupMembers<T> {
+    const s = this.state;
+    const key: GroupMembersKey<T> = { sorted: this.sortedRows, columns: s.columns, groupColumns: s.grouping.columns, tree: s.treeData };
+    if (!this.groupMembers || !sameMembersKey(this.groupMembers.key, key)) this.groupMembers = { key, members: buildGroupMembers(key) };
+    return this.groupMembers.members;
+  }
+
+  private groupRun(row: GridRow<T>): [number, number] | null {
+    if (!this.groupSelectsChildren || this.selectionMode !== 'multiple' || this.ssrm) return null;
+    const key = groupMemberKey(row, this.state.treeData.enabled);
+    return key === null ? null : (this.membersFor().runs.get(key) ?? null);
+  }
+
+  /**
+   * With `groupSelectsChildren`: whether the rows under a group, or a tree parent and its descendants,
+   * are all selected, some, or none. Null for any other row, when the option is off, in single mode
+   * and for server-side groups. A group with no row that may be selected reads as none.
+   */
+  public getGroupSelection(row: GridRow<T>): 'none' | 'some' | 'all' | null {
+    const run = this.groupRun(row);
+    if (!run) return null;
+    const members = this.membersFor();
+    const cache = this.groupStates;
+    const states =
+      cache && cache.selected === this.state.selectedRowIds && cache.version === this.selectableVersion && cache.members === members
+        ? cache.states
+        : new Map<string, 'none' | 'some' | 'all'>();
+    if (states !== cache?.states) this.groupStates = { selected: this.state.selectedRowIds, version: this.selectableVersion, members, states };
+    const key = groupMemberKey(row, this.state.treeData.enabled) as string;
+    let result = states.get(key);
+    if (!result) {
+      let total = 0;
+      let on = 0;
+      for (let i = run[0]; i < run[1]; i++) {
+        const r = members.rows[i];
+        if (!this.isRowSelectable(r)) continue;
+        total++;
+        if (this.state.selectedRowIds.has(r.id)) on++;
+      }
+      result = on === 0 ? 'none' : on === total ? 'all' : 'some';
+      states.set(key, result);
+    }
+    return result;
+  }
+
+  /**
+   * With `groupSelectsChildren`: selects every row under a group, or a tree parent and its descendants,
+   * or clears them when they are all selected. Pass `selected` to force one. Returns false, and does
+   * nothing, when the row is not such a parent.
+   */
+  public toggleGroupSelection(row: GridRow<T>, selected?: boolean): boolean {
+    const run = this.groupRun(row);
+    if (!run) return false;
+    const members = this.membersFor();
+    const on = selected ?? this.getGroupSelection(row) !== 'all';
+    const next = new Set(this.state.selectedRowIds);
+    for (let i = run[0]; i < run[1]; i++) {
+      const r = members.rows[i];
+      if (!this.isRowSelectable(r)) continue;
+      if (on) next.add(r.id);
+      else next.delete(r.id);
+    }
+    this.state.selectedRowIds = next;
+    this.selectionEpoch++;
+    this.emit();
+    return true;
+  }
+
   public getSelectionMode(): 'single' | 'multiple' {
     return this.selectionMode;
   }
@@ -2368,7 +2445,9 @@ export class GridEngine<T = Record<string, unknown>> {
     selectionMode?: 'single' | 'multiple';
     isRowSelectable?: ((row: GridRow<T>) => boolean) | null;
     selectAllScope?: SelectAllScope;
+    groupSelectsChildren?: boolean;
   }): void {
+    if ('groupSelectsChildren' in options) this.groupSelectsChildren = options.groupSelectsChildren === true;
     if ('selectAllScope' in options) this.selectAllScope = normaliseSelectAllScope(options.selectAllScope);
     if ('isRowSelectable' in options && (options.isRowSelectable ?? null) !== this.rowSelectableFn) {
       this.rowSelectableFn = options.isRowSelectable ?? null;

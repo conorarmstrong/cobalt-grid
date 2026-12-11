@@ -696,6 +696,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     selectionMode: gridOptions.selectionMode,
     isRowSelectable: gridOptions.isRowSelectable,
     selectAllScope: gridOptions.selectAllScope,
+    groupSelectsChildren: gridOptions.groupSelectsChildren,
     maxCanvas: maxCanvasHeight(zoom),
     getBodyHeight: () => bodyHeightRef.current,
     onScrollTop: (top) => setScroll((prev) => (prev.top === top ? prev : { ...prev, top })),
@@ -1812,7 +1813,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           return;
         }
       }
-      if (selectsRows && row && row.kind !== 'group') {
+      if (selectsRows && row && (row.kind !== 'group' || engine.getGroupSelection(row) !== null)) {
         e.preventDefault();
         rowCtx.toggleRowSelected(row, active.rowIndex, e.shiftKey);
         return;
@@ -1918,6 +1919,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   for (const item of rowRange.items) {
     const row = state.visibleRows[item.index];
     const isDetail = row?.kind === 'detail';
+    const groupSel = row ? engine.getGroupSelection(row) : null;
     const styling = row && rowStyling ? rowStyling(row) : null;
     bodyRows.push(
       <GridRowView<T>
@@ -1933,7 +1935,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         editingCol={editing && editing.rowIndex === item.index ? editing.colIndex : -1}
         rangeKey={isDetail ? '' : rowRangeKey(rects, item.index)}
         fillCol={fillRow === item.index ? fillColIndex : -1}
-        selected={row ? state.selectedRowIds.has(row.id) : false}
+        selected={row ? (groupSel ? groupSel === 'all' : state.selectedRowIds.has(row.id)) : false}
+        partial={groupSel ? groupSel === 'some' : undefined}
         dragOver={row ? dragOverRowId === row.id : false}
         masterExpanded={row ? state.expandedMasterRows.has(row.id) : false}
         remote={row ? remoteByRow.get(String(row.id)) : undefined}

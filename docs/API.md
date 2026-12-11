@@ -295,6 +295,7 @@ interface RemoteCursor {
 | `getRowHeight` | `(row: GridRow<T>) => number \| undefined` | none | Live. The height of a row in pixels, or `undefined` for the default. See [Row height and spacing](#row-height-and-spacing). |
 | `rowSpacing` | `number` | `0` | Live. Pixels of space between rows. See [Row height and spacing](#row-height-and-spacing). |
 | `selectAllScope` | `SelectAllScope` | `'filtered'` | Live. What the select-all box and `selectAllRows` cover: `'filtered'` is every row that passes the filters, on all pages, `'page'` is the rows of the page shown, and `'all'` is every row whatever the filters. With a server-side source that has `getRowIds`, the first and last also cover rows not loaded yet. See [Row selection](#row-selection). |
+| `groupSelectsChildren` | `boolean` | `false` | Live. Group rows and tree parents get a checkbox that selects every row under them, collapsed or not. It shows mixed when some are selected. Space does the same on the active group row. Not for server-side groups or `selectionMode: 'single'`. See [Row selection](#row-selection). |
 | `selectionMode` | `'single' \| 'multiple'` | `'multiple'` | Live. `'single'` keeps at most one row selected. See [Row selection](#row-selection). |
 | `isRowSelectable` | `(row: GridRow<T>) => boolean` | none | Live. Return `false` to stop a row being selected. See [Row selection](#row-selection). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
@@ -454,6 +455,8 @@ Three props decide how rows are selected. They combine freely.
 - `selectionMode: 'single'` keeps one row. Selecting another replaces it. Shift has no range, and the select-all box is left out. Ctrl or Cmd with a click on the selected row clears it.
 
 In multiple mode a click selects that row alone, Shift with a click selects the range from the last row clicked or toggled, and Ctrl or Cmd with a click toggles one row. Space toggles the active row, and Shift with Space adds the range, as with the checkbox. Selected rows carry `aria-selected`, and `onSelectionChanged` and `selectedRowIds` follow.
+
+`groupSelectsChildren` puts a checkbox on group rows and tree parents. It selects the rows under the group, found from the filtered rows, so a collapsed group counts too. A group with no selectable row reads as none.
 
 `selectAllScope` sets what the select-all box covers. The box shows as checked when every selectable row in that scope is selected. With a server-side source, give the data source `getRowIds` to cover rows that are not loaded.
 
@@ -1158,9 +1161,11 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `setSelectedRowIds` | `(rowIds: Iterable<RowId>) => void` | Replaces the selection, skipping rows `isRowSelectable` refuses. Keeps the first id in single mode. |
 | `isRowSelectable` | `(row: GridRow<T> \| undefined) => boolean` | True when the row may be selected. |
 | `getSelectionMode` | `() => 'single' \| 'multiple'` | The current selection mode. |
+| `getGroupSelection` | `(row: GridRow<T>) => 'none' \| 'some' \| 'all' \| null` | With `groupSelectsChildren`, how many rows under a group row, or a tree parent and its descendants, are selected. `null` for any other row. Rows `isRowSelectable` refuses are not counted. |
+| `toggleGroupSelection` | `(row: GridRow<T>, selected?: boolean) => boolean` | With `groupSelectsChildren`, selects the rows under a group or tree parent, or clears them when all are selected. `selected` forces one. Returns false when the row is not such a parent. One change of the selection. |
 | `getSelectAllScope` | `() => SelectAllScope` | What select-all covers. |
 | `getSelectAllRows` | `() => GridRow<T>[]` | The rows select-all covers, before `isRowSelectable` is applied. |
-| `setSelectionOptions` | `(options: { selectionMode?, isRowSelectable?, selectAllScope? }) => void` | Changes the mode, the function or the scope of select-all. Moving to single mode keeps one selected row. The React grid calls it for you. |
+| `setSelectionOptions` | `(options: { selectionMode?, isRowSelectable?, selectAllScope?, groupSelectsChildren? }) => void` | Changes the mode, the function or the scope of select-all. Moving to single mode keeps one selected row. The React grid calls it for you. |
 | `getSelectableVersion` | `() => number` | Changes whenever `isRowSelectable` is replaced. For callers that cache counts of selectable rows. |
 | `setValidationErrors` | `(errors: Record<string, ValidationResult>) => void` | Replaces the error map. |
 

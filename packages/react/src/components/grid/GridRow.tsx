@@ -153,6 +153,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   rangeKey: string;
   fillCol: number;
   selected: boolean;
+  /** `groupSelectsChildren`: some, not all, of the rows under this group or parent are selected. Left out for any other row. */
+  partial?: boolean;
   dragOver: boolean;
   masterExpanded: boolean;
   /** Changes when formula results may have changed */
@@ -468,6 +470,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     rangeKey,
     fillCol,
     selected,
+    partial,
     dragOver,
     masterExpanded,
     pinned,
@@ -901,12 +904,15 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           className="cg-cell cg-cell-util cg-pinned-left"
           style={{ width: ROW_SELECT_WIDTH, insetInlineStart: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
         >
-          {!isGroup && !isTotal && !pinned && (
+          {(!isGroup || partial !== undefined) && !isTotal && !pinned && (
             <input
               type="checkbox"
               className="cg-checkbox"
               checked={selected}
-              disabled={selectable === false}
+              disabled={selectable === false && partial === undefined}
+              ref={partial === undefined ? undefined : (el) => {
+                if (el) el.indeterminate = partial;
+              }}
               tabIndex={-1}
               aria-label={ctx.t('selectRow')}
               onMouseDown={(e) => e.stopPropagation()}

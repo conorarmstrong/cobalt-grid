@@ -59,6 +59,7 @@ export function useRowSelection<T>(engine: GridEngine<T>, stateRef: React.Mutabl
     const multiple = () => engine.getSelectionMode() === 'multiple';
     return {
       toggle(row, rowIndex, shiftKey) {
+        if (engine.toggleGroupSelection(row)) return;
         if (!engine.isRowSelectable(row)) return;
         if (shiftKey && multiple() && last.current !== null) {
           const next = new Set(stateRef.current.selectedRowIds);

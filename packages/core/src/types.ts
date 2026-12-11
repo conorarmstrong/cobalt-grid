@@ -727,6 +727,12 @@ export interface GridOptions<T = Record<string, unknown>> {
    * rows not loaded yet.
    */
   selectAllScope?: SelectAllScope;
+  /**
+   * Group rows, and tree parents, get a checkbox that selects every row under them, collapsed or
+   * not. It shows checked when all are selected and mixed when some are. Not for server-side
+   * groups or `selectionMode: 'single'`. Default false.
+   */
+  groupSelectsChildren?: boolean;
   defaultColumnWidth?: number;
   sortModel?: SortModelItem[];
   filters?: ColumnFilter[];
