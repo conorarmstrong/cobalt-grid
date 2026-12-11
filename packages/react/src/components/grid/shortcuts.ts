@@ -5,6 +5,9 @@ export type ShortcutAction =
   | 'selectAll'
   | 'find'
   | 'fillDown'
+  | 'fillRight'
+  | 'fillLeft'
+  | 'fillUp'
   | 'startEdit'
   | 'clearCells'
   | 'contextMenu'
@@ -27,6 +30,10 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutAction, string[]> = {
   selectAll: ['Mod+A'],
   find: ['Mod+F'],
   fillDown: ['Mod+D'],
+  // Off until the app sets a key, so the browser keeps Ctrl+R
+  fillRight: [],
+  fillLeft: [],
+  fillUp: [],
   startEdit: ['Enter', 'F2'],
   clearCells: ['Delete', 'Backspace'],
   contextMenu: ['ContextMenu', 'Shift+F10'],

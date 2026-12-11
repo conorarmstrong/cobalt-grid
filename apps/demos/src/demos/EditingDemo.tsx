@@ -67,7 +67,7 @@ const EXTRA: CobaltGridColumn<Row>[] = [
 
 /**
  * Editing options on one grid. Query: `dir=rtl`, `zoom=1.5`, `mode=row`, `invalid=block|revert`,
- * `trigger=click|secondClick|keyboard`, `enter=right|stay`, `tab=down|stay`, `blur=cancel`, `extra=1`.
+ * `trigger=click|secondClick|keyboard`, `enter=right|stay`, `tab=down|stay`, `blur=cancel`, `extra=1`, `range=1` (Ctrl+Enter fills the selection).
  */
 export function EditingDemo() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
@@ -76,6 +76,7 @@ export function EditingDemo() {
     <CobaltGrid<Row>
       rows={ROWS}
       columns={params.get('extra') ? [...COLUMNS, ...EXTRA] : COLUMNS}
+      fillSelectionOnCtrlEnter={params.get('range') === '1'}
       editTrigger={(params.get('trigger') as 'click' | 'secondClick' | 'keyboard' | null) ?? undefined}
       editEnterMoves={(params.get('enter') as 'right' | 'stay' | null) ?? undefined}
       editTabMoves={(params.get('tab') as 'down' | 'stay' | null) ?? undefined}

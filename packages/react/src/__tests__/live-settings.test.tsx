@@ -1,6 +1,6 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../index.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -62,11 +62,40 @@ it('follows a changed compound filter and clears it when removed', () => {
   expect(api.current!.engine.getState().visibleRows.length).toBe(3);
 });
 
-it('swaps the server data source after mount', async () => {
-  const src = (tag: string) => ({ blockSize: 10, getRows: async () => ({ rows: [{ id: tag, name: tag }], total: 1 }) });
-  const { api, render } = mount({ rows: undefined, serverSide: src('x') as never });
+it('ignores a new server data source while one is set, and follows it on and off', async () => {
+  const getRows = vi.fn(async () => ({ rows: [{ id: 'x', name: 'x' }], total: 1 }));
+  const { api, render } = mount({ rows: undefined, serverSide: { blockSize: 10, getRows } as never });
   await act(async () => {});
-  render({ rows: undefined, serverSide: src('y') as never });
+  const calls = getRows.mock.calls.length;
+  const swap = vi.spyOn(api.current!.engine, 'setServerSide');
+  // An inline object is new on every render
+  render({ rows: undefined, serverSide: { blockSize: 10, getRows: async () => ({ rows: [{ id: 'y', name: 'y' }], total: 1 }) } as never });
   await act(async () => {});
-  expect(api.current!.engine.getState().visibleRows.map((r) => r.id)).toEqual(['y']);
+  expect(swap).not.toHaveBeenCalled();
+  expect(getRows.mock.calls.length).toBe(calls);
+  expect(api.current!.engine.getState().visibleRows.map((r) => r.id)).toEqual(['x']);
+  render({ rows });
+  expect(swap).toHaveBeenCalledWith(null);
+});
+
+it('keeps tree state when only an inline function is new, and calls the latest one', () => {
+  let seen = '';
+  const tree = (tag: string) => ({
+    enabled: true,
+    idField: 'id',
+    getDataPath: (d: Rec) => {
+      seen = tag;
+      return d.parent ? [String(d.parent), String(d.id)] : [String(d.id)];
+    },
+  });
+  const { api, render } = mount({ treeData: tree('a') as never });
+  const set = vi.spyOn(api.current!.engine, 'setTreeData');
+  render({ treeData: tree('b') as never });
+  expect(set).not.toHaveBeenCalled();
+  act(() => api.current!.engine.invalidateCaches());
+  expect(seen).toBe('b');
+  const detail = vi.spyOn(api.current!.engine, 'setMasterDetail');
+  render({ treeData: tree('b') as never, masterDetail: { enabled: true, isRowMaster: () => true } });
+  render({ treeData: tree('b') as never, masterDetail: { enabled: true, isRowMaster: () => true } });
+  expect(detail).toHaveBeenCalledTimes(1);
 });

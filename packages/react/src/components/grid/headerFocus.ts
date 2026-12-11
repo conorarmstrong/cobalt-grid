@@ -3,6 +3,7 @@ import type React from 'react';
 import { groupBands, groupKeyAt, groupPath, type GridState } from '@cobalt-grid/core';
 import type { HeaderContext } from './Header.js';
 import { columnStepForKey, type ColumnLayout } from './layout.js';
+import type { ShortcutAction, ShortcutMatcher } from './shortcuts.js';
 
 /**
  * The rows a keyboard user can reach above the body, top to bottom. `band` is the outermost row of
@@ -43,6 +44,8 @@ export interface HeaderFocusOptions<T> {
   focusGrid: () => void;
   scrollToCell: (rowIndex: number, colIndex: number) => void;
   selectCell: (rowIndex: number, colIndex: number) => void;
+  /** The app's own keys, so a remapped or switched off key is honoured in the header too */
+  shortcuts?: ShortcutMatcher;
 }
 
 /** Column index where each band of a row of group headers starts. Bands never cross a pinned zone. */
@@ -156,7 +159,10 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
       return true;
     };
     const lower = key.toLowerCase();
-    if (mod && (lower === 'z' || lower === 'y')) return false;
+    // The app's own key for an action, else the grid's key, given as `legacy`
+    const act = (action: ShortcutAction, legacy: boolean) =>
+      o.shortcuts?.has(action) ? o.shortcuts.matches(action, e) : legacy;
+    if (act('redo', mod && ((lower === 'z' && e.shiftKey) || lower === 'y')) || act('undo', mod && lower === 'z' && !e.shiftKey)) return false;
 
     // Resize and move
     const arrowStep = columnStepForKey(key, o.ctx.rtl);
@@ -164,11 +170,12 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
       const dir = arrowStep;
       if (e.altKey && e.shiftKey && !mod) {
         if (col.resizable !== false) {
-          o.ctx.engine.setColumnWidth(col.key, lay.widths[target.ci] + dir * RESIZE_STEP);
+          const before = lay.widths[target.ci];
+          o.ctx.engine.setColumnWidth(col.key, before + dir * RESIZE_STEP);
           const st = o.ctx.engine.getState();
-          o.announce(
-            o.ctx.t('announceColumnResized', { col: col.title, n: st.columnWidths[col.key] ?? lay.widths[target.ci] })
-          );
+          const now = st.columnWidths[col.key] ?? before;
+          // A blocked or clamped resize changes nothing, so it says nothing
+          if (now !== before) o.announce(o.ctx.t('announceColumnResized', { col: col.title, n: now }));
         }
         return swallow();
       }
@@ -185,7 +192,10 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
     }
 
     // Column menu
-    if (key === 'ContextMenu' || (key === 'F10' && e.shiftKey) || (key === 'ArrowDown' && e.altKey)) {
+    if (
+      act('contextMenu', key === 'ContextMenu' || (key === 'F10' && e.shiftKey)) ||
+      act('columnMenu', key === 'ArrowDown' && e.altKey)
+    ) {
       if (targetBand === null && o.enableColumnMenu && !col.suppressMenu) {
         const el = document.getElementById(headerCellId(o.gridId, target.level, target.ci));
         const rect = el?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();

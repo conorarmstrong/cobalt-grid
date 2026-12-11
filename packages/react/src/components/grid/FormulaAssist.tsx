@@ -80,6 +80,8 @@ export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssis
     [apply, ctx.prefixStart]
   );
 
+  const prefixRef = useRef(ctx.prefix);
+  prefixRef.current = ctx.prefix;
   const itemsRef = useRef(items);
   // A new list has nothing picked in it yet
   if (itemsRef.current !== items) chose.current = false;
@@ -96,8 +98,10 @@ export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssis
         chose.current = true;
         return true;
       }
-      // Enter takes a suggestion only once one was picked with the arrows, so a full name typed stays as it is
-      if (((e.key === 'Enter' && chose.current) || e.key === 'Tab') && !e.shiftKey) {
+      // Enter keeps a whole name already typed, unless the arrows picked another
+      const typed = prefixRef.current.toLowerCase();
+      const whole = list.some((it) => it.name.toLowerCase() === typed);
+      if (((e.key === 'Enter' && (chose.current || !whole)) || e.key === 'Tab') && !e.shiftKey) {
         accept(list[activeRef.current]);
         return true;
       }

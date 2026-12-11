@@ -1,4 +1,5 @@
-import { isCellEditable, type ColumnDef, type GridRow, type GridState, type RowId } from '@cobalt-grid/core';
+import { isCellEditable, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
+import type { EditChange } from '../../hooks/editFlow.js';
 import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import { normalizeRect } from './layout.js';
 
@@ -16,6 +17,10 @@ export interface RangeEditHost<T> {
   done: (changed: boolean, reverted?: string) => void;
   /** Called when only the open cell is selected */
   single: () => void;
+  /** What a cell holds now, as the editor shows it */
+  oldValue: (row: GridRow<T>, col: ColumnDef<T>) => unknown;
+  /** Asks `checkEdits` about every change at once, then calls `go` if it passes. Absent without `checkEdits`. */
+  check?: (changes: EditChange<T>[], go: () => void) => void;
 }
 
 /**
@@ -30,7 +35,7 @@ export function commitToRange<T>(host: RangeEditHost<T>, value: unknown): void {
     host.single();
     return;
   }
-  const edits: { rowId: RowId; colKey: string; value: unknown }[] = [];
+  const items: { row: GridRow<T>; col: ColumnDef<T>; value: unknown }[] = [];
   const seen = ranges.length > 1 ? new Set<number>() : null;
   const width = s.visibleColumns.length;
   for (const range of ranges) {
@@ -46,14 +51,23 @@ export function commitToRange<T>(host: RangeEditHost<T>, value: unknown): void {
           if (seen.has(k)) continue;
           seen.add(k);
         }
-        edits.push({ rowId: row.id, colKey: col.key, value: host.parse(row, col, value) });
+        items.push({ row, col, value: host.parse(row, col, value) });
       }
     }
   }
-  const result = hook.commitCellEdits(edits, 'Range Edit', undefined, 'edit');
-  if (!result.ok || (result.invalid.length > 0 && result.mutations.length === 0 && result.refused === 0)) {
-    if (result.invalid[0]) host.blocked(result.invalid[0].message);
-    return;
-  }
-  host.done(result.mutations.length > 0, result.invalid[0]?.message);
+  const go = () => {
+    const edits = items.map((i) => ({ rowId: i.row.id, colKey: i.col.key, value: i.value }));
+    const result = hook.commitCellEdits(edits, 'Range Edit', undefined, 'edit');
+    if (!result.ok || (result.invalid.length > 0 && result.mutations.length === 0 && result.refused === 0)) {
+      if (result.invalid[0]) host.blocked(result.invalid[0].message);
+      return;
+    }
+    host.done(result.mutations.length > 0, result.invalid[0]?.message);
+  };
+  const changes: EditChange<T>[] = items.flatMap((i) => {
+    const oldValue = host.oldValue(i.row, i.col);
+    return Object.is(oldValue, i.value) ? [] : [{ row: i.row, column: i.col, oldValue, newValue: i.value }];
+  });
+  if (host.check && changes.length > 0) host.check(changes, go);
+  else go();
 }

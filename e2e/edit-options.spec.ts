@@ -45,7 +45,7 @@ test('clicking away cancels with blur=cancel and saves otherwise', async ({ page
 });
 
 test('Ctrl + Enter fills the selected cells', async ({ page }) => {
-  await open(page);
+  await open(page, 'range=1');
   await cell(page, 1, 1).click();
   await cell(page, 3, 1).click({ modifiers: ['Shift'] });
   await page.keyboard.press('F2');

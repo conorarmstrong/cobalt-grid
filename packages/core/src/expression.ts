@@ -247,6 +247,10 @@ function parse(tokens: Token[], resolve: (name: string) => string | undefined): 
 
 // ==================== VALUES ====================
 
+/** The error values a calculation gives. Other text that starts with `#`, such as an id, is plain text. */
+const ERRORS = new Set(['#DIV/0!', '#VALUE!', '#NUM!', '#NAME?', '#REF!', '#N/A', '#NULL!', '#CYCLE!']);
+const isError = (v: unknown): boolean => typeof v === 'string' && ERRORS.has(v);
+
 function num(v: unknown): number {
   if (typeof v === 'number') {
     if (Number.isNaN(v)) throw new Err('#VALUE!');
@@ -257,7 +261,7 @@ function num(v: unknown): number {
   if (v instanceof Date) return v.getTime();
   if (typeof v === 'bigint') return Number(v);
   if (typeof v === 'string') {
-    if (v.startsWith('#')) throw new Err(v);
+    if (isError(v)) throw new Err(v);
     const n = Number(v.trim().replace(/,/g, ''));
     if (v.trim() === '' || Number.isNaN(n)) throw new Err('#VALUE!');
     return n;
@@ -268,7 +272,7 @@ function num(v: unknown): number {
 function text(v: unknown): string {
   if (v === null || v === undefined) return '';
   if (typeof v === 'string') {
-    if (v.startsWith('#') && /^#[A-Z0-9/!?]+$/.test(v)) throw new Err(v);
+    if (isError(v)) throw new Err(v);
     return v;
   }
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : v.toISOString();
@@ -296,7 +300,7 @@ function cmp(a: unknown, b: unknown): number {
   const blank = (v: unknown) => v === null || v === undefined || v === '';
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   if (typeof a === 'string' && typeof b === 'string') {
-    if (a.startsWith('#') && /^#[A-Z0-9/!?]+$/.test(a)) throw new Err(a);
+    if (isError(a)) throw new Err(a);
     const x = a.toLowerCase();
     const y = b.toLowerCase();
     return x < y ? -1 : x > y ? 1 : 0;
@@ -365,7 +369,7 @@ function run(node: Node, read: (key: string) => unknown, depth: number): unknown
       return node.v;
     case 'ref': {
       const v = read(node.key);
-      if (typeof v === 'string' && /^#[A-Z0-9/!?]+$/.test(v)) throw new Err(v);
+      if (isError(v)) throw new Err(v as string);
       return v;
     }
     case 'neg':

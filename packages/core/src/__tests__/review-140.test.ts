@@ -57,3 +57,9 @@ it('ignores a detail height that is not a number', () => {
   e.setDetailHeight(1, Number.NaN);
   expect(e.getState().masterDetail.measuredHeights?.has(1) ?? false).toBe(false);
 });
+
+it('a calculated column treats an id that starts with # as text', async () => {
+  const { compileExpression } = await import('../expression.js');
+  const c = compileExpression('{id} & " paid"', (k) => (k === 'id' ? 'id' : undefined));
+  expect(c.ok && c.evaluate(() => '#1001')).toBe('#1001 paid');
+});

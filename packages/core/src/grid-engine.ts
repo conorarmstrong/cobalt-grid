@@ -97,7 +97,6 @@ export interface RowPipelineHook<T = Record<string, unknown>> {
 const STATE_SCHEMA_VERSION = 1;
 
 // Set by bundlers and Node. Not there in a plain browser page, where nothing is logged.
-declare const process: { env?: { NODE_ENV?: string } } | undefined;
 
 /**
  * Column keys and ids come from data and saved views, so a key can be `constructor` or `__proto__`.
@@ -2555,7 +2554,7 @@ export class GridEngine<T = Record<string, unknown>> {
   private warnedFilterProblems = new Set<string>();
 
   private warnFilterProblems(): void {
-    if (typeof process === 'undefined' || process.env?.NODE_ENV !== 'development') return;
+    if (!isDevelopment()) return;
     for (const p of this.getFilterProblems()) {
       const id = `${p.colKey}\u0000${p.operator}\u0000${p.reason}`;
       if (this.warnedFilterProblems.has(id)) continue;

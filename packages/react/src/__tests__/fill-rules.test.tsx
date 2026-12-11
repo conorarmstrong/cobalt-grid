@@ -57,26 +57,38 @@ function mount(props: Partial<CobaltGridProps<Rec>> = {}) {
 }
 
 describe('fill keys', () => {
-  it('Ctrl+D fills down from the top row, Ctrl+Shift+D up from the bottom row', () => {
+  it('Ctrl+D fills down from the top row', () => {
     const m = mount();
     m.select(0, 1, 3, 1);
     m.key('d');
     expect(m.col('a').slice(0, 4)).toEqual([5, 5, 5, 5]);
-    const n = mount();
-    n.select(3, 2, 5, 2);
-    n.key('D', { shift: true });
-    expect(n.col('b').slice(3)).toEqual([7, 7, 7]);
   });
 
-  it('Ctrl+R fills right from the first column, Ctrl+Shift+R left from the last', () => {
+  it('Ctrl+R and Ctrl+Shift+D do nothing and are not stopped until the app sets a key', () => {
     const m = mount();
     m.select(0, 1, 0, 2);
     m.key('r');
-    expect(m.col('b')[0]).toBe(5);
+    expect(m.col('b')[0]).toBe(null);
     const n = mount();
+    n.select(3, 2, 5, 2);
+    n.key('D', { shift: true });
+    expect(n.col('b').slice(3)).toEqual([null, null, 7]);
+  });
+
+  it('fillRight, fillLeft and fillUp fill from the keys the app sets', () => {
+    const keyboardShortcuts = { fillRight: 'Ctrl+R', fillLeft: 'Ctrl+Shift+R', fillUp: 'Ctrl+Shift+D' };
+    const m = mount({ keyboardShortcuts });
+    m.select(0, 1, 0, 2);
+    m.key('r');
+    expect(m.col('b')[0]).toBe(5);
+    const n = mount({ keyboardShortcuts });
     n.select(5, 1, 5, 2);
     n.key('R', { shift: true });
     expect(n.col('a')[5]).toBe(7);
+    const u = mount({ keyboardShortcuts });
+    u.select(3, 2, 5, 2);
+    u.key('D', { shift: true });
+    expect(u.col('b').slice(3)).toEqual([7, 7, 7]);
   });
 
   it('is one undo step', () => {

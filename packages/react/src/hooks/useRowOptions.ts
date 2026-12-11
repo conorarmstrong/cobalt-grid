@@ -32,9 +32,18 @@ export function useRowOptions<T>(opts: UseRowOptionsInput<T>): void {
   if (selectionMode !== undefined || isRowSelectable !== undefined || selectAllScope !== undefined || groupSelectsChildren !== undefined) selectionUsed.current = true;
   if (getRowHeight !== undefined || rowSpacing !== undefined) sizingUsed.current = true;
 
+  // A key the app never gave is left out, so an engine you own keeps its own setting. One given once and then taken away goes back to the default.
+  const given = useRef(new Set<string>());
   useIsomorphicLayoutEffect(() => {
     if (!selectionUsed.current) return;
-    engine.setSelectionOptions({ selectionMode, isRowSelectable: isRowSelectable ?? null, selectAllScope, groupSelectsChildren });
+    const next = { selectionMode, isRowSelectable, selectAllScope, groupSelectsChildren };
+    const out: Parameters<typeof engine.setSelectionOptions>[0] = {};
+    for (const key of Object.keys(next) as Array<keyof typeof next>) {
+      if (next[key] !== undefined) given.current.add(key);
+      if (!given.current.has(key)) continue;
+      (out as Record<string, unknown>)[key] = key === 'isRowSelectable' ? (next[key] ?? null) : next[key];
+    }
+    engine.setSelectionOptions(out);
   }, [engine, selectionMode, isRowSelectable, selectAllScope, groupSelectsChildren]);
 
   useIsomorphicLayoutEffect(() => {

@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
-import type { CellMutation, ColumnDef, ColumnKey, GridEngine, GridRow, RowId } from '@cobalt-grid/core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CellMutation, ColumnDef, ColumnKey, GridEngine, GridRow, RowId, RowsChangedEvent } from '@cobalt-grid/core';
 import type { CellChangeSource, GateResult, PendingCellEdit } from './cellEditGate.js';
 
 /** One cell in a batch the grid reports to your app. */
@@ -15,7 +15,8 @@ export interface EditChange<T = Record<string, unknown>> {
 export interface CellEditRequestParams<T = Record<string, unknown>> {
   /** Every cell of one user action: an edit, paste, fill, clear or row edit */
   changes: EditChange<T>[];
-  source: CellChangeSource;
+  /** `'add'` is a new record from the record form. Its row has no key, and `oldValue` is `undefined`. Add it to the rows you pass in. */
+  source: CellChangeSource | 'add';
 }
 
 /** A cell changed here that has not been saved yet. `oldValue` is what it held before the first change. */
@@ -119,20 +120,65 @@ export function useEditFlow<T>(engine: GridEngine<T>, options: EditFlowOptions<T
   const held = useRef(new Map<string, Held>());
   const [status, setStatus] = useState({ saving: false, failed: false });
   const saving = useRef(false);
+  const [, setTick] = useState(0);
+
+  /** A held cell whose row or column is gone cannot be saved or put back, so it is dropped. */
+  const prune = useCallback(() => {
+    if (held.current.size === 0) return;
+    const s = engine.getState();
+    const cols = new Set(s.columns.map((c) => c.key));
+    const gone: Held[] = [];
+    for (const [key, h] of held.current) {
+      if (engine.getRowById(h.rowId) && cols.has(h.colKey)) continue;
+      held.current.delete(key);
+      gone.push(h);
+    }
+    if (gone.length === 0) return;
+    engine.batch(() => {
+      for (const h of gone) engine.confirmChange({ rowId: h.rowId, colKey: h.colKey });
+    });
+    setTick((n) => n + 1);
+    setStatus((st) => (st.failed ? { ...st, failed: false } : st));
+  }, [engine]);
+
+  // Rows removed, or given other keys, take their held cells with them
+  useEffect(
+    () =>
+      engine.onRowsChanged((event: RowsChangedEvent<T>) => {
+        if (held.current.size === 0) return;
+        for (const { oldId, newId } of event.replaced) {
+          for (const [key, h] of Array.from(held.current)) {
+            if (h.rowId !== oldId) continue;
+            held.current.delete(key);
+            held.current.set(keyOf(newId, h.colKey), { ...h, rowId: newId });
+          }
+        }
+        prune();
+      }),
+    [engine, prune]
+  );
 
   const gate = useCallback(
-    <E extends PendingCellEdit<T>>(res: GateResult<E>, source: CellChangeSource, edits: E[]): GateResult<E> => {
+    <E extends PendingCellEdit<T>>(
+      res: GateResult<E>,
+      source: CellChangeSource,
+      edits: E[],
+      /** How a stored value reads to the app: a formula as A1 text */
+      shown?: (row: GridRow<T>, col: ColumnDef<T>, stored: unknown) => unknown,
+      /** False leaves the request to the caller, which sends `request` once the whole edit is known to go ahead */
+      send = true
+    ): GateResult<E> & { requested?: E[]; request?: () => void } => {
       const o = opts.current;
       const user = source !== 'undo' && source !== 'redo' && source !== 'revert';
       if (o.onCellEditRequest && user) {
-        if (res.accepted.length > 0) {
-          const changes = res.accepted
-            // A row a paste would add has no key yet
-            .filter((e) => e.row.id !== '')
-            .map((e) => ({ row: e.row, column: e.col, oldValue: e.before, newValue: e.value }));
-          if (changes.length > 0) o.onCellEditRequest({ changes, source });
-        }
-        return { ...res, accepted: [] };
+        // A row a paste would add has no key yet
+        const requested = res.accepted.filter((e) => e.row.id !== '');
+        const request = () => {
+          const changes = requested.map((e) => ({ row: e.row, column: e.col, oldValue: shown ? shown(e.row, e.col, e.before) : e.before, newValue: e.value }));
+          if (changes.length > 0) o.onCellEditRequest?.({ changes, source });
+        };
+        if (send) request();
+        return { ...res, accepted: [], requested, request };
       }
       // Server-side rows write to the server at once, so there is nothing to hold
       if (o.holdEdits && engine.serverEditing().update && edits.length > 0) {
@@ -148,26 +194,41 @@ export function useEditFlow<T>(engine: GridEngine<T>, options: EditFlowOptions<T
     (changes: CellMutation[], source: string) => {
       if (!opts.current.holdEdits) return;
       const reverse = source === 'undo';
-      for (const m of changes) {
-        const key = keyOf(m.rowId, m.colKey);
-        const from = reverse ? m.after : m.before;
-        const to = reverse ? m.before : m.after;
-        const entry = held.current.get(key);
-        const original = entry ? entry.original : from;
-        const target = { rowId: m.rowId, colKey: m.colKey };
-        if (same(original, to)) {
-          if (entry) {
-            held.current.delete(key);
-            engine.confirmChange(target);
+      let touched = false;
+      engine.batch(() => {
+        for (const m of changes) {
+          const key = keyOf(m.rowId, m.colKey);
+          const from = reverse ? m.after : m.before;
+          const to = reverse ? m.before : m.after;
+          const entry = held.current.get(key);
+          const original = entry ? entry.original : from;
+          const target = { rowId: m.rowId, colKey: m.colKey };
+          if (same(original, to)) {
+            if (entry) {
+              held.current.delete(key);
+              engine.confirmChange(target);
+              touched = true;
+            }
+          } else {
+            held.current.set(key, { rowId: m.rowId, colKey: m.colKey, original, value: to });
+            engine.markPending(target);
+            touched = true;
           }
-        } else {
-          held.current.set(key, { rowId: m.rowId, colKey: m.colKey, original, value: to });
-          engine.markPending(target);
         }
-      }
+      });
+      // A failed save is about the set that was tried, so a changed set starts clean
+      if (touched) setStatus((st) => (st.failed ? { ...st, failed: false } : st));
     },
     [engine]
   );
+
+  /** The record form asks for a new record. True when the app was asked, so nothing is added here. */
+  const requestAdd = useCallback((changes: EditChange<T>[]): boolean => {
+    const request = opts.current.onCellEditRequest;
+    if (!request) return false;
+    request({ changes, source: 'add' });
+    return true;
+  }, []);
 
   const isHeld = useCallback((rowId: RowId, colKey: ColumnKey) => held.current.has(keyOf(rowId, colKey)), []);
 
@@ -186,6 +247,7 @@ export function useEditFlow<T>(engine: GridEngine<T>, options: EditFlowOptions<T
 
   const save = useCallback(async (): Promise<boolean> => {
     if (saving.current) return false;
+    prune();
     const changes = list();
     if (changes.length === 0) return true;
     saving.current = true;
@@ -198,25 +260,32 @@ export function useEditFlow<T>(engine: GridEngine<T>, options: EditFlowOptions<T
     }
     saving.current = false;
     if (ok) {
-      for (const c of changes) {
-        const key = keyOf(c.rowId, c.colKey);
-        const entry = held.current.get(key);
-        if (!entry) continue;
-        // Changed again while the save ran: what was saved becomes the starting point
-        if (same(entry.value, c.newValue)) {
-          held.current.delete(key);
-          engine.confirmChange({ rowId: c.rowId, colKey: c.colKey });
-        } else entry.original = c.newValue;
-      }
+      engine.batch(() => {
+        for (const c of changes) {
+          const key = keyOf(c.rowId, c.colKey);
+          const entry = held.current.get(key);
+          if (!entry) continue;
+          // Changed again while the save ran: what was saved becomes the starting point
+          if (same(entry.value, c.newValue)) {
+            held.current.delete(key);
+            engine.confirmChange({ rowId: c.rowId, colKey: c.colKey });
+          } else entry.original = c.newValue;
+        }
+      });
+      // Rows that went while the save ran leave nothing to save
+      prune();
     }
     setStatus({ saving: false, failed: !ok });
     return ok;
-  }, [engine, list]);
+  }, [engine, list, prune]);
 
   /** The writes that put every held cell back. The hook runs them as one undo step. */
   const revertEdits = useCallback(
-    () => list().map((h) => ({ rowId: h.rowId, colKey: h.colKey, value: h.oldValue })),
-    [list]
+    () => {
+      prune();
+      return list().map((h) => ({ rowId: h.rowId, colKey: h.colKey, value: h.oldValue }));
+    },
+    [list, prune]
   );
 
   const state: HeldEditsState = { count: held.current.size, saving: status.saving, failed: status.failed };
@@ -224,6 +293,8 @@ export function useEditFlow<T>(engine: GridEngine<T>, options: EditFlowOptions<T
     () => ({
       gate,
       note,
+      prune,
+      requestAdd,
       list,
       isHeld,
       save,
@@ -232,6 +303,6 @@ export function useEditFlow<T>(engine: GridEngine<T>, options: EditFlowOptions<T
       check: options.checkEdits ? (p: CheckEditsParams<T>, fallback: string) => runEditCheck(opts.current.checkEdits!, p, fallback) : undefined,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gate, note, list, isHeld, save, revertEdits, state.count, state.saving, state.failed, Boolean(options.checkEdits)]
+    [gate, note, prune, requestAdd, list, isHeld, save, revertEdits, state.count, state.saving, state.failed, Boolean(options.checkEdits)]
   );
 }

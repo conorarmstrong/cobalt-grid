@@ -38,6 +38,7 @@ export function withExpressionColumns<T>(columns: ColumnDef<T>[], extra: Calcula
   const active = new Set<string>();
   // The finished columns, so that a column can read another calculated column's value
   const done = new Map<string, ColumnDef<T>>();
+  const memo = new Map<string, unknown>();
   const read = (row: GridRow<T>, key: string): unknown => {
     const col = done.get(key);
     return col ? getCellValue(row, col) : undefined;
@@ -54,9 +55,14 @@ export function withExpressionColumns<T>(columns: ColumnDef<T>[], extra: Calcula
       valueGetter: (row: GridRow<T>) => {
         // A column that reads itself, however far round, is an error, not a hang
         if (active.has(key)) return ERROR_TEXT;
+        // Within one cell each column is worked out once, so columns that read each other twice stay cheap
+        if (active.size === 0) memo.clear();
+        else if (memo.has(key)) return memo.get(key);
         active.add(key);
         try {
-          return compiled.evaluate((k) => read(row, k));
+          const value = compiled.evaluate((k) => read(row, k));
+          memo.set(key, value);
+          return value;
         } finally {
           active.delete(key);
         }

@@ -3,6 +3,7 @@ import { coercePastedValue, getCellValue, isCellEditable } from '@cobalt-grid/co
 import type { ColumnDef, GridRow } from '@cobalt-grid/core';
 import { applyChangeGate, candidateRow, invalidEntryMessage, parseEntryText, type PendingCellEdit } from '../../hooks/cellEditGate.js';
 import type { CheckEditsParams } from '../../hooks/editFlow.js';
+import { limitColumnNumber } from './editOptions.js';
 import { ItemEditor, type EditorField } from '../ItemEditor.js';
 import type { RecordFormProps } from './useRecordForm.js';
 
@@ -38,6 +39,16 @@ export function RecordForm<T>({ target, hook, coerce, enableFormulas, beforeChan
   React.useEffect(() => {
     if (!adding && !row) onClose();
   }, [adding, row, onClose]);
+  // A check that finishes after the form was cancelled or closed writes nothing
+  const mounted = React.useRef(true);
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  // What each field held when the form opened. A field changed elsewhere meanwhile is not the user's edit.
+  const opened = React.useRef<{ key: string; texts: Record<string, string> } | null>(null);
   if (!adding && !row) return null;
   const draft: GridRow<T> = row ?? { id: '' as never, data: ((target as { defaults?: Partial<T> }).defaults ?? {}) as T, kind: 'data' };
   const serverRows = s.serverSide.enabled;
@@ -48,20 +59,24 @@ export function RecordForm<T>({ target, hook, coerce, enableFormulas, beforeChan
   const shown = adding ? cols.filter(usable) : cols;
   const fields = shown.map((c) => fieldFor(c, stored(c), !usable(c), t('recordYes'), t('recordNo')));
 
+  const formKey = adding ? 'add' : String(target.rowId);
+  if (!opened.current || opened.current.key !== formKey) opened.current = { key: formKey, texts: Object.fromEntries(fields.map((f) => [f.key, f.value])) };
+  const initial = opened.current.texts;
+
   const read = (c: ColumnDef<T>, text: string): unknown => {
     const option = c.options?.find((o) => String(o.value) === text);
     if (option && (c.dataType === 'select' || c.dataType === 'badge')) return option.value;
     if (c.dataType === 'boolean') return text === 'true';
     if (text === '') return null;
     if (c.dataType === 'date') return coercePastedValue(text, c);
-    return parseEntryText(text, draft, c, enableFormulas, (x) => coerce(c, x));
+    return limitColumnNumber(c as ColumnDef<unknown>, parseEntryText(text, draft, c, enableFormulas, (x) => coerce(c, x)));
   };
 
   const save = (values: Record<string, string>): string | Promise<string | void> | void => {
     const edits: PendingCellEdit<T>[] = [];
     for (const f of fields) {
       const c = shown.find((x) => x.key === f.key);
-      if (!c || f.readOnly || (values[f.key] === f.value && !adding)) continue;
+      if (!c || f.readOnly || (values[f.key] === initial[f.key] && !adding)) continue;
       if (adding && values[f.key] === '') continue;
       edits.push({ row: draft, col: c, before: adding ? undefined : stored(c), value: read(c, values[f.key]) });
     }
@@ -85,8 +100,14 @@ export function RecordForm<T>({ target, hook, coerce, enableFormulas, beforeChan
           shown: (_r, _c, v) => v,
         });
         if (gated.refused.length > 0) return t('recordRefused');
+        // With `onCellEditRequest` the app adds the record
+        if (hook.requestAdd(gated.accepted.map((e) => ({ row: draft, column: e.col, oldValue: undefined, newValue: e.value })))) {
+          onClose();
+          return;
+        }
         try {
-          engine.addRow(candidateRow(draft, gated.accepted).data, undefined, 'ui');
+          const bound = gated.accepted.map((e) => ({ ...e, value: hook.bindEntry(e.value) }));
+          engine.addRow(candidateRow(draft, bound).data, undefined, 'ui');
         } catch (err) {
           return err instanceof Error ? err.message : t('recordRefused');
         }
@@ -103,7 +124,7 @@ export function RecordForm<T>({ target, hook, coerce, enableFormulas, beforeChan
     };
     const check = hook.runCheck;
     if (!check) return write();
-    return check(params, t('editCheckFailed')).then((message) => message ?? write());
+    return check(params, t('editCheckFailed')).then((message) => (mounted.current ? (message ?? write()) : undefined));
   };
 
   return (

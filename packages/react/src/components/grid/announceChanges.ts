@@ -50,7 +50,8 @@ export function useAnnounceChanges<T>({ say, t, columns, ranges }: Options<T>) {
       else if (changes.length === 1) {
         const c = changes[0];
         const col = columnsRef.current().find((x) => x.key === c.colKey);
-        speak(tt('announceEdited', { col: col?.title ?? c.colKey, value: describe(c.after, tt) }));
+        // A masked value is never said aloud
+        speak(tt('announceEdited', { col: col?.title ?? c.colKey, value: col?.dataType === 'masked' ? '' : describe(c.after, tt) }));
       } else speak(tt('announceCellsChanged', { n: changes.length }));
     },
     [speak]

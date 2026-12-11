@@ -45,7 +45,7 @@ export function useRowResize<T>(input: Input<T>): RowResize<T> {
   const live = useRef(input);
   live.current = input;
   const [version, setVersion] = useState(0);
-  const drag = useRef<{ id: RowId; y: number; h: number; el: HTMLElement; scale: number } | null>(null);
+  const drag = useRef<{ id: RowId; y: number; h: number; el: HTMLElement; scale: number; style: string } | null>(null);
 
   const commit = (id: RowId, height: number | null): boolean => {
     const { engine, props } = live.current;
@@ -65,12 +65,12 @@ export function useRowResize<T>(input: Input<T>): RowResize<T> {
     version,
     start(row, e) {
       const rowEl = e.currentTarget.closest<HTMLElement>('[data-ri]');
-      if (!rowEl || e.button !== 0) return;
+      if (!rowEl || e.button !== 0 || live.current.engine.isServerSide()) return;
       const index = Number(rowEl.dataset.ri);
       e.preventDefault();
       e.stopPropagation();
       e.currentTarget.setPointerCapture?.(e.pointerId);
-      drag.current = { id: row.id, y: e.clientY, h: heightOf(index), el: rowEl, scale: drawnScale(rowEl) };
+      drag.current = { id: row.id, y: e.clientY, h: heightOf(index), el: rowEl, scale: drawnScale(rowEl), style: rowEl.style.height };
       const target = e.currentTarget;
       const move = (ev: PointerEvent) => {
         const d = drag.current;
@@ -83,8 +83,8 @@ export function useRowResize<T>(input: Input<T>): RowResize<T> {
         const d = drag.current;
         drag.current = null;
         if (!d) return;
-        if (ev.type === 'pointercancel') d.el.style.height = `${d.h}px`;
-        else commit(d.id, d.h + (ev.clientY - d.y) / d.scale);
+        // A drag that is cancelled or refused puts back the height the row was drawn with
+        if (ev.type === 'pointercancel' || !commit(d.id, d.h + (ev.clientY - d.y) / d.scale)) d.el.style.height = d.style;
       };
       target.addEventListener('pointermove', move);
       target.addEventListener('pointerup', stop);
