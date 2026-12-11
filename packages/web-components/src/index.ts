@@ -607,7 +607,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (res === FORMULA_PENDING) {
       this.formulasPending = true;
       formulasPart.request();
-      if (formulasPart.status() === 'failed') queueMicrotask(() => this.onFormulasPart());
+      if (formulasPart.status() === 'failed' && this.loadFailed !== 'formulas') queueMicrotask(() => this.onFormulasPart());
       return FORMULA_LOADING;
     }
     return isFormulaError(res) ? res.code : res;
