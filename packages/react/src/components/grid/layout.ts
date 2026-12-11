@@ -1,4 +1,4 @@
-import type { CellRange, ColumnDef, GridState, PinPosition } from '@cobalt-grid/core';
+import { groupDepth, type CellRange, type ColumnDef, type GridState, type PinPosition } from '@cobalt-grid/core';
 
 /** Width of the leading utility columns */
 export const ROW_DRAG_WIDTH = 30;
@@ -51,6 +51,8 @@ export interface ColumnLayout<T = Record<string, unknown>> {
   rowNumberStart: number;
   /** Rows can be selected, by checkbox or by click. Rows then carry `aria-selected`. */
   selectsRows: boolean;
+  /** Rows of group headers above the column names. 0 when no column is in a group. */
+  bandRows: number;
 }
 
 export function computeColumnLayout<T>(
@@ -123,6 +125,7 @@ export function computeColumnLayout<T>(
     rowNumberWidth,
     rowNumberStart,
     selectsRows,
+    bandRows: groupDepth(columns),
   };
 }
 
@@ -212,7 +215,8 @@ export function resolveFilterType<T>(col: ColumnDef<T>): 'text' | 'number' | 'da
   if (isNumericColumn(col) || col.dataType === 'rating' || col.dataType === 'progress') {
     return 'number';
   }
-  if (col.dataType === 'date') return 'date';
+  if (col.dataType === 'date' || col.dataType === 'datetime' || col.dataType === 'time') return 'date';
+  if (col.dataType === 'bigint') return 'number';
   if (col.dataType === 'badge' || col.dataType === 'select' || col.dataType === 'boolean') {
     return 'set';
   }

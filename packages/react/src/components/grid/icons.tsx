@@ -64,3 +64,6 @@ export const Icon: React.FC<IconProps> = ({ name, size = 14, className, title })
     <path d={PATHS[name]} />
   </svg>
 );
+
+/** True when `name` is one of the grid's icons, so text such as an emoji can be told from one. */
+export const isIconName = (name: string): name is IconName => Object.prototype.hasOwnProperty.call(PATHS, name);

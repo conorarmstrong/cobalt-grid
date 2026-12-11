@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { filterConditions, type ColumnDef, type ColumnFilter, type GridEngine, type GridState } from '@cobalt-grid/core';
+import { DateTimeBox } from './DateTimeBox.js';
 import { filterProblemText } from './filterProblem.js';
 import type { OperatorChoice } from './filterOps.js';
 import type { Translate } from './locale.js';
@@ -18,7 +19,7 @@ export interface ConditionEditorProps<T> {
   state: GridState<T>;
   t: Translate;
   choices: OperatorChoice[];
-  inputType: 'text' | 'number' | 'date';
+  inputType: 'text' | 'number' | 'date' | 'time';
   isPercent: boolean;
   /** The column's filter now, as the menu shows it. Set-style filters are not shown here. */
   existing: ColumnFilter | undefined;
@@ -66,6 +67,8 @@ export function ConditionEditor<T>({ column, engine, state, t, choices, inputTyp
   const [rows, setRows] = useState<Row[]>(() => rowsFrom(existing, choices, isPercent));
   const [logic, setLogic] = useState<'AND' | 'OR'>(() => (existing?.extraLogic === 'OR' ? 'OR' : 'AND'));
   const dirty = useRef(false);
+  const isDateTime = column.dataType === 'datetime';
+  const inputMode = column.dataType === 'bigint' ? ('numeric' as const) : undefined;
 
   useEffect(() => {
     if (!dirty.current) return;
@@ -117,10 +120,21 @@ export function ConditionEditor<T>({ column, engine, state, t, choices, inputTyp
                 </option>
               ))}
             </select>
-            {!valueless && (
+            {!valueless && isDateTime && (
+              <DateTimeBox
+                value={r.v1}
+                invalid={Boolean(problem)}
+                label={t('filterPlaceholder')}
+                t={t}
+                autoFocus={i === 0}
+                onChange={(v1) => edit(r.id, { v1 })}
+              />
+            )}
+            {!valueless && !isDateTime && (
               <input
                 className={`cg-input${problem ? ' cg-invalid' : ''}`}
                 type={inputType}
+                inputMode={inputMode}
                 value={r.v1}
                 aria-invalid={problem ? true : undefined}
                 autoFocus={i === 0}
@@ -132,14 +146,19 @@ export function ConditionEditor<T>({ column, engine, state, t, choices, inputTyp
             {between && (
               <>
                 <span className="cg-filter-and">{t('and')}</span>
-                <input
-                  className={`cg-input${problem ? ' cg-invalid' : ''}`}
-                  type={inputType}
-                  value={r.v2}
-                  aria-invalid={problem ? true : undefined}
-                  aria-label={t('opBetween')}
-                  onChange={(e) => edit(r.id, { v2: e.target.value })}
-                />
+                {isDateTime ? (
+                  <DateTimeBox value={r.v2} invalid={Boolean(problem)} label={t('opBetween')} t={t} onChange={(v2) => edit(r.id, { v2 })} />
+                ) : (
+                  <input
+                    className={`cg-input${problem ? ' cg-invalid' : ''}`}
+                    type={inputType}
+                    inputMode={inputMode}
+                    value={r.v2}
+                    aria-invalid={problem ? true : undefined}
+                    aria-label={t('opBetween')}
+                    onChange={(e) => edit(r.id, { v2: e.target.value })}
+                  />
+                )}
               </>
             )}
             {rows.length > 1 && (

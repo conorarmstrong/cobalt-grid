@@ -25,7 +25,17 @@ export type CellDataType =
   | 'sparkline'
   | 'progress'
   | 'rating'
-  | 'custom';
+  | 'custom'
+  /** A date and a time, shown by locale. Read as `dates.ts` reads dates. */
+  | 'datetime'
+  /** A time of day, as `HH:mm` or `HH:mm:ss` text. */
+  | 'time'
+  /** A whole number of any size, held as a `bigint` or as digits in text. Never rounded. */
+  | 'bigint'
+  /** Any object or array. Shown as JSON unless formatted. Not editable unless `editable` is set. */
+  | 'object'
+  /** Buttons and a menu for each row, from the column's `actions`. Holds no data. */
+  | 'actions';
 
 export type AggregationFnName =
   | 'sum'
@@ -80,6 +90,23 @@ export interface SelectOption {
   color?: string;
 }
 
+/** One button or menu entry of an `actions` column. */
+export interface RowAction<T = Record<string, unknown>> {
+  /** Names the action. Unique within one row. */
+  key: string;
+  /** The visible text, and the accessible name of the button. */
+  label: string;
+  /** An icon name from the grid's icon set, or text such as an emoji. */
+  icon?: string;
+  /** Runs when the user picks the action. Not called when `disabled` or when `href` is set. */
+  onSelect?: (row: GridRow<T>) => void;
+  disabled?: boolean;
+  /** Makes the action a link. */
+  href?: string;
+  /** Put the action in the overflow menu and not on a button. */
+  inMenu?: boolean;
+}
+
 export interface ColumnDef<T = Record<string, unknown>> {
   key: ColumnKey;
   title: string;
@@ -97,7 +124,23 @@ export interface ColumnDef<T = Record<string, unknown>> {
   resizable?: boolean;
   reorderable?: boolean;
   align?: 'left' | 'center' | 'right';
-  groupHeader?: string;
+  /**
+   * Names the group this column sits under. An array is a path from the outermost group
+   * to the innermost, which gives several header rows: `['Sales', 'Q1']`.
+   */
+  groupHeader?: string | string[];
+  /**
+   * Names the column types (see `columnTypes` on the grid) whose settings this column starts
+   * from. With several, a later one wins over an earlier one. The column's own settings win over all.
+   */
+  type?: string | string[];
+  /**
+   * The order a header click, Enter on a header and the keyboard go through. Each entry is a
+   * direction, or `null` for unsorted. Default `['asc', 'desc', null]`. Overrides the grid's `sortCycle`.
+   */
+  sortCycle?: Array<SortDirection | null>;
+  /** For `dataType: 'actions'`: the actions of one row. Not called for group or detail rows. */
+  actions?: (row: GridRow<T>) => RowAction<T>[];
   /** Value getter for computed or nested fields */
   valueGetter?: (row: GridRow<T>) => unknown;
   /** Value setter for custom write-back */
@@ -608,6 +651,16 @@ export interface RowsChangedEvent<T = Record<string, unknown>> {
 export interface GridOptions<T = Record<string, unknown>> {
   rows?: Array<T | GridRow<T>>;
   columns: ColumnDef<T>[];
+  /**
+   * The order a header click and the keyboard go through, for columns that set none. Each entry is
+   * a direction, or `null` for unsorted. Default `['asc', 'desc', null]`.
+   */
+  sortCycle?: Array<SortDirection | null>;
+  /**
+   * `'width'` scales the columns that can be resized to fill the grid. `'content'` fits the columns
+   * to their content when data first arrives. A column the user has resized keeps its width.
+   */
+  fitColumns?: 'width' | 'content';
   getRowId?: (data: T, index: number) => RowId;
   /**
    * Refuse rows with no real key and rows whose key is already in use, by throwing a

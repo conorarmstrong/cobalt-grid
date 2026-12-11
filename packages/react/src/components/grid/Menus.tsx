@@ -268,7 +268,9 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
   const allChecked = matching.every(isChecked);
   const noneChecked = matching.every((v) => !isChecked(v));
 
-  const inputType = type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
+  // A big integer stays text, since a number input would round it. A time takes the clock, a date and time two boxes.
+  const inputType =
+    column.dataType === 'time' ? 'time' : column.dataType === 'bigint' ? 'text' : type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
 
   const custom = (column as CobaltGridColumn<T>).filterComponent;
   if (custom) {
@@ -531,10 +533,17 @@ export function ColumnMenu<T>({
 
   const items: MenuEntry[] = [];
   if (sortable) {
-    items.push(
-      { key: 'sortAsc', label: t('sortAsc'), icon: 'sortAsc', checked: sortItem?.direction === 'asc', onSelect: () => setSort('asc') },
-      { key: 'sortDesc', label: t('sortDesc'), icon: 'sortDesc', checked: sortItem?.direction === 'desc', onSelect: () => setSort('desc') }
-    );
+    // The directions the column's sort cycle offers, in its order
+    for (const direction of engine.getSortCycle(column.key)) {
+      if (direction === null) continue;
+      items.push({
+        key: direction === 'asc' ? 'sortAsc' : 'sortDesc',
+        label: t(direction === 'asc' ? 'sortAsc' : 'sortDesc'),
+        icon: direction === 'asc' ? 'sortAsc' : 'sortDesc',
+        checked: sortItem?.direction === direction,
+        onSelect: () => setSort(direction),
+      });
+    }
     if (sortItem) items.push({ key: 'clearSort', label: t('clearSort'), onSelect: () => setSort(null) });
     items.push({ kind: 'separator', key: 'separatorSort' });
   }

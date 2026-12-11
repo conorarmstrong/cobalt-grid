@@ -11,6 +11,7 @@ Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [
 1. [Focus](#focus)
 2. [Navigation](#navigation)
 3. [Header navigation](#header-navigation)
+   - [Row actions cells](#row-actions-cells)
 4. [Selecting cells](#selecting-cells)
 5. [Editing](#editing)
 6. [Clipboard](#clipboard)
@@ -76,7 +77,7 @@ Header cells share the grid's focus model. The scrolling body keeps DOM focus, a
 
 The rows above the body, from top to bottom:
 
-1. Column group bands, when any column has a `groupHeader`.
+1. Column group bands, when any column has a `groupHeader`. A path such as `['Sales', 'Q1']` gives one row of bands for each level, outermost first, and each is a stop for Up and Down.
 2. The header row.
 3. The floating filter row, when `showFloatingFilters` is on.
 
@@ -87,12 +88,12 @@ Arrow Up from the first body row, with no modifier, moves to the last of these r
 | Left, Right | Any header row | Previous or next cell. A band cell is one stop, and a band does not cross into a different pinned zone. The grid stops at its edges. |
 | Home, End | Any header row | First or last cell of the row. |
 | Up, Down | Any header row | Move to the row above or below. |
-| Enter, Space | Header cell | Sort: ascending, then descending, then off. Does nothing when `sortable` is `false`. |
+| Enter, Space | Header cell | Sort: ascending, then descending, then off, or the order of the column's `sortCycle`. Does nothing when `sortable` is `false`. |
 | Shift, Ctrl or Cmd + Enter or Space | Header cell | Add the column to a multi-column sort, or change its direction within it. |
 | Alt + Shift + Left, Right | Header cell | Narrow or widen the column by 10 px. The width stays within `minWidth` and `maxWidth`. Does nothing when `resizable` is `false`. |
 | Ctrl or Cmd + Shift + Left, Right | Header cell | Move the column one place left or right. Does nothing when `reorderable` is `false`. A column moved across a pinned edge joins that zone. |
 | Alt + Down, Shift + F10, Menu key | Header cell or floating filter cell | Open the column menu below the cell. The floating filter cell opens it on the filter tab. Needs `enableColumnMenu`, and the column must not set `suppressMenu`. |
-| Enter, Space | Column band | Collapse or expand the band, when it has more than one column. |
+| Enter, Space | Column band | Collapse or expand the band, when it has more than one column. This works on a band at any level. |
 | Enter, F2 | Floating filter cell | Move focus into the filter input or select. |
 | Escape | Inside a floating filter input | Return focus to the floating filter cell. The filter stays applied. |
 | Escape | Any header row | Return to the active cell. |
@@ -105,6 +106,19 @@ Other keys do nothing while a header cell is focused. In particular, typing, Ent
 The grid announces results through the live region. Sorting uses the existing sort messages. Moving, resizing and collapsing a band use `announceColumnMoved`, `announceColumnResized`, `announceGroupCollapsed` and `announceGroupExpanded`. See [Accessibility semantics](#accessibility-semantics).
 
 Typing in a floating filter input is left to the input, so Arrow Up and Arrow Down there move the text cursor, not the grid focus. Press Escape first.
+
+### Row actions cells
+
+A column with `dataType: 'actions'` has buttons in each cell. They are not in the tab order. With the cell active:
+
+| Key | Context | Action |
+| --- | --- | --- |
+| Enter | Active actions cell | Move focus to the first enabled button. Does nothing when the row has none. |
+| Left, Right | A button in the cell | Previous or next enabled button. The keys swap in a right-to-left grid. The ends stop. |
+| Home, End | A button in the cell | First or last enabled button. |
+| Enter, Space | A button | Run the action, or follow its link. The "More actions" button opens the menu, which works as any [menu](#menus-and-popovers). |
+| Escape | A button in the cell | Return focus to the grid, with the cell still active. |
+| Tab, Shift + Tab | A button in the cell | Leave the cell for the next or previous control, as for any button. |
 
 ## Selecting cells
 
@@ -279,7 +293,7 @@ Dragging a range, the fill handle, a row or a column past an edge of the grid sc
 
 | Action | Result |
 | --- | --- |
-| Click a header | Sort by that column: ascending, then descending, then off. Does nothing when `sortable` is `false`. |
+| Click a header | Sort by that column: ascending, then descending, then off, or the order of the column's `sortCycle`. Does nothing when `sortable` is `false`. |
 | Shift, Ctrl or Cmd + click | Add the column to a multi-column sort, or change its direction within it. A number shows the order. |
 | Drag a header to another header | Reorder. The column takes the target's place: moving right puts it after the target, moving left puts it before. A column dropped on a pinned or unpinned column joins that zone. `reorderable: false` prevents the drag. |
 | Drag a header onto the group panel | Group by that column (`showGroupPanel`). |
@@ -332,13 +346,13 @@ The attributes below are what the code sets.
 
 | Element | Role and attributes |
 | --- | --- |
-| Scrolling body | `role="grid"`, with `aria-label`, `aria-labelledby` and `aria-describedby` from the props, or `role="treegrid"` when grouping, tree data or master-detail is on. It has `tabindex="0"`, `aria-multiselectable="true"`, `aria-rowcount` (data rows plus one for the header), `aria-colcount` (visible columns, not counting the checkbox and drag columns), `aria-busy` while loading, `aria-activedescendant` pointing at the focused header cell, or else the active cell. |
+| Scrolling body | `role="grid"`, with `aria-label`, `aria-labelledby` and `aria-describedby` from the props, or `role="treegrid"` when grouping, tree data or master-detail is on. It has `tabindex="0"`, `aria-multiselectable="true"`, `aria-rowcount` (data rows plus one for the header, plus one for each row of column bands), `aria-colcount` (visible columns, not counting the checkbox and drag columns), `aria-busy` while loading, `aria-activedescendant` pointing at the focused header cell, or else the active cell. |
 | Header block and body | `role="rowgroup"`. |
-| Header row | `role="row"`, `aria-rowindex="1"`. |
-| Column band row | `role="row"`. Bands are `role="columnheader"`, with `aria-expanded` when they can collapse. |
+| Header row | `role="row"`, `aria-rowindex="1"`, or one more than the number of rows of bands above it. |
+| Column band row | `role="row"`, `aria-rowindex` from 1, one row for each level of `groupHeader`. Bands are `role="columnheader"`, with `aria-colindex` for their first column, `aria-colspan` when they cover more than one, and `aria-expanded` when they can collapse. |
 | Header cell | `role="columnheader"`, `aria-colindex`, `aria-sort` (`ascending`, `descending`, or `none`; omitted when the column is not sortable). It has an id, so `aria-activedescendant` can point at it. |
 | Floating filter row | `role="row"` with no `aria-rowindex`. Each cell is `role="gridcell"` with `aria-colindex` and an id for `aria-activedescendant`. Each input has `aria-label="Filter <title>"`. The checkbox and drag cells at the start of the header and filter rows are `role="columnheader"` and `role="gridcell"`, so no input sits directly in a row. |
-| Body row | `role="row"`, `aria-rowindex` (index plus 2), `aria-selected` when row selection is on, `aria-expanded` for group and expandable rows, `aria-level` (depth plus 1) when the row has a depth (both are valid because the root is then a treegrid), `aria-busy` on server-side placeholder rows. |
+| Body row | `role="row"`, `aria-rowindex` (index plus 2, plus one for each row of column bands), `aria-selected` when row selection is on, `aria-expanded` for group and expandable rows, `aria-level` (depth plus 1) when the row has a depth (both are valid because the root is then a treegrid), `aria-busy` on server-side placeholder rows. |
 | Body cell | `role="gridcell"`, or `role="rowheader"` in a column with `rowHeader`, `aria-colindex`, `aria-selected` on the active cell, `aria-invalid` on cells with an error (not a warning). The active cell has the id that `aria-activedescendant` refers to. |
 | Pinned top and bottom rows | `role="row"` and cells, with no `aria-rowindex`. |
 | Group row | `role="row"`. The expand button sits in a `role="gridcell"` overlay, so it is never a direct child of the row. |

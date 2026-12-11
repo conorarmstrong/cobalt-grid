@@ -170,6 +170,13 @@ A `Date` at exactly midnight UTC shows that UTC day. Any other `Date` shows its 
 | `progress` | Bar and label. The value is 0 to 100 and is clamped | As number | Number |
 | `rating` | Five stars. The value is rounded and clamped to 0 to 5 | As number | Number |
 | `custom` | No built-in renderer. Shows `String(value)`. Supply `cellRenderer` | Text input | Text |
+| `datetime` | A date and time by `locale`, or `yyyy-mm-dd hh:mm`. Reads a `Date` or ISO text | Native date and time input. Stores `yyyy-mm-ddThh:mm` text | Date, with a time box |
+| `time` | A time of day by `locale`, or `HH:mm`. Reads `HH:mm`, `h:mm pm`, a `Date` or ISO text | Native time input. Stores `HH:mm` | Date |
+| `bigint` | A whole number of any size, grouped by `locale`, right aligned. Never rounded | Text. Stores a `bigint` | Number, compared exactly |
+| `object` | JSON text, or what `valueFormatter` returns | Not editable unless `editable` is set. Then JSON text | Text |
+| `actions` | Buttons and a "More actions" menu from `actions(row)`. Holds no data | None. Not sortable, filterable, copied or exported | None |
+
+See [Date and time, big integer and object columns](API.md#date-and-time-big-integer-and-object-columns) and [Row actions](API.md#row-actions).
 
 Sparkline columns are left out of quick search. Formatted text can always be replaced with `valueFormatter`, and whole cells with `cellRenderer`:
 

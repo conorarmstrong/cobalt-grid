@@ -16,6 +16,7 @@ import {
   isFormulaError,
   parseClipboardMatrix,
   coercePastedValue,
+  cellCopyText,
   numberToEditText,
   serializeRangeToTSV,
   isCellEditable,
@@ -41,6 +42,7 @@ import {
   type StaleCheck,
   type ValidationResult,
 } from '@cobalt-grid/core';
+import { useColumnSettings } from './useColumnSettings.js';
 import { createTranslator } from '../components/grid/locale.js';
 import {
   canPasteAddRows,
@@ -58,6 +60,7 @@ import {
   type InvalidEdits,
   type PendingCellEdit,
 } from './cellEditGate.js';
+import { unreadableKey } from '../components/grid/richColumns.js';
 
 // Text that starts like a formula runs as one when pasted into Excel. The copy puts a quote in front of it.
 // Text that already starts with quotes before such a character gets one more, so the grid's own
@@ -428,6 +431,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     engine.setFormat({ locale, currency });
   }, [engine, ownsEngine, locale, currency]);
 
+  useColumnSettings(engine, ownsEngine, options);
+
   useEffect(() => {
     if (options.columns !== prevColsRef.current) {
       prevColsRef.current = options.columns;
@@ -581,7 +586,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           severity: 'warning',
           message:
             unreadableMessageRef.current?.(col) ??
-            text(col.dataType === 'date' ? 'cannotReadDate' : 'cannotReadNumber'),
+            text(unreadableKey(col)),
         };
       }
       errors = merged;
@@ -620,7 +625,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       applyChangeGate<T, E>(edits, source, {
         before: beforeChangeRef.current,
         mode: invalidEditsRef.current,
-        unreadable: (col) => unreadableMessageRef.current?.(col) ?? createTranslator()(col.dataType === 'date' ? 'cannotReadDate' : 'cannotReadNumber'),
+        unreadable: (col) => unreadableMessageRef.current?.(col) ?? createTranslator()(unreadableKey(col)),
         shown: (row, col, stored) => (stable ? sheet.display(row, col) : stored),
       }),
     [sheet, stable]
@@ -783,6 +788,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           const raw = getRawFormulaOrValue(r, c);
           if ((type === undefined || type === 'text') && !(options.enableFormulas !== false && typeof raw === 'string' && raw.startsWith('='))) return `'${v}`;
         }
+        const asText = cols[c] ? cellCopyText(v, cols[c]) : undefined;
+        if (asText !== undefined) return asText;
         // In the form the column's locale reads back, so a paste gives the same number
         return typeof v === 'number' ? numberToEditText(v, cols[c]?.locale) : v;
       };
