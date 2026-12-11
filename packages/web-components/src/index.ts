@@ -14,8 +14,6 @@ import {
   normalizeNumberText,
   revalidateGridRows,
   validateGridRows,
-  numberToEditText,
-  toISODate,
   type CellRange,
   type ColumnDef,
   type GridRow,
@@ -24,7 +22,7 @@ import {
 import { BodyRenderer, type EditingState } from './body.js';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
-import { buildEditor, coerceEditValue, type EditExit } from './editor.js';
+import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { HeaderRenderer } from './header.js';
 import {
   MAX_VIEWPORT_PX,
@@ -154,6 +152,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       isEditable: (col, row) => this.isEditable(col, row),
       focusGrid: () => this.focusGrid(),
       isRtl: () => this.rtl,
+      setCellValue: (row, col, value) => this.commitValue(row, col, value),
     };
   }
 
@@ -696,6 +695,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         if (col && col.suppressMenu !== true) this.openColumnMenu(col.key);
       },
       toggleRow: (r) => this.toggleRow(r),
+      toggleBoolean: (r, c) => this.toggleBoolean(r, c),
       pageRows: () => Math.max(1, Math.floor(this.bodyHeight / this.engine.getDefaultRowHeight()) - 1),
     });
     this.wireEvents();
@@ -736,12 +736,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     };
 
     body.el.addEventListener('mousedown', (e) => {
-      if (isFormField(e.target) || (e.target instanceof Element && e.target.closest('.tog'))) return;
+      const check = e.target instanceof Element && e.target.closest('.cell-check') !== null;
+      if ((isFormField(e.target) && !check) || (e.target instanceof Element && e.target.closest('.tog'))) return;
       const hit = hitOf(e.target);
       if (!hit) return;
       this.selection.onMouseDown(e, hit);
       this.focusGrid();
-      e.preventDefault();
+      // A checkbox needs its default action to toggle
+      if (!check) e.preventDefault();
     });
     body.el.addEventListener('mouseover', (e) => {
       const hit = hitOf(e.target);
@@ -822,25 +824,41 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     return this.sheet.bind(text);
   }
 
-  private makeEditor(row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string): HTMLInputElement {
-    const raw = this.displayValue(row, col);
-    const rawText = raw == null ? '' : typeof raw === 'number' ? numberToEditText(raw, col.locale) : raw instanceof Date ? (toISODate(raw) ?? '') : String(raw);
+  /** Stores a value from the user, validates the row and tells the host. */
+  private commitValue(row: GridRow<T>, col: ColumnDef<T>, typed: unknown): void {
+    // A formula is stored with its references bound to rows and columns
+    const value = typeof typed === 'string' && typed.startsWith('=') ? this.bindTyped(typed) : typed;
+    this.engine.updateCell(row.id, col.key, value);
+    this.runValidation([row.id]);
+    this.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
+  }
+
+  private toggleBoolean(rowIndex: number, colIndex: number): boolean {
+    const s = this.engine.getState();
+    const row = s.visibleRows[rowIndex];
+    const col = s.visibleColumns[colIndex];
+    if (!row || !col || col.dataType !== 'boolean' || !this.isEditable(col, row)) return false;
+    const raw = getCellValue(row, col);
+    if (typeof raw === 'string' && raw.startsWith('=')) return false;
+    this.commitValue(row, col, !toBoolean(raw));
+    return true;
+  }
+
+  private makeEditor(row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string): HTMLInputElement | HTMLSelectElement {
+    const rawText = editText(this.displayValue(row, col), col);
     const finish = () => {
       this.editing = null;
     };
     return buildEditor(
+      col,
       initial ?? rawText,
+      initial !== undefined,
       (text: string, exit: EditExit) => {
         finish();
         if (text === rawText) {
           this.paint();
         } else {
-          const typed = coerceEditValue(col, text);
-          // A formula is stored with its references bound to rows and columns
-          const value = typeof typed === 'string' && typed.startsWith('=') ? this.bindTyped(typed) : typed;
-          this.engine.updateCell(row.id, col.key, value);
-          this.runValidation([row.id]);
-          this.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
+          this.commitValue(row, col, coerceEditValue(col, text));
         }
         if (exit === 'enter') this.selection.select(rowIndex + 1, colIndex);
         else if (exit === 'tab') this.selection.select(rowIndex, colIndex + 1);
@@ -1006,7 +1024,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     });
 
     // An editor whose cell was recycled or scrolled away is gone, so leave edit mode or the keyboard stays dead
-    if (this.editing && !this.body.getCellEl(this.editing.rowIndex, this.editing.colIndex)?.querySelector('input.cell-input')) {
+    if (this.editing && !this.body.getCellEl(this.editing.rowIndex, this.editing.colIndex)?.querySelector('.cell-input')) {
       this.editing = null;
     }
 

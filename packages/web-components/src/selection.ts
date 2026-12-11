@@ -24,6 +24,8 @@ export interface SelectionHooks {
   startEdit(rowIndex: number, colIndex: number, initial?: string): boolean;
   openColumnMenu(colIndex: number): void;
   toggleRow(rowIndex: number): void;
+  /** Flips a boolean cell. False when the cell is not an editable boolean. */
+  toggleBoolean(rowIndex: number, colIndex: number): boolean;
   /** Rows that fit in the viewport, for PageUp and PageDown */
   pageRows(): number;
 }
@@ -197,6 +199,10 @@ export class SelectionController<T extends Record<string, unknown>> {
         return true;
       }
       return false;
+    }
+    if (key === ' ' && !mod && !e.altKey && this.hooks.toggleBoolean(active.rowIndex, active.colIndex)) {
+      e.preventDefault();
+      return true;
     }
     // Typing replaces the cell content, like a spreadsheet
     if (key.length === 1 && !mod && !e.altKey) {

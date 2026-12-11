@@ -16,4 +16,6 @@ export interface GridContext<T extends Record<string, unknown> = Record<string, 
   focusGrid(): void;
   /** True while the grid draws right to left */
   isRtl(): boolean;
+  /** Stores a value the user chose, as an edit does */
+  setCellValue(row: GridRow<T>, col: ColumnDef<T>, value: unknown): void;
 }

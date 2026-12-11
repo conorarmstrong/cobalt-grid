@@ -1,6 +1,7 @@
 import { formatCellValue, getCellValue, validationCellKey, type CellAddress, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import { el, setAttr, setClass, setStyle, syncChildren } from './dom.js';
+import { toBoolean } from './editor.js';
 import { isNumericColumn, type ColInfo, type GridLayout, type Rect, type RowScale } from './layout.js';
 
 interface CellRec<T> {
@@ -13,7 +14,7 @@ interface CellRec<T> {
   formula: boolean;
   text: string;
   /** Present while the cell shows an editor */
-  editor: HTMLInputElement | null;
+  editor: HTMLElement | null;
   /** Key of the structure inside (plain text or toggle plus text) */
   shape: string;
 }
@@ -59,7 +60,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
 
   constructor(
     private ctx: GridContext<T>,
-    private makeEditor: (row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string) => HTMLInputElement
+    private makeEditor: (row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string) => HTMLElement
   ) {
     this.el.appendChild(this.rowsEl);
   }
@@ -183,6 +184,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     let cls = 'cell';
     if (isNumericColumn(col)) cls += ' num';
     else if (col.align === 'right') cls += ' right';
+    if (col.dataType === 'boolean') cls += ' bool';
     for (const r of rects) {
       if (rowIndex < r.r0 || rowIndex > r.r1 || info.ci < r.c0 || info.ci > r.c1) continue;
       cls += ' sel';
@@ -257,6 +259,23 @@ export class BodyRenderer<T extends Record<string, unknown>> {
         span.textContent = label;
         setStyle(node, 'padding-inline-start', `calc(var(--cg-cell-padding) + ${(row.depth ?? 0) * 18}px)`);
         node.replaceChildren(tog, span);
+        cell.shape = shape;
+      }
+    } else if (col.dataType === 'boolean' && !group) {
+      const checked = toBoolean(cell.formula ? this.ctx.evaluateCell(rowIndex, info.ci) : getCellValue(row, col));
+      const editable = this.ctx.isEditable(col, row);
+      const shape = `b|${checked}|${editable}`;
+      if (cell.shape !== shape) {
+        const box = el('input', 'cell-check', { type: 'checkbox', tabindex: '-1', 'aria-label': col.title });
+        box.checked = checked;
+        box.disabled = !editable;
+        // The cell record is current for whichever row and column it shows now
+        box.addEventListener('change', () => {
+          if (cell.row && cell.col) this.ctx.setCellValue(cell.row, cell.col, box.checked);
+          this.ctx.focusGrid();
+        });
+        if (node.style.getPropertyValue('padding-inline-start')) node.style.removeProperty('padding-inline-start');
+        node.replaceChildren(box);
         cell.shape = shape;
       }
     } else if (cell.shape !== `p|${text}`) {

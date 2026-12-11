@@ -78,6 +78,8 @@ button.btn:focus-visible,input:focus-visible,select:focus-visible,.grid:focus-vi
 .row.loading .cell{background:var(--cg-skeleton);background-clip:content-box;padding-top:12px;padding-bottom:12px}
 .cell{display:flex;align-items:center;height:100%;padding:0 var(--cg-cell-padding);border-inline-end:1px solid var(--cg-border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;position:relative;cursor:cell}
 .cell>span{overflow:hidden;text-overflow:ellipsis}
+.cell.bool{justify-content:center}
+.cell-check{margin:0}
 .cell.num{justify-content:flex-end;text-align:end;font-variant-numeric:tabular-nums}
 .pl .cell,.pr .cell{background:var(--cg-pinned-bg)}
 .cell.sel{background-color:var(--cg-range-bg);box-shadow:inset 0 var(--rt,0px) 0 0 var(--cg-accent),inset 0 calc(-1*var(--rb,0px)) 0 0 var(--cg-accent),inset var(--rl,0px) 0 0 0 var(--cg-accent),inset calc(-1*var(--rr,0px)) 0 0 0 var(--cg-accent)}
@@ -105,6 +107,7 @@ button.btn:focus-visible,input:focus-visible,select:focus-visible,.grid:focus-vi
 .fp .seg{display:flex;gap:4px}
 .fp .seg button{flex:1;background:none;border:1px solid var(--cg-border);border-radius:var(--cg-radius-sm);padding:3px 6px;cursor:pointer}
 .fp .seg button[aria-selected=true]{background:var(--cg-accent-soft);border-color:var(--cg-accent)}
+select.cell-input{padding:1px 3px}
 .fp input[type=text],.fp input[type=number],.fp input[type=date],.fp input[type=search],.fp select{background:var(--cg-bg);border:1px solid var(--cg-border);border-radius:var(--cg-radius-sm);padding:4px 8px}
 .fp .list{display:flex;flex-direction:column;max-height:200px;overflow:auto}
 .fp label.ck{display:flex;gap:6px;align-items:center;padding:2px 0}
