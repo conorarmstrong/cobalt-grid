@@ -475,7 +475,7 @@ const ASCII_ORDER_LANGS: ReadonlySet<string> = new Set([
 const PLAIN_ASCII = /^[A-Za-z0-9 ]*$/;
 
 /** True when the ASCII key path orders strings the way the collator for this locale does. */
-export function asciiOrderMatches(locale: string | undefined): boolean {
+function asciiOrderMatches(locale: string | undefined): boolean {
   if (!locale) return true;
   if (/-u-/i.test(locale)) return false;
   return ASCII_ORDER_LANGS.has(locale.split(/[-_]/)[0].toLowerCase());
