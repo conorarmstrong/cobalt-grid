@@ -6,6 +6,7 @@ import type {
   ServerDataSource,
   ServerGroup,
 } from './types.js';
+import { resolveLevelSize } from './server-total.js';
 
 type Query = Omit<ServerBlockRequest, 'startRow' | 'endRow'>;
 
@@ -25,6 +26,8 @@ interface Cached<T> {
 interface Level<T> {
   path: unknown[];
   total: number;
+  /** True when the server gave no total and more rows follow the known ones. */
+  more: boolean;
   /** True once a response has said how many rows or groups this level has. */
   loaded: boolean;
   blocks: Map<number, Cached<T>>;
@@ -83,6 +86,7 @@ export class ServerGroupTree<T = Record<string, unknown>> {
       lv = {
         path,
         total,
+        more: false,
         loaded: false,
         blocks: new Map(),
         inflight: new Map(),
@@ -177,6 +181,37 @@ export class ServerGroupTree<T = Record<string, unknown>> {
     return false;
   }
 
+  /** A cached leaf row by key. */
+  public findRow(rowId: GridRow<T>['id']): GridRow<T> | undefined {
+    for (const lv of this.levels.values()) {
+      for (const block of lv.blocks.values()) {
+        const row = block.rows.find((r) => r.kind !== 'group' && r.id === rowId);
+        if (row) return row;
+      }
+    }
+    return undefined;
+  }
+
+  /** Replace a cached leaf row, found by key, with what `fn` returns. */
+  public mapRow(rowId: GridRow<T>['id'], fn: (row: GridRow<T>) => GridRow<T>): boolean {
+    for (const lv of this.levels.values()) {
+      for (const block of lv.blocks.values()) {
+        const at = block.rows.findIndex((r) => r.kind !== 'group' && r.id === rowId);
+        if (at < 0) continue;
+        block.rows[at] = fn(block.rows[at]);
+        this.notify();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** True when any level has more rows than it has loaded and no total. */
+  public hasMoreRows(): boolean {
+    for (const lv of this.levels.values()) if (lv.more) return true;
+    return false;
+  }
+
   /**
    * The flat row list for the groups that are open. Rows not loaded yet are holes.
    * `wanted`, when given, collects the blocks that hold rows between `range[0]` and
@@ -185,8 +220,9 @@ export class ServerGroupTree<T = Record<string, unknown>> {
   public layout(
     isOpen: (groupKey: string) => boolean,
     range?: [number, number]
-  ): { rows: GridRow<T>[]; wanted: Array<{ level: Level<T>; block: number }> } {
+  ): { rows: GridRow<T>[]; wanted: Array<{ level: Level<T>; block: number }>; loading: number } {
     const rows: GridRow<T>[] = [];
+    let loading = 0;
     const wanted: Array<{ level: Level<T>; block: number }> = [];
     const bs = this.blockSize;
     let idx = 0;
@@ -225,12 +261,19 @@ export class ServerGroupTree<T = Record<string, unknown>> {
           wanted.push({ level: lv, block: b });
         }
       }
+      // With no total, one loading block stands at the end of the level for the next block
+      if (lv.more) {
+        const nextBlock = Math.ceil(lv.total / bs);
+        if (range && idx <= range[1] && idx + bs - 1 >= range[0]) wanted.push({ level: lv, block: nextBlock });
+        idx += bs;
+        loading += bs;
+      }
     };
 
     const root = this.level([], this.rootTotalHint);
     walk(root);
     rows.length = idx;
-    return { rows, wanted };
+    return { rows, wanted, loading };
   }
 
   /**
@@ -281,7 +324,13 @@ export class ServerGroupTree<T = Record<string, unknown>> {
         endRow: blockStart + this.blockSize,
       });
       if (epoch !== this.epoch) return;
-      lv.total = res.totalRows;
+      ({ total: lv.total, more: lv.more } = resolveLevelSize(
+        res,
+        blockStart,
+        res.groups ? res.groups.length : res.rows.length,
+        this.blockSize,
+        { total: lv.loaded ? lv.total : 0, more: lv.more }
+      ));
       lv.loaded = true;
       lv.blocks.set(b, this.build(lv, res, blockStart));
       if (lv.staleInFlight.delete(b)) lv.stale.add(b);

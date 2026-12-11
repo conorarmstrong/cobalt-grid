@@ -1,0 +1,30 @@
+/** What a block response says about the size of its level. */
+export interface TotalSource {
+  totalRows?: number;
+  hasMore?: boolean;
+}
+
+/** The rows known so far and whether more follow. `more` is only ever true when no total is known. */
+export interface LevelSize {
+  total: number;
+  more: boolean;
+}
+
+/**
+ * Work out the size of a level from a block response.
+ *
+ * With `totalRows` the size is known. Without it, the block shows `count` rows from
+ * `blockStart`. A full block with `hasMore` means more follow, so the known size is the
+ * end of this block. Anything else makes this block the last, and the size ends with it.
+ * A block that is not the furthest seen does not move the end back, unless it is the last.
+ */
+export function resolveLevelSize(res: TotalSource, blockStart: number, count: number, blockSize: number, prev: LevelSize): LevelSize {
+  if (typeof res.totalRows === 'number' && Number.isFinite(res.totalRows) && res.totalRows >= 0) {
+    return { total: Math.floor(res.totalRows), more: false };
+  }
+  const end = blockStart + count;
+  if (res.hasMore === true && count >= blockSize) {
+    return end >= prev.total ? { total: end, more: true } : prev;
+  }
+  return { total: end, more: false };
+}

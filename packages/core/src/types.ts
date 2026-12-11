@@ -293,16 +293,77 @@ export interface ServerGroup {
 export interface ServerBlockResponse<T = Record<string, unknown>> {
   /** Rows of the block. Empty when `groups` is set. */
   rows: T[];
-  /** Rows at this level, or groups when `groups` is set. */
-  totalRows: number;
+  /**
+   * Rows at this level, or groups when `groups` is set. Leave it out when the server cannot
+   * count them cheaply, and say with `hasMore` whether the block is the last.
+   */
+  totalRows?: number;
+  /**
+   * Used when `totalRows` is left out. True when rows follow this block. The block must then
+   * be full. Without `totalRows`, false or absent means this block is the last.
+   */
+  hasMore?: boolean;
   /** Set when the request asked for a group level. Then `rows` is empty. */
   groups?: ServerGroup[];
+}
+
+/** One row's edit sent to `ServerDataSource.updateRows`. */
+export interface ServerRowChange<T = Record<string, unknown>> {
+  id: RowId;
+  /** The new value of each edited cell, by column key. */
+  changes: Record<ColumnKey, unknown>;
+  /** The row as the grid now shows it, with the edit applied. */
+  row: T;
+}
+
+/** A change the server refused. Leave out `colKey` to refuse every edited cell of the row. */
+export interface ServerRefusal {
+  id: RowId;
+  colKey?: ColumnKey;
+  message: string;
+  /** A protocol or application error code, shown with the reason. */
+  code?: string;
+  /** The value the cell goes back to. Without it the cell returns to the value it had before the edit. */
+  value?: unknown;
+}
+
+/** What `updateRows`, `addRows` and `removeRows` resolve with. Resolving with nothing accepts everything. */
+export interface ServerEditResult {
+  /** Changes the server refused, with the reason for each. The rest are accepted. */
+  rejected?: ServerRefusal[];
+  /** `addRows` and `removeRows`: the new number of rows, when the server knows it. */
+  totalRows?: number;
+}
+
+/** Why a server-side edit, add or remove did not go through. */
+export interface ServerEditError {
+  kind: 'update' | 'add' | 'remove';
+  message: string;
+  code?: string;
+  /** The rows involved, when the server named them. */
+  rowIds?: RowId[];
 }
 
 export interface ServerDataSource<T = Record<string, unknown>> {
   getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>;
   blockSize?: number;
   maxCachedBlocks?: number;
+  /**
+   * Makes cells editable. Called with the edited cells, one entry per row. The grid shows
+   * the edit at once as pending, and confirms or rolls it back from the result. A rejected
+   * promise refuses the whole call. Without it a server-side grid is read-only.
+   */
+  updateRows?: (changes: ServerRowChange<T>[]) => Promise<ServerEditResult | void>;
+  /**
+   * Adds rows, for the insert row menu items and `engine.addRow`. `index` is the position the
+   * user asked for, when the grid is flat. The server may place the row elsewhere. The grid
+   * refetches afterwards.
+   */
+  addRows?: (rows: T[], options?: { index?: number }) => Promise<ServerEditResult | void>;
+  /** Removes rows by id, for the delete row menu item and `engine.removeRows`. The grid refetches afterwards. */
+  removeRows?: (ids: RowId[]) => Promise<ServerEditResult | void>;
+  /** Called when the server refuses an edit, add or remove, or the call fails. */
+  onEditError?: (error: ServerEditError) => void;
 }
 
 export interface AuditEntry {
@@ -390,6 +451,10 @@ export interface ServerSideState {
   /** True until the first block has arrived */
   initialLoad: boolean;
   error: string | null;
+  /** Set when the data source can update rows, so cells are editable. */
+  editable?: boolean;
+  /** Set while the server has more rows than are loaded and has not given a total. */
+  moreRows?: boolean;
 }
 
 export interface CellUpdate {

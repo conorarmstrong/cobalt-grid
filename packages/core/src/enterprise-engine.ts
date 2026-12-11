@@ -3,6 +3,7 @@ import { filterRows, getCellValue } from './data-pipeline.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
 import { ServerGroupTree } from './server-groups.js';
+import { resolveLevelSize } from './server-total.js';
 import type {
   AggregationFnName,
   AuditEntry,
@@ -1146,6 +1147,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   private cache = new Map<number, CachedBlock<T>>();
   private inflight = new Map<number, Promise<void>>();
   private totalRows = 0;
+  /** True when the server gave no total and more rows follow the ones known. */
+  private more = false;
   private querySignature = '';
   private listeners = new Set<() => void>();
   private epoch = 0;
@@ -1164,6 +1167,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       strictRowKeys?: boolean;
       /** The data field a column reads, for the cells of group rows. */
       fieldFor?: (colKey: ColumnKey) => string;
+      /** Lets the engine lay edits that are still waiting for the server over rows as they load. */
+      decorate?: (row: GridRow<T>) => GridRow<T>;
     } = {}
   ) {
     const bs = dataSource.blockSize ?? 100;
@@ -1189,8 +1194,35 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     for (const l of Array.from(this.listeners)) l();
   }
 
+  /** Rows known so far. The real total, unless `hasMoreRows()` says more follow. */
   public getTotalRows(): number {
     return this.totalRows;
+  }
+
+  /** True when the server gave no total and more rows follow the known ones. */
+  public hasMoreRows(): boolean {
+    return this.more;
+  }
+
+  /** A cached row by key, in a flat block or a group level. */
+  public findRow(rowId: RowId): GridRow<T> | undefined {
+    for (const block of this.cache.values()) {
+      const row = block.rows.find((r) => r.id === rowId);
+      if (row) return row;
+    }
+    return this.groups.findRow(rowId);
+  }
+
+  /** Replace a cached row, found by key, with what `fn` returns. False when no block holds it. */
+  public mapRow(rowId: RowId, fn: (row: GridRow<T>) => GridRow<T>): boolean {
+    for (const block of this.cache.values()) {
+      const at = block.rows.findIndex((r) => r.id === rowId);
+      if (at < 0) continue;
+      block.rows[at] = fn(block.rows[at]);
+      this.notify();
+      return true;
+    }
+    return this.groups.mapRow(rowId, fn);
   }
 
   public getCachedBlockCount(): number {
@@ -1211,6 +1243,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     this.inflight.clear();
     this.stale.clear();
     this.staleInFlight.clear();
+    this.more = false;
     this.groups.reset();
   }
 
@@ -1257,8 +1290,9 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   public setTotalRows(total: number): void {
     if (!Number.isFinite(total) || total < 0) return;
     const next = Math.floor(total);
-    if (next === this.totalRows) return;
+    if (next === this.totalRows && !this.more) return;
     this.totalRows = next;
+    this.more = false;
     for (const k of Array.from(this.cache.keys())) {
       if (k * this.blockSize >= next) {
         this.cache.delete(k);
@@ -1316,7 +1350,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         });
         if (epoch !== this.epoch) return; // stale: invalidated or query changed while in flight
         const normalized = this.normalizeBlock(res.rows, blockStart);
-        this.totalRows = res.totalRows;
+        ({ total: this.totalRows, more: this.more } = resolveLevelSize(res, blockStart, res.rows.length, this.blockSize, {
+          total: this.totalRows,
+          more: this.more,
+        }));
         this.cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.tick });
         if (this.staleInFlight.delete(b)) this.stale.add(b);
         else this.stale.delete(b);
@@ -1369,7 +1406,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         }
         seen.add(id);
       }
-      return { id, data, kind: 'data' };
+      const row: GridRow<T> = { id, data, kind: 'data' };
+      return this.keyOptions.decorate ? this.keyOptions.decorate(row) : row;
     });
   }
 
