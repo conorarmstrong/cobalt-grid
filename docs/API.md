@@ -425,6 +425,14 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `cellClass` | `string \| ((value: unknown, row: GridRow<T>) => string)` | none | Extra class on the cell. |
 | `cellStyle` | `(value: unknown, row: GridRow<T>) => Record<string, string \| number> \| undefined` | none | Inline style for the cell. Width and position set by the grid win. An XLSX export writes the parts a spreadsheet can show. See [XLSX cell styles](#xlsx-cell-styles). |
 | `exportable` | `boolean` | `true` | Set `false` to leave the column out of every export, `exportAs` with a `columns` list and Copy as Markdown. |
+| `lockPosition` | `boolean` | `false` | Keeps the column where it is. A person cannot drag or key it elsewhere, and cannot make a move that shifts it. `engine.moveColumn` still moves it. |
+| `lockPinned` | `boolean` | `false` | Keeps the column pinned or unpinned as it is. The pin entries leave its menu, and a move cannot take it into another pinned zone. `engine.setColumnPinned` still works. |
+| `lockVisible` | `boolean` | `false` | Keeps the column shown or hidden as it is. Hide is disabled in its menu and its checkbox in the columns panel is disabled. `engine.setColumnHidden` still works. |
+| `pinnable` | `boolean` | `true` | Set `false` to take the pin entries out of the column's menu. Same effect as `lockPinned` on the menu. |
+| `hideable` | `boolean` | `true` | Set `false` to disable Hide in the column's menu and its checkbox in the columns panel. Same effect as `lockVisible`. |
+| `groupable` | `boolean` | `true` | Set `false` to take Group by out of the column's menu, and to refuse a drop on the group panel. `engine.setGrouping` still groups by it. |
+| `pasteable` | `boolean` | `true` | Set `false` to skip the column when pasting. Its cells keep their values and count in `skipped`. |
+| `fillable` | `boolean` | `true` | Set `false` to skip the column when filling with the fill handle or the keyboard. |
 | `tooltip` | `(value: unknown, row: GridRow<T>) => string \| undefined` | none | Native `title` text for the cell. A validation message takes priority. |
 | `headerClass` | `string` | none | Extra class on the header cell. |
 | `description` | `string` | none | Header `title` text. Falls back to `title`. |
@@ -1149,6 +1157,7 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `setColumnHidden` | `(colKey: ColumnKey, hidden: boolean) => void` | Shows or hides one column. |
 | `setColumnsHidden` | `(colKeys: ColumnKey[], hidden: boolean) => void` | Several columns, one layout pass. |
 | `moveColumn` | `(fromKey: ColumnKey, toKey: ColumnKey) => void` | Moves a column to the target's position. It adopts the target's pin zone. |
+| `canMoveColumn` | `(fromKey: ColumnKey, toKey: ColumnKey, position?: 'before' \| 'after') => boolean` | Whether a person may make this move. `false` for a column with `reorderable: false` or `lockPosition`, for a move that would shift a `lockPosition` column, and for a `lockPinned` column moved into another pinned zone. The header drag, the keyboard move and the touch drag ask it. `moveColumn` does not. |
 
 ### Selection and editing state
 

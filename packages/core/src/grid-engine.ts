@@ -12,7 +12,8 @@ import {
   type QuickSearchCache,
 } from './data-pipeline.js';
 import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
-import { isMultiSortGesture, limitSortColumns, type MultiSortKey, type SortGesture } from './sort-rules.js';
+import { canMoveColumnTo, movedColumnOrder } from './internal/column-locks.js';
+import { isMultiSortGesture, limitSortColumns, type MultiSortKey, type SortGesture } from './internal/sort-rules.js';
 import { fitWidths } from './column-fit.js';
 import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
 import {
@@ -2278,17 +2279,8 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public moveColumn(fromKey: ColumnKey, toKey: ColumnKey, position?: 'before' | 'after'): void {
     if (fromKey === toKey) return;
-    const order = [...this.state.columnOrder];
-    const fromIdx = order.indexOf(fromKey);
-    const toIdx = order.indexOf(toKey);
-    if (fromIdx === -1 || toIdx === -1) return;
-    order.splice(fromIdx, 1);
-    if (position) {
-      const anchor = order.indexOf(toKey);
-      order.splice(position === 'before' ? anchor : anchor + 1, 0, fromKey);
-    } else {
-      order.splice(toIdx, 0, fromKey);
-    }
+    const order = movedColumnOrder(this.state.columnOrder, fromKey, toKey, position);
+    if (!order) return;
     this.state.columnOrder = order;
     // A column dropped onto a pinned (or unpinned) column adopts that zone
     const target = this.state.columns.find((c) => c.key === toKey);
@@ -2297,6 +2289,14 @@ export class GridEngine<T = Record<string, unknown>> {
       this.state.pinnedColumns = { ...this.state.pinnedColumns, [fromKey]: this.pinOf(target) };
     }
     this.recompute(true, 'columns');
+  }
+
+  /**
+   * Whether a person may move a column there: `reorderable`, `lockPosition` and `lockPinned` allow it.
+   * `moveColumn` does not check, so code can always move columns.
+   */
+  public canMoveColumn(fromKey: ColumnKey, toKey: ColumnKey, position?: 'before' | 'after'): boolean {
+    return canMoveColumnTo(this.state.columnOrder, this.state.columns, (c) => this.pinOf(c), fromKey, toKey, position);
   }
 
   // ==================== SELECTION & EDITING STATE ====================

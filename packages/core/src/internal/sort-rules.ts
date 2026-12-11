@@ -1,4 +1,4 @@
-import type { SortModelItem } from './types.js';
+import type { SortModelItem } from '../types.js';
 
 /**
  * Which gesture adds a column to a multi-column sort. `'any'` takes Shift, Ctrl or Cmd. `'always'`

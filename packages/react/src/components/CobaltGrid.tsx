@@ -88,7 +88,7 @@ import { useScrollAnchor } from './grid/useScrollAnchor.js';
 import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from './grid/editing.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
-import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
+import { canGroupColumn, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowSelection } from './grid/rowSelection.js';
@@ -2277,7 +2277,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             setGroupPanelOver(false);
             const key = draggingColumn.current ?? e.dataTransfer.getData(COLUMN_DRAG_MIME);
             draggingColumn.current = null;
-            if (key && !state.grouping.columns.includes(key)) {
+            const dropped = state.columns.find((c) => c.key === key);
+            if (key && !state.grouping.columns.includes(key) && (!dropped || canGroupColumn(dropped))) {
               engine.setGrouping({ columns: [...state.grouping.columns, key] });
             }
           }}

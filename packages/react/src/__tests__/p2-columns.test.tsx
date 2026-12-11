@@ -209,3 +209,70 @@ describe('header, group header and filter row heights', () => {
     expect(head(m).getAttribute('style')).not.toContain('--cg-');
   });
 });
+
+describe('column locks and switches', () => {
+  // Menus of earlier mounts in the same test stay open, so read the newest popover
+  const lastPopover = () => qa(document.body, '.cg-popover').pop() as HTMLElement;
+  const menuLabels = () => qa(lastPopover(), '[role="menuitem"]').map((b) => b.textContent ?? '');
+  const openMenu = (m: Mounted, key: string) => click(q(header(m, key), '.cg-header-menu-btn') as HTMLElement);
+
+  it('a plain column keeps its pin, group and hide entries', () => {
+    const m = mount();
+    openMenu(m, 'a');
+    const labels = menuLabels();
+    expect(labels).toContain('Pin left');
+    expect(labels).toContain('Hide column');
+    expect(labels.some((l) => l.startsWith('Group by'))).toBe(true);
+  });
+
+  it('lockPinned and pinnable false take the pin entries out of the menu', () => {
+    for (const flag of [{ lockPinned: true }, { pinnable: false }]) {
+      const m = mount({ columns: [{ key: 'a', title: 'A', width: 100, ...flag }, COLS[1]] });
+      openMenu(m, 'a');
+      expect(menuLabels().filter((l) => l.startsWith('Pin'))).toEqual([]);
+      expect(menuLabels()).toContain('Hide column');
+    }
+  });
+
+  it('lockVisible and hideable false disable Hide, and groupable false removes Group by', () => {
+    for (const flag of [{ lockVisible: true }, { hideable: false }]) {
+      const m = mount({ columns: [{ key: 'a', title: 'A', width: 100, ...flag }, COLS[1]] });
+      openMenu(m, 'a');
+      const hide = qa(lastPopover(), '[role="menuitem"]').find((b) => b.textContent === 'Hide column') as HTMLButtonElement;
+      expect(hide.disabled || hide.getAttribute('aria-disabled') === 'true').toBe(true);
+    }
+    const g = mount({ columns: [{ key: 'a', title: 'A', width: 100, groupable: false }, COLS[1]] });
+    openMenu(g, 'a');
+    expect(menuLabels().some((l) => l.startsWith('Group by'))).toBe(false);
+  });
+
+  it('a locked column is not draggable, and a drop that would shift it does nothing', () => {
+    const m = mount({
+      columns: [
+        { key: 'a', title: 'A', width: 100, lockPosition: true },
+        { key: 'n', title: 'N', width: 100 },
+        { key: 'id', title: 'Id', width: 100 },
+      ],
+    });
+    expect(header(m, 'a').getAttribute('draggable')).toBe('false');
+    expect(header(m, 'n').getAttribute('draggable')).toBe('true');
+    expect(m.api.engine.canMoveColumn('id', 'a', 'before')).toBe(false);
+    expect(m.api.engine.canMoveColumn('id', 'n', 'before')).toBe(true);
+  });
+
+  it('pasteable false skips the column and keeps its cells', () => {
+    const m = mount({
+      columns: [
+        { key: 'a', title: 'A', width: 100, editable: true, pasteable: false },
+        { key: 'n', title: 'N', width: 100, editable: true },
+      ],
+    });
+    let result: { applied: number; skipped: number } | undefined;
+    act(() => {
+      result = m.api.pasteTSVAt(0, 0, 'Q\t55');
+    });
+    expect(result).toMatchObject({ applied: 1, skipped: 1 });
+    expect(cellText(m, 0, 0)).toBe('x');
+    expect(cellText(m, 0, 1)).toBe('55');
+  });
+});

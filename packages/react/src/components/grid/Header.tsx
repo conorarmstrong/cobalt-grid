@@ -225,7 +225,7 @@ function HeaderInner<T>({
         style={style}
         title={col.description ?? col.title}
         data-col-key={col.key}
-        draggable={col.reorderable !== false}
+        draggable={col.reorderable !== false && !col.lockPosition}
         onDragStart={(e) => {
           ctx.draggingColumn.current = col.key;
           e.dataTransfer.effectAllowed = 'move';
@@ -252,7 +252,8 @@ function HeaderInner<T>({
           const from = ctx.draggingColumn.current;
           if (from && from !== col.key) {
             const rect = e.currentTarget.getBoundingClientRect();
-            engine.moveColumn(from, col.key, isStartHalf(e.clientX, rect, ctx.rtl) ? 'before' : 'after');
+            const side = isStartHalf(e.clientX, rect, ctx.rtl) ? 'before' : 'after';
+            if (engine.canMoveColumn(from, col.key, side)) engine.moveColumn(from, col.key, side);
           }
           ctx.draggingColumn.current = null;
           setDropTarget(null);

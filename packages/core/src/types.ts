@@ -185,6 +185,25 @@ export interface ColumnDef<T = Record<string, unknown>> {
   description?: string;
   /** Set false to leave the column out of every export and copy as Markdown. Default true. */
   exportable?: boolean;
+  /**
+   * Keeps the column where it is. A person cannot move it, and cannot make a move that shifts it.
+   * `engine.moveColumn` is not refused, so code can still move it.
+   */
+  lockPosition?: boolean;
+  /** Keeps the column pinned or unpinned as it is. The menu and a drag cannot change it, and a move cannot take it to another pinned zone. `setColumnPinned` still works. */
+  lockPinned?: boolean;
+  /** Keeps the column shown, or hidden, as it is. The menu and the columns panel cannot change it. `setColumnHidden` still works. */
+  lockVisible?: boolean;
+  /** Set false to take the pin entries out of the column's menu and refuse a drag to pin it. Default true. */
+  pinnable?: boolean;
+  /** Set false to take Hide out of the column's menu and its checkbox out of the columns panel. Default true. */
+  hideable?: boolean;
+  /** Set false to take Group by out of the column's menu and refuse a drop on the group panel. Default true. */
+  groupable?: boolean;
+  /** Set false to skip this column when pasting. Its cells keep their values. Default true. */
+  pasteable?: boolean;
+  /** Set false to skip this column when filling with the fill handle. Default true. */
+  fillable?: boolean;
   /** Inline style for a cell, computed from its value */
   cellStyle?: (value: unknown, row: GridRow<T>) => Record<string, string | number> | undefined;
   /** Cell tooltip text */

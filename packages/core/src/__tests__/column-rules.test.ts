@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
-import { isMultiSortGesture, limitSortColumns } from '../sort-rules.js';
+import { isMultiSortGesture, limitSortColumns } from '../internal/sort-rules.js';
 import type { GridOptions } from '../types.js';
 
 type Rec = Record<string, unknown>;
@@ -64,5 +64,38 @@ describe('engine multi-column sort rules', () => {
     e.setMultiSort({ key: 'shift' });
     expect(e.isMultiSortGesture({ ctrlKey: true })).toBe(false);
     expect(e.isMultiSortGesture({ shiftKey: true })).toBe(true);
+  });
+});
+
+describe('column locks', () => {
+  const cols = (extra: Record<string, Partial<import('../types.js').ColumnDef<Rec>>> = {}) =>
+    ['a', 'b', 'c', 'd'].map((key) => ({ key, title: key, ...extra[key] }));
+  const eng = (extra: Record<string, Partial<import('../types.js').ColumnDef<Rec>>> = {}) => new GridEngine<Rec>({ columns: cols(extra), rows: [] });
+
+  it('lets a plain column move and refuses reorderable false', () => {
+    const e = eng({ b: { reorderable: false } });
+    expect(e.canMoveColumn('a', 'c', 'after')).toBe(true);
+    expect(e.canMoveColumn('b', 'c', 'after')).toBe(false);
+  });
+
+  it('lockPosition refuses moving it and shifting it, but not moves that leave it alone', () => {
+    const e = eng({ b: { lockPosition: true } });
+    expect(e.canMoveColumn('b', 'd', 'after')).toBe(false);
+    expect(e.canMoveColumn('a', 'c', 'after')).toBe(false);
+    expect(e.canMoveColumn('c', 'd', 'after')).toBe(true);
+    expect(e.canMoveColumn('d', 'c', 'before')).toBe(true);
+  });
+
+  it('lockPinned refuses a move into another pinned zone', () => {
+    const e = eng({ a: { pinned: 'left', lockPinned: true }, c: { pinned: 'left' } });
+    expect(e.canMoveColumn('a', 'd', 'after')).toBe(false);
+    expect(e.canMoveColumn('a', 'c', 'after')).toBe(true);
+    expect(e.canMoveColumn('b', 'a', 'before')).toBe(true);
+  });
+
+  it('moveColumn itself still works for code', () => {
+    const e = eng({ b: { lockPosition: true } });
+    e.moveColumn('b', 'd', 'after');
+    expect(e.getState().columnOrder).toEqual(['a', 'c', 'd', 'b']);
   });
 });

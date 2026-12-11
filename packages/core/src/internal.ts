@@ -3,7 +3,9 @@
  * in any release.
  */
 export * from './internal/clipboard-text.js';
+export * from './internal/column-locks.js';
 export * from './internal/filter-text.js';
 export * from './internal/percent.js';
 export * from './internal/scroll.js';
+export * from './internal/sort-rules.js';
 export * from './internal/zoom.js';

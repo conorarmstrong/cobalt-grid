@@ -147,7 +147,7 @@ export class HeaderNav<T extends Record<string, unknown>> {
       }
       if (mod && e.shiftKey && !e.altKey) {
         const other = layout.cols[target.ci + dir];
-        if (col.reorderable !== false && other) {
+        if (other && engine.canMoveColumn(col.key, other.col.key, dir > 0 ? 'after' : 'before')) {
           engine.moveColumn(col.key, other.col.key, dir > 0 ? 'after' : 'before');
           const pos = engine.getState().visibleColumns.findIndex((c) => c.key === col.key) + 1;
           this.hooks.announce(t('announceColumnMoved', { col: col.title, n: pos }));

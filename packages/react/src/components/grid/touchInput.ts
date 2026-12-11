@@ -3,7 +3,7 @@ import type { CellRange, GridEngine, GridState, RowId } from '@cobalt-grid/core'
 import { createAutoScroller, type AutoScroller, type Insets } from './autoScroll.js';
 import type { HeaderContext } from './Header.js';
 import { isStartHalf, normalizeRect, type ColumnLayout } from './layout.js';
-import { drawnScale } from '@cobalt-grid/core/internal';
+import { canGroupColumn, drawnScale } from '@cobalt-grid/core/internal';
 
 type Ref<V> = { current: V };
 
@@ -473,7 +473,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
         return;
       }
 
-      const movable = col.reorderable !== false;
+      const movable = col.reorderable !== false && !col.lockPosition;
       const x0 = e.clientX;
       const y0 = e.clientY;
       let lx = x0;
@@ -574,9 +574,9 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
             fireMouse('contextmenu', head, x, y, 2);
           } else if (movable && panel) {
             const grouped = sr.current.grouping.columns;
-            if (!grouped.includes(key)) engine.setGrouping({ columns: [...grouped, key] });
+            if (!grouped.includes(key) && canGroupColumn(col)) engine.setGrouping({ columns: [...grouped, key] });
           } else if (movable && hit) {
-            engine.moveColumn(key, hit.key, hit.side);
+            if (engine.canMoveColumn(key, hit.key, hit.side)) engine.moveColumn(key, hit.key, hit.side);
           }
         },
         cancel() {

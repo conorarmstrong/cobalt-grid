@@ -24,6 +24,5 @@ export * from './workbook-provider.js';
 export * from './row-heights.js';
 export * from './find-search.js';
 export * from './column-defaults.js';
-export * from './sort-rules.js';
 export * from './column-groups.js';
 export * from './rich-types.js';
