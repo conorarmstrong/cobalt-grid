@@ -27,6 +27,7 @@ import {
 } from './pending-changes.js';
 import { ServerSideRowModel } from './enterprise-engine.js';
 import { ServerEdits, type ServerEditHost } from './server-edits.js';
+import { withGrandTotal } from './totals.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
 import {
   CellAddress,
@@ -63,6 +64,8 @@ export type RowsChangedListener<T = Record<string, unknown>> = (event: RowsChang
 export interface RowPipelineHook<T = Record<string, unknown>> {
   transformRows?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T>[];
   transformColumns?: (columns: ColumnDef<T>[], state: GridState<T>) => ColumnDef<T>[];
+  /** The pinned grand totals row for the rows that reach the pipeline, or null for none. */
+  grandTotal?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T> | null;
 }
 
 const STATE_SCHEMA_VERSION = 1;
@@ -262,6 +265,7 @@ export class GridEngine<T = Record<string, unknown>> {
         initialLoad: Boolean(options.serverSide),
         error: null,
       },
+      totals: { groupTotals: options.groupTotals ?? null, grandTotal: options.grandTotal ?? null },
     };
 
     if (options.serverSide) {
@@ -802,6 +806,7 @@ export class GridEngine<T = Record<string, unknown>> {
     // Stage 4: paginate
     const { pageRows, pageCount, clampedPageIndex } = paginateRows(processed, s.pagination);
 
+    this.applyGrandTotal(sorted);
     s.processedRows = processed;
     s.visibleRows = pageRows;
     s.totalRowCount = s.rawRows.length;
@@ -1803,13 +1808,35 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public setPinnedTopRows(rows: Array<T | GridRow<T>>): void {
-    this.state.pinnedTopRows = this.normalizeRows(rows, 'pinned-top');
+    this.state.pinnedTopRows = withGrandTotal(this.normalizeRows(rows, 'pinned-top'), this.grandRow?.kind === 'pinned-top' ? this.grandRow : null, 'top');
     this.emit();
   }
 
   public setPinnedBottomRows(rows: Array<T | GridRow<T>>): void {
-    this.state.pinnedBottomRows = this.normalizeRows(rows, 'pinned-bottom');
+    this.state.pinnedBottomRows = withGrandTotal(this.normalizeRows(rows, 'pinned-bottom'), this.grandRow?.kind === 'pinned-bottom' ? this.grandRow : null, 'bottom');
     this.emit();
+  }
+
+  /** The grand totals row now pinned, if any. It sits in `pinnedTopRows` or `pinnedBottomRows` with `total: 'grand'`. */
+  private grandRow: GridRow<T> | null = null;
+
+  private applyGrandTotal(rows: GridRow<T>[]): void {
+    const s = this.state;
+    let grand: GridRow<T> | null = null;
+    if (s.totals.grandTotal) {
+      for (const hook of this.pipelineHooks) if (hook.grandTotal) grand = hook.grandTotal(rows, s) ?? grand;
+    }
+    this.grandRow = grand;
+    s.pinnedTopRows = withGrandTotal(s.pinnedTopRows, grand?.kind === 'pinned-top' ? grand : null, 'top');
+    s.pinnedBottomRows = withGrandTotal(s.pinnedBottomRows, grand?.kind === 'pinned-bottom' ? grand : null, 'bottom');
+  }
+
+  /** Show or hide group totals rows and the grand totals row. Omit a key to leave it as it is. */
+  public setTotals(totals: Partial<GridState<T>['totals']>): void {
+    const next = { ...this.state.totals, ...totals };
+    if (next.groupTotals === this.state.totals.groupTotals && next.grandTotal === this.state.totals.grandTotal) return;
+    this.state.totals = next;
+    this.recompute(true, 'rows');
   }
 
   public getCellValue(row: GridRow<T>, colKey: ColumnKey): unknown {

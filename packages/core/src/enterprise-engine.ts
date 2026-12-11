@@ -19,6 +19,7 @@ import type {
   ServerBlockRequest,
   ServerBlockResponse,
   ServerDataSource,
+  TotalsPosition,
   TreeDataConfig,
 } from './types.js';
 
@@ -136,7 +137,8 @@ export function buildGroupedRows<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
   grouping: GroupingState,
-  labels?: EnterpriseLabels
+  labels?: EnterpriseLabels,
+  options: { totals?: TotalsPosition | null } = {}
 ): GridRow<T>[] {
   if (grouping.columns.length === 0) return rows;
 
@@ -210,6 +212,21 @@ export function buildGroupedRows<T = Record<string, unknown>>(
       });
 
       if (!isExpanded) continue;
+      // The totals row reuses the aggregates worked out for the group row above
+      let totalRow: GridRow<T> | null = null;
+      if (options.totals) {
+        const { [groupCol.field ?? groupCol.key]: _label, ...totals } = summaryData;
+        const name = String(displayValue);
+        totalRow = {
+          id: `total::${groupKey}`,
+          data: totals as T,
+          kind: 'group',
+          total: 'group',
+          depth: depth + 1,
+          groupValue: labels?.total ? labels.total(name) : `Total ${name}`,
+        };
+        if (options.totals === 'top') out.push(totalRow);
+      }
       if (!isLast) {
         buildLevel(bucket.items, depth + 1, groupKey, out);
       } else {
@@ -217,6 +234,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
           out.push({ ...leaf, depth: depth + 1 });
         }
       }
+      if (totalRow && options.totals === 'bottom') out.push(totalRow);
     }
   };
 
@@ -1060,6 +1078,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
   setLabels(labels: EnterpriseLabels | undefined): void;
 } {
   let labels = options.labels;
+  let grandMemo: { rows: GridRow<T>[]; columns: ColumnDef<T>[]; at: TotalsPosition; row: GridRow<T> } | null = null;
   // GridEngine resolves columns BEFORE rows, so pivot columns must be derived here
   // from the same filtered rows the row transform will see (not from a previous run).
   let memo: {
@@ -1097,6 +1116,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
   return {
     setLabels(next) {
       labels = next;
+      grandMemo = null;
     },
     transformRows(rows, state) {
       if (pivotIsActive(state.pivot)) {
@@ -1107,7 +1127,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       if (state.treeData.enabled) {
         next = buildTreeRows(next, state.treeData, state.columns);
       } else if (state.grouping.columns.length > 0) {
-        next = buildGroupedRows(next, state.columns, state.grouping, labels);
+        next = buildGroupedRows(next, state.columns, state.grouping, labels, { totals: state.totals?.groupTotals });
       }
 
       if (state.masterDetail.enabled) {
@@ -1115,6 +1135,28 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       }
 
       return next;
+    },
+    grandTotal(rows, state) {
+      const at = state.totals?.grandTotal;
+      if (!at || pivotIsActive(state.pivot) || state.treeData.enabled) return null;
+      // Group expansion, paging and edits to unrelated state do not change the rows, so keep the answer
+      if (grandMemo && grandMemo.rows === rows && grandMemo.columns === state.columns && grandMemo.at === at) return grandMemo.row;
+      const data: Record<string, unknown> = {};
+      for (const col of state.columns) {
+        if (col.aggFunc === undefined) continue;
+        const vals = new Array<unknown>(rows.length);
+        for (let i = 0; i < rows.length; i++) vals[i] = getCellValue(rows[i], col);
+        data[col.field ?? col.key] = computeAggregation(col.aggFunc, vals, rows);
+      }
+      const row: GridRow<T> = {
+        id: 'total::grand',
+        data: data as T,
+        kind: at === 'top' ? 'pinned-top' : 'pinned-bottom',
+        total: 'grand',
+        groupValue: labels?.grandTotal ?? 'Grand Total',
+      };
+      grandMemo = { rows, columns: state.columns, at, row };
+      return row;
     },
     transformColumns(columns, state) {
       if (!pivotIsActive(state.pivot)) return columns;

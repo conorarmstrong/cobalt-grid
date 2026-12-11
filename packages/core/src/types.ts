@@ -161,6 +161,13 @@ export interface GridRow<T = Record<string, unknown>> {
   groupField?: ColumnKey;
   groupValue?: unknown;
   groupChildCount?: number;
+  /**
+   * Set on a totals row. `'group'` is the row an open group gets from `groupTotals`, `'grand'`
+   * the pinned row from `grandTotal`. Both hold each column's `aggFunc` result, with the label
+   * in `groupValue`. A group totals row has `kind: 'group'`, so it is not editable, selectable
+   * or part of the A1 row numbering.
+   */
+  total?: 'group' | 'grand';
   /** Tree path (e.g. ['Engineering', 'Frontend', 'Alice']) */
   treePath?: string[];
   parentId?: RowId | null;
@@ -215,6 +222,16 @@ export interface PaginationState {
   enabled: boolean;
   pageIndex: number;
   pageSize: number;
+}
+
+/** Where a totals row goes. */
+export type TotalsPosition = 'top' | 'bottom';
+
+export interface TotalsState {
+  /** A totals row at this end of each open group, or `null` for none. */
+  groupTotals: TotalsPosition | null;
+  /** A pinned totals row for the filtered rows, or `null` for none. */
+  grandTotal: TotalsPosition | null;
 }
 
 export interface GroupingState {
@@ -443,6 +460,8 @@ export interface GridState<T = Record<string, unknown>> {
   resolvedWidths: Record<ColumnKey, number>;
   /** Server-side row model status */
   serverSide: ServerSideState;
+  /** Group and grand totals rows. */
+  totals: TotalsState;
 }
 
 export interface ServerSideState {
@@ -588,6 +607,16 @@ export interface GridOptions<T = Record<string, unknown>> {
   maxUndoHistory?: number;
   /** Server-side row model: rows are fetched in blocks as the user scrolls */
   serverSide?: ServerDataSource<T>;
+  /**
+   * Add a totals row at the top or bottom of each open group. Each column with an `aggFunc`
+   * shows its aggregate for the group. Client-side grouping only.
+   */
+  groupTotals?: TotalsPosition;
+  /**
+   * Pin a totals row for the filtered rows, over all pages, at the top or bottom. Works with or
+   * without grouping. Not for tree data, pivots or server-side grids.
+   */
+  grandTotal?: TotalsPosition;
 }
 
 export interface VirtualRange {
@@ -637,7 +666,7 @@ export function createGridRowsFromRecords<T extends Record<string, unknown>>(
 const GRID_ROW_KEY_TABLE: Record<keyof GridRow, true> = {
   id: true, data: true, kind: true, depth: true, groupKey: true, groupField: true, groupValue: true,
   groupChildCount: true, treePath: true, parentId: true, hasChildren: true, isExpanded: true,
-  masterRowId: true, height: true, formulas: true,
+  masterRowId: true, height: true, formulas: true, total: true,
 };
 const GRID_ROW_KEYS: ReadonlySet<string> = new Set(Object.keys(GRID_ROW_KEY_TABLE));
 
