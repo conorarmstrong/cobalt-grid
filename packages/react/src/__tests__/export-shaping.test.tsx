@@ -49,7 +49,7 @@ async function csvOf(api: React.MutableRefObject<CobaltGridApi<Rec> | null>, opt
   if (!blob) return null;
   return new Promise<string>((done) => {
     const r = new FileReader();
-    r.onload = () => done(String(r.result).replace(/^﻿/, '').trim());
+    r.onload = () => done(String(r.result).replace(/^\uFEFF/, '').trim());
     r.readAsText(blob as Blob);
   });
 }

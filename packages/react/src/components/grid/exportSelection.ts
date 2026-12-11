@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- the options are not generic over the row type */
 import type { ColumnDef, ExportExtraCell, ExportShape, GridRow, GridState, XlsxSheetOptions } from '@cobalt-grid/core';
 
 /** Which rows and columns an export holds, and how the file is made. */
