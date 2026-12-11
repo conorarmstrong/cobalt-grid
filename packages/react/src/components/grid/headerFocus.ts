@@ -174,7 +174,7 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
       }
       if (mod && e.shiftKey && !e.altKey) {
         const other = lay.columns[target.ci + dir];
-        if (col.reorderable !== false && other) {
+        if (other && o.ctx.engine.canMoveColumn(col.key, other.key, dir > 0 ? 'after' : 'before')) {
           const was = o.ctx.engine.getState().visibleColumns.findIndex((c) => c.key === col.key) + 1;
           o.ctx.engine.moveColumn(col.key, other.key, dir > 0 ? 'after' : 'before');
           const pos = o.ctx.engine.getState().visibleColumns.findIndex((c) => c.key === col.key) + 1;
@@ -235,7 +235,7 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
     // Act on the focused cell
     if (key === 'Enter' || key === ' ' || key === 'F2') {
       if (target.level === 'header' && key !== 'F2') {
-        if (col.sortable !== false) o.ctx.engine.toggleSort(col.key, e.shiftKey || mod);
+        if (col.sortable !== false) o.ctx.engine.toggleSort(col.key, o.ctx.engine.isMultiSortGesture({ shiftKey: e.shiftKey, ctrlKey: mod }));
       } else if (targetBand !== null && key !== 'F2') {
         const path = groupPath(col);
         const name = path[targetBand] ?? '';

@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ColumnDef, ColumnFilter, GridEngine, GridState } from '@cobalt-grid/core';
+import type { ColumnDef, ColumnFilter, GridEngine, GridState, SortDirection } from '@cobalt-grid/core';
 import { COMPONENT_FILTER_OPERATOR, filterConditions } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import {
@@ -16,6 +16,7 @@ import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
 import { selectionSummary } from './rowSelection.js';
 import { HeaderBands } from './HeaderBands.js';
 import { menusPart } from '../lazyParts.js';
+import { columnsPart } from '../lazyParts.js';
 
 export const COLUMN_DRAG_MIME = 'application/x-cg-column';
 
@@ -34,6 +35,8 @@ export interface HeaderContext<T> {
   rtl: boolean;
   /** Select every cell, from the corner of the row numbers column */
   selectAllCells?: () => void;
+  /** Select a column's cells from its header, for `selectColumnOnHeaderClick`. Returns true when it did. */
+  selectColumn?: (colIndex: number, mods: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => boolean;
 }
 
 export interface HeaderProps<T> {
@@ -220,6 +223,27 @@ function HeaderInner<T>({
     };
   };
 
+  // A header component builds its controls with code that loads on first use. The title shows until then.
+  useSyncExternalStore(columnsPart.subscribe, columnsPart.status, () => 'idle' as const);
+  const customHeader = (col: CobaltGridColumn<T>, sort: { direction: SortDirection; order: number } | null, filtered: boolean) => {
+    const loaded = columnsPart.get();
+    if (!loaded || !col.headerComponent) {
+      columnsPart.request();
+      return col.title;
+    }
+    return loaded.renderHeaderComponent({
+      render: col.headerComponent,
+      col,
+      t,
+      sort,
+      sortCount: state.sortModel.length,
+      filtered,
+      menuOn: enableColumnMenu && !col.suppressMenu,
+      toggleSort: (multi) => engine.toggleSort(col.key, multi ?? false),
+      openMenu: (anchor, tab) => ctx.openMenu(col, anchor.getBoundingClientRect(), tab),
+    });
+  };
+
   const renderHeaderCell = (ci: number) => {
     const col = layout.columns[ci] as CobaltGridColumn<T>;
     const { style, cls } = zoneStyle(ci);
@@ -239,11 +263,11 @@ function HeaderInner<T>({
         role="columnheader"
         aria-colindex={ci + 1}
         aria-sort={sortItem ? (sortItem.direction === 'asc' ? 'ascending' : 'descending') : sortable ? 'none' : undefined}
-        className={`cg-header-cell${cls}${numeric ? ' cg-header-right' : ''}${sortItem ? ' cg-header-sorted' : ''}${isDrop ? ` cg-drop-${dropTarget?.side}` : ''}${col.headerClass ? ` ${col.headerClass}` : ''}${headerFocus?.level === 'header' && headerFocus.ci === ci ? ' cg-header-focused' : ''}`}
+        className={`cg-header-cell${cls}${numeric ? ' cg-header-right' : ''}${sortItem ? ' cg-header-sorted' : ''}${isDrop ? ` cg-drop-${dropTarget?.side}` : ''}${col.headerClass ? ` ${col.headerClass}` : ''}${col.headerOrientation === 'vertical' ? ' cg-header-vertical' : ''}${headerFocus?.level === 'header' && headerFocus.ci === ci ? ' cg-header-focused' : ''}`}
         style={style}
         title={col.description ?? col.title}
         data-col-key={col.key}
-        draggable={col.reorderable !== false}
+        draggable={col.reorderable !== false && !col.lockPosition}
         onDragStart={(e) => {
           ctx.draggingColumn.current = col.key;
           e.dataTransfer.effectAllowed = 'move';
@@ -270,13 +294,15 @@ function HeaderInner<T>({
           const from = ctx.draggingColumn.current;
           if (from && from !== col.key) {
             const rect = e.currentTarget.getBoundingClientRect();
-            engine.moveColumn(from, col.key, isStartHalf(e.clientX, rect, ctx.rtl) ? 'before' : 'after');
+            const side = isStartHalf(e.clientX, rect, ctx.rtl) ? 'before' : 'after';
+            if (engine.canMoveColumn(from, col.key, side)) engine.moveColumn(from, col.key, side);
           }
           ctx.draggingColumn.current = null;
           setDropTarget(null);
         }}
         onClick={(e) => {
-          if (sortable) engine.toggleSort(col.key, e.shiftKey || e.metaKey || e.ctrlKey);
+          if (ctx.selectColumn?.(ci, e)) return;
+          if (sortable) engine.toggleSort(col.key, engine.isMultiSortGesture(e));
         }}
         onContextMenu={(e) => {
           if (!enableColumnMenu || col.suppressMenu) return;
@@ -284,16 +310,20 @@ function HeaderInner<T>({
           ctx.openMenu(col, new DOMRect(e.clientX, e.clientY, 0, 0), 'general');
         }}
       >
-        <span className="cg-header-label">
-          {col.headerRenderer ? col.headerRenderer(col) : col.title}
+        <span className={`cg-header-label${col.wrapHeader ? ' cg-header-wrap' : ''}`}>
+          {col.headerComponent
+            ? customHeader(col, sortItem ? { direction: sortItem.direction, order: sortIdx + 1 } : null, hasFilter)
+            : col.headerRenderer
+              ? col.headerRenderer(col)
+              : col.title}
         </span>
-        {sortItem && (
+        {!col.headerComponent && sortItem && (
           <span className="cg-sort-indicator">
             <Icon name={sortItem.direction === 'asc' ? 'sortAsc' : 'sortDesc'} size={12} />
             {state.sortModel.length > 1 && <span className="cg-sort-order">{sortIdx + 1}</span>}
           </span>
         )}
-        {hasFilter && (
+        {!col.headerComponent && hasFilter && (
           <button
             type="button"
             className="cg-header-btn cg-header-btn-active"
@@ -307,7 +337,7 @@ function HeaderInner<T>({
             <Icon name="filter" size={12} />
           </button>
         )}
-        {enableColumnMenu && !col.suppressMenu && (
+        {!col.headerComponent && enableColumnMenu && !col.suppressMenu && (
           <button
             type="button"
             className="cg-header-btn cg-header-menu-btn"

@@ -13,6 +13,9 @@ import {
   type QuickSearchCache,
 } from './data-pipeline.js';
 import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
+import { columnLayoutOf, COLUMN_RESET_PARTS } from './internal/column-reset.js';
+import { canMoveColumnTo, movedColumnOrder } from './internal/column-locks.js';
+import { isMultiSortGesture, limitSortColumns, type MultiSortKey, type SortGesture } from './internal/sort-rules.js';
 import { fitWidths } from './column-fit.js';
 import { computeFacets, type FilterFacets } from './filter-facets.js';
 import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
@@ -48,6 +51,7 @@ import {
   ColumnDef,
   ColumnFilter,
   ColumnKey,
+  ColumnResetPart,
   CompoundFilter,
   FilterOperator,
   GridOptions,
@@ -152,6 +156,8 @@ export class GridEngine<T = Record<string, unknown>> {
   private userSizedColumns = new Set<ColumnKey>();
   private viewportWidth = 0;
   private sortCycle: GridOptions<T>['sortCycle'];
+  private multiSortKey: MultiSortKey | undefined;
+  private maxSortColumns: number | undefined;
   private fitMode: GridOptions<T>['fitColumns'];
   private fitOnce = false;
 
@@ -208,6 +214,8 @@ export class GridEngine<T = Record<string, unknown>> {
     this.format = { locale: options.locale, currency: options.currency };
     this.baseColumns = options.columns;
     this.sortCycle = options.sortCycle;
+    this.multiSortKey = options.multiSortKey;
+    this.maxSortColumns = options.maxSortColumns;
     this.fitMode = options.fitColumns;
     this.defaultColumnWidth = options.defaultColumnWidth ?? 150;
     this.getRowId = options.getRowId;
@@ -2316,7 +2324,21 @@ export class GridEngine<T = Record<string, unknown>> {
     this.sortCycle = cycle;
   }
 
+  /** Change `multiSortKey` and `maxSortColumns`. */
+  public setMultiSort(rule: { key?: MultiSortKey; max?: number }): void {
+    this.multiSortKey = rule.key;
+    this.maxSortColumns = rule.max;
+  }
+
+  /** True when a click or key press with these modifiers adds to a multi-column sort, under `multiSortKey`. */
+  public isMultiSortGesture(e: SortGesture): boolean {
+    return isMultiSortGesture(this.multiSortKey, e);
+  }
+
   public toggleSort(colKey: ColumnKey, multi = false): void {
+    // The rule has the last word, so a caller that always passes true still gets a single sort under 'never'
+    if (this.multiSortKey === 'never') multi = false;
+    else if (this.multiSortKey === 'always') multi = true;
     const existingIdx = this.state.sortModel.findIndex((s) => s.colKey === colKey);
     let next: SortModelItem[] = multi ? [...this.state.sortModel] : [];
     const cycle = this.getSortCycle(colKey);
@@ -2339,7 +2361,7 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
 
-    this.state.sortModel = next;
+    this.state.sortModel = multi ? limitSortColumns(next, this.maxSortColumns) : next;
     this.recompute(true, 'rows');
   }
 
@@ -2537,17 +2559,8 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public moveColumn(fromKey: ColumnKey, toKey: ColumnKey, position?: 'before' | 'after'): void {
     if (fromKey === toKey) return;
-    const order = [...this.state.columnOrder];
-    const fromIdx = order.indexOf(fromKey);
-    const toIdx = order.indexOf(toKey);
-    if (fromIdx === -1 || toIdx === -1) return;
-    order.splice(fromIdx, 1);
-    if (position) {
-      const anchor = order.indexOf(toKey);
-      order.splice(position === 'before' ? anchor : anchor + 1, 0, fromKey);
-    } else {
-      order.splice(toIdx, 0, fromKey);
-    }
+    const order = movedColumnOrder(this.state.columnOrder, fromKey, toKey, position);
+    if (!order) return;
     this.state.columnOrder = order;
     // A column dropped onto a pinned (or unpinned) column adopts that zone
     const target = this.state.columns.find((c) => c.key === toKey);
@@ -2556,6 +2569,33 @@ export class GridEngine<T = Record<string, unknown>> {
       this.state.pinnedColumns = { ...this.state.pinnedColumns, [fromKey]: this.pinOf(target) };
     }
     this.recompute(true, 'columns');
+  }
+
+  /**
+   * Puts the column layout back as the column definitions give it: their order, `width`, `hidden`
+   * and `pinned`. Name `parts` to reset only those: `'order'`, `'widths'`, `'visibility'`, `'pinning'`.
+   * Sorting, filters and grouping are not touched. A width the user set stops counting as theirs.
+   */
+  public resetColumns(parts?: ColumnResetPart[]): void {
+    const want = new Set<ColumnResetPart>(parts ?? COLUMN_RESET_PARTS);
+    const layout = columnLayoutOf(this.baseColumns);
+    const s = this.state;
+    if (want.has('order')) s.columnOrder = layout.order;
+    if (want.has('widths')) {
+      s.columnWidths = layout.widths;
+      this.userSizedColumns = new Set();
+    }
+    if (want.has('visibility')) s.hiddenColumns = layout.hidden;
+    if (want.has('pinning')) s.pinnedColumns = layout.pinned;
+    this.recompute(true, 'columns');
+  }
+
+  /**
+   * Whether a person may move a column there: `reorderable`, `lockPosition` and `lockPinned` allow it.
+   * `moveColumn` does not check, so code can always move columns.
+   */
+  public canMoveColumn(fromKey: ColumnKey, toKey: ColumnKey, position?: 'before' | 'after'): boolean {
+    return canMoveColumnTo(this.state.columnOrder, this.state.columns, (c) => this.pinOf(c), fromKey, toKey, position);
   }
 
   // ==================== SELECTION & EDITING STATE ====================
@@ -2945,7 +2985,13 @@ export class GridEngine<T = Record<string, unknown>> {
    * whole number from 1 to 10000 and widths must be finite and above zero. What is not valid is left
    * out, the rest is applied, and what was left out is returned.
    */
-  public restoreState(snapshot: Partial<SerializedGridState>): RestoreReport {
+  public restoreState(snapshot: Partial<SerializedGridState>, options?: { only?: Array<keyof SerializedGridState> }): RestoreReport {
+    // Only the named parts of a saved layout are applied
+    if (options?.only && isRecord(snapshot)) {
+      const part: Record<string, unknown> = {};
+      for (const k of options.only) if (k in snapshot) part[k] = (snapshot as Record<string, unknown>)[k];
+      snapshot = part as Partial<SerializedGridState>;
+    }
     const dropped: RestoreReport['dropped'] = [];
     const drop = (path: string, reason: string) => void dropped.push({ path, reason });
     if (!isRecord(snapshot)) {

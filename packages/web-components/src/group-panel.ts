@@ -1,4 +1,5 @@
 import type { GridState } from '@cobalt-grid/core';
+import { canGroupColumn } from '@cobalt-grid/core/internal';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import type { DragState } from './header.js';
@@ -22,7 +23,8 @@ export class GroupPanel<T extends Record<string, unknown>> {
       const key = drag.key;
       drag.key = null;
       const columns = ctx.engine.getState().grouping.columns;
-      if (key && !columns.includes(key)) ctx.engine.setGrouping({ columns: [...columns, key] });
+      const dropped = ctx.engine.getState().columns.find((c) => c.key === key);
+      if (key && !columns.includes(key) && (!dropped || canGroupColumn(dropped))) ctx.engine.setGrouping({ columns: [...columns, key] });
     });
   }
 

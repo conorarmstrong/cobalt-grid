@@ -78,6 +78,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'formulaAssist' \| 'sheetDialogs'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'formulaAssist'` is the help while a formula is typed. `'sheetDialogs'` is the note editor and the conditional formatting panel. |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'sidebar' \| 'panels'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'sidebar'` is the side bar. `'panels'` is the code behind `tooltips`, `enableFullScreen` and `persistState`. |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'expression' \| 'content' \| 'footer' \| 'infer'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'expression'` reads calculated columns and draws their form, `'content'` draws tags, links, pictures, avatars, buttons and Markdown, `'footer'` draws column footers and `'infer'` reads column types from the data. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'columns'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'columns'` is the code for header drags that pin and hide, `selectColumnOnHeaderClick`, `headerHeight: 'auto'`, `headerComponent` and `columnGroupShow`. |
 | `CorePart` | core, web-components | `'formulas' \| 'export'`. What `preload` takes elsewhere. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
 | `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |
@@ -118,6 +119,13 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `selectRowOnClick` | `boolean` | `false` | Click a row to select it. In multiple mode Shift selects the rows back to the last one clicked and Ctrl or Cmd toggles a row. A plain click selects that row alone. It adds no checkbox column, and works with or without `enableRowSelection`. Space selects the active row from the keyboard. Rows `isRowSelectable` refuses are skipped. See [Row selection](#row-selection). |
 | `rowNumbers` | `boolean \| { width?: number }` | `false` | A column at the start edge, after the drag and checkbox columns, that numbers the rows. See [Row numbers](#row-numbers). |
 | `testIds` | `boolean` | `false` | Puts `data-row-id` on each row and `data-col-key` on each cell, so tests can find them. Header cells always have `data-col-key`. Read when a row is drawn. See [Test helpers](#test-helpers). |
+| `selectColumnOnHeaderClick` | `boolean` | `false` | A header click selects the cells of the column and no longer sorts. Shift selects the columns from the active cell's column, and Ctrl or Cmd adds the column to the selection. Ctrl + Space selects the active cell's column. Sort with Enter on a header, or from the column menu. |
+| `headerHeight` | `number \| 'auto'` | theme | The height in pixels of the row of column names. It sets `--cg-header-height` on the header. Without it the theme decides, 38 px or 30 px when compact. `'auto'` grows the row to fit columns with `wrapHeader` or a vertical `headerOrientation`, measured from the column titles and widths, and never below the theme's height. The grid measures the header, so the rows keep their place. |
+| `groupHeaderHeight` | `number` | `28` | The height in pixels of each row of group headers. It sets `--cg-group-header-height`. |
+| `floatingFilterHeight` | `number` | `32` | The height in pixels of the floating filter row. It sets `--cg-filter-row-height`. |
+| `autoSizeOptions` | `AutoSizeOptions` | none | How the column menu, a double click on a resize handle, `fitColumns: 'content'` and `api.autoSizeColumns` fit columns to content. `skipHeader` leaves the header text out. `ignoreOutliers` ignores cells wider than the third quartile plus 1.5 times the spread between the quartiles. `measureCell` gives the width of one cell in pixels, or `undefined` to keep the grid's. See [AutoSizeOptions](#autosizeoptions). |
+| `dragToPin` | `boolean` | `false` | Drag a column header to within 40 px of the start or end edge of the grid and drop it to pin it there. The edge is shaded while the header is over it. A pinned column dropped on an unpinned one is unpinned, as before. Columns with `lockPinned` or `pinnable: false` are left alone. Mouse and pen only. The column menu does the same from the keyboard. |
+| `dragToHide` | `boolean` | `false` | Drag a column header out of the grid and drop it to hide it. The last visible column, and columns with `lockVisible` or `hideable: false`, stay. Mouse and pen only. The column menu does the same from the keyboard. |
 | `getRowClass` | `(row: GridRow<T>) => string \| undefined \| null \| false` | none | A class name for a row. Runs for body, group and pinned rows. See [Row class and style](#row-class-and-style). |
 | `getRowStyle` | `(row: GridRow<T>) => React.CSSProperties \| undefined \| null` | none | An inline style for a row. Runs for body, group and pinned rows. The row keeps its own position, height and width. See [Row class and style](#row-class-and-style). |
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
@@ -386,6 +394,8 @@ interface RemoteCursor {
 | `strictRowKeys` | `boolean` | `false` | Read once at creation. Throws `RowKeyError` for a row with no real key and for a repeated key. See [Row keys and row events](#row-keys-and-row-events). |
 | `defaultColumnWidth` | `number` | `150` | Read once at creation. |
 | `sortCycle` | `Array<SortDirection \| null>` | `['asc', 'desc', null]` | Live. The order a header click, Enter on a header and `engine.toggleSort` go through, where `null` is unsorted. `['desc', 'asc', null]` starts with descending. A cycle without `null` never returns to unsorted from the header, and the column menu still has Clear sort. A column's own `sortCycle` wins. The column menu lists only the directions the cycle holds, in its order. |
+| `multiSortKey` | `'any' \| 'shift' \| 'ctrl' \| 'always' \| 'never'` | `'any'` | Live. Which gesture adds a column to a multi-column sort, for a header click and for Enter or Space on a header. `'any'` takes Shift, Ctrl or Cmd. `'shift'` takes Shift only. `'ctrl'` takes Ctrl or Cmd. `'always'` makes every plain click add to the sort. `'never'` keeps one sorted column, and `engine.toggleSort(key, true)` then sorts by that column alone. |
+| `maxSortColumns` | `number` | none | Live. The most columns a multi-column sort holds. Adding one more drops the oldest. It limits `toggleSort` and header gestures. `setSortModel` sets exactly the model you pass. |
 | `fitColumns` | `'width' \| 'content'` | none | Live. `'width'` scales the columns that can be resized so that together they fill the grid, as the grid or the window changes size. Columns with `resizable: false`, columns with `flex`, and columns the user has resized keep their width and the rest share what is left, within each column's `minWidth` and `maxWidth`. Turning it off brings back the set widths. `'content'` fits columns to what they hold once, when rows first arrive, as `api.autoSizeColumns` does. A column the user resized is left alone. Neither counts as the user's own resize. |
 | `sortModel` | `SortModelItem[]` | `[]` | Initial value, or controlled with `onSortModelChange`. See [Controlled props](#controlled-props). |
 | `filters` | `ColumnFilter[]` | `[]` | Initial value, or controlled with `onFiltersChange`. See [Controlled props](#controlled-props). |
@@ -507,6 +517,15 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `cellClass` | `string \| ((value: unknown, row: GridRow<T>) => string)` | none | Extra class on the cell. |
 | `cellStyle` | `(value: unknown, row: GridRow<T>) => Record<string, string \| number> \| undefined` | none | Inline style for the cell. Width and position set by the grid win. An XLSX export writes the parts a spreadsheet can show. See [XLSX cell styles](#xlsx-cell-styles). |
 | `exportable` | `boolean` | `true` | Set `false` to leave the column out of every export, `exportAs` with a `columns` list and Copy as Markdown. |
+| `lockPosition` | `boolean` | `false` | Keeps the column where it is. A person cannot drag or key it elsewhere, and cannot make a move that shifts it. `engine.moveColumn` still moves it. |
+| `lockPinned` | `boolean` | `false` | Keeps the column pinned or unpinned as it is. The pin entries leave its menu, and a move cannot take it into another pinned zone. `engine.setColumnPinned` still works. |
+| `lockVisible` | `boolean` | `false` | Keeps the column shown or hidden as it is. Hide is disabled in its menu and its checkbox in the columns panel is disabled. `engine.setColumnHidden` still works. |
+| `pinnable` | `boolean` | `true` | Set `false` to take the pin entries out of the column's menu. Same effect as `lockPinned` on the menu. |
+| `hideable` | `boolean` | `true` | Set `false` to disable Hide in the column's menu and its checkbox in the columns panel. Same effect as `lockVisible`. |
+| `groupable` | `boolean` | `true` | Set `false` to take Group by out of the column's menu, and to refuse a drop on the group panel. `engine.setGrouping` still groups by it. |
+| `pasteable` | `boolean` | `true` | Set `false` to skip the column when pasting. Its cells keep their values and count in `skipped`. |
+| `fillable` | `boolean` | `true` | Set `false` to skip the column when filling with the fill handle or the keyboard. |
+| `columnGroupShow` | `'open' \| 'closed'` | none | With `groupHeader`: show the column only while its innermost group is open, or only while it is collapsed. Columns of that group with neither setting always show. A group with any such column does not keep its first column when it collapses, so leave at least one column that always shows. A `'closed'` column starts hidden, as groups start open. It uses the same hidden state as the columns panel. React only. |
 | `tooltip` | `(value: unknown, row: GridRow<T>) => string \| undefined` | none | Native `title` text for the cell. A validation message takes priority. |
 | `headerClass` | `string` | none | Extra class on the header cell. |
 | `description` | `string` | none | Header `title` text. Falls back to `title`. |
@@ -631,6 +650,9 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `step` | `number` | How far Up and Down move a number in the editor, and the step of the slider and stepper. Without it the arrow keys do nothing in a plain number editor. |
 | `editDecimals` | `number` | Rounds edited numbers to this many decimal places before they are stored. Unlike `decimals`, which only formats, this changes the stored value. |
 | `mask` | `string` | The pattern of a `'mask'` editor. `#` takes a digit, `A` a letter, `*` either, and any other character is fixed text. For example `(###) ###-####`. |
+| `headerComponent` | `(params: HeaderComponentParams<T>) => React.ReactNode` | Draws the whole content of the header cell and places the sort mark, filter button and menu button itself, so the grid draws none of them. Click, drag, resize, keyboard sorting and the right-click menu stay with the cell. A click inside the component also reaches the cell and sorts, so call `stopPropagation` on controls of your own. It replaces `headerRenderer`. See [HeaderComponentParams](#headercomponentparams). |
+| `wrapHeader` | `boolean` | `false` | Lets the header text wrap onto several lines, in place of an ellipsis. Give the row room with the grid's `headerHeight`, or `'auto'`. A column spanned by a group header already shares the group's cell: see `groupHeader`. |
+| `headerOrientation` | `'horizontal' \| 'vertical'` | `'horizontal'` | `'vertical'` runs the header text from bottom to top, for narrow columns. Use `headerHeight: 'auto'` or a number tall enough for the title. |
 | `rowHeader` | `boolean` | The cells of this column name their row. They get `role="rowheader"` instead of `gridcell`, so a screen reader reads the cell as the heading of its row. The header stays a `columnheader`. |
 | `footerRenderer` | `(params: { column, value, text, context? }) => React.ReactNode` | Draws the column's footer cell. `value` is the aggregate and `text` the text the grid would show. A renderer that throws shows `text`. |
 
@@ -789,6 +811,33 @@ The column cannot be sorted, filtered, edited, searched, copied (it copies as an
 | `disabled` | `boolean` | Shows the button disabled. |
 | `href` | `string` | Makes the action a link. |
 | `inMenu` | `boolean` | Puts the action in the overflow menu. |
+
+### AutoSizeOptions
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `skipHeader` | `boolean` | Leave the header text out of the measure. Default `false`. |
+| `ignoreOutliers` | `boolean` | Ignore cells wider than the third quartile plus 1.5 times the spread between the quartiles. Fewer than four cells are all kept. Default `false`. |
+| `measureCell` | `(params: AutoSizeCellParams<T>) => number \| undefined` | The width of one cell in pixels, in place of the grid's measure. `undefined` keeps the grid's. It runs for each sampled cell, up to 300 rows, so keep it quick. |
+
+`AutoSizeCellParams` is `{ row, column, value, text, width }`. `text` is what the cell shows and `width` is the grid's own measure with padding.
+
+### HeaderComponentParams
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `column` | `ColumnDef<T>` | The column. |
+| `title` | `string` | The column title. |
+| `sortDirection` | `SortDirection \| null` | The sort on this column, or `null`. |
+| `sortOrder` | `number \| null` | The column's place in a multi-column sort, from 1. `null` when it is not sorted. |
+| `sortCount` | `number` | How many columns the sort holds. |
+| `filtered` | `boolean` | A filter is set on the column. |
+| `sortable` | `boolean` | `sortable` is not `false`. |
+| `toggleSort` | `(multi?: boolean) => void` | Sorts as a header click does. `multi` adds the column to the sort. |
+| `openMenu` | `(anchor: Element, tab?: 'general' \| 'filter') => void` | Opens the column menu below `anchor`. Does nothing when `enableColumnMenu` is off or the column sets `suppressMenu`. |
+| `sortIndicator` | `React.ReactNode` | The grid's own sort arrow and order number. `null` when the column is not sorted. |
+| `filterButton` | `React.ReactNode` | The grid's filter button. `null` when no filter is set. |
+| `menuButton` | `React.ReactNode` | The grid's menu button. `null` when the menu is off for this column. |
 
 ### AggregationFnName
 
@@ -1275,8 +1324,10 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `getScrollPosition` | `() => ScrollPosition` | The scroll position as `{ top, left }`, in pixels of the sheet. In a scaled grid of very many rows `top` is the position on the full sheet. `left` is a distance from the start edge in both directions. |
 | `scrollTo` | `(position: Partial<ScrollPosition>) => void` | Scrolls to a pixel position of the sheet. Leave out `top` or `left` to keep that axis. Values are clamped by the browser. To restore a position, pass what `getScrollPosition` returned once the rows are in place. With `serverSide`, rows past those loaded do not exist yet. |
 | `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
+| `autoSizeColumns` | `(colKeys?: string[], options?: AutoSizeOptions) => void` | Fits columns to content. Omit `colKeys` to fit every visible column. `options` overrides the grid's `autoSizeOptions` for this call. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
+| `resetColumns` | `(parts?: ColumnResetPart[]) => void` | As the engine's `resetColumns`. Resetting visibility also opens every collapsed group header and hides `columnGroupShow: 'closed'` columns again. |
 | `exportAs` | `(format: ExportFormat, filenameOrOptions?: string \| ExportOptions) => Promise<void>` | Downloads a file. A string is the filename without extension, default `grid-export`. With no options it exports all processed rows, not only the current page, and the visible columns. Pass `ExportOptions` to choose rows and columns. See [Choosing what to export](#choosing-what-to-export). CSV uses formatted values. The XLSX sheet is named `Data`. |
-| `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline`, `progress` and `actions`. Capped at 640 px. |
+| `autoSizeColumns` | `(colKeys?: string[], options?: AutoSizeOptions) => void` | Fits columns to content. Omit `colKeys` to fit every visible column. `options` overrides the grid's `autoSizeOptions` for this call. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline`, `progress` and `actions`. Capped at 640 px. |
 | `fitColumns` | `(mode?: 'width' \| 'content') => void` | Fits the columns once. `'width'` scales the columns that can be resized to fill the grid, and `'content'` fits them to what they hold. Without `mode` it uses the grid's `fitColumns`, else `'width'`. Columns the user resized, columns with `flex` and, for `'width'`, columns with `resizable: false` are left alone. The widths are not counted as the user's own. |
 | `exportAs` | `(format: ExportFormat, filename?: string) => Promise<void>` | Downloads a file. Filename without extension, default `grid-export`. Exports all processed rows, not only the current page, and the visible columns. CSV uses formatted values. The XLSX sheet is named `Data`. |
 | `startEditing` | `(rowIndex: number, colIndex: number) => void` | Opens the editor if the cell is editable. Boolean and sparkline cells never open an editor. |
@@ -1613,6 +1664,8 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `toggleSort` | `(colKey: ColumnKey, multi?: boolean) => void` | Goes to the next step of the column's sort cycle: ascending, descending, off by default. With `multi` the other sorts are kept. |
 | `getSortCycle` | `(colKey?: ColumnKey) => ReadonlyArray<SortDirection \| null>` | The cycle for a column: its own `sortCycle`, else the grid's, else `['asc', 'desc', null]`. Entries that are not `'asc'`, `'desc'` or `null` are dropped, and so are repeats. |
 | `setSortCycle` | `(cycle?: Array<SortDirection \| null>) => void` | Changes the grid's `sortCycle`. |
+| `setMultiSort` | `(rule: { key?: MultiSortKey; max?: number }) => void` | Changes `multiSortKey` and `maxSortColumns`. |
+| `isMultiSortGesture` | `(e: SortGesture) => boolean` | True when a click or key press with these modifiers adds to a multi-column sort under `multiSortKey`. |
 | `refreshOrder` | `() => void` | Settles held rows into their sorted and filtered place. Does nothing when nothing is held. See [Deferred reordering](#deferred-reordering). |
 | `setDeferReordering` | `(on: boolean) => void` | Turns the hold-until-refresh option on or off. Turning it off settles held rows. |
 
@@ -1644,6 +1697,8 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `setColumnHidden` | `(colKey: ColumnKey, hidden: boolean) => void` | Shows or hides one column. |
 | `setColumnsHidden` | `(colKeys: ColumnKey[], hidden: boolean) => void` | Several columns, one layout pass. |
 | `moveColumn` | `(fromKey: ColumnKey, toKey: ColumnKey) => void` | Moves a column to the target's position. It adopts the target's pin zone. |
+| `resetColumns` | `(parts?: ColumnResetPart[]) => void` | Puts the column layout back as the column definitions give it: order, `width`, `hidden` and `pinned`. `parts` is a list of `'order'`, `'widths'`, `'visibility'` and `'pinning'` and resets only those. Sorting, filters and grouping stay. A width the user set stops counting as theirs. |
+| `canMoveColumn` | `(fromKey: ColumnKey, toKey: ColumnKey, position?: 'before' \| 'after') => boolean` | Whether a person may make this move. `false` for a column with `reorderable: false` or `lockPosition`, for a move that would shift a `lockPosition` column, and for a `lockPinned` column moved into another pinned zone. The header drag, the keyboard move and the touch drag ask it. `moveColumn` does not. |
 
 ### Selection and editing state
 
@@ -1781,7 +1836,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | Method | Signature | Description |
 | --- | --- | --- |
 | `serializeState` | `() => SerializedGridState` | Snapshot of column and query state. |
-| `restoreState` | `(snapshot: Partial<SerializedGridState>) => RestoreReport` | Applies the fields that are present, after checking them. Columns must exist, filter operators and sort directions must be known, `pageSize` must be a whole number from 1 to 10000 and widths must be finite and above zero. Anything else is left out and listed in `dropped` as `{ path, reason }`. A regex filter that is refused is kept and shows in `getFilterProblems`. Widths restored for a `flex` column are ignored until the user resizes that column. |
+| `restoreState` | `(snapshot: Partial<SerializedGridState>, options?: { only?: Array<keyof SerializedGridState> }) => RestoreReport` | Applies the fields that are present, after checking them. Columns must exist, filter operators and sort directions must be known, `pageSize` must be a whole number from 1 to 10000 and widths must be finite and above zero. Anything else is left out and listed in `dropped` as `{ path, reason }`. A regex filter that is refused is kept and shows in `getFilterProblems`. Widths restored for a `flex` column are ignored until the user resizes that column. | `only` applies just the named fields of the snapshot, so a saved view can restore its columns and leave the sort and filters as they are.
 
 ## Server-side row model
 

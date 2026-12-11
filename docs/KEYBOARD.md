@@ -90,7 +90,7 @@ Arrow Up from the first body row, with no modifier, moves to the last of these r
 | Home, End | Any header row | First or last cell of the row. |
 | Up, Down | Any header row | Move to the row above or below. |
 | Enter, Space | Header cell | Sort: ascending, then descending, then off, or the order of the column's `sortCycle`. Does nothing when `sortable` is `false`. |
-| Shift, Ctrl or Cmd + Enter or Space | Header cell | Add the column to a multi-column sort, or change its direction within it. |
+| Shift, Ctrl or Cmd + Enter or Space | Header cell | Add the column to a multi-column sort, or change its direction within it. Which keys count follows `multiSortKey`, and `maxSortColumns` limits the count. |
 | Alt + Shift + Left, Right | Header cell | Narrow or widen the column by 10 px. The width stays within `minWidth` and `maxWidth`. Does nothing when `resizable` is `false`. |
 | Ctrl or Cmd + Shift + Left, Right | Header cell | Move the column one place left or right. Does nothing when `reorderable` is `false`. A column moved across a pinned edge joins that zone. |
 | Alt + Down, Shift + F10, Menu key | Header cell or floating filter cell | Open the column menu below the cell. The floating filter cell opens it on the filter tab. Needs `enableColumnMenu`, and the column must not set `suppressMenu`. |
@@ -290,6 +290,7 @@ Anything else repeats the source cells in order. Source cells are never rewritte
 | --- | --- | --- |
 | Space | Row selection is on (`enableRowSelection` or `selectRowOnClick`), on a data row | Toggle the row's selection. Shift + Space selects the range back to the last toggled row. A row `isRowSelectable` refuses does nothing. In `selectionMode: 'single'` it selects that row alone. |
 | Shift + Space | `rowNumbers` is on and row selection is off | Select all the cells of the active row. |
+| Ctrl or Cmd + Space | `selectColumnOnHeaderClick` is on | Select all the cells of the active cell's column. |
 | Click | `selectRowOnClick` is on, on a body cell | Select the row alone. Shift + click selects the range back to the last row clicked, and Ctrl or Cmd + click toggles the row. |
 | Space | A group row, or a row with children, when it is not otherwise handled | Expand or collapse. |
 | Enter | A group row | Expand or collapse. |

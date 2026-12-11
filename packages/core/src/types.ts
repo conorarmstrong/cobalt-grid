@@ -121,6 +121,34 @@ export interface RowAction<T = Record<string, unknown>> {
   inMenu?: boolean;
 }
 
+/** The parts of a column layout `resetColumns` can put back. */
+export type ColumnResetPart = 'order' | 'widths' | 'visibility' | 'pinning';
+
+/** What `AutoSizeOptions.measureCell` is given for one cell. */
+export interface AutoSizeCellParams<T = Record<string, unknown>> {
+  row: GridRow<T>;
+  column: ColumnDef<T>;
+  /** The cell's value, as the column reads it */
+  value: unknown;
+  /** The text the cell shows */
+  text: string;
+  /** The width the grid measured for this cell, in pixels, with its padding */
+  width: number;
+}
+
+/** How a column is fitted to its content. */
+export interface AutoSizeOptions<T = Record<string, unknown>> {
+  /** Leave the header text out, so a long title does not widen the column. Default false. */
+  skipHeader?: boolean;
+  /** Ignore cells far wider than the rest, so one long value does not widen the column. Default false. */
+  ignoreOutliers?: boolean;
+  /**
+   * Gives the width of one cell in pixels, in place of the grid's own measure. Return `undefined`
+   * to keep the grid's. It runs for each sampled cell of each column fitted, so keep it quick.
+   */
+  measureCell?: (params: AutoSizeCellParams<T>) => number | undefined;
+}
+
 export interface ColumnDef<T = Record<string, unknown>> {
   key: ColumnKey;
   title: string;
@@ -199,6 +227,32 @@ export interface ColumnDef<T = Record<string, unknown>> {
   description?: string;
   /** Set false to leave the column out of every export and copy as Markdown. Default true. */
   exportable?: boolean;
+  /**
+   * Keeps the column where it is. A person cannot move it, and cannot make a move that shifts it.
+   * `engine.moveColumn` is not refused, so code can still move it.
+   */
+  lockPosition?: boolean;
+  /** Keeps the column pinned or unpinned as it is. The menu and a drag cannot change it, and a move cannot take it to another pinned zone. `setColumnPinned` still works. */
+  lockPinned?: boolean;
+  /** Keeps the column shown, or hidden, as it is. The menu and the columns panel cannot change it. `setColumnHidden` still works. */
+  lockVisible?: boolean;
+  /** Set false to take the pin entries out of the column's menu and refuse a drag to pin it. Default true. */
+  pinnable?: boolean;
+  /** Set false to take Hide out of the column's menu and its checkbox out of the columns panel. Default true. */
+  hideable?: boolean;
+  /** Set false to take Group by out of the column's menu and refuse a drop on the group panel. Default true. */
+  groupable?: boolean;
+  /**
+   * With `groupHeader`: show the column only while its innermost group is open (`'open'`), or only
+   * while it is collapsed (`'closed'`). Columns of that group that set neither always show, and a
+   * group with any such column no longer keeps its first column when it collapses. A `'closed'`
+   * column starts hidden, as groups start open.
+   */
+  columnGroupShow?: 'open' | 'closed';
+  /** Set false to skip this column when pasting. Its cells keep their values. Default true. */
+  pasteable?: boolean;
+  /** Set false to skip this column when filling with the fill handle. Default true. */
+  fillable?: boolean;
   /** Inline style for a cell, computed from its value */
   cellStyle?: (value: unknown, row: GridRow<T>) => Record<string, string | number> | undefined;
   /** Cell tooltip text */
@@ -991,6 +1045,13 @@ export interface GridOptions<T = Record<string, unknown>> {
    * a direction, or `null` for unsorted. Default `['asc', 'desc', null]`.
    */
   sortCycle?: Array<SortDirection | null>;
+  /**
+   * Which gesture adds a column to a multi-column sort: `'any'` (Shift, Ctrl or Cmd, the default),
+   * `'shift'`, `'ctrl'` (Ctrl or Cmd), `'always'` (every header click adds) or `'never'`.
+   */
+  multiSortKey?: 'any' | 'shift' | 'ctrl' | 'always' | 'never';
+  /** The most columns a multi-column sort holds. Adding one more drops the oldest. Default no limit. */
+  maxSortColumns?: number;
   /**
    * `'width'` scales the columns that can be resized to fill the grid. `'content'` fits the columns
    * to their content when data first arrives. A column the user has resized keeps its width.

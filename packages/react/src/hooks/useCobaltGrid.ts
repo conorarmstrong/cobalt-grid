@@ -788,7 +788,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         const row = s.visibleRows[item.rowIndex];
         const col = s.visibleColumns[item.colIndex];
         if (!row || !col || row.kind === 'group' || row.kind === 'detail') continue;
-        if (!isEditable(col, row, s)) continue;
+        if (col.fillable === false || !isEditable(col, row, s)) continue;
         pending.push({ row, col, before: row.formulas?.[col.key] ?? getCellValue(row, col), value: item.value });
       }
       const gated = gateCellChanges(pending, 'fill');
@@ -889,7 +889,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         const target: GridRow<T> = row;
         rowCells.forEach((pasted, dc) => {
           const col = s.visibleColumns[startColIndex + dc];
-          if (!col || !isEditable(col, target, s)) {
+          if (!col || col.pasteable === false || !isEditable(col, target, s)) {
             result.skipped++;
             return;
           }

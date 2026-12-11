@@ -26,12 +26,14 @@ import {
   toISODate,
   validationCellKey,
   changeKey,
+  type AutoSizeOptions,
   type CellAddress,
   type CellMutation,
   type CellRange,
   type CobaltGridPlugin,
   type ColumnDef,
   type CalculatedColumn,
+  type ColumnResetPart,
   type ColumnDefaults,
   type InferTypesOptions,
   type ColumnTypes,
@@ -104,10 +106,12 @@ import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from '.
 import { isImeKey, remapMove } from './grid/editOptions.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
-import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
+import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowSelection } from './grid/rowSelection.js';
+import { headerSizeStyle, useAutoHeaderHeight } from './grid/headerSizing.js';
+import { resetGroupShow, toggleGroupShow, useColumnDragActions, useColumnSelect, useGroupShowStart } from './grid/useColumnParts.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
 import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
 import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
@@ -152,7 +156,13 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   /** Scrolls to a pixel position of the sheet. Leave out `top` or `left` to keep that axis. Clamped to the sheet. */
   scrollTo: (position: Partial<ScrollPosition>) => void;
   /** Fit columns to their content. Omit `colKeys` to fit every visible column. */
-  autoSizeColumns: (colKeys?: string[]) => void;
+  autoSizeColumns: (colKeys?: string[], options?: AutoSizeOptions<T>) => void;
+  /**
+   * Puts the column layout back as the column definitions give it. Name `parts` to reset only
+   * those. Resetting visibility also opens every collapsed group header. Sorting, filters and
+   * grouping stay.
+   */
+  resetColumns: (parts?: ColumnResetPart[]) => void;
   /**
    * Fits the columns once. `'width'` scales the columns that can be resized to fill the grid.
    * `'content'` fits them to what they hold. Without `mode`, the grid's `fitColumns`, else `'width'`.
@@ -480,6 +490,34 @@ export interface CobaltGridProps<T = Record<string, unknown>> {
   defaultCalculatedColumns?: CalculatedColumn[];
   /** Fired with the whole list after the user or `api.addCalculatedColumn` adds a column, or one is removed. Keep it to restore the columns later. */
   onCalculatedColumnsChange?: (columns: CalculatedColumn[]) => void;
+  /**
+   * A header click selects the cells of the column. Shift selects the columns from the active cell's,
+   * Ctrl or Cmd adds one, and Ctrl+Space selects the active cell's column. A header click then no
+   * longer sorts. Sort with Enter on a header, or from the column menu.
+   */
+  selectColumnOnHeaderClick?: boolean;
+  /**
+   * The height of the column name row in pixels. Without it the theme's `--cg-header-height`.
+   * `'auto'` grows the row to fit columns with `wrapHeader` or a vertical `headerOrientation`, and never below the theme's height.
+   */
+  headerHeight?: number | 'auto';
+  /** The height of each row of group headers in pixels. Default 28. */
+  groupHeaderHeight?: number;
+  /** The height of the floating filter row in pixels. Default 32. */
+  floatingFilterHeight?: number;
+  /**
+   * How the column menu, a double click on a resize handle, `fitColumns="content"` and `api.autoSizeColumns`
+   * fit columns to content. See `AutoSizeOptions`.
+   */
+  autoSizeOptions?: AutoSizeOptions<T>;
+  /**
+   * Drag a column header to the start or end edge of the grid and drop it to pin it there. A pinned
+   * column dropped on an unpinned one is unpinned. Columns with `lockPinned` or `pinnable: false` are left alone.
+   * Mouse and pen only. The column menu does the same from the keyboard.
+   */
+  dragToPin?: boolean;
+  /** Drag a column header out of the grid and drop it to hide it. Mouse and pen only. The column menu does the same from the keyboard. */
+  dragToHide?: boolean;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -616,6 +654,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     enableCalculatedColumns,
     defaultCalculatedColumns,
     onCalculatedColumnsChange,
+    selectColumnOnHeaderClick = false,
+    headerHeight,
+    groupHeaderHeight,
+    floatingFilterHeight,
+    autoSizeOptions,
+    dragToPin = false,
+    dragToHide = false,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
@@ -695,6 +740,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [popover, setPopover] = useState<PopoverState<T>>(null);
   const [chartState, setChartState] = useState<{ open: boolean; type: ChartType }>({ open: false, type: 'bar' });
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  useGroupShowStart(engine, resolvedColumns, collapsedGroups);
+  useColumnDragActions({ rootRef, engine, dragToPin, dragToHide, rtl });
   const [dragOverRowId, setDragOverRowId] = useState<RowId | null>(null);
   const [groupPanelOver, setGroupPanelOver] = useState(false);
   const [formulaBarValue, setFormulaBarValue] = useState('');
@@ -963,6 +1010,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   scaleRef.current = { scaled, scaleRatio, bodyViewHeight, virtualTop };
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
+  const autoHeaderHeight = useAutoHeaderHeight(headerHeight === 'auto', headerRef, layout.columns as CobaltGridColumn<T>[], layout.widths);
 
   // Zooming can change how the scroll bar maps onto the rows, so the rows are put back where they were
   const lastVirtualTop = useRef(0);
@@ -1247,8 +1295,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- Autosize ----------
   const measureCanvas = useRef<HTMLCanvasElement | null>(null);
+  const autoSizeRef = useRef(autoSizeOptions);
+  autoSizeRef.current = autoSizeOptions;
   const autoSizeColumns = useCallback(
-    (colKeys?: string[], fit = false) => {
+    (colKeys?: string[], fit = false, override?: AutoSizeOptions<T>) => {
+      const sizing = { ...autoSizeRef.current, ...override };
       const root = rootRef.current;
       if (!root || typeof document === 'undefined') return;
       const canvas = measureCanvas.current ?? (measureCanvas.current = document.createElement('canvas'));
@@ -1279,12 +1330,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           if (!col) continue;
           if (col.dataType === 'sparkline' || col.dataType === 'progress' || col.dataType === 'actions') continue;
           (ctx2d as CanvasRenderingContext2D).font = `600 ${size} ${family}`;
-          let max = (ctx2d as CanvasRenderingContext2D).measureText(col.title).width + 56;
+          let max = sizing.skipHeader ? 0 : (ctx2d as CanvasRenderingContext2D).measureText(col.title).width + 56;
           (ctx2d as CanvasRenderingContext2D).font = `${size} ${family}`;
           if (col.dataType === 'rating') max = Math.max(max, 96);
           else if (col.dataType === 'boolean') max = Math.max(max, 60);
           else {
             const extra = col.dataType === 'badge' ? 40 : 24;
+            const widths: number[] = [];
             for (const row of sample) {
               if (row.kind === 'group' && ci !== 0) continue;
               const text =
@@ -1293,8 +1345,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                   : formatCellValue(getCellValue(row, col), row, col);
               let w = (ctx2d as CanvasRenderingContext2D).measureText(text).width + extra;
               if (ci === 0) w += (row.depth ?? 0) * 18 + (row.hasChildren || row.kind === 'group' ? 24 : 0);
-              if (w > max) max = w;
+              if (sizing.measureCell) {
+                const own = sizing.measureCell({ row, column: col, value: getCellValue(row, col), text, width: w });
+                if (typeof own === 'number' && Number.isFinite(own) && own >= 0) w = own;
+              }
+              widths.push(w);
             }
+            max = Math.max(max, widestCell(widths, sizing.ignoreOutliers === true));
           }
           // A fit leaves columns the user sized alone, and does not count as the user's own size
           if (fit) engine.setFittedWidth(key, Math.min(Math.ceil(max) + 2, 640));
@@ -1483,7 +1540,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         const offset = engine.getVirtualizer().getRowOffset(index);
         el.scrollTop = s.scaled ? offset / s.scaleRatio : offset;
       },
-      autoSizeColumns,
+      autoSizeColumns: (colKeys?: string[], options?: AutoSizeOptions<T>) => autoSizeColumns(colKeys, false, options),
+      resetColumns: (parts?: ColumnResetPart[]) => {
+        engine.batch(() => {
+          engine.resetColumns(parts);
+          if (!parts || parts.includes('visibility')) resetGroupShow(engine, stateRef.current.columns);
+        });
+        if (!parts || parts.includes('visibility')) setCollapsedGroups({});
+      },
       fitColumns: (mode?: 'width' | 'content') => {
         if ((mode ?? engine.getFitColumns() ?? 'width') === 'width') engine.fitColumnsToWidth();
         else autoSizeColumns(undefined, true);
@@ -1602,7 +1666,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // ---------- Row + header contexts (stable identity) ----------
   const rowSelect = useRowSelection(engine, stateRef);
   const scrollToRowOnly = useCallback((rowIndex: number) => scrollToCell(rowIndex, -1), [scrollToCell]);
+  const scrollToColOnly = useCallback((colIndex: number) => scrollToCell(-1, colIndex), [scrollToCell]);
   const rowNumbersApi = useRowNumbers({ engine, stateRef, enabled: rowNumberWidth > 0, scrollToRow: scrollToRowOnly, focus: focusGrid, settle: (ri) => cellEditing.settle(ri) });
+  const columnSelectApi = useColumnSelect({ engine, stateRef, enabled: selectColumnOnHeaderClick, scrollToColumn: scrollToColOnly, focus: focusGrid });
   const rowStyling = useRowStyling(getRowClass, getRowStyle);
   const dragRowId = useRef<RowId | null>(null);
   const draggingColumn = useRef<string | null>(null);
@@ -1693,6 +1759,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.draggingColumn = draggingColumn;
   headerCtx.rtl = rtl;
   headerCtx.selectAllCells = rowNumbersApi.selectAllCells;
+  headerCtx.selectColumn = selectColumnOnHeaderClick ? columnSelectApi.selectColumn : undefined;
   headerCtx.autoSize = (key) => autoSizeColumns([key]);
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
@@ -1707,6 +1774,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.toggleGroupBand = (name, keys) => {
     const next = collapsedGroups[name] !== true;
     setCollapsedGroups((prev) => ({ ...prev, [name]: next }));
+    if (toggleGroupShow(engine, stateRef.current.columns, name, next)) return;
     const made = engine.getPivotColumns();
     engine.setColumnsHidden(columnsToToggle(made.length > 0 ? made : stateRef.current.columns, { ...collapsedGroups, [name]: next }, keys, next), next);
   };
@@ -2220,6 +2288,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
       return;
     }
+    if (columnSelectApi.onKeyDown(e)) return;
     if (!selectsRows && rowNumbersApi.onKeyDown(e)) return;
     if (key === ' ') {
       if (row && col?.dataType === 'boolean') {
@@ -2673,7 +2742,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             setGroupPanelOver(false);
             const key = draggingColumn.current ?? e.dataTransfer.getData(COLUMN_DRAG_MIME);
             draggingColumn.current = null;
-            if (key && !state.grouping.columns.includes(key)) {
+            const dropped = state.columns.find((c) => c.key === key);
+            if (key && !state.grouping.columns.includes(key) && (!dropped || canGroupColumn(dropped))) {
               engine.setGrouping({ columns: [...state.grouping.columns, key] });
             }
           }}
@@ -2723,7 +2793,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           onCut={(e) => onCopy(e, true)}
           onPaste={onPaste}
         >
-          <div ref={headerRef} className="cg-header" role="rowgroup" style={{ width: layout.totalWidth }}>
+          <div ref={headerRef} className="cg-header" role="rowgroup" style={{ width: layout.totalWidth, ...headerSizeStyle({ headerHeight, groupHeaderHeight, floatingFilterHeight }, autoHeaderHeight) }}>
             <Header<T>
               layout={layout}
               colStart={colStart}
@@ -3122,6 +3192,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
 }
 
 export type { CellRendererParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams } from './grid/GridRow.js';
+export type { HeaderComponentParams } from './grid/HeaderComponent.js';
 export type { MenuEntry } from './grid/Menus.js';
 export type { ExportOptions } from './grid/exportSelection.js';
 export type {

@@ -238,7 +238,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
     const current = () => ctx.engine.getState().visibleColumns.find((c) => c.key === col.key) ?? col;
     const drag = this.hooks.drag;
     if (drag) {
-      node.draggable = col.reorderable !== false;
+      node.draggable = col.reorderable !== false && !col.lockPosition;
       node.addEventListener('dragstart', (e) => {
         drag.key = col.key;
         if (e.dataTransfer) {
@@ -267,12 +267,13 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
         if (!from || from === col.key) return;
         e.preventDefault();
         drag.key = null;
-        ctx.engine.moveColumn(from, col.key, sideOf(e));
+        const side = sideOf(e);
+        if (ctx.engine.canMoveColumn(from, col.key, side)) ctx.engine.moveColumn(from, col.key, side);
       });
     }
     node.addEventListener('click', (e) => {
       const c = current();
-      if (c.sortable !== false) ctx.engine.toggleSort(c.key, e.shiftKey || e.metaKey || e.ctrlKey);
+      if (c.sortable !== false) ctx.engine.toggleSort(c.key, ctx.engine.isMultiSortGesture(e));
     });
     node.addEventListener('contextmenu', (e) => {
       const c = current();

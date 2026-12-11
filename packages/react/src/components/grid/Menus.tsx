@@ -16,7 +16,7 @@ import { toggleSetValue, type SetState } from './filterValuesLogic.js';
 import { useFilterValues } from './useFilterValues.js';
 import type { CobaltGridColumn } from './GridRow.js';
 import { columnFilterForMenu, operatorChoices } from './filterOps.js';
-import { DATE_OPS, NUMBER_OPS, TEXT_OPS } from '@cobalt-grid/core/internal';
+import { canGroupColumn, canHideColumn, canPinColumn, DATE_OPS, NUMBER_OPS, TEXT_OPS } from '@cobalt-grid/core/internal';
 import type { Translate } from './locale.js';
 import { portalHost } from './fullScreen.js';
 import { MenuList, type MenuEntry } from './menuTree.js';
@@ -501,7 +501,6 @@ export function ColumnsPanel<T>({ engine, state, t }: ColumnsPanelProps<T>) {
 
   const needle = search.trim().toLowerCase();
   const shown = needle ? ordered.filter((c) => c.title.toLowerCase().includes(needle)) : ordered;
-  const keys = shown.map((c) => c.key);
 
   return (
     <div className="cg-columns-panel">
@@ -514,13 +513,13 @@ export function ColumnsPanel<T>({ engine, state, t }: ColumnsPanelProps<T>) {
         onChange={(e) => setSearch(e.target.value)}
       />
       <div className="cg-columns-actions">
-        <button type="button" className="cg-btn cg-btn-ghost" onClick={() => engine.setColumnsHidden(keys, false)}>
+        <button type="button" className="cg-btn cg-btn-ghost" onClick={() => engine.setColumnsHidden(shown.filter(canHideColumn).map((c) => c.key), false)}>
           {t('showAll')}
         </button>
         <button
           type="button"
           className="cg-btn cg-btn-ghost"
-          onClick={() => engine.setColumnsHidden(keys.slice(1), true)}
+          onClick={() => engine.setColumnsHidden(shown.slice(1).filter(canHideColumn).map((c) => c.key), true)}
         >
           {t('hideAll')}
         </button>
@@ -535,6 +534,7 @@ export function ColumnsPanel<T>({ engine, state, t }: ColumnsPanelProps<T>) {
                 type="checkbox"
                 className="cg-checkbox"
                 checked={!state.hiddenColumns.has(col.key)}
+                disabled={!canHideColumn(col)}
                 onChange={(e) => engine.setColumnHidden(col.key, !e.target.checked)}
               />
               <span className="cg-check-label">{col.title}</span>
@@ -618,13 +618,14 @@ export function ColumnMenu<T>({
     { key: 'pinLeft', label: t('pinLeft'), icon: 'pin', checked: pin === 'left', onSelect: () => engine.setColumnPinned(column.key, 'left') },
     { key: 'pinRight', label: t('pinRight'), icon: 'pin', checked: pin === 'right', onSelect: () => engine.setColumnPinned(column.key, 'right') }
   );
-  if (pin) items.push({ key: 'unpin', label: t('unpin'), onSelect: () => engine.setColumnPinned(column.key, null) });
+  if (!canPinColumn(column)) items.splice(items.length - 2, 2);
+  else if (pin) items.push({ key: 'unpin', label: t('unpin'), onSelect: () => engine.setColumnPinned(column.key, null) });
   items.push(
     { kind: 'separator', key: 'separatorSize' },
     { key: 'autosizeColumn', label: t('autosizeColumn'), icon: 'autosize', onSelect: () => onAutoSize(column.key) },
     { key: 'autosizeAll', label: t('autosizeAll'), onSelect: onAutoSizeAll }
   );
-  if (canGroup) {
+  if (canGroup && canGroupColumn(column)) {
     items.push(
       { kind: 'separator', key: 'separatorGroup' },
       grouped
@@ -649,7 +650,7 @@ export function ColumnMenu<T>({
       key: 'hideColumn',
       label: t('hideColumn'),
       icon: 'eyeOff',
-      disabled: state.visibleColumns.length <= 1,
+      disabled: state.visibleColumns.length <= 1 || !canHideColumn(column),
       onSelect: () => engine.setColumnHidden(column.key, true),
     }
   );

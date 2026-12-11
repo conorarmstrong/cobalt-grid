@@ -24,6 +24,7 @@ import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
 import { Sparkline } from '../Sparkline.js';
 import { ActionsCell } from './ActionsCell.js';
 import { ContentCell } from './ContentCell.js';
+import type { HeaderComponentParams } from './HeaderComponent.js';
 import { Icon } from './icons.js';
 import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
@@ -127,6 +128,16 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
   editDecimals?: number;
   /** The pattern of a `'mask'` editor: `#` is a digit, `A` a letter, `*` either, and any other character is fixed. For example `(###) ###-####`. */
   mask?: string;
+  /**
+   * Draws the whole content of this column's header cell, and places the sort mark, filter button and
+   * menu button itself: the grid does not draw them. Click, drag, resize, keyboard sorting and
+   * the right-click menu stay with the cell. It replaces `headerRenderer`.
+   */
+  headerComponent?: (params: HeaderComponentParams<T>) => React.ReactNode;
+  /** Let the header text wrap onto several lines. Give the row room with the grid's `headerHeight`, or `'auto'`. */
+  wrapHeader?: boolean;
+  /** `'vertical'` runs the header text from bottom to top, for narrow columns. Default `'horizontal'`. */
+  headerOrientation?: 'horizontal' | 'vertical';
   /** The cells of this column name their row, so screen readers announce them as row headers */
   rowHeader?: boolean;
   /**
