@@ -11,7 +11,8 @@ export type CellChangeSource =
   | 'fill'
   | 'undo'
   | 'redo'
-  | 'rowEdit';
+  | 'rowEdit'
+  | 'revert';
 
 export interface BeforeCellChangeParams<T = Record<string, unknown>> {
   row: GridRow<T>;
@@ -54,7 +55,7 @@ export interface GateResult<E> {
 }
 
 /** The row as it would be with these values written, so validators that read other fields see them. */
-function candidateRow<T>(row: GridRow<T>, edits: PendingCellEdit<T>[]): GridRow<T> {
+export function candidateRow<T>(row: GridRow<T>, edits: PendingCellEdit<T>[]): GridRow<T> {
   let data = row.data;
   for (const e of edits) {
     try {
@@ -83,7 +84,7 @@ export function invalidEntryMessage<T>(
  * The checks every user change passes through: `onBeforeCellChange` first, then the `invalidEdits`
  * mode. Pure, so the engine hook and the tests share it.
  *
- * `replace` is off for undo and redo, which restore a value that was already stored.
+ * `replace` is off for undo, redo and revert, which restore a value that was already stored.
  */
 export function applyChangeGate<T, E extends PendingCellEdit<T>>(
   edits: E[],
@@ -96,7 +97,7 @@ export function applyChangeGate<T, E extends PendingCellEdit<T>>(
   }
 ): GateResult<E> {
   const out: GateResult<E> = { accepted: [], refused: [], invalid: [] };
-  const replace = source !== 'undo' && source !== 'redo';
+  const replace = source !== 'undo' && source !== 'redo' && source !== 'revert';
   const passed: E[] = [];
   for (const original of edits) {
     let e = original;

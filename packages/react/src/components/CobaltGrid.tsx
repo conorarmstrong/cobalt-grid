@@ -45,6 +45,7 @@ import { useDirection } from '../hooks/useDirection.js';
 import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
 import { chartPart, findPart, menusPart } from './lazyParts.js';
+import { heldBarPart } from './grid/heldBarPart.js';
 import { useFind } from './grid/useFind.js';
 import {
   GridRowView,
@@ -875,6 +876,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     });
   }, [findOpen, showNotice]);
 
+  // ---------- Held edits ----------
+  useSyncExternalStore(heldBarPart.subscribe, heldBarPart.status, loadStatus);
+  const HeldBar = heldBarPart.get()?.HeldBar;
+  const holding = hook.heldEdits.count > 0;
+  useEffect(() => {
+    if (holding) heldBarPart.request();
+  }, [holding]);
+
   // ---------- Editing ----------
   const editInitialText = useRef<string | null>(null);
   const editingRef = useRef<CellEditing<T> | null>(null);
@@ -1302,6 +1311,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       pending: key in pc.cells,
       rejection: localiseRejection(pc.rejections[key]),
       elsewhere: key in pc.elsewhere,
+      held: key in pc.cells && hook.isEditHeld(row.id, col.key),
     };
   };
   rowCtx.getSpan = spanMap ? (r, c) => spanMap.get(`${r}:${c}`) : () => undefined;
@@ -2406,6 +2416,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         {announcement}
       </div>
       {find.open && FindBar && <FindBar {...find.bar} t={t} locale={gridOptions.locale} />}
+      {HeldBar && hook.heldEdits.count > 0 && <HeldBar held={hook.heldEdits} t={t} onSave={() => void hook.saveEdits()} onRevert={hook.revertEdits} />}
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
       <RemoteCursorAnnouncer cursors={remoteCursors} t={t} />
 

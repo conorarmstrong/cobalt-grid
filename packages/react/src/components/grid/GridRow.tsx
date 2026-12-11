@@ -114,7 +114,7 @@ export interface RowContext<T = Record<string, unknown>> {
   getChange: (
     row: GridRowModel<T>,
     col?: ColumnDef<T>
-  ) => { pending: boolean; rejection?: ChangeRejection; elsewhere?: boolean };
+  ) => { pending: boolean; rejection?: ChangeRejection; elsewhere?: boolean; held?: boolean };
   getSpan: (rowIndex: number, colIndex: number) => CellSpanInfo | undefined;
   getColumnTitle: (colKey: string) => string;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
@@ -648,7 +648,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     if (marks) cls += ' cg-cell-remote';
 
     const change = interactive ? ctx.getChange(row, col) : undefined;
-    if (change?.pending) cls += ' cg-cell-pending';
+    if (change?.pending) cls += change.held ? ' cg-cell-pending cg-cell-held' : ' cg-cell-pending';
     if (change?.rejection) cls += ' cg-cell-rejected';
     if (change?.elsewhere) cls += ' cg-cell-elsewhere';
 
@@ -792,7 +792,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         aria-colindex={ci + 1}
         aria-selected={interactive ? isActive || undefined : undefined}
         aria-invalid={validation && validation.severity !== 'warning' ? true : undefined}
-        aria-busy={change?.pending || loading || undefined}
+        aria-busy={(change?.pending && !change.held) || loading || undefined}
         className={cls}
         style={cellStyle}
         title={title}
@@ -802,7 +802,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         {flash}
         {content}
         {marks && <RemoteCursorMarks cursors={marks} t={ctx.t} />}
-        {change?.pending && <span className="cg-sr-only">{ctx.t('changePending')}</span>}
+        {change?.pending && <span className="cg-sr-only">{ctx.t(change.held ? 'changeUnsaved' : 'changePending')}</span>}
         {change?.rejection && (
           <span className="cg-reject-marker" role="img" aria-label={ctx.t('changeRejected', { message: change.rejection.message })} />
         )}
