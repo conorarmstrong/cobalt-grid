@@ -19,7 +19,6 @@ import {
   isCellEditable,
   labelTotalRows,
   resolveCellSpans,
-  applyCellMerges,
   normalizeNumberText,
   toISODate,
   validationCellKey,
@@ -663,13 +662,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     engine.setViewportWidth(viewport.width - layout.leading);
   }, [engine, viewport.width, layout.leading]);
 
+  const { applyMerges: applySheetMerges, merges: sheetMerges } = sheet;
   const spanMap = useMemo(() => {
     const merge = autoMergeColumns && autoMergeColumns.length > 0 ? autoMergeColumns : null;
     const hasSpanDefs = state.visibleColumns.some((c) => c.colSpan || c.rowSpan);
-    if (!merge && !hasSpanDefs && sheet.merges.length === 0) return null;
+    if (!merge && !hasSpanDefs && sheetMerges.length === 0) return null;
     const rows = state.serverSide.enabled ? [] : state.visibleRows;
     const base = resolveCellSpans(rows, state.visibleColumns);
-    if (sheet.merges.length > 0) applyCellMerges(base, sheet.merges, rows, state.visibleColumns);
+    applySheetMerges(base, rows, state.visibleColumns);
     if (merge) {
       const auto = computeAutoMergeSpans(rows, state.visibleColumns, merge);
       for (const [k, v] of auto.entries()) {
@@ -677,7 +677,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
     }
     return base;
-  }, [autoMergeColumns, state.visibleRows, state.visibleColumns, state.serverSide.enabled, sheet.merges]);
+  }, [autoMergeColumns, state.visibleRows, state.visibleColumns, state.serverSide.enabled, sheetMerges, applySheetMerges]);
 
   const [colStart, colEnd] = useMemo(
     () =>

@@ -1,28 +1,23 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type React from 'react';
-import {
-  cellNoteKey,
-  compileConditionalFormats,
-  mergeBlock,
-  noteMap,
-  unmergeBlock,
-  withCellNote,
-  type CellBlock,
-  type CellMerge,
-  type CellNote,
-  type ColumnKey,
-  type ConditionalFormat,
-  type GridRow,
-  type GridState,
-  type RowId,
-  type ColumnDef,
+import type {
+  CellMerge,
+  CellNote,
+  CellSpanInfo,
+  ColumnDef,
+  ColumnKey,
+  ConditionalFormat,
+  GridRow,
+  GridState,
+  RowId,
 } from '@cobalt-grid/core';
 import type { UseCobaltGridOptions } from './useCobaltGrid.js';
 import type { MenuEntry } from '../components/grid/menuTree.js';
 import type { Translate } from '../components/grid/locale.js';
-import { normalizeRect } from '../components/grid/layout.js';
+import type { SheetCtx } from '../components/grid/sheetLogic.js';
+import { sheetDialogsPart } from '../components/lazyParts.js';
 
 /** Notes, merged cells and conditional formats. Each is controlled when its value and callback are both given. */
 // The type parameter lets this merge into `CobaltGridProps<T>`
@@ -53,6 +48,10 @@ const NO_NOTES: CellNote[] = [];
 const NO_MERGES: CellMerge[] = [];
 const NO_FORMATS: ConditionalFormat[] = [];
 
+// The note of a cell is found by its row id and column key
+const noteKey = (rowId: RowId, colKey: ColumnKey): string => `${String(rowId)}\u0001${colKey}`;
+const serverStatus = () => (sheetDialogsPart.preloaded() ? 'ready' : 'idle');
+
 /** A value the app may control: it is, when it gives the value and a way to hear about changes. */
 function useOwned<V>(value: V | undefined, empty: V, controlled: boolean): [V, (next: V) => void] {
   const [own, setOwn] = useState<V>(value ?? empty);
@@ -67,6 +66,8 @@ export interface SheetTools<T> {
   /** Changes when a note or a rule does, so rows draw again */
   tick: unknown;
   merges: CellMerge[];
+  /** Adds the merges to the spans of the columns. Does nothing until the code for merges has loaded. */
+  applyMerges: (spans: Map<string, CellSpanInfo>, rows: GridRow<T>[], columns: ColumnDef<T>[]) => void;
   getNote: (row: GridRow<T>, col: ColumnDef<T>) => string | undefined;
   getCellFormat: (row: GridRow<T>, col: ColumnDef<T>) => React.CSSProperties | undefined;
   contextItems: (rowIndex: number, colIndex: number) => MenuEntry[];
@@ -77,8 +78,6 @@ export interface SheetTools<T> {
   formats: ConditionalFormat[];
   setFormats: (next: ConditionalFormat[]) => void;
   setNote: (rowId: RowId, colKey: ColumnKey, text: string | null) => void;
-  mergeSelection: () => boolean;
-  unmergeSelection: () => boolean;
 }
 
 interface Args<T> {
@@ -91,148 +90,82 @@ interface Args<T> {
   fallbackAnchor: () => DOMRect | undefined;
 }
 
+/**
+ * The state of the three tools and what the grid draws from it. What they do when the user acts is in
+ * `sheetLogic`, which loads when a grid uses one of them.
+ */
 export function useSheetTools<T>({ props, stateRef, t, gridId, rtl, fallbackAnchor }: Args<T>): SheetTools<T> {
   const [notes, setNotesOwn] = useOwned(props.cellNotes, NO_NOTES, props.onCellNotesChange !== undefined);
   const [merges, setMergesOwn] = useOwned(props.mergedCells, NO_MERGES, props.onMergedCellsChange !== undefined);
   const [formats, setFormatsOwn] = useOwned(props.conditionalFormats, NO_FORMATS, props.onConditionalFormatsChange !== undefined);
   const [dialog, setDialog] = useState<SheetDialog | null>(null);
-  const a = useRef({ props, notes, merges, formats });
-  a.current = { props, notes, merges, formats };
 
-  const notesByCell = useMemo(() => noteMap(notes), [notes]);
+  const wanted =
+    merges.length > 0 || formats.length > 0 || !!(props.enableCellNotes || props.enableMergeCells || props.enableConditionalFormatting);
+  const status = useSyncExternalStore(sheetDialogsPart.subscribe, sheetDialogsPart.status, serverStatus);
+  useEffect(() => {
+    if (wanted) sheetDialogsPart.request();
+  }, [wanted]);
+  const lib = status === 'ready' ? sheetDialogsPart.get() : undefined;
+
+  const notesByCell = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const n of notes) if (n.text.trim() !== '') map.set(noteKey(n.rowId, n.colKey), n.text);
+    return map;
+  }, [notes]);
   const columns = stateRef.current.visibleColumns;
   const format = useMemo(
-    () => (formats.length > 0 ? compileConditionalFormats(formats, columns) : null),
-    [formats, columns]
+    () => (lib && formats.length > 0 ? lib.compileConditionalFormats(formats, columns) : null),
+    [lib, formats, columns]
+  );
+  const applyMerges = useCallback<SheetTools<T>['applyMerges']>(
+    (spans, rows, cols) => {
+      if (lib && merges.length > 0) lib.applyCellMerges(spans, merges, rows, cols);
+    },
+    [lib, merges]
   );
   const tick = useMemo(() => ({ notes, formats }), [notes, formats]);
 
-  const getNote = useCallback<SheetTools<T>['getNote']>(
-    (row, col) => (notesByCell.size > 0 ? notesByCell.get(cellNoteKey(row.id, col.key)) : undefined),
-    [notesByCell]
-  );
-  const getCellFormat = useCallback<SheetTools<T>['getCellFormat']>(
-    (row, col) => (format ? (format(row, col) as React.CSSProperties | undefined) : undefined),
-    [format]
-  );
-
-  const setNote = useCallback<SheetTools<T>['setNote']>((rowId, colKey, text) => {
-    const next = withCellNote(a.current.notes, rowId, colKey, text);
+  const ctx = useRef<SheetCtx<T>>({} as SheetCtx<T>).current;
+  ctx.props = props;
+  ctx.notes = notes;
+  ctx.merges = merges;
+  ctx.notesByCell = notesByCell;
+  ctx.stateRef = stateRef;
+  ctx.t = t;
+  ctx.gridId = gridId;
+  ctx.rtl = rtl;
+  ctx.fallbackAnchor = fallbackAnchor;
+  ctx.noteKey = noteKey;
+  ctx.setDialog = setDialog;
+  ctx.setNote = (rowId, colKey, text) => {
+    const key = noteKey(rowId, colKey);
+    const rest = ctx.notes.filter((n) => noteKey(n.rowId, n.colKey) !== key);
+    const next = text === null || text.trim() === '' ? rest : [...rest, { rowId, colKey, text }];
     setNotesOwn(next);
-    a.current.props.onCellNotesChange?.({ notes: next, rowId, colKey, text: text === null || text.trim() === '' ? null : text });
-  }, [setNotesOwn]);
-
-  const setFormats = useCallback((next: ConditionalFormat[]) => {
-    setFormatsOwn(next);
-    a.current.props.onConditionalFormatsChange?.({ formats: next });
-  }, [setFormatsOwn]);
-
-  const block = (): CellBlock | null => {
-    const s = stateRef.current;
-    const range = s.selectionRanges[s.selectionRanges.length - 1];
-    if (!range) return null;
-    const n = normalizeRect(range);
-    return { r0: n.r0, c0: n.c0, r1: n.r1, c1: n.c1 };
+    ctx.props.onCellNotesChange?.({ notes: next, rowId, colKey, text: text === null || text.trim() === '' ? null : text });
   };
-
-  const mergeSelection = useCallback((): boolean => {
-    const s = stateRef.current;
-    const b = block();
-    if (!b || s.serverSide.enabled) return false;
-    const next = mergeBlock(a.current.merges, s.visibleRows, s.visibleColumns, b);
-    if (!next) return false;
+  ctx.setMerges = (next) => {
     setMergesOwn(next);
-    a.current.props.onMergedCellsChange?.({ merges: next });
-    return true;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setMergesOwn]);
-
-  const unmergeSelection = useCallback((): boolean => {
-    const s = stateRef.current;
-    const b = block();
-    if (!b || s.serverSide.enabled) return false;
-    const next = unmergeBlock(a.current.merges, s.visibleRows, s.visibleColumns, b);
-    if (next === a.current.merges) return false;
-    const list = [...next];
-    setMergesOwn(list);
-    a.current.props.onMergedCellsChange?.({ merges: list });
-    return true;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setMergesOwn]);
-
-  /** Under the active cell, or the cell menu's own point */
-  const anchor = (): { x: number; y: number } => {
-    const el = typeof document !== 'undefined' ? document.getElementById(`${gridId}-active`) : null;
-    const r = el?.getBoundingClientRect() ?? fallbackAnchor();
-    if (!r) return { x: 16, y: 16 };
-    return { x: rtl ? r.right : r.left, y: r.bottom + 2 };
+    ctx.props.onMergedCellsChange?.({ merges: next });
   };
-
-  const openNote = useCallback(
-    (rowIndex: number, colIndex: number) => {
-      const s = stateRef.current;
-      const row = s.visibleRows[rowIndex];
-      const col = s.visibleColumns[colIndex];
-      if (!row || !col || row.kind === 'group' || row.kind === 'detail') return false;
-      const text = noteMap(a.current.notes).get(cellNoteKey(row.id, col.key)) ?? '';
-      setDialog({ kind: 'note', rowId: row.id, colKey: col.key, text, ...anchor() });
-      return true;
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
-
-  const contextItems = (rowIndex: number, colIndex: number): MenuEntry[] => {
-    const { props: p } = a.current;
-    const s = stateRef.current;
-    const out: MenuEntry[] = [];
-    const row = s.visibleRows[rowIndex];
-    const col = s.visibleColumns[colIndex];
-    if (p.enableCellNotes && row && col && row.kind !== 'group' && row.kind !== 'detail') {
-      const has = notesByCell.has(cellNoteKey(row.id, col.key));
-      out.push({ key: 'cellNote', label: t(has ? 'noteEdit' : 'noteAdd'), shortcut: 'Shift+F2', onSelect: () => void openNote(rowIndex, colIndex) });
-      if (has) out.push({ key: 'cellNoteDelete', label: t('noteDelete'), danger: true, onSelect: () => setNote(row.id, col.key, null) });
-    }
-    if (p.enableMergeCells && !s.serverSide.enabled) {
-      const b = block();
-      if (b && (b.r0 !== b.r1 || b.c0 !== b.c1) && mergeBlock(merges, s.visibleRows, s.visibleColumns, b)) {
-        out.push({ key: 'mergeCells', label: t('mergeCells'), onSelect: () => void mergeSelection() });
-      }
-      if (b && unmergeBlock(merges, s.visibleRows, s.visibleColumns, b) !== merges) {
-        out.push({ key: 'unmergeCells', label: t('unmergeCells'), onSelect: () => void unmergeSelection() });
-      }
-    }
-    if (p.enableConditionalFormatting) {
-      out.push({
-        key: 'conditionalFormatting',
-        label: t('cfOpen'),
-        onSelect: () => setDialog({ kind: 'formats', colKey: col?.key ?? null, ...anchor() }),
-      });
-    }
-    return out.length > 0 ? [{ kind: 'separator', key: 'separatorSheet' }, ...out] : out;
-  };
-
-  const onKeyDown = (e: React.KeyboardEvent): boolean => {
-    if (!a.current.props.enableCellNotes || e.key !== 'F2' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false;
-    const active = stateRef.current.activeCell;
-    if (!active || !openNote(active.rowIndex, active.colIndex)) return false;
-    e.preventDefault();
-    return true;
+  ctx.setFormats = (next) => {
+    setFormatsOwn(next);
+    ctx.props.onConditionalFormatsChange?.({ formats: next });
   };
 
   return {
     tick,
     merges,
-    getNote,
-    getCellFormat,
-    contextItems,
-    onKeyDown,
+    applyMerges,
+    getNote: useCallback((row, col) => (notesByCell.size > 0 ? notesByCell.get(noteKey(row.id, col.key)) : undefined), [notesByCell]),
+    getCellFormat: useCallback((row, col) => (format ? (format(row, col) as React.CSSProperties | undefined) : undefined), [format]),
+    contextItems: (rowIndex, colIndex) => (lib ? lib.contextItems(ctx, rowIndex, colIndex) : []),
+    onKeyDown: (e) => (lib ? lib.onKeyDown(ctx, e) : false),
     dialog,
     closeDialog: useCallback(() => setDialog(null), []),
     formats,
-    setFormats,
-    setNote,
-    mergeSelection,
-    unmergeSelection,
+    setFormats: ctx.setFormats,
+    setNote: ctx.setNote,
   };
 }

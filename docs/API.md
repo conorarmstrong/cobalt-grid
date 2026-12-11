@@ -716,6 +716,7 @@ The value goes to `onChange`, and is stored as `{ operator: 'custom', value }`. 
 | `rowMode` | `boolean \| undefined` | `true` in row editing. Then `commit` keeps the value as a draft and the editor stays open. `move` of `'right'` or `'left'` goes to the next or previous editor. `'down'` or `'up'` saves the row. |
 | `draft` | `unknown` | In row editing, the value this editor held before it scrolled out of view, if any. |
 | `onDraft` | `(value: unknown) => void \| undefined` | In row editing, call it as the editor's value changes, so the value survives scrolling out of view. |
+| `assist` | `FormulaAssistContext \| undefined` | For the built-in editor only: the hooks for formula help, which a custom `cellEditor` can ignore. See [Typing a formula](#typing-a-formula). |
 
 `EditMove` is `'down' \| 'up' \| 'right' \| 'left' \| null`. It moves the active cell after the edit.
 
@@ -1677,6 +1678,8 @@ The React grid does not use the dependency graph. It evaluates each visible cell
 ## Sheet tools
 
 These make the grid behave more like a spreadsheet. None of them is on until you use its prop, and none loads code at first draw.
+
+`SheetToolProps` is the type of the notes, merge, conditional format and `namedRanges` props, for code that passes them on.
 
 ### Typing a formula
 

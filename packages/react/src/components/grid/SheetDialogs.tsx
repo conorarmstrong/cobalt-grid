@@ -1,6 +1,9 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { ConditionalFormat, ConditionalFormatStyle, FilterOperator } from '@cobalt-grid/core';
 import { Popover } from './Menus.js';
+
+// The logic of notes, merges and rules loads with the dialogs, so the grid asks for one part
+export * from './sheetLogic.js';
 import type { LocaleKey } from './locale.js';
 import type { SheetDialogsProps } from './sheetDialogHost.js';
 
