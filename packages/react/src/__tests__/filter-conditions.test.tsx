@@ -122,6 +122,24 @@ describe('filter menu with several conditions', () => {
   });
 });
 
+describe('controlled filters', () => {
+  it('apply a filter with several conditions and report one back', () => {
+    vi.useFakeTimers();
+    const seen: unknown[] = [];
+    const m = mount({
+      filters: [{ colKey: 'qty', operator: 'lt', value: 15, extraLogic: 'OR', extraConditions: [{ operator: 'gt', value: 45 }] }],
+      onFiltersChange: (f) => seen.push(f),
+    });
+    expect(ids(m)).toEqual([1, 4]);
+    openFilter(m, 'qty');
+    expect(qa(document.body, '.cg-popover select[aria-label="Condition"]')).toHaveLength(2);
+    expect((q(document.body, '.cg-popover select[aria-label="Join conditions with"]') as HTMLSelectElement).value).toBe('OR');
+    setValue(qa<HTMLInputElement>(document.body, '.cg-popover input[aria-label="Filter"]')[0], '25');
+    act(() => void vi.advanceTimersByTime(200));
+    expect(seen).toEqual([[{ colKey: 'qty', operator: 'lt', value: '25', extraLogic: 'OR', extraConditions: [{ operator: 'gt', value: '45' }] }]]);
+  });
+});
+
 describe('column filterOperators and filterComponent', () => {
   it('offers the listed built-ins and an own condition', () => {
     vi.useFakeTimers();
