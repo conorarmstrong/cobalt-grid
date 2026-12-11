@@ -1,6 +1,6 @@
 {
   "name": "@cobalt-grid/core",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Headless data grid and spreadsheet engine: sorting, filtering, grouping, pivoting, formulas, virtualisation and XLSX, CSV and PDF input and output. Zero dependencies.",
   "keywords": [
     "data-grid",
