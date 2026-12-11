@@ -1,4 +1,5 @@
-import { markWrittenAsUtc, toWallClockMs } from './dates.js';
+import { currencyDecimals } from './number-format.js';
+import { markWrittenAsUtc, plainText, toWallClockMs } from './dates.js';
 import { formatCellValue, getCellValue } from './data-pipeline.js';
 import { colIndexToLetter, isSelfContainedFormula, shiftFormulaReferences } from './formula-engine.js';
 import type { ColumnDef, GridRow } from './types.js';
@@ -52,6 +53,11 @@ export interface ExportOptions {
   bom?: boolean;
 }
 
+/** Column definitions can come from a server, so an alignment is checked before it goes into markup. */
+function isAlign(a: unknown): boolean {
+  return a === 'left' || a === 'center' || a === 'right';
+}
+
 export function exportToCSV<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
@@ -73,7 +79,7 @@ export function exportToCSV<T = Record<string, unknown>>(
     if (isSkippedRow(row)) continue;
     const cells = columns.map((col) => {
       const raw = getCellValue(row, col);
-      const str = formatted ? formatCellValue(raw, row, col) : raw == null ? '' : String(raw);
+      const str = formatted ? formatCellValue(raw, row, col) : raw == null ? '' : plainText(raw, col.dataType === 'date');
       const numeric = typeof raw === 'number' || (str.startsWith('-') && NUMBER_RE.test(str));
       return escapeCsvCell(guard(str, numeric), delimiter);
     });
@@ -140,6 +146,8 @@ export function detectDelimiter(text: string): string {
   let best = ',';
   let bestScore = 0;
   for (const cand of CSV_DELIMITER_CANDIDATES) {
+    // A delimiter is in the header too. Commas only in the data are decimal commas.
+    if (!nonEmpty[0].has(cand)) continue;
     const per = lines.map((l) => l.get(cand) ?? 0);
     const freq = new Map<number, number>();
     for (const c of per) if (c > 0) freq.set(c, (freq.get(c) ?? 0) + 1);
@@ -162,7 +170,11 @@ export function detectDelimiter(text: string): string {
 
 /** Parse an ISO date or date time. Text without a zone designator is read as UTC. */
 function parseIsoText(t: string): Date {
-  if (t.length === 10) return new Date(`${t}T00:00:00Z`);
+  // JavaScript reads 30 February as 2 March and 24:00 as the next day. Those are not dates.
+  const asWritten = new Date(`${t.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(asWritten.getTime()) || asWritten.toISOString().slice(0, 10) !== t.slice(0, 10)) return new Date(NaN);
+  if (t.length === 10) return asWritten;
+  if (Number(t.slice(11, 13)) > 23) return new Date(NaN);
   const iso = t.replace(' ', 'T');
   if (/(?:Z|[+-]\d{2}:?\d{2})$/.test(iso)) return new Date(iso);
   return markWrittenAsUtc(new Date(`${iso}Z`));
@@ -315,7 +327,7 @@ function displayCell<T>(
   if (row.kind === 'group' && colIndex === 0) return groupLabel(row);
   const raw = safeCellValue(row, col);
   if (raw == null) return '';
-  return formatted ? formatCellValue(raw, row, col) : String(raw);
+  return formatted ? formatCellValue(raw, row, col) : plainText(raw, col.dataType === 'date');
 }
 
 /** GitHub flavoured Markdown table. Pipes and newlines are escaped. */
@@ -328,7 +340,9 @@ export function exportToMarkdown<T = Record<string, unknown>>(
   const esc = (s: string): string =>
     s
       .replace(/\\/g, '\\\\')
-      .replace(/\|/g, '\\|')
+      .replace(/[|[\]]/g, '\\$&')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
       .replace(/\r\n|\r|\n/g, '<br>');
   const lines: string[] = [];
   lines.push(`| ${columns.map((c) => esc(c.title)).join(' | ')} |`);
@@ -365,7 +379,7 @@ export function exportToHTML<T = Record<string, unknown>>(
 ): string {
   const formatted = options.formatted ?? true;
   const alignAttr = (c: ColumnDef<T>): string =>
-    c.align ? ` style="text-align:${c.align}"` : '';
+    isAlign(c.align) ? ` style="text-align:${c.align}"` : '';
   const out: string[] = ['<table>', '<thead>', '<tr>'];
   for (const c of columns) out.push(`<th${alignAttr(c)}>${htmlEscape(c.title)}</th>`);
   out.push('</tr>', '</thead>', '<tbody>');
@@ -755,7 +769,7 @@ function numFmtFor<T>(col: ColumnDef<T>): string | null {
       const code = (col.currency ?? 'USD').replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'USD';
       const sym = CURRENCY_SYMBOLS[code];
       const prefix = sym ? `"${sym}"` : `"${code} "`;
-      return `${prefix}#,##0${decimalsPattern(col.decimals ?? 2)}`;
+      return `${prefix}#,##0${decimalsPattern(col.decimals ?? currencyDecimals(code))}`;
     }
     case 'percent':
       return `0${decimalsPattern(col.decimals ?? 1)}%`;
@@ -820,14 +834,14 @@ class StyleRegistry {
       .join('');
     const xfs = this.xfs
       .map((x) => {
-        const align = x.align ? `<alignment horizontal="${x.align}"/>` : '';
+        const align = isAlign(x.align) ? `<alignment horizontal="${x.align}"/>` : '';
         const attrs =
           `numFmtId="${x.numFmtId}" fontId="${x.font}" fillId="${x.fill}" borderId="${x.border}" xfId="0"` +
           (x.numFmtId ? ' applyNumberFormat="1"' : '') +
           (x.font ? ' applyFont="1"' : '') +
           (x.fill ? ' applyFill="1"' : '') +
           (x.border ? ' applyBorder="1"' : '') +
-          (x.align ? ' applyAlignment="1"' : '');
+          (isAlign(x.align) ? ' applyAlignment="1"' : '');
         return align ? `<xf ${attrs}>${align}</xf>` : `<xf ${attrs}/>`;
       })
       .join('');
@@ -1775,7 +1789,9 @@ function serialToIso(serial: number, date1904: boolean): string {
     const s = secs % 60;
     return [h, mi, s].map((n) => String(n).padStart(2, '0')).join(':');
   }
-  const ms = Math.round((serial - 25569 + (date1904 ? 1462 : 0)) * DAY_MS);
+  // Excel counts a 29 February 1900 that never was, so days before it sit one later
+  const early = !date1904 && serial < 60 ? 1 : 0;
+  const ms = Math.round((serial - 25569 + early + (date1904 ? 1462 : 0)) * DAY_MS);
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return String(serial);
   const iso = d.toISOString();
@@ -1867,6 +1883,11 @@ function parseSheetMatrix(
     if (colIdx + 1 > maxCol) maxCol = colIdx + 1;
   }
 
+  // A cell far from the rest makes a sheet that is nearly all padding
+  const populated = grid.reduce((n, r) => n + r.reduce((m: number, v) => (v === null || v === undefined ? m : m + 1), 0), 0);
+  if (grid.length * maxCol > 1_000_000 && grid.length * maxCol > populated * 64) {
+    throw new Error('Invalid XLSX: sheet is too large for the data it holds');
+  }
   for (const r of grid) while (r.length < maxCol) r.push(null);
   while (grid.length > 0 && grid[grid.length - 1].every((v) => v === null)) grid.pop();
   return grid;

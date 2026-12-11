@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, lstatSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Finding } from './context.js';
 import { unifiedDiff } from './diff.js';
@@ -17,7 +17,9 @@ export interface RunResult extends Report {
 }
 
 function collect(target: string, out: string[]): void {
-  const st = statSync(target);
+  // A link can lead out of the project, or round in a circle
+  const st = lstatSync(target);
+  if (st.isSymbolicLink()) return;
   if (st.isDirectory()) {
     for (const name of readdirSync(target)) {
       if (SKIP_DIRS.has(name)) continue;

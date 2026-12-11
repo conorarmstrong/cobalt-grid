@@ -4,6 +4,32 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-11
+
+Fixes from the first integrator, and from a search for other faults of the same kinds.
+
+### Changed
+
+- CSV and TSV export put a quote before text that starts with `=`, `+`, `-` or `@`, so a spreadsheet program does not run it. Pass `sanitizeFormulas: false` for the old behaviour. Numbers are left alone.
+- XLSX export writes a formula live only if it uses built-in functions and cells in the same workbook. Others become text. The `formulas` option takes `'safe'`, `'all'` or `'none'`.
+- A filter on a date column compares days.
+- The Node example server refuses WebSockets and cross-origin requests from other sites once `authenticate` is set. The PHP example has its reset endpoint off unless `CG_CONFORMANCE=1`.
+
+### Added
+
+- `locale` and `currency` on the grid, on columns and on `<cobalt-grid>`. Numbers typed and pasted are read the way the locale writes them.
+- `<cobalt-grid>` raises `cobalt-load` and `cobalt-load-error`, has `loadError`, and shows a message when a load fails. `loadFromUrl` resolves to a boolean.
+
+### Fixed
+
+- Dates no longer shift by a day in cells, editors, the clipboard, Excel, formulas, filters, smart fill, the calendar and Gantt views, and sync.
+- `Date` values group, pivot, search and export as dates. `min` and `max` work on date columns. A set filter on dates lists each day once and survives being saved. Impossible dates such as 30 February stay as text on import.
+- A set filter on a column of more than 5,000 values no longer hides rows whose value it did not list.
+- Paste and fill in a server-side grid no longer report changes that were not made. `SyncClient` reports an edit to a row it does not hold.
+- Currencies with no decimals, such as yen, show none. CSV import detects `;` in files with decimal commas. The grid's CSV download opens in Excel with accents intact.
+- Clipboard failures are announced. A bad WebSocket message restarts the stream. Two HTML table headers that reduce to the same key both keep their data.
+- A formula over a huge range, a wildcard with many stars, or a small workbook that unpacks to a vast empty sheet can no longer hang the page. Alignment and Markdown exports escape untrusted text.
+
 ## [1.1.0] - 2026-12-11
 
 1.0.0 was never published to npm.

@@ -136,7 +136,7 @@ The server follows the protocol's [Security requirements](../../docs/PROTOCOL.md
 - Every value, filter value, search token and key is a bound parameter. On Postgres the driver turns `?` into `$1`, `$2` and so on. Text matching uses `instr` or `strpos` and `substr`, not `LIKE`, so `%` and `_` need no escaping.
 - Blocks, operations, `in` lists and bodies are capped. `maxBodyBytes` applies to request bodies, chunked ones included, and to each WebSocket frame.
 - Error messages never include SQL or stack traces.
-- `CORS`: replies allow any origin. Set `corsOrigin` to your site, or `null` to turn it off.
+- `CORS`: replies allow any origin, and any site may open a WebSocket, until you set `authenticate`. Then neither is allowed from another site unless you set `corsOrigin`.
 - Never enable `CONFORMANCE` in production.
 
 ### The policy hooks

@@ -83,7 +83,8 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
 }
 
 function isEditable<T>(col: ColumnDef<T>, row: GridRow<T>, s: GridState<T>): boolean {
-  return isCellEditable(col, row, s.treeData);
+  // Server-side rows are not the engine's to change, so an edit would be reported and then lost
+  return !s.serverSide.enabled && isCellEditable(col, row, s.treeData);
 }
 
 export function useCobaltGrid<T = Record<string, unknown>>(

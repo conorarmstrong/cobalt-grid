@@ -12,6 +12,8 @@ export interface ClipboardKeyHandlers {
   /** Called after a cut has reached the clipboard. */
   onCut: () => void;
   onPasteText: (text: string) => void;
+  /** The browser refused, or has no clipboard to offer. */
+  onFail: () => void;
 }
 
 const WAIT_MS = 10;
@@ -41,12 +43,15 @@ export function useClipboardKeys(handlers: ClipboardKeyHandlers) {
       timers.current[kind] = setTimeout(() => {
         delete timers.current[kind];
         const clip = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
-        if (!clip) return;
+        if (!clip) {
+          ref.current.onFail();
+          return;
+        }
         if (kind === 'v') {
           clip
             .readText()
             .then((text) => ref.current.onPasteText(text))
-            .catch(() => undefined);
+            .catch(() => ref.current.onFail());
           return;
         }
         const data = ref.current.read();
@@ -67,7 +72,7 @@ export function useClipboardKeys(handlers: ClipboardKeyHandlers) {
           .then(() => {
             if (kind === 'x') ref.current.onCut();
           })
-          .catch(() => undefined);
+          .catch(() => ref.current.onFail());
       }, WAIT_MS);
     },
     [disarm]

@@ -1,5 +1,6 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import type { ColumnDef, ColumnFilter, GridEngine, GridState } from '@cobalt-grid/core';
+import { normalizeNumberText } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import {
   ROW_DRAG_WIDTH,
@@ -64,17 +65,18 @@ export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnF
   const colKey = col.key;
 
   if (type === 'number' || type === 'date') {
+    const num = (x: string) => (type === 'number' ? normalizeNumberText(x.trim(), col.locale) : x);
     if (/^[<>=!]+$/.test(raw)) return null; // operator typed, value pending
     const between = raw.match(/^(.+?)\s*\.\.\s*(.+)$/);
-    if (between) return { colKey, operator: 'between', value: between[1], valueTo: between[2] };
+    if (between) return { colKey, operator: 'between', value: num(between[1]), valueTo: num(between[2]) };
     const m = raw.match(/^(>=|<=|!=|<>|>|<|=)\s*(.+)$/);
     if (m) {
       const op =
         m[1] === '>=' ? 'gte' : m[1] === '<=' ? 'lte' : m[1] === '>' ? 'gt' : m[1] === '<' ? 'lt' : m[1] === '=' ? 'equals' : 'notEquals';
-      return { colKey, operator: op, value: m[2] };
+      return { colKey, operator: op, value: num(m[2]) };
     }
-    if (type === 'number' && !Number.isNaN(Number(raw))) {
-      return { colKey, operator: 'equals', value: raw };
+    if (type === 'number' && !Number.isNaN(Number(num(raw)))) {
+      return { colKey, operator: 'equals', value: num(raw) };
     }
     return { colKey, operator: 'contains', value: raw };
   }

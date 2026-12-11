@@ -94,6 +94,7 @@ export const fr: LocaleText = {
   announceSorted: 'Trié par {col} {dir}',
   announceSortCleared: 'Tri supprimé',
   announceFiltered: '{n} lignes affichées',
+  clipboardFailed: 'Le presse-papiers n’est pas disponible. Utilisez le clavier ou une page sécurisée (https).',
   announceColumnMoved: '{col} déplacée en position {n}',
   announceColumnResized: '{col} largeur {n} pixels',
   announceGroupCollapsed: '{group} réduit',

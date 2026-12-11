@@ -94,6 +94,7 @@ export const es: LocaleText = {
   announceSorted: 'Ordenado por {col} {dir}',
   announceSortCleared: 'Ordenación quitada',
   announceFiltered: '{n} filas mostradas',
+  clipboardFailed: 'El portapapeles no está disponible. Use el teclado o una página segura (https).',
   announceColumnMoved: '{col} movida a la posición {n}',
   announceColumnResized: '{col} ancho {n} píxeles',
   announceGroupCollapsed: '{group} contraído',

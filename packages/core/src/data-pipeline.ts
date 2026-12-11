@@ -1,4 +1,4 @@
-import { toISODate } from './dates.js';
+import { plainText, toISODate } from './dates.js';
 import { formatISODate, formatNumber } from './number-format.js';
 import type {
   ColumnDef,
@@ -69,8 +69,9 @@ export function formatCellValue<T = Record<string, unknown>>(
       return formatNumber(num, column.locale, {
         style: 'currency',
         currency: column.currency ?? 'USD',
-        minimumFractionDigits: column.decimals ?? 2,
-        maximumFractionDigits: column.decimals ?? 2,
+        // Left to the currency when not set: two for most, none for yen
+        minimumFractionDigits: column.decimals,
+        maximumFractionDigits: column.decimals,
       });
     }
     case 'percent': {
@@ -110,7 +111,7 @@ export function formatCellValue<T = Record<string, unknown>>(
       }
       return value ? 'true' : 'false';
     default:
-      return String(value);
+      return plainText(value);
   }
 }
 
@@ -134,6 +135,15 @@ function toComparableNumber(val: unknown): number | null {
     }
   }
   return null;
+}
+
+/**
+ * What a set filter compares. A date column compares days, so a Date and its ISO text are the
+ * same. Elsewhere two Date objects for the same instant are the same.
+ */
+export function filterValueKey<T>(v: unknown, column: ColumnDef<T>): unknown {
+  if (column.dataType === 'date' && (v instanceof Date || typeof v === 'string')) return toISODate(v) ?? v;
+  return v instanceof Date ? `\u0000d${v.getTime()}` : v;
 }
 
 /** True for a filter value that names a day and no time. */
@@ -164,8 +174,7 @@ export function compileColumnFilter<T = Record<string, unknown>>(
 
   if (op === 'in' || op === 'notIn') {
     const list = Array.isArray(filter.value) ? filter.value : [filter.value];
-    // Dates are matched by timestamp: two Date objects for the same instant are equal
-    const keyOf = (v: unknown) => (v instanceof Date ? `\u0000d${v.getTime()}` : v);
+    const keyOf = (v: unknown) => filterValueKey(v, column);
     const set = new Set<unknown>(list.map(keyOf));
     const matchesEmpty = set.has(null) || set.has(undefined) || set.has('');
     const negate = op === 'notIn';
@@ -183,7 +192,8 @@ export function compileColumnFilter<T = Record<string, unknown>>(
       : cs
         ? String(filter.value)
         : String(filter.value).toLowerCase();
-  const str = (raw: unknown) => (cs ? String(raw) : String(raw).toLowerCase());
+  const dayOnly = column.dataType === 'date';
+  const str = (raw: unknown) => (cs ? plainText(raw, dayOnly) : plainText(raw, dayOnly).toLowerCase());
   // A date column compares calendar days, so a Date at local midnight equals its ISO text
   const dayFilter = column.dataType === 'date' && isDayOnly(filter.value);
   const comparable = (v: unknown): number | null => {
@@ -396,7 +406,7 @@ export function filterRows<T = Record<string, unknown>>(
         for (let c = 0; c < searchable.length; c++) {
           const val = getCellValue(row, searchable[c]);
           if (val !== null && val !== undefined && val !== '') {
-            combined += String(val).toLowerCase() + '\u0001';
+            combined += plainText(val, searchable[c].dataType === 'date').toLowerCase() + '\u0001';
           }
         }
         if (searchCache && cacheKey !== null && typeof cacheKey === 'object') {

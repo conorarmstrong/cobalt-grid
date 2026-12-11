@@ -1,6 +1,6 @@
 {
   "name": "@cobalt-grid/sync",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Live data for Cobalt Grid: optimistic edits, acknowledgements, pushed changes and resync over HTTP, SSE or WebSocket.",
   "keywords": [
     "data-grid",
@@ -37,7 +37,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@cobalt-grid/core": "^1.1.0"
+    "@cobalt-grid/core": "^1.1.1"
   },
   "publishConfig": {
     "access": "public"

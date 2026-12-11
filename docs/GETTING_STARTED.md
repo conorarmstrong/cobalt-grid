@@ -158,7 +158,7 @@ A `Date` at exactly midnight UTC shows that UTC day. Any other `Date` shows its 
 | `dataType` | Renders as | Edits as | Default filter |
 | --- | --- | --- | --- |
 | `text` (or unset) | Text, clipped with an ellipsis | Text input | Text |
-| `number` | Right-aligned, `toLocaleString('en-US')`. `decimals` fixes the fraction digits | Text input. Numeric text is stored as a number, after removing spaces, commas and the symbols `$`, `€`, `£` and `¥`. Anything else stays text | Number |
+| `number` | Right-aligned, formatted by `locale`, or en-US. `decimals` fixes the fraction digits | Text input. Numeric text is stored as a number, after removing spaces, commas and the symbols `$`, `€`, `£` and `¥`. Anything else stays text | Number |
 | `currency` | `Intl` currency format. `currency` defaults to `USD`, `decimals` to `2` | As number | Number |
 | `percent` | The value is a ratio, so `0.256` shows `25.6%`. `decimals` defaults to `1` | Type `25%` to store `0.25`. Plain `25` stores `25` and shows `2500.0%` | Number |
 | `date` | `YYYY-MM-DD`, taken from the UTC date of a `Date` or a parseable string. Unparseable values show as typed | Native date input. Stores a `YYYY-MM-DD` string | Date |

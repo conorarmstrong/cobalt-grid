@@ -29,7 +29,7 @@ function cg_settings(): array
         'maxWait' => $maxWait,
         'longPoll' => $maxWait > 0,
         'sse' => getenv('CG_SSE') === '1',
-        'conformance' => getenv('CG_CONFORMANCE') !== '0',
+        'conformance' => getenv('CG_CONFORMANCE') === '1',
         'token' => (string) (getenv('CG_TOKEN') ?: ''),
         'history' => 1000,
     ];

@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@cobalt-grid/web-components": "^1.1.0"
+    "@cobalt-grid/web-components": "^1.1.1"
   },
   "devDependencies": {
     "vite": "^6.0.6"

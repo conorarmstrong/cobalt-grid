@@ -112,6 +112,11 @@ export class WebSocketTransport extends HttpTransport {
       try {
         msg = JSON.parse(ev.data);
       } catch {
+        // A change may be lost, so start again rather than carry on without it
+        done = true;
+        detach();
+        ws.close(1002);
+        handlers.onClose(new TransportError('bad_response', 'The server sent a message that is not JSON'));
         return;
       }
       if (!msg || typeof msg !== 'object') return;

@@ -1,4 +1,4 @@
-import { normalizeNumberText, type ColumnDef } from '@cobalt-grid/core';
+import { coercePastedValue, normalizeNumberText, type ColumnDef } from '@cobalt-grid/core';
 import { el } from './dom.js';
 
 export type EditExit = 'enter' | 'tab' | 'blur';
@@ -13,6 +13,7 @@ export function coerceEditValue<T>(col: ColumnDef<T>, text: string): unknown {
     const n = Number(normalizeNumberText(text.trim(), col.locale));
     if (!Number.isNaN(n)) return n;
   }
+  if (col.dataType === 'date') return coercePastedValue(text, col);
   if (col.dataType === 'boolean' && (bool === 'true' || bool === 'false')) return bool === 'true';
   return text;
 }

@@ -10,7 +10,9 @@ import {
   exportToXlsxBytes,
   isTreeAggregateCell,
   isFormulaError,
+  normalizeNumberText,
   numberToEditText,
+  toISODate,
   type CellRange,
   type ColumnDef,
   type GridRow,
@@ -243,13 +245,19 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** Parses a server-rendered HTML <table> (ideal for HTMX!) into Cobalt Grid columns & rows. */
   public hydrateFromHtmlTable(table: HTMLTableElement): void {
     const editable = this.hasAttribute('editable');
+    const locale = this.getAttribute('locale') ?? undefined;
     const headerCells = Array.from(table.querySelectorAll('thead th, tr:first-child th'));
+    const used = new Set<string>();
     const columns: ColumnDef<T>[] = headerCells.map((th, i) => {
       const title = th.textContent?.trim() || `Col ${i + 1}`;
-      const key =
+      const base =
         th.getAttribute('data-key') ||
-        title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') ||
+        title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '') ||
         `col_${i}`;
+      // Two headers such as "Q1 $" and "Q1 %" must not share a key, or one column's data is lost
+      let key = base;
+      for (let n = 2; used.has(key); n++) key = `${base}_${n}`;
+      used.add(key);
       const dataType = (th.getAttribute('data-type') as ColumnDef<T>['dataType']) || 'text';
       return { key, title, dataType, sortable: true, filterable: true, editable };
     });
@@ -263,7 +271,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       columns.forEach((col, cIdx) => {
         const text = cells[cIdx]?.textContent?.trim() ?? '';
         if (text !== '' && (col.dataType === 'number' || col.dataType === 'currency')) {
-          const n = Number(text.replace(/[$,\s]/g, ''));
+          const plain = normalizeNumberText(text.replace(/[$\u20ac\u00a3\u00a5\s]/g, ''), locale);
+          const n = Number(plain.replace(/,/g, ''));
           rec[col.key] = Number.isNaN(n) ? text : n;
         } else {
           rec[col.key] = text;
@@ -739,7 +748,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   private makeEditor(row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string): HTMLInputElement {
     const raw = this.displayValue(row, col);
-    const rawText = raw == null ? '' : typeof raw === 'number' ? numberToEditText(raw, col.locale) : String(raw);
+    const rawText = raw == null ? '' : typeof raw === 'number' ? numberToEditText(raw, col.locale) : raw instanceof Date ? (toISODate(raw) ?? '') : String(raw);
     const finish = () => {
       this.editing = null;
     };

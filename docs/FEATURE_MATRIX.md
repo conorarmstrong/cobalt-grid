@@ -256,7 +256,7 @@ Known limits of this check:
 | Header keyboard navigation | Community | Supported | Headers take focus. Sort, resize, reorder and the column menu work from the keyboard. See [Keyboard and mouse](KEYBOARD.md#header-navigation). | - |
 | Right-to-left layout | Community (inferred) | Supported | `dir="rtl"` or `dir="auto"`, in the React component. AG Grid has `enableRtl`. | - |
 | Text translation | Not checked | Partial | `localeText` replaces most strings. German, French and Spanish ship as entry points. The toolbar and formula `aria-label` values and the chart and view components are fixed English. | Proposed: route the remaining fixed English strings through `localeText`. Size: small. |
-| Locale-aware number and date formats | Not checked | Partial | Built-in formats are en-US numbers and ISO dates. Use `valueFormatter`. | Proposed: a `locale` option that drives `Intl` formats. Size: small. |
+| Locale-aware number and date formats | Not checked | Supported | `locale` and `currency` on the grid or a column. The status bar and charts still follow the browser. | - |
 | Reduced motion and forced colours | Not checked | Supported | Handled in the stylesheet. | - |
 
 ## Theming and frameworks
@@ -274,8 +274,8 @@ Counts are of the rows above.
 
 | Mark | Rows |
 | --- | ---: |
-| Supported | 55 |
-| Partial | 37 |
+| Supported | 56 |
+| Partial | 36 |
 | Missing | 35 |
 
 A row counts for one, whatever its size. The totals are a rough guide, not a score.

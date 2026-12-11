@@ -155,6 +155,8 @@ interface RemoteCursor {
 | `pinnedTopRows` | `Array<T \| GridRow<T>>` | none | Live. A new array identity calls `engine.setPinnedTopRows`. |
 | `pinnedBottomRows` | `Array<T \| GridRow<T>>` | none | Live. A new array identity calls `engine.setPinnedBottomRows`. |
 | `defaultRowHeight` | `number` | `36` | Live through `rowHeight`. Minimum 12 in the engine. |
+| `locale` | `string` | none | Live. BCP 47 locale for numbers and dates, such as `'en-IE'`. Without it numbers use en-US and dates are `yyyy-mm-dd`. A column's own `locale` wins. |
+| `currency` | `string` | `'USD'` | Live. Currency code for currency columns that set none. |
 | `autoHeight` | `boolean` | `false` | Size rows to fit every column that sets `wrapText: true`. A column's own `autoHeight` overrides it. See [automatic row height](#automatic-row-height). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
 | `formulaReferences` | `FormulaReferenceMode` | `'stable'` | Read each render. `'stable'` binds a reference such as `A1` to a row key and a column key when the formula is entered, so it follows its record through sorting, filtering, paging, inserts and column changes. `'positional'` reads `A1` as the first visible row and column each time. See [Formula edits in onCellValueChanged](#formula-edits-in-oncellvaluechanged). |
@@ -911,6 +913,10 @@ These pure functions power the engine and can be used on their own.
 | --- | --- |
 | `getCellValue(row, column)` | Raw value through `valueGetter`, `field` or `key`, with dot-path support. |
 | `formatCellValue(value, row, column)` | Display text. `valueFormatter` first, then the data type formatter (`true` or `false`, numbers, currency and dates). Uses the column's `locale`, or en-US numbers and `yyyy-mm-dd` dates without one. |
+| `toISODate(value)` | The calendar day of a `Date` or date text as `yyyy-mm-dd`, or `null`. A `Date` at exactly midnight UTC is that UTC day. Any other is its day in local time. |
+| `toWallClockMs(value)` | The date and time a value shows, as milliseconds whose UTC fields hold it, or `null`. |
+| `numberToEditText(n, locale)`, `normalizeNumberText(text, locale)` | A number as the locale types it, and typed text in the form JavaScript reads. |
+| `filterValueKey(value, column)` | What a set filter compares. Date columns compare days. |
 | `filterRows(rows, columns, filters, compoundFilter, quickSearch, searchCache?)` | Applies column filters, the compound filter and quick search. |
 | `compileColumnFilter(filter, column)` | Turns a filter into a reusable predicate. |
 | `evaluateColumnFilter(row, filter, columnMap)`, `evaluateCompoundFilter(row, compound, columnMap)` | One-off evaluation against a `Map<string, ColumnDef>`. |
@@ -975,6 +981,7 @@ All functions are pure and run in the browser or Node. None need a third-party l
 | `columnWidths` | `boolean` | `true` | Write widths from `ColumnDef.width`. |
 | `groupOutline` | `boolean` | `true` | Write outline levels from `GridRow.depth`, up to 7. |
 | `formulaValue` | `(row, column, formula) => unknown` | none | Supplies the cached result stored beside a formula. |
+| `formulas` | `'safe' \| 'all' \| 'none'` | `'safe'` | Which formulas are written live. `'safe'` writes those that use only built-in functions and cells in the workbook, as tested by `isSelfContainedFormula(formula)`, and the rest as text. Cell data can come from people you do not trust. The grid uses `'none'` when `enableFormulas` is `false`. |
 
 `XlsxWorkbookOptions`: `compress?: boolean` (default `false`, stored entries; `true` uses fixed-Huffman DEFLATE), `creator?: string` (default `'Cobalt Grid'`), `created?: Date`. `XlsxExportOptions<T>` adds `sheetName?: string`. `XlsxSheet<T>` adds `name`, `rows`, `columns`. `XlsxImportOptions`: `headerRow?: boolean` (default `true`), `sheet?: string \| number` (a name or zero-based index). `XlsxImportSheet`: `name`, `headers: string[]`, `rows: Record<string, unknown>[]` (fully empty rows omitted), `matrix: unknown[][]` (every cell from A1 to the last used cell, empty cells `null`).
 
@@ -1321,9 +1328,10 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `pagination` | boolean attribute | Enables paging and shows the page controls. |
 | `page-size` | number | Page size, default 50. Used with `pagination`. |
 | `editable` | boolean attribute | Makes every cell editable. Also sets `editable` on columns created from a table or from `src`. |
+| `locale`, `currency` | string | As the grid options of the same name. |
 | `floating-filters` | boolean attribute | Shows a row of filter inputs under the header. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`. Numbers and dates accept `>5`, `>=5`, `<5`, `<=5`, `=5`, `!=5` and `5..10`. Columns with `options` get a select. |
 | `row-height` | number | Row height in px. Defaults to 28 for `compact-terminal` and 36 otherwise. |
-| `src` | URL | Fetches JSON and loads it. Either an array of objects or `{ columns, rows }`. For an array, columns are created from the first object's keys with capitalised titles. Fetch errors are ignored silently. |
+| `src` | URL | Fetches JSON and loads it. Either an array of objects or `{ columns, rows }`. For an array, columns are created from the first object's keys with capitalised titles. A failure raises `cobalt-load-error` and shows a message. |
 
 ### Properties
 
@@ -1344,7 +1352,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `exportXLSX()` | `Uint8Array` | Workbook with a sheet named `CobaltGrid`. |
 | `exportPDF()` | `Uint8Array` | PDF titled `Cobalt Grid Report`. |
 | `hydrateFromHtmlTable(table)` | `void` | Builds columns and rows from a `<table>`. |
-| `loadFromUrl(url)` | `Promise<void>` | The code behind `src`. |
+| `loadFromUrl(url)` | `Promise<boolean>` | The code behind `src`. Resolves `false` on failure, and raises `cobalt-load-error`. |
 | `copySelection(includeHeaders = false)` | `string` | The last selected range as tab-separated text, with formulas evaluated. Empty when nothing is selected. |
 | `scrollToRow(rowIndex)` | `void` | Scrolls so the row at this index in the visible rows is at the top. Works in scaled mode. |
 | `scrollToCell(rowIndex, colIndex)` | `void` | Scrolls the least distance that brings the cell into view. |
@@ -1373,6 +1381,8 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-menu-close` | `{}` | A menu closes. |
 | `cobalt-rows-changed` | `{ source, added, removed, moved, replaced }` | Rows are added, removed, moved or re-keyed through the engine, for example `el.gridEngine.addRow(...)`. The detail has the shape of `RowsChangedEvent`. See [Row keys and row events](#row-keys-and-row-events). |
 | `cobalt-export` | `{ format, content }` for CSV, `{ format, byteLength }` for XLSX and PDF | An export button is pressed. |
+| `cobalt-load` | `{ url, rowCount }` | Rows from `src` or `loadFromUrl` are in the grid. |
+| `cobalt-load-error` | `{ url, error, message }` | A load failed, or inline JSON did not parse (`url` is `null`). Rows already shown stay. The error is also on `el.loadError`. |
 
 ### Keyboard
 
@@ -1539,6 +1549,7 @@ The chart drawer including its legend and text alternative, and the Kanban, Gant
 | `announceSorted` | Sorted by {col} {dir} |
 | `announceSortCleared` | Sort cleared |
 | `announceFiltered` | {n} rows shown |
+| `clipboardFailed` | The clipboard is not available. Use the keyboard, or a secure (https) page. |
 | `announceColumnMoved` | Moved {col} to position {n} |
 | `announceColumnResized` | {col} width {n} pixels |
 | `announceGroupCollapsed` | {group} collapsed |

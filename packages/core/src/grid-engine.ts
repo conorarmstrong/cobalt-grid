@@ -1,5 +1,6 @@
 import {
   filterRows,
+  filterValueKey,
   formatCellValue,
   getCellValue,
   paginateRows,
@@ -1159,22 +1160,22 @@ export class GridEngine<T = Record<string, unknown>> {
     const col = this.getColumn(colKey);
     if (!col) return [];
     const seen = new Set<unknown>();
-    const dates = new Map<number, Date>();
+    const dates = new Map<unknown, Date>();
     let hasBlank = false;
     const rows = this.state.rawRows;
     for (let i = 0; i < rows.length && seen.size + dates.size < limit; i++) {
       const v = getCellValue(rows[i], col);
       if (v === null || v === undefined || v === '' || v !== v) hasBlank = true;
       else if (v instanceof Date) {
-        const time = v.getTime();
-        if (time === time && !dates.has(time)) dates.set(time, v);
+        const key = filterValueKey(v, col);
+        if (!Number.isNaN(v.getTime()) && !dates.has(key)) dates.set(key, v);
       } else if (typeof v !== 'object') seen.add(v);
     }
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     const out: unknown[] = Array.from(seen).sort((a, b) =>
       typeof a === 'number' && typeof b === 'number' ? a - b : collator.compare(String(a), String(b))
     );
-    for (const time of Array.from(dates.keys()).sort((a, b) => a - b)) out.push(dates.get(time));
+    out.push(...Array.from(dates.values()).sort((a, b) => a.getTime() - b.getTime()));
     if (hasBlank) out.unshift(null);
     return out;
   }

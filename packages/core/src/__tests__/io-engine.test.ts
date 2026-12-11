@@ -503,7 +503,7 @@ describe('Markdown and HTML', () => {
     const md = exportToMarkdown(r, c).split('\n');
     expect(md[0]).toBe('| Name\\|x | Price | Mid |');
     expect(md[1]).toBe('| --- | ---: | :---: |');
-    expect(md[2]).toBe('| a\\|b<br>c | $5.00 | <b>&</b> |');
+    expect(md[2]).toBe('| a\\|b<br>c | $5.00 | &lt;b&gt;&&lt;/b&gt; |');
     expect(md[3]).toBe('| **Grp (1)** |  |  |');
     expect(md).toHaveLength(4);
     expect(exportToMarkdown(r.slice(0, 1), c, { formatted: false })).toContain('| a\\|b<br>c | 5 |');

@@ -94,6 +94,7 @@ export const de: LocaleText = {
   announceSorted: 'Sortiert nach {col} {dir}',
   announceSortCleared: 'Sortierung aufgehoben',
   announceFiltered: '{n} Zeilen angezeigt',
+  clipboardFailed: 'Die Zwischenablage ist nicht verfügbar. Verwenden Sie die Tastatur oder eine sichere Seite (https).',
   announceColumnMoved: '{col} an Position {n} verschoben',
   announceColumnResized: '{col} Breite {n} Pixel',
   announceGroupCollapsed: '{group} eingeklappt',

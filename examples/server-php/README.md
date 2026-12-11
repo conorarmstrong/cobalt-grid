@@ -44,7 +44,7 @@ curl 'http://localhost:8080/tables/cg_conformance/changes?since=0'
 | `POST` | `/tables/{table}/mutations` | `mutationResult` |
 | `GET` | `/tables/{table}/changes?since=N&wait=S&limit=L` | `changes` or `reset` |
 | `GET` | `/tables/{table}/events?since=N` | Server-Sent Events. Needs `CG_SSE=1`. |
-| `POST` | `/conformance/reset` | `resetDone`. Puts the fixture back to its seed. |
+| `POST` | `/conformance/reset` | `resetDone`. Puts the fixture back to its seed. Only with `CG_CONFORMANCE=1`. |
 
 The base URL is the server root. Under another web server, point it at `public/index.php`. A prefix of `/index.php` in the path is accepted.
 
@@ -65,7 +65,7 @@ Set these as environment variables before starting PHP.
 | `CG_DB` | `data/cobalt.sqlite` | Path of the SQLite file. |
 | `CG_MAX_WAIT` | `25` with the built-in server and `PHP_CLI_SERVER_WORKERS` above 1, else `0` | Longest long-poll wait in seconds, 0 to 30. `0` turns long polling off. The built-in server with one worker ignores a higher value and uses `0`. |
 | `CG_SSE` | off | Set to `1` to serve `/events`. |
-| `CG_CONFORMANCE` | on | Set to `0` to remove `/conformance/reset`. |
+| `CG_CONFORMANCE` | off | Set to `1` to add `/conformance/reset`, which wipes the table. For testing only. |
 | `CG_TOKEN` | none | When set, every request needs `Authorization: Bearer <token>`. SSE also takes `?token=`. |
 
 ### Long polling and SSE need more than one worker
@@ -119,10 +119,10 @@ PHP_CLI_SERVER_WORKERS=4 CG_SSE=1 php -S localhost:8080 -t public
   - 6, rate limiting.
   - 9, presence identity. Presence is not offered.
   - 12 and the SSE token rules. The `?token=` value is the same long-lived `CG_TOKEN`, not a one-use token that expires within 60 seconds, and the query string is not redacted from logs. Use a cookie or put a token service in front.
-  - 10 is met only if you set `CG_CONFORMANCE=0`. The reset endpoint is on by default.
+  - 10 is met. The reset endpoint is off unless you set `CG_CONFORMANCE=1`.
 
   It does meet 3, 4, 5, 7, 8 and 11: allow-listed columns, bound parameters, limits and a 1 MiB body cap, value validation, no regex, and generic error messages.
-- `/conformance/reset` is on by default so the test kit works. Turn it off outside a test deployment.
+- `/conformance/reset` is off by default. Set `CG_CONFORMANCE=1` to run the test kit.
 - There is no rate limiting.
 - Quick search and sorting fold ASCII letters only, which is what the protocol requires. Other letters are compared as they are.
 - `regex` filters, presence and WebSocket are not offered.

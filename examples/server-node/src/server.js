@@ -38,7 +38,7 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
  * @param {string} [options.publicDir]     Folder of static files served at /. Default: the built demo page in demo/dist.
  * @param {number} [options.heartbeatMs]   Heartbeat interval for SSE and WebSocket. Default 20000.
  * @param {number} [options.historyKeep]   Change events kept per table. Default 5000.
- * @param {string|null} [options.corsOrigin] Value of Access-Control-Allow-Origin. Default '*'. null turns CORS off.
+ * @param {string|null} [options.corsOrigin] Value of Access-Control-Allow-Origin, and the other site allowed to open a WebSocket. Default '*', or null when `authenticate` is set. null turns CORS off.
  * @param {(req, url: URL) => object|boolean|null|Promise<object|boolean|null>} [options.authenticate]
  *        Called for every API request, SSE and WebSocket included. Return the user, an object with at least an `id`,
  *        or a falsy value for 401. `true` is allowed and means an anonymous user. Default: open.
@@ -59,8 +59,9 @@ export function createServer(options = {}) {
     publicDir: publicDirOption = DEFAULT_PUBLIC_DIR,
     heartbeatMs = 20000,
     historyKeep,
-    corsOrigin = '*',
     authenticate = null,
+    // Open to any site only while the server is open to anyone
+    corsOrigin = authenticate ? null : '*',
     authorise,
     rateLimit = null,
     maxBodyBytes = DEFAULT_MAX_BODY,
@@ -506,6 +507,19 @@ export function createServer(options = {}) {
     const segs = url.pathname.split('/').filter(Boolean);
     if (segs.length !== 3 || segs[0] !== 'tables' || segs[2] !== 'socket') {
       refuseUpgrade(socket, 404, 'not_found', 'not found');
+      return;
+    }
+    // A browser sends cookies with a socket opened from any site, so check which site it was
+    const origin = req.headers.origin;
+    const sameSite = () => {
+      try {
+        return new URL(origin).host === req.headers.host;
+      } catch {
+        return false;
+      }
+    };
+    if (origin && corsOrigin !== '*' && origin !== corsOrigin && !sameSite()) {
+      refuseUpgrade(socket, 403, 'forbidden', 'this site may not open a socket');
       return;
     }
     const offered = String(req.headers['sec-websocket-protocol'] ?? '').split(',').map((s) => s.trim());

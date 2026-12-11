@@ -1,4 +1,4 @@
-import { formatCellValue, type ColumnDef, type ColumnFilter, type FilterOperator, type GridRow } from '@cobalt-grid/core';
+import { normalizeNumberText, filterValueKey, formatCellValue, type ColumnDef, type ColumnFilter, type FilterOperator, type GridRow } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import type { LocaleKey } from './locale.js';
@@ -38,6 +38,9 @@ const DATE_OPS: Array<[FilterOperator, LocaleKey]> = [
 const MAX_SET_VALUES = 400;
 const STUB_ROW = { id: '', data: {} } as unknown as GridRow<never>;
 
+/** Values a set filter reads from the data. */
+const DISTINCT_LIMIT = 5000;
+
 /**
  * Turns floating-filter text into a filter. Numbers and dates accept `>5`, `>=5`, `<5`,
  * `<=5`, `=5`, `!=5` and `5..10`. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`.
@@ -50,16 +53,17 @@ export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnF
   const colKey = col.key;
 
   if (type === 'number' || type === 'date') {
+    const num = (x: string) => (type === 'number' ? normalizeNumberText(x.trim(), col.locale) : x);
     if (/^[<>=!]+$/.test(raw)) return null;
     const between = raw.match(/^(.+?)\s*\.\.\s*(.+)$/);
-    if (between) return { colKey, operator: 'between', value: between[1], valueTo: between[2] };
+    if (between) return { colKey, operator: 'between', value: num(between[1]), valueTo: num(between[2]) };
     const m = raw.match(/^(>=|<=|!=|<>|>|<|=)\s*(.+)$/);
     if (m) {
       const op: FilterOperator =
         m[1] === '>=' ? 'gte' : m[1] === '<=' ? 'lte' : m[1] === '>' ? 'gt' : m[1] === '<' ? 'lt' : m[1] === '=' ? 'equals' : 'notEquals';
-      return { colKey, operator: op, value: m[2] };
+      return { colKey, operator: op, value: num(m[2]) };
     }
-    if (type === 'number' && !Number.isNaN(Number(raw))) return { colKey, operator: 'equals', value: raw };
+    if (type === 'number' && !Number.isNaN(Number(num(raw)))) return { colKey, operator: 'equals', value: num(raw) };
     return { colKey, operator: 'contains', value: raw };
   }
 
@@ -127,7 +131,7 @@ export function buildFilterPanel<T extends Record<string, unknown>>(ctx: GridCon
   const serverSide = engine.getState().serverSide.enabled;
   const distinct: unknown[] = serverSide
     ? column.options?.map((o) => o.value) ?? []
-    : engine.getDistinctValues(column.key, 5000);
+    : engine.getDistinctValues(column.key, DISTINCT_LIMIT);
   const canUseValues = distinct.length > 0 && column.dataType !== 'sparkline';
   const existingIsSet = existing?.operator === 'in' || existing?.operator === 'notIn';
   let mode: 'values' | 'condition' =
@@ -213,13 +217,16 @@ export function buildFilterPanel<T extends Record<string, unknown>>(ctx: GridCon
       const f = current();
       if (!f || (f.operator !== 'in' && f.operator !== 'notIn')) return null;
       const arr = Array.isArray(f.value) ? f.value : [f.value];
-      if (f.operator === 'in') return new Set(arr);
-      const excluded = new Set(arr);
-      return new Set(distinct.filter((v) => !excluded.has(v)));
+      const keys = new Set(arr.map((v) => filterValueKey(v, column)));
+      const chosen = f.operator === 'in';
+      return new Set(distinct.filter((v) => keys.has(filterValueKey(v, column)) === chosen));
     };
     const apply = (next: Set<unknown>) => {
       if (next.size >= distinct.length) engine.setColumnFilter(null, column.key);
-      else engine.setColumnFilter({ colKey: column.key, operator: 'in', value: Array.from(next) });
+      else if (distinct.length >= DISTINCT_LIMIT && next.size > distinct.length / 2) {
+        // The list was cut short, so name what is left out. Naming what is kept would drop rows never listed.
+        engine.setColumnFilter({ colKey: column.key, operator: 'notIn', value: distinct.filter((v) => !next.has(v)) });
+      } else engine.setColumnFilter({ colKey: column.key, operator: 'in', value: Array.from(next) });
     };
     const matching = () => {
       const needle = search.trim().toLowerCase();

@@ -15,6 +15,7 @@ import {
   parseClipboardMatrix,
   isCellEditable,
   resolveCellSpans,
+  normalizeNumberText,
   serializeRangeToTSV,
   validationCellKey,
   changeKey,
@@ -518,7 +519,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (trimmed === '') return null;
       const isPct = trimmed.endsWith('%');
       // Strip currency symbols, thousands separators, spaces and a trailing percent sign
-      const cleaned = trimmed.replace(/[\s,$\u20ac\u00a3\u00a5]/g, '').replace(/%$/, '');
+      const cleaned = normalizeNumberText(trimmed.replace(/[\s$\u20ac\u00a3\u00a5]/g, '').replace(/%$/, ''), col.locale).replace(/,/g, '');
       const num = cleaned === '' ? NaN : Number(cleaned);
       if (Number.isNaN(num)) return text; // not a number: keep what was typed
       // Round away binary noise so "1.1%" stores 0.011, not 0.011000000000000001
@@ -669,7 +670,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const cols = s.visibleColumns;
     const base = filename ?? 'grid-export';
     if (format === 'csv') {
-      downloadBlob(new Blob([exportToCSV(rows, cols, { formatted: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
+      downloadBlob(new Blob([exportToCSV(rows, cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
     } else if (format === 'json') {
       downloadBlob(new Blob([exportToJSON(rows, cols)], { type: 'application/json' }), `${base}.json`);
     } else if (format === 'xlsx') {
@@ -1083,6 +1084,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- Keyboard ----------
   const clipboardKeys = useClipboardKeys({
+    onFail: () => setAnnouncement(t('clipboardFailed')),
     read: () => {
       const s = stateRef.current;
       const range = s.selectionRanges[s.selectionRanges.length - 1];
@@ -1425,6 +1427,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // ---------- Popover content ----------
   const closePopover = useCallback(() => setPopover(null), []);
 
+  /** Runs a clipboard action, and says so when the browser refuses or has no clipboard. */
+  const withClipboard = async (action: (c: Clipboard) => Promise<unknown>): Promise<void> => {
+    try {
+      if (!navigator.clipboard) throw new Error('No clipboard');
+      await action(navigator.clipboard);
+    } catch {
+      setAnnouncement(t('clipboardFailed'));
+    }
+  };
+
   const buildContextItems = (rowIndex: number, colIndex: number): MenuEntry[] => {
     const s = stateRef.current;
     const range: CellRange =
@@ -1433,7 +1445,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         end: { rowIndex, colIndex },
       };
     const write = (text: string) => {
-      navigator.clipboard?.writeText(text).catch(() => undefined);
+      void withClipboard((c) => c.writeText(text));
     };
     const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
     const k = (letter: string) => (isMac ? `⌘${letter}` : `Ctrl+${letter}`);
@@ -1447,10 +1459,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         onSelect: () => {
           const text = copyRangeToTSV(range, false);
           // Only clear once the clipboard holds the data
-          navigator.clipboard
-            ?.writeText(text)
-            .then(() => clearRanges([range], 'Cut'))
-            .catch(() => undefined);
+          void withClipboard((c) => c.writeText(text).then(() => clearRanges([range], 'Cut')));
         },
       },
       {
@@ -1458,16 +1467,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         icon: 'paste',
         shortcut: k('V'),
         onSelect: () => {
-          navigator.clipboard
-            ?.readText()
-            .then((text) => pasteText(text))
-            .catch(() => undefined);
+          void withClipboard((c) => c.readText().then((text) => pasteText(text)));
         },
       },
       { label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => clearRanges(s.selectionRanges) },
     ];
     const menuRow = s.visibleRows[rowIndex];
-    if (menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail') {
+    if (menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && !s.serverSide.enabled) {
       const rawAt = s.rawRows.findIndex((r) => r.id === menuRow.id);
       const doomed = s.selectedRowIds.has(menuRow.id) ? Array.from(s.selectedRowIds) : [menuRow.id];
       items.push(
@@ -1828,9 +1834,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                 onSelect: () => {
                   const s = stateRef.current;
                   const rows = s.serverSide.enabled ? s.processedRows.filter(Boolean) : s.processedRows;
-                  navigator.clipboard
-                    ?.writeText(exportToMarkdown(prepareRowsForExport(rows.slice(0, 5000), s.visibleColumns), s.visibleColumns))
-                    .catch(() => undefined);
+                  const text = exportToMarkdown(prepareRowsForExport(rows, s.visibleColumns), s.visibleColumns);
+                  void withClipboard((c) => c.writeText(text));
                 },
               },
             ]}

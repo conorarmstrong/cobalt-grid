@@ -1,5 +1,10 @@
 /** Number formatting and parsing by locale. Formatters are slow to make, so they are kept. */
 
+/** Without the members that are undefined, so they do not hide a default. */
+function defined<T extends object>(o: T): Partial<T> {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+}
+
 const formatters = new Map<string, Intl.NumberFormat>();
 
 function formatter(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
@@ -12,7 +17,7 @@ function formatter(locale: string, options: Intl.NumberFormatOptions): Intl.Numb
     // An unknown locale or currency code must not stop the grid drawing
     const { style, currency, ...rest } = options;
     void currency;
-    f = new Intl.NumberFormat('en-US', style === 'percent' ? options : rest);
+    f = new Intl.NumberFormat('en-US', style === 'percent' ? options : { minimumFractionDigits: 2, maximumFractionDigits: 2, ...defined(rest) });
   }
   if (formatters.size >= 500) formatters.clear();
   formatters.set(key, f);
@@ -37,6 +42,13 @@ export function formatISODate(iso: string, locale: string): string {
     dateFormatters.set(locale, f);
   }
   return f ? f.format(new Date(`${iso}T00:00:00Z`)) : iso;
+}
+
+/** How many decimals a currency has. Two when the code is not known. */
+export function currencyDecimals(currency: string): number {
+  return formatter('en-US', { style: 'currency', currency }).resolvedOptions().style === 'currency'
+    ? (formatter('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2)
+    : 2;
 }
 
 /** The character a locale puts before the fraction, `.` or `,` in most. */

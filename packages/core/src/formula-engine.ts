@@ -1002,16 +1002,22 @@ function hasWildcard(p: string): boolean {
 }
 
 function wildcardToRegex(p: string): RegExp {
-  let re = '';
+  const parts = [''];
   for (let i = 0; i < p.length; i++) {
     const c = p[i];
     if (c === '~' && i + 1 < p.length && '*?~'.includes(p[i + 1])) {
-      re += escapeRegex(p[i + 1]);
+      parts[parts.length - 1] += escapeRegex(p[i + 1]);
       i++;
-    } else if (c === '*') re += '[\\s\\S]*';
-    else if (c === '?') re += '[\\s\\S]';
-    else re += escapeRegex(c);
+    } else if (c === '*') parts.push('');
+    else parts[parts.length - 1] += c === '?' ? '[\\s\\S]' : escapeRegex(c);
   }
+  // Between stars the nearest match is always good enough, so each is locked in by a lookahead.
+  // Without that, a pattern such as *a*a*a*a* retries every combination.
+  let re = parts[0];
+  for (let i = 1; i < parts.length - 1; i++) {
+    if (parts[i] !== '') re += `(?=([\\s\\S]*?${parts[i]}))\\${re.split('(?=(').length}`;
+  }
+  if (parts.length > 1) re += `[\\s\\S]*${parts[parts.length - 1]}`;
   return new RegExp(`^${re}$`, 'i');
 }
 
@@ -3030,6 +3036,9 @@ interface WholeRef {
 /** Built-in functions that give a new result on every call. */
 export const VOLATILE_FUNCTIONS: readonly string[] = ['NOW', 'TODAY', 'RAND', 'RANDBETWEEN', 'OFFSET', 'INDIRECT'];
 
+/** Most cells one range may read. */
+const MAX_RANGE_CELLS = 5_000_000;
+
 const MEMO_COL_SPAN = 67_108_864; // 2^26, keeps row * span + col a safe integer
 
 function visitKey(cx: EvalCtx, row: number, col: number): string {
@@ -3544,6 +3553,8 @@ export class FormulaEngine {
       c2 = Math.min(c2, used.cols - 1);
       if (r2 < r1 || c2 < c1) return [[undefined]];
     }
+    // One cell of text must not be able to hang the page
+    if ((r2 - r1 + 1) * (c2 - c1 + 1) > MAX_RANGE_CELLS) throw NUM_ERR('Range too large');
     const matrix: unknown[][] = new Array<unknown[]>(r2 - r1 + 1);
     for (let r = r1; r <= r2; r++) {
       const rowVals: unknown[] = new Array<unknown>(c2 - c1 + 1);

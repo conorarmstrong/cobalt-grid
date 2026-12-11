@@ -14,6 +14,9 @@ export interface BackoffOptions {
  * wait varied randomly by up to 20 percent either way. A Retry-After value sets
  * a floor for that one wait.
  */
+/** A server asking for longer is not believed. A huge wait also overflows the timer and fires at once. */
+const MAX_RETRY_AFTER_MS = 5 * 60_000;
+
 export class Backoff {
   private failures = 0;
   private readonly initialMs: number;
@@ -35,7 +38,7 @@ export class Backoff {
     const spread = 1 + (this.random() * 2 - 1) * this.jitter;
     let wait = base * spread;
     if (retryAfterSeconds !== undefined && retryAfterSeconds > 0) {
-      wait = Math.max(wait, retryAfterSeconds * 1000);
+      wait = Math.max(wait, Math.min(retryAfterSeconds * 1000, MAX_RETRY_AFTER_MS));
     }
     return wait;
   }

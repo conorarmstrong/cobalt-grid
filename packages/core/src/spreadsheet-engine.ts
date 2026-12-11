@@ -1,4 +1,4 @@
-import { toISODate, toWallClockMs } from './dates.js';
+import { isDayFirst, toISODate, toWallClockMs } from './dates.js';
 import { normalizeNumberText } from './number-format.js';
 import { shiftFormulaReferences } from './formula-engine.js';
 import type {
@@ -630,17 +630,19 @@ const CURRENCY_SYMBOLS = /[$€£¥₹]/g;
 
 const MONTH_NAME = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)\b/i;
 
-function parseDateInput(raw: string): string | null {
+function parseDateInput(raw: string, locale?: string): string | null {
   const s = raw.trim();
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s) ?? /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(s);
-  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  const dayFirst = isDayFirst(locale);
+  // Dots and dashes are only read as a date in a locale that writes them
+  const us = (dayFirst ? /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/ : /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/).exec(s);
   let y: number;
   let m: number;
   let d: number;
   if (iso) {
     [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
   } else if (us) {
-    [m, d, y] = [Number(us[1]), Number(us[2]), Number(us[3])];
+    [m, d, y] = [Number(us[dayFirst ? 2 : 1]), Number(us[dayFirst ? 1 : 2]), Number(us[3])];
   } else if (/^\d{4}-\d{2}-\d{2}[T ]/.test(s)) {
     return toISODate(s);
   } else {
@@ -688,7 +690,7 @@ export function coercePastedValue<T = Record<string, unknown>>(
       return raw;
     }
     case 'date':
-      return parseDateInput(raw) ?? raw;
+      return parseDateInput(raw, column.locale) ?? raw;
     default:
       return raw;
   }

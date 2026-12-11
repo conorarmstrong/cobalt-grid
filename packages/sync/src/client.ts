@@ -380,7 +380,16 @@ export class SyncClient<T = Record<string, unknown>> {
       if (source === 'undo') ch = { ...ch, before: ch.after, after: ch.before };
       const key = String(ch.rowId);
       const row = this.rows.get(key);
-      if (!row) continue;
+      if (!row) {
+        if (this.mode === 'rows') {
+          this.emit({
+            type: 'rejected',
+            operation: { op: 'set', key, column: ch.colKey, value: null, before: null, baseVersion: 0 },
+            error: { code: 'unknown_row', message: `Row ${key} is not held, so the edit was not sent` },
+          });
+        }
+        continue;
+      }
       const col = this.info?.columns.find((c) => c.key === ch.colKey);
       if (this.info && !col) continue;
       if (col && !col.editable) {
@@ -635,6 +644,9 @@ export class SyncClient<T = Record<string, unknown>> {
         if (gen !== this.loadGen) return false;
         if (info.protocol !== PROTOCOL_VERSION) {
           throw new TransportError('unsupported_version', `Server speaks protocol ${info.protocol}`, { fatal: true });
+        }
+        if (!(info.limits.maxBlockSize >= 1 && info.limits.maxOperations >= 1)) {
+          throw new TransportError('bad_response', 'The server gave limits below 1', { fatal: true });
         }
         this.info = info;
         this.maxOps = Math.min(this.maxOps, info.limits.maxOperations);

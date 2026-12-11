@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  formatCellValue,
+  filterValueKey, formatCellValue,
   type ColumnDef,
   type ColumnFilter,
   type FilterOperator,
@@ -289,6 +289,9 @@ function valueLabel<T>(col: ColumnDef<T>, value: unknown, t: Translate): string 
   return formatCellValue(value, STUB_ROW as unknown as GridRow<T>, col);
 }
 
+/** Values a set filter reads from the data. */
+const DISTINCT_LIMIT = 5000;
+
 export function FilterPanel<T>({ column, engine, state, t }: FilterPanelProps<T>) {
   const type = resolveFilterType(column);
   const existing = state.filters.find((f) => f.colKey === column.key);
@@ -296,7 +299,7 @@ export function FilterPanel<T>({ column, engine, state, t }: FilterPanelProps<T>
 
   const distinct = useMemo<unknown[]>(() => {
     if (serverSide) return column.options ? column.options.map((o) => o.value) : [];
-    return engine.getDistinctValues(column.key, 5000);
+    return engine.getDistinctValues(column.key, DISTINCT_LIMIT);
     // dataVersion keeps the list fresh while the panel is open
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, column, serverSide, state.dataVersion]);
@@ -341,16 +344,20 @@ export function FilterPanel<T>({ column, engine, state, t }: FilterPanelProps<T>
   const selected = useMemo<Set<unknown> | null>(() => {
     if (!existing || !existingIsSet) return null;
     const list = Array.isArray(existing.value) ? existing.value : [existing.value];
-    if (existing.operator === 'in') return new Set(list);
-    const excluded = new Set(list);
-    return new Set(distinct.filter((v) => !excluded.has(v)));
-  }, [existing, existingIsSet, distinct]);
+    // By key and not identity, so a date matches after a data refresh or a saved state
+    const keys = new Set(list.map((v) => filterValueKey(v, column)));
+    const chosen = existing.operator === 'in';
+    return new Set(distinct.filter((v) => keys.has(filterValueKey(v, column)) === chosen));
+  }, [existing, existingIsSet, distinct, column]);
 
   const isChecked = (v: unknown) => (selected ? selected.has(v) : true);
 
   const applySet = (next: Set<unknown>) => {
     if (next.size >= distinct.length) engine.setColumnFilter(null, column.key);
-    else engine.setColumnFilter({ colKey: column.key, operator: 'in', value: Array.from(next) });
+    else if (distinct.length >= DISTINCT_LIMIT && next.size > distinct.length / 2) {
+      // The list was cut short, so name what is left out. Naming what is kept would drop rows never listed.
+      engine.setColumnFilter({ colKey: column.key, operator: 'notIn', value: distinct.filter((v) => !next.has(v)) });
+    } else engine.setColumnFilter({ colKey: column.key, operator: 'in', value: Array.from(next) });
   };
 
   const needle = search.trim().toLowerCase();
@@ -468,7 +475,7 @@ export function FilterPanel<T>({ column, engine, state, t }: FilterPanelProps<T>
           </label>
           <div className="cg-check-list">
             {shown.map((v) => (
-              <label key={`${typeof v}:${String(v)}`} className="cg-check-row">
+              <label key={`${typeof v}:${String(filterValueKey(v, column))}`} className="cg-check-row">
                 <input
                   type="checkbox"
                   className="cg-checkbox"

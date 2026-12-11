@@ -27,3 +27,24 @@ test('a frame sent as soon as the socket opens is not lost while authenticate is
     await s.close();
   }
 });
+
+test('another site cannot open a socket on a server that signs people in', async () => {
+  const s = await start({ authenticate: async () => ({ id: 'u' }) });
+  const open = (origin) =>
+    new Promise((resolve) => {
+      const ws = new WebSocket(`${s.base.replace('http', 'ws')}/tables/${T}/socket`, 'cobalt-grid.v1', origin ? { origin } : {});
+      ws.on('open', () => {
+        ws.close();
+        resolve('open');
+      });
+      ws.on('error', () => resolve('refused'));
+    });
+  try {
+    assert.equal(await open('https://evil.test'), 'refused');
+    assert.equal(await open('null'), 'refused');
+    assert.equal(await open(s.base), 'open');
+    assert.equal(await open(), 'open');
+  } finally {
+    await s.close();
+  }
+});

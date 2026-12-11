@@ -95,6 +95,7 @@ export const DEFAULT_LOCALE_TEXT = {
   announceSorted: 'Sorted by {col} {dir}',
   announceSortCleared: 'Sort cleared',
   announceFiltered: '{n} rows shown',
+  clipboardFailed: 'The clipboard is not available. Use the keyboard, or a secure (https) page.',
   announceColumnMoved: 'Moved {col} to position {n}',
   announceColumnResized: '{col} width {n} pixels',
   announceGroupCollapsed: '{group} collapsed',

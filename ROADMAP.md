@@ -10,7 +10,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 
 | Area | State |
 | --- | --- |
-| Release | 1.1.0 tagged. Not on npm. |
+| Release | 1.1.1 tagged. Not on npm. |
 | Tests | Over 2,900 unit and component tests in jsdom, a Playwright suite in three browsers, 92 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A tag-only release workflow exists and has never run. |
 | Packages | Six, ESM only: core, react, web-components, vue, sync and codemod. The custom element also ships as one bundled file. |
@@ -26,7 +26,7 @@ The work below was done on the `integration/roadmap` branch on 10 and 11 Decembe
 | --- | --- |
 | Done | 1.3 to 1.8, 2.1, 2.3, 2.4, 2.5, 2.6 to 2.13, 3.1 to 3.18, 4.1 to 4.15, 5.1 to 5.11 |
 | Partly done | 2.2: axe runs on every demo, but nobody has done the manual pass with VoiceOver and NVDA. 2.5: the stored baseline was made on a busy machine and must be made again. 5.2: the StackBlitz links work only after the first npm release. 5.7: the translations need native speakers. |
-| Not started | 1.1, which is the owner's to do. 1.2 is settled: the first publish will be 1.1.0. All of Phase 6: recommendations are in [docs/DECISIONS.md](docs/DECISIONS.md). 4.16 onwards. |
+| Not started | 1.1, which is the owner's to do. 1.2 is settled: the first publish will be 1.1.1 or later. All of Phase 6: recommendations are in [docs/DECISIONS.md](docs/DECISIONS.md). 4.16 onwards. |
 
 ## Phase 1: Ship it
 
@@ -145,6 +145,10 @@ Goal: remove the items under "Known limits" in the README and "Trade-offs" in th
 | 4.22 | Workbook gaps | Frozen rows are stored per sheet and have no effect. References to another sheet count rows in stored order, so they do not follow a record. | Frozen rows work, and cross-sheet references bind to records. |
 | 4.23 | Undo position after remote changes | Undoing a row delete puts the row back at its old index, which is wrong if other rows have since moved. | The row returns beside its old neighbours. |
 | 4.24 | Custom element gaps | The element lacks undo, paste, row selection, cell renderers, validation and reordering columns by drag. | Settled by decision 6.1. |
+| 4.25 | Say when data is left out | Cells skipped by a paste, text typed into a number column, short CSV or XLSX rows, and exports cut at Excel's limits all pass without a word. | Paste and import report what they left out, and the grid shows it. |
+| 4.26 | Language everywhere | `locale` covers cells. The status bar, charts, calendar, group and pivot labels, and natural-language queries still mix browser locale and English. Sorting has no locale option. | One `locale` drives all of them, and every fixed string goes through `localeText`. |
+| 4.27 | Percent entry | Typing `12.5` in a percent column stores 1250%. Only `12.5%` stores what most people mean. | A bare number is read as a percentage, as Excel does, in cells and filters. |
+| 4.28 | Slow patterns | A regular expression filter can freeze the page on a hostile pattern, and a saved view can carry one. | Patterns are limited, and restored state is checked. |
 
 ## Phase 5: Grow adoption
 

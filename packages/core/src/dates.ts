@@ -55,6 +55,31 @@ export function toWallClockMs(value: unknown): number | null {
   return YEAR_MONTH.test(s) || ZONED.test(s) ? instantWall(d) : localWall(d);
 }
 
+/** A Date as text: `yyyy-mm-dd`, with ` hh:mm:ss` when it has a time. Empty when it is not valid. */
+export function dateToText(d: Date): string {
+  const t = instantWall(d);
+  if (t === null) return '';
+  const iso = new Date(t).toISOString();
+  return t % DAY_MS === 0 ? iso.slice(0, 10) : `${iso.slice(0, 10)} ${iso.slice(11, 19)}`;
+}
+
+/** The text of a raw cell value, with a Date as a date and not as JavaScript prints one. */
+export function plainText(v: unknown, dayOnly = false): string {
+  if (!(v instanceof Date)) return String(v);
+  return dayOnly ? (toISODate(v) ?? '') : dateToText(v);
+}
+
+/** Numeric dates are read day first in this locale. */
+export function isDayFirst(locale: string | undefined): boolean {
+  if (!locale) return false;
+  try {
+    const parts = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(0);
+    return parts.findIndex((p) => p.type === 'day') < parts.findIndex((p) => p.type === 'month');
+  } catch {
+    return false;
+  }
+}
+
 /** The calendar day a value shows, as `yyyy-mm-dd`. Null when the value is not a date. */
 export function toISODate(value: unknown): string | null {
   const t = toWallClockMs(value);

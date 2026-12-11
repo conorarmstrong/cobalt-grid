@@ -1,3 +1,4 @@
+import { plainText, toWallClockMs } from './dates.js';
 import { filterRows, getCellValue } from './data-pipeline.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
@@ -29,6 +30,24 @@ function toAggNumber(v: unknown): number | null {
     return Number.isNaN(n) ? null : n;
   }
   return null;
+}
+
+const ISO_LIKE = /^\d{4}-\d{2}-\d{2}(?:[T ]|$)/;
+
+/** The earliest or latest date among the values, as it was given. Null when there are none. */
+function extremeDate(values: unknown[], which: 'min' | 'max'): unknown {
+  let best: unknown = null;
+  let bestMs = 0;
+  for (const v of values) {
+    if (!(v instanceof Date) && !(typeof v === 'string' && ISO_LIKE.test(v))) continue;
+    const ms = toWallClockMs(v);
+    if (ms === null) continue;
+    if (best === null || (which === 'min' ? ms < bestMs : ms > bestMs)) {
+      best = v;
+      bestMs = ms;
+    }
+  }
+  return best;
 }
 
 function isBlank(v: unknown): boolean {
@@ -67,7 +86,7 @@ export function computeAggregation<T = Record<string, unknown>>(
         if (num > max) max = num;
       }
       if (aggFunc === 'sum') return sum;
-      if (n === 0) return null;
+      if (n === 0) return aggFunc === 'avg' ? null : extremeDate(values, aggFunc);
       if (aggFunc === 'avg') return sum / n;
       return aggFunc === 'min' ? min : max;
     }
@@ -82,7 +101,10 @@ export function computeAggregation<T = Record<string, unknown>>(
       return values[values.length - 1];
     case 'distinctCount': {
       const set = new Set<unknown>();
-      for (let i = 0; i < values.length; i++) if (!isBlank(values[i])) set.add(values[i]);
+      for (let i = 0; i < values.length; i++) {
+        const v = values[i];
+        if (!isBlank(v)) set.add(v instanceof Date ? `\u0000d${v.getTime()}` : v);
+      }
       return set.size;
     }
     default:
@@ -125,10 +147,10 @@ export function buildGroupedRows<T = Record<string, unknown>>(
     const buckets = new Map<string | symbol, { value: unknown; items: GridRow<T>[] }>();
     for (const row of levelRows) {
       const val = getCellValue(row, groupCol);
-      const bucketId = val === null || val === undefined ? BLANK_BUCKET : String(val);
+      const bucketId = val === null || val === undefined ? BLANK_BUCKET : plainText(val, groupCol.dataType === 'date');
       let bucket = buckets.get(bucketId);
       if (!bucket) {
-        bucket = { value: val, items: [] };
+        bucket = { value: val instanceof Date ? bucketId : val, items: [] };
         buckets.set(bucketId, bucket);
       }
       bucket.items.push(row);
@@ -288,7 +310,7 @@ class TreeAggregator<T> {
       if (a && typeof fn === 'string') {
         if (fn === 'sum') v = a.sum;
         else if (fn === 'count') v = a.count;
-        else if (a.n === 0) v = null;
+        else if (a.n === 0) v = fn === 'avg' ? null : extremeDate(this.values[c].slice(node.start, node.end), fn as 'min' | 'max');
         else v = fn === 'avg' ? a.sum / a.n : fn === 'min' ? a.min : a.max;
       } else if (fn === 'first') {
         v = node.end > node.start ? this.values[c][node.start] : undefined;
@@ -639,7 +661,7 @@ function pivotPartsOf<T>(row: GridRow<T>, cols: Array<ColumnDef<T> | undefined>)
   for (let i = 0; i < cols.length; i++) {
     const c = cols[i];
     const v = c ? getCellValue(row, c) : undefined;
-    parts[i] = v === null || v === undefined ? PIVOT_BLANK : String(v);
+    parts[i] = v === null || v === undefined ? PIVOT_BLANK : plainText(v, c?.dataType === 'date');
   }
   return parts;
 }
@@ -790,8 +812,8 @@ export function buildPivotTable<T = Record<string, unknown>>(
       const c = rgCols[i];
       const v = c ? getCellValue(row, c) : undefined;
       const blank = v === null || v === undefined;
-      bucketParts[i] = blank ? PIVOT_BLANK : String(v);
-      groupVals[pivot.rowGroupColumns[i]] = blank ? PIVOT_BLANK : v;
+      bucketParts[i] = blank ? PIVOT_BLANK : plainText(v, c?.dataType === 'date');
+      groupVals[pivot.rowGroupColumns[i]] = blank ? PIVOT_BLANK : v instanceof Date ? bucketParts[i] : v;
       // Distinguish a real null from the literal string "(Blank)".
       bucketId += (blank ? '\u0000' : bucketParts[i]) + PIVOT_SEP;
     }

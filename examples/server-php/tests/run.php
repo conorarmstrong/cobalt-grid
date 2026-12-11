@@ -32,7 +32,7 @@ function start_server(string $root, string $db, array $env): array
 {
     $port = free_port();
     $cmd = [PHP_BINARY, '-S', "127.0.0.1:$port", '-t', $root . '/public'];
-    $proc = proc_open($cmd, [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $root, array_merge(getenv(), ['CG_DB' => $db], $env));
+    $proc = proc_open($cmd, [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $root, array_merge(getenv(), ['CG_DB' => $db, 'CG_CONFORMANCE' => '1'], $env));
     $base = "http://127.0.0.1:$port";
     for ($i = 0; $i < 100; $i++) {
         $c = @fsockopen('127.0.0.1', $port, $errno, $err, 0.1);

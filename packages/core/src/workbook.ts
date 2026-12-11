@@ -596,6 +596,7 @@ export class Workbook {
 // ==================== XLSX ====================
 
 function isIsoDate(v: unknown): boolean {
+  if (v instanceof Date) return !Number.isNaN(v.getTime());
   return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.test(v);
 }
 
