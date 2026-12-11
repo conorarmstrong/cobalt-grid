@@ -106,7 +106,14 @@ test.describe('keyboard navigation', () => {
     expect(pos.ri).toBeGreaterThan(5);
     await page.keyboard.press(`${MOD}+ArrowDown`);
     await expect.poll(() => viewport(page).evaluate((el) => el.scrollTop)).toBeGreaterThanOrEqual(before);
-    await expect(page.locator('.cg-cell-active')).toBeInViewport();
+    // Inside the grid's own window. Where the grid itself sits on the page depends on the fonts.
+    await expect
+      .poll(async () => {
+        const grid = await viewport(page).boundingBox();
+        const box = await page.locator('.cg-cell-active').boundingBox();
+        return Boolean(grid && box && box.y >= grid.y && box.y + box.height <= grid.y + grid.height + 1);
+      })
+      .toBe(true);
   });
 
   test('tab wraps to the next row at the last column', async ({ page }) => {

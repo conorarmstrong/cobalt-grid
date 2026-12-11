@@ -181,6 +181,9 @@ test.describe('filters', () => {
     await expect.poll(() => rowCount(page)).toBeLessThan(total);
     await expect(header(page, 'arr').locator('.cg-header-btn-active')).toBeVisible();
 
+    // The open menu can cover the funnel icon, so it is closed first
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.cg-popover')).toHaveCount(0);
     // The funnel icon opens the menu on its filter tab, where Clear lives
     await header(page, 'arr').locator('.cg-header-btn-active').click();
     await page.getByRole('button', { name: 'Clear', exact: true }).click();
