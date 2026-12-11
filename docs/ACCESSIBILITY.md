@@ -68,7 +68,7 @@ The stylesheet has a `prefers-reduced-motion: reduce` rule that cuts animations 
 - No keyboard-only walkthrough by someone who depends on it.
 - No test with switch devices, voice control, magnification or high contrast mode on a real system.
 - No test with disabled users.
-- Touch input has been tested only with the browser's touch emulation, if at all, and not on real phones and tablets.
+- Touch input has been tested only with Playwright's touch emulation, and not on real phones and tablets.
 - The translations in `packages/react/src/locales` have not been read by native speakers. See [Languages](#languages).
 
 ## Known gaps
@@ -117,7 +117,7 @@ This table covers the criteria that most affect a data grid. It is not all 55 le
 
 ## Languages
 
-The grid ships text in several languages and in right-to-left layouts. Those layouts use logical CSS properties and are covered by unit and browser tests of behaviour. The wording in every non-English pack was written without review by native speakers. Check any pack before you ship it to people who read that language. See [localeText keys](API.md#localetext-keys).
+The grid ships text in several languages and supports right-to-left layouts. Right-to-left layouts use logical CSS properties. The wording in every non-English pack was written without review by native speakers. Check any pack before you ship it to people who read that language. See [localeText keys](API.md#localetext-keys).
 
 ## How to repeat the checks
 
