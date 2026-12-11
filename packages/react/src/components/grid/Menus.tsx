@@ -12,6 +12,8 @@ import {
 } from '@cobalt-grid/core';
 import { Icon, type IconName } from './icons.js';
 import { resolveFilterType } from './layout.js';
+import { filterProblemText } from './filterProblem.js';
+import { percentFilterValue, ratioToPercentNumber } from './percent.js';
 import type { LocaleKey, Translate } from './locale.js';
 
 // ==================== POPOVER ====================
@@ -315,11 +317,14 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
   const [op, setOp] = useState<FilterOperator>(() =>
     existing && !existingIsSet ? existing.operator : ops[0][0]
   );
+  // A percent filter stores a ratio and the boxes show a percentage
+  const isPercent = column.dataType === 'percent' && type === 'number';
+  const boxText = (x: unknown) => (isPercent && typeof x === 'number' ? ratioToPercentNumber(x) : String(x));
   const [v1, setV1] = useState(() =>
-    existing && !existingIsSet && existing.value != null ? String(existing.value) : ''
+    existing && !existingIsSet && existing.value != null ? boxText(existing.value) : ''
   );
   const [v2, setV2] = useState(() =>
-    existing && !existingIsSet && existing.valueTo != null ? String(existing.valueTo) : ''
+    existing && !existingIsSet && existing.valueTo != null ? boxText(existing.valueTo) : ''
   );
   const [search, setSearch] = useState('');
   const dirtyRef = useRef(false);
@@ -334,13 +339,14 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
         engine.setColumnFilter(null, column.key);
       } else {
         const filter: ColumnFilter = { colKey: column.key, operator: op };
-        if (!valueless) filter.value = v1;
-        if (op === 'between') filter.valueTo = v2;
+        const stored = (x: string) => (isPercent ? percentFilterValue(x, undefined) : x);
+        if (!valueless) filter.value = stored(v1);
+        if (op === 'between') filter.valueTo = stored(v2);
         engine.setColumnFilter(filter);
       }
     }, 160);
     return () => clearTimeout(handle);
-  }, [op, v1, v2, mode, engine, column.key]);
+  }, [op, v1, v2, mode, engine, column.key, isPercent]);
 
   const selected = useMemo<Set<unknown> | null>(() => {
     if (!existing || !existingIsSet) return null;
@@ -375,6 +381,21 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
 
   const inputType = type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
   const valueless = op === 'isEmpty' || op === 'isNotEmpty';
+  // What would be applied once the box is filled in
+  const incompleteDraft = valueless ? false : op === 'between' ? v1 === '' || v2 === '' : v1 === '';
+  const problem =
+    mode === 'condition' && !incompleteDraft
+      ? filterProblemText(
+          {
+            colKey: column.key,
+            operator: op,
+            ...(valueless ? {} : { value: isPercent ? percentFilterValue(v1, undefined) : v1 }),
+            ...(op === 'between' ? { valueTo: isPercent ? percentFilterValue(v2, undefined) : v2 } : {}),
+          },
+          state.columns,
+          t
+        )
+      : null;
 
   return (
     <div className="cg-filter-panel">
@@ -414,9 +435,10 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
           </select>
           {!valueless && (
             <input
-              className="cg-input"
+              className={`cg-input${problem ? ' cg-invalid' : ''}`}
               type={inputType}
               value={v1}
+              aria-invalid={problem ? true : undefined}
               autoFocus
               placeholder={t('filterPlaceholder')}
               aria-label={t('filterPlaceholder')}
@@ -430,9 +452,10 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
             <>
               <span className="cg-filter-and">{t('and')}</span>
               <input
-                className="cg-input"
+                className={`cg-input${problem ? ' cg-invalid' : ''}`}
                 type={inputType}
                 value={v2}
+                aria-invalid={problem ? true : undefined}
                 aria-label={t('opBetween')}
                 onChange={(e) => {
                   dirtyRef.current = true;
@@ -440,6 +463,11 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
                 }}
               />
             </>
+          )}
+          {problem && (
+            <div className="cg-filter-error" role="alert">
+              {problem}
+            </div>
           )}
         </div>
       ) : (

@@ -45,6 +45,7 @@ import {
 } from './grid/GridRow.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
 import { useHeaderFocus } from './grid/headerFocus.js';
+import { formulaBarText, percentToRatio } from './grid/percent.js';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
 import { writeClipboardText } from './grid/clipboardCopy.js';
 import { Notice, useNotice } from './grid/notice.js';
@@ -537,13 +538,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (isNumericColumn(col) || col.dataType === 'rating' || col.dataType === 'progress') {
       const trimmed = text.trim();
       if (trimmed === '') return null;
-      const isPct = trimmed.endsWith('%');
       // Strip currency symbols, thousands separators, spaces and a trailing percent sign
       const cleaned = normalizeNumberText(trimmed.replace(/[\s$\u20ac\u00a3\u00a5]/g, '').replace(/%$/, ''), col.locale).replace(/,/g, '');
       const num = cleaned === '' ? NaN : Number(cleaned);
       if (Number.isNaN(num)) return text; // not a number: keep what was typed
-      // Round away binary noise so "1.1%" stores 0.011, not 0.011000000000000001
-      return col.dataType === 'percent' && isPct ? Math.round(num * 1e10) / 1e12 : num;
+      // A number typed into a percent cell is a percentage, with or without the sign, as in a spreadsheet
+      return col.dataType === 'percent' ? percentToRatio(cleaned) : num;
     }
     if (col.dataType === 'boolean') return /^(true|1|yes|y)$/i.test(text.trim());
     return text;
@@ -837,8 +837,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return;
     }
     const raw = getRawFormulaOrValue(state.activeCell.rowIndex, state.activeCell.colIndex);
-    setFormulaBarValue(raw == null ? '' : String(raw));
-  }, [showFormulaBar, state.activeCell, state.dataVersion, getRawFormulaOrValue]);
+    setFormulaBarValue(formulaBarText(raw, state.visibleColumns[state.activeCell.colIndex]));
+  }, [showFormulaBar, state.activeCell, state.dataVersion, state.visibleColumns, getRawFormulaOrValue]);
 
   // ---------- Row + header contexts (stable identity) ----------
   const lastSelectedIndex = useRef<number | null>(null);
@@ -1687,7 +1687,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                 focusGrid();
               } else if (e.key === 'Escape') {
                 const raw = active ? getRawFormulaOrValue(active.rowIndex, active.colIndex) : '';
-                setFormulaBarValue(raw == null ? '' : String(raw));
+                setFormulaBarValue(formulaBarText(raw, active ? stateRef.current.visibleColumns[active.colIndex] : undefined));
                 focusGrid();
               }
             }}

@@ -111,5 +111,5 @@ jobs:
               echo "@cobalt-grid/$pkg is already published"
               continue
             fi
-            npm publish "tarballs/cobalt-grid-$pkg-$version.tgz" --provenance --access public --tag "$dist_tag"
+            npm publish "./tarballs/cobalt-grid-$pkg-$version.tgz" --provenance --access public --tag "$dist_tag"
           done

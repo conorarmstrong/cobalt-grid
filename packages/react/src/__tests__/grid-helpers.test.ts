@@ -332,7 +332,21 @@ describe('parseFloatingFilter', () => {
 
   it('currency and percent columns behave as numbers', () => {
     expect(parseFloatingFilter('>100', col('p', { dataType: 'currency' }))).toEqual({ colKey: 'p', operator: 'gt', value: '100' });
-    expect(parseFloatingFilter('0.5', col('p', { dataType: 'percent' }))).toEqual({ colKey: 'p', operator: 'equals', value: '0.5' });
+  });
+
+  it('percent columns read the text as percentages and store ratios', () => {
+    const p = col('p', { dataType: 'percent' });
+    expect(parseFloatingFilter('>10', p)).toEqual({ colKey: 'p', operator: 'gt', value: 0.1 });
+    expect(parseFloatingFilter('>=12.5%', p)).toEqual({ colKey: 'p', operator: 'gte', value: 0.125 });
+    expect(parseFloatingFilter('50', p)).toEqual({ colKey: 'p', operator: 'equals', value: 0.5 });
+    expect(parseFloatingFilter('5..10%', p)).toEqual({ colKey: 'p', operator: 'between', value: 0.05, valueTo: 0.1 });
+    expect(parseFloatingFilter('>1,5', col('p', { dataType: 'percent', locale: 'de-DE' }))).toEqual({
+      colKey: 'p',
+      operator: 'gt',
+      value: 0.015,
+    });
+    // Text that is not a number is kept so it can be reported
+    expect(parseFloatingFilter('>abc', p)).toEqual({ colKey: 'p', operator: 'gt', value: 'abc' });
   });
 
   it('a filterType override wins over dataType', () => {

@@ -14,6 +14,7 @@ import {
 } from '@cobalt-grid/core';
 import { Sparkline } from '../Sparkline.js';
 import { Icon } from './icons.js';
+import { percentEditText } from './percent.js';
 import {
   ROW_DRAG_WIDTH,
   ROW_SELECT_WIDTH,
@@ -129,6 +130,7 @@ function toEditText(value: unknown, col: ColumnDef<unknown>): string {
   if (col.dataType === 'date') {
     return toISODate(value) ?? String(value);
   }
+  if (typeof value === 'number' && col.dataType === 'percent') return percentEditText(value, col.locale);
   if (typeof value === 'number' && isNumericColumn(col)) return numberToEditText(value, col.locale);
   return String(value);
 }

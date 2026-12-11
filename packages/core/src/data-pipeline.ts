@@ -1,9 +1,11 @@
 import { plainText, toISODate } from './dates.js';
 import { formatISODate, formatNumber } from './number-format.js';
+import { MAX_REGEX_TEXT, regexRefusal, type RegexRefusal } from './regex-safety.js';
 import type {
   ColumnDef,
   ColumnFilter,
   CompoundFilter,
+  FilterOperator,
   GridRow,
   PaginationState,
   SortModelItem,
@@ -157,6 +159,60 @@ function isEmptyValue(raw: unknown): boolean {
   return raw === null || raw === undefined || raw === '';
 }
 
+/** How a filter reads a value as a number. A date column compares calendar days, so a Date at local midnight equals its ISO text. */
+function filterComparable<T>(filter: ColumnFilter, column: ColumnDef<T>): (v: unknown) => number | null {
+  const dayFilter = column.dataType === 'date' && isDayOnly(filter.value);
+  return (v) => {
+    if (dayFilter) {
+      const iso = toISODate(v);
+      if (iso !== null) return Date.parse(iso);
+    }
+    return toComparableNumber(v);
+  };
+}
+
+const FILTER_OPERATORS: ReadonlySet<string> = new Set<FilterOperator>([
+  'contains', 'notContains', 'equals', 'notEquals', 'startsWith', 'endsWith', 'gt', 'gte', 'lt', 'lte',
+  'between', 'in', 'notIn', 'isEmpty', 'isNotEmpty', 'regex',
+]);
+
+/** Why a filter does nothing useful. See `validateFilter`. */
+export type FilterProblem =
+  | 'unknownColumn'
+  | 'unknownOperator'
+  | 'invalidRegex'
+  | 'regexTooLong'
+  | 'regexUnsafe'
+  | 'unreadableBetween';
+
+export { regexRefusal } from './regex-safety.js';
+
+/**
+ * Says why a filter would do nothing useful, or null when it is fine. It never throws.
+ * An unknown column or operator matches every row. A refused or invalid regex and a
+ * `between` with a bound that cannot be read match no rows.
+ */
+export function validateFilter<T>(filter: ColumnFilter, columns: ReadonlyArray<ColumnDef<T>>): FilterProblem | null {
+  const column = columns.find((c) => c.key === filter.colKey);
+  if (!column) return 'unknownColumn';
+  if (!FILTER_OPERATORS.has(filter.operator)) return 'unknownOperator';
+  if (filter.operator === 'regex') {
+    const pattern = String(filter.value ?? '');
+    try {
+      new RegExp(pattern);
+    } catch {
+      return 'invalidRegex';
+    }
+    const refused: RegexRefusal | null = regexRefusal(pattern);
+    if (refused) return refused;
+  }
+  if (filter.operator === 'between') {
+    const comparable = filterComparable(filter, column);
+    if (comparable(filter.value) === null || comparable(filter.valueTo) === null) return 'unreadableBetween';
+  }
+  return null;
+}
+
 /**
  * Compiles a column filter into a reusable row predicate. All per-filter work
  * (lower-casing, number parsing, regex construction, set building) happens once
@@ -194,15 +250,7 @@ export function compileColumnFilter<T = Record<string, unknown>>(
         : String(filter.value).toLowerCase();
   const dayOnly = column.dataType === 'date';
   const str = (raw: unknown) => (cs ? plainText(raw, dayOnly) : plainText(raw, dayOnly).toLowerCase());
-  // A date column compares calendar days, so a Date at local midnight equals its ISO text
-  const dayFilter = column.dataType === 'date' && isDayOnly(filter.value);
-  const comparable = (v: unknown): number | null => {
-    if (dayFilter) {
-      const iso = toISODate(v);
-      if (iso !== null) return Date.parse(iso);
-    }
-    return toComparableNumber(v);
-  };
+  const comparable = filterComparable(filter, column);
   const numTarget = comparable(filter.value);
 
   const numeric = (
@@ -283,15 +331,20 @@ export function compileColumnFilter<T = Record<string, unknown>>(
       };
     }
     case 'regex': {
+      const pattern = String(filter.value ?? '');
       let re: RegExp;
       try {
-        re = new RegExp(String(filter.value ?? ''), cs ? '' : 'i');
+        // A refused pattern, like an invalid one, matches nothing
+        if (regexRefusal(pattern)) return () => false;
+        re = new RegExp(pattern, cs ? '' : 'i');
       } catch {
         return () => false;
       }
       return (row) => {
         const raw = getCellValue(row, column);
-        return !isEmptyValue(raw) && re.test(String(raw));
+        if (isEmptyValue(raw)) return false;
+        const text = String(raw);
+        return re.test(text.length > MAX_REGEX_TEXT ? text.slice(0, MAX_REGEX_TEXT) : text);
       };
     }
     default:
