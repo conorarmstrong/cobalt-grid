@@ -81,6 +81,20 @@ export function FilterBuilder<T>({ engine, localeText, className }: FilterBuilde
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tree, engine]);
 
+  // An edit still waiting when the builder closes is applied, not lost
+  const latestTree = useRef(tree);
+  latestTree.current = tree;
+  const toFilterRef = useRef(toFilter);
+  toFilterRef.current = toFilter;
+  useEffect(
+    () => () => {
+      if (!dirty.current) return;
+      dirty.current = false;
+      engine.setCompoundFilter(compoundFromTree(latestTree.current, toFilterRef.current));
+    },
+    [engine]
+  );
+
   // A change made elsewhere, such as clear filters, replaces what is shown
   useEffect(() => {
     if (state.compoundFilter === applied.current || dirty.current) return;

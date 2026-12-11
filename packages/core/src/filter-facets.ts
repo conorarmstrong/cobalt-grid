@@ -23,6 +23,8 @@ export function computeFacets<T>(
   options: FilterRowsOptions<T> | undefined,
   column: ColumnDef<T>
 ): FilterFacets {
+  // A masked column never shows its values, so it has none to count
+  if (column.dataType === 'masked') return { counts: new Map(), min: null, max: null };
   const others = filters.filter((f) => f.colKey !== column.key);
   const rows = filterRows(rawRows, columns, others, compound, quickSearch, undefined, options);
   const counts = new Map<unknown, number>();

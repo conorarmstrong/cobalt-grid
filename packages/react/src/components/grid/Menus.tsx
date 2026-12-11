@@ -8,6 +8,7 @@ import {
   type GridState,
   type PinPosition,
 } from '@cobalt-grid/core';
+import { querySignature } from '@cobalt-grid/core/internal';
 import { totalMenuEntries } from './totalMenu.js';
 import { Icon, type IconName } from './icons.js';
 import { resolveFilterType } from './layout.js';
@@ -207,8 +208,9 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
   const distinct = own.values ?? columnValues;
 
   // Rows per value among the rows this column's own filter is not hiding. The key leaves its own filter out, so ticking a box does not count again.
-  const othersKey = JSON.stringify([state.filters.filter((f) => f.colKey !== column.key), state.compoundFilter, state.quickSearch]);
   const wantFacets = params?.valueCounts === true || params?.control === 'slider';
+  // Only worked out when counts are shown. A filter value may be a bigint, which plain JSON cannot hold.
+  const othersKey = wantFacets ? querySignature([state.filters.filter((f) => f.colKey !== column.key), state.compoundFilter, state.quickSearch]) : '';
   const facets = useMemo(
     () => (wantFacets && !serverSide ? engine.getFilterFacets(column.key) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps

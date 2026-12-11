@@ -60,7 +60,12 @@ export function useCalculatedColumns<T, C extends ColumnDef<T>>(columns: C[], { 
 
   const addAsync = useCallback(
     async (spec: CalculatedColumn): Promise<AddCalculatedColumnResult> => {
-      await expressionPart.load();
+      try {
+        await expressionPart.load();
+      } catch {
+        // The reader could not be fetched. Asking again later may work.
+        return { ok: false, problem: { code: 'syntax' } };
+      }
       const problem = add(spec);
       return problem ? { ok: false, problem } : { ok: true };
     },

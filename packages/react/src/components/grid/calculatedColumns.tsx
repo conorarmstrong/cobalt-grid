@@ -82,14 +82,20 @@ export function checkCalculatedColumn<T>(
   // Follow the columns it reads. Reaching the new one cannot happen, since it does not exist yet,
   // but a loop among the others is still caught: the new column would then read a loop.
   const exprOf = new Map(all.filter((c) => c.expression).map((c) => [c.key, c.expression as string] as const));
-  const seen = new Set<string>();
+  // A column reached twice by two routes is fine. Only one reached again on its own path is a loop.
+  const done = new Set<string>();
+  const path = new Set<string>();
   const visit = (key: string): boolean => {
-    if (seen.has(key)) return false;
-    seen.add(key);
+    if (path.has(key)) return false;
+    if (done.has(key)) return true;
     const text = exprOf.get(key);
     if (!text) return true;
+    path.add(key);
     const c = compileExpression(text, resolver(all, key));
-    return !c.ok || c.refs.every((r) => r !== key && visit(r));
+    const ok = !c.ok || c.refs.every((r) => r !== key && visit(r));
+    path.delete(key);
+    done.add(key);
+    return ok;
   };
   return compiled.refs.every(visit) ? null : { code: 'cycle' };
 }

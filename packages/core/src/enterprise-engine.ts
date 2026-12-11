@@ -1503,6 +1503,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     const next = Number.isFinite(blockSize) && blockSize >= 1 ? Math.floor(blockSize) : this.blockSize;
     if (next === this.blockSize) return;
     this.blockSize = next;
+    // Rows of the old size cannot stand in for rows of the new
+    this.cache.clear();
     this.previous = null;
     this.reset();
   }

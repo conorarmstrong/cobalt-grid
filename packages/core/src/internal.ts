@@ -18,3 +18,5 @@ export * from './internal/scroll.js';
 export * from './internal/sort-rules.js';
 export * from './internal/zoom.js';
 export * from './internal/formula-edit.js';
+export { relativeDateRange } from './filter-match.js';
+export { querySignature } from './server-total.js';

@@ -14,7 +14,7 @@ export interface GridStateJsonSchema {
 
 const BUILT_IN_OPERATORS: FilterOperator[] = [
   'contains', 'notContains', 'equals', 'notEquals', 'startsWith', 'endsWith',
-  'gt', 'gte', 'lt', 'lte', 'between', 'in', 'notIn', 'isEmpty', 'isNotEmpty', 'regex',
+  'gt', 'gte', 'lt', 'lte', 'between', 'in', 'notIn', 'isEmpty', 'isNotEmpty', 'regex', 'relative',
 ];
 
 /**
@@ -26,13 +26,17 @@ const BUILT_IN_OPERATORS: FilterOperator[] = [
  */
 export function generateStateSchema<T = Record<string, unknown>>(columns: ColumnDef<T>[]): GridStateJsonSchema {
   const keys = columns.map((c) => c.key);
-  const colKey = {
-    description: 'A column key.',
-    oneOf: columns.map((c) => ({
-      const: c.key,
-      description: `${c.title} (${c.dataType ?? 'text'})`,
-    })),
-  };
+  // JSON Schema does not allow an empty `oneOf`, and with no columns no key is right
+  const colKey =
+    columns.length > 0
+      ? {
+          description: 'A column key.',
+          oneOf: columns.map((c) => ({
+            const: c.key,
+            description: `${c.title} (${c.dataType ?? 'text'})`,
+          })),
+        }
+      : { description: 'A column key. The grid has no columns.', not: {} };
   const keyList = (description: string) => ({ type: 'array', description, items: colKey, uniqueItems: true });
   const operators: string[] = [...BUILT_IN_OPERATORS];
   for (const c of columns) {

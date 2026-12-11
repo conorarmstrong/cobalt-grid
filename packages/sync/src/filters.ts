@@ -1,4 +1,5 @@
 import type { CompoundFilter, ServerBlockRequest } from '@cobalt-grid/core';
+import { relativeDateRange } from '@cobalt-grid/core/internal';
 import { TransportError } from './errors.js';
 import type { WireFilter } from './protocol.js';
 
@@ -11,6 +12,12 @@ function fail(why: string): never {
 function leaf(f: Leaf): WireFilter {
   if (f.extraConditions && f.extraConditions.length > 0) fail('a column filter with several conditions must come in the compound filter');
   const { extraConditions: _c, extraLogic: _l, ...rest } = f;
+  // A named range such as last week goes out as the dates it covers today, which the protocol knows
+  if (rest.operator === 'relative') {
+    const range = relativeDateRange(rest.value);
+    if (!range) fail(`no date range is called ${String(rest.value)}`);
+    return { colKey: rest.colKey, operator: 'between', value: range[0], valueTo: range[1] } as WireFilter;
+  }
   return { ...rest } as WireFilter;
 }
 

@@ -30,6 +30,8 @@ export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssis
   const hintId = `${id}-hint`;
   const [caret, setCaret] = useState(() => text.length);
   const [index, setIndex] = useState(0);
+  /** True once the arrows picked a suggestion in the list now shown */
+  const chose = useRef(false);
   const [dismissed, setDismissed] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const state = useRef({ text, caret });
@@ -79,6 +81,8 @@ export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssis
   );
 
   const itemsRef = useRef(items);
+  // A new list has nothing picked in it yet
+  if (itemsRef.current !== items) chose.current = false;
   itemsRef.current = items;
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -89,9 +93,11 @@ export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssis
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         const step = e.key === 'ArrowDown' ? 1 : -1;
         setIndex((activeRef.current + step + list.length) % list.length);
+        chose.current = true;
         return true;
       }
-      if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
+      // Enter takes a suggestion only once one was picked with the arrows, so a full name typed stays as it is
+      if (((e.key === 'Enter' && chose.current) || e.key === 'Tab') && !e.shiftKey) {
         accept(list[activeRef.current]);
         return true;
       }
