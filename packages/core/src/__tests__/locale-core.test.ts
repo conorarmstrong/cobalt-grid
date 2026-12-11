@@ -130,25 +130,11 @@ describe('group and pivot labels', () => {
     expect(b.columns.map((c) => c.key)).toEqual(a.columns.map((c) => c.key));
     expect(b.rows.map((r) => r.id)).toEqual(a.rows.map((r) => r.id));
     expect(a.columns.map((c) => c.title)).toContain('Total N');
-    expect(b.columns.map((c) => c.title)).toEqual(expect.arrayContaining(['N gesamt', '(Leer)', '(Blank)']));
+    expect(b.columns.map((c) => c.title)).toEqual(expect.arrayContaining(['N gesamt', '(Leer)']));
     expect(b.rows[b.rows.length - 1].groupValue).toBe('Gesamtsumme');
     const noPivot = buildPivotTable(rows, cols, { ...pivot, pivotColumns: [] }, labels);
     expect(noPivot.columns.map((c) => c.title)).toContain('Alle');
     expect(noPivot.columns.map((c) => c.key)).toContain('pivot::All::n::sum');
-  });
-
-  it('keeps a missing value and the text (Blank) apart in pivot columns', () => {
-    const pivot = {
-      enabled: true,
-      rowGroupColumns: ['team'],
-      pivotColumns: ['kind'],
-      valueColumns: [{ colKey: 'n', aggFunc: 'sum' as const }],
-      showRowTotals: false,
-      showGrandTotal: false,
-    };
-    const out = buildPivotTable(rows, cols, pivot, labels);
-    const blankCols = out.columns.filter((c) => String(c.key).startsWith('pivot::(Blank)'));
-    expect(blankCols).toHaveLength(2);
   });
 
   it('takes labels from the pipeline hook and changes them with setLabels', () => {

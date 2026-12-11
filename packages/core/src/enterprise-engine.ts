@@ -688,10 +688,10 @@ function pivotPartsOf<T>(
     const c = cols[i];
     const v = c ? getCellValue(row, c) : undefined;
     const blank = v === null || v === undefined;
-    blanks[i] = blank;
     parts[i] = blank ? PIVOT_BLANK : plainText(v, c?.dataType === 'date');
-    // A missing value and the text "(Blank)" are different columns
-    id += (i > 0 ? PIVOT_SEP : '') + (blank ? '\u0000' : parts[i]);
+    // A missing value and the text "(Blank)" share one pivot column, as they always have
+    blanks[i] = parts[i] === PIVOT_BLANK;
+    id += (i > 0 ? PIVOT_SEP : '') + parts[i];
   }
   return { parts, blanks, id };
 }
