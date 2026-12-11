@@ -16,6 +16,7 @@
     "typecheck": "npm run typecheck --workspace=@cobalt-grid/core && npm run typecheck --workspace=@cobalt-grid/react && npm run typecheck --workspace=@cobalt-grid/web-components && npm run typecheck --workspace=@cobalt-grid/vue && npm run typecheck --workspace=@cobalt-grid/sync && npm run typecheck --workspace=@cobalt-grid/codemod && npm run typecheck --workspace=@cobalt-grid/demos",
     "bench": "node scripts/benchmark.mjs",
     "bench:compare": "node scripts/bench-compare.mjs",
+    "bench:baseline": "node scripts/bench-compare.mjs --update --attempts 5",
     "bench:render": "npm run build --workspace=@cobalt-grid/demos && node bench/render-bench.mjs",
     "test:conformance": "node --test tools/protocol-conformance/selftest.test.mjs",
     "preview": "npm run preview --workspace=@cobalt-grid/demos",

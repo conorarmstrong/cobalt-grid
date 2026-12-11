@@ -1,0 +1,32 @@
+name: Bench baseline
+
+# Manual only. Makes a new scripts/bench-baseline.json on a CI runner and uploads it as an artifact.
+# A maintainer downloads it and commits it. The job never pushes.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:packages
+      # Same Node version as the compare step in ci.yml. Best of 5 full runs, written outside the checkout file.
+      - run: npm run bench:baseline -- --baseline "$RUNNER_TEMP/bench-baseline.json" --note "Made by the Bench baseline workflow on a GitHub runner, run ${{ github.run_id }}, commit ${{ github.sha }}."
+      - run: cat "$RUNNER_TEMP/bench-baseline.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-baseline
+          path: ${{ runner.temp }}/bench-baseline.json
+          if-no-files-found: error
+      # Compare a fresh run with the new file to see how steady the runner is.
+      - run: npm run bench:compare -- --baseline "$RUNNER_TEMP/bench-baseline.json"

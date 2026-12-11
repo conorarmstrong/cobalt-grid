@@ -29,6 +29,17 @@ Shared CI machines vary in speed from run to run and from day to day. The guard 
 4. Each case uses its best time from every run, and the whole benchmark runs three times. One slow moment cannot fail the build.
 5. Cases that took under 2 ms in the baseline get a limit of 4 times, because timer and garbage collection jitter dominate them.
 
+### Remaking the baseline
+
+Do this when you change Node major version, add or rename a case, or see false alarms.
+
+1. On GitHub, open Actions, pick Bench baseline, and choose Run workflow. It runs on a CI runner, which is what the guard compares against.
+2. Wait for the job. Its last step compares a fresh run with the new file. Ratios far from 1 mean a noisy runner, so run it again.
+3. Download the `bench-baseline` artifact and copy it to `scripts/bench-baseline.json`.
+4. Run `npm run bench:compare` and `npx vitest run scripts/bench-compare.test.ts`, then commit the file.
+
+To make one locally, check `uptime` first and wait for a low load average. Then run `npm run bench:baseline`. It writes the best of 5 full runs. A local file is only a stopgap for a CI runner.
+
 ### Limits
 
 - A threshold of 2 catches large regressions only. A 30 percent slowdown passes.
