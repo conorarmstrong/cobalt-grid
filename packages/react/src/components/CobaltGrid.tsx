@@ -93,6 +93,7 @@ import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './gr
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
+import { pinMenuItems, pinnedRowMenu, useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning.js';
 import { useRowResize, type CobaltGridRowResizeProps } from './grid/rowResize.js';
 import { useRowSelection } from './grid/rowSelection.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
@@ -331,7 +332,7 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
 }
 
 // Row drag and row resize props are declared in `grid/rowDrag.ts` and `grid/rowResize.ts`
-export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGridRowDragProps<T>, CobaltGridRowResizeProps, CobaltGridDensityProps {
+export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGridRowDragProps<T>, CobaltGridRowResizeProps, CobaltGridDensityProps, CobaltGridRowPinningProps {
   /** `true` stripes every other row, even in a theme that has no stripe. `false` takes the stripes away. Unset keeps the theme's. */
   stripedRows?: boolean;
   /** `false` hides the line under each row. Defaults to `true`. */
@@ -731,6 +732,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     announce: (h) => (h === null ? t('announceRowHeightCleared') : t('announceRowHeight', { n: h })),
   });
 
+  useRowPinning(engine, props);
   const rowGap = engine.getRowSpacing();
   const rowHeightFn = engine.getRowHeightFn();
   const totalRowsHeight = useMemo(
@@ -1378,6 +1380,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.rowDraggable = rowDrag.canDrag;
   rowCtx.rowResizeStart = props.enableRowResize ? rowResize.start : undefined;
   rowCtx.rowResizeClear = rowResize.clear;
+  rowCtx.pinnedChoosable = (row) => engine.getRowPin(row.id) !== undefined;
   rowCtx.dragWholeRow = Boolean(props.rowDragEntireRow);
   rowCtx.openActionMenu = (anchor, items) => {
     const r = anchor.getBoundingClientRect();
@@ -1612,6 +1615,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (!hit) return;
     e.preventDefault();
     setPopover({ kind: 'context', x: e.clientX, y: e.clientY, rowIndex: hit.ri, colIndex: hit.ci });
+  };
+
+  const onPinnedContextMenu = (e: React.MouseEvent) => {
+    if (!props.enableRowPinning || !(e.target instanceof Element)) return;
+    const el = e.target.closest<HTMLElement>('[data-pid]');
+    const row = [...stateRef.current.pinnedTopRows, ...stateRef.current.pinnedBottomRows].find((r) => String(r.id) === el?.dataset.pid);
+    const items = row ? pinnedRowMenu({ engine, props, t }, row.id) : [];
+    if (!el || items.length === 0) return;
+    e.preventDefault();
+    setPopover({ kind: 'actions', x: e.clientX, y: e.clientY, items, opener: el });
   };
 
   const onBodyDragOver = rowDrag.over;
@@ -1994,7 +2007,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         editingCol={-1}
         rangeKey=""
         fillCol={-1}
-        selected={false}
+        selected={state.selectedRowIds.has(row.id)}
         dragOver={false}
         masterExpanded={false}
         dataTick={0}
@@ -2098,6 +2111,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         );
       }
       if (!sse || sse.remove) items.push({ key: 'deleteRows', label: t('deleteRows'), icon: 'trash', onSelect: () => deleteRows(doomed) });
+      const pins = pinMenuItems({ engine, props, t }, menuRow, s.selectedRowIds);
+      if (pins.length > 0) items.push({ kind: 'separator', key: 'separatorPins' }, ...pins);
     }
     if (enableCharts) {
       items.push({ kind: 'separator', key: 'separatorChart' }, { key: 'chartRange', label: t('chartRange'), icon: 'chart', onSelect: () => setChartState({ open: true, type: 'bar' }) });
@@ -2354,7 +2369,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               selectableVersion={engine.getSelectableVersion()}
             />
             {state.pinnedTopRows.length > 0 && (
-              <div className="cg-pinned-rows cg-pinned-rows-top">
+              <div className="cg-pinned-rows cg-pinned-rows-top" onContextMenu={onPinnedContextMenu}>
                 {state.pinnedTopRows.map((row) => pinnedRow(row, 'top'))}
               </div>
             )}
@@ -2381,7 +2396,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           </div>
 
           {state.pinnedBottomRows.length > 0 && (
-            <div ref={bottomRef} className="cg-pinned-rows cg-pinned-rows-bottom" style={{ width: layout.totalWidth }}>
+            <div ref={bottomRef} className="cg-pinned-rows cg-pinned-rows-bottom" style={{ width: layout.totalWidth }} onContextMenu={onPinnedContextMenu}>
               {state.pinnedBottomRows.map((row) => pinnedRow(row, 'bottom'))}
             </div>
           )}

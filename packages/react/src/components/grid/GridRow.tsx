@@ -143,6 +143,8 @@ export interface RowContext<T = Record<string, unknown>> {
   /** Starts a drag on a row's bottom edge to set its height. Absent when users cannot resize rows. */
   rowResizeStart?: (row: GridRowModel<T>, e: React.PointerEvent<HTMLElement>) => void;
   rowResizeClear?: (row: GridRowModel<T>) => void;
+  /** True for a pinned row that is a row of the data, so it has a menu and a checkbox */
+  pinnedChoosable?: (row: GridRowModel<T>) => boolean;
   /** Opens the overflow menu of an actions cell, under `anchor` */
   openActionMenu?: (anchor: HTMLElement, items: MenuEntry[]) => void;
 }
@@ -862,6 +864,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       aria-busy={rowChange?.pending || undefined}
       title={rowChange?.rejection?.message}
       data-ri={pinned ? undefined : rowIndex}
+      data-pid={pinned && ctx.pinnedChoosable?.(row) ? String(row.id) : undefined}
       draggable={dragWhole || undefined}
       onDragStart={dragWhole ? (e) => ctx.onRowDragStart(row, e) : undefined}
       onDragEnd={dragWhole ? ctx.onRowDragEnd : undefined}
@@ -916,7 +919,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           className="cg-cell cg-cell-util cg-pinned-left"
           style={{ width: ROW_SELECT_WIDTH, insetInlineStart: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
         >
-          {!isGroup && !isTotal && !pinned && (
+          {!isGroup && !isTotal && (!pinned || ctx.pinnedChoosable?.(row)) && (
             <input
               type="checkbox"
               className="cg-checkbox"
@@ -925,7 +928,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
               tabIndex={-1}
               aria-label={ctx.t('selectRow')}
               onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => ctx.toggleRowSelected(row, rowIndex, e.shiftKey)}
+              onClick={(e) => ctx.toggleRowSelected(row, rowIndex, pinned ? false : e.shiftKey)}
               onChange={() => undefined}
             />
           )}

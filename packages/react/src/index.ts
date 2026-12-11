@@ -58,3 +58,4 @@ export type {
 } from './components/grid/rowDrag.js';
 export type { CobaltGridRowResizeProps, RowResizedParams } from './components/grid/rowResize.js';
 export type { CobaltGridDensityProps, GridDensity } from './components/grid/density.js';
+export type { CobaltGridRowPinningProps } from './components/grid/rowPinning.js';

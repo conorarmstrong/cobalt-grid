@@ -128,6 +128,12 @@ export class GridEngine<T = Record<string, unknown>> {
   private rowHeightFn: ((row: GridRow<T>) => number | undefined) | null = null;
   /** Heights people set by dragging a row's edge. They win over every other height. */
   private userRowHeights = new Map<RowId, number>();
+  /** Rows a person pinned. They stay in the data and leave the scrolling rows. */
+  private userPins = new Map<RowId, 'top' | 'bottom'>();
+  /** Where rows stay pinned while they are selected, or null */
+  private pinSelected: 'top' | 'bottom' | null = null;
+  /** The rows now in the pinned zones because of `userPins` or `pinSelected` */
+  private appliedPins = new Set<RowId>();
   private rowSpacing = 0;
   private selectionMode: 'single' | 'multiple' = 'multiple';
   private rowSelectableFn: ((row: GridRow<T>) => boolean) | null = null;
@@ -882,9 +888,12 @@ export class GridEngine<T = Record<string, unknown>> {
     }
 
     // Stage 4: paginate
-    const { pageRows, pageCount, clampedPageIndex } = paginateRows(processed, s.pagination);
+    const { pageRows: page, pageCount, clampedPageIndex } = paginateRows(processed, s.pagination);
 
     this.applyGrandTotal(sorted);
+    const pins = this.pinnedNow();
+    this.applyPins(pins);
+    const pageRows = pins ? page.filter((r) => !pins.ids.has(r.id)) : page;
     s.processedRows = processed;
     s.visibleRows = pageRows;
     s.totalRowCount = s.rawRows.length;
@@ -2058,11 +2067,13 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public setPinnedTopRows(rows: Array<T | GridRow<T>>): void {
     this.state.pinnedTopRows = withGrandTotal(this.normalizeRows(rows, 'pinned-top'), this.grandRow?.kind === 'pinned-top' ? this.grandRow : null, 'top');
+    if (this.appliedPins.size > 0) this.applyPins(this.pinnedNow());
     this.emit();
   }
 
   public setPinnedBottomRows(rows: Array<T | GridRow<T>>): void {
     this.state.pinnedBottomRows = withGrandTotal(this.normalizeRows(rows, 'pinned-bottom'), this.grandRow?.kind === 'pinned-bottom' ? this.grandRow : null, 'bottom');
+    if (this.appliedPins.size > 0) this.applyPins(this.pinnedNow());
     this.emit();
   }
 
@@ -2427,7 +2438,7 @@ export class GridEngine<T = Record<string, unknown>> {
       next.delete(rowId);
     }
     this.state.selectedRowIds = next;
-    this.emit();
+    this.selectionChanged();
   }
 
   public selectAllRows(selected: boolean): void {
@@ -2435,7 +2446,7 @@ export class GridEngine<T = Record<string, unknown>> {
       selected && this.selectionMode === 'multiple'
         ? new Set(this.state.processedRows.filter((r) => this.isRowSelectable(r)).map((r) => r.id))
         : new Set();
-    this.emit();
+    this.selectionChanged();
   }
 
   public setSelectedRowIds(rowIds: Iterable<RowId>): void {
@@ -2446,7 +2457,93 @@ export class GridEngine<T = Record<string, unknown>> {
       if (this.selectionMode === 'single') break;
     }
     this.state.selectedRowIds = next;
-    this.emit();
+    this.selectionChanged();
+  }
+
+  /** Rows that follow the selection into the pinned zone need the rows worked out again. */
+  private selectionChanged(): void {
+    if (this.pinSelected && !this.ssrm) this.recompute(true, 'rows');
+    else this.emit();
+  }
+
+  /**
+   * Pins rows to the top or bottom, or with `null` unpins them. A pinned row stays in the data, in
+   * `rawRows`, `processedRows`, exports and selection, and leaves `visibleRows` for the pinned zone,
+   * where it is read-only and ignores sort and filter. Rows keep the order they were pinned in.
+   * Returns how many rows changed. Server rows cannot be pinned.
+   */
+  public pinRows(rowIds: RowId[], position: 'top' | 'bottom' | null): number {
+    if (this.ssrm) return 0;
+    let changed = 0;
+    for (const id of rowIds) {
+      if (position === null) {
+        if (this.userPins.delete(id)) changed++;
+      } else if (this.userPins.get(id) !== position && this.getRowById(id)) {
+        this.userPins.delete(id);
+        this.userPins.set(id, position);
+        changed++;
+      }
+    }
+    if (changed > 0) this.recompute(true, 'rows');
+    return changed;
+  }
+
+  /** The rows pinned with `pinRows`, with where each is pinned. Rows pinned by selection are not in it. */
+  public getPinnedRowIds(): ReadonlyMap<RowId, 'top' | 'bottom'> {
+    return this.userPins;
+  }
+
+  /** Where a row is pinned by `pinRows` or by `setPinSelectedRows`, or undefined. */
+  public getRowPin(rowId: RowId): 'top' | 'bottom' | undefined {
+    return this.userPins.get(rowId) ?? (this.pinSelected && this.state.selectedRowIds.has(rowId) ? this.pinSelected : undefined);
+  }
+
+  /**
+   * Keeps selected rows pinned to the top or bottom while they are selected, or with `null` stops.
+   * Every selection change then works the rows out again, so on a very large grid this costs a pass
+   * over the rows each time.
+   */
+  public setPinSelectedRows(position: 'top' | 'bottom' | null): void {
+    if (position === this.pinSelected) return;
+    this.pinSelected = position;
+    this.recompute(true, 'rows');
+  }
+
+  /** The rows to pin now, in order, or null when none. */
+  private pinnedNow(): { top: GridRow<T>[]; bottom: GridRow<T>[]; ids: Set<RowId> } | null {
+    const sel = this.pinSelected && this.state.selectedRowIds.size > 0 ? this.state.selectedRowIds : null;
+    if (this.userPins.size === 0 && !sel) return null;
+    const top: GridRow<T>[] = [];
+    const bottom: GridRow<T>[] = [];
+    const ids = new Set<RowId>();
+    const add = (id: RowId, where: 'top' | 'bottom') => {
+      const row = this.getRowById(id);
+      if (!row || ids.has(id)) return;
+      ids.add(id);
+      (where === 'top' ? top : bottom).push(row);
+    };
+    for (const [id, where] of this.userPins) add(id, where);
+    if (sel && this.pinSelected) {
+      const at = this.getRowIndexMap();
+      const chosen = [...sel].filter((id) => at.has(id)).sort((a, b) => at.get(a)! - at.get(b)!);
+      for (const id of chosen) add(id, this.pinSelected);
+    }
+    return ids.size === 0 ? null : { top, bottom, ids };
+  }
+
+  /** Puts the pinned rows in the zones, after the pinned rows of the options and the grand total. */
+  private applyPins(pins: { top: GridRow<T>[]; bottom: GridRow<T>[]; ids: Set<RowId> } | null): void {
+    const s = this.state;
+    const prev = this.appliedPins;
+    if (!pins && prev.size === 0) return;
+    const strip = (rows: GridRow<T>[]) => (prev.size > 0 ? rows.filter((r) => r.total || !prev.has(r.id)) : rows);
+    const topBase = strip(s.pinnedTopRows);
+    const bottomBase = strip(s.pinnedBottomRows);
+    const topGrand = topBase.filter((r) => r.total === 'grand');
+    const bottomGrand = bottomBase.filter((r) => r.total === 'grand');
+    s.pinnedTopRows = [...topGrand, ...topBase.filter((r) => r.total !== 'grand'), ...(pins?.top ?? [])];
+    s.pinnedBottomRows = [...bottomBase.filter((r) => r.total !== 'grand'), ...(pins?.bottom ?? []), ...bottomGrand];
+    this.appliedPins = pins ? pins.ids : new Set();
   }
 
   /** Show or hide several columns with one layout pass. */
