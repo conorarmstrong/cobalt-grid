@@ -34,11 +34,12 @@ export function useFullScreen(
 
   useEffect(() => {
     if (!enabled) return;
-    const sync = () => setNative(document.fullscreenElement !== null && document.fullscreenElement === rootRef.current);
+    const el = rootRef.current;
+    const sync = () => setNative(document.fullscreenElement !== null && document.fullscreenElement === el);
     document.addEventListener('fullscreenchange', sync);
     return () => {
       document.removeEventListener('fullscreenchange', sync);
-      if (document.fullscreenElement && document.fullscreenElement === rootRef.current) void document.exitFullscreen().catch(() => undefined);
+      if (document.fullscreenElement && document.fullscreenElement === el) void document.exitFullscreen().catch(() => undefined);
     };
   }, [enabled, rootRef]);
 

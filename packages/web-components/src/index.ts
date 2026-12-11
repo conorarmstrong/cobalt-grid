@@ -53,6 +53,7 @@ import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-gr
 import { SelectionController, isFormField, normalizeRect } from './selection.js';
 import { SpanCache } from './spans.js';
 import { SHADOW_STYLES } from './styles.js';
+import { addShadowCss } from './shadow-css.js';
 
 export type WebComponentTheme =
   | 'obsidian'
@@ -957,7 +958,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.liveEl = el('div', 'sr-only', { 'aria-live': 'polite', role: 'status' });
     wrap.appendChild(this.liveEl);
 
-    this.shadow.innerHTML = `<style>${SHADOW_STYLES}</style>`;
+    this.addCss(SHADOW_STYLES);
     this.actionsEl = actions;
     this.statusEl = status;
     this.shadow.appendChild(wrap);
@@ -1261,9 +1262,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       historyChanged: () => this.ui?.sync(),
     });
     this.edit = edit;
-    const style = document.createElement('style');
-    style.textContent = mod.EDIT_CSS;
-    this.shadow.appendChild(style);
+    this.addCss(mod.EDIT_CSS);
     this.ui = new mod.EditUi<T>({
       ctx: this.ctx,
       edit,
@@ -1366,9 +1365,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   /** Adds a style sheet to the shadow root, for a module that loaded after the shell was drawn. */
   private addCss(css: string): void {
-    const style = document.createElement('style');
-    style.textContent = css;
-    this.shadow.appendChild(style);
+    addShadowCss(this.shadow, css, this.getAttribute('nonce') ?? this.nonce);
   }
 
   private rendererCss = false;

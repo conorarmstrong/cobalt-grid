@@ -28,7 +28,7 @@ try {
       // CSS entry points are excluded here and checked directly below.
       execFileSync(
         bin('attw'),
-        [tarball, '--profile', 'esm-only', '--exclude-entrypoints', './styles.css'],
+        [tarball, '--profile', 'esm-only', '--exclude-entrypoints', './styles.css', './styles.layered.css'],
         { stdio: 'inherit' },
       );
 

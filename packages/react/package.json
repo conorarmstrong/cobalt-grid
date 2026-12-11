@@ -43,13 +43,15 @@
       "types": "./dist/locales/es.d.ts",
       "import": "./dist/locales/es.js"
     },
-    "./styles.css":"./src/styles/cobalt-grid.css"
+    "./styles.css":"./src/styles/cobalt-grid.css",
+    "./styles.layered.css": "./src/styles/cobalt-grid.layered.css"
   },
   "files": [
     "LICENSE",
     "README.md",
     "dist",
-    "src/styles/cobalt-grid.css"
+    "src/styles/cobalt-grid.css",
+    "src/styles/cobalt-grid.layered.css"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
