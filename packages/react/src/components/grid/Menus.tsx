@@ -8,6 +8,7 @@ import {
   type GridState,
   type PinPosition,
 } from '@cobalt-grid/core';
+import { totalMenuEntries } from './totalMenu.js';
 import { Icon, type IconName } from './icons.js';
 import { resolveFilterType } from './layout.js';
 import { ConditionEditor } from './ConditionEditor.js';
@@ -466,6 +467,8 @@ export interface ColumnMenuProps<T> {
   onAutoSize: (colKey: string) => void;
   onAutoSizeAll: () => void;
   onClose: () => void;
+  /** Adds the Total entry, for the totals the user chooses for the column */
+  chooseTotal?: boolean;
   /** Lets the app change the entries of the general tab. It gets the built-in list and returns the whole list. */
   transformItems?: (defaults: MenuEntry[]) => MenuEntry[];
 }
@@ -481,6 +484,7 @@ export function ColumnMenu<T>({
   onAutoSizeAll,
   onClose,
   transformItems,
+  chooseTotal,
 }: ColumnMenuProps<T>) {
   const filterable = column.filterable !== false && column.dataType !== 'sparkline';
   const [tab, setTab] = useState<'general' | 'filter' | 'columns'>(
@@ -544,6 +548,10 @@ export function ColumnMenu<T>({
             onSelect: () => engine.setGrouping({ columns: [...state.grouping.columns, column.key] }),
           }
     );
+  }
+  if (chooseTotal) {
+    const total = totalMenuEntries(column, engine, state, t);
+    if (total.length > 0) items.push({ kind: 'separator', key: 'separatorTotal' }, ...total);
   }
   items.push(
     { kind: 'separator', key: 'separatorHide' },

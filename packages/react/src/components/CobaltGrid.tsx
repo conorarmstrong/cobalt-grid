@@ -230,6 +230,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   showGroupPanel?: boolean;
   enableContextMenu?: boolean;
   enableColumnMenu?: boolean;
+  /** Adds a Total entry to the column menu, to choose the total a column shows on group rows and in totals rows */
+  enableColumnTotals?: boolean;
   enableCharts?: boolean;
   enableRowSelection?: boolean;
   enableRowDrag?: boolean;
@@ -397,6 +399,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     showGroupPanel = false,
     enableContextMenu = true,
     enableColumnMenu = true,
+    enableColumnTotals = false,
     enableCharts = true,
     enableRowSelection = false,
     enableRowDrag = false,
@@ -2443,6 +2446,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             onAutoSize={(key) => autoSizeColumns([key])}
             onAutoSizeAll={() => autoSizeColumns()}
             onClose={closePopover}
+            chooseTotal={enableColumnTotals}
             transformItems={
               columnMenuItems
                 ? (defaults) =>

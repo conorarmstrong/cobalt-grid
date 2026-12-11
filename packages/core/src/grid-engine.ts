@@ -56,6 +56,7 @@ import {
   RowTransaction,
   RowTransactionResult,
   SerializedGridState,
+  AggregationFnName,
   ServerAggregate,
   ServerBlockRequest,
   SelectAllScope,
@@ -133,6 +134,8 @@ export class GridEngine<T = Record<string, unknown>> {
   private selectableVersion = 0;
   private selectAllScope: SelectAllScope = 'filtered';
   private groupSelectsChildren = false;
+  /** Totals the user chose for a column, over the column's own `aggFunc`. Null is no total. */
+  private aggOverrides = new Map<ColumnKey, AggregationFnName | null>();
   /** Rows after filter and sort, before grouping, and what the group runs were built from */
   private sortedRows: GridRow<T>[] = [];
   private groupMembers: { key: GroupMembersKey<T>; members: GroupMembers<T> } | null = null;
@@ -2206,7 +2209,15 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Columns with the grid's locale and currency filled in where they set none of their own. */
   private withFormat(columns: ColumnDef<T>[]): ColumnDef<T>[] {
     const { locale, currency } = this.format;
-    const formatted = !locale && !currency ? [...columns] : columns.map((c) => ({ ...c, locale: c.locale ?? locale, currency: c.currency ?? currency }));
+    let formatted = !locale && !currency ? [...columns] : columns.map((c) => ({ ...c, locale: c.locale ?? locale, currency: c.currency ?? currency }));
+    if (this.aggOverrides.size > 0) {
+      formatted = formatted.map((c) => {
+        if (!this.aggOverrides.has(c.key)) return c;
+        const fn = this.aggOverrides.get(c.key);
+        const { aggFunc: _own, ...rest } = c;
+        return fn ? { ...rest, aggFunc: fn } : rest;
+      });
+    }
     // An actions column holds no data, so it cannot be sorted or filtered
     return formatted.map((c) => (c.dataType === 'actions' && (c.sortable !== false || c.filterable !== false) ? { ...c, sortable: false, filterable: false } : c));
   }
@@ -2220,6 +2231,17 @@ export class GridEngine<T = Record<string, unknown>> {
   public setFormat(format: { locale?: string; currency?: string }): void {
     if (format.locale === this.format.locale && format.currency === this.format.currency) return;
     this.format = { locale: format.locale, currency: format.currency };
+    this.setColumns(this.baseColumns);
+  }
+
+  /**
+   * Sets the total a column shows on group rows, in totals rows and in the grand total, over its `aggFunc`.
+   * `null` shows none. `undefined` goes back to the column's own `aggFunc`. Kept until the engine goes.
+   */
+  public setColumnAggFunc(colKey: ColumnKey, aggFunc: AggregationFnName | null | undefined): void {
+    if (!this.baseColumns.some((c) => c.key === colKey)) return;
+    if (aggFunc === undefined) this.aggOverrides.delete(colKey);
+    else this.aggOverrides.set(colKey, aggFunc);
     this.setColumns(this.baseColumns);
   }
 
