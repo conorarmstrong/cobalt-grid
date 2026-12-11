@@ -2830,3 +2830,32 @@
 .cg-row-total-grand {
   border-block: 1px solid var(--cg-border);
 }
+
+/* An edit held until it is saved: upright text, where a change waiting for a server is italic */
+.cg-cell-held {
+  box-shadow: inset 0 0 0 1px var(--cg-pending);
+  font-style: normal;
+}
+
+.cg-held-bar {
+  position: absolute;
+  inset-inline-start: 12px;
+  bottom: 12px;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: min(520px, calc(100% - 24px));
+  padding: 8px 12px;
+  font-family: var(--cg-font-family);
+  font-size: var(--cg-font-size);
+  color: var(--cg-text);
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: var(--cg-radius-sm);
+}
+
+.cg-held-failed {
+  flex-basis: 100%;
+}

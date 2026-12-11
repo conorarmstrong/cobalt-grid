@@ -144,6 +144,8 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
   const open = useRef<OpenCell<T> | null>(null);
   const cellError = useRef<{ rowId: RowId; colKey: string; message: string; n: number } | null>(null);
   const errorCount = useRef(0);
+  /** The cell whose value `checkEdits` is looking at. Anything else that happens to the editor drops it. */
+  const checking = useRef<{ rowId: RowId; colKey: string } | null>(null);
   const bump = useCallback(() => setTick((n) => n + 1), []);
 
   const parse = useCallback((row: GridRow<T>, col: ColumnDef<T>, value: unknown): unknown => {
@@ -153,10 +155,18 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
     return parseEntryText(value, row, col, enableFormulas, (text) => coerce(col, text));
   }, []);
 
+  const stopCheck = useCallback(() => {
+    const c = checking.current;
+    checking.current = null;
+    // A held cell keeps its mark
+    if (c && !a.current.hook.isEditHeld(c.rowId, c.colKey)) a.current.engine.confirmChange({ rowId: c.rowId, colKey: c.colKey });
+  }, []);
+
   const closeCell = useCallback((cancelled: boolean, changed: boolean) => {
     const cur = open.current;
     open.current = null;
     cellError.current = null;
+    stopCheck();
     if (!cur) return;
     const { props, engine } = a.current;
     const row = engine.getRowById(cur.row.id) ?? cur.row;
@@ -169,7 +179,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       cancelled,
       changed,
     });
-  }, []);
+  }, [stopCheck]);
 
   const endRow = useCallback(() => {
     rowEdit.current = null;
@@ -276,9 +286,29 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
     [closeCell, saveRow]
   );
 
+  /** Writes a cell the editor holds, and closes the editor unless the entry is blocked */
+  function finishCell(rowIndex: number, colIndex: number, typed: unknown, move: EditMove) {
+    const { engine, stateRef, hook, moveAfterEdit, focusGrid, showNotice, t } = a.current;
+    const row = stateRef.current.visibleRows[rowIndex];
+    const col = stateRef.current.visibleColumns[colIndex];
+    if (!row || !col) return;
+    const outcome = hook.commitCellEdit(row.id, col.key, typed, 'Cell Edit', 'edit');
+    if (outcome.status === 'blocked') {
+      cellError.current = { rowId: row.id, colKey: col.key, message: outcome.message, n: ++errorCount.current };
+      showNotice(outcome.message);
+      bump();
+      return;
+    }
+    if (outcome.status === 'reverted') showNotice(t('editReverted', { message: outcome.message }));
+    engine.setEditingCell(null);
+    closeCell(false, outcome.status === 'applied');
+    moveAfterEdit(rowIndex, colIndex, move);
+    focusGrid();
+  }
+
   const commitEdit = useCallback<CellEditing<T>['commitEdit']>(
     (rowIndex, colIndex, value, move) => {
-      const { engine, stateRef, hook, moveAfterEdit, focusGrid, showNotice, t } = a.current;
+      const { engine, stateRef, hook, focusGrid, t } = a.current;
       const s = stateRef.current;
       const row = s.visibleRows[rowIndex];
       const col = s.visibleColumns[colIndex];
@@ -303,18 +333,36 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
         focusGrid();
         return;
       }
-      const outcome = hook.commitCellEdit(row.id, col.key, parse(row, col, value), 'Cell Edit', 'edit');
-      if (outcome.status === 'blocked') {
-        cellError.current = { rowId: row.id, colKey: col.key, message: outcome.message, n: ++errorCount.current };
-        showNotice(outcome.message);
+      const typed = parse(row, col, value);
+      if (checking.current) return;
+      const check = hook.runCheck;
+      if (check && !Object.is(typed, hook.getRawFormulaOrValue(rowIndex, colIndex))) {
+        // Wait for the check. The editor stays open and the cell shows it is waiting.
+        const target = { rowId: row.id, colKey: col.key };
+        checking.current = target;
+        engine.markPending(target);
         bump();
+        void check(
+          { changes: [{ row, column: col, oldValue: hook.getRawFormulaOrValue(rowIndex, colIndex), newValue: typed }], source: 'edit' },
+          t('editCheckFailed')
+        ).then((message) => {
+          // The edit was cancelled, or moved elsewhere, while the check ran
+          if (checking.current !== target) return;
+          stopCheck();
+          const at = stateRef.current.visibleRows.findIndex((r) => r.id === target.rowId);
+          const col2 = stateRef.current.visibleColumns.findIndex((c) => c.key === target.colKey);
+          if (at < 0 || col2 < 0) return;
+          if (message !== null) {
+            cellError.current = { rowId: target.rowId, colKey: target.colKey, message, n: ++errorCount.current };
+            a.current.showNotice(message);
+            bump();
+            return;
+          }
+          finishCell(at, col2, typed, move);
+        });
         return;
       }
-      if (outcome.status === 'reverted') showNotice(t('editReverted', { message: outcome.message }));
-      engine.setEditingCell(null);
-      closeCell(false, outcome.status === 'applied');
-      moveAfterEdit(rowIndex, colIndex, move);
-      focusGrid();
+      finishCell(rowIndex, colIndex, typed, move);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [bump, closeCell, parse, saveRow]

@@ -198,6 +198,10 @@ While a selection, the fill handle, a row or a column is dragged, the sheet scro
 | `editMode` | `'cell' \| 'row'` | `'cell'` | `'row'` opens an editor in every editable cell of the row and saves them together. |
 | `onRowEditStart` | `(params: RowEditStartParams<T>) => boolean \| void` | none | Before a row edit opens. Return `false` to stop it. |
 | `onRowEditStop` | `(params: RowEditStopParams<T>) => boolean \| void` | none | When a row edit ends. Return `false` from a save to keep the editors open. |
+| `onCellEditRequest` | `(params: CellEditRequestParams<T>) => void` | none | Request mode. A user's change is not written. This is called once for the action with `{ changes, source }`, and your app changes the rows it passes in. See [Edits that wait](#edits-that-wait). |
+| `holdEdits` | `boolean` | `false` | Keeps what a user changes unsaved, marked, until `saveEdits` or `revertEdits`. See [Edits that wait](#edits-that-wait). |
+| `onSaveEdits` | `(params: SaveEditsParams<T>) => void \| boolean \| Promise<void \| boolean>` | none | Called by `saveEdits` with every held cell. Return `false`, or reject, to keep them held. |
+| `checkEdits` | `(params: CheckEditsParams<T>) => EditCheckResult \| Promise<EditCheckResult>` | none | Asked before a cell editor or record form writes, and may take time. A string, `{ message }` or `false` refuses. |
 
 #### Editing events and checks
 
@@ -217,7 +221,8 @@ While a selection, the fill handle, a row or a column is dragged, the sheet scro
 | `'clear'` | Delete, Backspace and the context menu. |
 | `'fill'` | The fill handle and Ctrl + D. |
 | `'undo'`, `'redo'` | Undo and redo. |
-| `'rowEdit'` | Saving a row edit. |
+| `'rowEdit'` | Saving a row edit or a record form. |
+| `'revert'` | `revertEdits`. Like undo, it can be refused but not changed, and `invalidEdits` does not apply. |
 
 Return `false` to refuse the cell. Return `{ value }` to store that value instead, which is then checked by `invalidEdits`. Anything else lets the change through. The callback must answer at once: a promise is not awaited and counts as no answer. A callback that throws refuses the cell. It is not called for a value that is the same as the cell's.
 
@@ -234,6 +239,18 @@ Paste and fill in `'block'` or `'revert'` skip a bad cell. It counts in `skipped
 `valueParser` on a column turns text into a value for typing, the formula bar and paste, before the built-in parsing. It gets the text, the row and the column. A value it returns that is not text is stored as it is, with no further parsing, so `null` clears the cell. Text it returns is read by the built-in parsing, as if it had been typed. `undefined` leaves the original text to the built-in parsing. Text that starts with `=` is a formula when `enableFormulas` is on, and the parser does not see it. An option picked from a drop-down is a value already and skips the parser. A parser that throws is ignored. Percent, locale numbers and dates are read by the built-in parsing, so a parser can stay simple: return `'12'` and the column still decides what that means.
 
 **Row editing.** With `editMode="row"`, Enter, F2 or a double click opens an editor in every editable cell of the row, including checkboxes for boolean columns. The cell you started in has focus. Tab and Shift + Tab move between the editors and wrap round. Enter saves the whole row as one undo step, one `onCellValueChanged` (source `'edit'`) and one `onRowEditStop`. Escape cancels all. Clicking a cell in another row saves the row first. A click in the same row, or outside the grid, leaves the editors open. `onRowEditStop` gets `{ row, changes, cancelled }`. `changes` is the list of cells that will be written. Return `false` for a save to keep the editors open, for example while you confirm with the user. Validation modes apply to the whole row at save time. Each cell still goes through `onBeforeCellChange` with source `'rowEdit'`. The cell events `onCellEditStart` and `onCellEditStop` do not fire in row mode. An editor scrolled out of view, under column virtualisation, keeps its draft and shows it again when it returns. A cell the user did not touch is never written.
+
+#### Edits that wait
+
+Four props, typed as `EditFlowOptions<T>`, let an edit wait for your app, a person or a server. None changes anything until you set it.
+
+**Request mode.** With `onCellEditRequest` the grid never writes a user's change. After `onBeforeCellChange` and `invalidEdits` have run, it calls `onCellEditRequest({ changes, source })` once for the whole action, an edit, paste, fill, clear or row edit. Each change is `EditChange`: `row`, `column`, `oldValue` and `newValue`. You change the rows you pass in, and the grid shows them. The grid keeps no undo history for changes it did not make, so Ctrl + Z does nothing in this mode. A paste does not add rows, and `addRecord` still adds the row itself.
+
+**Held edits.** With `holdEdits` an edit is written and shown as before, and is one undo step as before. The cell is marked, with an outline, upright text and the hidden text `changeUnsaved` for screen readers. A bar at the bottom shows how many cells are unsaved, with Save changes and Revert changes buttons. `api.saveEdits()` passes every held cell to `onSaveEdits` as `{ changes }`, each a `HeldEdit` with `rowId`, `colKey`, `row`, `column`, `oldValue` (what the cell held before its first held change) and `newValue`. It resolves `true` when the save went through. `false`, or a rejection, keeps the cells held and shows `heldFailed`. A cell edited while the save runs stays held, with the saved value as its new starting point. Without `onSaveEdits` a save only clears the marks. `api.revertEdits()` puts every cell back as one undo step. Each cell passes `onBeforeCellChange` with source `'revert'`, and a refused cell stays held. A cell edited back to its old value, or undone, is no longer held. Server-side rows write to the server at once, so with `holdEdits` they refuse edits. `getHeldEdits()` lists the held cells and `heldEdits` gives `{ count, saving, failed }`.
+
+**Checks that wait.** `checkEdits` gets `{ changes, source }` where `source` is `'edit'`, `'record'` or `'add'`. Return nothing or `true` to pass. Return a string, `{ message }` or `false` to refuse. A thrown error or rejection refuses, with its message. In the cell editor the editor stays open while the check runs and the cell shows it is waiting. A refusal keeps it open with the message, as `invalidEdits="block"` does. Escape, or a click on another cell, drops the answer. Unchanged values are not checked. The check runs before `onBeforeCellChange` and `invalidEdits`. It does not run for paste, fill, row edit, the formula bar or the toggle.
+
+**Record form.** `api.editRecord(rowId)` opens a form with a field for each column, in the same box the Kanban, Gantt and calendar views use. `api.addRecord(defaults?)` opens it for a new record, with `defaults` as the start. Number, date, boolean and select columns get the matching input. Columns the user cannot edit show their value and are not changed. Saving checks each changed field against the column `validators` and the unreadable-entry check, always blocking, then runs `checkEdits`, then writes. An edit is one undo step and goes through `onBeforeCellChange` with source `'rowEdit'`. An add goes through it too, then adds the row as one undo step. Escape closes the form, and Tab stays inside it. The form loads the first time it is used. No key opens it. Call the methods from a toolbar button, an actions column or a menu entry. A server-side grid needs a data source with `updateRows` to edit and `addRows` to add. Without them the form is read only, or does nothing for an add.
 
 #### Formula edits in onCellValueChanged
 
@@ -942,6 +959,8 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `fitColumns` | `(mode?: 'width' \| 'content') => void` | Fits the columns once. `'width'` scales the columns that can be resized to fill the grid, and `'content'` fits them to what they hold. Without `mode` it uses the grid's `fitColumns`, else `'width'`. Columns the user resized, columns with `flex` and, for `'width'`, columns with `resizable: false` are left alone. The widths are not counted as the user's own. |
 | `exportAs` | `(format: ExportFormat, filename?: string) => Promise<void>` | Downloads a file. Filename without extension, default `grid-export`. Exports all processed rows, not only the current page, and the visible columns. CSV uses formatted values. The XLSX sheet is named `Data`. |
 | `startEditing` | `(rowIndex: number, colIndex: number) => void` | Opens the editor if the cell is editable. Boolean and sparkline cells never open an editor. |
+| `editRecord` | `(rowId: RowId) => void` | Opens the record form for a row. See [Edits that wait](#edits-that-wait). |
+| `addRecord` | `(defaults?: Partial<T>) => void` | Opens the record form for a new record. |
 | `setZoom` | `(zoom: number) => void` | Sets the zoom, from `0.5` to `2`. With a `zoom` prop it only fires `onZoomChange`. |
 | `focus` | `() => void` | Moves keyboard focus to the grid body. |
 
@@ -959,7 +978,13 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `getEvaluatedValue` | `(rowIndex: number, colIndex: number) => unknown` | Display value. Formula results are computed, and read `'…'` while formulas load. Errors come back as their code, such as `'#DIV/0!'`. |
 | `getRawFormulaOrValue` | `(rowIndex: number, colIndex: number) => unknown` | The stored value, or the formula text. |
 | `commitCellEdit` | `(rowId: RowId, colKey: ColumnKey, nextValue: unknown, label?: string, source?: CellChangeSource) => EditOutcome` | Writes one cell, records history and an audit entry, runs validation and fires `onCellValueChanged` with source `'edit'`. Asks `onBeforeCellChange` with `source`, default `'edit'`, and applies `invalidEdits` for sources that are typed. Does nothing when the value is unchanged or the row is not in the client-side row array. Returns `{ status }`: `'applied'`, `'unchanged'`, `'refused'`, or `'blocked'` or `'reverted'` with a `message`. |
-| `commitCellEdits` | `(edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[], label: string, confirm?: (mutations: CellMutation[]) => boolean) => CellEditsResult` | Writes several cells as one undo step and one `onCellValueChanged`, with source `'rowEdit'` for `onBeforeCellChange`. `confirm` sees the cells that will be written and can stop the write by returning `false`. Returns `{ ok, mutations, invalid, refused }`. With `invalidEdits="block"` nothing is written when a cell is invalid. The row editor uses it. |
+| `commitCellEdits` | `(edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[], label: string, confirm?: (mutations: CellMutation[]) => boolean, source?: 'rowEdit' \| 'revert') => CellEditsResult` | Writes several cells as one undo step and one `onCellValueChanged`, with source `'rowEdit'` for `onBeforeCellChange`. `confirm` sees the cells that will be written and can stop the write by returning `false`. Returns `{ ok, mutations, invalid, refused }`. With `invalidEdits="block"` nothing is written when a cell is invalid. The row editor uses it. |
+| `heldEdits` | `HeldEditsState` | `{ count, saving, failed }` for `holdEdits`. |
+| `getHeldEdits` | `() => HeldEdit<T>[]` | The cells changed and not saved, each with what it held before its first change. |
+| `isEditHeld` | `(rowId: RowId, colKey: ColumnKey) => boolean` | True when the cell is held. |
+| `saveEdits` | `() => Promise<boolean>` | Passes the held cells to `onSaveEdits`. `true` when saved. `false` when the save failed or one is already running. |
+| `revertEdits` | `() => void` | Puts every held cell back as one undo step. |
+| `runCheck` | `(params: CheckEditsParams<T>, fallback: string) => Promise<string \| null>` | Runs `checkEdits`. Resolves to the refusal message or `null`. Absent without `checkEdits`. |
 | `applySmartFill` | `(sourceRange: CellRange, targetRange: CellRange) => PasteResult` | Fills the target from the source. Skips non-editable cells. Cells refused by `onBeforeCellChange` or held back by `invalidEdits` count as `skipped`. |
 | `copyRangeToTSV` | `(range: CellRange, includeHeaders?: boolean, guardFormulas?: boolean) => string` | Evaluated values as tab-separated text. With `guardFormulas`, a text cell that is not a formula and starts with `=` gets a leading `'`, so Excel reads it as text. Text that already starts with `'` before such a character gets one more. The grid uses this for its clipboard copy. |
 | `pasteMatrixAt` | `(startRowIndex: number, startColIndex: number, matrix: string[][]) => PasteResult` | As `pasteTSVAt`, for text already read into rows and cells. Applies `processPasteValue` and `pasteAddsRows`. |
@@ -976,7 +1001,7 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 
 ### useCobaltGrid
 
-`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`, `onBeforeCellChange`, `invalidEdits`, `onRowsChanged`, `processCopyValue`, `processPasteValue`, `pasteAddsRows`, `labels` (an `EnterpriseLabels` for blank groups and pivot headers, which `<CobaltGrid />` fills from `localeText`) and `unreadableMessage?: (column: ColumnDef<T>) => string`, the text of the warning on a cell whose text a number or date column could not read (English when omitted). The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
+`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`, `onBeforeCellChange`, `invalidEdits`, `onCellEditRequest`, `holdEdits`, `onSaveEdits`, `checkEdits`, `onRowsChanged`, `processCopyValue`, `processPasteValue`, `pasteAddsRows`, `labels` (an `EnterpriseLabels` for blank groups and pivot headers, which `<CobaltGrid />` fills from `localeText`) and `unreadableMessage?: (column: ColumnDef<T>) => string`, the text of the warning on a cell whose text a number or date column could not read (English when omitted). The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
 
 ## Core data types
 
@@ -2555,6 +2580,19 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `announceUndone` | Undone |
 | `announceRedone` | Redone |
 | `announceSelection` | {n} cells selected, {rows} by {cols} |
+| `changeUnsaved` | Not saved yet |
+| `heldCount` | Unsaved changes: {count} |
+| `heldSave` | Save changes |
+| `heldRevert` | Revert changes |
+| `heldSaving` | Saving |
+| `heldFailed` | The changes were not saved |
+| `editChecking` | Checking |
+| `editCheckFailed` | The check did not pass |
+| `recordEdit` | Edit record |
+| `recordAdd` | Add record |
+| `recordYes` | Yes |
+| `recordNo` | No |
+| `recordRefused` | The change was refused |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |

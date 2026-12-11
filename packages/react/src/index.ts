@@ -49,6 +49,16 @@ export type { NavigateParams, NavigateResult } from './components/grid/navigateC
 export type { KeyboardShortcuts, ShortcutAction, ShortcutKeys } from './components/grid/shortcuts.js';
 export type { PagerParams, PageSizeOption } from './components/grid/Pager.js';
 export type {
+  CellEditRequestParams,
+  CheckEditsParams,
+  EditChange,
+  EditCheckResult,
+  EditFlowOptions,
+  HeldEdit,
+  HeldEditsState,
+  SaveEditsParams,
+} from './hooks/editFlow.js';
+export type {
   BeforeCellChangeParams,
   BeforeCellChangeResult,
   CellChangeSource,

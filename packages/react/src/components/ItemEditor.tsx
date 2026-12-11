@@ -12,6 +12,12 @@ export interface EditorField {
   /** Choices, for `select`, or suggestions, for `text` */
   options?: Array<{ value: string; label: string }>;
   required?: boolean;
+  /** For `number`. Default 0, the least a percentage takes. `null` sets no least. */
+  min?: number | null;
+  /** For `number`. Default 100. `null` sets no most. */
+  max?: number | null;
+  /** The value is shown and cannot be changed */
+  readOnly?: boolean;
 }
 
 export interface ItemEditorProps {
@@ -20,8 +26,11 @@ export interface ItemEditorProps {
   /** Keys of two date fields, where the second must not come before the first */
   range?: [string, string];
   t: Translate;
-  /** Without it the fields cannot be changed, only read */
-  onSave?: (values: Record<string, string>) => void;
+  /**
+   * Without it the fields cannot be changed, only read. Return a message, or a promise of one, to keep the
+   * box open and show it. While a promise is pending the box shows that it is checking.
+   */
+  onSave?: (values: Record<string, string>) => void | string | Promise<string | void>;
   onDelete?: () => void;
   onClose: () => void;
 }
@@ -50,6 +59,14 @@ export function ItemEditor({ heading, fields, range, t, onSave, onDelete, onClos
   const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.key, f.value])));
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   // Focus goes in, and back to where it was afterwards
   useEffect(() => {
@@ -62,7 +79,7 @@ export function ItemEditor({ heading, fields, range, t, onSave, onDelete, onClos
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onSave) return;
+    if (!onSave || busy) return;
     const missing = fields.find((f) => f.required && !values[f.key].trim());
     if (missing) {
       setError(t('itemRequired', { field: missing.label }));
@@ -72,7 +89,23 @@ export function ItemEditor({ heading, fields, range, t, onSave, onDelete, onClos
       setError(t('itemEndBeforeStart'));
       return;
     }
-    onSave(values);
+    const out = onSave(values);
+    if (typeof out === 'string') setError(out);
+    else if (out) {
+      setBusy(true);
+      void out.then(
+        (message) => {
+          if (!alive.current) return;
+          setBusy(false);
+          if (typeof message === 'string') setError(message);
+        },
+        (err: unknown) => {
+          if (!alive.current) return;
+          setBusy(false);
+          setError(err instanceof Error ? err.message : t('editCheckFailed'));
+        }
+      );
+    }
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -143,7 +176,8 @@ export function ItemEditor({ heading, fields, range, t, onSave, onDelete, onClos
             name: f.key,
             value: values[f.key],
             style: inputStyle,
-            disabled: !onSave,
+            disabled: !onSave || f.readOnly,
+            readOnly: busy,
             onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
               const text = e.target.value;
               setValues((prev) => ({ ...prev, [f.key]: text }));
@@ -166,7 +200,13 @@ export function ItemEditor({ heading, fields, range, t, onSave, onDelete, onClos
                   <input
                     {...common}
                     type={f.type}
-                    {...(f.type === 'number' ? { min: 0, max: 100 } : null)}
+                    {...(f.type === 'number'
+                      ? {
+                          min: f.min === null ? undefined : (f.min ?? 0),
+                          max: f.max === null ? undefined : (f.max ?? 100),
+                          step: f.min === null || f.max === null ? 'any' : undefined,
+                        }
+                      : null)}
                     aria-required={f.required || undefined}
                     list={f.options ? `${id}-${f.key}` : undefined}
                   />
@@ -189,8 +229,8 @@ export function ItemEditor({ heading, fields, range, t, onSave, onDelete, onClos
         )}
         <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
           {onSave && (
-            <button type="submit" className="cg-btn cg-btn-primary" style={buttonStyle}>
-              {t('itemSave')}
+            <button type="submit" className="cg-btn cg-btn-primary" style={buttonStyle} aria-disabled={busy || undefined}>
+              {t(busy ? 'editChecking' : 'itemSave')}
             </button>
           )}
           <button type="button" className="cg-btn" style={buttonStyle} onClick={onClose}>
