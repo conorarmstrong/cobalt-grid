@@ -553,8 +553,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const cleaned = normalizeNumberText(trimmed.replace(/[\s$\u20ac\u00a3\u00a5]/g, '').replace(/%$/, ''), col.locale).replace(/,/g, '');
       const num = cleaned === '' ? NaN : Number(cleaned);
       if (Number.isNaN(num)) return text; // not a number: keep what was typed
-      // A number typed into a percent cell is a percentage, with or without the sign, as in a spreadsheet
-      return col.dataType === 'percent' ? percentToRatio(cleaned) : num;
+      return col.dataType === 'percent' ? percentToRatio(cleaned, trimmed.endsWith('%')) : num;
     }
     if (col.dataType === 'boolean') return /^(true|1|yes|y)$/i.test(text.trim());
     return text;

@@ -12,7 +12,7 @@ import {
 import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
 import { filterProblemText } from './filterProblem.js';
-import { percentEditText, percentFilterValue } from './percent.js';
+import { percentBoxText, percentFilterValue } from './percent.js';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
 
 /** Selectable rows per processed-rows array, so the header does not recount on every render. */
@@ -96,7 +96,7 @@ function filterToText(filter: ColumnFilter | undefined, col: ColumnDef<unknown>)
   if (!filter) return '';
   // A percent filter stores a ratio and is shown as a percentage
   const show = (x: unknown) =>
-    x == null ? '' : col.dataType === 'percent' && typeof x === 'number' ? percentEditText(x, col.locale).slice(0, -1) : String(x);
+    x == null ? '' : col.dataType === 'percent' && typeof x === 'number' ? percentBoxText(x, col.locale) : String(x);
   const v = show(filter.value);
   switch (filter.operator) {
     case 'contains':

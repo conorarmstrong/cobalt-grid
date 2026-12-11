@@ -2064,8 +2064,20 @@ describe('percent entry', () => {
     expect(data(m, 3).pct).toBe(-0.03);
   });
 
+  it('a number below 1 is the fraction, unless it has a percent sign', () => {
+    const m = mount();
+    editCell(m, 0, 2, '0.125');
+    expect(data(m, 1).pct).toBe(0.125);
+    editCell(m, 1, 2, '0.5%');
+    expect(data(m, 2).pct).toBe(0.005);
+    editCell(m, 2, 2, '-.25');
+    expect(data(m, 3).pct).toBe(-0.25);
+    editCell(m, 0, 2, '1');
+    expect(data(m, 1).pct).toBe(0.01);
+  });
+
   it('the editor opens on the percentage and Enter keeps every value exact', () => {
-    const values = [0.125, 0.1234567, 1 / 3, 0.07, 0.1 + 0.2, 1e-7, 2, 0, -0.5, 0.011];
+    const values = [0.125, 0.1234567, 1 / 3, 0.07, 0.1 + 0.2, 1e-7, 2, 0, -0.5, 0.011, 0.005, -0.0025];
     const m = mount({ rows: values.map((pct, i) => ({ id: i + 1, name: 'n', qty: 1, pct })) });
     values.forEach((v, i) => {
       clickCell(m, i, 2);

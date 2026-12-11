@@ -13,7 +13,7 @@ import {
 import { Icon, type IconName } from './icons.js';
 import { resolveFilterType } from './layout.js';
 import { filterProblemText } from './filterProblem.js';
-import { percentFilterValue, ratioToPercentNumber } from './percent.js';
+import { percentBoxText, percentFilterValue } from './percent.js';
 import type { LocaleKey, Translate } from './locale.js';
 
 // ==================== POPOVER ====================
@@ -319,7 +319,7 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
   );
   // A percent filter stores a ratio and the boxes show a percentage
   const isPercent = column.dataType === 'percent' && type === 'number';
-  const boxText = (x: unknown) => (isPercent && typeof x === 'number' ? ratioToPercentNumber(x) : String(x));
+  const boxText = (x: unknown) => (isPercent && typeof x === 'number' ? percentBoxText(x) : String(x));
   const [v1, setV1] = useState(() =>
     existing && !existingIsSet && existing.value != null ? boxText(existing.value) : ''
   );

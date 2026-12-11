@@ -31,8 +31,10 @@ export function coerceEditValue<T>(col: ColumnDef<T>, text: string): unknown {
   if (numeric && text.trim() !== '') {
     const percent = col.dataType === 'percent' && !text.startsWith('=');
     const n = Number(normalizeNumberText(percent ? text.trim().replace(/%$/, '') : text.trim(), col.locale));
-    // Typing 12.5 into a percent column means 12.5%, so 0.125 is stored
-    if (!Number.isNaN(n)) return percent ? Math.round(n * 1e10) / 1e12 : n;
+    if (Number.isNaN(n)) return text;
+    if (!percent) return n;
+    // As in Excel, below 1 is the fraction and anything else a percentage: 0.125, 12.5 and 12.5% are the same
+    return !text.trim().endsWith('%') && Math.abs(n) < 1 ? n : Math.round(n * 1e10) / 1e12;
   }
   if (col.dataType === 'date') return coercePastedValue(text, col);
   if (col.dataType === 'boolean' && (bool === 'true' || bool === 'false')) return bool === 'true';

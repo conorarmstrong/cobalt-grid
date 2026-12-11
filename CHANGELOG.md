@@ -8,7 +8,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ### Changed
 
-- A number typed into a percent cell is a percentage, as in Google Sheets: `12.5` and `12.5%` both store `0.125`. The editor and formula bar open on `12.5%`. Percent filters and natural-language queries read percentages too. Pasting, stored values and saved filters are unchanged.
+- Typing into a percent cell works as in Excel: `12.5`, `12.5%` and `0.125` all store `0.125`. A number below 1 is the ratio and any other a percentage. The editor and formula bar open on `12.5%`. Percent filters and natural-language queries read numbers the same way. Pasting, stored values and saved filters are unchanged.
 - `importFromXlsx` throws for a `sheet` that does not exist. It used to return no sheets.
 - Regular expression filters refuse patterns that could freeze the page. The rules are in the API reference, and some harmless patterns are refused as well.
 - PDF export from the grid uses A4 unless the locale is for the US or Canada, or none is set.

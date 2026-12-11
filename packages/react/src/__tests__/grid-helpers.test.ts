@@ -1,3 +1,4 @@
+import { percentBoxText, percentFilterValue } from '../components/grid/percent.js';
 import { describe, expect, it } from 'vitest';
 import { GridEngine, type CellRange, type ColumnDef } from '@cobalt-grid/core';
 import {
@@ -345,8 +346,19 @@ describe('parseFloatingFilter', () => {
       operator: 'gt',
       value: 0.015,
     });
+    // Below 1 is the ratio, unless there is a percent sign
+    expect(parseFloatingFilter('>0.1', p)).toEqual({ colKey: 'p', operator: 'gt', value: 0.1 });
+    expect(parseFloatingFilter('>0.5%', p)).toEqual({ colKey: 'p', operator: 'gt', value: 0.005 });
     // Text that is not a number is kept so it can be reported
     expect(parseFloatingFilter('>abc', p)).toEqual({ colKey: 'p', operator: 'gt', value: 'abc' });
+  });
+
+  it('a percent filter shown in a box reads back as the same filter', () => {
+    for (const locale of [undefined, 'de-DE']) {
+      for (const ratio of [0.125, 0.005, 0.01, 0.0099, 1, -0.2, -0.004, 0, 1 / 3, 1e-7]) {
+        expect(percentFilterValue(percentBoxText(ratio, locale), locale), `${ratio} ${locale}`).toBe(ratio);
+      }
+    }
   });
 
   it('a filterType override wins over dataType', () => {

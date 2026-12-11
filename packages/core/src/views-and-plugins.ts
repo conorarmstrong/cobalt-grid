@@ -354,6 +354,14 @@ function usesDecimalComma(locale: string | undefined): boolean {
   }
 }
 
+/**
+ * A number asked of a percent column, as the ratio it holds. As in Excel, below 1 with no sign is
+ * the ratio and any other is a percentage. Rounded so 1.1 gives 0.011.
+ */
+function percentRatio(n: number, signed: boolean): number {
+  return !signed && Math.abs(n) < 1 ? n : Number((n / 100).toPrecision(15));
+}
+
 function parseNLValue<T>(raw: string, col: ColumnDef<T>): unknown {
   const text = raw.trim().replace(/^["']|["']$/g, '');
   if (col.dataType === 'boolean') {
@@ -368,14 +376,13 @@ function parseNLValue<T>(raw: string, col: ColumnDef<T>): unknown {
     let n = Number(normalizeNumberText(dm[2], col.locale));
     if (dm[3]) n *= NUM_SUFFIX[dm[3].toLowerCase()];
     if (dm[1]) n = -n;
-    if (dm[4] && col.dataType === 'percent') n /= 100;
+    if (col.dataType === 'percent') n = percentRatio(n, Boolean(dm[4]));
     if (Number.isFinite(n)) return n;
   } else if (m) {
     let n = Number(m[2].replace(/,/g, ''));
     if (m[3]) n *= NUM_SUFFIX[m[3].toLowerCase()];
     if (m[1]) n = -n;
-    // A number on a percent column is a percentage, with or without the sign. Rounded so 1.1 gives 0.011.
-    if (col.dataType === 'percent') n = Number((n / 100).toPrecision(15));
+    if (col.dataType === 'percent') n = percentRatio(n, Boolean(m[4]));
     if (Number.isFinite(n)) return n;
   }
   return text;

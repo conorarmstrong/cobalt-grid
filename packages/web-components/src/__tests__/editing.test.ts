@@ -53,6 +53,8 @@ describe('percent values', () => {
     expect(coerceEditValue(col, '12.5')).toBe(0.125);
     expect(coerceEditValue(col, '12.5%')).toBe(0.125);
     expect(coerceEditValue(col, '1.1')).toBe(0.011);
+    expect(coerceEditValue(col, '0.125')).toBe(0.125);
+    expect(coerceEditValue(col, '0.5%')).toBe(0.005);
     expect(coerceEditValue(col, 'abc')).toBe('abc');
   });
 
