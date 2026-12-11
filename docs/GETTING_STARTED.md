@@ -160,7 +160,7 @@ A `Date` at exactly midnight UTC shows that UTC day. Any other `Date` shows its 
 | `text` (or unset) | Text, clipped with an ellipsis | Text input | Text |
 | `number` | Right-aligned, formatted by `locale`, or en-US. `decimals` fixes the fraction digits | Text input. Numeric text is stored as a number, after removing spaces, commas and the symbols `$`, `€`, `£` and `¥`. Anything else stays text | Number |
 | `currency` | `Intl` currency format. `currency` defaults to `USD`, `decimals` to `2` | As number | Number |
-| `percent` | The value is a ratio, so `0.256` shows `25.6%`. `decimals` defaults to `1` | Type `25%` to store `0.25`. Plain `25` stores `25` and shows `2500.0%` | Number |
+| `percent` | The value is a ratio, so `0.256` shows `25.6%`. `decimals` defaults to `1` | Type `25` or `25%` to store `0.25`. The editor opens on `25%`. Paste is different: a bare number pasted is the ratio, as copying inside the grid writes it | Number |
 | `date` | `YYYY-MM-DD`, taken from the UTC date of a `Date` or a parseable string. Unparseable values show as typed | Native date input. Stores a `YYYY-MM-DD` string | Date |
 | `boolean` | Centred checkbox, disabled unless the column is editable | No editor. Click the checkbox or press Space | Set |
 | `select` | The `label` of the option whose `value` matches | A `<select>` of `options`. Commits on change | Set |
@@ -241,7 +241,7 @@ export function Stock() {
 
 The grid keeps its own copy of the rows. Edits do not flow back into your `rows` array, so mirror them yourself only if something else needs the data. If you do replace `rows` with a new array, the grid reloads from it.
 
-Typed text is converted by column type. Numeric columns (`number`, `currency`, `percent`, `progress`, `rating`) turn numeric text into numbers and blank into `null`. A trailing `%` is removed, and on a `percent` column it also divides by 100. Boolean columns accept `true`, `1`, `yes` or `y`. Text that starts with `=` is stored as a formula. Undo and redo cover cell edits, pastes, fills and clears. They do not cover row adds, removes or transactions.
+Typed text is converted by column type. Numeric columns (`number`, `currency`, `percent`, `progress`, `rating`) turn numeric text into numbers and blank into `null`. A trailing `%` is removed. On a `percent` column the number is a percentage with or without it, so `12.5` and `12.5%` both store `0.125`. Boolean columns accept `true`, `1`, `yes` or `y`. Text that starts with `=` is stored as a formula. Undo and redo cover cell edits, pastes, fills and clears. They do not cover row adds, removes or transactions.
 
 Validators run across all rows on mount, when the `rows` or `columns` props change, and after each committed change. A failing cell gets a red outline and its message as a tooltip. A result with `severity: 'warning'` gets an amber one. Validation does not block the edit.
 
@@ -326,7 +326,7 @@ The engine has sixteen filter operators. A `ColumnFilter` is `{ colKey, operator
 | `between` | Inclusive range from `value` to `valueTo`. Numbers and dates only. The order of the bounds does not matter | Number, date |
 | `in`, `notIn` | Membership of the array in `value` | The set filter emits `in` |
 | `isEmpty`, `isNotEmpty` | Blank or not | All |
-| `regex` | JavaScript regular expression. An invalid pattern matches nothing | Text |
+| `regex` | JavaScript regular expression. An invalid pattern, a pattern longer than 200 characters or one that can run away (see `regexRefusal`) matches nothing. Only the first 500 characters of a cell are tested | Text |
 
 Rules that apply to all of them:
 
@@ -357,6 +357,8 @@ Open a column's menu (the button in the header, or right-click the header) and c
 | Text | `^start` | `startsWith` |
 | Text | `end$` | `endsWith` |
 | Text | Anything else | `contains` |
+
+On a `percent` column the numbers are percentages, so `>10` and `>10%` mean above 10%. The stored filter value stays a ratio, `0.1`. The condition boxes in the column menu and the natural-language query work the same way. A filter that does nothing useful, such as a refused regex, turns its input red with a message.
 
 Columns of type `select` or `badge` with `options` show a dropdown instead of a text input. Sparkline columns and columns with `filterable: false` show nothing.
 

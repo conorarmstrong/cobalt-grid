@@ -11,6 +11,7 @@ import {
 } from './layout.js';
 import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
+import { filterProblemText } from './filterProblem.js';
 import { percentEditText, percentFilterValue } from './percent.js';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
 
@@ -182,9 +183,12 @@ function FloatingFilter<T>({
     );
   }
 
+  const problem = filterProblemText(filter, ctx.engine.getState().columns, ctx.t);
   return (
     <input
-      className="cg-floating-filter-input"
+      className={`cg-floating-filter-input${problem ? ' cg-invalid' : ''}`}
+      aria-invalid={problem ? true : undefined}
+      title={problem ?? undefined}
       value={opaque ? '' : text}
       placeholder={opaque ? '…' : undefined}
       spellCheck={false}

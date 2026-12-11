@@ -682,6 +682,7 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `setFilters` | `(filters: ColumnFilter[]) => void` | Replaces column filters and returns to page 1. |
 | `setColumnFilter` | `(filter: ColumnFilter \| null, colKey?: ColumnKey) => void` | Sets or clears the filter for one column. Pass `null` plus `colKey` to clear. |
 | `setCompoundFilter` | `(compoundFilter: CompoundFilter \| null) => void` | Sets the compound filter. |
+| `getFilterProblems` | `() => FilterProblemReport[]` | The filters, and the conditions of the compound filter, that do nothing useful. Each is `{ colKey, operator, reason }`. `reason` is a `FilterProblem`: `unknownColumn`, `unknownOperator`, `invalidRegex`, `regexTooLong`, `regexUnsafe` or `unreadableBetween`. Setting a filter never throws. In development, with `NODE_ENV` set to `development`, each distinct problem is also logged once with `console.warn`. |
 | `clearFilters` | `() => void` | Clears column filters, the compound filter and quick search. |
 | `setPagination` | `(partial: Partial<PaginationState>) => void` | Merges paging settings. |
 | `setPageIndex` | `(pageIndex: number) => void` | Zero based. Clamped during recompute. |
@@ -813,7 +814,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | Method | Signature | Description |
 | --- | --- | --- |
 | `serializeState` | `() => SerializedGridState` | Snapshot of column and query state. |
-| `restoreState` | `(snapshot: Partial<SerializedGridState>) => void` | Applies the fields that are present. Widths restored for a `flex` column are ignored until the user resizes that column. |
+| `restoreState` | `(snapshot: Partial<SerializedGridState>) => RestoreReport` | Applies the fields that are present, after checking them. Columns must exist, filter operators and sort directions must be known, `pageSize` must be a whole number from 1 to 10000 and widths must be finite and above zero. Anything else is left out and listed in `dropped` as `{ path, reason }`. A regex filter that is refused is kept and shows in `getFilterProblems`. Widths restored for a `flex` column are ignored until the user resizes that column. |
 
 ## Server-side row model
 
@@ -918,7 +919,9 @@ These pure functions power the engine and can be used on their own.
 | `numberToEditText(n, locale)`, `normalizeNumberText(text, locale)` | A number as the locale types it, and typed text in the form JavaScript reads. |
 | `filterValueKey(value, column)` | What a set filter compares. Date columns compare days. |
 | `filterRows(rows, columns, filters, compoundFilter, quickSearch, searchCache?)` | Applies column filters, the compound filter and quick search. |
-| `compileColumnFilter(filter, column)` | Turns a filter into a reusable predicate. |
+| `compileColumnFilter(filter, column)` | Turns a filter into a reusable predicate. A regex that is invalid or refused matches nothing, and only the first 500 characters of a cell are tested. |
+| `validateFilter(filter, columns)` | Why a filter does nothing useful, as a `FilterProblem`, or `null`. Never throws. |
+| `regexRefusal(pattern)` | `'regexTooLong'`, `'regexUnsafe'` or `null`. Refuses a pattern longer than 200 characters, a repeated group (`*`, `+` or `{n,m}` above 1) that holds a quantifier or a quantified group, a repeated group with alternatives that do not each start with a different plain character, and more than three open-ended quantifiers in all. It is cautious and does not prove a pattern safe. It does not look at back references. |
 | `evaluateColumnFilter(row, filter, columnMap)`, `evaluateCompoundFilter(row, compound, columnMap)` | One-off evaluation against a `Map<string, ColumnDef>`. |
 | `sortRows(rows, columns, sortModel)` | Stable multi-column sort. Returns the input array when nothing sorts. |
 | `paginateRows(rows, pagination)` | Returns `{ pageRows, pageCount, clampedPageIndex }`. |
@@ -1504,6 +1507,12 @@ The chart drawer including its legend and text alternative, and the Kanban, Gant
 | `searchColumns` | Search columns |
 | `filter` | Filter |
 | `filterPlaceholder` | Filter |
+| `filterProblemUnknownColumn` | This column does not exist. |
+| `filterProblemUnknownOperator` | This condition is not known. |
+| `filterProblemInvalidRegex` | This is not a valid pattern. |
+| `filterProblemRegexTooLong` | This pattern is too long. |
+| `filterProblemRegexUnsafe` | This pattern could be slow, so it is not used. |
+| `filterProblemUnreadableBetween` | Enter two numbers or two dates. |
 | `filterValues` | Values |
 | `filterCondition` | Condition |
 | `filterSearchValues` | Search values |

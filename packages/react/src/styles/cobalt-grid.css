@@ -1091,6 +1091,16 @@
   border-color: var(--cg-accent);
 }
 
+.cg-floating-filter-input.cg-invalid,
+.cg-input.cg-invalid {
+  border-color: var(--cg-danger);
+}
+
+.cg-filter-error {
+  font-size: 11px;
+  color: var(--cg-danger);
+}
+
 /* ==================== BODY ==================== */
 
 .cg-body {

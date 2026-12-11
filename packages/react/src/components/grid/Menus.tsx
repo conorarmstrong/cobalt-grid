@@ -12,6 +12,7 @@ import {
 } from '@cobalt-grid/core';
 import { Icon, type IconName } from './icons.js';
 import { resolveFilterType } from './layout.js';
+import { filterProblemText } from './filterProblem.js';
 import { percentFilterValue, ratioToPercentNumber } from './percent.js';
 import type { LocaleKey, Translate } from './locale.js';
 
@@ -379,6 +380,21 @@ export function FilterPanel<T>({ column, engine, state, t }: FilterPanelProps<T>
 
   const inputType = type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
   const valueless = op === 'isEmpty' || op === 'isNotEmpty';
+  // What would be applied once the box is filled in
+  const incompleteDraft = valueless ? false : op === 'between' ? v1 === '' || v2 === '' : v1 === '';
+  const problem =
+    mode === 'condition' && !incompleteDraft
+      ? filterProblemText(
+          {
+            colKey: column.key,
+            operator: op,
+            ...(valueless ? {} : { value: isPercent ? percentFilterValue(v1, undefined) : v1 }),
+            ...(op === 'between' ? { valueTo: isPercent ? percentFilterValue(v2, undefined) : v2 } : {}),
+          },
+          state.columns,
+          t
+        )
+      : null;
 
   return (
     <div className="cg-filter-panel">
@@ -418,9 +434,10 @@ export function FilterPanel<T>({ column, engine, state, t }: FilterPanelProps<T>
           </select>
           {!valueless && (
             <input
-              className="cg-input"
+              className={`cg-input${problem ? ' cg-invalid' : ''}`}
               type={inputType}
               value={v1}
+              aria-invalid={problem ? true : undefined}
               autoFocus
               placeholder={t('filterPlaceholder')}
               aria-label={t('filterPlaceholder')}
@@ -434,9 +451,10 @@ export function FilterPanel<T>({ column, engine, state, t }: FilterPanelProps<T>
             <>
               <span className="cg-filter-and">{t('and')}</span>
               <input
-                className="cg-input"
+                className={`cg-input${problem ? ' cg-invalid' : ''}`}
                 type={inputType}
                 value={v2}
+                aria-invalid={problem ? true : undefined}
                 aria-label={t('opBetween')}
                 onChange={(e) => {
                   dirtyRef.current = true;
@@ -444,6 +462,11 @@ export function FilterPanel<T>({ column, engine, state, t }: FilterPanelProps<T>
                 }}
               />
             </>
+          )}
+          {problem && (
+            <div className="cg-filter-error" role="alert">
+              {problem}
+            </div>
           )}
         </div>
       ) : (

@@ -2,6 +2,10 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CellMutation, GridRow } from '@cobalt-grid/core';
+import { GridEngine } from '@cobalt-grid/core';
+import { FilterPanel } from '../components/grid/Menus.js';
+import { createTranslator } from '../components/grid/locale.js';
+import { de } from '../locales/de.js';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
 
@@ -2107,5 +2111,64 @@ describe('percent entry', () => {
     clickCell(target, 4, 2);
     clipboardEvent(viewport(target), 'paste', { 'text/plain': cb.store['text/plain'] });
     values.forEach((v, i) => expect(data(target, i + 5).pct, String(v)).toBe(v));
+  });
+});
+
+describe('filters that do nothing say so', () => {
+  it('the floating filter is marked invalid, in the grid language, and clears when fixed', () => {
+    const m = mount({ showFloatingFilters: true, localeText: de });
+    const input = q<HTMLInputElement>(m.container, '.cg-floating-filter-input') as HTMLInputElement;
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    act(() => m.api.engine.setColumnFilter({ colKey: 'name', operator: 'regex', value: '(a+)+$' }));
+    const flagged = qa<HTMLInputElement>(m.container, '.cg-floating-filter-input.cg-invalid');
+    expect(flagged).toHaveLength(1);
+    expect(flagged[0].getAttribute('aria-invalid')).toBe('true');
+    expect(flagged[0].title).toBe(de.filterProblemRegexUnsafe);
+    act(() => m.api.engine.setColumnFilter({ colKey: 'name', operator: 'regex', value: '^a' }));
+    expect(qa(m.container, '.cg-invalid')).toHaveLength(0);
+  });
+
+  it('the condition panel shows why a pattern is not used and reads percent boxes as percentages', () => {
+    vi.useFakeTimers();
+    const engine = new GridEngine<Rec>({
+      rows: makeRows(),
+      columns: COLUMNS,
+      getRowId: (d) => d.id as number,
+    });
+    const t = createTranslator();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    live.push({ root, container: host });
+    const render = (colKey: string) =>
+      act(() =>
+        root.render(
+          <FilterPanel<Rec>
+            key={colKey}
+            column={COLUMNS.find((c) => c.key === colKey) as CobaltGridColumn<Rec>}
+            engine={engine}
+            state={engine.getState()}
+            t={t}
+          />
+        )
+      );
+    render('name');
+    const select = q<HTMLSelectElement>(host, 'select') as HTMLSelectElement;
+    setValue(select, 'regex');
+    setValue(q<HTMLInputElement>(host, 'input') as HTMLInputElement, '(a+)+$');
+    expect(q(host, '.cg-filter-error')?.textContent).toBe(t('filterProblemRegexUnsafe'));
+    expect(q(host, 'input')?.getAttribute('aria-invalid')).toBe('true');
+    act(() => vi.advanceTimersByTime(200));
+    expect(engine.getFilterProblems()).toHaveLength(1);
+    setValue(q<HTMLInputElement>(host, 'input') as HTMLInputElement, '^a');
+    expect(q(host, '.cg-filter-error')).toBeNull();
+
+    engine.setColumnFilter(null, 'name');
+    render('pct');
+    setValue(q<HTMLSelectElement>(host, 'select') as HTMLSelectElement, 'gt');
+    setValue(q<HTMLInputElement>(host, 'input') as HTMLInputElement, '25');
+    act(() => vi.advanceTimersByTime(200));
+    expect(engine.getState().filters).toEqual([{ colKey: 'pct', operator: 'gt', value: 0.25 }]);
+    expect(engine.getState().visibleRows.map((r) => r.id)).toEqual([3, 4, 5]);
   });
 });
