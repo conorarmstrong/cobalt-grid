@@ -536,6 +536,7 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `cellEditor` | `(params: CellEditorParams<T>) => React.ReactNode` | Replaces the built-in editor. You must call `commit` or `cancel`. |
 | `headerRenderer` | `(column: ColumnDef<T>) => React.ReactNode` | Replaces the header label. Sorting, menu and resize still work. |
 | `editor` | `'largeText' \| 'slider' \| 'stepper' \| 'color' \| 'mask' \| 'multiSelect'` | A ready-made editor in place of the plain box. See [Ready-made editors](#ready-made-editors). Ignored when `cellEditor` is set or the column is `searchable`. |
+| `optionsFor` | `(row: GridRow<T>) => SelectOption[]` | Options that depend on the row. Used in place of `options` for that row: in the cell label, the drop-down, the searchable drop-down and the `'multiSelect'` editor. Called for each drawn cell, so keep it quick. It does not check that a pasted value is one of the row's options. |
 | `min` | `number` | The smallest number the column takes when edited. Typing, the arrow keys, the slider and the stepper all keep to it. A number outside is set to the limit. Applies to number, currency and percent columns. |
 | `max` | `number` | The largest number the column takes when edited. Works as `min`. |
 | `step` | `number` | How far Up and Down move a number in the editor, and the step of the slider and stepper. Without it the arrow keys do nothing in a plain number editor. |

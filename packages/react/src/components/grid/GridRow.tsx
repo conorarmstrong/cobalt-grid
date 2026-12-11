@@ -16,6 +16,7 @@ import {
   type ChangeRejection,
   type ColumnDef,
   type GridRow as GridRowModel,
+  type SelectOption,
   type ValidationResult,
 } from '@cobalt-grid/core';
 import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
@@ -27,7 +28,7 @@ import type { MenuEntry } from './Menus.js';
 import { percentEditText } from '@cobalt-grid/core/internal';
 import { LazySearchEditor } from './LazySearchEditor.js';
 import { LazyExtraEditor } from './LazyExtraEditor.js';
-import { stepEditText } from './editOptions.js';
+import { rowColumn, stepEditText } from './editOptions.js';
 import {
   ROW_DRAG_WIDTH,
   ROW_SELECT_WIDTH,
@@ -101,6 +102,11 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
    * array of their values. The editors load the first time one opens.
    */
   editor?: 'largeText' | 'slider' | 'stepper' | 'color' | 'mask' | 'multiSelect';
+  /**
+   * Options that depend on the row, for `select` and `badge` columns, the searchable drop-down and the
+   * `'multiSelect'` editor. When set it is used in place of `options` for that row, in the cell and in the editor.
+   */
+  optionsFor?: (row: GridRowModel<T>) => SelectOption[];
   /** The smallest number the column takes when it is edited. Typing, the slider and the stepper all keep to it. */
   min?: number;
   /** The largest number the column takes when it is edited */
@@ -706,7 +712,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         value: ctx.getEditValue(rowIndex, ci),
         initialText: ctx.editInitialText,
         row,
-        column: col,
+        column: rowColumn(col, row),
         commit: (v, move) => ctx.commitEdit(rowIndex, ci, v, move ?? null),
         cancel: ctx.cancelEdit,
         ...ctx.editorExtras?.(row, col),
@@ -746,7 +752,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       } else if (ctx.renderCell && !isGroup && !isTotal) {
         inner = ctx.renderCell(rendererParams as CellRendererParams<T>);
       } else {
-        inner = renderBuiltIn(col, value, formatted, row, ctx, interactive, findHere ? find : null, findCurrent);
+        inner = renderBuiltIn(rowColumn(col, row), value, formatted, row, ctx, interactive, findHere ? find : null, findCurrent);
       }
 
       if (ci === totalLabelCi) {

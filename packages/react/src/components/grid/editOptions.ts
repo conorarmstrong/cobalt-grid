@@ -1,6 +1,12 @@
-import { normalizeNumberText, numberToEditText, type ColumnDef } from '@cobalt-grid/core';
+import { normalizeNumberText, numberToEditText, type ColumnDef, type SelectOption } from '@cobalt-grid/core';
 import type { EditMove } from './GridRow.js';
 import { isNumericColumn } from './layout.js';
+
+/** The column as one row sees it: with `optionsFor`, its `options` are the ones that row gets */
+export function rowColumn<C extends object>(col: C, row: unknown): C {
+  const optionsFor = (col as { optionsFor?: (row: unknown) => SelectOption[] }).optionsFor;
+  return optionsFor ? { ...col, options: optionsFor(row) } : col;
+}
 
 /** What starts an edit with the pointer. Typing, F2 and Enter always start one. */
 export type EditTrigger = 'doubleClick' | 'click' | 'secondClick' | 'keyboard';

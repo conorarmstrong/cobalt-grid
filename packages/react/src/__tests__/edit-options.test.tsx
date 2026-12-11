@@ -477,4 +477,22 @@ describe('ready-made editors', () => {
     begin(m, 0, 0);
     expect(editor(m)?.type).toBe('time');
   });
+
+  it('optionsFor gives each row its own options, in the cell and the editor', () => {
+    const columns: CobaltGridColumn<Rec>[] = [
+      {
+        key: 'name',
+        title: 'Kind',
+        dataType: 'select',
+        editable: true,
+        options: [{ label: 'Fallback', value: 'x' }],
+        optionsFor: (r) => (r.data.id === 1 ? [{ label: 'One', value: 'x' }] : [{ label: 'Other', value: 'x' }, { label: 'Two', value: 'y' }]),
+      },
+    ];
+    const m = mount({ columns, rows: [{ id: 1, name: 'x' }, { id: 2, name: 'x' }] });
+    expect(cell(m, 0, 0).textContent).toContain('One');
+    expect(cell(m, 1, 0).textContent).toContain('Other');
+    begin(m, 1, 0);
+    expect(Array.from(m.container.querySelectorAll('option')).map((o) => o.textContent)).toEqual(['Other', 'Two']);
+  });
 });
