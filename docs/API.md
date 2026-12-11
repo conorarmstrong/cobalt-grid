@@ -21,7 +21,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 13. [HistoryManager](#historymanager)
 14. [AuditGovernanceManager](#auditgovernancemanager)
 15. [FormulaEngine](#formulaengine)
-16. [Spreadsheet helpers](#spreadsheet-helpers)
+16. [Spreadsheet helpers](#spreadsheet-helpers), [Sheet tools](#sheet-tools)
 17. [Views, plugins and AI helpers](#views-plugins-and-ai-helpers)
 18. [Migration converters](#migration-converters)
 19. [Standalone React components](#standalone-react-components)
@@ -30,6 +30,26 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 22. [localeText keys](#localetext-keys)
 23. [Supporting core types](#supporting-core-types)
 24. [The sync package](#the-sync-package)
+6. [Panels, toolbar and tooltips](#panels-toolbar-and-tooltips)
+7. [Core data types](#core-data-types)
+8. [GridState](#gridstate)
+9. [GridEngine](#gridengine)
+10. [Server-side row model](#server-side-row-model)
+11. [Row transactions](#row-transactions)
+12. [Data pipeline helpers](#data-pipeline-helpers)
+13. [Input and output](#input-and-output)
+14. [HistoryManager](#historymanager)
+15. [AuditGovernanceManager](#auditgovernancemanager)
+16. [FormulaEngine](#formulaengine)
+17. [Spreadsheet helpers](#spreadsheet-helpers)
+18. [Views, plugins and AI helpers](#views-plugins-and-ai-helpers)
+19. [Migration converters](#migration-converters)
+20. [Standalone React components](#standalone-react-components)
+21. [Workbook](#workbook)
+22. [The custom element](#the-custom-element)
+23. [localeText keys](#localetext-keys)
+24. [Supporting core types](#supporting-core-types)
+25. [The sync package](#the-sync-package)
 
 ## Packages and imports
 
@@ -52,12 +72,18 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | Name | Package | Description |
 | --- | --- | --- |
 | `preload(...parts)` | all three | Loads parts before they are needed, or every part when none is named. Resolves when they are ready and rejects if one cannot be loaded. |
-| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. |
-| `CorePart` | core, web-components | `'formulas' \| 'export'`. What `preload` takes elsewhere. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'editors'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'editors'` is the ready-made editors of a column's `editor`. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'filters' \| 'filterBuilder'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'filters'` and `'filterBuilder'` are the standalone [FiltersPanel and FilterBuilder](#filterspanel-and-filterbuilder). |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'pivotPanel'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'formulaAssist' \| 'sheetDialogs'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'formulaAssist'` is the help while a formula is typed. `'sheetDialogs'` is the note editor and the conditional formatting panel. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'sidebar' \| 'panels'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'sidebar'` is the side bar. `'panels'` is the code behind `tooltips`, `enableFullScreen` and `persistState`. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'expression' \| 'content' \| 'footer' \| 'infer'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'expression'` reads calculated columns and draws their form, `'content'` draws tags, links, pictures, avatars, buttons and Markdown, `'footer'` draws column footers and `'infer'` reads column types from the data. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'columns'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'columns'` is the code for header drags that pin and hide, `selectColumnOnHeaderClick`, `headerHeight: 'auto'`, `headerComponent` and `columnGroupShow`. |
+| `CorePart` | core, web-components | `'formulas' \| 'export' \| 'enterprise' \| 'text'`. What `preload` takes elsewhere. `'enterprise'` is the code for grouping, tree data, pivot, master-detail and server-side rows. It loads when an option turns one of them on. `'text'` is the CSV, JSON and Markdown writers. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
 | `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |
 | `FormulaSheet` | core | `StableFormulaSheet` without its engine. `engine` is `null` until you call `attachEngine(engine)`. It binds, shows and exports formulas without one. |
-| `formulasPart`, `exportPart` | core | The two core parts, each a `LazyPart`. |
+| `formulasPart`, `exportPart`, `enterprisePart`, `textPart` | core | The four core parts, each a `LazyPart`. |
 | `LazyPart`, `LazyStatus`, `createLazyPart(name, load)` | core | A part with `get`, `status`, `preloaded`, `load`, `request`, `preload` and `subscribe`. The status is `'idle'`, `'loading'`, `'ready'` or `'failed'`. |
 
 ## CobaltGrid props
@@ -88,13 +114,52 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `showGroupPanel` | `boolean` | `false` | A bar above the header. Drop a column header on it to group by that column. |
 | `enableContextMenu` | `boolean` | `true` | Right-click menu on body cells. |
 | `enableColumnMenu` | `boolean` | `true` | Menu button on each header, and right-click on a header. |
+| `enableColumnTotals` | `boolean` | `false` | Adds a Total entry (key `columnTotal`, with `separatorTotal` before it) to the column menu. It lists the functions that suit the column, with the current one ticked: for a numeric column sum, average, min, max, count, median, standard deviation, variance, range and distinct count, for any other count, distinct count and unique values. The names of the first five are the status bar's `sum`, `avg`, `min`, `max` and `count`. It sets what the column shows on group rows, totals rows and the grand total. Shown only when grouping, `groupTotals`, `grandTotal` or an aggregating tree shows totals, and not for server-side rows or a pivot. Calls `engine.setColumnAggFunc`. |
 | `enableCharts` | `boolean` | `true` | Shows the Chart toolbar button and the "Chart selection" menu entry. |
 | `enableRowSelection` | `boolean` | `false` | Adds a checkbox column. 38 px wide. The checkbox is disabled for a row `isRowSelectable` refuses, and the header box is left out in `selectionMode: 'single'`. |
 | `selectRowOnClick` | `boolean` | `false` | Click a row to select it. In multiple mode Shift selects the rows back to the last one clicked and Ctrl or Cmd toggles a row. A plain click selects that row alone. It adds no checkbox column, and works with or without `enableRowSelection`. Space selects the active row from the keyboard. Rows `isRowSelectable` refuses are skipped. See [Row selection](#row-selection). |
 | `rowNumbers` | `boolean \| { width?: number }` | `false` | A column at the start edge, after the drag and checkbox columns, that numbers the rows. See [Row numbers](#row-numbers). |
+| `testIds` | `boolean` | `false` | Puts `data-row-id` on each row and `data-col-key` on each cell, so tests can find them. Header cells always have `data-col-key`. Read when a row is drawn. See [Test helpers](#test-helpers). |
+| `selectColumnOnHeaderClick` | `boolean` | `false` | A header click selects the cells of the column and no longer sorts. Shift selects the columns from the active cell's column, and Ctrl or Cmd adds the column to the selection. Ctrl + Space selects the active cell's column. Sort with Enter on a header, or from the column menu. |
+| `headerHeight` | `number \| 'auto'` | theme | The height in pixels of the row of column names. It sets `--cg-header-height` on the header. Without it the theme decides, 38 px or 30 px when compact. `'auto'` grows the row to fit columns with `wrapHeader` or a vertical `headerOrientation`, measured from the column titles and widths, and never below the theme's height. The grid measures the header, so the rows keep their place. |
+| `groupHeaderHeight` | `number` | `28` | The height in pixels of each row of group headers. It sets `--cg-group-header-height`. |
+| `floatingFilterHeight` | `number` | `32` | The height in pixels of the floating filter row. It sets `--cg-filter-row-height`. |
+| `autoSizeOptions` | `AutoSizeOptions` | none | How the column menu, a double click on a resize handle, `fitColumns: 'content'` and `api.autoSizeColumns` fit columns to content. `skipHeader` leaves the header text out. `ignoreOutliers` ignores cells wider than the third quartile plus 1.5 times the spread between the quartiles. `measureCell` gives the width of one cell in pixels, or `undefined` to keep the grid's. See [AutoSizeOptions](#autosizeoptions). |
+| `dragToPin` | `boolean` | `false` | Drag a column header to within 40 px of the start or end edge of the grid and drop it to pin it there. The edge is shaded while the header is over it. A pinned column dropped on an unpinned one is unpinned, as before. Columns with `lockPinned` or `pinnable: false` are left alone. Mouse and pen only. The column menu does the same from the keyboard. |
+| `dragToHide` | `boolean` | `false` | Drag a column header out of the grid and drop it to hide it. The last visible column, and columns with `lockVisible` or `hideable: false`, stay. Mouse and pen only. The column menu does the same from the keyboard. |
 | `getRowClass` | `(row: GridRow<T>) => string \| undefined \| null \| false` | none | A class name for a row. Runs for body, group and pinned rows. See [Row class and style](#row-class-and-style). |
 | `getRowStyle` | `(row: GridRow<T>) => React.CSSProperties \| undefined \| null` | none | An inline style for a row. Runs for body, group and pinned rows. The row keeps its own position, height and width. See [Row class and style](#row-class-and-style). |
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
+| `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. Double-clicking it fills down as far as the data beside the selection goes. |
+| `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. Alt + Shift + Up and Down move the active row from the keyboard. |
+| `rowDragEntireRow` | `boolean` | `false` | Drag a row by any part of it, not only the handle. Needs `enableRowDrag`. A row being edited cannot be dragged. Dragging with the mouse then starts a row drag instead of selecting a range. See [Dragging rows](#dragging-rows). |
+| `rowDragMultiple` | `boolean` | `false` | Dragging a selected row drags every selected row, which land together in their grid order. Needs `enableRowDrag`. Drops then land before or after the row under the pointer. See [Dragging rows](#dragging-rows). |
+| `rowDragGroup` | `string` | none | Grids with the same group name accept each other's dragged rows. Set it on both grids. See [Dragging rows](#dragging-rows). |
+| `rowDragMode` | `'move' \| 'copy'` | `'move'` | `'copy'` makes a drag to another grid leave the rows behind. With `'move'`, holding Ctrl (Option on a Mac) copies. |
+| `rowDragInto` | `boolean` | `false` | Dropping on a group row, or on a row in another group, sets the grouped columns of the dragged rows to that group's values. In a tree built with `treeData.parentIdField`, the middle half of a row puts the dragged rows under it and the top and bottom quarters move them beside it. The grid refuses the whole drop if a column is not editable, `onBeforeCellChange` refuses a change, or a row would go under itself. Needs `enableRowDrag`. See [Dragging rows](#dragging-rows). |
+| `canRowDrop` | `(params: RowDropParams<T>) => boolean` | none | Return `false` to refuse a drop. Called while the pointer moves over a row, so keep it quick. |
+| `isRowLocked` | `(row: GridRow<T>) => boolean` | none | Return `true` for a row that cannot be dragged, moved from the keyboard or dropped on. Other rows can still pass it. |
+| `onRowsMoved` | `(params: RowsMovedParams) => void` | none | After rows are moved inside this grid by a drag or Alt + Shift + Up or Down. Gets `rowIds`, `targetRowId` and `position`. |
+| `onRowsReceived` | `(params: RowsReceivedParams<T>) => GridRow<T>[] \| false \| void` | none | Rows are dropped here from another grid. Return other rows to add those, or `false` to refuse the drop. Without it the rows are added with the same data, and a row whose id is taken gets `-copy` added to it. |
+| `enableRowResize` | `boolean` | `false` | Users drag the bottom edge of a row, over the leading columns (row numbers, checkbox, drag handle, or the first 16 px when there are none), to set its height between 16 and 800 px. Double click clears it. Alt + Shift + Page Up and Page Down change the active row by 10 px and Alt + Shift + Home clears it. A set height beats `height`, `getRowHeight` and automatic height. It is kept by row id for the life of the grid and is not undone. Does nothing for rows from a server. |
+| `onRowResized` | `(params: RowResizedParams) => void` | none | After a user sets or clears a row's height. Gets `rowId` and `height`, which is `null` when cleared. |
+| `stripedRows` | `boolean` | theme | `true` shades every other row, even in a theme with no stripe. `false` takes the stripes away. Unset keeps the theme's own. |
+| `showRowLines` | `boolean` | `true` | `false` hides the line under each row. |
+| `showColumnLines` | `boolean` | `true` | `false` hides the lines between columns, in the header, the filter row and the body. |
+| `density` | `GridDensity` | none | `'compact'`, `'standard'` or `'comfortable'`: row height at 75%, 100% or 125% of `rowHeight` (never under 16 px). Controlled when set, so change it from `onDensityChange`. See [Row density](#row-density). |
+| `defaultDensity` | `GridDensity` | `'standard'` | The density to start at when `density` is not set. |
+| `onDensityChange` | `(density: GridDensity) => void` | none | After a user steps to another density with the toolbar button. |
+| `showDensityToggle` | `boolean` | `false` | Adds a toolbar button that shows the density and steps standard, compact, comfortable. The change is announced. |
+| `columnOverscan` | `number \| 'all'` | `2` | Columns drawn left and right of the visible ones. `'all'` draws every column, so keep it for few columns. The React grid only. |
+| `enableRowPinning` | `boolean` | `false` | Adds Pin to top and Pin to bottom to the row menu (Unpin all rows too, once any row is pinned), and a menu on a pinned row with Unpin row. Acts on the selected rows when the row is selected. See [Pinning rows](#pinning-rows). |
+| `pinSelectedRows` | `'top' \| 'bottom'` | none | Selected rows stay pinned to the top or bottom while they are selected. Unselecting a row in the pinned zone puts it back. |
+| `onRowsPinned` | `(params: { rowIds: RowId[]; position: 'top' \| 'bottom' \| null }) => void` | none | After a user pins or unpins rows with the menu. `null` means unpinned. |
+| `isFullWidthRow` | `(row: GridRow<T>) => boolean` | none | Rows this returns `true` for are drawn by `renderFullWidthRow` as one panel across the grid, in place of their cells. Group, detail and totals rows are never full width. |
+| `renderFullWidthRow` | `(params: { row: GridRow<T>; rowIndex: number }) => React.ReactNode` | none | Draws a full-width row. Needs `isFullWidthRow`. The row stays in the data: it sorts, filters, selects and exports as any row. No cell is drawn, so there is no active cell or editor on it. The panel is `aria-colspan` the width of the columns. |
+| `expandedDetailRows` | `RowId[]` | none | The open detail rows, by master row id. Controlled when set: a click calls `onExpandedDetailRowsChange` and the grid waits for the new list. See [Detail rows](#detail-rows). |
+| `defaultExpandedDetailRows` | `RowId[]` | none | The detail rows open at first, when `expandedDetailRows` is not set. |
+| `onExpandedDetailRowsChange` | `(rowIds: RowId[]) => void` | none | A user opened or closed a detail row. Gets every row that is open after the change. |
+| `onRowsDragEnd` | `(params: RowsDragEndParams<T>) => void` | none | A drag of rows ended and no grid took the rows. Gets `rows`, `dropEffect` and the `target` element under the pointer. Use it to take rows dropped on your own target. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
 | `enableFind` | `boolean` | `false` | Ctrl or Cmd+F over the grid opens a find bar, and `api.find` works. See [Find](#find). |
 | `rowHeight` | `number` | theme default | Row height in px. Falls back to `defaultRowHeight`, then 28 for `compact-terminal`, then 36. Applied live. With an automatic theme, the theme in effect decides. |
@@ -108,10 +173,22 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `localeText` | `Partial<LocaleText>` | none | Overrides for UI strings. See [localeText keys](#localetext-keys). |
 | `remoteCursors` | `RemoteCursor[]` | none | Other users' active cells. See [Remote cursors](#remote-cursors). |
 | `toolbarExtras` | `React.ReactNode` | none | Rendered at the end of the toolbar. |
+| `toolbarItems` | `ToolbarItem<T>[]` | all, in the usual order | Which parts the toolbar holds, and in what order. See [Toolbar and status bar](#toolbar-and-status-bar). |
+| `statusBarItems` | `StatusBarItem<T>[]` | `['rows', 'stats', 'pager', 'zoom']` | Which parts the status bar holds, and in what order. |
+| `icons` | `IconOverrides` | none | Your own icons in place of the built-in ones. See [Icons](#icons). |
+| `tooltips` | `boolean \| TooltipOptions` | off | Tooltips the grid draws, in place of the browser's. See [Tooltips](#tooltips). |
+| `persistState` | `string \| PersistStateOptions` | off | Saves the layout to browser storage as it changes and applies it on load. See [Saving the layout](#saving-the-layout). |
+| `enableFullScreen` | `boolean` | `false` | A toolbar button, and `setFullScreen`, to fill the screen with the grid. |
+| `onFullScreenChange` | `(on: boolean) => void` | none | Fired when the grid enters or leaves full screen. |
+| `sideBar` | `boolean \| SideBarOptions<T>` | off | A side bar of panels beside the rows. See [Side bar](#side-bar). |
+| `groupRowRenderer` | `(params: GroupRowRendererParams<T>) => React.ReactNode` | none | Draws the label of a group row, in place of the field name, value and count. The chevron stays. Called once for the row. A click inside it still opens or closes the group unless you stop it, or call `toggle` yourself. For the aggregate cells use a column's `groupCellRenderer`. |
 | `renderCell` | `(params: CellRendererParams<T>) => React.ReactNode` | none | Grid-wide cell renderer. A column's own `cellRenderer` wins. Not called for group rows. |
 | `renderDetailRow` | `(row: GridRow<T>) => React.ReactNode` | none | Content of an expanded master-detail row. Without it the row's data is shown as JSON. |
 | `getContextMenuItems` | `(params: ContextMenuParams<T>) => MenuEntry[]` | none | Entries appended to the cell context menu after a separator. |
 | `onGridReady` | `(api: CobaltGridApi<T>) => void` | none | Called once after mount. |
+| `onBodyScroll` | `(params: BodyScrollParams) => void` | none | The sheet scrolled, from the user or the API. At most one call a frame. `params` is `{ top, left, direction }`. `top` and `left` are pixels of the sheet, so they match `api.scrollTo` and are not the scroll bar's own position in a scaled grid. `direction` is `{ vertical: 'up' \| 'down' \| null, horizontal: 'start' \| 'end' \| null }`. |
+| `onViewportChanged` | `(params: ViewportChangedParams) => void` | none | The rows or columns in view changed. `params` is `{ firstRow, lastRow, firstColumn, lastColumn }`, indexes into `visibleRows` and `visibleColumns`. A row or column only partly in view counts. Columns pinned to an edge are always in view. Not called while there are no rows. |
+| `onFirstDataRendered` | `(params: { rowCount: number }) => void` | none | Called once, when rows are first drawn. With `serverSide` it waits for the first block. |
 | `apiRef` | `React.MutableRefObject<CobaltGridApi<T> \| null>` | none | Receives the API object. |
 | `onCellValueChanged` | `(changes: CellMutation[], source: string) => void` | none | After an edit, paste, fill, clear, undo or redo. `source` is `'edit'`, `'paste'`, `'fill'`, `'clear'`, `'undo'` or `'redo'`. |
 | `onSelectionChanged` | `(selectedRowIds: RowId[]) => void` | none | When the checkbox row selection changes. Not called on mount. |
@@ -124,7 +201,9 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onBeforeCut` | `(params: CopyBeforeParams) => boolean \| void` | none | As `onBeforeCopy`, for a cut. `false` stops the copy and the clearing. |
 | `onBeforePaste` | `(params: PasteBeforeParams) => boolean \| string[][] \| void` | none | Before a paste is applied. `params` is `{ text, rows, startRow, startColumn }`. Return `false` to stop it, or a matrix of text to paste instead of `rows`. |
 | `onBeforeDelete` | `(params: DeleteBeforeParams) => boolean \| void` | none | Before the Delete or Backspace key, or Clear cells in the context menu, blanks cells. `params` is `{ ranges }`. Return `false` to stop it. |
+| `onBeforeAction` | `(params: BeforeActionParams) => boolean \| void` | none | Before the user sorts, filters, moves, resizes, pins or hides a column, or drags a row. Return `false` to stop it. See [Stopping an action](#stopping-an-action). |
 | `processCopyValue` | `(params: ProcessCopyParams<T>) => unknown` | none | Changes each cell as it is copied or cut, in the text and the HTML. `params` is `{ value, row, column, rowIndex, colIndex }`. Return the value to copy. The formula guard runs after it. |
+| `fillOperation` | `(params: FillOperationParams<T>) => unknown` | none | Your own fill rule. Called for each cell a drag of the fill handle, a double-click on it, Ctrl + D, Ctrl + R or their Shift forms is about to write. `params` is `{ values, index, direction, row, column, rowIndex, colIndex }`: `values` are the raw source cells of that line from first to last, `index` counts from the first source cell and is negative before it, and `direction` is `'up'`, `'down'`, `'left'` or `'right'`. Return the value, `null` to blank the cell, or `undefined` to leave that cell to the built-in series. Edits go through the usual edit gate and are one undo step. |
 | `processPasteValue` | `(params: ProcessPasteParams<T>) => unknown` | none | Changes each cell's text as it is pasted. `params` is `{ value, row, column, rowIndex, colIndex }`. Return a string to have the column read it as usual, any other value to store it as it is, or `undefined` to keep the pasted text. |
 | `pasteAddsRows` | `boolean \| NewPasteRow<T>` | `false` | A paste that runs past the last row adds rows. `true` adds `{}` and gives the key through `getRowId` or an `id` field. A function `({ index, rowIndex }) => T` makes each new record. See [Paste that adds rows](#paste-that-adds-rows). |
 | `onPasteResult` | `(result: PasteResult) => void` | none | After a paste, with `{ applied, skipped, unparsed }` counts of cells. See [Paste, notices and lost data](#paste-notices-and-lost-data). |
@@ -136,10 +215,20 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `autoPageSize` | `boolean` | `false` | Sets the page size to the rows that fit, and again when the grid is resized. Hides the size list. See [Pager](#pager). |
 | `pageButtons` | `boolean` | `false` | Shows numbered page buttons, with gaps, in place of "Page x of y". See [Pager](#pager). |
 | `renderPager` | `(params: PagerParams) => React.ReactNode` | none | Replaces the pager in the status bar. See [Pager](#pager). |
+| `plugins` | `readonly CobaltGridPlugin<T>[]` | none | Plugins for this grid. See [Plugins in the React grid](#plugins-in-the-react-grid). |
+| `renderToolbar` | `(params: GridPartParams<T>) => React.ReactNode` | none | Replaces the toolbar. `params` is `{ api, defaultNode }`. Return `defaultNode` to keep it, wrap it, or return `null` for nothing. Shows only while `showToolbar` is on. |
+| `renderFormulaBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the formula bar. Shows only with `showFormulaBar`. |
+| `renderStatusBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the status bar. Shows only while `showStatusBar` is on. Use `renderPager` to change only the pager. |
+| `exportAllFromServer` | `boolean` | `false` | Server-side grids: every export fetches all the rows from the server first. See [Exporting every row from the server](#exporting-every-row-from-the-server). |
+| `enablePivotSwitch` | `boolean` | `false` | Shows a Pivot button in the toolbar that switches between the pivot and the normal view. It shows once `pivot.valueColumns` has an entry, and keeps the pivot settings while it is off. See [Pivot tables](#pivot-tables). |
+| `onPivotDrillDown` | `(params: PivotDrillParams<T>) => void` | none | Adds Show records to the menu of a pivot cell. Called with the records the cell was made from. See [Pivot tables](#pivot-tables). |
 | `onCellClick` | `(params: CellEventParams<T>) => void` | none | A click on a body cell. See [Events](#events). |
 | `onCellDoubleClick` | `(params: CellEventParams<T>) => void` | none | A double click on a body cell. |
 | `onCellContextMenu` | `(params: CellEventParams<T>) => void` | none | A right click on a body cell. The grid still opens its own menu when `enableContextMenu` is on. |
 | `onCellKeyDown` | `(params: CellKeyEventParams<T>) => void` | none | A key pressed while the grid has focus, for its active cell. Runs before the grid's own keys. `event.preventDefault()` stops them. |
+| `keyboardShortcuts` | `KeyboardShortcuts` | none | Moves or switches off the grid's own keys. See [Changing keys](#changing-keys). |
+| `navigateToNextCell` | `(params: NavigateParams<T>) => NavigateResult` | none | Decides where an arrow key, Home, End, Page Up, Page Down, a Ctrl combination of those, or Tab moves. See [Changing keys](#changing-keys). |
+| `focusCellControls` | `boolean` | `false` | Enter on a cell that holds a link, button or input drawn by `renderCell` or `cellRenderer` moves focus to the first one, and Escape returns focus to the grid with the cell still active. Tab and Shift + Tab then move between the cell's controls and on. A cell you can edit still opens its editor, and group rows still toggle. Controls with `tabindex="-1"` are skipped. |
 | `onCellMouseEnter` | `(params: CellEventParams<T>) => void` | none | The pointer moves onto a cell. |
 | `onCellMouseLeave` | `(params: CellEventParams<T>) => void` | none | The pointer leaves a cell, for another cell, other parts of the grid, or outside it. |
 | `onHeaderClick` | `(params: HeaderEventParams<T>) => void` | none | A click on a column header. Sorting still runs. |
@@ -155,6 +244,21 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `id` | `string` | none | The `id` of the outer element. |
 | `data-*` | `string \| number \| boolean` | none | Any `data-` attribute, such as `data-testid`. Goes on the outer element. |
 | `rootProps` | `React.HTMLAttributes<HTMLDivElement>` | none | Other attributes and event handlers for the outer element, such as `title`, `onFocus` or `role`. Its `className` is added to the grid's classes and its `style` is merged after `style`. The grid's own `ref`, `dir` and `data-theme` win. Any other `aria-*` attribute goes on the grid element. |
+| `namedRanges` | `Record<string, string>` | none | Names for ranges, such as `{ Sales: 'B2:B10' }`, so a formula can say `=SUM(Sales)`. Each range is `A1` text read against the grid as it is when the prop changes, and is bound to row and column keys then, so a name keeps its cells through sorting and filtering. A name reads in any case. A name that is not valid, or a range that is not a cell, a range of cells, whole columns or whole rows, is left out. The names also appear in the formula suggestions. Exports write the range a name stands for. See [Sheet tools](#sheet-tools). |
+| `cellNotes` | `CellNote[]` | none | Notes on cells, each `{ rowId, colKey, text }`. A cell with a note has a coloured corner, a tooltip and an `aria-description`. Controlled with `onCellNotesChange`. With only `cellNotes` it is the first value. |
+| `onCellNotesChange` | `(params: { notes: CellNote[]; rowId: RowId; colKey: ColumnKey; text: string \| null }) => void` | none | A note is added, changed or removed. `notes` is the whole list. `text` is `null` for a removed note. |
+| `enableCellNotes` | `boolean` | `false` | Adds Add note, Edit note and Delete note to the cell menu, and opens the note editor with Shift+F2 on the active cell. Notes in `cellNotes` are drawn whatever this is set to. |
+| `mergedCells` | `CellMerge[]` | none | Cells drawn as one. Each is `{ rowId, colKey, rowSpan, colSpan }`, with the top left cell named and the block running over the rows and columns that follow it in the current view. Covered cells keep their data and are not drawn. Controlled with `onMergedCellsChange`. A grid with merges draws every centre column, as one with `colSpan` does. Not used in server-side mode. |
+| `onMergedCellsChange` | `(params: { merges: CellMerge[] }) => void` | none | The user merged or unmerged cells. `merges` is the whole list. |
+| `enableMergeCells` | `boolean` | `false` | Adds Merge cells and Unmerge cells to the cell menu, for the selected range. |
+| `conditionalFormats` | `ConditionalFormat[]` | none | Rules that style cells by their value. Controlled with `onConditionalFormatsChange`. |
+| `onConditionalFormatsChange` | `(params: { formats: ConditionalFormat[] }) => void` | none | The user added or removed a rule. `formats` is the whole list. |
+| `enableConditionalFormatting` | `boolean` | `false` | Adds Conditional formatting to the cell menu. It opens a panel to list, add and remove rules. |
+| `context` | `unknown` | none | Your own data. It comes back as `context` in the params of `cellRenderer`, `renderCell`, `cellEditor`, `renderLoadingCell` and `footerRenderer`, and from `api.getContext()` for callbacks that get `api`. The grid never reads it. A new value does not draw rows again, so a renderer sees it the next time its row draws. |
+| `inferColumnTypes` | `boolean \| InferTypesOptions<T>` | `false` | Gives a data type to each column that has none, read from the first 200 rows. See [Column types from the data](#column-types-from-the-data). |
+| `enableCalculatedColumns` | `boolean` | `false` | A toolbar button that opens a form to add a column from an expression. Needs `showToolbar`. See [Calculated columns](#calculated-columns). |
+| `defaultCalculatedColumns` | `CalculatedColumn[]` | none | The calculated columns to start with. Read once. |
+| `onCalculatedColumnsChange` | `(columns: CalculatedColumn[]) => void` | none | Gets the whole list after one is added or removed, by the form or the api. Keep it to bring the columns back later. |
 
 Any `aria-*` attribute not listed above is also put on the grid element. Neither these attributes nor `rootProps` reach the engine, so they never change its options.
 
@@ -186,10 +290,19 @@ While a selection, the fill handle, a row or a column is dragged, the sheet scro
 | `editMode` | `'cell' \| 'row'` | `'cell'` | `'row'` opens an editor in every editable cell of the row and saves them together. |
 | `onRowEditStart` | `(params: RowEditStartParams<T>) => boolean \| void` | none | Before a row edit opens. Return `false` to stop it. |
 | `onRowEditStop` | `(params: RowEditStopParams<T>) => boolean \| void` | none | When a row edit ends. Return `false` from a save to keep the editors open. |
+| `onCellEditRequest` | `(params: CellEditRequestParams<T>) => void` | none | Request mode. A user's change is not written. This is called once for the action with `{ changes, source }`, and your app changes the rows it passes in. See [Edits that wait](#edits-that-wait). |
+| `holdEdits` | `boolean` | `false` | Keeps what a user changes unsaved, marked, until `saveEdits` or `revertEdits`. See [Edits that wait](#edits-that-wait). |
+| `onSaveEdits` | `(params: SaveEditsParams<T>) => void \| boolean \| Promise<void \| boolean>` | none | Called by `saveEdits` with every held cell. Return `false`, or reject, to keep them held. |
+| `checkEdits` | `(params: CheckEditsParams<T>) => EditCheckResult \| Promise<EditCheckResult>` | none | Asked before a cell editor, the formula bar, a row edit, Ctrl or Cmd with Enter over a selection, or the record form writes, and may take time. A string, `{ message }` or `false` refuses. |
+| `editTrigger` | `EditTrigger` | `'doubleClick'` | What starts an edit with the pointer. `'doubleClick'`, `'click'` for one click on a cell, `'secondClick'` for a click on the cell that is already the only one selected, or `'keyboard'` for none. Typing, F2 and Enter start an edit in every mode. A click that ends a drag, or has Shift, Ctrl, Cmd or Alt held, never starts one. |
+| `editEnterMoves` | `EditEnterMoves` | `'down'` | Where the active cell goes when Enter ends an edit: `'down'`, `'right'` or `'stay'`. Shift moves the other way. Not used in `editMode="row"`. |
+| `editTabMoves` | `EditEnterMoves` | `'right'` | Where the active cell goes when Tab ends an edit: `'right'`, `'down'` or `'stay'`. Shift moves the other way. Not used in `editMode="row"`. |
+| `editBlur` | `EditBlur` | `'commit'` | What clicking away from an editor does. `'commit'` saves the value, `'cancel'` drops it. Switching to another window never cancels. Not used in `editMode="row"`. Built-in and ready-made editors follow it. A custom `cellEditor` follows it through `cancelOnBlur`. |
+| `fillSelectionOnCtrlEnter` | `boolean` | `false` | Ctrl or Cmd with Enter in a cell editor saves the value into every editable cell of the selection, as one undo step. Without it, that key does what Enter does. |
 
 #### Editing events and checks
 
-`CobaltGridEditingProps<T>` is the type of the seven editing props above, for code that passes them on. `InvalidEdits` is `'keep' | 'block' | 'revert'`.
+`CobaltGridEditingProps<T>` is the type of the editing props above, for code that passes them on. `InvalidEdits` is `'keep' | 'block' | 'revert'`. `EditTrigger` is `'doubleClick' | 'click' | 'secondClick' | 'keyboard'`. `EditEnterMoves` is `'down' | 'right' | 'stay'`. `EditBlur` is `'commit' | 'cancel'`.
 
 `onCellEditStart` gets `CellEditStartParams`: `row`, `column`, `rowIndex`, `colIndex`, `value` (the raw value, or the formula text) and `initialText` (the character typed to start the edit, or `null`). Return `false` and no editor opens. `onCellEditStop` gets `CellEditStopParams`: the same position fields, `value` (what the cell holds now), `cancelled` (Escape, or the row or column went away) and `changed`. A blocked save, see `invalidEdits`, does not close the editor, so it fires no stop.
 
@@ -203,9 +316,10 @@ While a selection, the fill handle, a row or a column is dragged, the sheet scro
 | `'paste'` | A paste. |
 | `'cut'` | The clearing half of a cut. |
 | `'clear'` | Delete, Backspace and the context menu. |
-| `'fill'` | The fill handle and Ctrl + D. |
+| `'fill'` | The fill handle, a double-click on it, and Ctrl + D, Ctrl + R and their Shift forms. |
 | `'undo'`, `'redo'` | Undo and redo. |
-| `'rowEdit'` | Saving a row edit. |
+| `'rowEdit'` | Saving a row edit or a record form. |
+| `'revert'` | `revertEdits`. Like undo, it can be refused but not changed, and `invalidEdits` does not apply. |
 
 Return `false` to refuse the cell. Return `{ value }` to store that value instead, which is then checked by `invalidEdits`. Anything else lets the change through. The callback must answer at once: a promise is not awaited and counts as no answer. A callback that throws refuses the cell. It is not called for a value that is the same as the cell's.
 
@@ -222,6 +336,18 @@ Paste and fill in `'block'` or `'revert'` skip a bad cell. It counts in `skipped
 `valueParser` on a column turns text into a value for typing, the formula bar and paste, before the built-in parsing. It gets the text, the row and the column. A value it returns that is not text is stored as it is, with no further parsing, so `null` clears the cell. Text it returns is read by the built-in parsing, as if it had been typed. `undefined` leaves the original text to the built-in parsing. Text that starts with `=` is a formula when `enableFormulas` is on, and the parser does not see it. An option picked from a drop-down is a value already and skips the parser. A parser that throws is ignored. Percent, locale numbers and dates are read by the built-in parsing, so a parser can stay simple: return `'12'` and the column still decides what that means.
 
 **Row editing.** With `editMode="row"`, Enter, F2 or a double click opens an editor in every editable cell of the row, including checkboxes for boolean columns. The cell you started in has focus. Tab and Shift + Tab move between the editors and wrap round. Enter saves the whole row as one undo step, one `onCellValueChanged` (source `'edit'`) and one `onRowEditStop`. Escape cancels all. Clicking a cell in another row saves the row first. A click in the same row, or outside the grid, leaves the editors open. `onRowEditStop` gets `{ row, changes, cancelled }`. `changes` is the list of cells that will be written. Return `false` for a save to keep the editors open, for example while you confirm with the user. Validation modes apply to the whole row at save time. Each cell still goes through `onBeforeCellChange` with source `'rowEdit'`. The cell events `onCellEditStart` and `onCellEditStop` do not fire in row mode. An editor scrolled out of view, under column virtualisation, keeps its draft and shows it again when it returns. A cell the user did not touch is never written.
+
+#### Edits that wait
+
+Four props, typed as `EditFlowOptions<T>`, let an edit wait for your app, a person or a server. None changes anything until you set it.
+
+**Request mode.** With `onCellEditRequest` the grid never writes a user's change. After `onBeforeCellChange` and `invalidEdits` have run, it calls `onCellEditRequest({ changes, source })` once for the whole action, an edit, paste, fill, clear or row edit. Each change is `EditChange`: `row`, `column`, `oldValue` and `newValue`. You change the rows you pass in, and the grid shows them. The grid keeps no undo history for changes it did not make, so Ctrl + Z does nothing in this mode. A paste does not add rows. A new record from the record form is not added either: `onCellEditRequest` is called with `source: 'add'`, a `row` that has no key and an `oldValue` of `undefined` in each change, and you add the record to the rows you pass in. When a row edit or a selection edit is refused as a whole, for example because one cell is invalid, nothing is requested. An `oldValue` that is a formula shows as A1 text, as `newValue` does.
+
+**Held edits.** With `holdEdits` an edit is written and shown as before, and is one undo step as before. The cell is marked, with an outline, upright text and the hidden text `changeUnsaved` for screen readers. A bar at the bottom shows how many cells are unsaved, with Save changes and Revert changes buttons. `api.saveEdits()` passes every held cell to `onSaveEdits` as `{ changes }`, each a `HeldEdit` with `rowId`, `colKey`, `row`, `column`, `oldValue` (what the cell held before its first held change) and `newValue`. It resolves `true` when the save went through. `false`, or a rejection, keeps the cells held and shows `heldFailed`. A cell edited while the save runs stays held, with the saved value as its new starting point. Without `onSaveEdits` a save only clears the marks. `api.revertEdits()` puts every cell back as one undo step. Each cell passes `onBeforeCellChange` with source `'revert'`, and a refused cell stays held. A cell edited back to its old value, or undone, is no longer held. Server-side rows write to the server at once, so with `holdEdits` they refuse edits. `getHeldEdits()` lists the held cells and `heldEdits` gives `{ count, saving, failed }`.
+
+**Checks that wait.** `checkEdits` gets `{ changes, source }` where `source` is `'edit'` (the cell editor, the formula bar, a row edit and Ctrl or Cmd with Enter), `'record'` or `'add'`. Return nothing or `true` to pass. Return a string, `{ message }` or `false` to refuse. A thrown error or rejection refuses, with its message. In the cell editor the editor stays open while the check runs and the cell shows it is waiting. A refusal keeps it open with the message, as `invalidEdits="block"` does. Escape, or a click on another cell, drops the answer. Unchanged values are not checked. The check runs before `onBeforeCellChange` and `invalidEdits`. A row edit, the formula bar and Ctrl or Cmd with Enter are checked once with all their changes. In a row edit the editors stay open while it runs. It does not run for paste, fill or the toggle.
+
+**Record form.** `api.editRecord(rowId)` opens a form with a field for each column, in the same box the Kanban, Gantt and calendar views use. `api.addRecord(defaults?)` opens it for a new record, with `defaults` as the start. Number, date, boolean and select columns get the matching input. Columns the user cannot edit show their value and are not changed. Saving checks each changed field against the column `validators` and the unreadable-entry check, always blocking, then runs `checkEdits`, then writes. An edit is one undo step and goes through `onBeforeCellChange` with source `'rowEdit'`. An add goes through it too, then adds the row as one undo step. Escape closes the form, and Tab stays inside it. The form loads the first time it is used. No key opens it. Call the methods from a toolbar button, an actions column or a menu entry. A server-side grid needs a data source with `updateRows` to edit and `addRows` to add. Without them the form is read only, or does nothing for an add.
 
 #### Formula edits in onCellValueChanged
 
@@ -294,6 +420,13 @@ interface RemoteCursor {
 | `autoHeight` | `boolean` | `false` | Size rows to fit every column that sets `wrapText: true`. A column's own `autoHeight` overrides it. See [automatic row height](#automatic-row-height). |
 | `getRowHeight` | `(row: GridRow<T>) => number \| undefined` | none | Live. The height of a row in pixels, or `undefined` for the default. See [Row height and spacing](#row-height-and-spacing). |
 | `rowSpacing` | `number` | `0` | Live. Pixels of space between rows. See [Row height and spacing](#row-height-and-spacing). |
+| `selectAllScope` | `FillDirection` | `'up' \| 'down' \| 'left' \| 'right'`. |
+| `FillRuleCell` | `rowIndex`, `colIndex`, `direction: FillDirection`, `index: number` (from the first source cell, negative before it), `values: unknown[]` (the raw source cells of the line). |
+| `FillRule` | `(cell: FillRuleCell) => unknown`. The value for the cell, or `undefined` to leave it to the built-in fill. |
+| `FillOperationParams<T>` | `values`, `index`, `direction`, `row: GridRow<T>`, `column: ColumnDef<T>`, `rowIndex`, `colIndex`. See `fillOperation`. |
+| `SelectAllScope` | `'filtered'` | Live. What the select-all box and `selectAllRows` cover: `'filtered'` is every row that passes the filters, on all pages, `'page'` is the rows of the page shown, and `'all'` is every row whatever the filters. With a server-side source that has `getRowIds`, the first and last also cover rows not loaded yet. See [Row selection](#row-selection). |
+| `groupSelectsChildren` | `boolean` | `false` | Live. Group rows and tree parents get a checkbox that selects every row under them, collapsed or not. It shows mixed when some are selected. Space does the same on the active group row. Not for server-side groups or `selectionMode: 'single'`. See [Row selection](#row-selection). |
+| `rowOverscan` | `number \| 'all'` | `6` | Live. Rows drawn above and below the visible ones. A larger number draws more at once and shows fewer blank rows in a fast scroll. `'all'` draws every row and turns row virtualization off, so keep it for small sets. |
 | `selectionMode` | `'single' \| 'multiple'` | `'multiple'` | Live. `'single'` keeps at most one row selected. See [Row selection](#row-selection). |
 | `isRowSelectable` | `(row: GridRow<T>) => boolean` | none | Live. Return `false` to stop a row being selected. See [Row selection](#row-selection). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
@@ -302,21 +435,26 @@ interface RemoteCursor {
 | `strictRowKeys` | `boolean` | `false` | Read once at creation. Throws `RowKeyError` for a row with no real key and for a repeated key. See [Row keys and row events](#row-keys-and-row-events). |
 | `defaultColumnWidth` | `number` | `150` | Read once at creation. |
 | `sortCycle` | `Array<SortDirection \| null>` | `['asc', 'desc', null]` | Live. The order a header click, Enter on a header and `engine.toggleSort` go through, where `null` is unsorted. `['desc', 'asc', null]` starts with descending. A cycle without `null` never returns to unsorted from the header, and the column menu still has Clear sort. A column's own `sortCycle` wins. The column menu lists only the directions the cycle holds, in its order. |
+| `multiSortKey` | `'any' \| 'shift' \| 'ctrl' \| 'always' \| 'never'` | `'any'` | Live. Which gesture adds a column to a multi-column sort, for a header click and for Enter or Space on a header. `'any'` takes Shift, Ctrl or Cmd. `'shift'` takes Shift only. `'ctrl'` takes Ctrl or Cmd. `'always'` makes every plain click add to the sort. `'never'` keeps one sorted column, and `engine.toggleSort(key, true)` then sorts by that column alone. |
+| `maxSortColumns` | `number` | none | Live. The most columns a multi-column sort holds. Adding one more drops the oldest. It limits `toggleSort` and header gestures. `setSortModel` sets exactly the model you pass. |
 | `fitColumns` | `'width' \| 'content'` | none | Live. `'width'` scales the columns that can be resized so that together they fill the grid, as the grid or the window changes size. Columns with `resizable: false`, columns with `flex`, and columns the user has resized keep their width and the rest share what is left, within each column's `minWidth` and `maxWidth`. Turning it off brings back the set widths. `'content'` fits columns to what they hold once, when rows first arrive, as `api.autoSizeColumns` does. A column the user resized is left alone. Neither counts as the user's own resize. |
 | `sortModel` | `SortModelItem[]` | `[]` | Initial value, or controlled with `onSortModelChange`. See [Controlled props](#controlled-props). |
 | `filters` | `ColumnFilter[]` | `[]` | Initial value, or controlled with `onFiltersChange`. See [Controlled props](#controlled-props). |
-| `compoundFilter` | `CompoundFilter \| null` | `null` | Initial value only. |
+| `compoundFilter` | `CompoundFilter \| null` | `null` | Live. A changed filter is applied, compared by its content, and removing it clears the filter. Ignored when you pass your own `engine`. |
 | `quickSearch` | `string` | `''` | Initial value, or controlled with `onQuickSearchChange`. See [Controlled props](#controlled-props). |
 | `pagination` | `Partial<PaginationState>` | `{ enabled: false, pageIndex: 0, pageSize: 50 }` | Initial value, or controlled with `onPaginationChange`. See [Controlled props](#controlled-props). |
 | `grouping` | `Partial<GroupingState>` | `{ columns: [], expandedGroups: {}, defaultExpanded: true }` | Initial value, or controlled with `onGroupingChange`. See [Controlled props](#controlled-props). |
-| `treeData` | `Partial<TreeDataConfig<T>>` | `{ enabled: false, defaultExpanded: true }` | Initial value only. |
+| `treeData` | `Partial<TreeDataConfig<T>>` | `{ enabled: false, defaultExpanded: true }` | Live. A change calls `engine.setTreeData`. An inline object with the same settings is not a change, and a new function such as `getDataPath` is not either: the engine calls the latest one you passed. Removing the prop turns tree data off. Ignored when you pass your own `engine`. |
 | `pivot` | `Partial<PivotConfig>` | `{ enabled: false, showRowTotals: true, showGrandTotal: true }` | Initial value, or controlled with `onPivotChange`. See [Controlled props](#controlled-props). |
-| `masterDetail` | `Partial<MasterDetailConfig<T>>` | `{ enabled: false, detailHeight: 220 }` | Initial value only in the React component. The engine has `setMasterDetail`, which the element uses. |
+| `masterDetail` | `Partial<MasterDetailConfig<T>>` | `{ enabled: false, detailHeight: 220 }` | Live. A change calls `engine.setMasterDetail`, with the same rules as `treeData`. Removing the prop turns master-detail off. Ignored when you pass your own `engine`. |
 | `maxUndoHistory` | `number` | `100` | Initial value only. |
-| `serverSide` | `ServerDataSource<T>` | none | Initial value only. Create the data source once, for example with `useMemo`. |
+| `asyncTransactionWaitMillis` | `number` | `50` | Initial value only. How long `engine.queueTransaction` collects transactions before it applies them. See [Queued transactions](#queued-transactions). |
 | `groupTotals` | `'top' \| 'bottom'` | none | A totals row at that end of each open group. Follows the prop when it changes. See [Group and grand totals](#group-and-grand-totals). |
 | `grandTotal` | `'top' \| 'bottom'` | none | A pinned totals row for the filtered rows, over all pages. Follows the prop when it changes. See [Group and grand totals](#group-and-grand-totals). |
-| `serverSide` | `ServerDataSource<T>` | none | Initial value only. Create the data source once, for example with `useMemo`. The engine has `setServerSide` to swap it later. |
+| `serverSide` | `ServerDataSource<T>` | none | Live only when it turns on or off: a source after none starts server-side rows, and removing it goes back to client rows. A new object while a source is set is ignored, since an inline one is new on every render and each swap drops the blocks fetched so far. To swap the source, call `engine.setServerSide`, or mount the grid again with a new `key`. Ignored when you pass your own `engine`. |
+| `ignoreAccents` | `boolean` | `false` | Live. Quick search and text conditions treat `e` and `é` as the same letter. A column's `filterParams.ignoreAccents` wins. Regular expressions and set filters are not changed. See [Filter settings and search](#filter-settings-and-search). |
+| `searchOptions` | `QuickSearchOptions` | none | Live. How quick search reads its text: any word, quoted phrases, exclusions and chosen columns. A new object with the same settings is not a change. |
+| `externalFilter` | `((row: GridRow<T>) => boolean) \| null` | none | Live. Your own test, applied with the column filters and quick search. Return `true` to keep the row. A new function replaces the old one. It has no effect on a server-side grid. See [Filter settings and search](#filter-settings-and-search). |
 
 "Initial value only" means the engine is created once from the first render's props. To change these later, call the engine through `apiRef` or `onGridReady`, for example `api.engine.setPivot({ enabled: true, ... })`.
 
@@ -405,6 +543,8 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `valueFormatter` | `(value: unknown, row: GridRow<T>, column: ColumnDef<T>) => string` | by `dataType` | Display text. Also used by formatted CSV, Markdown, HTML and PDF export. |
 | `comparator` | `(a, b, rowA, rowB) => number` | built-in | Custom sort. Blank values are placed before the comparator is called. |
 | `aggFunc` | `AggregationFnName \| CustomAggregationFn<T>` | none | Aggregate shown on group rows. Pivot value columns carry their own `aggFunc`. |
+| `groupBy` | `'year' \| 'quarter' \| 'month' \| ((value: unknown, row: GridRow<T>) => unknown)` | none | What rows are grouped by when this column is a grouping column, in place of the cell value. The three names read a date cell and group by `2024`, `2024 Q1` or `2024-03`. A function gets the cell value and the row and returns the value to group by. `null` and `undefined`, and a cell that is not a date for the three names, fall in the blank group. The group key is built from the value returned, as `when=2024-03`. Groups appear in the order the rows hold, so sort the column for time order. Not used by pivot or server-side groups. |
+| `totalAs` | `'percentOfTotal' \| 'percentOfParent'` | none | With `aggFunc`, shows the total of a group, and of a group totals row, as text in percent of a whole, such as `25%`: `'percentOfTotal'` of the same aggregate over every filtered row, `'percentOfParent'` of the group it sits in, which is the whole for the top level. The text is formatted with the column's `locale` and `decimals` (one decimal by default). A group whose whole is zero or not a number shows `null`. Row groups only, not tree, pivot or server-side groups. The grand total row keeps its own value. |
 | `options` | `SelectOption[]` | none | Choices for `select` and `badge`. |
 | `currency` | `string` | grid's `currency`, then `'USD'` | ISO currency code for `currency`. |
 | `locale` | `string` | grid's `locale` | BCP 47 locale for this column's numbers and dates, such as `'en-IE'`. Numbers typed and pasted are read the same way. |
@@ -419,6 +559,15 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `cellClass` | `string \| ((value: unknown, row: GridRow<T>) => string)` | none | Extra class on the cell. |
 | `cellStyle` | `(value: unknown, row: GridRow<T>) => Record<string, string \| number> \| undefined` | none | Inline style for the cell. Width and position set by the grid win. An XLSX export writes the parts a spreadsheet can show. See [XLSX cell styles](#xlsx-cell-styles). |
 | `exportable` | `boolean` | `true` | Set `false` to leave the column out of every export, `exportAs` with a `columns` list and Copy as Markdown. |
+| `lockPosition` | `boolean` | `false` | Keeps the column where it is. A person cannot drag or key it elsewhere, and cannot make a move that shifts it. `engine.moveColumn` still moves it. |
+| `lockPinned` | `boolean` | `false` | Keeps the column pinned or unpinned as it is. The pin entries leave its menu, and a move cannot take it into another pinned zone. `engine.setColumnPinned` still works. |
+| `lockVisible` | `boolean` | `false` | Keeps the column shown or hidden as it is. Hide is disabled in its menu and its checkbox in the columns panel is disabled. `engine.setColumnHidden` still works. |
+| `pinnable` | `boolean` | `true` | Set `false` to take the pin entries out of the column's menu. Same effect as `lockPinned` on the menu. |
+| `hideable` | `boolean` | `true` | Set `false` to disable Hide in the column's menu and its checkbox in the columns panel. Same effect as `lockVisible`. |
+| `groupable` | `boolean` | `true` | Set `false` to take Group by out of the column's menu, and to refuse a drop on the group panel. `engine.setGrouping` still groups by it. |
+| `pasteable` | `boolean` | `true` | Set `false` to skip the column when pasting. Its cells keep their values and count in `skipped`. |
+| `fillable` | `boolean` | `true` | Set `false` to skip the column when filling with the fill handle or the keyboard. |
+| `columnGroupShow` | `'open' \| 'closed'` | none | With `groupHeader`: show the column only while its innermost group is open, or only while it is collapsed. Columns of that group with neither setting always show. A group with any such column does not keep its first column when it collapses, so leave at least one column that always shows. A `'closed'` column starts hidden, as groups start open. It uses the same hidden state as the columns panel. React only. |
 | `tooltip` | `(value: unknown, row: GridRow<T>) => string \| undefined` | none | Native `title` text for the cell. A validation message takes priority. |
 | `headerClass` | `string` | none | Extra class on the header cell. |
 | `description` | `string` | none | Header `title` text. Falls back to `title`. |
@@ -429,7 +578,12 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `filterOperators` | `Array<FilterOperator \| CustomFilterOperator>` | the usual list for the type | The conditions the filter menu offers. A built-in name keeps that condition, in this order. An object `{ key, label, test(value, filterValue, row), valueless? }` adds your own. `label` is not translated. See [Own conditions and filter components](#own-conditions-and-filter-components). |
 | `filterComponent` | `(params: FilterComponentParams) => ReactNode` | none | React only. Your own filter tab for the column. It gets `{ column, value, onChange, close }`. `onChange(undefined)`, `null` or `''` clears the filter. It stores its value under the operator `custom`, and `filterTest` decides which rows pass. |
 | `filterTest` | `(value, filterValue, row) => boolean` | none | The test for a `filterComponent` filter. Without it, that filter matches every row and `getFilterProblems` reports an unknown operator. |
+| `filterParams` | `FilterParams` | none | Settings for this column's filter: match rules, allowed characters, date limits, buttons, named date ranges, another control, your own value list and counts. See [Filter settings and search](#filter-settings-and-search). |
 | `suppressMenu` | `boolean` | `false` | Hides the menu button and the header right-click menu. |
+| `footer` | `string \| ColumnFooter<T>` | none | A cell under the column in a band that stays at the bottom. A string is a fixed label. See [Column footers](#column-footers). |
+| `meta` | `Record<string, unknown>` | none | Your own notes on the column. The grid never reads them, and every callback that gets the column gets them. |
+| `content` | `CellContent<T>` | none | Settings for the `link`, `image`, `avatar`, `button` and `masked` types. See [Tags, links, pictures and more](#tags-links-pictures-and-more). |
+| `expression` | `string` | none | Makes the column calculated, from other columns, such as `{price} * {qty}`. It is not editable. A `valueGetter` of your own wins. See [Calculated columns](#calculated-columns). |
 
 ### Row class and style
 
@@ -444,6 +598,51 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 
 A row is drawn again only when its class, or the content of its style, changes. A callback that returns a new object each time, with the same content, costs a comparison and no redraw. The callbacks run for the rows in view on each render of the grid, so keep them cheap. Group rows have no `data`. Check `row.kind`.
 
+### Dragging rows
+
+`enableRowDrag` adds a handle column. By default one row is dragged by its handle and dropped on another row, which moves it to that row's place. These props change that. Using none of them keeps the default.
+
+- `rowDragMultiple`: dragging a selected row drags every selected row. They land together, in their grid order. The pointer then picks the edge: a line shows whether they land before or after the row under it.
+- `rowDragEntireRow`: any part of the row is the handle. Mouse drags then start a row drag, so selecting a range with the mouse is off. Keyboard and touch selection still work.
+- `rowDragInto`: drops on groups and tree parents change the rows' data. In a grouped grid every row and group header is a target, and the edits are the grouped cells. In a tree, the parent field must be a column (it may be hidden) and `getDataPath` trees cannot be dropped into. The edits are cell edits: they go through `onBeforeCellChange` with source `'rowEdit'`, are one undo step, and are refused whole if any is refused. The position is `'inside'`.
+- `canRowDrop` and `isRowLocked`: rules. A locked row cannot be dragged, moved by key or dropped on. Other rows can still pass it.
+- Alt + Shift + Up and Down move the active row, or every selected row with `rowDragMultiple`, one place in the shown order. A locked row is stepped over. The move is announced.
+- `rowDragGroup`: grids with the same name swap rows. Drag from one grid and drop on the other. The rows move, or copy with `rowDragMode="copy"` or Ctrl (Option on a Mac) held. The target adds copies of the rows with the same data, and the source removes its rows when the drag ends. They are two edits in two grids, so each grid has its own undo step. Use `onRowsReceived` to change or refuse the rows. The receiving grid asks its own `canRowDrop`, and refuses a drop on a locked, detail, total or group row, or inside a tree parent. A drop below the last row adds the rows at the end. A grid fed by a server refuses drops, and its rows can only be copied out.
+- `onRowsDragEnd`: for dropping rows outside any grid. The drag also carries `text/plain`, the ids one per line, which another page element can read in its own `drop` handler. Row data is not put in the drag data.
+
+Every drag or key move is one undo step and fires `onRowsChanged` with source `'drag'` or `'key'`. Moving rows with `engine.moveRows` does the same without the pointer. The order is the stored order, so while a sort is active the shown order does not change. Rows from a server cannot be moved.
+
+```ts
+interface RowDropParams<T> { rows: GridRow<T>[]; rowIds: RowId[]; targetRowId: RowId; position: RowDropPosition | 'inside' }
+interface RowsMovedParams { rowIds: RowId[]; targetRowId: RowId; position: RowDropPosition | 'inside' }
+interface RowsReceivedParams<T> { rows: GridRow<T>[]; sourceGridId: string; mode: 'move' | 'copy'; targetRowId: RowId | null; position: RowDropPosition }
+interface RowsDragEndParams<T> { rows: GridRow<T>[]; dropEffect: 'none' | 'copy' | 'move' | 'link'; target: Element | null }
+```
+
+`CobaltGridRowDragProps<T>` is the interface that holds these props.
+
+### Row density
+
+`density` scales the row height: compact is 75%, comfortable 125%. It applies to `rowHeight`, the theme height and `defaultRowHeight`. A row with its own `height`, a `getRowHeight` answer, or a height a user set keeps it. `CobaltGridDensityProps` holds these props.
+
+### Detail rows
+
+`masterDetail` turns on the expand arrow in the first column and the detail panel under an open row. Besides `enabled`, `detailHeight` and `isRowMaster`, three settings change how the panels size and open. They are read when the grid is made, like the rest of `masterDetail`.
+
+- `autoDetailHeight`: each panel is measured and the row takes the height of its content, at least 24 px. It follows the content as it changes. `detailHeight` is the height until the first measure. Needs layout, so it does nothing on the server.
+- `getDetailHeight(row)`: a height for one master row, used before `detailHeight`. A measured height wins over both.
+- `singleOpen`: opening one detail row closes the others.
+
+`expandedDetailRows` controls which rows are open. Without it the grid keeps the list itself, and `defaultExpandedDetailRows` sets where it starts. `CobaltGridDetailRowProps` holds these props.
+
+### Pinning rows
+
+Pinned rows from `pinnedTopRows` and `pinnedBottomRows` are set in code. These props and methods pin rows of the data. A pinned row stays in `rawRows` and `processedRows`, and so in exports, counts and select all. It leaves `visibleRows` and shows in the pinned zone, after the rows from the options, in the order it was pinned. In the zone it is read-only, and sort and filter do not move it. Pinning reaches the pinned zone only: a grouped grid still counts the row in its group, and paging counts it in its page. For a keyboard route, select rows with Space and set `pinSelectedRows`, or open the row menu with Shift + F10. `CobaltGridRowPinningProps` holds these props.
+
+### Resizing rows
+
+`enableRowResize` lets users set a row's height by dragging its bottom edge. The grip sits over the leading columns and shows a row-resize cursor. While dragging, the row follows the pointer. The rows below move when it is released, so a long list stays smooth. `engine.setRowHeight` does the same from code. `CobaltGridRowResizeProps` holds these props.
+
 ### Row selection
 
 Three props decide how rows are selected. They combine freely.
@@ -453,6 +652,10 @@ Three props decide how rows are selected. They combine freely.
 - `selectionMode: 'single'` keeps one row. Selecting another replaces it. Shift has no range, and the select-all box is left out. Ctrl or Cmd with a click on the selected row clears it.
 
 In multiple mode a click selects that row alone, Shift with a click selects the range from the last row clicked or toggled, and Ctrl or Cmd with a click toggles one row. Space toggles the active row, and Shift with Space adds the range, as with the checkbox. Selected rows carry `aria-selected`, and `onSelectionChanged` and `selectedRowIds` follow.
+
+`groupSelectsChildren` puts a checkbox on group rows and tree parents. It selects the rows under the group, found from the filtered rows, so a collapsed group counts too. A group with no selectable row reads as none.
+
+`selectAllScope` sets what the select-all box covers. The box shows as checked when every selectable row in that scope is selected. With a server-side source, give the data source `getRowIds` to cover rows that are not loaded.
 
 `isRowSelectable(row)` returns `false` for a row that must not be selected. The row's checkbox is disabled, and the row is skipped by a click, a Shift range, Space, the select-all box, `engine.toggleRowSelection`, `engine.selectAllRows` and `engine.setSelectedRowIds`. Taking a row out of the selection is always allowed. Group and detail rows are never selectable. The select-all box counts the rows the function allows, and is worked out again when the function changes or rows change, so define it with `useCallback` on a large set.
 
@@ -529,13 +732,96 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | Field | Type | Description |
 | --- | --- | --- |
 | `cellRenderer` | `(params: CellRendererParams<T>) => React.ReactNode` | Replaces the built-in rendering for the column. Not called for group rows. |
+| `groupCellRenderer` | `(params: CellRendererParams<T>) => React.ReactNode` | Draws this column's cell on group rows, where `row` is the group row and `value` its aggregate. Not used for the cell that holds the group label, which `groupRowRenderer` draws, or for totals rows. |
 | `cellEditor` | `(params: CellEditorParams<T>) => React.ReactNode` | Replaces the built-in editor. You must call `commit` or `cancel`. |
 | `headerRenderer` | `(column: ColumnDef<T>) => React.ReactNode` | Replaces the header label. Sorting, menu and resize still work. |
+| `editor` | `'largeText' \| 'slider' \| 'stepper' \| 'color' \| 'mask' \| 'multiSelect'` | A ready-made editor in place of the plain box. See [Ready-made editors](#ready-made-editors). Ignored when `cellEditor` is set or the column is `searchable`. |
+| `optionsFor` | `(row: GridRow<T>) => SelectOption[]` | Options that depend on the row. Used in place of `options` for that row: in the cell label, the drop-down, the searchable drop-down and the `'multiSelect'` editor. Called for each drawn cell, so keep it quick. It does not check that a pasted value is one of the row's options. |
+| `min` | `number` | The smallest number the column takes when edited. Typing, the arrow keys, the slider and the stepper all keep to it. A number outside is set to the limit. Applies to number, currency and percent columns. |
+| `max` | `number` | The largest number the column takes when edited. Works as `min`. |
+| `step` | `number` | How far Up and Down move a number in the editor, and the step of the slider and stepper. Without it the arrow keys do nothing in a plain number editor. |
+| `editDecimals` | `number` | Rounds edited numbers to this many decimal places before they are stored. Unlike `decimals`, which only formats, this changes the stored value. |
+| `mask` | `string` | The pattern of a `'mask'` editor. `#` takes a digit, `A` a letter, `*` either, and any other character is fixed text. For example `(###) ###-####`. |
+| `headerComponent` | `(params: HeaderComponentParams<T>) => React.ReactNode` | Draws the whole content of the header cell and places the sort mark, filter button and menu button itself, so the grid draws none of them. Click, drag, resize, keyboard sorting and the right-click menu stay with the cell. A click inside the component also reaches the cell and sorts, so call `stopPropagation` on controls of your own. It replaces `headerRenderer`. See [HeaderComponentParams](#headercomponentparams). |
+| `wrapHeader` | `boolean` | `false` | Lets the header text wrap onto several lines, in place of an ellipsis. Give the row room with the grid's `headerHeight`, or `'auto'`. A column spanned by a group header already shares the group's cell: see `groupHeader`. |
+| `headerOrientation` | `'horizontal' \| 'vertical'` | `'horizontal'` | `'vertical'` runs the header text from bottom to top, for narrow columns. Use `headerHeight: 'auto'` or a number tall enough for the title. |
 | `rowHeader` | `boolean` | The cells of this column name their row. They get `role="rowheader"` instead of `gridcell`, so a screen reader reads the cell as the heading of its row. The header stays a `columnheader`. |
+| `footerRenderer` | `(params: { column, value, text, context? }) => React.ReactNode` | Draws the column's footer cell. `value` is the aggregate and `text` the text the grid would show. A renderer that throws shows `text`. |
 
 ### CellDataType
 
-`'text' \| 'number' \| 'currency' \| 'percent' \| 'date' \| 'boolean' \| 'select' \| 'badge' \| 'sparkline' \| 'progress' \| 'rating' \| 'custom' \| 'datetime' \| 'time' \| 'bigint' \| 'object' \| 'actions'`
+`'text' \| 'number' \| 'currency' \| 'percent' \| 'date' \| 'boolean' \| 'select' \| 'badge' \| 'sparkline' \| 'progress' \| 'rating' \| 'custom' \| 'datetime' \| 'time' \| 'bigint' \| 'object' \| 'actions' \| 'tags' \| 'link' \| 'image' \| 'avatar' \| 'button' \| 'masked' \| 'markdown'`
+
+### Column footers
+
+A column with `footer` gets a cell in a band under the rows. The band stays at the bottom while the rows scroll, lines up with the columns, and scrolls sideways with them. It is below any pinned bottom rows. Its code loads the first time a grid has a footer, and until then an empty band holds its place.
+
+```tsx
+{ key: 'region', title: 'Region', footer: 'Total' },
+{ key: 'amount', title: 'Amount', dataType: 'currency', footer: { aggFunc: 'sum' } },
+{ key: 'amount', title: 'Largest', footer: { aggFunc: 'max', label: 'Max' } },
+```
+
+`ColumnFooter<T>`:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `aggFunc` | `AggregationFnName \| CustomAggregationFn<T>` | Worked out over the data rows that pass the filters, from raw cell values. Not worked out for server-side rows, which are only partly loaded. Then the value is `undefined`. |
+| `label` | `string` | Text before the value, such as the word Total. Alone, it is the whole cell. |
+| `format` | `(params: ColumnFooterParams<T>) => string` | Replaces the text of the value. The label still goes before it. A `format` that throws gives no text. |
+
+`ColumnFooterParams<T>` is `{ column, value, rows }`. Without `format`, the value is shown as the column shows its cells, except that `count` and `distinctCount` are plain numbers. Cells are aligned as the column's are. Columns with no `footer` have an empty cell. Group, totals and detail rows are not counted. The band is a row named by the `columnFooter` text. Use `footerRenderer` to draw the cell yourself.
+
+`computeColumnFooters(columns, rows, { aggregate? })` gives one `ColumnFooterCell` (`{ text, value }`) or `null` for each column. `hasColumnFooters(columns)` and `footerOf(column)` read the setting.
+
+### Column types from the data
+
+`inferColumnTypes` gives a `dataType` to each column that has none. It reads the first 200 non-empty values of the `rows` prop, once per column, when rows with values first arrive, and keeps the answer, so live data does not change a type later. A column with a `dataType`, after `defaultColumn` and `columnTypes` are applied, is never touched. The reading code loads on first use, so columns get their type a moment after the first draw.
+
+| Values | Type |
+| --- | --- |
+| All booleans | `boolean` |
+| All finite numbers | `number` |
+| All bigints | `bigint` |
+| All `Date` objects or ISO text, none with a time | `date` |
+| The same, some with a time | `datetime` |
+| All arrays of text | `tags` |
+| All other objects or arrays | `object` |
+| Anything mixed, text, numbers written as text, formulas | no change |
+
+Pass an object to change this: `{ sample?: number, infer?: (values, column) => CellDataType \| Partial<ColumnDef> \| undefined }`. `sample` is how many rows to read, up to 5000. `infer` runs first, with the non-empty values it found. A data type name sets `dataType`. An object is merged into the column, so `{ type: 'money' }` picks a set from `columnTypes`. `undefined` leaves it to the built-in rules. A rule that throws is ignored. Your own types are `columnTypes`. See [Defaults and types for columns](#defaults-and-types-for-columns). The column's own settings win over what is inferred. The core functions are `inferColumnType(column, rows, options?)` and `builtInColumnType(values)`.
+
+### Tags, links, pictures and more
+
+| `dataType` | Value | What it shows |
+| --- | --- | --- |
+| `tags` | An array, or text split at commas | One pill for each value. `options` give the labels and colours. Copied, exported, searched and edited as labels joined by a comma and a space. Pasted text is split at commas and each part that names an option, by label or value, becomes its value. Sorted by that text. |
+| `link` | An address | A link. Only `http:`, `https:`, `mailto:`, `tel:` and relative addresses are followed. Any other, such as `javascript:`, shows as text. `content.url` gives the address when the value is not it, and `content.text` the words. |
+| `image` | An address | A small picture that fits the row. Only `http:`, `https:`, `blob:`, relative addresses and `data:` raster images (PNG, JPEG, GIF, WebP, AVIF, BMP) are shown. SVG `data:` and every other scheme is not. `content.url` and `content.text` (the description) are as for `link`. |
+| `avatar` | A name | A round picture, or the initials when there is no picture or it fails to load, then the name. The picture is from `content.url`, checked as for `image`. `content.text` replaces the name. |
+| `button` | Anything | A button named by `content.text`, else the column title. `content.onClick({ value, row, column })` runs when it is pressed, and `content.disabled` greys it. It holds no data: it is left out of exports and copies, and is never editable. |
+| `masked` | Text | Dots in place of the text, `\u2022`. `content.keep` characters at the end stay readable, and `content.maskChar` changes the dot. At most 16 dots are drawn, so the length is hidden. The real value is kept and edited. Copy, every export, search and text filters see the dots. |
+| `markdown` | Text | Bold (`**x**`), italic (`*x*`), strike-through (`~~x~~`), code (`` `x` ``), links (`[text](address)`) and line breaks. Nothing else is read: headings, lists and HTML stay as text, and an image shows its description. It never makes HTML: the cell is built from elements, so text such as `<script>` shows as it is. A link address goes through the same check as `link`, and one that fails shows as plain text. Text past 2000 characters is cut. |
+
+Links and buttons are the same controls as [row actions](#row-actions). Enter on the cell moves focus to the control, the arrow keys move between controls, and Escape gives focus back to the grid. See [KEYBOARD.md](KEYBOARD.md#row-actions-cells). The code that draws these types loads when the first cell needs it, and until then a cell shows its text.
+
+`CellContent<T>` is `{ url?, text?, onClick?, disabled?, keep?, maskChar? }`. `url(value, row)` and `text(value, row)` return a string. Core has `tagValues`, `tagItems`, `tagsText`, `parseTagsText`, `maskText`, `parseInlineMarkdown` and `markdownPlainText`. `MarkdownNode` and `TagItem` are their types. A `tags` cell is edited as comma-separated text.
+
+### Calculated columns
+
+A column with `expression` shows a value worked out from the other columns of its row:
+
+```tsx
+{ key: 'total', title: 'Total', dataType: 'currency', expression: '{price} * {qty}' }
+```
+
+Names in braces are column keys or titles, matched without regard to case. The column is not editable, and a `valueGetter` of your own replaces the expression. A column can use another calculated column. One that uses itself, however far round, shows `#CYCLE!`. An expression that cannot be read shows `#NAME?`. Its code loads on first use, so until then the cells are empty.
+
+The language is parsed and walked, never run as script, so an expression reaches nothing but the row's values. Operators from loosest to tightest: `=` `<>` `<` `<=` `>` `>=` (also `==` and `!=`), `&` joins text, `+` `-`, `*` `/` `%`, `^`, and a leading `-` or `+`. Text is in double or single quotes, and `true` and `false` are booleans. A blank cell counts as 0 in sums. Text that is a number is read as one. Functions: `IF`, `IFERROR`, `AND`, `OR`, `NOT`, `ABS`, `ROUND`, `FLOOR`, `CEILING`, `SQRT`, `POWER`, `MOD`, `MIN`, `MAX`, `SUM`, `AVERAGE`, `LEN`, `UPPER`, `LOWER`, `TRIM`, `CONCAT`, `LEFT`, `RIGHT` and `ISBLANK`. `IF` and `IFERROR` only work out the branch they use. A value that cannot be worked out is the text `#DIV/0!`, `#VALUE!` or `#NUM!`, and it passes on to anything that uses it. An expression is at most 500 characters.
+
+With `enableCalculatedColumns` the toolbar gets a button that opens a form: a name, an expression, buttons that insert a column name, a choice of a text result (the default is a number), and the list of columns added so far with a button to remove each. A refused expression says why under the box. Added columns go at the end. The same is available from code: `api.addCalculatedColumn(column)`, `api.removeCalculatedColumn(key)` and `api.getCalculatedColumns()`. `onCalculatedColumnsChange` gets the whole list on each change, and `defaultCalculatedColumns` brings it back.
+
+`CalculatedColumn` is `{ key, title, expression, dataType? }`. `addCalculatedColumn` resolves with `{ ok: true }` or `{ ok: false, problem }`, where `problem.code` is `'duplicateKey'`, `'noTitle'`, `'cycle'`, `'empty'`, `'syntax'`, `'unknownColumn'`, `'unknownFunction'`, `'tooDeep'` or `'tooLong'`. `AddCalculatedColumnResult` and `CalculatedColumnProblem` are those types. In core, `compileExpression(source, resolve)` returns `{ ok: true, refs, evaluate(read) }` or `{ ok: false, problem }`. `ExpressionProblem`, `ExpressionErrorCode`, `CompiledExpression` and `MAX_EXPRESSION_LENGTH` go with it.
 
 ### Defaults and types for columns
 
@@ -618,9 +904,36 @@ The column cannot be sorted, filtered, edited, searched, copied (it copies as an
 | `href` | `string` | Makes the action a link. |
 | `inMenu` | `boolean` | Puts the action in the overflow menu. |
 
+### AutoSizeOptions
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `skipHeader` | `boolean` | Leave the header text out of the measure. Default `false`. |
+| `ignoreOutliers` | `boolean` | Ignore cells wider than the third quartile plus 1.5 times the spread between the quartiles. Fewer than four cells are all kept. Default `false`. |
+| `measureCell` | `(params: AutoSizeCellParams<T>) => number \| undefined` | The width of one cell in pixels, in place of the grid's measure. `undefined` keeps the grid's. It runs for each sampled cell, up to 300 rows, so keep it quick. |
+
+`AutoSizeCellParams` is `{ row, column, value, text, width }`. `text` is what the cell shows and `width` is the grid's own measure with padding.
+
+### HeaderComponentParams
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `column` | `ColumnDef<T>` | The column. |
+| `title` | `string` | The column title. |
+| `sortDirection` | `SortDirection \| null` | The sort on this column, or `null`. |
+| `sortOrder` | `number \| null` | The column's place in a multi-column sort, from 1. `null` when it is not sorted. |
+| `sortCount` | `number` | How many columns the sort holds. |
+| `filtered` | `boolean` | A filter is set on the column. |
+| `sortable` | `boolean` | `sortable` is not `false`. |
+| `toggleSort` | `(multi?: boolean) => void` | Sorts as a header click does. `multi` adds the column to the sort. |
+| `openMenu` | `(anchor: Element, tab?: 'general' \| 'filter') => void` | Opens the column menu below `anchor`. Does nothing when `enableColumnMenu` is off or the column sets `suppressMenu`. |
+| `sortIndicator` | `React.ReactNode` | The grid's own sort arrow and order number. `null` when the column is not sorted. |
+| `filterButton` | `React.ReactNode` | The grid's filter button. `null` when no filter is set. |
+| `menuButton` | `React.ReactNode` | The grid's menu button. `null` when the menu is off for this column. |
+
 ### AggregationFnName
 
-`'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| 'first' \| 'last' \| 'distinctCount'`. A `CustomAggregationFn<T>` is `(values: unknown[], rows: GridRow<T>[]) => unknown`. `sum`, `avg`, `min` and `max` read numeric values and numeric strings and skip the rest. `avg`, `min` and `max` return `null` when nothing is numeric. `count` and `distinctCount` skip blank values.
+`'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| 'first' \| 'last' \| 'distinctCount' \| 'median' \| 'stdDev' \| 'variance' \| 'range' \| 'uniqueValues'`. A `CustomAggregationFn<T>` is `(values: unknown[], rows: GridRow<T>[]) => unknown`. `sum`, `avg`, `min` and `max` read numeric values and numeric strings and skip the rest. `avg`, `min` and `max` return `null` when nothing is numeric. `count` and `distinctCount` skip blank values. `median`, `stdDev`, `variance` and `range` read numeric values in the same way. `range` is the largest minus the smallest, and `median` is the mean of the middle two for an even count. `stdDev` and `variance` are the sample figures, divided by n - 1, and give `null` for fewer than two numbers. `uniqueValues` is each different non-blank value as text, in the order first seen, joined with a comma and a space. These five keep every value, so a tree with `aggregate` hands each parent a slice, as `distinctCount` does.
 
 ### SelectOption
 
@@ -677,6 +990,49 @@ The filter is stored with `operator: 'vowel'`. A column's own condition is known
 
 The value goes to `onChange`, and is stored as `{ operator: 'custom', value }`. The tab has a Clear button of its own. `filterTest` runs for every row. In server-side mode the filter is sent with `operator: 'custom'` and the value. The floating filter box is read only for these filters.
 
+### Filter settings and search
+
+`ColumnDef.filterParams` holds the settings of one column's filter. All are optional, and a column without it filters as before.
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `caseSensitive` | `boolean` | `false` | Text conditions tell capitals apart. A condition's own `caseSensitive` wins. The menu writes it into each filter it makes, so a server sees it. |
+| `ignoreAccents` | `boolean` | grid `ignoreAccents` | Text conditions treat `e` and `é` as the same letter. Letters with no accent, such as `ø` and `ß`, are not changed. Regular expressions and set filters are not changed. |
+| `trimInput` | `boolean` | `false` | The menu removes spaces from the start and end of what is typed. |
+| `allowedChars` | `string` | none | A regular expression that one typed character must match, such as `'[0-9.,-]'`. Other characters are dropped as they are typed. An expression that is invalid is ignored. |
+| `minDate`, `maxDate` | `string \| Date` | none | The limits of the date boxes in the menu. A date outside them marks the box invalid and is left out of the filter. |
+| `buttons` | `FilterButton[]` | none | Buttons under the conditions, in the order given. Without `'apply'`, conditions apply as you type, as they always did. With it they apply on Apply, or on Enter in a box. `'clear'` empties the boxes and changes nothing else. `'reset'` empties them and removes the filter. `'cancel'` puts back the filter the menu opened with, and closes it. Not shown with `control`, and not on the value list. Without `buttons` the menu has its Clear button. |
+| `defaultOperator` | `FilterOperator \| string` | first offered | The condition a new row starts with, if the column offers it. It also starts the floating filter picker. |
+| `relativeDates` | `boolean \| RelativeDate[]` | off | Offer the `relative` condition on a date column, with all named ranges or those listed. |
+| `weekStartsOn` | `0 \| 1 \| 2 \| 3 \| 4 \| 5 \| 6` | `1` | The first day of the week for `thisWeek`, `lastWeek` and `nextWeek`. 0 is Sunday. |
+| `floatingOperator` | `boolean` | `false` | A condition picker beside the floating filter box. The box then holds only the value, so `>` is not read as a condition. `between` takes `5..10`. The picker offers the same conditions as the menu, and the box and picker follow filters set elsewhere. A column with several filters, or a set filter, falls back to the usual box. |
+| `control` | `FilterControl` | none | Replaces the condition tab. `'slider'` is two range inputs over the column's lowest and highest number and sets `between`. `'dateRange'` is From and To dates, and a list of named ranges when `relativeDates` is on. `'autocomplete'` is a box with the column's values as suggestions: a name from the list sets `equals` and other text sets `contains`. `'checkbox'` cycles any, ticked and not ticked on a boolean column. The value list tab is not offered. |
+| `values` | `Array<unknown \| FilterValueOption> \| ((params: FilterValuesParams) => Promise<Array<unknown \| FilterValueOption>>)` | the column's values | The value list, in your order and with your labels. An entry is a value, or `{ value, label }`. A function is called when the menu opens and again 250 ms after the user stops typing in the search box, with the text typed. It is meant for a server, which narrows the list. It shows a loading line, and an error line with Retry. An answer to an older call is dropped. Ticking a value keeps the values in the filter that the answer does not list. With `values`, the list tab is always offered, and server-side grids get a list too. |
+| `valueCounts` | `boolean` | `false` | Show how many rows hold each value, among the rows the column's own filter is not hiding. It reads every row when the menu opens and when other filters change. Server-side grids show no counts. |
+
+A `relative` condition is stored as `{ operator: 'relative', value: 'thisWeek' }`. It is read when the filter runs, from the local date, as a range of whole days. It works on `date` and `datetime` columns, and a `datetime` compares days. A filter kept over midnight is not moved until the rows are filtered again. A server-side grid sends it as it is, and your data source works out the dates. A name that is not a `RelativeDate` matches nothing, and `getFilterProblems` reports `unknownRelativeDate`.
+
+`GridOptions.ignoreAccents`, `searchOptions` and `externalFilter` are grid-wide. `searchOptions` is a `QuickSearchOptions`:
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `match` | `'all' \| 'any'` | `'all'` | `'all'`: every word must be found in the row. `'any'`: one word is enough. |
+| `phrases` | `boolean` | `false` | Read `"two words"` as one term. Without it quotes are plain characters. |
+| `exclude` | `boolean` | `false` | Read `-word` as a word the row must not hold. `-"two words"` leaves out a phrase. A lone `-` is plain text. A search of exclusions only keeps every other row. |
+| `columns` | `ColumnKey[]` | every column with text | Search only these columns. |
+
+Search matches the text the cells show, without case. With `match: 'any'` and exclusions, a row needs one of the words and none of the excluded ones. Server-side grids send the typed text as it is in `quickSearch`, and your data source decides what it means.
+
+`externalFilter` is your own test, called once per row each time the rows are filtered. Keep it cheap, and keep its identity steady with `useCallback` or a function outside the component, because a new function filters again. When what it reads changes without the function changing, call `engine.refreshExternalFilter()`.
+
+```tsx
+const [region, setRegion] = useState('EMEA');
+const onlyRegion = useCallback((row: GridRow<Sale>) => row.data.region === region, [region]);
+<CobaltGrid rows={sales} columns={columns} externalFilter={onlyRegion} ignoreAccents searchOptions={{ match: 'any', phrases: true, exclude: true }} />
+```
+
+The custom element's filter menu does not show these buttons, controls, value lists or the condition picker. The match rules of a column's `filterParams` still apply to its filters.
+
 ## Renderer, editor and menu types
 
 ### CellRendererParams
@@ -689,6 +1045,22 @@ The value goes to `onChange`, and is stored as `{ operator: 'custom', value }`. 
 | `column` | `ColumnDef<T>` | The column. |
 | `rowIndex` | `number` | Index in `state.visibleRows`. |
 | `colIndex` | `number` | Index in `state.visibleColumns`. |
+| `context` | `unknown` | The grid's `context` prop. |
+
+### GroupRowRendererParams
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `row` | `GridRow<T>` | The group row. |
+| `rowIndex` | `number` | Index in `state.visibleRows`. |
+| `value` | `unknown` | The value the group is made of. `null` or empty for the blank group. |
+| `field` | `string \| undefined` | Key of the column the group is made from. |
+| `title` | `string` | Title of that column. |
+| `count` | `number` | Rows under the group. |
+| `depth` | `number` | Nesting level, from 0. |
+| `expanded` | `boolean` | Whether the group is open. |
+| `toggle` | `() => void` | Opens or closes the group. |
+| `aggregates` | `T` | The group's aggregates, by column field. |
 
 ### CellEditorParams
 
@@ -706,6 +1078,10 @@ The value goes to `onChange`, and is stored as `{ operator: 'custom', value }`. 
 | `rowMode` | `boolean \| undefined` | `true` in row editing. Then `commit` keeps the value as a draft and the editor stays open. `move` of `'right'` or `'left'` goes to the next or previous editor. `'down'` or `'up'` saves the row. |
 | `draft` | `unknown` | In row editing, the value this editor held before it scrolled out of view, if any. |
 | `onDraft` | `(value: unknown) => void \| undefined` | In row editing, call it as the editor's value changes, so the value survives scrolling out of view. |
+| `cancelOnBlur` | `() => boolean \| undefined` | Call it when the editor loses focus to something else. When it answers `true` (the grid's `editBlur="cancel"`), call `cancel` and not `commit`. |
+| `commitRange` | `(value: unknown) => void \| undefined` | Present with `fillSelectionOnCtrlEnter`. For Ctrl or Cmd with Enter: saves the value into every editable cell of the selection, as one undo step. Absent in row editing. With one cell selected it saves that cell. |
+| `assist` | `FormulaAssistContext \| undefined` | For the built-in editor only: the hooks for formula help, which a custom `cellEditor` can ignore. See [Typing a formula](#typing-a-formula). |
+| `context` | `unknown` | The grid's `context` prop. |
 
 `EditMove` is `'down' \| 'up' \| 'right' \| 'left' \| null`. It moves the active cell after the edit.
 
@@ -717,6 +1093,23 @@ With `options` and `searchable`, typing narrows the list to labels that contain 
 
 The input has `role="combobox"` with `aria-expanded`, `aria-controls`, `aria-activedescendant` and `aria-autocomplete="list"`. The list is a `listbox` of `option`s. A hidden status line announces loading, the number of options, no matches and errors. Keys are in [Keyboard](KEYBOARD.md#editing).
 
+### Ready-made editors
+
+Set `editor` on a `CobaltGridColumn` to open one of these in place of the plain box. Their code loads the first time one opens, or sooner with `preload('editors')`. Each takes the column's `editable` and goes through the same checks as any edit, so `onBeforeCellChange`, `invalidEdits`, undo and `onCellEditStop` all work. Each follows `editBlur` and `editEnterMoves`.
+
+| `editor` | What it is | Stores |
+| --- | --- | --- |
+| `'largeText'` | A multi-line box in a pop-up under the cell. Enter saves, Shift + Enter adds a line. The hint is read out with the box. | Text |
+| `'slider'` | A range slider with its value beside it, from `min` to `max` (default 0 to 100) in `step`s. | A number |
+| `'stepper'` | A number box with a minus and a plus button. Up and Down also step. `step` defaults to 1, and `min` and `max` apply. | A number |
+| `'color'` | A colour swatch and a box for the colour text. | The text, such as `#ff8800` |
+| `'mask'` | A text box that fits what is typed to `mask`. | The masked text, even when it is not complete |
+| `'multiSelect'` | A list of the column's `options` with a tick on each picked one. Space ticks, Enter saves, arrows move. | An array of option values, in the order of `options` |
+
+A time of day already has an editor: use `dataType: 'time'`, which opens the browser's time input. For `multiSelect` use `dataType: 'object'`. Such a column shows the labels of its option values in the cell, joined by commas, in copy, find and exports. A saved selection that matches what was there leaves the cell as it was and adds no undo step. Every editor is named after the column title. The list editor is a combobox with a status line that says how many are picked.
+
+**Several cells at once.** With `fillSelectionOnCtrlEnter`, Ctrl or Cmd + Enter in any built-in or ready-made editor saves the value into every editable cell of the selection, as one undo step and one `onCellValueChanged`. Each cell is parsed by its own column and goes through `onBeforeCellChange` with source `'edit'`. Cells that cannot be edited, boolean cells and sparkline cells are skipped. With `invalidEdits="block"` a value that fails keeps the editor open. It does nothing different with one cell selected. In row editing it is the same as Enter. Without the prop it is the same as Enter in every editor.
+
 ### ContextMenuParams
 
 | Field | Type | Description |
@@ -725,6 +1118,15 @@ The input has `role="combobox"` with `aria-expanded`, `aria-controls`, `aria-act
 | `column` | `ColumnDef<T> \| undefined` | Column under the pointer. |
 | `rowIndex` | `number` | Index in `visibleRows`. |
 | `colIndex` | `number` | Index in `visibleColumns`. |
+| `api` | `CobaltGridApi<T>` | The grid API. |
+
+### PivotDrillParams
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `row` | `GridRow<T>` | The pivot row. It can be a subtotal row or the grand total. |
+| `column` | `ColumnDef<T>` | The column of the cell. A column the pivot made gives the records of that cell. A row group column gives every record of the row. |
+| `records` | `GridRow<T>[]` | The records the cell was made from, after the pivot's filters, in the order the pivot read them. |
 | `api` | `CobaltGridApi<T>` | The grid API. |
 
 ### ColumnMenuParams
@@ -758,7 +1160,8 @@ The input has `role="combobox"` with `aria-expanded`, `aria-controls`, `aria-act
 
 `contextMenuItems(params, defaults)` and `columnMenuItems(params, defaults)` get the built-in entries and return the whole list, so you can remove, reorder, change or add entries. A separator that ends up first, last or next to another separator is left out.
 
-Keys of the cell menu: `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries from `getContextMenuItems` are in `defaults` too. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
+Keys of the cell menu: `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `pivotShowRecords`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorPivot`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries from `getContextMenuItems` are in `defaults` too. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
+Keys of the cell menu: `copy`, `copyWithHeaders`, `copyRows`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries from `getContextMenuItems` are in `defaults` too. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
 
 Keys of the column menu: `sortAsc`, `sortDesc`, `clearSort`, `pinLeft`, `pinRight`, `unpin`, `autosizeColumn`, `autosizeAll`, `groupBy`, `ungroup`, `hideColumn`, and the separators `separatorSort`, `separatorSize`, `separatorGroup` and `separatorHide`.
 
@@ -795,13 +1198,63 @@ The cell, header and group events are delegated: the grid adds one listener each
 | `ColumnPinnedEvent` | `colKey`, `pinned` (`'left'`, `'right'` or `null`). |
 | `ColumnVisibilityEvent` | `colKey`, `visible`. |
 
-`ColumnEventHandlers` lists the four callbacks.
+`ColumnEventHandlers` lists the four callbacks. `ScrollEventHandlers` lists `onBodyScroll`, `onViewportChanged` and `onFirstDataRendered`.
+
+### Stopping an action
+
+`onBeforeAction` is asked before something the user does with the grid's own controls. It gets one `BeforeActionParams`, told apart by `action`. Return `false` to stop it. Anything else lets it through. Calls made with `api` or `api.engine` are not asked, so your own code is never blocked. Copy, cut, paste, delete and cell changes have `onBeforeCopy`, `onBeforeCut`, `onBeforePaste`, `onBeforeDelete` and `onBeforeCellChange`.
+
+| `action` | Other fields | When |
+| --- | --- | --- |
+| `'sort'` | `colKey`, `multi` for a header click or key. `sortModel` when the column menu sets a whole sort. | Header click, Enter on a header, column menu. |
+| `'filter'` | `colKey` (`null` for Clear filters), `filter` (`null` to remove). | A floating filter, the column menu. A floating filter asks as the user types. |
+| `'columnMove'` | `colKey`, `targetKey`, `position` (`'before'` or `'after'`). | Dragging a header, the move keys. |
+| `'columnResize'` | `colKey`, and `width` for a key press. | A resize drag asks once, when it starts, without `width`. The resize keys ask for each step. Autosize from a handle double click or the column menu asks once for each column, without `width`. |
+| `'columnPin'` | `colKey`, `pinned`. | Column menu. |
+| `'columnVisibility'` | `colKey`, `visible`. | Column menu, columns panel. |
+| `'rowMove'` | `rowId`, `targetRowId`. | Dragging a row, with a mouse or a finger. |
+
+The toolbar and empty-grid Clear filters buttons ask as `'filter'`. Grouping by dragging to the panel and column group buttons do not ask.
+
+### Changing keys
+
+`keyboardShortcuts` is an object of `ShortcutAction` names. Mod means Ctrl or Cmd in the table. Each value is a `ShortcutKeys`: a key such as `'Ctrl+Shift+Z'`, a list of keys, or `false` to switch the action off. An action you leave out keeps its keys. Pass a new object to change them, as the grid reads it by identity.
+
+| Action | Default keys | What it does |
+| --- | --- | --- |
+| `undo` | Mod + Z | Undo. |
+| `redo` | Mod + Shift + Z, Mod + Y | Redo. |
+| `selectAll` | Mod + A | Select every cell. |
+| `find` | Mod + F | Open the find bar, with `enableFind`. |
+| `fillDown` | Mod + D | Fill the selection down from its first row. |
+| `fillRight` | None | Fill right from the first column of the selection. Off until you set a key, so the browser keeps Ctrl + R. |
+| `fillLeft` | None | Fill left from the last column of the selection. Off until you set a key. |
+| `fillUp` | None | Fill up from the last row of the selection. Off until you set a key. |
+| `startEdit` | Enter, F2 | Open the editor, or open or close a group or tree row. |
+| `clearCells` | Delete, Backspace | Blank the selected cells. |
+| `contextMenu` | The Menu key, Shift + F10 | Open the cell menu. |
+| `columnMenu` | Alt + Down | Open the column menu. |
+
+Write a key as modifiers and a key joined by `+`. The modifiers are Ctrl, Cmd, Meta and Mod, which all mean Ctrl or Cmd as everywhere else in the grid, then `Shift` and `Alt`. The key is a `KeyboardEvent.key` value, or a letter, not case sensitive. Space, Esc, Del, Up, Down, Left and Right are accepted as names for those keys. Modifiers must match exactly, so `'Ctrl+K'` does not fire for Ctrl + Shift + K. A set action replaces its default keys. To keep one and add another, list both. A key that has no action does nothing. Copy, cut and paste follow the browser's own clipboard events and cannot be changed here. Arrow keys, Home, End, Page Up, Page Down and Tab are steered with `navigateToNextCell`. Keys in an editor, the find bar and menus are not changed.
+
+`navigateToNextCell` gets `NavigateParams`: `key`, `previousCell`, `nextCell`, `event` and `api`. `nextCell` is where the grid would go, which is `previousCell` at an edge, and `null` for Tab at the last cell or Shift + Tab at the first, where focus would leave the grid. Return a `{ rowIndex, colIndex }` to go there instead. Return `false` or `null` to stay, which for Tab keeps focus in the grid. Return nothing to let the grid go on. Shift extends the selection to the cell you return, as it does for the grid's own move. The result type is `NavigateResult`. To handle other keys, use `onCellKeyDown`.
+
+### Announcements
+
+The grid has one polite live region. It says:
+
+- A sort, a filter, a rejected change and a change made by someone else, as before.
+- A cell edit: `announceEdited` names the column and the new value, cut to 60 characters. A batch, such as a paste or a fill, says `announceCellsChanged` with the count. Undo and redo say `announceUndone` and `announceRedone`.
+- The size of a selection of more than one cell, `announceSelection`, a quarter of a second after it stops changing, so a drag does not read out every size.
+- Anything the grid shows as a notice, such as a value a validator refused or a paste that skipped cells.
+
+Pass `localeText` to change the wording. The text of one cell as it becomes the active cell comes from the cell itself, through `aria-activedescendant`.
 
 ### Overlays and loading cells
 
 `renderOverlay(kind, defaultNode)` is called for each message over the rows. `kind` is `'loading'`, `'empty'` (no rows), `'noMatches'` (filters or search hide every row) or `'error'` (a server-side load failed). `defaultNode` is the built-in content, so you can return it unchanged. The grid keeps the overlay element and its `role`, so the message is still announced. Return `null` to show nothing. The built-in `noMatches` message already has a Clear filters button.
 
-`renderLoadingCell({ rowIndex, colIndex, column })` replaces the grey bar in a cell of a server-side row that has not arrived. `LoadingCellParams<T>` is that object, and `OverlayKind` is the union of the four kinds.
+`renderLoadingCell({ rowIndex, colIndex, column, context })` replaces the grey bar in a cell of a server-side row that has not arrived. `LoadingCellParams<T>` is that object, and `OverlayKind` is the union of the four kinds.
 
 ### Pager
 
@@ -817,6 +1270,136 @@ With `pagination.enabled`, the status bar shows a pager.
 `RemoteCursor`, `CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'json' \| 'pdf'`), `ExportOptions`, `CopyBeforeParams`, `PasteBeforeParams`, `DeleteBeforeParams`, `ProcessCopyParams`, `ProcessPasteParams`, `NewPasteRow`, `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
 
 Each standalone component also exports its props type: `SparklineProps`, `IntegratedChartProps`, `KanbanViewProps`, `GanttViewProps` and `CalendarViewProps`. Their props are listed under [Standalone React components](#standalone-react-components).
+
+## Development warnings
+
+When `NODE_ENV` is `development`, the grid logs a `console.warn` for settings that look wrong. Each message is logged once. Nothing runs in any other build, and no warning can throw or change how the grid behaves. A plain browser page with no `process` logs nothing. The checks load on demand, so they add nothing to the first load.
+
+| Warning | When |
+| --- | --- |
+| Repeated column key, or a column with no key | Creation and `setColumns`. |
+| Two rows share a key | Creation and `setRows`, over the first 50,000 rows. Without `strictRowKeys` the grid keeps both rows. |
+| Rows with no `id` and no `getRowId` | Creation and `setRows`. Each key is then the row's position, so keys move between records on a sort or insert. |
+| `treeData` is on with neither `getDataPath` nor `parentIdField` | Creation and `setTreeData`. |
+| Grouping or sorting uses a column that does not exist | Creation, `setColumns` and `setGrouping`. |
+| A filter does nothing useful | See `getFilterProblems`. |
+| `columns` or `serverSide` is a new object on 10 renders within 2 seconds | The React component. Define them outside the component or wrap them in `useMemo`. |
+
+## Test helpers
+
+Pure DOM functions for tests, exported from the React package. Each takes the grid element or a container around it. Set `testIds` on the grid first. A virtualised grid draws only the rows in view, so a row outside the view returns `null`.
+
+| Function | Returns |
+| --- | --- |
+| `getGridRow(scope, rowId)` | The row element, or `null`. |
+| `getGridCell(scope, rowId, colKey)` | The cell element, or `null`. |
+| `getGridCellText(scope, rowId, colKey)` | The trimmed text of the cell, or `null`. |
+| `getGridHeaderCell(scope, colKey)` | The header cell. Works without `testIds`. |
+| `getRenderedRowIds(scope)` | The ids of the drawn rows as text, in document order. |
+
+```tsx
+render(<CobaltGrid rows={rows} columns={columns} testIds />);
+expect(getGridCellText(container, 7, 'name')).toBe('Ada');
+```
+## Panels, toolbar and tooltips
+
+### Toolbar and status bar
+
+`toolbarItems` is a list. A name picks a built-in part, and `{ key, render }` adds one of your own. `render` gets `{ api }`. Without the prop the toolbar is as it always was. `'fill'` is the gap that pushes what follows it to the far end: the items before it sit in the first group and the rest in the second. Without `'fill'` all items share one group.
+
+| Name | Part |
+| --- | --- |
+| `'search'` | The search box. |
+| `'clearFilters'` | The button that clears filters. It shows only while a filter is set. |
+| `'fill'` | The gap. |
+| `'undo'`, `'redo'` | The history buttons. |
+| `'chart'` | The chart button. It shows only with `enableCharts`. |
+| `'columns'` | The columns menu. |
+| `'export'` | The export menu. |
+| `'fullScreen'` | The full screen button. It shows only with `enableFullScreen`, and is in the default list then. |
+| `'extras'` | `toolbarExtras`. |
+
+`statusBarItems` works the same way, with `'rows'` (row count, selection, held rows and loading), `'stats'` (the selection's count, sum, average, minimum and maximum), `'pager'` and `'zoom'`. A part that has nothing to show, such as `'pager'` without `pagination`, draws nothing.
+
+| Type | Description |
+| --- | --- |
+| `ToolbarKey` | The built-in toolbar names above. |
+| `StatusBarKey` | The built-in status bar names. |
+| `CustomBarItem<T>` | `{ key: string; render: (params: BarItemParams<T>) => React.ReactNode }`. |
+| `BarItemParams<T>` | `{ api: CobaltGridApi<T> }`. |
+| `ToolbarItem<T>` | `ToolbarKey` or `CustomBarItem<T>`. |
+| `StatusBarItem<T>` | `StatusBarKey` or `CustomBarItem<T>`. |
+
+### Icons
+
+`icons` maps an icon name to an element, or to a function of `{ name, size }` that returns one. The grid draws it in a box of the built-in icon's size, inside the same buttons and menus, so colour, direction and spacing are unchanged. Icons you do not list stay as they are. The names are those of `IconName`, such as `search`, `filter`, `undo`, `redo`, `chart`, `columns`, `download`, `close`, `sortAsc`, `sortDesc`, `pin`, `group`, `expand`, `collapse`, `sideBar` and `pivot`. Right-to-left layouts mirror the arrows and chevrons for you.
+
+| Type | Description |
+| --- | --- |
+| `IconOverrides` | `Partial<Record<IconName, IconOverride>>`. |
+| `IconOverride` | `React.ReactNode` or `(params: { name: IconName; size: number }) => React.ReactNode`. |
+
+### Tooltips
+
+`tooltips` turns on tooltips the grid draws, in place of the browser's. `true` takes the defaults. One set of listeners serves every cell, so nothing is added per cell. A tooltip shows for a cell, or a header, whose text is cut off, and for text a column's `tooltip`, a header's `description` or a cell message supplies. It hides when the pointer leaves, on a click, on scroll and on Escape, and the pointer may move onto it. The browser's own tooltip is held back while the grid's is in charge, and put back after.
+
+| `TooltipOptions` member | Type | Default | Description |
+| --- | --- | --- | --- |
+| `showDelay` | `number` | `400` | Milliseconds the pointer rests before the tooltip shows. |
+| `hideDelay` | `number` | `0` | Milliseconds a tooltip stays up before it hides. `0` keeps it until the pointer leaves. |
+| `onlyWhenTruncated` | `boolean` | `false` | Show a tooltip only where the text is cut off, whatever text it would hold. |
+| `render` | `(params: TooltipParams) => React.ReactNode` | the text | Replaces the content. `TooltipParams` is `{ text, kind: 'cell' \| 'header', element }`. |
+
+Tooltips are for the pointer. Keyboard users read a cut-off cell in the formula bar, by widening the column, or with the cell's own text.
+
+### Saving the layout
+
+`persistState` takes a storage key, or `PersistStateOptions`. It saves what `serializeState` holds: column order, widths, visibility and pinning, sort, filters, paging, grouping and pivot. It saves a short time after the last change, and applies the saved layout before the first paint in the browser. Storage that is full, blocked or holds something unreadable is ignored. What `restoreState` cannot apply, such as a column that no longer exists, is skipped. Rows and cell values are never saved. On a server nothing is read or written. `api.clearSavedState()` forgets the layout.
+
+| `PersistStateOptions` member | Type | Default | Description |
+| --- | --- | --- | --- |
+| `key` | `string` | required | The storage key. Give each grid its own. |
+| `storage` | `StateStorage` | `window.localStorage` | Any object with `getItem`, `setItem` and `removeItem`, such as `sessionStorage`. |
+| `delay` | `number` | `300` | Milliseconds to wait after a change before saving. |
+| `onRestore` | `(report: RestoreReport) => void` | none | Called once after a saved layout is applied, with what was left out. |
+
+### Side bar
+
+`sideBar` adds a strip of buttons at one edge of the rows. A button opens its panel beside the rows, and the rows narrow to make room. `true` shows the panels the grid provides. The panel code loads as a separate part, `'sidebar'`, so grids without a side bar do not carry it. While it loads, the strip's place is held, so the rows do not jump. With `persistState` the grid stays hidden until the saved layout is applied, which waits for the `'panels'` part; call `preload('panels')` early to avoid the wait. Each button is a toggle with `aria-expanded`. Escape inside an open panel closes it and gives focus back to its button.
+
+| `SideBarOptions` member | Type | Default | Description |
+| --- | --- | --- | --- |
+| `panels` | `Array<string \| SideBarPanel<T>>` | every panel the grid provides | A name picks a panel the grid provides. An object is a panel of your own. A name the grid does not provide is left out. |
+| `defaultOpen` | `string \| null` | `null` | The key of the panel open at the start. |
+| `open` | `string \| null` | none | The key of the open panel. Set it to control the side bar, with `onOpenChange`. |
+| `onOpenChange` | `(key: string \| null) => void` | none | Fired when a panel opens or closes. |
+| `position` | `'start' \| 'end'` | `'end'` | The edge it sits on. It follows the layout direction. |
+| `width` | `number` | `280` | Width of the open panel in pixels. |
+
+A panel of your own is `SideBarPanel<T>`: `{ key, title, icon?, render }`. `icon` is an `IconName` or any element, and `render` gets `SideBarPanelParams<T>`: `{ api, engine, state, t, close }`.
+
+The panels the grid provides are `'columns'`. The columns panel lists every column with a checkbox to show or hide it, buttons to move it up or down and to group by it, and a drag handle to reorder. Columns can also be dragged from a header into its areas. Its Pivot mode checkbox switches pivoting on. The Row groups area holds the grouping columns, and in pivot mode the Values area holds each value column with its aggregation, and the Column labels area holds the pivot columns. Every chip has a remove button.
+
+| Type | Description |
+| --- | --- |
+| `PanelProps<T>` | The props of this section, as one type. |
+| `PanelApi` | The api members of this section. |
+| `SideBarOptions<T>` | The `sideBar` object. |
+| `SideBarPanel<T>` | A panel of your own. |
+| `SideBarPanelParams<T>` | What a panel's `render` is given. |
+| `PersistStateOptions` | The `persistState` object. |
+| `StateStorage` | The storage `persistState` writes to. |
+| `TooltipOptions`, `TooltipParams` | The `tooltips` object and what `render` is given. |
+
+### Full screen
+
+`enableFullScreen` adds a button to the toolbar, and `api.setFullScreen(true)` does the same. The grid uses the browser's full screen mode, and menus and tooltips draw inside it. Where the browser has none, or refuses, as on iPhone, the grid fills the window instead and Escape leaves it. `onFullScreenChange` fires on either.
+
+### Content security policy and CSS layers
+
+The grid needs no `unsafe-inline` for styles, no `unsafe-eval` and no workers. React sets styles through the DOM, which a policy allows. The custom element adds its CSS as constructable style sheets. In a browser without them it adds a `<style>` element and copies the element's `nonce` attribute to it, so list that nonce in `style-src`. A page rendered on a server writes `style` attributes into its markup, and `style-src-attr` must allow those or the page must be rendered in the browser.
+
+`@cobalt-grid/react/styles.layered.css` holds the same rules inside the layer `cobalt-grid`, so your own unlayered CSS wins without a higher specificity. It imports `cobalt-grid.css`, so keep the two files in one folder. Use it in place of `styles.css`.
 
 ## Find
 
@@ -843,15 +1426,36 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `find` | `(text: string) => Promise<number>` | Opens the find bar and searches. Needs `enableFind`, otherwise it resolves `0`. Resolves with the number of matching cells when the search ends. The first match becomes the active cell. See [Find](#find). |
 | `findNext`, `findPrevious` | `() => void` | Move to the next or previous match, wrapping round. |
 | `closeFind` | `() => void` | Closes the bar and clears the highlights. |
+| `getContext` | `() => unknown` | The grid's `context` prop, as it is now. |
+| `flashCells` | `(cells: FlashCellRef[], options?: FlashOptions) => void` | Flashes cells for a while. A cell is `{ rowId, colKey }`. `options.duration` is in milliseconds, from 50 to 60000, default 900. `options.tone` is `'up'` (green), `'down'` (red) or `'neutral'` (the accent colour, the default). A cell not in view flashes when it scrolls into view, until its time is up. Cells that do not exist are ignored, as are those past 5000 in one call. Flashing a cell again starts it over. The flash is not announced and is not drawn with `prefers-reduced-motion`. `FlashCellRef` and `FlashOptions` are the types. |
+| `addCalculatedColumn` | `(column: CalculatedColumn) => Promise<AddCalculatedColumnResult>` | Adds a column from an expression. See [Calculated columns](#calculated-columns). |
+| `removeCalculatedColumn` | `(key: string) => void` | Removes a column added that way. Columns from the `columns` prop are not removed. |
+| `getCalculatedColumns` | `() => CalculatedColumn[]` | The columns added so far, and those in `defaultCalculatedColumns`. |
+| `copySelectedRows` | `(options?: { headers?: boolean }) => Promise<boolean>` | Copies the rows ticked in the row selection to the clipboard as tab-separated text, in view order, over the visible columns. Selected rows on other pages, and group, detail and totals rows, are left out. `onBeforeCopy` can stop it. Resolves with `true` when the text reached the clipboard. The cell menu has the same as Copy selected rows. |
 | `scrollToRow` | `(rowIndex: number, align?: 'start' \| 'nearest') => void` | `'start'` (default) puts the row at the top. `'nearest'` moves the minimum distance. The index is clamped. |
+| `getScrollPosition` | `() => ScrollPosition` | The scroll position as `{ top, left }`, in pixels of the sheet. In a scaled grid of very many rows `top` is the position on the full sheet. `left` is a distance from the start edge in both directions. |
+| `scrollTo` | `(position: Partial<ScrollPosition>) => void` | Scrolls to a pixel position of the sheet. Leave out `top` or `left` to keep that axis. Values are clamped by the browser. To restore a position, pass what `getScrollPosition` returned once the rows are in place. With `serverSide`, rows past those loaded do not exist yet. |
 | `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
+| `autoSizeColumns` | `(colKeys?: string[], options?: AutoSizeOptions) => void` | Fits columns to content. Omit `colKeys` to fit every visible column. `options` overrides the grid's `autoSizeOptions` for this call. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
+| `resetColumns` | `(parts?: ColumnResetPart[]) => void` | As the engine's `resetColumns`. Resetting visibility also opens every collapsed group header and hides `columnGroupShow: 'closed'` columns again. |
 | `exportAs` | `(format: ExportFormat, filenameOrOptions?: string \| ExportOptions) => Promise<void>` | Downloads a file. A string is the filename without extension, default `grid-export`. With no options it exports all processed rows, not only the current page, and the visible columns. Pass `ExportOptions` to choose rows and columns. See [Choosing what to export](#choosing-what-to-export). CSV uses formatted values. The XLSX sheet is named `Data`. |
-| `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline`, `progress` and `actions`. Capped at 640 px. |
+| `autoSizeColumns` | `(colKeys?: string[], options?: AutoSizeOptions) => void` | Fits columns to content. Omit `colKeys` to fit every visible column. `options` overrides the grid's `autoSizeOptions` for this call. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline`, `progress` and `actions`. Capped at 640 px. |
 | `fitColumns` | `(mode?: 'width' \| 'content') => void` | Fits the columns once. `'width'` scales the columns that can be resized to fill the grid, and `'content'` fits them to what they hold. Without `mode` it uses the grid's `fitColumns`, else `'width'`. Columns the user resized, columns with `flex` and, for `'width'`, columns with `resizable: false` are left alone. The widths are not counted as the user's own. |
 | `exportAs` | `(format: ExportFormat, filename?: string) => Promise<void>` | Downloads a file. Filename without extension, default `grid-export`. Exports all processed rows, not only the current page, and the visible columns. CSV uses formatted values. The XLSX sheet is named `Data`. |
 | `startEditing` | `(rowIndex: number, colIndex: number) => void` | Opens the editor if the cell is editable. Boolean and sparkline cells never open an editor. |
+| `editRecord` | `(rowId: RowId) => void` | Opens the record form for a row. See [Edits that wait](#edits-that-wait). |
+| `addRecord` | `(defaults?: Partial<T>) => void` | Opens the record form for a new record. |
+| `startEditing` | `(rowIndex: number, colIndex: number) => boolean` | Opens the editor if the cell is editable. Boolean and sparkline cells never open an editor. True when an editor opened. False when the cell cannot be edited or `onCellEditStart` stopped it. |
+| `stopEditing` | `(cancel?: boolean) => boolean` | Ends the open edit. Without `cancel` the editor's value is saved, as when focus leaves it. With `cancel` it is dropped. False when the edit stays open, as when `invalidEdits="block"` refused the value. True when no edit was open. In row editing it saves or cancels the row. |
+| `getEditingCell` | `() => { rowIndex: number; colIndex: number; rowId: RowId; colKey: string } \| null` | The cell being edited, or `null`. In row editing it is the cell that has focus. |
 | `setZoom` | `(zoom: number) => void` | Sets the zoom, from `0.5` to `2`. With a `zoom` prop it only fires `onZoomChange`. |
 | `focus` | `() => void` | Moves keyboard focus to the grid body. |
+| `setFullScreen` | `(on: boolean) => void` | Enters or leaves full screen. Needs `enableFullScreen`. |
+| `isFullScreen` | `() => boolean` | True while the grid is full screen. |
+| `openSideBar` | `(key?: string) => void` | Opens a side bar panel. Without a key it opens the first. |
+| `closeSideBar` | `() => void` | Closes the open side bar panel. |
+| `getSideBarPanel` | `() => string \| null` | The key of the open side bar panel, or `null`. |
+| `clearSavedState` | `() => void` | Forgets the layout saved by `persistState`. |
 
 ### Members from useCobaltGrid
 
@@ -867,7 +1471,13 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `getEvaluatedValue` | `(rowIndex: number, colIndex: number) => unknown` | Display value. Formula results are computed, and read `'…'` while formulas load. Errors come back as their code, such as `'#DIV/0!'`. |
 | `getRawFormulaOrValue` | `(rowIndex: number, colIndex: number) => unknown` | The stored value, or the formula text. |
 | `commitCellEdit` | `(rowId: RowId, colKey: ColumnKey, nextValue: unknown, label?: string, source?: CellChangeSource) => EditOutcome` | Writes one cell, records history and an audit entry, runs validation and fires `onCellValueChanged` with source `'edit'`. Asks `onBeforeCellChange` with `source`, default `'edit'`, and applies `invalidEdits` for sources that are typed. Does nothing when the value is unchanged or the row is not in the client-side row array. Returns `{ status }`: `'applied'`, `'unchanged'`, `'refused'`, or `'blocked'` or `'reverted'` with a `message`. |
-| `commitCellEdits` | `(edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[], label: string, confirm?: (mutations: CellMutation[]) => boolean) => CellEditsResult` | Writes several cells as one undo step and one `onCellValueChanged`, with source `'rowEdit'` for `onBeforeCellChange`. `confirm` sees the cells that will be written and can stop the write by returning `false`. Returns `{ ok, mutations, invalid, refused }`. With `invalidEdits="block"` nothing is written when a cell is invalid. The row editor uses it. |
+| `commitCellEdits` | `(edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[], label: string, confirm?: (mutations: CellMutation[]) => boolean, source?: 'rowEdit' \| 'revert') => CellEditsResult` | Writes several cells as one undo step and one `onCellValueChanged`, with source `'rowEdit'` for `onBeforeCellChange`. `confirm` sees the cells that will be written and can stop the write by returning `false`. Returns `{ ok, mutations, invalid, refused }`. With `invalidEdits="block"` nothing is written when a cell is invalid. The row editor uses it. |
+| `heldEdits` | `HeldEditsState` | `{ count, saving, failed }` for `holdEdits`. |
+| `getHeldEdits` | `() => HeldEdit<T>[]` | The cells changed and not saved, each with what it held before its first change. |
+| `isEditHeld` | `(rowId: RowId, colKey: ColumnKey) => boolean` | True when the cell is held. |
+| `saveEdits` | `() => Promise<boolean>` | Passes the held cells to `onSaveEdits`. `true` when saved. `false` when the save failed or one is already running. |
+| `revertEdits` | `() => void` | Puts every held cell back as one undo step. |
+| `runCheck` | `(params: CheckEditsParams<T>, fallback: string) => Promise<string \| null>` | Runs `checkEdits`. Resolves to the refusal message or `null`. Absent without `checkEdits`. |
 | `applySmartFill` | `(sourceRange: CellRange, targetRange: CellRange) => PasteResult` | Fills the target from the source. Skips non-editable cells. Cells refused by `onBeforeCellChange` or held back by `invalidEdits` count as `skipped`. |
 | `copyRangeToTSV` | `(range: CellRange, includeHeaders?: boolean, guardFormulas?: boolean) => string` | Evaluated values as tab-separated text. With `guardFormulas`, a text cell that is not a formula and starts with `=` gets a leading `'`, so Excel reads it as text. Text that already starts with `'` before such a character gets one more. The grid uses this for its clipboard copy. |
 | `pasteMatrixAt` | `(startRowIndex: number, startColIndex: number, matrix: string[][]) => PasteResult` | As `pasteTSVAt`, for text already read into rows and cells. Applies `processPasteValue` and `pasteAddsRows`. |
@@ -884,7 +1494,7 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 
 ### useCobaltGrid
 
-`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`, `onBeforeCellChange`, `invalidEdits`, `onRowsChanged`, `processCopyValue`, `processPasteValue`, `pasteAddsRows`, `labels` (an `EnterpriseLabels` for blank groups and pivot headers, which `<CobaltGrid />` fills from `localeText`) and `unreadableMessage?: (column: ColumnDef<T>) => string`, the text of the warning on a cell whose text a number or date column could not read (English when omitted). The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
+`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`, `onBeforeCellChange`, `invalidEdits`, `onCellEditRequest`, `holdEdits`, `onSaveEdits`, `checkEdits`, `onRowsChanged`, `processCopyValue`, `processPasteValue`, `pasteAddsRows`, `labels` (an `EnterpriseLabels` for blank groups and pivot headers, which `<CobaltGrid />` fills from `localeText`) and `unreadableMessage?: (column: ColumnDef<T>) => string`, the text of the warning on a cell whose text a number or date column could not read (English when omitted). The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
 
 ## Core data types
 
@@ -916,10 +1526,18 @@ Plain records passed as `rows` are wrapped. The id comes from `getRowId`, then `
 | `FilterCondition` | `operator`, `value?`, `valueTo?`, `caseSensitive?`. One condition of a `ColumnFilter`, without its column. |
 | `CustomFilterOperator` | `key: string`, `label: string`, `test: (value, filterValue, row) => boolean`, `valueless?: boolean`. A column's own condition. See `ColumnDef.filterOperators`. |
 | `FilterComponentParams` | `column`, `value`, `onChange(value)`, `close()`. What a React `filterComponent` is given. |
-| `CompoundFilter` | `logic: 'AND' \| 'OR'`, `conditions: Array<ColumnFilter \| CompoundFilter>`. Nests to any depth. The built-in UI does not create these. Set one with `setCompoundFilter`. To tell the two apart in a `conditions` list, test `'logic' in condition`. A `ColumnFilter` has `extraLogic`, not `logic`. |
+| `CompoundFilter` | `logic: 'AND' \| 'OR'`, `conditions: Array<ColumnFilter \| CompoundFilter>`. Nests to any depth. The [FilterBuilder](#filterspanel-and-filterbuilder) edits it, and the grid menus do not. Set one with `setCompoundFilter`. To tell the two apart in a `conditions` list, test `'logic' in condition`. A `ColumnFilter` has `extraLogic`, not `logic`. |
 | `PaginationState` | `enabled: boolean`, `pageIndex: number` (zero based), `pageSize: number`. |
+| `FilterParams` | The settings of `ColumnDef.filterParams`. See [Filter settings and search](#filter-settings-and-search). |
+| `FilterButton` | `'apply' \| 'reset' \| 'clear' \| 'cancel'`. A button of the filter menu. |
+| `FilterControl` | `'slider' \| 'dateRange' \| 'autocomplete' \| 'checkbox'`. The control `FilterParams.control` picks. |
+| `FilterValueOption` | `value: unknown`, `label?: string`. One entry of `FilterParams.values`. |
+| `FilterValuesParams` | `column`, `search: string`. What a `FilterParams.values` function is given. |
+| `RelativeDate` | `'today' \| 'yesterday' \| 'tomorrow' \| 'thisWeek' \| 'lastWeek' \| 'nextWeek' \| 'thisMonth' \| 'lastMonth' \| 'nextMonth' \| 'thisQuarter' \| 'lastQuarter' \| 'nextQuarter' \| 'thisYear' \| 'lastYear' \| 'nextYear' \| 'last7Days' \| 'last30Days' \| 'next7Days' \| 'next30Days'`. The value of a `relative` condition. |
+| `QuickSearchOptions` | `match?: 'all' \| 'any'`, `phrases?: boolean`, `exclude?: boolean`, `columns?: ColumnKey[]`. See `GridOptions.searchOptions`. |
+| `FilterFacets` | `counts: Map<unknown, number>`, `min: number \| string \| null`, `max: number \| string \| null`. What `engine.getFilterFacets` returns. |
 
-`FilterOperator` is `'contains' \| 'notContains' \| 'equals' \| 'notEquals' \| 'startsWith' \| 'endsWith' \| 'gt' \| 'gte' \| 'lt' \| 'lte' \| 'between' \| 'in' \| 'notIn' \| 'isEmpty' \| 'isNotEmpty' \| 'regex'`.
+`FilterOperator` is `'contains' \| 'notContains' \| 'equals' \| 'notEquals' \| 'startsWith' \| 'endsWith' \| 'gt' \| 'gte' \| 'lt' \| 'lte' \| 'between' \| 'in' \| 'notIn' \| 'isEmpty' \| 'isNotEmpty' \| 'regex' \| 'relative'`.
 
 How the operators behave is described under [Filtering](GETTING_STARTED.md#filtering).
 
@@ -929,10 +1547,57 @@ How the operators behave is described under [Filtering](GETTING_STARTED.md#filte
 | --- | --- |
 | `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`. Group keys look like `region=EMEA` and nested keys join with `::`. |
 | `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `aggregate?: boolean`. With `getDataPath` the tree is built from paths. Otherwise `parentIdField` (with optional `idField`) builds it from an adjacency list. `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). |
+| `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`, `sortColumns?`, `processColumn?`, `rowSubtotals?`, `columnSubtotals?`, `expandedRows?`, `defaultRowsExpanded?`, `filters?`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. See [Pivot tables](#pivot-tables). |
+| `PivotColumnParams` | `{ column, kind: 'value' \| 'rowTotal' \| 'subtotal', pivotValues: string[], valueColumn, aggFunc }`. What `processColumn` is given. |
+| `PivotFilter` | `{ colKey, label?, values?, total?, top? }`. See [Pivot filters](#pivot-filters). |
+| `PivotLabelOperator` | `'equals' \| 'notEquals' \| 'contains' \| 'notContains' \| 'startsWith' \| 'endsWith'`. |
+| `PivotTotalOperator` | `'gt' \| 'gte' \| 'lt' \| 'lte' \| 'equals' \| 'notEquals' \| 'between'`. |
+| `SelectAllScope` | `'filtered' \| 'page' \| 'all'`. See `selectAllScope`. |
+| `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`, `expandLevel?: number`. `expandLevel` replaces `defaultExpanded` for groups with no entry in `expandedGroups`: a group opens when it is nested less than `expandLevel` deep. Group keys look like `region=EMEA` and nested keys join with `::`. |
+| `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `expandLevel?: number` (as on `GroupingState`, for tree depth), `aggregate?: boolean`. With `getDataPath` the tree is built from paths. Otherwise `parentIdField` (with optional `idField`) builds it from an adjacency list. `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). |
 | `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. |
-| `MasterDetailConfig<T>` | `enabled`, `detailHeight?` (default 220), `isRowMaster?: (row) => boolean`. |
+| `MasterDetailConfig<T>` | `enabled`, `detailHeight?` (default 220), `isRowMaster?: (row) => boolean`, `getDetailHeight?: (row) => number \| undefined` (a height for one detail row, before `detailHeight`), `singleOpen?` (open one detail row at a time), `autoDetailHeight?` (detail rows take the height of their content) and `measuredHeights?` (set by `setDetailHeight`). See [Detail rows](#detail-rows). |
 
 When a pivot is active it takes over: grouping, tree data and master-detail are skipped. When tree data is enabled, grouping is skipped.
+
+#### Pivot tables
+
+Everything below is off or unchanged until you set it. A pivot with none of these settings builds the rows and columns it always has.
+
+- **Switch.** `engine.setPivot({ enabled })` turns the pivot on and off and keeps the other settings, so turning it on again brings back the same pivot. Set `enablePivotSwitch` for a toolbar button that does it.
+- **Sort the result.** A sort on a column the pivot made, by a header click, `engine.toggleSort(key)` or `sortModel`, orders the pivot rows. Their keys look like `pivot::2024::revenue::sum`, and a row total is `pivot::TOTAL::revenue::sum`. A sort on a source column still orders the records first, as before. With `rowSubtotals`, groups are ordered by their own totals and rows within each group. The grand total stays last. `sortColumns: 'desc'` reverses the order of the columns made from `pivotColumns`. A blank label is last either way.
+- **Change the columns.** `processColumn` is called for every column the pivot makes, with a `PivotColumnParams`, and may return settings to change, such as `title`, `width` or `align`. The `key` cannot change. It runs each time the pivot is built, so keep it quick. When `pivot` is controlled, pass the same function each render, for example from `useCallback`, because a new function counts as a change.
+- **Records behind a cell.** `getPivotRecords(row, column?)` returns the records a pivot row or cell was made from, as the rows after the pivot's filters. Give a column the pivot made for one cell, or no column for the whole row. It works for subtotal rows, subtotal columns and the grand total, and returns an empty list for a row that is not from a pivot. With `onPivotDrillDown`, the menu of a pivot cell gets Show records. Use `contextMenuItems` to add your own entry.
+- **Subtotals.** With two or more `rowGroupColumns`, `rowSubtotals: 'top' | 'bottom'` adds a row for each group above the last column, placed above or below its rows. These are group rows (`kind: 'group'`) with a `groupKey` that starts `pivot-group::`, and show the totals of the group in each value column. With two or more `pivotColumns`, `columnSubtotals: 'start' | 'end'` adds a column for each group of pivot columns, at the start or end of the group, titled Total and the label of the group. With columns subtotalled, a made column puts its parent labels in `groupHeader` as a path, so the header has a row for each level.
+- **Open and close groups.** A subtotal row has a chevron. Click it, or press Enter or Space on it, as with grouped rows. `expandedRows` holds the state by `groupKey`, and `defaultRowsExpanded` (default `true`) is the state of a group not listed. `engine.toggleGroupExpanded(groupKey)` flips one group and `engine.setPivotRowsExpanded(open)` sets them all. A closed group shows only its own row. Column groups open and close from the header row above them, as other column groups do. A closed group keeps its subtotal column, and the other columns are hidden through `hiddenColumns`. `engine.getPivotColumns()` lists every column the pivot makes, hidden or not.
+- **Grand total.** Always the last row, and not a subtotal. Its position cannot be changed.
+
+#### Pivot filters
+
+`pivot.filters` narrows the records the pivot is made from. Filters run in order and each one sees the records the one before left, so the totals and the grand total follow. Each filter names a column in `rowGroupColumns` or `pivotColumns`, and may set several of these, which must all pass:
+
+| Field | Description |
+| --- | --- |
+| `label` | `{ operator: PivotLabelOperator, value }`. Keeps labels that pass the test. Case is ignored. |
+| `values` | The labels to keep. A missing value is `(Blank)`. |
+| `total` | `{ by?, operator: PivotTotalOperator, value, value2? }`. Keeps labels whose total passes. The total is the aggregate of `valueColumns[by]` (default 0) over the label's records. `value2` ends a `between`. |
+| `top` | `{ n, by?, bottom? }`. Keeps the `n` labels with the largest total, or the smallest with `bottom`. Labels are ranked among those under the same parents, so a filter on the second row group keeps the top `n` of each parent. |
+
+A filter on a column that is not in either list is ignored. These filters are separate from the grid's own filters, which still apply first.
+
+#### Pivot panel
+
+`PivotPanel` is a React component that sets the pivot of an engine. It is not part of the grid and has no side bar of its own, so put it in any side bar or page. It has a switch for the pivot view, a list of every column with the area it is in (Not used, Rows, Columns or Values), the three areas with each field's order and the function of each value, and a live region that says where a field went. Fields can be dragged to an area, or moved with the lists and the up and down buttons. Everything the mouse does the keyboard does. Its code is a lazy part, `'pivotPanel'`, and loads when the component first shows.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `engine` | `GridEngine<T>` | required | The engine of the grid. Get it from `onGridReady` or `apiRef.current.engine`. |
+| `localeText` | `Partial<LocaleText>` | none | The same overrides as the grid. |
+| `theme` | `CobaltGridThemeSetting` | `'obsidian'` | Match the grid's `theme`. |
+| `dir` | `'ltr' \| 'rtl'` | the page's | Text direction. |
+| `className`, `style` | `string`, `React.CSSProperties` | none | Added to the panel. |
+
+`PivotPanelProps<T>` is the type of the props.
 
 #### Tree aggregation
 
@@ -1036,7 +1701,7 @@ Returned by `serializeState`. Fields: `version` (currently `1`), `columnOrder`, 
 | `pageCount` | `number` | Pages. `1` when pagination is off. |
 | `version` | `number` | Bumps on every notification. |
 | `dataVersion` | `number` | Bumps only when row data changes. |
-| `serverSide` | `ServerSideState` | `{ enabled, loading, initialLoad, error }`. `initialLoad` is true until the first block arrives. |
+| `serverSide` | `ServerSideState` | `{ enabled, loading, initialLoad, error }`, and `editable`, `moreRows` and `showingPrevious` when set. `initialLoad` is true until the first block arrives. |
 
 ## GridEngine
 
@@ -1085,8 +1750,19 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 | `addRow` | `(row: T \| GridRow<T>, index?: number, source?: string) => GridRow<T>` | Adds one row. Appends when `index` is omitted or out of range. `source` defaults to `'api'`. With `strictRowKeys` it throws on a missing or taken key. |
 | `removeRows` | `(rowIds: RowId[], source?: string) => void` | Removes rows and drops them from the selection. Unknown ids are ignored. |
 | `moveRow` | `(fromRowId: RowId, toRowId: RowId, source?: string) => boolean` | Moves a row in the stored order. Returns `false` if either id is unknown. While a sort is active the visible order does not change. |
+| `moveRows` | `(rowIds: RowId[], targetRowId: RowId, position: RowDropPosition, source?: string) => boolean` | Moves rows to land together before or after a target row, keeping their order. One `onRowsChanged` event, so one undo step. Returns `false`, and changes nothing, when the target is missing or one of the rows, or when the rows come from a server. `RowDropPosition` is `'before' \| 'after'`. |
+| `setRowHeight` | `(rowId: RowId, height: number \| null) => boolean` | Gives a row a height of at least 12 px, or with `null` takes it back. It beats `height`, `getRowHeight` and automatic height. Kept by row id. Returns `false` when nothing changed or the rows come from a server. |
+| `setRowOverscan` | `(overscan: number \| 'all') => void` | Sets how many rows are drawn beyond the visible ones. The React grid calls it for `rowOverscan`. |
+| `getRowOverscan` | `() => number` | The rows drawn beyond the visible ones. Infinite when every row is drawn. |
+| `getRowHeightOverrides` | `() => ReadonlyMap<RowId, number>` | The heights set with `setRowHeight`. |
+| `pinRows` | `(rowIds: RowId[], position: 'top' \| 'bottom' \| null) => number` | Pins rows, or with `null` unpins them. Returns how many changed. Rows keep the order they were pinned in. Does nothing for rows from a server. |
+| `getPinnedRowIds` | `() => ReadonlyMap<RowId, 'top' \| 'bottom'>` | The rows pinned with `pinRows`. |
+| `getRowPin` | `(rowId: RowId) => 'top' \| 'bottom' \| undefined` | Where a row is pinned by `pinRows` or by `setPinSelectedRows`. |
+| `setPinSelectedRows` | `(position: 'top' \| 'bottom' \| null) => void` | Keeps selected rows pinned while they are selected. Every selection change then works the rows out again, so on a very large grid it costs a pass over the rows each time. The React grid calls it for `pinSelectedRows`. |
 | `replaceRowId` | `(oldId: RowId, newId: RowId, source?: string) => boolean` | Swaps a row's key in place. The row keeps its position and data. Returns `false` if `oldId` is not a row or the keys are equal. Throws `RowKeyError` if `newId` is already used. See below. |
 | `applyTransaction` | `(tx: RowTransaction<T>) => RowTransactionResult<T>` | Adds, updates and removes in one pass. See [Row transactions](#row-transactions). |
+| `queueTransaction` | `(tx: RowTransaction<T>) => Promise<RowTransactionResult<T>>` | Collects transactions for `asyncTransactionWaitMillis`, then applies them in order as one batch. See [Queued transactions](#queued-transactions). |
+| `flushTransactions` | `() => void` | Applies the queued transactions now. |
 | `updateCell` | `(rowId: RowId, colKey: ColumnKey, value: unknown) => boolean` | Writes one cell. Returns `false` if the row or column is unknown. Uses `valueSetter` when present. Does not touch history or audit. |
 | `updateCells` | `(updates: CellUpdate[]) => number` | Writes many cells with one recompute. Returns how many applied. |
 | `setPinnedTopRows`, `setPinnedBottomRows` | `(rows: Array<T \| GridRow<T>>) => void` | Replaces pinned rows. |
@@ -1113,6 +1789,8 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `toggleSort` | `(colKey: ColumnKey, multi?: boolean) => void` | Goes to the next step of the column's sort cycle: ascending, descending, off by default. With `multi` the other sorts are kept. |
 | `getSortCycle` | `(colKey?: ColumnKey) => ReadonlyArray<SortDirection \| null>` | The cycle for a column: its own `sortCycle`, else the grid's, else `['asc', 'desc', null]`. Entries that are not `'asc'`, `'desc'` or `null` are dropped, and so are repeats. |
 | `setSortCycle` | `(cycle?: Array<SortDirection \| null>) => void` | Changes the grid's `sortCycle`. |
+| `setMultiSort` | `(rule: { key?: MultiSortKey; max?: number }) => void` | Changes `multiSortKey` and `maxSortColumns`. |
+| `isMultiSortGesture` | `(e: SortGesture) => boolean` | True when a click or key press with these modifiers adds to a multi-column sort under `multiSortKey`. |
 | `refreshOrder` | `() => void` | Settles held rows into their sorted and filtered place. Does nothing when nothing is held. See [Deferred reordering](#deferred-reordering). |
 | `setDeferReordering` | `(on: boolean) => void` | Turns the hold-until-refresh option on or off. Turning it off settles held rows. |
 
@@ -1124,7 +1802,10 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `setFilters` | `(filters: ColumnFilter[]) => void` | Replaces column filters and returns to page 1. |
 | `setColumnFilter` | `(filter: ColumnFilter \| null, colKey?: ColumnKey) => void` | Sets or clears the filter for one column. Pass `null` plus `colKey` to clear. |
 | `setCompoundFilter` | `(compoundFilter: CompoundFilter \| null) => void` | Sets the compound filter. |
-| `getFilterProblems` | `() => FilterProblemReport[]` | The filters, and the conditions of the compound filter, that do nothing useful. Each is `{ colKey, operator, reason }`. `reason` is a `FilterProblem`: `unknownColumn`, `unknownOperator`, `invalidRegex`, `regexTooLong`, `regexUnsafe` or `unreadableBetween`. Setting a filter never throws. In development, with `NODE_ENV` set to `development`, each distinct problem is also logged once with `console.warn`. |
+| `setFilterOptions` | `(options: { ignoreAccents?, searchOptions?, externalFilter? }) => void` | Changes how filters and quick search match, then filters again and returns to page 1. A setting left out goes back to its default. The grid props of the same names call it. |
+| `refreshExternalFilter` | `() => void` | Runs `externalFilter` again. Call it after something the function reads has changed. |
+| `getFilterFacets` | `(colKey: ColumnKey) => FilterFacets` | Rows per value, and the smallest and largest value, of a column, among the rows that pass every other filter, quick search and `externalFilter`. Counts are keyed as a set filter keys values. Empty on a server-side grid. It reads every row, so call it when a menu opens and not per frame. |
+| `getFilterProblems` | `() => FilterProblemReport[]` | The filters, and the conditions of the compound filter, that do nothing useful. Each is `{ colKey, operator, reason }`. `reason` is a `FilterProblem`: `unknownColumn`, `unknownOperator`, `invalidRegex`, `regexTooLong`, `regexUnsafe`, `unreadableBetween` or `unknownRelativeDate`. Setting a filter never throws. In development, with `NODE_ENV` set to `development`, each distinct problem is also logged once with `console.warn`. |
 | `clearFilters` | `() => void` | Clears column filters, the compound filter and quick search. |
 | `setPagination` | `(partial: Partial<PaginationState>) => void` | Merges paging settings. |
 | `setPageIndex` | `(pageIndex: number) => void` | Zero based. Clamped during recompute. |
@@ -1141,6 +1822,8 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `setColumnHidden` | `(colKey: ColumnKey, hidden: boolean) => void` | Shows or hides one column. |
 | `setColumnsHidden` | `(colKeys: ColumnKey[], hidden: boolean) => void` | Several columns, one layout pass. |
 | `moveColumn` | `(fromKey: ColumnKey, toKey: ColumnKey) => void` | Moves a column to the target's position. It adopts the target's pin zone. |
+| `resetColumns` | `(parts?: ColumnResetPart[]) => void` | Puts the column layout back as the column definitions give it: order, `width`, `hidden` and `pinned`. `parts` is a list of `'order'`, `'widths'`, `'visibility'` and `'pinning'` and resets only those. Sorting, filters and grouping stay. A width the user set stops counting as theirs. |
+| `canMoveColumn` | `(fromKey: ColumnKey, toKey: ColumnKey, position?: 'before' \| 'after') => boolean` | Whether a person may make this move. `false` for a column with `reorderable: false` or `lockPosition`, for a move that would shift a `lockPosition` column, and for a `lockPinned` column moved into another pinned zone. The header drag, the keyboard move and the touch drag ask it. `moveColumn` does not. |
 
 ### Selection and editing state
 
@@ -1150,11 +1833,15 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `setSelectionRanges` | `(ranges: CellRange[]) => void` | Replaces the ranges. |
 | `setEditingCell` | `(address: CellAddress \| null) => void` | Opens or closes the editor state. |
 | `toggleRowSelection` | `(rowId: RowId, selected?: boolean) => void` | Toggles, or sets when `selected` is given. Does not select a row `isRowSelectable` refuses. In single mode selecting replaces the selection. |
-| `selectAllRows` | `(selected: boolean) => void` | Selects every row `isRowSelectable` allows across all pages, or clears. Group and detail rows are never selected. Selects nothing in single mode. |
+| `selectAllRows` | `(selected: boolean) => void` | Selects every row `isRowSelectable` allows within `selectAllScope`, by default across all pages, or clears. With a server-side source that has `getRowIds`, it then adds the ids the server returns, unless the selection changed meanwhile. Group and detail rows are never selected. Selects nothing in single mode. |
 | `setSelectedRowIds` | `(rowIds: Iterable<RowId>) => void` | Replaces the selection, skipping rows `isRowSelectable` refuses. Keeps the first id in single mode. |
 | `isRowSelectable` | `(row: GridRow<T> \| undefined) => boolean` | True when the row may be selected. |
 | `getSelectionMode` | `() => 'single' \| 'multiple'` | The current selection mode. |
-| `setSelectionOptions` | `(options: { selectionMode?, isRowSelectable? }) => void` | Changes the mode or the function. Moving to single mode keeps one selected row. The React grid calls it for you. |
+| `getGroupSelection` | `(row: GridRow<T>) => 'none' \| 'some' \| 'all' \| null` | With `groupSelectsChildren`, how many rows under a group row, or a tree parent and its descendants, are selected. `null` for any other row. Rows `isRowSelectable` refuses are not counted. |
+| `toggleGroupSelection` | `(row: GridRow<T>, selected?: boolean) => boolean` | With `groupSelectsChildren`, selects the rows under a group or tree parent, or clears them when all are selected. `selected` forces one. Returns false when the row is not such a parent. One change of the selection. |
+| `getSelectAllScope` | `() => SelectAllScope` | What select-all covers. |
+| `getSelectAllRows` | `() => GridRow<T>[]` | The rows select-all covers, before `isRowSelectable` is applied. |
+| `setSelectionOptions` | `(options: { selectionMode?, isRowSelectable?, selectAllScope?, groupSelectsChildren? }) => void` | Changes the mode, the function or the scope of select-all. Moving to single mode keeps one selected row. The React grid calls it for you. |
 | `getSelectableVersion` | `() => number` | Changes whenever `isRowSelectable` is replaced. For callers that cache counts of selectable rows. |
 | `setValidationErrors` | `(errors: Record<string, ValidationResult>) => void` | Replaces the error map. |
 
@@ -1226,13 +1913,24 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | Method | Signature | Description |
 | --- | --- | --- |
 | `setGrouping` | `(grouping: Partial<GroupingState>) => void` | Merges grouping settings. |
+| `toggleGroupExpanded` | `(groupKey: string) => void` | Flips one group. A key that starts `pivot-group::` flips a pivot row group. |
 | `toggleGroupExpanded` | `(groupKey: string) => void` | Flips one group. |
+| `setColumnAggFunc` | `(colKey: ColumnKey, aggFunc: AggregationFnName \| null \| undefined) => void` | Sets the total a column shows on group rows, totals rows and the grand total, over the column's own `aggFunc`. `null` shows none, `undefined` goes back to the column's own. The choice is kept when the columns are set again, and is not part of `serializeState`. |
+| `expandAll` | `() => void` | Opens every group, or every tree node when tree data is on. Forgets what the user opened or closed before. Does nothing for server-side groups, whose keys are not all known. |
+| `collapseAll` | `() => void` | Closes every group or tree node. |
+| `expandToLevel` | `(level: number) => void` | Opens the groups or tree nodes nested less than `level` deep and closes the rest. `1` opens the top level, so its children show. Sets `expandLevel` on the grouping state or tree config. Server-side groups only close. |
 | `setTotals` | `(totals: Partial<TotalsState>) => void` | Turns group totals rows and the grand totals row on, moves them or turns them off with `null`. See [Group and grand totals](#group-and-grand-totals). |
 | `setTreeData` | `(treeData: Partial<TreeDataConfig<T>>) => void` | Merges tree settings. |
 | `toggleTreeNodeExpanded` | `(nodeId: string) => void` | Flips one tree node. |
 | `setPivot` | `(pivot: Partial<PivotConfig>) => void` | Merges pivot settings. |
+| `setPivotRowsExpanded` | `(open: boolean) => void` | Opens or closes every row group of a pivot with `rowSubtotals`. |
+| `getPivotColumns` | `() => ColumnDef<T>[]` | Every column the pivot makes, including ones hidden by a closed column group. Empty when the pivot is off. |
 | `toggleMasterRowExpanded` | `(rowId: RowId) => void` | Opens or closes a master row's detail. |
 | `setMasterDetail` | `(config: Partial<MasterDetailConfig<T>>) => void` | Merges master-detail settings: `enabled`, `detailHeight` and `isRowMaster`. Rows are worked out again. |
+| `toggleMasterRowExpanded` | `(rowId: RowId, expanded?: boolean) => void` | Opens or closes a master row's detail, or sets it when `expanded` is given. With `singleOpen`, opening one closes the others. |
+| `setExpandedMasterRows` | `(rowIds: Iterable<RowId>) => void` | Replaces the open detail rows. With `singleOpen` only the first id is kept. Does nothing when the set is the same. |
+| `setDetailHeight` | `(masterRowId: RowId, height: number \| null) => void` | Gives a detail row the height its content needs, at least 24 px, or with `null` takes it back to `getDetailHeight` or `detailHeight`. The React grid calls it for `autoDetailHeight`. |
+| `setMasterDetail` | `(config: Partial<MasterDetailConfig<T>>) => void` | Merges master-detail settings: `enabled`, `detailHeight`, `isRowMaster`, `getDetailHeight`, `singleOpen` and `autoDetailHeight`. Rows are worked out again. |
 
 ### Layout
 
@@ -1261,6 +1959,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | --- | --- | --- |
 | `ensureRowsLoaded` | `(startRow: number, endRow: number) => void` | Loads the blocks covering both inclusive row indexes. Safe to call on every scroll frame. |
 | `setServerSide` | `(source: ServerDataSource<T> \| null) => void` | Swaps the data source after the engine was made. The cached blocks are dropped, answers still in flight are ignored and the first block loads at once. `null` goes back to client-side rows. |
+| `fetchServerRows` | `(options?: ServerFetchOptions) => Promise<ServerFetchResult<T>>` | Reads every row for the sort, filters and search now in use, from the data source, a block after another. Nothing is cached and the grid is not touched. Rejects with an error named AbortError when `signal` aborts. See [Exporting every row from the server](#exporting-every-row-from-the-server). |
 | `refreshServerSide` | `() => void` | Drops every cached block and refetches the current viewport. |
 | `updateServerRow` | `(rowId: RowId, patch: Partial<T>) => boolean` | Merges `patch` into a loaded row, found by key, without a refetch. Returns `false` when no cached block holds the row. |
 | `markServerBlocksStale` | `(blocks?: number[]) => void` | Marks cached blocks stale, all of them when `blocks` is omitted. Their old rows stay on screen. Stale blocks in view refetch at once and the rest when next in view. The scroll position is kept. A failed refetch keeps the old rows and the stale mark. |
@@ -1275,7 +1974,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | Method | Signature | Description |
 | --- | --- | --- |
 | `serializeState` | `() => SerializedGridState` | Snapshot of column and query state. |
-| `restoreState` | `(snapshot: Partial<SerializedGridState>) => RestoreReport` | Applies the fields that are present, after checking them. Columns must exist, filter operators and sort directions must be known, `pageSize` must be a whole number from 1 to 10000 and widths must be finite and above zero. Anything else is left out and listed in `dropped` as `{ path, reason }`. A regex filter that is refused is kept and shows in `getFilterProblems`. Widths restored for a `flex` column are ignored until the user resizes that column. |
+| `restoreState` | `(snapshot: Partial<SerializedGridState>, options?: { only?: Array<keyof SerializedGridState> }) => RestoreReport` | Applies the fields that are present, after checking them. Columns must exist, filter operators and sort directions must be known, `pageSize` must be a whole number from 1 to 10000 and widths must be finite and above zero. Anything else is left out and listed in `dropped` as `{ path, reason }`. A regex filter that is refused is kept and shows in `getFilterProblems`. Widths restored for a `flex` column are ignored until the user resizes that column. | `only` applies just the named fields of the snapshot, so a saved view can restore its columns and leave the sort and filters as they are.
 
 ## Server-side row model
 
@@ -1286,11 +1985,14 @@ Pass a `ServerDataSource` as the `serverSide` option. The grid then keeps no cli
 | `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20). |
 | `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]` (one condition each), `compoundFilter?: CompoundFilter \| null`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
 | `ServerBlockResponse<T>` | `rows: T[]`, `totalRows: number`, and for a group level `groups?: ServerGroup[]`. |
-| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
+| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), `keepPreviousRows?: boolean`, `tree?: ServerTreeOptions<T>`, `paging?: 'page' \| 'cursor'`, `cacheTtl?: number`, `cache?: ServerBlockCache<T>`, `levels?: ServerLevelOptions[]`, `customAggregates?: boolean`, `onLoadError?: (error: ServerLoadError) => void`, and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
+| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`, with `paging` the fields `page?: number`, `pageSize?: number` and `cursor?: unknown`, and with `tree` the field `treePath?: RowId[]`. |
+| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, `nextCursor?: unknown`, `grandTotal?: Record<ColumnKey, unknown>`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
+| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). `getRowIds?: (query) => Promise<RowId[]>` lets select-all cover rows not loaded yet: it resolves with the id of every row that passes the query, which has the fields of `ServerBlockRequest` without `startRow` and `endRow`. With `selectAllScope: 'all'` its filters and search are empty. It is not called for server-side groups or when `selectAllScope` is `'page'`. If it fails, the rows loaded stay selected. |
 | `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
 | `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
 | `ServerGroup` | `key: unknown` (`null` for empty cells), `count: number`, `aggregates?: Record<ColumnKey, unknown>`. |
-| `ServerAggregate` | `colKey: ColumnKey`, `fn: 'sum' \| 'avg' \| 'min' \| 'max' \| 'count'`. |
+| `ServerAggregate` | `colKey: ColumnKey`, `fn: 'sum' \| 'avg' \| 'min' \| 'max' \| 'count'`, and with `customAggregates` also `'first' \| 'last' \| 'distinctCount' \| 'custom'`. |
 
 Behaviour to know:
 
@@ -1299,11 +2001,15 @@ Behaviour to know:
 - `@cobalt-grid/sync` puts only what protocol version 1 can say on the wire. It flattens an AND-only `compoundFilter` into `filters`, so `qty > 1 AND qty < 5` becomes two filters on one column, which the protocol allows. It does not send an OR. A request with an OR over several conditions rejects with a `bad_request` error, and the grid shows its error overlay with the reason. Operators the server does not know, such as a column's own, go on the wire by key and the server answers `bad_request`. See [the protocol](PROTOCOL.md#filtering).
 - A change to sort, filters, quick search or group columns drops the cache and starts again from the top. A response that arrives for an older query is discarded.
 - A rejected `getRows` shows the error overlay with a Retry button and leaves the cache unchanged.
+- `keepPreviousRows: true` on the data source keeps the rows of the last query on show while a new sort, filter, search or refresh loads, in place of loading rows. They are dropped when every block asked for first under the new query has arrived. A failed load keeps them, with the error overlay, and a retry works as usual. An answer to a query that was replaced is discarded as always. While they show, `state.serverSide.showingPrevious` is `true`, the viewport has `aria-busy` and the data attribute `data-cg-previous`, and the rows cannot be edited. Flat grids only: with group columns the loading rows show as before. The engine methods `setQuery(query)`, `getGrandTotal()`, `isShowingPrevious()`, `getPreviousRow(index)` and `getPreviousBlocks()` on `ServerSideRowModel` back it.
+- Cache. `cacheTtl` is the time in milliseconds a loaded block is trusted. An older block keeps showing and is fetched again when it is next in view, as a stale block is. `cache` is a `ServerBlockCache` that keeps responses outside the grid. It is asked first for each block, by a key made from the whole request, so a block seen under the same sort and filter is not asked for again, even after the query changed and came back. A block that is stale, or fetched after `refreshServerSide()`, skips the lookup, and the response is kept either way. `refreshServerSide()` also calls `cache.clear()` when it exists. `createServerCache({ ttl?, maxEntries? })` is a cache in memory, with a lifetime in milliseconds for each entry and a limit of 200 entries by default, the least recently used going first. A cache must not be shared between data sources that serve different data. An answer from the cache for a query that has since changed is discarded like any other.
+- `levels` sets `blockSize` and `maxCachedBlocks` for each level of server-side groups. Index 0 is the outermost groups, and the index after the last group column is the rows. A level left out uses the data source's own values.
+- `onLoadError(params)` on the data source is called for each failed load of the query now in use. `params` is a `ServerLoadError`: `error` (what `getRows` rejected with), `message`, `startRow` and `endRow` (the rows in view that were being loaded), `query` (the sort, filter and search it was asked under) and `retry()`. `retry` asks for the same rows again, and does nothing once the query or the data source has changed. A failure that answers an old query or an old data source is not reported. A callback that throws is ignored.
 - Row ids come from `getRowId(data, index)` when it is set, where `index` is the position in the whole result set. Otherwise they come from the record's `id` property, or `ssrm-<index>` when it has none. With `strictRowKeys`, a block with a missing key, or a key repeated inside the block, fails to load and shows the error overlay.
 - Rows are not stored in `rawRows`. Without `updateRows` the grid is read-only: cells do not edit, and paste, fill, clear and undo do nothing. Call `refreshServerSide()` after changing data on the server. With `updateRows`, see [Editing server-side rows](#editing-server-side-rows).
 - Groups load on demand. See [Server-side grouping](#server-side-grouping). The column menu still hides "Group by" in this mode, so set `grouping.columns` in the options or with `setGrouping`.
-- Pagination is ignored. The set filter lists only a column's `options`.
-- `exportAs` exports only the rows that are currently loaded.
+- Pagination is ignored, unless the data source sets `paging`. See [Pages](#pages). The set filter lists only a column's `options`.
+- `exportAs` exports only the rows that are currently loaded, unless `allFromServer` is set.
 
 ### Editing server-side rows
 
@@ -1321,6 +2027,11 @@ Give the data source `updateRows`, `addRows` or `removeRows` and the grid sends 
 | `ServerRowChange<T>` | `id: RowId`, `changes: Record<ColumnKey, unknown>` (the new value of each edited cell, by column key), `row: T` (the row as shown, with the edit applied). |
 | `ServerEditResult` | `rejected?: ServerRefusal[]`, `totalRows?: number` (for `addRows` and `removeRows`, the new row count). |
 | `ServerRefusal` | `id: RowId`, `colKey?: ColumnKey` (leave out to refuse every edited cell of the row), `message: string`, `code?: string`, `value?: unknown` (what the cell goes back to). |
+| `ServerBlockCache<T>` | `get(key: string)`, returning a `ServerBlockResponse<T>`, `undefined`, or a promise of either, `set(key: string, response)` and `clear?()`. |
+| `ServerTreeOptions<T>` | `hasChildren: (data: T) => boolean`. |
+| `ServerLevelOptions` | `blockSize?: number`, `maxCachedBlocks?: number`. |
+| `ServerCacheOptions` | `ttl?: number` (milliseconds, default no limit), `maxEntries?: number` (default 200). `createServerCache(options)` returns a `ServerBlockCache` in memory. |
+| `ServerLoadError` | `error: unknown`, `message: string`, `startRow: number`, `endRow: number`, `query: Omit<ServerBlockRequest, 'startRow' \| 'endRow'>`, `retry: () => void`. |
 | `ServerEditError` | `kind: 'update' \| 'add' \| 'remove'`, `message: string`, `code?: string`, `rowIds?: RowId[]`. |
 
 How an edit goes:
@@ -1341,6 +2052,37 @@ Things to know:
 - Server-side groups edit too. A group row, and a totals row, never edit.
 - `@cobalt-grid/sync` is unchanged. It still pushes into the grid through `updateServerRow` and `markServerBlocksStale`.
 
+### Pages
+
+Set `paging` on the data source, and turn on the grid's `pagination`, and the grid shows one page at a time with the pager. Each page is one request of `pagination.pageSize` rows, in place of blocks, so `blockSize` is ignored. Nothing changes without `paging`, where `pagination` is still ignored for server-side data.
+
+- `paging: 'page'` asks by number. The request has `page` (from 0), `pageSize`, and `startRow` and `endRow` as always, so a server that pages by offset needs no change. Any page can be reached from any other. Pages already seen stay in the cache, up to `maxCachedBlocks`.
+- `paging: 'cursor'` asks for a page with the `cursor` that the page before it returned as `nextCursor`. The first page has no `cursor`. A response with `nextCursor` has a next page, even without `hasMore`. Without `nextCursor`, or with `null`, it is the last page. Only the pages seen and the next one can be reached, so `state.pageCount` is the number of pages seen plus the next, and a page number beyond that goes back to the last that can be asked for. The last page button goes to the next page. A refresh, or a change to the sort, filter or search, forgets the cursors and goes back to the first page.
+- The response may give `totalRows`, and then `state.pageCount` is the real number of pages. Without it the pager grows as pages are seen, as in [Unknown total](#unknown-total).
+- A change to the page size drops the cache and asks again, and answers to the old size are discarded. A change to sort, filters or search drops the pages as before.
+- `state.visibleRows` and `state.processedRows` hold the rows of the page, with holes until it arrives. `state.totalRowCount` and `state.filteredRowCount` are the rows on all pages.
+- Flat grids only. With group columns the grid loads groups as before.
+- `@cobalt-grid/sync` does not set `paging`.
+
+### Server-side tree data
+
+Turn on `treeData.enabled` and give the data source a `tree` option, and the tree loads one level at a time:
+
+1. The first request has `treePath: []`. Answer with the top rows as usual, with `totalRows`, or `hasMore` for an unknown total.
+2. `tree.hasChildren(data)` says for each row of a response whether it has children. The grid draws the expand arrow for those rows, closed.
+3. When the user opens a row, the grid shows loading rows for its children at once and asks for them with `treePath` holding the ids of the rows on the way down, such as `['a', 'a1']`. Answer with the children in the same shape. The ids must tell rows apart within a level, and should be stable, so set `getRowId` or send an `id`.
+4. Every level has its own block cache, sized by `blockSize` and `maxCachedBlocks`, or by `levels` (index 0 is the top rows, 1 the children of a top row, and so on). Closing a row keeps what was loaded.
+
+Rows start closed and `treeData.defaultExpanded` is ignored. A row is open when `treeData.expandedIds` has its id set to `true`. `toggleTreeNodeExpanded(id)` works as before, and so do the arrow and the keyboard.
+
+- A change to sort, filters or search drops every level and loads the top rows again. Whether a filter keeps the parents of matching rows is for your server to decide. A response for an older query is discarded.
+- Rows are ordinary data rows. They edit, select and copy as any server-side row does, and edits go through `updateRows` by id. An add or remove marks every level stale. Stale levels in view fetch again, and keep their old rows meanwhile.
+- `markServerGroupsStale()` marks the levels stale, and `refreshServerSide()` drops them. Rows that were open open again as their parents arrive.
+- Turning `treeData.enabled` on or off with `setTreeData` refetches.
+- Without `tree`, `treeData` works on the rows the grid holds, as before. Group columns are ignored while the tree is on. Pagination, `paging` and `keepPreviousRows` do not apply to it.
+- Parent rows do not take aggregates from the grid. Send them in the row data.
+- `@cobalt-grid/sync` does not set `tree`.
+
 ### Unknown total
 
 A response may leave out `totalRows`. Say whether more follows with `hasMore`.
@@ -1350,8 +2092,18 @@ A response may leave out `totalRows`. Say whether more follows with `hasMore`.
 - The status bar shows `n+`, and `aria-rowcount` is `-1`, which the ARIA specification gives for an unknown count.
 - Group levels work the same, one level at a time, including the groups themselves.
 - A response with `totalRows` ends the unknown state at once. `setServerTotalRows` does too.
-- An export holds only the rows loaded, and says so.
+- An export holds only the rows loaded, and says so, unless it fetches all rows. See [Exporting every row from the server](#exporting-every-row-from-the-server).
 - `@cobalt-grid/sync` always has a total, because its protocol requires one.
+
+### Totals from the server
+
+A server-side grid cannot add up rows it does not hold, so the server does it.
+
+- With `grandTotal` on, every request carries `aggregates`: one `{ colKey, fn }` for each column whose `aggFunc` is `sum`, `avg`, `min`, `max` or `count`. Answer with `grandTotal` in the response, the value of each asked column by column key, over every row that passes the filters and search. The grid pins it as the grand totals row, at the top or bottom as set. Send it with every block of the first level. A response without it leaves the last value, until the sort, filter, search or group columns change. Then the row goes until a response brings a new one. `keepPreviousRows` keeps the old value until then.
+- A grouped grid reads `grandTotal` from the response for the outermost level, and still gets the group values from each group's `aggregates`.
+- `customAggregates: true` on the data source asks for every column's `aggFunc`, not only the five. The names `first`, `last` and `distinctCount` go as they are. A column whose `aggFunc` is a function goes as `fn: 'custom'`, because only the server can run it. The server decides what each means and answers by column key. Without the option nothing changes in the requests.
+- Group totals rows (`groupTotals`) are not drawn for server-side groups.
+- `@cobalt-grid/sync` sends only the five functions, only for grouped requests, and does not carry a grand total, because protocol version 1 has none.
 
 ### Server-side grouping
 
@@ -1361,7 +2113,7 @@ Set `grouping.columns` on a grid that has a data source. The grid then asks for 
 2. When the user opens a group, the grid shows skeleton rows for its children at once and asks for them with `groupKeys` holding the group values on the way down, such as `['Acme']`. Fewer keys than `groupColumns` asks for the groups of the next column. As many asks for the rows of the innermost group, which you answer with `rows` as usual.
 3. Every group keeps its own block cache, sized by `blockSize` and `maxCachedBlocks`. Closing a group keeps what was loaded.
 
-`aggregates` lists the columns whose `aggFunc` is `sum`, `avg`, `min`, `max` or `count`. Return the values in each group's `aggregates`, keyed by column key, and they show on the group row. Other aggregation functions are not sent.
+`aggregates` lists the columns whose `aggFunc` is `sum`, `avg`, `min`, `max` or `count`. Return the values in each group's `aggregates`, keyed by column key, and they show on the group row. Other aggregation functions are not sent, unless the data source sets `customAggregates`.
 
 Server-side groups start closed. `defaultExpanded` is ignored. A group is open only when `grouping.expandedGroups` has its key set to `true`. The key is `` `${column}=${JSON.stringify(value)}` `` joined by `::` for nested levels, such as `status="open"::active=true`, and `status=null` for the group of empty cells. `toggleGroupExpanded(groupKey)` works as for client-side groups.
 
@@ -1369,9 +2121,9 @@ If the server answers a grouped request with plain `rows`, the grid shows them a
 
 When data changes on the server, call `markServerGroupsStale(paths)` with the group values of the rows that changed. The sync package does this for pushed changes.
 
-`ServerGroupTree<T>` holds the group levels and their block caches. It is the `groups` member of the enterprise engine. Its public methods are `subscribe(listener)`, `reset()`, `setQuery(query)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `markStale(paths?)` and `updateRow(rowId, patch)`. You rarely need it directly.
+`ServerGroupTree<T>` holds the group levels and their block caches. It is the `groups` member of the enterprise engine. Its public methods are `subscribe(listener)`, `reset()`, `setQuery(query)`, `getGrandTotal()`, `bypassCache()`, `getCachedBlockCount()`, `getStaleBlockCount()`, `markStale(paths?)` and `updateRow(rowId, patch)`. You rarely need it directly.
 
-`ServerSideRowModel<T>` is the class behind the flat case. Its methods are `subscribe(listener)`, `getTotalRows()`, `hasMoreRows()`, `findRow(rowId)`, `mapRow(rowId, fn)`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
+`ServerSideRowModel<T>` is the class behind the flat case. Its methods are `subscribe(listener)`, `getBlockSize()`, `resize(blockSize)`, `isSized()`, `lastReachableBlock()`, `setQuery(query)`, `isShowingPrevious()`, `getPreviousRow(index)`, `getPreviousBlocks()`, `getTotalRows()`, `hasMoreRows()`, `findRow(rowId)`, `mapRow(rowId, fn)`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
 
 ## Group and grand totals
 
@@ -1389,10 +2141,10 @@ When data changes on the server, call `markServerGroupsStale(paths)` with the gr
 - Totals rows are not editable, selectable or sortable, are not counted in `filteredRowCount` and `totalRowCount`, and take no part in A1 formula row numbering. They can be copied. The label is the first visible column with no `aggFunc`.
 - A CSV and an XLSX file hold the group totals rows where they are, and the grand total as the first or last row. Other formats hold the group totals rows only.
 - The labels come from `localeText`: `pivotTotal` ("Total {name}", with the group's value as the name) and `pivotGrandTotal`. With your own engine, `createEnterprisePipelineHook({ labels })` sets them.
-- Works with client-side grouping at any depth, with no grouping (a grand total only) and with pagination. Left out for tree data, pivots and server-side grids, which keep their own totals.
+- Works with client-side grouping at any depth, with no grouping (a grand total only) and with pagination. Left out for tree data and pivots, which keep their own totals. Server-side grids take the grand total from the server. See [Totals from the server](#totals-from-the-server).
 - The custom element draws group totals rows. It does not draw the pinned grand total, because it has no pinned rows.
 - `buildGroupedRows` takes a fifth argument, `{ totals?: TotalsPosition | null }`.
-- A pipeline hook may have `grandTotal(rows, state)` that returns the grand totals row or `null`. The enterprise hook has one.
+- A pipeline hook may have `grandTotal(rows, state)` that returns the grand totals row or `null`, and `serverGrandTotal(values, state)` for the values a server gave. The enterprise hook has both.
 
 ## Row transactions
 
@@ -1419,6 +2171,17 @@ When data changes on the server, call `markServerGroupsStale(paths)` with the gr
 | `unmatchedRemoves` | `RowId[]` | Keys in `remove` that matched no row. |
 
 An empty transaction does not notify. A transaction that only updates fires no row event, because no row was added, removed or moved. With `strictRowKeys`, a missing or duplicate key throws a `RowKeyError` before anything is changed. Strict mode accepts an add of a key that the same transaction removes.
+
+### Queued transactions
+
+A feed that sends many small updates a second can call `engine.queueTransaction(tx)` instead of `applyTransaction`. Transactions queued within `asyncTransactionWaitMillis` (a `GridOptions` field, default 50) are applied together, in the order they were queued, inside one `engine.batch`. That costs one pipeline pass and one notification for the whole burst.
+
+- The promise resolves with that transaction's own `RowTransactionResult`.
+- A transaction that fails, for example a repeated key under `strictRowKeys`, rejects its own promise and changes nothing. The others still run.
+- `engine.applyTransaction` first applies anything queued, so a direct call never overtakes a queued one.
+- `engine.flushTransactions()` applies the queue at once. `destroy` drops it and rejects what was waiting.
+- `onRowsChanged` fires once for each queued transaction, after the batch is applied.
+- Queued transactions are not undoable unless you give them a `source`, as with `applyTransaction`.
 
 ### Deferred reordering
 
@@ -1451,11 +2214,13 @@ These pure functions power the engine and can be used on their own.
 | `formatCellValue(value, row, column)` | Display text. `valueFormatter` first, then the data type formatter (`true` or `false`, numbers, currency and dates). Uses the column's `locale`, or en-US numbers and `yyyy-mm-dd` dates without one. |
 | `toISODate(value)` | The calendar day of a `Date` or date text as `yyyy-mm-dd`, or `null`. A `Date` at exactly midnight UTC is that UTC day. Any other is its day in local time. |
 | `toWallClockMs(value)` | The date and time a value shows, as milliseconds whose UTC fields hold it, or `null`. |
-| `naturalCollator(locale?)`, `foldCase(text, locale?)` | The collator that sorts text and set-filter values, and the lower-casing that search and text filters use. With a `locale` the collator follows it and `foldCase` folds Turkish, Azeri and Lithuanian capitals correctly. Without one they follow the host and `toLowerCase()`. No accents are folded. |
+| `naturalCollator(locale?)`, `foldCase(text, locale?)` | The collator that sorts text and set-filter values, and the lower-casing that search and text filters use. With a `locale` the collator follows it and `foldCase` folds Turkish, Azeri and Lithuanian capitals correctly. Without one they follow the host and `toLowerCase()`. No accents are folded. See `ignoreAccents` for that. |
 | `numberToEditText(n, locale)`, `normalizeNumberText(text, locale)` | A number as the locale types it, and typed text in the form JavaScript reads. |
 | `filterValueKey(value, column)` | What a set filter compares. Date columns compare days. |
-| `filterRows(rows, columns, filters, compoundFilter, quickSearch, searchCache?)` | Applies column filters, the compound filter and quick search. |
-| `compileColumnFilter(filter, column)` | Turns a filter into a reusable predicate. A regex that is invalid or refused matches nothing, and only the first 500 characters of a cell are tested. |
+| `filterRows(rows, columns, filters, compoundFilter, quickSearch, searchCache?, options?)` | Applies column filters, the compound filter and quick search. `options` is a `FilterRowsOptions`: `ignoreAccents?`, `now?` (the moment `relative` conditions count from), `search?` (a `QuickSearchOptions`) and `external?` (your own test). |
+| `FilterRowsOptions` | The type of the `options` of `filterRows`. |
+| `computeFacets(rows, columns, filters, compound, quickSearch, options, column)` | What `engine.getFilterFacets` runs: counts per value and the range of one column, among the rows that pass every filter except the column's own. Returns a `FilterFacets`. |
+| `compileColumnFilter(filter, column, env?)` | Turns a filter into a reusable predicate. A regex that is invalid or refused matches nothing, and only the first 500 characters of a cell are tested. |
 | `validateFilter(filter, columns)` | Why a filter does nothing useful, as a `FilterProblem`, or `null`. Never throws. |
 | `regexRefusal(pattern)` | `'regexTooLong'`, `'regexUnsafe'` or `null`. Refuses a pattern longer than 200 characters, a repeated group (`*`, `+` or `{n,m}` above 1) that holds a quantifier or a quantified group, a repeated group with alternatives that do not each start with a different plain character, and more than three open-ended quantifiers in all. It is cautious and does not prove a pattern safe. It does not look at back references. |
 | `filterConditions(filter)` | A column filter as single-condition filters, the first condition and then `extraConditions`. `null` when `extraConditions` is not a list of objects. |
@@ -1476,7 +2241,8 @@ These pure functions power the engine and can be used on their own.
 | `computeAggregation(aggFunc, values, rows)` | One aggregate. |
 | `buildGroupedRows(rows, columns, grouping, labels?, options?)` | Group rows with aggregates. `labels` is an `EnterpriseLabels`. `options.totals` adds a totals row to each open group, see [Group and grand totals](#group-and-grand-totals). |
 | `buildTreeRows(rows, treeConfig, columns?)` | Tree flattening. Pass `columns` and set `treeConfig.aggregate` to aggregate up the tree. |
-| `buildPivotTable(rows, sourceColumns, pivot, labels?)` | Returns `{ columns, rows }`. |
+| `buildPivotTable(rows, sourceColumns, pivot, labels?, sortModel?)` | Returns `{ columns, rows }`. A `sortModel` entry for a column the pivot made orders the rows. |
+| `getPivotRecords(row, column?)` | The records a pivot row or cell was made from. See [Pivot tables](#pivot-tables). |
 | `interleaveMasterDetailRows(rows, state)` | Inserts detail rows under open masters. |
 | `resolveCellSpans(rows, columns)` | Resolves `colSpan` and `rowSpan` into a `Map<'row:col', CellSpanInfo>`. |
 | `createEnterprisePipelineHook(options?)` | The hook that applies pivot, tree, grouping and master-detail. `options.labels` is an `EnterpriseLabels`. The hook has `setLabels(labels)`, and the engine needs `invalidateCaches()` after it to show them. |
@@ -1656,7 +2422,7 @@ The React grid does not use the dependency graph. It evaluates each visible cell
 | `normalizeRange(range)` | Returns `{ minRow, maxRow, minCol, maxCol }`. |
 | `isCellInRanges(rowIndex, colIndex, ranges)` | Hit test. |
 | `computeSelectionStats(ranges, getValue)` | Returns `{ count, numericCount, sum, avg, min, max }`. Overlapping ranges count each cell once. |
-| `computeSmartFill(sourceRange, targetRange, getValue)` | Returns `FillCellResult[]` (`{ rowIndex, colIndex, value }`). Continues numeric progressions, ISO dates and `Date` values (daily or monthly), weekday and month names, text with a trailing number, and shifts relative formula references. Anything else repeats the source cyclically. |
+| `computeSmartFill(sourceRange, targetRange, getValue, rule?)` | Returns `FillCellResult[]` (`{ rowIndex, colIndex, value }`). Continues numeric progressions, ISO dates and `Date` values (daily or monthly), weekday and month names, text with a trailing number, and shifts relative formula references. Anything else repeats the source cyclically. `rule` is a `FillRule`, asked first for each cell. |
 | `serializeRangeToTSV(range, getValue, headers?)` | Tab-separated text with Excel-style quoting. |
 | `parseClipboardMatrix(text)` | Parses quoted tab-separated text into `string[][]`. |
 | `isUnreadableEntry(value, column)` | True when a number or date column holds text that could not be read as one. Formulas, empty text and values that are not text give false. |
@@ -1664,9 +2430,99 @@ The React grid does not use the dependency graph. It evaluates each visible cell
 | `validateCellValue(value, row, column)`, `validateGridRows(rows, columns, getValue)`, `revalidateGridRows(previous, changedRows, columns, getValue)`, `validationCellKey(rowId, colKey)` | Validation. |
 | `moveAddress(current, dRow, dCol, rowCount, colCount)` | Moves an address, clamped to the grid. |
 
+## Plugins in the React grid
+
+The `plugins` prop takes a list of `CobaltGridPlugin<T>`. After the first draw the grid registers each one with a `PluginManager` on its engine. This works with an engine you pass in as well.
+
+- `pipelineHook` joins the row pipeline. Its `transformRows` and `transformColumns` run after the grid's own hooks, in list order.
+- `onInit(engine)` runs once the plugin is registered. `onStateChange(state, engine)` runs on every state notification, so keep it short.
+- `onDestroy()` runs when the list changes, the grid unmounts or the plugin is removed.
+- A new array holding the same plugin objects is not a change. Keep plugins in a constant or in `useMemo`, because a new plugin object stops the old one and starts the new one.
+- A plugin whose `onInit` throws is left out. The error is logged with `console.error` and the grid still draws.
+- A plugin has no server render, because plugins start in an effect.
+- The custom element has no `plugins` prop. Call `new PluginManager(element.gridEngine)` yourself.
+
+```tsx
+const audit: CobaltGridPlugin = { name: 'audit', onStateChange: (s) => log(s.sortModel) };
+<CobaltGrid rows={rows} columns={columns} plugins={[audit]} />
+```
+## Sheet tools
+
+These make the grid behave more like a spreadsheet. None of them is on until you use its prop, and none loads code at first draw.
+
+`SheetToolProps` is the type of the notes, merge, conditional format and `namedRanges` props, for code that passes them on.
+
+### Typing a formula
+
+While a cell editor holds text that starts with `=`:
+
+- Each cell or range the formula names is outlined on the grid, in one of six colours. The same cells always get the same colour. A line under the editor shows the formula with the same colours. Whole columns and rows are outlined where they are drawn.
+- Typing the start of a function name lists matching functions. Names from `namedRanges` are listed too. Up and Down choose, and Enter or Tab completes, adding `(` after a function. Escape closes the list and leaves the edit open.
+- The line under the editor also shows the arguments of the function the caret is in, with the current one in bold. A hint is shown for the common functions. Any function still completes.
+- A click or drag on a cell puts it in the formula, as `A1` or `A1:B3`, when the caret follows an operator, an opening bracket or a comma. Dragging again replaces the reference just added. Anywhere else a click ends the edit as before. Typing a reference is the keyboard route.
+- The list is a combobox: the editor gets `role="combobox"`, `aria-expanded`, `aria-controls` and `aria-activedescendant`, and the hint is its `aria-describedby`.
+
+The code loads when the first formula is typed, as part `'formulaAssist'`. The outlines and the hint line are in the grid body and a popup in the grid root, so a zoomed or right-to-left grid shows them in place. Not in the formula bar or the custom element.
+
+`@cobalt-grid/core/internal` holds the text tools these use (`findEditRefs`, `pointSlot`, `callContext` and others). They are not public.
+
+### Named ranges
+
+`namedRanges` on the grid, or `setNames` on a `FormulaSheet` you own, give ranges names that formulas can use. `setNames(names: Record<string, string> | undefined)` replaces every name. It does nothing when `names` holds what it held last time, so it is safe to call on every draw.
+
+Each range is `A1` text read against the current view: `B2:B10`, `$A$1`, `C:C` or `2:4`. It is bound to row and column keys when the names change, so a name keeps its cells through sorting and filtering. A name or range that cannot be used is left out. `isValidRangeName(name)` is true for letters, digits, underscores and dots, not starting with a digit, that are not a cell address such as `Q4` and not `TRUE` or `FALSE`.
+
+A name is replaced by its range where the formula is read, outside strings and function calls. A name works in the same sheet only. `forExport` and the XLSX export write the range, since a file has no names of ours.
+
+### Notes
+
+`CellNote` is `{ rowId: RowId; colKey: ColumnKey; text: string }`. A note belongs to a row id, so it follows its row.
+
+| Function | Description |
+| --- | --- |
+| `cellNoteKey(rowId, colKey)` | The key `noteMap` uses. |
+| `noteMap(notes)` | A `Map` of key to text. A blank note is left out and a later note on a cell wins. |
+| `withCellNote(notes, rowId, colKey, text)` | The list with one cell set. Blank text or `null` removes the note. |
+
+The note editor is a panel with a text box and Save, Delete note and Cancel. Ctrl or Cmd with Enter saves. Notes are not part of undo and redo.
+
+### Merged cells
+
+`CellMerge` is `{ rowId: RowId; colKey: ColumnKey; rowSpan: number; colSpan: number }`. `CellBlock` is `{ r0, c0, r1, c1 }`, zero based positions in the current view.
+
+| Function | Description |
+| --- | --- |
+| `mergeBlock(merges, rows, columns, block)` | The list with `block` merged and any merge it overlaps replaced. `null` for one cell, a block off the grid or one that runs over a group or detail row. |
+| `unmergeBlock(merges, rows, columns, block)` | The list without the merges that touch `block`. The same array when none do. |
+| `applyCellMerges(spans, merges, rows, columns)` | Adds merges to the `Map` that `resolveCellSpans` gives, and returns it. A merge is cut short at the grid edge and at a group or detail row, and left out when it would touch a cell another span owns. |
+
+Merging does not change any data, so it is not an edit and not part of undo. Sorting or filtering changes which rows follow the top left cell, so a merge suits a grid whose order is fixed. The cell menu entries are not offered in server-side mode, where merges are not drawn.
+
+### Conditional formatting
+
+A rule is a filter condition and a style. The test uses the same operators and reads values as the column filter does, so `gt`, `between`, `contains`, `isEmpty` and the others behave as they do there.
+
+`ConditionalFormat` extends `FilterCondition` (`operator`, `value`, `valueTo`, `caseSensitive`) with:
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | Names the rule. |
+| `columns` | `ColumnKey[]` | The columns it applies to. Left out, every column. |
+| `style` | `ConditionalFormatStyle` | `{ color?, backgroundColor?, bold?, italic?, strikethrough? }`. Colours are any CSS colour. |
+
+| Function | Description |
+| --- | --- |
+| `compileConditionalFormats(rules, columns)` | One function `(row, column) => Record<string, string> \| undefined` that gives the inline style of a cell. Each rule is compiled once. Every matching rule applies, and a later rule wins where two set the same property. The cost of a cell is one test per rule that names its column. |
+| `conditionalFormatCss(style)` | The inline style for a `ConditionalFormatStyle`. |
+| `isConditionalFormat(value)` | True for an object with an `id`, an `operator` and a `style`. |
+
+A rule's style is drawn over the column's `cellStyle`. The panel offers three colour pairs with a contrast of at least 4.5 to 1, bold and strikethrough. Rules read the value in the row's data, so a cell that holds a formula is tested on its formula text.
+
+Not in the custom element: formula help, notes, merges set by hand, named ranges and conditional formatting rules.
+
 ## Views, plugins and AI helpers
 
-These are core utilities. The React component does not use any of them itself. The demos show how to wire them.
+These are core utilities. The React component uses `PluginManager` for its `plugins` prop and none of the others. The demos show how to wire them.
 
 | Item | Description |
 | --- | --- |
@@ -1675,6 +2531,7 @@ These are core utilities. The React component does not use any of them itself. T
 | `computeAutoMergeSpans(rows, columns, autoMergeColumns)` | Map of `'row:col'` to `{ rowSpan, covered }`. Used by `autoMergeColumns`. |
 | `applyNaturalLanguageQuery(engine, query)` | Parses plain English into sort, filter, group, search, column and reset operations and applies them. Returns an `NLQueryAction` (`type`, `summary`, optional `actions`). Unrecognised text becomes a quick search. The commands stay English: `sort`, `filter`, `top`, `over`, `between` and the rest are not translated. Column names can be in any script, so `Größe`, `Prénom` and `名前` match. Numbers follow the column's `locale`, so `over 1,5` in German is 1.5. Any currency symbol is accepted before or after a number. Where the comma is the decimal point, list items are separated by a comma and a space. |
 | `generateAISchema(columns, rows, sampleLimit?)` | Returns an `AIGridSchema`: column descriptors with sample values and a JSON Schema for a row. `sampleLimit` defaults to 5. |
+| `generateStateSchema(columns)` | Returns a JSON Schema (draft 2020-12) for the part of the grid's state a model may fill in: `sortModel`, `filters`, `quickSearch`, `columnOrder`, `hiddenColumns`, `pinnedColumns`, `grouping.columns` and `pagination`. Column keys are limited to the grid's columns, each with its title and type. Filter operators include the columns' own. Pass the model's answer to `engine.restoreState`. It checks the answer again and returns what it left out in `dropped`. |
 | `AIPromptActionRegistry<T>` | `register(action)`, `list()`, `execute(actionId, ctx, governance?)`. When a governance manager is passed and the action returns changes, they become a pending proposal. |
 | `CellFormatStore` | In-memory cell colours and merges: `setCellStyle`, `getCellStyle`, `clearCellStyle`, `mergeCells(rowIndex, colIndex, rowSpan, colSpan)`, `unmergeCells`, `getMerge`. |
 | `GridVirtualizer`, `AxisVirtualizer` | The virtualisers. `AxisVirtualizer` has `update`, `getTotalSize`, `getOffsetForIndex`, `getSizeForIndex`, `findIndexAtOffset`, `getRange`. |
@@ -1686,6 +2543,23 @@ These are core utilities. The React component does not use any of them itself. T
 ## Standalone React components
 
 These use the `--cg-*` variables. Outside a grid they fall back to a dark palette. To theme them, wrap them in an element with classes `cg-vars` and a theme class such as `cg-theme-alpine`.
+
+### FiltersPanel and FilterBuilder
+
+Two components that sit beside the grid and are driven by its engine, so they fit a side bar or a dialog. Pass `api.engine`, or the engine from `useCobaltGrid`. Their code loads the first time one is drawn, as the parts `'filters'` and `'filterBuilder'`, and they draw nothing until it has. `preload('filters', 'filterBuilder')` loads them early. They use the `--cg-*` variables, so put them inside an element with the grid's theme classes.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `engine` | `GridEngine<T>` | required | The engine whose filters are shown and edited. |
+| `localeText` | `Partial<LocaleText>` | English | Words for the labels. Pass the grid's `localeText`. |
+| `locale` | `string` | none | `FiltersPanel` only. BCP 47 locale for the numbers in value counts. |
+| `className` | `string` | none | Added to the root element. |
+
+`FiltersPanel` (props type `FiltersPanelProps`) shows a quick search box, a box that narrows the column list, and every filterable column. A column's name opens the same editor its filter menu has, with its `filterParams`, under the name. A column with a filter shows what it does beside its name, and a button that removes it. Clear filters clears column filters, the compound filter and quick search. The panel follows changes made elsewhere.
+
+`FilterBuilder` (props type `FilterBuilderProps`) edits `engine.getState().compoundFilter`. A group joins its rows by AND or OR. Add condition adds a row: a column, a condition and a value. Add group nests a group, which starts with the other join. Changes apply after a short pause, and a row not yet filled in is left out of the filter and kept in the form. A condition it cannot edit, such as a value list, is shown as text and kept in the filter. A column filter with several conditions shows as a group. The builder follows a compound filter set elsewhere, and clearing filters empties it. In server-side mode the compound filter goes to your `getRows` with each request.
+
+Every control is a native input, select or button, in the tab order. The groups are `role="group"` with a name.
 
 ### Sparkline
 
@@ -1936,6 +2810,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `group-panel` | boolean attribute | Shows the strip above the grid where a header is dropped to group by that column. Each grouped column is a chip with a button to remove it. The column menu also gets a Group by item. |
 | `floating-filters` | boolean attribute | Shows a row of filter inputs under the header. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`. Numbers and dates accept `>5`, `>=5`, `<5`, `<=5`, `=5`, `!=5` and `5..10`. Columns with `options` get a select. |
 | `zoom` | number | How large the sheet is drawn, from `0.5` to `2`. Default `1`. |
+| `nonce` | string | The nonce for the `<style>` element the element adds in a browser without constructable style sheets. Browsers that have them need no nonce. See [Content security policy and CSS layers](#content-security-policy-and-css-layers). |
 | `zoom-control` | boolean | Lets the user zoom, with Ctrl and the mouse wheel over the sheet, and with a slider in the status bar. |
 | `row-height` | number | Row height in px. Defaults to 28 for `compact-terminal` and 36 otherwise. |
 | `row-selection` | boolean attribute | Draws a checkbox column with a header checkbox. Space on the active row ticks it, and Shift with a checkbox or Space ticks the rows between. The ticked rows are `selectedRowIds`. |
@@ -2107,6 +2982,8 @@ The element does not have these React grid features:
 - `getContextMenuItems`. Use `contextMenuItems`, which gets the default entries and returns the whole list.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
 - Charts (`enableCharts`) and the multi views.
+- `PivotPanel`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
+- Formula help, cell notes, merging cells by hand, `namedRanges` and conditional formatting rules. See [Sheet tools](#sheet-tools).
 - The aggregate row of the status bar beyond count, sum, average, minimum and maximum.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. There is no grid-level `renderCell` for every column, and no `headerRenderer`.
 - Pinned rows and detail rows cannot be selected or edited, and detail rows cannot be reached with the keyboard.
@@ -2155,10 +3032,26 @@ The element does not have these React grid features:
 | `rows` | `'all' \| 'selected' \| 'page'` | `'all'` | `'all'` is every row that passes the filters, in sort order. `'selected'` is the rows ticked in the row selection. `'page'` is the rows now on show, which is the current page when pagination is on. With `'selected'` and no row selected, nothing is written and the grid shows a notice. |
 | `columns` | `string[]` | the visible columns | Keys of the columns to write, in the order given. Hidden columns may be listed. Keys that match no column are ignored. |
 | `styles` | `boolean` | `true` | For XLSX, write the styles from `cellStyle`. |
+| `allFromServer` | `boolean` | the grid's `exportAllFromServer` | Server-side grids with `rows: 'all'`. Fetches every row from the data source first, see [Exporting every row from the server](#exporting-every-row-from-the-server). |
+| `maxRows` | `number` | no limit | With `allFromServer`: stop after this many rows. The file is written and a notice says it stopped. |
+| `signal` | `AbortSignal` | none | With `allFromServer`: stops the fetch. No file is written. |
+| `onProgress` | `(progress: { loaded: number; total?: number }) => void` | none | With `allFromServer`: called after each block. |
 
 A column with `exportable: false` is never written, even when its key is in `columns`. This holds for CSV, JSON, XLSX, PDF and Copy as Markdown.
 
 When rows are selected, the export menu adds an item for each format, labelled Export selected rows, and Copy selected rows as Markdown table. They use the `'selected'` rows and the visible exportable columns.
+
+### Exporting every row from the server
+
+A server-side grid holds only the rows it has loaded, so an export holds those and says so. With `allFromServer: true` in the options, or `exportAllFromServer` on the grid, the export first reads every row for the sort, filters and search now in use. `engine.fetchServerRows` does it: block after block, in order, straight from `getRows`, with the cache left alone and the grid untouched.
+
+- A block is `blockSize` rows, or 100. The request has `groupColumns: []` and no `aggregates`, so a grouped grid exports plain rows.
+- It stops when the server has no more rows, or at `maxRows`. A failed block stops it, shows the error in a notice and writes no file. Aborting `signal` stops it without a notice.
+- The sort, filters and search are read once, when the export starts. A change to them while it runs does not affect it.
+- The grand total row, when the grid shows one, is written as usual. The notice "Fetching all rows from the server" shows while it runs.
+- Edits still waiting for the server are not in the file. The rows are what the server says now.
+
+`fetchAllServerRows(source, query, getRowId, options?)` is the function behind `engine.fetchServerRows`, for a data source and a query you hold yourself. `ServerFetchOptions`: `maxRows?`, `blockSize?`, `signal?` and `onProgress?`. `ServerFetchResult<T>`: `rows: GridRow<T>[]`, `complete: boolean` (false when `maxRows` stopped it) and `total?: number`.
 
 ## XLSX cell styles
 
@@ -2198,8 +3091,10 @@ The CSV download writes the computed value of a formula cell. `exportToCSV` itse
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `exportCutRows`, `exportCutCells` and `exportCutServer` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows`, `exportCutCells` and `exportCutServer` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pivotAreaFor`, `pivotMoveUp`, `pivotMoveDown` and `pivotFunctionFor` take `{field}`, `announcePivotMoved` takes `{field}` and `{area}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pivotAreaFor`, `pivotMoveUp`, `pivotMoveDown` and `pivotFunctionFor` take `{field}`, `announcePivotMoved` takes `{field}` and `{area}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
 
 The chart, Kanban, Gantt and calendar keys also apply when those components are used alone, through their own `localeText` prop. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -2269,6 +3164,24 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `pivotAll` | All |
 | `pivotTotal` | Total {name} |
 | `pivotGrandTotal` | Grand Total |
+| `pivot` | Pivot |
+| `pivotShowRecords` | Show records |
+| `pivotPanelLabel` | Pivot fields |
+| `pivotFields` | Fields |
+| `pivotRowGroups` | Rows |
+| `pivotColumnLabels` | Columns |
+| `pivotValues` | Values |
+| `pivotEmptyArea` | Drag a field here, or choose an area for it in the field list. |
+| `pivotAreaFor` | Area for {field} |
+| `pivotAreaNone` | Not used |
+| `pivotMoveUp` | Move {field} up |
+| `pivotMoveDown` | Move {field} down |
+| `pivotFunctionFor` | Function for {field} |
+| `pivotAggFirst` | First |
+| `pivotAggLast` | Last |
+| `pivotAggDistinct` | Distinct count |
+| `pivotNeedsValue` | Add a field to Values to see the pivot. |
+| `announcePivotMoved` | {field} moved to {area} |
 | `clear` | Clear |
 | `and` | and |
 | `tooManyValues` | Showing the first {n} values. Search to narrow. |
@@ -2290,6 +3203,15 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `opRegex` | Matches regex |
 | `copy` | Copy |
 | `copyWithHeaders` | Copy with headers |
+| `copyRows` | Copy selected rows |
+| `columnTotal` | Total |
+| `totalNone` | None |
+| `totalMedian` | Median |
+| `totalStdDev` | Standard deviation |
+| `totalVariance` | Variance |
+| `totalRange` | Range |
+| `totalDistinct` | Distinct count |
+| `totalUnique` | Unique values |
 | `cut` | Cut |
 | `paste` | Paste |
 | `clearCells` | Clear cells |
@@ -2301,6 +3223,21 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `selectAllRows` | Select all rows |
 | `selectRow` | Select row |
 | `dragRow` | Drag to reorder |
+| `announceRowMoved` | Row moved to position {pos} of {total} |
+| `announceRowsMoved` | {count} rows moved. The first is now at position {pos}. |
+| `announceRowsNotMoved` | The rows cannot be moved. |
+| `resizeRow` | Drag to resize the row. Double click to reset it. |
+| `announceRowHeight` | Row height {n} pixels |
+| `announceRowHeightCleared` | Row height reset |
+| `density` | Density |
+| `densityCompact` | Compact |
+| `densityStandard` | Standard |
+| `densityComfortable` | Comfortable |
+| `announceDensity` | Row density: {name} |
+| `pinRowTop` | Pin to top |
+| `pinRowBottom` | Pin to bottom |
+| `unpinRow` | Unpin row |
+| `unpinAllRows` | Unpin all rows |
 | `toggleGroup` | Expand or collapse |
 | `toggleDetail` | Show or hide details |
 | `columnMenu` | Column menu |
@@ -2326,6 +3263,8 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `exportCutRows` | Export cut short: {n} rows did not fit in the file. |
 | `exportCutCells` | Export cut short: {n} cells were cut to 32,767 characters. |
 | `exportLoadedOnly` | Only the {n} of {total} rows loaded so far were exported. |
+| `exportFetching` | Fetching all rows from the server |
+| `exportCutServer` | The export stopped at {n} rows. |
 | `announceColumnMoved` | Moved {col} to position {n} |
 | `announceColumnResized` | {col} width {n} pixels |
 | `announceGroupCollapsed` | {group} collapsed |
@@ -2427,6 +3366,113 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `findPrev` | Previous match |
 | `findClose` | Close find |
 | `findCappedNote` | Search stopped at {n} matches. Narrow the text. |
+| `announceEdited` | {col} set to {value} |
+| `announceEmptyValue` | empty |
+| `announceCellsChanged` | {n} cells changed |
+| `announceUndone` | Undone |
+| `announceRedone` | Redone |
+| `announceSelection` | {n} cells selected, {rows} by {cols} |
+| `changeUnsaved` | Not saved yet |
+| `heldCount` | Unsaved changes: {count} |
+| `heldSave` | Save changes |
+| `heldRevert` | Revert changes |
+| `heldSaving` | Saving |
+| `heldFailed` | The changes were not saved |
+| `editChecking` | Checking |
+| `editCheckFailed` | The check did not pass |
+| `recordEdit` | Edit record |
+| `recordAdd` | Add record |
+| `recordYes` | Yes |
+| `recordNo` | No |
+| `recordRefused` | The change was refused |
+| `editorStepUp` | Increase |
+| `editorStepDown` | Decrease |
+| `editorSelectedCount` | {count} selected |
+| `editorNoOptions` | No options |
+| `editorLargeTextHint` | Enter saves. Shift and Enter adds a line. |
+| `editorMaskFormat` | Format: {mask} |
+| `filterApply` | Apply |
+| `filterReset` | Reset |
+| `filterCancel` | Cancel |
+| `opRelative` | Relative date |
+| `relToday` | Today |
+| `relYesterday` | Yesterday |
+| `relTomorrow` | Tomorrow |
+| `relThisWeek` | This week |
+| `relLastWeek` | Last week |
+| `relNextWeek` | Next week |
+| `relThisMonth` | This month |
+| `relLastMonth` | Last month |
+| `relNextMonth` | Next month |
+| `relThisQuarter` | This quarter |
+| `relLastQuarter` | Last quarter |
+| `relNextQuarter` | Next quarter |
+| `relThisYear` | This year |
+| `relLastYear` | Last year |
+| `relNextYear` | Next year |
+| `relLast7Days` | Last 7 days |
+| `relLast30Days` | Last 30 days |
+| `relNext7Days` | Next 7 days |
+| `relNext30Days` | Next 30 days |
+| `filterProblemUnknownRelative` | This is not a date range the filter knows. |
+| `filterValuesLoading` | Loading values |
+| `filterValuesError` | Could not load the values. |
+| `filterValueCount` | {n} rows |
+| `filterRangeLow` | Lowest |
+| `filterRangeHigh` | Highest |
+| `filterRangeNote` | From {min} to {max} |
+| `filterFrom` | From |
+| `filterTo` | To |
+| `filterCheckbox` | Click to cycle: any, ticked, not ticked |
+| `filtersPanelNone` | No filters are set. |
+| `filterRemove` | Remove filter on {column} |
+| `builderAddGroup` | Add group |
+| `builderRemoveGroup` | Remove group |
+| `builderGroup` | Group |
+| `builderEmpty` | Add a condition to start. |
+| `builderColumn` | Column |
+| `formulaSuggestions` | Function suggestions |
+| `noteLabel` | Cell note |
+| `noteAdd` | Add note |
+| `noteEdit` | Edit note |
+| `noteDelete` | Delete note |
+| `noteSave` | Save |
+| `noteCancel` | Cancel |
+| `mergeCells` | Merge cells |
+| `unmergeCells` | Unmerge cells |
+| `cfOpen` | Conditional formatting |
+| `cfNone` | No rules |
+| `cfAllColumns` | All columns |
+| `cfRemove` | Remove |
+| `cfColumn` | Column |
+| `cfValue` | Value |
+| `cfValueTo` | To |
+| `cfStyle` | Format |
+| `cfAdd` | Add rule |
+| `cfClose` | Close |
+| `cfRed` | Light red fill, dark red text |
+| `cfYellow` | Light yellow fill, dark yellow text |
+| `cfGreen` | Light green fill, dark green text |
+| `cfBold` | Bold text |
+| `cfStrike` | Strikethrough |
+| `fullScreen` | Full screen |
+| `exitFullScreen` | Exit full screen |
+| `sideBar` | Side bar |
+| `sideBarClose` | Close panel |
+| `panelPivotMode` | Pivot mode |
+| `panelRowGroups` | Row groups |
+| `panelValues` | Values |
+| `panelColumnLabels` | Column labels |
+| `panelDropHere` | Drag columns here |
+| `panelMoveUp` | Move up |
+| `panelMoveDown` | Move down |
+| `panelRemove` | Remove |
+| `panelAsValue` | Use as a value |
+| `panelAsLabel` | Use as a column label |
+| `panelAggregation` | Aggregation |
+| `panelAggFirst` | First |
+| `panelAggLast` | Last |
+| `panelAggDistinctCount` | Distinct count |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |
@@ -2439,10 +3485,38 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `itemRequired` | {field} is needed |
 | `itemEndBeforeStart` | The end is before the start |
 | `calUndated` | Undated events |
+| `columnFooter` | Column totals |
+| `calcColumnAdd` | Add calculated column |
+| `calcColumnName` | Name |
+| `calcColumnExpression` | Expression |
+| `calcColumnHelp` | Put a column name in braces, for example {example}. Functions include IF, ROUND, SUM, MIN, MAX and UPPER. |
+| `calcColumnInsert` | Insert a column into the expression |
+| `calcColumnText` | The result is text |
+| `calcColumnSubmit` | Add column |
+| `calcColumnList` | Calculated columns |
+| `calcColumnRemove` | Remove {title} |
+| `calcErrEmpty` | Type an expression. |
+| `calcErrSyntax` | The expression could not be read. |
+| `calcErrColumn` | There is no column called {name}. |
+| `calcErrFunction` | There is no function called {name}. |
+| `calcErrCycle` | A column cannot use itself, even through another column. |
+| `calcErrKey` | Give the column a name that no other column has. |
+| `calcErrLong` | The expression is too long or too deeply nested. |
 
 ### Locale packs
 
-German, French and Spanish packs ship as separate subpath exports. Each is a complete `LocaleText`. They are not exported from the main entry, so a pack you do not import is not bundled.
+Fifteen packs ship as separate subpath exports. Each is a complete `LocaleText`. They are not exported from the main entry, so a pack you do not import is not bundled.
+
+| Code | Language | Code | Language |
+| --- | --- | --- | --- |
+| `ar` | Arabic, right to left | `pl` | Polish |
+| `de` | German | `pt` | Portuguese |
+| `es` | Spanish | `ru` | Russian |
+| `fr` | French | `sv` | Swedish |
+| `he` | Hebrew, right to left | `tr` | Turkish |
+| `it` | Italian | `zh` | Simplified Chinese |
+| `ja` | Japanese | `nl` | Dutch |
+| `ko` | Korean | | |
 
 ```tsx
 import { CobaltGrid } from '@cobalt-grid/react';
@@ -2451,7 +3525,13 @@ import { de } from '@cobalt-grid/react/locales/de';
 <CobaltGrid columns={columns} rows={rows} localeText={de} />;
 ```
 
-The other packs are `@cobalt-grid/react/locales/fr` (export `fr`) and `@cobalt-grid/react/locales/es` (export `es`). To change a few strings, spread the pack: `localeText={{ ...de, noRows: 'Nichts da' }}`. Every pack keeps the `{n}`, `{col}`, `{dir}`, `{name}` and `{names}` placeholders.
+Each pack is imported by its code: `@cobalt-grid/react/locales/fr` exports `fr`, and so on. To change a few strings, spread the pack: `localeText={{ ...de, noRows: 'Nichts da' }}`. Every pack keeps the `{n}`, `{col}`, `{dir}`, `{name}` and `{names}` placeholders.
+
+A pack changes text only. For Arabic and Hebrew also set `dir="rtl"` on the grid, so the layout, the arrow keys and the menus run right to left.
+
+**No native speaker has checked these translations.** They were written without review and may have wrong terms, wrong tone or wrong grammar, in the longer sentences most of all. Have a native speaker read a pack before you ship it. The `ganttBarTitle` and `chartSummary` strings are the likeliest to read oddly, because they join several values into one sentence. Fixes are welcome as pull requests.
+
+A test reads every file in `packages/react/src/locales`. It fails when a pack lacks a key that `DEFAULT_LOCALE_TEXT` has, has a key it does not have, changes a placeholder, leaves a value empty or is mostly English. It also fails when `package.json` has no export for the pack. Add a key to `DEFAULT_LOCALE_TEXT` and every pack must get it.
 
 ## Supporting core types
 
@@ -2474,6 +3554,7 @@ Types exported from `@cobalt-grid/core` that appear in the signatures above.
 | `AutoMergeSpan` | `{ rowSpan, covered }` | The values of the map from `computeAutoMergeSpans`. |
 | `CellVisualStyle` | `{ background?, color?, fontWeight?: 'normal' \| 'bold', fontStyle?: 'normal' \| 'italic' }` | `CellFormatStore.setCellStyle` and `getCellStyle`. |
 | `AIGridSchemaColumn` | `{ key, title, dataType, editable, nullable, sampleValues, options?, description? }` | The `columns` of an `AIGridSchema`. |
+| `GridStateJsonSchema` | `{ $schema, title, description, type, additionalProperties, properties }` | Returned by `generateStateSchema`. Plain JSON. |
 | `AIPromptActionContext<T>` | `{ prompt, rows, columns, selectedRowIds, schema }` | The argument of `AIPromptAction.run`. |
 | `AIPromptActionResult` | `{ summary, changes, outputText? }` | What `AIPromptAction.run` returns. Each change is `{ rowId, colKey, before, after }`. |
 | `AIPromptAction<T>` | `{ id, label, description, run }` | What `AIPromptActionRegistry.register` takes. `run` may return a promise. |

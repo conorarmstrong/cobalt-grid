@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
-import { columnsInGroup, groupBands, groupKeyAt, groupPath, type GridState } from '@cobalt-grid/core';
+import { groupBands, groupKeyAt, groupPath, type GridState } from '@cobalt-grid/core';
 import type { HeaderContext } from './Header.js';
 import { columnStepForKey, type ColumnLayout } from './layout.js';
+import type { ShortcutAction, ShortcutMatcher } from './shortcuts.js';
 
 /**
  * The rows a keyboard user can reach above the body, top to bottom. `band` is the outermost row of
@@ -43,6 +44,8 @@ export interface HeaderFocusOptions<T> {
   focusGrid: () => void;
   scrollToCell: (rowIndex: number, colIndex: number) => void;
   selectCell: (rowIndex: number, colIndex: number) => void;
+  /** The app's own keys, so a remapped or switched off key is honoured in the header too */
+  shortcuts?: ShortcutMatcher;
 }
 
 /** Column index where each band of a row of group headers starts. Bands never cross a pinned zone. */
@@ -156,7 +159,10 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
       return true;
     };
     const lower = key.toLowerCase();
-    if (mod && (lower === 'z' || lower === 'y')) return false;
+    // The app's own key for an action, else the grid's key, given as `legacy`
+    const act = (action: ShortcutAction, legacy: boolean) =>
+      o.shortcuts?.has(action) ? o.shortcuts.matches(action, e) : legacy;
+    if (act('redo', mod && ((lower === 'z' && e.shiftKey) || lower === 'y')) || act('undo', mod && lower === 'z' && !e.shiftKey)) return false;
 
     // Resize and move
     const arrowStep = columnStepForKey(key, o.ctx.rtl);
@@ -164,27 +170,32 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
       const dir = arrowStep;
       if (e.altKey && e.shiftKey && !mod) {
         if (col.resizable !== false) {
-          o.ctx.engine.setColumnWidth(col.key, lay.widths[target.ci] + dir * RESIZE_STEP);
+          const before = lay.widths[target.ci];
+          o.ctx.engine.setColumnWidth(col.key, before + dir * RESIZE_STEP);
           const st = o.ctx.engine.getState();
-          o.announce(
-            o.ctx.t('announceColumnResized', { col: col.title, n: st.columnWidths[col.key] ?? lay.widths[target.ci] })
-          );
+          const now = st.columnWidths[col.key] ?? before;
+          // A blocked or clamped resize changes nothing, so it says nothing
+          if (now !== before) o.announce(o.ctx.t('announceColumnResized', { col: col.title, n: now }));
         }
         return swallow();
       }
       if (mod && e.shiftKey && !e.altKey) {
         const other = lay.columns[target.ci + dir];
-        if (col.reorderable !== false && other) {
+        if (other && o.ctx.engine.canMoveColumn(col.key, other.key, dir > 0 ? 'after' : 'before')) {
+          const was = o.ctx.engine.getState().visibleColumns.findIndex((c) => c.key === col.key) + 1;
           o.ctx.engine.moveColumn(col.key, other.key, dir > 0 ? 'after' : 'before');
           const pos = o.ctx.engine.getState().visibleColumns.findIndex((c) => c.key === col.key) + 1;
-          o.announce(o.ctx.t('announceColumnMoved', { col: col.title, n: pos }));
+          if (pos !== was) o.announce(o.ctx.t('announceColumnMoved', { col: col.title, n: pos }));
         }
         return swallow();
       }
     }
 
     // Column menu
-    if (key === 'ContextMenu' || (key === 'F10' && e.shiftKey) || (key === 'ArrowDown' && e.altKey)) {
+    if (
+      act('contextMenu', key === 'ContextMenu' || (key === 'F10' && e.shiftKey)) ||
+      act('columnMenu', key === 'ArrowDown' && e.altKey)
+    ) {
       if (targetBand === null && o.enableColumnMenu && !col.suppressMenu) {
         const el = document.getElementById(headerCellId(o.gridId, target.level, target.ci));
         const rect = el?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
@@ -234,12 +245,12 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
     // Act on the focused cell
     if (key === 'Enter' || key === ' ' || key === 'F2') {
       if (target.level === 'header' && key !== 'F2') {
-        if (col.sortable !== false) o.ctx.engine.toggleSort(col.key, e.shiftKey || mod);
+        if (col.sortable !== false) o.ctx.engine.toggleSort(col.key, o.ctx.engine.isMultiSortGesture({ shiftKey: e.shiftKey, ctrlKey: mod }));
       } else if (targetBand !== null && key !== 'F2') {
         const path = groupPath(col);
         const name = path[targetBand] ?? '';
         const groupKey = groupKeyAt(path, targetBand);
-        const keys = name ? columnsInGroup(s.columns, groupKey, targetBand) : [];
+        const keys = name ? o.ctx.groupKeys(groupKey, targetBand) : [];
         if (name && keys.length > 1) {
           const collapsing = o.collapsedGroups[groupKey] !== true;
           o.ctx.toggleGroupBand(groupKey, keys);

@@ -6,6 +6,7 @@ import {
   isCellEditable,
   numberToEditText,
   objectText,
+  tagsText,
   readDateTime,
   readTime,
   timeToText,
@@ -16,16 +17,22 @@ import {
   type ChangeRejection,
   type ColumnDef,
   type GridRow as GridRowModel,
+  type SelectOption,
+  type RowId,
   type ValidationResult,
 } from '@cobalt-grid/core';
 import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
-import { Sparkline } from '../Sparkline.js';
-import { ActionsCell } from './ActionsCell.js';
+import { ContentCell } from './ContentCell.js';
+import type { HeaderComponentParams } from './HeaderComponent.js';
+import { DetailMeasure } from './detailRows.js';
 import { Icon } from './icons.js';
 import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
+import { LazyFormulaAssist, type FormulaAssistContext } from './formulaPoint.js';
 import { percentEditText } from '@cobalt-grid/core/internal';
 import { LazySearchEditor } from './LazySearchEditor.js';
+import { LazyExtraEditor } from './LazyExtraEditor.js';
+import { rowColumn, stepEditText } from './editOptions.js';
 import {
   ROW_DRAG_WIDTH,
   ROW_SELECT_WIDTH,
@@ -34,6 +41,7 @@ import {
   type ColumnLayout,
 } from './layout.js';
 import type { Translate } from './locale.js';
+import type { CellFlash } from './useCellFlash.js';
 import { RemoteCursorMarks, cursorsForColumn, type RemoteCursor } from './remoteCursors.js';
 
 export type EditMove = 'down' | 'up' | 'right' | 'left' | null;
@@ -45,6 +53,28 @@ export interface CellRendererParams<T = Record<string, unknown>> {
   column: ColumnDef<T>;
   rowIndex: number;
   colIndex: number;
+  /** The grid's `context` prop */
+  context?: unknown;
+}
+
+/** What `groupRowRenderer` is given for a group row. */
+export interface GroupRowRendererParams<T = Record<string, unknown>> {
+  row: GridRowModel<T>;
+  rowIndex: number;
+  /** The value the group is made of. `null` or empty for the blank group. */
+  value: unknown;
+  /** Key of the column the group is made from */
+  field: string | undefined;
+  /** Title of that column */
+  title: string;
+  /** Rows under the group */
+  count: number;
+  depth: number;
+  expanded: boolean;
+  /** Opens or closes the group */
+  toggle: () => void;
+  /** The group's aggregates, by column field */
+  aggregates: T;
 }
 
 export interface CellEditorParams<T = Record<string, unknown>> {
@@ -69,6 +99,14 @@ export interface CellEditorParams<T = Record<string, unknown>> {
   draft?: unknown;
   /** In row editing, call with the editor's value as it changes, so it survives being scrolled out of view */
   onDraft?: (value: unknown) => void;
+  /** Call when the editor loses focus. When it answers true (the grid's `editBlur="cancel"`), call `cancel` and not `commit`. */
+  cancelOnBlur?: () => boolean;
+  /** Ctrl or Cmd with Enter: save the value into every editable cell of the selection. Absent in row editing. */
+  commitRange?: (value: unknown) => void;
+  /** Suggestions, argument hints and click-to-insert for a formula in the built-in editor */
+  assist?: FormulaAssistContext;
+  /** The grid's `context` prop */
+  context?: unknown;
 }
 
 /** What a column's `filterComponent` is given. */
@@ -85,8 +123,43 @@ export interface FilterComponentParams<T = Record<string, unknown>> {
 /** Column definition with React-specific renderer and editor hooks. */
 export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
   cellRenderer?: (params: CellRendererParams<T>) => React.ReactNode;
+  /** Draws this column's cell on a group row, for the columns that show an aggregate. The cell that holds the group label is drawn by `groupRowRenderer`. */
+  groupCellRenderer?: (params: CellRendererParams<T>) => React.ReactNode;
   cellEditor?: (params: CellEditorParams<T>) => React.ReactNode;
   headerRenderer?: (column: ColumnDef<T>) => React.ReactNode;
+  /**
+   * A ready-made editor for this column, in place of the plain box. Ignored when `cellEditor` is set
+   * or the column is `searchable`. `'largeText'` is a multi-line box, `'slider'` and `'stepper'` take
+   * a number between `min` and `max` in `step`s, `'color'` is a colour picker, `'mask'` fills
+   * the pattern in `mask`, and `'multiSelect'` picks several of the column's `options` and stores an
+   * array of their values. The editors load the first time one opens.
+   */
+  editor?: 'largeText' | 'slider' | 'stepper' | 'color' | 'mask' | 'multiSelect';
+  /**
+   * Options that depend on the row, for `select` and `badge` columns, the searchable drop-down and the
+   * `'multiSelect'` editor. When set it is used in place of `options` for that row, in the cell and in the editor.
+   */
+  optionsFor?: (row: GridRowModel<T>) => SelectOption[];
+  /** The smallest number the column takes when it is edited. Typing, the slider and the stepper all keep to it. */
+  min?: number;
+  /** The largest number the column takes when it is edited */
+  max?: number;
+  /** How far the Up and Down arrows in a number editor, the slider and the stepper move the value */
+  step?: number;
+  /** Round edited numbers to this many decimal places. Unlike `decimals`, it changes what is stored. */
+  editDecimals?: number;
+  /** The pattern of a `'mask'` editor: `#` is a digit, `A` a letter, `*` either, and any other character is fixed. For example `(###) ###-####`. */
+  mask?: string;
+  /**
+   * Draws the whole content of this column's header cell, and places the sort mark, filter button and
+   * menu button itself: the grid does not draw them. Click, drag, resize, keyboard sorting and
+   * the right-click menu stay with the cell. It replaces `headerRenderer`.
+   */
+  headerComponent?: (params: HeaderComponentParams<T>) => React.ReactNode;
+  /** Let the header text wrap onto several lines. Give the row room with the grid's `headerHeight`, or `'auto'`. */
+  wrapHeader?: boolean;
+  /** `'vertical'` runs the header text from bottom to top, for narrow columns. Default `'horizontal'`. */
+  headerOrientation?: 'horizontal' | 'vertical';
   /** The cells of this column name their row, so screen readers announce them as row headers */
   rowHeader?: boolean;
   /**
@@ -94,6 +167,8 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
    * the operator `custom`, and `filterTest` decides which rows pass.
    */
   filterComponent?: (params: FilterComponentParams<T>) => React.ReactNode;
+  /** What the column's footer cell shows, in place of its text. Gets the text the grid would show as `text`. */
+  footerRenderer?: (params: { column: ColumnDef<T>; value: unknown; text: string; context?: unknown }) => React.ReactNode;
 };
 
 /**
@@ -102,6 +177,8 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
  */
 export interface RowContext<T = Record<string, unknown>> {
   gridId: string;
+  /** Mark rows and cells with `data-row-id` and `data-col-key` */
+  testIds?: boolean;
   t: Translate;
   /** The grid's locale, for counts. Without it the browser's is used. */
   locale?: string;
@@ -114,12 +191,15 @@ export interface RowContext<T = Record<string, unknown>> {
   getChange: (
     row: GridRowModel<T>,
     col?: ColumnDef<T>
-  ) => { pending: boolean; rejection?: ChangeRejection; elsewhere?: boolean };
+  ) => { pending: boolean; rejection?: ChangeRejection; elsewhere?: boolean; held?: boolean };
   getSpan: (rowIndex: number, colIndex: number) => CellSpanInfo | undefined;
   getColumnTitle: (colKey: string) => string;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
+  renderGroupRow?: (params: GroupRowRendererParams<T>) => React.ReactNode;
   renderDetailRow?: (row: GridRowModel<T>) => React.ReactNode;
-  renderLoadingCell?: (params: { rowIndex: number; colIndex: number; column: ColumnDef<T> }) => React.ReactNode;
+  renderLoadingCell?: (params: { rowIndex: number; colIndex: number; column: ColumnDef<T>; context?: unknown }) => React.ReactNode;
+  /** The grid's `context` prop */
+  context?: unknown;
   treeEnabled: boolean;
   treeAggregate: boolean;
   masterDetailEnabled: boolean;
@@ -135,9 +215,29 @@ export interface RowContext<T = Record<string, unknown>> {
   /** Extra editor parameters for a cell */
   editorExtras?: (row: GridRowModel<T>, col: ColumnDef<T>) => Partial<CellEditorParams<T>> | undefined;
   onRowDragStart: (row: GridRowModel<T>, e: React.DragEvent) => void;
-  onRowDragEnd: () => void;
+  onRowDragEnd: (e?: React.DragEvent) => void;
+  /** False for a row that may not be dragged. Absent means every row may. */
+  rowDraggable?: (row: GridRowModel<T>) => boolean;
+  /** Drag from any part of the row, not only the handle */
+  dragWholeRow?: boolean;
+  /** Starts a drag on a row's bottom edge to set its height. Absent when users cannot resize rows. */
+  rowResizeStart?: (row: GridRowModel<T>, e: React.PointerEvent<HTMLElement>) => void;
+  rowResizeClear?: (row: GridRowModel<T>) => void;
+  /** True for a row drawn as one panel by `renderFullWidthRow` */
+  isFullWidthRow?: (row: GridRowModel<T>) => boolean;
+  renderFullWidthRow?: (params: { row: GridRowModel<T>; rowIndex: number }) => React.ReactNode;
+  /** Reports the height a detail row's content needs. Set when `masterDetail.autoDetailHeight` is on. */
+  measureDetail?: (masterRowId: RowId, height: number) => void;
+  /** True for a pinned row that is a row of the data, so it has a menu and a checkbox */
+  pinnedChoosable?: (row: GridRowModel<T>) => boolean;
   /** Opens the overflow menu of an actions cell, under `anchor` */
   openActionMenu?: (anchor: HTMLElement, items: MenuEntry[]) => void;
+  /** Formula help for the cell editor */
+  formulaAssist?: FormulaAssistContext;
+  /** The note on a cell, if any */
+  getNote?: (row: GridRowModel<T>, col: ColumnDef<T>) => string | undefined;
+  /** The style the conditional format rules give a cell, if any */
+  getCellFormat?: (row: GridRowModel<T>, col: ColumnDef<T>) => React.CSSProperties | undefined;
 }
 
 export interface GridRowProps<T = Record<string, unknown>> {
@@ -153,7 +253,11 @@ export interface GridRowProps<T = Record<string, unknown>> {
   rangeKey: string;
   fillCol: number;
   selected: boolean;
+  /** `groupSelectsChildren`: some, not all, of the rows under this group or parent are selected. Left out for any other row. */
+  partial?: boolean;
   dragOver: boolean;
+  /** Where dropped rows would land, as a line on that edge of the row */
+  dropPosition?: 'before' | 'after' | 'inside';
   masterExpanded: boolean;
   /** Changes when formula results may have changed */
   dataTick: number;
@@ -163,6 +267,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   spanTick: unknown;
   /** Identity of the pending and rejected change state */
   changeTick?: unknown;
+  /** Changes when notes or conditional formats do */
+  sheetTick?: unknown;
   /** Changes when the editors of the row being edited need to draw again */
   editTick?: number;
   pinned?: 'top' | 'bottom';
@@ -179,6 +285,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   selectable?: boolean;
   /** The number the row numbers column shows, undefined for rows that have none */
   rowNumber?: number;
+  /** Flashes asked for by `api.flashCells` on this row's cells, by column key */
+  flashes?: ReadonlyMap<string, CellFlash>;
 }
 
 // ==================== CELL EDITOR ====================
@@ -201,6 +309,7 @@ function toEditText(value: unknown, col: ColumnDef<unknown>): string {
     return s === null ? String(value) : timeToText(s);
   }
   if (col.dataType === 'object') return objectText(value);
+  if (col.dataType === 'tags') return tagsText(value, col);
   if (typeof value === 'number' && col.dataType === 'percent') return percentEditText(value, col.locale);
   if (typeof value === 'number' && isNumericColumn(col)) return numberToEditText(value, col.locale);
   return String(value);
@@ -234,6 +343,9 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
   );
   const inputRef = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
   const doneRef = useRef(false);
+  const assistKeys = useRef<((e: React.KeyboardEvent) => boolean) | null>(null);
+  const assistSel = useRef<[number, number] | null>(null);
+  const [, drawAgain] = useState(0);
   // In row editing, only an editor the user changed has something to save
   const touched = useRef(restored !== undefined || (rowMode === true && initialText !== null));
 
@@ -264,6 +376,14 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
     onDraft?.(text);
   };
 
+  const assist = params.assist;
+  useLayoutEffect(() => {
+    const sel = assistSel.current;
+    const el = inputRef.current;
+    if (sel && el instanceof HTMLInputElement) el.setSelectionRange(sel[0], sel[1]);
+    assistSel.current = null;
+  });
+
   const finish = (text: string, move: EditMove) => {
     if (rowMode) {
       // The editor stays open after a commit, so it only stops once Escape has closed the row
@@ -275,9 +395,31 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
     commit(text, move);
   };
 
+  // Clicking away drops the value when the grid says so. Taking the window out of focus does not.
+  const leave = (e: React.FocusEvent) => {
+    if (!rowMode && params.cancelOnBlur?.() && e.currentTarget.ownerDocument.activeElement !== e.currentTarget) {
+      doneRef.current = true;
+      cancel();
+      return;
+    }
+    finish(draft, null);
+  };
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     e.stopPropagation();
-    if (e.key === 'Enter') {
+    if (assistKeys.current?.(e)) {
+      e.preventDefault();
+      return;
+    }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && params.commitRange) {
+      e.preventDefault();
+      if (doneRef.current) return;
+      doneRef.current = true;
+      params.commitRange(draft);
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && stepEditText(draft, e.key === 'ArrowUp' ? 1 : -1, column as ColumnDef<unknown>) !== null) {
+      e.preventDefault();
+      change(stepEditText(draft, e.key === 'ArrowUp' ? 1 : -1, column as ColumnDef<unknown>) as string);
+    } else if (e.key === 'Enter') {
       e.preventDefault();
       finish(draft, e.shiftKey ? 'up' : 'down');
     } else if (e.key === 'Tab') {
@@ -327,7 +469,7 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
           doneRef.current = true;
           commit(opt ? opt.value : e.target.value, null);
         }}
-        onBlur={() => finish(draft, null)}
+        onBlur={leave}
         onKeyDown={onKeyDown}
         aria-label={column.title}
         aria-invalid={error ? true : undefined}
@@ -345,6 +487,7 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
   const numeric = isNumericColumn(column);
   const native = nativeInput(column, draft, initialText !== null);
   return (
+    <>
     <input
       ref={inputRef as React.RefObject<HTMLInputElement>}
       className={`cg-cell-editor${numeric ? ' cg-cell-editor-num' : ''}${error ? ' cg-cell-editor-invalid' : ''}`}
@@ -355,12 +498,26 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
       spellCheck={false}
       autoComplete="off"
       onChange={(e) => change(e.target.value)}
-      onBlur={() => finish(draft, null)}
+      onBlur={leave}
       onKeyDown={onKeyDown}
       aria-label={column.title}
       aria-invalid={error ? true : undefined}
       title={error}
     />
+    {assist && draft.startsWith('=') && (
+      <LazyFormulaAssist
+        assist={assist}
+        input={inputRef as React.RefObject<HTMLInputElement | null>}
+        text={draft}
+        apply={(text, start, end) => {
+          assistSel.current = [start, end];
+          change(text);
+          drawAgain((n) => n + 1);
+        }}
+        keys={assistKeys}
+      />
+    )}
+    </>
   );
 }
 
@@ -378,9 +535,7 @@ function renderBuiltIn<T>(
 ): React.ReactNode {
   switch (col.dataType) {
     case 'sparkline':
-      return Array.isArray(value) && value.length > 0 ? (
-        <Sparkline values={value as number[]} config={col.sparkline} label={ctx.t('sparklineLabel')} />
-      ) : null;
+      return Array.isArray(value) && value.length > 0 ? <ContentCell col={col} value={value} formatted="" row={row} t={ctx.t} openMenu={ctx.openActionMenu} /> : null;
     case 'badge': {
       if (value === null || value === undefined || value === '') return null;
       const opt = col.options?.find((o) => o.value === value);
@@ -439,7 +594,14 @@ function renderBuiltIn<T>(
       );
     }
     case 'actions':
-      return <ActionsCell row={row} col={col} t={ctx.t} openMenu={ctx.openActionMenu} />;
+      return <ContentCell col={col} value={value} formatted="" row={row} t={ctx.t} openMenu={ctx.openActionMenu} />;
+    case 'tags':
+    case 'link':
+    case 'image':
+    case 'avatar':
+    case 'button':
+    case 'markdown':
+      return <ContentCell col={col} value={value} formatted={formatted} row={row} t={ctx.t} openMenu={ctx.openActionMenu} />;
     default:
       return <span className="cg-cell-text">{find ? highlightText(formatted, find, current === true) : formatted}</span>;
   }
@@ -468,7 +630,9 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     rangeKey,
     fillCol,
     selected,
+    partial,
     dragOver,
+    dropPosition,
     masterExpanded,
     pinned,
     remote,
@@ -478,6 +642,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     extraStyle,
     selectable,
     rowNumber,
+    flashes,
   } = props;
 
   const segments = useMemo(() => parseRowRangeKey(rangeKey), [rangeKey]);
@@ -503,7 +668,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     const cells: React.ReactNode[] = [];
     // The grey bar, or what `renderLoadingCell` gives
     const skeleton = (ci: number, width: string): React.ReactNode =>
-      ctx.renderLoadingCell?.({ rowIndex, colIndex: ci, column: layout.columns[ci] }) ?? (
+      ctx.renderLoadingCell?.({ rowIndex, colIndex: ci, column: layout.columns[ci], context: ctx.context }) ?? (
         <span className="cg-skeleton" style={{ width }} />
       );
     const pushSkeleton = (ci: number, style: React.CSSProperties, cls: string) => {
@@ -554,12 +719,38 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     );
   }
 
+  // ---------- Full-width row: one panel in place of the cells ----------
+  if (!pinned && row.kind !== 'group' && row.kind !== 'detail' && !row.total && ctx.renderFullWidthRow && ctx.isFullWidthRow?.(row)) {
+    return (
+      <div
+        className={`cg-row cg-row-fullwidth${selected ? ' cg-row-selected' : ''}${extraClass ? ` ${extraClass}` : ''}`}
+        style={extraStyle ? { ...extraStyle, ...rowStyle } : rowStyle}
+        role="row"
+        aria-rowindex={rowIndex + 2 + layout.bandRows}
+        aria-selected={layout.selectsRows ? selected : undefined}
+        data-ri={rowIndex}
+      >
+        <div className="cg-fullwidth-inner" role="gridcell" aria-colspan={layout.columns.length}>
+          {ctx.renderFullWidthRow({ row, rowIndex })}
+        </div>
+      </div>
+    );
+  }
+
   // ---------- Master-detail panel ----------
   if (row.kind === 'detail') {
     return (
       <div className="cg-row cg-row-detail" style={rowStyle} role="row" data-ri={rowIndex}>
         <div className="cg-detail-inner" role="gridcell">
-          {ctx.renderDetailRow ? (
+          {ctx.measureDetail && row.masterRowId !== undefined ? (
+            <DetailMeasure onHeight={(h) => ctx.measureDetail?.(row.masterRowId as RowId, h)}>
+              {ctx.renderDetailRow ? (
+                ctx.renderDetailRow(row)
+              ) : (
+                <pre className="cg-detail-json">{JSON.stringify(row.data, null, 2)}</pre>
+              )}
+            </DetailMeasure>
+          ) : ctx.renderDetailRow ? (
             ctx.renderDetailRow(row)
           ) : (
             <pre className="cg-detail-json">{JSON.stringify(row.data, null, 2)}</pre>
@@ -639,7 +830,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       if (extra) cls += ` ${extra}`;
     }
     const userStyle = loading ? undefined : col.cellStyle?.(value, row);
-    const cellStyle = userStyle ? { ...userStyle, ...style } : style;
+    const ruleStyle = interactive && !loading ? ctx.getCellFormat?.(row, col) : undefined;
+    const cellStyle = userStyle || ruleStyle ? { ...userStyle, ...ruleStyle, ...style } : style;
 
     const validation = interactive ? ctx.getValidation(row, col) : undefined;
     if (validation) cls += validation.severity === 'warning' ? ' cg-cell-warning' : ' cg-cell-invalid';
@@ -648,13 +840,18 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     if (marks) cls += ' cg-cell-remote';
 
     const change = interactive ? ctx.getChange(row, col) : undefined;
-    if (change?.pending) cls += ' cg-cell-pending';
+    if (change?.pending) cls += change.held ? ' cg-cell-pending cg-cell-held' : ' cg-cell-pending';
     if (change?.rejection) cls += ' cg-cell-rejected';
     if (change?.elsewhere) cls += ' cg-cell-elsewhere';
 
     let title: string | undefined =
       validation?.message ?? change?.rejection?.message ?? (change?.elsewhere ? ctx.t('changedElsewhere') : undefined);
     if (!title && col.tooltip && !loading) title = col.tooltip(value, row);
+    const note = interactive ? ctx.getNote?.(row, col) : undefined;
+    if (note) {
+      cls += ' cg-cell-note';
+      title ??= note;
+    }
 
     let content: React.ReactNode;
     if (isEditing) {
@@ -664,15 +861,19 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         value: ctx.getEditValue(rowIndex, ci),
         initialText: ctx.editInitialText,
         row,
-        column: col,
+        column: rowColumn(col, row),
         commit: (v, move) => ctx.commitEdit(rowIndex, ci, v, move ?? null),
         cancel: ctx.cancelEdit,
+        assist: ctx.formulaAssist,
+        context: ctx.context,
         ...ctx.editorExtras?.(row, col),
       };
       content = reactCol.cellEditor ? (
         reactCol.cellEditor(params)
       ) : col.searchable || col.loadOptions ? (
         <LazySearchEditor params={params as CellEditorParams<unknown>} t={ctx.t} />
+      ) : reactCol.editor ? (
+        <LazyExtraEditor params={params as CellEditorParams<unknown>} t={ctx.t} />
       ) : (
         <DefaultCellEditor params={params} />
       );
@@ -690,19 +891,21 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         if (findHere) cls += findCurrent ? ' cg-find-match cg-find-match-current' : ' cg-find-match';
       }
       const rendererParams: CellRendererParams<T> | null =
-        reactCol.cellRenderer || ctx.renderCell
-          ? { value, formattedValue: formatted, row, column: col, rowIndex, colIndex: ci }
+        reactCol.cellRenderer || ctx.renderCell || (isGroup && reactCol.groupCellRenderer)
+          ? { value, formattedValue: formatted, row, column: col, rowIndex, colIndex: ci, context: ctx.context }
           : null;
 
       let inner: React.ReactNode;
       if (loading) {
         inner = <span className="cg-cell-text">{FORMULA_LOADING}</span>;
+      } else if (reactCol.groupCellRenderer && isGroup && !isTotal) {
+        inner = reactCol.groupCellRenderer(rendererParams as CellRendererParams<T>);
       } else if (reactCol.cellRenderer && !isGroup && !isTotal) {
         inner = reactCol.cellRenderer(rendererParams as CellRendererParams<T>);
       } else if (ctx.renderCell && !isGroup && !isTotal) {
         inner = ctx.renderCell(rendererParams as CellRendererParams<T>);
       } else {
-        inner = renderBuiltIn(col, value, formatted, row, ctx, interactive, findHere ? find : null, findCurrent);
+        inner = renderBuiltIn(rowColumn(col, row), value, formatted, row, ctx, interactive, findHere ? find : null, findCurrent);
       }
 
       if (ci === totalLabelCi) {
@@ -784,6 +987,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       }
     }
 
+    const manual = interactive ? flashes?.get(col.key) : undefined;
+
     return (
       <div
         key={col.key}
@@ -792,17 +997,27 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         aria-colindex={ci + 1}
         aria-selected={interactive ? isActive || undefined : undefined}
         aria-invalid={validation && validation.severity !== 'warning' ? true : undefined}
-        aria-busy={change?.pending || loading || undefined}
+        aria-busy={(change?.pending && !change.held) || loading || undefined}
+        aria-description={note}
         className={cls}
         style={cellStyle}
         title={title}
         data-ci={interactive ? ci : undefined}
         data-ck={wrap && interactive ? col.key : undefined}
+        data-col-key={ctx.testIds ? col.key : undefined}
       >
         {flash}
+        {manual && (
+          <span
+            key={`m${manual.seq}`}
+            className={`cg-flash cg-flash-${manual.tone}`}
+            style={{ animationDuration: `${manual.duration}ms` }}
+            aria-hidden="true"
+          />
+        )}
         {content}
         {marks && <RemoteCursorMarks cursors={marks} t={ctx.t} />}
-        {change?.pending && <span className="cg-sr-only">{ctx.t('changePending')}</span>}
+        {change?.pending && <span className="cg-sr-only">{ctx.t(change.held ? 'changeUnsaved' : 'changePending')}</span>}
         {change?.rejection && (
           <span className="cg-reject-marker" role="img" aria-label={ctx.t('changeRejected', { message: change.rejection.message })} />
         )}
@@ -830,13 +1045,15 @@ function GridRowInner<T>(props: GridRowProps<T>) {
   if (isGroup) rowCls += ' cg-row-group';
   if (isTotal) rowCls += ` cg-row-total cg-row-total-${row.total}`;
   if (dragOver) rowCls += ' cg-row-drag-over';
+  if (dropPosition) rowCls += ` cg-row-drop-${dropPosition}`;
   if (extraClass) rowCls += ` ${extraClass}`;
 
   const rowChange = pinned || isGroup || isTotal ? undefined : ctx.getChange(row);
   if (rowChange?.pending) rowCls += ' cg-row-pending';
   if (rowChange?.rejection) rowCls += ' cg-row-rejected';
 
-  const draggableRow = layout.hasRowDrag && !isGroup && !isTotal && !pinned;
+  const draggableRow = layout.hasRowDrag && !isGroup && !isTotal && !pinned && (ctx.rowDraggable?.(row) ?? true);
+  const dragWhole = draggableRow && ctx.dragWholeRow === true && editingCol < 0;
 
   return (
     <div
@@ -850,6 +1067,11 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       aria-busy={rowChange?.pending || undefined}
       title={rowChange?.rejection?.message}
       data-ri={pinned ? undefined : rowIndex}
+      data-row-id={ctx.testIds ? String(row.id) : undefined}
+      data-pid={pinned && ctx.pinnedChoosable?.(row) ? String(row.id) : undefined}
+      draggable={dragWhole || undefined}
+      onDragStart={dragWhole ? (e) => ctx.onRowDragStart(row, e) : undefined}
+      onDragEnd={dragWhole ? ctx.onRowDragEnd : undefined}
     >
       {isGroup && !pinned && (
         <div className="cg-group-overlay" role="gridcell" style={{ insetInlineStart: layout.leading }}>
@@ -868,17 +1090,32 @@ function GridRowInner<T>(props: GridRowProps<T>) {
             >
               <Icon name={(row.isExpanded ?? true) ? 'chevronDown' : 'chevronRight'} size={12} />
             </button>
-            <span className="cg-group-label">
-              {row.groupField && (
-                <span className="cg-group-field">{ctx.getColumnTitle(row.groupField)}</span>
-              )}
-              <span className="cg-group-value">
-                {row.groupValue === null || row.groupValue === undefined || row.groupValue === ''
-                  ? ctx.t('blanks')
-                  : String(row.groupValue)}
+            {ctx.renderGroupRow ? (
+              ctx.renderGroupRow({
+                row,
+                rowIndex,
+                value: row.groupValue,
+                field: row.groupField,
+                title: row.groupField ? ctx.getColumnTitle(row.groupField) : '',
+                count: row.groupChildCount ?? 0,
+                depth: row.depth ?? 0,
+                expanded: row.isExpanded ?? true,
+                toggle: () => ctx.toggleExpand(row),
+                aggregates: row.data,
+              })
+            ) : (
+              <span className="cg-group-label">
+                {row.groupField && (
+                  <span className="cg-group-field">{ctx.getColumnTitle(row.groupField)}</span>
+                )}
+                <span className="cg-group-value">
+                  {row.groupValue === null || row.groupValue === undefined || row.groupValue === ''
+                    ? ctx.t('blanks')
+                    : String(row.groupValue)}
+                </span>
+                <span className="cg-group-count">{(row.groupChildCount ?? 0).toLocaleString(ctx.locale)}</span>
               </span>
-              <span className="cg-group-count">{(row.groupChildCount ?? 0).toLocaleString(ctx.locale)}</span>
-            </span>
+            )}
           </span>
         </div>
       )}
@@ -887,9 +1124,9 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           role="gridcell"
           className={`cg-cell cg-cell-util cg-pinned-left${draggableRow ? ' cg-drag-handle' : ''}`}
           style={{ width: ROW_DRAG_WIDTH, insetInlineStart: 0 }}
-          draggable={draggableRow}
-          onDragStart={draggableRow ? (e) => ctx.onRowDragStart(row, e) : undefined}
-          onDragEnd={draggableRow ? ctx.onRowDragEnd : undefined}
+          draggable={draggableRow && !dragWhole}
+          onDragStart={draggableRow && !dragWhole ? (e) => ctx.onRowDragStart(row, e) : undefined}
+          onDragEnd={draggableRow && !dragWhole ? ctx.onRowDragEnd : undefined}
           title={draggableRow ? ctx.t('dragRow') : undefined}
         >
           {draggableRow && <Icon name="grip" size={14} />}
@@ -901,16 +1138,19 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           className="cg-cell cg-cell-util cg-pinned-left"
           style={{ width: ROW_SELECT_WIDTH, insetInlineStart: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
         >
-          {!isGroup && !isTotal && !pinned && (
+          {(!isGroup || partial !== undefined) && !isTotal && (!pinned || ctx.pinnedChoosable?.(row)) && (
             <input
               type="checkbox"
               className="cg-checkbox"
               checked={selected}
-              disabled={selectable === false}
+              disabled={selectable === false && partial === undefined}
+              ref={partial === undefined ? undefined : (el) => {
+                if (el) el.indeterminate = partial;
+              }}
               tabIndex={-1}
               aria-label={ctx.t('selectRow')}
               onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => ctx.toggleRowSelected(row, rowIndex, e.shiftKey)}
+              onClick={(e) => ctx.toggleRowSelected(row, rowIndex, pinned ? false : e.shiftKey)}
               onChange={() => undefined}
             />
           )}
@@ -924,6 +1164,21 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           data-rn={rowNumber !== undefined && !pinned ? '' : undefined}
         >
           {rowNumber !== undefined && !pinned && rowNumber.toLocaleString(ctx.locale, { useGrouping: false })}
+        </div>
+      )}
+      {ctx.rowResizeStart && !pinned && !isGroup && !isTotal && (
+        <div className="cg-row-resize-anchor">
+          <div
+            className="cg-row-resize"
+            style={{ width: layout.leading > 0 ? layout.leading : 16 }}
+            title={ctx.t('resizeRow')}
+            onPointerDown={(e) => ctx.rowResizeStart?.(row, e)}
+            onMouseDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              ctx.rowResizeClear?.(row);
+            }}
+          />
         </div>
       )}
       {left}

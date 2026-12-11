@@ -63,7 +63,7 @@ function entryPoints(name) {
   const entries = new Set([path.join(pkgDir, 'src/index.ts')]);
   for (const [subpath, value] of Object.entries(pkg.exports ?? {})) {
     // Shared between the packages, and not public
-    if (subpath === './internal') continue;
+    if (subpath === './internal' || subpath.startsWith('./internal/')) continue;
     const target = typeof value === 'string' ? value : value?.import;
     if (typeof target !== 'string' || !/^\.\/dist\/.+\.js$/.test(target)) continue;
     const file = path.join(pkgDir, target.replace('./dist/', './src/').replace(/\.js$/, '.ts'));

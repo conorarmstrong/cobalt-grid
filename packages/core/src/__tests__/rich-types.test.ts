@@ -205,3 +205,14 @@ describe('actions columns', () => {
     expect(new TextDecoder().decode(exportToXlsxBytes(data, [a, t]))).not.toContain('>act<');
   });
 });
+
+describe('an object column with options', () => {
+  const col = { key: 'tags', title: 'Tags', dataType: 'object', options: [{ label: 'Alpha', value: 'a' }, { label: 'Beta', value: 'b' }] } as never;
+  it('shows the labels of an array of option values', () => {
+    expect(formatCellValue(['b', 'a', 'z'], {} as never, col)).toBe('Beta, Alpha, z');
+  });
+  it('still shows JSON for an object, or when there are no options', () => {
+    expect(formatCellValue({ x: 1 }, {} as never, col)).toBe('{"x":1}');
+    expect(formatCellValue(['a'], {} as never, { key: 't', title: 'T', dataType: 'object' } as never)).toBe('["a"]');
+  });
+});

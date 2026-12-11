@@ -8,6 +8,8 @@ export interface OperatorChoice {
   /** Takes no value box */
   valueless: boolean;
   between: boolean;
+  /** The value is one of the named date ranges */
+  relative?: boolean;
 }
 
 const LABELS: Partial<Record<FilterOperator, LocaleKey>> = {
@@ -25,6 +27,7 @@ const LABELS: Partial<Record<FilterOperator, LocaleKey>> = {
   lt: 'opLt',
   lte: 'opLte',
   between: 'opBetween',
+  relative: 'opRelative',
 };
 
 const choice = (key: string, label: string): OperatorChoice => ({
@@ -32,6 +35,7 @@ const choice = (key: string, label: string): OperatorChoice => ({
   label,
   valueless: key === 'isEmpty' || key === 'isNotEmpty',
   between: key === 'between',
+  relative: key === 'relative',
 });
 
 /**
@@ -45,7 +49,12 @@ export function operatorChoices<T>(
   t: Translate
 ): OperatorChoice[] {
   const given = column.filterOperators;
-  if (!given || given.length === 0) return defaults.map(([key, label]) => choice(key, t(label)));
+  if (!given || given.length === 0) {
+    const out = defaults.map(([key, label]) => choice(key, t(label)));
+    // Named date ranges are offered only where the column asks for them
+    if (column.filterParams?.relativeDates && defaults.some(([k]) => k === 'between')) out.push(choice('relative', t('opRelative')));
+    return out;
+  }
   const out: OperatorChoice[] = [];
   for (const o of given) {
     if (typeof o === 'object' && o !== null) {

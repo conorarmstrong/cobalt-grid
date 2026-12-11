@@ -93,3 +93,20 @@ describe('<cobalt-grid> loading its parts', () => {
     expect((await el.exportPDF()).length).toBeGreaterThan(200);
   });
 });
+
+describe('<cobalt-grid> with a row feature whose code has not loaded', () => {
+  it('shows the loading overlay and no rows, then the grouped rows', async () => {
+    const { core, mount } = await fresh();
+    vi.spyOn(core.enterprisePart, 'request').mockImplementation(() => undefined);
+    const el = mount();
+    const overlay = el.shadowRoot!.querySelector('.overlay') as HTMLElement;
+    const engine = (el as unknown as { engine: { setGrouping(g: object): void; getState(): { visibleRows: Array<{ kind?: string }> } } }).engine;
+    engine.setGrouping({ columns: ['a'], defaultExpanded: true });
+    expect(engine.getState().visibleRows).toHaveLength(0);
+    expect(overlay.hidden).toBe(false);
+    expect(overlay.textContent).toBe('Loading');
+    await core.enterprisePart.load();
+    expect(overlay.hidden).toBe(true);
+    expect(engine.getState().visibleRows.some((r) => r.kind === 'group')).toBe(true);
+  });
+});

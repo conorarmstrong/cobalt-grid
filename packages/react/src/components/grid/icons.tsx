@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 
 const PATHS = {
   sortAsc: 'M8 3v10M4 7l4-4 4 4',
@@ -30,6 +30,9 @@ const PATHS = {
   plus: 'M8 3v10M3 8h10',
   expand: 'M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3',
   sigma: 'M12 3.5H4.5L8.5 8l-4 4.5H12',
+  collapse: 'M6 3v3H3M10 3v3h3M6 13v-3H3M10 13v-3h3',
+  sideBar: 'M2.5 3h11v10h-11zM10 3v10',
+  pivot: 'M2.5 3h11v10h-11zM2.5 6.5h11M6 6.5v6.5',
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -44,26 +47,33 @@ export interface IconProps {
 /** Icons that point along the inline axis. They are mirrored in right-to-left layouts. */
 const DIRECTIONAL = new Set<IconName>(['chevronRight', 'chevronLeft', 'chevronsLeft', 'chevronsRight', 'undo', 'redo']);
 
+/** What replaces a built-in icon: an element, or a function that gets the name and size and returns one. */
+export type IconOverride = React.ReactNode | ((params: { name: IconName; size: number }) => React.ReactNode);
+
+/** Icons that replace the built-in ones, by name. Set with the grid's `icons` prop. */
+export type IconOverrides = Partial<Record<IconName, IconOverride>>;
+
+export const IconOverridesContext = createContext<IconOverrides | undefined>(undefined);
+
 /** Inline stroke icon. Inherits `currentColor`, so it follows the theme. */
-export const Icon: React.FC<IconProps> = ({ name, size = 14, className, title }) => (
-  <svg
-    className={`cg-icon${DIRECTIONAL.has(name) ? ' cg-icon-dir' : ''}${className ? ` ${className}` : ''}`}
-    width={size}
-    height={size}
-    viewBox="0 0 16 16"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={1.5}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden={title ? undefined : true}
-    role={title ? 'img' : undefined}
-    aria-label={title}
-    focusable="false"
-  >
-    <path d={PATHS[name]} />
-  </svg>
-);
+export const Icon: React.FC<IconProps> = ({ name, size = 14, className, title }) => {
+  const custom = useContext(IconOverridesContext)?.[name];
+  const own = custom !== undefined && custom !== null;
+  const cls = `cg-icon${own ? ' cg-icon-custom' : ''}${DIRECTIONAL.has(name) ? ' cg-icon-dir' : ''}${className ? ` ${className}` : ''}`;
+  const a11y = { 'aria-hidden': title ? undefined : true, role: title ? 'img' : undefined, 'aria-label': title } as const;
+  if (own) {
+    return (
+      <span className={cls} style={{ width: size, height: size }} {...a11y}>
+        {typeof custom === 'function' ? custom({ name, size }) : custom}
+      </span>
+    );
+  }
+  return (
+    <svg className={cls} width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" {...a11y} focusable="false">
+      <path d={PATHS[name]} />
+    </svg>
+  );
+};
 
 /** True when `name` is one of the grid's icons, so text such as an emoji can be told from one. */
 export const isIconName = (name: string): name is IconName => Object.prototype.hasOwnProperty.call(PATHS, name);

@@ -1,4 +1,5 @@
 import type { ColumnDef } from '@cobalt-grid/core';
+import { canGroupColumn, canHideColumn, canPinColumn } from '@cobalt-grid/core/internal';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import { buildFilterPanel } from './filters.js';
@@ -57,13 +58,15 @@ export class MenuController<T extends Record<string, unknown>> {
       sep();
     }
     const pin = state.pinnedColumns[col.key] !== undefined ? state.pinnedColumns[col.key] : col.pinned ?? null;
-    item(t('pinLeft'), () => engine.setColumnPinned(col.key, 'left'), pin === 'left');
-    item(t('pinRight'), () => engine.setColumnPinned(col.key, 'right'), pin === 'right');
-    if (pin) item(t('unpin'), () => engine.setColumnPinned(col.key, null));
-    sep();
+    if (canPinColumn(col)) {
+      item(t('pinLeft'), () => engine.setColumnPinned(col.key, 'left'), pin === 'left');
+      item(t('pinRight'), () => engine.setColumnPinned(col.key, 'right'), pin === 'right');
+      if (pin) item(t('unpin'), () => engine.setColumnPinned(col.key, null));
+      sep();
+    }
     item(t('autosizeColumn'), () => this.actions.autosize([col.key]));
     item(t('autosizeAll'), () => this.actions.autosize());
-    if (this.actions.canGroup?.()) {
+    if (this.actions.canGroup?.() && canGroupColumn(col)) {
       sep();
       const grouped = state.grouping.columns.includes(col.key);
       item(grouped ? t('ungroup') : `${t('groupBy')} ${col.title}`, () =>
@@ -71,7 +74,7 @@ export class MenuController<T extends Record<string, unknown>> {
       );
     }
     sep();
-    item(t('hideColumn'), () => engine.setColumnHidden(col.key, true));
+    if (canHideColumn(col)) item(t('hideColumn'), () => engine.setColumnHidden(col.key, true));
     if (state.hiddenColumns.size > 0) {
       item(t('showAll'), () => engine.setColumnsHidden(Array.from(engine.getState().hiddenColumns), false));
     }
@@ -95,6 +98,7 @@ export class MenuController<T extends Record<string, unknown>> {
         const label = el('label', 'ck');
         const box = el('input', undefined, { type: 'checkbox' });
         box.checked = !state.hiddenColumns.has(col.key);
+        box.disabled = !canHideColumn(col);
         box.addEventListener('change', () => {
           engine.setColumnHidden(col.key, !box.checked);
           render();

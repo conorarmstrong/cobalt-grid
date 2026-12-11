@@ -35,7 +35,21 @@ export type CellDataType =
   /** Any object or array. Shown as JSON unless formatted. Not editable unless `editable` is set. */
   | 'object'
   /** Buttons and a menu for each row, from the column's `actions`. Holds no data. */
-  | 'actions';
+  | 'actions'
+  /** An array of values drawn as tags. `options` give labels and colours. Edited and pasted as comma-separated text. */
+  | 'tags'
+  /** An address drawn as a link. Only http, https, mailto, tel and relative addresses are followed. */
+  | 'link'
+  /** An address drawn as a small picture. Only http, https, blob, relative and raster `data:` addresses are shown. */
+  | 'image'
+  /** A name drawn as a round picture, or initials, then the name. The picture comes from `content.url`. */
+  | 'avatar'
+  /** A button. Holds no data. The label is `content.text`, else the column title. Press runs `content.onClick`. */
+  | 'button'
+  /** Text hidden behind dots. The real value is edited and kept, and copies and exports show the dots. */
+  | 'masked'
+  /** Text with inline Markdown: bold, italic, code, strike-through and links. Never HTML. */
+  | 'markdown';
 
 export type AggregationFnName =
   | 'sum'
@@ -45,7 +59,12 @@ export type AggregationFnName =
   | 'count'
   | 'first'
   | 'last'
-  | 'distinctCount';
+  | 'distinctCount'
+  | 'median'
+  | 'stdDev'
+  | 'variance'
+  | 'range'
+  | 'uniqueValues';
 
 export type CustomAggregationFn<T = Record<string, unknown>> = (
   values: unknown[],
@@ -107,6 +126,34 @@ export interface RowAction<T = Record<string, unknown>> {
   inMenu?: boolean;
 }
 
+/** The parts of a column layout `resetColumns` can put back. */
+export type ColumnResetPart = 'order' | 'widths' | 'visibility' | 'pinning';
+
+/** What `AutoSizeOptions.measureCell` is given for one cell. */
+export interface AutoSizeCellParams<T = Record<string, unknown>> {
+  row: GridRow<T>;
+  column: ColumnDef<T>;
+  /** The cell's value, as the column reads it */
+  value: unknown;
+  /** The text the cell shows */
+  text: string;
+  /** The width the grid measured for this cell, in pixels, with its padding */
+  width: number;
+}
+
+/** How a column is fitted to its content. */
+export interface AutoSizeOptions<T = Record<string, unknown>> {
+  /** Leave the header text out, so a long title does not widen the column. Default false. */
+  skipHeader?: boolean;
+  /** Ignore cells far wider than the rest, so one long value does not widen the column. Default false. */
+  ignoreOutliers?: boolean;
+  /**
+   * Gives the width of one cell in pixels, in place of the grid's own measure. Return `undefined`
+   * to keep the grid's. It runs for each sampled cell of each column fitted, so keep it quick.
+   */
+  measureCell?: (params: AutoSizeCellParams<T>) => number | undefined;
+}
+
 export interface ColumnDef<T = Record<string, unknown>> {
   key: ColumnKey;
   title: string;
@@ -143,6 +190,13 @@ export interface ColumnDef<T = Record<string, unknown>> {
   actions?: (row: GridRow<T>) => RowAction<T>[];
   /** Value getter for computed or nested fields */
   valueGetter?: (row: GridRow<T>) => unknown;
+  /**
+   * What rows are grouped by when this column is a grouping column, in place of the cell value.
+   * `'year'`, `'quarter'` and `'month'` read a date cell and group by `2024`, `2024 Q1` or `2024-03`.
+   * A function gets the cell value and the row and returns the value to group by, where `null` or
+   * `undefined` is the blank group. Not used by pivot or server-side groups.
+   */
+  groupBy?: 'year' | 'quarter' | 'month' | ((value: unknown, row: GridRow<T>) => unknown);
   /** Value setter for custom write-back */
   valueSetter?: (row: GridRow<T>, value: unknown) => T;
   /** Display formatter */
@@ -151,6 +205,13 @@ export interface ColumnDef<T = Record<string, unknown>> {
   comparator?: (a: unknown, b: unknown, rowA: GridRow<T>, rowB: GridRow<T>) => number;
   /** Aggregation function for grouping / pivot / summary */
   aggFunc?: AggregationFnName | CustomAggregationFn<T>;
+  /**
+   * With `aggFunc`, shows the total of a group as text in percent of a whole: `'percentOfTotal'` of
+   * the same aggregate over every row, `'percentOfParent'` of the group it sits in, which is the
+   * whole for the top level. Needs a number result. Row groups only, not tree, pivot or server-side
+   * groups. The grand total row keeps its own value.
+   */
+  totalAs?: 'percentOfTotal' | 'percentOfParent';
   /** Options for 'select' or 'badge' column types */
   options?: SelectOption[];
   /** Currency code for 'currency' dataType. Defaults to the grid's `currency`, then 'USD'. */
@@ -185,6 +246,32 @@ export interface ColumnDef<T = Record<string, unknown>> {
   description?: string;
   /** Set false to leave the column out of every export and copy as Markdown. Default true. */
   exportable?: boolean;
+  /**
+   * Keeps the column where it is. A person cannot move it, and cannot make a move that shifts it.
+   * `engine.moveColumn` is not refused, so code can still move it.
+   */
+  lockPosition?: boolean;
+  /** Keeps the column pinned or unpinned as it is. The menu and a drag cannot change it, and a move cannot take it to another pinned zone. `setColumnPinned` still works. */
+  lockPinned?: boolean;
+  /** Keeps the column shown, or hidden, as it is. The menu and the columns panel cannot change it. `setColumnHidden` still works. */
+  lockVisible?: boolean;
+  /** Set false to take the pin entries out of the column's menu and refuse a drag to pin it. Default true. */
+  pinnable?: boolean;
+  /** Set false to take Hide out of the column's menu and its checkbox out of the columns panel. Default true. */
+  hideable?: boolean;
+  /** Set false to take Group by out of the column's menu and refuse a drop on the group panel. Default true. */
+  groupable?: boolean;
+  /**
+   * With `groupHeader`: show the column only while its innermost group is open (`'open'`), or only
+   * while it is collapsed (`'closed'`). Columns of that group that set neither always show, and a
+   * group with any such column no longer keeps its first column when it collapses. A `'closed'`
+   * column starts hidden, as groups start open.
+   */
+  columnGroupShow?: 'open' | 'closed';
+  /** Set false to skip this column when pasting. Its cells keep their values. Default true. */
+  pasteable?: boolean;
+  /** Set false to skip this column when filling with the fill handle. Default true. */
+  fillable?: boolean;
   /** Inline style for a cell, computed from its value */
   cellStyle?: (value: unknown, row: GridRow<T>) => Record<string, string | number> | undefined;
   /** Cell tooltip text */
@@ -212,8 +299,69 @@ export interface ColumnDef<T = Record<string, unknown>> {
    * with no test here matches every row. `filterValue` is what the component passed to `onChange`.
    */
   filterTest?: (value: unknown, filterValue: unknown, row: GridRow<T>) => boolean;
+  /** Settings for this column's filter: match rules, allowed characters, date limits, buttons and value lists. */
+  filterParams?: FilterParams<T>;
   /** Hide the column menu button for this column */
   suppressMenu?: boolean;
+  /**
+   * A cell under the column, in a band that stays at the bottom of the grid. A string is a fixed
+   * label. An object can also show an aggregate of the rows that pass the filters.
+   */
+  footer?: string | ColumnFooter<T>;
+  /** Your own notes on the column. The grid never reads them. They come back in every callback that gets the column. */
+  meta?: Record<string, unknown>;
+  /** Settings for the `link`, `image`, `avatar`, `button` and `masked` data types. */
+  content?: CellContent<T>;
+  /**
+   * Makes the column calculated: its value in each row is this expression, such as `{price} * {qty}`.
+   * Names in braces are other columns' keys or titles. The column has no data of its own, so it is
+   * not editable. A `valueGetter` of your own wins. See `compileExpression` for the language.
+   */
+  expression?: string;
+}
+
+/** A column a user added from an expression. Keep these to bring the same columns back later. */
+export interface CalculatedColumn {
+  /** The column key. Must not be the key of another column. */
+  key: string;
+  title: string;
+  expression: string;
+  /** Default `'number'`. Use `'text'` for an expression that makes text. */
+  dataType?: CellDataType;
+}
+
+/** What `ColumnDef.content` can set. Each data type reads the fields that suit it. */
+export interface CellContent<T = Record<string, unknown>> {
+  /** `link`, `image`, `avatar`: the address, when it is not the value itself. Checked before use. */
+  url?: (value: unknown, row: GridRow<T>) => string | undefined;
+  /** `link` and `button`: the visible text. `avatar`: the name. `image`: the description for screen readers. */
+  text?: (value: unknown, row: GridRow<T>) => string;
+  /** `button`: runs when the button is pressed. */
+  onClick?: (params: { value: unknown; row: GridRow<T>; column: ColumnDef<T> }) => void;
+  /** `button`: stops the press and greys the button. */
+  disabled?: (value: unknown, row: GridRow<T>) => boolean;
+  /** `masked`: how many characters at the end stay readable. Default 0. */
+  keep?: number;
+  /** `masked`: the character that hides the rest. Default a dot. */
+  maskChar?: string;
+}
+
+/** What `ColumnFooter.format` is given. */
+export interface ColumnFooterParams<T = Record<string, unknown>> {
+  column: ColumnDef<T>;
+  /** The aggregate, or `undefined` when the footer has no `aggFunc` or the rows are server-side. */
+  value: unknown;
+  /** The data rows that pass the filters. Group, totals and detail rows are left out. */
+  rows: GridRow<T>[];
+}
+
+export interface ColumnFooter<T = Record<string, unknown>> {
+  /** Worked out over the rows that pass the filters. Not worked out for server-side rows. */
+  aggFunc?: AggregationFnName | CustomAggregationFn<T>;
+  /** Text before the value, such as `Total`. Alone, it is the whole cell. */
+  label?: string;
+  /** Replaces the default text of the value. The label is still put before it. */
+  format?: (params: ColumnFooterParams<T>) => string;
 }
 
 export type GridRowKind = 'data' | 'group' | 'detail' | 'pinned-top' | 'pinned-bottom' | 'loading';
@@ -271,7 +419,82 @@ export type FilterOperator =
   | 'notIn'
   | 'isEmpty'
   | 'isNotEmpty'
-  | 'regex';
+  | 'regex'
+  | 'relative';
+
+/** A date range named from today, the value of a `relative` condition. */
+export type RelativeDate =
+  | 'today' | 'yesterday' | 'tomorrow'
+  | 'thisWeek' | 'lastWeek' | 'nextWeek'
+  | 'thisMonth' | 'lastMonth' | 'nextMonth'
+  | 'thisQuarter' | 'lastQuarter' | 'nextQuarter'
+  | 'thisYear' | 'lastYear' | 'nextYear'
+  | 'last7Days' | 'last30Days' | 'next7Days' | 'next30Days';
+
+/** A button of a column's filter menu. See `FilterParams.buttons`. */
+export type FilterButton = 'apply' | 'reset' | 'clear' | 'cancel';
+
+/** One value in a column's own value list. Without `label` the value is written as the cell would show it. */
+export interface FilterValueOption {
+  value: unknown;
+  label?: string;
+}
+
+/** What a `FilterParams.values` function is given. */
+export interface FilterValuesParams<T = Record<string, unknown>> {
+  column: ColumnDef<T>;
+  /** What the user typed in the value search box. Empty when the list is first asked for. */
+  search: string;
+}
+
+/** The kind of control a column's filter menu draws for its condition tab. */
+export type FilterControl = 'slider' | 'dateRange' | 'autocomplete' | 'checkbox';
+
+/** Settings for one column's filter. See `ColumnDef.filterParams`. */
+export interface FilterParams<T = Record<string, unknown>> {
+  /** Text conditions tell capitals apart. Default false. */
+  caseSensitive?: boolean;
+  /** Text conditions treat `e` and `é` as the same letter. Default is the grid's `ignoreAccents`. */
+  ignoreAccents?: boolean;
+  /** Remove spaces from the start and end of what is typed. Default false. */
+  trimInput?: boolean;
+  /** A regular expression that one typed character must match, such as `'[0-9.,]'`. Others are dropped as typed. */
+  allowedChars?: string;
+  /** The earliest and latest date the date boxes accept. */
+  minDate?: string | Date;
+  maxDate?: string | Date;
+  /** Buttons under the filter. With `'apply'`, conditions apply only when it is pressed. Default none, the filter applies as you type. */
+  buttons?: FilterButton[];
+  /** The condition a new row starts with. Default the first one offered. */
+  defaultOperator?: FilterOperator | (string & {});
+  /** Offer the `relative` condition on a date column: `true` for all of them, or a list. */
+  relativeDates?: boolean | RelativeDate[];
+  /** The first day of the week for `thisWeek`, `lastWeek` and `nextWeek`. 0 is Sunday. Default 1, Monday. */
+  weekStartsOn?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  /** Put a condition picker beside the floating filter box, so the box holds only the value. */
+  floatingOperator?: boolean;
+  /** Use another control for the condition tab. */
+  control?: FilterControl;
+  /**
+   * The value list, in your order and with your labels. A function can ask a server, and is
+   * called when the menu opens and again, after a short pause, when the user types in the search box.
+   */
+  values?: Array<unknown | FilterValueOption> | ((params: FilterValuesParams<T>) => Promise<Array<unknown | FilterValueOption>>);
+  /** Show how many rows hold each value, among rows the column's own filter is not hiding. */
+  valueCounts?: boolean;
+}
+
+/** How quick search reads its text. See `GridOptions.searchOptions`. */
+export interface QuickSearchOptions {
+  /** `'all'` (default): every word must match. `'any'`: one word is enough. */
+  match?: 'all' | 'any';
+  /** Read `"two words"` as one term. Default false. */
+  phrases?: boolean;
+  /** Read `-word` as a word the row must not hold. Default false. */
+  exclude?: boolean;
+  /** Search only these columns. Default every column that has text. */
+  columns?: ColumnKey[];
+}
 
 /** A condition of a column filter. The operator is a built-in one, or the key of a column's own `filterOperators` entry. */
 export interface FilterCondition {
@@ -329,6 +552,12 @@ export interface GroupingState {
   columns: ColumnKey[];
   expandedGroups: Record<string, boolean>;
   defaultExpanded?: boolean;
+  /**
+   * Groups nested less than this many levels deep start open, deeper ones start closed.
+   * `0` closes all, `1` opens the top level. Takes the place of `defaultExpanded`. A group in
+   * `expandedGroups` keeps its own setting. Set by `expandToLevel`.
+   */
+  expandLevel?: number;
 }
 
 export interface TreeDataConfig<T = Record<string, unknown>> {
@@ -338,6 +567,8 @@ export interface TreeDataConfig<T = Record<string, unknown>> {
   parentIdField?: keyof T & string;
   expandedIds?: Record<string, boolean>;
   defaultExpanded?: boolean;
+  /** As `expandLevel` on the grouping state, for tree depth. Set by `expandToLevel`. */
+  expandLevel?: number;
   /**
    * Opt in to aggregation up the tree. Parent rows show the `aggFunc` of each column
    * over their leaf descendants. A parent's own value in an aggregated column is not
@@ -357,13 +588,92 @@ export interface PivotConfig {
   }>;
   showRowTotals?: boolean;
   showGrandTotal?: boolean;
+  /**
+   * The order of the columns the pivot makes from `pivotColumns`, by their labels. Default `'asc'`.
+   * A blank label is last either way.
+   */
+  sortColumns?: 'asc' | 'desc';
+  /**
+   * Change a column the pivot makes. Return the settings to change, such as `title` or `width`. The
+   * `key` cannot be changed. It runs each time the pivot is built, so keep it quick.
+   */
+  processColumn?: (params: PivotColumnParams) => Partial<ColumnDef> | void;
+  /**
+   * With two or more `rowGroupColumns`, add a row for each group that totals its rows, above or below
+   * them. The row opens and closes the group. Off by default.
+   */
+  rowSubtotals?: 'top' | 'bottom';
+  /**
+   * With two or more `pivotColumns`, add a column for each group of columns that totals them, at the
+   * start or end of the group. Off by default.
+   */
+  columnSubtotals?: 'start' | 'end';
+  /** Which row groups are open, by the `groupKey` of the group row. Used with `rowSubtotals`. */
+  expandedRows?: Record<string, boolean>;
+  /** Whether a row group with no entry in `expandedRows` is open. Default `true`. */
+  defaultRowsExpanded?: boolean;
+  /** Narrow the rows the pivot is made from, by label, by total or to the top or bottom N. */
+  filters?: PivotFilter[];
+}
+
+/** What `processColumn` is told about a column the pivot is making */
+export interface PivotColumnParams {
+  /** The column as the pivot made it */
+  column: ColumnDef;
+  /**
+   * `'value'` is a column for one set of pivot labels, `'rowTotal'` the total across them and
+   * `'subtotal'` the total of a group of them.
+   */
+  kind: 'value' | 'rowTotal' | 'subtotal';
+  /** The labels of the `pivotColumns` the column is for, in English. Empty for a row total. */
+  pivotValues: string[];
+  /** The value column it shows */
+  valueColumn: ColumnKey;
+  aggFunc: AggregationFnName;
+}
+
+export type PivotLabelOperator = 'equals' | 'notEquals' | 'contains' | 'notContains' | 'startsWith' | 'endsWith';
+export type PivotTotalOperator = 'gt' | 'gte' | 'lt' | 'lte' | 'equals' | 'notEquals' | 'between';
+
+/**
+ * Keeps some labels of one row group column or pivot column. Every part that is set must pass. With
+ * several filters, each one narrows the rows the next sees, and the totals and grand total follow.
+ */
+export interface PivotFilter {
+  /** A column in `rowGroupColumns` or `pivotColumns` */
+  colKey: ColumnKey;
+  /** Keep labels that pass a test. Case is ignored. */
+  label?: { operator: PivotLabelOperator; value: string };
+  /** Keep only these labels. A missing value is `(Blank)`. */
+  values?: string[];
+  /**
+   * Keep labels whose total passes. The total is the aggregate of the value column at index `by`
+   * of `valueColumns` (default 0) over the label's rows.
+   */
+  total?: { by?: number; operator: PivotTotalOperator; value: number; value2?: number };
+  /**
+   * Keep the `n` labels with the largest total, or the smallest with `bottom`. Labels are ranked
+   * among those that share the labels of the columns before this one.
+   */
+  top?: { n: number; by?: number; bottom?: boolean };
 }
 
 export interface MasterDetailConfig<T = Record<string, unknown>> {
   enabled: boolean;
   detailHeight?: number;
   isRowMaster?: (row: GridRow<T>) => boolean;
+  /** The height of one detail row, or undefined for `detailHeight`. A measured height wins over it. */
+  getDetailHeight?: (row: GridRow<T>) => number | undefined;
+  /** Open at most one detail row at a time. Opening one closes the others. */
+  singleOpen?: boolean;
+  /** Detail rows are measured and take the height of their content. The React grid and `engine.setDetailHeight` do the measuring. */
+  autoDetailHeight?: boolean;
+  /** Heights set with `engine.setDetailHeight`, by master row id. Set by the engine. */
+  measuredHeights?: ReadonlyMap<RowId, number>;
 }
+
+/** What select-all covers. See `selectAllScope`. */
+export type SelectAllScope = 'filtered' | 'page' | 'all';
 
 export interface ServerBlockRequest {
   startRow: number;
@@ -388,11 +698,26 @@ export interface ServerBlockRequest {
   groupKeys?: unknown[];
   /** Server-side grouping. Aggregates the groups at this level should carry. */
   aggregates?: ServerAggregate[];
+  /** With `paging` on the data source: the page asked for, from 0. `startRow` is `page * pageSize`. */
+  page?: number;
+  /** With `paging`: the rows in a page, which is also `endRow - startRow`. */
+  pageSize?: number;
+  /**
+   * Server-side tree data: the ids of the rows on the way down to the children asked for, outermost
+   * first. `[]` asks for the top rows. Set only when the data source has `tree`.
+   */
+  treePath?: RowId[];
+  /** With `paging: 'cursor'`: the `nextCursor` of the response for the page before. Absent for the first page. */
+  cursor?: unknown;
 }
 
 export interface ServerAggregate {
   colKey: ColumnKey;
-  fn: 'sum' | 'avg' | 'min' | 'max' | 'count';
+  /**
+   * `'custom'` is a column whose `aggFunc` is a function, which only the server can run. It and the
+   * names `first`, `last` and `distinctCount` are sent only when the data source sets `customAggregates`.
+   */
+  fn: 'sum' | 'avg' | 'min' | 'max' | 'count' | 'first' | 'last' | 'distinctCount' | 'median' | 'stdDev' | 'variance' | 'range' | 'uniqueValues' | 'custom';
 }
 
 /** One group at a server-side group level. */
@@ -418,8 +743,20 @@ export interface ServerBlockResponse<T = Record<string, unknown>> {
    * be full. Without `totalRows`, false or absent means this block is the last.
    */
   hasMore?: boolean;
+  /**
+   * With `paging: 'cursor'`: what the request for the next page carries as `cursor`. Leave it
+   * out, or send `null`, on the last page. Without `totalRows` and `hasMore` it also says that a next page exists.
+   */
+  nextCursor?: unknown;
   /** Set when the request asked for a group level. Then `rows` is empty. */
   groups?: ServerGroup[];
+  /**
+   * The grand totals row, by column key, over every row that passes the filters and search.
+   * Used when the grid's `grandTotal` is on. The request's `aggregates` says which columns. A
+   * response without it leaves the last value as it was. Grouped grids read it from the response
+   * for the outermost level.
+   */
+  grandTotal?: Record<ColumnKey, unknown>;
 }
 
 /** One row's edit sent to `ServerDataSource.updateRows`. */
@@ -459,10 +796,91 @@ export interface ServerEditError {
   rowIds?: RowId[];
 }
 
+/** Where a data source keeps block responses, so a block seen before is not asked for again. */
+export interface ServerBlockCache<T = Record<string, unknown>> {
+  /** The response kept for `key`, or `undefined`. May answer later. */
+  get: (key: string) => ServerBlockResponse<T> | undefined | Promise<ServerBlockResponse<T> | undefined>;
+  set: (key: string, response: ServerBlockResponse<T>) => void;
+  /** Called by `refreshServerSide`. Without it, a refresh still skips the cache for the blocks it fetches. */
+  clear?: () => void;
+}
+
+/** Block settings for one level of server-side groups. */
+export interface ServerLevelOptions {
+  /** Rows or groups per block at this level. */
+  blockSize?: number;
+  /** Blocks kept for each open group at this level. */
+  maxCachedBlocks?: number;
+}
+
+/** A failed block load, given to `ServerDataSource.onLoadError`. */
+export interface ServerLoadError {
+  /** What `getRows` rejected with. */
+  error: unknown;
+  message: string;
+  /** The rows in view that were being loaded, inclusive. */
+  startRow: number;
+  endRow: number;
+  /** The sort, filters and search the rows were asked under. */
+  query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>;
+  /** Asks for the failed rows again. Does nothing once the query or the data source has changed. */
+  retry: () => void;
+}
+
+/** Server-side tree data. See `ServerDataSource.tree`. */
+export interface ServerTreeOptions<T = Record<string, unknown>> {
+  /** True when the row has children to load. The grid shows an expand arrow for it. */
+  hasChildren: (data: T) => boolean;
+}
+
 export interface ServerDataSource<T = Record<string, unknown>> {
   getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>;
   blockSize?: number;
   maxCachedBlocks?: number;
+  /**
+   * Keep showing the rows of the last query while the first blocks of a new sort, filter or
+   * search load, instead of loading rows. They cannot be edited, and `state.serverSide.showingPrevious`
+   * is true meanwhile. Flat grids only. Off by default.
+   */
+  keepPreviousRows?: boolean;
+  /**
+   * Server-side tree data, with the grid's `treeData.enabled`. The grid asks for the top rows
+   * first, with `treePath: []`, and for the children of a row, with `treePath` holding the ids
+   * down to it, when the user opens it. Every level is a list of rows that can be told apart by
+   * `id` and loads in blocks like any other. Rows start closed and `treeData.defaultExpanded` is
+   * ignored. A row is open when `treeData.expandedIds` has its id set to `true`. Without it,
+   * `treeData` works on the rows in the grid as before. Not with group columns.
+   */
+  tree?: ServerTreeOptions<T>;
+  /**
+   * Show one page at a time, with the pager, when the grid's `pagination` is on. Each page is one
+   * request, of `pagination.pageSize` rows: `blockSize` is ignored. `'page'` asks by page number, and
+   * by `startRow` and `endRow` too, so a page can be reached from any other. `'cursor'` asks for the
+   * page after the one before it with the `cursor` that came back, so only the pages seen and the next
+   * one can be reached. A refresh then goes back to the first page. Flat grids only. Off by default.
+   */
+  paging?: 'page' | 'cursor';
+  /**
+   * Ask the server for every column's `aggFunc` in `aggregates`, not only `sum`, `avg`, `min`, `max`
+   * and `count`. A function `aggFunc` goes as `fn: 'custom'`. For group rows and the grand total.
+   * Off by default.
+   */
+  customAggregates?: boolean;
+  /**
+   * How long, in milliseconds, a loaded block is trusted. An older block keeps showing and is
+   * fetched again when it is next in view. Without it a block stays until evicted or marked stale.
+   */
+  cacheTtl?: number;
+  /**
+   * Keeps responses outside the grid, keyed by the request. A hit answers without calling
+   * `getRows`. A block that is stale, or fetched after `refreshServerSide`, skips it. See `createServerCache`.
+   */
+  cache?: ServerBlockCache<T>;
+  /**
+   * Block settings by level of server-side groups. Index 0 is the outermost groups, and the index
+   * after the last group column is the rows. A level left out uses `blockSize` and `maxCachedBlocks`.
+   */
+  levels?: ServerLevelOptions[];
   /**
    * Makes cells editable. Called with the edited cells, one entry per row. The grid shows
    * the edit at once as pending, and confirms or rolls it back from the result. A rejected
@@ -477,8 +895,20 @@ export interface ServerDataSource<T = Record<string, unknown>> {
   addRows?: (rows: T[], options?: { index?: number }) => Promise<ServerEditResult | void>;
   /** Removes rows by id, for the delete row menu item and `engine.removeRows`. The grid refetches afterwards. */
   removeRows?: (ids: RowId[]) => Promise<ServerEditResult | void>;
+  /**
+   * Lets select-all cover rows not loaded yet. Resolves with the id of every row that passes the
+   * query, in any order. The grid calls it for select-all with `selectAllScope` `'filtered'` or
+   * `'all'`, and for `'all'` the filters and search are empty. Not called for server-side groups.
+   * Without it select-all covers the rows loaded.
+   */
+  getRowIds?: (query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>) => Promise<RowId[]>;
   /** Called when the server refuses an edit, add or remove, or the call fails. */
   onEditError?: (error: ServerEditError) => void;
+  /**
+   * Called when `getRows` rejects for the query now in use. The grid still shows its error
+   * overlay with Retry. An answer to an old query or an old data source is not reported.
+   */
+  onLoadError?: (error: ServerLoadError) => void;
 }
 
 export interface AuditEntry {
@@ -560,6 +990,8 @@ export interface GridState<T = Record<string, unknown>> {
   serverSide: ServerSideState;
   /** Group and grand totals rows. */
   totals: TotalsState;
+  /** How filters and quick search match: accents, search options and your own test. Absent when none is set. */
+  filterOptions?: import('./data-pipeline.js').FilterRowsOptions<T>;
 }
 
 export interface ServerSideState {
@@ -572,6 +1004,8 @@ export interface ServerSideState {
   editable?: boolean;
   /** Set while the server has more rows than are loaded and has not given a total. */
   moreRows?: boolean;
+  /** Set while rows of the last query stand in for rows that are still loading. See `keepPreviousRows`. */
+  showingPrevious?: boolean;
 }
 
 export interface CellUpdate {
@@ -631,6 +1065,9 @@ export class RowKeyError extends Error {
   }
 }
 
+/** Which side of a target row dropped rows go. */
+export type RowDropPosition = 'before' | 'after';
+
 /**
  * One batch of row lifecycle changes. Cell edits are not reported here; those go
  * through `onCellValueChanged`.
@@ -656,6 +1093,13 @@ export interface GridOptions<T = Record<string, unknown>> {
    * a direction, or `null` for unsorted. Default `['asc', 'desc', null]`.
    */
   sortCycle?: Array<SortDirection | null>;
+  /**
+   * Which gesture adds a column to a multi-column sort: `'any'` (Shift, Ctrl or Cmd, the default),
+   * `'shift'`, `'ctrl'` (Ctrl or Cmd), `'always'` (every header click adds) or `'never'`.
+   */
+  multiSortKey?: 'any' | 'shift' | 'ctrl' | 'always' | 'never';
+  /** The most columns a multi-column sort holds. Adding one more drops the oldest. Default no limit. */
+  maxSortColumns?: number;
   /**
    * `'width'` scales the columns that can be resized to fill the grid. `'content'` fits the columns
    * to their content when data first arrives. A column the user has resized keeps its width.
@@ -684,6 +1128,8 @@ export interface GridOptions<T = Record<string, unknown>> {
   holdRowsWhileEditing?: boolean;
   pinnedTopRows?: Array<T | GridRow<T>>;
   pinnedBottomRows?: Array<T | GridRow<T>>;
+  /** Rows drawn beyond the visible ones, above and below. Defaults to 6. `'all'` draws every row, so keep it for small sets. Live through `engine.setRowOverscan`. */
+  rowOverscan?: number | 'all';
   defaultRowHeight?: number;
   /** Size rows to fit their wrapping columns (`wrapText: true`). Column `autoHeight` overrides it. */
   autoHeight?: boolean;
@@ -702,6 +1148,19 @@ export interface GridOptions<T = Record<string, unknown>> {
    * Group and detail rows are never selectable.
    */
   isRowSelectable?: (row: GridRow<T>) => boolean;
+  /**
+   * What the select-all box and `selectAllRows` cover: `'filtered'` (default) every row that passes
+   * the filters, on all pages, `'page'` the rows of the page shown, `'all'` every row whatever the
+   * filters. With a server-side source that has `getRowIds`, `'filtered'` and `'all'` also cover
+   * rows not loaded yet.
+   */
+  selectAllScope?: SelectAllScope;
+  /**
+   * Group rows, and tree parents, get a checkbox that selects every row under them, collapsed or
+   * not. It shows checked when all are selected and mixed when some are. Not for server-side
+   * groups or `selectionMode: 'single'`. Default false.
+   */
+  groupSelectsChildren?: boolean;
   defaultColumnWidth?: number;
   sortModel?: SortModelItem[];
   filters?: ColumnFilter[];
@@ -740,6 +1199,20 @@ export interface GridOptions<T = Record<string, unknown>> {
    * without grouping. Not for tree data, pivots or server-side grids.
    */
   grandTotal?: TotalsPosition;
+  /**
+   * How long `engine.queueTransaction` waits, in milliseconds, to collect transactions before it
+   * applies them together. Default 50.
+   */
+  asyncTransactionWaitMillis?: number;
+  /** Treat `e` and `é` as the same letter in quick search and text conditions. Default false. */
+  ignoreAccents?: boolean;
+  /** How quick search reads its text: any word, quoted phrases, exclusions and chosen columns. */
+  searchOptions?: QuickSearchOptions;
+  /**
+   * Your own test, applied with the column filters and quick search. Return true to keep the row.
+   * It has no effect on a server-side grid. Call `engine.refreshExternalFilter()` after what it reads changes.
+   */
+  externalFilter?: ((row: GridRow<T>) => boolean) | null;
 }
 
 export interface VirtualRange {

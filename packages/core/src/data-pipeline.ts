@@ -13,7 +13,9 @@ import {
   readTime,
   richSortValue,
 } from './rich-types.js';
+import { maskText, tagsText } from './cell-content.js';
 import { MAX_REGEX_TEXT, regexRefusal, type RegexRefusal } from './regex-safety.js';
+import { foldAccents, isRelativeDate, matchesTerms, parseSearchTerms, relativeDateRange, type FilterEnv } from './filter-match.js';
 import type {
   ColumnDef,
   ColumnFilter,
@@ -22,6 +24,7 @@ import type {
   FilterOperator,
   GridRow,
   PaginationState,
+  QuickSearchOptions,
   SortModelItem,
 } from './types.js';
 
@@ -139,9 +142,18 @@ export function formatCellValue<T = Record<string, unknown>>(
       return b === null ? plainText(value) : formatBigInt(b, column.locale);
     }
     case 'object':
+      // An array of option values, as a `multiSelect` editor stores, shows the option labels
+      if (Array.isArray(value) && column.options) {
+        return value.map((v) => column.options?.find((o) => o.value === v)?.label ?? plainText(v)).join(', ');
+      }
       return objectText(value);
     case 'actions':
+    case 'button':
       return '';
+    case 'tags':
+      return tagsText(value, column);
+    case 'masked':
+      return maskText(value, column.content?.keep, column.content?.maskChar);
     default:
       return plainText(value);
   }
@@ -186,6 +198,8 @@ export function filterValueKey<T>(v: unknown, column: ColumnDef<T>): unknown {
       return readBigInt(v, column.locale)?.toString() ?? v;
     case 'object':
       return v === null || v === undefined ? v : objectText(v);
+    case 'tags':
+      return v === null || v === undefined ? v : tagsText(v, column);
     default:
       break;
   }
@@ -240,7 +254,7 @@ function filterComparable<T>(filter: ColumnFilter, column: ColumnDef<T>): (v: un
 
 const FILTER_OPERATORS: ReadonlySet<string> = new Set<FilterOperator>([
   'contains', 'notContains', 'equals', 'notEquals', 'startsWith', 'endsWith', 'gt', 'gte', 'lt', 'lte',
-  'between', 'in', 'notIn', 'isEmpty', 'isNotEmpty', 'regex',
+  'between', 'in', 'notIn', 'isEmpty', 'isNotEmpty', 'regex', 'relative',
 ]);
 
 /** Why a filter does nothing useful. See `validateFilter`. */
@@ -250,7 +264,8 @@ export type FilterProblem =
   | 'invalidRegex'
   | 'regexTooLong'
   | 'regexUnsafe'
-  | 'unreadableBetween';
+  | 'unreadableBetween'
+  | 'unknownRelativeDate';
 
 export { regexRefusal } from './regex-safety.js';
 
@@ -311,6 +326,7 @@ function validateCondition<T>(filter: ColumnFilter, columns: ReadonlyArray<Colum
     const refused: RegexRefusal | null = regexRefusal(pattern);
     if (refused) return refused;
   }
+  if (filter.operator === 'relative' && !isRelativeDate(filter.value)) return 'unknownRelativeDate';
   if (filter.operator === 'between') {
     const comparable = filterComparable(filter, column);
     if (comparable(filter.value) === null || comparable(filter.valueTo) === null) return 'unreadableBetween';
@@ -325,7 +341,8 @@ function validateCondition<T>(filter: ColumnFilter, columns: ReadonlyArray<Colum
  */
 export function compileColumnFilter<T = Record<string, unknown>>(
   filter: ColumnFilter,
-  column: ColumnDef<T> | undefined
+  column: ColumnDef<T> | undefined,
+  env?: FilterEnv
 ): RowPredicate<T> {
   if (!column) return () => true;
   if (filter.extraConditions !== undefined) {
@@ -333,7 +350,7 @@ export function compileColumnFilter<T = Record<string, unknown>>(
     // A list that cannot be read is an unknown operator, which matches every row
     if (!list) return () => true;
     if (list.length > 1) {
-      const parts = list.map((c) => compileColumnFilter(c, column));
+      const parts = list.map((c) => compileColumnFilter(c, column, env));
       if (filter.extraLogic === 'OR') {
         return (row) => {
           for (let i = 0; i < parts.length; i++) if (parts[i](row)) return true;
@@ -346,6 +363,12 @@ export function compileColumnFilter<T = Record<string, unknown>>(
       };
     }
     filter = list[0];
+  }
+  if (filter.operator === 'relative') {
+    // A named range of days is a day-to-day `between`
+    const range = relativeDateRange(filter.value, env?.now, column.filterParams?.weekStartsOn);
+    if (!range) return () => false;
+    filter = { colKey: filter.colKey, operator: 'between', value: range[0], valueTo: range[1] };
   }
   const op = filter.operator;
 
@@ -393,14 +416,15 @@ export function compileColumnFilter<T = Record<string, unknown>>(
     if (exact) return exact;
   }
 
-  const cs = Boolean(filter.caseSensitive);
-  const target =
-    filter.value === null || filter.value === undefined
-      ? ''
-      : cs
-        ? String(filter.value)
-        : foldCase(String(filter.value), column.locale);
-  const str = (raw: unknown) => (cs ? cellText(raw, column) : foldCase(cellText(raw, column), column.locale));
+  const params = column.filterParams;
+  const cs = Boolean(filter.caseSensitive ?? params?.caseSensitive);
+  const accents = params?.ignoreAccents ?? env?.ignoreAccents ?? false;
+  const fold = (text: string) => {
+    const cased = cs ? text : foldCase(text, column.locale);
+    return accents ? foldAccents(cased) : cased;
+  };
+  const target = filter.value === null || filter.value === undefined ? '' : fold(String(filter.value));
+  const str = (raw: unknown) => fold(cellText(raw, column));
   const comparable = filterComparable(filter, column);
   const numTarget = comparable(filter.value);
 
@@ -494,7 +518,12 @@ export function compileColumnFilter<T = Record<string, unknown>>(
       return (row) => {
         const raw = getCellValue(row, column);
         if (isEmptyValue(raw)) return false;
-        const text = column.dataType === 'object' ? objectText(raw) : String(raw);
+        const text =
+          column.dataType === 'object'
+            ? objectText(raw)
+            : column.dataType === 'tags' || column.dataType === 'masked'
+              ? cellText(raw, column)
+              : String(raw);
         return re.test(text.length > MAX_REGEX_TEXT ? text.slice(0, MAX_REGEX_TEXT) : text);
       };
     }
@@ -551,13 +580,14 @@ export function evaluateColumnFilter<T = Record<string, unknown>>(
 
 function compileCompoundFilter<T>(
   compound: CompoundFilter,
-  columnMap: Map<string, ColumnDef<T>>
+  columnMap: Map<string, ColumnDef<T>>,
+  env?: FilterEnv
 ): RowPredicate<T> {
   if (compound.conditions.length === 0) return () => true;
   const parts = compound.conditions.map((cond) =>
     'logic' in cond
-      ? compileCompoundFilter(cond, columnMap)
-      : compileColumnFilter(cond, columnMap.get(cond.colKey))
+      ? compileCompoundFilter(cond, columnMap, env)
+      : compileColumnFilter(cond, columnMap.get(cond.colKey), env)
   );
   if (compound.logic === 'AND') {
     return (row) => {
@@ -594,6 +624,14 @@ export function evaluateCompoundFilter<T = Record<string, unknown>>(
 /** Per-row lower-cased search text cache, keyed by the row's data object. */
 export type QuickSearchCache = WeakMap<object, string>;
 
+/** What `filterRows` reads besides the filters. All of it is optional. */
+export interface FilterRowsOptions<T = Record<string, unknown>> extends FilterEnv {
+  /** How quick search reads its text. */
+  search?: QuickSearchOptions;
+  /** Your own test. Rows it rejects are dropped. */
+  external?: ((row: GridRow<T>) => boolean) | null;
+}
+
 /**
  * Filters rows by quickSearch (global full-text across all columns),
  * per-column filters, and optional compound AND/OR filter tree.
@@ -605,15 +643,19 @@ export function filterRows<T = Record<string, unknown>>(
   filters: ColumnFilter[],
   compoundFilter: CompoundFilter | null,
   quickSearch: string,
-  searchCache?: QuickSearchCache
+  searchCache?: QuickSearchCache,
+  options?: FilterRowsOptions<T>
 ): GridRow<T>[] {
   const rawSearch = quickSearch.trim();
   const searchLocale = rawSearch ? columns.find((c) => c.locale)?.locale : undefined;
-  const trimmedSearch = foldCase(rawSearch, searchLocale);
+  const accents = options?.ignoreAccents === true;
+  const fold = (text: string) => (accents ? foldAccents(foldCase(text, searchLocale)) : foldCase(text, searchLocale));
+  const trimmedSearch = fold(rawSearch);
   const hasFilters = filters.length > 0;
   const hasCompound = compoundFilter !== null && compoundFilter.conditions.length > 0;
+  const external = options?.external ?? null;
 
-  if (!trimmedSearch && !hasFilters && !hasCompound) {
+  if (!trimmedSearch && !hasFilters && !hasCompound && !external) {
     return rows;
   }
 
@@ -623,14 +665,19 @@ export function filterRows<T = Record<string, unknown>>(
   }
 
   const predicates: RowPredicate<T>[] = filters.map((f) =>
-    compileColumnFilter(f, columnMap.get(f.colKey))
+    compileColumnFilter(f, columnMap.get(f.colKey), options)
   );
   if (hasCompound && compoundFilter) {
-    predicates.push(compileCompoundFilter(compoundFilter, columnMap));
+    predicates.push(compileCompoundFilter(compoundFilter, columnMap, options));
   }
+  if (external) predicates.push(external);
 
-  const searchTokens = trimmedSearch ? trimmedSearch.split(/\s+/).filter(Boolean) : [];
-  const searchable = columns.filter((c) => c.dataType !== 'sparkline' && c.dataType !== 'actions');
+  const terms = parseSearchTerms(trimmedSearch, options?.search);
+  const searchTokens = [...terms.include, ...terms.exclude];
+  const chosen = options?.search?.columns;
+  const searchable = columns.filter(
+    (c) => c.dataType !== 'sparkline' && c.dataType !== 'actions' && (!chosen || chosen.includes(c.key))
+  );
   const pCount = predicates.length;
   const tCount = searchTokens.length;
   const out: GridRow<T>[] = [];
@@ -650,16 +697,14 @@ export function filterRows<T = Record<string, unknown>>(
         for (let c = 0; c < searchable.length; c++) {
           const val = getCellValue(row, searchable[c]);
           if (val !== null && val !== undefined && val !== '') {
-            combined += foldCase(cellText(val, searchable[c]), searchLocale) + '\u0001';
+            combined += fold(cellText(val, searchable[c])) + '\u0001';
           }
         }
         if (searchCache && cacheKey !== null && typeof cacheKey === 'object') {
           searchCache.set(cacheKey, combined);
         }
       }
-      for (let t = 0; t < tCount; t++) {
-        if (!combined.includes(searchTokens[t])) continue rowLoop;
-      }
+      if (!matchesTerms(combined, terms)) continue rowLoop;
     }
 
     out.push(row);

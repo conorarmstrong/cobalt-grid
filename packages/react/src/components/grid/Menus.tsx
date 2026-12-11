@@ -8,13 +8,19 @@ import {
   type GridState,
   type PinPosition,
 } from '@cobalt-grid/core';
+import { querySignature } from '@cobalt-grid/core/internal';
+import { totalMenuEntries } from './totalMenu.js';
 import { Icon, type IconName } from './icons.js';
 import { resolveFilterType } from './layout.js';
-import { ConditionEditor } from './ConditionEditor.js';
+import { ConditionEditor, type ConditionApi } from './ConditionEditor.js';
+import { FilterControl } from './FilterControls.js';
+import { toggleSetValue, type SetState } from './filterValuesLogic.js';
+import { useFilterValues } from './useFilterValues.js';
 import type { CobaltGridColumn } from './GridRow.js';
 import { columnFilterForMenu, operatorChoices } from './filterOps.js';
-import { DATE_OPS, NUMBER_OPS, TEXT_OPS } from '@cobalt-grid/core/internal';
+import { canGroupColumn, canHideColumn, canPinColumn, DATE_OPS, NUMBER_OPS, TEXT_OPS } from '@cobalt-grid/core/internal';
 import type { Translate } from './locale.js';
+import { portalHost } from './fullScreen.js';
 import { MenuList, type MenuEntry } from './menuTree.js';
 
 // ==================== POPOVER ====================
@@ -147,13 +153,15 @@ export const Popover: React.FC<PopoverProps> = ({
         {children}
       </div>
     </div>,
-    document.body
+    portalHost()
   );
 };
 
 // ==================== MENU LIST ====================
 
 export { MenuList, type MenuEntry } from './menuTree.js';
+export { pinMenuItems, pinnedRowMenu } from './pinMenus.js';
+export { FloatingOperatorFilter } from './FloatingOperator.js';
 
 // ==================== FILTER PANEL ====================
 
@@ -186,14 +194,31 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
   const existing = columnFilterForMenu(state.filters, column.key);
   const serverSide = state.serverSide.enabled;
 
-  const distinct = useMemo<unknown[]>(() => {
+  const params = column.filterParams;
+  const [search, setSearch] = useState('');
+  const own = useFilterValues(column, search);
+  const hasOwn = own.values !== null;
+
+  const columnValues = useMemo<unknown[]>(() => {
+    if (hasOwn) return [];
     if (serverSide) return column.options ? column.options.map((o) => o.value) : [];
     return engine.getDistinctValues(column.key, DISTINCT_LIMIT);
     // dataVersion keeps the list fresh while the panel is open
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, column, serverSide, state.dataVersion]);
+  }, [engine, column, serverSide, hasOwn, state.dataVersion]);
+  const distinct = own.values ?? columnValues;
 
-  const canUseValues = distinct.length > 0 && column.dataType !== 'sparkline';
+  // Rows per value among the rows this column's own filter is not hiding. The key leaves its own filter out, so ticking a box does not count again.
+  const wantFacets = params?.valueCounts === true || params?.control === 'slider';
+  // Only worked out when counts are shown. A filter value may be a bigint, which plain JSON cannot hold.
+  const othersKey = wantFacets ? querySignature([state.filters.filter((f) => f.colKey !== column.key), state.compoundFilter, state.quickSearch]) : '';
+  const facets = useMemo(
+    () => (wantFacets && !serverSide ? engine.getFilterFacets(column.key) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, column, wantFacets, serverSide, state.dataVersion, othersKey]
+  );
+
+  const canUseValues = (hasOwn || distinct.length > 0) && column.dataType !== 'sparkline' && !params?.control;
   const existingIsSet = existing?.operator === 'in' || existing?.operator === 'notIn';
   const [mode, setMode] = useState<'values' | 'condition'>(() =>
     canUseValues && (existingIsSet || (type === 'set' && !existing)) ? 'values' : 'condition'
@@ -203,8 +228,12 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
   const choices = useMemo(() => operatorChoices(column, ops, t), [column, ops, t]);
   // A percent filter stores a ratio and the boxes show a percentage
   const isPercent = column.dataType === 'percent' && type === 'number';
-  const [search, setSearch] = useState('');
   const [editorKey, setEditorKey] = useState(0);
+  const buttons = params?.buttons;
+  const manual = buttons?.includes('apply') === true;
+  const conditionApi = useRef<ConditionApi | null>(null);
+  // What the filter was when the menu opened, for Cancel
+  const opened = useRef(state.filters.filter((f) => f.colKey === column.key));
 
   const selected = useMemo<Set<unknown> | null>(() => {
     if (!existing || !existingIsSet) return null;
@@ -217,7 +246,18 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
 
   const isChecked = (v: unknown) => (selected ? selected.has(v) : true);
 
+  const countOf = (v: unknown) => facets?.counts.get(v === null || v === undefined || v === '' ? null : filterValueKey(v, column)) ?? 0;
+  const labelOf = (v: unknown) => own.labels.get(filterValueKey(v, column)) ?? valueLabel(column, v, t);
+
   const applySet = (next: Set<unknown>) => {
+    if (own.remote) {
+      // The list is the server's answer to a search, so values it does not hold keep their place in the filter
+      const keyOf = (v: unknown) => filterValueKey(v, column);
+      let now: SetState | null = existing && existingIsSet ? { operator: existing.operator as 'in' | 'notIn', values: Array.isArray(existing.value) ? existing.value : [existing.value] } : null;
+      for (const v of distinct) if (next.has(v) !== isChecked(v)) now = toggleSetValue(now, v, next.has(v), keyOf);
+      engine.setColumnFilter(now ? { colKey: column.key, operator: now.operator, value: now.values } : null, column.key);
+      return;
+    }
     if (next.size >= distinct.length) engine.setColumnFilter(null, column.key);
     else if (distinct.length >= DISTINCT_LIMIT && next.size > distinct.length / 2) {
       // The list was cut short, so name what is left out. Naming what is kept would drop rows never listed.
@@ -228,10 +268,11 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
   const needle = search.trim().toLowerCase();
   const matching = useMemo(
     () =>
-      needle
-        ? distinct.filter((v) => valueLabel(column, v, t).toLowerCase().includes(needle))
+      needle && !own.remote
+        ? distinct.filter((v) => labelOf(v).toLowerCase().includes(needle))
         : distinct,
-    [distinct, needle, column, t]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [distinct, needle, column, t, own.labels, own.remote]
   );
   const shown = matching.length > MAX_SET_VALUES ? matching.slice(0, MAX_SET_VALUES) : matching;
   const allChecked = matching.every(isChecked);
@@ -292,6 +333,19 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
       )}
 
       {mode === 'condition' || !canUseValues ? (
+        params?.control ? (
+          <FilterControl
+            key={editorKey}
+            control={params.control}
+            column={column}
+            engine={engine}
+            t={t}
+            locale={locale}
+            existing={existing}
+            distinct={distinct}
+            facets={facets}
+          />
+        ) : (
         <ConditionEditor
           key={editorKey}
           column={column}
@@ -302,7 +356,10 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
           inputType={inputType}
           isPercent={isPercent}
           existing={existing}
+          manual={manual}
+          apiRef={conditionApi}
         />
+        )
       ) : (
         <div className="cg-filter-values">
           <input
@@ -349,30 +406,75 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
                     applySet(next);
                   }}
                 />
-                <span className="cg-check-label">{valueLabel(column, v, t)}</span>
+                <span className="cg-check-label">{labelOf(v)}</span>
+                {facets && params?.valueCounts && (
+                  <span className="cg-muted cg-check-count" title={t('filterValueCount', { n: countOf(v) })}>
+                    {countOf(v).toLocaleString(locale)}
+                  </span>
+                )}
               </label>
             ))}
           </div>
+          {own.status === 'loading' && (
+            <div className="cg-filter-note" role="status">
+              {t('filterValuesLoading')}
+            </div>
+          )}
+          {own.status === 'error' && (
+            <div className="cg-filter-note" role="alert">
+              {t('filterValuesError')}{' '}
+              <button type="button" className="cg-btn cg-btn-ghost" onClick={own.retry}>
+                {t('retry')}
+              </button>
+            </div>
+          )}
+          {own.status === 'ready' && own.remote && matching.length === 0 && <div className="cg-filter-note">{t('searchEmpty')}</div>}
           {matching.length > MAX_SET_VALUES && (
             <div className="cg-filter-note">{t('tooManyValues', { n: MAX_SET_VALUES })}</div>
           )}
         </div>
       )}
 
-      <div className="cg-filter-actions">
-        <button
-          type="button"
-          className="cg-btn cg-btn-ghost"
-          disabled={!existing}
-          onClick={() => {
-            setEditorKey((k) => k + 1);
-            setSearch('');
-            engine.setColumnFilter(null, column.key);
-          }}
-        >
-          {t('clear')}
-        </button>
-      </div>
+      {buttons && buttons.length > 0 && (mode === 'condition' || !canUseValues) && !params?.control ? (
+        <div className="cg-filter-actions">
+          {buttons.map((b) => (
+            <button
+              key={b}
+              type="button"
+              className={`cg-btn${b === 'apply' ? ' cg-btn-primary' : ''}`}
+              onClick={() => {
+                if (b === 'apply') conditionApi.current?.apply();
+                else if (b === 'clear') conditionApi.current?.clear();
+                else if (b === 'reset') {
+                  setEditorKey((k) => k + 1);
+                  engine.setColumnFilter(null, column.key);
+                } else {
+                  // Cancel puts back the filter the menu opened with
+                  engine.setFilters([...state.filters.filter((f) => f.colKey !== column.key), ...opened.current]);
+                  onClose?.();
+                }
+              }}
+            >
+              {t(b === 'apply' ? 'filterApply' : b === 'reset' ? 'filterReset' : b === 'clear' ? 'clear' : 'filterCancel')}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="cg-filter-actions">
+          <button
+            type="button"
+            className="cg-btn cg-btn-ghost"
+            disabled={!existing}
+            onClick={() => {
+              setEditorKey((k) => k + 1);
+              setSearch('');
+              engine.setColumnFilter(null, column.key);
+            }}
+          >
+            {t('clear')}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -403,7 +505,6 @@ export function ColumnsPanel<T>({ engine, state, t }: ColumnsPanelProps<T>) {
 
   const needle = search.trim().toLowerCase();
   const shown = needle ? ordered.filter((c) => c.title.toLowerCase().includes(needle)) : ordered;
-  const keys = shown.map((c) => c.key);
 
   return (
     <div className="cg-columns-panel">
@@ -416,13 +517,13 @@ export function ColumnsPanel<T>({ engine, state, t }: ColumnsPanelProps<T>) {
         onChange={(e) => setSearch(e.target.value)}
       />
       <div className="cg-columns-actions">
-        <button type="button" className="cg-btn cg-btn-ghost" onClick={() => engine.setColumnsHidden(keys, false)}>
+        <button type="button" className="cg-btn cg-btn-ghost" onClick={() => engine.setColumnsHidden(shown.filter(canHideColumn).map((c) => c.key), false)}>
           {t('showAll')}
         </button>
         <button
           type="button"
           className="cg-btn cg-btn-ghost"
-          onClick={() => engine.setColumnsHidden(keys.slice(1), true)}
+          onClick={() => engine.setColumnsHidden(shown.slice(1).filter(canHideColumn).map((c) => c.key), true)}
         >
           {t('hideAll')}
         </button>
@@ -437,6 +538,7 @@ export function ColumnsPanel<T>({ engine, state, t }: ColumnsPanelProps<T>) {
                 type="checkbox"
                 className="cg-checkbox"
                 checked={!state.hiddenColumns.has(col.key)}
+                disabled={!canHideColumn(col)}
                 onChange={(e) => engine.setColumnHidden(col.key, !e.target.checked)}
               />
               <span className="cg-check-label">{col.title}</span>
@@ -466,6 +568,8 @@ export interface ColumnMenuProps<T> {
   onAutoSize: (colKey: string) => void;
   onAutoSizeAll: () => void;
   onClose: () => void;
+  /** Adds the Total entry, for the totals the user chooses for the column */
+  chooseTotal?: boolean;
   /** Lets the app change the entries of the general tab. It gets the built-in list and returns the whole list. */
   transformItems?: (defaults: MenuEntry[]) => MenuEntry[];
 }
@@ -481,6 +585,7 @@ export function ColumnMenu<T>({
   onAutoSizeAll,
   onClose,
   transformItems,
+  chooseTotal,
 }: ColumnMenuProps<T>) {
   const filterable = column.filterable !== false && column.dataType !== 'sparkline';
   const [tab, setTab] = useState<'general' | 'filter' | 'columns'>(
@@ -520,13 +625,14 @@ export function ColumnMenu<T>({
     { key: 'pinLeft', label: t('pinLeft'), icon: 'pin', checked: pin === 'left', onSelect: () => engine.setColumnPinned(column.key, 'left') },
     { key: 'pinRight', label: t('pinRight'), icon: 'pin', checked: pin === 'right', onSelect: () => engine.setColumnPinned(column.key, 'right') }
   );
-  if (pin) items.push({ key: 'unpin', label: t('unpin'), onSelect: () => engine.setColumnPinned(column.key, null) });
+  if (!canPinColumn(column)) items.splice(items.length - 2, 2);
+  else if (pin) items.push({ key: 'unpin', label: t('unpin'), onSelect: () => engine.setColumnPinned(column.key, null) });
   items.push(
     { kind: 'separator', key: 'separatorSize' },
     { key: 'autosizeColumn', label: t('autosizeColumn'), icon: 'autosize', onSelect: () => onAutoSize(column.key) },
     { key: 'autosizeAll', label: t('autosizeAll'), onSelect: onAutoSizeAll }
   );
-  if (canGroup) {
+  if (canGroup && canGroupColumn(column)) {
     items.push(
       { kind: 'separator', key: 'separatorGroup' },
       grouped
@@ -545,13 +651,17 @@ export function ColumnMenu<T>({
           }
     );
   }
+  if (chooseTotal) {
+    const total = totalMenuEntries(column, engine, state, t);
+    if (total.length > 0) items.push({ kind: 'separator', key: 'separatorTotal' }, ...total);
+  }
   items.push(
     { kind: 'separator', key: 'separatorHide' },
     {
       key: 'hideColumn',
       label: t('hideColumn'),
       icon: 'eyeOff',
-      disabled: state.visibleColumns.length <= 1,
+      disabled: state.visibleColumns.length <= 1 || !canHideColumn(column),
       onSelect: () => engine.setColumnHidden(column.key, true),
     }
   );

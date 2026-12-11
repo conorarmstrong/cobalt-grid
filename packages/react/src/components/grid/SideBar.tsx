@@ -1,0 +1,93 @@
+import React, { useId, useMemo, useRef } from 'react';
+import type { CobaltGridApi } from '../CobaltGrid.js';
+import type { GridEngine, GridState } from '@cobalt-grid/core';
+import { Icon, isIconName } from './icons.js';
+import type { LocaleText, Translate } from './locale.js';
+import type { SideBarOptions } from './panelTypes.js';
+import { resolvePanels } from './sideBarRegistry.js';
+
+export interface SideBarProps<T> {
+  options: SideBarOptions<T>;
+  /** The key of the open panel, or `null` */
+  open: string | null;
+  onOpen: (key: string | null) => void;
+  api: CobaltGridApi<T>;
+  engine: GridEngine<T>;
+  state: GridState<T>;
+  t: Translate;
+  /** Given to the built-in panels, which make their own words */
+  localeText?: Partial<LocaleText>;
+  locale?: string;
+}
+
+/** The strip of buttons and the open panel. It is a separate part, so the first paint does not carry it. */
+export function SideBar<T>({ options, open, onOpen, api, engine, state, t, localeText, locale }: SideBarProps<T>) {
+  const id = useId();
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const panels = useMemo(() => resolvePanels(options.panels, t), [options.panels, t]);
+  const current = panels.find((p) => p.key === open) ?? null;
+  const start = options.position === 'start';
+
+  const close = () => {
+    const key = current?.key;
+    onOpen(null);
+    if (key) {
+      const buttons = Array.from(stripRef.current?.querySelectorAll<HTMLElement>('[data-panel]') ?? []);
+      buttons.find((b) => b.dataset.panel === key)?.focus({ preventScroll: true });
+    }
+  };
+
+  const strip = (
+    <div ref={stripRef} className="cg-sidebar-strip" role="toolbar" aria-orientation="vertical" aria-label={t('sideBar')}>
+      {panels.map((p) => {
+        const on = p.key === open;
+        return (
+          <button
+            key={p.key}
+            type="button"
+            className={`cg-btn cg-btn-icon cg-sidebar-tab${on ? ' cg-sidebar-tab-on' : ''}`}
+            data-panel={p.key}
+            title={p.title}
+            aria-label={p.title}
+            aria-expanded={on}
+            aria-controls={on ? `${id}-panel` : undefined}
+            onClick={() => onOpen(on ? null : p.key)}
+          >
+            {typeof p.icon === 'string' && isIconName(p.icon) ? <Icon name={p.icon} /> : (p.icon ?? <Icon name="sideBar" />)}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const panel = current && (
+    <div
+      id={`${id}-panel`}
+      className="cg-sidebar-panel"
+      role="region"
+      aria-labelledby={`${id}-title`}
+      style={options.width ? { width: options.width } : undefined}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !e.defaultPrevented) {
+          e.stopPropagation();
+          close();
+        }
+      }}
+    >
+      <div className="cg-sidebar-head">
+        <strong id={`${id}-title`}>{current.title}</strong>
+        <button type="button" className="cg-btn cg-btn-icon" title={t('sideBarClose')} aria-label={t('sideBarClose')} onClick={close}>
+          <Icon name="close" />
+        </button>
+      </div>
+      <div className="cg-sidebar-body">{current.render({ api, engine, state, t, close, localeText, locale })}</div>
+    </div>
+  );
+
+  return (
+    <div className={`cg-sidebar ${start ? 'cg-sidebar-start' : 'cg-sidebar-end'}`}>
+      {start ? strip : panel}
+      {start ? panel : strip}
+    </div>
+  );
+}

@@ -147,7 +147,7 @@ export class HeaderNav<T extends Record<string, unknown>> {
       }
       if (mod && e.shiftKey && !e.altKey) {
         const other = layout.cols[target.ci + dir];
-        if (col.reorderable !== false && other) {
+        if (other && engine.canMoveColumn(col.key, other.col.key, dir > 0 ? 'after' : 'before')) {
           engine.moveColumn(col.key, other.col.key, dir > 0 ? 'after' : 'before');
           const pos = engine.getState().visibleColumns.findIndex((c) => c.key === col.key) + 1;
           this.hooks.announce(t('announceColumnMoved', { col: col.title, n: pos }));
@@ -203,7 +203,7 @@ export class HeaderNav<T extends Record<string, unknown>> {
 
     if (key === 'Enter' || key === ' ' || key === 'F2') {
       if (target.level === 'header' && key !== 'F2') {
-        if (col.sortable !== false) engine.toggleSort(col.key, e.shiftKey || mod);
+        if (col.sortable !== false) engine.toggleSort(col.key, engine.isMultiSortGesture({ shiftKey: e.shiftKey, ctrlKey: mod }));
       } else if (target.level === 'band' && key !== 'F2') {
         const name = bandName(col);
         const keys = engine.getState().columns.filter((c) => bandName(c) === name).map((c) => c.key);

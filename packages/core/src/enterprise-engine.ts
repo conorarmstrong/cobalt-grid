@@ -1,118 +1,39 @@
-import { plainText, toWallClockMs } from './dates.js';
-import { filterRows, getCellValue } from './data-pipeline.js';
+import { plainText } from './dates.js';
+import { filterRows, getCellValue, sortRows } from './data-pipeline.js';
+import {
+  type PivotAggregate,
+  buildOutline,
+  filterPivotRows,
+  rememberPivotColumn,
+  rememberPivotRow,
+  type OutlineLeaf,
+} from './pivot-view.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
+import { groupByValue } from './group-by.js';
+import { maskText } from './cell-content.js';
+import { percentOfWhole } from './percent-totals.js';
+import { computeAggregation } from './aggregation.js';
+import { extremeDate, isBlank, toAggNumber } from './aggregation-helpers.js';
 import { ServerGroupTree } from './server-groups.js';
-import { querySignature, resolveLevelSize } from './server-total.js';
+import { fetchBlock, querySignature, resolveLevelSize } from './server-total.js';
 import type {
   AggregationFnName,
-  AuditEntry,
   CellDataType,
   ColumnDef,
   ColumnKey,
-  CustomAggregationFn,
   GridRow,
   GridState,
   GroupingState,
   PivotConfig,
   RowId,
+  SortModelItem,
   ServerBlockRequest,
   ServerBlockResponse,
   ServerDataSource,
   TotalsPosition,
   TreeDataConfig,
 } from './types.js';
-
-// ==================== AGGREGATION ENGINE ====================
-
-function toAggNumber(v: unknown): number | null {
-  if (typeof v === 'number') return Number.isNaN(v) ? null : v;
-  if (typeof v === 'string' && v.trim() !== '') {
-    const n = Number(v);
-    return Number.isNaN(n) ? null : n;
-  }
-  return null;
-}
-
-const ISO_LIKE = /^\d{4}-\d{2}-\d{2}(?:[T ]|$)/;
-
-/** The earliest or latest date among the values, as it was given. Null when there are none. */
-function extremeDate(values: unknown[], which: 'min' | 'max'): unknown {
-  let best: unknown = null;
-  let bestMs = 0;
-  for (const v of values) {
-    if (!(v instanceof Date) && !(typeof v === 'string' && ISO_LIKE.test(v))) continue;
-    const ms = toWallClockMs(v);
-    if (ms === null) continue;
-    if (best === null || (which === 'min' ? ms < bestMs : ms > bestMs)) {
-      best = v;
-      bestMs = ms;
-    }
-  }
-  return best;
-}
-
-function isBlank(v: unknown): boolean {
-  return v === null || v === undefined || v === '';
-}
-
-/**
- * Computes one aggregate. Single pass, no spread arguments, so it is safe for
- * arbitrarily large inputs (Math.min(...arr) overflows the stack near 125k items).
- * `avg` and `min`/`max` of an input with no numeric values return null.
- */
-export function computeAggregation<T = Record<string, unknown>>(
-  aggFunc: AggregationFnName | CustomAggregationFn<T>,
-  values: unknown[],
-  rows: GridRow<T>[]
-): unknown {
-  if (typeof aggFunc === 'function') {
-    return aggFunc(values, rows);
-  }
-
-  switch (aggFunc) {
-    case 'sum':
-    case 'avg':
-    case 'min':
-    case 'max': {
-      let n = 0;
-      let sum = 0;
-      let min = Infinity;
-      let max = -Infinity;
-      for (let i = 0; i < values.length; i++) {
-        const num = toAggNumber(values[i]);
-        if (num === null) continue;
-        n++;
-        sum += num;
-        if (num < min) min = num;
-        if (num > max) max = num;
-      }
-      if (aggFunc === 'sum') return sum;
-      if (n === 0) return aggFunc === 'avg' ? null : extremeDate(values, aggFunc);
-      if (aggFunc === 'avg') return sum / n;
-      return aggFunc === 'min' ? min : max;
-    }
-    case 'count': {
-      let c = 0;
-      for (let i = 0; i < values.length; i++) if (!isBlank(values[i])) c++;
-      return c;
-    }
-    case 'first':
-      return values[0];
-    case 'last':
-      return values[values.length - 1];
-    case 'distinctCount': {
-      const set = new Set<unknown>();
-      for (let i = 0; i < values.length; i++) {
-        const v = values[i];
-        if (!isBlank(v)) set.add(v instanceof Date ? `\u0000d${v.getTime()}` : v);
-      }
-      return set.size;
-    }
-    default:
-      return null;
-  }
-}
 
 /**
  * Words the group and pivot rows show. Group keys and pivot column keys stay English whatever
@@ -156,17 +77,25 @@ export function buildGroupedRows<T = Record<string, unknown>>(
   const aggCols = columns.filter((c) => c.aggFunc !== undefined);
   const usedKeys = new Set<string>();
 
+  // Worked out only for columns that ask for percentages: the aggregate of every row
+  const wholeOf = (items: GridRow<T>[], col: ColumnDef<T>): unknown =>
+    computeAggregation(col.aggFunc!, items.map((r) => getCellValue(r, col)), items);
+  const asPercent = aggCols.filter((c) => c.totalAs !== undefined);
+  const rootAgg: Record<string, unknown> = {};
+  for (const c of asPercent) rootAgg[c.field ?? c.key] = wholeOf(rows, c);
+
   const buildLevel = (
     levelRows: GridRow<T>[],
     depth: number,
     parentGroupKey: string,
-    out: GridRow<T>[]
+    out: GridRow<T>[],
+    parentAgg: Record<string, unknown> = rootAgg
   ): void => {
     const groupCol = groupCols[depth];
     const buckets = new Map<string | symbol, { value: unknown; items: GridRow<T>[] }>();
     for (const row of levelRows) {
-      const val = getCellValue(row, groupCol);
-      const bucketId = val === null || val === undefined ? BLANK_BUCKET : plainText(val, groupCol.dataType === 'date');
+      const val = groupCol.groupBy ? groupByValue(groupCol.groupBy, getCellValue(row, groupCol), row) : getCellValue(row, groupCol);
+      const bucketId = val === null || val === undefined ? BLANK_BUCKET : plainText(val, groupCol.dataType === 'date' && !groupCol.groupBy);
       let bucket = buckets.get(bucketId);
       if (!bucket) {
         bucket = { value: val instanceof Date ? bucketId : val, items: [] };
@@ -186,14 +115,27 @@ export function buildGroupedRows<T = Record<string, unknown>>(
       }
       usedKeys.add(groupKey);
 
-      const isExpanded = grouping.expandedGroups[groupKey] ?? grouping.defaultExpanded ?? true;
-      const displayValue = bucket.value ?? labels?.blank ?? '(Blank)';
+      const isExpanded = grouping.expandedGroups[groupKey] ?? (grouping.expandLevel !== undefined ? depth < grouping.expandLevel : grouping.defaultExpanded ?? true);
+      // A masked column groups by its real values but never shows them
+      const displayValue =
+        bucket.value == null
+          ? (labels?.blank ?? '(Blank)')
+          : groupCol.dataType === 'masked'
+            ? maskText(bucket.value, groupCol.content?.keep, groupCol.content?.maskChar)
+            : bucket.value;
 
       const summaryData: Record<string, unknown> = {};
       for (const aggCol of aggCols) {
         const vals = new Array<unknown>(bucket.items.length);
         for (let i = 0; i < bucket.items.length; i++) vals[i] = getCellValue(bucket.items[i], aggCol);
         summaryData[aggCol.field ?? aggCol.key] = computeAggregation(aggCol.aggFunc!, vals, bucket.items);
+      }
+      // What the children compare themselves to, before any column turns its total into a percentage
+      const ownAgg: Record<string, unknown> = {};
+      for (const c of asPercent) {
+        const f = c.field ?? c.key;
+        ownAgg[f] = summaryData[f];
+        summaryData[f] = percentOfWhole(ownAgg[f], c.totalAs === 'percentOfParent' ? parentAgg[f] : rootAgg[f], c);
       }
       // The grouped column's own cell always shows the group label, even if it also has an aggFunc.
       summaryData[groupCol.field ?? groupCol.key] = displayValue;
@@ -228,7 +170,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
         if (options.totals === 'top') out.push(totalRow);
       }
       if (!isLast) {
-        buildLevel(bucket.items, depth + 1, groupKey, out);
+        buildLevel(bucket.items, depth + 1, groupKey, out, ownAgg);
       } else {
         for (const leaf of bucket.items) {
           out.push({ ...leaf, depth: depth + 1 });
@@ -381,6 +323,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
 
   const expandedIds = treeConfig.expandedIds ?? {};
   const defaultExpanded = treeConfig.defaultExpanded ?? true;
+  const openAt = (depth: number): boolean => (treeConfig.expandLevel !== undefined ? depth < treeConfig.expandLevel : defaultExpanded);
 
   // Mode A: Path-based tree (getDataPath)
   if (treeConfig.getDataPath) {
@@ -447,7 +390,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
         const nodeAgg = aggByNode.get(node);
         const hasChildren = node.children.size > 0;
         const nodeId = node.row ? String(node.row.id) : `tree::${node.path.join('/')}`;
-        const isExpanded = (Object.hasOwn(expandedIds, nodeId) ? expandedIds[nodeId] : undefined) ?? defaultExpanded;
+        const isExpanded = (Object.hasOwn(expandedIds, nodeId) ? expandedIds[nodeId] : undefined) ?? openAt(node.depth);
 
         if (node.row) {
           out.push({
@@ -556,7 +499,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
         const id = keyOf(row);
         const kids = (childrenMap.get(id) ?? []).filter((k) => !visited.has(k));
         const hasChildren = kids.length > 0;
-        const isExpanded = (Object.hasOwn(expandedIds, id) ? expandedIds[id] : undefined) ?? defaultExpanded;
+        const isExpanded = (Object.hasOwn(expandedIds, id) ? expandedIds[id] : undefined) ?? openAt(depth);
 
         let outRow: GridRow<T> | null = null;
         if (visible) {
@@ -667,7 +610,8 @@ function pivotValueDataType<T>(
   src: ColumnDef<T> | undefined,
   aggFunc: AggregationFnName
 ): { dataType: CellDataType; keepFormat: boolean } {
-  if (aggFunc === 'count' || aggFunc === 'distinctCount') return { dataType: 'number', keepFormat: false };
+  if (aggFunc === 'count' || aggFunc === 'distinctCount' || aggFunc === 'variance') return { dataType: 'number', keepFormat: false };
+  if (aggFunc === 'uniqueValues') return { dataType: 'text', keepFormat: false };
   const t = src?.dataType;
   if (aggFunc === 'sum' || aggFunc === 'avg') {
     return t && NUMERIC_TYPES.has(t) ? { dataType: t, keepFormat: true } : { dataType: 'number', keepFormat: false };
@@ -684,6 +628,8 @@ interface PivotKeyInfo {
   label: string;
   /** What the header shows. Differs from `label` only when a blank is translated. */
   title: string;
+  /** What the header shows for each part */
+  titles: string[];
 }
 
 interface PivotPlan<T> {
@@ -694,6 +640,8 @@ interface PivotPlan<T> {
   colKeys: string[][];
   totalKeys: string[];
   columns: ColumnDef<T>[];
+  /** The columns that total a group of pivot columns, for each group of `pivotKeys` */
+  subtotals: Array<{ members: number[]; keys: string[]; level: number }>;
 }
 
 function pivotPartsOf<T>(
@@ -732,11 +680,11 @@ function pivotCollatorFor(locale: string | undefined): Intl.Collator {
   return c;
 }
 
-function comparePivotParts(a: PivotKeyInfo, b: PivotKeyInfo, locales: Array<string | undefined>): number {
+function comparePivotParts(a: PivotKeyInfo, b: PivotKeyInfo, locales: Array<string | undefined>, dir = 1): number {
   for (let i = 0; i < a.parts.length; i++) {
     if (a.blanks[i] !== b.blanks[i]) return a.blanks[i] ? 1 : -1;
     const c = pivotCollatorFor(locales[i]).compare(a.parts[i], b.parts[i]);
-    if (c !== 0) return c;
+    if (c !== 0) return dir * c;
   }
   return 0;
 }
@@ -755,18 +703,19 @@ function planPivot<T>(
 
   const keyMap = new Map<string, PivotKeyInfo>();
   if (pvCols.length === 0) {
-    keyMap.set('All', { id: 'All', parts: ['All'], blanks: [false], label: 'All', title: labels?.all ?? 'All' });
+    keyMap.set('All', { id: 'All', parts: ['All'], blanks: [false], label: 'All', title: labels?.all ?? 'All', titles: [labels?.all ?? 'All'] });
   } else {
     for (const row of rows) {
       const { parts, blanks, id } = pivotPartsOf(row, pvCols);
       if (!keyMap.has(id)) {
         const shown = parts.map((p, i) => (blanks[i] ? blankText : p));
-        keyMap.set(id, { id, parts, blanks, label: parts.join(' / '), title: shown.join(' / ') });
+        keyMap.set(id, { id, parts, blanks, label: parts.join(' / '), title: shown.join(' / '), titles: shown });
       }
     }
   }
   const pvLocales = pvCols.map((c) => c?.locale);
-  const pivotKeys = Array.from(keyMap.values()).sort((a, b) => comparePivotParts(a, b, pvLocales));
+  const colDir = pivot.sortColumns === 'desc' ? -1 : 1;
+  const pivotKeys = Array.from(keyMap.values()).sort((a, b) => comparePivotParts(a, b, pvLocales, colDir));
 
   const usedKeys = new Set<string>();
   const uniqueKey = (base: string): string => {
@@ -792,30 +741,127 @@ function planPivot<T>(
   }
 
   const colKeys: string[][] = [];
-  for (const pk of pivotKeys) {
+  const nParts = pvCols.length;
+  const subtotalMode = pivot.columnSubtotals && nParts >= 2 ? pivot.columnSubtotals : null;
+  const process = pivot.processColumn;
+  // Gives the column to `processColumn`, then remembers what it totals for `getPivotRecords`
+  const finish = (
+    col: ColumnDef<T>,
+    kind: 'value' | 'rowTotal' | 'subtotal',
+    pivotValues: string[],
+    vc: PivotConfig['valueColumns'][number],
+    ids: string[] | null
+  ): ColumnDef<T> => {
+    let out = col;
+    if (process) {
+      const change = process({ column: col as ColumnDef, kind, pivotValues, valueColumn: vc.colKey, aggFunc: vc.aggFunc });
+      if (change && typeof change === 'object') out = { ...col, ...(change as Partial<ColumnDef<T>>), key: col.key };
+    }
+    rememberPivotColumn(out, ids);
+    return out;
+  };
+  const valueLabel = (vc: PivotConfig['valueColumns'][number]): string =>
+    vc.label ?? colMap.get(vc.colKey)?.title ?? vc.colKey;
+  const shape = (srcCol: ColumnDef<T> | undefined, vc: PivotConfig['valueColumns'][number]) => {
+    const { dataType, keepFormat } = pivotValueDataType(srcCol, vc.aggFunc);
+    return {
+      dataType,
+      currency: keepFormat ? srcCol?.currency : undefined,
+      locale: srcCol?.locale,
+      decimals: keepFormat ? srcCol?.decimals : vc.aggFunc === 'count' || vc.aggFunc === 'distinctCount' ? 0 : undefined,
+    };
+  };
+
+  // Which pivot columns each subtotal covers, outer groups first
+  const subtotals: PivotPlan<T>['subtotals'] = [];
+  const startsAt = new Map<number, number[]>();
+  const endsAt = new Map<number, number[]>();
+  if (subtotalMode) {
+    for (let k = 1; k < nParts; k++) {
+      let from = 0;
+      for (let i = 1; i <= pivotKeys.length; i++) {
+        const same =
+          i < pivotKeys.length &&
+          pivotKeys[i].parts.slice(0, k).join(PIVOT_SEP) === pivotKeys[from].parts.slice(0, k).join(PIVOT_SEP);
+        if (same) continue;
+        const members: number[] = [];
+        for (let j = from; j < i; j++) members.push(j);
+        const idx = subtotals.push({ members, keys: [], level: k }) - 1;
+        const at = subtotalMode === 'start' ? from : i - 1;
+        const map = subtotalMode === 'start' ? startsAt : endsAt;
+        // Outer groups start first and end last
+        const list = map.get(at) ?? [];
+        if (subtotalMode === 'start') list.push(idx);
+        else list.unshift(idx);
+        map.set(at, list);
+        from = i;
+      }
+    }
+  }
+  const pushSubtotals = (list: number[] | undefined): void => {
+    for (const idx of list ?? []) {
+      const sub = subtotals[idx];
+      const level = sub.level;
+      const first = pivotKeys[sub.members[0]];
+      const path = first.titles.slice(0, level);
+      const labelPath = first.parts.slice(0, level).join(' / ');
+      const ids = sub.members.map((j) => pivotKeys[j].id);
+      pivot.valueColumns.forEach((vc) => {
+        const srcCol = colMap.get(vc.colKey);
+        const key = uniqueKey(`pivot::TOTAL::${escapePivotSegment(labelPath)}::${vc.colKey}::${vc.aggFunc}`);
+        sub.keys.push(key);
+        const name = labels?.total ? labels.total(path[level - 1]) : `Total ${path[level - 1]}`;
+        columns.push(
+          finish(
+            {
+              key,
+              title: pivot.valueColumns.length === 1 ? name : `${name} (${valueLabel(vc)})`,
+              groupHeader: path,
+              ...shape(srcCol, vc),
+              width: 130,
+              align: 'right',
+              sortable: true,
+            },
+            'subtotal',
+            first.parts.slice(0, level),
+            vc,
+            ids
+          )
+        );
+      });
+    }
+  };
+
+  pivotKeys.forEach((pk, pi) => {
+    if (subtotalMode === 'start') pushSubtotals(startsAt.get(pi));
     const keysForPivot: string[] = [];
     pivot.valueColumns.forEach((vc) => {
       const srcCol = colMap.get(vc.colKey);
       const key = uniqueKey(`pivot::${escapePivotSegment(pk.label)}::${vc.colKey}::${vc.aggFunc}`);
       keysForPivot.push(key);
-      const label =
-        pivot.valueColumns.length === 1 ? pk.title : `${pk.title} (${vc.label ?? srcCol?.title ?? vc.colKey})`;
-      const { dataType, keepFormat } = pivotValueDataType(srcCol, vc.aggFunc);
-      columns.push({
-        key,
-        title: label,
-        groupHeader: pk.title,
-        dataType,
-        currency: keepFormat ? srcCol?.currency : undefined,
-        locale: srcCol?.locale,
-        decimals: keepFormat ? srcCol?.decimals : vc.aggFunc === 'count' || vc.aggFunc === 'distinctCount' ? 0 : undefined,
-        width: 130,
-        align: 'right',
-        sortable: true,
-      });
+      const shown = subtotalMode ? pk.titles[nParts - 1] : pk.title;
+      const label = pivot.valueColumns.length === 1 ? shown : `${shown} (${valueLabel(vc)})`;
+      columns.push(
+        finish(
+          {
+            key,
+            title: label,
+            groupHeader: subtotalMode ? pk.titles.slice(0, nParts - 1) : pk.title,
+            ...shape(srcCol, vc),
+            width: 130,
+            align: 'right',
+            sortable: true,
+          },
+          'value',
+          pk.parts,
+          vc,
+          [pk.id]
+        )
+      );
     });
     colKeys.push(keysForPivot);
-  }
+    if (subtotalMode === 'end') pushSubtotals(endsAt.get(pi));
+  });
 
   const totalKeys: string[] = [];
   if (pivot.showRowTotals) {
@@ -823,23 +869,27 @@ function planPivot<T>(
       const srcCol = colMap.get(vc.colKey);
       const key = uniqueKey(`pivot::TOTAL::${vc.colKey}::${vc.aggFunc}`);
       totalKeys.push(key);
-      const { dataType, keepFormat } = pivotValueDataType(srcCol, vc.aggFunc);
-      columns.push({
-        key,
-        title: labels?.total ? labels.total(vc.label ?? srcCol?.title ?? vc.colKey) : `Total ${vc.label ?? srcCol?.title ?? vc.colKey}`,
-        dataType,
-        currency: keepFormat ? srcCol?.currency : undefined,
-        locale: srcCol?.locale,
-        decimals: keepFormat ? srcCol?.decimals : vc.aggFunc === 'count' || vc.aggFunc === 'distinctCount' ? 0 : undefined,
-        width: 140,
-        align: 'right',
-        pinned: 'right',
-        sortable: true,
-      });
+      columns.push(
+        finish(
+          {
+            key,
+            title: labels?.total ? labels.total(valueLabel(vc)) : `Total ${valueLabel(vc)}`,
+            ...shape(srcCol, vc),
+            width: 140,
+            align: 'right',
+            pinned: 'right',
+            sortable: true,
+          },
+          'rowTotal',
+          [],
+          vc,
+          null
+        )
+      );
     }
   }
 
-  return { rgCols, pvCols, pivotKeys, colKeys, totalKeys, columns };
+  return { rgCols, pvCols, pivotKeys, colKeys, totalKeys, columns, subtotals };
 }
 
 function pivotIsActive(pivot: PivotConfig): boolean {
@@ -850,12 +900,14 @@ export function buildPivotTable<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   sourceColumns: ColumnDef<T>[],
   pivot: PivotConfig,
-  labels?: EnterpriseLabels
+  labels?: EnterpriseLabels,
+  sortModel?: SortModelItem[]
 ): PivotResult<T> {
   if (!pivotIsActive(pivot)) {
     return { columns: sourceColumns, rows };
   }
 
+  rows = filterPivotRows(rows, sourceColumns, pivot, computeAggregation as PivotAggregate);
   const plan = planPivot(rows, sourceColumns, pivot, labels);
   const { rgCols, pvCols, pivotKeys, colKeys, totalKeys, columns } = plan;
   const colMap = new Map<ColumnKey, ColumnDef<T>>();
@@ -867,6 +919,7 @@ export function buildPivotTable<T = Record<string, unknown>>(
   interface Bucket {
     groupVals: Record<string, unknown>;
     labelParts: string[];
+    idParts: string[];
     items: GridRow<T>[];
     byPivot: Array<GridRow<T>[] | undefined>;
   }
@@ -876,6 +929,7 @@ export function buildPivotTable<T = Record<string, unknown>>(
   // Single pass over the input: O(rows), independent of the number of pivot columns.
   for (const row of rows) {
     const bucketParts: string[] = new Array(rgCols.length);
+    const idParts: string[] = new Array(rgCols.length);
     const groupVals: Record<string, unknown> = {};
     let bucketId = '';
     for (let i = 0; i < rgCols.length; i++) {
@@ -885,11 +939,12 @@ export function buildPivotTable<T = Record<string, unknown>>(
       bucketParts[i] = blank ? PIVOT_BLANK : plainText(v, c?.dataType === 'date');
       groupVals[pivot.rowGroupColumns[i]] = blank ? (labels?.blank ?? PIVOT_BLANK) : v instanceof Date ? bucketParts[i] : v;
       // Distinguish a real null from the literal string "(Blank)".
-      bucketId += (blank ? '\u0000' : bucketParts[i]) + PIVOT_SEP;
+      idParts[i] = blank ? '\u0000' : bucketParts[i];
+      bucketId += idParts[i] + PIVOT_SEP;
     }
     let bucket = buckets.get(bucketId);
     if (!bucket) {
-      bucket = { groupVals, labelParts: bucketParts, items: [], byPivot: new Array(pivotKeys.length) };
+      bucket = { groupVals, labelParts: bucketParts, idParts, items: [], byPivot: new Array(pivotKeys.length) };
       buckets.set(bucketId, bucket);
     }
     bucket.items.push(row);
@@ -926,9 +981,24 @@ export function buildPivotTable<T = Record<string, unknown>>(
         target[totalKeys[vi]] = computeAggregation(vc.aggFunc, vals, all);
       }
     }
+    for (const sub of plan.subtotals) {
+      const merged: GridRow<T>[] = [];
+      for (const j of sub.members) {
+        const part = byPivot[j];
+        if (part) for (const r of part) merged.push(r);
+      }
+      for (let vi = 0; vi < pivot.valueColumns.length; vi++) {
+        const src = valueSrc[vi];
+        target[sub.keys[vi]] =
+          merged.length === 0
+            ? null
+            : computeAggregation(pivot.valueColumns[vi].aggFunc, src ? merged.map((r) => getCellValue(r, src)) : [], merged);
+      }
+    }
   };
 
-  const outRows: GridRow<T>[] = [];
+  const flat: GridRow<T>[] = [];
+  const leaves: OutlineLeaf<T>[] = [];
   const usedRowIds = new Set<string>();
   for (const bucket of buckets.values()) {
     const rowData: Record<string, unknown> = { ...bucket.groupVals };
@@ -942,8 +1012,31 @@ export function buildPivotTable<T = Record<string, unknown>>(
       rowId = `${rowId}#${n}`;
     }
     usedRowIds.add(rowId);
-    outRows.push({ id: rowId, data: rowData as T, kind: 'data' });
+    const made: GridRow<T> = { id: rowId, data: rowData as T, kind: 'data' };
+    rememberPivotRow(made, { items: bucket.items, byPivot: bucket.byPivot, index: pivotIndex });
+    flat.push(made);
+    leaves.push({ labels: bucket.labelParts, ids: bucket.idParts, groupVals: bucket.groupVals, items: bucket.items, byPivot: bucket.byPivot, row: made });
   }
+
+  // A sort on a column the pivot made orders its rows. Sorts on the source columns were done on the records.
+  const generated = new Set<string>();
+  for (const c of columns) if (!pivot.rowGroupColumns.includes(c.key)) generated.add(c.key);
+  const sorts = sortModel && sortModel.some((m) => generated.has(m.colKey)) ? sortModel : null;
+  const order = (list: GridRow<T>[]): GridRow<T>[] => (sorts ? sortRows(list, columns, sorts) : list);
+
+  const outRows: GridRow<T>[] =
+    pivot.rowSubtotals && rgCols.length >= 2
+      ? buildOutline(leaves, {
+          rowGroupColumns: pivot.rowGroupColumns,
+          position: pivot.rowSubtotals,
+          fill: fillCells,
+          escape: escapePivotSegment,
+          isOpen: (key) => pivot.expandedRows?.[key] ?? pivot.defaultRowsExpanded ?? true,
+          order,
+          made: (row, items, byPivot) => rememberPivotRow(row, { items, byPivot, index: pivotIndex }),
+          nPivot: pivotKeys.length,
+        })
+      : order(flat);
 
   if (pivot.showGrandTotal && outRows.length > 0) {
     const totalData: Record<string, unknown> = {};
@@ -951,13 +1044,15 @@ export function buildPivotTable<T = Record<string, unknown>>(
       totalData[pivot.rowGroupColumns[0]] = labels?.grandTotal ?? 'Grand Total';
     }
     fillCells(totalData, globalByPivot, rows);
-    outRows.push({
+    const grand: GridRow<T> = {
       id: 'pivot-grand-total',
       data: totalData as T,
       kind: 'group',
       groupKey: 'pivot-grand-total',
       groupValue: labels?.grandTotal ?? 'Grand Total',
-    });
+    };
+    rememberPivotRow(grand, { items: rows, byPivot: globalByPivot, index: pivotIndex });
+    outRows.push(grand);
   }
 
   return { columns, rows: outRows };
@@ -975,6 +1070,7 @@ export function interleaveMasterDetailRows<T = Record<string, unknown>>(
 
   const detailHeight = state.masterDetail.detailHeight ?? 220;
   const isRowMaster = state.masterDetail.isRowMaster;
+  const getDetailHeight = state.masterDetail.getDetailHeight;
   const out: GridRow<T>[] = [];
 
   for (const row of rows) {
@@ -987,7 +1083,7 @@ export function interleaveMasterDetailRows<T = Record<string, unknown>>(
           data: row.data,
           kind: 'detail',
           masterRowId: row.id,
-          height: detailHeight,
+          height: state.masterDetail.measuredHeights?.get(row.id) ?? getDetailHeight?.(row) ?? detailHeight,
         });
       }
     }
@@ -998,77 +1094,6 @@ export function interleaveMasterDetailRows<T = Record<string, unknown>>(
 
 // ==================== CELL SPANNING RESOLVER ====================
 
-export interface CellSpanInfo {
-  colSpan: number;
-  rowSpan: number;
-  covered: boolean;
-}
-
-function toSpan(n: number): number {
-  return Number.isFinite(n) ? Math.max(1, Math.floor(n)) : 1;
-}
-
-/**
- * Resolves colSpan/rowSpan callbacks into a `"row:col"` map.
- * Spans are clipped at the grid edges, never run across group/detail rows,
- * and never overlap a cell already covered by an earlier span.
- */
-export function resolveCellSpans<T = Record<string, unknown>>(
-  rows: GridRow<T>[],
-  columns: ColumnDef<T>[]
-): Map<string, CellSpanInfo> {
-  const spans = new Map<string, CellSpanInfo>();
-  const covered = new Set<string>();
-
-  for (let r = 0; r < rows.length; r++) {
-    const row = rows[r];
-    for (let c = 0; c < columns.length; c++) {
-      const key = `${r}:${c}`;
-      if (covered.has(key)) {
-        spans.set(key, { colSpan: 1, rowSpan: 1, covered: true });
-        continue;
-      }
-      const col = columns[c];
-      let cs = toSpan(col.colSpan ? col.colSpan(row, r) : 1);
-      let rs = toSpan(col.rowSpan ? col.rowSpan(row, r) : 1);
-      if (cs === 1 && rs === 1) continue;
-
-      cs = Math.min(cs, columns.length - c);
-      rs = Math.min(rs, rows.length - r);
-      // Do not extend over structural rows or into cells another span already owns.
-      for (let dc = 1; dc < cs; dc++) {
-        if (covered.has(`${r}:${c + dc}`)) {
-          cs = dc;
-          break;
-        }
-      }
-      for (let dr = 1; dr < rs; dr++) {
-        const k = rows[r + dr].kind;
-        let blocked = k === 'group' || k === 'detail';
-        for (let dc = 0; dc < cs && !blocked; dc++) {
-          if (covered.has(`${r + dr}:${c + dc}`)) blocked = true;
-        }
-        if (blocked) {
-          rs = dr;
-          break;
-        }
-      }
-
-      if (cs > 1 || rs > 1) {
-        spans.set(key, { colSpan: cs, rowSpan: rs, covered: false });
-        for (let dr = 0; dr < rs; dr++) {
-          for (let dc = 0; dc < cs; dc++) {
-            if (dr === 0 && dc === 0) continue;
-            covered.add(`${r + dr}:${c + dc}`);
-          }
-        }
-      }
-    }
-  }
-
-  return spans;
-}
-
 /**
  * Combined Enterprise Pipeline Hook for GridEngine.
  * Enables Pivot Tables, Tree Data, Multi-level Row Grouping, and Master-Detail seamlessly.
@@ -1078,6 +1103,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
   setLabels(labels: EnterpriseLabels | undefined): void;
 } {
   let labels = options.labels;
+  let serverGrandMemo: { values: Record<string, unknown>; columns: ColumnDef<T>[]; at: TotalsPosition; row: GridRow<T> } | null = null;
   let grandMemo: { rows: GridRow<T>[]; columns: ColumnDef<T>[]; at: TotalsPosition; row: GridRow<T> } | null = null;
   // GridEngine resolves columns BEFORE rows, so pivot columns must be derived here
   // from the same filtered rows the row transform will see (not from a previous run).
@@ -1087,6 +1113,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     filters: GridState<T>['filters'];
     compound: GridState<T>['compoundFilter'];
     search: string;
+    options: GridState<T>['filterOptions'];
     filtered: GridRow<T>[];
   } | null = null;
 
@@ -1097,17 +1124,19 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       memo.columns === state.columns &&
       memo.filters === state.filters &&
       memo.compound === state.compoundFilter &&
-      memo.search === state.quickSearch
+      memo.search === state.quickSearch &&
+      memo.options === state.filterOptions
     ) {
       return memo.filtered;
     }
-    const filtered = filterRows(state.rawRows, state.columns, state.filters, state.compoundFilter, state.quickSearch);
+    const filtered = filterRows(state.rawRows, state.columns, state.filters, state.compoundFilter, state.quickSearch, undefined, state.filterOptions);
     memo = {
       rawRows: state.rawRows,
       columns: state.columns,
       filters: state.filters,
       compound: state.compoundFilter,
       search: state.quickSearch,
+      options: state.filterOptions,
       filtered,
     };
     return filtered;
@@ -1120,7 +1149,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     },
     transformRows(rows, state) {
       if (pivotIsActive(state.pivot)) {
-        return buildPivotTable(rows, state.columns, state.pivot, labels).rows;
+        return buildPivotTable(rows, state.columns, state.pivot, labels, state.sortModel).rows;
       }
 
       let next = rows;
@@ -1158,9 +1187,26 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       grandMemo = { rows, columns: state.columns, at, row };
       return row;
     },
+    serverGrandTotal(values, state) {
+      const at = state.totals?.grandTotal;
+      if (!at) return null;
+      if (serverGrandMemo && serverGrandMemo.values === values && serverGrandMemo.columns === state.columns && serverGrandMemo.at === at) return serverGrandMemo.row;
+      const data: Record<string, unknown> = {};
+      for (const col of state.columns) if (col.key in values) data[col.field ?? col.key] = values[col.key];
+      const row: GridRow<T> = {
+        id: 'total::grand',
+        data: data as T,
+        kind: at === 'top' ? 'pinned-top' : 'pinned-bottom',
+        total: 'grand',
+        groupValue: labels?.grandTotal ?? 'Grand Total',
+      };
+      serverGrandMemo = { values, columns: state.columns, at, row };
+      return row;
+    },
     transformColumns(columns, state) {
       if (!pivotIsActive(state.pivot)) return columns;
-      return planPivot(filteredFor(state), state.columns, state.pivot, labels).columns;
+      const source = filterPivotRows(filteredFor(state), state.columns, state.pivot, computeAggregation as PivotAggregate);
+      return planPivot(source, state.columns, state.pivot, labels).columns;
     },
   };
 }
@@ -1172,6 +1218,8 @@ interface CachedBlock<T> {
   rows: GridRow<T>[];
   /** Monotonic access counter (Date.now() ties made eviction order wrong). */
   lastAccessed: number;
+  /** When the response arrived, for `cacheTtl`. */
+  loadedAt: number;
 }
 
 /**
@@ -1187,6 +1235,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   private blockSize: number;
   private maxCachedBlocks: number;
   private cache = new Map<number, CachedBlock<T>>();
+  /** With `paging: 'cursor'`: the cursor that asks for each page, by page. Page 0 has none. */
+  private cursors = new Map<number, unknown>();
+  /** True once a response has said how many rows there are, for the query now in use. */
+  private sized = false;
   private inflight = new Map<number, Promise<void>>();
   private totalRows = 0;
   /** True when the server gave no total and more rows follow the ones known. */
@@ -1199,6 +1251,14 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   private stale = new Set<number>();
   /** Blocks marked stale while a request for them was in flight. */
   private staleInFlight = new Set<number>();
+  /** Blocks of the query before the last one, shown until the new rows are in. Only with `keepPreviousRows`. */
+  private previous: Map<number, CachedBlock<T>> | null = null;
+  /** Blocks of the new query that have to arrive before `previous` is dropped. */
+  private awaiting: Set<number> | null = null;
+  /** The grand totals the server last gave for the query now in use. */
+  private grandTotal: Record<ColumnKey, unknown> | null = null;
+  /** Set by a refresh: blocks are fetched without asking the data source's cache, until the query changes. */
+  private skipCache = false;
   /** Lazy groups, used when the query has group columns. Each group has its own block cache. */
   public readonly groups: ServerGroupTree<T>;
 
@@ -1278,6 +1338,33 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     return block && row && row.id === rowId ? { block, at: place!.at, row } : null;
   }
 
+  public getBlockSize(): number {
+    return this.blockSize;
+  }
+
+  /** Change the rows in a block, for pages. Everything cached is dropped. Does not notify: the caller recomputes. */
+  public resize(blockSize: number): void {
+    const next = Number.isFinite(blockSize) && blockSize >= 1 ? Math.floor(blockSize) : this.blockSize;
+    if (next === this.blockSize) return;
+    this.blockSize = next;
+    // Rows of the old size cannot stand in for rows of the new
+    this.cache.clear();
+    this.previous = null;
+    this.reset();
+  }
+
+  /** True once a response has said how many rows there are, for the query now in use. */
+  public isSized(): boolean {
+    return this.sized;
+  }
+
+  /** With cursor paging: the last page that can be asked for, which is the next after the last seen. */
+  public lastReachableBlock(): number {
+    let last = 0;
+    for (const b of this.cursors.keys()) if (b > last) last = b;
+    return last;
+  }
+
   public getCachedBlockCount(): number {
     return this.cache.size + this.groups.getCachedBlockCount();
   }
@@ -1292,6 +1379,15 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
 
   private reset(): void {
     this.epoch++;
+    if (this.dataSource.keepPreviousRows) {
+      // Rows of a query that has not finished loading are not worth showing in place of older, fuller ones
+      if (this.cache.size > 0 && (this.awaiting === null || this.awaiting.size === 0)) this.previous = new Map(this.cache);
+    } else {
+      this.previous = null;
+    }
+    this.awaiting = null;
+    this.cursors.clear();
+    this.sized = false;
     this.cache.clear();
     this.places = null;
     this.inflight.clear();
@@ -1301,8 +1397,48 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     this.groups.reset();
   }
 
+  /** True while rows of the last query stand in for rows of the new one that have not arrived. */
+  public isShowingPrevious(): boolean {
+    return this.previous !== null;
+  }
+
+  /** A row of the last query, by index. Null once the new rows are in, or when it was not loaded. */
+  public getPreviousRow(index: number): GridRow<T> | null {
+    if (!this.previous || !Number.isInteger(index) || index < 0) return null;
+    return this.previous.get(Math.floor(index / this.blockSize))?.rows[index % this.blockSize] ?? null;
+  }
+
+  /** Indexes of the blocks `getPreviousRow` can answer for. */
+  public getPreviousBlocks(): number[] {
+    return this.previous ? [...this.previous.keys()] : [];
+  }
+
+  /** Set the query the rows are for. A change drops the cache, keeping its rows on show when asked. */
+  public setQuery(query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>): void {
+    const sig = querySignature(query);
+    if (sig === this.querySignature) return;
+    this.querySignature = sig;
+    this.skipCache = false;
+    // Totals of the last query would be wrong for the new one. With old rows on show they stay with them.
+    if (!this.dataSource.keepPreviousRows) this.grandTotal = null;
+    this.reset();
+  }
+
+  /** The grand totals the server gave for the current query, flat or grouped, by column key. */
+  public getGrandTotal(): Record<ColumnKey, unknown> | null {
+    return this.groups.getGrandTotal() ?? this.grandTotal;
+  }
+
+  /** True when the block was marked stale, or has outlived `cacheTtl`. */
   public isBlockStale(blockIndex: number): boolean {
-    return this.stale.has(blockIndex);
+    if (this.stale.has(blockIndex)) return true;
+    const ttl = this.dataSource.cacheTtl;
+    const block = this.cache.get(blockIndex);
+    if (block && typeof ttl === 'number' && ttl >= 0 && Date.now() - block.loadedAt > ttl) {
+      this.stale.add(blockIndex);
+      return true;
+    }
+    return false;
   }
 
   public getStaleBlockCount(): number {
@@ -1359,6 +1495,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   }
 
   public invalidate(): void {
+    this.skipCache = true;
+    this.groups.bypassCache();
     this.reset();
     this.notify();
   }
@@ -1369,12 +1507,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>
   ): Promise<void> {
     if (!Number.isFinite(startRow) || !Number.isFinite(endRow)) return;
-    const sig = querySignature(query);
-    if (sig !== this.querySignature) {
-      this.querySignature = sig;
-      this.reset();
-    }
+    this.setQuery(query);
 
+    const first = this.previous !== null && this.awaiting === null;
+    if (first) this.awaiting = new Set();
     const lo = Math.min(startRow, endRow);
     const hi = Math.max(startRow, endRow);
     const firstBlock = Math.max(0, Math.floor(lo / this.blockSize));
@@ -1387,31 +1523,50 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       if (cached) {
         cached.lastAccessed = ++this.tick;
         // A stale block is refetched, with its old rows kept until the new ones arrive
-        if (!this.stale.has(b)) continue;
+        if (!this.isBlockStale(b)) continue;
       }
       if (pending) {
+        if (first) this.awaiting!.add(b);
         promises.push(pending);
         continue;
       }
       this.staleInFlight.delete(b);
+      if (first) this.awaiting!.add(b);
+      const cursorMode = this.dataSource.paging === 'cursor';
+      // A page can only be asked for with the cursor the page before gave
+      if (cursorMode && b > 0 && !this.cursors.has(b)) continue;
 
       const epoch = this.epoch;
       const blockStart = b * this.blockSize;
       const blockEnd = blockStart + this.blockSize;
       const load = (async () => {
-        const res: ServerBlockResponse<T> = await this.dataSource.getRows({
-          ...query,
-          startRow: blockStart,
-          endRow: blockEnd,
-        });
+        const res: ServerBlockResponse<T> = await fetchBlock(
+          this.dataSource,
+          {
+            ...query,
+            startRow: blockStart,
+            endRow: blockEnd,
+            ...(this.dataSource.paging ? { page: b, pageSize: this.blockSize } : {}),
+            ...(cursorMode && b > 0 ? { cursor: this.cursors.get(b) } : {}),
+          },
+          Boolean(cached) || this.skipCache
+        );
         if (epoch !== this.epoch) return; // stale: invalidated or query changed while in flight
+        if (res.grandTotal) this.grandTotal = res.grandTotal;
+        const hasNext = cursorMode && res.nextCursor !== undefined && res.nextCursor !== null;
+        if (cursorMode) this.takeCursor(b, hasNext ? res.nextCursor : undefined);
+        this.sized = true;
         const normalized = this.normalizeBlock(res.rows, blockStart);
-        ({ total: this.totalRows, more: this.more } = resolveLevelSize(res, blockStart, res.rows.length, this.blockSize, {
+        ({ total: this.totalRows, more: this.more } = resolveLevelSize(hasNext && res.hasMore === undefined ? { ...res, hasMore: true } : res, blockStart, res.rows.length, this.blockSize, {
           total: this.totalRows,
           more: this.more,
         }));
-        this.cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.tick });
+        this.cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.tick, loadedAt: Date.now() });
         this.places = null;
+        if (this.awaiting) {
+          this.awaiting.delete(b);
+          if (this.awaiting.size === 0) this.previous = null;
+        }
         if (this.staleInFlight.delete(b)) this.stale.add(b);
         else this.stale.delete(b);
         for (const k of Array.from(this.cache.keys())) {
@@ -1424,6 +1579,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         this.evictLRU();
         this.notify();
       })();
+      // A failed first load must not leave the old rows on show for good: the retry counts as the first
+      load.catch(() => {
+        if (epoch === this.epoch) this.awaiting = null;
+      });
       const p: Promise<void> = load.finally(() => {
         if (this.inflight.get(b) === p) {
           this.inflight.delete(b);
@@ -1435,6 +1594,23 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     }
 
     await Promise.all(promises);
+  }
+
+  /**
+   * Note the cursor for the page after block `b`. If the page after was reached with another
+   * cursor, the pages beyond it are from a chain that no longer holds, so they go.
+   */
+  private takeCursor(b: number, next: unknown): void {
+    if (next === undefined) {
+      for (const k of [...this.cursors.keys()]) if (k > b) this.cursors.delete(k);
+      return;
+    }
+    if (this.cursors.has(b + 1) && querySignature(this.cursors.get(b + 1)) !== querySignature(next)) {
+      for (const k of [...this.cursors.keys()]) if (k > b) this.cursors.delete(k);
+      for (const k of [...this.cache.keys()]) if (k > b) this.cache.delete(k);
+      this.places = null;
+    }
+    this.cursors.set(b + 1, next);
   }
 
   /** Wrap a block of records as rows. Keys come from `getRowId`, then `id`, then `ssrm-N`. */
@@ -1484,193 +1660,5 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       this.places = null;
       this.stale.delete(oldestKey);
     }
-  }
-}
-
-// ==================== AUDIT & AI GOVERNANCE ENGINE ====================
-
-export interface GovernedProposal {
-  id: string;
-  actorLabel: string;
-  summary: string;
-  changes: Array<{ rowId: RowId; colKey: ColumnKey; before: unknown; after: unknown }>;
-  status: 'pending' | 'approved' | 'rejected' | 'rolled-back';
-  createdAt: number;
-}
-
-type ProposalChange = GovernedProposal['changes'][number];
-
-function cloneChanges(changes: ProposalChange[]): ProposalChange[] {
-  return changes.map((c) => ({ ...c }));
-}
-
-function cloneEntry(e: AuditEntry): AuditEntry {
-  return { ...e, changes: cloneChanges(e.changes) };
-}
-
-function cloneProposal(p: GovernedProposal): GovernedProposal {
-  return { ...p, changes: cloneChanges(p.changes) };
-}
-
-/**
- * Audit Trail & Governed AI Mutation Manager.
- * Records every user/AI/system change and supports human-in-the-loop
- * dry-run proposals, approval, rejection, and one-click rollback.
- * Everything handed out (log entries, proposals) is a copy, so callers cannot
- * rewrite history by mutating what they receive.
- */
-export class AuditGovernanceManager {
-  private log: AuditEntry[] = [];
-  private proposals = new Map<string, GovernedProposal>();
-  private seq = 0;
-
-  private nextId(prefix: string): string {
-    return `${prefix}-${Date.now()}-${++this.seq}-${Math.random().toString(36).slice(2, 7)}`;
-  }
-
-  public record(entry: Omit<AuditEntry, 'id' | 'timestamp'>): AuditEntry {
-    const full: AuditEntry = {
-      ...entry,
-      changes: cloneChanges(entry.changes ?? []),
-      id: this.nextId('audit'),
-      timestamp: Date.now(),
-    };
-    this.log.push(full);
-    return cloneEntry(full);
-  }
-
-  public getLog(): AuditEntry[] {
-    return this.log.map(cloneEntry);
-  }
-
-  /**
-   * Point every logged change and every proposal at a new row key, so rollback and
-   * approval still find the row after `GridEngine.replaceRowId`. Returns how many
-   * changes were rewritten.
-   */
-  public replaceRowId(oldId: RowId, newId: RowId): number {
-    let count = 0;
-    const swap = (changes: ProposalChange[]) => {
-      for (const c of changes) {
-        if (c.rowId === oldId) {
-          c.rowId = newId;
-          count++;
-        }
-      }
-    };
-    for (const entry of this.log) swap(entry.changes);
-    for (const prop of this.proposals.values()) swap(prop.changes);
-    return count;
-  }
-
-  public createAIProposal(
-    actorLabel: string,
-    summary: string,
-    changes: GovernedProposal['changes']
-  ): GovernedProposal {
-    const proposal: GovernedProposal = {
-      id: this.nextId('prop'),
-      actorLabel,
-      summary,
-      changes: cloneChanges(changes),
-      status: 'pending',
-      createdAt: Date.now(),
-    };
-    this.proposals.set(proposal.id, proposal);
-    this.record({
-      actor: 'ai',
-      actorLabel,
-      action: 'ai-proposal',
-      summary,
-      changes: proposal.changes,
-      approved: false,
-    });
-    return cloneProposal(proposal);
-  }
-
-  public getProposals(): GovernedProposal[] {
-    return Array.from(this.proposals.values()).map(cloneProposal);
-  }
-
-  /** Applies changes in order. If one throws, already-applied ones are undone and the error is rethrown. */
-  private applyAll(
-    changes: ProposalChange[],
-    pick: 'after' | 'before',
-    applyChange: (rowId: RowId, colKey: ColumnKey, value: unknown) => void
-  ): void {
-    const other = pick === 'after' ? 'before' : 'after';
-    const done: ProposalChange[] = [];
-    try {
-      for (const ch of changes) {
-        applyChange(ch.rowId, ch.colKey, ch[pick]);
-        done.push(ch);
-      }
-    } catch (err) {
-      for (let i = done.length - 1; i >= 0; i--) {
-        try {
-          applyChange(done[i].rowId, done[i].colKey, done[i][other]);
-        } catch {
-          // best effort revert
-        }
-      }
-      throw err;
-    }
-  }
-
-  public approveProposal(
-    proposalId: string,
-    applyChange: (rowId: RowId, colKey: ColumnKey, value: unknown) => void
-  ): boolean {
-    const prop = this.proposals.get(proposalId);
-    if (!prop || prop.status !== 'pending') return false;
-
-    this.applyAll(prop.changes, 'after', applyChange);
-    prop.status = 'approved';
-    this.record({
-      actor: 'user',
-      actorLabel: `Approved ${prop.actorLabel}`,
-      action: 'ai-approved',
-      summary: `Approved: ${prop.summary}`,
-      changes: prop.changes,
-      approved: true,
-    });
-    return true;
-  }
-
-  /** Rejects a pending proposal without applying anything. */
-  public rejectProposal(proposalId: string): boolean {
-    const prop = this.proposals.get(proposalId);
-    if (!prop || prop.status !== 'pending') return false;
-    prop.status = 'rejected';
-    this.record({
-      actor: 'user',
-      actorLabel: `Rejected ${prop.actorLabel}`,
-      action: 'ai-rejected',
-      summary: `Rejected: ${prop.summary}`,
-      changes: prop.changes,
-      approved: false,
-    });
-    return true;
-  }
-
-  public rollbackProposal(
-    proposalId: string,
-    applyChange: (rowId: RowId, colKey: ColumnKey, value: unknown) => void
-  ): boolean {
-    const prop = this.proposals.get(proposalId);
-    if (!prop || prop.status !== 'approved') return false;
-
-    // Reverse order so several edits to the same cell restore the original value.
-    this.applyAll(prop.changes.slice().reverse(), 'before', applyChange);
-    prop.status = 'rolled-back';
-    this.record({
-      actor: 'user',
-      actorLabel: `Rolled back ${prop.actorLabel}`,
-      action: 'ai-rolled-back',
-      summary: `Rolled back: ${prop.summary}`,
-      changes: prop.changes,
-      rolledBack: true,
-    });
-    return true;
   }
 }

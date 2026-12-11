@@ -4,7 +4,9 @@ export { preload, type GridPart } from './components/lazyParts.js';
 export * from './components/Sparkline.js';
 export * from './components/IntegratedChart.js';
 export * from './components/MultiViews.js';
+export { PivotPanel, type PivotPanelProps } from './components/PivotPanel.js';
 export * from './hooks/useCobaltGrid.js';
+export * from './testing.js';
 export * from './components/CobaltWorkbook.js';
 export {
   useControlledGridState,
@@ -22,6 +24,7 @@ export {
   type RowMeasurer,
   type UseAutoRowHeightOptions,
 } from './hooks/useAutoRowHeight.js';
+export type { SheetToolProps } from './hooks/useSheetTools.js';
 export type { RemoteCursor } from './components/grid/remoteCursors.js';
 export type {
   CellEventParams,
@@ -37,7 +40,27 @@ export type {
   ColumnResizedEvent,
   ColumnVisibilityEvent,
 } from './hooks/useColumnEvents.js';
+export type {
+  BodyScrollParams,
+  ScrollEventHandlers,
+  ScrollPosition,
+  ViewportChangedParams,
+} from './components/grid/scrollEvents.js';
+export type { BeforeActionParams } from './components/grid/beforeAction.js';
+export type { NavigateParams, NavigateResult } from './components/grid/navigateCallback.js';
+export type { KeyboardShortcuts, ShortcutAction, ShortcutKeys } from './components/grid/shortcuts.js';
 export type { PagerParams, PageSizeOption } from './components/grid/Pager.js';
+export * from './components/FilterPanels.js';
+export type {
+  CellEditRequestParams,
+  CheckEditsParams,
+  EditChange,
+  EditCheckResult,
+  EditFlowOptions,
+  HeldEdit,
+  HeldEditsState,
+  SaveEditsParams,
+} from './hooks/editFlow.js';
 export type {
   BeforeCellChangeParams,
   BeforeCellChangeResult,
@@ -45,7 +68,41 @@ export type {
   CellEditStartParams,
   CellEditStopParams,
   CobaltGridEditingProps,
+  EditBlur,
+  EditEnterMoves,
+  EditTrigger,
   InvalidEdits,
   RowEditStartParams,
   RowEditStopParams,
 } from './components/grid/editing.js';
+export type {
+  PanelApi,
+  PanelProps,
+  SideBarOptions,
+  SideBarPanel,
+  SideBarPanelParams,
+} from './components/grid/panelTypes.js';
+export type {
+  BarItemParams,
+  CustomBarItem,
+  StatusBarItem,
+  StatusBarKey,
+  ToolbarItem,
+  ToolbarKey,
+} from './components/grid/Toolbar.js';
+export type { TooltipOptions, TooltipParams } from './components/grid/tooltips.js';
+export type { PersistStateOptions, StateStorage } from './hooks/usePersistedState.js';
+export type { IconOverride, IconOverrides } from './components/grid/icons.js';
+export type { FlashCellRef, FlashOptions } from './components/grid/useCellFlash.js';
+export type { AddCalculatedColumnResult, CalculatedColumnProblem } from './hooks/useCalculatedColumns.js';
+export type {
+  CobaltGridRowDragProps,
+  RowDropParams,
+  RowsDragEndParams,
+  RowsMovedParams,
+  RowsReceivedParams,
+} from './components/grid/rowDrag.js';
+export type { CobaltGridRowResizeProps, RowResizedParams } from './components/grid/rowResize.js';
+export type { CobaltGridDensityProps, GridDensity } from './components/grid/density.js';
+export type { CobaltGridRowPinningProps } from './components/grid/rowPinning.js';
+export type { CobaltGridDetailRowProps } from './components/grid/detailRows.js';

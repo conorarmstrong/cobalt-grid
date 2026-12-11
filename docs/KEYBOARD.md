@@ -24,6 +24,7 @@ Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [
 13. [Menus and popovers](#menus-and-popovers)
 14. [What the keyboard cannot do](#what-the-keyboard-cannot-do)
 15. [Accessibility semantics](#accessibility-semantics)
+16. [Side bar, tooltips and full screen](#side-bar-tooltips-and-full-screen)
 
 ## Focus
 
@@ -89,7 +90,7 @@ Arrow Up from the first body row, with no modifier, moves to the last of these r
 | Home, End | Any header row | First or last cell of the row. |
 | Up, Down | Any header row | Move to the row above or below. |
 | Enter, Space | Header cell | Sort: ascending, then descending, then off, or the order of the column's `sortCycle`. Does nothing when `sortable` is `false`. |
-| Shift, Ctrl or Cmd + Enter or Space | Header cell | Add the column to a multi-column sort, or change its direction within it. |
+| Shift, Ctrl or Cmd + Enter or Space | Header cell | Add the column to a multi-column sort, or change its direction within it. Which keys count follows `multiSortKey`, and `maxSortColumns` limits the count. |
 | Alt + Shift + Left, Right | Header cell | Narrow or widen the column by 10 px. The width stays within `minWidth` and `maxWidth`. Does nothing when `resizable` is `false`. |
 | Ctrl or Cmd + Shift + Left, Right | Header cell | Move the column one place left or right. Does nothing when `reorderable` is `false`. A column moved across a pinned edge joins that zone. |
 | Alt + Down, Shift + F10, Menu key | Header cell or floating filter cell | Open the column menu below the cell. The floating filter cell opens it on the filter tab. Needs `enableColumnMenu`, and the column must not set `suppressMenu`. |
@@ -120,6 +121,20 @@ A column with `dataType: 'actions'` has buttons in each cell. They are not in th
 | Escape | A button in the cell | Return focus to the grid, with the cell still active. |
 | Tab, Shift + Tab | A button in the cell | Leave the cell for the next or previous control, as for any button. |
 
+### Controls you draw in cells
+
+With `focusCellControls`, the same works for any cell whose `renderCell` or `cellRenderer` draws a link, button or input.
+
+| Key | Context | Action |
+| --- | --- | --- |
+| Enter | Active cell that is not editable and holds a control | Move focus to the first control. Without one, Enter moves down as usual. |
+| Tab, Shift + Tab | A control in the cell | Next or previous control, as for any control. |
+| Escape | A control in the cell | Return focus to the grid, with the cell still active. |
+
+Cells of `link` and `button` columns work the same way: Enter on the cell moves focus to the link or button, Enter or Space presses it, and Escape returns to the grid. Links inside a `markdown` cell are not in the tab order. The footer band has no focusable cells.
+
+The calculated column form, opened by the toolbar button when `enableCalculatedColumns` is set, is a normal form in a popover: Tab moves between the fields, the column buttons and Add column, Enter in a field adds the column, and Escape closes it and returns focus to the button.
+
 ## Selecting cells
 
 | Key or action | Context | Action |
@@ -135,7 +150,12 @@ The status bar shows count, sum, average, minimum and maximum for a selection of
 | Key | Context | Action |
 | --- | --- | --- |
 | F2 | Active cell | Start editing, with the content selected. |
+| Shift + F2 | Active cell, with `enableCellNotes` | Open the note editor for the cell. Ctrl or Cmd with Enter saves, Escape closes. |
+| Up, Down | Cell editor, while function suggestions are listed | Move through the suggestions. |
+| Enter, Tab | Cell editor, while function suggestions are listed | Complete the chosen name. It does not end the edit. |
+| Escape | Cell editor, while function suggestions are listed | Close the list and keep editing. |
 | Enter | Active cell | Start editing, with the content selected. |
+| A key an input method has taken (Chinese, Japanese, Korean) | Active cell | Start editing with an empty editor, so the text goes on in it. |
 | A printable character | Active cell | Start editing and replace the content with that character. Ignored with Ctrl, Cmd or Alt held. |
 | Enter | Active cell that cannot be edited | Move down one row. Shift + Enter moves up. |
 | Space | Editable boolean cell | Toggle the value. Booleans have no editor. |
@@ -151,10 +171,26 @@ Inside the built-in editor:
 | Shift + Enter | Save and move up. |
 | Tab | Save and move right. |
 | Shift + Tab | Save and move left. |
+| Ctrl or Cmd + Enter | With `fillSelectionOnCtrlEnter`, save the value into every editable cell of the selection, as one undo step. Without it, the same as Enter. |
+| Up, Down | In a number column with `step`, add or take away one step, within `min` and `max`. |
 | Escape | Cancel. |
-| Click or focus elsewhere | Save and stay. |
+| Click or focus elsewhere | Save and stay. With `editBlur="cancel"`, cancel. |
+
+`editEnterMoves` and `editTabMoves` change where Enter and Tab go, or make them stay. `editTrigger` sets whether a click, a second click, a double click or only the keyboard starts an edit.
 
 With `invalidEdits="block"`, Enter or Tab on a value that fails its checks keeps the editor open with an error. Fix it, or press Escape to cancel.
+
+The ready-made editors (`editor` on a column) follow the table above and add:
+
+| Editor | Key | Action |
+| --- | --- | --- |
+| `largeText` | Enter | Save and move down. |
+| `largeText` | Shift + Enter | Add a line. |
+| `slider` | Left, Right, Home, End | Change the value. |
+| `stepper` | Up, Down | Add or take away one `step`. |
+| `multiSelect` | Arrow Down, Arrow Up | Move through the options. |
+| `multiSelect` | Space | Tick or untick the highlighted option. |
+| `multiSelect` | Enter, Tab | Save the ticked options. |
 
 A searchable drop-down (`searchable` or `loadOptions`) is a combobox:
 
@@ -178,6 +214,18 @@ With `editMode="row"`, Enter, F2 or a double click opens an editor in every edit
 | Click on a cell in another row | Save the row, then select the cell. |
 
 A `select` editor saves as soon as you choose an option. A `date` column uses the browser's date input. A custom `cellEditor` decides its own keys and calls `commit` or `cancel`.
+
+With `checkEdits`, Enter, Tab or a click away starts the check, and the editor stays open until it answers. Further commits are ignored while it runs. Escape drops the answer. A refusal keeps the editor open with the message.
+
+With `holdEdits`, a bar over the bottom of the grid has Save changes and Revert changes buttons. They are in the Tab order after the grid. Ctrl + Z still undoes each edit, and an undone edit stops being held.
+
+The record form, from `api.editRecord` or `api.addRecord`, is a dialog:
+
+| Key | Action |
+| --- | --- |
+| Tab, Shift + Tab | Move between the fields and buttons. Focus wraps round inside the form. |
+| Enter | Save, as the Save button. It waits for `checkEdits`, then closes the form. |
+| Escape | Close the form without writing. Focus returns to where it was. |
 
 Double-clicking a cell also starts editing, except on a group row or on the first cell of a row with children, where it expands or collapses instead.
 
@@ -219,12 +267,16 @@ The right-click menu offers Copy, Copy with headers, Cut and Paste as well. They
 
 ## Fill
 
-Drag the fill handle at the bottom-right corner of the selection, or press Ctrl + D to fill down. The handle shows only when `enableFillHandle` is on and no cell is being edited.
+Drag the fill handle at the bottom-right corner of the selection, or press Ctrl + D to fill down. Fill right, left and up have no key until you set one in `keyboardShortcuts`. The handle shows only when `enableFillHandle` is on and no cell is being edited.
 
 | Action | Result |
 | --- | --- |
 | Drag the handle | Extends along the dominant axis only, down, up, left or right. On release the added cells are filled. |
+| Double-click the handle | Fills down as far as the data beside the selection goes: the run of filled cells in the column to its left, else the one to its right, that starts on the row below. Does nothing when there is none. |
 | Ctrl + D | Fills the rest of the selected rows from the first row of the selection. Needs a selection of more than one row. It uses the same smart fill, so a single date or `Item 1` counts up instead of being copied. |
+| `fillUp` key | Fills up from the last row of the selection. No default key. |
+| `fillRight` key | Fills right from the first column of the selection. Needs more than one column. No default key, so Ctrl + R still reloads the page. |
+| `fillLeft` key | Fills left from the last column of the selection. No default key. |
 
 Smart fill continues the pattern in the source cells:
 
@@ -241,13 +293,20 @@ Anything else repeats the source cells in order. Source cells are never rewritte
 | Key | Context | Action |
 | --- | --- | --- |
 | Space | Row selection is on (`enableRowSelection` or `selectRowOnClick`), on a data row | Toggle the row's selection. Shift + Space selects the range back to the last toggled row. A row `isRowSelectable` refuses does nothing. In `selectionMode: 'single'` it selects that row alone. |
+| Space | `groupSelectsChildren` is on, on a group row or a tree parent | Select every row under it, or clear them when all are selected. |
 | Shift + Space | `rowNumbers` is on and row selection is off | Select all the cells of the active row. |
+| Ctrl or Cmd + Space | `selectColumnOnHeaderClick` is on | Select all the cells of the active cell's column. |
 | Click | `selectRowOnClick` is on, on a body cell | Select the row alone. Shift + click selects the range back to the last row clicked, and Ctrl or Cmd + click toggles the row. |
 | Space | A group row, or a row with children, when it is not otherwise handled | Expand or collapse. |
 | Enter | A group row | Expand or collapse. |
 | Enter | First cell of a row with children, when that column is not editable | Expand or collapse. |
+| Alt + Shift + Up, Down | A body cell, with `enableRowDrag` | Move the active row one place up or down in the shown order, or every selected row with `rowDragMultiple`. Rows `isRowLocked` marks are stepped over, and a locked active row does not move. The move is announced and is one undo step. Does nothing for rows from a server. With `enableRowDrag` on, Alt + Shift + Down moves a row and no longer opens the column menu. Alt + Down alone still does. |
+| Alt + Shift + Page Up, Page Down | A body cell, with `enableRowResize` | Make the active row 10 px taller or shorter, between 16 and 800 px. The new height is announced. |
+| Alt + Shift + Home | A body cell, with `enableRowResize` | Clear the height set for the active row. |
 
 Space on a boolean cell toggles it when the column is editable. If that does not apply, row selection comes next, and expand and collapse after that. There are no arrow-key shortcuts to expand or collapse a node.
+
+The subtotal rows of a pivot (`rowSubtotals`) are group rows, so Enter and Space open and close them. A pivot's column groups close from their band in the header, with Enter or Space on it, as other column groups do. The pivot panel is a form: Tab moves between its switch, selects and buttons, and the up and down buttons move a field within its area.
 
 ## Find
 
@@ -321,6 +380,10 @@ The column menu, cell menu, export menu and columns panel open as popovers.
 
 In a right-to-left grid, popovers open towards the start side of their anchor, which is leftwards from a header or a cell, and the keys in this table are the same.
 
+Filter settings add a few keys. With an Apply button (`filterParams.buttons`), Enter in a condition box applies the conditions. The slider control is two range inputs, so Left and Right, Up and Down, Home, End, Page Up and Page Down move a thumb as they do in any browser. The tick box control cycles on Space. The autocomplete box offers its suggestions on Arrow Down, as a browser does for a list.
+
+In the [FiltersPanel and FilterBuilder](API.md#filterspanel-and-filterbuilder), every control is a native button, input or select in the tab order. A column name in the panel is a button that opens or closes its editor on Enter or Space, and says so with `aria-expanded`. The builder's groups are named groups.
+
 The first enabled item takes focus when a menu opens. In the columns panel and the filter panel, the first input takes focus. A click outside the popover, or a resize of the window, also closes it.
 
 When a popover closes, focus returns to where it came from. The export menu and the columns panel return it to their toolbar button. The column menu and the cell menu return it to the grid, so a header cell that was focused stays focused.
@@ -334,7 +397,7 @@ These actions are pointer only. Use the API from your own controls when keyboard
 | Autosize a column to its content | Choose Autosize in the column menu, or call `api.autoSizeColumns`. |
 | Group by dragging to the panel | `engine.setGrouping`. |
 | Reorder rows by dragging | `engine.moveRow`. |
-| Fill by dragging the handle | Ctrl + D fills down. There is no keyboard fill right, up or left. |
+| Fill by dragging the handle | Ctrl + D fills down. `fillUp`, `fillRight` and `fillLeft` have no key until you set one. |
 
 The toolbar controls, the floating filter inputs and the formula bar are native inputs and buttons, so they are reachable with Tab.
 
@@ -397,6 +460,23 @@ Applies to the cell menu and the column menu when an entry has `items`.
 | Escape | Inside a submenu | The same. A second Escape closes the menu. |
 | Up, Down, Home, End, a letter | Inside a menu or submenu | Move within that list. |
 
+## Side bar, tooltips and full screen
+
+| Key | Context | Action |
+| --- | --- | --- |
+| Tab, Shift + Tab | Side bar | Move through the tab buttons, then into the open panel. |
+| Enter, Space | A side bar tab button | Open its panel, or close it if it is open. |
+| Escape | Inside an open side bar panel | Close the panel and return focus to its tab button. |
+| Tab, Enter, Space | Columns panel | Each column has buttons to show or hide it, move it up or down, group by it and, in pivot mode, use it as a value or a column label. Each chip in an area has a remove button. Nothing in the panel needs the mouse. |
+| Escape | A tooltip is showing | Hide it. |
+| Escape | Full screen where the browser has no full screen mode | Leave full screen. The browser's own full screen mode takes Escape itself. |
+
+Tooltips from the `tooltips` prop are for the pointer. A cut-off cell is read in the formula bar, or by widening the column.
+
 ## Hooks for the app
 
 `onCellKeyDown` runs before the grid's own handling of a key on the body. If it calls `event.preventDefault()`, the grid does nothing with that key. See [Events](./API.md#events).
+
+`keyboardShortcuts` moves or switches off undo, redo, select all, find, fill down, right, left and up, edit, clear, the cell menu and the column menu. `navigateToNextCell` decides where the arrow keys, Home, End, Page Up, Page Down and Tab go. See [Changing keys](./API.md#changing-keys).
+
+The grid also says edits, the size of a selection and refused changes aloud. See [Announcements](./API.md#announcements).

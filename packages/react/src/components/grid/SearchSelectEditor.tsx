@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { portalHost } from './fullScreen.js';
 import type { SelectOption } from '@cobalt-grid/core';
 import type { CellEditorParams, EditMove } from './GridRow.js';
 import type { Translate } from './locale.js';
@@ -238,8 +239,14 @@ export function SearchSelectEditor({ params, t }: { params: CellEditorParams<unk
           setTyped(true);
           setOpen(true);
         }}
-        onBlur={() => {
-          if (!rowMode) finish(selected, null);
+        onBlur={(e) => {
+          if (rowMode) return;
+          if (params.cancelOnBlur?.() && e.currentTarget.ownerDocument.activeElement !== e.currentTarget) {
+            doneRef.current = true;
+            cancel();
+            return;
+          }
+          finish(selected, null);
         }}
         onKeyDown={onKeyDown}
       />
@@ -255,7 +262,8 @@ export function SearchSelectEditor({ params, t }: { params: CellEditorParams<unk
             className={`cg-vars cg-portal ${place.theme}`}
             ref={(el) => {
               // Carries the grid's own variable overrides into the portal
-              if (el && place.vars) el.setAttribute('style', place.vars);
+              // Set through the style object, as a style attribute is blocked by a strict content security policy
+              if (el && place.vars) el.style.cssText = place.vars;
             }}
             dir={place.dir}
           >
@@ -299,7 +307,7 @@ export function SearchSelectEditor({ params, t }: { params: CellEditorParams<unk
               )}
             </div>
           </div>,
-          document.body
+          portalHost()
         )}
     </>
   );

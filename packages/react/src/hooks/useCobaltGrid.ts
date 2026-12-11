@@ -9,7 +9,7 @@ import {
   HistoryManager,
   formulasPart,
   computeSmartFill,
-  createEnterprisePipelineHook,
+  type FillRule,
   type EnterpriseLabels,
   getCellValue,
   isRemoteRowSource,
@@ -25,6 +25,7 @@ import {
   validateGridRows,
   revalidateGridRows,
   type CellMutation,
+  type CobaltGridPlugin,
   type CellRange,
   type CellUpdate,
   type FormulaCellProvider,
@@ -42,7 +43,12 @@ import {
   type StaleCheck,
   type ValidationResult,
 } from '@cobalt-grid/core';
+import { createLazyEnterpriseHook } from '@cobalt-grid/core/internal';
 import { useColumnSettings } from './useColumnSettings.js';
+import { liveFunctions, useLiveSettings } from './useLiveSettings.js';
+import { useDevWarnings } from './useDevWarnings.js';
+import { usePlugins } from './usePlugins.js';
+import { useFilterOptions } from './useFilterOptions.js';
 import { createTranslator } from '../components/grid/locale.js';
 import {
   canPasteAddRows,
@@ -51,6 +57,7 @@ import {
   type ProcessCopyParams,
   type ProcessPasteParams,
 } from '../components/grid/clipboardHooks.js';
+import type { FillOperationParams } from '../components/grid/fillRules.js';
 import {
   applyChangeGate,
   parseEntryText,
@@ -61,6 +68,7 @@ import {
   type PendingCellEdit,
 } from './cellEditGate.js';
 import { unreadableKey } from '../components/grid/richColumns.js';
+import { useEditFlow, type CheckEditsParams, type EditChange, type EditFlowOptions, type HeldEdit, type HeldEditsState } from './editFlow.js';
 
 // Text that starts like a formula runs as one when pasted into Excel. The copy puts a quote in front of it.
 // Text that already starts with quotes before such a character gets one more, so the grid's own
@@ -95,6 +103,8 @@ export interface CellEditsResult {
   invalid: { colKey: ColumnKey; message: string }[];
   /** Cells `onBeforeCellChange` refused */
   refused: number;
+  /** True when `onCellEditRequest` took the change, so `ok` is true and nothing was written here */
+  requested?: boolean;
 }
 
 export interface UseCobaltGridResult<T = Record<string, unknown>> {
@@ -125,6 +135,25 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
     label?: string,
     source?: CellChangeSource
   ) => EditOutcome;
+  /** Where held edits stand. Needs `holdEdits`. */
+  heldEdits: HeldEditsState;
+  /** The cells changed and not yet saved, with what each held before the first change. Empty without `holdEdits`. */
+  getHeldEdits: () => HeldEdit<T>[];
+  /** True when this cell is held. See `getHeldEdits`. */
+  isEditHeld: (rowId: RowId, colKey: ColumnKey) => boolean;
+  /**
+   * Passes every held cell to `onSaveEdits` and waits. Resolves `true` when they are saved, `false`
+   * when the save failed or one is already running. The cells stay held after a failure.
+   */
+  saveEdits: () => Promise<boolean>;
+  /** Puts every held cell back as one undo step. A cell `onBeforeCellChange` refuses stays held. */
+  revertEdits: () => void;
+  /** Asks `onCellEditRequest` to add a record, with `source: 'add'`. True when it did, and the record must not be added here. */
+  requestAdd: (changes: EditChange<T>[]) => boolean;
+  /** Turns typed A1 text into the text a formula cell stores. Other values pass through. */
+  bindEntry: (value: unknown) => unknown;
+  /** Runs `checkEdits`. Resolves to the message of a refusal, or `null`. Absent without `checkEdits`. */
+  runCheck?: (params: CheckEditsParams<T>, fallback: string) => Promise<string | null>;
   /**
    * Writes several cells, possibly of one row, as one undoable step and one `onCellValueChanged`.
    * `confirm` sees what will be written and can refuse the whole step by returning false.
@@ -132,7 +161,8 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   commitCellEdits: (
     edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[],
     label: string,
-    confirm?: (mutations: CellMutation[]) => boolean
+    confirm?: (mutations: CellMutation[]) => boolean,
+    source?: CellChangeSource
   ) => CellEditsResult;
   /** Fills a range. The result counts cells left out by `onBeforeCellChange` or `invalidEdits` as `skipped`. */
   applySmartFill: (sourceRange: CellRange, targetRange: CellRange) => PasteResult;
@@ -160,7 +190,7 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   rowDataTick: (row: GridRow<T>) => number;
 }
 
-export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridOptions<T> {
+export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridOptions<T>, EditFlowOptions<T> {
   /** Use an engine you own, such as a workbook sheet's. The hook then leaves its lifetime to you. */
   engine?: GridEngine<T>;
   /**
@@ -170,6 +200,8 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
   formulaSheet?: StableFormulaSheet<T>;
   /** Wrap the formula provider, for example to reach other sheets */
   extendFormulaProvider?: (base: FormulaCellProvider) => FormulaCellProvider;
+  /** Names for ranges, such as `{ Sales: 'B2:B10' }`, so a formula can say `=SUM(Sales)`. Read against the grid as it is when this changes. */
+  namedRanges?: Record<string, string>;
   /** The warning text for a cell holding text a number or date column could not read. English when omitted. */
   unreadableMessage?: (column: ColumnDef<T>) => string;
   /**
@@ -209,6 +241,17 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
    * make each new record. Not in server-side, grouped, tree or pivot views. See the API guide.
    */
   pasteAddsRows?: boolean | NewPasteRow<T>;
+  /**
+   * Plugins for this grid. Each can add a row pipeline hook and listen to state changes. They start
+   * after the first draw and stop when the list changes or the grid unmounts. See the API guide.
+   */
+  plugins?: readonly CobaltGridPlugin<T>[];
+  /**
+   * Your own fill rule, called for each cell a drag of the fill handle, a double-click on it or
+   * Ctrl+D, Ctrl+R and their Shift forms is about to write. Return the value, or `undefined` to
+   * leave that cell to the built-in series. Return `null` to blank it.
+   */
+  fillOperation?: (params: FillOperationParams<T>) => unknown;
 }
 
 /** What a formula cell reads as while formulas are loading. */
@@ -228,8 +271,10 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const sheetRef = useRef<FormulaSheet<T> | null>(null);
   const historyRef = useRef<HistoryManager | null>(null);
   const auditRef = useRef<AuditGovernanceManager | null>(null);
-  const enterpriseRef = useRef<ReturnType<typeof createEnterprisePipelineHook<T>> | null>(null);
+  const enterpriseRef = useRef<ReturnType<typeof createLazyEnterpriseHook<T>> | null>(null);
 
+  const latestOptions = useRef(options);
+  latestOptions.current = options;
   if (!engineRef.current) {
     if (options.engine) {
       engineRef.current = options.engine;
@@ -239,8 +284,15 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         options.serverSide && typeof window === 'undefined'
           ? { ...options.serverSide, getRows: () => new Promise<never>(() => undefined) }
           : options.serverSide;
-      const eng = new GridEngine<T>(serverSide === options.serverSide ? options : { ...options, serverSide });
-      const enterprise = createEnterprisePipelineHook<T>({ labels: options.labels });
+      // Functions inside `treeData` and `masterDetail` call the latest the app passed, since an inline one is new every render
+      const made = {
+        ...options,
+        serverSide,
+        treeData: liveFunctions(options.treeData, () => latestOptions.current.treeData),
+        masterDetail: liveFunctions(options.masterDetail, () => latestOptions.current.masterDetail),
+      };
+      const eng = new GridEngine<T>(made);
+      const enterprise = createLazyEnterpriseHook<T>({ labels: options.labels });
       enterpriseRef.current = enterprise;
       eng.registerPipelineHook(enterprise);
       engineRef.current = eng;
@@ -288,6 +340,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   sheet.setEpoch(engine.cacheVersion);
   sheet.setData(state.rawRows, state.columns);
   sheet.setView(state.visibleRows, state.visibleColumns);
+  if (!options.formulaSheet || options.namedRanges) sheet.setNames(options.namedRanges);
   // In stable mode formulas are evaluated by the sheet, so the wrapper goes there
   sheet.wrapProvider(stable ? options.extendFormulaProvider : undefined);
   /** Turns typed A1 text into the bound text that is stored */
@@ -329,6 +382,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   processCopyRef.current = options.processCopyValue;
   const processPasteRef = useRef(options.processPasteValue);
   processPasteRef.current = options.processPasteValue;
+  const fillOperationRef = useRef(options.fillOperation);
+  fillOperationRef.current = options.fillOperation;
   const pasteAddsRef = useRef(options.pasteAddsRows);
   pasteAddsRef.current = options.pasteAddsRows;
 
@@ -392,9 +447,13 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     sheet.bindLoaded(s.rawRows);
   }, [engine, sheet, stable]);
 
+  const flow = useEditFlow<T>(engine, options);
+  const flowNote = flow.note;
+  const flowPrune = flow.prune;
   const notifyChanged = useCallback((changes: CellMutation[], source: string) => {
+    flowNote(changes, source);
     onChangedRef.current?.(changes, source);
-  }, []);
+  }, [flowNote]);
 
   // Keep rows/columns/pinned rows synced when controlled props change identity
   const prevRowsRef = useRef(options.rows);
@@ -406,13 +465,14 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     if (options.rows && options.rows !== prevRowsRef.current) {
       prevRowsRef.current = options.rows;
       engine.setRows(options.rows);
+      flowPrune();
       if (stable) {
         const s = engine.getState();
         sheet.setData(s.rawRows, s.columns);
         sheet.bindLoaded(s.rawRows);
       }
     }
-  }, [engine, options.rows, sheet, stable]);
+  }, [engine, flowPrune, options.rows, sheet, stable]);
 
   // Before the columns effect, so new columns take the new format. An engine you own keeps its own unless you set one.
   const { locale, currency } = options;
@@ -432,6 +492,10 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   }, [engine, ownsEngine, locale, currency]);
 
   useColumnSettings(engine, ownsEngine, options);
+  useLiveSettings(engine, ownsEngine, options);
+  useDevWarnings(options);
+  usePlugins(engine, options.plugins);
+  useFilterOptions(engine, ownsEngine, options);
 
   useEffect(() => {
     if (options.columns !== prevColsRef.current) {
@@ -620,15 +684,24 @@ export function useCobaltGrid<T = Record<string, unknown>>(
    * the `invalidEdits` mode, and says which cells may be written, which were refused and which were
    * held back as invalid.
    */
+  const flowGate = flow.gate;
   const gateCellChanges = useCallback(
-    <E extends PendingCellEdit<T>>(edits: E[], source: CellChangeSource) =>
-      applyChangeGate<T, E>(edits, source, {
-        before: beforeChangeRef.current,
-        mode: invalidEditsRef.current,
-        unreadable: (col) => unreadableMessageRef.current?.(col) ?? createTranslator()(unreadableKey(col)),
-        shown: (row, col, stored) => (stable ? sheet.display(row, col) : stored),
-      }),
-    [sheet, stable]
+    <E extends PendingCellEdit<T>>(edits: E[], source: CellChangeSource, send = true) => {
+      const shown = (row: GridRow<T>, col: ColumnDef<T>, stored: unknown) => (stable ? sheet.display(row, col) : stored);
+      return flowGate(
+        applyChangeGate<T, E>(edits, source, {
+          before: beforeChangeRef.current,
+          mode: invalidEditsRef.current,
+          unreadable: (col) => unreadableMessageRef.current?.(col) ?? createTranslator()(unreadableKey(col)),
+          shown,
+        }),
+        source,
+        edits,
+        shown,
+        send
+      );
+    },
+    [flowGate, sheet, stable]
   );
 
   const commitCellEdit = useCallback(
@@ -652,6 +725,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       if (gated.invalid.length > 0) {
         return { status: invalidEditsRef.current === 'revert' ? 'reverted' : 'blocked', message: gated.invalid[0].message };
       }
+      // Request mode: the app was told, and nothing is written here
+      if (gated.accepted.length === 0) return { status: 'unchanged' };
       if (gated.accepted[0].value !== typedValue) {
         nextValue = bindEntry(gated.accepted[0].value);
         if (before === nextValue) return { status: 'unchanged' };
@@ -679,7 +754,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     (
       edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[],
       label: string,
-      confirm?: (mutations: CellMutation[]) => boolean
+      confirm?: (mutations: CellMutation[]) => boolean,
+      source: CellChangeSource = 'rowEdit'
     ): CellEditsResult => {
       const s = engine.getState();
       const pending: PendingCellEdit<T>[] = [];
@@ -691,7 +767,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         if (before === bindEntry(e.value)) continue;
         pending.push({ row, col, before, value: e.value });
       }
-      const gated = gateCellChanges(pending, 'rowEdit');
+      // In request mode the app is asked only once the whole edit is known to go ahead
+      const gated = gateCellChanges(pending, source, false);
       const result: CellEditsResult = {
         ok: false,
         mutations: [],
@@ -700,14 +777,21 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       };
       if (gated.invalid.length > 0 && invalidEditsRef.current !== 'revert') return result;
       const updates: CellUpdate[] = [];
-      for (const e of gated.accepted) {
+      const wanted: CellMutation[] = [];
+      for (const e of gated.requested ?? gated.accepted) {
         const value = bindEntry(e.value);
         if (e.before === value) continue;
         updates.push({ rowId: e.row.id, colKey: e.col.key, value });
-        result.mutations.push({ rowId: e.row.id, colKey: e.col.key, before: e.before, after: value });
+        wanted.push({ rowId: e.row.id, colKey: e.col.key, before: e.before, after: value });
       }
-      if (confirm && !confirm(result.mutations)) return result;
+      if (confirm && !confirm(wanted)) return result;
       result.ok = true;
+      if (gated.requested) {
+        gated.request?.();
+        result.requested = wanted.length > 0;
+        return result;
+      }
+      result.mutations = wanted;
       if (updates.length === 0) return result;
       engine.updateCells(updates);
       trackUnreadable(result.mutations, 'after');
@@ -725,11 +809,25 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     [audit, bindEntry, engine, gateCellChanges, notifyChanged, recordHistory, runValidation, trackUnreadable]
   );
 
+  const flowRevert = flow.revertEdits;
+  const revertEdits = useCallback(() => {
+    const edits = flowRevert();
+    if (edits.length > 0) commitCellEdits(edits, 'Revert Edits', undefined, 'revert');
+  }, [commitCellEdits, flowRevert]);
+
   const applySmartFill = useCallback(
     (sourceRange: CellRange, targetRange: CellRange): PasteResult => {
-      const filled = computeSmartFill(sourceRange, targetRange, getRawFormulaOrValue);
-      const mutations: CellMutation[] = [];
       const s = engine.getState();
+      const operation = fillOperationRef.current;
+      const rule: FillRule | undefined = operation
+        ? (c) => {
+            const row = s.visibleRows[c.rowIndex];
+            const column = s.visibleColumns[c.colIndex];
+            return row && column ? operation({ ...c, row, column }) : undefined;
+          }
+        : undefined;
+      const filled = computeSmartFill(sourceRange, targetRange, getRawFormulaOrValue, rule);
+      const mutations: CellMutation[] = [];
       const result: PasteResult = { applied: 0, skipped: 0, unparsed: 0 };
 
       const pending: PendingCellEdit<T>[] = [];
@@ -737,7 +835,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         const row = s.visibleRows[item.rowIndex];
         const col = s.visibleColumns[item.colIndex];
         if (!row || !col || row.kind === 'group' || row.kind === 'detail') continue;
-        if (!isEditable(col, row, s)) continue;
+        if (col.fillable === false || !isEditable(col, row, s)) continue;
         pending.push({ row, col, before: row.formulas?.[col.key] ?? getCellValue(row, col), value: item.value });
       }
       const gated = gateCellChanges(pending, 'fill');
@@ -838,7 +936,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         const target: GridRow<T> = row;
         rowCells.forEach((pasted, dc) => {
           const col = s.visibleColumns[startColIndex + dc];
-          if (!col || !isEditable(col, target, s)) {
+          if (!col || col.pasteable === false || !isEditable(col, target, s)) {
             result.skipped++;
             return;
           }
@@ -1192,6 +1290,14 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     valuesForExport,
     commitCellEdit,
     commitCellEdits,
+    heldEdits: flow.state,
+    getHeldEdits: flow.list,
+    isEditHeld: flow.isHeld,
+    saveEdits: flow.save,
+    revertEdits,
+    runCheck: flow.check,
+    requestAdd: flow.requestAdd,
+    bindEntry,
     applySmartFill,
     copyRangeToTSV,
     pasteTSVAt,

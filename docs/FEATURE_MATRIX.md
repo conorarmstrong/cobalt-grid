@@ -209,7 +209,7 @@ Known limits of this check:
 | Row grouping | Enterprise | Partial | Multi-level groups with counts and aggregates. No group footers, no grand total row, no group display types, and client-side only. | Proposed: group footers and a grand total row. Group display types are not planned. Size: medium. |
 | Row group panel | Enterprise | Supported | `showGroupPanel`, or "Group by" in the column menu. | - |
 | Expand all and collapse all | Enterprise | Partial | Set `defaultExpanded` or `expandedGroups` through `setGrouping`. There is no one-call expand all. | Proposed: `expandAll` and `collapseAll` on the grouping and tree API. Size: small. |
-| Aggregation functions | Enterprise | Supported | `sum`, `avg`, `min`, `max`, `count`, `first`, `last` and `distinctCount`. | - |
+| Aggregation functions | Enterprise | Supported | `sum`, `avg`, `min`, `max`, `count`, `first`, `last`, `distinctCount`, `median`, `stdDev`, `variance`, `range` and `uniqueValues`. | - |
 | Custom aggregation functions | Enterprise | Supported | `CustomAggregationFn`, per column. | - |
 | Pivot mode | Enterprise | Partial | `setPivot` builds pivot columns, row totals and a grand total. There is no pivot toggle or panel, no drag to pivot or value zones, and the output is read-only. | Proposed: pivot toggle and value and column zones in the side bar. Size: large. |
 | Tree data | Enterprise | Supported | Paths or parent ids. Parent rows can show aggregates of their descendants, and those cells are read-only. A path prefix with no row becomes a group row. | - |
@@ -256,7 +256,7 @@ Known limits of this check:
 | Cell keyboard navigation | Community | Supported | Arrows, Home, End, Page Up and Down, Tab, F2, Enter and type to edit. | - |
 | Header keyboard navigation | Community | Supported | Headers take focus. Sort, resize, reorder and the column menu work from the keyboard. See [Keyboard and mouse](KEYBOARD.md#header-navigation). | - |
 | Right-to-left layout | Community (inferred) | Supported | `dir="rtl"` or `dir="auto"`, in the React component. AG Grid has `enableRtl`. | - |
-| Text translation | Not checked | Partial | `localeText` replaces most strings. German, French and Spanish ship as entry points. The toolbar and formula `aria-label` values and the chart and view components are fixed English. | Proposed: route the remaining fixed English strings through `localeText`. Size: small. |
+| Text translation | Not checked | Partial | `localeText` replaces most strings. Fifteen language packs ship as entry points, unchecked by native speakers. The toolbar and formula `aria-label` values and the chart and view components are fixed English. | Proposed: route the remaining fixed English strings through `localeText`. Size: small. |
 | Locale-aware number and date formats | Not checked | Supported | `locale` and `currency` on the grid or a column. The status bar and charts still follow the browser. | - |
 | Reduced motion and forced colours | Not checked | Supported | Handled in the stylesheet. | - |
 

@@ -1,6 +1,6 @@
 import { currencyDecimals } from './number-format.js';
 import { toWallClockMs } from './dates.js';
-import { dataColumns, isSafeBigInt, objectText, readBigInt, readDateTime, readTime } from './rich-types.js';
+import { cellText, dataColumns, isSafeBigInt, objectText, readBigInt, readDateTime, readTime } from './rich-types.js';
 import { isSelfContainedFormula } from './formula-engine.js';
 import { colIndexToLetter, shiftFormulaReferences } from './formula-refs.js';
 import {
@@ -746,6 +746,9 @@ function sheetCell<T>(
       if (big !== null) return isSafeBigInt(big) ? { t: 'n', v: big.toString(), fmt: null } : { t: 'str', v: big.toString(), fmt: null };
     } else if (col.dataType === 'object') {
       return { t: 'str', v: clipText(ctx, objectText(val)), fmt: null };
+    } else if (col.dataType === 'tags' || col.dataType === 'masked') {
+      const shown = cellText(val, col);
+      return shown === '' ? null : { t: 'str', v: clipText(ctx, shown), fmt: null };
     }
     if (typeof val === 'string' && col.dataType === 'date') {
       const d = parseIsoDateString(val);

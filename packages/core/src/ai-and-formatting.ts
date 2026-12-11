@@ -1,5 +1,5 @@
 import { getCellValue } from './data-pipeline.js';
-import type { AuditGovernanceManager, GovernedProposal } from './enterprise-engine.js';
+import type { AuditGovernanceManager, GovernedProposal } from './audit-governance.js';
 import type { ColumnDef, ColumnKey, GridRow, RowId } from './types.js';
 
 // ==================== AI SUITE (SCHEMA, PROMPT ACTIONS, OUTPUT) ====================

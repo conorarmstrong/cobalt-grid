@@ -17,6 +17,18 @@ export interface ExportOptions {
   columns?: string[];
   /** Write the styles from `cellStyle` to an XLSX file. Default true. */
   styles?: boolean;
+  /**
+   * Server-side grids, with `rows: 'all'`: fetch every row for the sort, filters and search from
+   * the data source before writing, in place of the rows loaded so far. Default is the grid's
+   * `exportAllFromServer`, which is off.
+   */
+  allFromServer?: boolean;
+  /** With `allFromServer`: stop after this many rows. The file is written and a notice says it is cut short. */
+  maxRows?: number;
+  /** With `allFromServer`: stops the fetch. No file is written. */
+  signal?: AbortSignal;
+  /** With `allFromServer`: called after each block with the rows read so far. */
+  onProgress?: (progress: { loaded: number; total?: number }) => void;
 }
 
 /** The rows and columns an export holds. Server rows that have not loaded are left out. */

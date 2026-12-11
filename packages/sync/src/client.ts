@@ -631,7 +631,7 @@ export class SyncClient<T = Record<string, unknown>> {
         // Group only when the server says it can. Otherwise ask for flat rows and let the grid cope.
         const grouped = request.groupColumns.length > 0 && this.info?.features.grouping === true;
         // A server answers 400 to an aggregate it cannot compute, so only send the ones it can
-        const aggregates = grouped ? (request.aggregates ?? []).filter((a) => this.canAggregate(String(a.colKey), a.fn)) : [];
+        const aggregates = grouped ? (request.aggregates ?? []).filter((a): a is typeof a & { fn: 'sum' | 'avg' | 'min' | 'max' | 'count' } => this.canAggregate(String(a.colKey), a.fn)) : [];
         const filters = wireFilters(request);
         this.view = {
           sort: new Set(request.sortModel.map((s) => String(s.colKey))),

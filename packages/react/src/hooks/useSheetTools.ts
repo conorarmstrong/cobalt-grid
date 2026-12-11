@@ -1,0 +1,171 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type React from 'react';
+import type {
+  CellMerge,
+  CellNote,
+  CellSpanInfo,
+  ColumnDef,
+  ColumnKey,
+  ConditionalFormat,
+  GridRow,
+  GridState,
+  RowId,
+} from '@cobalt-grid/core';
+import type { UseCobaltGridOptions } from './useCobaltGrid.js';
+import type { MenuEntry } from '../components/grid/menuTree.js';
+import type { Translate } from '../components/grid/locale.js';
+import type { SheetCtx } from '../components/grid/sheetLogic.js';
+import { sheetDialogsPart } from '../components/lazyParts.js';
+
+/** Notes, merged cells and conditional formats. Each is controlled when its value and callback are both given. */
+// The type parameter lets this merge into `CobaltGridProps<T>`
+export interface SheetToolProps<_T = unknown> {
+  /** Notes on cells. Controlled with `onCellNotesChange`. With only this, it is the first value. */
+  cellNotes?: CellNote[];
+  /** Called with every note after one is added, changed or removed. */
+  onCellNotesChange?: (params: { notes: CellNote[]; rowId: RowId; colKey: ColumnKey; text: string | null }) => void;
+  /** Offers Add, Edit and Delete note in the cell menu, and Shift+F2 on the active cell. Notes are drawn and read whatever this is set to. */
+  enableCellNotes?: boolean;
+  /** Merged cells. Controlled with `onMergedCellsChange`. With only this, it is the first value. */
+  mergedCells?: CellMerge[];
+  /** Called with every merge after the user merges or unmerges cells. */
+  onMergedCellsChange?: (params: { merges: CellMerge[] }) => void;
+  /** Offers Merge cells and Unmerge cells in the cell menu. Not in server-side mode. */
+  enableMergeCells?: boolean;
+  /** Rules that style cells by their value. Controlled with `onConditionalFormatsChange`. With only this, it is the first value. */
+  conditionalFormats?: ConditionalFormat[];
+  /** Called with every rule after the user adds or removes one. */
+  onConditionalFormatsChange?: (params: { formats: ConditionalFormat[] }) => void;
+  /** Offers Conditional formatting in the cell menu, where users add and remove rules. */
+  enableConditionalFormatting?: boolean;
+  /** Names for ranges, such as `{ Sales: 'B2:B10' }`, so a formula can say `=SUM(Sales)`. See `UseCobaltGridOptions`. */
+  namedRanges?: UseCobaltGridOptions['namedRanges'];
+}
+
+const NO_NOTES: CellNote[] = [];
+const NO_MERGES: CellMerge[] = [];
+const NO_FORMATS: ConditionalFormat[] = [];
+
+// The note of a cell is found by its row id and column key
+const noteKey = (rowId: RowId, colKey: ColumnKey): string => `${String(rowId)}\u0001${colKey}`;
+const serverStatus = () => (sheetDialogsPart.preloaded() ? 'ready' : 'idle');
+
+/** A value the app may control: it is, when it gives the value and a way to hear about changes. */
+function useOwned<V>(value: V | undefined, empty: V, controlled: boolean): [V, (next: V) => void] {
+  const [own, setOwn] = useState<V>(value ?? empty);
+  return [controlled && value !== undefined ? value : own, setOwn];
+}
+
+export type SheetDialog =
+  | { kind: 'note'; rowId: RowId; colKey: ColumnKey; text: string; x: number; y: number }
+  | { kind: 'formats'; colKey: ColumnKey | null; x: number; y: number };
+
+export interface SheetTools<T> {
+  /** Changes when a note or a rule does, so rows draw again */
+  tick: unknown;
+  merges: CellMerge[];
+  /** Adds the merges to the spans of the columns. Does nothing until the code for merges has loaded. */
+  applyMerges: (spans: Map<string, CellSpanInfo>, rows: GridRow<T>[], columns: ColumnDef<T>[]) => void;
+  getNote: (row: GridRow<T>, col: ColumnDef<T>) => string | undefined;
+  getCellFormat: (row: GridRow<T>, col: ColumnDef<T>) => React.CSSProperties | undefined;
+  contextItems: (rowIndex: number, colIndex: number) => MenuEntry[];
+  /** Handles Shift+F2. True when the key was used. */
+  onKeyDown: (e: React.KeyboardEvent) => boolean;
+  dialog: SheetDialog | null;
+  closeDialog: () => void;
+  formats: ConditionalFormat[];
+  setFormats: (next: ConditionalFormat[]) => void;
+  setNote: (rowId: RowId, colKey: ColumnKey, text: string | null) => void;
+}
+
+interface Args<T> {
+  props: SheetToolProps;
+  stateRef: React.MutableRefObject<GridState<T>>;
+  t: Translate;
+  gridId: string;
+  rtl: boolean;
+  /** Where a dialog opens when the cell has no place on screen */
+  fallbackAnchor: () => DOMRect | undefined;
+}
+
+/**
+ * The state of the three tools and what the grid draws from it. What they do when the user acts is in
+ * `sheetLogic`, which loads when a grid uses one of them.
+ */
+export function useSheetTools<T>({ props, stateRef, t, gridId, rtl, fallbackAnchor }: Args<T>): SheetTools<T> {
+  const [notes, setNotesOwn] = useOwned(props.cellNotes, NO_NOTES, props.onCellNotesChange !== undefined);
+  const [merges, setMergesOwn] = useOwned(props.mergedCells, NO_MERGES, props.onMergedCellsChange !== undefined);
+  const [formats, setFormatsOwn] = useOwned(props.conditionalFormats, NO_FORMATS, props.onConditionalFormatsChange !== undefined);
+  const [dialog, setDialog] = useState<SheetDialog | null>(null);
+
+  const wanted =
+    merges.length > 0 || formats.length > 0 || !!(props.enableCellNotes || props.enableMergeCells || props.enableConditionalFormatting);
+  const status = useSyncExternalStore(sheetDialogsPart.subscribe, sheetDialogsPart.status, serverStatus);
+  useEffect(() => {
+    if (wanted) sheetDialogsPart.request();
+  }, [wanted]);
+  const lib = status === 'ready' ? sheetDialogsPart.get() : undefined;
+
+  const notesByCell = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const n of notes) if (n.text.trim() !== '') map.set(noteKey(n.rowId, n.colKey), n.text);
+    return map;
+  }, [notes]);
+  const columns = stateRef.current.visibleColumns;
+  const format = useMemo(
+    () => (lib && formats.length > 0 ? lib.compileConditionalFormats(formats, columns) : null),
+    [lib, formats, columns]
+  );
+  const applyMerges = useCallback<SheetTools<T>['applyMerges']>(
+    (spans, rows, cols) => {
+      if (lib && merges.length > 0) lib.applyCellMerges(spans, merges, rows, cols);
+    },
+    [lib, merges]
+  );
+  const tick = useMemo(() => ({ notes, formats }), [notes, formats]);
+
+  const ctx = useRef<SheetCtx<T>>({} as SheetCtx<T>).current;
+  ctx.props = props;
+  ctx.notes = notes;
+  ctx.merges = merges;
+  ctx.notesByCell = notesByCell;
+  ctx.stateRef = stateRef;
+  ctx.t = t;
+  ctx.gridId = gridId;
+  ctx.rtl = rtl;
+  ctx.fallbackAnchor = fallbackAnchor;
+  ctx.noteKey = noteKey;
+  ctx.setDialog = setDialog;
+  ctx.setNote = (rowId, colKey, text) => {
+    const key = noteKey(rowId, colKey);
+    const rest = ctx.notes.filter((n) => noteKey(n.rowId, n.colKey) !== key);
+    const next = text === null || text.trim() === '' ? rest : [...rest, { rowId, colKey, text }];
+    setNotesOwn(next);
+    ctx.props.onCellNotesChange?.({ notes: next, rowId, colKey, text: text === null || text.trim() === '' ? null : text });
+  };
+  ctx.setMerges = (next) => {
+    setMergesOwn(next);
+    ctx.props.onMergedCellsChange?.({ merges: next });
+  };
+  ctx.setFormats = (next) => {
+    setFormatsOwn(next);
+    ctx.props.onConditionalFormatsChange?.({ formats: next });
+  };
+
+  return {
+    tick,
+    merges,
+    applyMerges,
+    getNote: useCallback((row, col) => (notesByCell.size > 0 ? notesByCell.get(noteKey(row.id, col.key)) : undefined), [notesByCell]),
+    getCellFormat: useCallback((row, col) => (format ? (format(row, col) as React.CSSProperties | undefined) : undefined), [format]),
+    contextItems: (rowIndex, colIndex) => (lib ? lib.contextItems(ctx, rowIndex, colIndex) : []),
+    onKeyDown: (e) => (lib ? lib.onKeyDown(ctx, e) : false),
+    dialog,
+    closeDialog: useCallback(() => setDialog(null), []),
+    formats,
+    setFormats: ctx.setFormats,
+    setNote: ctx.setNote,
+  };
+}

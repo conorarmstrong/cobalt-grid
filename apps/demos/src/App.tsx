@@ -108,6 +108,13 @@ const SECTIONS: DemoSection[] = [
         blurb: 'Drop-downs you can search, row editing, checks',
         component: load(() => import('./demos/EditingDemo'), 'EditingDemo'),
       },
+      {
+        id: 'records',
+        hidden: true,
+        label: 'Records and held edits',
+        blurb: 'A form for one record, edits held until saved, checks that wait',
+        component: load(() => import('./demos/RecordsDemo'), 'RecordsDemo'),
+      },
     ],
   },
   {
@@ -118,6 +125,12 @@ const SECTIONS: DemoSection[] = [
         label: 'Pivot, group and chart',
         blurb: 'Multi-level groups, pivots, charts',
         component: load(() => import('./demos/PivotChartsDemo'), 'PivotChartsDemo'),
+      },
+      {
+        id: 'pivot-panel',
+        label: 'Pivot panel',
+        blurb: 'Drag fields, subtotals, closable groups',
+        component: load(() => import('./demos/PivotPanelDemo'), 'PivotPanelDemo'),
       },
       {
         id: 'tree',

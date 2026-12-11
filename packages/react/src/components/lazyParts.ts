@@ -1,14 +1,36 @@
 import { createLazyPart, preload as preloadCore } from '@cobalt-grid/core';
+import { withLocaleText } from './grid/localeParts.js';
 
 // The parts of the React grid that load when first used
 
-export const menusPart = createLazyPart('menus', () => import('./grid/Menus.js'));
-export const chartPart = createLazyPart('chart', () => import('./IntegratedChart.js'));
-export const searchPart = createLazyPart('search', () => import('./grid/SearchSelectEditor.js'));
-export const findPart = createLazyPart('find', () => import('./grid/FindBar.js'));
-export const touchPart = createLazyPart('touch', () => import('./grid/touchInput.js'));
+export const menusPart = createLazyPart('menus', withLocaleText(() => import('./grid/Menus.js')));
+export const chartPart = createLazyPart('chart', withLocaleText(() => import('./IntegratedChart.js')));
+export const searchPart = createLazyPart('search', withLocaleText(() => import('./grid/SearchSelectEditor.js')));
+export const findPart = createLazyPart('find', withLocaleText(() => import('./grid/FindBar.js')));
+export const touchPart = createLazyPart('touch', withLocaleText(() => import('./grid/touchInput.js')));
+export const editorsPart = createLazyPart('editors', withLocaleText(() => import('./grid/ExtraEditors.js')));
 
-export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch';
+export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder' | 'pivotPanel' | 'formulaAssist' | 'sheetDialogs' | 'sidebar' | 'panels' | 'expression' | 'content' | 'footer' | 'infer' | 'columns' | 'rowDrag';
+export const filtersPart = createLazyPart('filters', withLocaleText(() => import('./grid/FiltersPanel.js')));
+export const filterBuilderPart = createLazyPart('filterBuilder', withLocaleText(() => import('./grid/FilterBuilder.js')));
+
+export const pivotPanelPart = createLazyPart('pivotPanel', withLocaleText(() => import('./PivotPanelView.js')));
+
+export const sheetDialogsPart = createLazyPart('sheetDialogs', withLocaleText(() => import('./grid/SheetDialogs.js')));
+export const formulaAssistPart = createLazyPart('formulaAssist', withLocaleText(() => import('./grid/FormulaAssist.js')));
+
+export const panelsPart = createLazyPart('panels', withLocaleText(() => import('./grid/panelsRuntime.js')));
+export const sideBarPart = createLazyPart('sidebar', withLocaleText(() => import('./grid/SideBar.js')));
+
+export const contentPart = createLazyPart('content', withLocaleText(() => import('./grid/CellContent.js')));
+export const footerPart = createLazyPart('footer', withLocaleText(() => import('./grid/ColumnFooterRow.js')));
+export const inferPart = createLazyPart('infer', withLocaleText(() => import('./grid/inferTypes.js')));
+export const expressionPart = createLazyPart('expression', withLocaleText(() => import('./grid/calculatedColumns.js')));
+
+export const columnsPart = createLazyPart('columns', withLocaleText(() => import('./grid/columnsPart.js')));
+
+export const rowDragPart = createLazyPart('rowDrag', withLocaleText(() => import('./grid/rowDragLogic.js')));
+
 
 const loaders: Record<GridPart, () => Promise<unknown>> = {
   formulas: () => preloadCore('formulas'),
@@ -18,6 +40,20 @@ const loaders: Record<GridPart, () => Promise<unknown>> = {
   search: () => searchPart.preload(),
   find: () => findPart.preload(),
   touch: () => touchPart.preload(),
+  editors: () => editorsPart.preload(),
+  filters: () => filtersPart.preload(),
+  filterBuilder: () => filterBuilderPart.preload(),
+  pivotPanel: () => pivotPanelPart.preload(),
+  formulaAssist: () => formulaAssistPart.preload(),
+  sheetDialogs: () => sheetDialogsPart.preload(),
+  sidebar: () => sideBarPart.preload(),
+  panels: () => panelsPart.preload(),
+  expression: () => expressionPart.preload(),
+  content: () => contentPart.preload(),
+  footer: () => footerPart.preload(),
+  infer: () => inferPart.preload(),
+  columns: () => columnsPart.preload(),
+  rowDrag: () => rowDragPart.preload(),
 };
 
 /**

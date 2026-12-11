@@ -5,7 +5,6 @@ import {
   exportPart,
   formulasPart,
   GridEngine,
-  createEnterprisePipelineHook,
   exportToCSV,
   exportToJSON,
   exportToMarkdown,
@@ -49,10 +48,11 @@ import {
 import { createTranslator, type LocaleText, type Translate } from './locale.js';
 import { MenuController } from './menu.js';
 import { Pager } from './pager.js';
-import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
+import { ZOOM_MAX, ZOOM_MIN, clampZoom, createLazyEnterpriseHook, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { SelectionController, isFormField, normalizeRect } from './selection.js';
 import { SpanCache } from './spans.js';
 import { SHADOW_STYLES } from './styles.js';
+import { addShadowCss } from './shadow-css.js';
 
 export type WebComponentTheme =
   | 'obsidian'
@@ -198,7 +198,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     super();
     this.shadow = this.attachShadow({ mode: 'open' });
     this.engine = new GridEngine<T>({ columns: [], rows: [] });
-    this.engine.registerPipelineHook(createEnterprisePipelineHook<T>());
+    this.engine.registerPipelineHook(createLazyEnterpriseHook<T>());
     this.ctx = {
       engine: this.engine,
       t: (key, vars) => this.tr(key, vars),
@@ -957,7 +957,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.liveEl = el('div', 'sr-only', { 'aria-live': 'polite', role: 'status' });
     wrap.appendChild(this.liveEl);
 
-    this.shadow.innerHTML = `<style>${SHADOW_STYLES}</style>`;
+    this.addCss(SHADOW_STYLES);
     this.actionsEl = actions;
     this.statusEl = status;
     this.shadow.appendChild(wrap);
@@ -1261,9 +1261,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       historyChanged: () => this.ui?.sync(),
     });
     this.edit = edit;
-    const style = document.createElement('style');
-    style.textContent = mod.EDIT_CSS;
-    this.shadow.appendChild(style);
+    this.addCss(mod.EDIT_CSS);
     this.ui = new mod.EditUi<T>({
       ctx: this.ctx,
       edit,
@@ -1366,9 +1364,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   /** Adds a style sheet to the shadow root, for a module that loaded after the shell was drawn. */
   private addCss(css: string): void {
-    const style = document.createElement('style');
-    style.textContent = css;
-    this.shadow.appendChild(style);
+    // Browsers hide the nonce attribute once read, and leave it as empty text
+    addShadowCss(this.shadow, css, this.nonce || this.getAttribute('nonce') || undefined);
   }
 
   private rendererCss = false;
@@ -1691,11 +1688,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.ui?.sync();
     this.syncEditing();
 
-    const empty = rowCount === 0 && !state.serverSide.enabled;
+    // A row feature that has not loaded its code has no rows to show yet, which is not an empty grid
+    const waiting = this.engine.isLoadingParts();
+    const empty = rowCount === 0 && !state.serverSide.enabled && !waiting;
     const failed = this.lastLoadError !== null && state.totalRowCount === 0;
     const ss = state.serverSide;
     const blockError = ss.enabled ? ss.error : null;
-    const firstLoad = ss.enabled && ss.initialLoad && blockError === null;
+    const firstLoad = (ss.enabled && ss.initialLoad && blockError === null) || waiting;
     this.overlayEl.hidden = !(empty || blockError !== null || firstLoad);
     this.overlayEl.style.top = `${this.topEl.offsetHeight || FALLBACK_HEADER}px`;
     if (this.hasAttribute('group-panel')) this.loadChrome();
