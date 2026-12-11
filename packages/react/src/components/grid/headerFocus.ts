@@ -175,9 +175,10 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
       if (mod && e.shiftKey && !e.altKey) {
         const other = lay.columns[target.ci + dir];
         if (col.reorderable !== false && other) {
+          const was = o.ctx.engine.getState().visibleColumns.findIndex((c) => c.key === col.key) + 1;
           o.ctx.engine.moveColumn(col.key, other.key, dir > 0 ? 'after' : 'before');
           const pos = o.ctx.engine.getState().visibleColumns.findIndex((c) => c.key === col.key) + 1;
-          o.announce(o.ctx.t('announceColumnMoved', { col: col.title, n: pos }));
+          if (pos !== was) o.announce(o.ctx.t('announceColumnMoved', { col: col.title, n: pos }));
         }
         return swallow();
       }

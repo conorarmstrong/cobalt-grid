@@ -161,3 +161,56 @@ describe('navigateToNextCell', () => {
     expect(ev.defaultPrevented).toBe(false);
   });
 });
+
+describe('onBeforeAction', () => {
+  const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+  const head = (m: ReturnType<typeof mount>, key: string) => m.container.querySelector(`.cg-header-cell[data-col-key="${key}"]`) as HTMLElement;
+
+  it('asks before a header click sorts, and can stop it', () => {
+    const calls: unknown[] = [];
+    let allow = false;
+    const m = mount({
+      columns: COLUMNS.map((c) => ({ ...c, sortable: true })),
+      onBeforeAction: (p) => {
+        calls.push(p);
+        return allow;
+      },
+    });
+    click(head(m, 'qty'));
+    expect(calls[0]).toEqual({ action: 'sort', colKey: 'qty', multi: false });
+    expect(m.api().state.sortModel).toEqual([]);
+    allow = true;
+    click(head(m, 'qty'));
+    expect(m.api().state.sortModel).toHaveLength(1);
+  });
+
+  it('does not stop the API', () => {
+    const fn = vi.fn(() => false);
+    const m = mount({ onBeforeAction: fn });
+    act(() => m.api().engine.toggleSort('qty'));
+    act(() => m.api().engine.setColumnPinned('qty', 'left'));
+    expect(m.api().state.sortModel).toHaveLength(1);
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('asks before header keys move or resize a column, and can stop them', () => {
+    const calls: Array<{ action: string }> = [];
+    let allow = false;
+    const m = mount({
+      onBeforeAction: (p) => {
+        calls.push(p);
+        return allow;
+      },
+    });
+    act(() => m.api().engine.setActiveCell({ rowIndex: 0, colIndex: 0 }));
+    m.press('ArrowUp');
+    const before = m.api().state.visibleColumns.map((c) => c.key);
+    m.press('ArrowRight', { ctrlKey: true, shiftKey: true });
+    m.press('ArrowRight', { altKey: true, shiftKey: true });
+    expect(calls.map((c) => c.action)).toEqual(['columnMove', 'columnResize']);
+    expect(m.api().state.visibleColumns.map((c) => c.key)).toEqual(before);
+    allow = true;
+    m.press('ArrowRight', { ctrlKey: true, shiftKey: true });
+    expect(m.api().state.visibleColumns[1].key).toBe('name');
+  });
+});

@@ -127,6 +127,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onBeforeCut` | `(params: CopyBeforeParams) => boolean \| void` | none | As `onBeforeCopy`, for a cut. `false` stops the copy and the clearing. |
 | `onBeforePaste` | `(params: PasteBeforeParams) => boolean \| string[][] \| void` | none | Before a paste is applied. `params` is `{ text, rows, startRow, startColumn }`. Return `false` to stop it, or a matrix of text to paste instead of `rows`. |
 | `onBeforeDelete` | `(params: DeleteBeforeParams) => boolean \| void` | none | Before the Delete or Backspace key, or Clear cells in the context menu, blanks cells. `params` is `{ ranges }`. Return `false` to stop it. |
+| `onBeforeAction` | `(params: BeforeActionParams) => boolean \| void` | none | Before the user sorts, filters, moves, resizes, pins or hides a column, or drags a row. Return `false` to stop it. See [Stopping an action](#stopping-an-action). |
 | `processCopyValue` | `(params: ProcessCopyParams<T>) => unknown` | none | Changes each cell as it is copied or cut, in the text and the HTML. `params` is `{ value, row, column, rowIndex, colIndex }`. Return the value to copy. The formula guard runs after it. |
 | `processPasteValue` | `(params: ProcessPasteParams<T>) => unknown` | none | Changes each cell's text as it is pasted. `params` is `{ value, row, column, rowIndex, colIndex }`. Return a string to have the column read it as usual, any other value to store it as it is, or `undefined` to keep the pasted text. |
 | `pasteAddsRows` | `boolean \| NewPasteRow<T>` | `false` | A paste that runs past the last row adds rows. `true` adds `{}` and gives the key through `getRowId` or an `id` field. A function `({ index, rowIndex }) => T` makes each new record. See [Paste that adds rows](#paste-that-adds-rows). |
@@ -801,6 +802,22 @@ The cell, header and group events are delegated: the grid adds one listener each
 | `ColumnVisibilityEvent` | `colKey`, `visible`. |
 
 `ColumnEventHandlers` lists the four callbacks.
+
+### Stopping an action
+
+`onBeforeAction` is asked before something the user does with the grid's own controls. It gets one `BeforeActionParams`, told apart by `action`. Return `false` to stop it. Anything else lets it through. Calls made with `api` or `api.engine` are not asked, so your own code is never blocked. Copy, cut, paste, delete and cell changes have `onBeforeCopy`, `onBeforeCut`, `onBeforePaste`, `onBeforeDelete` and `onBeforeCellChange`.
+
+| `action` | Other fields | When |
+| --- | --- | --- |
+| `'sort'` | `colKey`, `multi` for a header click or key. `sortModel` when the column menu sets a whole sort. | Header click, Enter on a header, column menu. |
+| `'filter'` | `colKey` (`null` for Clear filters), `filter` (`null` to remove). | A floating filter, the column menu. A floating filter asks as the user types. |
+| `'columnMove'` | `colKey`, `targetKey`, `position` (`'before'` or `'after'`). | Dragging a header, the move keys. |
+| `'columnResize'` | `colKey`, and `width` for a key press. | A resize drag asks once, when it starts, without `width`. The resize keys ask for each step. Double click autosize is not asked. |
+| `'columnPin'` | `colKey`, `pinned`. | Column menu. |
+| `'columnVisibility'` | `colKey`, `visible`. | Column menu, columns panel. |
+| `'rowMove'` | `rowId`, `targetRowId`. | Dragging a row, with a mouse or a finger. |
+
+The toolbar Clear filters button, grouping by dragging to the panel and column group buttons do not ask.
 
 ### Changing keys
 
