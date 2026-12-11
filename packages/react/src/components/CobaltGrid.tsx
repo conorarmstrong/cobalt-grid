@@ -233,8 +233,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const effectiveRowHeight =
     rowHeight ?? gridOptions.defaultRowHeight ?? THEME_ROW_HEIGHT[resolvedTheme] ?? 36;
 
+  const groupLabels = useMemo(() => {
+    const tr = createTranslator(localeText);
+    return {
+      blank: tr('groupBlank'),
+      all: tr('pivotAll'),
+      total: (name: string) => tr('pivotTotal', { name }),
+      grandTotal: tr('pivotGrandTotal'),
+    };
+  }, [localeText]);
+
   const hook = useCobaltGrid<T>({
     ...(gridOptions as GridOptions<T>),
+    labels: groupLabels,
     defaultRowHeight: effectiveRowHeight,
     onCellValueChanged,
     onRowsChanged,

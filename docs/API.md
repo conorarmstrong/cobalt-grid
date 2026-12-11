@@ -1451,7 +1451,7 @@ The element does not have these React grid features:
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `pivotTotal` takes `{name}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`.
 
 The chart drawer including its legend and text alternative, and the Kanban, Gantt and calendar views use fixed English text and are not covered by `localeText`. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -1509,6 +1509,10 @@ The chart drawer including its legend and text alternative, and the Kanban, Gant
 | `filterSearchValues` | Search values |
 | `selectAll` | Select all |
 | `blanks` | (Blanks) |
+| `groupBlank` | (Blank) |
+| `pivotAll` | All |
+| `pivotTotal` | Total {name} |
+| `pivotGrandTotal` | Grand Total |
 | `clear` | Clear |
 | `and` | and |
 | `tooManyValues` | Showing the first {n} values. Search to narrow. |
