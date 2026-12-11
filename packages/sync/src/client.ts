@@ -306,8 +306,9 @@ export class SyncClient<T = Record<string, unknown>> {
     if (this.running) return;
     this.running = true;
     this.paused = false;
+    if (this.mode === 'rows' && this.info) this.reportRowsAddedWhileStopped();
     if (this.mode === 'rows' && !this.unlisten) {
-      this.unlisten = this.adapter!.onLocalRowChanges((e) => this.onEngineRows(e));
+      this.unlisten =this.adapter!.onLocalRowChanges((e) => this.onEngineRows(e));
     }
     try {
       if (!(await this.load())) return;
@@ -320,6 +321,28 @@ export class SyncClient<T = Record<string, unknown>> {
     if (!this.running) return;
     this.startFollowing();
     this.kick();
+  }
+
+  /**
+   * Rows the engine gained while the client was stopped never reached `onEngineRows`, and the
+   * next load replaces the engine's rows. Each is reported as `rejected` and not sent: a
+   * restarted client may be far behind the server, or running for another session, and a
+   * write that nobody asked for at restart time could re-create data that others removed.
+   * The app can add the row again if it still wants it.
+   */
+  private reportRowsAddedWhileStopped(): void {
+    const info = this.info!;
+    for (const key of this.adapter!.keys()) {
+      if (this.rows.has(key)) continue;
+      const data = this.adapter!.getData(key) ?? {};
+      const values: Record<string, unknown> = {};
+      for (const col of info.columns) if (col.key in data) values[col.key] = data[col.key];
+      this.emit({
+        type: 'rejected',
+        operation: { op: 'add', key, values: values as WireValues },
+        error: { code: 'unknown_row', message: `Row ${key} was added while the client was stopped, so it was not sent` },
+      });
+    }
   }
 
   /** Stop following and sending. Pending operations are kept. `start` begins again. */
