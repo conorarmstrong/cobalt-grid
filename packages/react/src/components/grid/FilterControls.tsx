@@ -12,6 +12,7 @@ import {
 import { relativeDateRange } from '@cobalt-grid/core/internal';
 import { dayText, relativeChoices, RELATIVE_LABELS } from './filterParamsUi.js';
 import type { Translate } from './locale.js';
+import { ClearButton } from './ClearButton.js';
 
 const STUB_ROW = { id: '', data: {} };
 
@@ -155,25 +156,31 @@ function DateRange<T>({ column, engine, t, existing }: FilterControlProps<T>) {
     <div className="cg-filter-condition">
       <label className="cg-filter-label">
         {t('filterFrom')}
-        <input
-          className="cg-input"
-          type="date"
-          value={from}
-          min={minDay}
-          max={maxDay}
-          onChange={(e) => edit(() => (setPeriod(''), setFrom(e.target.value)))}
-        />
+        <span className="cg-clearable">
+          <input
+            className="cg-input"
+            type="date"
+            value={from}
+            min={minDay}
+            max={maxDay}
+            onChange={(e) => edit(() => (setPeriod(''), setFrom(e.target.value)))}
+          />
+          <ClearButton show={from !== ''} t={t} onClear={() => edit(() => (setPeriod(''), setFrom('')))} />
+        </span>
       </label>
       <label className="cg-filter-label">
         {t('filterTo')}
-        <input
-          className="cg-input"
-          type="date"
-          value={to}
-          min={minDay}
-          max={maxDay}
-          onChange={(e) => edit(() => (setPeriod(''), setTo(e.target.value)))}
-        />
+        <span className="cg-clearable">
+          <input
+            className="cg-input"
+            type="date"
+            value={to}
+            min={minDay}
+            max={maxDay}
+            onChange={(e) => edit(() => (setPeriod(''), setTo(e.target.value)))}
+          />
+          <ClearButton show={to !== ''} t={t} onClear={() => edit(() => (setPeriod(''), setTo('')))} />
+        </span>
       </label>
       {periods.length > 0 && (
         <select
@@ -231,22 +238,32 @@ function Autocomplete<T>({ column, engine, t, existing, distinct }: FilterContro
 
   return (
     <div className="cg-filter-condition">
-      <input
-        className="cg-input"
-        type="text"
-        role="combobox"
-        aria-expanded={false}
-        aria-autocomplete="list"
-        list={listId}
-        value={text}
-        autoFocus
-        placeholder={t('filterPlaceholder')}
-        aria-label={t('filterPlaceholder')}
-        onChange={(e) => {
-          dirty.current = true;
-          setText(e.target.value);
-        }}
-      />
+      <span className="cg-clearable">
+        <input
+          className="cg-input"
+          type="text"
+          role="combobox"
+          aria-expanded={false}
+          aria-autocomplete="list"
+          list={listId}
+          value={text}
+          autoFocus
+          placeholder={t('filterPlaceholder')}
+          aria-label={t('filterPlaceholder')}
+          onChange={(e) => {
+            dirty.current = true;
+            setText(e.target.value);
+          }}
+        />
+        <ClearButton
+          show={text !== ''}
+          t={t}
+          onClear={() => {
+            dirty.current = true;
+            setText('');
+          }}
+        />
+      </span>
       <datalist id={listId}>
         {options.map((o) => (
           <option key={o} value={o} />

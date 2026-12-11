@@ -6,6 +6,7 @@ import { operatorChoices } from './filterOps.js';
 import { relativeChoices, RELATIVE_LABELS } from './filterParamsUi.js';
 import { resolveFilterType } from './layout.js';
 import type { Translate } from './locale.js';
+import { ClearButton } from './ClearButton.js';
 
 /**
  * A floating filter with a condition picker beside the box. The box holds only the value, so
@@ -96,18 +97,28 @@ export function FloatingOperatorFilter<T>({
           ))}
         </select>
       ) : (
-        <input
-          className={`cg-floating-filter-input${problem ? ' cg-invalid' : ''}`}
-          aria-invalid={problem ? true : undefined}
-          title={problem ?? undefined}
-          value={text}
-          spellCheck={false}
-          aria-label={label}
-          onChange={(e) => {
-            setText(e.target.value);
-            apply(op, e.target.value);
-          }}
-        />
+        <span className="cg-clearable">
+          <input
+            className={`cg-floating-filter-input${problem ? ' cg-invalid' : ''}`}
+            aria-invalid={problem ? true : undefined}
+            title={problem ?? undefined}
+            value={text}
+            spellCheck={false}
+            aria-label={label}
+            onChange={(e) => {
+              setText(e.target.value);
+              apply(op, e.target.value);
+            }}
+          />
+          <ClearButton
+            show={text !== ''}
+            t={t}
+            onClear={() => {
+              setText('');
+              apply(op, '');
+            }}
+          />
+        </span>
       )}
     </div>
   );

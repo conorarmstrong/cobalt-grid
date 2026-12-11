@@ -1,7 +1,8 @@
 import React, { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ColumnDef, ColumnFilter, GridEngine, GridState, SortDirection } from '@cobalt-grid/core';
-import { COMPONENT_FILTER_OPERATOR, filterConditions } from '@cobalt-grid/core';
+import { COMPONENT_FILTER_OPERATOR, filterConditions, getCellValue, isCellEditable } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
+import { ClearButton } from './ClearButton.js';
 import {
   ROW_DRAG_WIDTH,
   ROW_SELECT_WIDTH,
@@ -37,6 +38,8 @@ export interface HeaderContext<T> {
   selectAllCells?: () => void;
   /** Select a column's cells from its header, for `selectColumnOnHeaderClick`. Returns true when it did. */
   selectColumn?: (colIndex: number, mods: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => boolean;
+  /** Sets every editable cell of a boolean column in the filtered rows, from its check-all box */
+  checkAll?: (col: ColumnDef<T>, checked: boolean) => void;
 }
 
 export interface HeaderProps<T> {
@@ -88,6 +91,18 @@ function LazyFloatingOperator<T>({ col, filter, ctx }: { col: ColumnDef<T>; filt
   const Picker = menusPart.get()?.FloatingOperatorFilter;
   if (!Picker) return <input className="cg-floating-filter-input" disabled aria-label={`${ctx.t('filter')} ${col.title}`} />;
   return <Picker col={col} filter={filter} engine={ctx.engine} t={ctx.t} />;
+}
+
+/** How many editable cells of the filtered rows are checked, out of how many are editable. */
+function checkTally<T>(state: GridState<T>, col: ColumnDef<T>): { on: number; total: number } {
+  let on = 0;
+  let total = 0;
+  for (const r of state.processedRows) {
+    if ((r.kind ?? 'data') !== 'data' || r.total || !isCellEditable(col, r, state.treeData)) continue;
+    total++;
+    if (getCellValue(r, col)) on++;
+  }
+  return { on, total };
 }
 
 function FloatingFilter<T>({
@@ -169,22 +184,25 @@ function FloatingFilter<T>({
   }
 
   const problem = filterProblemText(filter, ctx.engine.getState().columns, ctx.t);
+  const apply = (next: string) => {
+    setText(next);
+    lastApplied.current = next;
+    ctx.engine.setColumnFilter(parseFloatingFilter(next, col), col.key);
+  };
   return (
-    <input
-      className={`cg-floating-filter-input${problem ? ' cg-invalid' : ''}`}
-      aria-invalid={problem ? true : undefined}
-      title={problem ?? undefined}
-      value={opaque ? '' : text}
-      placeholder={opaque ? '…' : undefined}
-      spellCheck={false}
-      aria-label={`${ctx.t('filter')} ${col.title}`}
-      onChange={(e) => {
-        const next = e.target.value;
-        setText(next);
-        lastApplied.current = next;
-        ctx.engine.setColumnFilter(parseFloatingFilter(next, col), col.key);
-      }}
-    />
+    <span className="cg-clearable">
+      <input
+        className={`cg-floating-filter-input${problem ? ' cg-invalid' : ''}`}
+        aria-invalid={problem ? true : undefined}
+        title={problem ?? undefined}
+        value={opaque ? '' : text}
+        placeholder={opaque ? '…' : undefined}
+        spellCheck={false}
+        aria-label={`${ctx.t('filter')} ${col.title}`}
+        onChange={(e) => apply(e.target.value)}
+      />
+      <ClearButton show={Boolean(filter) || text !== ''} t={ctx.t} onClear={() => apply('')} />
+    </span>
   );
 }
 
@@ -313,6 +331,25 @@ function HeaderInner<T>({
           ctx.openMenu(col, new DOMRect(e.clientX, e.clientY, 0, 0), 'general');
         }}
       >
+        {col.dataType === 'boolean' && col.headerCheckAll && ctx.checkAll && (() => {
+          const { on, total } = checkTally(state, col);
+          const mixed = on > 0 && on < total;
+          return (
+            <input
+              type="checkbox"
+              className="cg-checkbox cg-header-check"
+              aria-label={`${t('checkAll')}: ${col.title}`}
+              aria-checked={mixed ? 'mixed' : on > 0 && on === total}
+              checked={total > 0 && on === total}
+              disabled={total === 0}
+              ref={(el) => {
+                if (el) el.indeterminate = mixed;
+              }}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => ctx.checkAll?.(col, e.target.checked)}
+            />
+          );
+        })()}
         <span className={`cg-header-label${col.wrapHeader ? ' cg-header-wrap' : ''}`}>
           {col.headerComponent
             ? customHeader(col, sortItem ? { direction: sortItem.direction, order: sortIdx + 1 } : null, hasFilter)

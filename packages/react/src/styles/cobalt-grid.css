@@ -248,6 +248,7 @@
   --cg-surface-elevated: #171b24;
   --cg-header-bg: #10131a;
   --cg-row-hover: #151923;
+  --cg-col-hover: var(--cg-row-hover);
   --cg-row-stripe: #0d1016;
   --cg-row-selected: #171d33;
   --cg-group-bg: #121620;
@@ -1093,6 +1094,87 @@
   background: transparent;
   border: 0;
   outline: none;
+}
+
+.cg-clearable {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cg-clearable > input {
+  flex: 1;
+  min-width: 0;
+  padding-inline-end: 20px;
+}
+
+.cg-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  color: var(--cg-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.cg-clearable > .cg-clear-btn {
+  position: absolute;
+  inset-inline-end: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.cg-clear-btn:hover {
+  color: var(--cg-text);
+  background: var(--cg-row-hover);
+}
+
+.cg-search-input::-webkit-search-cancel-button,
+.cg-clearable > input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.cg-root .cg-header-cell.cg-col-hover,
+.cg-root .cg-cell.cg-col-hover {
+  background: var(--cg-col-hover);
+}
+
+.cg-copy-btn {
+  position: absolute;
+  inset-inline-end: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--cg-text-muted);
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cg-cell:hover > .cg-copy-btn,
+.cg-cell-active > .cg-copy-btn {
+  display: inline-flex;
+}
+
+.cg-copy-btn:hover {
+  color: var(--cg-text);
+}
+
+.cg-header-check {
+  flex: none;
+  margin-inline-end: 6px;
 }
 
 .cg-search-input::placeholder,

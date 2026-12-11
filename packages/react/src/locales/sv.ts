@@ -7,6 +7,9 @@ import type { LocaleText } from '../components/grid/locale.js';
 export const sv: LocaleText = {
   searchPlaceholder: 'Sök i alla kolumner',
   clearFilters: 'Rensa filter',
+  clearInput: 'Rensa',
+  checkAll: 'Markera alla',
+  copyCell: 'Kopiera cell',
   undo: 'Ångra',
   redo: 'Gör om',
   chart: 'Diagram',

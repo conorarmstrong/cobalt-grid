@@ -7,6 +7,9 @@ import type { LocaleText } from '../components/grid/locale.js';
 export const ar: LocaleText = {
   searchPlaceholder: 'ابحث في كل الأعمدة',
   clearFilters: 'مسح عوامل التصفية',
+  clearInput: 'مسح',
+  checkAll: 'تحديد الكل',
+  copyCell: 'نسخ الخلية',
   undo: 'تراجع',
   redo: 'إعادة',
   chart: 'مخطط',

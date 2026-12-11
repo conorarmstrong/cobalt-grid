@@ -7,6 +7,9 @@ import type { LocaleText } from '../components/grid/locale.js';
 export const zh: LocaleText = {
   searchPlaceholder: '在所有列中搜索',
   clearFilters: '清除筛选',
+  clearInput: '清除',
+  checkAll: '全选',
+  copyCell: '复制单元格',
   undo: '撤销',
   redo: '重做',
   chart: '图表',

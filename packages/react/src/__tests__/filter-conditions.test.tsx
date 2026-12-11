@@ -93,6 +93,20 @@ describe('filter menu with several conditions', () => {
     expect(ids(m)).toEqual([1, 4]);
   });
 
+  it('clears a condition box with its clear button', () => {
+    vi.useFakeTimers();
+    const m = mount();
+    openFilter(m, 'qty');
+    const box = q<HTMLInputElement>(document.body, '.cg-popover input[aria-label="Filter"]') as HTMLInputElement;
+    setValue(box, '15');
+    act(() => void vi.advanceTimersByTime(200));
+    expect(m.api.engine.getState().filters).toHaveLength(1);
+    click(q(document.body, '.cg-popover .cg-clear-btn') as HTMLElement);
+    act(() => void vi.advanceTimersByTime(200));
+    expect(box.value).toBe('');
+    expect(m.api.engine.getState().filters).toHaveLength(0);
+  });
+
   it('shows several filters set from code as conditions and keeps them on edit', () => {
     vi.useFakeTimers();
     const m = mount();

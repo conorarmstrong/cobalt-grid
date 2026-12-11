@@ -4,6 +4,7 @@ import { canGroupColumn, canHideColumn } from '@cobalt-grid/core/internal';
 import { COLUMN_DRAG_MIME } from './Header.js';
 import { Icon } from './icons.js';
 import type { LocaleKey } from './locale.js';
+import { ClearButton } from './ClearButton.js';
 import type { SideBarPanelParams } from './panelTypes.js';
 
 const AGG_NAMES: Array<[AggregationFnName, LocaleKey]> = [
@@ -132,14 +133,17 @@ export function ColumnsToolPanel<T>({ engine, state, t }: SideBarPanelParams<T>)
 
   return (
     <div className="cg-columns-tool">
-      <input
-        className="cg-input"
-        type="search"
-        value={search}
-        placeholder={t('searchColumns')}
-        aria-label={t('searchColumns')}
-        onChange={(e) => setSearch(e.target.value)}
-      />
+      <span className="cg-clearable">
+        <input
+          className="cg-input"
+          type="search"
+          value={search}
+          placeholder={t('searchColumns')}
+          aria-label={t('searchColumns')}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <ClearButton show={search !== ''} t={t} onClear={() => setSearch('')} />
+      </span>
       <label className="cg-check-row">
         <input type="checkbox" className="cg-checkbox" checked={pivotOn} onChange={(e) => engine.setPivot({ enabled: e.target.checked })} />
         <span className="cg-check-label">{t('panelPivotMode')}</span>

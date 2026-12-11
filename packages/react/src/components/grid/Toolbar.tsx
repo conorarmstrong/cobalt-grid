@@ -1,6 +1,7 @@
 import React from 'react';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import { Icon } from './icons.js';
+import { ClearButton } from './ClearButton.js';
 import type { Translate } from './locale.js';
 
 /** The built-in parts of the toolbar. `fill` is the gap that pushes what follows it to the far end. */
@@ -89,6 +90,7 @@ export function Toolbar<T>(p: ToolbarProps<T>) {
               value={p.searchText}
               onChange={(e) => p.onSearch(e.target.value)}
             />
+            <ClearButton show={p.searchText !== ''} t={t} onClear={() => p.onSearch('')} />
           </label>
         );
       case 'clearFilters':

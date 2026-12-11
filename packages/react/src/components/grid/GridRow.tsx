@@ -210,6 +210,8 @@ export interface RowContext<T = Record<string, unknown>> {
   toggleMaster: (row: GridRowModel<T>) => void;
   toggleRowSelected: (row: GridRowModel<T>, rowIndex: number, shiftKey: boolean) => void;
   setCellValue: (row: GridRowModel<T>, col: ColumnDef<T>, value: unknown) => void;
+  /** Copies one cell to the clipboard, for a column with `copyButton` */
+  copyCell?: (rowIndex: number, colIndex: number) => void;
   /** True when the cell shows an editor because its row is being edited */
   rowEditCell?: (row: GridRowModel<T>, col: ColumnDef<T>) => boolean;
   /** Extra editor parameters for a cell */
@@ -1016,6 +1018,22 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           />
         )}
         {content}
+        {col.copyButton && col.dataType !== 'button' && col.dataType !== 'actions' && ctx.copyCell && interactive && !isEditing && !loading && !isGroup && !isTotal && (
+          <button
+            type="button"
+            className="cg-copy-btn"
+            tabIndex={-1}
+            aria-label={`${ctx.t('copyCell')}: ${col.title}`}
+            title={ctx.t('copyCell')}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              ctx.copyCell?.(rowIndex, ci);
+            }}
+          >
+            <Icon name="copy" size={11} />
+          </button>
+        )}
         {marks && <RemoteCursorMarks cursors={marks} t={ctx.t} />}
         {change?.pending && <span className="cg-sr-only">{ctx.t(change.held ? 'changeUnsaved' : 'changePending')}</span>}
         {change?.rejection && (

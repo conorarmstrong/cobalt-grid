@@ -105,6 +105,7 @@ const PAIRS: Pair[] = [
   { name: 'body text on elevated surface', fg: '--cg-text', bg: '--cg-surface-elevated', min: TEXT, under: '--cg-bg' },
   { name: 'muted text on rows', fg: '--cg-text-muted', bg: '--cg-bg', min: TEXT },
   { name: 'muted text on surface', fg: '--cg-text-muted', bg: '--cg-surface', min: TEXT, under: '--cg-bg' },
+  { name: 'body text on the hovered column', fg: '--cg-text', bg: '--cg-col-hover', min: TEXT, under: '--cg-bg' },
   { name: 'muted text on hovered rows', fg: '--cg-text-muted', bg: '--cg-row-hover', min: TEXT, under: '--cg-bg' },
   { name: 'header text on header', fg: '--cg-text-muted', bg: '--cg-header-bg', min: TEXT, under: '--cg-bg' },
   { name: 'selected row text', fg: '--cg-text', bg: '--cg-row-selected', min: TEXT, under: '--cg-bg' },

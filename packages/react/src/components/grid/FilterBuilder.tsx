@@ -18,6 +18,7 @@ import {
 import { resolveFilterType } from './layout.js';
 import { createTranslator, type LocaleText } from './locale.js';
 import { filterToText } from '@cobalt-grid/core/internal';
+import { ClearButton } from './ClearButton.js';
 
 export interface FilterBuilderProps<T> {
   /** The engine whose compound filter is edited. */
@@ -136,11 +137,17 @@ export function FilterBuilder<T>({ engine, localeText, className }: FilterBuilde
     }
     return (
       <>
-        <input className="cg-input" type={inputType} value={c.v1} aria-label={label} placeholder={t('filterPlaceholder')} onChange={(e) => patch(c.id, { v1: e.target.value })} />
+        <span className="cg-clearable">
+          <input className="cg-input" type={inputType} value={c.v1} aria-label={label} placeholder={t('filterPlaceholder')} onChange={(e) => patch(c.id, { v1: e.target.value })} />
+          <ClearButton show={c.v1 !== ''} t={t} onClear={() => patch(c.id, { v1: '' })} />
+        </span>
         {choice?.between && (
           <>
             <span className="cg-filter-and">{t('and')}</span>
-            <input className="cg-input" type={inputType} value={c.v2} aria-label={t('opBetween')} onChange={(e) => patch(c.id, { v2: e.target.value })} />
+            <span className="cg-clearable">
+              <input className="cg-input" type={inputType} value={c.v2} aria-label={t('opBetween')} onChange={(e) => patch(c.id, { v2: e.target.value })} />
+              <ClearButton show={c.v2 !== ''} t={t} onClear={() => patch(c.id, { v2: '' })} />
+            </span>
           </>
         )}
       </>

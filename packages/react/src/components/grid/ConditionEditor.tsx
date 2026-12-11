@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react';
 import { filterConditions, type RelativeDate, type ColumnDef, type ColumnFilter, type GridEngine, type GridState } from '@cobalt-grid/core';
 import { DateTimeBox } from './DateTimeBox.js';
+import { ClearButton } from './ClearButton.js';
 import { filterProblemText } from './filterProblem.js';
 import type { OperatorChoice } from './filterOps.js';
 import { charFilter, dayText, relativeChoices, RELATIVE_LABELS } from './filterParamsUi.js';
@@ -212,6 +213,7 @@ export function ConditionEditor<T>({ column, engine, state, t, choices, inputTyp
               />
             )}
             {!valueless && !relative && !isDateTime && (
+              <span className="cg-clearable">
               <input
                 className={`cg-input${problem || (inputType === 'date' && outside(r.v1)) ? ' cg-invalid' : ''}`}
                 type={inputType}
@@ -225,6 +227,8 @@ export function ConditionEditor<T>({ column, engine, state, t, choices, inputTyp
                 aria-label={t('filterPlaceholder')}
                 onChange={(e) => edit(r.id, { v1: text(e.target.value) })}
               />
+              <ClearButton show={r.v1 !== ''} t={t} onClear={() => edit(r.id, { v1: '' })} />
+              </span>
             )}
             {between && (
               <>

@@ -162,6 +162,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onRowsDragEnd` | `(params: RowsDragEndParams<T>) => void` | none | A drag of rows ended and no grid took the rows. Gets `rows`, `dropEffect` and the `target` element under the pointer. Use it to take rows dropped on your own target. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
 | `enableFind` | `boolean` | `false` | Ctrl or Cmd+F over the grid opens a find bar, and `api.find` works. See [Find](#find). |
+| `highlightHoveredColumn` | `boolean` | `false` | Tint the header and cells of the column under the pointer. It adds the class `cg-col-hover` in the DOM and draws no row again, so it costs nothing on a pointer move. The colour is `--cg-col-hover`. A cell drawn while the pointer rests takes the tint on the next move. |
 | `rowHeight` | `number` | theme default | Row height in px. Falls back to `defaultRowHeight`, then 28 for `compact-terminal`, then 36. Applied live. With an automatic theme, the theme in effect decides. |
 | `zoom` | `number` | none | How large the sheet is drawn, from `0.5` to `2`. `1` is full size. Toolbars, the status bar and menus keep their size. Set it to control the zoom yourself. |
 | `defaultZoom` | `number` | `1` | The zoom to start with, when `zoom` is not set. |
@@ -575,6 +576,8 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `description` | `string` | none | Header `title` text. Falls back to `title`. |
 | `flashOnChange` | `boolean` | `false` | Flash the cell when its value changes. Green when the number rises or stays level, red when it falls. 0.9 s. |
 | `wrapText` | `boolean` | `false` | Wrap long text onto several lines. The row keeps its height and clips the overflow, unless the column also takes part in automatic height. |
+| `headerCheckAll` | `boolean` | `false` | A check-all box in the header of a `boolean` column. It sets every editable cell of the filtered rows, on every page, and skips read-only cells. It asks `onBeforeAction` with `checkAll`, then goes through `onBeforeCellChange` with the source `toggle`, and is one undo step. With `holdEdits` the cells are held, and with `onCellEditRequest` the app gets one request and the data is left alone. It shows `aria-checked="mixed"` when some editable cells are checked. It is off when no cell can be edited. |
+| `copyButton` | `boolean` | `false` | A small button in each cell that copies the cell. It shows when the pointer is over the cell or the cell is active. It uses the same text as a copy of that one cell, so `onBeforeCopy` can stop it and `processCopyValue` changes it. The name is `copyCell` from `localeText`. |
 | `autoHeight` | `boolean` | none | Size each row to fit this column. Implies `wrapText` unless `wrapText` is `false`. Overrides the grid option. |
 | `filterType` | `'text' \| 'number' \| 'date' \| 'set'` | from `dataType` | Which filter UI to offer. |
 | `filterOperators` | `Array<FilterOperator \| CustomFilterOperator>` | the usual list for the type | The conditions the filter menu offers. A built-in name keeps that condition, in this order. An object `{ key, label, test(value, filterValue, row), valueless? }` adds your own. `label` is not translated. See [Own conditions and filter components](#own-conditions-and-filter-components). |
@@ -1215,6 +1218,7 @@ The cell, header and group events are delegated: the grid adds one listener each
 | `'columnPin'` | `colKey`, `pinned`. | Column menu. |
 | `'columnVisibility'` | `colKey`, `visible`. | Column menu, columns panel. |
 | `'rowMove'` | `rowId`, `targetRowId`. | Dragging a row, with a mouse or a finger. |
+| `'checkAll'` | `colKey`, `checked`. | The check-all box of a column with `headerCheckAll`. The cell changes still go through `onBeforeCellChange`. |
 
 The toolbar and empty-grid Clear filters buttons ask as `'filter'`. Grouping by dragging to the panel and column group buttons do not ask.
 
@@ -2980,6 +2984,8 @@ The grid is built from `div` elements with ARIA roles, not a `<table>`. Code tha
 The element does not have these React grid features:
 
 - Row drag (`enableRowDrag`).
+- Clear buttons in the search and filter boxes. The browser may show its own on a search box.
+- The column options `headerCheckAll` and `copyButton`, and the grid option `highlightHoveredColumn`.
 - From the editing tools, the audit log. Text that a number or date column cannot read is kept as text and counted in `cobalt-paste`, but the cell gets no warning mark.
 - `getContextMenuItems`. Use `contextMenuItems`, which gets the default entries and returns the whole list.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
@@ -3121,12 +3127,17 @@ Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep 
 Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pivotAreaFor`, `pivotMoveUp`, `pivotMoveDown` and `pivotFunctionFor` take `{field}`, `announcePivotMoved` takes `{field}` and `{area}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
 Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pivotAreaFor`, `pivotMoveUp`, `pivotMoveDown` and `pivotFunctionFor` take `{field}`, `announcePivotMoved` takes `{field}` and `{area}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
 
+`clearInput` names the clear button in the quick search, the floating filters (and their condition picker), the filter menu, the filters panel, the filter builder and the search boxes of the columns panels. It also shows in a replaced toolbar when the `search` item is used. It shows only while the box has text, and it empties the box through the same path as typing. A `localeText` object that leaves out `clearInput`, `checkAll` or `copyCell` falls back to the English text, as with any missing key.
+
 The chart, Kanban, Gantt and calendar keys also apply when those components are used alone, through their own `localeText` prop. `copyMarkdown` is defined but is not shown anywhere at present.
 
 | Key | Default text |
 | --- | --- |
 | `searchPlaceholder` | Search all columns |
 | `clearFilters` | Clear filters |
+| `clearInput` | Clear |
+| `checkAll` | Check all |
+| `copyCell` | Copy cell |
 | `undo` | Undo |
 | `redo` | Redo |
 | `chart` | Chart |
