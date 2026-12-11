@@ -19,6 +19,9 @@ declare module '@angular/core' {
   export interface OnDestroy { ngOnDestroy(): void }
   export interface AfterViewInit { ngAfterViewInit(): void | Promise<void> }
   export class ElementRef<T = unknown> { nativeElement: T }
+  export class TemplateRef<C = unknown> { createEmbeddedView(context: C): EmbeddedViewRef<C> }
+  export class EmbeddedViewRef<C = unknown> { context: C; rootNodes: Node[]; detectChanges(): void; destroy(): void }
+  export class ViewContainerRef { createEmbeddedView<C>(template: TemplateRef<C>, context?: C): EmbeddedViewRef<C> }
   export class EventEmitter<T = unknown> { emit(value?: T): void }
   export const CUSTOM_ELEMENTS_SCHEMA: { name: string };
   export const PLATFORM_ID: unique symbol;
@@ -82,16 +85,17 @@ function compile(files: Record<string, string>): string[] {
 describe('Angular guide', () => {
   it('contains the component and a usage example', () => {
     const b = blocks();
-    expect(b.length).toBeGreaterThanOrEqual(2);
+    expect(b.length).toBeGreaterThanOrEqual(3);
     expect(b[0]).toContain('export class CobaltGridComponent');
   });
 
   it('type-checks against stub Angular types', () => {
-    const [component, usage] = blocks();
+    const [component, usage, templates] = blocks();
     const errors = compile({
       'angular-stubs.d.ts': ANGULAR_STUBS,
       'cobalt-grid.component.ts': component,
       'orders.component.ts': usage,
+      'tickets.component.ts': templates,
     });
     expect(errors).toEqual([]);
   });
@@ -99,7 +103,7 @@ describe('Angular guide', () => {
   it('fails when the component misuses the element API', () => {
     // Guards the guard: a wrong property name must be reported.
     const [component] = blocks();
-    const broken = component.replace('el.columns = this.columns;', 'el.nope = this.columns;');
+    const broken = component.replace('el.columns = this.withTemplates();', 'el.nope = this.withTemplates();');
     expect(broken).not.toBe(component);
     const errors = compile({ 'angular-stubs.d.ts': ANGULAR_STUBS, 'cobalt-grid.component.ts': broken });
     expect(errors.join('\n')).toContain("'nope'");
