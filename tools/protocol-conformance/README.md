@@ -90,7 +90,7 @@ node tools/protocol-conformance/run.mjs --url http://localhost:8080
 ## Self-test
 
 ```bash
-node --test tools/protocol-conformance/
+node --test tools/protocol-conformance/selftest.test.mjs
 ```
 
 This starts the reference server on a free port, and checks that the kit passes the correct server and fails each broken mode. It also checks the CLI exit codes. It takes about 30 seconds because of the long-poll tests.

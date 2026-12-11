@@ -17,7 +17,7 @@
     "bench": "node scripts/benchmark.mjs",
     "bench:compare": "node scripts/bench-compare.mjs",
     "bench:render": "npm run build --workspace=@cobalt-grid/demos && node bench/render-bench.mjs",
-    "test:conformance": "node --test tools/protocol-conformance/",
+    "test:conformance": "node --test tools/protocol-conformance/selftest.test.mjs",
     "preview": "npm run preview --workspace=@cobalt-grid/demos",
     "lint": "eslint .",
     "format:check": "prettier --check eslint.config.js .prettierrc.json apps/demos/src/main.tsx apps/demos/src/styles.css apps/demos/vite.config.ts packages/core/src/index.ts packages/core/src/__tests__/stage8.test.ts packages/react/src/index.ts packages/react/src/components/Sparkline.tsx packages/react/src/components/grid/locale.ts packages/web-components/src/__tests__/stage6.test.ts",
