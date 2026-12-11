@@ -255,3 +255,30 @@ export function richSortValue<T>(col: ColumnDef<T>, value: unknown): number | bi
 export function dataColumns<C extends { dataType?: string }>(columns: C[]): C[] {
   return columns.some((c) => c.dataType === 'actions') ? columns.filter((c) => c.dataType !== 'actions') : columns;
 }
+
+/**
+ * The text that goes on the clipboard for a cell of one of these types, in a form a paste reads
+ * back: ISO text for a date and time, `HH:mm` for a time, digits for a bigint, JSON for an object,
+ * and nothing for an `actions` cell. Undefined for other types, which copy as they always did.
+ */
+export function cellCopyText<T>(value: unknown, col: ColumnDef<T>): string | undefined {
+  switch (col.dataType) {
+    case 'actions':
+      return '';
+    case 'datetime': {
+      if (!(value instanceof Date)) return undefined;
+      const ms = readDateTime(value);
+      return ms === null ? '' : dateTimeToEditText(ms);
+    }
+    case 'time': {
+      const s = readTime(value);
+      return s !== null && typeof value !== 'string' ? timeToText(s) : undefined;
+    }
+    case 'bigint':
+      return typeof value === 'bigint' ? value.toString() : undefined;
+    case 'object':
+      return objectText(value);
+    default:
+      return undefined;
+  }
+}

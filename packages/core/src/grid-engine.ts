@@ -1972,8 +1972,9 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Columns with the grid's locale and currency filled in where they set none of their own. */
   private withFormat(columns: ColumnDef<T>[]): ColumnDef<T>[] {
     const { locale, currency } = this.format;
-    if (!locale && !currency) return [...columns];
-    return columns.map((c) => ({ ...c, locale: c.locale ?? locale, currency: c.currency ?? currency }));
+    const formatted = !locale && !currency ? [...columns] : columns.map((c) => ({ ...c, locale: c.locale ?? locale, currency: c.currency ?? currency }));
+    // An actions column holds no data, so it cannot be sorted or filtered
+    return formatted.map((c) => (c.dataType === 'actions' && (c.sortable !== false || c.filterable !== false) ? { ...c, sortable: false, filterable: false } : c));
   }
 
   /** The locale and currency set for the whole grid. */

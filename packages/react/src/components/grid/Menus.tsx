@@ -13,6 +13,7 @@ import {
 import { Icon, type IconName } from './icons.js';
 import { resolveFilterType } from './layout.js';
 import { filterProblemText } from './filterProblem.js';
+import { DateTimeBox } from './DateTimeBox.js';
 import { percentBoxText, percentFilterValue } from './percent.js';
 import type { LocaleKey, Translate } from './locale.js';
 
@@ -379,7 +380,10 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
   const allChecked = matching.every(isChecked);
   const noneChecked = matching.every((v) => !isChecked(v));
 
-  const inputType = type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
+  // A big integer stays text, since a number input would round it. A time takes the clock, a date and time two boxes.
+  const inputType =
+    column.dataType === 'time' ? 'time' : column.dataType === 'bigint' ? 'text' : type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
+  const isDateTime = column.dataType === 'datetime';
   const valueless = op === 'isEmpty' || op === 'isNotEmpty';
   // What would be applied once the box is filled in
   const incompleteDraft = valueless ? false : op === 'between' ? v1 === '' || v2 === '' : v1 === '';
@@ -433,10 +437,24 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
               </option>
             ))}
           </select>
-          {!valueless && (
+          {!valueless && isDateTime && (
+            <DateTimeBox
+              value={v1}
+              invalid={Boolean(problem)}
+              label={t('filterPlaceholder')}
+              t={t}
+              autoFocus
+              onChange={(v) => {
+                dirtyRef.current = true;
+                setV1(v);
+              }}
+            />
+          )}
+          {!valueless && !isDateTime && (
             <input
               className={`cg-input${problem ? ' cg-invalid' : ''}`}
               type={inputType}
+              inputMode={column.dataType === 'bigint' ? 'numeric' : undefined}
               value={v1}
               aria-invalid={problem ? true : undefined}
               autoFocus
@@ -448,7 +466,22 @@ export function FilterPanel<T>({ column, engine, state, t, locale }: FilterPanel
               }}
             />
           )}
-          {op === 'between' && (
+          {op === 'between' && isDateTime && (
+            <>
+              <span className="cg-filter-and">{t('and')}</span>
+              <DateTimeBox
+                value={v2}
+                invalid={Boolean(problem)}
+                label={t('opBetween')}
+                t={t}
+                onChange={(v) => {
+                  dirtyRef.current = true;
+                  setV2(v);
+                }}
+              />
+            </>
+          )}
+          {op === 'between' && !isDateTime && (
             <>
               <span className="cg-filter-and">{t('and')}</span>
               <input

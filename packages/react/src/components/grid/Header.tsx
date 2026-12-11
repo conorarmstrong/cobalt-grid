@@ -14,6 +14,7 @@ import type { CobaltGridColumn } from './GridRow.js';
 import { filterProblemText } from './filterProblem.js';
 import { percentBoxText, percentFilterValue } from './percent.js';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
+import { HeaderBands } from './HeaderBands.js';
 
 /** Selectable rows per processed-rows array, so the header does not recount on every render. */
 const selectableCounts = new WeakMap<object, number>();
@@ -247,7 +248,7 @@ function HeaderInner<T>({
     const sortable = col.sortable !== false;
     const numeric =
       col.align === 'right' ||
-      (!col.align && (col.dataType === 'number' || col.dataType === 'currency' || col.dataType === 'percent'));
+      (!col.align && (col.dataType === 'number' || col.dataType === 'currency' || col.dataType === 'percent' || col.dataType === 'bigint'));
     const isDrop = dropTarget?.key === col.key;
 
     return (
@@ -418,75 +419,6 @@ function HeaderInner<T>({
     </>
   );
 
-  // Column group bands (first header row)
-  const hasBands = layout.columns.some((c) => Boolean(c.groupHeader));
-  let bandRow: React.ReactNode = null;
-  if (hasBands) {
-    const allKeys = new Map<string, string[]>();
-    for (const col of state.columns) {
-      if (!col.groupHeader) continue;
-      const list = allKeys.get(col.groupHeader) ?? [];
-      list.push(col.key);
-      allKeys.set(col.groupHeader, list);
-    }
-    const buildBands = (from: number, to: number) => {
-      const bands: Array<{ name: string; start: number; width: number; first: number }> = [];
-      for (let ci = from; ci < to; ci++) {
-        const name = layout.columns[ci].groupHeader ?? '';
-        const last = bands[bands.length - 1];
-        if (last && last.name === name) last.width += layout.widths[ci];
-        else bands.push({ name, start: ci, width: layout.widths[ci], first: ci });
-      }
-      return bands;
-    };
-    const renderBand = (
-      band: { name: string; width: number; first: number },
-      style: React.CSSProperties,
-      cls: string
-    ) => {
-      const keys = allKeys.get(band.name) ?? [];
-      const collapsible = Boolean(band.name) && keys.length > 1;
-      const collapsed = Boolean(collapsedGroups[band.name]);
-      return (
-        <div
-          key={`${band.name}-${band.first}`}
-          id={headerCellId(gridId, 'band', band.first)}
-          role="columnheader"
-          className={`cg-header-cell cg-header-band${cls}${band.name ? '' : ' cg-header-band-empty'}${headerFocus?.level === 'band' && headerFocus.ci === band.first ? ' cg-header-focused' : ''}`}
-          style={{ ...style, width: band.width }}
-          aria-expanded={collapsible ? !collapsed : undefined}
-          onClick={collapsible ? () => ctx.toggleGroupBand(band.name, keys) : undefined}
-        >
-          {band.name && <span className="cg-header-label">{band.name}</span>}
-          {collapsible && <Icon name={collapsed ? 'chevronRight' : 'chevronDown'} size={11} />}
-        </div>
-      );
-    };
-    const leftBands = buildBands(0, layout.leftCount);
-    const centerBands = buildBands(layout.leftCount, layout.centerEnd);
-    const rightBands = buildBands(layout.centerEnd, n);
-    bandRow = (
-      <div className="cg-header-row cg-header-row-bands" role="row">
-        {leading('cg-header-cell')}
-        {leftBands.map((b) => renderBand(b, { insetInlineStart: layout.stickyLeft[b.first] }, ' cg-pinned-left'))}
-        <div className="cg-center" style={{ width: layout.centerWidth }}>
-          {centerBands.map((b) =>
-            renderBand(b, { insetInlineStart: layout.centerOffsets[b.first] }, ' cg-cell-center-zone')
-          )}
-        </div>
-        {rightBands.map((b, i) => {
-          // A band sticks at the offset of its last (right-most) column
-          const lastCi = (rightBands[i + 1] ? rightBands[i + 1].first : n) - 1;
-          return renderBand(
-            b,
-            { insetInlineEnd: layout.stickyRight[lastCi] },
-            ` cg-pinned-right${i === 0 ? ' cg-pinned-right-first' : ''}`
-          );
-        })}
-      </div>
-    );
-  }
-
   const selectedCount = state.selectedRowIds.size;
   // Mirrors the rows selectAllRows picks, so ids selected before a filter do not count.
   const selectableCount = countSelectable(state.processedRows);
@@ -505,8 +437,18 @@ function HeaderInner<T>({
 
   return (
     <>
-      {bandRow}
-      <div className="cg-header-row" role="row" aria-rowindex={1}>
+      {layout.bandRows > 0 && (
+        <HeaderBands
+          layout={layout}
+          state={state}
+          collapsedGroups={collapsedGroups}
+          ctx={ctx}
+          gridId={gridId}
+          headerFocus={headerFocus}
+          leading={() => leading('cg-header-cell')}
+        />
+      )}
+      <div className="cg-header-row" role="row" aria-rowindex={layout.bandRows + 1}>
         {leading('cg-header-cell', {
           select: (
             <input

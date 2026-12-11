@@ -1,8 +1,13 @@
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   formatCellValue,
+  dateTimeToEditText,
   isCellEditable,
   numberToEditText,
+  objectText,
+  readDateTime,
+  readTime,
+  timeToText,
   toISODate,
   getCellValue,
   isWrapColumn,
@@ -14,7 +19,9 @@ import {
 } from '@cobalt-grid/core';
 import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
 import { Sparkline } from '../Sparkline.js';
+import { ActionsCell } from './ActionsCell.js';
 import { Icon } from './icons.js';
+import type { MenuEntry } from './Menus.js';
 import { percentEditText } from './percent.js';
 import {
   ROW_DRAG_WIDTH,
@@ -91,6 +98,8 @@ export interface RowContext<T = Record<string, unknown>> {
   setCellValue: (row: GridRowModel<T>, col: ColumnDef<T>, value: unknown) => void;
   onRowDragStart: (row: GridRowModel<T>, e: React.DragEvent) => void;
   onRowDragEnd: () => void;
+  /** Opens the overflow menu of an actions cell, under `anchor` */
+  openActionMenu?: (anchor: HTMLElement, items: MenuEntry[]) => void;
 }
 
 export interface GridRowProps<T = Record<string, unknown>> {
@@ -133,9 +142,33 @@ function toEditText(value: unknown, col: ColumnDef<unknown>): string {
   if (col.dataType === 'date') {
     return toISODate(value) ?? String(value);
   }
+  if (col.dataType === 'datetime') {
+    const ms = readDateTime(value);
+    return ms === null ? String(value) : dateTimeToEditText(ms);
+  }
+  if (col.dataType === 'time') {
+    const s = readTime(value);
+    return s === null ? String(value) : timeToText(s);
+  }
+  if (col.dataType === 'object') return objectText(value);
   if (typeof value === 'number' && col.dataType === 'percent') return percentEditText(value, col.locale);
   if (typeof value === 'number' && isNumericColumn(col)) return numberToEditText(value, col.locale);
   return String(value);
+}
+
+/**
+ * The browser's own date and time input, when the draft is in the form it takes. Text typed to
+ * start the edit, or text it cannot show, gets a plain text box, so nothing typed is hidden.
+ */
+function nativeInput(col: Pick<ColumnDef<unknown>, 'dataType'>, draft: string, typed: boolean): { type: string; step?: number } | null {
+  if (typed) return null;
+  if (col.dataType === 'datetime' && (draft === '' || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(draft))) {
+    return { type: 'datetime-local', step: draft.length > 16 ? 1 : 60 };
+  }
+  if (col.dataType === 'time' && (draft === '' || /^\d{2}:\d{2}(?::\d{2})?$/.test(draft))) {
+    return { type: 'time', step: draft.length > 5 ? 1 : 60 };
+  }
+  return null;
 }
 
 function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
@@ -201,12 +234,14 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
   }
 
   const numeric = isNumericColumn(column);
+  const native = nativeInput(column, draft, initialText !== null);
   return (
     <input
       ref={inputRef as React.RefObject<HTMLInputElement>}
       className={`cg-cell-editor${numeric ? ' cg-cell-editor-num' : ''}`}
-      type={column.dataType === 'date' && !draft.startsWith('=') ? 'date' : 'text'}
-      inputMode={numeric && !draft.startsWith('=') ? 'decimal' : undefined}
+      type={native?.type ?? (column.dataType === 'date' && !draft.startsWith('=') ? 'date' : 'text')}
+      step={native?.step}
+      inputMode={numeric && !draft.startsWith('=') ? 'decimal' : column.dataType === 'bigint' ? 'numeric' : undefined}
       value={draft}
       spellCheck={false}
       autoComplete="off"
@@ -290,6 +325,8 @@ function renderBuiltIn<T>(
         />
       );
     }
+    case 'actions':
+      return <ActionsCell row={row} col={col} t={ctx.t} openMenu={ctx.openActionMenu} />;
     default:
       return <span className="cg-cell-text">{formatted}</span>;
   }
@@ -369,7 +406,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       );
     }
     return (
-      <div className="cg-row cg-row-loading" style={rowStyle} aria-rowindex={rowIndex + 2} role="row" aria-busy="true">
+      <div className="cg-row cg-row-loading" style={rowStyle} aria-rowindex={rowIndex + 2 + layout.bandRows} role="row" aria-busy="true">
         {layout.leading > 0 && <div className="cg-cell cg-pinned-left" style={{ width: layout.leading, insetInlineStart: 0 }} />}
         {cells}
         <div className="cg-center" style={{ width: layout.centerWidth }}>
@@ -458,7 +495,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     }
 
     const align =
-      col.align ?? (isNumericColumn(col) ? 'right' : col.dataType === 'boolean' ? 'center' : 'left');
+      col.align ?? (isNumericColumn(col) || col.dataType === 'bigint' ? 'right' : col.dataType === 'boolean' ? 'center' : 'left');
     const wrap = isWrapColumn(col);
     if (wrap) cls += ' cg-cell-wrap';
     if (align === 'right') cls += ' cg-cell-right';
@@ -654,7 +691,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       className={rowCls}
       style={pinned ? { height, width: layout.totalWidth } : rowStyle}
       role="row"
-      aria-rowindex={pinned ? undefined : rowIndex + 2}
+      aria-rowindex={pinned ? undefined : rowIndex + 2 + layout.bandRows}
       aria-selected={layout.hasRowSelect && !pinned ? selected : undefined}
       aria-expanded={isGroup || row.hasChildren ? (row.isExpanded ?? true) : undefined}
       aria-level={row.depth !== undefined ? row.depth + 1 : undefined}

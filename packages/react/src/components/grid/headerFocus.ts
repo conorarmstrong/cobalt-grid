@@ -1,11 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
-import type { GridState } from '@cobalt-grid/core';
+import { columnsInGroup, groupBands, groupKeyAt, groupPath, type GridState } from '@cobalt-grid/core';
 import type { HeaderContext } from './Header.js';
 import { columnStepForKey, type ColumnLayout } from './layout.js';
 
-/** The rows a keyboard user can reach above the body, top to bottom. */
-export type HeaderLevel = 'band' | 'header' | 'filter';
+/**
+ * The rows a keyboard user can reach above the body, top to bottom. `band` is the outermost row of
+ * group headers, and `band1`, `band2` and so on are the rows under it.
+ */
+export type HeaderLevel = 'band' | `band${number}` | 'header' | 'filter';
+
+/** The level name of group header row `level`, where 0 is the outermost. */
+export const bandLevelName = (level: number): HeaderLevel => (level === 0 ? 'band' : `band${level}`);
+
+/** The row of group headers a level names, or null when it is not one. */
+export const bandLevelOf = (level: HeaderLevel): number | null =>
+  level === 'band' ? 0 : level.startsWith('band') ? Number(level.slice(4)) : null;
 
 /** Where header focus sits, as a column index in the current layout. */
 export interface HeaderFocusTarget {
@@ -35,17 +45,10 @@ export interface HeaderFocusOptions<T> {
   selectCell: (rowIndex: number, colIndex: number) => void;
 }
 
-/** Column index where each band starts. Bands never cross a pinned zone. */
-function bandStarts<T>(layout: ColumnLayout<T>): number[] {
-  const starts: number[] = [];
+/** Column index where each band of a row of group headers starts. Bands never cross a pinned zone. */
+function bandStarts<T>(layout: ColumnLayout<T>, level: number): number[] {
   const zoneOf = (ci: number) => (ci < layout.leftCount ? 0 : ci >= layout.centerEnd ? 2 : 1);
-  for (let ci = 0; ci < layout.columns.length; ci++) {
-    const prev = ci > 0 ? layout.columns[ci - 1] : null;
-    const same =
-      prev && (prev.groupHeader ?? '') === (layout.columns[ci].groupHeader ?? '') && zoneOf(ci - 1) === zoneOf(ci);
-    if (!same) starts.push(ci);
-  }
-  return starts;
+  return groupBands(layout.columns, level, zoneOf).map((b) => b.start);
 }
 
 /**
@@ -62,14 +65,15 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
   focusRef.current = focus;
 
   const levels: HeaderLevel[] = [
-    ...(opts.layout.columns.some((c) => c.groupHeader) ? (['band'] as const) : []),
+    ...Array.from({ length: opts.layout.bandRows }, (_, level) => bandLevelName(level)),
     'header',
     ...(opts.showFloatingFilters ? (['filter'] as const) : []),
   ];
   let ci = focus ? opts.layout.columns.findIndex((c) => c.key === focus.key) : -1;
   // The focused column may no longer start its band after a move, so use the band's start
-  if (focus?.level === 'band' && ci >= 0) {
-    for (const start of bandStarts(opts.layout).reverse()) {
+  const focusBand = focus ? bandLevelOf(focus.level) : null;
+  if (focusBand !== null && ci >= 0) {
+    for (const start of bandStarts(opts.layout, focusBand).reverse()) {
       if (start <= ci) {
         ci = start;
         break;
@@ -137,7 +141,8 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
 
     const col = lay.columns[target.ci];
     const n = lay.columns.length;
-    const starts = target.level === 'band' ? bandStarts(lay) : null;
+    const targetBand = bandLevelOf(target.level);
+    const starts = targetBand !== null ? bandStarts(lay, targetBand) : null;
     const goTo = (next: number) => {
       const c = lay.columns[next];
       if (c) setFocus({ level: target.level, key: c.key });
@@ -180,7 +185,7 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
 
     // Column menu
     if (key === 'ContextMenu' || (key === 'F10' && e.shiftKey) || (key === 'ArrowDown' && e.altKey)) {
-      if (target.level !== 'band' && o.enableColumnMenu && !col.suppressMenu) {
+      if (targetBand === null && o.enableColumnMenu && !col.suppressMenu) {
         const el = document.getElementById(headerCellId(o.gridId, target.level, target.ci));
         const rect = el?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
         o.ctx.openMenu(col, rect, target.level === 'filter' ? 'filter' : 'general');
@@ -202,7 +207,8 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
         return swallow();
       case 'ArrowUp': {
         const lvl = lvls[Math.max(0, lvls.indexOf(target.level) - 1)];
-        const at = lvl === 'band' ? [...bandStarts(lay)].reverse().find((x) => x <= target.ci) ?? 0 : target.ci;
+        const lvlBand = bandLevelOf(lvl);
+        const at = lvlBand !== null ? [...bandStarts(lay, lvlBand)].reverse().find((x) => x <= target.ci) ?? 0 : target.ci;
         setFocus({ level: lvl, key: lay.columns[at].key });
         return swallow();
       }
@@ -229,12 +235,14 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
     if (key === 'Enter' || key === ' ' || key === 'F2') {
       if (target.level === 'header' && key !== 'F2') {
         if (col.sortable !== false) o.ctx.engine.toggleSort(col.key, e.shiftKey || mod);
-      } else if (target.level === 'band' && key !== 'F2') {
-        const name = col.groupHeader ?? '';
-        const keys = s.columns.filter((c) => c.groupHeader === name).map((c) => c.key);
+      } else if (targetBand !== null && key !== 'F2') {
+        const path = groupPath(col);
+        const name = path[targetBand] ?? '';
+        const groupKey = groupKeyAt(path, targetBand);
+        const keys = name ? columnsInGroup(s.columns, groupKey, targetBand) : [];
         if (name && keys.length > 1) {
-          const collapsing = !o.collapsedGroups[name];
-          o.ctx.toggleGroupBand(name, keys);
+          const collapsing = !o.collapsedGroups[groupKey];
+          o.ctx.toggleGroupBand(groupKey, keys);
           o.announce(o.ctx.t(collapsing ? 'announceGroupCollapsed' : 'announceGroupExpanded', { group: name }));
         }
       } else if (target.level === 'filter' && key !== ' ') {
