@@ -1,4 +1,4 @@
-import { plainText, toISODate } from './dates.js';
+import { isDayFirst, plainText, toISODate } from './dates.js';
 import { formatISODate, formatNumber } from './number-format.js';
 import type {
   ColumnDef,
@@ -122,7 +122,7 @@ export function formatCellValue<T = Record<string, unknown>>(
 const DATE_LIKE =
   /^\d{4}-\d{1,2}(-\d{1,2})?([T ].*)?$|^\d{1,2}\/\d{1,2}\/\d{4}([T ].*)?$|^\d{4}\/\d{1,2}\/\d{1,2}([T ].*)?$/;
 
-function toComparableNumber(val: unknown): number | null {
+function toComparableNumber(val: unknown, dayFirst = false): number | null {
   if (typeof val === 'number') return Number.isNaN(val) ? null : val;
   if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val.getTime();
   if (typeof val === 'string' && val.trim() !== '') {
@@ -130,7 +130,9 @@ function toComparableNumber(val: unknown): number | null {
     if (!Number.isNaN(n)) return n;
     const trimmed = val.trim();
     if (DATE_LIKE.test(trimmed)) {
-      const t = Date.parse(trimmed);
+      // A day-first locale writes 3/5/2024 as the 3rd of May. Date.parse reads month first.
+      const m = dayFirst ? /^(\d{1,2})\/(\d{1,2})\/(\d{4})(.*)$/.exec(trimmed) : null;
+      const t = Date.parse(m ? `${m[2]}/${m[1]}/${m[3]}${m[4]}` : trimmed);
       if (!Number.isNaN(t)) return t;
     }
   }
@@ -209,12 +211,13 @@ export function compileColumnFilter<T = Record<string, unknown>>(
   const str = (raw: unknown) => (cs ? plainText(raw, dayOnly) : foldCase(plainText(raw, dayOnly), column.locale));
   // A date column compares calendar days, so a Date at local midnight equals its ISO text
   const dayFilter = column.dataType === 'date' && isDayOnly(filter.value);
+  const dayFirst = column.dataType === 'date' && isDayFirst(column.locale);
   const comparable = (v: unknown): number | null => {
     if (dayFilter) {
       const iso = toISODate(v);
       if (iso !== null) return Date.parse(iso);
     }
-    return toComparableNumber(v);
+    return toComparableNumber(v, dayFirst);
   };
   const numTarget = comparable(filter.value);
 

@@ -43,6 +43,30 @@ const groups = (r: { current: UseCobaltGridResult<Rec> }) =>
     .processedRows.filter((x) => x.kind === 'group')
     .map((x) => [x.groupKey, x.groupValue]);
 
+describe('useCobaltGrid locale and formulas', () => {
+  it('reads numeric dates in formulas by the grid locale', () => {
+    const read = (locale?: string) => {
+      const result = { current: undefined as unknown as UseCobaltGridResult<Rec> };
+      function Probe() {
+        result.current = useCobaltGrid<Rec>({
+          rows: [{ id: 1, data: { a: 0 }, formulas: { a: '=DATEVALUE("3/5/2024")' } }] as never,
+          columns: [{ key: 'a', title: 'A', dataType: 'number' }],
+          locale,
+        });
+        return null;
+      }
+      const root = createRoot(document.createElement('div'));
+      act(() => root.render(<Probe />));
+      cleanups.push(() => act(() => root.unmount()));
+      return result.current.getEvaluatedValue(0, 0);
+    };
+    const may3 = Date.UTC(2024, 4, 3) / 86400000 + 25569;
+    const mar5 = Date.UTC(2024, 2, 5) / 86400000 + 25569;
+    expect(read(undefined)).toBe(mar5);
+    expect(read('de-DE')).toBe(may3);
+  });
+});
+
 describe('useCobaltGrid labels', () => {
   it('shows translated blank groups with the same keys', () => {
     expect(groups(mount(undefined))).toEqual([['team=red', 'red'], ['team=(Blank)', '(Blank)']]);

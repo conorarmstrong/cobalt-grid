@@ -1814,6 +1814,11 @@ export class GridEngine<T = Record<string, unknown>> {
     return columns.map((c) => ({ ...c, locale: c.locale ?? locale, currency: c.currency ?? currency }));
   }
 
+  /** The locale and currency set for the whole grid. */
+  public getFormat(): { locale?: string; currency?: string } {
+    return { ...this.format };
+  }
+
   /** Change the locale and currency for the whole grid. Leave one out to go back to the default. */
   public setFormat(format: { locale?: string; currency?: string }): void {
     if (format.locale === this.format.locale && format.currency === this.format.currency) return;

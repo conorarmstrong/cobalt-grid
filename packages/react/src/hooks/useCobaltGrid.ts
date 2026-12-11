@@ -145,6 +145,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const stable = options.enableFormulas !== false && options.formulaReferences !== 'positional';
   // The sheet is shared with code that reads it, so its mode follows this grid
   sheet.setPositional(options.formulaReferences === 'positional');
+  // The grid's locale decides whether 3/5/2024 in a formula is March or May
+  sheet.setLocale(engine.getFormat().locale);
   // invalidateCaches leaves the rows as they were, so the sheet has to be told
   sheet.setEpoch(engine.cacheVersion);
   sheet.setData(state.rawRows, state.columns);

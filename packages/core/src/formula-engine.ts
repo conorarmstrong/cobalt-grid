@@ -11,7 +11,7 @@
  * 1900-02-29 quirk). ISO date strings and JS Date objects are accepted as
  * inputs wherever a date is expected. Date objects are read as the calendar day they show.
  */
-import { toWallClockMs } from './dates.js';
+import { isDayFirst, toWallClockMs } from './dates.js';
 
 export type FormulaErrorCode =
   | '#DIV/0!'
@@ -722,6 +722,10 @@ function timeFraction(h: number, mi: number, s: number): number {
 const ISO_DATE_RE =
   /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?\s*(?:Z|[+-]\d{2}:?\d{2})?$/i;
 const US_DATE_RE = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/;
+/** Day-first locales also write dates with dots and dashes, with a four-digit year. */
+const DAY_FIRST_DATE_RE = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{2,4})$/;
+/** True while a FormulaEngine with a day-first locale is evaluating. Set by evalFormula. */
+let dayFirstActive = false;
 const TIME_ONLY_RE = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(AM|PM)?$/i;
 const DMY_NAME_RE = /^(\d{1,2})[\s-]([A-Za-z]{3,9})\.?,?[\s-]+(\d{4})$/;
 const MDY_NAME_RE = /^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/;
@@ -739,12 +743,17 @@ function parseDateText(s: string): number | null {
     const frac = m[4] !== undefined ? timeFraction(+m[4], +m[5], m[6] ? +m[6] : 0) : 0;
     return ymdToSerial(y, mo, d) + frac;
   }
-  m = US_DATE_RE.exec(t);
+  m = dayFirstActive ? DAY_FIRST_DATE_RE.exec(t) : US_DATE_RE.exec(t);
+  if (m && dayFirstActive && m[2] !== '/' && m[4].length !== 4) m = null;
   if (m) {
-    let y = +m[3];
-    if (m[3].length <= 2) y += y < 30 ? 2000 : 1900;
-    if (!validYMD(y, +m[1], +m[2])) return null;
-    return ymdToSerial(y, +m[1], +m[2]);
+    const a = +m[1];
+    const b = +(dayFirstActive ? m[3] : m[2]);
+    const ys = dayFirstActive ? m[4] : m[3];
+    let y = +ys;
+    if (ys.length <= 2) y += y < 30 ? 2000 : 1900;
+    const [mo, d] = dayFirstActive ? [b, a] : [a, b];
+    if (!validYMD(y, mo, d)) return null;
+    return ymdToSerial(y, mo, d);
   }
   m = TIME_ONLY_RE.exec(t);
   if (m) {
@@ -3164,6 +3173,20 @@ export class FormulaEngine {
     this.passShared = null;
   }
 
+  private dayFirst = false;
+
+  /**
+   * Set the locale that decides how numeric dates are read. In a day-first locale `3/5/2024` is
+   * the 3rd of May, and `3.5.2024` and `3-5-2024` are read too. With none it is month first, as
+   * Excel's US setting reads it. Discards memoised results. `DOLLAR` is not affected.
+   */
+  public setLocale(locale: string | undefined): void {
+    const next = isDayFirst(locale);
+    if (next === this.dayFirst) return;
+    this.dayFirst = next;
+    this.invalidate();
+  }
+
   /** Discards memoised results. Safe to call at any time. */
   public invalidate(): void {
     this.passMemo?.clear();
@@ -3476,6 +3499,8 @@ export class FormulaEngine {
     }
     const prevOrigin = cx.origin;
     cx.origin = origin;
+    const prevDayFirst = dayFirstActive;
+    dayFirstActive = this.dayFirst;
 
     try {
       const ast = this.parse(formula);
@@ -3490,6 +3515,7 @@ export class FormulaEngine {
     } finally {
       if (originKey !== null) cx.visiting.delete(originKey);
       cx.origin = prevOrigin;
+      dayFirstActive = prevDayFirst;
     }
   }
 

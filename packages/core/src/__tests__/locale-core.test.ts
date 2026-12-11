@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { filterRows, sortRows } from '../data-pipeline.js';
 import { buildGroupedRows, buildPivotTable, createEnterprisePipelineHook } from '../enterprise-engine.js';
 import { GridEngine } from '../grid-engine.js';
+import { FormulaEngine, isFormulaError } from '../formula-engine.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
 type Rec = Record<string, unknown>;
@@ -150,6 +151,54 @@ describe('group and pivot labels', () => {
     hook.setLabels(undefined);
     engine.invalidateCaches();
     expect(groupValues()).toEqual(['red', '(Blank)']);
+  });
+});
+
+describe('numeric dates in formulas follow the locale', () => {
+  const empty = { getRawCellValue: () => undefined };
+  const run = (f: FormulaEngine, formula: string) => {
+    const r = f.evaluate(formula, empty);
+    return isFormulaError(r) ? r.code : r;
+  };
+  const serial = (y: number, m: number, d: number) => run(new FormulaEngine(), `=DATE(${y},${m},${d})`);
+
+  it('reads month first with no locale', () => {
+    const f = new FormulaEngine();
+    expect(run(f, '=DATEVALUE("3/5/2024")')).toBe(serial(2024, 3, 5));
+    expect(run(f, '=DATEVALUE("13/5/2024")')).toBe('#VALUE!');
+  });
+
+  it('reads day first in a day-first locale and in coercion', () => {
+    const f = new FormulaEngine();
+    f.setLocale('de-DE');
+    expect(run(f, '=DATEVALUE("3/5/2024")')).toBe(serial(2024, 5, 3));
+    expect(run(f, '=DATEVALUE("13/5/2024")')).toBe(serial(2024, 5, 13));
+    expect(run(f, '=DATEVALUE("3.5.2024")')).toBe(serial(2024, 5, 3));
+    expect(run(f, '="3/5/2024"+0')).toBe(serial(2024, 5, 3));
+    expect(run(f, '=DATEVALUE("2024-05-03")')).toBe(serial(2024, 5, 3));
+    f.setLocale('en-US');
+    expect(run(f, '=DATEVALUE("3/5/2024")')).toBe(serial(2024, 3, 5));
+    f.setLocale('en-GB');
+    expect(run(f, '=DATEVALUE("3/5/2024")')).toBe(serial(2024, 5, 3));
+    f.setLocale(undefined);
+    expect(run(f, '=DATEVALUE("3/5/2024")')).toBe(serial(2024, 3, 5));
+  });
+
+  it('leaves DOLLAR as it was', () => {
+    const f = new FormulaEngine();
+    const before = run(f, '=DOLLAR(1234.5)');
+    f.setLocale('de-DE');
+    expect(run(f, '=DOLLAR(1234.5)')).toBe(before);
+  });
+
+  it('filters a date column by a numeric date in the column locale', () => {
+    const rows = rowsOf('d', ['2024-05-03', '2024-03-05']);
+    const f = (locale?: string) =>
+      filterRows(rows, [{ key: 'd', title: 'D', dataType: 'date', locale }], [{ colKey: 'd', operator: 'gt', value: '4/5/2024' }], null, '').map(
+        (r) => r.data.d
+      );
+    expect(f(undefined)).toEqual(['2024-05-03']);
+    expect(f('de-DE')).toEqual([]);
   });
 });
 
