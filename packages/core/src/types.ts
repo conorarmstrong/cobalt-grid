@@ -657,6 +657,13 @@ export interface GridOptions<T = Record<string, unknown>> {
    */
   sortCycle?: Array<SortDirection | null>;
   /**
+   * Which gesture adds a column to a multi-column sort: `'any'` (Shift, Ctrl or Cmd, the default),
+   * `'shift'`, `'ctrl'` (Ctrl or Cmd), `'always'` (every header click adds) or `'never'`.
+   */
+  multiSortKey?: 'any' | 'shift' | 'ctrl' | 'always' | 'never';
+  /** The most columns a multi-column sort holds. Adding one more drops the oldest. Default no limit. */
+  maxSortColumns?: number;
+  /**
    * `'width'` scales the columns that can be resized to fill the grid. `'content'` fits the columns
    * to their content when data first arrives. A column the user has resized keeps its width.
    */

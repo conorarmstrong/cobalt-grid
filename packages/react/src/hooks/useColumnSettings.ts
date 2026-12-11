@@ -48,9 +48,15 @@ export function useResolvedColumns<C extends Typed>(
 export function useColumnSettings<T>(
   engine: GridEngine<T>,
   ownsEngine: boolean,
-  options: Pick<GridOptions<T>, 'sortCycle' | 'fitColumns'>
+  options: Pick<GridOptions<T>, 'sortCycle' | 'fitColumns' | 'multiSortKey' | 'maxSortColumns'>
 ): void {
-  const { sortCycle, fitColumns } = options;
+  const { sortCycle, fitColumns, multiSortKey, maxSortColumns } = options;
+  const sortRuleSeen = useRef(false);
+  useEffect(() => {
+    if (multiSortKey === undefined && maxSortColumns === undefined && !ownsEngine && !sortRuleSeen.current) return;
+    sortRuleSeen.current = true;
+    engine.setMultiSort({ key: multiSortKey, max: maxSortColumns });
+  }, [engine, ownsEngine, multiSortKey, maxSortColumns]);
   const cycleKey = sortCycle ? sortCycle.join(',') : undefined;
   const seen = useRef(false);
   useEffect(() => {

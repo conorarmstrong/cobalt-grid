@@ -302,6 +302,8 @@ interface RemoteCursor {
 | `strictRowKeys` | `boolean` | `false` | Read once at creation. Throws `RowKeyError` for a row with no real key and for a repeated key. See [Row keys and row events](#row-keys-and-row-events). |
 | `defaultColumnWidth` | `number` | `150` | Read once at creation. |
 | `sortCycle` | `Array<SortDirection \| null>` | `['asc', 'desc', null]` | Live. The order a header click, Enter on a header and `engine.toggleSort` go through, where `null` is unsorted. `['desc', 'asc', null]` starts with descending. A cycle without `null` never returns to unsorted from the header, and the column menu still has Clear sort. A column's own `sortCycle` wins. The column menu lists only the directions the cycle holds, in its order. |
+| `multiSortKey` | `'any' \| 'shift' \| 'ctrl' \| 'always' \| 'never'` | `'any'` | Live. Which gesture adds a column to a multi-column sort, for a header click and for Enter or Space on a header. `'any'` takes Shift, Ctrl or Cmd. `'shift'` takes Shift only. `'ctrl'` takes Ctrl or Cmd. `'always'` makes every plain click add to the sort. `'never'` keeps one sorted column, and `engine.toggleSort(key, true)` then sorts by that column alone. |
+| `maxSortColumns` | `number` | none | Live. The most columns a multi-column sort holds. Adding one more drops the oldest. It limits `toggleSort` and header gestures. `setSortModel` sets exactly the model you pass. |
 | `fitColumns` | `'width' \| 'content'` | none | Live. `'width'` scales the columns that can be resized so that together they fill the grid, as the grid or the window changes size. Columns with `resizable: false`, columns with `flex`, and columns the user has resized keep their width and the rest share what is left, within each column's `minWidth` and `maxWidth`. Turning it off brings back the set widths. `'content'` fits columns to what they hold once, when rows first arrive, as `api.autoSizeColumns` does. A column the user resized is left alone. Neither counts as the user's own resize. |
 | `sortModel` | `SortModelItem[]` | `[]` | Initial value, or controlled with `onSortModelChange`. See [Controlled props](#controlled-props). |
 | `filters` | `ColumnFilter[]` | `[]` | Initial value, or controlled with `onFiltersChange`. See [Controlled props](#controlled-props). |
@@ -1113,6 +1115,8 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `toggleSort` | `(colKey: ColumnKey, multi?: boolean) => void` | Goes to the next step of the column's sort cycle: ascending, descending, off by default. With `multi` the other sorts are kept. |
 | `getSortCycle` | `(colKey?: ColumnKey) => ReadonlyArray<SortDirection \| null>` | The cycle for a column: its own `sortCycle`, else the grid's, else `['asc', 'desc', null]`. Entries that are not `'asc'`, `'desc'` or `null` are dropped, and so are repeats. |
 | `setSortCycle` | `(cycle?: Array<SortDirection \| null>) => void` | Changes the grid's `sortCycle`. |
+| `setMultiSort` | `(rule: { key?: MultiSortKey; max?: number }) => void` | Changes `multiSortKey` and `maxSortColumns`. |
+| `isMultiSortGesture` | `(e: SortGesture) => boolean` | True when a click or key press with these modifiers adds to a multi-column sort under `multiSortKey`. |
 | `refreshOrder` | `() => void` | Settles held rows into their sorted and filtered place. Does nothing when nothing is held. See [Deferred reordering](#deferred-reordering). |
 | `setDeferReordering` | `(on: boolean) => void` | Turns the hold-until-refresh option on or off. Turning it off settles held rows. |
 

@@ -256,7 +256,7 @@ function HeaderInner<T>({
           setDropTarget(null);
         }}
         onClick={(e) => {
-          if (sortable) engine.toggleSort(col.key, e.shiftKey || e.metaKey || e.ctrlKey);
+          if (sortable) engine.toggleSort(col.key, engine.isMultiSortGesture(e));
         }}
         onContextMenu={(e) => {
           if (!enableColumnMenu || col.suppressMenu) return;

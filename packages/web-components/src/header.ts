@@ -272,7 +272,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
     }
     node.addEventListener('click', (e) => {
       const c = current();
-      if (c.sortable !== false) ctx.engine.toggleSort(c.key, e.shiftKey || e.metaKey || e.ctrlKey);
+      if (c.sortable !== false) ctx.engine.toggleSort(c.key, ctx.engine.isMultiSortGesture(e));
     });
     node.addEventListener('contextmenu', (e) => {
       const c = current();

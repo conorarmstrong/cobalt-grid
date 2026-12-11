@@ -203,7 +203,7 @@ export class HeaderNav<T extends Record<string, unknown>> {
 
     if (key === 'Enter' || key === ' ' || key === 'F2') {
       if (target.level === 'header' && key !== 'F2') {
-        if (col.sortable !== false) engine.toggleSort(col.key, e.shiftKey || mod);
+        if (col.sortable !== false) engine.toggleSort(col.key, engine.isMultiSortGesture({ shiftKey: e.shiftKey, ctrlKey: mod }));
       } else if (target.level === 'band' && key !== 'F2') {
         const name = bandName(col);
         const keys = engine.getState().columns.filter((c) => bandName(c) === name).map((c) => c.key);

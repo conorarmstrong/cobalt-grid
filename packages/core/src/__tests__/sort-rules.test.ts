@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { GridEngine } from '../grid-engine.js';
+import { isMultiSortGesture, limitSortColumns } from '../sort-rules.js';
+import type { GridOptions } from '../types.js';
+
+type Rec = Record<string, unknown>;
+const make = (extra: Partial<GridOptions<Rec>> = {}) =>
+  new GridEngine<Rec>({
+    columns: ['a', 'b', 'c'].map((key) => ({ key, title: key })),
+    rows: [{ a: 1, b: 2, c: 3 }],
+    ...extra,
+  });
+const keys = (e: GridEngine<Rec>) => e.getState().sortModel.map((s) => s.colKey);
+
+describe('isMultiSortGesture', () => {
+  it('reads the rule', () => {
+    expect(isMultiSortGesture(undefined, { shiftKey: true })).toBe(true);
+    expect(isMultiSortGesture(undefined, { metaKey: true })).toBe(true);
+    expect(isMultiSortGesture(undefined, {})).toBe(false);
+    expect(isMultiSortGesture('shift', { ctrlKey: true })).toBe(false);
+    expect(isMultiSortGesture('shift', { shiftKey: true })).toBe(true);
+    expect(isMultiSortGesture('ctrl', { metaKey: true })).toBe(true);
+    expect(isMultiSortGesture('ctrl', { shiftKey: true })).toBe(false);
+    expect(isMultiSortGesture('always', {})).toBe(true);
+    expect(isMultiSortGesture('never', { shiftKey: true })).toBe(false);
+  });
+});
+
+describe('limitSortColumns', () => {
+  const m = ['a', 'b', 'c'].map((colKey) => ({ colKey, direction: 'asc' as const }));
+  it('keeps the newest', () => {
+    expect(limitSortColumns(m, 2).map((s) => s.colKey)).toEqual(['b', 'c']);
+    expect(limitSortColumns(m, undefined)).toBe(m);
+    expect(limitSortColumns(m, 0)).toBe(m);
+  });
+});
+
+describe('engine multi-column sort rules', () => {
+  it('multiSortKey never keeps one column even when asked for more', () => {
+    const e = make({ multiSortKey: 'never' });
+    e.toggleSort('a', true);
+    e.toggleSort('b', true);
+    expect(keys(e)).toEqual(['b']);
+  });
+
+  it('multiSortKey always adds on a plain click', () => {
+    const e = make({ multiSortKey: 'always' });
+    e.toggleSort('a');
+    e.toggleSort('b');
+    expect(keys(e)).toEqual(['a', 'b']);
+  });
+
+  it('maxSortColumns drops the oldest', () => {
+    const e = make({ maxSortColumns: 2 });
+    e.toggleSort('a', true);
+    e.toggleSort('b', true);
+    e.toggleSort('c', true);
+    expect(keys(e)).toEqual(['b', 'c']);
+  });
+
+  it('setMultiSort changes the rule live, and the gesture follows it', () => {
+    const e = make();
+    expect(e.isMultiSortGesture({ ctrlKey: true })).toBe(true);
+    e.setMultiSort({ key: 'shift' });
+    expect(e.isMultiSortGesture({ ctrlKey: true })).toBe(false);
+    expect(e.isMultiSortGesture({ shiftKey: true })).toBe(true);
+  });
+});

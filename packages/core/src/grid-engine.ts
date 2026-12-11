@@ -12,6 +12,7 @@ import {
   type QuickSearchCache,
 } from './data-pipeline.js';
 import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
+import { isMultiSortGesture, limitSortColumns, type MultiSortKey, type SortGesture } from './sort-rules.js';
 import { fitWidths } from './column-fit.js';
 import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
 import {
@@ -142,6 +143,8 @@ export class GridEngine<T = Record<string, unknown>> {
   private userSizedColumns = new Set<ColumnKey>();
   private viewportWidth = 0;
   private sortCycle: GridOptions<T>['sortCycle'];
+  private multiSortKey: MultiSortKey | undefined;
+  private maxSortColumns: number | undefined;
   private fitMode: GridOptions<T>['fitColumns'];
   private fitOnce = false;
 
@@ -192,6 +195,8 @@ export class GridEngine<T = Record<string, unknown>> {
     this.format = { locale: options.locale, currency: options.currency };
     this.baseColumns = options.columns;
     this.sortCycle = options.sortCycle;
+    this.multiSortKey = options.multiSortKey;
+    this.maxSortColumns = options.maxSortColumns;
     this.fitMode = options.fitColumns;
     this.defaultColumnWidth = options.defaultColumnWidth ?? 150;
     this.getRowId = options.getRowId;
@@ -2064,7 +2069,21 @@ export class GridEngine<T = Record<string, unknown>> {
     this.sortCycle = cycle;
   }
 
+  /** Change `multiSortKey` and `maxSortColumns`. */
+  public setMultiSort(rule: { key?: MultiSortKey; max?: number }): void {
+    this.multiSortKey = rule.key;
+    this.maxSortColumns = rule.max;
+  }
+
+  /** True when a click or key press with these modifiers adds to a multi-column sort, under `multiSortKey`. */
+  public isMultiSortGesture(e: SortGesture): boolean {
+    return isMultiSortGesture(this.multiSortKey, e);
+  }
+
   public toggleSort(colKey: ColumnKey, multi = false): void {
+    // The rule has the last word, so a caller that always passes true still gets a single sort under 'never'
+    if (this.multiSortKey === 'never') multi = false;
+    else if (this.multiSortKey === 'always') multi = true;
     const existingIdx = this.state.sortModel.findIndex((s) => s.colKey === colKey);
     let next: SortModelItem[] = multi ? [...this.state.sortModel] : [];
     const cycle = this.getSortCycle(colKey);
@@ -2087,7 +2106,7 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
 
-    this.state.sortModel = next;
+    this.state.sortModel = multi ? limitSortColumns(next, this.maxSortColumns) : next;
     this.recompute(true, 'rows');
   }
 

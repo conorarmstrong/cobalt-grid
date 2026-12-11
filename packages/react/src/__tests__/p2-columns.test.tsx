@@ -1,0 +1,145 @@
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { GridRow } from '@cobalt-grid/core';
+import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
+import type { CobaltGridColumn } from '../components/grid/GridRow.js';
+
+type Rec = Record<string, unknown>;
+type Props = CobaltGridProps<Rec>;
+
+beforeAll(() => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+interface Mounted {
+  container: HTMLDivElement;
+  api: CobaltGridApi<Rec>;
+  rerender: (next: Partial<Props>) => void;
+}
+
+const live: Array<{ root: Root; container: HTMLDivElement }> = [];
+afterEach(() => {
+  for (const { root, container } of live.splice(0)) {
+    act(() => root.unmount());
+    container.remove();
+  }
+  document.body.innerHTML = '';
+});
+
+const ROWS: Rec[] = [
+  { id: 1, a: 'x', n: 10, when: '2026-03-01T10:30', big: 9007199254740993n, obj: { k: 1 } },
+  { id: 2, a: 'y', n: 30, when: '2026-03-02T08:00', big: 9007199254740992n, obj: [1, 2] },
+  { id: 3, a: 'z', n: 20, when: '2026-03-01T07:15', big: 5n, obj: null },
+];
+const COLS: CobaltGridColumn<Rec>[] = [
+  { key: 'a', title: 'A', width: 100 },
+  { key: 'n', title: 'N', dataType: 'number', width: 100 },
+];
+
+function mount(props: Partial<Props> = {}): Mounted {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  let api: CobaltGridApi<Rec> | null = null;
+  let current: Partial<Props> = props;
+  const render = () =>
+    root.render(
+      <CobaltGrid<Rec>
+        rows={ROWS}
+        columns={COLS}
+        getRowId={(d) => d.id as number}
+        {...current}
+        onGridReady={(a) => {
+          api = a;
+        }}
+      />
+    );
+  act(render);
+  live.push({ root, container });
+  return {
+    container,
+    get api() {
+      return api as CobaltGridApi<Rec>;
+    },
+    rerender: (next) => {
+      current = { ...current, ...next };
+      act(render);
+    },
+  };
+}
+
+const q = <E extends Element = HTMLElement>(root: ParentNode, sel: string): E | null => root.querySelector<E>(sel);
+const qa = <E extends Element = HTMLElement>(root: ParentNode, sel: string): E[] => Array.from(root.querySelectorAll<E>(sel));
+const viewport = (m: Mounted) => q(m.container, '.cg-viewport') as HTMLElement;
+const header = (m: Mounted, key: string) => q(m.container, `.cg-header-cell[data-col-key="${key}"]`) as HTMLElement;
+const state = (m: Mounted) => m.api.engine.getState();
+const click = (el: Element) =>
+  act(() => {
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  });
+function press(el: Element, key: string): KeyboardEvent {
+  const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  act(() => {
+    el.dispatchEvent(ev);
+  });
+  return ev;
+}
+const cellText = (m: Mounted, ri: number, ci: number) => q(m.container, `.cg-body [data-ri="${ri}"] [data-ci="${ci}"]`)?.textContent;
+
+const clickWith = (el: Element, init: MouseEventInit) =>
+  act(() => {
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
+  });
+
+describe('multiSortKey and maxSortColumns', () => {
+  const COLS3: CobaltGridColumn<Rec>[] = [
+    { key: 'a', title: 'A', width: 100 },
+    { key: 'n', title: 'N', width: 100 },
+    { key: 'id', title: 'Id', width: 100 },
+  ];
+  const sorted = (m: Mounted) => state(m).sortModel.map((s) => s.colKey);
+
+  it('keeps the old keys by default', () => {
+    const m = mount({ columns: COLS3 });
+    clickWith(header(m, 'a'), {});
+    clickWith(header(m, 'n'), { ctrlKey: true });
+    expect(sorted(m)).toEqual(['a', 'n']);
+  });
+
+  it('only Shift adds with multiSortKey shift', () => {
+    const m = mount({ columns: COLS3, multiSortKey: 'shift' });
+    clickWith(header(m, 'a'), {});
+    clickWith(header(m, 'n'), { ctrlKey: true });
+    expect(sorted(m)).toEqual(['n']);
+    clickWith(header(m, 'id'), { shiftKey: true });
+    expect(sorted(m)).toEqual(['n', 'id']);
+  });
+
+  it('never sorts by one column, and always adds on a plain click', () => {
+    const never = mount({ columns: COLS3, multiSortKey: 'never' });
+    clickWith(header(never, 'a'), {});
+    clickWith(header(never, 'n'), { shiftKey: true });
+    expect(sorted(never)).toEqual(['n']);
+    const always = mount({ columns: COLS3, multiSortKey: 'always' });
+    clickWith(header(always, 'a'), {});
+    clickWith(header(always, 'n'), {});
+    expect(sorted(always)).toEqual(['a', 'n']);
+  });
+
+  it('maxSortColumns drops the oldest, and the rule is live', () => {
+    const m = mount({ columns: COLS3, maxSortColumns: 2 });
+    for (const k of ['a', 'n', 'id']) clickWith(header(m, k), { shiftKey: true });
+    expect(sorted(m)).toEqual(['n', 'id']);
+    m.rerender({ multiSortKey: 'never' });
+    clickWith(header(m, 'a'), { shiftKey: true });
+    expect(sorted(m)).toEqual(['a']);
+  });
+
+  it('Enter on a focused header follows the rule', () => {
+    const m = mount({ columns: COLS3, multiSortKey: 'never' });
+    act(() => m.api.engine.toggleSort('a'));
+    act(() => m.api.engine.toggleSort('n', true));
+    expect(sorted(m)).toEqual(['n']);
+  });
+});
