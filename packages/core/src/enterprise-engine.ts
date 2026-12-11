@@ -1206,6 +1206,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   private blockSize: number;
   private maxCachedBlocks: number;
   private cache = new Map<number, CachedBlock<T>>();
+  /** With `paging: 'cursor'`: the cursor that asks for each page, by page. Page 0 has none. */
+  private cursors = new Map<number, unknown>();
+  /** True once a response has said how many rows there are, for the query now in use. */
+  private sized = false;
   private inflight = new Map<number, Promise<void>>();
   private totalRows = 0;
   /** True when the server gave no total and more rows follow the ones known. */
@@ -1305,6 +1309,31 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     return block && row && row.id === rowId ? { block, at: place!.at, row } : null;
   }
 
+  public getBlockSize(): number {
+    return this.blockSize;
+  }
+
+  /** Change the rows in a block, for pages. Everything cached is dropped. Does not notify: the caller recomputes. */
+  public resize(blockSize: number): void {
+    const next = Number.isFinite(blockSize) && blockSize >= 1 ? Math.floor(blockSize) : this.blockSize;
+    if (next === this.blockSize) return;
+    this.blockSize = next;
+    this.previous = null;
+    this.reset();
+  }
+
+  /** True once a response has said how many rows there are, for the query now in use. */
+  public isSized(): boolean {
+    return this.sized;
+  }
+
+  /** With cursor paging: the last page that can be asked for, which is the next after the last seen. */
+  public lastReachableBlock(): number {
+    let last = 0;
+    for (const b of this.cursors.keys()) if (b > last) last = b;
+    return last;
+  }
+
   public getCachedBlockCount(): number {
     return this.cache.size + this.groups.getCachedBlockCount();
   }
@@ -1326,6 +1355,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       this.previous = null;
     }
     this.awaiting = null;
+    this.cursors.clear();
+    this.sized = false;
     this.cache.clear();
     this.places = null;
     this.inflight.clear();
@@ -1470,6 +1501,9 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       }
       this.staleInFlight.delete(b);
       if (first) this.awaiting!.add(b);
+      const cursorMode = this.dataSource.paging === 'cursor';
+      // A page can only be asked for with the cursor the page before gave
+      if (cursorMode && b > 0 && !this.cursors.has(b)) continue;
 
       const epoch = this.epoch;
       const blockStart = b * this.blockSize;
@@ -1477,13 +1511,22 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       const load = (async () => {
         const res: ServerBlockResponse<T> = await fetchBlock(
           this.dataSource,
-          { ...query, startRow: blockStart, endRow: blockEnd },
+          {
+            ...query,
+            startRow: blockStart,
+            endRow: blockEnd,
+            ...(this.dataSource.paging ? { page: b, pageSize: this.blockSize } : {}),
+            ...(cursorMode && b > 0 ? { cursor: this.cursors.get(b) } : {}),
+          },
           Boolean(cached) || this.skipCache
         );
         if (epoch !== this.epoch) return; // stale: invalidated or query changed while in flight
         if (res.grandTotal) this.grandTotal = res.grandTotal;
+        const hasNext = cursorMode && res.nextCursor !== undefined && res.nextCursor !== null;
+        if (cursorMode) this.takeCursor(b, hasNext ? res.nextCursor : undefined);
+        this.sized = true;
         const normalized = this.normalizeBlock(res.rows, blockStart);
-        ({ total: this.totalRows, more: this.more } = resolveLevelSize(res, blockStart, res.rows.length, this.blockSize, {
+        ({ total: this.totalRows, more: this.more } = resolveLevelSize(hasNext && res.hasMore === undefined ? { ...res, hasMore: true } : res, blockStart, res.rows.length, this.blockSize, {
           total: this.totalRows,
           more: this.more,
         }));
@@ -1520,6 +1563,23 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     }
 
     await Promise.all(promises);
+  }
+
+  /**
+   * Note the cursor for the page after block `b`. If the page after was reached with another
+   * cursor, the pages beyond it are from a chain that no longer holds, so they go.
+   */
+  private takeCursor(b: number, next: unknown): void {
+    if (next === undefined) {
+      for (const k of [...this.cursors.keys()]) if (k > b) this.cursors.delete(k);
+      return;
+    }
+    if (this.cursors.has(b + 1) && querySignature(this.cursors.get(b + 1)) !== querySignature(next)) {
+      for (const k of [...this.cursors.keys()]) if (k > b) this.cursors.delete(k);
+      for (const k of [...this.cache.keys()]) if (k > b) this.cache.delete(k);
+      this.places = null;
+    }
+    this.cursors.set(b + 1, next);
   }
 
   /** Wrap a block of records as rows. Keys come from `getRowId`, then `id`, then `ssrm-N`. */

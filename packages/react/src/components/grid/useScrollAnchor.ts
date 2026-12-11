@@ -55,6 +55,11 @@ export function useScrollAnchor<T>(
       }
       const top = el.scrollTop;
       const idx = rowAt(virt, count, top);
+      // A server-side row that has not arrived is a hole: there is nothing to hold on to
+      if (!rows[idx]) {
+        anchorRef.current = null;
+        return;
+      }
       anchorRef.current = {
         id: rows[idx].id,
         delta: top - virt.getRowOffset(idx),
@@ -77,7 +82,7 @@ export function useScrollAnchor<T>(
       prev.search === quickSearch &&
       prev.pagination === pagination
     ) {
-      const idx = rows.findIndex((r) => r.id === prev.id);
+      const idx = rows.findIndex((r) => r?.id === prev.id);
       if (idx >= 0) {
         const want = virt.getRowOffset(idx) + prev.delta;
         if (Math.abs(want - el.scrollTop) >= 1) el.scrollTop = want;

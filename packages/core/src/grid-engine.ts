@@ -1115,6 +1115,67 @@ export class GridEngine<T = Record<string, unknown>> {
     this.state.serverSide = on ? { ...rest, showingPrevious: true } : rest;
   }
 
+  /** Server-side paging is on: the data source asks for it, the pager is on and the rows are flat. */
+  private serverPaged(): boolean {
+    return this.ssrm !== null && this.serverSource?.paging !== undefined && this.state.pagination.enabled && !this.isServerGrouped();
+  }
+
+  /** The page last asked for, so a failed page is not asked for again by every recompute. */
+  private ssrmPage = -1;
+
+  /** Keep the model's block the size of a page while paging, and its own size otherwise. True when paging. */
+  private syncServerPaging(): boolean {
+    const ssrm = this.ssrm;
+    if (!ssrm) return false;
+    const paged = this.serverPaged();
+    const own = this.serverSource?.blockSize;
+    const want = paged ? this.state.pagination.pageSize : Number.isFinite(own) && (own as number) >= 1 ? Math.floor(own as number) : 100;
+    if (ssrm.getBlockSize() !== want) {
+      ssrm.resize(want);
+      this.ssrmBlockSize = want;
+      this.ssrmBlocks.clear();
+      this.ssrmPending.clear();
+      this.ssrmEpoch++;
+      this.ssrmPage = -1;
+    }
+    return paged;
+  }
+
+  /** One page of rows, with its page count, for the pager. */
+  private layoutServerPage(ssrm: ServerSideRowModel<T>, queryChanged: boolean): void {
+    const s = this.state;
+    const size = this.ssrmBlockSize;
+    const total = ssrm.getTotalRows();
+    const more = ssrm.hasMoreRows();
+    const cursor = this.serverSource?.paging === 'cursor';
+    let pageCount = Math.max(1, Math.ceil(total / size) + (more ? 1 : 0));
+    // Only pages whose cursor is known can be asked for
+    if (cursor) pageCount = Math.min(pageCount, ssrm.lastReachableBlock() + 1);
+    // Until a response has counted the rows, a page number cannot be said to be too high. With cursors it can.
+    let page = s.pagination.pageIndex;
+    if ((cursor || ssrm.isSized()) && page > pageCount - 1) page = pageCount - 1;
+    if (page !== s.pagination.pageIndex) s.pagination = { ...s.pagination, pageIndex: page };
+    const start = page * size;
+    const len = total > 0 && !more ? Math.max(0, Math.min(size, total - start)) : size;
+    const rows: GridRow<T>[] = new Array(len);
+    for (let i = 0; i < len; i++) {
+      const row = ssrm.getRow(start + i) ?? ssrm.getPreviousRow(start + i);
+      if (row) rows[i] = row;
+    }
+    this.setServerPrevious(ssrm.isShowingPrevious());
+    s.processedRows = rows;
+    s.visibleRows = rows;
+    s.totalRowCount = total;
+    s.filteredRowCount = total;
+    s.pageCount = pageCount;
+    this.setServerMore(more);
+    this.virtualizer.updateRows(len, this.defaultRowHeight + this.rowSpacing, undefined);
+    if (queryChanged || page !== this.ssrmPage) {
+      this.ssrmPage = page;
+      this.ensureRowsLoaded(start, start + size - 1);
+    }
+  }
+
   private recomputeServerRows(): void {
     if (this.isServerGrouped()) {
       this.recomputeServerGroups();
@@ -1122,6 +1183,7 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     const ssrm = this.ssrm as ServerSideRowModel<T>;
     const s = this.state;
+    const paged = this.syncServerPaging();
 
     const query = this.serverQuery();
     const sig = querySignature(query);
@@ -1136,6 +1198,10 @@ export class GridEngine<T = Record<string, unknown>> {
       this.ssrmPending.clear();
       // Lets the model put the rows it has on show as the previous ones, before they are dropped
       ssrm.setQuery(query);
+    }
+    if (paged) {
+      this.layoutServerPage(ssrm, queryChanged);
+      return;
     }
 
     const total = ssrm.getTotalRows();
@@ -1200,6 +1266,13 @@ export class GridEngine<T = Record<string, unknown>> {
     if (this.isServerGrouped()) {
       this.ensureServerGroupsLoaded(startRow, endRow);
       return;
+    }
+    if (this.syncServerPaging()) {
+      // The viewport is in the page. The page is the request.
+      const size = this.ssrmBlockSize;
+      const page = Math.min(this.state.pagination.pageIndex, this.serverSource?.paging === 'cursor' ? ssrm.lastReachableBlock() : Infinity);
+      startRow = page * size;
+      endRow = startRow + size - 1;
     }
     this.ssrmLastRange = [startRow, endRow];
     const first = Math.max(0, Math.floor(startRow / this.ssrmBlockSize));

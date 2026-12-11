@@ -1286,9 +1286,9 @@ Pass a `ServerDataSource` as the `serverSide` option. The grid then keeps no cli
 | `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20). |
 | `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]` (one condition each), `compoundFilter?: CompoundFilter \| null`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
 | `ServerBlockResponse<T>` | `rows: T[]`, `totalRows: number`, and for a group level `groups?: ServerGroup[]`. |
-| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), `keepPreviousRows?: boolean`, `cacheTtl?: number`, `cache?: ServerBlockCache<T>`, `levels?: ServerLevelOptions[]`, `customAggregates?: boolean`, `onLoadError?: (error: ServerLoadError) => void`, and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
-| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
-| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, `grandTotal?: Record<ColumnKey, unknown>`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
+| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), `keepPreviousRows?: boolean`, `paging?: 'page' \| 'cursor'`, `cacheTtl?: number`, `cache?: ServerBlockCache<T>`, `levels?: ServerLevelOptions[]`, `customAggregates?: boolean`, `onLoadError?: (error: ServerLoadError) => void`, and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
+| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`, and with `paging` the fields `page?: number`, `pageSize?: number` and `cursor?: unknown`. |
+| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, `nextCursor?: unknown`, `grandTotal?: Record<ColumnKey, unknown>`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
 | `ServerGroup` | `key: unknown` (`null` for empty cells), `count: number`, `aggregates?: Record<ColumnKey, unknown>`. |
 | `ServerAggregate` | `colKey: ColumnKey`, `fn: 'sum' \| 'avg' \| 'min' \| 'max' \| 'count'`, and with `customAggregates` also `'first' \| 'last' \| 'distinctCount' \| 'custom'`. |
 
@@ -1306,7 +1306,7 @@ Behaviour to know:
 - Row ids come from `getRowId(data, index)` when it is set, where `index` is the position in the whole result set. Otherwise they come from the record's `id` property, or `ssrm-<index>` when it has none. With `strictRowKeys`, a block with a missing key, or a key repeated inside the block, fails to load and shows the error overlay.
 - Rows are not stored in `rawRows`. Without `updateRows` the grid is read-only: cells do not edit, and paste, fill, clear and undo do nothing. Call `refreshServerSide()` after changing data on the server. With `updateRows`, see [Editing server-side rows](#editing-server-side-rows).
 - Groups load on demand. See [Server-side grouping](#server-side-grouping). The column menu still hides "Group by" in this mode, so set `grouping.columns` in the options or with `setGrouping`.
-- Pagination is ignored. The set filter lists only a column's `options`.
+- Pagination is ignored, unless the data source sets `paging`. See [Pages](#pages). The set filter lists only a column's `options`.
 - `exportAs` exports only the rows that are currently loaded.
 
 ### Editing server-side rows
@@ -1349,6 +1349,18 @@ Things to know:
 - Server-side groups edit too. A group row, and a totals row, never edit.
 - `@cobalt-grid/sync` is unchanged. It still pushes into the grid through `updateServerRow` and `markServerBlocksStale`.
 
+### Pages
+
+Set `paging` on the data source, and turn on the grid's `pagination`, and the grid shows one page at a time with the pager. Each page is one request of `pagination.pageSize` rows, in place of blocks, so `blockSize` is ignored. Nothing changes without `paging`, where `pagination` is still ignored for server-side data.
+
+- `paging: 'page'` asks by number. The request has `page` (from 0), `pageSize`, and `startRow` and `endRow` as always, so a server that pages by offset needs no change. Any page can be reached from any other. Pages already seen stay in the cache, up to `maxCachedBlocks`.
+- `paging: 'cursor'` asks for a page with the `cursor` that the page before it returned as `nextCursor`. The first page has no `cursor`. A response with `nextCursor` has a next page, even without `hasMore`. Without `nextCursor`, or with `null`, it is the last page. Only the pages seen and the next one can be reached, so `state.pageCount` is the number of pages seen plus the next, and a page number beyond that goes back to the last that can be asked for. The last page button goes to the next page. A refresh, or a change to the sort, filter or search, forgets the cursors and goes back to the first page.
+- The response may give `totalRows`, and then `state.pageCount` is the real number of pages. Without it the pager grows as pages are seen, as in [Unknown total](#unknown-total).
+- A change to the page size drops the cache and asks again, and answers to the old size are discarded. A change to sort, filters or search drops the pages as before.
+- `state.visibleRows` and `state.processedRows` hold the rows of the page, with holes until it arrives. `state.totalRowCount` and `state.filteredRowCount` are the rows on all pages.
+- Flat grids only. With group columns the grid loads groups as before.
+- `@cobalt-grid/sync` does not set `paging`.
+
 ### Unknown total
 
 A response may leave out `totalRows`. Say whether more follows with `hasMore`.
@@ -1389,7 +1401,7 @@ When data changes on the server, call `markServerGroupsStale(paths)` with the gr
 
 `ServerGroupTree<T>` holds the group levels and their block caches. It is the `groups` member of the enterprise engine. Its public methods are `subscribe(listener)`, `reset()`, `setQuery(query)`, `getGrandTotal()`, `bypassCache()`, `getCachedBlockCount()`, `getStaleBlockCount()`, `markStale(paths?)` and `updateRow(rowId, patch)`. You rarely need it directly.
 
-`ServerSideRowModel<T>` is the class behind the flat case. Its methods are `subscribe(listener)`, `setQuery(query)`, `isShowingPrevious()`, `getPreviousRow(index)`, `getPreviousBlocks()`, `getTotalRows()`, `hasMoreRows()`, `findRow(rowId)`, `mapRow(rowId, fn)`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
+`ServerSideRowModel<T>` is the class behind the flat case. Its methods are `subscribe(listener)`, `getBlockSize()`, `resize(blockSize)`, `isSized()`, `lastReachableBlock()`, `setQuery(query)`, `isShowingPrevious()`, `getPreviousRow(index)`, `getPreviousBlocks()`, `getTotalRows()`, `hasMoreRows()`, `findRow(rowId)`, `mapRow(rowId, fn)`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
 
 ## Group and grand totals
 

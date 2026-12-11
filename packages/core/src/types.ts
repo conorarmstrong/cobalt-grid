@@ -388,6 +388,12 @@ export interface ServerBlockRequest {
   groupKeys?: unknown[];
   /** Server-side grouping. Aggregates the groups at this level should carry. */
   aggregates?: ServerAggregate[];
+  /** With `paging` on the data source: the page asked for, from 0. `startRow` is `page * pageSize`. */
+  page?: number;
+  /** With `paging`: the rows in a page, which is also `endRow - startRow`. */
+  pageSize?: number;
+  /** With `paging: 'cursor'`: the `nextCursor` of the response for the page before. Absent for the first page. */
+  cursor?: unknown;
 }
 
 export interface ServerAggregate {
@@ -422,6 +428,11 @@ export interface ServerBlockResponse<T = Record<string, unknown>> {
    * be full. Without `totalRows`, false or absent means this block is the last.
    */
   hasMore?: boolean;
+  /**
+   * With `paging: 'cursor'`: what the request for the next page carries as `cursor`. Leave it
+   * out, or send `null`, on the last page. Without `totalRows` and `hasMore` it also says that a next page exists.
+   */
+  nextCursor?: unknown;
   /** Set when the request asked for a group level. Then `rows` is empty. */
   groups?: ServerGroup[];
   /**
@@ -511,6 +522,14 @@ export interface ServerDataSource<T = Record<string, unknown>> {
    * is true meanwhile. Flat grids only. Off by default.
    */
   keepPreviousRows?: boolean;
+  /**
+   * Show one page at a time, with the pager, when the grid's `pagination` is on. Each page is one
+   * request, of `pagination.pageSize` rows: `blockSize` is ignored. `'page'` asks by page number, and
+   * by `startRow` and `endRow` too, so a page can be reached from any other. `'cursor'` asks for the
+   * page after the one before it with the `cursor` that came back, so only the pages seen and the next
+   * one can be reached. A refresh then goes back to the first page. Flat grids only. Off by default.
+   */
+  paging?: 'page' | 'cursor';
   /**
    * Ask the server for every column's `aggFunc` in `aggregates`, not only `sum`, `avg`, `min`, `max`
    * and `count`. A function `aggFunc` goes as `fn: 'custom'`. For group rows and the grand total.
