@@ -1,4 +1,4 @@
-import type { ColumnDef, GridRow, GridState } from '@cobalt-grid/core';
+import type { ColumnDef, ExportExtraCell, ExportShape, GridRow, GridState, XlsxSheetOptions } from '@cobalt-grid/core';
 
 /** Which rows and columns an export holds, and how the file is made. */
 export interface ExportOptions {
@@ -29,6 +29,38 @@ export interface ExportOptions {
   signal?: AbortSignal;
   /** With `allFromServer`: called after each block with the rows read so far. */
   onProgress?: (progress: { loaded: number; total?: number }) => void;
+  /** Returns what to write in a cell. See `ExportShape.processCell`. Does not change the grid's data. */
+  processCell?: ExportShape<any>['processCell'];
+  /** Return `true` to leave a row out of the file. */
+  skipRow?: ExportShape<any>['skipRow'];
+  /** XLSX: lines of text above the header, one array per row. */
+  prependRows?: ExportExtraCell[][];
+  /** XLSX: lines of text below the data, one array per row. */
+  appendRows?: ExportExtraCell[][];
+  /** XLSX: write a header row for each level of `groupHeader`, with the cells merged. Default false. */
+  groupHeaders?: boolean;
+  /** XLSX: merge the cells that `colSpan` and `rowSpan` cover. Default false. */
+  mergeCells?: boolean;
+  /** XLSX: freeze this many columns at the left. Default 0. */
+  freezeColumns?: number;
+  /** XLSX: give columns an outline level from their `groupHeader`, so Excel can fold them. Default false. */
+  columnOutline?: boolean;
+  /** XLSX: make links of text that starts with `http://`, `https://` or `mailto:`, or of what the function returns. Default false. */
+  hyperlinks?: XlsxSheetOptions<any>['hyperlinks'];
+  /** XLSX: put a picture in cells that hold a `data:image` PNG, JPEG or GIF URL, or what the function returns. Default false. */
+  images?: XlsxSheetOptions<any>['images'];
+}
+
+/** What `onBeforeExport` and `onAfterExport` are told. */
+export interface ExportEventParams {
+  format: 'csv' | 'xlsx' | 'json' | 'pdf';
+  /** File name without the extension. */
+  filename: string;
+  /** The options the export was asked for. */
+  options: ExportOptions;
+  /** Rows in the file, after `skipRow`. Group and total rows count. */
+  rowCount: number;
+  columnCount: number;
 }
 
 /** The rows and columns an export holds. Server rows that have not loaded are left out. */
