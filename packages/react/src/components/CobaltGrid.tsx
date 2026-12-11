@@ -774,12 +774,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     announcedElsewhere.current = now;
   }, [state.pendingChanges.elsewhere, state.columns, t]);
   const firstFilterAnnounce = useRef(true);
+  const localeRef = useRef(gridOptions.locale);
+  localeRef.current = gridOptions.locale;
   useEffect(() => {
     if (firstFilterAnnounce.current) {
       firstFilterAnnounce.current = false;
       return;
     }
-    setAnnouncement(t('announceFiltered', { n: state.filteredRowCount.toLocaleString(gridOptions.locale) }));
+    setAnnouncement(t('announceFiltered', { n: state.filteredRowCount.toLocaleString(localeRef.current) }));
   }, [state.filters, state.quickSearch, state.filteredRowCount, t]);
 
   // Keep the toolbar search box in step with external changes
