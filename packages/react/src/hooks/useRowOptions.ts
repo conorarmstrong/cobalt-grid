@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect.js';
 import { scrollTopToVirtual, virtualToScrollTop, type GridEngine, type GridRow } from '@cobalt-grid/core';
 
@@ -23,12 +24,19 @@ export interface UseRowOptionsInput<T> {
  */
 export function useRowOptions<T>(opts: UseRowOptionsInput<T>): void {
   const { engine, viewportRef, getRowHeight, rowSpacing, selectionMode, isRowSelectable } = opts;
+  // An engine you own may have been set up with these options, so they are left alone until a prop is used
+  const selectionUsed = useRef(false);
+  const sizingUsed = useRef(false);
+  if (selectionMode !== undefined || isRowSelectable !== undefined) selectionUsed.current = true;
+  if (getRowHeight !== undefined || rowSpacing !== undefined) sizingUsed.current = true;
 
   useIsomorphicLayoutEffect(() => {
+    if (!selectionUsed.current) return;
     engine.setSelectionOptions({ selectionMode, isRowSelectable: isRowSelectable ?? null });
   }, [engine, selectionMode, isRowSelectable]);
 
   useIsomorphicLayoutEffect(() => {
+    if (!sizingUsed.current) return;
     const spacing = Math.max(0, Math.round(rowSpacing ?? 0));
     const fn = getRowHeight ?? null;
     if (spacing === engine.getRowSpacing() && fn === engine.getRowHeightFn()) return;

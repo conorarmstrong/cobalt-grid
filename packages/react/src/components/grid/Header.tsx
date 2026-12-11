@@ -500,7 +500,7 @@ function HeaderInner<T>({
       <div className="cg-header-row" role="row" aria-rowindex={1}>
         {leading('cg-header-cell', {
           corner: (
-            <button type="button" className="cg-rn-corner" aria-label={t('rowNumbersCorner')} title={t('rowNumbersCorner')} onClick={() => ctx.selectAllCells?.()} />
+            <button type="button" className="cg-rn-corner" tabIndex={-1} aria-label={t('rowNumbersCorner')} title={t('rowNumbersCorner')} onClick={() => ctx.selectAllCells?.()} />
           ),
           select: single ? null : (
             <input
