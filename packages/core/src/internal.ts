@@ -3,6 +3,7 @@
  * in any release.
  */
 export * from './internal/clipboard-text.js';
+export * from './internal/dev.js';
 export * from './internal/filter-text.js';
 export * from './internal/percent.js';
 export * from './internal/scroll.js';

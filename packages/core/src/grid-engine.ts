@@ -34,6 +34,8 @@ import { querySignature } from './server-total.js';
 import { ServerEdits, type ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
 import { TransactionQueue } from './transaction-queue.js';
+import { isDevelopment } from './internal/dev.js';
+import type { DevCheckInput } from './dev-warnings.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
 import {
   CellAddress,
@@ -309,7 +311,16 @@ export class GridEngine<T = Record<string, unknown>> {
 
     this.recompute(false);
     this.warnFilterProblems();
+    this.devCheck(['columns', 'rows', 'tree', 'grouping', 'sort']);
     if (this.ssrm) this.ensureRowsLoaded(0, this.ssrmBlockSize - 1);
+  }
+
+  /** Checks for settings that look wrong, in development only. The checks load on demand and never throw. */
+  private devCheck(parts: DevCheckInput<T>['parts']): void {
+    if (!isDevelopment()) return;
+    import('./dev-warnings.js')
+      .then((m) => m.checkDevelopment({ state: this.state, hasGetRowId: this.getRowId !== undefined, parts }))
+      .catch(() => undefined);
   }
 
   /** Release subscriptions (server-side row model). */
@@ -1493,6 +1504,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.held = null;
     this.state.rawRows = normalized;
     this.autoRowIndex = rows.length;
+    this.devCheck(['rows']);
     // Row data objects are shared with the caller, not copied. A caller that mutated
     // them in place and passed them again must not get stale cached search text.
     this.searchCache = new WeakMap();
@@ -2251,6 +2263,7 @@ export class GridEngine<T = Record<string, unknown>> {
   public setColumns(columns: ColumnDef<T>[]): void {
     const s = this.state;
     this.baseColumns = columns;
+    this.devCheck(['columns', 'grouping', 'sort']);
     s.columns = this.withFormat(columns);
     // Keep the user's ordering for columns that still exist; append new ones
     const incoming = new Set(columns.map((c) => c.key));
@@ -2596,6 +2609,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public setGrouping(grouping: Partial<GridState<T>['grouping']>): void {
     this.state.grouping = { ...this.state.grouping, ...grouping };
+    this.devCheck(['grouping']);
     this.recompute(true);
   }
 
@@ -2618,6 +2632,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public setTreeData(treeData: Partial<GridState<T>['treeData']>): void {
     this.state.treeData = { ...this.state.treeData, ...treeData };
+    this.devCheck(['tree']);
     this.recompute(true);
   }
 

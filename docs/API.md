@@ -819,6 +819,20 @@ With `pagination.enabled`, the status bar shows a pager.
 
 Each standalone component also exports its props type: `SparklineProps`, `IntegratedChartProps`, `KanbanViewProps`, `GanttViewProps` and `CalendarViewProps`. Their props are listed under [Standalone React components](#standalone-react-components).
 
+## Development warnings
+
+When `NODE_ENV` is `development`, the grid logs a `console.warn` for settings that look wrong. Each message is logged once. Nothing runs in any other build, and no warning can throw or change how the grid behaves. A plain browser page with no `process` logs nothing. The checks load on demand, so they add nothing to the first load.
+
+| Warning | When |
+| --- | --- |
+| Repeated column key, or a column with no key | Creation and `setColumns`. |
+| Two rows share a key | Creation and `setRows`, over the first 50,000 rows. Without `strictRowKeys` the grid keeps both rows. |
+| Rows with no `id` and no `getRowId` | Creation and `setRows`. Each key is then the row's position, so keys move between records on a sort or insert. |
+| `treeData` is on with neither `getDataPath` nor `parentIdField` | Creation and `setTreeData`. |
+| Grouping or sorting uses a column that does not exist | Creation, `setColumns` and `setGrouping`. |
+| A filter does nothing useful | See `getFilterProblems`. |
+| `columns` or `serverSide` is a new object on 10 renders within 2 seconds | The React component. Define them outside the component or wrap them in `useMemo`. |
+
 ## Test helpers
 
 Pure DOM functions for tests, exported from the React package. Each takes the grid element or a container around it. Set `testIds` on the grid first. A virtualised grid draws only the rows in view, so a row outside the view returns `null`.
