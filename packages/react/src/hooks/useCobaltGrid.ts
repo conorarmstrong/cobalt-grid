@@ -10,7 +10,6 @@ import {
   formulasPart,
   computeSmartFill,
   type FillRule,
-  createEnterprisePipelineHook,
   type EnterpriseLabels,
   getCellValue,
   isRemoteRowSource,
@@ -44,6 +43,7 @@ import {
   type StaleCheck,
   type ValidationResult,
 } from '@cobalt-grid/core';
+import { createLazyEnterpriseHook } from '@cobalt-grid/core/internal';
 import { useColumnSettings } from './useColumnSettings.js';
 import { useLiveSettings } from './useLiveSettings.js';
 import { useDevWarnings } from './useDevWarnings.js';
@@ -265,7 +265,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const sheetRef = useRef<FormulaSheet<T> | null>(null);
   const historyRef = useRef<HistoryManager | null>(null);
   const auditRef = useRef<AuditGovernanceManager | null>(null);
-  const enterpriseRef = useRef<ReturnType<typeof createEnterprisePipelineHook<T>> | null>(null);
+  const enterpriseRef = useRef<ReturnType<typeof createLazyEnterpriseHook<T>> | null>(null);
 
   if (!engineRef.current) {
     if (options.engine) {
@@ -277,7 +277,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           ? { ...options.serverSide, getRows: () => new Promise<never>(() => undefined) }
           : options.serverSide;
       const eng = new GridEngine<T>(serverSide === options.serverSide ? options : { ...options, serverSide });
-      const enterprise = createEnterprisePipelineHook<T>({ labels: options.labels });
+      const enterprise = createLazyEnterpriseHook<T>({ labels: options.labels });
       enterpriseRef.current = enterprise;
       eng.registerPipelineHook(enterprise);
       engineRef.current = eng;

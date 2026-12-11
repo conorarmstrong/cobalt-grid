@@ -1,5 +1,5 @@
 import { compileColumnFilter } from './data-pipeline.js';
-import type { CellSpanInfo } from './enterprise-engine.js';
+import type { CellSpanInfo } from './cell-spans.js';
 import type { ColumnDef, ColumnKey, FilterCondition, GridRow, RowId } from './types.js';
 
 // Notes, merged cells and conditional formats for a sheet. Plain data and pure functions, so a

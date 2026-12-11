@@ -5,7 +5,6 @@ import {
   exportPart,
   formulasPart,
   GridEngine,
-  createEnterprisePipelineHook,
   exportToCSV,
   exportToJSON,
   exportToMarkdown,
@@ -49,7 +48,7 @@ import {
 import { createTranslator, type LocaleText, type Translate } from './locale.js';
 import { MenuController } from './menu.js';
 import { Pager } from './pager.js';
-import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
+import { ZOOM_MAX, ZOOM_MIN, clampZoom, createLazyEnterpriseHook, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { SelectionController, isFormField, normalizeRect } from './selection.js';
 import { SpanCache } from './spans.js';
 import { SHADOW_STYLES } from './styles.js';
@@ -199,7 +198,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     super();
     this.shadow = this.attachShadow({ mode: 'open' });
     this.engine = new GridEngine<T>({ columns: [], rows: [] });
-    this.engine.registerPipelineHook(createEnterprisePipelineHook<T>());
+    this.engine.registerPipelineHook(createLazyEnterpriseHook<T>());
     this.ctx = {
       engine: this.engine,
       t: (key, vars) => this.tr(key, vars),

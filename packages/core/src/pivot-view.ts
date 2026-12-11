@@ -1,4 +1,5 @@
 import { plainText } from './dates.js';
+import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
 import { getCellValue } from './data-pipeline.js';
 import type {
   AggregationFnName,
@@ -299,7 +300,7 @@ export interface OutlineOptions<T> {
   nPivot: number;
 }
 
-export const PIVOT_GROUP_PREFIX = 'pivot-group::';
+export { PIVOT_GROUP_PREFIX };
 
 /**
  * Arranges the rows of a pivot as an outline: a row for each group above the last row group

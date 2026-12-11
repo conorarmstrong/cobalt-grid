@@ -2,6 +2,7 @@
  * Code the React grid and the custom element share. It is not part of the public API and may change
  * in any release.
  */
+export * from './enterprise-hook.js';
 export * from './filter-match.js';
 export * from './internal/clipboard-text.js';
 export * from './internal/dev.js';

@@ -17,7 +17,7 @@ import {
   formulasPart,
   formatCellValue,
   getCellValue,
-  getPivotRecords,
+  enterprisePart,
   parseClipboardMatrix,
   isCellEditable,
   labelTotalRows,
@@ -2678,7 +2678,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     const pivotColumn = s.visibleColumns[colIndex];
     if (onPivotDrillDown && s.pivot.enabled && menuRow && pivotColumn) {
-      const records = getPivotRecords(menuRow, pivotColumn);
+      const records = enterprisePart.get()?.getPivotRecords(menuRow, pivotColumn) ?? [];
       if (records.length > 0) {
         items.push(
           { kind: 'separator', key: 'separatorPivot' },

@@ -35,17 +35,18 @@ import {
   type ChangeReason,
   type ChangeTarget,
 } from './pending-changes.js';
-import { ServerSideRowModel } from './enterprise-engine.js';
-import { fetchAllServerRows, type ServerFetchOptions, type ServerFetchResult } from './server-export.js';
-import { PIVOT_GROUP_PREFIX } from './pivot-view.js';
+import type { ServerSideRowModel } from './enterprise-engine.js';
+import { enterprisePart } from './lazy.js';
+import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
+import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
 import { querySignature } from './server-total.js';
-import { ServerEdits, type ServerEditHost } from './server-edits.js';
+import type { ServerEdits, ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
 import { TransactionQueue } from './transaction-queue.js';
 import { isDevelopment } from './internal/dev.js';
 import type { DevCheckInput } from './dev-warnings.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
-import { buildGroupMembers, groupMemberKey, sameMembersKey, type GroupMembers, type GroupMembersKey } from './group-selection.js';
+import { groupMemberKey, sameMembersKey, type GroupMembers, type GroupMembersKey } from './group-member-key.js';
 import { normaliseSelectAllScope, selectAllQuery } from './select-all.js';
 import {
   CellAddress,
@@ -92,6 +93,8 @@ export interface RowPipelineHook<T = Record<string, unknown>> {
   grandTotal?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T> | null;
   /** The pinned grand totals row for values the server worked out, by column key, or null for none. */
   serverGrandTotal?: (values: Record<ColumnKey, unknown>, state: GridState<T>) => GridRow<T> | null;
+  /** For a hook that loads its code later: calls `notify` when it has, and returns a way to stop. */
+  onReady?: (notify: () => void) => () => void;
 }
 
 const STATE_SCHEMA_VERSION = 1;
@@ -357,11 +360,7 @@ export class GridEngine<T = Record<string, unknown>> {
       };
     }
 
-    if (options.serverSide) {
-      this.ssrm = this.makeServerModel(options.serverSide);
-      this.ssrmBlockSize = options.serverSide.blockSize ?? 100;
-      this.ssrmUnsub = this.ssrm.subscribe(() => this.recompute(true, 'rows'));
-    }
+    if (options.serverSide) this.startServer(options.serverSide);
 
     this.virtualizer = new GridVirtualizer<T>({
       rowCount: 0,
@@ -425,25 +424,58 @@ export class GridEngine<T = Record<string, unknown>> {
     // Edits belong to the source they were made on
     this.serverEdits = null;
     this.state.pendingChanges = emptyPendingChanges();
-    if (source) {
-      this.ssrm = this.makeServerModel(source);
-      this.ssrmBlockSize = source.blockSize ?? 100;
-      this.ssrmUnsub = this.ssrm.subscribe(() => this.recompute(true, 'rows'));
-    }
+    this.serverStarting = null;
+    if (source) this.startServer(source);
     this.recompute(true, 'rows');
     if (this.ssrm) this.ensureRowsLoaded(0, this.ssrmBlockSize - 1);
   }
 
+  private serverStarting: ServerDataSource<T> | null = null;
+
+  /**
+   * Makes the row model for a data source. It loads with the first server-side grid, so when it
+   * has not loaded yet the grid shows its loading state and takes the source when the part arrives.
+   */
+  private startServer(source: ServerDataSource<T>): void {
+    const mod = enterprisePart.get();
+    if (mod) {
+      this.attachServer(source, mod);
+      return;
+    }
+    this.serverStarting = source;
+    enterprisePart.load().then(
+      (loaded) => {
+        if (this.serverStarting !== source) return;
+        this.serverStarting = null;
+        this.attachServer(source, loaded);
+        this.recompute(true, 'rows');
+        this.ensureRowsLoaded(0, this.ssrmBlockSize - 1);
+      },
+      (error: unknown) => {
+        if (this.serverStarting !== source) return;
+        this.serverStarting = null;
+        this.state.serverSide = { ...this.state.serverSide, loading: false, error: error instanceof Error ? error.message : String(error) };
+        this.recompute(true, 'rows');
+      }
+    );
+  }
+
+  private attachServer(source: ServerDataSource<T>, mod: NonNullable<ReturnType<typeof enterprisePart.get>>): void {
+    this.ssrm = this.makeServerModel(source, mod);
+    this.ssrmBlockSize = source.blockSize ?? 100;
+    this.ssrmUnsub = this.ssrm.subscribe(() => this.recompute(true, 'rows'));
+  }
+
   /** The row model for a data source, and the route for edits when the source takes them. */
-  private makeServerModel(source: ServerDataSource<T>): ServerSideRowModel<T> {
+  private makeServerModel(source: ServerDataSource<T>, mod: NonNullable<ReturnType<typeof enterprisePart.get>>): ServerSideRowModel<T> {
     this.serverSource = source;
-    const model = new ServerSideRowModel<T>(source, {
+    const model = new mod.ServerSideRowModel<T>(source, {
       getRowId: this.getRowId,
       strictRowKeys: this.strictRowKeys,
       fieldFor: (colKey) => this.state.columns.find((c) => c.key === colKey)?.field ?? colKey,
       decorate: (row) => (this.serverEdits ? this.serverEdits.decorate(row) : row),
     });
-    if (source.updateRows || source.addRows || source.removeRows) this.serverEdits = new ServerEdits<T>(source, this.serverEditHost());
+    if (source.updateRows || source.addRows || source.removeRows) this.serverEdits = new mod.ServerEdits<T>(source, this.serverEditHost());
     if (source.updateRows) this.state.serverSide = { ...this.state.serverSide, editable: true };
     return model;
   }
@@ -542,15 +574,18 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Register an extensible pipeline hook (used by Grouping, Tree, Pivot, Master-Detail, Formulas). */
   public registerPipelineHook(hook: RowPipelineHook<T>): () => void {
     this.pipelineHooks.push(hook);
+    const stopReady = hook.onReady?.(() => this.recompute(true));
     try {
       this.recompute(true);
     } catch (err) {
       // A hook that throws on registration must not stay in the pipeline.
+      stopReady?.();
       this.pipelineHooks = this.pipelineHooks.filter((h) => h !== hook);
       this.recompute(true);
       throw err;
     }
     return () => {
+      stopReady?.();
       this.pipelineHooks = this.pipelineHooks.filter((h) => h !== hook);
       this.recompute(true);
     };
@@ -1492,8 +1527,11 @@ export class GridEngine<T = Record<string, unknown>> {
    * export of all rows. With `maxRows` the result may stop short and say so.
    */
   public fetchServerRows(options?: ServerFetchOptions): Promise<ServerFetchResult<T>> {
-    if (!this.serverSource) return Promise.reject(new Error('The grid has no server-side data source'));
-    return fetchAllServerRows(this.serverSource, this.serverQuery(), this.getRowId, options);
+    const source = this.serverSource;
+    if (!source) return Promise.reject(new Error('The grid has no server-side data source'));
+    const { getRowId } = this;
+    const query = this.serverQuery();
+    return enterprisePart.load().then((mod) => mod.fetchAllServerRows(source, query, getRowId, options));
   }
 
   /** Server-side mode: drop every cached block and refetch the current viewport. */
@@ -2791,7 +2829,7 @@ export class GridEngine<T = Record<string, unknown>> {
   private membersFor(): GroupMembers<T> {
     const s = this.state;
     const key: GroupMembersKey<T> = { sorted: this.sortedRows, columns: s.columns, groupColumns: s.grouping.columns, tree: s.treeData };
-    if (!this.groupMembers || !sameMembersKey(this.groupMembers.key, key)) this.groupMembers = { key, members: buildGroupMembers(key) };
+    if (!this.groupMembers || !sameMembersKey(this.groupMembers.key, key)) this.groupMembers = { key, members: enterprisePart.get()?.buildGroupMembers(key) ?? { rows: [], runs: new Map() } };
     return this.groupMembers.members;
   }
 

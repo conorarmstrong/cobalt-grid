@@ -1,4 +1,4 @@
-import { computeAggregation } from './enterprise-engine.js';
+import { computeAggregation } from './aggregation.js';
 import { formatCellValue, getCellValue } from './data-pipeline.js';
 import type { ColumnDef, ColumnFooter, GridRow } from './types.js';
 
