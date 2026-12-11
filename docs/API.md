@@ -802,7 +802,7 @@ The cell, header and group events are delegated: the grid adds one listener each
 | `ColumnPinnedEvent` | `colKey`, `pinned` (`'left'`, `'right'` or `null`). |
 | `ColumnVisibilityEvent` | `colKey`, `visible`. |
 
-`ColumnEventHandlers` lists the four callbacks.
+`ColumnEventHandlers` lists the four callbacks. `ScrollEventHandlers` lists `onBodyScroll`, `onViewportChanged` and `onFirstDataRendered`.
 
 ### Stopping an action
 
@@ -822,21 +822,21 @@ The toolbar Clear filters button, grouping by dragging to the panel and column g
 
 ### Changing keys
 
-`keyboardShortcuts` is an object of `ShortcutAction` names. Each value is a `ShortcutKeys`: a key such as `'Ctrl+Shift+Z'`, a list of keys, or `false` to switch the action off. An action you leave out keeps its keys. Pass a new object to change them, as the grid reads it by identity.
+`keyboardShortcuts` is an object of `ShortcutAction` names. Mod means Ctrl or Cmd in the table. Each value is a `ShortcutKeys`: a key such as `'Ctrl+Shift+Z'`, a list of keys, or `false` to switch the action off. An action you leave out keeps its keys. Pass a new object to change them, as the grid reads it by identity.
 
 | Action | Default keys | What it does |
 | --- | --- | --- |
-| `undo` | `Mod+Z` | Undo. |
-| `redo` | `Mod+Shift+Z`, `Mod+Y` | Redo. |
-| `selectAll` | `Mod+A` | Select every cell. |
-| `find` | `Mod+F` | Open the find bar, with `enableFind`. |
-| `fillDown` | `Mod+D` | Fill the selection down from its first row. |
-| `startEdit` | `Enter`, `F2` | Open the editor, or open or close a group or tree row. |
-| `clearCells` | `Delete`, `Backspace` | Blank the selected cells. |
-| `contextMenu` | `ContextMenu`, `Shift+F10` | Open the cell menu. |
-| `columnMenu` | `Alt+ArrowDown` | Open the column menu. |
+| `undo` | Mod + Z | Undo. |
+| `redo` | Mod + Shift + Z, Mod + Y | Redo. |
+| `selectAll` | Mod + A | Select every cell. |
+| `find` | Mod + F | Open the find bar, with `enableFind`. |
+| `fillDown` | Mod + D | Fill the selection down from its first row. |
+| `startEdit` | Enter, F2 | Open the editor, or open or close a group or tree row. |
+| `clearCells` | Delete, Backspace | Blank the selected cells. |
+| `contextMenu` | The Menu key, Shift + F10 | Open the cell menu. |
+| `columnMenu` | Alt + Down | Open the column menu. |
 
-Write a key as modifiers and a key joined by `+`. The modifiers are `Ctrl`, `Cmd`, `Meta` and `Mod`, which all mean Ctrl or Cmd as everywhere else in the grid, then `Shift` and `Alt`. The key is a `KeyboardEvent.key` value, or a letter, not case sensitive. `Space`, `Esc`, `Del`, `Up`, `Down`, `Left` and `Right` are accepted. Modifiers must match exactly, so `'Ctrl+K'` does not fire for Ctrl + Shift + K. A set action replaces its default keys. To keep one and add another, list both. A key that has no action does nothing. Copy, cut and paste follow the browser's own clipboard events and cannot be changed here. Arrow keys, Home, End, Page Up, Page Down and Tab are steered with `navigateToNextCell`. Keys in an editor, the find bar and menus are not changed.
+Write a key as modifiers and a key joined by `+`. The modifiers are Ctrl, Cmd, Meta and Mod, which all mean Ctrl or Cmd as everywhere else in the grid, then `Shift` and `Alt`. The key is a `KeyboardEvent.key` value, or a letter, not case sensitive. Space, Esc, Del, Up, Down, Left and Right are accepted as names for those keys. Modifiers must match exactly, so `'Ctrl+K'` does not fire for Ctrl + Shift + K. A set action replaces its default keys. To keep one and add another, list both. A key that has no action does nothing. Copy, cut and paste follow the browser's own clipboard events and cannot be changed here. Arrow keys, Home, End, Page Up, Page Down and Tab are steered with `navigateToNextCell`. Keys in an editor, the find bar and menus are not changed.
 
 `navigateToNextCell` gets `NavigateParams`: `key`, `previousCell`, `nextCell`, `event` and `api`. `nextCell` is where the grid would go, which is `previousCell` at an edge, and `null` for Tab at the last cell or Shift + Tab at the first, where focus would leave the grid. Return a `{ rowIndex, colIndex }` to go there instead. Return `false` or `null` to stay, which for Tab keeps focus in the grid. Return nothing to let the grid go on. Shift extends the selection to the cell you return, as it does for the grid's own move. The result type is `NavigateResult`. To handle other keys, use `onCellKeyDown`.
 
@@ -2483,6 +2483,12 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `findPrev` | Previous match |
 | `findClose` | Close find |
 | `findCappedNote` | Search stopped at {n} matches. Narrow the text. |
+| `announceEdited` | {col} set to {value} |
+| `announceEmptyValue` | empty |
+| `announceCellsChanged` | {n} cells changed |
+| `announceUndone` | Undone |
+| `announceRedone` | Redone |
+| `announceSelection` | {n} cells selected, {rows} by {cols} |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |
