@@ -563,6 +563,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
 
     // ---------- Mouse: scroll at the edge of a selection drag, and of an HTML5 drag ----------
     let mouseDown = false;
+    let dragging = false;
     let mx = 0;
     let my = 0;
     const mouseScroll = scroller('both', (x, y, scrolled) => {
@@ -574,16 +575,25 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
     });
     const mouseMove = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
+      // Let go where the page could not see it, such as outside the window
+      if (e.buttons === 0) return mouseUp();
+      // A press that has not moved is a click, which must not scroll a row at the edge away from under it
+      if (!dragging && Math.hypot(e.clientX - mx, e.clientY - my) < 4) return;
       mx = e.clientX;
       my = e.clientY;
-      mouseScroll.move(mx, my);
+      if (!dragging) {
+        dragging = true;
+        mouseScroll.start(mx, my);
+      } else mouseScroll.move(mx, my);
     };
     const mouseUp = () => {
       mouseDown = false;
+      dragging = false;
       mouseScroll.stop();
       window.removeEventListener('pointermove', mouseMove);
       window.removeEventListener('pointerup', mouseUp);
       window.removeEventListener('pointercancel', mouseUp);
+      window.removeEventListener('blur', mouseUp);
     };
     cleanups.push(mouseUp);
 
@@ -634,7 +644,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
         window.addEventListener('pointermove', mouseMove);
         window.addEventListener('pointerup', mouseUp);
         window.addEventListener('pointercancel', mouseUp);
-        mouseScroll.start(mx, my);
+        window.addEventListener('blur', mouseUp);
         return;
       }
       if (!e.isPrimary) return;

@@ -137,4 +137,34 @@ describe('features together', () => {
     expect(error).not.toHaveBeenCalled();
     error.mockRestore();
   });
+
+  it('Enter on a link in an actions column reaches the link', async () => {
+    await mount({ columns: [{ key: 'do', title: 'Do', dataType: 'actions', actions: () => [{ key: 'x', label: 'Open', href: '/x' }] }] });
+    pick(0, 0);
+    const link = cell(0, 0).querySelector('a')!;
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => void link.dispatchEvent(e));
+    expect(e.defaultPrevented).toBe(false);
+  });
+
+  it('a grand total goes out with every row, and not with a few', async () => {
+    const texts: Blob[] = [];
+    URL.createObjectURL = vi.fn((b: Blob) => (texts.push(b), 'blob:x')) as never;
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const read = (b: Blob) =>
+      new Promise<string>((done) => {
+        const r = new FileReader();
+        r.onload = () => done(String(r.result));
+        r.readAsText(b);
+      });
+    await mount({ grandTotal: 'bottom', enableRowSelection: true });
+    await act(() => api.exportAs('csv'));
+    act(() => api.engine.setSelectedRowIds([1]));
+    await act(() => api.exportAs('csv', { rows: 'selected' }));
+    const lines = (t: string) => t.trim().split(/\r?\n/).length;
+    expect(lines(await read(texts[0]))).toBe(5);
+    expect(lines(await read(texts[1]))).toBe(2);
+    vi.restoreAllMocks();
+  });
 });

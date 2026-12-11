@@ -298,6 +298,20 @@ test.describe('touch on the body', () => {
 });
 
 test.describe('scrolling while dragging a selection', () => {
+  test('a press held on a cell at the bottom edge is a click, and scrolls nothing', async ({ page }) => {
+    await openTouch(page);
+    await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => r.name.includes('touchInput')));
+    await page.waitForTimeout(150);
+    const box = (await viewport(page).boundingBox())!;
+    const c = await centre(cell(page, 1, 1));
+    await page.mouse.move(c.x, box.y + box.height - 22);
+    await page.mouse.down();
+    await page.waitForTimeout(500);
+    await page.mouse.up();
+    expect(await scrollTop(page)).toBe(0);
+    await expect(page.locator('.cg-cell-in-range')).toHaveCount(1);
+  });
+
   test('a mouse drag past the bottom edge scrolls, faster the further it goes', async ({ page }) => {
     await openTouch(page);
     const box = (await viewport(page).boundingBox())!;

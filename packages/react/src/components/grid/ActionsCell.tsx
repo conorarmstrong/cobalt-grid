@@ -74,6 +74,11 @@ export function ActionsCell<T>({ row, col, t, openMenu }: ActionsCellProps<T>) {
       e.currentTarget.closest<HTMLElement>('[role="grid"], [role="treegrid"]')?.focus({ preventScroll: true });
       return;
     }
+    // The grid would take these for the cell, and the button or link would never be pressed
+    if (key === 'Enter' || key === ' ') {
+      e.stopPropagation();
+      return;
+    }
     if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
     const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(BUTTON));
     if (buttons.length === 0) return;

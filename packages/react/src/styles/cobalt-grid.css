@@ -2637,20 +2637,16 @@
   inset: calc((var(--cg-hit-min) - 18px) / -2);
 }
 
-/* The cell clips what is outside it, so the fill handle's room is inside, towards the cell */
-.cg-fill-handle::after {
-  content: '';
-  position: absolute;
-  inset-block: calc(8px - var(--cg-hit-min)) 0;
-  inset-inline: calc(8px - var(--cg-hit-min)) 0;
-}
-
+/* The cell clips what is outside it, so the fill handle's room is inside, towards the cell. After touch only:
+   with a mouse it would take clicks meant for the cell. */
 .cg-root.cg-touch .cg-fill-handle {
   width: 12px;
   height: 12px;
 }
 
 .cg-root.cg-touch .cg-fill-handle::after {
+  content: '';
+  position: absolute;
   inset-block: calc(12px - var(--cg-hit-min)) 0;
   inset-inline: calc(12px - var(--cg-hit-min)) 0;
 }

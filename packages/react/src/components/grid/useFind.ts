@@ -63,6 +63,8 @@ export function useFind<T>(o: UseFindOptions<T>): UseFindResult {
 
   const search = useRef<FindSearch | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openRef = useRef(false);
   const run = useRef(0);
   const indexRef = useRef(-1);
   const queryRef = useRef('');
@@ -74,6 +76,8 @@ export function useFind<T>(o: UseFindOptions<T>): UseFindResult {
   const stop = () => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
+    if (showTimer.current !== null) clearTimeout(showTimer.current);
+    showTimer.current = null;
     run.current++;
   };
 
@@ -106,7 +110,7 @@ export function useFind<T>(o: UseFindOptions<T>): UseFindResult {
       if (pg.enabled && page !== pg.pageIndex) {
         engine.setPagination({ pageIndex: page });
         // The page draws on the next render, and the scroll needs its rows
-        setTimeout(show, 0);
+        showTimer.current = setTimeout(show, 0);
       } else show();
     },
     [engine, stateRef]
@@ -188,6 +192,7 @@ export function useFind<T>(o: UseFindOptions<T>): UseFindResult {
   startRef.current = start;
 
   const openBar = useCallback(() => {
+    openRef.current = true;
     setOpen(true);
     setFocusTick((n) => n + 1);
   }, []);
@@ -196,6 +201,7 @@ export function useFind<T>(o: UseFindOptions<T>): UseFindResult {
     stop();
     search.current = null;
     indexRef.current = -1;
+    openRef.current = false;
     setOpen(false);
     setIndex(-1);
     setHighlight(null);
@@ -229,6 +235,7 @@ export function useFind<T>(o: UseFindOptions<T>): UseFindResult {
   const api: FindApi = {
     find: (text) => {
       if (!live.current.enabled) return Promise.resolve(0);
+      openRef.current = true;
       setOpen(true);
       setQuery(text);
       return new Promise<number>((resolve) => {
@@ -239,7 +246,7 @@ export function useFind<T>(o: UseFindOptions<T>): UseFindResult {
     findNext: () => step(1),
     findPrevious: () => step(-1),
     closeFind: () => {
-      if (open) close();
+      if (openRef.current) close();
     },
   };
 

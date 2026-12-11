@@ -1087,7 +1087,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const base = options.filename ?? 'grid-export';
     const cut: string[] = [];
     // The pinned grand total is part of a CSV or XLSX file, as the first or last row
-    const grand = s.pinnedTopRows.concat(s.pinnedBottomRows).find((r) => r.total === 'grand');
+    // It adds up every row, so it belongs with every row
+    const grand = (options.rows ?? 'all') === 'all' ? s.pinnedTopRows.concat(s.pinnedBottomRows).find((r) => r.total === 'grand') : undefined;
     const withGrand =
       grand && (format === 'csv' || format === 'xlsx')
         ? grand.kind === 'pinned-top'

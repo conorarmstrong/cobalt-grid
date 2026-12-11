@@ -114,6 +114,8 @@ export function ConditionEditor<T>({ column, engine, state, t, choices, inputTyp
               aria-label={t('filterCondition')}
               onChange={(e) => edit(r.id, { op: e.target.value })}
             >
+              {/* One set from code that the column does not offer */}
+              {!c && <option value={r.op}>{r.op}</option>}
               {choices.map((o) => (
                 <option key={o.key} value={o.key}>
                   {o.label}
