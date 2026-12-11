@@ -151,6 +151,9 @@ function sameValue(a: unknown, b: unknown): boolean {
 /** Events past a gap that a client keeps before it reads the table again. */
 const MAX_HELD_EVENTS = 1000;
 
+/** Removed keys a client remembers locally. */
+const MAX_RETIRED_KEYS = 10_000;
+
 function validTotal(n: unknown): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
 }
@@ -505,6 +508,20 @@ export class SyncClient<T = Record<string, unknown>> {
   }
 
   /**
+   * Remember a removed key so this client never reuses it. The server keeps the authoritative
+   * record and answers `duplicate_key` for a retired key, so this set is only an early local
+   * check. It holds the newest MAX_RETIRED_KEYS keys. If the app reuses a key older than that,
+   * the server rejects the add with `duplicate_key`, so a key is still never accepted twice.
+   */
+  private retire(key: string): void {
+    this.retired.delete(key);
+    this.retired.add(key);
+    if (this.retired.size > MAX_RETIRED_KEYS) {
+      this.retired.delete(this.retired.values().next().value as string);
+    }
+  }
+
+  /**
    * Row adds, removes and moves made on the engine by the app or a row drag. The engine has
    * already applied them, so they are only recorded and sent. Changes this client makes
    * carry `SYNC_SOURCE` and never arrive here.
@@ -560,7 +577,7 @@ export class SyncClient<T = Record<string, unknown>> {
     const op: Operation = { op: 'remove', key };
     if (!this.hasPending(key)) op.baseVersion = row.version;
     row.pendingRemove = true;
-    this.retired.add(key);
+    this.retire(key);
     if (this.mode === 'rows') this.adapter!.remove(key);
     this.queue.push(op);
     this.pump();
@@ -1407,7 +1424,7 @@ export class SyncClient<T = Record<string, unknown>> {
       case 'remove': {
         const i = this.order.indexOf(entry.key);
         if (i >= 0) this.order.splice(i, 1);
-        this.retired.add(entry.key);
+        this.retire(entry.key);
         if (this.rows.delete(entry.key)) this.adapter!.remove(entry.key);
         if (own || structuralBusy) this.orderDirty = true;
         break;
@@ -1469,7 +1486,7 @@ export class SyncClient<T = Record<string, unknown>> {
       case 'remove':
         if (this.view.group.length > 0) this.markGroupPath(row ? this.groupPath(row.values) : null);
         this.rows.delete(entry.key);
-        this.retired.add(entry.key);
+        this.retire(entry.key);
         if (this.view.group.length === 0) this.invalidateQueued = true;
         break;
     }

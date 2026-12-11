@@ -48,6 +48,9 @@ const CLOSE_CODES: Record<number, { code: TransportErrorCode; fatal: boolean }> 
   1011: { code: 'internal', fatal: false },
 };
 
+/** Error codes that, with no mutation id, mean the connection or the server and not one request. */
+const WHOLE_SOCKET_ERRORS = new Set(['rate_limited', 'internal', 'unavailable', 'unauthorized', 'forbidden']);
+
 interface PendingMutation {
   resolve: (r: MutationResult) => void;
   reject: (e: TransportError) => void;
@@ -144,6 +147,12 @@ export class WebSocketTransport extends HttpTransport {
             this.settle(e.mutationId, (p) =>
               p.reject(new TransportError(e.code, e.message, { status: statusFor(e.code) }))
             );
+          } else if (WHOLE_SOCKET_ERRORS.has(e.code)) {
+            // No mutation id: the failure covers every request waiting on this socket. A retryable
+            // one makes the client resend the same mutation id, which is safe. Other codes, such as
+            // a bad_request about a presence message, say nothing about the mutations, so they stay.
+            const err = new TransportError(e.code, e.message, { status: statusFor(e.code) });
+            this.failPending(err);
           }
           break;
         }
@@ -239,6 +248,10 @@ function statusFor(code: string): number | undefined {
       return 503;
     case 'rate_limited':
       return 429;
+    case 'unauthorized':
+      return 401;
+    case 'forbidden':
+      return 403;
     default:
       return undefined;
   }

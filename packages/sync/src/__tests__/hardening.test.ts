@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { TransportError } from '../errors.js';
 import { makeHarness } from './harness.js';
 
 describe('rows added while stopped', () => {
@@ -23,6 +22,21 @@ describe('rows added while stopped', () => {
     h.events.length = 0;
     await h.start();
     expect(h.events.filter((e) => e.type === 'rejected')).toHaveLength(0);
+  });
+});
+
+describe('retired keys', () => {
+  it('keeps the newest keys only, and still refuses a recent one', async () => {
+    const h = makeHarness();
+    await h.start();
+    h.client.removeRow('r001');
+    const retired = (h.client as unknown as { retired: Set<string> }).retired;
+    const retire = (h.client as unknown as { retire(k: string): void }).retire.bind(h.client);
+    for (let i = 0; i < 10_500; i++) retire(`gone${i}`);
+    expect(retired.size).toBeLessThanOrEqual(10_000);
+    expect(retired.has('r001')).toBe(false);
+    expect(retired.has('gone10499')).toBe(true);
+    expect(() => h.client.addRow({ name: 'x' }, { key: 'gone10499' })).toThrow();
   });
 });
 
