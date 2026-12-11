@@ -2830,3 +2830,11 @@
 .cg-row-total-grand {
   border-block: 1px solid var(--cg-border);
 }
+
+.cg-row-drop-before {
+  box-shadow: inset 0 2px 0 var(--cg-accent);
+}
+
+.cg-row-drop-after {
+  box-shadow: inset 0 -2px 0 var(--cg-accent);
+}

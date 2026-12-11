@@ -49,3 +49,10 @@ export type {
   RowEditStartParams,
   RowEditStopParams,
 } from './components/grid/editing.js';
+export type {
+  CobaltGridRowDragProps,
+  RowDropParams,
+  RowsDragEndParams,
+  RowsMovedParams,
+  RowsReceivedParams,
+} from './components/grid/rowDrag.js';

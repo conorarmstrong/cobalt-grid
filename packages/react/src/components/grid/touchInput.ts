@@ -19,6 +19,8 @@ export interface TouchInputOptions<T> {
   dragRowId: Ref<RowId | null>;
   setDragOverRowId: (id: RowId | null) => void;
   onRowMoved?: (moved: RowId, target: RowId) => void;
+  /** Takes the drop instead of `engine.moveRow`, so row drag rules apply */
+  dropRow?: (moved: RowId, target: RowId) => void;
 }
 
 /** How long a finger rests before it counts as a long press, in milliseconds */
@@ -411,10 +413,11 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       const end = (drop: boolean) => {
         auto.stop();
         ghost.remove();
-        const { engine, dragRowId, setDragOverRowId, onRowMoved } = o();
+        const { engine, dragRowId, setDragOverRowId, onRowMoved, dropRow } = o();
         const moved = dragRowId.current;
         if (drop && moved !== null && over !== null && over !== moved) {
-          if (engine.moveRow(moved, over, 'drag')) onRowMoved?.(moved, over);
+          if (dropRow) dropRow(moved, over);
+          else if (engine.moveRow(moved, over, 'drag')) onRowMoved?.(moved, over);
         }
         dragRowId.current = null;
         setDragOverRowId(null);

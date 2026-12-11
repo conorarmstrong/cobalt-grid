@@ -91,6 +91,7 @@ import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSettin
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
+import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { useRowSelection } from './grid/rowSelection.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
 import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
@@ -326,6 +327,10 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   /** Replace the pager in the status bar */
   renderPager?: (params: PagerParams) => React.ReactNode;
 }
+
+// Row drag props are declared in `grid/rowDrag.ts`
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGridRowDragProps<T> {}
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
 const MAX_STATS_CELLS = 250_000;
@@ -1284,6 +1289,21 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const rowNumbersApi = useRowNumbers({ engine, stateRef, enabled: rowNumberWidth > 0, scrollToRow: scrollToRowOnly, focus: focusGrid, settle: (ri) => cellEditing.settle(ri) });
   const rowStyling = useRowStyling(getRowClass, getRowStyle);
   const dragRowId = useRef<RowId | null>(null);
+  const rowDrag = useRowDrag<T>({
+    engine,
+    stateRef,
+    gridId,
+    props,
+    dragRowId,
+    setDragOverRowId,
+    setAnnouncement,
+    t,
+    focusRow: (id) => {
+      const idx = stateRef.current.visibleRows.findIndex((r) => r.id === id);
+      const col = stateRef.current.activeCell?.colIndex ?? 0;
+      if (idx >= 0) selectCell(idx, col);
+    },
+  });
   const draggingColumn = useRef<string | null>(null);
 
   const rowCtx = useRef<RowContext<T>>({} as RowContext<T>).current;
@@ -1327,19 +1347,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.toggleMaster = (row) => engine.toggleMasterRowExpanded(row.id);
   rowCtx.toggleRowSelected = rowSelect.toggle;
   rowCtx.setCellValue = (row, col, value) => void commitCellEdit(row.id, col.key, value, 'Cell Edit', 'toggle');
-  rowCtx.onRowDragStart = (row, e) => {
-    dragRowId.current = row.id;
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(row.id));
-  };
+  rowCtx.onRowDragStart = rowDrag.start;
+  rowCtx.rowDraggable = rowDrag.canDrag;
+  rowCtx.dragWholeRow = Boolean(props.rowDragEntireRow);
   rowCtx.openActionMenu = (anchor, items) => {
     const r = anchor.getBoundingClientRect();
     setPopover({ kind: 'actions', x: rtl ? r.right : r.left, y: r.bottom + 2, items, opener: anchor });
   };
-  rowCtx.onRowDragEnd = () => {
-    dragRowId.current = null;
-    setDragOverRowId(null);
-  };
+  rowCtx.onRowDragEnd = rowDrag.end;
 
   const resizeFrame = useRef(0);
   const headerCtx = useRef<HeaderContext<T>>({} as HeaderContext<T>).current;
@@ -1428,6 +1443,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     dragRowId,
     setDragOverRowId,
     onRowMoved,
+    dropRow: rowDrag.dropRow,
   });
 
   // ---------- Pointer interaction (delegated from the body) ----------
@@ -1569,33 +1585,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     setPopover({ kind: 'context', x: e.clientX, y: e.clientY, rowIndex: hit.ri, colIndex: hit.ci });
   };
 
-  const rowIdFromEvent = (target: EventTarget | null): RowId | null => {
-    if (!(target instanceof Element)) return null;
-    const rowEl = target.closest<HTMLElement>('[data-ri]');
-    if (!rowEl) return null;
-    const row = stateRef.current.visibleRows[Number(rowEl.dataset.ri)];
-    return row && row.kind !== 'group' && row.kind !== 'detail' ? row.id : null;
-  };
-
-  const onBodyDragOver = (e: React.DragEvent) => {
-    if (dragRowId.current === null) return;
-    const id = rowIdFromEvent(e.target);
-    if (id === null) return;
-    e.preventDefault();
-    if (dragOverRowId !== id) setDragOverRowId(id);
-  };
-
-  const onBodyDrop = (e: React.DragEvent) => {
-    if (dragRowId.current === null) return;
-    e.preventDefault();
-    const id = rowIdFromEvent(e.target);
-    if (id !== null && id !== dragRowId.current) {
-      const moved = dragRowId.current;
-      if (engine.moveRow(moved, id, 'drag')) onRowMoved?.(moved, id);
-    }
-    dragRowId.current = null;
-    setDragOverRowId(null);
-  };
+  const onBodyDragOver = rowDrag.over;
+  const onBodyDrop = rowDrag.drop;
 
   // ---------- Keyboard ----------
   /** The text to copy or cut, or null when `onBeforeCopy` or `onBeforeCut` stopped it */
@@ -1655,6 +1646,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (mod && lower === 'y') {
       e.preventDefault();
       redo();
+      return;
+    }
+    if (enableRowDrag && e.altKey && e.shiftKey && !mod && (key === 'ArrowUp' || key === 'ArrowDown') && rowDrag.moveByKey(key === 'ArrowUp' ? -1 : 1)) {
+      e.preventDefault();
       return;
     }
     // Keyboard access to the menus: Alt+Down opens the column menu for the active
@@ -1934,6 +1929,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         fillCol={fillRow === item.index ? fillColIndex : -1}
         selected={row ? state.selectedRowIds.has(row.id) : false}
         dragOver={row ? dragOverRowId === row.id : false}
+        dropPosition={row && rowDrag.dropMark && rowDrag.dropMark.id === row.id ? rowDrag.dropMark.position : undefined}
         masterExpanded={row ? state.expandedMasterRows.has(row.id) : false}
         remote={row ? remoteByRow.get(String(row.id)) : undefined}
         find={find.highlight}

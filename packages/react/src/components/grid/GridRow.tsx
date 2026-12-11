@@ -135,7 +135,11 @@ export interface RowContext<T = Record<string, unknown>> {
   /** Extra editor parameters for a cell */
   editorExtras?: (row: GridRowModel<T>, col: ColumnDef<T>) => Partial<CellEditorParams<T>> | undefined;
   onRowDragStart: (row: GridRowModel<T>, e: React.DragEvent) => void;
-  onRowDragEnd: () => void;
+  onRowDragEnd: (e?: React.DragEvent) => void;
+  /** False for a row that may not be dragged. Absent means every row may. */
+  rowDraggable?: (row: GridRowModel<T>) => boolean;
+  /** Drag from any part of the row, not only the handle */
+  dragWholeRow?: boolean;
   /** Opens the overflow menu of an actions cell, under `anchor` */
   openActionMenu?: (anchor: HTMLElement, items: MenuEntry[]) => void;
 }
@@ -154,6 +158,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   fillCol: number;
   selected: boolean;
   dragOver: boolean;
+  /** Where dropped rows would land, as a line on that edge of the row */
+  dropPosition?: 'before' | 'after';
   masterExpanded: boolean;
   /** Changes when formula results may have changed */
   dataTick: number;
@@ -469,6 +475,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     fillCol,
     selected,
     dragOver,
+    dropPosition,
     masterExpanded,
     pinned,
     remote,
@@ -830,13 +837,15 @@ function GridRowInner<T>(props: GridRowProps<T>) {
   if (isGroup) rowCls += ' cg-row-group';
   if (isTotal) rowCls += ` cg-row-total cg-row-total-${row.total}`;
   if (dragOver) rowCls += ' cg-row-drag-over';
+  if (dropPosition) rowCls += ` cg-row-drop-${dropPosition}`;
   if (extraClass) rowCls += ` ${extraClass}`;
 
   const rowChange = pinned || isGroup || isTotal ? undefined : ctx.getChange(row);
   if (rowChange?.pending) rowCls += ' cg-row-pending';
   if (rowChange?.rejection) rowCls += ' cg-row-rejected';
 
-  const draggableRow = layout.hasRowDrag && !isGroup && !isTotal && !pinned;
+  const draggableRow = layout.hasRowDrag && !isGroup && !isTotal && !pinned && (ctx.rowDraggable?.(row) ?? true);
+  const dragWhole = draggableRow && ctx.dragWholeRow === true && editingCol < 0;
 
   return (
     <div
@@ -850,6 +859,9 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       aria-busy={rowChange?.pending || undefined}
       title={rowChange?.rejection?.message}
       data-ri={pinned ? undefined : rowIndex}
+      draggable={dragWhole || undefined}
+      onDragStart={dragWhole ? (e) => ctx.onRowDragStart(row, e) : undefined}
+      onDragEnd={dragWhole ? ctx.onRowDragEnd : undefined}
     >
       {isGroup && !pinned && (
         <div className="cg-group-overlay" role="gridcell" style={{ insetInlineStart: layout.leading }}>
@@ -887,9 +899,9 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           role="gridcell"
           className={`cg-cell cg-cell-util cg-pinned-left${draggableRow ? ' cg-drag-handle' : ''}`}
           style={{ width: ROW_DRAG_WIDTH, insetInlineStart: 0 }}
-          draggable={draggableRow}
-          onDragStart={draggableRow ? (e) => ctx.onRowDragStart(row, e) : undefined}
-          onDragEnd={draggableRow ? ctx.onRowDragEnd : undefined}
+          draggable={draggableRow && !dragWhole}
+          onDragStart={draggableRow && !dragWhole ? (e) => ctx.onRowDragStart(row, e) : undefined}
+          onDragEnd={draggableRow && !dragWhole ? ctx.onRowDragEnd : undefined}
           title={draggableRow ? ctx.t('dragRow') : undefined}
         >
           {draggableRow && <Icon name="grip" size={14} />}
