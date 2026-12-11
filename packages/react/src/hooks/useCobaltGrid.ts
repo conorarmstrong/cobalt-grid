@@ -41,6 +41,13 @@ import {
   type ValidationResult,
 } from '@cobalt-grid/core';
 import { createTranslator } from '../components/grid/locale.js';
+import {
+  canPasteAddRows,
+  writeDraftCell,
+  type NewPasteRow,
+  type ProcessCopyParams,
+  type ProcessPasteParams,
+} from '../components/grid/clipboardHooks.js';
 
 // Text that starts like a formula runs as one when pasted into Excel. The copy puts a quote in front of it.
 // Text that already starts with quotes before such a character gets one more, so the grid's own
@@ -55,6 +62,10 @@ export interface PasteResult {
   applied: number;
   skipped: number;
   unparsed: number;
+  /** Rows the paste added, with `pasteAddsRows`. Absent when it added none. */
+  rowsAdded?: number;
+  /** Why a paste that needed new rows was refused, such as a row that could not be given a key. Nothing was pasted. */
+  refused?: string;
 }
 
 export interface UseCobaltGridResult<T = Record<string, unknown>> {
@@ -86,6 +97,8 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
    */
   copyRangeToTSV: (range: CellRange, includeHeaders?: boolean, guardFormulas?: boolean) => string;
   pasteTSVAt: (startRowIndex: number, startColIndex: number, tsvText: string) => PasteResult;
+  /** As `pasteTSVAt`, for text already read into rows and cells */
+  pasteMatrixAt: (startRowIndex: number, startColIndex: number, matrix: string[][]) => PasteResult;
   /** Blank every editable cell in the given ranges as one undoable step */
   clearRanges: (ranges: CellRange[], label?: string) => void;
   /** Insert a blank row at a position in `rawRows` (end when omitted). One undoable step. Returns its key. */
@@ -126,6 +139,23 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
    * (source `'undo'` or `'redo'`). Cell edits are not reported.
    */
   onRowsChanged?: (event: RowsChangedEvent<T>) => void;
+  /**
+   * Changes each cell as it is copied or cut, for the clipboard text and HTML. Return the value to
+   * copy. The guard that stops a text cell running as a formula in a spreadsheet still applies after this.
+   */
+  processCopyValue?: (params: ProcessCopyParams<T>) => unknown;
+  /**
+   * Changes each cell's text as it is pasted, before it is read as a number, percentage, date or
+   * boolean. Return a string to have it read by the column, any other value to store it as it is, or
+   * `undefined` to keep the pasted text.
+   */
+  processPasteValue?: (params: ProcessPasteParams<T>) => unknown;
+  /**
+   * Let a paste that runs past the last row add rows, as one undo step. `true` adds `{}`, so
+   * `getRowId` or an `id` field must make the key when `strictRowKeys` is on. Give a function to
+   * make each new record. Not in server-side, grouped, tree or pivot views. See the API guide.
+   */
+  pasteAddsRows?: boolean | NewPasteRow<T>;
 }
 
 /** What a formula cell reads as while formulas are loading. */
@@ -240,6 +270,15 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const onRowsChangedRef = useRef(options.onRowsChanged);
   onRowsChangedRef.current = options.onRowsChanged;
 
+  // Cell changes that belong in the undo step of the rows a paste is adding
+  const pasteStepRef = useRef<CellMutation[] | null>(null);
+  const processCopyRef = useRef(options.processCopyValue);
+  processCopyRef.current = options.processCopyValue;
+  const processPasteRef = useRef(options.processPasteValue);
+  processPasteRef.current = options.processPasteValue;
+  const pasteAddsRef = useRef(options.pasteAddsRows);
+  pasteAddsRef.current = options.pasteAddsRows;
+
   // Row adds, removes and moves made locally become undo steps. Undo and redo themselves,
   // remote changes (see isRemoteRowSource) and streaming transactions are never recorded.
   const recordRowChanges = useCallback(
@@ -260,7 +299,10 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const count = kind === 'move' ? nMove : kind === 'add' ? nAdd : kind === 'remove' ? nRemove : nAdd + nRemove;
       const label =
         kind === 'move' ? 'Move Row' : kind === 'add' ? 'Add Rows' : kind === 'remove' ? 'Delete Rows' : 'Change Rows';
-      history.pushRows(label, changes);
+      const withRows = pasteStepRef.current;
+      pasteStepRef.current = null;
+      const entry = history.pushRows(label, changes, withRows ?? []);
+      if (entry && withRows && withRows.length > 0) entry.stamp = engine.trackExternalChanges(withRows);
       audit.record({
         actor: 'user',
         action: kind === 'move' ? 'row-move' : kind === 'remove' ? 'row-delete' : 'row-add',
@@ -268,7 +310,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         changes: [],
       });
     },
-    [audit, history]
+    [audit, engine, history]
   );
 
   // Undo history and the audit log hold row keys. Keep them on the right row when a key is swapped.
@@ -579,6 +621,11 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         let v = getEvaluatedValue(r, c);
         // Not worked out yet, so the formula is copied and not the mark that stands for it
         if (v === FORMULA_LOADING && !formulaEngine) v = getRawFormulaOrValue(r, c);
+        const process = processCopyRef.current;
+        const sourceRow = state.visibleRows[r];
+        if (process && sourceRow && cols[c]) {
+          v = process({ value: v, row: sourceRow, column: cols[c], rowIndex: r, colIndex: c });
+        }
         if (guardFormulas && typeof v === 'string' && FORMULA_LOOKALIKE.test(v)) {
           const type = cols[c]?.dataType;
           const raw = getRawFormulaOrValue(r, c);
@@ -589,56 +636,106 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       };
       return serializeRangeToTSV(range, copied, headers);
     },
-    [formulaEngine, getEvaluatedValue, getRawFormulaOrValue, options.enableFormulas, state.visibleColumns]
+    [formulaEngine, getEvaluatedValue, getRawFormulaOrValue, options.enableFormulas, state.visibleColumns, state.visibleRows]
   );
 
-  const pasteTSVAt = useCallback(
-    (startRowIndex: number, startColIndex: number, tsvText: string): PasteResult => {
-      const matrix = parseClipboardMatrix(tsvText);
+  const pasteMatrixAt = useCallback(
+    (startRowIndex: number, startColIndex: number, matrix: string[][]): PasteResult => {
       const s = engine.getState();
       const mutations: CellMutation[] = [];
       const updates: CellUpdate[] = [];
       const result: PasteResult = { applied: 0, skipped: 0, unparsed: 0 };
+      const process = processPasteRef.current;
+      const adds = pasteAddsRef.current;
+      const mayAdd = !!adds && canPasteAddRows(s);
+      // Rows the paste adds, as drafts that fill up cell by cell
+      const drafts: GridRow<T>[] = [];
+
+      const read = (pasted: string, row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number): unknown => {
+        const rawStr = GUARDED_LOOKALIKE.test(pasted) ? pasted.slice(1) : pasted;
+        const out = process ? process({ value: rawStr, row, column: col, rowIndex, colIndex }) : rawStr;
+        const value = out === undefined ? rawStr : out;
+        return bindEntry(typeof value === 'string' ? coercePastedValue(value, col) : value);
+      };
 
       matrix.forEach((rowCells, dr) => {
-        const row = s.visibleRows[startRowIndex + dr];
+        const at = startRowIndex + dr;
+        let row: GridRow<T> | undefined = s.visibleRows[at];
+        const newIndex = at - s.visibleRows.length;
+        if (!row && mayAdd && newIndex >= 0) {
+          const record = typeof adds === 'function' ? adds({ index: newIndex, rowIndex: at }) : ({} as T);
+          row = drafts[newIndex] ??= { id: '', data: record ?? ({} as T), kind: 'data' };
+        }
         if (!row || row.kind === 'group' || row.kind === 'detail') {
           result.skipped += rowCells.length;
           return;
         }
+        const isDraft = drafts[newIndex] === row;
+        let cur: GridRow<T> = row;
         rowCells.forEach((pasted, dc) => {
           const col = s.visibleColumns[startColIndex + dc];
-          if (!col || !isEditable(col, row, s)) {
+          if (!col || !isEditable(col, cur, s)) {
             result.skipped++;
             return;
           }
-          const rawStr = GUARDED_LOOKALIKE.test(pasted) ? pasted.slice(1) : pasted;
-          const coerced = bindEntry(coercePastedValue(rawStr, col));
+          const coerced = read(pasted, cur, col, at, startColIndex + dc);
           result.applied++;
           if (isUnreadableEntry(coerced, col)) result.unparsed++;
-          const before = row.formulas?.[col.key] ?? getCellValue(row, col);
+          if (isDraft) {
+            cur = writeDraftCell(cur, col, coerced);
+            drafts[newIndex] = cur;
+            return;
+          }
+          const before = cur.formulas?.[col.key] ?? getCellValue(cur, col);
           if (before === coerced) return;
-          updates.push({ rowId: row.id, colKey: col.key, value: coerced });
-          mutations.push({ rowId: row.id, colKey: col.key, before, after: coerced });
+          updates.push({ rowId: cur.id, colKey: col.key, value: coerced });
+          mutations.push({ rowId: cur.id, colKey: col.key, before, after: coerced });
         });
       });
+
+      // Rows go in first, so a key that cannot be made refuses the whole paste before anything changes
+      const addedIds: RowId[] = [];
+      if (drafts.length > 0) {
+        pasteStepRef.current = mutations;
+        try {
+          const done = engine.applyTransaction({ add: drafts.map((d) => d.data), source: 'paste' });
+          for (const r of done.added) addedIds.push(r.id);
+          result.rowsAdded = done.added.length;
+        } catch (err) {
+          pasteStepRef.current = null;
+          const total = matrix.reduce((n, cells) => n + cells.length, 0);
+          return {
+            applied: 0,
+            skipped: total,
+            unparsed: 0,
+            refused: err instanceof Error ? err.message : String(err),
+          };
+        }
+      }
       engine.updateCells(updates);
       trackUnreadable(mutations, 'after');
+      const pastedStep = drafts.length > 0;
 
       if (mutations.length > 0) {
-        recordHistory('Paste', mutations);
+        if (!pastedStep) recordHistory('Paste', mutations);
         audit.record({
           actor: 'user',
           action: 'paste',
           summary: `Pasted ${mutations.length} cells`,
           changes: mutations,
         });
-        runValidation(mutations.map((m) => m.rowId));
-        notifyChanged(mutations, 'paste');
       }
+      if (mutations.length > 0 || addedIds.length > 0) runValidation([...mutations.map((m) => m.rowId), ...addedIds]);
+      if (mutations.length > 0) notifyChanged(mutations, 'paste');
       return result;
     },
     [audit, bindEntry, engine, notifyChanged, recordHistory, runValidation, trackUnreadable]
+  );
+
+  const pasteTSVAt = useCallback(
+    (startRowIndex: number, startColIndex: number, tsvText: string): PasteResult =>
+      pasteMatrixAt(startRowIndex, startColIndex, parseClipboardMatrix(tsvText)),
+    [pasteMatrixAt]
   );
 
   const clearRanges = useCallback(
@@ -889,6 +986,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     applySmartFill,
     copyRangeToTSV,
     pasteTSVAt,
+    pasteMatrixAt,
     clearRanges,
     insertRow,
     deleteRows,

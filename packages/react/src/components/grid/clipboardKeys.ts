@@ -7,8 +7,8 @@ import { useCallback, useEffect, useRef } from 'react';
  * the fallback runs through the async Clipboard API once the event has had its chance.
  */
 export interface ClipboardKeyHandlers {
-  /** Plain text and HTML for the current selection, or null when there is nothing to copy. */
-  read: () => { text: string; html: string } | null;
+  /** Plain text and HTML for the current selection, or null when there is nothing to copy. `kind` is `'x'` for a cut. */
+  read: (kind: 'c' | 'x') => { text: string; html: string } | null;
   /** Called after a cut has reached the clipboard. */
   onCut: () => void;
   onPasteText: (text: string) => void;
@@ -54,7 +54,7 @@ export function useClipboardKeys(handlers: ClipboardKeyHandlers) {
             .catch(() => ref.current.onFail());
           return;
         }
-        const data = ref.current.read();
+        const data = ref.current.read(kind);
         if (!data) return;
         const plain = () => clip.writeText(data.text);
         const Item = typeof ClipboardItem === 'undefined' ? undefined : ClipboardItem;
