@@ -101,6 +101,8 @@ import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
 import { useTouchInput } from './grid/useTouchInput.js';
 import { TouchHandles } from './grid/touchHandles.js';
+import { askNavigate, type NavigateParams, type NavigateResult } from './grid/navigateCallback.js';
+import { createShortcutMatcher, type KeyboardShortcuts, type ShortcutAction } from './grid/shortcuts.js';
 import { useAnnounceChanges } from './grid/announceChanges.js';
 import { useScrollEvents, type ScrollEventHandlers, type ScrollPosition } from './grid/scrollEvents.js';
 
@@ -315,6 +317,10 @@ export interface CobaltGridProps<T = Record<string, unknown>>
 
 // Declared apart so these props do not touch the list above
 export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventHandlers<T>, ColumnEventHandlers, ScrollEventHandlers {
+  /** Change or switch off the grid's own keys, such as undo, find and the cell menu. See `KeyboardShortcuts`. */
+  keyboardShortcuts?: KeyboardShortcuts;
+  /** Decide where an arrow key, Home, End, Page Up, Page Down or Tab moves. Return a cell, or `false` to stay. */
+  navigateToNextCell?: (params: NavigateParams<T>) => NavigateResult;
   /** Change the cell menu. Gets the built-in entries, each with a `key`, and returns the whole list. */
   contextMenuItems?: (params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[];
   /** Change the general tab of the column menu. Gets the built-in entries and returns the whole list. */
@@ -442,6 +448,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onBodyScroll,
     onViewportChanged,
     onFirstDataRendered,
+    keyboardShortcuts,
+    navigateToNextCell,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
@@ -1672,7 +1680,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onPasteText: pasteText,
   });
 
+  const shortcuts = useMemo(() => createShortcutMatcher(keyboardShortcuts), [keyboardShortcuts]);
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    // The app's own key for an action, else the grid's key, given as `legacy`
+    const act = (action: ShortcutAction, legacy: boolean) => (shortcuts.has(action) ? shortcuts.matches(action, e) : legacy);
     // onCellKeyDown has run already. If it called preventDefault, the key is the app's.
     if (props.onCellKeyDown && e.nativeEvent.defaultPrevented) return;
     if (headerNav.onKeyDown(e)) return;
@@ -1690,26 +1702,26 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       clipboardKeys.arm(lower);
       return;
     }
-    if (find.onKeyDown(e)) return;
-    if (mod && lower === 'z') {
+    const findKey = shortcuts.has('find')
+      ? shortcuts.matches('find', e) && find.onKeyDown({ key: 'f', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, preventDefault: () => e.preventDefault() })
+      : find.onKeyDown(e);
+    if (findKey) return;
+    const wantsRedo = act('redo', mod && ((lower === 'z' && e.shiftKey) || lower === 'y'));
+    if (wantsRedo || act('undo', mod && lower === 'z' && !e.shiftKey)) {
       e.preventDefault();
-      if (e.shiftKey) redo();
+      if (wantsRedo) redo();
       else undo();
-      return;
-    }
-    if (mod && lower === 'y') {
-      e.preventDefault();
-      redo();
       return;
     }
     // Keyboard access to the menus: Alt+Down opens the column menu for the active
     // column, Shift+F10 or the Menu key opens the cell context menu.
     const activeForMenu = s.activeCell;
-    if (activeForMenu && (key === 'ContextMenu' || (key === 'F10' && e.shiftKey) || (key === 'ArrowDown' && e.altKey))) {
+    const wantsColumnMenu = act('columnMenu', key === 'ArrowDown' && e.altKey);
+    if (activeForMenu && (wantsColumnMenu || act('contextMenu', key === 'ContextMenu' || (key === 'F10' && e.shiftKey)))) {
       const cellEl = document.getElementById(`${gridId}-active`);
       const rect = cellEl?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
       e.preventDefault();
-      if (key === 'ArrowDown') {
+      if (wantsColumnMenu) {
         const menuCol = s.visibleColumns[activeForMenu.colIndex];
         if (menuCol && enableColumnMenu) {
           setPopover({ kind: 'column', x: rtl ? rect.right : rect.left, y: rect.bottom + 2, column: menuCol, tab: 'general' });
@@ -1725,7 +1737,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
       return;
     }
-    if (mod && lower === 'a') {
+    if (act('selectAll', mod && lower === 'a')) {
       if (rCount === 0 || cCount === 0) return;
       e.preventDefault();
       const start: CellAddress = s.activeCell ?? { rowIndex: 0, colIndex: 0 };
@@ -1783,7 +1795,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     if (target) {
       e.preventDefault();
-      selectCell(target[0], target[1], e.shiftKey ? 'extend' : 'replace');
+      const go = askNavigate(navigateToNextCell, {
+        key,
+        previousCell: cursor,
+        nextCell: { rowIndex: Math.max(0, Math.min(rCount - 1, target[0])), colIndex: Math.max(0, Math.min(cCount - 1, target[1])) },
+        event: e.nativeEvent,
+        api,
+      });
+      if (go.kind === 'stay') return;
+      if (go.kind === 'to') selectCell(go.cell.rowIndex, go.cell.colIndex, e.shiftKey ? 'extend' : 'replace');
+      else selectCell(target[0], target[1], e.shiftKey ? 'extend' : 'replace');
       return;
     }
 
@@ -1798,9 +1819,18 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         c = cCount - 1;
         r -= 1;
       }
-      if (r < 0 || r >= rCount) return; // let focus leave the grid
+      const leaves = r < 0 || r >= rCount;
+      const go = askNavigate(navigateToNextCell, {
+        key,
+        previousCell: active,
+        nextCell: leaves ? null : { rowIndex: r, colIndex: c },
+        event: e.nativeEvent,
+        api,
+      });
+      if (go.kind === 'default' && leaves) return; // let focus leave the grid
       e.preventDefault();
-      selectCell(r, c);
+      if (go.kind === 'to') selectCell(go.cell.rowIndex, go.cell.colIndex);
+      else if (go.kind === 'default') selectCell(r, c);
       return;
     }
 
@@ -1812,7 +1842,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       e.preventDefault();
       return;
     }
-    if (key === 'Enter' || key === 'F2') {
+    if (act('startEdit', key === 'Enter' || key === 'F2')) {
       e.preventDefault();
       if (row && !row.total && (row.kind === 'group' || (row.hasChildren && active.colIndex === 0 && key === 'Enter' && !col?.editable))) {
         rowCtx.toggleExpand(row);
@@ -1821,7 +1851,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
       return;
     }
-    if (key === 'Backspace' || key === 'Delete') {
+    if (act('clearCells', key === 'Backspace' || key === 'Delete')) {
       e.preventDefault();
       deleteCells(s.selectionRanges.length > 0 ? s.selectionRanges : [{ start: active, end: active }]);
       return;
@@ -1832,7 +1862,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
       return;
     }
-    if (mod && lower === 'd' && last) {
+    if (act('fillDown', mod && lower === 'd') && last) {
       // Fill down from the first row of the range
       const n = normalizeRect(last);
       if (n.r1 > n.r0) {

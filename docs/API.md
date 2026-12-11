@@ -143,6 +143,8 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onCellDoubleClick` | `(params: CellEventParams<T>) => void` | none | A double click on a body cell. |
 | `onCellContextMenu` | `(params: CellEventParams<T>) => void` | none | A right click on a body cell. The grid still opens its own menu when `enableContextMenu` is on. |
 | `onCellKeyDown` | `(params: CellKeyEventParams<T>) => void` | none | A key pressed while the grid has focus, for its active cell. Runs before the grid's own keys. `event.preventDefault()` stops them. |
+| `keyboardShortcuts` | `KeyboardShortcuts` | none | Moves or switches off the grid's own keys. See [Changing keys](#changing-keys). |
+| `navigateToNextCell` | `(params: NavigateParams<T>) => NavigateResult` | none | Decides where an arrow key, Home, End, Page Up, Page Down, a Ctrl combination of those, or Tab moves. See [Changing keys](#changing-keys). |
 | `onCellMouseEnter` | `(params: CellEventParams<T>) => void` | none | The pointer moves onto a cell. |
 | `onCellMouseLeave` | `(params: CellEventParams<T>) => void` | none | The pointer leaves a cell, for another cell, other parts of the grid, or outside it. |
 | `onHeaderClick` | `(params: HeaderEventParams<T>) => void` | none | A click on a column header. Sorting still runs. |
@@ -799,6 +801,26 @@ The cell, header and group events are delegated: the grid adds one listener each
 | `ColumnVisibilityEvent` | `colKey`, `visible`. |
 
 `ColumnEventHandlers` lists the four callbacks.
+
+### Changing keys
+
+`keyboardShortcuts` is an object of `ShortcutAction` names. Each value is a `ShortcutKeys`: a key such as `'Ctrl+Shift+Z'`, a list of keys, or `false` to switch the action off. An action you leave out keeps its keys. Pass a new object to change them, as the grid reads it by identity.
+
+| Action | Default keys | What it does |
+| --- | --- | --- |
+| `undo` | `Mod+Z` | Undo. |
+| `redo` | `Mod+Shift+Z`, `Mod+Y` | Redo. |
+| `selectAll` | `Mod+A` | Select every cell. |
+| `find` | `Mod+F` | Open the find bar, with `enableFind`. |
+| `fillDown` | `Mod+D` | Fill the selection down from its first row. |
+| `startEdit` | `Enter`, `F2` | Open the editor, or open or close a group or tree row. |
+| `clearCells` | `Delete`, `Backspace` | Blank the selected cells. |
+| `contextMenu` | `ContextMenu`, `Shift+F10` | Open the cell menu. |
+| `columnMenu` | `Alt+ArrowDown` | Open the column menu. |
+
+Write a key as modifiers and a key joined by `+`. The modifiers are `Ctrl`, `Cmd`, `Meta` and `Mod`, which all mean Ctrl or Cmd as everywhere else in the grid, then `Shift` and `Alt`. The key is a `KeyboardEvent.key` value, or a letter, not case sensitive. `Space`, `Esc`, `Del`, `Up`, `Down`, `Left` and `Right` are accepted. Modifiers must match exactly, so `'Ctrl+K'` does not fire for Ctrl + Shift + K. A set action replaces its default keys. To keep one and add another, list both. A key that has no action does nothing. Copy, cut and paste follow the browser's own clipboard events and cannot be changed here. Arrow keys, Home, End, Page Up, Page Down and Tab are steered with `navigateToNextCell`. Keys in an editor, the find bar and menus are not changed.
+
+`navigateToNextCell` gets `NavigateParams`: `key`, `previousCell`, `nextCell`, `event` and `api`. `nextCell` is where the grid would go, which is `previousCell` at an edge, and `null` for Tab at the last cell or Shift + Tab at the first, where focus would leave the grid. Return a `{ rowIndex, colIndex }` to go there instead. Return `false` or `null` to stay, which for Tab keeps focus in the grid. Return nothing to let the grid go on. Shift extends the selection to the cell you return, as it does for the grid's own move. The result type is `NavigateResult`. To handle other keys, use `onCellKeyDown`.
 
 ### Announcements
 

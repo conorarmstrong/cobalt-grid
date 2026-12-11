@@ -400,3 +400,7 @@ Applies to the cell menu and the column menu when an entry has `items`.
 ## Hooks for the app
 
 `onCellKeyDown` runs before the grid's own handling of a key on the body. If it calls `event.preventDefault()`, the grid does nothing with that key. See [Events](./API.md#events).
+
+`keyboardShortcuts` moves or switches off undo, redo, select all, find, fill down, edit, clear, the cell menu and the column menu. `navigateToNextCell` decides where the arrow keys, Home, End, Page Up, Page Down and Tab go. See [Changing keys](./API.md#changing-keys).
+
+The grid also says edits, the size of a selection and refused changes aloud. See [Announcements](./API.md#announcements).

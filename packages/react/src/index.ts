@@ -43,6 +43,8 @@ export type {
   ScrollPosition,
   ViewportChangedParams,
 } from './components/grid/scrollEvents.js';
+export type { NavigateParams, NavigateResult } from './components/grid/navigateCallback.js';
+export type { KeyboardShortcuts, ShortcutAction, ShortcutKeys } from './components/grid/shortcuts.js';
 export type { PagerParams, PageSizeOption } from './components/grid/Pager.js';
 export type {
   BeforeCellChangeParams,
