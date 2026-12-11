@@ -34,6 +34,7 @@ import { querySignature } from './server-total.js';
 import { ServerEdits, type ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
+import { normaliseSelectAllScope, selectAllQuery } from './select-all.js';
 import {
   CellAddress,
   CellRange,
@@ -56,6 +57,7 @@ import {
   SerializedGridState,
   ServerAggregate,
   ServerBlockRequest,
+  SelectAllScope,
   ServerDataSource,
   SortDirection,
   SortModelItem,
@@ -128,6 +130,10 @@ export class GridEngine<T = Record<string, unknown>> {
   private selectionMode: 'single' | 'multiple' = 'multiple';
   private rowSelectableFn: ((row: GridRow<T>) => boolean) | null = null;
   private selectableVersion = 0;
+  private selectAllScope: SelectAllScope = 'filtered';
+  /** Bumped by any change of the selection, so a slow answer for select-all does not undo it */
+  private selectionEpoch = 0;
+  private ssrmSource: ServerDataSource<T> | null = null;
   private defaultColumnWidth: number;
   private getRowId?: (data: T, index: number) => RowId;
   private strictRowKeys: boolean;
@@ -189,6 +195,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.rowSpacing = Math.max(0, Math.round(options.rowSpacing ?? 0));
     this.selectionMode = options.selectionMode === 'single' ? 'single' : 'multiple';
     this.rowSelectableFn = options.isRowSelectable ?? null;
+    this.selectAllScope = normaliseSelectAllScope(options.selectAllScope);
     this.format = { locale: options.locale, currency: options.currency };
     this.baseColumns = options.columns;
     this.sortCycle = options.sortCycle;
@@ -335,6 +342,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.ssrmUnsub?.();
     this.ssrmUnsub = null;
     this.ssrm = null;
+    this.ssrmSource = null;
     this.ssrmBlocks.clear();
     this.ssrmPending.clear();
     this.ssrmEpoch++;
@@ -356,6 +364,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** The row model for a data source, and the route for edits when the source takes them. */
   private makeServerModel(source: ServerDataSource<T>): ServerSideRowModel<T> {
+    this.ssrmSource = source;
     const model = new ServerSideRowModel<T>(source, {
       getRowId: this.getRowId,
       strictRowKeys: this.strictRowKeys,
@@ -2340,6 +2349,16 @@ export class GridEngine<T = Record<string, unknown>> {
     return this.selectableVersion;
   }
 
+  public getSelectAllScope(): SelectAllScope {
+    return this.selectAllScope;
+  }
+
+  /** The rows select-all covers: the filtered rows, the rows of the page, or all rows whatever the filters. */
+  public getSelectAllRows(): GridRow<T>[] {
+    const s = this.state;
+    return this.selectAllScope === 'page' ? s.visibleRows : this.selectAllScope === 'all' ? s.rawRows : s.processedRows;
+  }
+
   public getSelectionMode(): 'single' | 'multiple' {
     return this.selectionMode;
   }
@@ -2348,7 +2367,9 @@ export class GridEngine<T = Record<string, unknown>> {
   public setSelectionOptions(options: {
     selectionMode?: 'single' | 'multiple';
     isRowSelectable?: ((row: GridRow<T>) => boolean) | null;
+    selectAllScope?: SelectAllScope;
   }): void {
+    if ('selectAllScope' in options) this.selectAllScope = normaliseSelectAllScope(options.selectAllScope);
     if ('isRowSelectable' in options && (options.isRowSelectable ?? null) !== this.rowSelectableFn) {
       this.rowSelectableFn = options.isRowSelectable ?? null;
       this.selectableVersion++;
@@ -2374,15 +2395,40 @@ export class GridEngine<T = Record<string, unknown>> {
       next.delete(rowId);
     }
     this.state.selectedRowIds = next;
+    this.selectionEpoch++;
     this.emit();
   }
 
   public selectAllRows(selected: boolean): void {
-    this.state.selectedRowIds =
-      selected && this.selectionMode === 'multiple'
-        ? new Set(this.state.processedRows.filter((r) => this.isRowSelectable(r)).map((r) => r.id))
-        : new Set();
+    const all = selected && this.selectionMode === 'multiple';
+    this.state.selectedRowIds = all ? new Set(this.getSelectAllRows().filter((r) => this.isRowSelectable(r)).map((r) => r.id)) : new Set();
+    const epoch = ++this.selectionEpoch;
     this.emit();
+    if (all) this.selectUnloadedRows(epoch);
+  }
+
+  /**
+   * Server-side rows: asks the data source for the id of every row that matches, so rows not loaded
+   * yet are selected too. Rows already selected stay. A change of the selection, or of the query,
+   * while the answer is on its way drops it.
+   */
+  private selectUnloadedRows(epoch: number): void {
+    const source = this.ssrmSource;
+    if (!source?.getRowIds || this.selectAllScope === 'page' || this.isServerGrouped()) return;
+    const query = selectAllQuery(this.serverQuery(), this.selectAllScope);
+    const sig = JSON.stringify(this.serverQuery());
+    const serverEpoch = this.ssrmEpoch;
+    source.getRowIds(query).then(
+      (ids) => {
+        if (epoch !== this.selectionEpoch || serverEpoch !== this.ssrmEpoch || sig !== JSON.stringify(this.serverQuery())) return;
+        const next = new Set(this.state.selectedRowIds);
+        for (const id of ids) if (this.idSelectable(id)) next.add(id);
+        this.state.selectedRowIds = next;
+        this.selectionEpoch++;
+        this.emit();
+      },
+      () => undefined
+    );
   }
 
   public setSelectedRowIds(rowIds: Iterable<RowId>): void {
@@ -2393,6 +2439,7 @@ export class GridEngine<T = Record<string, unknown>> {
       if (this.selectionMode === 'single') break;
     }
     this.state.selectedRowIds = next;
+    this.selectionEpoch++;
     this.emit();
   }
 

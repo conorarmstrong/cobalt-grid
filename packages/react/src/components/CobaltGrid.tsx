@@ -695,6 +695,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     rowSpacing: gridOptions.rowSpacing,
     selectionMode: gridOptions.selectionMode,
     isRowSelectable: gridOptions.isRowSelectable,
+    selectAllScope: gridOptions.selectAllScope,
     maxCanvas: maxCanvasHeight(zoom),
     getBodyHeight: () => bodyHeightRef.current,
     onScrollTop: (top) => setScroll((prev) => (prev.top === top ? prev : { ...prev, top })),

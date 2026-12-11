@@ -294,6 +294,7 @@ interface RemoteCursor {
 | `autoHeight` | `boolean` | `false` | Size rows to fit every column that sets `wrapText: true`. A column's own `autoHeight` overrides it. See [automatic row height](#automatic-row-height). |
 | `getRowHeight` | `(row: GridRow<T>) => number \| undefined` | none | Live. The height of a row in pixels, or `undefined` for the default. See [Row height and spacing](#row-height-and-spacing). |
 | `rowSpacing` | `number` | `0` | Live. Pixels of space between rows. See [Row height and spacing](#row-height-and-spacing). |
+| `selectAllScope` | `SelectAllScope` | `'filtered'` | Live. What the select-all box and `selectAllRows` cover: `'filtered'` is every row that passes the filters, on all pages, `'page'` is the rows of the page shown, and `'all'` is every row whatever the filters. With a server-side source that has `getRowIds`, the first and last also cover rows not loaded yet. See [Row selection](#row-selection). |
 | `selectionMode` | `'single' \| 'multiple'` | `'multiple'` | Live. `'single'` keeps at most one row selected. See [Row selection](#row-selection). |
 | `isRowSelectable` | `(row: GridRow<T>) => boolean` | none | Live. Return `false` to stop a row being selected. See [Row selection](#row-selection). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
@@ -453,6 +454,8 @@ Three props decide how rows are selected. They combine freely.
 - `selectionMode: 'single'` keeps one row. Selecting another replaces it. Shift has no range, and the select-all box is left out. Ctrl or Cmd with a click on the selected row clears it.
 
 In multiple mode a click selects that row alone, Shift with a click selects the range from the last row clicked or toggled, and Ctrl or Cmd with a click toggles one row. Space toggles the active row, and Shift with Space adds the range, as with the checkbox. Selected rows carry `aria-selected`, and `onSelectionChanged` and `selectedRowIds` follow.
+
+`selectAllScope` sets what the select-all box covers. The box shows as checked when every selectable row in that scope is selected. With a server-side source, give the data source `getRowIds` to cover rows that are not loaded.
 
 `isRowSelectable(row)` returns `false` for a row that must not be selected. The row's checkbox is disabled, and the row is skipped by a click, a Shift range, Space, the select-all box, `engine.toggleRowSelection`, `engine.selectAllRows` and `engine.setSelectedRowIds`. Taking a row out of the selection is always allowed. Group and detail rows are never selectable. The select-all box counts the rows the function allows, and is worked out again when the function changes or rows change, so define it with `useCallback` on a large set.
 
@@ -927,6 +930,7 @@ How the operators behave is described under [Filtering](GETTING_STARTED.md#filte
 
 | Type | Fields |
 | --- | --- |
+| `SelectAllScope` | `'filtered' \| 'page' \| 'all'`. See `selectAllScope`. |
 | `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`, `expandLevel?: number`. `expandLevel` replaces `defaultExpanded` for groups with no entry in `expandedGroups`: a group opens when it is nested less than `expandLevel` deep. Group keys look like `region=EMEA` and nested keys join with `::`. |
 | `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `expandLevel?: number` (as on `GroupingState`, for tree depth), `aggregate?: boolean`. With `getDataPath` the tree is built from paths. Otherwise `parentIdField` (with optional `idField`) builds it from an adjacency list. `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). |
 | `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. |
@@ -1150,11 +1154,13 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `setSelectionRanges` | `(ranges: CellRange[]) => void` | Replaces the ranges. |
 | `setEditingCell` | `(address: CellAddress \| null) => void` | Opens or closes the editor state. |
 | `toggleRowSelection` | `(rowId: RowId, selected?: boolean) => void` | Toggles, or sets when `selected` is given. Does not select a row `isRowSelectable` refuses. In single mode selecting replaces the selection. |
-| `selectAllRows` | `(selected: boolean) => void` | Selects every row `isRowSelectable` allows across all pages, or clears. Group and detail rows are never selected. Selects nothing in single mode. |
+| `selectAllRows` | `(selected: boolean) => void` | Selects every row `isRowSelectable` allows within `selectAllScope`, by default across all pages, or clears. With a server-side source that has `getRowIds`, it then adds the ids the server returns, unless the selection changed meanwhile. Group and detail rows are never selected. Selects nothing in single mode. |
 | `setSelectedRowIds` | `(rowIds: Iterable<RowId>) => void` | Replaces the selection, skipping rows `isRowSelectable` refuses. Keeps the first id in single mode. |
 | `isRowSelectable` | `(row: GridRow<T> \| undefined) => boolean` | True when the row may be selected. |
 | `getSelectionMode` | `() => 'single' \| 'multiple'` | The current selection mode. |
-| `setSelectionOptions` | `(options: { selectionMode?, isRowSelectable? }) => void` | Changes the mode or the function. Moving to single mode keeps one selected row. The React grid calls it for you. |
+| `getSelectAllScope` | `() => SelectAllScope` | What select-all covers. |
+| `getSelectAllRows` | `() => GridRow<T>[]` | The rows select-all covers, before `isRowSelectable` is applied. |
+| `setSelectionOptions` | `(options: { selectionMode?, isRowSelectable?, selectAllScope? }) => void` | Changes the mode, the function or the scope of select-all. Moving to single mode keeps one selected row. The React grid calls it for you. |
 | `getSelectableVersion` | `() => number` | Changes whenever `isRowSelectable` is replaced. For callers that cache counts of selectable rows. |
 | `setValidationErrors` | `(errors: Record<string, ValidationResult>) => void` | Replaces the error map. |
 
@@ -1289,7 +1295,7 @@ Pass a `ServerDataSource` as the `serverSide` option. The grid then keeps no cli
 | `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20). |
 | `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]` (one condition each), `compoundFilter?: CompoundFilter \| null`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
 | `ServerBlockResponse<T>` | `rows: T[]`, `totalRows: number`, and for a group level `groups?: ServerGroup[]`. |
-| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
+| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). `getRowIds?: (query) => Promise<RowId[]>` lets select-all cover rows not loaded yet: it resolves with the id of every row that passes the query, which has the fields of `ServerBlockRequest` without `startRow` and `endRow`. With `selectAllScope: 'all'` its filters and search are empty. It is not called for server-side groups or when `selectAllScope` is `'page'`. If it fails, the rows loaded stay selected. |
 | `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
 | `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
 | `ServerGroup` | `key: unknown` (`null` for empty cells), `count: number`, `aggregates?: Record<ColumnKey, unknown>`. |

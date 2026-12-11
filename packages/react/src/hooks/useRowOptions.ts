@@ -2,7 +2,7 @@
 
 import { useRef } from 'react';
 import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect.js';
-import { scrollTopToVirtual, virtualToScrollTop, type GridEngine, type GridRow } from '@cobalt-grid/core';
+import { scrollTopToVirtual, virtualToScrollTop, type GridEngine, type GridRow, type SelectAllScope } from '@cobalt-grid/core';
 
 export interface UseRowOptionsInput<T> {
   engine: GridEngine<T>;
@@ -11,6 +11,7 @@ export interface UseRowOptionsInput<T> {
   rowSpacing?: number;
   selectionMode?: 'single' | 'multiple';
   isRowSelectable?: (row: GridRow<T>) => boolean;
+  selectAllScope?: SelectAllScope;
   /** The tallest the scrolling canvas may be */
   maxCanvas: number;
   getBodyHeight: () => number;
@@ -23,17 +24,17 @@ export interface UseRowOptionsInput<T> {
  * position is set again so the row at the top of the view stays at the top.
  */
 export function useRowOptions<T>(opts: UseRowOptionsInput<T>): void {
-  const { engine, viewportRef, getRowHeight, rowSpacing, selectionMode, isRowSelectable } = opts;
+  const { engine, viewportRef, getRowHeight, rowSpacing, selectionMode, isRowSelectable, selectAllScope } = opts;
   // An engine you own may have been set up with these options, so they are left alone until a prop is used
   const selectionUsed = useRef(false);
   const sizingUsed = useRef(false);
-  if (selectionMode !== undefined || isRowSelectable !== undefined) selectionUsed.current = true;
+  if (selectionMode !== undefined || isRowSelectable !== undefined || selectAllScope !== undefined) selectionUsed.current = true;
   if (getRowHeight !== undefined || rowSpacing !== undefined) sizingUsed.current = true;
 
   useIsomorphicLayoutEffect(() => {
     if (!selectionUsed.current) return;
-    engine.setSelectionOptions({ selectionMode, isRowSelectable: isRowSelectable ?? null });
-  }, [engine, selectionMode, isRowSelectable]);
+    engine.setSelectionOptions({ selectionMode, isRowSelectable: isRowSelectable ?? null, selectAllScope });
+  }, [engine, selectionMode, isRowSelectable, selectAllScope]);
 
   useIsomorphicLayoutEffect(() => {
     if (!sizingUsed.current) return;

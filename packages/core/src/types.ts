@@ -373,6 +373,9 @@ export interface MasterDetailConfig<T = Record<string, unknown>> {
   isRowMaster?: (row: GridRow<T>) => boolean;
 }
 
+/** What select-all covers. See `selectAllScope`. */
+export type SelectAllScope = 'filtered' | 'page' | 'all';
+
 export interface ServerBlockRequest {
   startRow: number;
   endRow: number;
@@ -485,6 +488,13 @@ export interface ServerDataSource<T = Record<string, unknown>> {
   addRows?: (rows: T[], options?: { index?: number }) => Promise<ServerEditResult | void>;
   /** Removes rows by id, for the delete row menu item and `engine.removeRows`. The grid refetches afterwards. */
   removeRows?: (ids: RowId[]) => Promise<ServerEditResult | void>;
+  /**
+   * Lets select-all cover rows not loaded yet. Resolves with the id of every row that passes the
+   * query, in any order. The grid calls it for select-all with `selectAllScope` `'filtered'` or
+   * `'all'`, and for `'all'` the filters and search are empty. Not called for server-side groups.
+   * Without it select-all covers the rows loaded.
+   */
+  getRowIds?: (query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>) => Promise<RowId[]>;
   /** Called when the server refuses an edit, add or remove, or the call fails. */
   onEditError?: (error: ServerEditError) => void;
 }
@@ -710,6 +720,13 @@ export interface GridOptions<T = Record<string, unknown>> {
    * Group and detail rows are never selectable.
    */
   isRowSelectable?: (row: GridRow<T>) => boolean;
+  /**
+   * What the select-all box and `selectAllRows` cover: `'filtered'` (default) every row that passes
+   * the filters, on all pages, `'page'` the rows of the page shown, `'all'` every row whatever the
+   * filters. With a server-side source that has `getRowIds`, `'filtered'` and `'all'` also cover
+   * rows not loaded yet.
+   */
+  selectAllScope?: SelectAllScope;
   defaultColumnWidth?: number;
   sortModel?: SortModelItem[];
   filters?: ColumnFilter[];
