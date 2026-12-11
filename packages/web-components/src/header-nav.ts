@@ -53,6 +53,16 @@ export class HeaderNav<T extends Record<string, unknown>> {
     return { level: f.level, ci };
   }
 
+  /** Moves focus from the first body row into the header, at the active cell's column. */
+  public enter(): boolean {
+    const layout = this.hooks.layout();
+    const a = this.ctx.engine.getState().activeCell;
+    if (!layout || !a || a.rowIndex !== 0 || !layout.cols[a.colIndex]) return false;
+    const levels = this.levels(layout);
+    this.set(levels[levels.length - 1], layout.cols[a.colIndex].col.key);
+    return true;
+  }
+
   /** Id of a header cell, for `aria-activedescendant`. */
   public idOf(at: HeaderFocus): string {
     return this.hooks.idOf(at.level, at.ci);
@@ -103,11 +113,7 @@ export class HeaderNav<T extends Record<string, unknown>> {
 
     if (!target) {
       // Arrow up from the first row goes into the header, at the same column
-      const a = engine.getState().activeCell;
-      if (key === 'ArrowUp' && !mod && !e.altKey && !e.shiftKey && a && a.rowIndex === 0 && layout.cols[a.colIndex]) {
-        this.set(levels[levels.length - 1], layout.cols[a.colIndex].col.key);
-        return swallow();
-      }
+      if (key === 'ArrowUp' && !mod && !e.altKey && !e.shiftKey && this.enter()) return swallow();
       return false;
     }
 

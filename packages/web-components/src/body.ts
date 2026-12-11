@@ -3,18 +3,25 @@ import type { GridContext } from './context.js';
 import { el, setAttr, setClass, setStyle, syncChildren } from './dom.js';
 import { toBoolean } from './editor.js';
 import { isNumericColumn, type ColInfo, type GridLayout, type Rect, type RowScale } from './layout.js';
-import {
-  addFlash,
-  applyCellStyle,
-  builtInKey,
-  drawerOf,
-  fillBuiltIn,
-  fillCustom,
-  skeletonWidth,
-  type CellRendererParams,
-  type Drawer,
-  type ElementColumn,
-} from './renderers.js';
+import type { Part } from './parts.js';
+import type { CellRendererParams, Drawer, ElementColumn } from './renderers.js';
+
+type Renderers = typeof import('./renderers.js');
+
+const BUILT_IN = new Set(['badge', 'progress', 'rating', 'sparkline', 'select']);
+
+/** Which renderer draws a column's cells. Plain cells return null and take the cheap text path. */
+function drawerOf<T>(col: ColumnDef<T>): Drawer {
+  const c = col as ElementColumn<T>;
+  if (typeof c.mountCell === 'function') return 'mount';
+  if (typeof c.renderCell === 'function') return 'render';
+  return col.dataType !== undefined && BUILT_IN.has(col.dataType) ? 'built-in' : null;
+}
+
+/** The width of a skeleton bar, from where the cell is, as the React grid does. */
+function skeletonWidth(rowIndex: number, colIndex: number): number {
+  return 35 + ((rowIndex * 7 + colIndex * 13) % 50);
+}
 
 /** What a formula cell shows while formulas are loading */
 export const FORMULA_LOADING = '\u2026';
@@ -103,6 +110,12 @@ export class BodyRenderer<T extends Record<string, unknown>> {
   public renderDetail: DetailRenderer<T> | null = null;
   private byIndex = new Map<number, RowRec<T>>();
   private pool: RowRec<T>[] = [];
+  /** Draws badges, bars, stars, custom cells, `cellStyle` and the flash. It loads when a column first needs it. */
+  public renderers: Part<Renderers> | null = null;
+  /** Called once the renderers module has loaded, so the cells can be drawn again */
+  public onRenderers: (() => void) | null = null;
+  private R: Renderers | null = null;
+  private asked = false;
   private idPrefix: string;
   private viewWidth = -1;
 
@@ -129,8 +142,28 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     return cell && cell.isConnected ? cell : null;
   }
 
+  /** Forgets what each cell shows, so every cell is drawn again. */
+  public invalidate(): void {
+    for (const rec of [...this.byIndex.values(), ...this.pool]) {
+      for (const cell of rec.cells.values()) {
+        cell.row = null;
+        cell.shape = '';
+      }
+    }
+  }
+
+  /** Asks for the renderers module, once. */
+  private need(): void {
+    if (this.asked || !this.renderers) return;
+    this.asked = true;
+    void this.renderers.load().then((m) => {
+      if (m) this.onRenderers?.();
+    });
+  }
+
   public update(input: BodyInput<T>): void {
     const { scale, rowItems } = input;
+    this.R = this.renderers?.get() ?? null;
     if (this.pinned) setAttr(this.el, 'role', rowItems.length > 0 ? 'rowgroup' : 'presentation');
     setStyle(this.el, 'height', `${scale.canvasHeight}px`);
     setStyle(this.el, 'width', `${input.rowWidth}px`);
@@ -145,6 +178,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     for (const [index, rec] of this.byIndex) {
       if (!wanted.has(index)) {
         this.byIndex.delete(index);
+        if (rec.di) this.clearDetail(rec);
         this.pool.push(rec);
       }
     }
@@ -364,7 +398,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     rec.gov.replaceChildren(inner);
   }
 
-  private fill(host: HTMLElement, cell: CellRec<T>, drawer: Drawer, col: ColumnDef<T>, params: CellRendererParams<T>): void {
+  private fill(R: Renderers, host: HTMLElement, cell: CellRec<T>, drawer: Drawer, col: ColumnDef<T>, params: CellRendererParams<T>): void {
     if (drawer === 'mount') {
       if (cell.mounted !== col) {
         host.replaceChildren();
@@ -374,10 +408,9 @@ export class BodyRenderer<T extends Record<string, unknown>> {
       (col as ElementColumn<T>).mountCell?.(host, params);
       return;
     }
-    if (drawer === 'render' && fillCustom(host, col, params)) return;
-    if (col.dataType === 'badge' || col.dataType === 'progress' || col.dataType === 'rating' || col.dataType === 'sparkline' || col.dataType === 'select') {
-      fillBuiltIn(host, col, params.value, params.formattedValue, this.ctx.t);
-    } else host.textContent = params.formattedValue;
+    if (drawer === 'render' && R.fillCustom(host, col, params)) return;
+    if (R.isBuiltIn(col)) R.fillBuiltIn(host, col, params.value, params.formattedValue, this.ctx.t);
+    else host.textContent = params.formattedValue;
   }
 
   private updateCell(
@@ -485,6 +518,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
       // Colour wash on a changed value in the same row
       cell.flash = null;
       if (col.flashOnChange && !group && !cell.loading) {
+        if (!this.R) this.need();
         if (cell.flashRow === row.id && cell.flashVal !== value) cell.flash = Number(value) >= Number(cell.flashVal) ? 'up' : 'down';
         cell.flashRow = row.id;
         cell.flashVal = value;
@@ -493,7 +527,10 @@ export class BodyRenderer<T extends Record<string, unknown>> {
         cell.flashVal = undefined;
       }
       const plain = group || cell.loading;
-      cell.styleKeys = col.cellStyle || cell.styleKeys.length > 0 ? applyCellStyle(node, cell.styleKeys, plain ? undefined : col.cellStyle?.(value, row)) : cell.styleKeys;
+      if (col.cellStyle || cell.styleKeys.length > 0) {
+        if (this.R) cell.styleKeys = this.R.applyCellStyle(node, cell.styleKeys, plain ? undefined : col.cellStyle?.(value, row));
+        else this.need();
+      }
       cell.tip = !plain && col.tooltip ? col.tooltip(value, row) ?? null : null;
       cell.row = row;
       cell.col = col;
@@ -505,7 +542,13 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     }
     setAttr(node, 'title', validation?.message ?? cell.tip);
 
-    const drawer: Drawer = group || cell.loading ? null : drawerOf(col);
+    let drawer: Drawer = group || cell.loading ? null : drawerOf(col);
+    const R = this.R;
+    // Until the renderers module loads, a cell that needs it shows its text
+    if (drawer && !R) {
+      this.need();
+      drawer = null;
+    }
     if (cell.mounted && (drawer !== 'mount' || cell.mounted !== col)) this.release(cell);
 
     const master = info.ci === 0 && !pinned && row.kind === 'data' && state.masterDetail.enabled && (!state.masterDetail.isRowMaster || state.masterDetail.isRowMaster(row));
@@ -523,18 +566,18 @@ export class BodyRenderer<T extends Record<string, unknown>> {
         });
         tog.textContent = expanded ? '▾' : '▸';
         const inner = el('span');
-        if (drawer) this.fill(inner, cell, drawer, col, { value: cell.value, formattedValue: text, row, column: col, rowIndex, colIndex: info.ci });
+        if (drawer) this.fill(R as Renderers, inner, cell, drawer, col, { value: cell.value, formattedValue: text, row, column: col, rowIndex, colIndex: info.ci });
         else inner.textContent = text;
         setStyle(node, 'padding-inline-start', `calc(var(--cg-cell-padding) + ${(row.depth ?? 0) * 18}px)`);
         node.replaceChildren(tog, inner);
         cell.shape = shape;
       }
     } else if (drawer) {
-      const shape = drawer === 'built-in' ? `b|${builtInKey(col, cell.value, text)}` : `${drawer}|${cell.gen}`;
+      const shape = drawer === 'built-in' ? `b|${(R as Renderers).builtInKey(col, cell.value, text)}` : `${drawer}|${cell.gen}`;
       if (cell.shape !== shape) {
         if (node.style.getPropertyValue('padding-inline-start')) node.style.removeProperty('padding-inline-start');
         if (cell.shape.startsWith('t|')) this.release(cell);
-        this.fill(node, cell, drawer, col, { value: cell.value, formattedValue: text, row, column: col, rowIndex, colIndex: info.ci });
+        this.fill(R as Renderers, node, cell, drawer, col, { value: cell.value, formattedValue: text, row, column: col, rowIndex, colIndex: info.ci });
         cell.shape = shape;
       }
     } else if (col.dataType === 'boolean' && !group && !cell.loading) {
@@ -562,7 +605,8 @@ export class BodyRenderer<T extends Record<string, unknown>> {
       cell.shape = `p|${text}`;
     }
     if (cell.flash) {
-      addFlash(node, cell.flash === 'up');
+      if (R) R.addFlash(node, cell.flash === 'up');
+      else this.need();
       cell.flash = null;
     }
   }

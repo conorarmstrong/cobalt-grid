@@ -28,12 +28,9 @@ export type Drawer = 'mount' | 'render' | 'built-in' | null;
 
 const BUILT_IN = new Set(['badge', 'progress', 'rating', 'sparkline', 'select']);
 
-/** Which renderer draws a column's cells. Plain cells return null and take the cheap text path. */
-export function drawerOf<T>(col: ColumnDef<T>): Drawer {
-  const c = col as ElementColumn<T>;
-  if (typeof c.mountCell === 'function') return 'mount';
-  if (typeof c.renderCell === 'function') return 'render';
-  return col.dataType && BUILT_IN.has(col.dataType) ? 'built-in' : null;
+/** True for the data types the element draws itself. */
+export function isBuiltIn<T>(col: ColumnDef<T>): boolean {
+  return col.dataType !== undefined && BUILT_IN.has(col.dataType);
 }
 
 function empty(value: unknown): boolean {
@@ -196,7 +193,16 @@ export function addFlash(node: HTMLElement, up: boolean): void {
   setTimeout(() => mark.remove(), 900);
 }
 
-/** The width of a skeleton bar, from where the cell is, as the React grid does. */
-export function skeletonWidth(rowIndex: number, colIndex: number): number {
-  return 35 + ((rowIndex * 7 + colIndex * 13) % 50);
-}
+/** Styles for what this module draws. The element adds them when the module loads. */
+export const RENDERER_CSS = `
+.badge{--cg-badge-color:var(--cg-accent);display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:.85em;font-weight:600;color:color-mix(in srgb,var(--cg-badge-color) 70%,var(--cg-text));background:color-mix(in srgb,var(--cg-badge-color) 15%,transparent);overflow:hidden;text-overflow:ellipsis}
+.progress{display:flex;align-items:center;gap:8px;width:100%}
+.ptrack{flex:1;height:6px;background:var(--cg-border);border-radius:999px;overflow:hidden}
+.pfill{display:block;height:100%;background:var(--cg-accent);border-radius:999px}
+.plabel{min-width:32px;font-size:.85em;text-align:end;font-variant-numeric:tabular-nums;color:var(--cg-text-muted)}
+.rating{letter-spacing:1px;font-size:.95em}.ron{color:var(--cg-warning)}.roff{color:var(--cg-border-strong)}
+.cell>svg{flex:none}
+.flash{position:absolute;inset:0;pointer-events:none;opacity:0;animation:cg-flash .9s ease-out}
+.flash.fu{background:var(--cg-flash-up)}.flash.fd{background:var(--cg-flash-down)}
+@keyframes cg-flash{0%{opacity:1}100%{opacity:0}}
+`;

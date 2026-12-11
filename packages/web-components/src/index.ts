@@ -14,6 +14,7 @@ import {
   normalizeNumberText,
   revalidateGridRows,
   validateGridRows,
+  type CellAddress,
   type CellRange,
   type ColumnDef,
   type GridRow,
@@ -25,9 +26,9 @@ import { BodyRenderer, FORMULA_LOADING, type DetailRenderer, type EditingState }
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
-import { GroupPanel } from './group-panel.js';
-import { HeaderRenderer, type DragState } from './header.js';
-import { HeaderNav } from './header-nav.js';
+import { bandName, HeaderRenderer, type DragState } from './header.js';
+import type { GroupPanel, HeaderNav, HeaderNavHooks } from './chrome.js';
+import { lazyPart } from './parts.js';
 import {
   MAX_VIEWPORT_PX,
   computeLayout,
@@ -144,8 +145,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private topEl!: HTMLDivElement;
   private pinnedTop!: BodyRenderer<T>;
   private pinnedBottom!: BodyRenderer<T>;
-  private groupPanel!: GroupPanel<T>;
-  private headerNav!: HeaderNav<T>;
+  private groupPanel: GroupPanel<T> | null = null;
+  private headerNav: HeaderNav<T> | null = null;
+  private readonly parts = {
+    renderers: lazyPart(() => import('./renderers.js')),
+    chrome: lazyPart(() => import('./chrome.js')),
+  };
+  private chromeAsked = false;
   private readonly dragState: DragState = { key: null };
   private readonly spanCache = new SpanCache<T>();
   private autoMerge: string[] = [];
@@ -821,6 +827,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     // The grid proper: ARIA grid with a sticky header and a virtualised body
     const grid = el('div', 'grid', { role: 'grid', tabindex: '0', 'aria-multiselectable': 'true' });
+    // The header keys live in a module that loads the first time the grid is used
+    grid.addEventListener('focusin', () => this.loadChrome(), { once: true });
     this.gridEl = grid;
     const viewport = el('div', 'viewport', { role: 'presentation' });
     this.viewportEl = viewport;
@@ -835,6 +843,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.body = new BodyRenderer<T>(this.ctx, edit);
     this.pinnedTop = new BodyRenderer<T>(this.ctx, edit, 'top');
     this.pinnedBottom = new BodyRenderer<T>(this.ctx, edit, 'bottom');
+    for (const b of [this.body, this.pinnedTop, this.pinnedBottom]) {
+      b.renderers = this.parts.renderers;
+      b.onRenderers = () => this.onRenderers();
+    }
     this.topEl = el('div', 'top');
     this.topEl.append(this.header.el, this.pinnedTop.el);
     viewport.append(this.topEl, this.body.el, this.pinnedBottom.el);
@@ -845,9 +857,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     // Beside the grid, because an ARIA grid may hold only rows and row groups
     const box = el('div', 'gridbox');
     box.append(grid, this.overlayEl);
-    this.groupPanel = new GroupPanel<T>(this.ctx, this.dragState);
-    this.groupPanel.el.hidden = true;
-    wrap.append(this.groupPanel.el, box);
+    wrap.appendChild(box);
 
     this.pager = new Pager<T>(this.ctx);
     wrap.appendChild(this.pager.el);
@@ -887,27 +897,6 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.menu = new MenuController<T>(this.ctx, this.shadow, this, {
       autosize: (keys) => this.autosize(keys),
       canGroup: () => this.hasAttribute('group-panel'),
-    });
-    this.headerNav = new HeaderNav<T>(this.ctx, {
-      layout: () => this.layout,
-      floatingFilters: () => this.hasAttribute('floating-filters'),
-      collapsed: () => this.collapsedBands,
-      toggleBand: (name, keys) => this.toggleBand(name, keys),
-      openMenu: (colKey, anchor, below) => {
-        const col = this.engine.getState().visibleColumns.find((c) => c.key === colKey);
-        if (!col) return;
-        const r = below?.getBoundingClientRect();
-        this.menu.openColumnMenu(col, r ? { x: this.rtl ? r.right : r.left, y: r.bottom } : anchor);
-      },
-      announce: (text) => {
-        this.liveEl.textContent = text;
-      },
-      focusGrid: () => this.focusGrid(),
-      selectCell: (r, c) => this.selection.select(r, c),
-      scrollToColumn: (ci) => this.ensureColumnVisible(ci),
-      changed: () => this.paint(),
-      idOf: (level, ci) => `${this.uid}-${level === 'band' ? 'hb' : level === 'filter' ? 'hf' : 'h'}-${ci}`,
-      byId: (id) => this.shadow.getElementById(id),
     });
     this.selection = new SelectionController<T>(this.ctx, {
       scrollToCell: (r, c) => {
@@ -977,6 +966,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       if ((isFormField(e.target) && !check) || (e.target instanceof Element && e.target.closest('.tog'))) return;
       const hit = hitOf(e.target);
       if (!hit) return;
+      this.headerNav?.clear();
       this.selection.onMouseDown(e, hit);
       this.focusGrid();
       // A checkbox needs its default action to toggle
@@ -1028,7 +1018,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     });
 
     grid.addEventListener('keydown', (e) => {
-      if (!this.editing && this.headerNav.onKeyDown(e)) return;
+      if (!this.editing && this.headerNav?.onKeyDown(e)) return;
+      if (!this.headerNav && !this.editing && e.key === 'ArrowUp') this.enterHeaderLate(e);
       if (this.editing || isFormField(e.target)) return;
       this.selection.onKeyDown(e);
     });
@@ -1122,9 +1113,71 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const s = this.engine.getState();
     const row = s.visibleRows[rowIndex];
     if (!row) return;
-    if (s.treeData.enabled) this.engine.toggleTreeNodeExpanded(String(row.groupKey ?? row.id));
+    if (s.masterDetail.enabled && row.kind === 'data' && !row.hasChildren) this.engine.toggleMasterRowExpanded(row.id);
+    else if (s.treeData.enabled) this.engine.toggleTreeNodeExpanded(String(row.groupKey ?? row.id));
     else if (row.groupKey) this.engine.toggleGroupExpanded(row.groupKey);
     else this.engine.toggleTreeNodeExpanded(String(row.id));
+  }
+
+  /** Adds a style sheet to the shadow root, for a module that loaded after the shell was drawn. */
+  private addCss(css: string): void {
+    const style = document.createElement('style');
+    style.textContent = css;
+    this.shadow.appendChild(style);
+  }
+
+  /** The renderers module loaded: badges, bars, custom cells, `cellStyle` and the flash can be drawn. */
+  private onRenderers(): void {
+    const m = this.parts.renderers.get();
+    if (!m || !this.shellMounted) return;
+    this.addCss(m.RENDERER_CSS);
+    for (const b of [this.body, this.pinnedTop, this.pinnedBottom]) b.invalidate();
+    this.paint();
+  }
+
+  /** Loads the group bands, the header keys and the group panel the first time one is needed. */
+  private loadChrome(): void {
+    if (this.chromeAsked) return;
+    this.chromeAsked = true;
+    void this.parts.chrome.load().then((m) => {
+      if (!m || !this.shellMounted) return;
+      this.addCss(m.CHROME_CSS);
+      const navHooks: HeaderNavHooks<T> = {
+        layout: () => this.layout,
+        floatingFilters: () => this.hasAttribute('floating-filters'),
+        collapsed: () => this.collapsedBands,
+        toggleBand: (name, keys) => this.toggleBand(name, keys),
+        openMenu: (colKey, anchor, below) => {
+          const col = this.engine.getState().visibleColumns.find((c) => c.key === colKey);
+          if (!col) return;
+          const r = below?.getBoundingClientRect();
+          this.menu.openColumnMenu(col, r ? { x: this.rtl ? r.right : r.left, y: r.bottom } : anchor);
+        },
+        announce: (text) => {
+          this.liveEl.textContent = text;
+        },
+        focusGrid: () => this.focusGrid(),
+        selectCell: (r, c) => this.selection.select(r, c),
+        scrollToColumn: (ci) => this.ensureColumnVisible(ci),
+        changed: () => this.paint(),
+        idOf: (level, ci) => `${this.uid}-${level === 'band' ? 'hb' : level === 'filter' ? 'hf' : 'h'}-${ci}`,
+        byId: (id) => this.shadow.getElementById(id),
+      };
+      this.headerNav = new m.HeaderNav<T>(this.ctx, navHooks);
+      this.groupPanel = new m.GroupPanel<T>(this.ctx, this.dragState);
+      this.gridEl.parentElement?.before(this.groupPanel.el);
+      this.header.bandRow = new m.BandRow<T>(this.ctx, this.header.hooks);
+      this.render();
+    });
+  }
+
+  /** Arrow Up before the header keys have loaded: wait for them, then go into the header. */
+  private enterHeaderLate(e: KeyboardEvent): void {
+    const a = this.engine.getState().activeCell;
+    if (!a || a.rowIndex !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    this.loadChrome();
+    void this.parts.chrome.load().then(() => this.headerNav?.enter());
   }
 
   /** Collapses a group band to its first column, or opens it again. */
@@ -1289,7 +1342,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const rowWidth = Math.max(layout.totalWidth, width);
     const rects = state.selectionRanges.map(normalizeRect);
     // The header goes first so its real height, which a theme or the filter row changes, sizes the body
-    const focus = this.headerNav.target;
+    if (!this.chromeAsked && layout.cols.some((c) => bandName(c.col))) this.loadChrome();
+    const focus = this.headerNav?.target ?? null;
     this.header.update({ state, layout, centerVisible, rowWidth, floatingFilters: floating, menuEnabled: true, focus, collapsed: this.collapsedBands });
     const rowHeight = this.engine.getDefaultRowHeight();
     const pinnedInput = (rows: GridRow<T>[]) => ({
@@ -1343,7 +1397,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     const active = state.activeCell;
     const activeEl = active ? this.body.getCellEl(active.rowIndex, active.colIndex) : null;
-    if (focus) this.gridEl.setAttribute('aria-activedescendant', this.headerNav.idOf(focus));
+    if (focus && this.headerNav) this.gridEl.setAttribute('aria-activedescendant', this.headerNav.idOf(focus));
     else if (activeEl) this.gridEl.setAttribute('aria-activedescendant', activeEl.id);
     else this.gridEl.removeAttribute('aria-activedescendant');
 
@@ -1373,8 +1427,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const firstLoad = ss.enabled && ss.initialLoad && blockError === null;
     this.overlayEl.hidden = !(empty || blockError !== null || firstLoad);
     this.overlayEl.style.top = `${this.topEl.offsetHeight || FALLBACK_HEADER}px`;
-    this.groupPanel.el.hidden = !this.hasAttribute('group-panel');
-    if (!this.groupPanel.el.hidden) this.groupPanel.update(state);
+    if (this.hasAttribute('group-panel')) this.loadChrome();
+    if (this.groupPanel) {
+      this.groupPanel.el.hidden = !this.hasAttribute('group-panel');
+      if (!this.groupPanel.el.hidden) this.groupPanel.update(state);
+    }
     this.overlayEl.setAttribute('role', blockError !== null ? 'alert' : 'status');
     if (blockError !== null) {
       this.retryBtn.textContent = t('retry');
@@ -1465,7 +1522,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         pageCount: state.pageCount,
       });
     }
-    if (prev.active !== snap.active && this.headerNav.target) this.headerNav.clear();
+    // Not when the engine only re-anchored the same cell after rows or columns moved
+    const was = prev.active as CellAddress | null;
+    const followed = was && state.activeCell && was.rowId !== undefined && was.rowId === state.activeCell.rowId && was.colKey === state.activeCell.colKey;
+    if (prev.active !== snap.active && !followed && this.headerNav?.target) this.headerNav.clear();
     if (prev.ranges !== snap.ranges || prev.active !== snap.active) {
       this.emit('cobalt-selection-change', { activeCell: state.activeCell, ranges: state.selectionRanges as CellRange[] });
     }

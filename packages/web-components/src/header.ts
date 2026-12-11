@@ -4,14 +4,14 @@ import { el, setAttr, setClass, setStyle, syncChildren } from './dom.js';
 import { filterToText, isOpaqueFilter, parseFloatingFilter } from './filters.js';
 import { isNumericColumn, type ColInfo, type GridLayout } from './layout.js';
 
-interface Zones {
+export interface Zones {
   row: HTMLElement;
   l: HTMLElement;
   c: HTMLElement;
   r: HTMLElement;
 }
 
-function makeRow(cls: string, role: string): Zones {
+export function makeRow(cls: string, role: string): Zones {
   const row = el('div', cls, { role });
   const l = el('div', 'pl', { role: 'presentation' });
   const c = el('div', 'pc', { role: 'presentation' });
@@ -101,15 +101,15 @@ export interface HeaderHooks<T> {
 /** The sticky header: column headers and the optional floating filter row. */
 export class HeaderRenderer<T extends Record<string, unknown>> {
   public readonly el = el('div', 'header', { role: 'rowgroup' });
-  private bandRow = makeRow('hrow brow', 'row');
-  private bands = new Map<string, HTMLElement>();
+  /** Draws the group bands. Set once the module that does so has loaded. */
+  public bandRow: { update(input: HeaderInput<T>, parent: HTMLElement, before: HTMLElement): void } | null = null;
   private head = makeRow('hrow', 'row');
   private filterRow = makeRow('hrow frow', 'row');
   private cells = new Map<string, HeaderCell>();
   private filterCells = new Map<string, FilterCell>();
   private columnDefs: unknown = null;
 
-  constructor(private ctx: GridContext<T>, private hooks: HeaderHooks<T>) {
+  constructor(private ctx: GridContext<T>, public readonly hooks: HeaderHooks<T>) {
     this.head.row.setAttribute('aria-rowindex', '1');
     this.el.append(this.head.row);
   }
@@ -128,7 +128,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
       this.cells.clear();
       this.filterCells.clear();
     }
-    for (const z of [this.bandRow, this.head, this.filterRow]) {
+    for (const z of [this.head, this.filterRow]) {
       setStyle(z.row, 'width', `${rowWidth}px`);
       setStyle(z.l, 'width', `${layout.leftWidth}px`);
       setStyle(z.c, 'width', `${layout.centerWidth}px`);
@@ -137,7 +137,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
       setClass(z.r, layout.right.length ? 'pr edge' : 'pr');
     }
 
-    this.updateBands(input);
+    this.bandRow?.update(input, this.el, this.head.row);
     const wanted = new Set<string>();
     const build = (infos: ColInfo<T>[], zone: HTMLElement, center: boolean) => {
       const nodes = infos.map((info) => {
@@ -176,65 +176,6 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
       this.filterRow.row.remove();
       this.filterCells.clear();
     }
-  }
-
-  private updateBands(input: HeaderInput<T>): void {
-    const { layout, state } = input;
-    const all = bandsOf(layout);
-    if (!all.some((b) => b.name)) {
-      if (this.bandRow.row.isConnected) {
-        this.bandRow.row.remove();
-        this.bands.clear();
-        for (const z of [this.bandRow.l, this.bandRow.c, this.bandRow.r]) z.replaceChildren();
-      }
-      return;
-    }
-    if (!this.bandRow.row.isConnected) this.el.insertBefore(this.bandRow.row, this.head.row);
-    const keysOf = new Map<string, string[]>();
-    for (const col of state.columns) {
-      const name = bandName(col);
-      if (name) keysOf.set(name, [...(keysOf.get(name) ?? []), col.key]);
-    }
-    const shown = input.centerVisible;
-    const from = shown.length ? shown[0].offset : 0;
-    const to = shown.length ? shown[shown.length - 1].offset + shown[shown.length - 1].width : -1;
-    const live = new Set<string>();
-    const zones = { left: [] as HTMLElement[], center: [] as HTMLElement[], right: [] as HTMLElement[] };
-    for (const band of all) {
-      const first = layout.cols[band.start];
-      const last = layout.cols[band.end];
-      if (band.zone === 'center' && (first.offset > to || last.offset + last.width < from)) continue;
-      let width = 0;
-      for (let ci = band.start; ci <= band.end; ci++) width += layout.cols[ci].width;
-      const id = `${band.name}|${band.start}`;
-      live.add(id);
-      let node = this.bands.get(id);
-      if (!node) {
-        node = el('div', 'hc band', { role: 'columnheader' });
-        node.addEventListener('click', () => {
-          const keys = this.ctx.engine.getState().columns.filter((c) => bandName(c) === band.name).map((c) => c.key);
-          if (band.name && keys.length > 1) this.hooks.toggleBand?.(band.name, keys);
-        });
-        this.bands.set(id, node);
-      }
-      const keys = keysOf.get(band.name) ?? [];
-      const collapsible = band.name !== '' && keys.length > 1;
-      const collapsed = Boolean(input.collapsed?.[band.name]);
-      const focused = input.focus?.level === 'band' && input.focus.ci === band.start;
-      setClass(node, `hc band${band.name ? '' : ' none'}${collapsible ? ' tap' : ''}${focused ? ' focused' : ''}`);
-      node.id = `${this.ctx.uid}-hb-${band.start}`;
-      setAttr(node, 'aria-colindex', band.start + 1);
-      setAttr(node, 'aria-expanded', collapsible ? String(!collapsed) : null);
-      const text = collapsible ? `${band.name} ${collapsed ? '\u25b8' : '\u25be'}` : band.name;
-      if (node.textContent !== text) node.textContent = text;
-      setStyle(node, 'width', `${width}px`);
-      if (band.zone === 'center') setStyle(node, 'inset-inline-start', `${first.offset}px`);
-      zones[band.zone].push(node);
-    }
-    for (const id of Array.from(this.bands.keys())) if (!live.has(id)) this.bands.delete(id);
-    syncChildren(this.bandRow.l, zones.left);
-    syncChildren(this.bandRow.c, zones.center);
-    syncChildren(this.bandRow.r, zones.right);
   }
 
   private position(node: HTMLElement, info: ColInfo<T>, center: boolean): void {
