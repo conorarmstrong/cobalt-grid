@@ -21,8 +21,9 @@ export interface ViewLocaleProps {
  */
 export interface ViewEditProps {
   /**
-   * The user changed an item. `changes` holds the fields that differ. A date comes back in the form
-   * it had, so a time of day is kept. A field the user emptied is `null`.
+   * The user changed an item. `changes` holds the fields that differ. A `Date` or
+   * ISO date comes back in the form it had, so a time of day is kept. Another form of date comes back
+   * as `YYYY-MM-DD`. A field the user emptied is `null`.
    */
   onEditItem?: (rowId: RowId, changes: Record<string, unknown>) => void;
   /** The user added an item. `values` holds the fields they filled in. You give it an id. */
@@ -85,8 +86,8 @@ function editorFields(specs: FieldSpec[], rec: Rec, labels: Record<string, strin
 function editorChanges(fields: EditorField[], text: Record<string, string>, rec: Rec): Rec {
   const out: Rec = {};
   for (const f of fields) {
+    if (text[f.key] === f.value) continue;
     const now = f.type === 'text' ? text[f.key].trim() : text[f.key];
-    if (now === f.value) continue;
     if (now === '') out[f.key] = null;
     else if (f.type === 'number') out[f.key] = Math.max(0, Math.min(100, Number(now) || 0));
     else if (f.type === 'date' && f.value) out[f.key] = moveDate(rec[f.key], Math.round((Date.parse(now) - Date.parse(f.value)) / DAY_MS));
@@ -153,6 +154,12 @@ function useRefocus(root: React.RefObject<HTMLElement | null>): (rowId: RowId) =
   const wanted = useRef<string | null>(null);
   useEffect(() => {
     if (wanted.current === null) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body && active.dataset.itemId !== wanted.current) {
+      // The user has gone somewhere else meanwhile
+      wanted.current = null;
+      return;
+    }
     const items = root.current?.querySelectorAll<HTMLElement>('[data-item-id][tabindex="0"]') ?? [];
     const el = Array.from(items).find((i) => i.dataset.itemId === wanted.current);
     if (!el) return;
@@ -276,6 +283,12 @@ export function KanbanView<T = Record<string, unknown>>({
     ])
   );
 
+  /** A lane chosen in the edit box as the data holds it, which need not be text */
+  const withLane = (values: Rec): Rec => {
+    if (typeof values[laneField] !== 'string') return values;
+    const held = dataRows.map((r) => (r.data as Rec)[laneField]).find((v) => String(v) === values[laneField]);
+    return { ...values, [laneField]: held ?? values[laneField] };
+  };
   const laneName = (lane: string) => (lane === 'Unassigned' ? t('kanbanUnassigned') : lane);
 
   return (
@@ -496,7 +509,10 @@ export function KanbanView<T = Record<string, unknown>>({
         { field: badgeField, type: 'text' },
         { field: progressField, type: 'number' },
       ]}
-      {...{ onEditItem, onCreateItem, onDeleteItem, fieldLabels }}
+      onEditItem={onEditItem && ((id, changes) => onEditItem(id, withLane(changes)))}
+      onCreateItem={onCreateItem && ((values) => onCreateItem(withLane(values)))}
+      onDeleteItem={onDeleteItem}
+      fieldLabels={fieldLabels}
     />
     </>
   );
@@ -1445,17 +1461,18 @@ export function CalendarView<T = Record<string, unknown>>({
     setOverDay(null);
   };
 
-  const onEventKey = (e: React.KeyboardEvent, ev: CalEvent<T>, dated: boolean) => {
+  const onEventKey = (e: React.KeyboardEvent, ev: CalEvent<T>, day: number | null) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       setEditing({ row: ev.row });
       return;
     }
-    if (!e.altKey || !onEditItem || !dated || !e.key.startsWith('Arrow')) return;
+    if (!e.altKey || !onEditItem || day === null || !e.key.startsWith('Arrow')) return;
     e.preventDefault();
     const days = e.key === 'ArrowUp' ? -7 : e.key === 'ArrowDown' ? 7 : arrowStep(e);
     refocus(ev.row.id);
-    const to = ev.start + days * DAY_MS;
+    // Where the day in hand ends up, as an event can begin in another month
+    const to = day + days * DAY_MS;
     if (to < monthStart || to > monthEnd) showMonthOf(to);
     move(ev.row, days, to);
   };
@@ -1463,6 +1480,8 @@ export function CalendarView<T = Record<string, unknown>>({
   /** What makes an event one the user can open and drag. `day` is the day it is drawn on, if any. */
   const handles = (ev: CalEvent<T>, day: number | null, reach: boolean) => ({
     'data-item-id': String(ev.row.id),
+    // Or a click would reach the day behind, and add an event
+    onClick: (e: React.MouseEvent) => e.stopPropagation(),
     ...(canOpen
       ? {
           role: 'button',
@@ -1472,7 +1491,7 @@ export function CalendarView<T = Record<string, unknown>>({
             e.stopPropagation();
             setEditing({ row: ev.row });
           },
-          onKeyDown: (e: React.KeyboardEvent) => onEventKey(e, ev, day !== null),
+          onKeyDown: (e: React.KeyboardEvent) => onEventKey(e, ev, day),
         }
       : null),
     ...(onEditItem

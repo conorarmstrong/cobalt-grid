@@ -159,7 +159,57 @@ describe('calendar', () => {
   });
 });
 
+describe('calendar, after review', () => {
+  it('stays in the month on screen when an event began in an earlier one', () => {
+    const h = handlers();
+    const long = [{ id: 'a', data: { ...data[0]!, start: '2026-12-14', end: '2027-01-15' } }];
+    mount(<CalendarView {...calendar} rows={long} endField="end" year={2027} month={0} {...h} />);
+    key(host.querySelector('[data-item-id="a"][tabindex="0"]')!, { key: 'ArrowRight', altKey: true });
+    expect(h.onEditItem.mock.calls).toEqual([['a', { start: '2026-12-15', end: '2027-01-16' }]]);
+    expect(host.textContent).toContain('January 2027');
+  });
+
+  it('does not add an event when one is clicked', () => {
+    mount(<CalendarView {...calendar} onCreateItem={vi.fn()} />);
+    act(() => item('a').click());
+    expect(dialog()).toBeNull();
+  });
+
+  it('reports only what the user changed when the row changes meanwhile', () => {
+    const h = handlers();
+    const spaced = (done: number) => [{ id: 'a', data: { ...data[0]!, owner: 'Ana ', done } }];
+    mount(<KanbanView {...kanban} subtitleField="owner" rows={spaced(20)} {...h} />);
+    act(() => item('a').click());
+    mount(<KanbanView {...kanban} subtitleField="owner" rows={spaced(60)} {...h} />);
+    type('title', 'New name');
+    press('Save');
+    expect(h.onEditItem.mock.calls).toEqual([['a', { title: 'New name' }]]);
+  });
+
+  it('leaves focus alone once the user has moved on', () => {
+    mount(<CalendarView {...calendar} {...handlers()} />);
+    const other = document.createElement('input');
+    document.body.appendChild(other);
+    act(() => item('a').focus());
+    key(item('a'), { key: 'ArrowRight', altKey: true });
+    other.focus();
+    mount(<CalendarView {...calendar} {...handlers()} />);
+    expect(document.activeElement).toBe(other);
+  });
+});
+
 describe('kanban', () => {
+  it('gives a lane back as the data holds it', () => {
+    const h = handlers();
+    const byNumber = [1, 2].map((n) => ({ id: `n${n}`, data: { title: `N${n}`, lane: n } }));
+    mount(<KanbanView rows={byNumber} titleField="title" laneField="lane" {...h} />);
+    act(() => item('n1').click());
+    type('lane', '2');
+    press('Save');
+    expect(h.onEditItem.mock.calls).toEqual([['n1', { lane: 2 }]]);
+  });
+
+
   it('edits, adds in a lane, deletes, and moves by keyboard', () => {
     const h = { ...handlers(), onMoveCard: vi.fn() };
     mount(<KanbanView {...kanban} {...h} />);

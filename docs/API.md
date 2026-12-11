@@ -1253,7 +1253,7 @@ Zoom (`'day' \| 'week' \| 'month'`) and the critical path toggle are internal co
 | `localeText` | `Partial<LocaleText>` | Overrides for the view's text. |
 | `weekStart` | `number` | First day of the week, 0 (Sunday) to 6. The default comes from `locale` through `Intl.Locale` week info where the browser has it, else Sunday. |
 
-Previous and next buttons change the month inside the component. It is read-only unless you pass the [editing props](#editing-in-the-views). With `onEditItem`, dragging an event moves it, and so does Alt with an arrow key: a day, or a week for Up and Down. Both dates move, so it keeps its length. With `onCreateItem`, clicking a day adds an event. An event with a date that cannot be read is listed under the month, below the `calUndated` heading. An event in another month is not listed.
+Previous and next buttons change the month inside the component. It is read-only unless you pass the [editing props](#editing-in-the-views). With `onEditItem`, dragging an event moves it, and so does Alt with an arrow key: a day, or a week for Up and Down. Both dates move, so it keeps its length. With `onCreateItem`, clicking a day adds an event. An event with a date that cannot be read is listed under the month, below the `calUndated` heading. Only the events of the month shown are drawn.
 
 ### Editing in the views
 
@@ -1261,7 +1261,7 @@ Previous and next buttons change the month inside the component. It is read-only
 
 | Prop | Type | Description |
 | --- | --- | --- |
-| `onEditItem` | `(rowId: RowId, changes: Record<string, unknown>) => void` | The user changed an item. `changes` holds the fields that differ. A date comes back in the form it had, so a time of day is kept. An emptied field is `null`. |
+| `onEditItem` | `(rowId: RowId, changes: Record<string, unknown>) => void` | The user changed an item. `changes` holds the fields that differ. A `Date` or ISO date comes back in the form it had, so a time of day is kept. Another form of date comes back as `YYYY-MM-DD`. An emptied field is `null`. |
 | `onCreateItem` | `(values: Record<string, unknown>) => void` | The user added an item. `values` holds the fields they filled in. You give it an id. |
 | `onDeleteItem` | `(rowId: RowId) => void` | The user deleted an item, and confirmed it. |
 | `fieldLabels` | `Record<string, string>` | Labels for the edit box, by field. Without one the field's name is used, as `Start date` for `startDate`. |
