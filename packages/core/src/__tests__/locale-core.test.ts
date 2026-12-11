@@ -91,3 +91,32 @@ describe('sorting follows the column locale', () => {
     expect(titles(undefined)).toEqual(['Apa', 'Ärlig', 'Zebra']);
   });
 });
+
+describe('case folding follows the locale', () => {
+  const rows = rowsOf('city', ['İstanbul', 'Ankara', 'ISPARTA']);
+  const names = (out: GridRow<Rec>[]) => out.map((r) => r.data.city);
+
+  it('matches a Turkish capital dotted I in quick search', () => {
+    const tr: ColumnDef<Rec>[] = [{ key: 'city', title: 'City', locale: 'tr' }];
+    expect(names(filterRows(rows, tr, [], null, 'istanbul'))).toEqual(['İstanbul']);
+    expect(names(filterRows(rows, tr, [], null, 'ısparta'))).toEqual(['ISPARTA']);
+    const none: ColumnDef<Rec>[] = [{ key: 'city', title: 'City' }];
+    expect(names(filterRows(rows, none, [], null, 'istanbul'))).toEqual([]);
+  });
+
+  it('matches it in a text filter', () => {
+    const tr: ColumnDef<Rec>[] = [{ key: 'city', title: 'City', locale: 'tr' }];
+    const f = [{ colKey: 'city', operator: 'contains' as const, value: 'istanbul' }];
+    expect(names(filterRows(rows, tr, f, null, ''))).toEqual(['İstanbul']);
+    expect(names(filterRows(rows, [{ key: 'city', title: 'City' }], f, null, ''))).toEqual([]);
+  });
+
+  it('folds like toLowerCase for languages with no special casing', () => {
+    const cols: ColumnDef<Rec>[] = [{ key: 'city', title: 'City', locale: 'de' }];
+    expect(names(filterRows(rows, cols, [], null, 'isparta'))).toEqual(['ISPARTA']);
+    for (const l of ['en', 'de', 'fr', 'es', 'sv', 'pl', 'ja']) {
+      const s = 'İIıi ÄÖÜß ÉÈ Σ';
+      expect(s.toLocaleLowerCase(l)).toBe(s.toLowerCase());
+    }
+  });
+});

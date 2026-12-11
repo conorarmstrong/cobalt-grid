@@ -151,6 +151,19 @@ function isDayOnly(v: unknown): boolean {
   return v instanceof Date || (typeof v === 'string' && /^\s*\d{4}-\d{1,2}-\d{1,2}\s*$/.test(v));
 }
 
+/** Languages whose lower-casing differs from the default (Unicode SpecialCasing). */
+const SPECIAL_CASE_LANGS: ReadonlySet<string> = new Set(['tr', 'az', 'lt']);
+
+/** Lower-case text for a case-blind match. With a locale, Turkish `İ` folds to `i`. Nothing else is folded. */
+export function foldCase(text: string, locale?: string): string {
+  if (!locale || !SPECIAL_CASE_LANGS.has(locale.split(/[-_]/)[0].toLowerCase())) return text.toLowerCase();
+  try {
+    return text.toLocaleLowerCase(locale);
+  } catch {
+    return text.toLowerCase();
+  }
+}
+
 export type RowPredicate<T = Record<string, unknown>> = (row: GridRow<T>) => boolean;
 
 function isEmptyValue(raw: unknown): boolean {
@@ -191,9 +204,9 @@ export function compileColumnFilter<T = Record<string, unknown>>(
       ? ''
       : cs
         ? String(filter.value)
-        : String(filter.value).toLowerCase();
+        : foldCase(String(filter.value), column.locale);
   const dayOnly = column.dataType === 'date';
-  const str = (raw: unknown) => (cs ? plainText(raw, dayOnly) : plainText(raw, dayOnly).toLowerCase());
+  const str = (raw: unknown) => (cs ? plainText(raw, dayOnly) : foldCase(plainText(raw, dayOnly), column.locale));
   // A date column compares calendar days, so a Date at local midnight equals its ISO text
   const dayFilter = column.dataType === 'date' && isDayOnly(filter.value);
   const comparable = (v: unknown): number | null => {
@@ -365,7 +378,9 @@ export function filterRows<T = Record<string, unknown>>(
   quickSearch: string,
   searchCache?: QuickSearchCache
 ): GridRow<T>[] {
-  const trimmedSearch = quickSearch.trim().toLowerCase();
+  const rawSearch = quickSearch.trim();
+  const searchLocale = rawSearch ? columns.find((c) => c.locale)?.locale : undefined;
+  const trimmedSearch = foldCase(rawSearch, searchLocale);
   const hasFilters = filters.length > 0;
   const hasCompound = compoundFilter !== null && compoundFilter.conditions.length > 0;
 
@@ -406,7 +421,7 @@ export function filterRows<T = Record<string, unknown>>(
         for (let c = 0; c < searchable.length; c++) {
           const val = getCellValue(row, searchable[c]);
           if (val !== null && val !== undefined && val !== '') {
-            combined += plainText(val, searchable[c].dataType === 'date').toLowerCase() + '\u0001';
+            combined += foldCase(plainText(val, searchable[c].dataType === 'date'), searchLocale) + '\u0001';
           }
         }
         if (searchCache && cacheKey !== null && typeof cacheKey === 'object') {
