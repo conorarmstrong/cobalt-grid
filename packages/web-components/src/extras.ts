@@ -1,0 +1,241 @@
+// The menus and the formula bar. This module loads the first time one is wanted, so a grid that
+// shows neither does not pay for it.
+import { colIndexToLetter, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
+import { coerceEditValue } from './editor.js';
+import { el } from './dom.js';
+import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
+import { formulaBarText } from './percent.js';
+
+const EXTRAS_CSS = `
+.mi[aria-disabled=true]{opacity:.45;cursor:default}
+.mi[aria-disabled=true]:hover{background:none}
+.mi .sc{margin-inline-start:auto;padding-inline-start:16px;color:var(--cg-text-muted)}
+.mgrp{padding:4px 10px 2px;color:var(--cg-text-muted);font-size:11px}
+.mgrp+.mi,.mi.ind{padding-inline-start:22px}
+.fbar{display:flex;align-items:center;gap:8px;padding:5px 10px;background:var(--cg-surface);border-bottom:1px solid var(--cg-border);font-family:var(--cg-font-mono);font-size:12px;flex:none}
+.fbar[hidden]{display:none}
+.fbar .fa{min-width:54px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px;border-radius:4px;background:var(--cg-bg);border:1px solid var(--cg-border);color:var(--cg-text);font-weight:600}
+.fbar .fx{color:var(--cg-text-muted);font-style:italic;font-weight:700}
+.fbar input{flex:1;height:24px;min-width:0;padding:0 8px;font-family:var(--cg-font-mono);font-size:12px;color:var(--cg-text);background:var(--cg-bg);border:1px solid var(--cg-border);border-radius:4px;outline:none}
+.fbar input:focus{border-color:var(--cg-accent)}
+`;
+
+const isMac = (): boolean => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
+
+/** The menus and the formula bar of one element. */
+export class Extras<T extends Record<string, unknown>> {
+  private style: HTMLStyleElement;
+  private bar: HTMLDivElement | null = null;
+  private address!: HTMLSpanElement;
+  private input!: HTMLInputElement;
+  /** What the bar last drew, so typing is not overwritten */
+  private shown: unknown[] = [];
+
+  constructor(private h: ExtrasHost<T>) {
+    this.style = el('style');
+    this.style.textContent = EXTRAS_CSS;
+    h.element.shadowRoot?.appendChild(this.style);
+  }
+
+  // ---------- Menus ----------
+
+  private render(entries: MenuEntry[], close: () => void): HTMLElement {
+    const menu = el('div', 'menu', { role: 'menu' });
+    const add = (list: MenuEntry[], nested: boolean) => {
+      for (const entry of list) {
+        if (entry.kind === 'separator') {
+          menu.appendChild(el('div', 'sep', { role: 'separator' }));
+          continue;
+        }
+        if (entry.items && entry.items.length > 0) {
+          const group = el('div', 'mgrp', { role: 'presentation' });
+          group.textContent = entry.label;
+          menu.appendChild(group);
+          add(entry.items, true);
+          continue;
+        }
+        const b = el('button', nested ? 'mi ind' : 'mi', { type: 'button', role: entry.checked !== undefined ? 'menuitemcheckbox' : 'menuitem' });
+        if (entry.checked !== undefined) b.setAttribute('aria-checked', String(entry.checked));
+        const mark = el('span', 'chk');
+        mark.textContent = entry.checked ? '✓' : '';
+        const text = el('span');
+        text.textContent = entry.label;
+        b.append(mark, text);
+        if (entry.shortcut) {
+          const sc = el('span', 'sc', { 'aria-hidden': 'true' });
+          sc.textContent = entry.shortcut;
+          b.appendChild(sc);
+        }
+        if (entry.disabled) b.setAttribute('aria-disabled', 'true');
+        b.addEventListener('click', () => {
+          if (entry.disabled) return;
+          close();
+          entry.onSelect?.();
+        });
+        menu.appendChild(b);
+      }
+    };
+    add(entries, false);
+    return menu;
+  }
+
+  private defaultItems(rowIndex: number, colIndex: number): MenuEntry[] {
+    const { ctx, edit } = this.h;
+    const t = ctx.t;
+    const s = ctx.engine.getState();
+    const range = s.selectionRanges.at(-1) ?? { start: { rowIndex, colIndex }, end: { rowIndex, colIndex } };
+    const k = (letter: string) => (isMac() ? `⌘${letter}` : `Ctrl+${letter}`);
+    const items: MenuEntry[] = [
+      { label: t('copy'), shortcut: k('C'), onSelect: () => void this.h.copyText(edit.copyText(range, false, true)) },
+      { label: t('copyWithHeaders'), onSelect: () => void this.h.copyText(edit.copyText(range, true, true)) },
+      {
+        label: t('cut'),
+        shortcut: k('X'),
+        onSelect: () => {
+          // Only clear once the clipboard holds the data
+          void this.h.copyText(edit.copyText(range, false, true)).then((ok) => {
+            if (ok) edit.clear([range], 'Cut');
+          });
+        },
+      },
+      { label: t('paste'), shortcut: k('V'), onSelect: () => this.h.pasteFromClipboard() },
+      { label: t('clearCells'), shortcut: 'Del', onSelect: () => edit.clear(s.selectionRanges.length > 0 ? s.selectionRanges : [range]) },
+    ];
+    const row = s.visibleRows[rowIndex];
+    if (row && row.kind !== 'group' && row.kind !== 'detail' && row.kind !== 'loading' && !s.serverSide.enabled) {
+      const rawAt = s.rawRows.findIndex((r) => r.id === row.id);
+      const doomed = s.selectedRowIds.has(row.id) ? Array.from(s.selectedRowIds) : [row.id];
+      items.push(
+        { kind: 'separator' },
+        { label: t('insertRowAbove'), onSelect: () => edit.insertRow(rawAt) },
+        { label: t('insertRowBelow'), onSelect: () => edit.insertRow(rawAt + 1) },
+        { label: t('deleteRows'), onSelect: () => edit.deleteRows(doomed) }
+      );
+    }
+    items.push(
+      { kind: 'separator' },
+      { label: `${t('export')} ${t('exportXlsx')}`, onSelect: () => this.h.exportAs('xlsx') },
+      { label: `${t('export')} ${t('exportCsv')}`, onSelect: () => this.h.exportAs('csv') }
+    );
+    return items;
+  }
+
+  /** Opens the cell context menu at a point in client coordinates. */
+  public openContextMenu(x: number, y: number, rowIndex: number, colIndex: number): void {
+    const { ctx, menu } = this.h;
+    const s = ctx.engine.getState();
+    const defaults = this.defaultItems(rowIndex, colIndex);
+    const params: ContextMenuParams<T> = {
+      row: s.visibleRows[rowIndex] as GridRow<T> | undefined,
+      column: s.visibleColumns[colIndex],
+      rowIndex,
+      colIndex,
+      element: this.h.element,
+    };
+    const items = this.h.customItems(params, defaults);
+    menu.show(this.render(items, () => menu.close()), this.cellLabel(rowIndex, colIndex), { x, y });
+    ctx.emit('cobalt-menu-open', { menu: 'context', rowIndex, colIndex });
+  }
+
+  private cellLabel(rowIndex: number, colIndex: number): string {
+    return `${colIndexToLetter(colIndex)}${rowIndex + 1}`;
+  }
+
+  /** Opens the export menu below a button. */
+  public openExportMenu(anchor: DOMRect): void {
+    const { ctx, menu } = this.h;
+    const t = ctx.t;
+    const format = (label: string, f: ExportFormat): MenuEntry => ({ label, onSelect: () => this.h.exportAs(f) });
+    const items: MenuEntry[] = [
+      format(t('exportXlsx'), 'xlsx'),
+      format(t('exportCsv'), 'csv'),
+      format(t('exportJson'), 'json'),
+      format(t('exportPdf'), 'pdf'),
+      { kind: 'separator' },
+      { label: t('copyMarkdown'), onSelect: () => void this.h.copyText(this.h.markdown()) },
+    ];
+    menu.show(this.render(items, () => menu.close()), t('export'), { x: ctx.isRtl() ? anchor.right : anchor.left, y: anchor.bottom + 2 });
+    ctx.emit('cobalt-menu-open', { menu: 'export' });
+  }
+
+  // ---------- Formula bar ----------
+
+  /** Shows or hides the formula bar. */
+  public setFormulaBar(on: boolean): void {
+    if (!on) {
+      if (this.bar) this.bar.hidden = true;
+      return;
+    }
+    if (!this.bar) this.build();
+    this.bar!.hidden = false;
+    this.shown = [];
+  }
+
+  private build(): void {
+    const { ctx } = this.h;
+    const bar = el('div', 'fbar');
+    this.address = el('span', 'fa');
+    const fx = el('span', 'fx', { 'aria-hidden': 'true' });
+    fx.textContent = 'fx';
+    this.input = el('input', undefined, { type: 'text', spellcheck: 'false', autocomplete: 'off' });
+    this.input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.commit();
+        this.h.focusGrid();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.shown = [];
+        this.sync(ctx.engine.getState());
+        this.h.focusGrid();
+      }
+    });
+    bar.append(this.address, fx, this.input);
+    this.h.wrap.insertBefore(bar, this.h.before);
+    this.bar = bar;
+    this.relabel();
+  }
+
+  public relabel(): void {
+    if (!this.bar) return;
+    const t = this.h.ctx.t;
+    this.input.placeholder = t('formulaPlaceholder');
+    this.input.setAttribute('aria-label', t('formulaLabel'));
+  }
+
+  private commit(): void {
+    const s = this.h.ctx.engine.getState();
+    const active = s.activeCell;
+    const row = active ? s.visibleRows[active.rowIndex] : undefined;
+    const col = active ? s.visibleColumns[active.colIndex] : undefined;
+    if (!row || !col || row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading' || s.serverSide.enabled) return;
+    if (!this.h.isEditable(col as ColumnDef<T>, row as GridRow<T>)) return;
+    this.h.edit.commit(row as GridRow<T>, col as ColumnDef<T>, coerceEditValue(col, this.input.value), 'Formula Bar Edit');
+  }
+
+  /** Brings the bar to the active cell. Called after each render. */
+  public sync(state: GridState<T>): void {
+    if (!this.bar || this.bar.hidden) return;
+    const active = state.activeCell;
+    // Redrawn when the cell, or its data, or its columns changed, and not while someone types
+    const key = [active?.rowIndex, active?.colIndex, state.dataVersion, state.visibleColumns];
+    if (key.every((v, i) => v === this.shown[i])) return;
+    this.shown = key;
+    this.address.textContent = active ? this.cellLabel(active.rowIndex, active.colIndex) : ' ';
+    if (!active) {
+      this.input.value = '';
+      return;
+    }
+    this.input.value = formulaBarText(this.h.rawAt(active.rowIndex, active.colIndex), state.visibleColumns[active.colIndex]);
+  }
+
+  public destroy(): void {
+    this.style.remove();
+    this.bar?.remove();
+  }
+}
+
+export function createExtras<T extends Record<string, unknown>>(host: ExtrasHost<T>): Extras<T> {
+  return new Extras(host);
+}

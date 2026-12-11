@@ -28,6 +28,8 @@ export interface SelectionHooks {
   toggleBoolean(rowIndex: number, colIndex: number): boolean;
   /** Rows that fit in the viewport, for PageUp and PageDown */
   pageRows(): number;
+  /** Takes a key before the grid's own handling. Returns true when it was handled. */
+  onKey?(e: KeyboardEvent): boolean;
 }
 
 /** Range selection, keyboard navigation and copy for the body. */
@@ -102,6 +104,7 @@ export class SelectionController<T extends Record<string, unknown>> {
     const { engine } = this.ctx;
     const s = engine.getState();
     if (s.editingCell) return false;
+    if (this.hooks.onKey?.(e)) return true;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key;
     const rCount = s.visibleRows.length;
@@ -239,7 +242,11 @@ export class SelectionController<T extends Record<string, unknown>> {
     }
     for (let r = n.r0; r <= n.r1; r++) {
       html += '<tr>';
-      for (let c = n.c0; c <= n.c1; c++) html += cell('td', this.ctx.copyCell(r, c));
+      for (let c = n.c0; c <= n.c1; c++) {
+        const v = this.ctx.copyCell(r, c);
+        // Tells Excel that this is text, so a cell that only looks like a formula does not run
+        html += typeof v === 'string' && /^[=+\-@]/.test(v) ? cell('td', v).replace('<td>', `<td style="mso-number-format:'\\@'">`) : cell('td', v);
+      }
       html += '</tr>';
     }
     return `${html}</table>`;
