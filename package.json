@@ -1,6 +1,6 @@
 {
   "name": "cobalt-grid-monorepo",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Cobalt Grid: an MIT-licensed data grid and spreadsheet engine for React and Web Components.",
   "workspaces": [

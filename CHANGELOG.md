@@ -4,8 +4,11 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-11
+
 ### Fixed
 
+- `cobalt-grid.css` is one file again. It imported `cobalt-workbook.css`, so a copy of it alone asked for a stylesheet that was not there.
 - Excel export is three times faster. It had been slow since 1.1.1.
 
 ## [1.2.0] - 2026-12-11
