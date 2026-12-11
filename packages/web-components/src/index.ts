@@ -101,10 +101,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private searchInputEl!: HTMLInputElement;
   private clearFiltersBtn!: HTMLButtonElement;
   private columnsBtn!: HTMLButtonElement;
+  private exportBtns: HTMLButtonElement[] = [];
   private toolbarEl!: HTMLDivElement;
   private gridEl!: HTMLDivElement;
   private viewportEl!: HTMLDivElement;
   private overlayEl!: HTMLDivElement;
+  private retryBtn!: HTMLButtonElement;
   private statusRows!: HTMLSpanElement;
   private statusSelection!: HTMLSpanElement;
   private liveEl!: HTMLDivElement;
@@ -134,6 +136,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.ctx = {
       engine: this.engine,
       t: (key, vars) => this.tr(key, vars),
+      num: (n, options) => n.toLocaleString(this.getAttribute('locale') || undefined, options),
       uid: this.uid,
       emit: (name, detail) => this.emit(name, detail),
       evaluateCell: (r, c) => this.evaluateCell(r, c),
@@ -257,7 +260,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const headerCells = Array.from(table.querySelectorAll('thead th, tr:first-child th'));
     const used = new Set<string>();
     const columns: ColumnDef<T>[] = headerCells.map((th, i) => {
-      const title = th.textContent?.trim() || `Col ${i + 1}`;
+      const title = th.textContent?.trim() || this.tr('defaultColumnTitle', { n: i + 1 });
       const base =
         th.getAttribute('data-key') ||
         title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '') ||
@@ -583,26 +586,24 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     actions.append(this.clearFiltersBtn, this.columnsBtn);
 
     const csvBtn = el('button', 'btn', { type: 'button' });
-    csvBtn.textContent = 'CSV';
     csvBtn.addEventListener('click', () => {
       const csv = this.exportCSV();
       this.emit('cobalt-export', { format: 'csv', content: csv });
       this.download(csv, 'text/csv', 'cobalt-grid.csv');
     });
     const xlsxBtn = el('button', 'btn', { type: 'button' });
-    xlsxBtn.textContent = 'XLSX';
     xlsxBtn.addEventListener('click', () => {
       const bytes = this.exportXLSX();
       this.emit('cobalt-export', { format: 'xlsx', byteLength: bytes.length });
       this.download(bytes.buffer as ArrayBuffer, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'cobalt-grid.xlsx');
     });
     const pdfBtn = el('button', 'btn', { type: 'button' });
-    pdfBtn.textContent = 'PDF';
     pdfBtn.addEventListener('click', () => {
       const bytes = this.exportPDF();
       this.emit('cobalt-export', { format: 'pdf', byteLength: bytes.length });
       this.download(bytes.buffer as ArrayBuffer, 'application/pdf', 'cobalt-grid.pdf');
     });
+    this.exportBtns = [csvBtn, xlsxBtn, pdfBtn];
     actions.append(csvBtn, xlsxBtn, pdfBtn);
     toolbar.appendChild(actions);
     wrap.appendChild(toolbar);
@@ -620,6 +621,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.body = new BodyRenderer<T>(this.ctx, (row, col, ri, ci, initial) => this.makeEditor(row, col, ri, ci, initial));
     viewport.append(this.header.el, this.body.el);
     this.overlayEl = el('div', 'overlay', { role: 'status' });
+    this.retryBtn = el('button', 'btn', { type: 'button' });
+    this.retryBtn.addEventListener('click', () => this.engine.refreshServerSide());
     grid.appendChild(viewport);
     // Beside the grid, because an ARIA grid may hold only rows and row groups
     const box = el('div', 'gridbox');
@@ -666,6 +669,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.toolbarEl.setAttribute('aria-label', t('toolbarLabel'));
     this.clearFiltersBtn.textContent = t('clearFilters');
     this.columnsBtn.textContent = t('columns');
+    this.exportBtns[0].textContent = t('exportCsv');
+    this.exportBtns[1].textContent = t('exportXlsx');
+    this.exportBtns[2].textContent = t('exportPdf');
     this.pager.relabel();
     this.header.reset();
   }
@@ -989,14 +995,25 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     const empty = rowCount === 0 && !state.serverSide.enabled;
     const failed = this.lastLoadError !== null && state.totalRowCount === 0;
-    this.overlayEl.hidden = !empty;
+    const ss = state.serverSide;
+    const blockError = ss.enabled ? ss.error : null;
+    const firstLoad = ss.enabled && ss.initialLoad && blockError === null;
+    this.overlayEl.hidden = !(empty || blockError !== null || firstLoad);
     this.overlayEl.style.top = `${this.header.el.offsetHeight || FALLBACK_HEADER}px`;
-    this.overlayEl.textContent = !empty ? '' : failed ? t('loadError') : t(state.totalRowCount === 0 ? 'noRows' : 'noMatches');
+    this.overlayEl.setAttribute('role', blockError !== null ? 'alert' : 'status');
+    if (blockError !== null) {
+      this.retryBtn.textContent = t('retry');
+      const msg = el('span');
+      msg.textContent = `${t('loadError')}: ${blockError}`;
+      this.overlayEl.replaceChildren(msg, this.retryBtn);
+    } else {
+      this.overlayEl.textContent = firstLoad ? t('loading') : !empty ? '' : failed ? t('loadError') : t(state.totalRowCount === 0 ? 'noRows' : 'noMatches');
+    }
 
     this.statusRows.replaceChildren();
     const strong = el('strong');
-    strong.textContent = state.filteredRowCount.toLocaleString();
-    this.statusRows.append(`${t('rows')}: `, strong, ` / ${state.totalRowCount.toLocaleString()}`);
+    strong.textContent = this.ctx.num(state.filteredRowCount);
+    this.statusRows.append(`${t('rows')}: `, strong, ` / ${this.ctx.num(state.totalRowCount)}`);
     this.statusSelection.textContent = this.selectionSummary(state);
 
     this.paint();
@@ -1011,7 +1028,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       cells += (n.r1 - n.r0 + 1) * (n.c1 - n.c0 + 1);
     }
     if (cells <= 1) return '';
-    let text = `${t('selected')}: ${cells.toLocaleString()}`;
+    let text = `${t('selected')}: ${this.ctx.num(cells)}`;
     if (cells <= MAX_STATS_CELLS) {
       let sum = 0;
       let numeric = 0;
@@ -1027,7 +1044,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
           }
         }
       }
-      if (numeric > 1) text += `  ${t('sum')}: ${sum.toLocaleString()}  ${t('avg')}: ${(sum / numeric).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+      if (numeric > 1) text += `  ${t('sum')}: ${this.ctx.num(sum)}  ${t('avg')}: ${this.ctx.num(sum / numeric, { maximumFractionDigits: 2 })}`;
     }
     return text;
   }

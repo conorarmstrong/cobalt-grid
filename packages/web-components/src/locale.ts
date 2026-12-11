@@ -65,6 +65,12 @@ export const DEFAULT_LOCALE = {
   ascending: 'ascending',
   descending: 'descending',
   toolbarLabel: 'Grid toolbar',
+  exportCsv: 'CSV',
+  exportXlsx: 'XLSX',
+  exportPdf: 'PDF',
+  loading: 'Loading',
+  retry: 'Retry',
+  defaultColumnTitle: 'Col {n}',
 } as const;
 
 export type LocaleKey = keyof typeof DEFAULT_LOCALE;
