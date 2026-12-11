@@ -120,6 +120,10 @@ A column with `dataType: 'actions'` has buttons in each cell. They are not in th
 | Escape | A button in the cell | Return focus to the grid, with the cell still active. |
 | Tab, Shift + Tab | A button in the cell | Leave the cell for the next or previous control, as for any button. |
 
+Cells of `link` and `button` columns work the same way: Enter on the cell moves focus to the link or button, Enter or Space presses it, and Escape returns to the grid. Links inside a `markdown` cell are not in the tab order. The footer band has no focusable cells.
+
+The calculated column form, opened by the toolbar button when `enableCalculatedColumns` is set, is a normal form in a popover: Tab moves between the fields, the column buttons and Add column, Enter in a field adds the column, and Escape closes it and returns focus to the button.
+
 ## Selecting cells
 
 | Key or action | Context | Action |

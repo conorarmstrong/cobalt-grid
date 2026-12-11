@@ -50,3 +50,4 @@ export type {
   RowEditStopParams,
 } from './components/grid/editing.js';
 export type { FlashCellRef, FlashOptions } from './components/grid/useCellFlash.js';
+export type { AddCalculatedColumnResult, CalculatedColumnProblem } from './hooks/useCalculatedColumns.js';
