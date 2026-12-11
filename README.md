@@ -27,14 +27,16 @@ Cobalt Grid is one headless core with packages built on it:
 | --- | --- |
 | [`@cobalt-grid/core`](packages/core) | The engine: sorting, filtering, grouping, pivoting, tree data, formulas, virtualisation, undo history, server-side row model, and CSV, XLSX and PDF input and output. Plain TypeScript with no runtime dependencies. |
 | [`@cobalt-grid/react`](packages/react) | `<CobaltGrid />` for React 18 and 19, the `useCobaltGrid` hook, seven themes, charts, sparklines, and Kanban, Gantt and calendar views. |
-| [`@cobalt-grid/web-components`](packages/web-components) | A `<cobalt-grid>` custom element for Vue, Angular, Svelte, HTMX and plain HTML. Also ships as one self-contained file. |
+| [`@cobalt-grid/web-components`](packages/web-components) | A `<cobalt-grid>` custom element for Vue, Angular, Svelte, HTMX and plain HTML, with or without a bundler. It has its own renderer and fewer features than the React grid. See [known limits](#known-limits). |
 | [`@cobalt-grid/sync`](packages/sync) | Keeps a grid in step with a server and with other browsers over HTTP polling, SSE or WebSocket. Implements the [live data protocol](docs/PROTOCOL.md). |
 | [`@cobalt-grid/vue`](packages/vue) | A typed Vue 3 component over the custom element. |
 | [`@cobalt-grid/codemod`](packages/codemod) | A command-line tool that converts AG Grid and MUI DataGrid source, and reports what it could not convert. |
 
 ## Quick start
 
-The packages are not on npm yet. To run the demos today:
+Try the [live demos](https://conorarmstrong.github.io/cobalt-grid/).
+
+The packages are not on npm yet. To run the demos on your own machine:
 
 ```bash
 git clone https://github.com/conorarmstrong/cobalt-grid.git
@@ -86,6 +88,7 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte and HTMX
 - Rows and columns are both virtualised. Row elements are recycled while scrolling.
 - Client-side grids scroll past one million rows. Very tall grids use scroll scaling, so browser height limits do not apply.
 - A server-side row model fetches cached blocks on demand and pushes sorting, filtering and search to your API.
+- Formulas, export, menus and charts download when first needed, so pages start smaller.
 - Batched transactions apply thousands of row updates in one pass, with optional cell flashing for live data.
 
 **Columns and rows**
@@ -102,6 +105,7 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte and HTMX
 - 206 Excel-compatible functions with dependency tracking, cycle detection and lazy evaluation. See the [formula reference](docs/FORMULA_REFERENCE.md).
 - Multi-range cell selection, a fill handle that continues series, dates and patterns, and a formula bar.
 - Copy, cut and paste that round-trips with Excel and Google Sheets.
+- Zoom from 50% to 200%, with a slider or Ctrl and the mouse wheel.
 - Undo and redo of edits and of rows added, removed or moved, cell validation, and typed editors for text, numbers, dates, selects and booleans.
 
 **Analysis**
@@ -167,7 +171,20 @@ A grid can stay in step with a server. An edit in one browser reaches the server
 - Two reference servers show the server half: [Node with SQLite](examples/server-node) and [plain PHP with SQLite](examples/server-php).
 - A [conformance kit](tools/protocol-conformance) checks any server against the protocol from its URL.
 
-This is new and has not been used in production.
+Connecting a React grid, with `api` from its `onGridReady`:
+
+```tsx
+import { HttpTransport, SyncClient } from '@cobalt-grid/sync';
+
+const transport = new HttpTransport({ baseUrl: 'https://example.com/grid', table: 'orders' });
+const client = new SyncClient({ table: 'orders', engine: api.engine, transport });
+await client.start();
+
+// On the grid, to send what the user edits:
+<CobaltGrid onCellValueChanged={(changes, source) => client.applyLocalChanges(changes, source)} />
+```
+
+The [react-live starter](examples/starters/react-live) is a complete example. This is new and has not been used in production.
 
 ## Bundle size
 
@@ -176,10 +193,10 @@ Measured with `npm run size`. Each figure is one minified ES module.
 | Package | Minified | Gzipped |
 | --- | ---: | ---: |
 | `@cobalt-grid/core` | 257 kB | 86.3 kB |
-| `@cobalt-grid/react`, with core, React external | 382 kB | 129 kB |
-| `@cobalt-grid/web-components`, with core | 263 kB | 86.0 kB |
+| `@cobalt-grid/react`, with core, React external | 384 kB | 130 kB |
+| `@cobalt-grid/web-components`, with core | 265 kB | 86.8 kB |
 
-These are the whole packages. A page downloads less to begin with: 219 kB, or 75 kB gzipped, for an app that uses `<CobaltGrid />`, and 173 kB, or 56 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand).
+These are the whole packages. A page downloads less to begin with: 221 kB, or 76 kB gzipped, for an app that uses `<CobaltGrid />`, and 175 kB, or 57 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand).
 
 ## How it compares on licensing
 
@@ -211,19 +228,23 @@ RevoGrid has an MIT core, and its [pricing page](https://rv-grid.com/pricing) li
 
 ## Demos
 
-`npm run dev` starts the demo site:
+The [live demos](https://conorarmstrong.github.io/cobalt-grid/) are also what `npm run dev` starts:
 
 | Demo | Shows |
 | --- | --- |
 | Live trading desk | Thousands of streaming updates per second with cell flashing |
 | One million rows | Sort, filter, search and group timings in the browser |
 | Server-side rows | Ten million rows fetched in blocks with sort and filter pushdown |
+| Wrapped text | Rows sized to fit their content |
+| Right to left | Mirrored layout with pinned columns |
 | Formulas | A twelve-month financial model built from live formulas |
+| Workbook tabs | Sheets with tabs, and formulas that reach across them |
 | Excel in, Excel out | Drop an .xlsx or .csv file, edit it, export it |
 | Pivot, group and chart | Grouping presets, a pivot builder and charts |
 | Tree and master-detail | An organisation tree and nested order grids |
 | Kanban, Gantt, calendar | Four views over one dataset |
 | Themes and Web Component | Seven themes and the custom element |
+| Theme builder | Edit theme variables, check contrast and export |
 | AI audit and migration | Governed edits and column converters for AG Grid and MUI |
 
 ## Documentation
@@ -231,6 +252,8 @@ RevoGrid has an MIT core, and its [pricing page](https://rv-grid.com/pricing) li
 - [Getting started](docs/GETTING_STARTED.md)
 - [API reference](docs/API.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Server-side rendering](docs/SSR.md)
+- [Starter projects](docs/EXAMPLES.md)
 - [Formula reference](docs/FORMULA_REFERENCE.md)
 - [Theming](docs/THEMING.md)
 - [Keyboard and mouse](docs/KEYBOARD.md)
@@ -254,7 +277,7 @@ npm run bench      # engine benchmarks (run build:packages first)
 npm run size       # bundle sizes against their budgets
 ```
 
-Requires Node 20 or later.
+The packages run on Node 20 or later. Working on them needs Node 20.19, 22.13, or 24 and later, and the browser tests need 22.13 or later.
 
 ## Known limits
 

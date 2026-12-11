@@ -11,7 +11,7 @@ npm test           # Vitest
 npm run typecheck  # strict TypeScript, every package
 ```
 
-You need Node 20 or later.
+You need Node 20.19, 22.13, or 24 and later. The browser tests need 22.13 or later.
 
 ## Layout
 
