@@ -197,6 +197,39 @@ export const MultiViewStudioDemo: React.FC = () => {
     );
   };
 
+  const handleEdit = (rowId: RowId, changes: Record<string, unknown>) => {
+    setLastChange(`Changed "${titleOf(rowId)}".`);
+    setTasks((prev) => prev.map((t) => (t.id === rowId ? { ...t, ...changes } : t)));
+  };
+
+  const nextId = useRef(1);
+  const handleCreate = (values: Record<string, unknown>) => {
+    const task: ProjectTask = {
+      id: `N${nextId.current++}`,
+      squad: 'Launch',
+      title: '',
+      stage: 'Todo',
+      owner: '',
+      startDate: TODAY,
+      endDate: String(values.startDate ?? TODAY),
+      progress: 0,
+      ...values,
+    };
+    setLastChange(`Added "${task.title}".`);
+    setTasks((prev) => [...prev, task]);
+  };
+
+  const handleDelete = (rowId: RowId) => {
+    setLastChange(`Deleted "${titleOf(rowId)}".`);
+    setTasks((prev) =>
+      prev
+        .filter((t) => t.id !== rowId)
+        .map((t) => (t.dependsOn?.includes(String(rowId)) ? { ...t, dependsOn: t.dependsOn.filter((d) => d !== rowId) } : t))
+    );
+  };
+
+  const editProps = { onEditItem: handleEdit, onCreateItem: handleCreate, onDeleteItem: handleDelete };
+
   // Pull grid edits and row drags back into the shared task list.
   useEffect(() => {
     if (!gridApi) return;
@@ -239,9 +272,9 @@ export const MultiViewStudioDemo: React.FC = () => {
           <h2>One plan, five views</h2>
           <p>
             A product launch plan with {tasks.length} tasks across six squads, from December 2026 to
-            February 2027. Every view reads the same list. Drag a Gantt bar to reschedule it, drag a
-            Kanban card to another lane, or edit a cell in the grid, then switch views to see the
-            change. Today is {TODAY}.
+            February 2027. Every view reads the same list. Drag a Gantt bar, a Kanban card or a
+            calendar event to move it. Open one to change or delete it, or add your own, then switch
+            views to see the change. Today is {TODAY}.
           </p>
         </div>
         <div className="controls-bar">
@@ -321,6 +354,7 @@ export const MultiViewStudioDemo: React.FC = () => {
           milestoneField="milestone"
           todayDate={TODAY}
           onShiftTask={handleShiftTask}
+          {...editProps}
         />
       )}
 
@@ -350,18 +384,22 @@ export const MultiViewStudioDemo: React.FC = () => {
           progressField="progress"
           lanes={LANES}
           onMoveCard={handleMoveCard}
+          {...editProps}
         />
       )}
 
       {view === 'calendar' && (
         <>
           <p style={{ margin: '0 0 8px', fontSize: 12.5, color: 'var(--ink-3)' }}>
-            The calendar places each task on its start date. Use Next to move into January and February.
+            Drag a task to another day, click it to change or delete it, or click a day to add one. Use
+            Next to move into January and February.
           </p>
           <CalendarView
             rows={normalizedRows}
             titleField="title"
             dateField="startDate"
+            endField="endDate"
+            {...editProps}
             year={2026}
             month={11}
           />

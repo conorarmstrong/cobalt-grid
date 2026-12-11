@@ -113,7 +113,7 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte and HTMX
 - Multi-level row grouping with aggregates, and a drop zone for grouping by drag.
 - Pivot tables with row totals and grand totals.
 - Tree data from paths or parent ids, with optional aggregation up the tree, and master-detail rows with nested grids.
-- Charts from the current selection with several series, inline sparklines, and Kanban, Gantt and calendar views over the same rows.
+- Charts from the current selection with several series, inline sparklines, and Kanban, Gantt and calendar views over the same rows, where items can be dragged, edited, added and deleted.
 
 **Input and output**
 
@@ -193,7 +193,7 @@ Measured with `npm run size`. Each figure is one minified ES module.
 | Package | Minified | Gzipped |
 | --- | ---: | ---: |
 | `@cobalt-grid/core` | 257 kB | 86.3 kB |
-| `@cobalt-grid/react`, with core, React external | 384 kB | 130 kB |
+| `@cobalt-grid/react`, with core, React external | 394 kB | 133 kB |
 | `@cobalt-grid/web-components`, with core | 265 kB | 86.8 kB |
 
 These are the whole packages. A page downloads less to begin with: 221 kB, or 76 kB gzipped, for an app that uses `<CobaltGrid />`, and 175 kB, or 57 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand).

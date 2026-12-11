@@ -1204,7 +1204,7 @@ The SVG has `role="img"`, an accessible name and a `<desc>` that lists every plo
 
 ### KanbanView
 
-Cards grouped into lanes by a field. The component does not change your data. Update `rows` in `onMoveCard`.
+Cards grouped into lanes by a field. The component does not change your data. Update `rows` in `onMoveCard`. It also takes the [editing props](#editing-in-the-views). Alt with Left or Right moves the focused card a lane, when cards can be opened.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1231,7 +1231,7 @@ Cards grouped into lanes by a field. The component does not change your data. Up
 | `ownerField` | `ColumnKey` | none | Owner shown on the bar. |
 | `dependencyField` | `ColumnKey` | none | Row ids this task depends on, as an array or a comma-separated string. Drawn as arrows. |
 | `milestoneField` | `ColumnKey` | none | Truthy marks a milestone. Without it, a task whose start equals its end is a milestone. |
-| `todayDate` | `string` | `'2026-12-12'` | Date of the "Today" marker, as `YYYY-MM-DD`. Pass the current date yourself. |
+| `todayDate` | `string` | today | Date of the "Today" marker, as `YYYY-MM-DD`. |
 | `onShiftTask` | `(rowId: RowId, nextStart: string, nextEnd: string) => void` | none | Called with `YYYY-MM-DD` dates when a bar is dragged or nudged by the day buttons. Without it bars are not draggable. |
 | `locale` | `string` | none | BCP 47 locale for weekday names. Without it they are English. |
 | `localeText` | `Partial<LocaleText>` | none | Overrides for the view's text. |
@@ -1245,14 +1245,42 @@ Zoom (`'day' \| 'week' \| 'month'`) and the critical path toggle are internal co
 | --- | --- | --- |
 | `rows` | `GridRow<T>[]` | Data rows. |
 | `titleField` | `ColumnKey` | Event title. |
-| `dateField` | `ColumnKey` | Event date. Parsed with `new Date` and placed by its UTC day. |
+| `dateField` | `ColumnKey` | Event date, placed on the calendar day it shows. |
+| `endField` | `ColumnKey` | Last day of the event. With it an event is drawn on every day it covers. |
 | `year` | `number` | Initial year. |
 | `month` | `number` | Initial month, zero based (0 is January). |
 | `locale` | `string` | BCP 47 locale for the month and weekday names. Without it they are English (en-US). |
 | `localeText` | `Partial<LocaleText>` | Overrides for the view's text. |
 | `weekStart` | `number` | First day of the week, 0 (Sunday) to 6. The default comes from `locale` through `Intl.Locale` week info where the browser has it, else Sunday. |
 
-Previous and next buttons change the month inside the component. It is read-only. An event with a date that cannot be read is listed under the month, below the `calUndated` heading. An event in another month is not listed.
+Previous and next buttons change the month inside the component. It is read-only unless you pass the [editing props](#editing-in-the-views). With `onEditItem`, dragging an event moves it, and so does Alt with an arrow key: a day, or a week for Up and Down. Both dates move, so it keeps its length. With `onCreateItem`, clicking a day adds an event. An event with a date that cannot be read is listed under the month, below the `calUndated` heading. An event in another month is not listed.
+
+### Editing in the views
+
+`KanbanView`, `GanttView` and `CalendarView` all take `ViewEditProps`. They never change your data. Each callback says what the user asked for, and you update `rows`. Leave one out and the user cannot do that.
+
+| Prop | Type | Description |
+| --- | --- | --- |
+| `onEditItem` | `(rowId: RowId, changes: Record<string, unknown>) => void` | The user changed an item. `changes` holds the fields that differ. A date comes back in the form it had, so a time of day is kept. An emptied field is `null`. |
+| `onCreateItem` | `(values: Record<string, unknown>) => void` | The user added an item. `values` holds the fields they filled in. You give it an id. |
+| `onDeleteItem` | `(rowId: RowId) => void` | The user deleted an item, and confirmed it. |
+| `fieldLabels` | `Record<string, string>` | Labels for the edit box, by field. Without one the field's name is used, as `Start date` for `startDate`. |
+
+```tsx
+<CalendarView
+  rows={tasks.map((t) => ({ id: t.id, data: t }))}
+  titleField="title"
+  dateField="start"
+  endField="end"
+  year={2026}
+  month={11}
+  onEditItem={(id, changes) => setTasks((all) => all.map((t) => (t.id === id ? { ...t, ...changes } : t)))}
+  onCreateItem={(values) => setTasks((all) => [...all, { id: crypto.randomUUID(), ...values } as Task])}
+  onDeleteItem={(id) => setTasks((all) => all.filter((t) => t.id !== id))}
+/>
+```
+
+Click a card or an event, or a task's name in the Gantt list, to open it. Double-clicking a Gantt bar works too. Dragging uses the mouse, so on a touch screen open the item and change its date or lane there.
 
 `KanbanView`, `GanttView` and `CalendarView` all take the shared `ViewLocaleProps` (`locale` and `localeText`). Text colours come from the theme variables `--cg-text`, `--cg-danger` and `--cg-warning`, and the bar label chips from `--cg-surface-elevated`. The old fixed colours are the fallbacks when a variable is not set.
 
@@ -1524,7 +1552,7 @@ The CSV download writes the computed value of a formula cell. `exportToCSV` itse
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` takes `{date}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
 
 The chart, Kanban, Gantt and calendar keys also apply when those components are used alone, through their own `localeText` prop. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -1719,6 +1747,15 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `ganttNoDates` | No dates |
 | `calPrev` | Prev |
 | `calNext` | Next |
+| `itemAdd` | Add item |
+| `itemAddOn` | Add item on {date} |
+| `itemEdit` | Edit item |
+| `itemSave` | Save |
+| `itemCancel` | Cancel |
+| `itemDelete` | Delete |
+| `itemDeleteConfirm` | Confirm delete |
+| `itemRequired` | {field} is needed |
+| `itemEndBeforeStart` | The end is before the start |
 | `calUndated` | Undated events |
 
 ### Locale packs

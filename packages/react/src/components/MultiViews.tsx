@@ -1,8 +1,11 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toWallClockMs, type ColumnKey, type GridRow, type RowId } from '@cobalt-grid/core';
-import { createTranslator, type LocaleText } from './grid/locale.js';
+import { createTranslator, type LocaleText, type Translate } from './grid/locale.js';
+import { ItemEditor, type EditorField } from './ItemEditor.js';
+
+const DAY_MS = 86_400_000;
 
 /** Props the three views share for text and locale. */
 export interface ViewLocaleProps {
@@ -10,6 +13,155 @@ export interface ViewLocaleProps {
   locale?: string;
   /** Overrides for the view's own text. */
   localeText?: Partial<LocaleText>;
+}
+
+/**
+ * Props the three views share for changing items. A view does not change your data: it says what the
+ * user asked for, and you update `rows`. Leave a prop out and the user cannot do that.
+ */
+export interface ViewEditProps {
+  /**
+   * The user changed an item. `changes` holds the fields that differ. A date comes back in the form
+   * it had, so a time of day is kept. A field the user emptied is `null`.
+   */
+  onEditItem?: (rowId: RowId, changes: Record<string, unknown>) => void;
+  /** The user added an item. `values` holds the fields they filled in. You give it an id. */
+  onCreateItem?: (values: Record<string, unknown>) => void;
+  /** The user deleted an item, and confirmed it. */
+  onDeleteItem?: (rowId: RowId) => void;
+  /** Labels for the edit box, by field. Without one the field's name is used, as `Start date` for `startDate`. */
+  fieldLabels?: Record<string, string>;
+}
+
+type Rec = Record<string, unknown>;
+
+function labelFor(field: string, labels: Record<string, string> | undefined): string {
+  if (labels?.[field]) return labels[field];
+  const words = field.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The day a value falls on, as milliseconds. Null when it is not a date. */
+function dayOf(value: unknown): number | null {
+  const ms = toWallClockMs(value);
+  return ms === null ? null : Math.floor(ms / DAY_MS) * DAY_MS;
+}
+
+function isoDay(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/** A date some days later, in the form it was given, so its time of day is kept. */
+function moveDate(value: unknown, days: number): unknown {
+  if (value instanceof Date) {
+    if (value.getTime() % DAY_MS === 0) return new Date(value.getTime() + days * DAY_MS);
+    const d = new Date(value);
+    d.setDate(d.getDate() + days);
+    return d;
+  }
+  const text = String(value).trim();
+  const iso = /^(\d{4}-\d{2}-\d{2})([T ].*)?$/.exec(text);
+  if (iso) return isoDay(Date.parse(iso[1]) + days * DAY_MS) + (iso[2] ?? '');
+  const day = dayOf(value);
+  return day === null ? value : isoDay(day + days * DAY_MS);
+}
+
+type FieldSpec = { field: ColumnKey | undefined; type: EditorField['type']; required?: boolean; options?: EditorField['options'] };
+
+function editorFields(specs: FieldSpec[], rec: Rec, labels: Record<string, string> | undefined): EditorField[] {
+  return specs.flatMap(({ field, ...rest }) => {
+    if (!field) return [];
+    const raw = rec[field];
+    let value = raw === null || raw === undefined ? '' : String(raw);
+    if (rest.type === 'date') {
+      const day = dayOf(raw);
+      value = day === null ? '' : isoDay(day);
+    }
+    return [{ key: field, label: labelFor(field, labels), value, ...rest }];
+  });
+}
+
+/** What an editor's text means, for the fields that differ from what it opened with. */
+function editorChanges(fields: EditorField[], text: Record<string, string>, rec: Rec): Rec {
+  const out: Rec = {};
+  for (const f of fields) {
+    const now = f.type === 'text' ? text[f.key].trim() : text[f.key];
+    if (now === f.value) continue;
+    if (now === '') out[f.key] = null;
+    else if (f.type === 'number') out[f.key] = Math.max(0, Math.min(100, Number(now) || 0));
+    else if (f.type === 'date' && f.value) out[f.key] = moveDate(rec[f.key], Math.round((Date.parse(now) - Date.parse(f.value)) / DAY_MS));
+    else out[f.key] = now;
+  }
+  return out;
+}
+
+/** Which item the edit box is open on. No row means a new item, with the values it starts from. */
+type EditTarget<T> = { row: GridRow<T> } | { row?: undefined; values: Rec };
+
+interface ViewEditorProps<T> extends ViewEditProps {
+  target: EditTarget<T> | null;
+  specs: FieldSpec[];
+  range?: [string, string];
+  t: Translate;
+  onClose: () => void;
+}
+
+function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateItem, onDeleteItem, fieldLabels }: ViewEditorProps<T>) {
+  if (!target) return null;
+  const row = target.row;
+  const rec = row ? (row.data as Rec) : target.values;
+  const fields = editorFields(specs, rec, fieldLabels);
+  return (
+    <ItemEditor
+      key={row ? `edit-${String(row.id)}` : 'new'}
+      heading={t(row ? 'itemEdit' : 'itemAdd')}
+      fields={fields}
+      range={range}
+      t={t}
+      onClose={onClose}
+      onSave={row && !onEditItem ? undefined : (text) => {
+        onClose();
+        if (row) {
+          const changes = editorChanges(fields, text, rec);
+          if (Object.keys(changes).length > 0) onEditItem?.(row.id, changes);
+          return;
+        }
+        // Everything filled in, with what the item started from
+        const typed = editorChanges(fields.map((f) => ({ ...f, value: '' })), text, {});
+        onCreateItem?.(Object.fromEntries(Object.entries(typed).filter(([, v]) => v !== null)));
+      }}
+      onDelete={
+        row && onDeleteItem
+          ? () => {
+              onClose();
+              onDeleteItem(row.id);
+            }
+          : undefined
+      }
+    />
+  );
+}
+
+/** The step an arrow key takes along a row, which is mirrored in right-to-left text. */
+function arrowStep(e: React.KeyboardEvent): number {
+  const rtl = e.currentTarget instanceof HTMLElement && getComputedStyle(e.currentTarget).direction === 'rtl';
+  return (e.key === 'ArrowRight' ? 1 : -1) * (rtl ? -1 : 1);
+}
+
+/** After a move by keyboard the item is drawn somewhere else, so focus is put back on it. */
+function useRefocus(root: React.RefObject<HTMLElement | null>): (rowId: RowId) => void {
+  const wanted = useRef<string | null>(null);
+  useEffect(() => {
+    if (wanted.current === null) return;
+    const items = root.current?.querySelectorAll<HTMLElement>('[data-item-id][tabindex="0"]') ?? [];
+    const el = Array.from(items).find((i) => i.dataset.itemId === wanted.current);
+    if (!el) return;
+    wanted.current = null;
+    el.focus();
+  });
+  return (rowId) => {
+    wanted.current = String(rowId);
+  };
 }
 
 /**
@@ -81,7 +233,7 @@ function initials(name: string): string {
 
 // ==================== STUDIO KANBAN BOARD VIEW ====================
 
-export interface KanbanViewProps<T = Record<string, unknown>> extends ViewLocaleProps {
+export interface KanbanViewProps<T = Record<string, unknown>> extends ViewLocaleProps, ViewEditProps {
   rows: GridRow<T>[];
   laneField: ColumnKey;
   titleField: ColumnKey;
@@ -101,11 +253,19 @@ export function KanbanView<T = Record<string, unknown>>({
   progressField,
   lanes,
   onMoveCard,
+  onEditItem,
+  onCreateItem,
+  onDeleteItem,
+  fieldLabels,
   localeText,
 }: KanbanViewProps<T>) {
   const t = useMemo(() => createTranslator(localeText), [localeText]);
   const [dragRowId, setDragRowId] = useState<RowId | null>(null);
   const [overLane, setOverLane] = useState<string | null>(null);
+  const [editing, setEditing] = useState<EditTarget<T> | null>(null);
+  const canOpen = Boolean(onEditItem || onDeleteItem);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const refocus = useRefocus(rootRef);
   const dataRows = rows.filter((r) => !r.kind || r.kind === 'data');
 
   // Lanes in the prop set the order. Any other lane value in the data is appended so no card is hidden.
@@ -116,8 +276,12 @@ export function KanbanView<T = Record<string, unknown>>({
     ])
   );
 
+  const laneName = (lane: string) => (lane === 'Unassigned' ? t('kanbanUnassigned') : lane);
+
   return (
+    <>
     <div
+      ref={rootRef}
       style={{
         display: 'grid',
         gridTemplateColumns: `repeat(${Math.max(1, discoveredLanes.length)}, minmax(240px, 1fr))`,
@@ -171,7 +335,7 @@ export function KanbanView<T = Record<string, unknown>>({
                     boxShadow: `0 0 8px ${accent}`,
                   }}
                 />
-                <strong style={{ fontSize: 13 }}>{lane === 'Unassigned' ? t('kanbanUnassigned') : lane}</strong>
+                <strong style={{ fontSize: 13 }}>{laneName(lane)}</strong>
               </div>
               <span
                 className="cg-badge"
@@ -179,6 +343,17 @@ export function KanbanView<T = Record<string, unknown>>({
               >
                 {cards.length}
               </span>
+              {onCreateItem && (
+                <button
+                  type="button"
+                  className="cg-btn cg-btn-icon"
+                  title={t('itemAdd')}
+                  aria-label={`${t('itemAdd')}: ${laneName(lane)}`}
+                  onClick={() => setEditing({ values: lane === 'Unassigned' ? {} : { [laneField]: lane } })}
+                >
+                  +
+                </button>
+              )}
             </div>
 
             {cards.map((row) => {
@@ -189,7 +364,30 @@ export function KanbanView<T = Record<string, unknown>>({
                 <div
                   key={String(row.id)}
                   draggable
-                  onDragStart={() => setDragRowId(row.id)}
+                  data-item-id={String(row.id)}
+                  {...(canOpen
+                    ? {
+                        role: 'button',
+                        tabIndex: 0,
+                        onClick: () => setEditing({ row }),
+                        onKeyDown: (e: React.KeyboardEvent) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setEditing({ row });
+                          } else if (e.altKey && onMoveCard && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                            e.preventDefault();
+                            const next = discoveredLanes[laneIdx + arrowStep(e)];
+                            if (next === undefined) return;
+                            refocus(row.id);
+                            onMoveCard(row.id, next);
+                          }
+                        },
+                      }
+                    : null)}
+                  onDragStart={(e) => {
+                    setDragRowId(row.id);
+                    e.dataTransfer?.setData('text/plain', String(rec[titleField] ?? row.id));
+                  }}
                   onDragEnd={() => {
                     setDragRowId(null);
                     setOverLane(null);
@@ -287,6 +485,20 @@ export function KanbanView<T = Record<string, unknown>>({
         );
       })}
     </div>
+    <ViewEditor<T>
+      target={editing}
+      t={t}
+      onClose={() => setEditing(null)}
+      specs={[
+        { field: titleField, type: 'text', required: true },
+        { field: laneField, type: 'select', options: discoveredLanes.map((l) => ({ value: l === 'Unassigned' ? '' : l, label: laneName(l) })) },
+        { field: subtitleField, type: 'text' },
+        { field: badgeField, type: 'text' },
+        { field: progressField, type: 'number' },
+      ]}
+      {...{ onEditItem, onCreateItem, onDeleteItem, fieldLabels }}
+    />
+    </>
   );
 }
 
@@ -294,7 +506,7 @@ export function KanbanView<T = Record<string, unknown>>({
 
 export type GanttZoom = 'day' | 'week' | 'month';
 
-export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleProps {
+export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleProps, ViewEditProps {
   rows: GridRow<T>[];
   titleField: ColumnKey;
   startField: ColumnKey;
@@ -310,8 +522,6 @@ export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleP
   onShiftTask?: (rowId: RowId, nextStart: string, nextEnd: string) => void;
 }
 
-const DAY_MS = 86_400_000;
-
 /** Midnight today on the user's calendar, as milliseconds whose UTC fields hold it. */
 function localToday(): number {
   const d = new Date();
@@ -324,15 +534,49 @@ function localToday(): number {
  */
 export function GanttView<T = Record<string, unknown>>(props: GanttViewProps<T>) {
   const t = useMemo(() => createTranslator(props.localeText), [props.localeText]);
+  const [editing, setEditing] = useState<EditTarget<T> | null>(null);
   const hasData = props.rows.some((r) => !r.kind || r.kind === 'data');
-  if (!hasData) {
-    return (
-      <div style={{ padding: 20, color: 'var(--cg-text-muted, #94a3b8)', fontSize: 13 }}>
-        {t('ganttEmpty')}
-      </div>
-    );
-  }
-  return <GanttTimeline {...props} />;
+  const groups = props.groupField
+    ? Array.from(new Set(props.rows.map((r) => (r.data as Rec | undefined)?.[props.groupField as string]).filter(Boolean).map(String)))
+    : [];
+  const add = props.onCreateItem && (
+    <button
+      type="button"
+      className="cg-btn"
+      onClick={() => setEditing({ values: { [props.startField]: isoDay(localToday()), [props.endField]: isoDay(localToday() + 4 * DAY_MS) } })}
+    >
+      + {t('itemAdd')}
+    </button>
+  );
+  return (
+    <>
+      {hasData ? (
+        <GanttTimeline {...props} addButton={add} onOpen={props.onEditItem || props.onDeleteItem ? (row) => setEditing({ row }) : undefined} />
+      ) : (
+        <div style={{ padding: 20, color: 'var(--cg-text-muted, #94a3b8)', fontSize: 13 }}>
+          {t('ganttEmpty')} {add}
+        </div>
+      )}
+      <ViewEditor<T>
+        target={editing}
+        t={t}
+        onClose={() => setEditing(null)}
+        range={[props.startField, props.endField]}
+        specs={[
+          { field: props.titleField, type: 'text', required: true },
+          { field: props.startField, type: 'date' },
+          { field: props.endField, type: 'date' },
+          { field: props.groupField, type: 'text', options: groups.map((g) => ({ value: g, label: g })) },
+          { field: props.ownerField, type: 'text' },
+          { field: props.progressField, type: 'number' },
+        ]}
+        onEditItem={props.onEditItem}
+        onCreateItem={props.onCreateItem}
+        onDeleteItem={props.onDeleteItem}
+        fieldLabels={props.fieldLabels}
+      />
+    </>
+  );
 }
 
 function GanttTimeline<T = Record<string, unknown>>({
@@ -350,7 +594,9 @@ function GanttTimeline<T = Record<string, unknown>>({
   locale,
   localeText,
   weekStart,
-}: GanttViewProps<T>) {
+  addButton,
+  onOpen,
+}: GanttViewProps<T> & { addButton?: React.ReactNode; onOpen?: (row: GridRow<T>) => void }) {
   const t = useMemo(() => createTranslator(localeText), [localeText]);
   const weekFirst = resolveWeekStart(locale, weekStart) ?? 1;
   const dayNames = useMemo(
@@ -554,6 +800,7 @@ function GanttTimeline<T = Record<string, unknown>>({
           ))}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11.5 }}>
+          {addButton}
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
             <input
               type="checkbox"
@@ -681,7 +928,24 @@ function GanttTimeline<T = Record<string, unknown>>({
                       ◆
                     </span>
                   )}
-                  <span>{task.title}</span>
+                  {onOpen ? (
+                    <button
+                      type="button"
+                      data-item-id={task.id}
+                      onClick={() => onOpen(task.row)}
+                      style={{
+                        all: 'unset',
+                        cursor: 'pointer',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        outline: 'revert',
+                      }}
+                    >
+                      {task.title}
+                    </button>
+                  ) : (
+                    <span>{task.title}</span>
+                  )}
                   {!task.dated && (
                     <span className="cg-badge" style={{ fontSize: 10 }}>
                       {t('ganttNoDates')}
@@ -924,6 +1188,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                     {task.isMilestone ? (
                       <div
                         title={`${t('ganttMilestone')}: ${task.title}`}
+                        onDoubleClick={() => onOpen?.(task.row)}
                         style={{
                           position: 'absolute',
                           left: left - 8,
@@ -941,6 +1206,9 @@ function GanttTimeline<T = Record<string, unknown>>({
                       <div
                         title={t('ganttBarTitle', { title: task.title, days: t('ganttDays', { n: durationDays }), pct: task.progress })}
                         onMouseDown={(e) => handleBarDragStart(e, task)}
+                        onDoubleClick={(e) => {
+                          if ((e.target as HTMLElement).tagName !== 'BUTTON') onOpen?.(task.row);
+                        }}
                         style={{
                           position: 'absolute',
                           left,
@@ -1049,53 +1317,177 @@ function GanttTimeline<T = Record<string, unknown>>({
 
 // ==================== STUDIO CALENDAR / SCHEDULER VIEW ====================
 
-export interface CalendarViewProps<T = Record<string, unknown>> extends ViewLocaleProps {
+export interface CalendarViewProps<T = Record<string, unknown>> extends ViewLocaleProps, ViewEditProps {
   rows: GridRow<T>[];
   titleField: ColumnKey;
   dateField: ColumnKey;
+  /** Last day of an event. With it an event is drawn on every day it covers. */
+  endField?: ColumnKey;
   year: number;
   month: number; // 0-indexed (0 = Jan)
   /** First day of the week, 0 (Sunday) to 6. Default from `locale`, else Sunday. */
   weekStart?: number;
 }
 
+interface CalEvent<T> {
+  row: GridRow<T>;
+  title: string;
+  color: string;
+  start: number;
+  end: number;
+}
+
 export function CalendarView<T = Record<string, unknown>>({
   rows,
   titleField,
   dateField,
+  endField,
   year,
   month,
   locale,
   localeText,
   weekStart,
+  onEditItem,
+  onCreateItem,
+  onDeleteItem,
+  fieldLabels,
 }: CalendarViewProps<T>) {
   const t = useMemo(() => createTranslator(localeText), [localeText]);
   const first = resolveWeekStart(locale, weekStart) ?? 0;
   const names = weekdayNames(locale);
   const [curYear, setCurYear] = useState(year);
   const [curMonth, setCurMonth] = useState(month);
+  const [editing, setEditing] = useState<EditTarget<T> | null>(null);
+  const [drag, setDrag] = useState<{ row: GridRow<T>; from: number | null } | null>(null);
+  const [overDay, setOverDay] = useState<number | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const refocus = useRefocus(rootRef);
+  const canOpen = Boolean(onEditItem || onDeleteItem);
 
-  const firstDay = (new Date(Date.UTC(curYear, curMonth, 1)).getUTCDay() - first + 7) % 7;
+  const monthStart = Date.UTC(curYear, curMonth, 1);
   const daysInMonth = new Date(Date.UTC(curYear, curMonth + 1, 0)).getUTCDate();
+  const monthEnd = monthStart + (daysInMonth - 1) * DAY_MS;
+  const firstDay = (new Date(monthStart).getUTCDay() - first + 7) % 7;
   const dataRows = rows.filter((r) => !r.kind || r.kind === 'data');
 
-  const eventsByDay = new Map<number, Array<{ title: string; color: string }>>();
-  const undated: string[] = [];
+  const events: CalEvent<T>[] = [];
+  const undated: CalEvent<T>[] = [];
   dataRows.forEach((row, idx) => {
-    const rec = row.data as Record<string, unknown>;
-    const ms = toWallClockMs(rec[dateField]);
-    const d = new Date(ms ?? NaN);
-    if (ms === null) {
-      undated.push(String(rec[titleField] ?? row.id));
-    } else if (d.getUTCFullYear() === curYear && d.getUTCMonth() === curMonth) {
-      const day = d.getUTCDate();
-      const list = eventsByDay.get(day) ?? [];
-      list.push({
-        title: String(rec[titleField] ?? row.id),
-        color: BAR_PALETTE[idx % BAR_PALETTE.length].solid,
-      });
-      eventsByDay.set(day, list);
+    const rec = row.data as Rec;
+    const start = dayOf(rec[dateField]);
+    const end = endField ? dayOf(rec[endField]) : null;
+    const event = {
+      row,
+      title: String(rec[titleField] ?? row.id),
+      color: BAR_PALETTE[idx % BAR_PALETTE.length].solid,
+      start: start ?? 0,
+      end: Math.max(start ?? 0, end ?? 0),
+    };
+    (start === null ? undated : events).push(event);
+  });
+  events.sort((a, b) => a.start - b.start);
+
+  // Each day's events by line. An event keeps its line across a week, so its days join up.
+  const weekCount = Math.ceil((firstDay + daysInMonth) / 7);
+  const linesOf = new Map<number, Array<CalEvent<T> | undefined>>();
+  for (let w = 0; w < weekCount; w++) {
+    const from = Math.max(monthStart, monthStart + (w * 7 - firstDay) * DAY_MS);
+    const to = Math.min(monthEnd, monthStart + (w * 7 - firstDay + 6) * DAY_MS);
+    for (const ev of events) {
+      const s = Math.max(ev.start, from);
+      const e = Math.min(ev.end, to);
+      if (s > e) continue;
+      let line = 0;
+      const taken = (n: number): boolean => {
+        for (let d = s; d <= e; d += DAY_MS) if (linesOf.get(d)?.[n]) return true;
+        return false;
+      };
+      while (taken(line)) line++;
+      for (let d = s; d <= e; d += DAY_MS) {
+        const lines = linesOf.get(d) ?? [];
+        lines[line] = ev;
+        linesOf.set(d, lines);
+      }
     }
+  }
+
+  const dateText = (ms: number) =>
+    new Date(ms).toLocaleDateString(safeLocale(locale) ?? 'en-US', { dateStyle: 'long', timeZone: 'UTC' });
+  const monthName = new Date(monthStart).toLocaleString(safeLocale(locale) ?? 'en-US', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+  const showMonthOf = (ms: number) => {
+    const d = new Date(ms);
+    setCurYear(d.getUTCFullYear());
+    setCurMonth(d.getUTCMonth());
+  };
+  const stepMonth = (delta: number) => showMonthOf(Date.UTC(curYear, curMonth + delta, 1));
+
+  /** Moves an event by whole days. One with no date is put on `day`. */
+  const move = (row: GridRow<T>, days: number, day: number) => {
+    const rec = row.data as Rec;
+    if (dayOf(rec[dateField]) === null) {
+      onEditItem?.(row.id, { [dateField]: isoDay(day) });
+      return;
+    }
+    if (days === 0) return;
+    const changes: Rec = { [dateField]: moveDate(rec[dateField], days) };
+    if (endField && dayOf(rec[endField]) !== null) changes[endField] = moveDate(rec[endField], days);
+    onEditItem?.(row.id, changes);
+  };
+
+  const drop = (day: number) => {
+    if (drag) move(drag.row, drag.from === null ? 0 : Math.round((day - drag.from) / DAY_MS), day);
+    setDrag(null);
+    setOverDay(null);
+  };
+
+  const onEventKey = (e: React.KeyboardEvent, ev: CalEvent<T>, dated: boolean) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setEditing({ row: ev.row });
+      return;
+    }
+    if (!e.altKey || !onEditItem || !dated || !e.key.startsWith('Arrow')) return;
+    e.preventDefault();
+    const days = e.key === 'ArrowUp' ? -7 : e.key === 'ArrowDown' ? 7 : arrowStep(e);
+    refocus(ev.row.id);
+    const to = ev.start + days * DAY_MS;
+    if (to < monthStart || to > monthEnd) showMonthOf(to);
+    move(ev.row, days, to);
+  };
+
+  /** What makes an event one the user can open and drag. `day` is the day it is drawn on, if any. */
+  const handles = (ev: CalEvent<T>, day: number | null, reach: boolean) => ({
+    'data-item-id': String(ev.row.id),
+    ...(canOpen
+      ? {
+          role: 'button',
+          tabIndex: reach ? 0 : -1,
+          'aria-label': day === null ? ev.title : `${ev.title}, ${dateText(ev.start)}`,
+          onClick: (e: React.MouseEvent) => {
+            e.stopPropagation();
+            setEditing({ row: ev.row });
+          },
+          onKeyDown: (e: React.KeyboardEvent) => onEventKey(e, ev, day !== null),
+        }
+      : null),
+    ...(onEditItem
+      ? {
+          draggable: true,
+          onDragStart: (e: React.DragEvent) => {
+            e.dataTransfer?.setData('text/plain', ev.title);
+            setDrag({ row: ev.row, from: day });
+          },
+          onDragEnd: () => {
+            setDrag(null);
+            setOverDay(null);
+          },
+        }
+      : null),
   });
 
   const cells: Array<number | null> = [
@@ -1103,20 +1495,8 @@ export function CalendarView<T = Record<string, unknown>>({
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
   ];
 
-  const monthName = new Date(Date.UTC(curYear, curMonth, 1)).toLocaleString(safeLocale(locale) ?? 'en-US', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-
-  const stepMonth = (delta: number) => {
-    const d = new Date(Date.UTC(curYear, curMonth + delta, 1));
-    setCurYear(d.getUTCFullYear());
-    setCurMonth(d.getUTCMonth());
-  };
-
   return (
-    <div style={{ padding: 12 }}>
+    <div ref={rootRef} style={{ padding: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
         <strong style={{ fontSize: 15 }}>{monthName}</strong>
         <div style={{ display: 'flex', gap: 6 }}>
@@ -1132,7 +1512,7 @@ export function CalendarView<T = Record<string, unknown>>({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(7, 1fr)',
+          gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
           gap: 6,
           marginBottom: 6,
           fontSize: 11.5,
@@ -1145,46 +1525,106 @@ export function CalendarView<T = Record<string, unknown>>({
           <div key={i}>{d}</div>
         ))}
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
-        {cells.map((day, idx) => (
-          <div
-            key={idx}
-            style={{
-              minHeight: 82,
-              padding: 7,
-              borderRadius: 8,
-              background: day ? 'var(--cg-surface, #121724)' : 'transparent',
-              border: day ? '1px solid var(--cg-border, rgba(148,163,184,0.16))' : 'none',
-            }}
-          >
-            {day && (
-              <>
-                <div style={{ fontSize: 11.5, fontWeight: 700, marginBottom: 5 }}>{day}</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  {(eventsByDay.get(day) ?? []).map((ev, i) => (
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
+        {cells.map((day, idx) => {
+          if (day === null) return <div key={idx} style={{ minHeight: 82 }} />;
+          const ms = monthStart + (day - 1) * DAY_MS;
+          const lines = linesOf.get(ms) ?? [];
+          return (
+            <div
+              key={idx}
+              data-day={isoDay(ms)}
+              onClick={onCreateItem ? () => setEditing({ values: newItem(ms) }) : undefined}
+              {...(onEditItem
+                ? {
+                    onDragOver: (e: React.DragEvent) => {
+                      if (!drag) return;
+                      e.preventDefault();
+                      if (overDay !== ms) setOverDay(ms);
+                    },
+                    onDrop: (e: React.DragEvent) => {
+                      e.preventDefault();
+                      drop(ms);
+                    },
+                  }
+                : null)}
+              style={{
+                minHeight: 82,
+                padding: 7,
+                borderRadius: 8,
+                background: overDay === ms ? 'rgba(99, 102, 241, 0.16)' : 'var(--cg-surface, #121724)',
+                border: '1px solid var(--cg-border, rgba(148,163,184,0.16))',
+                cursor: onCreateItem ? 'pointer' : undefined,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 700, marginBottom: 5 }}>
+                {day}
+                {onCreateItem && (
+                  <button
+                    type="button"
+                    aria-label={t('itemAddOn', { date: dateText(ms) })}
+                    title={t('itemAdd')}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditing({ values: newItem(ms) });
+                    }}
+                    style={{
+                      all: 'unset',
+                      cursor: 'pointer',
+                      outline: 'revert',
+                      padding: '0 4px',
+                      lineHeight: 1,
+                      color: 'var(--cg-text-muted, #94a3b8)',
+                    }}
+                  >
+                    +
+                  </button>
+                )}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {Array.from(lines, (ev, i) => {
+                  if (!ev) return <div key={i} style={{ height: 20 }} />;
+                  const begins = ev.start === ms;
+                  // Named where it begins, and again at the start of each week and of the month
+                  const named = begins || day === 1 || idx % 7 === 0;
+                  const ends = ev.end === ms || day === daysInMonth || idx % 7 === 6;
+                  return (
                     <div
                       key={i}
+                      title={ev.title}
+                      {...handles(ev, ms, named)}
                       style={{
                         fontSize: 10.5,
+                        height: 20,
+                        lineHeight: '14px',
+                        boxSizing: 'border-box',
                         padding: '3px 6px',
-                        borderRadius: 5,
+                        // Reaches over the padding, border and gap to the next day
+                        marginInlineStart: named ? 0 : -8,
+                        marginInlineEnd: ends ? 0 : -14,
+                        borderStartStartRadius: begins ? 5 : 0,
+                        borderEndStartRadius: begins ? 5 : 0,
+                        borderStartEndRadius: ev.end === ms ? 5 : 0,
+                        borderEndEndRadius: ev.end === ms ? 5 : 0,
                         background: `${ev.color}2b`,
-                        borderLeft: `3px solid ${ev.color}`,
+                        borderInlineStart: begins ? `3px solid ${ev.color}` : undefined,
                         color: 'var(--cg-text, #f8fafc)',
                         fontWeight: 500,
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
+                        cursor: canOpen || onEditItem ? 'pointer' : undefined,
+                        opacity: drag?.row === ev.row ? 0.5 : undefined,
                       }}
                     >
-                      {ev.title}
+                      {named ? ev.title : ''}
                     </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        ))}
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
       </div>
       {undated.length > 0 && (
         <div style={{ marginTop: 12 }}>
@@ -1192,12 +1632,32 @@ export function CalendarView<T = Record<string, unknown>>({
             {t('calUndated')}
           </div>
           <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 11.5, color: 'var(--cg-text, #f8fafc)' }}>
-            {undated.map((title, i) => (
-              <li key={i}>{title}</li>
+            {undated.map((ev) => (
+              <li key={String(ev.row.id)}>
+                <span {...handles(ev, null, true)} style={{ cursor: canOpen || onEditItem ? 'pointer' : undefined }}>
+                  {ev.title}
+                </span>
+              </li>
             ))}
           </ul>
         </div>
       )}
+      <ViewEditor<T>
+        target={editing}
+        t={t}
+        onClose={() => setEditing(null)}
+        range={endField ? [dateField, endField] : undefined}
+        specs={[
+          { field: titleField, type: 'text', required: true },
+          { field: dateField, type: 'date' },
+          { field: endField, type: 'date' },
+        ]}
+        {...{ onEditItem, onCreateItem, onDeleteItem, fieldLabels }}
+      />
     </div>
   );
+
+  function newItem(ms: number): Rec {
+    return { [dateField]: isoDay(ms), ...(endField ? { [endField]: isoDay(ms) } : null) };
+  }
 }
