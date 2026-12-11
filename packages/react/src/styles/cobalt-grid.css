@@ -2896,3 +2896,6 @@
   user-select: text;
   -webkit-user-select: text;
 }
+.cg-row-drop-inside {
+  box-shadow: inset 0 0 0 2px var(--cg-accent);
+}

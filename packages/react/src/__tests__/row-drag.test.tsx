@@ -69,6 +69,8 @@ const handle = (c: HTMLElement, ri: number) => row(c, ri).querySelector('.cg-dra
 const AFTER = 1;
 const BEFORE = -1;
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('row drag', () => {
   it('keeps the old drop when no new prop is used', () => {
     const m = mount();
@@ -239,5 +241,123 @@ describe('moving rows from the keyboard', () => {
     });
     key(m, 'ArrowDown');
     expect(order(m)).toBe('r1,r4,r2,r3,r5,r6,r7,r8');
+  });
+});
+
+describe('dropping into groups and tree parents', () => {
+  const TEAM_ROWS = [
+    { id: 'p1', name: 'p1', team: 'a' },
+    { id: 'p2', name: 'p2', team: 'a' },
+    { id: 'p3', name: 'p3', team: 'b' },
+  ];
+  const cols = [
+    { key: 'name', title: 'Name', width: 120 },
+    { key: 'team', title: 'Team', width: 100, editable: true },
+  ];
+  const teamOf = (m: { api: () => CobaltGridApi<Rec> }, id: string) => (m.api().engine.getRowById(id)?.data as Rec).team;
+
+  function mountGrouped(props: Partial<Props> = {}) {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    let api: CobaltGridApi<Rec> | null = null;
+    act(() =>
+      root.render(
+        <CobaltGrid<Rec>
+          rows={TEAM_ROWS}
+          columns={cols}
+          getRowId={(d) => d.id as string}
+          rowHeight={30}
+          enableRowDrag
+          rowDragInto
+          grouping={{ columns: ['team'] }}
+          {...props}
+          onGridReady={(a) => (api = a)}
+        />
+      )
+    );
+    live.push({ root, container });
+    return { container, api: () => api as CobaltGridApi<Rec> };
+  }
+  const groupRow = (c: HTMLElement, label: string) =>
+    [...c.querySelectorAll<HTMLElement>('.cg-body .cg-row-group')].find((r) => r.textContent?.includes(label)) as HTMLElement;
+  const dataHandle = (c: HTMLElement, name: string) =>
+    [...c.querySelectorAll<HTMLElement>('.cg-body .cg-row:not(.cg-row-group)')].find((r) => r.textContent?.includes(name))?.querySelector('.cg-drag-handle') as HTMLElement;
+
+  it('sets the grouped column when rows are dropped on another group, as one undo step', () => {
+    const onBeforeCellChange = vi.fn(() => true as const);
+    const m = mountGrouped({ rowDragMultiple: true, onBeforeCellChange });
+    act(() => m.api().engine.setSelectedRowIds(['p1', 'p2']));
+    const dt = newDt();
+    fire(dataHandle(m.container, 'p1'), 'dragstart', dt);
+    fire(groupRow(m.container, 'b'), 'dragover', dt);
+    expect(groupRow(m.container, 'b').className).toContain('cg-row-drop-inside');
+    fire(groupRow(m.container, 'b'), 'drop', dt);
+    expect(teamOf(m, 'p1')).toBe('b');
+    expect(teamOf(m, 'p2')).toBe('b');
+    expect(onBeforeCellChange).toHaveBeenCalledTimes(2);
+    act(() => m.api().undo());
+    expect(teamOf(m, 'p1')).toBe('a');
+    expect(teamOf(m, 'p2')).toBe('a');
+  });
+
+  it('refuses the whole drop when the column cannot be edited or a callback refuses', () => {
+    const m = mountGrouped({ columns: [cols[0], { ...cols[1], editable: false }] });
+    const dt = newDt();
+    fire(dataHandle(m.container, 'p1'), 'dragstart', dt);
+    fire(groupRow(m.container, 'b'), 'drop', dt);
+    expect(teamOf(m, 'p1')).toBe('a');
+    const m2 = mountGrouped({ onBeforeCellChange: () => false });
+    const dt2 = newDt();
+    fire(dataHandle(m2.container, 'p1'), 'dragstart', dt2);
+    fire(groupRow(m2.container, 'b'), 'drop', dt2);
+    expect(teamOf(m2, 'p1')).toBe('a');
+  });
+
+  it('puts a row under a tree parent, and not under its own child', () => {
+    const rows = [
+      { id: 't1', name: 't1', parent: null },
+      { id: 't2', name: 't2', parent: 't1' },
+      { id: 't3', name: 't3', parent: null },
+    ];
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    let api: CobaltGridApi<Rec> | null = null;
+    act(() =>
+      root.render(
+        <CobaltGrid<Rec>
+          rows={rows}
+          columns={[
+            { key: 'name', title: 'Name', width: 120 },
+            { key: 'parent', title: 'Parent', width: 100, editable: true },
+          ]}
+          getRowId={(d) => d.id as string}
+          rowHeight={30}
+          enableRowDrag
+          rowDragInto
+          treeData={{ enabled: true, parentIdField: 'parent' }}
+          onGridReady={(a) => (api = a)}
+        />
+      )
+    );
+    live.push({ root, container });
+    const find = (name: string) => [...container.querySelectorAll<HTMLElement>('.cg-body .cg-row')].find((r) => r.textContent?.includes(name)) as HTMLElement;
+    const parentOf = (id: string) => ((api as unknown as CobaltGridApi<Rec>).engine.getRowById(id)?.data as Rec).parent;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const h = this.classList.contains('cg-row') ? 100 : 0;
+      return { height: h, width: 0, top: 0, left: 0, right: 0, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const dt = newDt();
+    fire(find('t3').querySelector('.cg-drag-handle') as HTMLElement, 'dragstart', dt);
+    fire(find('t1'), 'dragover', dt, 50);
+    expect(find('t1').className).toContain('cg-row-drop-inside');
+    fire(find('t1'), 'drop', dt, 50);
+    expect(parentOf('t3')).toBe('t1');
+    // t1 may not go under its own child
+    const dt2 = newDt();
+    fire(find('t1').querySelector('.cg-drag-handle') as HTMLElement, 'dragstart', dt2);
+    fire(find('t2'), 'drop', dt2, 50);
+    expect(parentOf('t1')).toBeNull();
   });
 });

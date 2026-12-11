@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { freeRowId } from '@cobalt-grid/core/internal';
-import type { GridEngine, GridRow, GridState, RowDropPosition, RowId } from '@cobalt-grid/core';
+import { getCellValue, isCellEditable, type ColumnKey, type GridEngine, type GridRow, type GridState, type RowDropPosition, type RowId } from '@cobalt-grid/core';
+import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import type { Translate } from './locale.js';
 
 const MIME = 'application/x-cobalt-rows';
@@ -11,14 +12,15 @@ export interface RowDropParams<T = Record<string, unknown>> {
   rows: GridRow<T>[];
   rowIds: RowId[];
   targetRowId: RowId;
-  position: RowDropPosition;
+  /** `'inside'` is a drop on a group row or a tree parent, with `rowDragInto` */
+  position: RowDropPosition | 'inside';
 }
 
 /** What `onRowsMoved` reports after rows are dropped in this grid. */
 export interface RowsMovedParams {
   rowIds: RowId[];
   targetRowId: RowId;
-  position: RowDropPosition;
+  position: RowDropPosition | 'inside';
 }
 
 /** What `onRowsReceived` gets when rows are dropped from another grid. */
@@ -49,6 +51,13 @@ export interface CobaltGridRowDragProps<T = Record<string, unknown>> {
   rowDragGroup?: string;
   /** `'copy'` makes a drag to another grid a copy. Otherwise the rows move, and Ctrl (Option on Mac) copies. */
   rowDragMode?: 'move' | 'copy';
+  /**
+   * Dropping on a group row, or on a row in another group, sets the grouped columns of the dragged
+   * rows to that group's values. In a tree with `parentIdField`, dropping on the middle of a row
+   * puts the dragged rows under it, and the top or bottom quarter moves them next to it. The changes
+   * are cell edits: they go through `onBeforeCellChange` and are one undo step. Needs `enableRowDrag`.
+   */
+  rowDragInto?: boolean;
   /** Say where rows may drop. Return `false` to refuse. Dropped rows land before or after the target row. */
   canRowDrop?: (params: RowDropParams<T>) => boolean;
   /** Return `true` for a row that cannot be dragged, moved by key or dropped on */
@@ -86,11 +95,13 @@ export interface RowDragInput<T> {
   t: Translate;
   /** Puts the active cell on the row and scrolls to it */
   focusRow: (rowId: RowId) => void;
+  /** Writes cells as one undo step, through the edit gate */
+  commitEdits: UseCobaltGridResult<T>['commitCellEdits'];
 }
 
 export interface RowDrag<T> {
   /** Where the dropped rows would land, for the row indicator */
-  dropMark: { id: RowId; position: RowDropPosition } | null;
+  dropMark: { id: RowId; position: RowDropPosition | 'inside' } | null;
   canDrag: (row: GridRow<T>) => boolean;
   start: (row: GridRow<T>, e: React.DragEvent) => void;
   end: (e?: React.DragEvent) => void;
@@ -113,7 +124,7 @@ export function useRowDrag<T>(input: RowDragInput<T>): RowDrag<T> {
 
   const positional = () => {
     const p = live.current.props;
-    return Boolean(p.rowDragMultiple || p.canRowDrop || p.rowDragGroup);
+    return Boolean(p.rowDragMultiple || p.canRowDrop || p.rowDragGroup || p.rowDragInto);
   };
   const locked = (row: GridRow<T>) => live.current.props.isRowLocked?.(row) === true;
   const canDrag = (row: GridRow<T>) => plain(row) && !locked(row);
@@ -133,14 +144,101 @@ export function useRowDrag<T>(input: RowDragInput<T>): RowDrag<T> {
 
   const rawRows = (ids: RowId[]) => ids.map((id) => engine.getRowById(id)).filter((r): r is GridRow<T> => Boolean(r));
 
-  const targetFor = (e: React.DragEvent): { row: GridRow<T>; position: RowDropPosition } | null => {
+  type Hit = { row: GridRow<T>; position: RowDropPosition | 'inside'; index: number };
+
+  const targetFor = (e: React.DragEvent): Hit | null => {
     if (!(e.target instanceof Element)) return null;
     const rowEl = e.target.closest<HTMLElement>('[data-ri]');
     if (!rowEl) return null;
-    const row = stateRef.current.visibleRows[Number(rowEl.dataset.ri)];
-    if (!row || !plain(row) || locked(row)) return null;
+    const s = stateRef.current;
+    const index = Number(rowEl.dataset.ri);
+    const row = s.visibleRows[index];
+    if (!row || row.kind === 'detail' || row.total || locked(row)) return null;
     const box = rowEl.getBoundingClientRect();
-    return { row, position: e.clientY < box.top + box.height / 2 ? 'before' : 'after' };
+    const frac = box.height > 0 ? (e.clientY - box.top) / box.height : e.clientY < 0 ? 0 : 1;
+    if (live.current.props.rowDragInto) {
+      if (s.grouping.columns.length > 0) return { row, position: 'inside', index };
+      if (treeParentColumn(s) && row.kind !== 'group') {
+        return { row, position: frac < 0.25 ? 'before' : frac > 0.75 ? 'after' : 'inside', index };
+      }
+    }
+    if (!plain(row)) return null;
+    return { row, position: frac < 0.5 ? 'before' : 'after', index };
+  };
+
+  /** The column that holds a tree row's parent, when the tree is built from a parent field */
+  const treeParentColumn = (s: GridState<T>) => {
+    const tree = s.treeData;
+    if (!tree.enabled || tree.getDataPath || !tree.parentIdField) return undefined;
+    return s.columns.find((c) => (c.field ?? c.key) === tree.parentIdField);
+  };
+
+  /** The cell edits that put rows into the group or under the parent. Null when the drop cannot happen. */
+  const planInto = (ids: RowId[], hit: Hit): { rowId: RowId; colKey: ColumnKey; value: unknown }[] | null => {
+    const s = stateRef.current;
+    const rows = rawRows(ids);
+    const edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[] = [];
+    const norm = (v: unknown) => (v === undefined || v === null || v === '' ? null : v);
+    if (s.grouping.columns.length > 0) {
+      const want = new Map<ColumnKey, unknown>();
+      if (hit.row.kind === 'group') {
+        let need = hit.row.depth ?? 0;
+        for (let i = hit.index; i >= 0 && need >= 0; i--) {
+          const r = s.visibleRows[i];
+          if (r.kind === 'group' && !r.total && r.depth === need && r.groupField !== undefined) {
+            want.set(r.groupField, r.groupValue);
+            need--;
+          }
+        }
+      } else {
+        for (const key of s.grouping.columns) {
+          const col = s.columns.find((c) => c.key === key);
+          if (col) want.set(key, getCellValue(hit.row, col));
+        }
+      }
+      for (const row of rows) {
+        for (const [key, value] of want) {
+          const col = s.columns.find((c) => c.key === key);
+          if (!col) continue;
+          if (norm(getCellValue(row, col)) === norm(value)) continue;
+          if (!isCellEditable(col, row, s.treeData)) return null;
+          edits.push({ rowId: row.id, colKey: key, value: norm(value) });
+        }
+      }
+      return edits;
+    }
+    const col = treeParentColumn(s);
+    if (!col) return null;
+    const value = s.treeData.idField ? (hit.row.data as Record<string, unknown>)[s.treeData.idField] : hit.row.id;
+    // A row cannot go under itself or one of its own children
+    const mine = new Set(ids);
+    for (let cur: GridRow<T> | undefined = hit.row, n = 0; cur && n < 10_000; n++) {
+      if (mine.has(cur.id)) return null;
+      cur = cur.parentId !== undefined && cur.parentId !== null ? engine.getRowById(cur.parentId) : undefined;
+    }
+    for (const row of rows) {
+      if (norm(getCellValue(row, col)) === norm(value)) continue;
+      if (!isCellEditable(col, row, s.treeData)) return null;
+      edits.push({ rowId: row.id, colKey: col.key, value });
+    }
+    return edits;
+  };
+
+  /** Puts rows into a group or under a tree parent. False when refused. */
+  const moveInto = (ids: RowId[], hit: Hit): boolean => {
+    const p = live.current.props;
+    if (engine.isServerSide() || ids.includes(hit.row.id)) return false;
+    const rows = rawRows(ids);
+    if (rows.length === 0 || rows.some((r) => locked(r))) return false;
+    if (p.canRowDrop && p.canRowDrop({ rows, rowIds: ids, targetRowId: hit.row.id, position: 'inside' }) === false) return false;
+    const edits = planInto(ids, hit);
+    if (!edits) return false;
+    if (edits.length > 0) {
+      const res = live.current.commitEdits(edits, 'Move Rows', (done) => done.length === edits.length);
+      if (!res.ok || res.mutations.length === 0) return false;
+    }
+    live.current.props.onRowsMoved?.({ rowIds: ids, targetRowId: hit.row.id, position: 'inside' });
+    return true;
   };
 
   const finishLocal = (ids: RowId[], targetId: RowId, position: RowDropPosition) => {
@@ -163,11 +261,11 @@ export function useRowDrag<T>(input: RowDragInput<T>): RowDrag<T> {
     return ok;
   };
 
-  const receive = (a: ActiveDrag, target: { row: GridRow<T>; position: RowDropPosition } | null, copy: boolean): boolean => {
+  const receive = (a: ActiveDrag, target: Hit | null, copy: boolean): boolean => {
     const p = live.current.props;
     if (engine.isServerSide()) return false;
     const mode = copy || a.mode === 'copy' ? 'copy' : 'move';
-    const position = target?.position ?? 'after';
+    const position: RowDropPosition = target && target.position !== 'inside' ? target.position : 'after';
     const from = a.rows.map((r) => ({ ...(r as GridRow<T>), data: { ...(r.data as object) } as T }));
     let rows = from;
     if (p.onRowsReceived) {
@@ -258,7 +356,10 @@ export function useRowDrag<T>(input: RowDragInput<T>): RowDrag<T> {
         e.preventDefault();
         const target = targetFor(e);
         const ids = active.rowIds;
-        if (target && !ids.includes(target.row.id) && moveLocal(ids, target.row.id, target.position, 'drag')) active.taken = 'copy';
+        if (target && !ids.includes(target.row.id)) {
+          const done = target.position === 'inside' ? moveInto(ids, target) : moveLocal(ids, target.row.id, target.position, 'drag');
+          if (done) active.taken = 'copy';
+        }
         // A move inside this grid is finished here. The mark stops the end handler removing rows.
         dragRowId.current = null;
         setDragOverRowId(null);

@@ -1333,6 +1333,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     setDragOverRowId,
     setAnnouncement,
     t,
+    commitEdits: hook.commitCellEdits,
     focusRow: (id) => {
       const idx = stateRef.current.visibleRows.findIndex((r) => r.id === id);
       const col = stateRef.current.activeCell?.colIndex ?? 0;

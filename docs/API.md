@@ -99,6 +99,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `rowDragMultiple` | `boolean` | `false` | Dragging a selected row drags every selected row, which land together in their grid order. Needs `enableRowDrag`. Drops then land before or after the row under the pointer. See [Dragging rows](#dragging-rows). |
 | `rowDragGroup` | `string` | none | Grids with the same group name accept each other's dragged rows. Set it on both grids. See [Dragging rows](#dragging-rows). |
 | `rowDragMode` | `'move' \| 'copy'` | `'move'` | `'copy'` makes a drag to another grid leave the rows behind. With `'move'`, holding Ctrl (Option on a Mac) copies. |
+| `rowDragInto` | `boolean` | `false` | Dropping on a group row, or on a row in another group, sets the grouped columns of the dragged rows to that group's values. In a tree built with `treeData.parentIdField`, the middle half of a row puts the dragged rows under it and the top and bottom quarters move them beside it. The grid refuses the whole drop if a column is not editable, `onBeforeCellChange` refuses a change, or a row would go under itself. Needs `enableRowDrag`. See [Dragging rows](#dragging-rows). |
 | `canRowDrop` | `(params: RowDropParams<T>) => boolean` | none | Return `false` to refuse a drop. Called while the pointer moves over a row, so keep it quick. |
 | `isRowLocked` | `(row: GridRow<T>) => boolean` | none | Return `true` for a row that cannot be dragged, moved from the keyboard or dropped on. Other rows can still pass it. |
 | `onRowsMoved` | `(params: RowsMovedParams) => void` | none | After rows are moved inside this grid by a drag or Alt + Shift + Up or Down. Gets `rowIds`, `targetRowId` and `position`. |
@@ -476,6 +477,7 @@ A row is drawn again only when its class, or the content of its style, changes. 
 
 - `rowDragMultiple`: dragging a selected row drags every selected row. They land together, in their grid order. The pointer then picks the edge: a line shows whether they land before or after the row under it.
 - `rowDragEntireRow`: any part of the row is the handle. Mouse drags then start a row drag, so selecting a range with the mouse is off. Keyboard and touch selection still work.
+- `rowDragInto`: drops on groups and tree parents change the rows' data. In a grouped grid every row and group header is a target, and the edits are the grouped cells. In a tree, the parent field must be a column (it may be hidden) and `getDataPath` trees cannot be dropped into. The edits are cell edits: they go through `onBeforeCellChange` with source `'rowEdit'`, are one undo step, and are refused whole if any is refused. The position is `'inside'`.
 - `canRowDrop` and `isRowLocked`: rules. A locked row cannot be dragged, moved by key or dropped on. Other rows can still pass it.
 - Alt + Shift + Up and Down move the active row, or every selected row with `rowDragMultiple`, one place in the shown order. A locked row is stepped over. The move is announced.
 - `rowDragGroup`: grids with the same name swap rows. Drag from one grid and drop on the other. The rows move, or copy with `rowDragMode="copy"` or Ctrl (Option on a Mac) held. The target adds copies of the rows with the same data, and the source removes its rows when the drag ends. They are two edits in two grids, so each grid has its own undo step. Use `onRowsReceived` to change or refuse the rows. A grid fed by a server refuses drops, and its rows can only be copied out.
@@ -484,8 +486,8 @@ A row is drawn again only when its class, or the content of its style, changes. 
 Every drag or key move is one undo step and fires `onRowsChanged` with source `'drag'` or `'key'`. Moving rows with `engine.moveRows` does the same without the pointer. The order is the stored order, so while a sort is active the shown order does not change. Rows from a server cannot be moved.
 
 ```ts
-interface RowDropParams<T> { rows: GridRow<T>[]; rowIds: RowId[]; targetRowId: RowId; position: RowDropPosition }
-interface RowsMovedParams { rowIds: RowId[]; targetRowId: RowId; position: RowDropPosition }
+interface RowDropParams<T> { rows: GridRow<T>[]; rowIds: RowId[]; targetRowId: RowId; position: RowDropPosition | 'inside' }
+interface RowsMovedParams { rowIds: RowId[]; targetRowId: RowId; position: RowDropPosition | 'inside' }
 interface RowsReceivedParams<T> { rows: GridRow<T>[]; sourceGridId: string; mode: 'move' | 'copy'; targetRowId: RowId | null; position: RowDropPosition }
 interface RowsDragEndParams<T> { rows: GridRow<T>[]; dropEffect: 'none' | 'copy' | 'move' | 'link'; target: Element | null }
 ```

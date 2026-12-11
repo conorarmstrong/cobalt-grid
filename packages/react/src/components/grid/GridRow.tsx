@@ -171,7 +171,7 @@ export interface GridRowProps<T = Record<string, unknown>> {
   selected: boolean;
   dragOver: boolean;
   /** Where dropped rows would land, as a line on that edge of the row */
-  dropPosition?: 'before' | 'after';
+  dropPosition?: 'before' | 'after' | 'inside';
   masterExpanded: boolean;
   /** Changes when formula results may have changed */
   dataTick: number;
