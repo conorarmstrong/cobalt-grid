@@ -26,7 +26,7 @@ The work below was done on the `integration/roadmap` branch on 10 and 11 Decembe
 | --- | --- |
 | Done | 1.3 to 1.8, 2.1, 2.3, 2.4, 2.5, 2.6 to 2.13, 3.1 to 3.18, 4.1 to 4.15, 5.1 to 5.11 |
 | Partly done | 2.2: axe runs on every demo, but nobody has done the manual pass with VoiceOver and NVDA. 2.5: the stored baseline was made on a busy machine and must be made again. 5.2: the StackBlitz links work only after the first npm release. 5.7: the translations need native speakers. |
-| Not started | 1.1, which is the owner's to do. 1.2 is settled: the first publish will be 1.2.5 or later. All of Phase 6: recommendations are in [docs/DECISIONS.md](docs/DECISIONS.md). 4.16 onwards. All of Phase 7. |
+| Not started | 1.1, which is the owner's to do. 1.2 is settled: the first publish will be 1.2.5 or later. All of Phase 6: recommendations are in [docs/DECISIONS.md](docs/DECISIONS.md). 4.16 onwards, except as Phase 7 says. Phase 7 after its first 39 items. |
 
 ## Phase 1: Ship it
 
@@ -187,7 +187,7 @@ This phase lists what 12 other grids had on 11 December 2026 that Cobalt Grid di
 
 | Priority | Items | Small | Medium | Large |
 | --- | ---: | ---: | ---: | ---: |
-| First | 39 | 23 | 15 | 1 |
+| First, done | 39 | 23 | 15 | 1 |
 | Next | 124 | 65 | 51 | 8 |
 | Later | 103 | 75 | 22 | 6 |
 | If asked for | 55 | 11 | 35 | 9 |
@@ -218,9 +218,9 @@ Some items are marked "Not planned" in the [feature matrix](docs/FEATURE_MATRIX.
 
 The features came from each project's documentation and source. RevoGrid Pro is closed, so its entries rest on its feature pages. The Ext JS documents do not say which edition has what. Nothing was run, so an entry shows that a feature is offered, not how well it works.
 
-### First
+### First: done
 
-What people switching will expect on day one, or be stopped by. These are in the order to build them: faults that shut people out, then small jobs that many apps need, then larger ones.
+All 39 were built on 11 December 2026. The "Today" column is what was there before. Item 7.39 is done as far as [Not in the element](docs/API.md#not-in-the-element) says: charts, row drag and the new React props of this section are still React only.
 
 | # | Feature | Area | Who has it | Today | Size |
 | --- | --- | --- | --- | --- | --- |

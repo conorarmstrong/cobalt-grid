@@ -5,6 +5,8 @@ interface DemoEntry {
   id: string;
   label: string;
   blurb: string;
+  /** Reached by its address only. For the browser tests. */
+  hidden?: boolean;
   component: React.LazyExoticComponent<React.ComponentType>;
 }
 
@@ -60,6 +62,7 @@ const SECTIONS: DemoSection[] = [
       },
       {
         id: 'rows',
+        hidden: true,
         label: 'Row features',
         blurb: 'Row numbers, click to select, row heights and auto height',
         component: load(() => import('./demos/RowsDemo'), 'RowsDemo'),
@@ -153,6 +156,7 @@ const SECTIONS: DemoSection[] = [
       },
       {
         id: 'touch',
+        hidden: true,
         label: 'Touch and pen',
         blurb: 'Resize, move, select and fill by finger',
         component: load(() => import('./demos/TouchDemo'), 'TouchDemo'),
@@ -209,7 +213,7 @@ export const App: React.FC = () => {
           {SECTIONS.map((section) => (
             <div key={section.title} className="nav-section">
               <h3>{section.title}</h3>
-              {section.demos.map((demo) => (
+              {section.demos.filter((demo) => !demo.hidden).map((demo) => (
                 <a
                   key={demo.id}
                   className={`nav-link${route === demo.id ? ' active' : ''}`}
@@ -231,7 +235,7 @@ export const App: React.FC = () => {
             <ActiveDemo key={route} />
           </Suspense>
         ) : (
-          <OverviewDemo demos={ALL_DEMOS.map(({ id, label, blurb }) => ({ id, label, blurb }))} />
+          <OverviewDemo demos={ALL_DEMOS.filter((d) => !d.hidden).map(({ id, label, blurb }) => ({ id, label, blurb }))} />
         )}
       </main>
     </div>

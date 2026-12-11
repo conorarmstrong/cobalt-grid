@@ -99,7 +99,7 @@ import { useColumnEvents, type ColumnEventHandlers } from '../hooks/useColumnEve
 import { usePagerSize } from '../hooks/usePagerSize.js';
 import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
-import { useTouchInput } from './grid/touchInput.js';
+import { useTouchInput } from './grid/useTouchInput.js';
 import { TouchHandles } from './grid/touchHandles.js';
 
 export type CobaltGridTheme =

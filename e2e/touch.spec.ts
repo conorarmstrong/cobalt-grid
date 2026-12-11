@@ -17,6 +17,9 @@ interface Finger {
 }
 
 async function makeFinger(page: Page, browserName: string, pointerType: 'touch' | 'pen' = 'touch'): Promise<Finger> {
+  // Touch support downloads just after the grid is drawn
+  await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => r.name.includes('touchInput')));
+  await page.waitForTimeout(150);
   if (browserName === 'chromium' && pointerType === 'touch') {
     const cdp = await page.context().newCDPSession(page);
     const send = (type: string, p?: Pt) =>

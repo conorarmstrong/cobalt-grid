@@ -94,7 +94,18 @@ test.describe('right-to-left layout', () => {
   });
 
   test('keeps numbers left to right', async ({ page }) => {
-    const direction = await cell(page, 0, 3).evaluate((el) => getComputedStyle(el).direction);
+    const direction = await cell(page, 0, 3).locator('.cg-cell-text').evaluate((el) => getComputedStyle(el).direction);
     expect(direction).toBe('ltr');
+  });
+
+  test('every cell sits under its header, numbers included', async ({ page }) => {
+    const off = await page.locator('.cg-root[dir="rtl"] .cg-body .cg-row[data-ri="1"] .cg-cell[data-ci]').evaluateAll((cells) =>
+      cells.map((c) => {
+        const head = document.querySelector(`.cg-header-cell[data-col-key][aria-colindex="${Number((c as HTMLElement).dataset.ci) + 1}"]`)!;
+        return Math.abs(c.getBoundingClientRect().left - head.getBoundingClientRect().left);
+      })
+    );
+    expect(off.length).toBeGreaterThan(3);
+    expect(Math.max(...off)).toBeLessThan(2);
   });
 });

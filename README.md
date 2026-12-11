@@ -192,11 +192,11 @@ Measured with `npm run size`. Each figure is one minified ES module.
 
 | Package | Minified | Gzipped |
 | --- | ---: | ---: |
-| `@cobalt-grid/core` | 257 kB | 86.3 kB |
-| `@cobalt-grid/react`, with core, React external | 394 kB | 133 kB |
-| `@cobalt-grid/web-components`, with core | 265 kB | 86.8 kB |
+| `@cobalt-grid/core` | 289 kB | 96.4 kB |
+| `@cobalt-grid/react`, with core, React external | 500 kB | 169 kB |
+| `@cobalt-grid/web-components`, with core | 363 kB | 118 kB |
 
-These are the whole packages. A page downloads less to begin with: 221 kB, or 76 kB gzipped, for an app that uses `<CobaltGrid />`, and 175 kB, or 57 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand).
+These are the whole packages. A page downloads less to begin with: 293 kB, or 100 kB gzipped, for an app that uses `<CobaltGrid />`, and 228 kB, or 77 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand).
 
 ## How it compares on licensing
 
@@ -282,7 +282,7 @@ The packages run on Node 20 or later. Working on them needs Node 20.19, 22.13, o
 ## Known limits
 
 - The packages are not published to npm yet.
-- The `<cobalt-grid>` custom element has its own renderer. It has virtualisation, menus, filters, paging, range selection and every theme, but no grouping panel, charts, row selection, undo or server-side rows.
+- The `<cobalt-grid>` custom element has its own renderer. It has virtualisation, menus, filters, paging, range selection and every theme, but it lacks charts, row drag and some newer React options.
 - A reference to another sheet counts rows in that sheet's stored order. References within a sheet follow their records.
 - `INDIRECT` reads `A1` text only. There are no named ranges.
 - PDF export needs a TrueType font from you for text beyond Western European. It does not shape right-to-left or complex scripts.

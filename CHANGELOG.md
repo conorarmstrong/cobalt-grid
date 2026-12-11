@@ -4,6 +4,36 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Changed
+
+- `<cobalt-grid>` grids that can be edited now take undo, redo, paste, cut, Delete and a fill handle with no new attribute. `no-fill-handle` turns the handle off.
+- `<cobalt-grid>` shows a `select` column's label in place of its value.
+- Excel exports carry the colours and fonts of a column's `cellStyle`. Pass `styles: false` to leave them out.
+- `exportAs` takes options. `applySmartFill` and `commitCellEdit` return what happened.
+- `ServerBlockResponse.totalRows` is optional, so code that reads it must allow for that.
+- With group headers, `aria-rowindex` and `aria-rowcount` count their rows.
+
+### Added
+
+- **Touch and pen.** Resize and move columns, move rows, select, fill, edit and open menus by finger. Any drag scrolls at the edge of the grid.
+- **Columns.** `groupHeader` takes a path for several header rows. `defaultColumn` and `columnTypes`. `sortCycle`. `fitColumns`. Column types `datetime`, `time`, `bigint`, `object` and `actions`.
+- **Rows.** `getRowClass`, `getRowStyle`, `getRowHeight`, `rowSpacing`, `rowNumbers`, `selectionMode`, `selectRowOnClick`, `isRowSelectable`, and `height="auto"` with `minHeight` and `maxHeight`.
+- **Editing.** `onCellEditStart`, `onCellEditStop` and `onBeforeCellChange`, `invalidEdits`, `valueParser`, searchable drop-downs with `searchable` and `loadOptions`, and `editMode="row"`.
+- **Filtering.** Several conditions on a column, joined by AND or OR. `filterOperators`, `filterComponent` and `filterTest`. Combined filters go to the server as `compoundFilter`.
+- **Find.** `enableFind` opens a find bar with Ctrl+F. `api.find`, `findNext`, `findPrevious` and `closeFind`.
+- **Clipboard.** `onBeforeCopy`, `onBeforeCut`, `onBeforePaste`, `onBeforeDelete`, `processCopyValue`, `processPasteValue` and `pasteAddsRows`.
+- **Export.** Choose all, selected or the page's rows, and which columns. `exportable: false` keeps a column out.
+- **Totals.** `groupTotals` and `grandTotal`.
+- **Server-side rows.** `updateRows`, `addRows` and `removeRows` make a server-side grid editable. A response can leave out `totalRows` and give `hasMore`.
+- **Events and menus.** Events for cells, headers, groups, keys and columns. `activeCell` and `cellSelection` can be controlled. `contextMenuItems` and `columnMenuItems` change the menus, with submenus. `renderOverlay`, `renderLoadingCell`, `pageSizes`, `autoPageSize`, `pageButtons` and `renderPager`.
+- **Accessibility.** `aria-label` and other attributes reach the grid, and `rowHeader` marks a column as row headers.
+- **`<cobalt-grid>`.** Undo, paste, fill, row selection, a cell menu, a formula bar and an export menu. Built-in and custom cell renderers, spans, pinned rows, detail rows, group bands, a group panel, moving columns by drag, header keys and `serverSide`. `@cobalt-grid/vue` has cell and detail slots.
+
+### Fixed
+
+- Right to left: number columns were drawn away from their headers.
+- JSON export no longer fails on a big integer.
+
 ## [1.2.5] - 2026-12-11
 
 ### Fixed

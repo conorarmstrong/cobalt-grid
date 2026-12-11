@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { CellRange, GridEngine, GridState, RowId } from '@cobalt-grid/core';
 import { createAutoScroller, type AutoScroller, type Insets } from './autoScroll.js';
 import type { HeaderContext } from './Header.js';
@@ -76,17 +76,9 @@ function cellAt(x: number, y: number): { el: HTMLElement; ri: number; ci: number
  * has a mouse path (resize, fill, the context menu, the double click), this reuses it by sending the same
  * event, so the two cannot drift apart. One finger drag on the body is left to the browser to scroll.
  *
- * Returns `touch`, true once the last pointer to press was a finger or a pen.
+ * Calls `setTouch` with true once the last pointer to press was a finger or a pen. Returns a function that detaches it.
  */
-export function useTouchInput<T>(opts: TouchInputOptions<T>): { touch: boolean } {
-  const [touch, setTouch] = useState(false);
-  const optsRef = useRef(opts);
-  optsRef.current = opts;
-
-  useEffect(() => {
-    const viewport = optsRef.current.viewportRef.current;
-    if (!viewport) return;
-    const o = () => optsRef.current;
+export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOptions<T>, setTouch: (touch: boolean) => void): () => void {
     let lastType = 'mouse';
     let gesture: Gesture | null = null;
     // Events the browser sends after a long press or a lift are held back until this time
@@ -663,7 +655,4 @@ export function useTouchInput<T>(opts: TouchInputOptions<T>): { touch: boolean }
     return () => {
       for (const fn of cleanups) fn();
     };
-  }, []);
-
-  return { touch };
 }

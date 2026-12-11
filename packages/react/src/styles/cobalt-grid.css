@@ -2465,15 +2465,12 @@
   transform: scaleX(-1);
 }
 
-/* Numbers stay left to right and sit at the end of the cell */
-.cg-root[dir='rtl'] .cg-cell-right,
+/* Numbers stay left to right and sit at the end of the cell. On what the cell holds and not the cell, whose own
+   direction decides which side it is placed from. */
+.cg-root[dir='rtl'] .cg-cell-right > *,
 .cg-root[dir='rtl'] .cg-cell-editor-num,
 .cg-root[dir='rtl'] .cg-progress-label {
   direction: ltr;
-}
-
-.cg-root[dir='rtl'] .cg-cell-right {
-  justify-content: flex-start;
 }
 
 .cg-root[dir='rtl'] .cg-cell-editor-num,

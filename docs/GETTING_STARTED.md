@@ -1159,6 +1159,9 @@ The grid downloads its larger parts the first time they are needed. You import i
 | `export` | The user first exports to Excel or PDF. |
 | `menus` | The page goes quiet after the grid appears. React only. |
 | `chart` | A chart first opens. React only. |
+| `search` | A searchable drop-down first opens. React only. |
+| `find` | The find bar first opens. React only. |
+| `touch` | The page goes quiet after the grid appears, or a finger first lands on it. React only. |
 
 ### Loading parts early
 
