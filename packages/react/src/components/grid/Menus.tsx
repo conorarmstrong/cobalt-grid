@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import {
   COMPONENT_FILTER_OPERATOR, filterValueKey, formatCellValue,
   type ColumnDef,
-  type ColumnFilter,
   type FilterOperator,
   type GridEngine,
   type GridRow,
