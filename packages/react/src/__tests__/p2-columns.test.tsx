@@ -1,6 +1,6 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GridRow } from '@cobalt-grid/core';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
@@ -306,5 +306,45 @@ describe('columnGroupShow', () => {
     });
     click(band(m));
     expect(shown(m)).toEqual(['a', 'n']);
+  });
+});
+
+describe('autoSizeOptions', () => {
+  // jsdom has no canvas: 8 px for each character
+  const realContext = HTMLCanvasElement.prototype.getContext;
+  beforeAll(() => {
+    HTMLCanvasElement.prototype.getContext = (() => ({ font: '', measureText: (t: string) => ({ width: t.length * 8 }) })) as never;
+  });
+  afterAll(() => {
+    HTMLCanvasElement.prototype.getContext = realContext;
+  });
+  const rows = [...Array.from({ length: 8 }, (_, i) => ({ id: i, a: 'abcd' })), { id: 9, a: 'x'.repeat(60) }];
+  const cols: CobaltGridColumn<Rec>[] = [{ key: 'a', title: 'A very long header title', width: 100 }];
+  const widthOf = (m: Mounted) => state(m).columnWidths.a;
+
+  it('fits to the header by default', () => {
+    const m = mount({ rows, columns: cols });
+    act(() => m.api.autoSizeColumns(['a']));
+    expect(widthOf(m)).toBe(Math.max('A very long header title'.length * 8 + 56, 60 * 8 + 24) + 2);
+  });
+
+  it('skipHeader and ignoreOutliers narrow the fit', () => {
+    const m = mount({ rows, columns: [{ ...cols[0], title: 'A very long header title' }] });
+    act(() => m.api.autoSizeColumns(['a'], { skipHeader: true, ignoreOutliers: true }));
+    expect(widthOf(m)).toBe(4 * 8 + 24 + 2);
+  });
+
+  it('measureCell replaces the measure, and undefined keeps it', () => {
+    const m = mount({ rows, columns: cols, autoSizeOptions: { skipHeader: true, measureCell: ({ text }) => (text.length > 10 ? 300 : undefined) } });
+    act(() => m.api.autoSizeColumns(['a']));
+    expect(widthOf(m)).toBe(302);
+  });
+
+  it('the grid prop applies to the menu and the api, and a call can override it', () => {
+    const m = mount({ rows, columns: cols, autoSizeOptions: { skipHeader: true, ignoreOutliers: true } });
+    act(() => m.api.autoSizeColumns(['a']));
+    expect(widthOf(m)).toBe(58);
+    act(() => m.api.autoSizeColumns(['a'], { ignoreOutliers: false }));
+    expect(widthOf(m)).toBe(60 * 8 + 24 + 2);
   });
 });

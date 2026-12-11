@@ -107,6 +107,31 @@ export interface RowAction<T = Record<string, unknown>> {
   inMenu?: boolean;
 }
 
+/** What `AutoSizeOptions.measureCell` is given for one cell. */
+export interface AutoSizeCellParams<T = Record<string, unknown>> {
+  row: GridRow<T>;
+  column: ColumnDef<T>;
+  /** The cell's value, as the column reads it */
+  value: unknown;
+  /** The text the cell shows */
+  text: string;
+  /** The width the grid measured for this cell, in pixels, with its padding */
+  width: number;
+}
+
+/** How a column is fitted to its content. */
+export interface AutoSizeOptions<T = Record<string, unknown>> {
+  /** Leave the header text out, so a long title does not widen the column. Default false. */
+  skipHeader?: boolean;
+  /** Ignore cells far wider than the rest, so one long value does not widen the column. Default false. */
+  ignoreOutliers?: boolean;
+  /**
+   * Gives the width of one cell in pixels, in place of the grid's own measure. Return `undefined`
+   * to keep the grid's. It runs for each sampled cell of each column fitted, so keep it quick.
+   */
+  measureCell?: (params: AutoSizeCellParams<T>) => number | undefined;
+}
+
 export interface ColumnDef<T = Record<string, unknown>> {
   key: ColumnKey;
   title: string;

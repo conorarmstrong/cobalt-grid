@@ -23,6 +23,7 @@ import {
   toISODate,
   validationCellKey,
   changeKey,
+  type AutoSizeOptions,
   type CellAddress,
   type CellMutation,
   type CellRange,
@@ -89,7 +90,7 @@ import { useScrollAnchor } from './grid/useScrollAnchor.js';
 import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from './grid/editing.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
-import { canGroupColumn, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
+import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowSelection } from './grid/rowSelection.js';
@@ -122,7 +123,7 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   /** Scroll a row into view. `start` (default) puts it at the top; `nearest` moves the minimum distance. */
   scrollToRow: (rowIndex: number, align?: 'start' | 'nearest') => void;
   /** Fit columns to their content. Omit `colKeys` to fit every visible column. */
-  autoSizeColumns: (colKeys?: string[]) => void;
+  autoSizeColumns: (colKeys?: string[], options?: AutoSizeOptions<T>) => void;
   /**
    * Fits the columns once. `'width'` scales the columns that can be resized to fill the grid.
    * `'content'` fits them to what they hold. Without `mode`, the grid's `fitColumns`, else `'width'`.
@@ -340,6 +341,11 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   groupHeaderHeight?: number;
   /** The height of the floating filter row in pixels. Default 32. */
   floatingFilterHeight?: number;
+  /**
+   * How the column menu, a double click on a resize handle, `fitColumns="content"` and `api.autoSizeColumns`
+   * fit columns to content. See `AutoSizeOptions`.
+   */
+  autoSizeOptions?: AutoSizeOptions<T>;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -452,6 +458,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     headerHeight,
     groupHeaderHeight,
     floatingFilterHeight,
+    autoSizeOptions,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
@@ -1023,8 +1030,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- Autosize ----------
   const measureCanvas = useRef<HTMLCanvasElement | null>(null);
+  const autoSizeRef = useRef(autoSizeOptions);
+  autoSizeRef.current = autoSizeOptions;
   const autoSizeColumns = useCallback(
-    (colKeys?: string[], fit = false) => {
+    (colKeys?: string[], fit = false, override?: AutoSizeOptions<T>) => {
+      const sizing = { ...autoSizeRef.current, ...override };
       const root = rootRef.current;
       if (!root || typeof document === 'undefined') return;
       const canvas = measureCanvas.current ?? (measureCanvas.current = document.createElement('canvas'));
@@ -1055,12 +1065,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           if (!col) continue;
           if (col.dataType === 'sparkline' || col.dataType === 'progress' || col.dataType === 'actions') continue;
           (ctx2d as CanvasRenderingContext2D).font = `600 ${size} ${family}`;
-          let max = (ctx2d as CanvasRenderingContext2D).measureText(col.title).width + 56;
+          let max = sizing.skipHeader ? 0 : (ctx2d as CanvasRenderingContext2D).measureText(col.title).width + 56;
           (ctx2d as CanvasRenderingContext2D).font = `${size} ${family}`;
           if (col.dataType === 'rating') max = Math.max(max, 96);
           else if (col.dataType === 'boolean') max = Math.max(max, 60);
           else {
             const extra = col.dataType === 'badge' ? 40 : 24;
+            const widths: number[] = [];
             for (const row of sample) {
               if (row.kind === 'group' && ci !== 0) continue;
               const text =
@@ -1069,8 +1080,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                   : formatCellValue(getCellValue(row, col), row, col);
               let w = (ctx2d as CanvasRenderingContext2D).measureText(text).width + extra;
               if (ci === 0) w += (row.depth ?? 0) * 18 + (row.hasChildren || row.kind === 'group' ? 24 : 0);
-              if (w > max) max = w;
+              if (sizing.measureCell) {
+                const own = sizing.measureCell({ row, column: col, value: getCellValue(row, col), text, width: w });
+                if (typeof own === 'number' && Number.isFinite(own) && own >= 0) w = own;
+              }
+              widths.push(w);
             }
+            max = Math.max(max, widestCell(widths, sizing.ignoreOutliers === true));
           }
           // A fit leaves columns the user sized alone, and does not count as the user's own size
           if (fit) engine.setFittedWidth(key, Math.min(Math.ceil(max) + 2, 640));
@@ -1193,7 +1209,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         const offset = engine.getVirtualizer().getRowOffset(index);
         el.scrollTop = s.scaled ? offset / s.scaleRatio : offset;
       },
-      autoSizeColumns,
+      autoSizeColumns: (colKeys?: string[], options?: AutoSizeOptions<T>) => autoSizeColumns(colKeys, false, options),
       fitColumns: (mode?: 'width' | 'content') => {
         if ((mode ?? engine.getFitColumns() ?? 'width') === 'width') engine.fitColumnsToWidth();
         else autoSizeColumns(undefined, true);

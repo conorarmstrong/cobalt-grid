@@ -2,6 +2,7 @@
  * Code the React grid and the custom element share. It is not part of the public API and may change
  * in any release.
  */
+export * from './internal/autosize.js';
 export * from './internal/clipboard-text.js';
 export * from './internal/column-group-show.js';
 export * from './internal/column-locks.js';

@@ -99,3 +99,14 @@ describe('column locks', () => {
     expect(e.getState().columnOrder).toEqual(['a', 'c', 'd', 'b']);
   });
 });
+
+describe('widestCell', () => {
+  it('takes the widest, or the widest within the fence', async () => {
+    const { widestCell } = await import('../internal/autosize.js');
+    const w = [100, 102, 98, 101, 99, 100, 103, 600];
+    expect(widestCell(w, false)).toBe(600);
+    expect(widestCell(w, true)).toBe(103);
+    expect(widestCell([10, 500], true)).toBe(500);
+    expect(widestCell([], true)).toBe(0);
+  });
+});

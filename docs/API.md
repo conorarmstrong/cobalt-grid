@@ -96,6 +96,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `headerHeight` | `number` | theme | The height in pixels of the row of column names. It sets `--cg-header-height` on the header. Without it the theme decides, 38 px or 30 px when compact. The grid measures the header, so the rows keep their place. |
 | `groupHeaderHeight` | `number` | `28` | The height in pixels of each row of group headers. It sets `--cg-group-header-height`. |
 | `floatingFilterHeight` | `number` | `32` | The height in pixels of the floating filter row. It sets `--cg-filter-row-height`. |
+| `autoSizeOptions` | `AutoSizeOptions` | none | How the column menu, a double click on a resize handle, `fitColumns: 'content'` and `api.autoSizeColumns` fit columns to content. `skipHeader` leaves the header text out. `ignoreOutliers` ignores cells wider than the third quartile plus 1.5 times the spread between the quartiles. `measureCell` gives the width of one cell in pixels, or `undefined` to keep the grid's. See [AutoSizeOptions](#autosizeoptions). |
 | `getRowClass` | `(row: GridRow<T>) => string \| undefined \| null \| false` | none | A class name for a row. Runs for body, group and pinned rows. See [Row class and style](#row-class-and-style). |
 | `getRowStyle` | `(row: GridRow<T>) => React.CSSProperties \| undefined \| null` | none | An inline style for a row. Runs for body, group and pinned rows. The row keeps its own position, height and width. See [Row class and style](#row-class-and-style). |
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
@@ -633,6 +634,16 @@ The column cannot be sorted, filtered, edited, searched, copied (it copies as an
 | `href` | `string` | Makes the action a link. |
 | `inMenu` | `boolean` | Puts the action in the overflow menu. |
 
+### AutoSizeOptions
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `skipHeader` | `boolean` | Leave the header text out of the measure. Default `false`. |
+| `ignoreOutliers` | `boolean` | Ignore cells wider than the third quartile plus 1.5 times the spread between the quartiles. Fewer than four cells are all kept. Default `false`. |
+| `measureCell` | `(params: AutoSizeCellParams<T>) => number \| undefined` | The width of one cell in pixels, in place of the grid's measure. `undefined` keeps the grid's. It runs for each sampled cell, up to 300 rows, so keep it quick. |
+
+`AutoSizeCellParams` is `{ row, column, value, text, width }`. `text` is what the cell shows and `width` is the grid's own measure with padding.
+
 ### AggregationFnName
 
 `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| 'first' \| 'last' \| 'distinctCount'`. A `CustomAggregationFn<T>` is `(values: unknown[], rows: GridRow<T>[]) => unknown`. `sum`, `avg`, `min` and `max` read numeric values and numeric strings and skip the rest. `avg`, `min` and `max` return `null` when nothing is numeric. `count` and `distinctCount` skip blank values.
@@ -859,9 +870,9 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `findNext`, `findPrevious` | `() => void` | Move to the next or previous match, wrapping round. |
 | `closeFind` | `() => void` | Closes the bar and clears the highlights. |
 | `scrollToRow` | `(rowIndex: number, align?: 'start' \| 'nearest') => void` | `'start'` (default) puts the row at the top. `'nearest'` moves the minimum distance. The index is clamped. |
-| `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
+| `autoSizeColumns` | `(colKeys?: string[], options?: AutoSizeOptions) => void` | Fits columns to content. Omit `colKeys` to fit every visible column. `options` overrides the grid's `autoSizeOptions` for this call. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
 | `exportAs` | `(format: ExportFormat, filenameOrOptions?: string \| ExportOptions) => Promise<void>` | Downloads a file. A string is the filename without extension, default `grid-export`. With no options it exports all processed rows, not only the current page, and the visible columns. Pass `ExportOptions` to choose rows and columns. See [Choosing what to export](#choosing-what-to-export). CSV uses formatted values. The XLSX sheet is named `Data`. |
-| `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline`, `progress` and `actions`. Capped at 640 px. |
+| `autoSizeColumns` | `(colKeys?: string[], options?: AutoSizeOptions) => void` | Fits columns to content. Omit `colKeys` to fit every visible column. `options` overrides the grid's `autoSizeOptions` for this call. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline`, `progress` and `actions`. Capped at 640 px. |
 | `fitColumns` | `(mode?: 'width' \| 'content') => void` | Fits the columns once. `'width'` scales the columns that can be resized to fill the grid, and `'content'` fits them to what they hold. Without `mode` it uses the grid's `fitColumns`, else `'width'`. Columns the user resized, columns with `flex` and, for `'width'`, columns with `resizable: false` are left alone. The widths are not counted as the user's own. |
 | `exportAs` | `(format: ExportFormat, filename?: string) => Promise<void>` | Downloads a file. Filename without extension, default `grid-export`. Exports all processed rows, not only the current page, and the visible columns. CSV uses formatted values. The XLSX sheet is named `Data`. |
 | `startEditing` | `(rowIndex: number, colIndex: number) => void` | Opens the editor if the cell is editable. Boolean and sparkline cells never open an editor. |
