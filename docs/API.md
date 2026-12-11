@@ -88,6 +88,7 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `onRowDoubleClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | On double click of a body cell. |
 | `onRowMoved` | `(movedRowId: RowId, targetRowId: RowId) => void` | none | After a row is dropped on another row with `enableRowDrag`, once `engine.moveRow` has moved it. |
 | `onRowsChanged` | `(event: RowsChangedEvent<T>) => void` | none | After rows are added, removed, moved or re-keyed, whatever the cause: the engine API, a transaction, or a row drag (source `'drag'`). Cell edits are not reported here. See [Row keys and row events](#row-keys-and-row-events). |
+| `onPasteResult` | `(result: PasteResult) => void` | none | After a paste, with `{ applied, skipped, unparsed }` counts of cells. See [Paste, notices and lost data](#paste-notices-and-lost-data). |
 
 #### Formula edits in onCellValueChanged
 
@@ -436,8 +437,9 @@ Each standalone component also exports its props type: `SparklineProps`, `Integr
 | `getRawFormulaOrValue` | `(rowIndex: number, colIndex: number) => unknown` | The stored value, or the formula text. |
 | `commitCellEdit` | `(rowId: RowId, colKey: ColumnKey, nextValue: unknown, label?: string) => void` | Writes one cell, records history and an audit entry, runs validation and fires `onCellValueChanged` with source `'edit'`. Does nothing when the value is unchanged or the row is not in the client-side row array. |
 | `applySmartFill` | `(sourceRange: CellRange, targetRange: CellRange) => void` | Fills the target from the source. Skips non-editable cells. |
-| `copyRangeToTSV` | `(range: CellRange, includeHeaders?: boolean) => string` | Evaluated values as tab-separated text. |
-| `pasteTSVAt` | `(startRowIndex: number, startColIndex: number, tsvText: string) => void` | Pastes a matrix at a position. Skips non-editable cells, group rows and detail rows. Values are coerced by column type. |
+| `copyRangeToTSV` | `(range: CellRange, includeHeaders?: boolean, guardFormulas?: boolean) => string` | Evaluated values as tab-separated text. With `guardFormulas`, a text cell that is not a formula and starts with `=` gets a leading `'`, so Excel reads it as text. Text that already starts with `'` before such a character gets one more. The grid uses this for its clipboard copy. |
+| `pasteTSVAt` | `(startRowIndex: number, startColIndex: number, tsvText: string) => PasteResult` | Pastes a matrix at a position. Skips non-editable cells, group rows, detail rows and cells past the last row or column. Values are coerced by column type. Removes one leading `'` from a cell that starts with `'` and then `=`, `+`, `-` or `@`, which undoes `guardFormulas`. Returns counts of cells. |
+| `valuesForExport` | `(rows: GridRow<T>[], columns: ColumnDef<T>[]) => GridRow<T>[]` | Rows with each formula cell holding its computed value. The CSV download uses it. In positional mode a row that is not on the current page keeps its formula text. |
 | `clearRanges` | `(ranges: CellRange[], label?: string) => void` | Blanks editable cells as one undoable step. `false` for boolean columns, `null` otherwise. |
 | `insertRow` | `(index?: number) => RowId \| null` | Adds a blank row at a position in `rawRows`, at the end when omitted, with source `'ui'`. One undoable step. Returns the new key, or `null` if the engine refused it. |
 | `deleteRows` | `(rowIds: RowId[]) => void` | Removes rows with source `'ui'`. One undoable step. |
@@ -449,7 +451,7 @@ Each standalone component also exports its props type: `SparklineProps`, `Integr
 
 ### useCobaltGrid
 
-`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged` and `onRowsChanged`. The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
+`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`, `onRowsChanged` and `unreadableMessage?: (column: ColumnDef<T>) => string`, the text of the warning on a cell whose text a number or date column could not read (English when omitted). The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
 
 ## Core data types
 
@@ -945,7 +947,7 @@ All functions are pure and run in the browser or Node. None need a third-party l
 | `exportToJSON` | `(rows, columns, pretty?: boolean) => string` | Records keyed by column `key`, raw values. `pretty` defaults to `true`. |
 | `exportToMarkdown` | `(rows, columns, options?: TableTextOptions) => string` | GitHub table. Pipes and line breaks are escaped. |
 | `exportToHTML` | `(rows, columns, options?: TableTextOptions) => string` | `thead` and `tbody`, escaped. |
-| `importFromCSV` | `(text, options?: CsvImportOptions) => { headers, records, delimiter }` | RFC 4180 parser. Strips a BOM. With `inferTypes: true` records hold numbers, booleans and `Date` objects. Otherwise strings. |
+| `importFromCSV` | `(text, options?: CsvImportOptions) => { headers, records, delimiter, warnings }` | RFC 4180 parser. Strips a BOM. With `inferTypes: true` records hold numbers, booleans and `Date` objects. Otherwise strings. `warnings` lists a row with more cells than headers (the extras are dropped) and a quote that is never closed (the rest of the file is read into it). |
 | `detectDelimiter` | `(text) => string` | Chooses among `,` `;` tab and `\|`. Falls back to `,`. |
 
 `ExportOptions`:
@@ -958,7 +960,7 @@ All functions are pure and run in the browser or Node. None need a third-party l
 | `sanitizeFormulas` | `boolean` | `true` | Prefix `'` to text cells that start with `=`, `+`, `-`, `@`, tab or carriage return, which blocks spreadsheet formula injection. Numbers are left alone. |
 | `bom` | `boolean` | `false` | Prepend a UTF-8 byte order mark so Excel detects the encoding. |
 
-`TableTextOptions`: `formatted?: boolean`, default `true`. `CsvImportOptions`: `delimiter?: string` (a single character, or `'auto'`; default `','`), `hasHeaders?: boolean` (default `true`), `inferTypes?: boolean` (default `false`).
+`TableTextOptions`: `formatted?: boolean`, default `true`. `CsvImportOptions`: `delimiter?: string` (a single character, or `'auto'`; default `','`), `hasHeaders?: boolean` (default `true`), `inferTypes?: boolean` (default `false`), `decimal?: '.' | ','` (default `'.'`). With `decimal: ','` and `inferTypes`, `1,5` reads as 1.5 and `1.234,50` as 1234.5. `ImportWarning` is `{ row?: number; message: string }`. `row` counts lines of data from 1, the header being row 1.
 
 ### XLSX
 
@@ -966,7 +968,7 @@ All functions are pure and run in the browser or Node. None need a third-party l
 | --- | --- | --- |
 | `exportToXlsxBytes` | `(rows, columns, sheetNameOrOptions?: string \| XlsxExportOptions<T>) => Uint8Array` | One sheet. The default sheet name is `CobaltGrid`. |
 | `exportWorkbookToXlsxBytes` | `(sheets: XlsxSheet<T>[], options?: XlsxWorkbookOptions) => Uint8Array` | Several sheets. |
-| `importFromXlsx` | `(input: Uint8Array \| ArrayBuffer, options?: XlsxImportOptions) => Promise<{ sheets: XlsxImportSheet[] }>` | Needs `DecompressionStream` for deflated entries (current browsers, Node 18 or later). Rejects on a corrupt archive. Reads ZIP64 archives. |
+| `importFromXlsx` | `(input: Uint8Array \| ArrayBuffer, options?: XlsxImportOptions) => Promise<{ sheets: XlsxImportSheet[]; warnings: ImportWarning[] }>` | Needs `DecompressionStream` for deflated entries (current browsers, Node 18 or later). Rejects on a corrupt archive, and on a `sheet` option that matches no sheet. `warnings` lists cells outside the sheet bounds, a cell with no closing tag (it and every later cell are skipped) and a sheet whose part is missing from the file. Reads ZIP64 archives. |
 | `exportWorkbookToXlsxStream` | `(sheets: XlsxStreamSheet<T>[], options?: XlsxStreamOptions) => AsyncGenerator<Uint8Array>` | Streaming export. Yields the `.xlsx` as chunks. Rows are read one at a time, so memory stays flat however many rows there are. |
 | `exportToXlsxStream` | `(rows, columns, sheetNameOrOptions?) => AsyncGenerator<Uint8Array>` | One sheet. `rows` is any iterable or async iterable. Options are `XlsxExportOptions` plus `XlsxStreamOptions` and `maxOutlineLevel`. |
 | `xlsxStreamToReadableStream` | `(chunks: AsyncIterable<Uint8Array>) => ReadableStream<Uint8Array>` | Wraps a chunk sequence in a web stream. Pulls a chunk only when the consumer asks. Throws where `ReadableStream` does not exist. |
@@ -983,7 +985,7 @@ All functions are pure and run in the browser or Node. None need a third-party l
 | `formulaValue` | `(row, column, formula) => unknown` | none | Supplies the cached result stored beside a formula. |
 | `formulas` | `'safe' \| 'all' \| 'none'` | `'safe'` | Which formulas are written live. `'safe'` writes those that use only built-in functions and cells in the workbook, as tested by `isSelfContainedFormula(formula)`, and the rest as text. Cell data can come from people you do not trust. The grid uses `'none'` when `enableFormulas` is `false`. |
 
-`XlsxWorkbookOptions`: `compress?: boolean` (default `false`, stored entries; `true` uses fixed-Huffman DEFLATE), `creator?: string` (default `'Cobalt Grid'`), `created?: Date`. `XlsxExportOptions<T>` adds `sheetName?: string`. `XlsxSheet<T>` adds `name`, `rows`, `columns`. `XlsxImportOptions`: `headerRow?: boolean` (default `true`), `sheet?: string \| number` (a name or zero-based index). `XlsxImportSheet`: `name`, `headers: string[]`, `rows: Record<string, unknown>[]` (fully empty rows omitted), `matrix: unknown[][]` (every cell from A1 to the last used cell, empty cells `null`).
+`XlsxWorkbookOptions`: `compress?: boolean` (default `false`, stored entries; `true` uses fixed-Huffman DEFLATE), `creator?: string` (default `'Cobalt Grid'`), `created?: Date`, `onTruncate?: (info: XlsxTruncation) => void`. `onTruncate` runs once, after the file is built, and only when something was cut. `XlsxTruncation` is `{ rowsDropped: number; cellsTruncated: number }`: rows past the sheet limit of 1,048,576, and cells cut to 32,767 characters. The streaming writers take it too and call it before the last chunk. `XlsxExportOptions<T>` adds `sheetName?: string`. `XlsxSheet<T>` adds `name`, `rows`, `columns`. `XlsxImportOptions`: `headerRow?: boolean` (default `true`), `sheet?: string \| number` (a name or zero-based index). `XlsxImportSheet`: `name`, `headers: string[]`, `rows: Record<string, unknown>[]` (fully empty rows omitted), `matrix: unknown[][]` (every cell from A1 to the last used cell, empty cells `null`).
 
 Export notes:
 
@@ -1105,6 +1107,7 @@ The React grid does not use the dependency graph. It evaluates each visible cell
 | `computeSmartFill(sourceRange, targetRange, getValue)` | Returns `FillCellResult[]` (`{ rowIndex, colIndex, value }`). Continues numeric progressions, ISO dates and `Date` values (daily or monthly), weekday and month names, text with a trailing number, and shifts relative formula references. Anything else repeats the source cyclically. |
 | `serializeRangeToTSV(range, getValue, headers?)` | Tab-separated text with Excel-style quoting. |
 | `parseClipboardMatrix(text)` | Parses quoted tab-separated text into `string[][]`. |
+| `isUnreadableEntry(value, column)` | True when a number or date column holds text that could not be read as one. Formulas, empty text and values that are not text give false. |
 | `coercePastedValue(raw, column)` | Converts text to the column's type. Handles currency symbols, thousands separators, percent signs, accounting negatives, booleans and several date forms. Strings starting with `=` pass through. |
 | `validateCellValue(value, row, column)`, `validateGridRows(rows, columns, getValue)`, `revalidateGridRows(previous, changedRows, columns, getValue)`, `validationCellKey(rowId, colKey)` | Validation. |
 | `moveAddress(current, dRow, dCol, rowCount, colCount)` | Moves an address, clamped to the grid. |
@@ -1464,9 +1467,28 @@ The element does not have these React grid features:
 
 `CobaltGridElement` (the class), `defineCobaltGridElement(tagName = 'cobalt-grid')` (registers once, skips if the name is taken), `WebComponentTheme` and `LocaleText`. Importing the package calls `defineCobaltGridElement()`.
 
+## Paste, notices and lost data
+
+A paste can leave cells out. `pasteTSVAt` returns `{ applied, skipped, unparsed }`. `skipped` counts cells past the last row or column, cells that are not editable, and cells in group or detail rows. `unparsed` counts cells in a number or date column whose text could not be read. That text is still stored, since throwing away what someone typed is worse. `<CobaltGrid />` passes the counts to `onPasteResult`. When `skipped` or `unparsed` is above 0, it also shows a short notice in the corner of the grid and announces it in the live region.
+
+The notice clears itself after 8 seconds and has a close button. It is styled with the `--cg-*` variables (`.cg-notice`). The grid uses it for:
+
+- a paste that skipped or kept cells as text;
+- a clipboard that is not available (copy, cut or paste);
+- an XLSX download that was cut (`onTruncate`);
+- a download from a server-side grid, which holds only the rows loaded so far.
+
+Text that a number or date column could not read, from a paste, an edit, a fill or an undo, gets a validation warning with severity `'warning'`, set by `isUnreadableEntry`. It sits in `validationErrors` under the cell key. It clears when the value becomes readable. A validator's own result for the cell wins. Only edited or pasted cells are checked, so a large grid does not pay for it. It never blocks an edit.
+
+The context menu Copy and Cut use a hidden textarea and `document.execCommand('copy')` when the page has no async clipboard. Cut clears the cells only when the copy worked.
+
+The grid's plain text copy puts a `'` in front of a text cell that is not a formula and starts with `=`, so Excel does not run it as a formula. Text that already starts with `'` and then one of those characters gets one more. The grid's own paste removes one, so a copy and paste inside the grid returns the original text. Text pasted from elsewhere that starts with `'` and then one of those characters also loses one `'`.
+
+The CSV download writes the computed value of a formula cell. `exportToCSV` itself is unchanged and writes the stored text.
+
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` takes `{date}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` takes `{date}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`.
 
 The chart, Kanban, Gantt and calendar keys also apply when those components are used alone, through their own `localeText` prop. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -1565,6 +1587,13 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `announceSortCleared` | Sort cleared |
 | `announceFiltered` | {n} rows shown |
 | `clipboardFailed` | The clipboard is not available. Use the keyboard, or a secure (https) page. |
+| `cannotReadNumber` | Could not read this as a number. The text was kept. |
+| `cannotReadDate` | Could not read this as a date. The text was kept. |
+| `noticeDismiss` | Dismiss |
+| `pasteNotice` | Pasted {applied} cells. {skipped} skipped, {unparsed} kept as text because they could not be read. |
+| `exportCutRows` | Export cut short: {n} rows did not fit in the file. |
+| `exportCutCells` | Export cut short: {n} cells were cut to 32,767 characters. |
+| `exportLoadedOnly` | Only the {n} of {total} rows loaded so far were exported. |
 | `announceColumnMoved` | Moved {col} to position {n} |
 | `announceColumnResized` | {col} width {n} pixels |
 | `announceGroupCollapsed` | {group} collapsed |
