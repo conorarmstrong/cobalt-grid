@@ -1822,6 +1822,7 @@ These are core utilities. The React component uses `PluginManager` for its `plug
 | `computeAutoMergeSpans(rows, columns, autoMergeColumns)` | Map of `'row:col'` to `{ rowSpan, covered }`. Used by `autoMergeColumns`. |
 | `applyNaturalLanguageQuery(engine, query)` | Parses plain English into sort, filter, group, search, column and reset operations and applies them. Returns an `NLQueryAction` (`type`, `summary`, optional `actions`). Unrecognised text becomes a quick search. The commands stay English: `sort`, `filter`, `top`, `over`, `between` and the rest are not translated. Column names can be in any script, so `Größe`, `Prénom` and `名前` match. Numbers follow the column's `locale`, so `over 1,5` in German is 1.5. Any currency symbol is accepted before or after a number. Where the comma is the decimal point, list items are separated by a comma and a space. |
 | `generateAISchema(columns, rows, sampleLimit?)` | Returns an `AIGridSchema`: column descriptors with sample values and a JSON Schema for a row. `sampleLimit` defaults to 5. |
+| `generateStateSchema(columns)` | Returns a JSON Schema (draft 2020-12) for the part of the grid's state a model may fill in: `sortModel`, `filters`, `quickSearch`, `columnOrder`, `hiddenColumns`, `pinnedColumns`, `grouping.columns` and `pagination`. Column keys are limited to the grid's columns, each with its title and type. Filter operators include the columns' own. Pass the model's answer to `engine.restoreState`. It checks the answer again and returns what it left out in `dropped`. |
 | `AIPromptActionRegistry<T>` | `register(action)`, `list()`, `execute(actionId, ctx, governance?)`. When a governance manager is passed and the action returns changes, they become a pending proposal. |
 | `CellFormatStore` | In-memory cell colours and merges: `setCellStyle`, `getCellStyle`, `clearCellStyle`, `mergeCells(rowIndex, colIndex, rowSpan, colSpan)`, `unmergeCells`, `getMerge`. |
 | `GridVirtualizer`, `AxisVirtualizer` | The virtualisers. `AxisVirtualizer` has `update`, `getTotalSize`, `getOffsetForIndex`, `getSizeForIndex`, `findIndexAtOffset`, `getRange`. |
@@ -2608,7 +2609,18 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 
 ### Locale packs
 
-German, French and Spanish packs ship as separate subpath exports. Each is a complete `LocaleText`. They are not exported from the main entry, so a pack you do not import is not bundled.
+Fifteen packs ship as separate subpath exports. Each is a complete `LocaleText`. They are not exported from the main entry, so a pack you do not import is not bundled.
+
+| Code | Language | Code | Language |
+| --- | --- | --- | --- |
+| `ar` | Arabic, right to left | `pl` | Polish |
+| `de` | German | `pt` | Portuguese |
+| `es` | Spanish | `ru` | Russian |
+| `fr` | French | `sv` | Swedish |
+| `he` | Hebrew, right to left | `tr` | Turkish |
+| `it` | Italian | `zh` | Simplified Chinese |
+| `ja` | Japanese | `nl` | Dutch |
+| `ko` | Korean | | |
 
 ```tsx
 import { CobaltGrid } from '@cobalt-grid/react';
@@ -2617,7 +2629,13 @@ import { de } from '@cobalt-grid/react/locales/de';
 <CobaltGrid columns={columns} rows={rows} localeText={de} />;
 ```
 
-The other packs are `@cobalt-grid/react/locales/fr` (export `fr`) and `@cobalt-grid/react/locales/es` (export `es`). To change a few strings, spread the pack: `localeText={{ ...de, noRows: 'Nichts da' }}`. Every pack keeps the `{n}`, `{col}`, `{dir}`, `{name}` and `{names}` placeholders.
+Each pack is imported by its code: `@cobalt-grid/react/locales/fr` exports `fr`, and so on. To change a few strings, spread the pack: `localeText={{ ...de, noRows: 'Nichts da' }}`. Every pack keeps the `{n}`, `{col}`, `{dir}`, `{name}` and `{names}` placeholders.
+
+A pack changes text only. For Arabic and Hebrew also set `dir="rtl"` on the grid, so the layout, the arrow keys and the menus run right to left.
+
+**No native speaker has checked these translations.** They were written without review and may have wrong terms, wrong tone or wrong grammar, in the longer sentences most of all. Have a native speaker read a pack before you ship it. The `ganttBarTitle` and `chartSummary` strings are the likeliest to read oddly, because they join several values into one sentence. Fixes are welcome as pull requests.
+
+A test reads every file in `packages/react/src/locales`. It fails when a pack lacks a key that `DEFAULT_LOCALE_TEXT` has, has a key it does not have, changes a placeholder, leaves a value empty or is mostly English. It also fails when `package.json` has no export for the pack. Add a key to `DEFAULT_LOCALE_TEXT` and every pack must get it.
 
 ## Supporting core types
 
@@ -2640,6 +2658,7 @@ Types exported from `@cobalt-grid/core` that appear in the signatures above.
 | `AutoMergeSpan` | `{ rowSpan, covered }` | The values of the map from `computeAutoMergeSpans`. |
 | `CellVisualStyle` | `{ background?, color?, fontWeight?: 'normal' \| 'bold', fontStyle?: 'normal' \| 'italic' }` | `CellFormatStore.setCellStyle` and `getCellStyle`. |
 | `AIGridSchemaColumn` | `{ key, title, dataType, editable, nullable, sampleValues, options?, description? }` | The `columns` of an `AIGridSchema`. |
+| `GridStateJsonSchema` | `{ $schema, title, description, type, additionalProperties, properties }` | Returned by `generateStateSchema`. Plain JSON. |
 | `AIPromptActionContext<T>` | `{ prompt, rows, columns, selectedRowIds, schema }` | The argument of `AIPromptAction.run`. |
 | `AIPromptActionResult` | `{ summary, changes, outputText? }` | What `AIPromptAction.run` returns. Each change is `{ rowId, colKey, before, after }`. |
 | `AIPromptAction<T>` | `{ id, label, description, run }` | What `AIPromptActionRegistry.register` takes. `run` may return a promise. |
