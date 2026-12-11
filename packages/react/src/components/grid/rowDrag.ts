@@ -116,7 +116,7 @@ export function useRowDrag<T>(input: RowDragInput<T>): RowDrag<T> {
   now.current = handlers;
   return {
     dropMark,
-    canDrag: (row) => plain(row) && live.current.props.isRowLocked?.(row) !== true,
+    canDrag: (row) => plain(row) && live.current.props.isRowLocked?.(row) !== true && !live.current.stateRef.current.readOnly,
     start: (row, e) => now.current?.start(row, e),
     end: (e) => now.current?.end(e),
     over: (e) => now.current?.over(e),

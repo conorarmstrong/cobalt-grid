@@ -324,7 +324,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
         if (open && open.rowId === row.id) return 'go';
         if (props.onRowEditStart?.({ row, rowIndex }) === false) return 'refused';
         const keys = s.visibleColumns
-          .filter((c) => c.dataType !== 'sparkline' && isCellEditable(c, row, s.treeData))
+          .filter((c) => c.dataType !== 'sparkline' && isCellEditable(c, row, s.treeData, s.readOnly))
           .map((c) => c.key);
         rowEdit.current = {
           rowId: row.id,

@@ -201,6 +201,8 @@ export interface ColumnDef<T = Record<string, unknown>> {
   valueSetter?: (row: GridRow<T>, value: unknown) => T;
   /** Display formatter */
   valueFormatter?: (value: unknown, row: GridRow<T>, column: ColumnDef<T>) => string;
+  /** Sort numbers by their absolute value, so -5 comes after 3. Ignored when `comparator` is set. */
+  sortByAbs?: boolean;
   /** Custom sort comparator */
   comparator?: (a: unknown, b: unknown, rowA: GridRow<T>, rowB: GridRow<T>) => number;
   /** Aggregation function for grouping / pivot / summary */
@@ -970,6 +972,8 @@ export interface GridState<T = Record<string, unknown>> {
   activeCell: CellAddress | null;
   selectionRanges: CellRange[];
   editingCell: CellAddress | null;
+  /** True while the whole grid is read-only. See `GridOptions.readOnly`. */
+  readOnly: boolean;
   validationErrors: Record<string, ValidationResult>;
   /** Optimistic changes not yet accepted by a server, and the reasons for rejected ones */
   pendingChanges: PendingChangesState;
@@ -1088,6 +1092,12 @@ export interface RowsChangedEvent<T = Record<string, unknown>> {
 export interface GridOptions<T = Record<string, unknown>> {
   rows?: Array<T | GridRow<T>>;
   columns: ColumnDef<T>[];
+  /**
+   * Blocks every change a person can make: editing, the formula bar, checkboxes, paste, cut, delete,
+   * fill, row edits, and adding or removing rows. Reading, copying, sorting and filtering still work.
+   * Code that calls the engine is not blocked. Off by default.
+   */
+  readOnly?: boolean;
   /**
    * The order a header click and the keyboard go through, for columns that set none. Each entry is
    * a direction, or `null` for unsorted. Default `['asc', 'desc', null]`.

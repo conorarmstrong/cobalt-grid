@@ -202,6 +202,7 @@ export interface RowContext<T = Record<string, unknown>> {
   context?: unknown;
   treeEnabled: boolean;
   treeAggregate: boolean;
+  readOnly: boolean;
   masterDetailEnabled: boolean;
   editInitialText: string | null;
   commitEdit: (rowIndex: number, colIndex: number, value: unknown, move: EditMove) => void;
@@ -580,7 +581,7 @@ function renderBuiltIn<T>(
     }
     case 'boolean': {
       if (!interactive) return <span className="cg-cell-text">{value ? '✓' : ''}</span>;
-      const editable = isCellEditable(col, row, { enabled: ctx.treeEnabled, aggregate: ctx.treeAggregate });
+      const editable = isCellEditable(col, row, { enabled: ctx.treeEnabled, aggregate: ctx.treeAggregate }, ctx.readOnly);
       return (
         <input
           type="checkbox"

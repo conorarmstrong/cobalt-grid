@@ -15,12 +15,14 @@ export function isTreeAggregateCell<T>(
 /**
  * The editability check shared by the grid surfaces. A column is editable when its
  * `editable` option says so for the row, except that tree aggregate cells never are.
+ * Nothing is editable while the grid is `readOnly`.
  */
 export function isCellEditable<T>(
   col: ColumnDef<T>,
   row: GridRow<T>,
-  treeData?: Pick<TreeDataConfig<T>, 'enabled' | 'aggregate'>
+  treeData?: Pick<TreeDataConfig<T>, 'enabled' | 'aggregate'>,
+  readOnly?: boolean
 ): boolean {
-  if (col.dataType === 'actions' || col.dataType === 'button' || isTreeAggregateCell(col, row, treeData)) return false;
+  if (readOnly || col.dataType === 'actions' || col.dataType === 'button' || isTreeAggregateCell(col, row, treeData)) return false;
   return typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable);
 }

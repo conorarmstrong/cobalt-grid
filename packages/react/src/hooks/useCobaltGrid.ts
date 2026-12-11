@@ -261,7 +261,7 @@ const serverFormulaStatus = (): LazyStatus => (formulasPart.preloaded() ? 'ready
 
 function isEditable<T>(col: ColumnDef<T>, row: GridRow<T>, s: GridState<T>): boolean {
   // Server-side rows are the server's to change, so only a data source with updateRows takes edits
-  return (!s.serverSide.enabled || Boolean(s.serverSide.editable)) && isCellEditable(col, row, s.treeData);
+  return (!s.serverSide.enabled || Boolean(s.serverSide.editable)) && isCellEditable(col, row, s.treeData, s.readOnly);
 }
 
 export function useCobaltGrid<T = Record<string, unknown>>(
@@ -370,6 +370,11 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     const unsub = engine.subscribe((next) => setState(next));
     return unsub;
   }, [engine]);
+
+  // An engine you own keeps its own setting unless you set one
+  useEffect(() => {
+    if (options.readOnly !== undefined) engine.setReadOnly(options.readOnly);
+  }, [engine, options.readOnly]);
 
   const onChangedRef = useRef(options.onCellValueChanged);
   onChangedRef.current = options.onCellValueChanged;
@@ -692,6 +697,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         applyChangeGate<T, E>(edits, source, {
           before: beforeChangeRef.current,
           mode: invalidEditsRef.current,
+          readOnly: engine.getState().readOnly,
           unreadable: (col) => unreadableMessageRef.current?.(col) ?? createTranslator()(unreadableKey(col)),
           shown,
         }),
@@ -701,7 +707,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         send
       );
     },
-    [flowGate, sheet, stable]
+    [engine, flowGate, sheet, stable]
   );
 
   const commitCellEdit = useCallback(
@@ -907,7 +913,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const result: PasteResult = { applied: 0, skipped: 0, unparsed: 0 };
       const process = processPasteRef.current;
       const adds = pasteAddsRef.current;
-      const mayAdd = !!adds && canPasteAddRows(s);
+      const mayAdd = !!adds && !s.readOnly && canPasteAddRows(s);
       // Rows the paste adds, as drafts that fill up cell by cell
       const drafts: GridRow<T>[] = [];
 
@@ -1108,6 +1114,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
 
   const insertRow = useCallback(
     (index?: number): RowId | null => {
+      if (engine.getState().readOnly) return null;
       try {
         return engine.addRow({} as T, index, 'ui').id;
       } catch {
@@ -1140,7 +1147,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
 
   const deleteRows = useCallback(
     (rowIds: RowId[]) => {
-      if (rowIds.length === 0) return;
+      if (rowIds.length === 0 || engine.getState().readOnly) return;
       engine.removeRows(rowIds, 'ui');
       reselect([]);
     },

@@ -116,3 +116,47 @@ describe('row height function and spacing', () => {
     expect(v.update({})).toBe(false);
   });
 });
+
+describe('forEachRow, forEachFilteredRow, forEachVisibleRow', () => {
+  const ids = (go: (fn: (r: GridRow<Rec>, i: number) => boolean | void) => void): number[] => {
+    const out: number[] = [];
+    go((r) => {
+      out.push(r.id as number);
+    });
+    return out;
+  };
+
+  it('go over all rows, the filtered and sorted rows, and the page', () => {
+    const e = make();
+    e.setSortModel([{ colKey: 'n', direction: 'desc' }]);
+    e.setFilters([{ colKey: 'n', operator: 'gt', value: 5 }]);
+    e.setPagination({ enabled: true, pageSize: 2 });
+    expect(ids((f) => e.forEachRow(f))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(ids((f) => e.forEachFilteredRow(f))).toEqual([10, 9, 8, 7]);
+    expect(ids((f) => e.forEachVisibleRow(f))).toEqual([10, 9]);
+  });
+
+  it('give the index and stop on false', () => {
+    const e = make();
+    const seen: Array<[number, number]> = [];
+    e.forEachRow((r, i) => {
+      seen.push([r.id as number, i]);
+      return i < 2;
+    });
+    expect(seen).toEqual([[1, 0], [2, 1], [3, 2]]);
+  });
+});
+
+describe('setReadOnly', () => {
+  it('starts from the option, changes state and tells listeners once', () => {
+    const e = make({ readOnly: true });
+    expect(e.getState().readOnly).toBe(true);
+    const seen = vi.fn();
+    e.subscribe(seen);
+    e.setReadOnly(true);
+    expect(seen).not.toHaveBeenCalled();
+    e.setReadOnly(false);
+    expect(e.getState().readOnly).toBe(false);
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+});

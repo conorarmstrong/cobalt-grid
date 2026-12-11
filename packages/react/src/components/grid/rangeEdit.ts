@@ -45,7 +45,7 @@ export function commitToRange<T>(host: RangeEditHost<T>, value: unknown): void {
       if (!row || row.kind === 'group' || row.kind === 'detail') continue;
       for (let ci = n.c0; ci <= n.c1; ci++) {
         const col = s.visibleColumns[ci];
-        if (!col || col.dataType === 'boolean' || col.dataType === 'sparkline' || !isCellEditable(col, row, s.treeData)) continue;
+        if (!col || col.dataType === 'boolean' || col.dataType === 'sparkline' || !isCellEditable(col, row, s.treeData, s.readOnly)) continue;
         if (seen) {
           const k = ri * width + ci;
           if (seen.has(k)) continue;
