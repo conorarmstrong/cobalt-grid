@@ -1,10 +1,14 @@
-import { useMemo, useRef } from 'react';
-import { inferColumnType, type ColumnDef, type GridRow, type InferTypesOptions } from '@cobalt-grid/core';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import type { ColumnDef, GridRow, InferTypesOptions } from '@cobalt-grid/core';
+import { inferPart } from '../components/lazyParts.js';
+
+const idle = () => 'idle' as const;
 
 /**
  * Gives a type to the columns that have none, from the first rows. A column is read once, when
  * rows with values first arrive, and keeps its answer, so live data does not change a column's
- * type under the user. Columns with a `dataType` of their own are never touched.
+ * type under the user. Columns with a `dataType` of their own are never touched. The reading code
+ * is a lazy part, so columns get their type a moment after the grid first draws.
  */
 export function useInferredColumns<T, C extends ColumnDef<T>>(
   columns: C[],
@@ -14,11 +18,16 @@ export function useInferredColumns<T, C extends ColumnDef<T>>(
   const answers = useRef(new Map<string, Partial<ColumnDef<T>>>());
   const on = Boolean(option);
   const options = typeof option === 'object' ? option : undefined;
+  useSyncExternalStore(inferPart.subscribe, inferPart.status, idle);
+  const part = inferPart.get();
+  useEffect(() => {
+    if (on) inferPart.request();
+  }, [on]);
 
-  if (on && rows && rows.length > 0) {
+  if (on && part && rows && rows.length > 0) {
     for (const col of columns) {
       if (col.dataType !== undefined || answers.current.has(col.key)) continue;
-      const found = inferColumnType<T>(col, rows, options);
+      const found = part.inferColumnType<T>(col, rows, options);
       if (found) answers.current.set(col.key, found);
     }
   }

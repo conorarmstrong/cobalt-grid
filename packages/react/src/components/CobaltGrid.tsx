@@ -14,8 +14,6 @@ import {
   exportPart,
   formulasPart,
   formatCellValue,
-  computeColumnFooters,
-  hasColumnFooters,
   getCellValue,
   parseClipboardMatrix,
   isCellEditable,
@@ -60,7 +58,7 @@ import {
   type RowContext,
 } from './grid/GridRow.js';
 import { focusRowActions } from './grid/ActionsCell.js';
-import { hasCellControls } from './grid/CellContent.js';
+import { hasCellControls } from './grid/cellControls.js';
 import { unreadableKey } from './grid/richColumns.js';
 import { columnsToToggle } from './grid/groupCollapse.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
@@ -105,7 +103,7 @@ import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
 import { useColumnEvents, type ColumnEventHandlers } from '../hooks/useColumnEvents.js';
 import { usePagerSize } from '../hooks/usePagerSize.js';
 import { useCellFlash, type FlashCellRef, type FlashOptions } from './grid/useCellFlash.js';
-import { ColumnFooterRow } from './grid/ColumnFooterRow.js';
+import { FooterSlot } from './grid/FooterSlot.js';
 import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
 import { useTouchInput } from './grid/useTouchInput.js';
@@ -665,6 +663,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     return () => el.removeEventListener('wheel', onWheel);
   }, [enableZoom, setZoom]);
 
+  const hasFooters = state.visibleColumns.some((c) => c.footer !== undefined && c.footer !== null);
+
   // ---------- Measure viewport and sticky chrome ----------
   useIsomorphicLayoutEffect(() => {
     const el = viewportRef.current;
@@ -688,7 +688,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     return () => ro.disconnect();
     // The boolean is the intended trigger, so the expression stays inline.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.pinnedBottomRows.length > 0, hasColumnFooters(state.visibleColumns)]);
+  }, [state.pinnedBottomRows.length > 0, hasFooters]);
 
   // ---------- Layout ----------
   const defaultColW = gridOptions.defaultColumnWidth ?? 150;
@@ -702,16 +702,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     () => computeColumnLayout(state, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows]
-  );
-
-  const columnFooters = useMemo(
-    () =>
-      hasColumnFooters(state.visibleColumns)
-        ? computeColumnFooters(state.visibleColumns, state.processedRows, { aggregate: !state.serverSide.enabled })
-        : null,
-    // dataVersion moves with an edit that leaves the row list the same
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.visibleColumns, state.processedRows, state.dataVersion, state.serverSide.enabled]
   );
 
   useEffect(() => {
@@ -2445,15 +2435,17 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             {touch && !state.editingCell && <TouchHandles ranges={state.selectionRanges} rtl={rtl} />}
           </div>
 
-          {(state.pinnedBottomRows.length > 0 || columnFooters) && (
+          {(state.pinnedBottomRows.length > 0 || hasFooters) && (
             <div ref={bottomRef} className="cg-pinned-rows cg-pinned-rows-bottom" style={{ width: layout.totalWidth }}>
               {state.pinnedBottomRows.map((row) => pinnedRow(row, 'bottom'))}
-              {columnFooters && (
-                <ColumnFooterRow<T>
+              {hasFooters && (
+                <FooterSlot<T>
                   layout={layout}
                   colStart={colStart}
                   colEnd={colEnd}
-                  cells={columnFooters}
+                  rows={state.processedRows}
+                  dataVersion={state.dataVersion}
+                  aggregate={!state.serverSide.enabled}
                   height={effectiveRowHeight}
                   t={t}
                   context={context}

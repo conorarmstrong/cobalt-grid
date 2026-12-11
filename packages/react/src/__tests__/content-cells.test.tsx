@@ -99,7 +99,7 @@ it('draws Markdown as elements and never as HTML', () => {
 });
 
 it('treats link and button columns like actions columns for the Enter key', async () => {
-  const { hasCellControls } = await import('../components/grid/CellContent.js');
+  const { hasCellControls } = await import('../components/grid/cellControls.js');
   expect(hasCellControls({ dataType: 'actions' })).toBe(true);
   expect(hasCellControls({ dataType: 'link' })).toBe(true);
   expect(hasCellControls({ dataType: 'button' })).toBe(true);

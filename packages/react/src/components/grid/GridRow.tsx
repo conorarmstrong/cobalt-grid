@@ -22,7 +22,7 @@ import {
 import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
 import { Sparkline } from '../Sparkline.js';
 import { ActionsCell } from './ActionsCell.js';
-import { renderContentCell } from './CellContent.js';
+import { ContentCell } from './ContentCell.js';
 import { Icon } from './icons.js';
 import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
@@ -460,7 +460,7 @@ function renderBuiltIn<T>(
     case 'avatar':
     case 'button':
     case 'markdown':
-      return renderContentCell({ col, value, formatted, row, t: ctx.t, openMenu: ctx.openActionMenu });
+      return <ContentCell col={col} value={value} formatted={formatted} row={row} t={ctx.t} openMenu={ctx.openActionMenu} />;
     default:
       return <span className="cg-cell-text">{find ? highlightText(formatted, find, current === true) : formatted}</span>;
   }

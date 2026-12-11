@@ -22,6 +22,7 @@ export * from './cell-editability.js';
 export * from './totals.js';
 export * from './column-footer.js';
 export * from './cell-content.js';
+export * from './markdown-inline.js';
 export * from './infer-types.js';
 export * from './expression.js';
 export * from './workbook-provider.js';

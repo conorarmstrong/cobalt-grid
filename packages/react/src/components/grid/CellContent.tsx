@@ -4,11 +4,6 @@ import { ActionsCell, safeHref } from './ActionsCell.js';
 import type { Translate } from './locale.js';
 import type { MenuEntry } from './Menus.js';
 
-/** Types whose cell holds a button or link that Enter on the cell moves focus to. */
-export function hasCellControls(col: Pick<ColumnDef<unknown>, 'dataType'> | undefined): boolean {
-  return col?.dataType === 'actions' || col?.dataType === 'link' || col?.dataType === 'button';
-}
-
 const RASTER_DATA = /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp)[;,]/i;
 
 /**

@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { isNumericColumn, type ColumnLayout, ROW_DRAG_WIDTH, ROW_SELECT_WIDTH } from './layout.js';
-import type { ColumnFooterCell } from '@cobalt-grid/core';
+import { computeColumnFooters, type GridRow } from '@cobalt-grid/core';
 import type { CobaltGridColumn } from './GridRow.js';
 import type { Translate } from './locale.js';
 
@@ -8,8 +8,12 @@ interface Props<T> {
   layout: ColumnLayout<T>;
   colStart: number;
   colEnd: number;
-  /** One entry per visible column, `null` for a column with no footer */
-  cells: Array<ColumnFooterCell | null>;
+  /** The rows after filtering, sorting and grouping. Only the data rows are read. */
+  rows: GridRow<T>[];
+  /** Goes up when a value changes without the row list changing */
+  dataVersion: number;
+  /** False for server-side rows, which are only partly here */
+  aggregate: boolean;
   height: number;
   t: Translate;
   context?: unknown;
@@ -19,7 +23,13 @@ interface Props<T> {
  * The band under the rows with one cell per column that has a `footer`. It sits in the same
  * sticky block as the pinned bottom rows, so it scrolls sideways with the columns.
  */
-export function ColumnFooterRow<T>({ layout, colStart, colEnd, cells, height, t, context }: Props<T>) {
+export function ColumnFooterRow<T>({ layout, colStart, colEnd, rows, dataVersion, aggregate, height, t, context }: Props<T>) {
+  const cells = useMemo(
+    () => computeColumnFooters(layout.columns, rows, { aggregate }),
+    // dataVersion moves with an edit that leaves the row list the same
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [layout.columns, rows, dataVersion, aggregate]
+  );
   const cell = (ci: number, zone: 'left' | 'center' | 'right'): React.ReactNode => {
     const col = layout.columns[ci] as CobaltGridColumn<T>;
     const info = cells[ci];
