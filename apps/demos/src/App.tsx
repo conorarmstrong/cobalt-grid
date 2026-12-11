@@ -47,6 +47,12 @@ const SECTIONS: DemoSection[] = [
         component: load(() => import('./demos/WrapTextDemo'), 'WrapTextDemo'),
       },
       {
+        id: 'rows',
+        label: 'Row features',
+        blurb: 'Row numbers, click to select, row heights and auto height',
+        component: load(() => import('./demos/RowsDemo'), 'RowsDemo'),
+      },
+      {
         id: 'rtl',
         label: 'Right to left',
         blurb: 'Mirrored layout with pinned columns',
