@@ -1262,7 +1262,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | --- | --- | --- |
 | `ensureRowsLoaded` | `(startRow: number, endRow: number) => void` | Loads the blocks covering both inclusive row indexes. Safe to call on every scroll frame. |
 | `setServerSide` | `(source: ServerDataSource<T> \| null) => void` | Swaps the data source after the engine was made. The cached blocks are dropped, answers still in flight are ignored and the first block loads at once. `null` goes back to client-side rows. |
-| `fetchServerRows` | `(options?: ServerFetchOptions) => Promise<ServerFetchResult<T>>` | Reads every row for the sort, filters and search now in use, from the data source, a block after another. Nothing is cached and the grid is not touched. Rejects with an `AbortError` when `signal` aborts. See [Exporting every row from the server](#exporting-every-row-from-the-server). |
+| `fetchServerRows` | `(options?: ServerFetchOptions) => Promise<ServerFetchResult<T>>` | Reads every row for the sort, filters and search now in use, from the data source, a block after another. Nothing is cached and the grid is not touched. Rejects with an error named AbortError when `signal` aborts. See [Exporting every row from the server](#exporting-every-row-from-the-server). |
 | `refreshServerSide` | `() => void` | Drops every cached block and refetches the current viewport. |
 | `updateServerRow` | `(rowId: RowId, patch: Partial<T>) => boolean` | Merges `patch` into a loaded row, found by key, without a refetch. Returns `false` when no cached block holds the row. |
 | `markServerBlocksStale` | `(blocks?: number[]) => void` | Marks cached blocks stale, all of them when `blocks` is omitted. Their old rows stay on screen. Stale blocks in view refetch at once and the rest when next in view. The scroll position is kept. A failed refetch keeps the old rows and the stale mark. |
@@ -2226,7 +2226,7 @@ A server-side grid holds only the rows it has loaded, so an export holds those a
 - The grand total row, when the grid shows one, is written as usual. The notice "Fetching all rows from the server" shows while it runs.
 - Edits still waiting for the server are not in the file. The rows are what the server says now.
 
-`ServerFetchOptions`: `maxRows?`, `blockSize?`, `signal?` and `onProgress?`. `ServerFetchResult<T>`: `rows: GridRow<T>[]`, `complete: boolean` (false when `maxRows` stopped it) and `total?: number`.
+`fetchAllServerRows(source, query, getRowId, options?)` is the function behind `engine.fetchServerRows`, for a data source and a query you hold yourself. `ServerFetchOptions`: `maxRows?`, `blockSize?`, `signal?` and `onProgress?`. `ServerFetchResult<T>`: `rows: GridRow<T>[]`, `complete: boolean` (false when `maxRows` stopped it) and `total?: number`.
 
 ## XLSX cell styles
 

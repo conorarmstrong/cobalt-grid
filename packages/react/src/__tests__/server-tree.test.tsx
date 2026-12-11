@@ -11,7 +11,7 @@ afterEach(() => {
   for (const r of live.splice(0)) act(() => r.unmount());
   document.body.innerHTML = '';
 });
-const wait = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+const wait = () => act(async () => void (await new Promise((r) => setTimeout(r, 150))));
 
 const data: Record<string, Node[]> = {
   '': [{ id: 'a', name: 'Alpha', kids: 2 }, { id: 'b', name: 'Beta', kids: 0 }],

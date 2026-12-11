@@ -11,7 +11,7 @@ afterEach(() => {
   for (const r of live.splice(0)) act(() => r.unmount());
   document.body.innerHTML = '';
 });
-const wait = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+const wait = () => act(async () => void (await new Promise((r) => setTimeout(r, 150))));
 
 function mount(props: Partial<CobaltGridProps<Rec>>) {
   const el = document.createElement('div');

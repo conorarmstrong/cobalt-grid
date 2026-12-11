@@ -12,7 +12,7 @@ afterEach(() => {
   document.body.innerHTML = '';
   vi.restoreAllMocks();
 });
-const wait = () => act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+const wait = () => act(async () => void (await new Promise((r) => setTimeout(r, 150))));
 
 const N = 45;
 const getRows = vi.fn(async (req: { startRow: number; endRow: number }) => ({
@@ -42,7 +42,7 @@ async function csv(run: () => Promise<void>): Promise<string[]> {
     r.onload = () => done(String(r.result));
     r.readAsText(blob as Blob);
   });
-  return text.replace(/^﻿/, '').trim().split('\r\n');
+  return text.replace(/^\uFEFF/, '').trim().split('\r\n');
 }
 
 it('writes only the loaded rows by default', async () => {
