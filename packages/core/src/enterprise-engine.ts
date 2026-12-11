@@ -1078,6 +1078,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
   setLabels(labels: EnterpriseLabels | undefined): void;
 } {
   let labels = options.labels;
+  let serverGrandMemo: { values: Record<string, unknown>; columns: ColumnDef<T>[]; at: TotalsPosition; row: GridRow<T> } | null = null;
   let grandMemo: { rows: GridRow<T>[]; columns: ColumnDef<T>[]; at: TotalsPosition; row: GridRow<T> } | null = null;
   // GridEngine resolves columns BEFORE rows, so pivot columns must be derived here
   // from the same filtered rows the row transform will see (not from a previous run).
@@ -1158,6 +1159,22 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       grandMemo = { rows, columns: state.columns, at, row };
       return row;
     },
+    serverGrandTotal(values, state) {
+      const at = state.totals?.grandTotal;
+      if (!at) return null;
+      if (serverGrandMemo && serverGrandMemo.values === values && serverGrandMemo.columns === state.columns && serverGrandMemo.at === at) return serverGrandMemo.row;
+      const data: Record<string, unknown> = {};
+      for (const col of state.columns) if (col.key in values) data[col.field ?? col.key] = values[col.key];
+      const row: GridRow<T> = {
+        id: 'total::grand',
+        data: data as T,
+        kind: at === 'top' ? 'pinned-top' : 'pinned-bottom',
+        total: 'grand',
+        groupValue: labels?.grandTotal ?? 'Grand Total',
+      };
+      serverGrandMemo = { values, columns: state.columns, at, row };
+      return row;
+    },
     transformColumns(columns, state) {
       if (!pivotIsActive(state.pivot)) return columns;
       return planPivot(filteredFor(state), state.columns, state.pivot, labels).columns;
@@ -1205,6 +1222,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   private previous: Map<number, CachedBlock<T>> | null = null;
   /** Blocks of the new query that have to arrive before `previous` is dropped. */
   private awaiting: Set<number> | null = null;
+  /** The grand totals the server last gave for the query now in use. */
+  private grandTotal: Record<ColumnKey, unknown> | null = null;
   /** Set by a refresh: blocks are fetched without asking the data source's cache, until the query changes. */
   private skipCache = false;
   /** Lazy groups, used when the query has group columns. Each group has its own block cache. */
@@ -1338,7 +1357,14 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     if (sig === this.querySignature) return;
     this.querySignature = sig;
     this.skipCache = false;
+    // Totals of the last query would be wrong for the new one. With old rows on show they stay with them.
+    if (!this.dataSource.keepPreviousRows) this.grandTotal = null;
     this.reset();
+  }
+
+  /** The grand totals the server gave for the current query, flat or grouped, by column key. */
+  public getGrandTotal(): Record<ColumnKey, unknown> | null {
+    return this.groups.getGrandTotal() ?? this.grandTotal;
   }
 
   /** True when the block was marked stale, or has outlived `cacheTtl`. */
@@ -1455,6 +1481,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
           Boolean(cached) || this.skipCache
         );
         if (epoch !== this.epoch) return; // stale: invalidated or query changed while in flight
+        if (res.grandTotal) this.grandTotal = res.grandTotal;
         const normalized = this.normalizeBlock(res.rows, blockStart);
         ({ total: this.totalRows, more: this.more } = resolveLevelSize(res, blockStart, res.rows.length, this.blockSize, {
           total: this.totalRows,

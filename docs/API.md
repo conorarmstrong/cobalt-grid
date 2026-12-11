@@ -1286,11 +1286,11 @@ Pass a `ServerDataSource` as the `serverSide` option. The grid then keeps no cli
 | `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20). |
 | `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]` (one condition each), `compoundFilter?: CompoundFilter \| null`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
 | `ServerBlockResponse<T>` | `rows: T[]`, `totalRows: number`, and for a group level `groups?: ServerGroup[]`. |
-| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), `keepPreviousRows?: boolean`, `cacheTtl?: number`, `cache?: ServerBlockCache<T>`, `levels?: ServerLevelOptions[]`, `onLoadError?: (error: ServerLoadError) => void`, and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
+| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), `keepPreviousRows?: boolean`, `cacheTtl?: number`, `cache?: ServerBlockCache<T>`, `levels?: ServerLevelOptions[]`, `customAggregates?: boolean`, `onLoadError?: (error: ServerLoadError) => void`, and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
 | `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
-| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
+| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, `grandTotal?: Record<ColumnKey, unknown>`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
 | `ServerGroup` | `key: unknown` (`null` for empty cells), `count: number`, `aggregates?: Record<ColumnKey, unknown>`. |
-| `ServerAggregate` | `colKey: ColumnKey`, `fn: 'sum' \| 'avg' \| 'min' \| 'max' \| 'count'`. |
+| `ServerAggregate` | `colKey: ColumnKey`, `fn: 'sum' \| 'avg' \| 'min' \| 'max' \| 'count'`, and with `customAggregates` also `'first' \| 'last' \| 'distinctCount' \| 'custom'`. |
 
 Behaviour to know:
 
@@ -1299,7 +1299,7 @@ Behaviour to know:
 - `@cobalt-grid/sync` puts only what protocol version 1 can say on the wire. It flattens an AND-only `compoundFilter` into `filters`, so `qty > 1 AND qty < 5` becomes two filters on one column, which the protocol allows. It does not send an OR. A request with an OR over several conditions rejects with a `bad_request` error, and the grid shows its error overlay with the reason. Operators the server does not know, such as a column's own, go on the wire by key and the server answers `bad_request`. See [the protocol](PROTOCOL.md#filtering).
 - A change to sort, filters, quick search or group columns drops the cache and starts again from the top. A response that arrives for an older query is discarded.
 - A rejected `getRows` shows the error overlay with a Retry button and leaves the cache unchanged.
-- `keepPreviousRows: true` on the data source keeps the rows of the last query on show while a new sort, filter, search or refresh loads, in place of loading rows. They are dropped when every block asked for first under the new query has arrived. A failed load keeps them, with the error overlay, and a retry works as usual. An answer to a query that was replaced is discarded as always. While they show, `state.serverSide.showingPrevious` is `true`, the viewport has `aria-busy` and the data attribute `data-cg-previous`, and the rows cannot be edited. Flat grids only: with group columns the loading rows show as before. The engine methods `setQuery(query)`, `isShowingPrevious()`, `getPreviousRow(index)` and `getPreviousBlocks()` on `ServerSideRowModel` back it.
+- `keepPreviousRows: true` on the data source keeps the rows of the last query on show while a new sort, filter, search or refresh loads, in place of loading rows. They are dropped when every block asked for first under the new query has arrived. A failed load keeps them, with the error overlay, and a retry works as usual. An answer to a query that was replaced is discarded as always. While they show, `state.serverSide.showingPrevious` is `true`, the viewport has `aria-busy` and the data attribute `data-cg-previous`, and the rows cannot be edited. Flat grids only: with group columns the loading rows show as before. The engine methods `setQuery(query)`, `getGrandTotal()`, `isShowingPrevious()`, `getPreviousRow(index)` and `getPreviousBlocks()` on `ServerSideRowModel` back it.
 - Cache. `cacheTtl` is the time in milliseconds a loaded block is trusted. An older block keeps showing and is fetched again when it is next in view, as a stale block is. `cache` is a `ServerBlockCache` that keeps responses outside the grid. It is asked first for each block, by a key made from the whole request, so a block seen under the same sort and filter is not asked for again, even after the query changed and came back. A block that is stale, or fetched after `refreshServerSide()`, skips the lookup, and the response is kept either way. `refreshServerSide()` also calls `cache.clear()` when it exists. `createServerCache({ ttl?, maxEntries? })` is a cache in memory, with a lifetime in milliseconds for each entry and a limit of 200 entries by default, the least recently used going first. A cache must not be shared between data sources that serve different data. An answer from the cache for a query that has since changed is discarded like any other.
 - `levels` sets `blockSize` and `maxCachedBlocks` for each level of server-side groups. Index 0 is the outermost groups, and the index after the last group column is the rows. A level left out uses the data source's own values.
 - `onLoadError(params)` on the data source is called for each failed load of the query now in use. `params` is a `ServerLoadError`: `error` (what `getRows` rejected with), `message`, `startRow` and `endRow` (the rows in view that were being loaded), `query` (the sort, filter and search it was asked under) and `retry()`. `retry` asks for the same rows again, and does nothing once the query or the data source has changed. A failure that answers an old query or an old data source is not reported. A callback that throws is ignored.
@@ -1361,6 +1361,16 @@ A response may leave out `totalRows`. Say whether more follows with `hasMore`.
 - An export holds only the rows loaded, and says so.
 - `@cobalt-grid/sync` always has a total, because its protocol requires one.
 
+### Totals from the server
+
+A server-side grid cannot add up rows it does not hold, so the server does it.
+
+- With `grandTotal` on, every request carries `aggregates`: one `{ colKey, fn }` for each column whose `aggFunc` is `sum`, `avg`, `min`, `max` or `count`. Answer with `grandTotal` in the response, the value of each asked column by column key, over every row that passes the filters and search. The grid pins it as the grand totals row, at the top or bottom as set. Send it with every block of the first level. A response without it leaves the last value, until the sort, filter, search or group columns change. Then the row goes until a response brings a new one. `keepPreviousRows` keeps the old value until then.
+- A grouped grid reads `grandTotal` from the response for the outermost level, and still gets the group values from each group's `aggregates`.
+- `customAggregates: true` on the data source asks for every column's `aggFunc`, not only the five. The names `first`, `last` and `distinctCount` go as they are. A column whose `aggFunc` is a function goes as `fn: 'custom'`, because only the server can run it. The server decides what each means and answers by column key. Without the option nothing changes in the requests.
+- Group totals rows (`groupTotals`) are not drawn for server-side groups.
+- `@cobalt-grid/sync` sends only the five functions, only for grouped requests, and does not carry a grand total, because protocol version 1 has none.
+
 ### Server-side grouping
 
 Set `grouping.columns` on a grid that has a data source. The grid then asks for one level at a time:
@@ -1369,7 +1379,7 @@ Set `grouping.columns` on a grid that has a data source. The grid then asks for 
 2. When the user opens a group, the grid shows skeleton rows for its children at once and asks for them with `groupKeys` holding the group values on the way down, such as `['Acme']`. Fewer keys than `groupColumns` asks for the groups of the next column. As many asks for the rows of the innermost group, which you answer with `rows` as usual.
 3. Every group keeps its own block cache, sized by `blockSize` and `maxCachedBlocks`. Closing a group keeps what was loaded.
 
-`aggregates` lists the columns whose `aggFunc` is `sum`, `avg`, `min`, `max` or `count`. Return the values in each group's `aggregates`, keyed by column key, and they show on the group row. Other aggregation functions are not sent.
+`aggregates` lists the columns whose `aggFunc` is `sum`, `avg`, `min`, `max` or `count`. Return the values in each group's `aggregates`, keyed by column key, and they show on the group row. Other aggregation functions are not sent, unless the data source sets `customAggregates`.
 
 Server-side groups start closed. `defaultExpanded` is ignored. A group is open only when `grouping.expandedGroups` has its key set to `true`. The key is `` `${column}=${JSON.stringify(value)}` `` joined by `::` for nested levels, such as `status="open"::active=true`, and `status=null` for the group of empty cells. `toggleGroupExpanded(groupKey)` works as for client-side groups.
 
@@ -1377,7 +1387,7 @@ If the server answers a grouped request with plain `rows`, the grid shows them a
 
 When data changes on the server, call `markServerGroupsStale(paths)` with the group values of the rows that changed. The sync package does this for pushed changes.
 
-`ServerGroupTree<T>` holds the group levels and their block caches. It is the `groups` member of the enterprise engine. Its public methods are `subscribe(listener)`, `reset()`, `setQuery(query)`, `bypassCache()`, `getCachedBlockCount()`, `getStaleBlockCount()`, `markStale(paths?)` and `updateRow(rowId, patch)`. You rarely need it directly.
+`ServerGroupTree<T>` holds the group levels and their block caches. It is the `groups` member of the enterprise engine. Its public methods are `subscribe(listener)`, `reset()`, `setQuery(query)`, `getGrandTotal()`, `bypassCache()`, `getCachedBlockCount()`, `getStaleBlockCount()`, `markStale(paths?)` and `updateRow(rowId, patch)`. You rarely need it directly.
 
 `ServerSideRowModel<T>` is the class behind the flat case. Its methods are `subscribe(listener)`, `setQuery(query)`, `isShowingPrevious()`, `getPreviousRow(index)`, `getPreviousBlocks()`, `getTotalRows()`, `hasMoreRows()`, `findRow(rowId)`, `mapRow(rowId, fn)`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
 
@@ -1397,10 +1407,10 @@ When data changes on the server, call `markServerGroupsStale(paths)` with the gr
 - Totals rows are not editable, selectable or sortable, are not counted in `filteredRowCount` and `totalRowCount`, and take no part in A1 formula row numbering. They can be copied. The label is the first visible column with no `aggFunc`.
 - A CSV and an XLSX file hold the group totals rows where they are, and the grand total as the first or last row. Other formats hold the group totals rows only.
 - The labels come from `localeText`: `pivotTotal` ("Total {name}", with the group's value as the name) and `pivotGrandTotal`. With your own engine, `createEnterprisePipelineHook({ labels })` sets them.
-- Works with client-side grouping at any depth, with no grouping (a grand total only) and with pagination. Left out for tree data, pivots and server-side grids, which keep their own totals.
+- Works with client-side grouping at any depth, with no grouping (a grand total only) and with pagination. Left out for tree data and pivots, which keep their own totals. Server-side grids take the grand total from the server. See [Totals from the server](#totals-from-the-server).
 - The custom element draws group totals rows. It does not draw the pinned grand total, because it has no pinned rows.
 - `buildGroupedRows` takes a fifth argument, `{ totals?: TotalsPosition | null }`.
-- A pipeline hook may have `grandTotal(rows, state)` that returns the grand totals row or `null`. The enterprise hook has one.
+- A pipeline hook may have `grandTotal(rows, state)` that returns the grand totals row or `null`, and `serverGrandTotal(values, state)` for the values a server gave. The enterprise hook has both.
 
 ## Row transactions
 

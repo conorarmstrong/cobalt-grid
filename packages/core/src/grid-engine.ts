@@ -72,6 +72,8 @@ export interface RowPipelineHook<T = Record<string, unknown>> {
   transformColumns?: (columns: ColumnDef<T>[], state: GridState<T>) => ColumnDef<T>[];
   /** The pinned grand totals row for the rows that reach the pipeline, or null for none. */
   grandTotal?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T> | null;
+  /** The pinned grand totals row for values the server worked out, by column key, or null for none. */
+  serverGrandTotal?: (values: Record<ColumnKey, unknown>, state: GridState<T>) => GridRow<T> | null;
 }
 
 const STATE_SCHEMA_VERSION = 1;
@@ -854,6 +856,7 @@ export class GridEngine<T = Record<string, unknown>> {
       this.state.reorderHeld = false;
       this.state.reorderHeldCount = 0;
       this.recomputeServerRows();
+      this.applyServerGrandTotal();
       return;
     }
     const s = this.state;
@@ -1006,12 +1009,14 @@ export class GridEngine<T = Record<string, unknown>> {
       quickSearch: s.quickSearch,
       groupColumns: s.grouping.columns,
     };
-    if (s.grouping.columns.length > 0) {
-      // Columns with a built-in aggregate the server can compute show it on their group rows
+    if (s.grouping.columns.length > 0 || s.totals.grandTotal) {
+      // Columns with a built-in aggregate the server can compute show it on their group rows and the grand total
+      const custom = this.serverSource?.customAggregates === true;
       const aggregates: ServerAggregate[] = [];
       for (const c of s.columns) {
         const fn = c.aggFunc;
         if (fn === 'sum' || fn === 'avg' || fn === 'min' || fn === 'max' || fn === 'count') aggregates.push({ colKey: c.key, fn });
+        else if (custom && fn !== undefined) aggregates.push({ colKey: c.key, fn: typeof fn === 'function' ? 'custom' : fn });
       }
       if (aggregates.length > 0) query.aggregates = aggregates;
     }
@@ -2061,6 +2066,18 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** The grand totals row now pinned, if any. It sits in `pinnedTopRows` or `pinnedBottomRows` with `total: 'grand'`. */
   private grandRow: GridRow<T> | null = null;
+
+  /** Pin the grand totals row the server gave, or take it out. Server-side grids only. */
+  private applyServerGrandTotal(): void {
+    const s = this.state;
+    const values = s.totals.grandTotal && this.ssrm ? this.ssrm.getGrandTotal() : null;
+    let grand: GridRow<T> | null = null;
+    if (values) for (const hook of this.pipelineHooks) if (hook.serverGrandTotal) grand = hook.serverGrandTotal(values, s) ?? grand;
+    if (grand === this.grandRow) return;
+    this.grandRow = grand;
+    s.pinnedTopRows = withGrandTotal(s.pinnedTopRows, grand?.kind === 'pinned-top' ? grand : null, 'top');
+    s.pinnedBottomRows = withGrandTotal(s.pinnedBottomRows, grand?.kind === 'pinned-bottom' ? grand : null, 'bottom');
+  }
 
   private applyGrandTotal(rows: GridRow<T>[]): void {
     const s = this.state;

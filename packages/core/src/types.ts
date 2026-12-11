@@ -392,7 +392,11 @@ export interface ServerBlockRequest {
 
 export interface ServerAggregate {
   colKey: ColumnKey;
-  fn: 'sum' | 'avg' | 'min' | 'max' | 'count';
+  /**
+   * `'custom'` is a column whose `aggFunc` is a function, which only the server can run. It and the
+   * names `first`, `last` and `distinctCount` are sent only when the data source sets `customAggregates`.
+   */
+  fn: 'sum' | 'avg' | 'min' | 'max' | 'count' | 'first' | 'last' | 'distinctCount' | 'custom';
 }
 
 /** One group at a server-side group level. */
@@ -420,6 +424,13 @@ export interface ServerBlockResponse<T = Record<string, unknown>> {
   hasMore?: boolean;
   /** Set when the request asked for a group level. Then `rows` is empty. */
   groups?: ServerGroup[];
+  /**
+   * The grand totals row, by column key, over every row that passes the filters and search.
+   * Used when the grid's `grandTotal` is on. The request's `aggregates` says which columns. A
+   * response without it leaves the last value as it was. Grouped grids read it from the response
+   * for the outermost level.
+   */
+  grandTotal?: Record<ColumnKey, unknown>;
 }
 
 /** One row's edit sent to `ServerDataSource.updateRows`. */
@@ -500,6 +511,12 @@ export interface ServerDataSource<T = Record<string, unknown>> {
    * is true meanwhile. Flat grids only. Off by default.
    */
   keepPreviousRows?: boolean;
+  /**
+   * Ask the server for every column's `aggFunc` in `aggregates`, not only `sum`, `avg`, `min`, `max`
+   * and `count`. A function `aggFunc` goes as `fn: 'custom'`. For group rows and the grand total.
+   * Off by default.
+   */
+  customAggregates?: boolean;
   /**
    * How long, in milliseconds, a loaded block is trusted. An older block keeps showing and is
    * fetched again when it is next in view. Without it a block stays until evicted or marked stale.
