@@ -159,6 +159,29 @@ describe('row drag between grids', () => {
     expect(order(a)).toBe('a1,a3,a4');
   });
 
+  it('puts only the ids in the drag data', () => {
+    const { a } = two();
+    const dt = newDt();
+    fire(handle(a.container, 1), 'dragstart', dt);
+    expect(Object.keys(dt.data)).toEqual(['text/plain']);
+  });
+
+  it('asks the receiving grid canRowDrop, and refuses a locked target', () => {
+    const canRowDrop = vi.fn(() => false);
+    const { a, b } = two({ canRowDrop });
+    const dt = newDt();
+    fire(handle(a.container, 1), 'dragstart', dt);
+    expect(fire(row(b.container, 0), 'dragover', dt, AFTER).defaultPrevented).toBe(false);
+    fire(row(b.container, 0), 'drop', dt, AFTER);
+    expect(canRowDrop).toHaveBeenCalled();
+    expect(order(b)).toBe('b1,b2,b3');
+    const c = two({ isRowLocked: (r) => r.id === 'b1' });
+    const dt2 = newDt();
+    fire(handle(c.a.container, 1), 'dragstart', dt2);
+    fire(row(c.b.container, 0), 'drop', dt2, AFTER);
+    expect(order(c.b)).toBe('b1,b2,b3');
+  });
+
   it('copies with the copy effect and gives a free id when it clashes', () => {
     const { a, b } = two({}, { rowDragMode: 'copy' });
     const dt = newDt();
@@ -299,6 +322,34 @@ describe('dropping into groups and tree parents', () => {
     act(() => m.api().undo());
     expect(teamOf(m, 'p1')).toBe('a');
     expect(teamOf(m, 'p2')).toBe('a');
+  });
+
+  it('refuses a drop into a group made by a function, and writes null for a blank group', () => {
+    const m = mountGrouped({ columns: [cols[0], { ...cols[1], groupBy: (v: unknown) => v }] });
+    const dt = newDt();
+    fire(dataHandle(m.container, 'p1'), 'dragstart', dt);
+    fire(groupRow(m.container, 'b'), 'drop', dt);
+    expect(teamOf(m, 'p1')).toBe('a');
+    const blank = mountGrouped({ rows: [...TEAM_ROWS, { id: 'p4', name: 'p4', team: null }] });
+    const dt2 = newDt();
+    fire(dataHandle(blank.container, 'p1'), 'dragstart', dt2);
+    fire(groupRow(blank.container, '(Blank)'), 'drop', dt2);
+    expect(teamOf(blank, 'p1')).toBeNull();
+  });
+
+  it('counts a drop into a group as done in request mode, without writing', () => {
+    const onRowsMoved = vi.fn();
+    const onRowsDragEnd = vi.fn();
+    const onCellEditRequest = vi.fn();
+    const m = mountGrouped({ onCellEditRequest, onRowsMoved, onRowsDragEnd });
+    const dt = newDt();
+    fire(dataHandle(m.container, 'p1'), 'dragstart', dt);
+    fire(groupRow(m.container, 'b'), 'drop', dt);
+    expect(onCellEditRequest).toHaveBeenCalledTimes(1);
+    expect(onRowsMoved).toHaveBeenCalledTimes(1);
+    expect(teamOf(m, 'p1')).toBe('a');
+    fire(dataHandle(m.container, 'p1'), 'dragend', dt);
+    expect(onRowsDragEnd).not.toHaveBeenCalled();
   });
 
   it('refuses the whole drop when the column cannot be edited or a callback refuses', () => {

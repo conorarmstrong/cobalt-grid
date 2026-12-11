@@ -301,6 +301,9 @@ function HeaderInner<T>({
           setDropTarget(null);
         }}
         onClick={(e) => {
+          // A button, link or field inside a header component has its own click
+          const inner = e.target instanceof Element ? e.target.closest('button, a, input, select, textarea, [role="button"]') : null;
+          if (inner && inner !== e.currentTarget && e.currentTarget.contains(inner)) return;
           if (ctx.selectColumn?.(ci, e)) return;
           if (sortable) engine.toggleSort(col.key, engine.isMultiSortGesture(e));
         }}

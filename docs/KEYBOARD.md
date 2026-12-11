@@ -171,7 +171,7 @@ Inside the built-in editor:
 | Shift + Enter | Save and move up. |
 | Tab | Save and move right. |
 | Shift + Tab | Save and move left. |
-| Ctrl or Cmd + Enter | Save the value into every editable cell of the selection, as one undo step. |
+| Ctrl or Cmd + Enter | With `fillSelectionOnCtrlEnter`, save the value into every editable cell of the selection, as one undo step. Without it, the same as Enter. |
 | Up, Down | In a number column with `step`, add or take away one step, within `min` and `max`. |
 | Escape | Cancel. |
 | Click or focus elsewhere | Save and stay. With `editBlur="cancel"`, cancel. |
@@ -267,16 +267,16 @@ The right-click menu offers Copy, Copy with headers, Cut and Paste as well. They
 
 ## Fill
 
-Drag the fill handle at the bottom-right corner of the selection, or press Ctrl + D, Ctrl + R and their Shift forms to fill by keyboard. The handle shows only when `enableFillHandle` is on and no cell is being edited.
+Drag the fill handle at the bottom-right corner of the selection, or press Ctrl + D to fill down. Fill right, left and up have no key until you set one in `keyboardShortcuts`. The handle shows only when `enableFillHandle` is on and no cell is being edited.
 
 | Action | Result |
 | --- | --- |
 | Drag the handle | Extends along the dominant axis only, down, up, left or right. On release the added cells are filled. |
 | Double-click the handle | Fills down as far as the data beside the selection goes: the run of filled cells in the column to its left, else the one to its right, that starts on the row below. Does nothing when there is none. |
 | Ctrl + D | Fills the rest of the selected rows from the first row of the selection. Needs a selection of more than one row. It uses the same smart fill, so a single date or `Item 1` counts up instead of being copied. |
-| Ctrl + Shift + D | Fills up from the last row of the selection. |
-| Ctrl + R | Fills right from the first column of the selection. Needs more than one column. When it does not apply the browser reloads as usual. |
-| Ctrl + Shift + R | Fills left from the last column of the selection. |
+| `fillUp` key | Fills up from the last row of the selection. No default key. |
+| `fillRight` key | Fills right from the first column of the selection. Needs more than one column. No default key, so Ctrl + R still reloads the page. |
+| `fillLeft` key | Fills left from the last column of the selection. No default key. |
 
 Smart fill continues the pattern in the source cells:
 
@@ -397,7 +397,7 @@ These actions are pointer only. Use the API from your own controls when keyboard
 | Autosize a column to its content | Choose Autosize in the column menu, or call `api.autoSizeColumns`. |
 | Group by dragging to the panel | `engine.setGrouping`. |
 | Reorder rows by dragging | `engine.moveRow`. |
-| Fill by dragging the handle | Ctrl + D fills down, Ctrl + Shift + D up, Ctrl + R right and Ctrl + Shift + R left. |
+| Fill by dragging the handle | Ctrl + D fills down. `fillUp`, `fillRight` and `fillLeft` have no key until you set one. |
 
 The toolbar controls, the floating filter inputs and the formula bar are native inputs and buttons, so they are reachable with Tab.
 
@@ -477,6 +477,6 @@ Tooltips from the `tooltips` prop are for the pointer. A cut-off cell is read in
 
 `onCellKeyDown` runs before the grid's own handling of a key on the body. If it calls `event.preventDefault()`, the grid does nothing with that key. See [Events](./API.md#events).
 
-`keyboardShortcuts` moves or switches off undo, redo, select all, find, fill down, edit, clear, the cell menu and the column menu. `navigateToNextCell` decides where the arrow keys, Home, End, Page Up, Page Down and Tab go. See [Changing keys](./API.md#changing-keys).
+`keyboardShortcuts` moves or switches off undo, redo, select all, find, fill down, right, left and up, edit, clear, the cell menu and the column menu. `navigateToNextCell` decides where the arrow keys, Home, End, Page Up, Page Down and Tab go. See [Changing keys](./API.md#changing-keys).
 
 The grid also says edits, the size of a selection and refused changes aloud. See [Announcements](./API.md#announcements).

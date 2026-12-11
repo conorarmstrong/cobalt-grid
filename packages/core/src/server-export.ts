@@ -47,7 +47,8 @@ export async function fetchAllServerRows<T>(
   const flat = { ...rest, groupColumns: [] as string[] };
   let level: { total: number; more: boolean } = { total: 0, more: false };
   let known: number | undefined;
-  for (let start = 0; rows.length < limit; start += size) {
+  // Each block starts where the last one ended, so a server that sends fewer rows than asked loses none
+  for (let start = 0; rows.length < limit; ) {
     if (options.signal?.aborted) throw aborted();
     const res: ServerBlockResponse<T> = await source.getRows({ ...flat, startRow: start, endRow: start + size });
     if (options.signal?.aborted) throw aborted();
@@ -61,6 +62,7 @@ export async function fetchAllServerRows<T>(
     if (typeof res.totalRows === 'number' && Number.isFinite(res.totalRows)) known = Math.floor(res.totalRows);
     options.onProgress?.({ loaded: rows.length, ...(known !== undefined ? { total: known } : {}) });
     if (res.rows.length === 0 || (!level.more && start + res.rows.length >= level.total)) return { rows, complete: true, total: known };
+    start += res.rows.length;
   }
   return { rows, complete: false, total: known };
 }

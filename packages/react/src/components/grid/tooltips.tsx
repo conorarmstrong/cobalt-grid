@@ -76,6 +76,8 @@ export function Tooltips({ options, host }: { options: boolean | TooltipOptions;
     if (!active || !root) return;
     let target: HTMLElement | null = null;
     let stashed: string | null = null;
+    // The element's own `aria-describedby`, put back when the tooltip goes
+    let describedBy: string | null | undefined;
     let showTimer: ReturnType<typeof setTimeout> | undefined;
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -83,11 +85,15 @@ export function Tooltips({ options, host }: { options: boolean | TooltipOptions;
       clearTimeout(showTimer);
       clearTimeout(hideTimer);
       if (target) {
-        target.removeAttribute('aria-describedby');
+        if (describedBy !== undefined) {
+          if (describedBy === null) target.removeAttribute('aria-describedby');
+          else target.setAttribute('aria-describedby', describedBy);
+        }
         if (stashed !== null) target.setAttribute('title', stashed);
       }
       target = null;
       stashed = null;
+      describedBy = undefined;
       setShown(null);
     };
     hideNow.current = hide;
@@ -110,7 +116,8 @@ export function Tooltips({ options, host }: { options: boolean | TooltipOptions;
       if (!text) return;
       showTimer = setTimeout(() => {
         setShown({ text, kind, element: el, rect: el.getBoundingClientRect() });
-        el.setAttribute('aria-describedby', id);
+        describedBy = el.getAttribute('aria-describedby');
+        el.setAttribute('aria-describedby', describedBy ? `${describedBy} ${id}` : id);
         if (o.hideDelay) hideTimer = setTimeout(hide, o.hideDelay);
       }, o.showDelay ?? 400);
     };

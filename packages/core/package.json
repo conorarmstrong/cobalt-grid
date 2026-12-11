@@ -32,6 +32,10 @@
     "./internal": {
       "types": "./dist/internal.d.ts",
       "import": "./dist/internal.js"
+    },
+    "./internal/formula-edit": {
+      "types": "./dist/internal/formula-edit.d.ts",
+      "import": "./dist/internal/formula-edit.js"
     }
   },
   "files": [

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CellMutation, ColumnDef, GridEngine, GridRow, GridState, RowId } from '@cobalt-grid/core';
 import { getCellValue, isCellEditable } from '@cobalt-grid/core';
 import type { BeforeCellChangeParams, BeforeCellChangeResult, InvalidEdits } from '../../hooks/cellEditGate.js';
+import type { EditChange } from '../../hooks/editFlow.js';
 import type { PasteResult, UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import type { CellEditorParams, EditMove } from './GridRow.js';
 import { parseEntryText } from '../../hooks/cellEditGate.js';
@@ -85,6 +86,8 @@ export interface CobaltGridEditingProps<T = Record<string, unknown>> {
   editTabMoves?: EditEnterMoves;
   /** What clicking away from an editor does: `'commit'` (default) keeps the value, `'cancel'` drops it. Not in `editMode="row"`. */
   editBlur?: EditBlur;
+  /** Ctrl or Cmd with Enter in a cell editor writes the value into every editable cell of the selection, as one undo step. Without it, that key does what Enter does. */
+  fillSelectionOnCtrlEnter?: boolean;
 }
 
 /** What the row hands each editor besides the usual parameters */
@@ -177,6 +180,18 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
     return limit(parseEntryText(value, row, col, enableFormulas, (text) => coerce(col, text)));
   }, []);
 
+  /** What a cell holds now, as the editor shows it: a formula as A1 text */
+  const oldOf = useCallback((row: GridRow<T>, col: ColumnDef<T>): unknown => {
+    const { stateRef, hook } = a.current;
+    const s = stateRef.current;
+    const ri = s.visibleRows.findIndex((r) => r.id === row.id);
+    const ci = s.visibleColumns.findIndex((c) => c.key === col.key);
+    return ri >= 0 && ci >= 0 ? hook.getRawFormulaOrValue(ri, ci) : (row.formulas?.[col.key] ?? getCellValue(row, col));
+  }, []);
+
+  const rowChecking = useRef(false);
+  const barChecking = useRef(false);
+
   const stopCheck = useCallback(() => {
     const c = checking.current;
     checking.current = null;
@@ -222,7 +237,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
   }, [bump]);
 
   /** Saves the drafts of the open row. Returns false when the editors stay open. */
-  const saveRow = useCallback((): boolean => {
+  const saveRow = useCallback((checked = false): boolean => {
     const r = rowEdit.current;
     if (!r) return true;
     const { engine, hook, props, showNotice, t } = a.current;
@@ -237,6 +252,32 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
     for (const [colKey, draft] of r.drafts) {
       const col = cols.get(colKey);
       if (col) edits.push({ rowId: row.id, colKey, value: parse(row, col, draft) });
+    }
+    // `checkEdits` sees every change of the row at once. The editors stay open while it answers.
+    if (hook.runCheck && !checked) {
+      if (rowChecking.current) return false;
+      const changes: EditChange<T>[] = [];
+      for (const e of edits) {
+        const column = cols.get(e.colKey);
+        const oldValue = column ? oldOf(row, column) : undefined;
+        if (column && !Object.is(oldValue, e.value)) changes.push({ row, column, oldValue, newValue: e.value });
+      }
+      if (changes.length > 0) {
+        rowChecking.current = true;
+        bump();
+        void hook.runCheck({ changes, source: 'edit' }, t('editCheckFailed')).then((message) => {
+          rowChecking.current = false;
+          // The edit ended, or moved to another row, while the check ran
+          if (rowEdit.current !== r) return;
+          if (message !== null) {
+            showNotice(message);
+            bump();
+            return;
+          }
+          saveRow(true);
+        });
+        return false;
+      }
     }
     const result = hook.commitCellEdits(edits, 'Row Edit', (changes) => props.onRowEditStop?.({ row, changes, cancelled: false }) !== false);
     if (!result.ok) {
@@ -254,7 +295,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
     endRow();
     return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bump, endRow, parse]);
+  }, [bump, endRow, oldOf, parse]);
 
   function focusRowCell(colKey: string) {
     const r = rowEdit.current;
@@ -405,18 +446,39 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
   const commitFormulaBar = useCallback<CellEditing<T>['commitFormulaBar']>(
     (row, col, text) => {
       const { hook, showNotice, t } = a.current;
-      const outcome = hook.commitCellEdit(row.id, col.key, parse(row, col, text), 'Formula Bar Edit', 'formulaBar');
-      if (outcome.status === 'blocked') {
-        showNotice(outcome.message);
+      const typed = parse(row, col, text);
+      const settled = (outcome: ReturnType<typeof hook.commitCellEdit>): 'done' | 'blocked' | 'reverted' => {
+        if (outcome.status === 'blocked') {
+          showNotice(outcome.message);
+          return 'blocked';
+        }
+        if (outcome.status === 'reverted') {
+          showNotice(t('editReverted', { message: outcome.message }));
+          return 'reverted';
+        }
+        return 'done';
+      };
+      const oldValue = oldOf(row, col);
+      if (hook.runCheck && !Object.is(oldValue, typed)) {
+        if (barChecking.current) return 'blocked';
+        barChecking.current = true;
+        const target = { rowId: row.id, colKey: col.key };
+        a.current.engine.markPending(target);
+        void hook.runCheck({ changes: [{ row, column: col, oldValue, newValue: typed }], source: 'edit' }, t('editCheckFailed')).then((message) => {
+          barChecking.current = false;
+          if (!a.current.hook.isEditHeld(target.rowId, target.colKey)) a.current.engine.confirmChange(target);
+          if (message !== null) {
+            showNotice(message);
+            return;
+          }
+          if (settled(hook.commitCellEdit(row.id, col.key, typed, 'Formula Bar Edit', 'formulaBar')) === 'done') a.current.focusGrid();
+        });
+        // The bar keeps the text while the check runs
         return 'blocked';
       }
-      if (outcome.status === 'reverted') {
-        showNotice(t('editReverted', { message: outcome.message }));
-        return 'reverted';
-      }
-      return 'done';
+      return settled(hook.commitCellEdit(row.id, col.key, typed, 'Formula Bar Edit', 'formulaBar'));
     },
-    [parse]
+    [oldOf, parse]
   );
 
   const settle = useCallback<CellEditing<T>['settle']>(
@@ -469,6 +531,11 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
           // The edit may have ended while the code loaded
           if (open.current !== cur) return;
           const { engine, stateRef, hook, focusGrid, showNotice, t } = a.current;
+          const blocked = (message: string) => {
+            cellError.current = { rowId: cur.row.id, colKey: cur.col.key, message, n: ++errorCount.current };
+            showNotice(message);
+            bump();
+          };
           commitToRange<T>(
             {
               state: stateRef.current,
@@ -477,11 +544,24 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
               colIndex: cur.colIndex,
               parse,
               single: () => commitEdit(cur.rowIndex, cur.colIndex, value, null),
-              blocked: (message) => {
-                cellError.current = { rowId: cur.row.id, colKey: cur.col.key, message, n: ++errorCount.current };
-                showNotice(message);
-                bump();
-              },
+              blocked,
+              oldValue: oldOf,
+              check: hook.runCheck
+                ? (changes, go) => {
+                    if (checking.current) return;
+                    const target = { rowId: cur.row.id, colKey: cur.col.key };
+                    checking.current = target;
+                    engine.markPending(target);
+                    bump();
+                    void hook.runCheck!({ changes, source: 'edit' }, t('editCheckFailed')).then((message) => {
+                      // The edit was cancelled, or moved elsewhere, while the check ran
+                      if (checking.current !== target || open.current !== cur) return;
+                      stopCheck();
+                      if (message !== null) blocked(message);
+                      else go();
+                    });
+                  }
+                : undefined,
               done: (changed, reverted) => {
                 if (reverted) showNotice(t('editReverted', { message: reverted }));
                 engine.setEditingCell(null);
@@ -494,7 +574,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
         })
         .catch(() => a.current.showNotice(a.current.t('loadFailed')));
     },
-    [bump, closeCell, commitEdit, parse]
+    [bump, closeCell, commitEdit, oldOf, parse, stopCheck]
   );
 
   const reportFill = useCallback((result: PasteResult) => {
@@ -527,7 +607,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       const e = cellError.current;
       const extras: EditorExtras = {
         cancelOnBlur: () => a.current.props.editBlur === 'cancel' && !forceCommit.current,
-        commitRange,
+        commitRange: a.current.props.fillSelectionOnCtrlEnter ? commitRange : undefined,
       };
       if (e && e.rowId === row.id && e.colKey === col.key) {
         extras.error = e.message;

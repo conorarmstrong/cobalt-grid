@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import type { AggregationFnName, ColumnDef, ColumnKey } from '@cobalt-grid/core';
+import { canGroupColumn, canHideColumn } from '@cobalt-grid/core/internal';
 import { COLUMN_DRAG_MIME } from './Header.js';
 import { Icon } from './icons.js';
 import type { LocaleKey } from './locale.js';
@@ -104,7 +105,8 @@ export function ColumnsToolPanel<T>({ engine, state, t }: SideBarPanelParams<T>)
   const setGroupKeys = (next: ColumnKey[]) =>
     pivotOn ? engine.setPivot({ rowGroupColumns: next }) : engine.setGrouping({ columns: next });
   const addGroup = (key: ColumnKey) => {
-    if (titles.has(key) && !groupKeys.includes(key)) setGroupKeys([...groupKeys, key]);
+    const col = state.columns.find((c) => c.key === key);
+    if (col && canGroupColumn(col) && !groupKeys.includes(key)) setGroupKeys([...groupKeys, key]);
   };
   const labelKeys = state.pivot.pivotColumns;
   const addLabel = (key: ColumnKey) => {
@@ -125,7 +127,7 @@ export function ColumnsToolPanel<T>({ engine, state, t }: SideBarPanelParams<T>)
   const move = (key: ColumnKey, step: -1 | 1) => {
     const at = keys.indexOf(key);
     const neighbour = keys[at + step];
-    if (neighbour) engine.moveColumn(key, neighbour, step < 0 ? 'before' : 'after');
+    if (neighbour && engine.canMoveColumn(key, neighbour, step < 0 ? 'before' : 'after')) engine.moveColumn(key, neighbour, step < 0 ? 'before' : 'after');
   };
 
   return (
@@ -143,10 +145,10 @@ export function ColumnsToolPanel<T>({ engine, state, t }: SideBarPanelParams<T>)
         <span className="cg-check-label">{t('panelPivotMode')}</span>
       </label>
       <div className="cg-columns-actions">
-        <button type="button" className="cg-btn cg-btn-ghost" onClick={() => engine.setColumnsHidden(keys, false)}>
+        <button type="button" className="cg-btn cg-btn-ghost" onClick={() => engine.setColumnsHidden(shown.filter(canHideColumn).map((c) => c.key), false)}>
           {t('showAll')}
         </button>
-        <button type="button" className="cg-btn cg-btn-ghost" onClick={() => engine.setColumnsHidden(keys.slice(1), true)}>
+        <button type="button" className="cg-btn cg-btn-ghost" onClick={() => engine.setColumnsHidden(shown.slice(1).filter(canHideColumn).map((c) => c.key), true)}>
           {t('hideAll')}
         </button>
       </div>
@@ -184,7 +186,8 @@ export function ColumnsToolPanel<T>({ engine, state, t }: SideBarPanelParams<T>)
                 if (!from || from === col.key) return;
                 e.preventDefault();
                 e.stopPropagation();
-                engine.moveColumn(from, col.key, over?.key === col.key ? over.side : 'before');
+                const side = over?.key === col.key ? over.side : 'before';
+                if (engine.canMoveColumn(from, col.key, side)) engine.moveColumn(from, col.key, side);
                 dragging.current = null;
                 setOver(null);
               }}
@@ -197,17 +200,18 @@ export function ColumnsToolPanel<T>({ engine, state, t }: SideBarPanelParams<T>)
                 className="cg-checkbox"
                 aria-label={col.title}
                 checked={!state.hiddenColumns.has(col.key)}
+                disabled={!canHideColumn(col)}
                 onChange={(e) => engine.setColumnHidden(col.key, !e.target.checked)}
               />
               <span className="cg-check-label">{col.title}</span>
               <span className="cg-tool-actions">
-                <button type="button" className="cg-btn cg-btn-icon cg-btn-sm" disabled={i === 0} title={t('panelMoveUp')} aria-label={`${t('panelMoveUp')}: ${col.title}`} onClick={() => move(col.key, -1)}>
+                <button type="button" className="cg-btn cg-btn-icon cg-btn-sm" disabled={i === 0 || !engine.canMoveColumn(col.key, shown[i - 1]!.key, 'before')} title={t('panelMoveUp')} aria-label={`${t('panelMoveUp')}: ${col.title}`} onClick={() => move(col.key, -1)}>
                   <Icon name="chevronDown" size={12} className="cg-flip" />
                 </button>
-                <button type="button" className="cg-btn cg-btn-icon cg-btn-sm" disabled={i === shown.length - 1} title={t('panelMoveDown')} aria-label={`${t('panelMoveDown')}: ${col.title}`} onClick={() => move(col.key, 1)}>
+                <button type="button" className="cg-btn cg-btn-icon cg-btn-sm" disabled={i === shown.length - 1 || !engine.canMoveColumn(col.key, shown[i + 1]!.key, 'after')} title={t('panelMoveDown')} aria-label={`${t('panelMoveDown')}: ${col.title}`} onClick={() => move(col.key, 1)}>
                   <Icon name="chevronDown" size={12} />
                 </button>
-                <button type="button" className="cg-btn cg-btn-icon cg-btn-sm" aria-pressed={isGroup} title={t('groupBy')} aria-label={`${t('groupBy')}: ${col.title}`} onClick={() => toggle(isGroup, addGroup, removeGroup, col.key)}>
+                <button type="button" className="cg-btn cg-btn-icon cg-btn-sm" aria-pressed={isGroup} disabled={!isGroup && !canGroupColumn(col)} title={t('groupBy')} aria-label={`${t('groupBy')}: ${col.title}`} onClick={() => toggle(isGroup, addGroup, removeGroup, col.key)}>
                   <Icon name="group" size={12} />
                 </button>
                 {pivotOn && (

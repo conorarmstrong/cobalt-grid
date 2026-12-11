@@ -175,7 +175,8 @@ export function layoutServerPage<T>(h: ServerHost<T>, ssrm: ServerSideRowModel<T
   if ((cursor || ssrm.isSized()) && page > pageCount - 1) page = pageCount - 1;
   if (page !== s.pagination.pageIndex) s.pagination = { ...s.pagination, pageIndex: page };
   const start = page * size;
-  const len = total > 0 && !more ? Math.max(0, Math.min(size, total - start)) : size;
+  // Once the rows are counted, an empty answer is an empty page and not one of rows to come
+  const len = more || !ssrm.isSized() ? size : Math.max(0, Math.min(size, total - start));
   const rows: GridRow<T>[] = new Array(len);
   for (let i = 0; i < len; i++) {
     const row = ssrm.getRow(start + i) ?? ssrm.getPreviousRow(start + i);

@@ -6,7 +6,7 @@ The date of the figures is the 1.3.0 code plus the work on the `integration/road
 
 ## Short version
 
-- An automated scan finds no violations of the WCAG 2.0 and 2.1 A and AA rules it knows, on 13 demo pages and 2 open menus, in Chromium.
+- An automated scan finds no violations of the WCAG 2.0 and 2.1 A and AA rules it knows, on 14 demo pages and 2 open menus, in Chromium.
 - A one-off scan with the WCAG 2.2 rule set finds one failure: the 24 pixel target size on the multi-view demo. The permanent suite does not include that rule set yet.
 - The built-in themes pass the text and focus ring contrast pairs listed below. The liquid glass theme is only partly measurable.
 - Unit tests check the ARIA roles and attributes the grid sets.
@@ -16,9 +16,9 @@ The date of the figures is the 1.3.0 code plus the work on the `integration/road
 
 ### axe-core on the demo pages
 
-`e2e/accessibility.spec.ts` runs axe-core through Playwright. It opens each of the 13 demo pages, waits for the grid to paint, and scans with the tags `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa`. It also scans the open column menu and the open cell menu. Any violation fails the test.
+`e2e/accessibility.spec.ts` runs axe-core through Playwright. It opens each of the 14 demo pages, waits for the grid to paint, and scans with the tags `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa`. It also scans the open column menu and the open cell menu. Any violation fails the test.
 
-Result on Chromium: 15 of 15 pass.
+Result on Chromium: 16 of 16 pass.
 
 What this does not show:
 
@@ -32,7 +32,7 @@ The WCAG 2.2 tag for axe adds one rule, target size (2.5.8). It is not in the pe
 
 | Page | Result |
 | --- | --- |
-| 12 of the 13 demo pages, and the 2 menus | No violations |
+| 12 of the 13 demo pages there were at the time, and the 2 menus | No violations |
 | multiview | `target-size` on 8 buttons, for example the "Shift 1 day earlier" button |
 
 This is a known failure. The criterion asks for 24 by 24 CSS pixels, or enough spacing around smaller targets. Axe flags what it can measure. It cannot judge the exceptions.
@@ -77,7 +77,7 @@ From the notes in [Keyboard and mouse](KEYBOARD.md#accessibility-semantics) and 
 
 - Header cells are not in the Tab order. They are reached with the arrow keys from the body.
 - The active cell's id exists only while its row is drawn. After it scrolls far from view, `aria-activedescendant` points at nothing until the row returns.
-- The toolbar's `aria-label` and the formula input's `aria-label` are fixed English text.
+- The formula input's `aria-label` is fixed English text. The toolbar's label comes from `localeText` (`toolbarLabel`).
 - Cell validation messages are in the `title` attribute and are not announced.
 - Targets on the multi-view demo are under 24 pixels, as above.
 - The chart and the view components have their own fixed English text.
@@ -113,7 +113,7 @@ This table covers the criteria that most affect a data grid. It is not all 55 le
 | 3.3.7 Redundant entry | Not tested. | Not tested |
 | 3.3.8 Accessible authentication | The grid has no sign-in. | Not applicable |
 | 4.1.2 Name, role, value | axe. | Tool |
-| 4.1.3 Status messages | A polite live region announces sorting, filtering and column moves. Edits, selection and validation are not announced in 1.3.0. | Code, partly |
+| 4.1.3 Status messages | A polite live region announces sorting, filtering, column moves, edits, undo and redo, and the size of a selection. Validation messages are not announced. | Code, partly |
 
 ## Languages
 

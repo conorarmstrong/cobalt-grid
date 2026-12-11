@@ -1364,7 +1364,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   /** Adds a style sheet to the shadow root, for a module that loaded after the shell was drawn. */
   private addCss(css: string): void {
-    addShadowCss(this.shadow, css, this.getAttribute('nonce') ?? this.nonce);
+    // Browsers hide the nonce attribute once read, and leave it as empty text
+    addShadowCss(this.shadow, css, this.nonce || this.getAttribute('nonce') || undefined);
   }
 
   private rendererCss = false;

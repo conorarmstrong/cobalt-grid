@@ -5,21 +5,35 @@ async function open(page: Page, query = ''): Promise<void> {
   await page.locator('.cg-viewport .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
 }
 
+// The tooltip listeners come with a lazy part, so a hover before it loads shows nothing. Hover again until it does.
+async function hoverUntilTooltip(page: Page, cell: ReturnType<Page['locator']>): Promise<void> {
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await cell.hover();
+    await expect(page.locator('.cg-tooltip')).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
+}
+
+// The side bar and its panel load lazily. Wait until they are drawn.
+async function sideBarReady(page: Page): Promise<void> {
+  await expect(page.locator('.cg-sidebar')).toBeVisible();
+  await expect(page.locator('.cg-sidebar-tab').first()).toBeVisible();
+}
+
 test.describe('tooltips', () => {
   test('a cut-off cell shows one after the delay, and a fitting one does not', async ({ page }) => {
     await open(page);
-    await page.locator('.cg-cell[data-ci="0"]').first().hover();
+    await hoverUntilTooltip(page, page.locator('.cg-cell[data-ci="0"]').first());
     await expect(page.locator('.cg-tooltip')).toContainText('A very long name');
     await page.locator('.cg-cell[data-ci="1"]').first().hover();
     await expect(page.locator('.cg-tooltip')).toHaveCount(0);
-    await page.waitForTimeout(150);
-    await expect(page.locator('.cg-tooltip')).toHaveCount(0);
+    // Holds for longer than the show delay, so a late tooltip would have appeared
+    await expect(page.locator('.cg-tooltip')).toHaveCount(0, { timeout: 600 });
   });
 
   test('Escape hides it', async ({ page }) => {
     await open(page);
-    await page.locator('.cg-cell[data-ci="0"]').first().hover();
-    await expect(page.locator('.cg-tooltip')).toBeVisible();
+    await hoverUntilTooltip(page, page.locator('.cg-cell[data-ci="0"]').first());
     await page.keyboard.press('Escape');
     await expect(page.locator('.cg-tooltip')).toHaveCount(0);
   });
@@ -49,6 +63,7 @@ test.describe('side bar', () => {
     await open(page);
     const view = page.locator('.cg-viewport');
     const wide = (await view.boundingBox())!.width;
+    await sideBarReady(page);
     const tab = page.locator('.cg-sidebar-tab').first();
     await tab.click();
     await expect(page.locator('.cg-sidebar-panel')).toBeVisible();
@@ -64,17 +79,26 @@ test.describe('side bar', () => {
 
   test('a column is reordered by dragging in the panel', async ({ page }) => {
     await open(page, '?open=1');
+    await sideBarReady(page);
     const rows = page.locator('.cg-tool-row');
-    await rows.nth(0).dragTo(rows.nth(2), { targetPosition: { x: 60, y: 26 } });
-    await expect(page.locator('.cg-header-cell').last()).toHaveAttribute('data-col-key', 'name');
+    await expect(rows.nth(2)).toBeVisible();
+    const box = (await rows.nth(2).boundingBox())!;
+    const lastHeader = page.locator('.cg-header-cell').last();
+    // A drag that WebKit drops early leaves the order as it was, so the same drag may be tried again
+    await expect(async () => {
+      await rows.nth(0).dragTo(rows.nth(2), { targetPosition: { x: 60, y: box.height * 0.75 } });
+      await expect(lastHeader).toHaveAttribute('data-col-key', 'name', { timeout: 2000 });
+    }).toPass({ timeout: 20_000 });
   });
 
   test('sits at the start edge on request, and in right to left', async ({ page }) => {
     await open(page, '?open=1&side=start');
+    await sideBarReady(page);
     const bar = (await page.locator('.cg-sidebar').boundingBox())!;
     const view = (await page.locator('.cg-viewport').boundingBox())!;
     expect(bar.x).toBeLessThan(view.x);
     await open(page, '?open=1&dir=rtl');
+    await sideBarReady(page);
     const bar2 = (await page.locator('.cg-sidebar').boundingBox())!;
     const view2 = (await page.locator('.cg-viewport').boundingBox())!;
     expect(bar2.x).toBeLessThan(view2.x);

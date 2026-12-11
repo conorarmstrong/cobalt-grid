@@ -39,3 +39,14 @@ describe('wireFilters', () => {
     expect(wireFilters({ filters: [{ colKey: 'a', operator: 'custom', value: 1 }] })).toEqual([{ colKey: 'a', operator: 'custom', value: 1 }]);
   });
 });
+
+describe('relative dates', () => {
+  it('go out as the dates they cover', () => {
+    const [f] = wireFilters({ filters: [{ colKey: 'd', operator: 'relative', value: 'today' }] });
+    expect(f.operator).toBe('between');
+    expect(f.value).toMatch(/^\d{4}-\d\d-\d\d$/);
+  });
+  it('refuse a name that is not a range', () => {
+    expect(() => wireFilters({ filters: [{ colKey: 'd', operator: 'relative', value: 'someday' }] })).toThrow();
+  });
+});

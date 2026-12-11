@@ -37,6 +37,7 @@ import {
 } from './pending-changes.js';
 import type { ServerSideRowModel } from './enterprise-engine.js';
 import type { ServerHost } from './server-engine.js';
+import { querySignature } from './server-total.js';
 import { enterprisePart } from './lazy.js';
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
@@ -101,7 +102,6 @@ export interface RowPipelineHook<T = Record<string, unknown>> {
 const STATE_SCHEMA_VERSION = 1;
 
 // Set by bundlers and Node. Not there in a plain browser page, where nothing is logged.
-declare const process: { env?: { NODE_ENV?: string } } | undefined;
 
 /**
  * Column keys and ids come from data and saved views, so a key can be `constructor` or `__proto__`.
@@ -1332,6 +1332,8 @@ export class GridEngine<T = Record<string, unknown>> {
       reject: (t, reason) => this.rejectChange(t, reason),
       affectsOrder: (col) => this.editMayReorder(col, col.key),
       updated: (reorder) => {
+        // A cached answer from before the edit would bring the old value back
+        this.serverSource?.cache?.clear?.();
         // Group counts and totals move with any edit. A flat grid only needs it for sort and filter
         if (this.isServerGrouped()) this.markServerGroupsStale();
         else if (reorder) this.markServerBlocksStale();
@@ -1339,6 +1341,7 @@ export class GridEngine<T = Record<string, unknown>> {
         else this.ssrm?.markInFlightStale();
       },
       rowsChanged: (total) => {
+        this.serverSource?.cache?.clear?.();
         if (total !== undefined) this.setServerTotalRows(total);
         if (this.isServerGrouped()) this.markServerGroupsStale();
         else this.markServerBlocksStale();
@@ -2288,7 +2291,7 @@ export class GridEngine<T = Record<string, unknown>> {
   private warnedFilterProblems = new Set<string>();
 
   private warnFilterProblems(): void {
-    if (typeof process === 'undefined' || process.env?.NODE_ENV !== 'development') return;
+    if (!isDevelopment()) return;
     for (const p of this.getFilterProblems()) {
       const id = `${p.colKey}\u0000${p.operator}\u0000${p.reason}`;
       if (this.warnedFilterProblems.has(id)) continue;
@@ -2589,7 +2592,7 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     this.state.selectedRowIds = next;
     this.selectionEpoch++;
-    this.emit();
+    this.selectionChanged();
     return true;
   }
 
@@ -2652,11 +2655,11 @@ export class GridEngine<T = Record<string, unknown>> {
     const source = this.serverSource;
     if (!source?.getRowIds || this.selectAllScope === 'page' || this.isServerGrouped()) return;
     const query = selectAllQuery(this.serverQuery(), this.selectAllScope);
-    const sig = JSON.stringify(this.serverQuery());
+    const sig = querySignature(this.serverQuery());
     const serverEpoch = this.ssrmEpoch;
     source.getRowIds(query).then(
       (ids) => {
-        if (epoch !== this.selectionEpoch || serverEpoch !== this.ssrmEpoch || sig !== JSON.stringify(this.serverQuery())) return;
+        if (epoch !== this.selectionEpoch || serverEpoch !== this.ssrmEpoch || sig !== querySignature(this.serverQuery())) return;
         const next = new Set(this.state.selectedRowIds);
         for (const id of ids) if (this.idSelectable(id)) next.add(id);
         this.state.selectedRowIds = next;
@@ -2936,7 +2939,11 @@ export class GridEngine<T = Record<string, unknown>> {
     const serverGroups = this.isServerGrouped();
     const current = serverGroups
       ? this.isServerGroupOpen(groupKey)
-      : this.state.grouping.expandedGroups[groupKey] ?? this.state.grouping.defaultExpanded ?? true;
+      : // As it is drawn, which `expandLevel` decides for groups nobody has opened or closed
+        this.state.processedRows.find((r) => r.kind === 'group' && r.groupKey === groupKey)?.isExpanded ??
+        this.state.grouping.expandedGroups[groupKey] ??
+        this.state.grouping.defaultExpanded ??
+        true;
     this.state.grouping = {
       ...this.state.grouping,
       expandedGroups: {
@@ -2965,7 +2972,9 @@ export class GridEngine<T = Record<string, unknown>> {
     const expandedIds = this.state.treeData.expandedIds ?? {};
     const serverTree = this.isServerTree();
     // A server-side tree starts closed, and opening a row loads its children
-    const current = serverTree ? own(expandedIds, nodeId) === true : own(expandedIds, nodeId) ?? this.state.treeData.defaultExpanded ?? true;
+    const current = serverTree
+      ? own(expandedIds, nodeId) === true
+      : (own(expandedIds, nodeId) ?? this.state.processedRows.find((r) => String(r.id) === nodeId)?.isExpanded ?? this.state.treeData.defaultExpanded ?? true);
     this.state.treeData = {
       ...this.state.treeData,
       expandedIds: { ...expandedIds, [nodeId]: !current },
@@ -2993,10 +3002,11 @@ export class GridEngine<T = Record<string, unknown>> {
     if (typeof level !== 'number' || Number.isNaN(level)) return;
     const n = Math.max(0, Math.floor(level));
     const expandLevel = n === Infinity ? undefined : n;
+    // Server-side groups and trees open one level at a time, so nothing is known to open
+    if (this.isServerGrouped() && n > 0) return;
     if (this.state.treeData.enabled) {
       this.state.treeData = { ...this.state.treeData, expandedIds: {}, defaultExpanded: n > 0, expandLevel };
     } else {
-      if (this.isServerGrouped() && n > 0) return;
       this.state.grouping = { ...this.state.grouping, expandedGroups: {}, defaultExpanded: n > 0, expandLevel };
     }
     this.recompute(true);
@@ -3048,6 +3058,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * to `getDetailHeight` or `detailHeight`. The React grid calls it when `masterDetail.autoDetailHeight` is on.
    */
   public setDetailHeight(masterRowId: RowId, height: number | null): void {
+    if (height !== null && !Number.isFinite(height)) return;
     const prev = this.state.masterDetail.measuredHeights;
     const next = Math.max(24, Math.ceil(height ?? 0));
     if (height === null ? !prev?.has(masterRowId) : prev?.get(masterRowId) === next) return;

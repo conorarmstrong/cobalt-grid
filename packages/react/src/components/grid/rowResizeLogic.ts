@@ -7,7 +7,7 @@ const clamp = (h: number) => Math.min(ROW_RESIZE_MAX, Math.max(ROW_RESIZE_MIN, M
 
 /** Setting a row's height by dragging its edge or from the keyboard. `bump` says a height was set. */
 export function createRowResize<T>(live: () => Input<T>, bump: () => void): Omit<RowResize<T>, 'version'> {
-  const drag: { current: { id: RowId; y: number; h: number; el: HTMLElement; scale: number } | null } = { current: null };
+  const drag: { current: { id: RowId; y: number; h: number; el: HTMLElement; scale: number; style: string } | null } = { current: null };
 
   const commit = (id: RowId, height: number | null): boolean => {
     const { engine, props } = live();
@@ -26,12 +26,12 @@ export function createRowResize<T>(live: () => Input<T>, bump: () => void): Omit
   return {
     start(row, e) {
       const rowEl = e.currentTarget.closest<HTMLElement>('[data-ri]');
-      if (!rowEl || e.button !== 0) return;
+      if (!rowEl || e.button !== 0 || live().engine.isServerSide()) return;
       const index = Number(rowEl.dataset.ri);
       e.preventDefault();
       e.stopPropagation();
       e.currentTarget.setPointerCapture?.(e.pointerId);
-      drag.current = { id: row.id, y: e.clientY, h: heightOf(index), el: rowEl, scale: drawnScale(rowEl) };
+      drag.current = { id: row.id, y: e.clientY, h: heightOf(index), el: rowEl, scale: drawnScale(rowEl), style: rowEl.style.height };
       const target = e.currentTarget;
       const move = (ev: PointerEvent) => {
         const d = drag.current;
@@ -44,8 +44,8 @@ export function createRowResize<T>(live: () => Input<T>, bump: () => void): Omit
         const d = drag.current;
         drag.current = null;
         if (!d) return;
-        if (ev.type === 'pointercancel') d.el.style.height = `${d.h}px`;
-        else commit(d.id, d.h + (ev.clientY - d.y) / d.scale);
+        // A drag that is cancelled or refused puts back the height the row was drawn with
+        if (ev.type === 'pointercancel' || !commit(d.id, d.h + (ev.clientY - d.y) / d.scale)) d.el.style.height = d.style;
       };
       target.addEventListener('pointermove', move);
       target.addEventListener('pointerup', stop);

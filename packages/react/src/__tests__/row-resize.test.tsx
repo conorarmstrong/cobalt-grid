@@ -85,6 +85,20 @@ describe('resizing rows', () => {
     expect(heightOf(m, 0)).toBe(800);
   });
 
+  it('puts the height back when the engine refuses it, and does not start on server rows', () => {
+    const m = mount();
+    vi.spyOn(m.api().engine, 'setRowHeight').mockReturnValue(false);
+    const g = grip(m.container, 1);
+    pointer(g, 'pointerdown', 100);
+    pointer(g, 'pointermove', 140);
+    pointer(g, 'pointerup', 140);
+    expect(row(m.container, 1).style.height).not.toBe('70px');
+    vi.spyOn(m.api().engine, 'isServerSide').mockReturnValue(true);
+    pointer(g, 'pointerdown', 100);
+    pointer(g, 'pointermove', 140);
+    expect(row(m.container, 1).style.height).not.toBe('70px');
+  });
+
   it('clears the height on a double click', () => {
     const m = mount();
     act(() => void m.api().engine.setRowHeight(1, 90));

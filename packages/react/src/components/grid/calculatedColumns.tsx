@@ -38,6 +38,7 @@ export function withExpressionColumns<T>(columns: ColumnDef<T>[], extra: Calcula
   const active = new Set<string>();
   // The finished columns, so that a column can read another calculated column's value
   const done = new Map<string, ColumnDef<T>>();
+  const memo = new Map<string, unknown>();
   const read = (row: GridRow<T>, key: string): unknown => {
     const col = done.get(key);
     return col ? getCellValue(row, col) : undefined;
@@ -54,9 +55,14 @@ export function withExpressionColumns<T>(columns: ColumnDef<T>[], extra: Calcula
       valueGetter: (row: GridRow<T>) => {
         // A column that reads itself, however far round, is an error, not a hang
         if (active.has(key)) return ERROR_TEXT;
+        // Within one cell each column is worked out once, so columns that read each other twice stay cheap
+        if (active.size === 0) memo.clear();
+        else if (memo.has(key)) return memo.get(key);
         active.add(key);
         try {
-          return compiled.evaluate((k) => read(row, k));
+          const value = compiled.evaluate((k) => read(row, k));
+          memo.set(key, value);
+          return value;
         } finally {
           active.delete(key);
         }
@@ -82,14 +88,20 @@ export function checkCalculatedColumn<T>(
   // Follow the columns it reads. Reaching the new one cannot happen, since it does not exist yet,
   // but a loop among the others is still caught: the new column would then read a loop.
   const exprOf = new Map(all.filter((c) => c.expression).map((c) => [c.key, c.expression as string] as const));
-  const seen = new Set<string>();
+  // A column reached twice by two routes is fine. Only one reached again on its own path is a loop.
+  const done = new Set<string>();
+  const path = new Set<string>();
   const visit = (key: string): boolean => {
-    if (seen.has(key)) return false;
-    seen.add(key);
+    if (path.has(key)) return false;
+    if (done.has(key)) return true;
     const text = exprOf.get(key);
     if (!text) return true;
+    path.add(key);
     const c = compileExpression(text, resolver(all, key));
-    return !c.ok || c.refs.every((r) => r !== key && visit(r));
+    const ok = !c.ok || c.refs.every((r) => r !== key && visit(r));
+    path.delete(key);
+    done.add(key);
+    return ok;
   };
   return compiled.refs.every(visit) ? null : { code: 'cycle' };
 }

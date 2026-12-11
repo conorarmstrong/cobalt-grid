@@ -53,6 +53,8 @@ export interface ToolbarProps<T> {
   searchText: string;
   onSearch: (text: string) => void;
   filterCount: number;
+  /** Clears the filters through the grid's own controls, so `onBeforeAction` is asked. Falls back to the engine. */
+  onClearFilters?: () => void;
   /** The switch between the pivot and the normal view, or `null` without `enablePivotSwitch` or a value column */
   pivot?: { on: boolean; toggle: () => void } | null;
   /** Opens the form that adds a calculated column, or `null` without `enableCalculatedColumns` */
@@ -92,7 +94,7 @@ export function Toolbar<T>(p: ToolbarProps<T>) {
       case 'clearFilters':
         return (
           p.filterCount > 0 && (
-            <button type="button" className="cg-btn cg-btn-chip" onClick={() => p.api.engine.clearFilters()}>
+            <button type="button" className="cg-btn cg-btn-chip" onClick={() => (p.onClearFilters ?? (() => p.api.engine.clearFilters()))()}>
               <Icon name="filter" size={12} />
               {t('clearFilters')}
               <span className="cg-count">{p.filterCount}</span>

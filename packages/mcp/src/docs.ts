@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, lstatSync } from 'node:fs';
 import path from 'node:path';
 
 /** One heading and the text under it, up to the next heading. */
@@ -32,7 +32,10 @@ function walk(dir: string, base = ''): string[] {
   for (const entry of readdirSync(dir).sort()) {
     const rel = base ? `${base}/${entry}` : entry;
     const full = path.join(dir, entry);
-    if (statSync(full).isDirectory()) out.push(...walk(full, rel));
+    // A link could lead outside the docs, or round in a loop, so links are skipped
+    const info = lstatSync(full);
+    if (info.isSymbolicLink()) continue;
+    if (info.isDirectory()) out.push(...walk(full, rel));
     else if (entry.endsWith('.md')) out.push(rel);
   }
   return out;

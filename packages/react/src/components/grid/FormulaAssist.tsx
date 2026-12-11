@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { formulasPart } from '@cobalt-grid/core';
+import { drawnScale } from '@cobalt-grid/core/internal';
 import {
   callContext,
-  drawnScale,
   editRefText,
   findEditRefs,
   pointInto,
@@ -11,7 +11,7 @@ import {
   signatureArg,
   signatureText,
   suggestNames,
-} from '@cobalt-grid/core/internal';
+} from '@cobalt-grid/core/internal/formula-edit';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
 import type { FormulaAssistProps } from './formulaPoint.js';
 
@@ -30,6 +30,8 @@ export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssis
   const hintId = `${id}-hint`;
   const [caret, setCaret] = useState(() => text.length);
   const [index, setIndex] = useState(0);
+  /** True once the arrows picked a suggestion in the list now shown */
+  const chose = useRef(false);
   const [dismissed, setDismissed] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const state = useRef({ text, caret });
@@ -78,7 +80,11 @@ export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssis
     [apply, ctx.prefixStart]
   );
 
+  const prefixRef = useRef(ctx.prefix);
+  prefixRef.current = ctx.prefix;
   const itemsRef = useRef(items);
+  // A new list has nothing picked in it yet
+  if (itemsRef.current !== items) chose.current = false;
   itemsRef.current = items;
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -89,9 +95,13 @@ export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssis
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         const step = e.key === 'ArrowDown' ? 1 : -1;
         setIndex((activeRef.current + step + list.length) % list.length);
+        chose.current = true;
         return true;
       }
-      if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
+      // Enter keeps a whole name already typed, unless the arrows picked another
+      const typed = prefixRef.current.toLowerCase();
+      const whole = list.some((it) => it.name.toLowerCase() === typed);
+      if (((e.key === 'Enter' && (chose.current || !whole)) || e.key === 'Tab') && !e.shiftKey) {
         accept(list[activeRef.current]);
         return true;
       }

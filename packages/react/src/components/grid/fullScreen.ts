@@ -38,7 +38,7 @@ export function useFullScreen(rootRef: React.RefObject<HTMLElement | null>, enab
   const set = useCallback(
     (next: boolean) => {
       const el = rootRef.current;
-      if (!el) return;
+      if (!enabled || !el) return;
       if (next) {
         if (typeof el.requestFullscreen === 'function' && document.fullscreenEnabled) el.requestFullscreen().catch(() => setFallback(true));
         else setFallback(true);
@@ -47,7 +47,7 @@ export function useFullScreen(rootRef: React.RefObject<HTMLElement | null>, enab
         if (document.fullscreenElement === el) void document.exitFullscreen().catch(() => undefined);
       }
     },
-    [rootRef]
+    [rootRef, enabled]
   );
   const toggle = useCallback(() => set(!onRef.current), [set]);
 

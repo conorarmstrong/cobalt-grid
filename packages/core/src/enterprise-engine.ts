@@ -11,6 +11,7 @@ import {
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
 import { groupByValue } from './group-by.js';
+import { maskText } from './cell-content.js';
 import { percentOfWhole } from './percent-totals.js';
 import { computeAggregation } from './aggregation.js';
 import { extremeDate, isBlank, toAggNumber } from './aggregation-helpers.js';
@@ -115,7 +116,13 @@ export function buildGroupedRows<T = Record<string, unknown>>(
       usedKeys.add(groupKey);
 
       const isExpanded = grouping.expandedGroups[groupKey] ?? (grouping.expandLevel !== undefined ? depth < grouping.expandLevel : grouping.defaultExpanded ?? true);
-      const displayValue = bucket.value ?? labels?.blank ?? '(Blank)';
+      // A masked column groups by its real values but never shows them
+      const displayValue =
+        bucket.value == null
+          ? (labels?.blank ?? '(Blank)')
+          : groupCol.dataType === 'masked'
+            ? maskText(bucket.value, groupCol.content?.keep, groupCol.content?.maskChar)
+            : bucket.value;
 
       const summaryData: Record<string, unknown> = {};
       for (const aggCol of aggCols) {
@@ -1340,6 +1347,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     const next = Number.isFinite(blockSize) && blockSize >= 1 ? Math.floor(blockSize) : this.blockSize;
     if (next === this.blockSize) return;
     this.blockSize = next;
+    // Rows of the old size cannot stand in for rows of the new
+    this.cache.clear();
     this.previous = null;
     this.reset();
   }

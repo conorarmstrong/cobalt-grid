@@ -18,9 +18,12 @@ export interface EditRef {
   colour: number;
 }
 
-const WHOLE = Number.MAX_SAFE_INTEGER;
-const CELL = String.raw`\$?[A-Za-z]{1,3}\$?\d+`;
-const EDIT_RE = new RegExp(
+const WHOLE = 9007199254740991;
+const CELL = '\\$?[A-Za-z]{1,3}\\$?\\d+';
+// Made on first use, so a page that never edits a formula does not run it
+let editRe: RegExp | undefined;
+const editRegex = (): RegExp =>
+  (editRe ??= new RegExp(
   [
     String.raw`"(?:[^"]|"")*"`,
     String.raw`#[A-Za-z0-9/!?]+`,
@@ -35,14 +38,14 @@ const EDIT_RE = new RegExp(
     String.raw`[A-Za-z_][A-Za-z0-9_.]*`,
   ].join('|'),
   'g'
-);
+  ));
 
 /** The cells a formula names, in the order they appear. Text that does not start with `=` names none. */
 export function findEditRefs(text: string): EditRef[] {
   const out: EditRef[] = [];
   if (!text.startsWith('=')) return out;
   const seen = new Map<string, number>();
-  for (const m of text.matchAll(EDIT_RE)) {
+  for (const m of text.matchAll(editRegex())) {
     let r0: number, c0: number, r1: number, c1: number;
     if (m[1] !== undefined) {
       r0 = 0;

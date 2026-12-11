@@ -1,8 +1,6 @@
 import { freeRowId } from '@cobalt-grid/core/internal';
-import { getCellValue, isCellEditable, type ColumnKey, type GridRow, type GridState, type RowDropPosition, type RowId } from '@cobalt-grid/core';
+import { getCellValue, isCellEditable, type ColumnDef, type ColumnKey, type GridRow, type GridState, type RowDropPosition, type RowId } from '@cobalt-grid/core';
 import type { RowDrag, RowDragInput } from './rowDrag.js';
-
-const MIME = 'application/x-cobalt-rows';
 
 interface ActiveDrag {
   gridId: string;
@@ -80,6 +78,21 @@ export function createRowDrag<T>(
     return s.columns.find((c) => (c.field ?? c.key) === tree.parentIdField);
   };
 
+  /**
+   * What a group's rows hold in the grouped column. A group row carries a label, such as "(Blank)", so the
+   * value is read from the first row inside it. A closed group has none shown, and then a blank group is told by its key.
+   */
+  const groupCellValue = (index: number, group: GridRow<T>, col: ColumnDef<T>): unknown => {
+    const rows = stateRef.current.visibleRows;
+    const depth = group.depth ?? 0;
+    for (let j = index + 1; j < rows.length; j++) {
+      const r = rows[j];
+      if (r.kind === 'group' && (r.depth ?? 0) <= depth) break;
+      if (plain(r)) return getCellValue(r, col);
+    }
+    return /(^|::|=)\(Blank\)(#\d+)?$/.test(group.groupKey ?? '') ? null : group.groupValue;
+  };
+
   /** The cell edits that put rows into the group or under the parent. Null when the drop cannot happen. */
   const planInto = (ids: RowId[], hit: Hit): { rowId: RowId; colKey: ColumnKey; value: unknown }[] | null => {
     const s = stateRef.current;
@@ -93,7 +106,10 @@ export function createRowDrag<T>(
         for (let i = hit.index; i >= 0 && need >= 0; i--) {
           const r = s.visibleRows[i];
           if (r.kind === 'group' && !r.total && r.depth === need && r.groupField !== undefined) {
-            want.set(r.groupField, r.groupValue);
+            const col = s.columns.find((c) => c.key === r.groupField);
+            // A group made by a function of the value has no one value to write
+            if (!col || col.groupBy) return null;
+            want.set(r.groupField, groupCellValue(i, r, col));
             need--;
           }
         }
@@ -142,7 +158,8 @@ export function createRowDrag<T>(
     if (!edits) return false;
     if (edits.length > 0) {
       const res = live.current.commitEdits(edits, 'Move Rows', (done) => done.length === edits.length);
-      if (!res.ok || res.mutations.length === 0) return false;
+      // In request mode nothing is written here, and the app was asked
+      if (!res.ok || (res.mutations.length === 0 && !res.requested)) return false;
     }
     live.current.props.onRowsMoved?.({ rowIds: ids, targetRowId: hit.row.id, position: 'inside' });
     return true;
@@ -194,6 +211,24 @@ export function createRowDrag<T>(
     return true;
   };
 
+  /**
+   * Where rows from another grid would land: `null` target is below the last row. Refused (`false`) when the pointer is
+   * on a row that cannot take them, on a group or parent, which needs cell edits that belong to the source rows, or
+   * when `canRowDrop` says no.
+   */
+  const receiveTarget = (a: ActiveDrag, e: React.DragEvent): { target: Hit | null } | false => {
+    const onRow = e.target instanceof Element && e.target.closest('[data-ri]') !== null;
+    const target = targetFor(e);
+    if ((onRow && !target) || target?.position === 'inside') return false;
+    const p = live.current.props;
+    if (p.canRowDrop) {
+      const last = engine.getState().rawRows[engine.getState().rawRows.length - 1];
+      const at = target ? { id: target.row.id, position: target.position as RowDropPosition } : last ? { id: last.id, position: 'after' as const } : null;
+      if (at && p.canRowDrop({ rows: a.rows as GridRow<T>[], rowIds: a.rowIds, targetRowId: at.id, position: at.position }) === false) return false;
+    }
+    return { target };
+  };
+
   const foreign = (): ActiveDrag | null => {
     const group = live.current.props.rowDragGroup;
     return active && group !== undefined && active.group === group && active.gridId !== live.current.gridId ? active : null;
@@ -211,11 +246,6 @@ export function createRowDrag<T>(
       const t = e.dataTransfer;
       t.effectAllowed = mode === 'copy' || engine.isServerSide() ? 'copy' : p.rowDragGroup ? 'copyMove' : 'move';
       t.setData('text/plain', ids.map(String).join('\n'));
-      try {
-        t.setData(MIME, JSON.stringify({ gridId, ids, rows: active.rows.map((r) => r.data) }));
-      } catch {
-        // Data that cannot be written as JSON still drags inside the page
-      }
     },
     end(e) {
       const { dragRowId, setDragOverRowId } = live.current;
@@ -250,10 +280,15 @@ export function createRowDrag<T>(
       }
       const a = foreign();
       if (!a || engine.isServerSide()) return;
+      const where = receiveTarget(a, e);
+      if (!where) {
+        mark(null);
+        return;
+      }
       e.preventDefault();
       // Ctrl, or Option on a Mac, copies. A browser may pick copy or move for itself, so say which.
       e.dataTransfer.dropEffect = a.mode === 'copy' || e.ctrlKey || e.altKey ? 'copy' : 'move';
-      const target = targetFor(e);
+      const { target } = where;
       mark(target ? { id: target.row.id, position: target.position } : null);
     },
     drop(e) {
@@ -275,7 +310,8 @@ export function createRowDrag<T>(
       const a = foreign();
       if (!a) return;
       e.preventDefault();
-      receive(a, targetFor(e), e.ctrlKey || e.altKey);
+      const where = receiveTarget(a, e);
+      if (where) receive(a, where.target, e.ctrlKey || e.altKey);
       mark(null);
     },
     dropRow(movedId, targetId) {

@@ -19,6 +19,8 @@ export function FullScreenRuntime({
     const el = rootRef.current;
     const sync = () => setNative(document.fullscreenElement !== null && document.fullscreenElement === el);
     document.addEventListener('fullscreenchange', sync);
+    // The browser may already be showing this element in full screen
+    sync();
     return () => {
       document.removeEventListener('fullscreenchange', sync);
       if (document.fullscreenElement && document.fullscreenElement === el) void document.exitFullscreen().catch(() => undefined);

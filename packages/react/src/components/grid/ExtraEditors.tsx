@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState
 import { createPortal } from 'react-dom';
 import { normalizeNumberText, numberToEditText, type ColumnDef, type SelectOption } from '@cobalt-grid/core';
 import type { CellEditorParams, CobaltGridColumn, EditMove } from './GridRow.js';
+import { portalHost } from './fullScreen.js';
 import type { Translate } from './locale.js';
 import { stepEditText } from './editOptions.js';
 import { Icon } from './icons.js';
@@ -168,7 +169,7 @@ function Pop({ place, className, children }: { place: Place; className?: string;
         {children}
       </div>
     </div>,
-    document.body
+    portalHost()
   );
 }
 

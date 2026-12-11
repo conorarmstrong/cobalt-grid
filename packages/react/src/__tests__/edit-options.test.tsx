@@ -295,7 +295,7 @@ describe('number editing', () => {
 describe('Ctrl + Enter', () => {
   it('writes the typed value into every editable cell of the selection as one undo step', async () => {
     const onBeforeCellChange = vi.fn(() => undefined);
-    const m = mount({ onBeforeCellChange });
+    const m = mount({ onBeforeCellChange, fillSelectionOnCtrlEnter: true });
     click(m, 0, 0);
     act(() => {
       m.api.engine.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 2, colIndex: 0 } }]);
@@ -313,7 +313,7 @@ describe('Ctrl + Enter', () => {
 
   it('skips cells that cannot be edited', async () => {
     const columns = COLUMNS.map((c, i) => (i === 0 ? { ...c, editable: (r: GridRow<Rec>) => r.data.id !== 2 } : c));
-    const m = mount({ columns });
+    const m = mount({ columns, fillSelectionOnCtrlEnter: true });
     click(m, 0, 0);
     act(() => {
       m.api.engine.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 2, colIndex: 0 } }]);
@@ -326,13 +326,26 @@ describe('Ctrl + Enter', () => {
   });
 
   it('with one cell selected it saves that cell', async () => {
-    const m = mount();
+    const m = mount({ fillSelectionOnCtrlEnter: true });
     click(m, 1, 0);
     press(viewport(m), 'F2');
     setValue(editor(m) as HTMLInputElement, 'Solo');
     press(editor(m) as HTMLInputElement, 'Enter', { ctrl: true });
     await settle();
     expect(data(m, 2).name).toBe('Solo');
+  });
+
+  it('does what Enter does without fillSelectionOnCtrlEnter', async () => {
+    const m = mount();
+    click(m, 0, 0);
+    act(() => {
+      m.api.engine.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 2, colIndex: 0 } }]);
+    });
+    press(viewport(m), 'F2');
+    setValue(editor(m) as HTMLInputElement, 'One');
+    press(editor(m) as HTMLInputElement, 'Enter', { ctrl: true });
+    await settle();
+    expect([1, 2, 3].map((id) => data(m, id).name)).toEqual(['One', 'Bob', 'Carol']);
   });
 });
 

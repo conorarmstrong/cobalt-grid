@@ -73,7 +73,16 @@ function RangeSlider<T>({ column, engine, t, existing, facets }: FilterControlPr
   const lowId = useId();
   const highId = useId();
 
+  const moved = useRef(false);
+  // The range may only be known after the menu opened, when the rows were empty
+  useEffect(() => {
+    if (moved.current || between || !bounds.current) return;
+    setFrom(bounds.current[0]);
+    setTo(bounds.current[1]);
+  }, [min, max, between]);
   useDelayed(() => {
+    // Only what the user moved is applied, so opening the menu never clears a filter
+    if (!moved.current) return;
     const open = from <= min && to >= max;
     engine.setColumnFilter(open ? null : { colKey: column.key, operator: 'between', value: from, valueTo: to }, column.key);
   }, [from, to]);
@@ -91,7 +100,10 @@ function RangeSlider<T>({ column, engine, t, existing, facets }: FilterControlPr
         step={step}
         value={from}
         aria-valuetext={show(from)}
-        onChange={(e) => setFrom(Math.min(Number(e.target.value), to))}
+        onChange={(e) => {
+          moved.current = true;
+          setFrom(Math.min(Number(e.target.value), to));
+        }}
       />
       <label htmlFor={highId}>{t('filterRangeHigh')}</label>
       <input
@@ -103,7 +115,10 @@ function RangeSlider<T>({ column, engine, t, existing, facets }: FilterControlPr
         step={step}
         value={to}
         aria-valuetext={show(to)}
-        onChange={(e) => setTo(Math.max(Number(e.target.value), from))}
+        onChange={(e) => {
+          moved.current = true;
+          setTo(Math.max(Number(e.target.value), from));
+        }}
       />
       <div className="cg-filter-note" aria-live="polite">
         {t('filterRangeNote', { min: show(from), max: show(to) })}

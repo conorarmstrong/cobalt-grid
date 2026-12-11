@@ -1,10 +1,11 @@
 // Set by bundlers and Node. Not there in a plain browser page, where nothing is logged.
-declare const process: { env?: { NODE_ENV?: string } } | undefined;
+declare const process: { env: { NODE_ENV?: string } };
 
 /** True only when `NODE_ENV` is `development`. A production build never gets past this. */
 export function isDevelopment(): boolean {
   try {
-    return typeof process !== 'undefined' && process.env?.NODE_ENV === 'development';
+    // Written out in full so a bundler can put the value in. Without a bundler or Node, `process` is missing and this throws.
+    return process.env.NODE_ENV === 'development';
   } catch {
     return false;
   }

@@ -801,7 +801,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [chartState, setChartState] = useState<{ open: boolean; type: ChartType }>({ open: false, type: 'bar' });
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   useGroupShowStart(engine, resolvedColumns, collapsedGroups);
-  useColumnDragActions({ rootRef, engine, dragToPin, dragToHide, rtl });
   const [dragOverRowId, setDragOverRowId] = useState<RowId | null>(null);
   const [groupPanelOver, setGroupPanelOver] = useState(false);
   const [formulaBarValue, setFormulaBarValue] = useState('');
@@ -809,6 +808,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [announcement, setAnnouncement] = useState('');
   const notice = useNotice();
   const showNoticeText = notice.show;
+  const dismissNotice = notice.dismiss;
   const noticeCount = useRef(0);
   // Shows the notice and says it aloud. The mark makes the same text announce again.
   const showNotice = useCallback((text: string, action?: NoticeAction) => {
@@ -1515,6 +1515,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   exportAllRef.current = exportAllFromServer;
   const exportNowRef = useRef(exportNow);
   exportNowRef.current = exportNow;
+  const exportFetchingRef = useRef(false);
   const exportAs = useCallback(async (format: ExportFormat, filenameOrOptions?: string | ExportOptions) => {
     const options: ExportOptions = typeof filenameOrOptions === 'string' ? { filename: filenameOrOptions } : filenameOrOptions ?? {};
     if (options.rows === 'selected' && stateRef.current.selectedRowIds.size === 0) {
@@ -1540,16 +1541,26 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     let fetched: ServerFetchResult<T> | undefined;
     if (stateRef.current.serverSide.enabled && (options.rows ?? 'all') === 'all' && (options.allFromServer ?? exportAllRef.current)) {
+      if (exportFetchingRef.current) return;
+      exportFetchingRef.current = true;
       showNotice(t('exportFetching'));
+      let failed = false;
       try {
         fetched = await engine.fetchServerRows({ maxRows: options.maxRows, signal: options.signal, onProgress: options.onProgress });
       } catch (err) {
-        if (!(err instanceof Error && err.name === 'AbortError')) showNotice(`${t('loadError')}: ${err instanceof Error ? err.message : String(err)}`);
+        if (!(err instanceof Error && err.name === 'AbortError')) {
+          failed = true;
+          showNotice(`${t('loadError')}: ${err instanceof Error ? err.message : String(err)}`);
+        }
         return;
+      } finally {
+        exportFetchingRef.current = false;
+        // The fetching notice goes on success and on abort, and an error notice stays
+        if (!failed) dismissNotice();
       }
     }
     exportNowRef.current(format, options, fetched);
-  }, [engine, showNotice, t]);
+  }, [engine, showNotice, dismissNotice, t]);
 
   // ---------- Panels: full screen, side bar, tooltips, saved layout ----------
   const fullScreen = useFullScreen(rootRef, enableFullScreen);
@@ -1852,6 +1863,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   beforeActionRef.current = onBeforeAction;
   // The engine as the grid's own controls use it, so `onBeforeAction` can stop what the user does
   const controlEngine = useMemo(() => guardEngine(engine, () => beforeActionRef.current), [engine]);
+  useColumnDragActions({ rootRef, engine: controlEngine, dragToPin, dragToHide, rtl });
+  // Autosize from a handle or the menu is a resize by the user, so each column is asked first
+  const autoSizeAsked = (keys?: string[]) => {
+    const all = keys ?? stateRef.current.visibleColumns.map((c) => c.key);
+    autoSizeColumns(all.filter((colKey) => beforeActionRef.current?.({ action: 'columnResize', colKey }) !== false));
+  };
   const resizeFrame = useRef(0);
   const headerCtx = useRef<HeaderContext<T>>({} as HeaderContext<T>).current;
   headerCtx.engine = controlEngine;
@@ -1860,7 +1877,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.rtl = rtl;
   headerCtx.selectAllCells = rowNumbersApi.selectAllCells;
   headerCtx.selectColumn = selectColumnOnHeaderClick ? columnSelectApi.selectColumn : undefined;
-  headerCtx.autoSize = (key) => autoSizeColumns([key]);
+  headerCtx.autoSize = (key) => autoSizeAsked([key]);
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
   headerCtx.groupKeys = (key, level) => {
@@ -1913,6 +1930,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     window.addEventListener('mouseup', onUp);
   };
 
+  const shortcuts = useMemo(() => createShortcutMatcher(keyboardShortcuts), [keyboardShortcuts]);
+
   const headerNav = useHeaderFocus<T>({
     ctx: headerCtx,
     gridId,
@@ -1926,6 +1945,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     focusGrid,
     scrollToCell,
     selectCell,
+    shortcuts,
   });
 
   useGridEvents<T>({
@@ -2181,8 +2201,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onPasteText: pasteText,
   });
 
-  const shortcuts = useMemo(() => createShortcutMatcher(keyboardShortcuts), [keyboardShortcuts]);
-
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     // The app's own key for an action, else the grid's key, given as `legacy`
     const act = (action: ShortcutAction, legacy: boolean) => (shortcuts.has(action) ? shortcuts.matches(action, e) : legacy);
@@ -2220,14 +2238,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return;
     }
     if (rowResize.onKey(e)) return;
-    if (enableRowDrag && e.altKey && e.shiftKey && !mod && (key === 'ArrowUp' || key === 'ArrowDown') && rowDrag.moveByKey(key === 'ArrowUp' ? -1 : 1)) {
+    if (enableRowDrag && e.altKey && e.shiftKey && !mod && (key === 'ArrowUp' || key === 'ArrowDown')) {
+      // Swallowed even when the row cannot move, so Alt+Shift+Down never opens the column menu
+      rowDrag.moveByKey(key === 'ArrowUp' ? -1 : 1);
       e.preventDefault();
       return;
     }
     // Keyboard access to the menus: Alt+Down opens the column menu for the active
     // column, Shift+F10 or the Menu key opens the cell context menu.
     const activeForMenu = s.activeCell;
-    const wantsColumnMenu = act('columnMenu', key === 'ArrowDown' && e.altKey);
+    const wantsColumnMenu = act('columnMenu', key === 'ArrowDown' && e.altKey && !e.shiftKey);
     if (activeForMenu && (wantsColumnMenu || act('contextMenu', key === 'ContextMenu' || (key === 'F10' && e.shiftKey)))) {
       const cellEl = document.getElementById(`${gridId}-active`);
       const rect = cellEl?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
@@ -2387,19 +2407,18 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
       return;
     }
+    // Fill right, left and up have no key until the app sets one in `keyboardShortcuts`
     const way = act('fillDown', mod && lower === 'd' && !e.shiftKey)
       ? 'down'
-      : !mod
-        ? null
-        : lower === 'd' && e.shiftKey
-          ? 'up'
-          : lower === 'r'
-            ? e.shiftKey
-              ? 'left'
-              : 'right'
+      : shortcuts.matches('fillUp', e)
+        ? 'up'
+        : shortcuts.matches('fillRight', e)
+          ? 'right'
+          : shortcuts.matches('fillLeft', e)
+            ? 'left'
             : null;
     if (way && last) {
-      // Ctrl+D fills down from the first row, Ctrl+R right from the first column. Shift fills up and left.
+      // Ctrl+D fills down from the first row. Fill right, left and up work the same from the other edges.
       const fill = fillFromEdge(normalizeRect(last), way);
       if (fill) {
         e.preventDefault();
@@ -2750,7 +2769,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           open={sideBarControl.open}
           onOpen={sideBarControl.setOpen}
           api={api}
-          engine={engine}
+          engine={controlEngine}
           state={state}
           t={t}
           localeText={localeText}
@@ -2792,6 +2811,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             setSearchText(engine.getState().quickSearch);
           }}
           filterCount={filterCount}
+          onClearFilters={() => controlEngine.clearFilters()}
           pivot={enablePivotSwitch && state.pivot.valueColumns.length > 0 ? { on: state.pivot.enabled, toggle: () => engine.setPivot({ enabled: !engine.getState().pivot.enabled }) } : null}
           calc={
             enableCalculatedColumns
@@ -3001,7 +3021,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           >
             <span>{filterCount > 0 ? t('noMatches') : t('noRows')}</span>
             {filterCount > 0 && (
-              <button type="button" className="cg-btn" onClick={() => engine.clearFilters()}>
+              <button type="button" className="cg-btn" onClick={() => controlEngine.clearFilters()}>
                 {t('clearFilters')}
               </button>
             )}
@@ -3072,8 +3092,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             t={t}
             locale={gridOptions.locale}
             initialTab={popover.tab}
-            onAutoSize={(key) => autoSizeColumns([key])}
-            onAutoSizeAll={() => autoSizeColumns()}
+            onAutoSize={(key) => autoSizeAsked([key])}
+            onAutoSizeAll={() => autoSizeAsked()}
             onClose={closePopover}
             chooseTotal={enableColumnTotals}
             transformItems={

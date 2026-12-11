@@ -3820,11 +3820,11 @@
 }
 
 /* Stripe and line switches. The classes are on the root only when a prop is set. */
-.cg-stripes .cg-row-odd:not(:hover) {
+.cg-stripes .cg-row-odd:not(:hover):not(.cg-row-selected):not(.cg-row-group):not(.cg-row-total):not(.cg-row-pinned):not(.cg-row-pending):not(.cg-row-rejected) {
   background: color-mix(in srgb, var(--cg-text) 4%, var(--cg-bg));
 }
 
-.cg-no-stripes .cg-row-odd:not(:hover) {
+.cg-no-stripes .cg-row-odd:not(:hover):not(.cg-row-selected):not(.cg-row-group):not(.cg-row-total):not(.cg-row-pinned):not(.cg-row-pending):not(.cg-row-rejected) {
   background: var(--cg-bg);
 }
 
