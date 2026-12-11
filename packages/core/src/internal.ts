@@ -7,3 +7,4 @@ export * from './internal/filter-text.js';
 export * from './internal/percent.js';
 export * from './internal/scroll.js';
 export * from './internal/zoom.js';
+export * from './internal/formula-edit.js';
