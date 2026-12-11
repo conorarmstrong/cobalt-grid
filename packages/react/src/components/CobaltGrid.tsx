@@ -30,6 +30,7 @@ import {
   type CellRange,
   type ColumnDef,
   type ColumnDefaults,
+  type InferTypesOptions,
   type ColumnTypes,
   type GridOptions,
   type GridRow,
@@ -45,6 +46,7 @@ import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js
 import { useRowOptions } from '../hooks/useRowOptions.js';
 import { useDirection } from '../hooks/useDirection.js';
 import { useResolvedColumns } from '../hooks/useColumnSettings.js';
+import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
 import { chartPart, findPart, menusPart } from './lazyParts.js';
 import { useFind } from './grid/useFind.js';
@@ -343,13 +345,19 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
 }
 
 // Declared apart so these props do not touch the lists above
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export interface CobaltGridProps<T = Record<string, unknown>> {
   /**
    * Your own data, given back as `context` to the renderers, editors, footers and loading cells, and by
    * `api.getContext()` to every callback that gets `api`. The grid never reads it and never draws again because of it.
    */
   context?: unknown;
+  /**
+   * Gives a data type to each column that has none, from its first 200 rows: all booleans, all
+   * numbers, all dates, all arrays of text, all objects. Mixed columns stay text. Pass an object to
+   * set `sample` or your own `infer` rule. It reads the `rows` prop, once per column, when rows
+   * with values arrive. Off by default.
+   */
+  inferColumnTypes?: boolean | InferTypesOptions<T>;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -459,11 +467,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     defaultColumn,
     columnTypes,
     context,
+    inferColumnTypes,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
   const rootProps = props.rootProps;
-  const resolvedColumns = useResolvedColumns(gridOptions.columns, defaultColumn, columnTypes);
+  const resolvedColumns = useInferredColumns(
+    useResolvedColumns(gridOptions.columns, defaultColumn, columnTypes),
+    gridOptions.rows,
+    inferColumnTypes
+  );
 
   const resolvedTheme = useResolvedTheme(theme);
   const effectiveRowHeight =
