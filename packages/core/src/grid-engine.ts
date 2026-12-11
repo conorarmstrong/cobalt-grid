@@ -670,6 +670,7 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
     // Hiding a column the pivot made, as a closed column group does
+    this.pivotAll = s.pivot.enabled ? visibleColumns : null;
     if (s.pivot.enabled && s.hiddenColumns.size > 0) {
       const own = new Set(s.columns.map((c) => c.key));
       const shown = visibleColumns.filter((c) => own.has(c.key) || !s.hiddenColumns.has(c.key));
@@ -2611,6 +2612,16 @@ export class GridEngine<T = Record<string, unknown>> {
   public setPivot(pivot: Partial<GridState<T>['pivot']>): void {
     this.state.pivot = { ...this.state.pivot, ...pivot };
     this.recompute(true);
+  }
+
+  private pivotAll: ColumnDef<T>[] | null = null;
+
+  /**
+   * Every column the pivot makes, including ones hidden by a closed column group. Empty when the
+   * pivot is off.
+   */
+  public getPivotColumns(): ColumnDef<T>[] {
+    return this.state.pivot.enabled && this.pivotAll ? this.pivotAll : [];
   }
 
   /** Open or close every row group of a pivot that has `rowSubtotals`. */

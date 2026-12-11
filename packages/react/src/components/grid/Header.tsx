@@ -26,6 +26,8 @@ export interface HeaderContext<T> {
   startResize: (e: React.MouseEvent, colIndex: number) => void;
   autoSize: (colKey: string) => void;
   toggleGroupBand: (name: string, keys: string[]) => void;
+  /** The keys of the columns under a group header, first the one that stays when it closes */
+  groupKeys: (key: string, level: number) => string[];
   draggingColumn: { current: string | null };
   /** The grid is laid out right to left */
   rtl: boolean;
