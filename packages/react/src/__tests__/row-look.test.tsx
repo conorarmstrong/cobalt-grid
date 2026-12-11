@@ -102,3 +102,23 @@ describe('density', () => {
     expect(height(m)).toBe(50);
   });
 });
+
+describe('full-width rows', () => {
+  it('draws one panel in place of the cells, and leaves the data alone', () => {
+    const m = mount({
+      isFullWidthRow: (r) => r.id === 3,
+      renderFullWidthRow: ({ row, rowIndex }) => <b className="banner">{`banner ${String(row.id)} at ${rowIndex}`}</b>,
+    });
+    const el = m.container.querySelector('.cg-body [data-ri="2"]') as HTMLElement;
+    expect(el.className).toContain('cg-row-fullwidth');
+    expect(el.querySelector('.banner')?.textContent).toBe('banner 3 at 2');
+    expect(el.querySelector('[data-ci]')).toBeNull();
+    expect(m.container.querySelector('.cg-body [data-ri="1"] [data-ci]')).not.toBeNull();
+    expect(m.api().engine.getState().visibleRows).toHaveLength(6);
+  });
+
+  it('does nothing without the renderer', () => {
+    const m = mount({ isFullWidthRow: () => true });
+    expect(m.container.querySelector('.cg-row-fullwidth')).toBeNull();
+  });
+});

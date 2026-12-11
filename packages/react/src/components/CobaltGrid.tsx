@@ -334,6 +334,10 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
 
 // Row drag and row resize props are declared in `grid/rowDrag.ts` and `grid/rowResize.ts`
 export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGridRowDragProps<T>, CobaltGridRowResizeProps, CobaltGridDensityProps, CobaltGridRowPinningProps, CobaltGridDetailRowProps {
+  /** Rows this returns `true` for are drawn by `renderFullWidthRow` as one panel across the grid, in place of their cells. They stay in the data. */
+  isFullWidthRow?: (row: GridRow<T>) => boolean;
+  /** Draws a full-width row. Needs `isFullWidthRow`. */
+  renderFullWidthRow?: (params: { row: GridRow<T>; rowIndex: number }) => React.ReactNode;
   /** `true` stripes every other row, even in a theme that has no stripe. `false` takes the stripes away. Unset keeps the theme's. */
   stripedRows?: boolean;
   /** `false` hides the line under each row. Defaults to `true`. */
@@ -1376,6 +1380,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     else engine.toggleTreeNodeExpanded(String(row.id));
   };
   rowCtx.toggleMaster = detailRows.toggle;
+  rowCtx.isFullWidthRow = props.isFullWidthRow;
+  rowCtx.renderFullWidthRow = props.renderFullWidthRow;
   rowCtx.measureDetail = state.masterDetail.autoDetailHeight ? (id, h) => engine.setDetailHeight(id, h) : undefined;
   rowCtx.toggleRowSelected = rowSelect.toggle;
   rowCtx.setCellValue = (row, col, value) => void commitCellEdit(row.id, col.key, value, 'Cell Edit', 'toggle');

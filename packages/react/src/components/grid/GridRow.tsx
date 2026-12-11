@@ -145,6 +145,9 @@ export interface RowContext<T = Record<string, unknown>> {
   /** Starts a drag on a row's bottom edge to set its height. Absent when users cannot resize rows. */
   rowResizeStart?: (row: GridRowModel<T>, e: React.PointerEvent<HTMLElement>) => void;
   rowResizeClear?: (row: GridRowModel<T>) => void;
+  /** True for a row drawn as one panel by `renderFullWidthRow` */
+  isFullWidthRow?: (row: GridRowModel<T>) => boolean;
+  renderFullWidthRow?: (params: { row: GridRowModel<T>; rowIndex: number }) => React.ReactNode;
   /** Reports the height a detail row's content needs. Set when `masterDetail.autoDetailHeight` is on. */
   measureDetail?: (masterRowId: RowId, height: number) => void;
   /** True for a pinned row that is a row of the data, so it has a menu and a checkbox */
@@ -566,6 +569,24 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           }
           return right;
         })()}
+      </div>
+    );
+  }
+
+  // ---------- Full-width row: one panel in place of the cells ----------
+  if (!pinned && row.kind !== 'group' && row.kind !== 'detail' && !row.total && ctx.renderFullWidthRow && ctx.isFullWidthRow?.(row)) {
+    return (
+      <div
+        className={`cg-row cg-row-fullwidth${selected ? ' cg-row-selected' : ''}${extraClass ? ` ${extraClass}` : ''}`}
+        style={extraStyle ? { ...extraStyle, ...rowStyle } : rowStyle}
+        role="row"
+        aria-rowindex={rowIndex + 2 + layout.bandRows}
+        aria-selected={layout.selectsRows ? selected : undefined}
+        data-ri={rowIndex}
+      >
+        <div className="cg-fullwidth-inner" role="gridcell" aria-colspan={layout.columns.length}>
+          {ctx.renderFullWidthRow({ row, rowIndex })}
+        </div>
       </div>
     );
   }
