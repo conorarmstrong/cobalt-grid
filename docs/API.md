@@ -800,6 +800,17 @@ The cell, header and group events are delegated: the grid adds one listener each
 
 `ColumnEventHandlers` lists the four callbacks.
 
+### Announcements
+
+The grid has one polite live region. It says:
+
+- A sort, a filter, a rejected change and a change made by someone else, as before.
+- A cell edit: `announceEdited` names the column and the new value, cut to 60 characters. A batch, such as a paste or a fill, says `announceCellsChanged` with the count. Undo and redo say `announceUndone` and `announceRedone`.
+- The size of a selection of more than one cell, `announceSelection`, a quarter of a second after it stops changing, so a drag does not read out every size.
+- Anything the grid shows as a notice, such as a value a validator refused or a paste that skipped cells.
+
+Pass `localeText` to change the wording. The text of one cell as it becomes the active cell comes from the cell itself, through `aria-activedescendant`.
+
 ### Overlays and loading cells
 
 `renderOverlay(kind, defaultNode)` is called for each message over the rows. `kind` is `'loading'`, `'empty'` (no rows), `'noMatches'` (filters or search hide every row) or `'error'` (a server-side load failed). `defaultNode` is the built-in content, so you can return it unchanged. The grid keeps the overlay element and its `role`, so the message is still announced. Return `null` to show nothing. The built-in `noMatches` message already has a Clear filters button.

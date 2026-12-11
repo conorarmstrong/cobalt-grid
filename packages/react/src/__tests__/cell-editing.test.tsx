@@ -255,6 +255,8 @@ describe('invalidEdits', () => {
     expect(data(m, 1).name).toBe('Alice');
     expect(editor(m)).toBeNull();
     expect(notice(m)).toBe('Not saved. That name is not allowed');
+    // the same text goes to the live region
+    expect(q(m.container, '.cg-sr-only[aria-live]').textContent).toContain('Not saved. That name is not allowed');
   });
 
   it('paste and fill skip bad cells and count them', () => {

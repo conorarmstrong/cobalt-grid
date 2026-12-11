@@ -101,6 +101,7 @@ import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
 import { useTouchInput } from './grid/useTouchInput.js';
 import { TouchHandles } from './grid/touchHandles.js';
+import { useAnnounceChanges } from './grid/announceChanges.js';
 import { useScrollEvents, type ScrollEventHandlers, type ScrollPosition } from './grid/scrollEvents.js';
 
 export type CobaltGridTheme =
@@ -461,12 +462,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     };
   }, [t]);
 
+  const announceChangesRef = useRef<((changes: CellMutation[], source: string) => void) | null>(null);
   const hook = useCobaltGrid<T>({
     ...(gridOptions as GridOptions<T>),
     columns: resolvedColumns,
     labels: groupLabels,
     defaultRowHeight: effectiveRowHeight,
-    onCellValueChanged,
+    onCellValueChanged: (changes, source) => {
+      announceChangesRef.current?.(changes, source);
+      onCellValueChanged?.(changes, source);
+    },
     onRowsChanged,
     unreadableMessage: (col) => t(unreadableKey(col)),
   });
@@ -529,6 +534,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   const stateRef = useRef(state);
   stateRef.current = state;
+  announceChangesRef.current = useAnnounceChanges<T>({
+    say: setAnnouncement,
+    t,
+    columns: () => stateRef.current.columns,
+    ranges: state.selectionRanges,
+  });
 
   // ---------- Parts that load when first used ----------
   useSyncExternalStore(menusPart.subscribe, menusPart.status, loadStatus);
