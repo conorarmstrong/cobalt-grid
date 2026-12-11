@@ -2420,6 +2420,144 @@
   white-space: nowrap;
 }
 
+/* ==================== FILTER CONTROLS, PANEL AND BUILDER ==================== */
+
+.cg-check-count {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cg-filter-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--cg-text);
+}
+
+.cg-filter-slider label {
+  font-size: 11px;
+  color: var(--cg-text);
+}
+
+.cg-range {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--cg-accent);
+}
+
+.cg-floating-operator {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.cg-floating-operator .cg-floating-filter-input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.cg-floating-operator .cg-floating-operator-select {
+  flex: 0 1 45%;
+  padding: 0 2px;
+}
+
+.cg-filters-panel,
+.cg-filter-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  min-width: 0;
+  color: var(--cg-text);
+}
+
+.cg-filters-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.cg-filters-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--cg-border);
+}
+
+.cg-filters-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--cg-text);
+  text-align: start;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.cg-filters-toggle:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: -2px;
+}
+
+.cg-filters-title {
+  flex: none;
+  font-weight: 500;
+}
+
+.cg-filters-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cg-filters-body {
+  border-bottom: 1px solid var(--cg-border);
+}
+
+.cg-builder-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cg-builder-nested {
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--cg-border-strong);
+}
+
+.cg-builder-head,
+.cg-builder-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.cg-builder-row .cg-input {
+  flex: 1 1 90px;
+  min-width: 0;
+}
+
+.cg-builder-fixed {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
 /* ==================== MOTION AND FORCED COLOURS ==================== */
 
 @media (prefers-reduced-motion: reduce) {

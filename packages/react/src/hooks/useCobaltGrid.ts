@@ -47,6 +47,7 @@ import { useColumnSettings } from './useColumnSettings.js';
 import { useLiveSettings } from './useLiveSettings.js';
 import { useDevWarnings } from './useDevWarnings.js';
 import { usePlugins } from './usePlugins.js';
+import { useFilterOptions } from './useFilterOptions.js';
 import { createTranslator } from '../components/grid/locale.js';
 import {
   canPasteAddRows,
@@ -464,6 +465,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   useLiveSettings(engine, ownsEngine, options);
   useDevWarnings(options);
   usePlugins(engine, options.plugins);
+  useFilterOptions(engine, ownsEngine, options);
 
   useEffect(() => {
     if (options.columns !== prevColsRef.current) {

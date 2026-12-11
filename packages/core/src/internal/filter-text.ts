@@ -69,6 +69,12 @@ export const DATE_OPS: Array<[FilterOperator, FilterOperatorKey]> = [
   ['isNotEmpty', 'opIsNotEmpty'],
 ];
 
+/** Reads the number or date text of a floating filter. A percent filter stores a ratio: 10 and 10% both mean 0.1. */
+export function floatingReader<T>(col: ColumnDef<T>, type: 'number' | 'date'): (x: string) => unknown {
+  const percent = col.dataType === 'percent' && type === 'number';
+  return (x) => (percent ? percentFilterValue(x, col.locale) : type === 'number' ? normalizeNumberText(x.trim(), col.locale) : x);
+}
+
 /**
  * Turns floating-filter text into a filter. Numbers and dates accept `>5`, `>=5`, `<5`,
  * `<=5`, `=5`, `!=5` and `5..10`. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`.
@@ -80,9 +86,7 @@ export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnF
   const colKey = col.key;
 
   if (type === 'number' || type === 'date') {
-    // A percent filter stores a ratio: 10 and 10% both mean 0.1
-    const percent = col.dataType === 'percent' && type === 'number';
-    const num = (x: string) => (percent ? percentFilterValue(x, col.locale) : type === 'number' ? normalizeNumberText(x.trim(), col.locale) : x);
+    const num = floatingReader(col, type);
     if (/^[<>=!]+$/.test(raw)) return null;
     const between = raw.match(/^(.+?)\s*\.\.\s*(.+)$/);
     if (between) return { colKey, operator: 'between', value: num(between[1]), valueTo: num(between[2]) };

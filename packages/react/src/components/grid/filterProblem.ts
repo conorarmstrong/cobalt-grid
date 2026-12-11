@@ -9,6 +9,7 @@ const KEYS: Record<FilterProblem, LocaleKey> = {
   regexTooLong: 'filterProblemRegexTooLong',
   regexUnsafe: 'filterProblemRegexUnsafe',
   unreadableBetween: 'filterProblemUnreadableBetween',
+  unknownRelativeDate: 'filterProblemUnknownRelative',
 };
 
 /** The message for why a filter does nothing useful, in the grid language, or null when it is fine. */

@@ -9,10 +9,12 @@ import {
   naturalCollator,
   paginateRows,
   sortRows,
+  type FilterRowsOptions,
   type QuickSearchCache,
 } from './data-pipeline.js';
 import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
 import { fitWidths } from './column-fit.js';
+import { computeFacets, type FilterFacets } from './filter-facets.js';
 import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
 import {
   changeKey,
@@ -51,6 +53,7 @@ import {
   GridState,
   PinPosition,
   PivotConfig,
+  QuickSearchOptions,
   RowId,
   RowKeyError,
   RowsChangedEvent,
@@ -159,6 +162,7 @@ export class GridEngine<T = Record<string, unknown>> {
     fFilters?: ColumnFilter[];
     fCompound?: CompoundFilter | null;
     fSearch?: string;
+    fOptions?: FilterRowsOptions<T>;
     filtered?: GridRow<T>[];
     sIn?: GridRow<T>[];
     sModel?: SortModelItem[];
@@ -167,6 +171,7 @@ export class GridEngine<T = Record<string, unknown>> {
   } = {};
   private searchCache: QuickSearchCache = new WeakMap();
   private searchCacheCols: ColumnDef<T>[] | null = null;
+  private searchCacheOptions: FilterRowsOptions<T> | undefined;
 
   private batchDepth = 0;
   private pendingRows = false;
@@ -293,6 +298,13 @@ export class GridEngine<T = Record<string, unknown>> {
       },
       totals: { groupTotals: options.groupTotals ?? null, grandTotal: options.grandTotal ?? null },
     };
+    if (options.ignoreAccents || options.searchOptions || options.externalFilter) {
+      this.state.filterOptions = {
+        ignoreAccents: options.ignoreAccents,
+        search: options.searchOptions,
+        external: options.externalFilter,
+      };
+    }
 
     if (options.serverSide) {
       this.ssrm = this.makeServerModel(options.serverSide);
@@ -774,13 +786,15 @@ export class GridEngine<T = Record<string, unknown>> {
       c.fCols === s.columns &&
       c.fFilters === s.filters &&
       c.fCompound === s.compoundFilter &&
-      c.fSearch === s.quickSearch
+      c.fSearch === s.quickSearch &&
+      c.fOptions === s.filterOptions
     ) {
       filtered = c.filtered;
     } else {
-      if (this.searchCacheCols !== s.columns) {
+      if (this.searchCacheCols !== s.columns || this.searchCacheOptions !== s.filterOptions) {
         this.searchCache = new WeakMap();
         this.searchCacheCols = s.columns;
+        this.searchCacheOptions = s.filterOptions;
       }
       filtered = filterRows(
         s.rawRows,
@@ -788,13 +802,15 @@ export class GridEngine<T = Record<string, unknown>> {
         s.filters,
         s.compoundFilter,
         s.quickSearch,
-        this.searchCache
+        this.searchCache,
+        s.filterOptions
       );
       c.fRaw = s.rawRows;
       c.fCols = s.columns;
       c.fFilters = s.filters;
       c.fCompound = s.compoundFilter;
       c.fSearch = s.quickSearch;
+      c.fOptions = s.filterOptions;
       c.filtered = filtered;
     }
 
@@ -814,7 +830,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   private filterRowsNow(rows: GridRow<T>[]): GridRow<T>[] {
     const s = this.state;
-    return filterRows(rows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.searchCache);
+    return filterRows(rows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.searchCache, s.filterOptions);
   }
 
   /** The hold if it still applies, otherwise null with the hold dropped */
@@ -1492,6 +1508,17 @@ export class GridEngine<T = Record<string, unknown>> {
     return out;
   }
 
+  /**
+   * How many rows hold each value of a column, and its smallest and largest value, among the rows
+   * that pass every other filter, quick search and `externalFilter`. A server-side grid has none of this and gets empty counts.
+   */
+  public getFilterFacets(colKey: ColumnKey): FilterFacets {
+    const col = this.getColumn(colKey);
+    if (!col || this.ssrm) return { counts: new Map(), min: null, max: null };
+    const s = this.state;
+    return computeFacets(s.rawRows, s.columns, s.filters, s.compoundFilter, s.quickSearch, s.filterOptions, col);
+  }
+
   // ==================== DATA MUTATIONS ====================
 
   private touchData(): void {
@@ -2150,6 +2177,31 @@ export class GridEngine<T = Record<string, unknown>> {
   public setQuickSearch(query: string): void {
     this.state.quickSearch = query;
     this.state.pagination = { ...this.state.pagination, pageIndex: 0 };
+    this.recompute(true);
+  }
+
+  /** Changes how filters and quick search match, then filters again. Leave a setting out to go back to its default. */
+  public setFilterOptions(options: { ignoreAccents?: boolean; searchOptions?: QuickSearchOptions; externalFilter?: ((row: GridRow<T>) => boolean) | null }): void {
+    const prev = this.state.filterOptions;
+    const next: FilterRowsOptions<T> = {
+      ignoreAccents: options.ignoreAccents,
+      search: options.searchOptions,
+      external: options.externalFilter,
+    };
+    const same = prev
+      ? prev.ignoreAccents === next.ignoreAccents && prev.search === next.search && prev.external === next.external
+      : !next.ignoreAccents && !next.search && !next.external;
+    if (same) return;
+    this.state.filterOptions = next.ignoreAccents || next.search || next.external ? next : undefined;
+    this.state.pagination = { ...this.state.pagination, pageIndex: 0 };
+    this.recompute(true);
+  }
+
+  /** Runs `externalFilter` again. Call it after something the function reads has changed. */
+  public refreshExternalFilter(): void {
+    const prev = this.state.filterOptions;
+    if (!prev?.external) return;
+    this.state.filterOptions = { ...prev };
     this.recompute(true);
   }
 

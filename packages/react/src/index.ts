@@ -48,6 +48,7 @@ export type { BeforeActionParams } from './components/grid/beforeAction.js';
 export type { NavigateParams, NavigateResult } from './components/grid/navigateCallback.js';
 export type { KeyboardShortcuts, ShortcutAction, ShortcutKeys } from './components/grid/shortcuts.js';
 export type { PagerParams, PageSizeOption } from './components/grid/Pager.js';
+export * from './components/FilterPanels.js';
 export type {
   CellEditRequestParams,
   CheckEditsParams,
