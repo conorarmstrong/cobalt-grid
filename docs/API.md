@@ -305,18 +305,17 @@ interface RemoteCursor {
 | `fitColumns` | `'width' \| 'content'` | none | Live. `'width'` scales the columns that can be resized so that together they fill the grid, as the grid or the window changes size. Columns with `resizable: false`, columns with `flex`, and columns the user has resized keep their width and the rest share what is left, within each column's `minWidth` and `maxWidth`. Turning it off brings back the set widths. `'content'` fits columns to what they hold once, when rows first arrive, as `api.autoSizeColumns` does. A column the user resized is left alone. Neither counts as the user's own resize. |
 | `sortModel` | `SortModelItem[]` | `[]` | Initial value, or controlled with `onSortModelChange`. See [Controlled props](#controlled-props). |
 | `filters` | `ColumnFilter[]` | `[]` | Initial value, or controlled with `onFiltersChange`. See [Controlled props](#controlled-props). |
-| `compoundFilter` | `CompoundFilter \| null` | `null` | Initial value only. |
+| `compoundFilter` | `CompoundFilter \| null` | `null` | Live. A changed filter is applied, compared by its content, and removing it clears the filter. Ignored when you pass your own `engine`. |
 | `quickSearch` | `string` | `''` | Initial value, or controlled with `onQuickSearchChange`. See [Controlled props](#controlled-props). |
 | `pagination` | `Partial<PaginationState>` | `{ enabled: false, pageIndex: 0, pageSize: 50 }` | Initial value, or controlled with `onPaginationChange`. See [Controlled props](#controlled-props). |
 | `grouping` | `Partial<GroupingState>` | `{ columns: [], expandedGroups: {}, defaultExpanded: true }` | Initial value, or controlled with `onGroupingChange`. See [Controlled props](#controlled-props). |
-| `treeData` | `Partial<TreeDataConfig<T>>` | `{ enabled: false, defaultExpanded: true }` | Initial value only. |
+| `treeData` | `Partial<TreeDataConfig<T>>` | `{ enabled: false, defaultExpanded: true }` | Live. A change calls `engine.setTreeData`. An inline object with the same settings is not a change, but a new function such as `getDataPath` is, so wrap it in `useCallback`. Removing the prop turns tree data off. Ignored when you pass your own `engine`. |
 | `pivot` | `Partial<PivotConfig>` | `{ enabled: false, showRowTotals: true, showGrandTotal: true }` | Initial value, or controlled with `onPivotChange`. See [Controlled props](#controlled-props). |
-| `masterDetail` | `Partial<MasterDetailConfig<T>>` | `{ enabled: false, detailHeight: 220 }` | Initial value only in the React component. The engine has `setMasterDetail`, which the element uses. |
+| `masterDetail` | `Partial<MasterDetailConfig<T>>` | `{ enabled: false, detailHeight: 220 }` | Live. A change calls `engine.setMasterDetail`, with the same rules as `treeData`. Removing the prop turns master-detail off. Ignored when you pass your own `engine`. |
 | `maxUndoHistory` | `number` | `100` | Initial value only. |
-| `serverSide` | `ServerDataSource<T>` | none | Initial value only. Create the data source once, for example with `useMemo`. |
 | `groupTotals` | `'top' \| 'bottom'` | none | A totals row at that end of each open group. Follows the prop when it changes. See [Group and grand totals](#group-and-grand-totals). |
 | `grandTotal` | `'top' \| 'bottom'` | none | A pinned totals row for the filtered rows, over all pages. Follows the prop when it changes. See [Group and grand totals](#group-and-grand-totals). |
-| `serverSide` | `ServerDataSource<T>` | none | Initial value only. Create the data source once, for example with `useMemo`. The engine has `setServerSide` to swap it later. |
+| `serverSide` | `ServerDataSource<T>` | none | Live. A new object calls `engine.setServerSide`, which drops the blocks fetched so far. Create the data source once, for example with `useMemo`, or every render will reload. Removing it goes back to client rows. Ignored when you pass your own `engine`. |
 
 "Initial value only" means the engine is created once from the first render's props. To change these later, call the engine through `apiRef` or `onGridReady`, for example `api.engine.setPivot({ enabled: true, ... })`.
 
