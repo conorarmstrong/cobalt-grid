@@ -45,6 +45,8 @@ export interface CellRendererParams<T = Record<string, unknown>> {
   column: ColumnDef<T>;
   rowIndex: number;
   colIndex: number;
+  /** The grid's `context` prop */
+  context?: unknown;
 }
 
 export interface CellEditorParams<T = Record<string, unknown>> {
@@ -69,6 +71,8 @@ export interface CellEditorParams<T = Record<string, unknown>> {
   draft?: unknown;
   /** In row editing, call with the editor's value as it changes, so it survives being scrolled out of view */
   onDraft?: (value: unknown) => void;
+  /** The grid's `context` prop */
+  context?: unknown;
 }
 
 /** What a column's `filterComponent` is given. */
@@ -121,7 +125,9 @@ export interface RowContext<T = Record<string, unknown>> {
   getColumnTitle: (colKey: string) => string;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
   renderDetailRow?: (row: GridRowModel<T>) => React.ReactNode;
-  renderLoadingCell?: (params: { rowIndex: number; colIndex: number; column: ColumnDef<T> }) => React.ReactNode;
+  renderLoadingCell?: (params: { rowIndex: number; colIndex: number; column: ColumnDef<T>; context?: unknown }) => React.ReactNode;
+  /** The grid's `context` prop */
+  context?: unknown;
   treeEnabled: boolean;
   treeAggregate: boolean;
   masterDetailEnabled: boolean;
@@ -505,7 +511,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     const cells: React.ReactNode[] = [];
     // The grey bar, or what `renderLoadingCell` gives
     const skeleton = (ci: number, width: string): React.ReactNode =>
-      ctx.renderLoadingCell?.({ rowIndex, colIndex: ci, column: layout.columns[ci] }) ?? (
+      ctx.renderLoadingCell?.({ rowIndex, colIndex: ci, column: layout.columns[ci], context: ctx.context }) ?? (
         <span className="cg-skeleton" style={{ width }} />
       );
     const pushSkeleton = (ci: number, style: React.CSSProperties, cls: string) => {
@@ -669,6 +675,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         column: col,
         commit: (v, move) => ctx.commitEdit(rowIndex, ci, v, move ?? null),
         cancel: ctx.cancelEdit,
+        context: ctx.context,
         ...ctx.editorExtras?.(row, col),
       };
       content = reactCol.cellEditor ? (
@@ -693,7 +700,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       }
       const rendererParams: CellRendererParams<T> | null =
         reactCol.cellRenderer || ctx.renderCell
-          ? { value, formattedValue: formatted, row, column: col, rowIndex, colIndex: ci }
+          ? { value, formattedValue: formatted, row, column: col, rowIndex, colIndex: ci, context: ctx.context }
           : null;
 
       let inner: React.ReactNode;

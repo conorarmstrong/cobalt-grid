@@ -150,6 +150,8 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   findPrevious: () => void;
   /** Close the find bar and clear the highlights. */
   closeFind: () => void;
+  /** The grid's `context` prop, as it is now. For callbacks that are given `api` but not `context`. */
+  getContext: () => unknown;
 }
 
 export interface ContextMenuParams<T = Record<string, unknown>> {
@@ -174,6 +176,8 @@ export interface LoadingCellParams<T = Record<string, unknown>> {
   rowIndex: number;
   colIndex: number;
   column: ColumnDef<T>;
+  /** The grid's `context` prop */
+  context?: unknown;
 }
 
 export interface CobaltGridProps<T = Record<string, unknown>>
@@ -1180,6 +1184,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     exportNowRef.current(format, options);
   }, [showNotice, t]);
 
+  const contextRef = useRef(context);
+  contextRef.current = context;
+
   // ---------- Imperative API (stable object, live getters) ----------
   const api = useMemo<CobaltGridApi<T>>(() => {
     const target = {
@@ -1212,6 +1219,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       findNext: () => findRef.current.findNext(),
       findPrevious: () => findRef.current.findPrevious(),
       closeFind: () => findRef.current.closeFind(),
+      getContext: () => contextRef.current,
     };
     return new Proxy(target, {
       get(obj, prop: string) {
@@ -1333,6 +1341,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.renderCell = renderCell;
   rowCtx.renderDetailRow = renderDetailRow;
   rowCtx.renderLoadingCell = renderLoadingCell;
+  rowCtx.context = context;
   rowCtx.treeEnabled = state.treeData.enabled;
   rowCtx.treeAggregate = Boolean(state.treeData.aggregate);
   rowCtx.masterDetailEnabled = state.masterDetail.enabled;

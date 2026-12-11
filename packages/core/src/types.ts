@@ -219,6 +219,8 @@ export interface ColumnDef<T = Record<string, unknown>> {
    * label. An object can also show an aggregate of the rows that pass the filters.
    */
   footer?: string | ColumnFooter<T>;
+  /** Your own notes on the column. The grid never reads them. They come back in every callback that gets the column. */
+  meta?: Record<string, unknown>;
 }
 
 /** What `ColumnFooter.format` is given. */
