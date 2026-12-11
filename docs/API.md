@@ -52,7 +52,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | Name | Package | Description |
 | --- | --- | --- |
 | `preload(...parts)` | all three | Loads parts before they are needed, or every part when none is named. Resolves when they are ready and rejects if one cannot be loaded. |
-| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'columns'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'columns'` is the code for header drags that pin and hide, `selectColumnOnHeaderClick`, `headerHeight: 'auto'`, `headerComponent` and `columnGroupShow`. |
 | `CorePart` | core, web-components | `'formulas' \| 'export'`. What `preload` takes elsewhere. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
 | `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |

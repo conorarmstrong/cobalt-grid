@@ -1,7 +1,6 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { GridRow } from '@cobalt-grid/core';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
 
@@ -78,13 +77,6 @@ const click = (el: Element) =>
   act(() => {
     el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   });
-function press(el: Element, key: string): KeyboardEvent {
-  const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
-  act(() => {
-    el.dispatchEvent(ev);
-  });
-  return ev;
-}
 const cellText = (m: Mounted, ri: number, ci: number) => q(m.container, `.cg-body [data-ri="${ri}"] [data-ci="${ci}"]`)?.textContent;
 
 const clickWith = (el: Element, init: MouseEventInit) =>
@@ -287,13 +279,15 @@ describe('columnGroupShow', () => {
   const shown = (m: Mounted) => state(m).visibleColumns.map((c) => c.key);
   const band = (m: Mounted) => qa(m.container, '.cg-header-band').find((b) => b.textContent === 'Sales') as HTMLElement;
 
-  it('starts open: closed-only columns are hidden', () => {
+  it('starts open: closed-only columns are hidden', async () => {
     const m = mount({ columns: COLS_G });
+    await act(async () => {});
     expect(shown(m)).toEqual(['a', 'n', 'detail']);
   });
 
-  it('collapsing swaps them, and expanding swaps them back', () => {
+  it('collapsing swaps them, and expanding swaps them back', async () => {
     const m = mount({ columns: COLS_G });
+    await act(async () => {});
     click(band(m));
     expect(shown(m)).toEqual(['a', 'n', 'sum']);
     click(band(m));
@@ -361,16 +355,18 @@ describe('dragToPin and dragToHide', () => {
   const rect = (el: Element, r: { left: number; right: number; top: number; bottom: number }) => {
     el.getBoundingClientRect = () => ({ ...r, x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top, toJSON: () => ({}) }) as DOMRect;
   };
-  const setup = (props: Partial<Props>) => {
+  const setup = async (props: Partial<Props>) => {
     const m = mount({ columns: [...COLS, { key: 'id', title: 'Id', width: 100 }], ...props });
     const root = q(m.container, '.cg-root') as HTMLElement;
     rect(viewport(m), { left: 0, right: 500, top: 0, bottom: 300 });
     rect(root, { left: 0, right: 500, top: 0, bottom: 300 });
+    // The drag code loads on first use
+    await act(async () => {});
     return { m, root };
   };
 
-  it('does nothing without the props', () => {
-    const { m, root } = setup({});
+  it('does nothing without the props', async () => {
+    const { m, root } = await setup({});
     dragEvent('dragstart', header(m, 'n'));
     dragEvent('dragover', header(m, 'a'), { clientX: 5, clientY: 20 });
     expect(root.className).not.toContain('cg-drag-pin');
@@ -378,8 +374,8 @@ describe('dragToPin and dragToHide', () => {
     expect(state(m).pinnedColumns.n).toBeUndefined();
   });
 
-  it('pins at the start and end edges, and shows where', () => {
-    const { m, root } = setup({ dragToPin: true });
+  it('pins at the start and end edges, and shows where', async () => {
+    const { m, root } = await setup({ dragToPin: true });
     dragEvent('dragstart', header(m, 'n'));
     const over = dragEvent('dragover', header(m, 'a'), { clientX: 10, clientY: 20 });
     expect(over.defaultPrevented).toBe(true);
@@ -395,8 +391,8 @@ describe('dragToPin and dragToHide', () => {
     expect(state(m).pinnedColumns.id).toBe('right');
   });
 
-  it('mid-grid is an ordinary drag, and a lockPinned column is not pinned', () => {
-    const { m, root } = setup({ dragToPin: true, columns: [{ key: 'a', title: 'A', width: 100, lockPinned: true }, COLS[1]] });
+  it('mid-grid is an ordinary drag, and a lockPinned column is not pinned', async () => {
+    const { m, root } = await setup({ dragToPin: true, columns: [{ key: 'a', title: 'A', width: 100, lockPinned: true }, COLS[1]] });
     dragEvent('dragstart', header(m, 'a'));
     dragEvent('dragover', header(m, 'n'), { clientX: 10, clientY: 20 });
     expect(root.className).not.toContain('cg-drag-pin');
@@ -408,8 +404,8 @@ describe('dragToPin and dragToHide', () => {
     expect(root.className).not.toContain('cg-drag-pin');
   });
 
-  it('hides a column dropped outside the grid, and not one dropped inside it', () => {
-    const { m } = setup({ dragToHide: true });
+  it('hides a column dropped outside the grid, and not one dropped inside it', async () => {
+    const { m } = await setup({ dragToHide: true });
     dragEvent('dragstart', header(m, 'n'));
     dragEvent('dragover', header(m, 'a'), { clientX: 250, clientY: 20 });
     dragEvent('dragend', header(m, 'n'), { dataTransfer: { dropEffect: 'none' } });
@@ -420,8 +416,8 @@ describe('dragToPin and dragToHide', () => {
     expect(state(m).hiddenColumns.has('n')).toBe(true);
   });
 
-  it('keeps the last column and honours lockVisible', () => {
-    const { m } = setup({ dragToHide: true, columns: [{ key: 'a', title: 'A', width: 100, lockVisible: true }, COLS[1]] });
+  it('keeps the last column and honours lockVisible', async () => {
+    const { m } = await setup({ dragToHide: true, columns: [{ key: 'a', title: 'A', width: 100, lockVisible: true }, COLS[1]] });
     dragEvent('dragstart', header(m, 'a'));
     dragEvent('dragover', document.body, { clientX: 900, clientY: 20 });
     dragEvent('dragend', header(m, 'a'), { dataTransfer: { dropEffect: 'none' } });
@@ -459,16 +455,18 @@ describe('wrapHeader, headerOrientation and headerHeight auto', () => {
     expect(q(header(m, 'id'), '.cg-header-label')?.className).not.toContain('cg-header-wrap');
   });
 
-  it('auto grows the row to the tallest wrapped label, and a number is used as given', () => {
+  it('auto grows the row to the tallest wrapped label, and a number is used as given', async () => {
     const wrapped: CobaltGridColumn<Rec>[] = [{ key: 'a', title: 'A long title', width: 60, wrapHeader: true }, COLS[1]];
     const auto = mount({ columns: wrapped, headerHeight: 'auto' });
+    await act(async () => {});
     expect(head(auto).style.getPropertyValue('--cg-header-height')).toBe('54px');
     const fixed = mount({ columns: wrapped, headerHeight: 70 });
     expect(head(fixed).style.getPropertyValue('--cg-header-height')).toBe('70px');
   });
 
-  it('auto follows a vertical label, and sets nothing when no column needs room', () => {
+  it('auto follows a vertical label, and sets nothing when no column needs room', async () => {
     const vertical = mount({ columns: [{ key: 'a', title: 'Quarterly total', width: 40, headerOrientation: 'vertical' }, COLS[1]], headerHeight: 'auto' });
+    await act(async () => {});
     expect(head(vertical).style.getPropertyValue('--cg-header-height')).toBe('104px');
     const plain = mount({ headerHeight: 'auto' });
     expect(head(plain).style.getPropertyValue('--cg-header-height')).toBe('');
@@ -535,7 +533,7 @@ describe('headerComponent', () => {
 });
 
 describe('api.resetColumns', () => {
-  it('puts the layout back, opens collapsed groups and keeps the sort', () => {
+  it('puts the layout back, opens collapsed groups and keeps the sort', async () => {
     const m = mount({
       columns: [
         { key: 'a', title: 'A', width: 100 },
@@ -544,6 +542,7 @@ describe('api.resetColumns', () => {
         { key: 'sum', title: 'Sum', width: 100, groupHeader: 'Sales', columnGroupShow: 'closed' },
       ],
     });
+    await act(async () => {});
     act(() => m.api.engine.setColumnWidth('a', 250));
     act(() => m.api.engine.moveColumn('a', 'n'));
     click(qa(m.container, '.cg-header-band').find((b) => b.textContent === 'Sales') as HTMLElement);

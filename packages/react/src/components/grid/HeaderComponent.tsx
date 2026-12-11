@@ -42,7 +42,7 @@ interface Inputs<T> {
 }
 
 /** The parameters for a `headerComponent`, with the grid's own controls built for it to place. */
-export function headerComponentParams<T>(i: Inputs<T>): HeaderComponentParams<T> {
+function headerComponentParams<T>(i: Inputs<T>): HeaderComponentParams<T> {
   const { col, t } = i;
   return {
     column: col,
@@ -92,4 +92,9 @@ export function headerComponentParams<T>(i: Inputs<T>): HeaderComponentParams<T>
       </button>
     ) : null,
   };
+}
+
+/** The content of a header cell drawn by the column's `headerComponent`. */
+export function renderHeaderComponent<T>(i: Inputs<T> & { render: (params: HeaderComponentParams<T>) => React.ReactNode }): React.ReactNode {
+  return i.render(headerComponentParams(i));
 }

@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import { groupShowPlan, hiddenByGroupShow, showGroupKey } from '@cobalt-grid/core/internal';
 import type { ColumnDef, GridEngine } from '@cobalt-grid/core';
 
@@ -24,20 +23,15 @@ export function hideClosedGroupColumns<T>(engine: GridEngine<T>, all: ColumnDef<
 
 /**
  * Puts each column that sets `columnGroupShow` in the state its group is in, the first time the
- * column appears. Groups start open, so a `'closed'` column starts hidden.
+ * column appears. Groups start open, so a `'closed'` column starts hidden. `seen` holds the
+ * columns already placed.
  */
-export function useGroupShowStart<T>(engine: GridEngine<T>, columns: ColumnDef<T>[], collapsed: Record<string, boolean>): void {
-  const seen = useRef<Set<string>>(new Set());
-  const collapsedRef = useRef(collapsed);
-  collapsedRef.current = collapsed;
-  useEffect(() => {
-    const fresh = columns.filter((c) => c.columnGroupShow && showGroupKey(c) !== '' && !seen.current.has(c.key));
-    if (fresh.length === 0) return;
-    const hide: string[] = [];
-    for (const c of fresh) {
-      seen.current.add(c.key);
-      if (hiddenByGroupShow(c, collapsedRef.current[showGroupKey(c)] === true)) hide.push(c.key);
-    }
-    if (hide.length > 0) engine.setColumnsHidden(hide, true);
-  }, [engine, columns]);
+export function startGroupShow<T>(engine: GridEngine<T>, columns: ColumnDef<T>[], seen: Set<string>, collapsed: Record<string, boolean>): void {
+  const hide: string[] = [];
+  for (const c of columns) {
+    if (!c.columnGroupShow || showGroupKey(c) === '' || seen.has(c.key)) continue;
+    seen.add(c.key);
+    if (hiddenByGroupShow(c, collapsed[showGroupKey(c)] === true)) hide.push(c.key);
+  }
+  if (hide.length > 0) engine.setColumnsHidden(hide, true);
 }

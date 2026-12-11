@@ -1,5 +1,5 @@
-import React, { memo, useEffect, useRef, useState } from 'react';
-import type { ColumnDef, ColumnFilter, GridEngine, GridState } from '@cobalt-grid/core';
+import React, { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { ColumnDef, ColumnFilter, GridEngine, GridState, SortDirection } from '@cobalt-grid/core';
 import { COMPONENT_FILTER_OPERATOR, filterConditions } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import {
@@ -15,7 +15,7 @@ import { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
 import { selectionSummary } from './rowSelection.js';
 import { HeaderBands } from './HeaderBands.js';
-import { headerComponentParams } from './HeaderComponent.js';
+import { columnsPart } from '../lazyParts.js';
 
 export const COLUMN_DRAG_MIME = 'application/x-cg-column';
 
@@ -203,6 +203,27 @@ function HeaderInner<T>({
     };
   };
 
+  // A header component builds its controls with code that loads on first use. The title shows until then.
+  useSyncExternalStore(columnsPart.subscribe, columnsPart.status, () => 'idle' as const);
+  const customHeader = (col: CobaltGridColumn<T>, sort: { direction: SortDirection; order: number } | null, filtered: boolean) => {
+    const loaded = columnsPart.get();
+    if (!loaded || !col.headerComponent) {
+      columnsPart.request();
+      return col.title;
+    }
+    return loaded.renderHeaderComponent({
+      render: col.headerComponent,
+      col,
+      t,
+      sort,
+      sortCount: state.sortModel.length,
+      filtered,
+      menuOn: enableColumnMenu && !col.suppressMenu,
+      toggleSort: (multi) => engine.toggleSort(col.key, multi ?? false),
+      openMenu: (anchor, tab) => ctx.openMenu(col, anchor.getBoundingClientRect(), tab),
+    });
+  };
+
   const renderHeaderCell = (ci: number) => {
     const col = layout.columns[ci] as CobaltGridColumn<T>;
     const { style, cls } = zoneStyle(ci);
@@ -271,18 +292,7 @@ function HeaderInner<T>({
       >
         <span className={`cg-header-label${col.wrapHeader ? ' cg-header-wrap' : ''}`}>
           {col.headerComponent
-            ? col.headerComponent(
-                headerComponentParams({
-                  col,
-                  t,
-                  sort: sortItem ? { direction: sortItem.direction, order: sortIdx + 1 } : null,
-                  sortCount: state.sortModel.length,
-                  filtered: hasFilter,
-                  menuOn: enableColumnMenu && !col.suppressMenu,
-                  toggleSort: (multi) => engine.toggleSort(col.key, multi ?? false),
-                  openMenu: (anchor, tab) => ctx.openMenu(col, anchor.getBoundingClientRect(), tab),
-                })
-              )
+            ? customHeader(col, sortItem ? { direction: sortItem.direction, order: sortIdx + 1 } : null, hasFilter)
             : col.headerRenderer
               ? col.headerRenderer(col)
               : col.title}

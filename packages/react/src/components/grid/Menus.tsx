@@ -403,7 +403,6 @@ export function ColumnsPanel<T>({ engine, state, t }: ColumnsPanelProps<T>) {
 
   const needle = search.trim().toLowerCase();
   const shown = needle ? ordered.filter((c) => c.title.toLowerCase().includes(needle)) : ordered;
-  const keys = shown.map((c) => c.key);
 
   return (
     <div className="cg-columns-panel">

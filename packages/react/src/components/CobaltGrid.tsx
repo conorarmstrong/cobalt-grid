@@ -58,7 +58,6 @@ import {
 import { focusRowActions } from './grid/ActionsCell.js';
 import { unreadableKey } from './grid/richColumns.js';
 import { columnsToToggle } from './grid/groupCollapse.js';
-import { hideClosedGroupColumns, toggleGroupShow, useGroupShowStart } from './grid/groupShow.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
 import { useHeaderFocus } from './grid/headerFocus.js';
 import { formulaBarText, percentToRatio } from '@cobalt-grid/core/internal';
@@ -96,8 +95,7 @@ import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './gr
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowSelection } from './grid/rowSelection.js';
 import { headerSizeStyle, useAutoHeaderHeight } from './grid/headerSizing.js';
-import { useColumnDragActions } from './grid/columnDragActions.js';
-import { useColumnSelect } from './grid/columnSelect.js';
+import { resetGroupShow, toggleGroupShow, useColumnDragActions, useColumnSelect, useGroupShowStart } from './grid/useColumnParts.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
 import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
 import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
@@ -1236,7 +1234,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       resetColumns: (parts?: ColumnResetPart[]) => {
         engine.batch(() => {
           engine.resetColumns(parts);
-          if (!parts || parts.includes('visibility')) hideClosedGroupColumns(engine, stateRef.current.columns);
+          if (!parts || parts.includes('visibility')) resetGroupShow(engine, stateRef.current.columns);
         });
         if (!parts || parts.includes('visibility')) setCollapsedGroups({});
       },
