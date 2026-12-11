@@ -163,6 +163,13 @@ export interface ColumnDef<T = Record<string, unknown>> {
   comparator?: (a: unknown, b: unknown, rowA: GridRow<T>, rowB: GridRow<T>) => number;
   /** Aggregation function for grouping / pivot / summary */
   aggFunc?: AggregationFnName | CustomAggregationFn<T>;
+  /**
+   * With `aggFunc`, shows the total of a group as text in percent of a whole: `'percentOfTotal'` of
+   * the same aggregate over every row, `'percentOfParent'` of the group it sits in, which is the
+   * whole for the top level. Needs a number result. Row groups only, not tree, pivot or server-side
+   * groups. The grand total row keeps its own value.
+   */
+  totalAs?: 'percentOfTotal' | 'percentOfParent';
   /** Options for 'select' or 'badge' column types */
   options?: SelectOption[];
   /** Currency code for 'currency' dataType. Defaults to the grid's `currency`, then 'USD'. */

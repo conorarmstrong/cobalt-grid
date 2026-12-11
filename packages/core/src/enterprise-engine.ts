@@ -3,6 +3,7 @@ import { filterRows, getCellValue } from './data-pipeline.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
 import { groupByValue } from './group-by.js';
+import { percentOfWhole } from './percent-totals.js';
 import { computeStatAggregation, isStatAggregation } from './stat-aggregations.js';
 import { ServerGroupTree } from './server-groups.js';
 import { querySignature, resolveLevelSize } from './server-total.js';
@@ -158,11 +159,19 @@ export function buildGroupedRows<T = Record<string, unknown>>(
   const aggCols = columns.filter((c) => c.aggFunc !== undefined);
   const usedKeys = new Set<string>();
 
+  // Worked out only for columns that ask for percentages: the aggregate of every row
+  const wholeOf = (items: GridRow<T>[], col: ColumnDef<T>): unknown =>
+    computeAggregation(col.aggFunc!, items.map((r) => getCellValue(r, col)), items);
+  const asPercent = aggCols.filter((c) => c.totalAs !== undefined);
+  const rootAgg: Record<string, unknown> = {};
+  for (const c of asPercent) rootAgg[c.field ?? c.key] = wholeOf(rows, c);
+
   const buildLevel = (
     levelRows: GridRow<T>[],
     depth: number,
     parentGroupKey: string,
-    out: GridRow<T>[]
+    out: GridRow<T>[],
+    parentAgg: Record<string, unknown> = rootAgg
   ): void => {
     const groupCol = groupCols[depth];
     const buckets = new Map<string | symbol, { value: unknown; items: GridRow<T>[] }>();
@@ -197,6 +206,13 @@ export function buildGroupedRows<T = Record<string, unknown>>(
         for (let i = 0; i < bucket.items.length; i++) vals[i] = getCellValue(bucket.items[i], aggCol);
         summaryData[aggCol.field ?? aggCol.key] = computeAggregation(aggCol.aggFunc!, vals, bucket.items);
       }
+      // What the children compare themselves to, before any column turns its total into a percentage
+      const ownAgg: Record<string, unknown> = {};
+      for (const c of asPercent) {
+        const f = c.field ?? c.key;
+        ownAgg[f] = summaryData[f];
+        summaryData[f] = percentOfWhole(ownAgg[f], c.totalAs === 'percentOfParent' ? parentAgg[f] : rootAgg[f], c);
+      }
       // The grouped column's own cell always shows the group label, even if it also has an aggFunc.
       summaryData[groupCol.field ?? groupCol.key] = displayValue;
 
@@ -230,7 +246,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
         if (options.totals === 'top') out.push(totalRow);
       }
       if (!isLast) {
-        buildLevel(bucket.items, depth + 1, groupKey, out);
+        buildLevel(bucket.items, depth + 1, groupKey, out, ownAgg);
       } else {
         for (const leaf of bucket.items) {
           out.push({ ...leaf, depth: depth + 1 });
