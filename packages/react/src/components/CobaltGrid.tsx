@@ -331,6 +331,7 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
 }
 
 // Declared apart so these props do not touch the lists above
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export interface CobaltGridProps<T = Record<string, unknown>> {
   /**
    * Your own data, given back as `context` to the renderers, editors, footers and loading cells, and by
