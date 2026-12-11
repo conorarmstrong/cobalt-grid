@@ -60,6 +60,7 @@ import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
 import { useHeaderFocus } from './grid/headerFocus.js';
 import { formulaBarText, percentToRatio } from '@cobalt-grid/core/internal';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
+import { selectedRowRanges, selectedRowsText } from './grid/copyRows.js';
 import { writeClipboardText } from '@cobalt-grid/core/internal';
 import type {
   CopyBeforeParams,
@@ -147,6 +148,12 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   findPrevious: () => void;
   /** Close the find bar and clear the highlights. */
   closeFind: () => void;
+  /**
+   * Copies the selected rows to the clipboard as tab-separated text, in view order, with the visible
+   * columns. Selected rows on other pages, and group rows, are left out. `onBeforeCopy` can stop it.
+   * Resolves with true when the text reached the clipboard.
+   */
+  copySelectedRows: (options?: { headers?: boolean }) => Promise<boolean>;
 }
 
 export interface ContextMenuParams<T = Record<string, unknown>> {
@@ -1190,6 +1197,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       findNext: () => findRef.current.findNext(),
       findPrevious: () => findRef.current.findPrevious(),
       closeFind: () => findRef.current.closeFind(),
+      copySelectedRows: (options?: { headers?: boolean }) => copySelectedRowsRef.current(options?.headers === true),
     };
     return new Proxy(target, {
       get(obj, prop: string) {
@@ -1605,6 +1613,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const text = copyRangeToTSV(range, withHeaders, true);
     const hook = kind === 'copy' ? props.onBeforeCopy : props.onBeforeCut;
     return hook?.({ text, range }) === false ? null : text;
+  };
+  /** Copies the selected rows on show. False when none is on show, `onBeforeCopy` stopped it or the browser refused. */
+  const copySelectedRowsRef = useRef<(headers: boolean) => Promise<boolean>>(async () => false);
+  copySelectedRowsRef.current = async (headers) => {
+    const found = selectedRowsText(stateRef.current, (range, h) => copyRangeToTSV(range, h, true), headers);
+    if (!found || props.onBeforeCopy?.({ text: found.text, range: found.range }) === false) return false;
+    return copyText(found.text);
   };
   /** Blanks cells unless `onBeforeDelete` stops it */
   const deleteCells = (ranges: CellRange[]) => {
@@ -2037,6 +2052,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           if (text !== null) write(text);
         },
       },
+      ...(selectedRowRanges(s).length > 0
+        ? [{ key: 'copyRows', label: t('copyRows'), onSelect: () => void copySelectedRowsRef.current(false) }]
+        : []),
       {
         key: 'cut',
         label: t('cut'),

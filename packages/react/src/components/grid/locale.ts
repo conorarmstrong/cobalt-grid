@@ -234,6 +234,7 @@ export const DEFAULT_LOCALE_TEXT = {
   cannotReadObject: 'Could not read this as JSON. The text was kept.',
   rowActionsMore: 'More actions',
   filterTime: 'Time',
+  copyRows: 'Copy selected rows',
   calPrev: 'Prev',
   calNext: 'Next',
   calUndated: 'Undated events',
