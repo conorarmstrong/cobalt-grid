@@ -159,6 +159,7 @@ export const Popover: React.FC<PopoverProps> = ({
 // ==================== MENU LIST ====================
 
 export { MenuList, type MenuEntry } from './menuTree.js';
+export { pinMenuItems, pinnedRowMenu } from './pinMenus.js';
 export { FloatingOperatorFilter } from './FloatingOperator.js';
 
 // ==================== FILTER PANEL ====================

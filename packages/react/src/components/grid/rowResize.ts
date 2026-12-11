@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
-import { drawnScale } from '@cobalt-grid/core/internal';
+import { useEffect, useRef, useState } from 'react';
 import type { GridEngine, GridRow, GridState, RowId } from '@cobalt-grid/core';
+import { rowDragPart } from '../lazyParts.js';
 
 /** What `onRowResized` gets. */
 export interface RowResizedParams {
@@ -19,7 +19,6 @@ export interface CobaltGridRowResizeProps {
 /** The shortest and tallest height a person can give a row, in pixels. */
 export const ROW_RESIZE_MIN = 16;
 export const ROW_RESIZE_MAX = 800;
-const STEP = 10;
 
 export interface RowResize<T> {
   /** Changes whenever a height is set, so row offsets are worked out again */
@@ -30,7 +29,7 @@ export interface RowResize<T> {
   onKey: (e: React.KeyboardEvent) => boolean;
 }
 
-interface Input<T> {
+export interface Input<T> {
   engine: GridEngine<T>;
   stateRef: React.MutableRefObject<GridState<T>>;
   props: CobaltGridRowResizeProps;
@@ -38,77 +37,36 @@ interface Input<T> {
   announce: (height: number | null) => string;
 }
 
-const clamp = (h: number) => Math.min(ROW_RESIZE_MAX, Math.max(ROW_RESIZE_MIN, Math.round(h)));
 
-/** Setting a row's height by dragging its edge or from the keyboard. */
+/**
+ * Setting a row's height by dragging its edge or from the keyboard. What a drag or a key does is in the
+ * row drag part, which loads when `enableRowResize` is on.
+ */
 export function useRowResize<T>(input: Input<T>): RowResize<T> {
   const live = useRef(input);
   live.current = input;
   const [version, setVersion] = useState(0);
-  const drag = useRef<{ id: RowId; y: number; h: number; el: HTMLElement; scale: number } | null>(null);
-
-  const commit = (id: RowId, height: number | null): boolean => {
-    const { engine, props } = live.current;
-    if (!engine.setRowHeight(id, height === null ? null : clamp(height))) return false;
-    setVersion((v) => v + 1);
-    props.onRowResized?.({ rowId: id, height: engine.getRowHeightOverrides().get(id) ?? null });
-    return true;
-  };
-
-  /** The row as drawn now, without the gap under it */
-  const heightOf = (index: number): number => {
-    const { engine } = live.current;
-    return engine.getVirtualizer().getRowHeight(index) - engine.getRowSpacing();
-  };
-
+  const logic = useRef<Omit<RowResize<T>, 'version'> | null>(null);
+  const enabled = Boolean(input.props.enableRowResize);
+  useEffect(() => {
+    if (enabled) rowDragPart.request();
+  }, [enabled]);
+  const part = () => (logic.current ??= rowDragPart.get()?.createRowResize<T>(() => live.current, () => setVersion((v) => v + 1)) ?? null);
   return {
     version,
     start(row, e) {
-      const rowEl = e.currentTarget.closest<HTMLElement>('[data-ri]');
-      if (!rowEl || e.button !== 0) return;
-      const index = Number(rowEl.dataset.ri);
+      const m = part();
+      if (m) return m.start(row, e);
+      // The code is still on its way: the press is the handle's, and nothing else
       e.preventDefault();
       e.stopPropagation();
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-      drag.current = { id: row.id, y: e.clientY, h: heightOf(index), el: rowEl, scale: drawnScale(rowEl) };
-      const target = e.currentTarget;
-      const move = (ev: PointerEvent) => {
-        const d = drag.current;
-        if (d) d.el.style.height = `${clamp(d.h + (ev.clientY - d.y) / d.scale)}px`;
-      };
-      const stop = (ev: PointerEvent) => {
-        target.removeEventListener('pointermove', move);
-        target.removeEventListener('pointerup', stop);
-        target.removeEventListener('pointercancel', stop);
-        const d = drag.current;
-        drag.current = null;
-        if (!d) return;
-        if (ev.type === 'pointercancel') d.el.style.height = `${d.h}px`;
-        else commit(d.id, d.h + (ev.clientY - d.y) / d.scale);
-      };
-      target.addEventListener('pointermove', move);
-      target.addEventListener('pointerup', stop);
-      target.addEventListener('pointercancel', stop);
+      void rowDragPart.load().catch(() => undefined);
     },
     clear(row) {
-      commit(row.id, null);
+      const m = part();
+      if (m) m.clear(row);
+      else void rowDragPart.load().then(() => part()?.clear(row), () => undefined);
     },
-    onKey(e) {
-      const { engine, stateRef, setAnnouncement, announce, props } = live.current;
-      if (!props.enableRowResize || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return false;
-      if (e.key !== 'PageUp' && e.key !== 'PageDown' && e.key !== 'Home') return false;
-      const s = stateRef.current;
-      const at = s.activeCell;
-      const row = at ? s.visibleRows[at.rowIndex] : undefined;
-      if (!at || !row || row.kind === 'group' || row.kind === 'detail' || engine.isServerSide()) return false;
-      e.preventDefault();
-      if (e.key === 'Home') {
-        if (commit(row.id, null)) setAnnouncement(announce(null));
-        return true;
-      }
-      const next = clamp(heightOf(at.rowIndex) + (e.key === 'PageUp' ? STEP : -STEP));
-      if (commit(row.id, next)) setAnnouncement(announce(next));
-      return true;
-    },
+    onKey: (e) => (live.current.props.enableRowResize ? (part()?.onKey(e) ?? false) : false),
   };
 }

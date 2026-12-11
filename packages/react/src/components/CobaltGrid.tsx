@@ -113,7 +113,7 @@ import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
 import { useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
 import { useRowOverscan } from './grid/rowOverscan.js';
-import { pinMenuItems, pinnedRowMenu, useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning.js';
+import { useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning.js';
 import { useRowResize, type CobaltGridRowResizeProps } from './grid/rowResize.js';
 import { useRowSelection } from './grid/rowSelection.js';
 import { headerSizeStyle, useAutoHeaderHeight } from './grid/headerSizing.js';
@@ -1204,6 +1204,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     scrollToCell,
     focus: focusGrid,
     version: findVersion,
+    onLoadFailed: () => showNotice(tRef.current('loadFailed')),
   });
   const findRef = useRef(find);
   findRef.current = find;
@@ -2124,7 +2125,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (!props.enableRowPinning || !(e.target instanceof Element)) return;
     const el = e.target.closest<HTMLElement>('[data-pid]');
     const row = [...stateRef.current.pinnedTopRows, ...stateRef.current.pinnedBottomRows].find((r) => String(r.id) === el?.dataset.pid);
-    const items = row ? pinnedRowMenu({ engine, props, t }, row.id) : [];
+    const items = row ? (menusPart.get()?.pinnedRowMenu({ engine, props, t }, row.id) ?? []) : [];
     if (!el || items.length === 0) return;
     e.preventDefault();
     setPopover({ kind: 'actions', x: e.clientX, y: e.clientY, items, opener: el });
@@ -2679,7 +2680,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         );
       }
       if (!sse || sse.remove) items.push({ key: 'deleteRows', label: t('deleteRows'), icon: 'trash', onSelect: () => deleteRows(doomed) });
-      const pins = pinMenuItems({ engine, props, t }, menuRow, s.selectedRowIds);
+      const pins = menusPart.get()?.pinMenuItems({ engine, props, t }, menuRow, s.selectedRowIds) ?? [];
       if (pins.length > 0) items.push({ kind: 'separator', key: 'separatorPins' }, ...pins);
     }
     const pivotColumn = s.visibleColumns[colIndex];
@@ -3028,6 +3029,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       <div className="cg-sr-only" aria-live="polite">
         {announcement}
       </div>
+      {find.runner}
       {find.open && FindBar && <FindBar {...find.bar} t={t} locale={gridOptions.locale} />}
       {recordForm.element}
       {HeldBar && hook.heldEdits.count > 0 && <HeldBar held={hook.heldEdits} t={t} onSave={() => void hook.saveEdits()} onRevert={hook.revertEdits} />}

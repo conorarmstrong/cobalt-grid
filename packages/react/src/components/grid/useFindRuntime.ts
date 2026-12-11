@@ -11,45 +11,16 @@ import {
   type GridState,
 } from '@cobalt-grid/core';
 import type { FindHighlight } from './findHighlight.js';
-import type { FindBarProps } from './FindBar.js';
+import type { FindApi, UseFindOptions, UseFindResult } from './useFind.js';
 
 /** Time given to the search in each slice, in milliseconds. The page paints between slices. */
 const SLICE_MS = 8;
-
-export interface UseFindOptions<T> {
-  enabled: boolean;
-  engine: GridEngine<T>;
-  /** Live state, so the search reads what is on screen now */
-  stateRef: { current: GridState<T> };
-  /** The value of a cell on the current page, with formulas worked out */
-  getValue: (rowIndex: number, colIndex: number) => unknown;
-  scrollToCell: (rowIndex: number, colIndex: number) => void;
-  focus: () => void;
-  /** Changes whenever what a search reads has changed, so a running find starts again */
-  version: unknown;
-}
-
-export interface FindApi {
-  find: (text: string) => Promise<number>;
-  findNext: () => void;
-  findPrevious: () => void;
-  closeFind: () => void;
-}
-
-export interface UseFindResult extends FindApi {
-  open: boolean;
-  highlight: FindHighlight | null;
-  /** Props for the bar */
-  bar: Omit<FindBarProps, 't' | 'locale'>;
-  /** Handles Ctrl+F or Cmd+F. True when it did. */
-  onKeyDown: (e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; preventDefault: () => void }) => boolean;
-}
 
 /**
  * The find over the grid: the text, the search that runs in slices, the matches and the one that
  * is current. It reads the rows after filtering, on every page, and hides none of them.
  */
-export function useFind<T>(o: UseFindOptions<T>): UseFindResult {
+export function useFindRuntime<T>(o: UseFindOptions<T>): UseFindResult {
   const { enabled, engine, stateRef } = o;
   const live = useRef(o);
   live.current = o;

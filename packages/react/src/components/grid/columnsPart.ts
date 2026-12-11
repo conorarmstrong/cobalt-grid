@@ -5,3 +5,4 @@ export { selectActiveColumn, selectColumnCells } from './columnSelect.js';
 export { measureHeaderHeight } from './headerMeasure.js';
 export { renderHeaderComponent } from './HeaderComponent.js';
 export { hideClosedGroupColumns, startGroupShow, toggleGroupShow } from './groupShow.js';
+export { createRowNumbers } from './rowNumbersLogic.js';
