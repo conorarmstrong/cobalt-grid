@@ -4,7 +4,7 @@ import { buildGroupedRows, buildPivotTable, createEnterprisePipelineHook } from 
 import { GridEngine } from '../grid-engine.js';
 import { applyNaturalLanguageQuery, exportToPdfBytes, pdfPageSizeForLocale } from '../views-and-plugins.js';
 import { FormulaEngine, isFormulaError } from '../formula-engine.js';
-import type { ColumnDef, GridRow } from '../types.js';
+import { isGridRow, type ColumnDef, type GridRow } from '../types.js';
 
 type Rec = Record<string, unknown>;
 
@@ -300,6 +300,38 @@ describe('PDF page size and strings', () => {
     const plain = text(exportToPdfBytes(rs, cols, 'T', { maxRows: 2 }));
     expect(plain).toContain('Page 1 of 1');
     expect(plain).toContain('Showing first 2 of 3 rows');
+  });
+});
+
+describe('isGridRow', () => {
+  it('takes a wrapped row for a row', () => {
+    expect(isGridRow({ id: 1, data: { a: 1 } })).toBe(true);
+    expect(isGridRow({ id: 1, data: { a: 1 }, kind: 'data', depth: 2, formulas: { a: '=1' } })).toBe(true);
+  });
+
+  it('does not take a record with a column called data for a row', () => {
+    expect(isGridRow({ id: 1, data: { nested: true }, name: 'x' })).toBe(false);
+    expect(isGridRow({ id: 1, data: { nested: true }, kind: 'data', title: 'x' })).toBe(false);
+    const engine = new GridEngine<Rec>({
+      columns: [
+        { key: 'id', title: 'Id' },
+        { key: 'data', title: 'Data' },
+        { key: 'name', title: 'Name' },
+      ],
+      rows: [{ id: 1, data: { nested: true }, name: 'x' }],
+    });
+    expect(engine.getState().rawRows[0].data).toEqual({ id: 1, data: { nested: true }, name: 'x' });
+  });
+
+  it('keeps every row the library makes', () => {
+    const engine = new GridEngine<Rec>({
+      columns: [{ key: 'a', title: 'A' }],
+      rows: [{ a: 1 }, { a: 2 }],
+      grouping: { columns: ['a'], expandedGroups: {}, defaultExpanded: true },
+    });
+    engine.registerPipelineHook(createEnterprisePipelineHook<Rec>());
+    for (const row of engine.getState().processedRows) expect(isGridRow(row)).toBe(true);
+    for (const row of engine.getState().rawRows) expect(isGridRow(row)).toBe(true);
   });
 });
 
