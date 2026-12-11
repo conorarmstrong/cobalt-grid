@@ -44,6 +44,54 @@ function mount(withValidator = false): { current: UseCobaltGridResult<Rec> } {
 
 const errors = (r: { current: UseCobaltGridResult<Rec> }) => r.current.engine.getState().validationErrors;
 
+describe('formula guard on copy', () => {
+  const texts = ['=1+1', "'=1+1", "''@x", '+353 1 555', '-', 'plain', "'quoted", ''];
+  function mountText(formulas = false): { current: UseCobaltGridResult<Rec> } {
+    const result = { current: undefined as unknown as UseCobaltGridResult<Rec> };
+    const rows: GridRow<Rec>[] = [
+      ...texts.map((t, i) => ({ id: i + 1, data: { t, n: -5 } })),
+      { id: 99, data: { t: '=SUM(1,2)', n: 0 }, formulas: { t: '=SUM(1,2)' } },
+    ];
+    const columns: ColumnDef<Rec>[] = [
+      { key: 't', title: 'T', editable: true },
+      { key: 'n', title: 'N', dataType: 'number', editable: true },
+    ];
+    function Probe() {
+      result.current = useCobaltGrid<Rec>({ rows, columns, enableFormulas: formulas });
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe />));
+    cleanups.push(() => act(() => root.unmount()));
+    return result;
+  }
+  const all = { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: texts.length - 1, colIndex: 1 } };
+
+  it('puts a quote in front of formula-like text only on the guarded copy, never on numbers', () => {
+    const r = mountText();
+    expect(r.current.copyRangeToTSV(all).split('\n')[0]).toBe('=1+1\t-5');
+    const lines = r.current.copyRangeToTSV(all, false, true).split('\n');
+    expect(lines.slice(0, 5)).toEqual(["'=1+1\t-5", "''=1+1\t-5", "'''@x\t-5", "'+353 1 555\t-5", "'-\t-5"]);
+    expect(lines[5]).toBe('plain\t-5');
+    expect(lines[6]).toBe("'quoted\t-5");
+  });
+
+  it('round trips exactly inside the grid', () => {
+    const r = mountText();
+    const text = r.current.copyRangeToTSV(all, false, true);
+    act(() => {
+      r.current.pasteTSVAt(0, 0, text);
+    });
+    texts.forEach((t, i) => expect(r.current.getRawFormulaOrValue(i, 0)).toBe(t));
+  });
+
+  it('does not guard a text cell that is a formula in the grid', () => {
+    const r = mountText(true);
+    const last = { start: { rowIndex: texts.length, colIndex: 0 }, end: { rowIndex: texts.length, colIndex: 0 } };
+    expect(r.current.copyRangeToTSV(last, false, true).startsWith("'")).toBe(false);
+  });
+});
+
 describe('paste result', () => {
   it('counts applied, skipped and unparsed cells', () => {
     const r = mount();

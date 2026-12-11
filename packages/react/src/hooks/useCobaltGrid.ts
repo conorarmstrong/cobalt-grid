@@ -37,6 +37,12 @@ import {
 } from '@cobalt-grid/core';
 import { createTranslator } from '../components/grid/locale';
 
+// Text that starts like a formula runs as one when pasted into Excel. The copy puts a quote in front of it.
+// Text that already starts with quotes before such a character gets one more, so the grid's own
+// paste can take exactly one off again and a round trip inside the grid returns the original.
+const FORMULA_LOOKALIKE = /^'*[=+\-@]/;
+const GUARDED_LOOKALIKE = /^'+[=+\-@]/;
+
 /** What a paste did, in cells. `skipped` did not fit or could not be changed. `unparsed` was kept as text. */
 export interface PasteResult {
   applied: number;
@@ -56,7 +62,11 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   prepareRowsForExport: (rows: GridRow<T>[], columns: ColumnDef<T>[]) => GridRow<T>[];
   commitCellEdit: (rowId: RowId, colKey: ColumnKey, nextValue: unknown, label?: string) => void;
   applySmartFill: (sourceRange: CellRange, targetRange: CellRange) => void;
-  copyRangeToTSV: (range: CellRange, includeHeaders?: boolean) => string;
+  /**
+   * Tab separated text for a range. With `guardFormulas`, text cells that are not formulas and start
+   * with `=`, `+`, `-` or `@` get a leading quote, so a spreadsheet reads them as text. `pasteTSVAt` removes it.
+   */
+  copyRangeToTSV: (range: CellRange, includeHeaders?: boolean, guardFormulas?: boolean) => string;
   pasteTSVAt: (startRowIndex: number, startColIndex: number, tsvText: string) => PasteResult;
   /** Blank every editable cell in the given ranges as one undoable step */
   clearRanges: (ranges: CellRange[], label?: string) => void;
@@ -354,9 +364,6 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     [formulaEngine, getRawFormulaOrValue, options.enableFormulas, provider, sheet, stable, state.visibleRows, state.visibleColumns]
   );
 
-  // With rowIds, only those rows are re-validated and merged into the current errors.
-  // Without, every row is validated. Validators only receive their own row, so a
-  // changed row is the unit of invalidation.
   // Cells that were edited or pasted and hold text a number or date column could not read. Only these
   // are checked, so a large grid pays nothing for the others.
   const unreadableCells = useRef(new Map<string, { rowId: RowId; colKey: ColumnKey }>());
@@ -376,6 +383,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     [engine]
   );
 
+  // With rowIds, only those rows are re-validated and merged into the current errors.
+  // Without, every row is validated. Validators only receive their own row, so a
+  // changed row is the unit of invalidation.
   const runValidation = useCallback((rowIds?: RowId[]) => {
     const s = engine.getState();
     const hasValidators = s.columns.some((c) => c.validators && c.validators.length > 0);
@@ -501,17 +511,22 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   );
 
   const copyRangeToTSV = useCallback(
-    (range: CellRange, includeHeaders = false): string => {
+    (range: CellRange, includeHeaders = false, guardFormulas = false): string => {
       const headers = includeHeaders ? state.visibleColumns.map((c) => c.title) : undefined;
       const cols = state.visibleColumns;
       const copied = (r: number, c: number): unknown => {
         const v = getEvaluatedValue(r, c);
+        if (guardFormulas && typeof v === 'string' && FORMULA_LOOKALIKE.test(v)) {
+          const type = cols[c]?.dataType;
+          const raw = getRawFormulaOrValue(r, c);
+          if ((type === undefined || type === 'text') && !(options.enableFormulas !== false && typeof raw === 'string' && raw.startsWith('='))) return `'${v}`;
+        }
         // In the form the column's locale reads back, so a paste gives the same number
         return typeof v === 'number' ? numberToEditText(v, cols[c]?.locale) : v;
       };
       return serializeRangeToTSV(range, copied, headers);
     },
-    [getEvaluatedValue, state.visibleColumns]
+    [getEvaluatedValue, getRawFormulaOrValue, options.enableFormulas, state.visibleColumns]
   );
 
   const pasteTSVAt = useCallback(
@@ -528,12 +543,13 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           result.skipped += rowCells.length;
           return;
         }
-        rowCells.forEach((rawStr, dc) => {
+        rowCells.forEach((pasted, dc) => {
           const col = s.visibleColumns[startColIndex + dc];
           if (!col || !isEditable(col, row, s)) {
             result.skipped++;
             return;
           }
+          const rawStr = GUARDED_LOOKALIKE.test(pasted) ? pasted.slice(1) : pasted;
           const coerced = bindEntry(coercePastedValue(rawStr, col));
           result.applied++;
           if (isUnreadableEntry(coerced, col)) result.unparsed++;
