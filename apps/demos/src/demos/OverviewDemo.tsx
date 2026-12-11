@@ -280,10 +280,10 @@ export const OverviewDemo: React.FC<OverviewDemoProps> = ({ demos }) => {
       <section className="split-grid">
         <div className="demo-card">
           <h2 className="card-title">Quick start</h2>
-          <pre className="code-box">
+          <pre className="code-box" tabIndex={0}>
             <code>{`npm install\nnpm run dev`}</code>
           </pre>
-          <pre className="code-box">
+          <pre className="code-box" tabIndex={0}>
             <code>{QUICK_START}</code>
           </pre>
         </div>

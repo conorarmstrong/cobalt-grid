@@ -19,8 +19,25 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - Tooling: ESLint, a Playwright suite with axe checks (`npm run test:e2e`), coverage with a floor for core, package checks with publint and attw, a consumer smoke test, a bundle size budget (`npm run size`), a tag-only release workflow and Pages deploys on push to `main`.
 - Tests: a formula conformance suite covering all 206 functions, seeded fuzz tests for the CSV and XLSX importers, and WCAG contrast tests for the built-in themes.
 
+- Workbooks: `CobaltWorkbook` in React and `Workbook`, `workbookFromXlsx` and `workbookToXlsxBytes` in core. Sheet tabs to add, rename, duplicate, delete and reorder, and formulas across sheets. `CobaltGrid` and `useCobaltGrid` take `engine`, `formulaSheet` and `extendFormulaProvider`.
+- Formulas: whole-column and whole-row references, sheet-qualified references, `OFFSET` and `INDIRECT`. Only the cells that depend on an edit are evaluated again.
+- Live data in the grid: selection, the active cell and an open editor follow their rows. Rows hold their place during an edit. Cells show pending, rejected and changed-elsewhere states. `SyncClient` takes a conflict policy of `last-write-wins` or `ask`. Undo leaves out cells someone else has since changed. Remote cursors through the `remoteCursors` prop and `PresenceClient`.
+- Server-side rows: in-place updates, stale blocks and lazy groups, with grouping as an optional part of the protocol. The Node reference server adds Postgres, authorisation, stream tokens, rate limits and presence.
+- Controlled props in React, each with an `onChange` callback: sort, filters, quick search, grouping, pivot, pagination, column state, selection and expanded groups.
+- Automatic row height and wrapped text, right-to-left layout through `dir`, and an automatic light and dark `theme`.
+- Undo and redo for rows added, removed and moved, with insert and delete in the cell menu.
+- The custom element has its own virtualised renderer with a column menu, filters, paging, range selection, keyboard navigation, copy and all seven themes.
+- New packages `@cobalt-grid/vue` and `@cobalt-grid/codemod`, an Angular guide, starter projects in `examples/starters`, and a guide to server rendering in `docs/SSR.md`.
+- XLSX: ZIP64 files import, and a streaming export writes very large sheets. PDF export can embed a TrueType font.
+- Tooling: a rendering benchmark, a benchmark regression check, a Next.js smoke test and an API documentation check.
+
 ### Changed
 
+- Formula references follow their records by default. They used to mean the visible position. Set `formulaReferences="positional"` for the old behaviour. `onCellValueChanged` now reports a formula with bound references, not as `A1` text.
+- The custom element no longer renders a `<table>`. Code that reads `th` and `td` inside its shadow root must change.
+- Numbers compare at 15 significant digits, as in Excel, so `=0.1+0.2=0.3` is true.
+- The grid is `role="treegrid"` when it shows groups, a tree or master-detail rows.
+- Some theme colours changed slightly to meet WCAG AA.
 - XLSX import rejects a part whose declared size is over 256 MiB, a part that inflates past its declared size, and a sheet that would pad past 25 million cells.
 - `RowTransactionResult` has two new required fields, `unmatchedUpdates` and `unmatchedRemoves`.
 
@@ -40,6 +57,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - Charts: negative values plot below zero, the axis scales to fractional data, and a lone pie slice draws as a full disc. Sparklines skip non-finite values.
 - Kanban shows cards whose lane is not in the `lanes` prop. Gantt phase rows work from the keyboard.
 - A pipeline hook that throws while being registered is removed. Natural-language filters work on columns named like sort or group commands.
+- Menus take focus when they open and give it back when they close. Copy and cut work in Firefox.
 - Custom element: columns derived from `src` data rebuild when its shape changes, edited boolean and numeric cells are coerced, a header row without `thead` is not imported as data, and empty number cells stay empty when hydrating a table.
 
 ### Notes

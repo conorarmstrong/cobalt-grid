@@ -44,7 +44,15 @@ Any other attribute or listener, such as `@cobalt-future-event`, passes through 
 
 ## Events
 
-`cobalt-cell-edit`, `cobalt-sort-change`, `cobalt-row-click`, `cobalt-filter-change`, `cobalt-rows-changed` and `cobalt-export`. Each handler gets the event `detail`, not the `CustomEvent`.
+`cobalt-cell-edit`, `cobalt-sort-change`, `cobalt-row-click`, `cobalt-filter-change`, `cobalt-rows-changed` and `cobalt-export`. Each handler gets the event `detail`, not the `CustomEvent`. The detail types are exported:
+
+| Event | Detail type | Fields |
+| --- | --- | --- |
+| `cobalt-cell-edit` | `CellEditDetail` | `rowId`, `colKey`, `value` |
+| `cobalt-sort-change` | `SortChangeDetail` | `sortModel` |
+| `cobalt-row-click` | `RowClickDetail<T>` | `rowId`, `row` |
+| `cobalt-filter-change` | `FilterChangeDetail` | `quickSearch`, `filters` |
+| `cobalt-export` | `ExportDetail` | `format` (`'csv'`, `'xlsx'` or `'pdf'`), then `content` for CSV or `byteLength` for the binary formats |
 
 ## v-model
 

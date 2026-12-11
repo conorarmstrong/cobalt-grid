@@ -527,7 +527,7 @@ export const ThemeBuilderDemo: React.FC = () => {
               {copied === 'css' ? 'Copied' : 'Copy CSS'}
             </button>
           </div>
-          <pre className="code-box">
+          <pre className="code-box" tabIndex={0}>
             <code>{hasEdits ? cssText : '/* No edits yet. Change a control. */'}</code>
           </pre>
         </div>
@@ -546,7 +546,7 @@ export const ThemeBuilderDemo: React.FC = () => {
               {copied === 'object' ? 'Copied' : 'Copy object'}
             </button>
           </div>
-          <pre className="code-box">
+          <pre className="code-box" tabIndex={0}>
             <code>{hasEdits ? objectText : '// No edits yet. Change a control.'}</code>
           </pre>
         </div>

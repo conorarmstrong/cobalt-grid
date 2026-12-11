@@ -2,22 +2,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO_ROUTES, header } from './helpers';
 
-/*
- * The grid itself is clean. The remaining faults are in the demo site, so the clean scan for those pages is
- * test.fixme. A second test per page pins the set of rule ids, so a new kind of violation still fails the run.
- *
- * BUG A11Y-5 (demo site): scrollable code boxes (pre.code-box, and the multiview side pane) are not keyboard
- *   focusable (scrollable-region-focusable). Hits overview, themes, ai and multiview.
- * BUG A11Y-7 (demo site): multiview progress text #6366f1 on #1a1f39 is 3.61:1 (color-contrast).
- * BUG A11Y-8 (demo site): spreadsheet row numbers use opacity 0.45 and measure 2.89:1 (color-contrast).
- */
-const KNOWN: Record<string, string[]> = {
-  '': ['scrollable-region-focusable'],
-  spreadsheet: ['color-contrast'],
-  multiview: ['color-contrast', 'scrollable-region-focusable'],
-  themes: ['scrollable-region-focusable'],
-  ai: ['scrollable-region-focusable'],
-};
+/** Axe rule ids a demo is known to break. A page listed here skips the clean scan and may break only those rules. */
+const KNOWN: Record<string, string[]> = {};
 
 const GRIDLESS = new Set(['multiview', 'themes', 'pivot', 'import-export']);
 

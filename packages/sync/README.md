@@ -84,6 +84,8 @@ new SyncClient({
 
 `mine` is what the user committed, `theirs` what the server holds, and `base` what the user saw before editing. All three are wire values. A policy of `ask` without `resolveConflict` throws at construction. The older `onConflict` option still decides a `version_conflict` from the server when given.
 
+`ConflictPolicy` is `'last-write-wins' | 'ask'`. `resolveConflict` receives a `ConflictChoice`: `{ key, column, mine, theirs, base }`.
+
 **Per-field checks.** Every `set` carries `before` and `baseVersion`. The server accepts it when the row version matches, or when the cell still holds `before`. Two people editing different columns of one row both succeed, with no policy involved.
 
 **Undo.** Pass the `source` the grid gives to `applyLocalChanges`. For `'undo'` the client turns the mutation round, so the edit sends the earlier value with the undone value as `before`, and a version check. Pushed changes never enter the grid's undo stack. If someone else changed the cell since, the grid drops the step and marks the cell. If the server finds the conflict first, the undo or redo is not sent again. It is reported as a `rejected` event and the cell shows the server value.
@@ -164,11 +166,18 @@ presence.setActiveCell({ key: '9001', column: 'total' }); // call this when the 
 
 - Pass `client.clientId` so the server leaves your own entry out, and pass the client as `source` so presence pushed on the change stream arrives. Without a pushing `source` the list is polled every 5 seconds.
 - `setActiveCell` sends at once, then at most every 250 ms with the latest cell. The active cell is sent again every 15 seconds while there is one. `null` tells the server there is no active cell.
-- `entries` is a list of `{ clientId, user: { id, name }, cell: { key, column }, at }`. It is a new array only when something changed, so it works with `useSyncExternalStore`.
+- `PresenceClientOptions` takes `transport`, `table` and `clientId`, and optionally `source`, `throttleMs`, `resendMs`, `expireMs`, `pollIntervalMs`, `onError`, `timers` and `now`.
+- `entries` is a list of `RemotePresence`: `{ clientId, user: { id, name }, cell: { key, column }, at }`. It is a new array only when something changed, so it works with `useSyncExternalStore`.
 - An entry that has not been seen for 30 seconds is dropped. The clock is the local one, from when the entry arrived.
 - `stop()` sends `null` and clears the list. A failed send is reported to `onError` and not retried, because the next send replaces it.
 - `supported` is false when the server has no presence or the transport cannot carry it. `HttpTransport`, `SseTransport` and `WebSocketTransport` all can. The WebSocket transport sends over the open socket and falls back to HTTP.
 - The user name comes from the server's own authentication. The grid takes names and colours, so map `entries` to `RemoteCursor` objects for `<CobaltGrid remoteCursors={...} />`. The React package does not depend on this one.
+
+### Presence on the wire
+
+A client sends a `ClientPresence`: `{ type: 'presence', table, clientId, cell }`, with `cell` a `PresenceCell` (`{ key, column }`) or `null`. The server sends a `ServerPresence`, which is a `ClientPresence` plus `user: { id, name }` and `at`. A `PresenceList` is `{ type: 'presenceList', table, entries }`, with `entries` a list of `ServerPresence`.
+
+For grouped blocks, each group in a response is a `WireGroup`: `{ key, count, aggregates? }`.
 
 ## Limits
 

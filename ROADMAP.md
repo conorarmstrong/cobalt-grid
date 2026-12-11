@@ -11,24 +11,22 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Area | State |
 | --- | --- |
 | Release | 1.0.0 committed. No git tag. Not on npm. |
-| Tests | 1,977 unit and component tests in jsdom, a Playwright suite, 68 protocol conformance checks and the reference servers' own tests. |
-| CI | Lint, build, size budget, typecheck, coverage, bench, package checks and a consumer smoke test. A tag-only release workflow exists and has never run. |
-| Packages | Four, ESM only. The custom element also ships as one bundled file. |
-| Renderers | The React grid is complete. The custom element is a plain table without virtualisation. |
+| Tests | Over 2,900 unit and component tests in jsdom, a Playwright suite in three browsers, 92 protocol conformance checks and the reference servers' own tests. |
+| CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A tag-only release workflow exists and has never run. |
+| Packages | Six, ESM only: core, react, web-components, vue, sync and codemod. The custom element also ships as one bundled file. |
+| Renderers | The React grid is complete. The custom element has its own virtualised renderer and lacks some React features, listed in the API reference. |
 | Live data | Protocol version 1, the `@cobalt-grid/sync` client, and Node and PHP reference servers. New and not used in production. |
-| Demo site | Eleven demos. Pages deploys on push to `main`. |
+| Demo site | Thirteen demos. Pages deploys on push to `main`. |
 
 ## Progress
 
-The work below was done on the `integration/roadmap` branch on 10 December 2026. "Done" means built, tested and merged there. It does not mean released, and none of it has had a human review yet.
+The work below was done on the `integration/roadmap` branch on 10 and 11 December 2026. "Done" means built, tested and merged there. It does not mean released, and none of it has had a human review yet.
 
 | State | Items |
 | --- | --- |
-| Done | 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 2.1, 2.3, 2.6, 2.7, 2.8, 3.1, 3.2, 3.3, 3.4, 3.11, 3.12, 3.13, 3.14, 3.15, 4.6, 4.9, 4.12, 5.4, 5.7, 5.8, 5.9, 5.11 |
-| Partly done | 1.4: no Next.js smoke test. 2.2: axe runs on every demo, but the manual screen reader pass is not done and the violations in 2.9 are open. 3.5: the row event exists, but row adds and removes cannot be undone. 3.12: SQLite only, and the demo page does not use the grid component yet. 5.10: documented as a pattern, with no built-in option. 5.11: tests exist, six colour pairs fail and are allow-listed. |
-| Not started | 1.1, 1.2, 2.4, 2.5, 3.6, 3.7, 3.8, 3.9, 3.10, 3.16, 3.17, 3.18, 4.1, 4.2, 4.3, 4.4, 4.5, 4.7, 4.8, 4.10, 4.11, 5.1, 5.2, 5.3, 5.6, and all of Phase 6 |
-
-Phase 3 is not finished until 3.6 to 3.10 land. The sync package can apply pushed changes today, but selection still follows row index, an open editor is not protected by the grid, and there is no pending state in the UI.
+| Done | 1.3 to 1.8, 2.1, 2.3, 2.4, 2.5, 2.6 to 2.13, 3.1 to 3.18, 4.1 to 4.15, 5.1 to 5.11 |
+| Partly done | 2.2: axe runs on every demo, but nobody has done the manual pass with VoiceOver and NVDA. 2.5: the stored baseline was made on a busy machine and must be made again. 5.2: the StackBlitz links work only after the first npm release. 5.7: the translations need native speakers. |
+| Not started | 1.1 and 1.2, which are the owner's to do. All of Phase 6: recommendations are in [docs/DECISIONS.md](docs/DECISIONS.md). 4.16 onwards. |
 
 ## Phase 1: Ship it
 
@@ -138,6 +136,15 @@ Goal: remove the items under "Known limits" in the README and "Trade-offs" in th
 | 4.13 | Triage the feature matrix | `docs/FEATURE_MATRIX.md` marks 43 AG Grid features as missing and 37 as partial. Most have no roadmap item. The largest groups are a side bar with tool panels, an advanced filter builder, full-row and batch editing, group footers and grand totals, Excel export styling, and row class and style callbacks. | Each missing feature is either given a roadmap item or listed under "Not planned" with a reason. The AG Grid facts in the matrix marked as not confirmed are checked by hand. |
 | 4.14 | Read-only aggregate cells in trees | With tree aggregation on, a parent cell that shows an aggregate can still be edited, and the edit writes to the parent's own value. | Aggregate cells on parent rows are read-only. |
 | 4.15 | Workbook with sheet tabs | Multi-sheet `.xlsx` files can be read and written, but the grid shows one sheet and formulas cannot reach another. | A `CobaltWorkbook` component shows Excel-style tabs to add, rename, duplicate, delete and reorder sheets. Formulas work across sheets. Each sheet keeps its own scroll position, selection, sort and filters. |
+| 4.16 | Side bar with tool panels | Grouping, pivoting, values and filters are set in code or through the header. This is the largest gap in the feature matrix. | A side bar shows columns, filters and grouping, and takes custom panels. |
+| 4.17 | Row and batch editing | Cells are edited one at a time, and an invalid value is saved and then flagged. | A row can be edited as a whole, edits can be held until committed as one undo step, and invalid values can be refused. |
+| 4.18 | Small customisation hooks | Row class and style, a value parser, single-row selection, header components and editing events are all missing. Each is small and commonly needed. | The small items marked "Proposed" in `docs/FEATURE_MATRIX.md` are built or moved to "Not planned". |
+| 4.19 | Filter interface | The filter menu sets one condition per column, though the engine handles more. | The menu sets two conditions joined by AND or OR. A builder covers filters across columns. |
+| 4.20 | Group footers and grand totals | Grouped data shows totals on the group row only. | Groups can show a footer row, and the grid a grand total. |
+| 4.21 | Styled Excel export | Exported cells carry number formats and no colours, fonts or borders. Imported currency and percent columns come back as plain numbers. | Cell styles export, and number formats survive a round trip. |
+| 4.22 | Workbook gaps | Frozen rows are stored per sheet and have no effect. References to another sheet count rows in stored order, so they do not follow a record. | Frozen rows work, and cross-sheet references bind to records. |
+| 4.23 | Undo position after remote changes | Undoing a row delete puts the row back at its old index, which is wrong if other rows have since moved. | The row returns beside its old neighbours. |
+| 4.24 | Custom element gaps | The element lacks undo, paste, row selection, cell renderers, validation and reordering columns by drag. | Settled by decision 6.1. |
 
 ## Phase 5: Grow adoption
 

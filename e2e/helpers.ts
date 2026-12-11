@@ -12,6 +12,8 @@ export const DEMO_ROUTES = [
   'tree',
   'multiview',
   'themes',
+  'theme-builder',
+  'workbook',
   'ai',
 ] as const;
 

@@ -21,7 +21,7 @@
 
 ## What it is
 
-Cobalt Grid has four packages built on one headless core:
+Cobalt Grid is one headless core with packages built on it:
 
 | Package | What it gives you |
 | --- | --- |
@@ -29,6 +29,8 @@ Cobalt Grid has four packages built on one headless core:
 | [`@cobalt-grid/react`](packages/react) | `<CobaltGrid />` for React 18 and 19, the `useCobaltGrid` hook, seven themes, charts, sparklines, and Kanban, Gantt and calendar views. |
 | [`@cobalt-grid/web-components`](packages/web-components) | A `<cobalt-grid>` custom element for Vue, Angular, Svelte, HTMX and plain HTML. Also ships as one self-contained file. |
 | [`@cobalt-grid/sync`](packages/sync) | Keeps a grid in step with a server and with other browsers over HTTP polling, SSE or WebSocket. Implements the [live data protocol](docs/PROTOCOL.md). |
+| [`@cobalt-grid/vue`](packages/vue) | A typed Vue 3 component over the custom element. |
+| [`@cobalt-grid/codemod`](packages/codemod) | A command-line tool that converts AG Grid and MUI DataGrid source, and reports what it could not convert. |
 
 ## Quick start
 
@@ -95,10 +97,12 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte and HTMX
 
 **Spreadsheet**
 
+- Workbooks with sheet tabs, and formulas that reach other sheets.
+- References that follow their records when you sort, filter or page.
 - 206 Excel-compatible functions with dependency tracking, cycle detection and lazy evaluation. See the [formula reference](docs/FORMULA_REFERENCE.md).
 - Multi-range cell selection, a fill handle that continues series, dates and patterns, and a formula bar.
 - Copy, cut and paste that round-trips with Excel and Google Sheets.
-- Undo and redo, cell validation, and typed editors for text, numbers, dates, selects and booleans.
+- Undo and redo of edits and of rows added, removed or moved, cell validation, and typed editors for text, numbers, dates, selects and booleans.
 
 **Analysis**
 
@@ -110,7 +114,7 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte and HTMX
 **Input and output**
 
 - XLSX export with typed cells, number formats, frozen headers, autofilter, formulas and multiple sheets.
-- XLSX and CSV import in the browser.
+- XLSX and CSV import in the browser, and streaming XLSX export for very large sheets.
 - PDF, CSV, TSV, JSON, Markdown and HTML export.
 - None of this needs a third-party library.
 
@@ -119,6 +123,8 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte and HTMX
 - ARIA grid roles, `aria-sort`, `aria-activedescendant` and live announcements for sorting and filtering.
 - A full keyboard model: arrows, Home and End, Page Up and Down, Tab, F2, Enter, Escape, type to edit, and the usual clipboard and undo shortcuts. Header cells take focus, so sorting, resizing, moving and the column menu work from the keyboard.
 - Honours `prefers-reduced-motion` and forced-colours mode.
+- Right-to-left layout, and automatic row height for wrapped text.
+- A light and dark pair that follows the system setting.
 - Seven themes built from CSS variables: `obsidian`, `alpine`, `midnight`, `paper`, `liquid-glass`, `compact-terminal` and `high-contrast`.
 - Every visible string can be replaced through `localeText`. German, French and Spanish packs are included.
 
@@ -157,7 +163,7 @@ Apple M3 Max, Node v26.13.1. These are engine timings and exclude rendering. Run
 A grid can stay in step with a server. An edit in one browser reaches the server and then every other browser showing the same rows.
 
 - [The live data protocol](docs/PROTOCOL.md) is a written contract any backend can implement. HTTP polling is the baseline. SSE and WebSocket are optional.
-- `@cobalt-grid/sync` is the client: optimistic edits, rollback on rejection, per-field conflict checks, reconnect and resync.
+- `@cobalt-grid/sync` is the client: optimistic edits, rollback on rejection, per-field conflict checks, presence, reconnect and resync.
 - Two reference servers show the server half: [Node with SQLite](examples/server-node) and [plain PHP with SQLite](examples/server-php).
 - A [conformance kit](tools/protocol-conformance) checks any server against the protocol from its URL.
 
@@ -169,9 +175,11 @@ Measured with `npm run size`. Each figure is one minified ES module.
 
 | Package | Minified | Gzipped |
 | --- | ---: | ---: |
-| `@cobalt-grid/core` | 168 kB | 56.7 kB |
-| `@cobalt-grid/react`, with core, React external | 240 kB | 79.5 kB |
-| `@cobalt-grid/web-components`, with core | 137 kB | 45.0 kB |
+| `@cobalt-grid/core` | 239 kB | 79.1 kB |
+| `@cobalt-grid/react`, with core, React external | 347 kB | 115 kB |
+| `@cobalt-grid/web-components`, with core | 235 kB | 76.2 kB |
+
+These are the whole packages. A bundler leaves out what you do not import: an app that uses only `<CobaltGrid />` takes 299 kB, or 99 kB gzipped.
 
 ## How it compares on licensing
 

@@ -309,7 +309,7 @@ export const AIGovernanceMigrationDemo: React.FC = () => {
             </p>
           </div>
         </div>
-        <pre className="code-box">
+        <pre className="code-box" tabIndex={0}>
           <code>{schemaText || 'Loading grid.'}</code>
         </pre>
       </div>
@@ -346,13 +346,13 @@ export const AIGovernanceMigrationDemo: React.FC = () => {
         <div className="split-grid">
           <div>
             <div style={{ ...small, marginBottom: 6 }}>Input: {migration.label}</div>
-            <pre className="code-box" style={{ maxHeight: 420 }}>
+            <pre className="code-box" tabIndex={0} style={{ maxHeight: 420 }}>
               <code>{migration.input}</code>
             </pre>
           </div>
           <div>
             <div style={{ ...small, marginBottom: 6 }}>Output: Cobalt Grid ColumnDef[]</div>
-            <pre className="code-box" style={{ maxHeight: 420 }}>
+            <pre className="code-box" tabIndex={0} style={{ maxHeight: 420 }}>
               <code>{migration.output}</code>
             </pre>
           </div>

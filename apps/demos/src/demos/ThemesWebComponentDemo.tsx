@@ -381,7 +381,7 @@ export const ThemesWebComponentDemo: React.FC = () => {
             </button>
           </div>
         </div>
-        <pre className="code-box">
+        <pre className="code-box" tabIndex={0}>
           <code>{brandCss}</code>
         </pre>
         <div className="controls-bar">
@@ -428,10 +428,10 @@ export const ThemesWebComponentDemo: React.FC = () => {
 
         <div className="split-grid">
           <div>
-            <pre className="code-box">
+            <pre className="code-box" tabIndex={0}>
               <code>{wcMarkup(wcTheme)}</code>
             </pre>
-            <pre className="code-box">
+            <pre className="code-box" tabIndex={0}>
               <code>{WC_LISTEN_SNIPPET}</code>
             </pre>
           </div>
@@ -439,7 +439,7 @@ export const ThemesWebComponentDemo: React.FC = () => {
             <div style={{ fontSize: 12.5, color: 'var(--ink-2)', marginBottom: 6 }}>
               Events from the element, newest first
             </div>
-            <pre className="code-box" style={{ minHeight: 120 }} aria-live="polite">
+            <pre className="code-box" tabIndex={0} style={{ minHeight: 120 }} aria-live="polite">
               <code>
                 {wcEvents.length === 0
                   ? 'Nothing yet. Edit a cell or sort a column.'

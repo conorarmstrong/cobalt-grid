@@ -41,3 +41,7 @@ import { transformSource } from '@cobalt-grid/codemod';
 
 const { output, changed, findings } = transformSource(source, 'grid.tsx');
 ```
+
+`transformSource` returns a `TransformResult`: `{ output, changed, findings }`. A `Finding` is `{ file, line, column, level, construct, reason }`. `level` is a `Level`, either `'unconverted'` (the codemod left it for you) or `'review'` (it converted it, and the result needs a look).
+
+To run over files and folders, use `runCodemod(targets, options?)`. `RunOptions` is `{ dryRun? }`. With `dryRun` nothing is written. It returns a `RunResult`, which is a `Report` (`filesScanned`, `filesChanged`, `findings`) plus `diff`, a unified diff of every change. `unifiedDiff(file, before, after, context?)` makes the same kind of diff for one file. `formatReportMarkdown(report, root)` and `formatReportJson(report, root)` turn a report into text, with file paths made relative to `root`.

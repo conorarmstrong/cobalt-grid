@@ -89,7 +89,7 @@ function planColumns(): Array<CobaltGridColumn<SheetRow>> {
     pinned: 'left',
     cellRenderer: ({ value, row }) => (
       <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8 }}>
-        <span style={{ width: 22, textAlign: 'right', fontSize: 10.5, opacity: 0.45, fontVariantNumeric: 'tabular-nums' }}>
+        <span style={{ width: 22, textAlign: 'right', fontSize: 10.5, opacity: 0.75, fontVariantNumeric: 'tabular-nums' }}>
           {row.data.n}
         </span>
         <span>{value === null || value === undefined ? '' : String(value)}</span>

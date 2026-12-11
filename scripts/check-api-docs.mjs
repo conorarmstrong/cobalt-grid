@@ -41,6 +41,7 @@ const NOT_API = new Set([
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Cmd',
   // Names the docs use for values and platform features, not for exports.
   'Data', 'WeakMap', 'DecompressionStream', 'constructor', 'Unassigned',
+  'String', 'ResizeObserver', 'ReadableStream', 'Iterable', 'AsyncIterable', 'Sheet1',
 ]);
 
 function read(rel) {

@@ -51,6 +51,9 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `columns` | `CobaltGridColumn<T>[]` | required | Column definitions. A new array identity calls `engine.setColumns`, so memoise it. |
+| `engine` | `GridEngine<T>` | none | An engine you own, such as a workbook sheet's. The grid then leaves its lifetime to you and does not destroy it on unmount. |
+| `formulaSheet` | `StableFormulaSheet<T>` | none | A formula sheet you own, such as a workbook sheet's. The grid uses it and its `FormulaEngine` instead of making its own, so other code reads the same bound formulas. |
+| `extendFormulaProvider` | `(base: FormulaCellProvider) => FormulaCellProvider` | none | Wraps the formula provider, for example to reach other sheets. Used in stable formula mode. |
 | `theme` | `CobaltGridThemeSetting` | `'obsidian'` | One of `'obsidian'`, `'alpine'`, `'liquid-glass'`, `'compact-terminal'`, `'high-contrast'`, `'midnight'`, `'paper'`. Adds the class `cg-theme-<name>` to the root. Also `'auto'`, or `{ light, dark }` with two theme names (type `CobaltGridAutoTheme`), to follow `prefers-color-scheme`. `'auto'` is `{ light: 'alpine', dark: 'obsidian' }`. See [Theming](THEMING.md#built-in-automatic-theme). |
 | `height` | `number \| string` | `540` | Root height. A number is pixels. A string is used as a CSS value. |
 | `className` | `string` | `''` | Extra class names on the root element. Not applied to popovers, which render in a portal. |
@@ -85,6 +88,17 @@ The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#instal
 | `onRowDoubleClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | On double click of a body cell. |
 | `onRowMoved` | `(movedRowId: RowId, targetRowId: RowId) => void` | none | After a row is dropped on another row with `enableRowDrag`, once `engine.moveRow` has moved it. |
 | `onRowsChanged` | `(event: RowsChangedEvent<T>) => void` | none | After rows are added, removed, moved or re-keyed, whatever the cause: the engine API, a transaction, or a row drag (source `'drag'`). Cell edits are not reported here. See [Row keys and row events](#row-keys-and-row-events). |
+
+#### Formula edits in onCellValueChanged
+
+In stable formula mode, the default, a formula edit is reported with bound references, not as `A1` text. A cell that the user typed as `=B1*2` arrives in `after` as something like `=[R-1|qty]*2`. Each reference is a pair of a row id and a column key, so it names a record and a column, not a screen position. Keys are percent encoded where they hold `%`, `|`, `[`, `]`, `$`, `"`, `*`, `!` or `'`, and a leading `$` on either half marks an absolute reference. A whole column is `[*|qty]:[*|qty]`.
+
+Store that text, and send it to a server. `@cobalt-grid/sync` sends it as it is. It means the same thing in every browser and after any sort, filter or insert. Two things follow:
+
+- Row ids must be the same in every browser. Supply `getRowId`, or an `id` field, from your data. The fallback `row-<index>` depends on the order of the array, so two browsers can give one record different ids and the stored reference would then point at the wrong row.
+- With `formulaReferences="positional"`, the value is the `A1` text the user typed, and it reads the visible grid each time.
+
+See [FormulaEngine](#formulaengine) for `bindFormulaReferences`, which turns `A1` text into this form.
 
 ### Right-to-left layout
 
@@ -143,6 +157,7 @@ interface RemoteCursor {
 | `defaultRowHeight` | `number` | `36` | Live through `rowHeight`. Minimum 12 in the engine. |
 | `autoHeight` | `boolean` | `false` | Size rows to fit every column that sets `wrapText: true`. A column's own `autoHeight` overrides it. See [automatic row height](#automatic-row-height). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
+| `formulaReferences` | `FormulaReferenceMode` | `'stable'` | Read each render. `'stable'` binds a reference such as `A1` to a row key and a column key when the formula is entered, so it follows its record through sorting, filtering, paging, inserts and column changes. `'positional'` reads `A1` as the first visible row and column each time. See [Formula edits in onCellValueChanged](#formula-edits-in-oncellvaluechanged). |
 | `getRowId` | `(data: T, index: number) => RowId` | `data.id`, else `row-<index>` | Read once at creation. Used by both row models. |
 | `strictRowKeys` | `boolean` | `false` | Read once at creation. Throws `RowKeyError` for a row with no real key and for a repeated key. See [Row keys and row events](#row-keys-and-row-events). |
 | `defaultColumnWidth` | `number` | `150` | Read once at creation. |
@@ -164,17 +179,26 @@ interface RemoteCursor {
 
 These state slices can be controlled. Each has a value prop and a change callback.
 
-| State | Value prop | Callback | Callback argument |
-| --- | --- | --- | --- |
-| Sort | `sortModel` | `onSortModelChange` | `SortModelItem[]` |
-| Column filters | `filters` | `onFiltersChange` | `ColumnFilter[]` |
-| Quick search | `quickSearch` | `onQuickSearchChange` | `string` |
-| Grouping columns | `grouping` | `onGroupingChange` | `{ columns, defaultExpanded }` |
-| Expanded groups | `expandedGroups` | `onExpandedGroupsChange` | `Record<string, boolean>` |
-| Pivot | `pivot` | `onPivotChange` | `PivotConfig` |
-| Pagination | `pagination` | `onPaginationChange` | `PaginationState` |
-| Column state | `columnState` | `onColumnStateChange` | `CobaltColumnState` |
-| Selected rows | `selectedRowIds` | `onSelectionChanged` | `RowId[]` |
+| Prop | Type | Description |
+| --- | --- | --- |
+| `sortModel` | `SortModelItem[]` | Sort state. Controlled with `onSortModelChange`. |
+| `onSortModelChange` | `(sortModel: SortModelItem[]) => void` | The sort changed. |
+| `filters` | `ColumnFilter[]` | Column filters. Controlled with `onFiltersChange`. |
+| `onFiltersChange` | `(filters: ColumnFilter[]) => void` | The column filters changed. |
+| `quickSearch` | `string` | Quick search text. Controlled with `onQuickSearchChange`. |
+| `onQuickSearchChange` | `(quickSearch: string) => void` | The search text changed. |
+| `grouping` | `Partial<GroupingState>` | Grouping columns and `defaultExpanded`. Controlled with `onGroupingChange`. |
+| `onGroupingChange` | `(grouping: CobaltGroupingChange) => void` | The grouping columns or `defaultExpanded` changed. |
+| `expandedGroups` | `Record<string, boolean>` | Open and closed state per group key. Controlled with `onExpandedGroupsChange`. |
+| `onExpandedGroupsChange` | `(expandedGroups: Record<string, boolean>) => void` | A group was opened or closed. |
+| `pivot` | `Partial<PivotConfig>` | Pivot settings. Controlled with `onPivotChange`. |
+| `onPivotChange` | `(pivot: PivotConfig) => void` | The pivot settings changed. |
+| `pagination` | `Partial<PaginationState>` | Page index, page size and whether paging is on. Controlled with `onPaginationChange`. |
+| `onPaginationChange` | `(pagination: PaginationState) => void` | The page or page size changed. |
+| `columnState` | `Partial<CobaltColumnState>` | Column order, widths, pinning and visibility. Fields you leave out are not controlled. Controlled with `onColumnStateChange`. |
+| `onColumnStateChange` | `(columnState: CobaltColumnState) => void` | The column layout changed. |
+| `selectedRowIds` | `RowId[]` | Selected row ids. Controlled with `onSelectionChanged`. |
+| `onSelectionChanged` | `(selectedRowIds: RowId[]) => void` | The checkbox selection changed. |
 
 A slice is controlled when its value prop and its callback are both given.
 
@@ -280,6 +304,8 @@ type RowMeasurer<T> = (
   ctx: { row: GridRow<T>; rowIndex: number; columns: ColumnDef<T>[] }
 ) => Map<ColumnKey, number> | null;
 ```
+
+`RowMeasureContext<T>` is the second argument: `{ row: GridRow<T>; rowIndex: number; columns: ColumnDef<T>[] }`. `useAutoRowHeight(options)` takes `UseAutoRowHeightOptions<T>` and returns `AutoRowHeight`, `{ enabled, version, windowKeyRef }`. `version` changes whenever measured heights change. The component calls the hook for you.
 
 The core exports the pieces: `isAutoHeightColumn`, `isWrapColumn`, `RowHeightCache`, `rowValueSignature`, `virtualToScrollTop` and `scrollTopToVirtual`. The React package exports `useAutoRowHeight` and `measureRowFromDom`.
 
@@ -825,7 +851,9 @@ If the server answers a grouped request with plain `rows`, the grid shows them a
 
 When data changes on the server, call `markServerGroupsStale(paths)` with the group values of the rows that changed. The sync package does this for pushed changes.
 
-`ServerSideRowModel<T>` is the class behind this. Its methods are `subscribe(listener)`, `getTotalRows()`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
+`ServerGroupTree<T>` holds the group levels and their block caches. It is the `groups` member of the enterprise engine. Its public methods are `subscribe(listener)`, `reset()`, `setQuery(query)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `markStale(paths?)` and `updateRow(rowId, patch)`. You rarely need it directly.
+
+`ServerSideRowModel<T>` is the class behind the flat case. Its methods are `subscribe(listener)`, `getTotalRows()`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
 
 ## Row transactions
 
@@ -1053,6 +1081,10 @@ Errors: `FormulaError` has `code` and an optional `detail`. `FormulaErrorCode` i
 
 Helpers: `isFormulaError(value)`, `colIndexToLetter(index)`, `colLetterToIndex(letters)`, `parseCellRef(ref)`, `formatCellRef(coord)`, `cellKey(row, col)`, `shiftFormulaReferences(formula, dRow, dCol)` (moves relative references and keeps `$` absolute ones), and `BUILTIN_FORMULA_FUNCTIONS`.
 
+`VOLATILE_FUNCTIONS` lists the built-in functions that give a new result on every call: `NOW`, `TODAY`, `RAND`, `RANDBETWEEN`, `OFFSET` and `INDIRECT`.
+
+`FormulaReferenceMode` is `'stable' | 'positional'`, the type of the `formulaReferences` option. `bindFormulaReferences(text, rows, columns)` turns `A1` text into bound references. It reads `A1` against the ordered list of `{ id }` rows and `{ key }` columns you give it, and returns text such as `=[R-1|qty]*2`. Text that does not start with `=` comes back unchanged. A single reference, or a range start, outside the lists becomes `#REF!`. A range end past the data is clamped to the last row or column.
+
 The React grid does not use the dependency graph. It evaluates each visible cell lazily when it renders. See [Architecture](ARCHITECTURE.md#the-formula-engine).
 
 ## Spreadsheet helpers
@@ -1194,9 +1226,9 @@ A workbook is an ordered list of sheets. Each sheet has a stable id, a name, col
 | `moveSheet` | `(id, toIndex)` | Zero based. The index is clamped. |
 | `setActiveSheet` | `(id)` | |
 | `setFrozen` | `(id, { rows?, columns? })` | |
-| `subscribe` | `(listener: (event: WorkbookEvent) => void) => () => void` | Structure changes only. `WorkbookEvent` is `{ type, sheetId? }` with `type` one of `add`, `remove`, `rename`, `move`, `activate`, `update`. Cell edits go to each sheet's `engine.subscribe`. |
+| `subscribe` | `(listener: (event: WorkbookEvent) => void) => () => void` | Structure changes only. `WorkbookEvent` is `{ type, sheetId? }` with `type` a `WorkbookEventType`: `add`, `remove`, `rename`, `move`, `activate`, `update` or `restore`. A `WorkbookListener` is `(event: WorkbookEvent) => void`. Cell edits go to each sheet's `engine.subscribe`. |
 | `serialize` | `() => WorkbookSnapshot` | Plain data. Function properties of columns are dropped. |
-| `Workbook.restore` | `(snapshot, { columns? }) => Workbook` | `columns` maps a sheet id to columns that carry functions. |
+| `Workbook.restore` | `(snapshot, options?: WorkbookRestoreOptions) => Workbook` | `WorkbookRestoreOptions` is `{ columns? }`. `columns` maps a sheet id to columns that carry functions. |
 | `getCircularCells` | `() => ReadonlySet<string>` | Cells on a loop that spans two or more sheets, as `sheetId\|row\|col` with zero based positions. |
 | `dispose` | `()` | Stops listening to the sheet engines. |
 
@@ -1212,7 +1244,7 @@ A reference names a sheet before a `!`: `Sales!A1`, `'Q1 Sales'!B2:C9`. Quote th
 
 The formula parser must understand the `Sheet!A1` syntax and call `resolveSheet` for sheet-qualified references to evaluate. Until the parser does, the references are stored, rewritten on rename and delete, exported and imported, but they do not evaluate. `resolveSheet` is the name this adapter codes against, and it lives in one file, `packages/core/src/workbook-provider.ts`.
 
-Text helpers, for your own tooling: `scanReferences(formula)`, `referencedSheetNames(formula)`, `rewriteSheetReferences(formula, fn)` and `quoteSheetName(name)`.
+Text helpers, for your own tooling: `scanReferences(formula)` (returns `SheetReference[]`, each with `start`, `end`, `sheet`, `prefixEnd`, `from` and `to`), `referencedSheetNames(formula)`, `rewriteSheetReferences(formula, fn)` and `quoteSheetName(name)`.
 
 ### Workbook XLSX
 
@@ -1225,7 +1257,7 @@ Formulas in the file count the header row, as in [XLSX](#xlsx). Sheet prefixes a
 
 ### CobaltWorkbook
 
-`CobaltWorkbook` shows the active sheet in a `CobaltGrid` and a tab strip below it. Sheets you have opened stay mounted, so each keeps its scroll position, selection, sort and filters. Sheets you have not opened are not mounted.
+`CobaltWorkbook` takes `CobaltWorkbookProps`. It shows the active sheet in a `CobaltGrid` and a tab strip below it. Sheets you have opened stay mounted, so each keeps its scroll position, selection, sort and filters. Sheets you have not opened are not mounted.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1511,6 +1543,7 @@ The chart drawer including its legend and text alternative, and the Kanban, Gant
 | `announceGroupCollapsed` | {group} collapsed |
 | `announceGroupExpanded` | {group} expanded |
 | `changePending` | Saving |
+| `rowsOutOfPlace` | {n} rows out of place |
 | `changeRejected` | Rejected: {message} |
 | `announceChangeRejected` | Change rejected: {message} |
 | `changedElsewhere` | Changed by someone else |

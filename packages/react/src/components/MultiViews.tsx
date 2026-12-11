@@ -568,7 +568,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                     </span>
                   </span>
                   <span />
-                  <span style={{ textAlign: 'right', color: item.palette.solid }}>
+                  <span style={{ textAlign: 'right', color: 'var(--cg-text-muted)' }}>
                     {item.progress}%
                   </span>
                 </div>

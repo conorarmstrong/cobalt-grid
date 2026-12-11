@@ -26,6 +26,7 @@ jobs:
       - run: npm run lint --if-present
       - run: npm run build
       - run: npm run size
+      - run: npm run check:docs
       - run: npm run typecheck
       - run: npm run test:coverage
       - run: npm run bench

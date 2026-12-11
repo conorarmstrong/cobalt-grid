@@ -40,6 +40,7 @@ button.btn{background:var(--cg-surface-elevated);border:1px solid var(--cg-borde
 button.btn:hover:not(:disabled){border-color:var(--cg-accent)}
 button.btn:disabled{opacity:.45;cursor:default}
 button.btn:focus-visible,input:focus-visible,select:focus-visible,.grid:focus-visible{outline:2px solid var(--cg-accent);outline-offset:-2px}
+.gridbox{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .grid{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;outline:none}
 .viewport{position:relative;flex:1;min-height:0;overflow:auto}
 .header{position:sticky;top:0;z-index:5;background:var(--cg-header-bg)}

@@ -534,8 +534,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.body = new BodyRenderer<T>(this.ctx, (row, col, ri, ci, initial) => this.makeEditor(row, col, ri, ci, initial));
     viewport.append(this.header.el, this.body.el);
     this.overlayEl = el('div', 'overlay', { role: 'status' });
-    grid.append(viewport, this.overlayEl);
-    wrap.appendChild(grid);
+    grid.appendChild(viewport);
+    // Beside the grid, because an ARIA grid may hold only rows and row groups
+    const box = el('div', 'gridbox');
+    box.append(grid, this.overlayEl);
+    wrap.appendChild(box);
 
     this.pager = new Pager<T>(this.ctx);
     wrap.appendChild(this.pager.el);
