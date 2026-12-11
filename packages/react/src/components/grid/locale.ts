@@ -56,6 +56,8 @@ export const DEFAULT_LOCALE_TEXT = {
   selectAll: 'Select all',
   blanks: '(Blanks)',
   groupBlank: '(Blank)',
+  pdfPage: 'Page {page} of {pages}',
+  pdfTruncated: 'Showing first {shown} of {total} rows',
   pivotAll: 'All',
   pivotTotal: 'Total {name}',
   pivotGrandTotal: 'Grand Total',

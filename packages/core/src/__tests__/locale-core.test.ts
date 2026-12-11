@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { filterRows, sortRows } from '../data-pipeline.js';
 import { buildGroupedRows, buildPivotTable, createEnterprisePipelineHook } from '../enterprise-engine.js';
 import { GridEngine } from '../grid-engine.js';
-import { applyNaturalLanguageQuery } from '../views-and-plugins.js';
+import { applyNaturalLanguageQuery, exportToPdfBytes, pdfPageSizeForLocale } from '../views-and-plugins.js';
 import { FormulaEngine, isFormulaError } from '../formula-engine.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
@@ -264,6 +264,42 @@ describe('natural-language queries across scripts and locales', () => {
     applyNaturalLanguageQuery(e, 'clear');
     applyNaturalLanguageQuery(e, 'price over ₺2k');
     expect(e.getState().filters[0].value).toBe(2000);
+  });
+});
+
+describe('PDF page size and strings', () => {
+  const cols: ColumnDef<Rec>[] = [{ key: 'n', title: 'N' }];
+  const rs = rowsOf('n', ['a', 'b', 'c']);
+  const text = (bytes: Uint8Array) => new TextDecoder('latin1').decode(bytes);
+
+  it('is US Letter by default and A4 on request', () => {
+    expect(text(exportToPdfBytes(rs, cols))).toContain('/MediaBox [0 0 612 792]');
+    expect(text(exportToPdfBytes(rs, cols, 'T', { pageSize: 'letter' }))).toContain('/MediaBox [0 0 612 792]');
+    expect(text(exportToPdfBytes(rs, cols, 'T', { pageSize: 'a4' }))).toContain('/MediaBox [0 0 595 842]');
+    const wide = Array.from({ length: 8 }, (_, i) => ({ key: `c${i}`, title: `C${i}` }));
+    expect(text(exportToPdfBytes(rs, wide, 'T', { pageSize: 'a4' }))).toContain('/MediaBox [0 0 842 595]');
+  });
+
+  it('picks A4 for every region but the US and Canada', () => {
+    expect(pdfPageSizeForLocale(undefined)).toBe('letter');
+    for (const l of ['en', 'en-US', 'en-CA', 'fr-CA', 'es-US']) expect(pdfPageSizeForLocale(l), l).toBe('letter');
+    for (const l of ['en-GB', 'de', 'de-DE', 'fr', 'fr-FR', 'es', 'ja', 'en-AU', 'pt-BR']) expect(pdfPageSizeForLocale(l), l).toBe('a4');
+    expect(pdfPageSizeForLocale('not a locale')).toBe('letter');
+  });
+
+  it('takes the footer and the cut note from the caller', () => {
+    const out = text(
+      exportToPdfBytes(rs, cols, 'T', {
+        maxRows: 2,
+        pageLabel: (p, n) => `Seite ${p} von ${n}`,
+        truncatedLabel: (s, t) => `Die ersten ${s} von ${t}`,
+      })
+    );
+    expect(out).toContain('Seite 1 von 1');
+    expect(out).toContain('Die ersten 2 von 3');
+    const plain = text(exportToPdfBytes(rs, cols, 'T', { maxRows: 2 }));
+    expect(plain).toContain('Page 1 of 1');
+    expect(plain).toContain('Showing first 2 of 3 rows');
   });
 });
 

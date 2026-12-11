@@ -55,6 +55,8 @@ export const fr: LocaleText = {
   selectAll: 'Tout sélectionner',
   blanks: '(Vides)',
   groupBlank: '(Vide)',
+  pdfPage: 'Page {page} sur {pages}',
+  pdfTruncated: 'Les {shown} premières lignes sur {total}',
   pivotAll: 'Tout',
   pivotTotal: 'Total {name}',
   pivotGrandTotal: 'Total général',

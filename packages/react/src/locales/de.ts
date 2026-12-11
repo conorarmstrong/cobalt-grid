@@ -55,6 +55,8 @@ export const de: LocaleText = {
   selectAll: 'Alle auswählen',
   blanks: '(Leer)',
   groupBlank: '(Leer)',
+  pdfPage: 'Seite {page} von {pages}',
+  pdfTruncated: 'Die ersten {shown} von {total} Zeilen',
   pivotAll: 'Alle',
   pivotTotal: '{name} gesamt',
   pivotGrandTotal: 'Gesamtsumme',

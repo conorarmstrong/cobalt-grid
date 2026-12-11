@@ -9,6 +9,7 @@ import {
   exportToJSON,
   exportToMarkdown,
   exportToPdfBytes,
+  pdfPageSizeForLocale,
   exportToXlsxBytes,
   formatCellValue,
   getCellValue,
@@ -691,10 +692,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         `${base}.xlsx`
       );
     } else {
-      const bytes = exportToPdfBytes(rows, cols, 'Grid export');
+      const bytes = exportToPdfBytes(rows, cols, 'Grid export', {
+        pageSize: pdfPageSizeForLocale(engine.getFormat().locale),
+        pageLabel: (page, pages) => t('pdfPage', { page, pages }),
+        truncatedLabel: (shown, total) => t('pdfTruncated', { shown, total }),
+      });
       downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${base}.pdf`);
     }
-  }, [prepareRowsForExport]);
+  }, [prepareRowsForExport, engine, t]);
 
   // ---------- Imperative API (stable object, live getters) ----------
   const hookRef = useRef(hook);

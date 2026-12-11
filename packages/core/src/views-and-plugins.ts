@@ -927,6 +927,23 @@ export interface PdfExportOptions {
    * this option the output uses Helvetica and WinAnsi, as before.
    */
   font?: Uint8Array;
+  /** Paper size. `letter` is 8.5 by 11 inches and is the default. `a4` is 210 by 297 mm. */
+  pageSize?: 'a4' | 'letter';
+  /** The footer text of a page. Default `Page 1 of 3`. */
+  pageLabel?: (page: number, pages: number) => string;
+  /** The note when rows were cut. Default `Showing first 10000 of 12000 rows`. */
+  truncatedLabel?: (shown: number, total: number) => string;
+}
+
+/** `a4` for a locale whose region is not the US or Canada, and `letter` for those or when there is no locale. */
+export function pdfPageSizeForLocale(locale: string | undefined): 'a4' | 'letter' {
+  if (!locale) return 'letter';
+  try {
+    const region = new Intl.Locale(locale).maximize().region;
+    return region && region !== 'US' && region !== 'CA' ? 'a4' : 'letter';
+  } catch {
+    return 'letter';
+  }
 }
 
 function isBlankCodePoint(cp: number): boolean {
@@ -991,8 +1008,11 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
   const truncated = allRows.length - dataRows.length;
 
   const landscape = columns.length > 6;
-  const pageW = landscape ? 792 : 612;
-  const pageH = landscape ? 612 : 792;
+  const a4 = options.pageSize === 'a4';
+  const longSide = a4 ? 842 : 792;
+  const shortSide = a4 ? 595 : 612;
+  const pageW = landscape ? longSide : shortSide;
+  const pageH = landscape ? shortSide : longSide;
   const margin = 36;
   const contentW = pageW - margin * 2;
   const fontSize = 9;
@@ -1070,7 +1090,7 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
     }
     cmds.push('ET');
     if (idx >= dataRows.length && truncated > 0) {
-      const note = codec.encode(`Showing first ${dataRows.length} of ${allRows.length} rows`);
+      const note = codec.encode(options.truncatedLabel ? options.truncatedLabel(dataRows.length, allRows.length) : `Showing first ${dataRows.length} of ${allRows.length} rows`);
       cmds.push(`BT /F1 8 Tf 1 0 0 1 ${margin} ${bottom - 4} Tm ${codec.show(note)} Tj ET`);
     }
     pages.push(cmds);
@@ -1078,7 +1098,7 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
 
   // Footers need the final page count.
   const streams = pages.map((cmds, p) => {
-    const label = codec.encode(`Page ${p + 1} of ${pages.length}`);
+    const label = codec.encode(options.pageLabel ? options.pageLabel(p + 1, pages.length) : `Page ${p + 1} of ${pages.length}`);
     const w = textWidth(label, 8, false, codec);
     const footer = `BT /F1 8 Tf 1 0 0 1 ${fmt(pageW / 2 - w / 2)} ${margin - 12} Tm ${codec.show(label)} Tj ET`;
     return [...cmds, footer].join('\n');
