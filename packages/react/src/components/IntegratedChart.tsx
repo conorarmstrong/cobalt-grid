@@ -1,8 +1,12 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { createTranslator, type LocaleText } from './grid/locale.js';
+import { addLocaleText, createTranslator, type LocaleText } from './grid/locale.js';
+import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 import { areaPath, barRects, baselineY, buildDomain, linePoints, pieShares, scaleY, type PlotBox } from './chartMath.js';
+
+// These components show strings the grid itself does not, so they bring them
+addLocaleText(LAZY_LOCALE_TEXT);
 
 export type ChartType = 'bar' | 'line' | 'area' | 'pie' | 'scatter';
 

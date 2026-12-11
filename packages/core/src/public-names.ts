@@ -12,7 +12,6 @@ export {
   exportToMarkdown,
   exportToHTML,
 } from './text-io.js';
-export { ServerGroupTree } from './server-groups.js';
 export { toISODate, toWallClockMs } from './dates.js';
 export { numberToEditText, normalizeNumberText } from './number-format.js';
 export {

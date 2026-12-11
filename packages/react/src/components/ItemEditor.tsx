@@ -1,7 +1,11 @@
 'use client';
 
 import React, { useEffect, useId, useRef, useState } from 'react';
-import type { Translate } from './grid/locale.js';
+import { addLocaleText, type Translate } from './grid/locale.js';
+import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
+
+// This form shows strings the grid itself does not, so it brings them
+addLocaleText(LAZY_LOCALE_TEXT);
 
 /** One input in the editor. Values are the text the input holds. */
 export interface EditorField {

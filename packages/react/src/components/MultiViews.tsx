@@ -2,8 +2,12 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toWallClockMs, type ColumnKey, type GridRow, type RowId } from '@cobalt-grid/core';
-import { createTranslator, type LocaleText, type Translate } from './grid/locale.js';
+import { addLocaleText, createTranslator, type LocaleText, type Translate } from './grid/locale.js';
+import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 import { ItemEditor, type EditorField } from './ItemEditor.js';
+
+// These components show strings the grid itself does not, so they bring them
+addLocaleText(LAZY_LOCALE_TEXT);
 
 const DAY_MS = 86_400_000;
 

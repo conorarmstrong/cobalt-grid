@@ -24,7 +24,11 @@ import {
   type WorkbookSheetInit,
 } from '@cobalt-grid/core';
 import { CobaltGrid, type CobaltGridProps, type CobaltGridTheme } from './CobaltGrid.js';
-import { createTranslator, type LocaleKey, type LocaleText } from './grid/locale.js';
+import { addLocaleText, createTranslator, type LocaleKey, type LocaleText } from './grid/locale.js';
+import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
+
+// These components show strings the grid itself does not, so they bring them
+addLocaleText(LAZY_LOCALE_TEXT);
 
 type Rec = Record<string, unknown>;
 

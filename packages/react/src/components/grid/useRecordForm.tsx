@@ -4,9 +4,10 @@ import type { ColumnDef, RowId } from '@cobalt-grid/core';
 import type { BeforeCellChangeParams, BeforeCellChangeResult } from '../../hooks/cellEditGate.js';
 import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import type { Translate } from './locale.js';
+import { withLocaleText } from './localeParts.js';
 
 /** The form for one record. It loads the first time a record is edited or added. */
-export const recordFormPart = createLazyPart('record-form', () => import('./RecordForm.js'));
+export const recordFormPart = createLazyPart('record-form', withLocaleText(() => import('./RecordForm.js')));
 
 export type RecordTarget<T> = { mode: 'edit'; rowId: RowId } | { mode: 'add'; defaults?: Partial<T> };
 
