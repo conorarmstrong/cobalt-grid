@@ -392,6 +392,11 @@ export interface ServerBlockRequest {
   page?: number;
   /** With `paging`: the rows in a page, which is also `endRow - startRow`. */
   pageSize?: number;
+  /**
+   * Server-side tree data: the ids of the rows on the way down to the children asked for, outermost
+   * first. `[]` asks for the top rows. Set only when the data source has `tree`.
+   */
+  treePath?: RowId[];
   /** With `paging: 'cursor'`: the `nextCursor` of the response for the page before. Absent for the first page. */
   cursor?: unknown;
 }
@@ -512,6 +517,12 @@ export interface ServerLoadError {
   retry: () => void;
 }
 
+/** Server-side tree data. See `ServerDataSource.tree`. */
+export interface ServerTreeOptions<T = Record<string, unknown>> {
+  /** True when the row has children to load. The grid shows an expand arrow for it. */
+  hasChildren: (data: T) => boolean;
+}
+
 export interface ServerDataSource<T = Record<string, unknown>> {
   getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>;
   blockSize?: number;
@@ -522,6 +533,15 @@ export interface ServerDataSource<T = Record<string, unknown>> {
    * is true meanwhile. Flat grids only. Off by default.
    */
   keepPreviousRows?: boolean;
+  /**
+   * Server-side tree data, with the grid's `treeData.enabled`. The grid asks for the top rows
+   * first, with `treePath: []`, and for the children of a row, with `treePath` holding the ids
+   * down to it, when the user opens it. Every level is a list of rows that can be told apart by
+   * `id` and loads in blocks like any other. Rows start closed and `treeData.defaultExpanded` is
+   * ignored. A row is open when `treeData.expandedIds` has its id set to `true`. Without it,
+   * `treeData` works on the rows in the grid as before. Not with group columns.
+   */
+  tree?: ServerTreeOptions<T>;
   /**
    * Show one page at a time, with the pager, when the grid's `pagination` is on. Each page is one
    * request, of `pagination.pageSize` rows: `blockSize` is ignored. `'page'` asks by page number, and

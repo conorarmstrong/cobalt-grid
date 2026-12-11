@@ -1024,13 +1024,22 @@ export class GridEngine<T = Record<string, unknown>> {
     return query;
   }
 
-  /** Server-side mode with group columns: groups load lazily, one level per open group. */
-  private isServerGrouped(): boolean {
-    return this.ssrm !== null && this.state.grouping.columns.length > 0;
+  /** Server-side mode with tree data: rows load lazily, one level per open row. */
+  private isServerTree(): boolean {
+    return this.ssrm !== null && this.serverSource?.tree !== undefined && this.state.treeData.enabled;
   }
 
-  /** Server-side groups start closed. Only a group set to true in `expandedGroups` is open. */
-  private isServerGroupOpen = (groupKey: string): boolean => this.state.grouping.expandedGroups[groupKey] === true;
+  /** Server-side mode with group columns or tree data: levels load lazily, one for each open group or row. */
+  private isServerGrouped(): boolean {
+    return this.ssrm !== null && (this.state.grouping.columns.length > 0 || this.isServerTree());
+  }
+
+  /**
+   * Server-side groups start closed. Only a group set to true in `expandedGroups` is open. A tree row
+   * is open when `treeData.expandedIds` has its id set to true.
+   */
+  private isServerGroupOpen = (groupKey: string): boolean =>
+    this.isServerTree() ? this.state.treeData.expandedIds?.[groupKey] === true : this.state.grouping.expandedGroups[groupKey] === true;
 
   private recomputeServerGroups(): void {
     const ssrm = this.ssrm as ServerSideRowModel<T>;
@@ -2722,18 +2731,27 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public setTreeData(treeData: Partial<GridState<T>['treeData']>): void {
+    const wasServerTree = this.isServerTree();
     this.state.treeData = { ...this.state.treeData, ...treeData };
+    // Turning a server-side tree on or off changes what is asked for, though the query is the same
+    if (wasServerTree !== this.isServerTree()) {
+      this.refreshServerSide();
+      return;
+    }
     this.recompute(true);
   }
 
   public toggleTreeNodeExpanded(nodeId: string): void {
     const expandedIds = this.state.treeData.expandedIds ?? {};
-    const current = own(expandedIds, nodeId) ?? this.state.treeData.defaultExpanded ?? true;
+    const serverTree = this.isServerTree();
+    // A server-side tree starts closed, and opening a row loads its children
+    const current = serverTree ? own(expandedIds, nodeId) === true : own(expandedIds, nodeId) ?? this.state.treeData.defaultExpanded ?? true;
     this.state.treeData = {
       ...this.state.treeData,
       expandedIds: { ...expandedIds, [nodeId]: !current },
     };
     this.recompute(true);
+    if (serverTree && !current) this.ensureRowsLoaded(...this.ssrmLastRange);
   }
 
   public setPivot(pivot: Partial<GridState<T>['pivot']>): void {

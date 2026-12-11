@@ -1288,8 +1288,8 @@ Pass a `ServerDataSource` as the `serverSide` option. The grid then keeps no cli
 | `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20). |
 | `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]` (one condition each), `compoundFilter?: CompoundFilter \| null`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
 | `ServerBlockResponse<T>` | `rows: T[]`, `totalRows: number`, and for a group level `groups?: ServerGroup[]`. |
-| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), `keepPreviousRows?: boolean`, `paging?: 'page' \| 'cursor'`, `cacheTtl?: number`, `cache?: ServerBlockCache<T>`, `levels?: ServerLevelOptions[]`, `customAggregates?: boolean`, `onLoadError?: (error: ServerLoadError) => void`, and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
-| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`, and with `paging` the fields `page?: number`, `pageSize?: number` and `cursor?: unknown`. |
+| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), `keepPreviousRows?: boolean`, `tree?: ServerTreeOptions<T>`, `paging?: 'page' \| 'cursor'`, `cacheTtl?: number`, `cache?: ServerBlockCache<T>`, `levels?: ServerLevelOptions[]`, `customAggregates?: boolean`, `onLoadError?: (error: ServerLoadError) => void`, and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
+| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`, with `paging` the fields `page?: number`, `pageSize?: number` and `cursor?: unknown`, and with `tree` the field `treePath?: RowId[]`. |
 | `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, `nextCursor?: unknown`, `grandTotal?: Record<ColumnKey, unknown>`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
 | `ServerGroup` | `key: unknown` (`null` for empty cells), `count: number`, `aggregates?: Record<ColumnKey, unknown>`. |
 | `ServerAggregate` | `colKey: ColumnKey`, `fn: 'sum' \| 'avg' \| 'min' \| 'max' \| 'count'`, and with `customAggregates` also `'first' \| 'last' \| 'distinctCount' \| 'custom'`. |
@@ -1328,6 +1328,7 @@ Give the data source `updateRows`, `addRows` or `removeRows` and the grid sends 
 | `ServerEditResult` | `rejected?: ServerRefusal[]`, `totalRows?: number` (for `addRows` and `removeRows`, the new row count). |
 | `ServerRefusal` | `id: RowId`, `colKey?: ColumnKey` (leave out to refuse every edited cell of the row), `message: string`, `code?: string`, `value?: unknown` (what the cell goes back to). |
 | `ServerBlockCache<T>` | `get(key: string)`, returning a `ServerBlockResponse<T>`, `undefined`, or a promise of either, `set(key: string, response)` and `clear?()`. |
+| `ServerTreeOptions<T>` | `hasChildren: (data: T) => boolean`. |
 | `ServerLevelOptions` | `blockSize?: number`, `maxCachedBlocks?: number`. |
 | `ServerCacheOptions` | `ttl?: number` (milliseconds, default no limit), `maxEntries?: number` (default 200). `createServerCache(options)` returns a `ServerBlockCache` in memory. |
 | `ServerLoadError` | `error: unknown`, `message: string`, `startRow: number`, `endRow: number`, `query: Omit<ServerBlockRequest, 'startRow' \| 'endRow'>`, `retry: () => void`. |
@@ -1362,6 +1363,25 @@ Set `paging` on the data source, and turn on the grid's `pagination`, and the gr
 - `state.visibleRows` and `state.processedRows` hold the rows of the page, with holes until it arrives. `state.totalRowCount` and `state.filteredRowCount` are the rows on all pages.
 - Flat grids only. With group columns the grid loads groups as before.
 - `@cobalt-grid/sync` does not set `paging`.
+
+### Server-side tree data
+
+Turn on `treeData.enabled` and give the data source a `tree` option, and the tree loads one level at a time:
+
+1. The first request has `treePath: []`. Answer with the top rows as usual, with `totalRows`, or `hasMore` for an unknown total.
+2. `tree.hasChildren(data)` says for each row of a response whether it has children. The grid draws the expand arrow for those rows, closed.
+3. When the user opens a row, the grid shows loading rows for its children at once and asks for them with `treePath` holding the ids of the rows on the way down, such as `['a', 'a1']`. Answer with the children in the same shape. The ids must tell rows apart within a level, and should be stable, so set `getRowId` or send an `id`.
+4. Every level has its own block cache, sized by `blockSize` and `maxCachedBlocks`, or by `levels` (index 0 is the top rows, 1 the children of a top row, and so on). Closing a row keeps what was loaded.
+
+Rows start closed and `treeData.defaultExpanded` is ignored. A row is open when `treeData.expandedIds` has its id set to `true`. `toggleTreeNodeExpanded(id)` works as before, and so do the arrow and the keyboard.
+
+- A change to sort, filters or search drops every level and loads the top rows again. Whether a filter keeps the parents of matching rows is for your server to decide. A response for an older query is discarded.
+- Rows are ordinary data rows. They edit, select and copy as any server-side row does, and edits go through `updateRows` by id. An add or remove marks every level stale. Stale levels in view fetch again, and keep their old rows meanwhile.
+- `markServerGroupsStale()` marks the levels stale, and `refreshServerSide()` drops them. Rows that were open open again as their parents arrive.
+- Turning `treeData.enabled` on or off with `setTreeData` refetches.
+- Without `tree`, `treeData` works on the rows the grid holds, as before. Group columns are ignored while the tree is on. Pagination, `paging` and `keepPreviousRows` do not apply to it.
+- Parent rows do not take aggregates from the grid. Send them in the row data.
+- `@cobalt-grid/sync` does not set `tree`.
 
 ### Unknown total
 

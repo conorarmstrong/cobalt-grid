@@ -1,6 +1,7 @@
 import type {
   ColumnKey,
   GridRow,
+  RowId,
   ServerBlockRequest,
   ServerBlockResponse,
   ServerDataSource,
@@ -285,7 +286,7 @@ export class ServerGroupTree<T = Record<string, unknown>> {
               continue;
             }
             const path = block.paths[i - start];
-            const open = path !== null && isOpen(row.groupKey as string);
+            const open = path !== null && isOpen(row.groupKey ?? String(row.id));
             rows[idx++] = path === null || row.isExpanded === open ? row : { ...row, isExpanded: open };
             if (path !== null && open) {
               // An innermost group's row count is its own count. Above that it is not known
@@ -359,7 +360,12 @@ export class ServerGroupTree<T = Record<string, unknown>> {
     const run = (async () => {
       const res: ServerBlockResponse<T> = await fetchBlock(
         this.dataSource,
-        { ...query, groupKeys: lv.path, startRow: blockStart, endRow: blockStart + lv.blockSize },
+        {
+          ...query,
+          ...(this.dataSource.tree ? { treePath: lv.path as RowId[] } : { groupKeys: lv.path }),
+          startRow: blockStart,
+          endRow: blockStart + lv.blockSize,
+        },
         fresh
       );
       if (epoch !== this.epoch) return;
@@ -409,6 +415,18 @@ export class ServerGroupTree<T = Record<string, unknown>> {
         data[this.fieldFor(field)] = g.key;
         rows.push(this.groupRow(g, groupKey, field, depth, data as T));
         paths.push(path);
+      }
+      return { rows, paths, lastAccessed: ++this.tick, loadedAt: Date.now() };
+    }
+    const tree = this.dataSource.tree;
+    if (tree) {
+      const rows: GridRow<T>[] = [];
+      const paths: Array<unknown[] | null> = [];
+      for (const r of this.normalize(res.rows, blockStart)) {
+        const id = depth > 0 && typeof r.id === 'string' && r.id.startsWith('ssrm-') ? `${r.id}@${pathId(lv.path)}` : r.id;
+        const has = tree.hasChildren(r.data);
+        rows.push({ ...r, id, kind: 'data', depth, hasChildren: has, isExpanded: false, treePath: [...lv.path, id].map(String) });
+        paths.push(has ? [...lv.path, id] : null);
       }
       return { rows, paths, lastAccessed: ++this.tick, loadedAt: Date.now() };
     }
