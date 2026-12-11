@@ -569,7 +569,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       50
     );
     return () => clearTimeout(handle);
-  }, [engine, serverSide, rowRange.startIndex, rowRange.endIndex, state.sortModel, state.filters, state.quickSearch]);
+  }, [engine, serverSide, rowRange.startIndex, rowRange.endIndex, state.sortModel, state.filters, state.compoundFilter, state.quickSearch]);
 
   // ---------- Scroll ----------
   const scrollFrame = useRef(0);

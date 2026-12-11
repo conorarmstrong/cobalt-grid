@@ -144,6 +144,16 @@ export interface ColumnDef<T = Record<string, unknown>> {
   autoHeight?: boolean;
   /** Which filter UI to offer. Defaults from dataType. */
   filterType?: 'text' | 'number' | 'date' | 'set';
+  /**
+   * Which conditions the filter menu offers. A built-in name keeps that condition, in this
+   * order. An object adds your own. Without it the menu offers the usual ones for the column type.
+   */
+  filterOperators?: Array<FilterOperator | CustomFilterOperator<T>>;
+  /**
+   * The test for a filter made by a React `filterComponent`. True when the row passes. A filter
+   * with no test here matches every row. `filterValue` is what the component passed to `onChange`.
+   */
+  filterTest?: (value: unknown, filterValue: unknown, row: GridRow<T>) => boolean;
   /** Hide the column menu button for this column */
   suppressMenu?: boolean;
 }
@@ -198,12 +208,35 @@ export type FilterOperator =
   | 'isNotEmpty'
   | 'regex';
 
-export interface ColumnFilter {
-  colKey: ColumnKey;
-  operator: FilterOperator;
+/** A condition of a column filter. The operator is a built-in one, or the key of a column's own `filterOperators` entry. */
+export interface FilterCondition {
+  operator: FilterOperator | (string & {});
   value?: unknown;
   valueTo?: unknown;
   caseSensitive?: boolean;
+}
+
+export interface ColumnFilter extends FilterCondition {
+  colKey: ColumnKey;
+  /**
+   * More conditions on this column, after the one given by `operator` and `value`. They are
+   * joined to it by `extraLogic`. Without them the filter is that one condition.
+   */
+  extraConditions?: FilterCondition[];
+  /** How `operator` and `extraConditions` combine. Default `'AND'`. */
+  extraLogic?: 'AND' | 'OR';
+}
+
+/** A condition a column offers in its filter menu, with its own test. See `ColumnDef.filterOperators`. */
+export interface CustomFilterOperator<T = Record<string, unknown>> {
+  /** Stored as the filter's `operator`. Must differ from the built-in names. */
+  key: string;
+  /** Shown in the condition list. Not translated by the grid. */
+  label: string;
+  /** True when the row passes. `value` is the cell value, `filterValue` what the user typed. */
+  test: (value: unknown, filterValue: unknown, row: GridRow<T>) => boolean;
+  /** Takes no value box, like `isEmpty`. */
+  valueless?: boolean;
 }
 
 export interface CompoundFilter {
@@ -261,7 +294,14 @@ export interface ServerBlockRequest {
   startRow: number;
   endRow: number;
   sortModel: SortModelItem[];
+  /** Filters of a single condition, all of which must pass. Multi-condition filters are in `compoundFilter`. */
   filters: ColumnFilter[];
+  /**
+   * Present only when something needs it: a compound filter, or a column filter with several
+   * conditions. Then it is the whole of that part, with `logic` `AND` over its parts. A data
+   * source that cannot apply it must refuse the request. A change to it refetches.
+   */
+  compoundFilter?: CompoundFilter | null;
   quickSearch: string;
   groupColumns: ColumnKey[];
   /**
