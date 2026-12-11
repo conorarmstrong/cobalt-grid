@@ -3,12 +3,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GridRow } from '@cobalt-grid/core';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
+import { heldBarPart } from '../components/grid/heldBarPart.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
 
 type Rec = Record<string, unknown>;
 type Props = CobaltGridProps<Rec>;
 
-beforeAll(() => {
+beforeAll(async () => {
+  await heldBarPart.preload();
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
@@ -184,5 +186,92 @@ describe('holdEdits', () => {
     });
     expect(onSaveEdits).toHaveBeenCalledTimes(1);
     expect(m.container.querySelector('.cg-held-bar')).toBeNull();
+  });
+});
+
+const q = <E extends Element = HTMLElement>(root: ParentNode, sel: string) => root.querySelector<E>(sel);
+function typeInto(el: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set as (v: string) => void;
+  act(() => {
+    setter.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+function openEditor(m: ReturnType<typeof mount>, ri: number, ci: number) {
+  act(() => m.api.startEditing(ri, ci));
+  return q<HTMLInputElement>(m.container, '.cg-cell-editor') as HTMLInputElement;
+}
+const enter = (el: Element) =>
+  act(() => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  });
+
+describe('checkEdits', () => {
+  it('holds the editor open while the check runs, then writes', async () => {
+    let finish: (v: string | void) => void = () => undefined;
+    const checkEdits = vi.fn(() => new Promise<string | void>((r) => (finish = r)));
+    const m = mount({ checkEdits });
+    const input = openEditor(m, 0, 0);
+    typeInto(input, 'Zed');
+    enter(input);
+    expect(checkEdits).toHaveBeenCalledTimes(1);
+    expect(checkEdits.mock.calls[0][0]).toMatchObject({ source: 'edit', changes: [{ oldValue: 'Alice', newValue: 'Zed' }] });
+    expect(data(m, 1).name).toBe('Alice');
+    expect(q(m.container, '.cg-cell-editor')).not.toBeNull();
+    expect(m.container.querySelectorAll('.cg-cell-pending')).toHaveLength(1);
+    // A second commit while waiting does not ask again
+    enter(input);
+    expect(checkEdits).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    expect(data(m, 1).name).toBe('Zed');
+    expect(q(m.container, '.cg-cell-editor')).toBeNull();
+    expect(m.container.querySelectorAll('.cg-cell-pending')).toHaveLength(0);
+  });
+
+  it('keeps the editor open with the message when the check refuses', async () => {
+    const m = mount({ checkEdits: async () => 'Taken' });
+    const input = openEditor(m, 0, 0);
+    typeInto(input, 'Zed');
+    enter(input);
+    await act(async () => undefined);
+    expect(data(m, 1).name).toBe('Alice');
+    expect(q(m.container, '.cg-cell-editor')).not.toBeNull();
+    expect(q(m.container, '.cg-notice-text')?.textContent).toBe('Taken');
+    expect(m.container.querySelectorAll('.cg-cell-pending')).toHaveLength(0);
+  });
+
+  it('refuses with a general message when the check throws', async () => {
+    const m = mount({
+      checkEdits: async () => {
+        throw new Error('Offline');
+      },
+    });
+    const input = openEditor(m, 0, 0);
+    typeInto(input, 'Zed');
+    enter(input);
+    await act(async () => undefined);
+    expect(q(m.container, '.cg-notice-text')?.textContent).toBe('Offline');
+  });
+
+  it('drops the answer when the edit was cancelled meanwhile', async () => {
+    let finish: (v: string | void) => void = () => undefined;
+    const m = mount({ checkEdits: () => new Promise<string | void>((r) => (finish = r)) });
+    const input = openEditor(m, 0, 0);
+    typeInto(input, 'Zed');
+    enter(input);
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    await act(async () => finish());
+    expect(data(m, 1).name).toBe('Alice');
+    expect(m.container.querySelectorAll('.cg-cell-pending')).toHaveLength(0);
+  });
+
+  it('skips the check when the value did not change', () => {
+    const checkEdits = vi.fn();
+    const m = mount({ checkEdits });
+    const input = openEditor(m, 0, 0);
+    enter(input);
+    expect(checkEdits).not.toHaveBeenCalled();
   });
 });
