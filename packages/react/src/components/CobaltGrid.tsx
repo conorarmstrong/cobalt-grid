@@ -16,7 +16,6 @@ import {
   isCellEditable,
   resolveCellSpans,
   normalizeNumberText,
-  serializeRangeToTSV,
   toISODate,
   validationCellKey,
   changeKey,
@@ -51,6 +50,12 @@ import { useHeaderFocus } from './grid/headerFocus.js';
 import { formulaBarText, percentToRatio } from './grid/percent.js';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
 import { writeClipboardText } from './grid/clipboardCopy.js';
+import type {
+  CopyBeforeParams,
+  DeleteBeforeParams,
+  PasteBeforeParams,
+} from './grid/clipboardHooks.js';
+import { chooseExport, type ExportOptions } from './grid/exportSelection.js';
 import { Notice, useNotice, type NoticeAction } from './grid/notice.js';
 import type { MenuEntry } from './grid/Menus.js';
 import { Icon } from './grid/icons.js';
@@ -96,8 +101,11 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   scrollToRow: (rowIndex: number, align?: 'start' | 'nearest') => void;
   /** Fit columns to their content. Omit `colKeys` to fit every visible column. */
   autoSizeColumns: (colKeys?: string[]) => void;
-  /** Downloads the grid as a file. Resolves once the file has been handed to the browser. */
-  exportAs: (format: ExportFormat, filename?: string) => Promise<void>;
+  /**
+   * Downloads the grid as a file. Resolves once the file has been handed to the browser. The second argument is
+   * a file name, or `ExportOptions` to choose the rows and columns.
+   */
+  exportAs: (format: ExportFormat, filenameOrOptions?: string | ExportOptions) => Promise<void>;
   startEditing: (rowIndex: number, colIndex: number) => void;
   /** Sets how large the sheet is drawn, from `0.5` to `2`. With a `zoom` prop it only fires `onZoomChange`. */
   setZoom: (zoom: number) => void;
@@ -213,6 +221,23 @@ export interface CobaltGridProps<T = Record<string, unknown>>
    * Pass `{ width }` to set the width. The numbers are not exported or copied.
    */
   rowNumbers?: RowNumbersOption;
+  /** Runs before a copy reaches the clipboard, from the keyboard, the context menu or a clipboard event. Return `false` to stop it. */
+  onBeforeCopy?: (params: CopyBeforeParams) => boolean | void;
+  /** As `onBeforeCopy`, for a cut. Return `false` to stop the copy and the clearing. */
+  onBeforeCut?: (params: CopyBeforeParams) => boolean | void;
+  /**
+   * Runs before a paste is applied. Return `false` to stop it, or a matrix of text to paste in place of
+   * `rows`. A single value still fills a larger selection.
+   */
+  onBeforePaste?: (params: PasteBeforeParams) => boolean | string[][] | void;
+  /** Runs before the Delete key or Clear cells blanks cells. Return `false` to stop it. */
+  onBeforeDelete?: (params: DeleteBeforeParams) => boolean | void;
+  /** Changes each cell as it is copied or cut. See `UseCobaltGridOptions`. */
+  processCopyValue?: UseCobaltGridOptions<T>['processCopyValue'];
+  /** Changes each cell's text as it is pasted. See `UseCobaltGridOptions`. */
+  processPasteValue?: UseCobaltGridOptions<T>['processPasteValue'];
+  /** Let a paste past the last row add rows. See `UseCobaltGridOptions`. */
+  pasteAddsRows?: UseCobaltGridOptions<T>['pasteAddsRows'];
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -345,7 +370,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     commitCellEdit,
     applySmartFill,
     copyRangeToTSV,
-    pasteTSVAt,
+    pasteMatrixAt,
     clearRanges,
     insertRow,
     deleteRows,
@@ -786,6 +811,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [engine, focusGrid]);
 
   // ---------- Clipboard ----------
+  // The clipboard hooks are read when they run, so a new function each render does not remake the callbacks
+  const propsRef = useRef(props);
+  propsRef.current = props;
   const rangeToHtml = useCallback(
     (range: CellRange): string => {
       const r = normalizeRect(range);
@@ -793,7 +821,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       for (let ri = r.r0; ri <= r.r1; ri++) {
         html += '<tr>';
         for (let ci = r.c0; ci <= r.c1; ci++) {
-          const v = getEvaluatedValue(ri, ci);
+          let v = getEvaluatedValue(ri, ci);
+          const process = propsRef.current.processCopyValue;
+          const sourceRow = stateRef.current.visibleRows[ri];
+          const sourceCol = stateRef.current.visibleColumns[ci];
+          if (process && sourceRow && sourceCol) v = process({ value: v, row: sourceRow, column: sourceCol, rowIndex: ri, colIndex: ci });
           const text = v === null || v === undefined ? '' : v instanceof Date ? (toISODate(v) ?? '') : String(v);
           // Tells Excel that this is text, so a cell that only looks like a formula does not run
           const asText = typeof v === 'string' && /^[=+\-@]/.test(v) ? ' style="mso-number-format:\'\\@\'"' : '';
@@ -812,25 +844,22 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const target = s.selectionRanges[s.selectionRanges.length - 1];
       if (!text || !target) return;
       const rect = normalizeRect(target);
-      const matrix = parseClipboardMatrix(text);
+      let matrix = parseClipboardMatrix(text);
+      const before = propsRef.current.onBeforePaste?.({ text, rows: matrix, startRow: rect.r0, startColumn: rect.c0 });
+      if (before === false) return;
+      if (Array.isArray(before)) matrix = before;
       const single = matrix.length === 1 && matrix[0].length === 1;
-      let result: PasteResult;
       if (single && (rect.r1 > rect.r0 || rect.c1 > rect.c0)) {
         // One copied value fills the whole target range
-        const cellText = serializeRangeToTSV(
-          { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } },
-          () => matrix[0][0]
-        );
-        const line = new Array(rect.c1 - rect.c0 + 1).fill(cellText).join('\t');
-        const block = new Array(Math.min(rect.r1 - rect.r0 + 1, 50_000)).fill(line).join('\n');
-        result = pasteTSVAt(rect.r0, rect.c0, block);
-      } else {
-        result = pasteTSVAt(rect.r0, rect.c0, text);
+        const line = new Array(rect.c1 - rect.c0 + 1).fill(matrix[0][0]);
+        matrix = new Array(Math.min(rect.r1 - rect.r0 + 1, 50_000)).fill(line);
       }
+      const result = pasteMatrixAt(rect.r0, rect.c0, matrix);
       onPasteResult?.(result);
-      if (result.skipped > 0 || result.unparsed > 0) showNotice(t('pasteNotice', result as unknown as Record<string, number>));
+      if (result.refused) showNotice(t('pasteRowsRefused', { reason: result.refused }));
+      else if (result.skipped > 0 || result.unparsed > 0) showNotice(t('pasteNotice', result as unknown as Record<string, number>));
     },
-    [onPasteResult, pasteTSVAt, showNotice, t]
+    [onPasteResult, pasteMatrixAt, showNotice, t]
   );
 
   // ---------- Autosize ----------
@@ -897,18 +926,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // ---------- Export ----------
   const formulasRef = useRef(true);
   formulasRef.current = props.enableFormulas !== false;
-  const exportNow = useCallback((format: ExportFormat, filename?: string) => {
+  const exportNow = useCallback((format: ExportFormat, options: ExportOptions = {}) => {
     const s = stateRef.current;
+    const chosen = chooseExport(s, options);
     // Formulas leave as A1 text for the layout of the export, in every format
-    const rows = prepareRowsForExport(
-      s.serverSide.enabled ? s.processedRows.filter(Boolean) : s.processedRows,
-      s.visibleColumns
-    );
-    const cols = s.visibleColumns;
-    const base = filename ?? 'grid-export';
+    const rows = prepareRowsForExport(chosen.rows, chosen.columns);
+    const cols = chosen.columns;
+    const base = options.filename ?? 'grid-export';
     const cut: string[] = [];
     // Server rows that are not loaded are not in the file
-    if (s.serverSide.enabled && rows.length < s.filteredRowCount) {
+    if (s.serverSide.enabled && (options.rows ?? 'all') === 'all' && rows.length < s.filteredRowCount) {
       cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() }));
     }
     if (format === 'csv') {
@@ -920,6 +947,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const bytes = writers().exportToXlsxBytes(rows, cols, {
         sheetName: t('exportSheetName'),
         formulas: formulasRef.current ? 'safe' : 'none',
+        styles: options.styles,
         onTruncate: (info) => {
           if (info.rowsDropped > 0) cut.push(t('exportCutRows', { n: info.rowsDropped.toLocaleString() }));
           if (info.cellsTruncated > 0) cut.push(t('exportCutCells', { n: info.cellsTruncated.toLocaleString() }));
@@ -942,7 +970,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   const exportNowRef = useRef(exportNow);
   exportNowRef.current = exportNow;
-  const exportAs = useCallback(async (format: ExportFormat, filename?: string) => {
+  const exportAs = useCallback(async (format: ExportFormat, filenameOrOptions?: string | ExportOptions) => {
+    const options: ExportOptions = typeof filenameOrOptions === 'string' ? { filename: filenameOrOptions } : filenameOrOptions ?? {};
+    if (options.rows === 'selected' && stateRef.current.selectedRowIds.size === 0) {
+      showNotice(t('exportNoneSelected'));
+      return;
+    }
     const loads: Promise<unknown>[] = [];
     if ((format === 'xlsx' || format === 'pdf') && !exportPart.get()) loads.push(exportPart.load());
     // A CSV holds the results of formulas, so it needs them worked out
@@ -959,7 +992,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return;
       }
     }
-    exportNowRef.current(format, filename);
+    exportNowRef.current(format, options);
   }, [showNotice, t]);
 
   // ---------- Imperative API (stable object, live getters) ----------
@@ -1356,12 +1389,26 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   };
 
   // ---------- Keyboard ----------
+  /** The text to copy or cut, or null when `onBeforeCopy` or `onBeforeCut` stopped it */
+  const clipboardText = (range: CellRange, kind: 'copy' | 'cut', withHeaders = false): string | null => {
+    const text = copyRangeToTSV(range, withHeaders, true);
+    const hook = kind === 'copy' ? props.onBeforeCopy : props.onBeforeCut;
+    return hook?.({ text, range }) === false ? null : text;
+  };
+  /** Blanks cells unless `onBeforeDelete` stops it */
+  const deleteCells = (ranges: CellRange[]) => {
+    if (props.onBeforeDelete?.({ ranges }) === false) return;
+    clearRanges(ranges);
+  };
+
   const clipboardKeys = useClipboardKeys({
     onFail: () => showNotice(t('clipboardFailed')),
-    read: () => {
+    read: (kind) => {
       const s = stateRef.current;
       const range = s.selectionRanges[s.selectionRanges.length - 1];
-      return range ? { text: copyRangeToTSV(range, false, true), html: rangeToHtml(range) } : null;
+      if (!range) return null;
+      const text = clipboardText(range, kind === 'x' ? 'cut' : 'copy');
+      return text === null ? null : { text, html: rangeToHtml(range) };
     },
     onCut: () => {
       const s = stateRef.current;
@@ -1514,7 +1561,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     if (key === 'Backspace' || key === 'Delete') {
       e.preventDefault();
-      clearRanges(s.selectionRanges.length > 0 ? s.selectionRanges : [{ start: active, end: active }]);
+      deleteCells(s.selectionRanges.length > 0 ? s.selectionRanges : [{ start: active, end: active }]);
       return;
     }
     if (key === 'Escape') {
@@ -1568,8 +1615,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const range = s.selectionRanges[s.selectionRanges.length - 1];
     if (!range) return;
     clipboardKeys.disarm(cut ? 'x' : 'c');
+    const text = clipboardText(range, cut ? 'cut' : 'copy');
+    if (text === null) return;
     e.preventDefault();
-    e.clipboardData.setData('text/plain', copyRangeToTSV(range, false, true));
+    e.clipboardData.setData('text/plain', text);
     e.clipboardData.setData('text/html', rangeToHtml(range));
     if (cut) clearRanges([range], 'Cut');
   };
@@ -1745,14 +1794,29 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
     const k = (letter: string) => (isMac ? `⌘${letter}` : `Ctrl+${letter}`);
     const items: MenuEntry[] = [
-      { label: t('copy'), icon: 'copy', shortcut: k('C'), onSelect: () => write(copyRangeToTSV(range, false, true)) },
-      { label: t('copyWithHeaders'), onSelect: () => write(copyRangeToTSV(range, true, true)) },
+      {
+        label: t('copy'),
+        icon: 'copy',
+        shortcut: k('C'),
+        onSelect: () => {
+          const text = clipboardText(range, 'copy');
+          if (text !== null) write(text);
+        },
+      },
+      {
+        label: t('copyWithHeaders'),
+        onSelect: () => {
+          const text = clipboardText(range, 'copy', true);
+          if (text !== null) write(text);
+        },
+      },
       {
         label: t('cut'),
         icon: 'cut',
         shortcut: k('X'),
         onSelect: () => {
-          const text = copyRangeToTSV(range, false, true);
+          const text = clipboardText(range, 'cut');
+          if (text === null) return;
           // Only clear once the clipboard holds the data
           void copyText(text).then((ok) => {
             if (ok) clearRanges([range], 'Cut');
@@ -1767,7 +1831,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           void withClipboard((c) => c.readText().then((text) => pasteText(text)));
         },
       },
-      { label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => clearRanges(s.selectionRanges) },
+      { label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => deleteCells(s.selectionRanges) },
     ];
     const menuRow = s.visibleRows[rowIndex];
     if (menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && !s.serverSide.enabled) {
@@ -2135,12 +2199,27 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                 label: t('copyMarkdown'),
                 icon: 'copy',
                 onSelect: () => {
-                  const s = stateRef.current;
-                  const rows = s.serverSide.enabled ? s.processedRows.filter(Boolean) : s.processedRows;
-                  const text = exportToMarkdown(prepareRowsForExport(rows, s.visibleColumns), s.visibleColumns);
-                  void copyText(text);
+                  const chosen = chooseExport(stateRef.current);
+                  void copyText(exportToMarkdown(prepareRowsForExport(chosen.rows, chosen.columns), chosen.columns));
                 },
               },
+              ...(state.selectedRowIds.size > 0
+                ? [
+                    { kind: 'separator' as const },
+                    { label: `${t('exportSelectedRows')}: ${t('exportXlsx')}`, icon: 'download' as const, onSelect: () => exportAs('xlsx', { rows: 'selected' }) },
+                    { label: `${t('exportSelectedRows')}: ${t('exportCsv')}`, onSelect: () => exportAs('csv', { rows: 'selected' }) },
+                    { label: `${t('exportSelectedRows')}: ${t('exportJson')}`, onSelect: () => exportAs('json', { rows: 'selected' }) },
+                    { label: `${t('exportSelectedRows')}: ${t('exportPdf')}`, onSelect: () => exportAs('pdf', { rows: 'selected' }) },
+                    {
+                      label: t('copySelectedMarkdown'),
+                      icon: 'copy' as const,
+                      onSelect: () => {
+                        const chosen = chooseExport(stateRef.current, { rows: 'selected' });
+                        void copyText(exportToMarkdown(prepareRowsForExport(chosen.rows, chosen.columns), chosen.columns));
+                      },
+                    },
+                  ]
+                : []),
             ]}
             onDone={closePopover}
           />
@@ -2313,6 +2392,15 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom }
 
 export type { CellRendererParams, CellEditorParams, CobaltGridColumn, EditMove } from './grid/GridRow.js';
 export type { MenuEntry } from './grid/Menus.js';
+export type { ExportOptions } from './grid/exportSelection.js';
+export type {
+  CopyBeforeParams,
+  DeleteBeforeParams,
+  NewPasteRow,
+  PasteBeforeParams,
+  ProcessCopyParams,
+  ProcessPasteParams,
+} from './grid/clipboardHooks.js';
 export type { LocaleText, LocaleKey } from './grid/locale.js';
 export { DEFAULT_LOCALE_TEXT } from './grid/locale.js';
 export { Icon, type IconName } from './grid/icons.js';

@@ -164,7 +164,7 @@ What is copied:
 What is pasted:
 
 - The text format only. HTML is ignored. Quoted fields, tabs and line breaks inside quotes, and `\r\n`, `\r` or `\n` endings are all read.
-- Starting at the top-left of the current range. A matrix that runs past the last row or column is cut off. The grid does not add rows.
+- Starting at the top-left of the current range. A matrix that runs past the last row or column is cut off. With `pasteAddsRows`, rows past the last one are added instead, as part of the same undo step.
 - A single copied value fills the whole selected range, up to 50,000 rows.
 - Each value is converted by the column type. Numeric columns accept currency symbols, thousands separators, a percent sign (which divides by 100 for `number`, `currency` and `percent`, and not for `progress` and `rating`) and accounting negatives such as `(1,234.50)`. Boolean columns accept `true`, `1`, `yes`, `y` and `on`, and their opposites. Date columns accept `YYYY-MM-DD`, `YYYY/MM/DD`, `M/D/YYYY` and textual dates. Values that do not convert are pasted as text.
 - A string that starts with `=` is stored as a formula, exactly as written. References are not shifted.
@@ -172,6 +172,8 @@ What is pasted:
 - One undo step labelled Paste, and one `onCellValueChanged` call with source `'paste'`.
 
 The right-click menu has Insert row above, Insert row below and Delete rows after the clipboard items. Each is one undo step. Delete rows removes the checked rows when the clicked row is one of them, and only the clicked row otherwise. The row items do not appear on group or detail rows.
+
+`onBeforeCopy`, `onBeforeCut`, `onBeforePaste` and `onBeforeDelete` can stop any of these, from the keyboard, the context menu or the browser's own events. `processCopyValue` and `processPasteValue` change cells on the way. See the clipboard hooks in the API guide.
 
 The right-click menu offers Copy, Copy with headers, Cut and Paste as well. They go through `navigator.clipboard`, so they need a secure context, and Paste asks the browser for permission to read the clipboard.
 

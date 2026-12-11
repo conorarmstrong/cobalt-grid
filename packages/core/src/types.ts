@@ -127,6 +127,8 @@ export interface ColumnDef<T = Record<string, unknown>> {
   cellClass?: string | ((value: unknown, row: GridRow<T>) => string);
   /** Header tooltip / description */
   description?: string;
+  /** Set false to leave the column out of every export and copy as Markdown. Default true. */
+  exportable?: boolean;
   /** Inline style for a cell, computed from its value */
   cellStyle?: (value: unknown, row: GridRow<T>) => Record<string, string | number> | undefined;
   /** Cell tooltip text */
