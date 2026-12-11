@@ -54,7 +54,7 @@ export function SearchSelectEditor({ params, t }: { params: CellEditorParams<unk
   }, [column.loadOptions, column.options, fetched, query, typed]);
 
   // Fetch options for what is typed, a moment after typing stops. A late answer to an old query is dropped.
-  const first = useRef(true);
+  const lastQuery = useRef<string | null>(null);
   useEffect(() => {
     const load = column.loadOptions;
     if (!load) return;
@@ -76,10 +76,14 @@ export function SearchSelectEditor({ params, t }: { params: CellEditorParams<unk
           }
         );
     };
-    const timer = setTimeout(run, first.current ? 0 : DEBOUNCE_MS);
-    first.current = false;
+    // Typing waits for a pause. The first load and a retry go at once.
+    const text = typed ? query : '';
+    const timer = setTimeout(run, lastQuery.current === null || lastQuery.current === text ? 0 : DEBOUNCE_MS);
+    lastQuery.current = text;
     return () => {
       clearTimeout(timer);
+      // The counter is not a node: a late answer to this query must be dropped
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       seq.current++;
     };
     // `selected` only places the highlight when the list arrives

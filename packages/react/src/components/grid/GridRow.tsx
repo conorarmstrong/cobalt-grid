@@ -202,8 +202,8 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
 
   const finish = (text: string, move: EditMove) => {
     if (rowMode) {
-      // The editor stays open, so there is nothing to latch
-      commit(touched.current ? text : value, move);
+      // The editor stays open after a commit, so it only stops once Escape has closed the row
+      if (!doneRef.current) commit(touched.current ? text : value, move);
       return;
     }
     if (doneRef.current) return;

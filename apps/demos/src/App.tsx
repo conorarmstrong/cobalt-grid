@@ -75,6 +75,12 @@ const SECTIONS: DemoSection[] = [
         blurb: 'Several sheets, rename, reorder, xlsx',
         component: load(() => import('./demos/WorkbookDemo'), 'WorkbookDemo'),
       },
+      {
+        id: 'editing',
+        label: 'Editing',
+        blurb: 'Drop-downs you can search, row editing, checks',
+        component: load(() => import('./demos/EditingDemo'), 'EditingDemo'),
+      },
     ],
   },
   {

@@ -717,7 +717,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     t,
   });
   editingRef.current = cellEditing;
-  const { commitEdit, cancelEdit } = cellEditing;
+  const { commitEdit, cancelEdit, reportFill } = cellEditing;
 
   // ---------- Clipboard ----------
   const rangeToHtml = useCallback(
@@ -1169,12 +1169,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (target) {
         const dst = normalizeRect(target);
         if (dst.r0 !== src.r0 || dst.r1 !== src.r1 || dst.c0 !== src.c0 || dst.c1 !== src.c1) {
-          cellEditing.reportFill(applySmartFill(fillSource.current, target));
+          reportFill(applySmartFill(fillSource.current, target));
         }
       }
     }
     fillSource.current = null;
-  }, [applySmartFill]);
+  }, [applySmartFill, reportFill]);
   useEffect(() => () => window.removeEventListener('mouseup', endDrag), [endDrag]);
 
   const onBodyMouseDown = (e: React.MouseEvent) => {
