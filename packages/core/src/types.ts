@@ -45,7 +45,12 @@ export type AggregationFnName =
   | 'count'
   | 'first'
   | 'last'
-  | 'distinctCount';
+  | 'distinctCount'
+  | 'median'
+  | 'stdDev'
+  | 'variance'
+  | 'range'
+  | 'uniqueValues';
 
 export type CustomAggregationFn<T = Record<string, unknown>> = (
   values: unknown[],

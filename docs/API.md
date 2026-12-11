@@ -626,7 +626,7 @@ The column cannot be sorted, filtered, edited, searched, copied (it copies as an
 
 ### AggregationFnName
 
-`'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| 'first' \| 'last' \| 'distinctCount'`. A `CustomAggregationFn<T>` is `(values: unknown[], rows: GridRow<T>[]) => unknown`. `sum`, `avg`, `min` and `max` read numeric values and numeric strings and skip the rest. `avg`, `min` and `max` return `null` when nothing is numeric. `count` and `distinctCount` skip blank values.
+`'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| 'first' \| 'last' \| 'distinctCount' \| 'median' \| 'stdDev' \| 'variance' \| 'range' \| 'uniqueValues'`. A `CustomAggregationFn<T>` is `(values: unknown[], rows: GridRow<T>[]) => unknown`. `sum`, `avg`, `min` and `max` read numeric values and numeric strings and skip the rest. `avg`, `min` and `max` return `null` when nothing is numeric. `count` and `distinctCount` skip blank values. `median`, `stdDev`, `variance` and `range` read numeric values in the same way. `range` is the largest minus the smallest, and `median` is the mean of the middle two for an even count. `stdDev` and `variance` are the sample figures, divided by n - 1, and give `null` for fewer than two numbers. `uniqueValues` is each different non-blank value as text, in the order first seen, joined with a comma and a space. These five keep every value, so a tree with `aggregate` hands each parent a slice, as `distinctCount` does.
 
 ### SelectOption
 

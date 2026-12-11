@@ -2,6 +2,7 @@ import { plainText, toWallClockMs } from './dates.js';
 import { filterRows, getCellValue } from './data-pipeline.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
+import { computeStatAggregation, isStatAggregation } from './stat-aggregations.js';
 import { ServerGroupTree } from './server-groups.js';
 import { querySignature, resolveLevelSize } from './server-total.js';
 import type {
@@ -110,7 +111,7 @@ export function computeAggregation<T = Record<string, unknown>>(
       return set.size;
     }
     default:
-      return null;
+      return isStatAggregation(aggFunc) ? computeStatAggregation(aggFunc, values, toAggNumber) : null;
   }
 }
 
@@ -668,7 +669,8 @@ function pivotValueDataType<T>(
   src: ColumnDef<T> | undefined,
   aggFunc: AggregationFnName
 ): { dataType: CellDataType; keepFormat: boolean } {
-  if (aggFunc === 'count' || aggFunc === 'distinctCount') return { dataType: 'number', keepFormat: false };
+  if (aggFunc === 'count' || aggFunc === 'distinctCount' || aggFunc === 'variance') return { dataType: 'number', keepFormat: false };
+  if (aggFunc === 'uniqueValues') return { dataType: 'text', keepFormat: false };
   const t = src?.dataType;
   if (aggFunc === 'sum' || aggFunc === 'avg') {
     return t && NUMERIC_TYPES.has(t) ? { dataType: t, keepFormat: true } : { dataType: 'number', keepFormat: false };
