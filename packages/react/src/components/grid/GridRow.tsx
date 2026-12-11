@@ -120,6 +120,14 @@ export interface GridRowProps<T = Record<string, unknown>> {
   /** Other users' cursors on this row */
   remote?: readonly RemoteCursor[];
   ctx: RowContext<T>;
+  /** Class names from `getRowClass` */
+  extraClass?: string;
+  /** Style from `getRowStyle`. Kept as one object while its content is the same. */
+  extraStyle?: React.CSSProperties;
+  /** False when `isRowSelectable` refuses the row, so its checkbox is disabled */
+  selectable?: boolean;
+  /** The number the row numbers column shows, undefined for rows that have none */
+  rowNumber?: number;
 }
 
 // ==================== CELL EDITOR ====================
@@ -323,6 +331,10 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     pinned,
     remote,
     ctx,
+    extraClass,
+    extraStyle,
+    selectable,
+    rowNumber,
   } = props;
 
   const segments = useMemo(() => parseRowRangeKey(rangeKey), [rangeKey]);
@@ -642,6 +654,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
   if (selected) rowCls += ' cg-row-selected';
   if (isGroup) rowCls += ' cg-row-group';
   if (dragOver) rowCls += ' cg-row-drag-over';
+  if (extraClass) rowCls += ` ${extraClass}`;
 
   const rowChange = pinned || isGroup ? undefined : ctx.getChange(row);
   if (rowChange?.pending) rowCls += ' cg-row-pending';
@@ -652,10 +665,10 @@ function GridRowInner<T>(props: GridRowProps<T>) {
   return (
     <div
       className={rowCls}
-      style={pinned ? { height, width: layout.totalWidth } : rowStyle}
+      style={extraStyle ? { ...extraStyle, ...(pinned ? { height, width: layout.totalWidth } : rowStyle) } : pinned ? { height, width: layout.totalWidth } : rowStyle}
       role="row"
       aria-rowindex={pinned ? undefined : rowIndex + 2}
-      aria-selected={layout.hasRowSelect && !pinned ? selected : undefined}
+      aria-selected={layout.selectsRows && !pinned ? selected : undefined}
       aria-expanded={isGroup || row.hasChildren ? (row.isExpanded ?? true) : undefined}
       aria-level={row.depth !== undefined ? row.depth + 1 : undefined}
       aria-busy={rowChange?.pending || undefined}
@@ -717,6 +730,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
               type="checkbox"
               className="cg-checkbox"
               checked={selected}
+              disabled={selectable === false}
               tabIndex={-1}
               aria-label={ctx.t('selectRow')}
               onMouseDown={(e) => e.stopPropagation()}
@@ -724,6 +738,16 @@ function GridRowInner<T>(props: GridRowProps<T>) {
               onChange={() => undefined}
             />
           )}
+        </div>
+      )}
+      {layout.rowNumberWidth > 0 && (
+        <div
+          role="rowheader"
+          className="cg-cell cg-cell-util cg-cell-rownum cg-pinned-left"
+          style={{ width: layout.rowNumberWidth, insetInlineStart: layout.rowNumberStart }}
+          data-rn={rowNumber !== undefined && !pinned ? '' : undefined}
+        >
+          {rowNumber !== undefined && !pinned && rowNumber.toLocaleString(ctx.locale, { useGrouping: false })}
         </div>
       )}
       {left}

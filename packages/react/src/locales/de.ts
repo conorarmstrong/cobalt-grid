@@ -198,6 +198,7 @@ export const de: LocaleText = {
   itemDeleteConfirm: 'Löschen bestätigen',
   itemRequired: '{field} fehlt',
   itemEndBeforeStart: 'Das Ende liegt vor dem Anfang',
+  rowNumbersCorner: 'Alle Zellen auswählen',
   calPrev: 'Zurück',
   calNext: 'Weiter',
   calUndated: 'Ereignisse ohne Datum',

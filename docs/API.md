@@ -73,7 +73,9 @@ Formulas, Excel and PDF export, menus and charts are downloaded when first used.
 | `formulaSheet` | `StableFormulaSheet<T>` | none | A formula sheet you own, such as a workbook sheet's. The grid uses it and its `FormulaEngine` instead of making its own, so other code reads the same bound formulas. |
 | `extendFormulaProvider` | `(base: FormulaCellProvider) => FormulaCellProvider` | none | Wraps the formula provider, for example to reach other sheets. Used in stable formula mode. |
 | `theme` | `CobaltGridThemeSetting` | `'obsidian'` | One of `'obsidian'`, `'alpine'`, `'liquid-glass'`, `'compact-terminal'`, `'high-contrast'`, `'midnight'`, `'paper'`. Adds the class `cg-theme-<name>` to the root. Also `'auto'`, or `{ light, dark }` with two theme names (type `CobaltGridAutoTheme`), to follow `prefers-color-scheme`. `'auto'` is `{ light: 'alpine', dark: 'obsidian' }`. See [Theming](THEMING.md#built-in-automatic-theme). |
-| `height` | `number \| string` | `540` | Root height. A number is pixels. A string is used as a CSS value. |
+| `height` | `number \| string` | `540` | Root height. A number is pixels. A string is used as a CSS value. `'auto'` makes the grid as tall as its rows. See [Automatic grid height](#automatic-grid-height). |
+| `minHeight` | `number \| string` | none | Least height of the root, in pixels or as a CSS length. Meant for `height="auto"`. |
+| `maxHeight` | `number \| string` | none | Most height of the root, in pixels or as a CSS length. Meant for `height="auto"`. Past it the grid scrolls and still draws only the rows in view. |
 | `className` | `string` | `''` | Extra class names on the root element. Not applied to popovers, which render in a portal. |
 | `dir` | `'ltr' \| 'rtl' \| 'auto'` | `'ltr'` | Layout direction. `'rtl'` mirrors the grid. `'auto'` follows the `dir` attribute of the document and updates when it changes. See [Right-to-left layout](#right-to-left-layout). |
 | `style` | `React.CSSProperties` | none | Inline style on the root, merged after `height`. Also copied onto popovers, so `--cg-*` overrides placed here reach menus. |
@@ -85,7 +87,11 @@ Formulas, Excel and PDF export, menus and charts are downloaded when first used.
 | `enableContextMenu` | `boolean` | `true` | Right-click menu on body cells. |
 | `enableColumnMenu` | `boolean` | `true` | Menu button on each header, and right-click on a header. |
 | `enableCharts` | `boolean` | `true` | Shows the Chart toolbar button and the "Chart selection" menu entry. |
-| `enableRowSelection` | `boolean` | `false` | Adds a checkbox column. 38 px wide. |
+| `enableRowSelection` | `boolean` | `false` | Adds a checkbox column. 38 px wide. The checkbox is disabled for a row `isRowSelectable` refuses, and the header box is left out in `selectionMode: 'single'`. |
+| `selectRowOnClick` | `boolean` | `false` | Click a row to select it. In multiple mode Shift selects the rows back to the last one clicked and Ctrl or Cmd toggles a row. A plain click selects that row alone. It adds no checkbox column, and works with or without `enableRowSelection`. Space selects the active row from the keyboard. Rows `isRowSelectable` refuses are skipped. See [Row selection](#row-selection). |
+| `rowNumbers` | `boolean \| { width?: number }` | `false` | A column at the start edge, after the drag and checkbox columns, that numbers the rows. See [Row numbers](#row-numbers). |
+| `getRowClass` | `(row: GridRow<T>) => string \| undefined \| null \| false` | none | A class name for a row. Runs for body, group and pinned rows. See [Row class and style](#row-class-and-style). |
+| `getRowStyle` | `(row: GridRow<T>) => React.CSSProperties \| undefined \| null` | none | An inline style for a row. Runs for body, group and pinned rows. The row keeps its own position, height and width. See [Row class and style](#row-class-and-style). |
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
 | `rowHeight` | `number` | theme default | Row height in px. Falls back to `defaultRowHeight`, then 28 for `compact-terminal`, then 36. Applied live. With an automatic theme, the theme in effect decides. |
@@ -181,6 +187,10 @@ interface RemoteCursor {
 | `locale` | `string` | none | Live. BCP 47 locale for numbers and dates, such as `'en-IE'`. Without it numbers use en-US and dates are `yyyy-mm-dd`. A column's own `locale` wins. It also drives text sort order, case folding in search and text filters (Turkish `İ`), numeric dates in formulas and filters, numbers in natural-language queries, and the PDF page size. |
 | `currency` | `string` | `'USD'` | Live. Currency code for currency columns that set none. |
 | `autoHeight` | `boolean` | `false` | Size rows to fit every column that sets `wrapText: true`. A column's own `autoHeight` overrides it. See [automatic row height](#automatic-row-height). |
+| `getRowHeight` | `(row: GridRow<T>) => number \| undefined` | none | Live. The height of a row in pixels, or `undefined` for the default. See [Row height and spacing](#row-height-and-spacing). |
+| `rowSpacing` | `number` | `0` | Live. Pixels of space between rows. See [Row height and spacing](#row-height-and-spacing). |
+| `selectionMode` | `'single' \| 'multiple'` | `'multiple'` | Live. `'single'` keeps at most one row selected. See [Row selection](#row-selection). |
+| `isRowSelectable` | `(row: GridRow<T>) => boolean` | none | Live. Return `false` to stop a row being selected. See [Row selection](#row-selection). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
 | `formulaReferences` | `FormulaReferenceMode` | `'stable'` | Read each render. `'stable'` binds a reference such as `A1` to a row key and a column key when the formula is entered, so it follows its record through sorting, filtering, paging, inserts and column changes. `'positional'` reads `A1` as the first visible row and column each time. See [Formula edits in onCellValueChanged](#formula-edits-in-oncellvaluechanged). |
 | `getRowId` | `(data: T, index: number) => RowId` | `data.id`, else `row-<index>` | Read once at creation. Used by both row models. |
@@ -294,6 +304,55 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `autoHeight` | `boolean` | none | Size each row to fit this column. Implies `wrapText` unless `wrapText` is `false`. Overrides the grid option. |
 | `filterType` | `'text' \| 'number' \| 'date' \| 'set'` | from `dataType` | Which filter UI to offer. |
 | `suppressMenu` | `boolean` | `false` | Hides the menu button and the header right-click menu. |
+
+### Row class and style
+
+`getRowClass(row)` and `getRowStyle(row)` run for body, group and pinned rows. The class is added to the row after the grid's own classes. The style is applied under the grid's own `top`, `height` and `width`, so a style cannot move a row.
+
+```tsx
+<CobaltGrid
+  getRowClass={(row) => (row.data?.overdue ? 'is-overdue' : undefined)}
+  getRowStyle={(row) => (row.kind === 'group' ? { fontWeight: 700 } : undefined)}
+/>
+```
+
+A row is drawn again only when its class, or the content of its style, changes. A callback that returns a new object each time, with the same content, costs a comparison and no redraw. The callbacks run for the rows in view on each render of the grid, so keep them cheap. Group rows have no `data`. Check `row.kind`.
+
+### Row selection
+
+Three props decide how rows are selected. They combine freely.
+
+- `enableRowSelection` adds the checkbox column.
+- `selectRowOnClick` selects a row when you click it. Use it alone for selection with no checkbox column.
+- `selectionMode: 'single'` keeps one row. Selecting another replaces it. Shift has no range, and the select-all box is left out. Ctrl or Cmd with a click on the selected row clears it.
+
+In multiple mode a click selects that row alone, Shift with a click selects the range from the last row clicked or toggled, and Ctrl or Cmd with a click toggles one row. Space toggles the active row, and Shift with Space adds the range, as with the checkbox. Selected rows carry `aria-selected`, and `onSelectionChanged` and `selectedRowIds` follow.
+
+`isRowSelectable(row)` returns `false` for a row that must not be selected. The row's checkbox is disabled, and the row is skipped by a click, a Shift range, Space, the select-all box, `engine.toggleRowSelection`, `engine.selectAllRows` and `engine.setSelectedRowIds`. Taking a row out of the selection is always allowed. Group and detail rows are never selectable. The select-all box counts the rows the function allows, and is worked out again when the function changes or rows change, so define it with `useCallback` on a large set.
+
+### Row numbers
+
+`rowNumbers` adds a pinned column at the start edge, after the drag handle and checkbox columns. In a right-to-left grid it is on the right. It also appears, blank, in the band, floating filter and pinned rows, so every row lines up.
+
+- Numbers count records in view order, from 1, so a sort or filter renumbers them. They continue across pages: the first row of page 2 with a page size of 10 is 11. Group and detail rows have no number.
+- The cells have `role="rowheader"`. The corner cell in the header is a button named by `rowNumbersCorner`.
+- Click a number to select every cell in that row. Drag down or up over numbers to select several rows, Shift with a click extends from the active row, and Ctrl or Cmd adds another range. The corner selects all cells. Shift with Space selects the active row's cells when `enableRowSelection` and `selectRowOnClick` are both off.
+- The numbers are not a column, so they are left out of copies and of every export.
+- The width is 48 px, wider when the count needs more digits. `{ width }` fixes it.
+
+### Row height and spacing
+
+`getRowHeight(row)` gives a row its height in pixels. Return `undefined` for the default. The order is: the row's own `height`, then `getRowHeight`, then a height measured by [automatic row height](#automatic-row-height), then `rowHeight`. A row `getRowHeight` sizes is not measured. Answers that are not a positive number are ignored. The function is read when rows change and when the function itself changes. If it only answers differently, give it a new identity. A function made again on every render is harmless: it is asked once per render and the grid redraws only if a height changed. The rows in the pinned areas use it as well. Set the height with this prop and not with `row.height` when it follows your own state.
+
+`rowSpacing` leaves a gap of that many pixels under every row. The gap counts in scrolling, in keyboard paging and in the virtualiser, so scroll positions stay exact. A row's drawn height is its height without the gap. Pinned rows have no gap.
+
+With neither prop, rows are the uniform height and the virtualiser keeps its constant-time path. With `getRowHeight`, the engine asks for every row when rows change, which is linear in the number of rows. Changing either prop keeps the row at the top of the view where it is, and it works with scaled scrolling on very tall grids and with a zoomed sheet.
+
+### Automatic grid height
+
+`height="auto"` makes the grid as tall as its toolbar, header, rows and status bar, so a short list takes little room and the page flows on after it. `minHeight` and `maxHeight` hold it in range, as pixels or any CSS length. Past `maxHeight` the grid scrolls, and only the rows in view are drawn, as with a fixed height.
+
+Without a number of pixels in `maxHeight`, the grid stops growing at the height of its first 100 rows. This cap means a set of 200,000 rows never draws all at once. A grid with an empty set keeps the height of three rows, so its message has room. Set `maxHeight` to a pixel number to choose where it stops, or a CSS length such as `'70vh'`.
 
 ### Automatic row height
 
@@ -734,9 +793,13 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `setActiveCell` | `(address: CellAddress \| null) => void` | Sets the active cell and resets the range to that cell. |
 | `setSelectionRanges` | `(ranges: CellRange[]) => void` | Replaces the ranges. |
 | `setEditingCell` | `(address: CellAddress \| null) => void` | Opens or closes the editor state. |
-| `toggleRowSelection` | `(rowId: RowId, selected?: boolean) => void` | Toggles, or sets when `selected` is given. |
-| `selectAllRows` | `(selected: boolean) => void` | Selects every non-group, non-detail row across all pages, or clears. |
-| `setSelectedRowIds` | `(rowIds: Iterable<RowId>) => void` | Replaces the selection. |
+| `toggleRowSelection` | `(rowId: RowId, selected?: boolean) => void` | Toggles, or sets when `selected` is given. Does not select a row `isRowSelectable` refuses. In single mode selecting replaces the selection. |
+| `selectAllRows` | `(selected: boolean) => void` | Selects every row `isRowSelectable` allows across all pages, or clears. Group and detail rows are never selected. Selects nothing in single mode. |
+| `setSelectedRowIds` | `(rowIds: Iterable<RowId>) => void` | Replaces the selection, skipping rows `isRowSelectable` refuses. Keeps the first id in single mode. |
+| `isRowSelectable` | `(row: GridRow<T> \| undefined) => boolean` | True when the row may be selected. |
+| `getSelectionMode` | `() => 'single' \| 'multiple'` | The current selection mode. |
+| `setSelectionOptions` | `(options: { selectionMode?, isRowSelectable? }) => void` | Changes the mode or the function. Moving to single mode keeps one selected row. The React grid calls it for you. |
+| `getSelectableVersion` | `() => number` | Changes whenever `isRowSelectable` is replaced. For callers that cache counts of selectable rows. |
 | `setValidationErrors` | `(errors: Record<string, ValidationResult>) => void` | Replaces the error map. |
 
 Selection follows the row. After every row or column recompute, the engine re-resolves the active cell, the editing cell and every range from `rowId` and `colKey` to new indexes. An insert, a remove, a sort, a filter, a column move or a pushed change keeps each address on the same record and column. The rules:
@@ -822,6 +885,11 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | `setRowHeightResolver` | `(resolver: ((row: GridRow<T>, index: number) => number \| undefined) \| null) => void` | Supplies measured row heights. A row's own `height` wins. `null` restores the uniform fast path. Ignored in server-side mode. |
 | `refreshRowHeights` | `() => void` | Rebuilds the row offsets from the resolver and notifies listeners, with no filter or sort work. |
 | `getDefaultRowHeight` | `() => number` | Current default. |
+| `setRowHeightFn` | `(fn: ((row: GridRow<T>) => number \| undefined) \| null) => void` | Sets `getRowHeight`. Listeners are told only when a row's height changed. |
+| `getRowHeightFn` | `() => ((row: GridRow<T>) => number \| undefined) \| null` | The current `getRowHeight`. |
+| `getFixedRowHeight` | `(row: GridRow<T>) => number \| undefined` | The height from the row's own `height` or `getRowHeight`, before any measured height. |
+| `setRowSpacing` | `(spacing: number) => void` | Pixels between rows. Counted in the virtualiser's row heights. |
+| `getRowSpacing` | `() => number` | Current spacing. |
 | `getColumnWidth` | `(colKey: ColumnKey) => number` | Resolved width, then explicit width, then the default. |
 
 ### Server-side
@@ -1745,6 +1813,7 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `ganttShiftLater` | Shift 1 day later |
 | `ganttGeneral` | General |
 | `ganttNoDates` | No dates |
+| `rowNumbersCorner` | Select all cells |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |

@@ -29,12 +29,21 @@ export class AxisVirtualizer {
     this.recompute();
   }
 
-  public update(options: Partial<AxisVirtualizerOptions>): void {
+  /** Returns true when any item size or the count changed. */
+  public update(options: Partial<AxisVirtualizerOptions>): boolean {
+    const before = this.sizes;
+    const beforeCount = this.count;
+    const beforeDefault = this.defaultSize;
     if (options.count !== undefined) this.count = Math.max(0, options.count);
     if (options.defaultSize !== undefined) this.defaultSize = Math.max(1, options.defaultSize);
     if ('getItemSize' in options) this.getItemSize = options.getItemSize;
     if (options.overscan !== undefined) this.overscan = options.overscan;
     this.recompute();
+    if (beforeCount !== this.count || beforeDefault !== this.defaultSize) return true;
+    if (!before && !this.sizes) return false;
+    if (!before || !this.sizes) return true;
+    for (let i = 0; i < this.count; i++) if (before[i] !== this.sizes[i]) return true;
+    return false;
   }
 
   private recompute(): void {
@@ -194,8 +203,8 @@ export class GridVirtualizer<T = Record<string, unknown>> {
     defaultRowHeight: number,
     getRowHeight?: (rowIndex: number) => number,
     overscan = 6
-  ): void {
-    this.rowVirt.update({
+  ): boolean {
+    return this.rowVirt.update({
       count: rowCount,
       defaultSize: defaultRowHeight,
       getItemSize: getRowHeight,

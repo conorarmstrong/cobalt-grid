@@ -156,7 +156,7 @@ export function useAutoRowHeight<T>(opts: UseAutoRowHeightOptions<T>): AutoRowHe
     el.querySelectorAll<HTMLElement>('.cg-body .cg-row[data-ri]').forEach((rowEl) => {
       const rowIndex = Number(rowEl.getAttribute('data-ri'));
       const row = o.rows[rowIndex];
-      if (!row || row.kind === 'group' || row.kind === 'detail' || row.height !== undefined) return;
+      if (!row || row.kind === 'group' || row.kind === 'detail' || engine.getFixedRowHeight(row) !== undefined) return;
       const heights = measure(rowEl, { row, rowIndex, columns: cols });
       if (heights && heights.size > 0) pending.push({ row, heights, sig: rowValueSignature(row, cols) });
     });

@@ -597,3 +597,7 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+.demo-locked .cg-cell {
+  opacity: 0.6;
+}

@@ -1480,6 +1480,39 @@
   cursor: grabbing;
 }
 
+/* Row numbers */
+.cg-cell-rownum {
+  font-variant-numeric: tabular-nums;
+  justify-content: center;
+}
+
+.cg-cell-rownum[data-rn] {
+  cursor: pointer;
+}
+
+.cg-cell-rownum[data-rn]:hover {
+  color: var(--cg-text);
+}
+
+.cg-rn-corner {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  color: var(--cg-text);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.cg-rn-corner:hover {
+  background: var(--cg-row-hover);
+}
+
+.cg-rn-corner:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: -2px;
+}
+
 .cg-cell-spanned {
   z-index: 3;
   background: var(--cg-bg);

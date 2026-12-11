@@ -495,6 +495,21 @@ export interface GridOptions<T = Record<string, unknown>> {
   defaultRowHeight?: number;
   /** Size rows to fit their wrapping columns (`wrapText: true`). Column `autoHeight` overrides it. */
   autoHeight?: boolean;
+  /**
+   * The height of a row in pixels, or undefined for the default. A row's own `height` wins, and
+   * this wins over a measured automatic height. It is read when rows change and when the function
+   * itself changes, so wrap it in `useCallback` or define it outside the render.
+   */
+  getRowHeight?: (row: GridRow<T>) => number | undefined;
+  /** Space in pixels between rows. The virtualiser counts it, so scrolling stays exact. Default 0. */
+  rowSpacing?: number;
+  /** `'single'` keeps at most one row selected. Default `'multiple'`. */
+  selectionMode?: 'single' | 'multiple';
+  /**
+   * Return false to stop a row being selected, by checkbox, click, keyboard, select-all or the API.
+   * Group and detail rows are never selectable.
+   */
+  isRowSelectable?: (row: GridRow<T>) => boolean;
   defaultColumnWidth?: number;
   sortModel?: SortModelItem[];
   filters?: ColumnFilter[];

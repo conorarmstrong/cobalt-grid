@@ -1,0 +1,70 @@
+'use client';
+
+import { useRef } from 'react';
+import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect.js';
+import { scrollTopToVirtual, virtualToScrollTop, type GridEngine, type GridRow } from '@cobalt-grid/core';
+
+export interface UseRowOptionsInput<T> {
+  engine: GridEngine<T>;
+  viewportRef: React.RefObject<HTMLDivElement | null>;
+  getRowHeight?: (row: GridRow<T>) => number | undefined;
+  rowSpacing?: number;
+  selectionMode?: 'single' | 'multiple';
+  isRowSelectable?: (row: GridRow<T>) => boolean;
+  /** The tallest the scrolling canvas may be */
+  maxCanvas: number;
+  getBodyHeight: () => number;
+  onScrollTop: (top: number) => void;
+}
+
+/**
+ * Hands the row options that can change after the first render to the engine: `getRowHeight`,
+ * `rowSpacing`, `selectionMode` and `isRowSelectable`. When a change moves the rows, the scroll
+ * position is set again so the row at the top of the view stays at the top.
+ */
+export function useRowOptions<T>(opts: UseRowOptionsInput<T>): void {
+  const { engine, viewportRef, getRowHeight, rowSpacing, selectionMode, isRowSelectable } = opts;
+  // An engine you own may have been set up with these options, so they are left alone until a prop is used
+  const selectionUsed = useRef(false);
+  const sizingUsed = useRef(false);
+  if (selectionMode !== undefined || isRowSelectable !== undefined) selectionUsed.current = true;
+  if (getRowHeight !== undefined || rowSpacing !== undefined) sizingUsed.current = true;
+
+  useIsomorphicLayoutEffect(() => {
+    if (!selectionUsed.current) return;
+    engine.setSelectionOptions({ selectionMode, isRowSelectable: isRowSelectable ?? null });
+  }, [engine, selectionMode, isRowSelectable]);
+
+  useIsomorphicLayoutEffect(() => {
+    if (!sizingUsed.current) return;
+    const spacing = Math.max(0, Math.round(rowSpacing ?? 0));
+    const fn = getRowHeight ?? null;
+    if (spacing === engine.getRowSpacing() && fn === engine.getRowHeightFn()) return;
+    const el = viewportRef.current;
+    const virt = engine.getVirtualizer();
+    const count = engine.getState().visibleRows.length;
+    const total = () => (count === 0 ? 0 : virt.getRowOffset(count - 1) + virt.getRowHeight(count - 1));
+    const body = opts.getBodyHeight();
+    let anchor = 0;
+    let within = 0;
+    const track = Boolean(el) && count > 0 && el!.scrollTop > 0;
+    if (track) {
+      const vTop = scrollTopToVirtual(el!.scrollTop, total(), body, opts.maxCanvas);
+      anchor = virt.getRowIndexAtOffset(vTop);
+      within = vTop - virt.getRowOffset(anchor);
+    }
+    engine.batch(() => {
+      engine.setRowSpacing(spacing);
+      engine.setRowHeightFn(fn);
+    });
+    if (track && el) {
+      const target = virtualToScrollTop(virt.getRowOffset(anchor) + within, total(), body, opts.maxCanvas);
+      if (Math.abs(target - el.scrollTop) >= 1) {
+        el.scrollTop = target;
+        opts.onScrollTop(el.scrollTop);
+      }
+    }
+    // The input object is new on every render, and only the values above decide what to do
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, getRowHeight, rowSpacing]);
+}
