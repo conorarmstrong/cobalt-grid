@@ -171,6 +171,7 @@ export class GridEngine<T = Record<string, unknown>> {
   private pendingEmit = false;
 
   private ssrm: ServerSideRowModel<T> | null = null;
+  private serverSource: ServerDataSource<T> | null = null;
   private serverEdits: ServerEdits<T> | null = null;
   private ssrmBlockSize = 100;
   private ssrmBlocks = new Set<number>();
@@ -335,6 +336,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.ssrmUnsub?.();
     this.ssrmUnsub = null;
     this.ssrm = null;
+    this.serverSource = null;
     this.ssrmBlocks.clear();
     this.ssrmPending.clear();
     this.ssrmEpoch++;
@@ -356,6 +358,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** The row model for a data source, and the route for edits when the source takes them. */
   private makeServerModel(source: ServerDataSource<T>): ServerSideRowModel<T> {
+    this.serverSource = source;
     const model = new ServerSideRowModel<T>(source, {
       getRowId: this.getRowId,
       strictRowKeys: this.strictRowKeys,
@@ -1065,7 +1068,7 @@ export class GridEngine<T = Record<string, unknown>> {
       this.state.serverSide = { ...this.state.serverSide, loading: true, error: null };
       this.emit();
     }
-    const done = (error: string | null) => {
+    const done = (error: string | null, cause?: unknown) => {
       this.ssrmInflight = Math.max(0, this.ssrmInflight - 1);
       if (epoch !== this.ssrmEpoch) {
         // Answer for an old query: drop it, but do not leave the loading flag on
@@ -1083,12 +1086,13 @@ export class GridEngine<T = Record<string, unknown>> {
         error,
       };
       this.recompute(true, 'rows');
+      if (error) this.reportServerLoadError(cause, error, epoch, startRow, endRow);
       // A level marked stale while in flight arrives stale: fetch it again if it is in view
       if (!error && ssrm.groups.getStaleBlockCount() > 0) this.ensureRowsLoaded(...this.ssrmLastRange);
     };
     load.then(
       () => done(null),
-      (err: unknown) => done(err instanceof Error ? err.message : String(err))
+      (err: unknown) => done(err instanceof Error ? err.message : String(err), err)
     );
   }
 
@@ -1192,7 +1196,7 @@ export class GridEngine<T = Record<string, unknown>> {
       this.state.serverSide = { ...this.state.serverSide, loading: true, error: null };
       this.emit();
     }
-    const done = (error: string | null) => {
+    const done = (error: string | null, cause?: unknown) => {
       this.ssrmInflight = Math.max(0, this.ssrmInflight - 1);
       if (epoch !== this.ssrmEpoch) {
         // Stale response for an old query: drop the data, but if it was the last
@@ -1216,13 +1220,34 @@ export class GridEngine<T = Record<string, unknown>> {
         error,
       };
       this.recompute(true, 'rows');
+      if (error) this.reportServerLoadError(cause, error, epoch, startRow, endRow);
       // A block marked stale while in flight arrives stale: fetch it again if it is in view
       if (!error && ssrm.getStaleBlockCount() > 0) this.ensureRowsLoaded(...this.ssrmLastRange);
     };
     ssrm.ensureRangeLoaded(startRow, endRow, this.serverQuery()).then(
       () => done(null),
-      (err: unknown) => done(err instanceof Error ? err.message : String(err))
+      (err: unknown) => done(err instanceof Error ? err.message : String(err), err)
     );
+  }
+
+  /** Tell the data source a load failed. Only for the query and source still in use. */
+  private reportServerLoadError(cause: unknown, message: string, epoch: number, startRow: number, endRow: number): void {
+    const hook = this.serverSource?.onLoadError;
+    if (!hook || epoch !== this.ssrmEpoch) return;
+    try {
+      hook({
+        error: cause,
+        message,
+        startRow,
+        endRow,
+        query: this.serverQuery(),
+        retry: () => {
+          if (epoch === this.ssrmEpoch) this.ensureRowsLoaded(startRow, endRow);
+        },
+      });
+    } catch {
+      // A failing callback must not break the grid
+    }
   }
 
   /** Server-side mode: drop every cached block and refetch the current viewport. */

@@ -459,6 +459,20 @@ export interface ServerEditError {
   rowIds?: RowId[];
 }
 
+/** A failed block load, given to `ServerDataSource.onLoadError`. */
+export interface ServerLoadError {
+  /** What `getRows` rejected with. */
+  error: unknown;
+  message: string;
+  /** The rows in view that were being loaded, inclusive. */
+  startRow: number;
+  endRow: number;
+  /** The sort, filters and search the rows were asked under. */
+  query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>;
+  /** Asks for the failed rows again. Does nothing once the query or the data source has changed. */
+  retry: () => void;
+}
+
 export interface ServerDataSource<T = Record<string, unknown>> {
   getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>;
   blockSize?: number;
@@ -479,6 +493,11 @@ export interface ServerDataSource<T = Record<string, unknown>> {
   removeRows?: (ids: RowId[]) => Promise<ServerEditResult | void>;
   /** Called when the server refuses an edit, add or remove, or the call fails. */
   onEditError?: (error: ServerEditError) => void;
+  /**
+   * Called when `getRows` rejects for the query now in use. The grid still shows its error
+   * overlay with Retry. An answer to an old query or an old data source is not reported.
+   */
+  onLoadError?: (error: ServerLoadError) => void;
 }
 
 export interface AuditEntry {
