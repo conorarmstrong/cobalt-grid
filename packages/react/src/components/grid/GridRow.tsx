@@ -79,6 +79,7 @@ export interface RowContext<T = Record<string, unknown>> {
   getColumnTitle: (colKey: string) => string;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
   renderDetailRow?: (row: GridRowModel<T>) => React.ReactNode;
+  renderLoadingCell?: (params: { rowIndex: number; colIndex: number; column: ColumnDef<T> }) => React.ReactNode;
   treeEnabled: boolean;
   treeAggregate: boolean;
   masterDetailEnabled: boolean;
@@ -358,10 +359,15 @@ function GridRowInner<T>(props: GridRowProps<T>) {
   // ---------- Loading skeleton (server-side block not here yet) ----------
   if (!row) {
     const cells: React.ReactNode[] = [];
+    // The grey bar, or what `renderLoadingCell` gives
+    const skeleton = (ci: number, width: string): React.ReactNode =>
+      ctx.renderLoadingCell?.({ rowIndex, colIndex: ci, column: layout.columns[ci] }) ?? (
+        <span className="cg-skeleton" style={{ width }} />
+      );
     const pushSkeleton = (ci: number, style: React.CSSProperties, cls: string) => {
       cells.push(
         <div key={ci} className={`cg-cell ${cls}`} style={style}>
-          <span className="cg-skeleton" style={{ width: `${35 + ((rowIndex * 7 + ci * 13) % 50)}%` }} />
+          {skeleton(ci, `${35 + ((rowIndex * 7 + ci * 13) % 50)}%`)}
         </div>
       );
     };
@@ -376,7 +382,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           className="cg-cell cg-cell-center-zone"
           style={{ width: layout.widths[ci], insetInlineStart: layout.centerOffsets[ci] }}
         >
-          <span className="cg-skeleton" style={{ width: `${35 + ((rowIndex * 7 + ci * 13) % 50)}%` }} />
+          {skeleton(ci, `${35 + ((rowIndex * 7 + ci * 13) % 50)}%`)}
         </div>
       );
     }
@@ -396,7 +402,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
                 className={`cg-cell cg-pinned-right${ci === layout.centerEnd ? ' cg-pinned-right-first' : ''}`}
                 style={{ width: layout.widths[ci], insetInlineEnd: layout.stickyRight[ci] }}
               >
-                <span className="cg-skeleton" style={{ width: '60%' }} />
+                {skeleton(ci, '60%')}
               </div>
             );
           }

@@ -82,6 +82,10 @@ import { useRowStyling } from './grid/rowStyling.js';
 import { useRowSelection } from './grid/rowSelection.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
 import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
+import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
+import { useColumnEvents, type ColumnEventHandlers } from '../hooks/useColumnEvents.js';
+import { usePagerSize } from '../hooks/usePagerSize.js';
+import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 
 export type CobaltGridTheme =
   | 'obsidian'
@@ -118,6 +122,22 @@ export interface ContextMenuParams<T = Record<string, unknown>> {
   rowIndex: number;
   colIndex: number;
   api: CobaltGridApi<T>;
+}
+
+/** What `columnMenuItems` is told about the column whose menu is opening */
+export interface ColumnMenuParams<T = Record<string, unknown>> {
+  column: ColumnDef<T>;
+  colIndex: number;
+  api: CobaltGridApi<T>;
+}
+
+/** The messages that sit over the rows */
+export type OverlayKind = 'loading' | 'empty' | 'noMatches' | 'error';
+
+export interface LoadingCellParams<T = Record<string, unknown>> {
+  rowIndex: number;
+  colIndex: number;
+  column: ColumnDef<T>;
 }
 
 export interface CobaltGridProps<T = Record<string, unknown>>
@@ -240,8 +260,27 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   pasteAddsRows?: UseCobaltGridOptions<T>['pasteAddsRows'];
 }
 
+// Declared apart so these props do not touch the list above
+export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventHandlers<T>, ColumnEventHandlers {
+  /** Change the cell menu. Gets the built-in entries, each with a `key`, and returns the whole list. */
+  contextMenuItems?: (params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[];
+  /** Change the general tab of the column menu. Gets the built-in entries and returns the whole list. */
+  columnMenuItems?: (params: ColumnMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[];
+  /** Replace what shows over the rows. Gets the built-in content, and may return it unchanged. Return `null` to show nothing. */
+  renderOverlay?: (kind: OverlayKind, defaultNode: React.ReactNode) => React.ReactNode;
+  /** Replace the grey bar shown in a cell while its row loads from the server */
+  renderLoadingCell?: (params: LoadingCellParams<T>) => React.ReactNode;
+  /** The sizes in the page size list. `'all'` puts every row on one page. */
+  pageSizes?: PageSizeOption[];
+  /** Pick the page size from the rows that fit in the grid, and keep it up to date as the grid is resized */
+  autoPageSize?: boolean;
+  /** Show numbered page buttons, with gaps, in place of "Page x of y" */
+  pageButtons?: boolean;
+  /** Replace the pager in the status bar */
+  renderPager?: (params: PagerParams) => React.ReactNode;
+}
+
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
-const PAGE_SIZES = [25, 50, 100, 250, 500];
 const MAX_STATS_CELLS = 250_000;
 const MAX_VIEWPORT_PX = 8192;
 
@@ -335,6 +374,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     getRowStyle,
     selectRowOnClick = false,
     rowNumbers,
+    contextMenuItems,
+    columnMenuItems,
+    renderOverlay,
+    renderLoadingCell,
+    pageSizes,
+    autoPageSize,
+    pageButtons,
+    renderPager,
     ...gridOptions
   } = props;
 
@@ -383,6 +430,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   } = hook;
 
   useControlledGridState(engine, props);
+  const columnEvents = useColumnEvents(engine, props);
 
   const direction = useDirection(dirProp);
   const rtl = direction === 'rtl';
@@ -571,6 +619,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const rowCount = state.visibleRows.length;
   const bodyHeightRef = useRef(0);
   bodyHeightRef.current = bodyViewHeight;
+  usePagerSize(engine, state, autoPageSize, bodyViewHeight, effectiveRowHeight);
   const autoRowHeight = useAutoRowHeight<T>({
     engine,
     rows: state.visibleRows,
@@ -1139,6 +1188,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getColumnTitle = (key) => state.columns.find((c) => c.key === key)?.title ?? key;
   rowCtx.renderCell = renderCell;
   rowCtx.renderDetailRow = renderDetailRow;
+  rowCtx.renderLoadingCell = renderLoadingCell;
   rowCtx.treeEnabled = state.treeData.enabled;
   rowCtx.treeAggregate = Boolean(state.treeData.aggregate);
   rowCtx.masterDetailEnabled = state.masterDetail.enabled;
@@ -1192,6 +1242,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const rightPinned = colIndex >= lay.centerEnd;
     let latest = startWidth;
     rootRef.current?.classList.add('cg-resizing');
+    columnEvents.beginResize(col.key);
     const onMove = (ev: MouseEvent) => {
       const delta = ((ev.clientX - startX) / scale) * (rtl ? -1 : 1);
       latest = startWidth + (rightPinned ? -delta : delta);
@@ -1207,6 +1258,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       cancelAnimationFrame(resizeFrame.current);
       resizeFrame.current = 0;
       engine.setColumnWidth(col.key, latest);
+      columnEvents.endResize(col.key);
       rootRef.current?.classList.remove('cg-resizing');
     };
     window.addEventListener('mousemove', onMove);
@@ -1226,6 +1278,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     focusGrid,
     scrollToCell,
     selectCell,
+  });
+
+  useGridEvents<T>({
+    viewportRef,
+    headerRef,
+    stateRef,
+    handlers: props,
+    getApi: () => api,
+    getValue: getEvaluatedValue,
+    headerFocused: () => headerNav.activeId != null,
   });
 
   // ---------- Pointer interaction (delegated from the body) ----------
@@ -1419,6 +1481,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   });
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    // onCellKeyDown has run already. If it called preventDefault, the key is the app's.
+    if (props.onCellKeyDown && e.nativeEvent.defaultPrevented) return;
     if (headerNav.onKeyDown(e)) return;
     if (e.target !== e.currentTarget && isFormField(e.target)) return;
     const s = stateRef.current;
@@ -1795,6 +1859,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const k = (letter: string) => (isMac ? `⌘${letter}` : `Ctrl+${letter}`);
     const items: MenuEntry[] = [
       {
+        key: 'copy',
         label: t('copy'),
         icon: 'copy',
         shortcut: k('C'),
@@ -1804,6 +1869,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         },
       },
       {
+        key: 'copyWithHeaders',
         label: t('copyWithHeaders'),
         onSelect: () => {
           const text = clipboardText(range, 'copy', true);
@@ -1811,6 +1877,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         },
       },
       {
+        key: 'cut',
         label: t('cut'),
         icon: 'cut',
         shortcut: k('X'),
@@ -1824,6 +1891,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         },
       },
       {
+        key: 'paste',
         label: t('paste'),
         icon: 'paste',
         shortcut: k('V'),
@@ -1831,26 +1899,26 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           void withClipboard((c) => c.readText().then((text) => pasteText(text)));
         },
       },
-      { label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => deleteCells(s.selectionRanges) },
+      { key: 'clearCells', label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => deleteCells(s.selectionRanges) },
     ];
     const menuRow = s.visibleRows[rowIndex];
     if (menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && !s.serverSide.enabled) {
       const rawAt = s.rawRows.findIndex((r) => r.id === menuRow.id);
       const doomed = s.selectedRowIds.has(menuRow.id) ? Array.from(s.selectedRowIds) : [menuRow.id];
       items.push(
-        { kind: 'separator' },
-        { label: t('insertRowAbove'), onSelect: () => insertRow(rawAt) },
-        { label: t('insertRowBelow'), onSelect: () => insertRow(rawAt + 1) },
-        { label: t('deleteRows'), icon: 'trash', onSelect: () => deleteRows(doomed) }
+        { kind: 'separator', key: 'separatorRows' },
+        { key: 'insertRowAbove', label: t('insertRowAbove'), onSelect: () => insertRow(rawAt) },
+        { key: 'insertRowBelow', label: t('insertRowBelow'), onSelect: () => insertRow(rawAt + 1) },
+        { key: 'deleteRows', label: t('deleteRows'), icon: 'trash', onSelect: () => deleteRows(doomed) }
       );
     }
     if (enableCharts) {
-      items.push({ kind: 'separator' }, { label: t('chartRange'), icon: 'chart', onSelect: () => setChartState({ open: true, type: 'bar' }) });
+      items.push({ kind: 'separator', key: 'separatorChart' }, { key: 'chartRange', label: t('chartRange'), icon: 'chart', onSelect: () => setChartState({ open: true, type: 'bar' }) });
     }
     items.push(
-      { kind: 'separator' },
-      { label: `${t('export')} ${t('exportXlsx')}`, icon: 'download', onSelect: () => exportAs('xlsx') },
-      { label: `${t('export')} ${t('exportCsv')}`, onSelect: () => exportAs('csv') }
+      { kind: 'separator', key: 'separatorExport' },
+      { key: 'exportXlsx', label: `${t('export')} ${t('exportXlsx')}`, icon: 'download', onSelect: () => exportAs('xlsx') },
+      { key: 'exportCsv', label: `${t('export')} ${t('exportCsv')}`, onSelect: () => exportAs('csv') }
     );
     if (getContextMenuItems) {
       const extra = getContextMenuItems({
@@ -1860,7 +1928,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         colIndex,
         api,
       });
-      if (extra.length > 0) items.push({ kind: 'separator' }, ...extra);
+      if (extra.length > 0) items.push({ kind: 'separator', key: 'separatorCustom' }, ...extra);
+    }
+    if (contextMenuItems) {
+      return contextMenuItems(
+        { row: s.visibleRows[rowIndex], column: s.visibleColumns[colIndex], rowIndex, colIndex, api },
+        items
+      );
     }
     return items;
   };
@@ -2110,30 +2184,36 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </div>
 
         {showLoading && (
-          <div className="cg-overlay cg-overlay-loading" role="status">
+          <Overlay kind="loading" render={renderOverlay} className="cg-overlay cg-overlay-loading" role="status">
             <span className="cg-spinner" aria-hidden="true" />
             <span>{t('loading')}</span>
-          </div>
+          </Overlay>
         )}
         {isEmpty && !state.serverSide.error && (
-          <div className="cg-overlay cg-overlay-empty" role="status" style={{ top: chrome.header }}>
+          <Overlay
+            kind={filterCount > 0 ? 'noMatches' : 'empty'}
+            render={renderOverlay}
+            className="cg-overlay cg-overlay-empty"
+            role="status"
+            style={{ top: chrome.header }}
+          >
             <span>{filterCount > 0 ? t('noMatches') : t('noRows')}</span>
             {filterCount > 0 && (
               <button type="button" className="cg-btn" onClick={() => engine.clearFilters()}>
                 {t('clearFilters')}
               </button>
             )}
-          </div>
+          </Overlay>
         )}
         {state.serverSide.error && (
-          <div className="cg-overlay cg-overlay-empty" role="alert" style={{ top: chrome.header }}>
+          <Overlay kind="error" render={renderOverlay} className="cg-overlay cg-overlay-empty" role="alert" style={{ top: chrome.header }}>
             <span>
               {t('loadError')}: {state.serverSide.error}
             </span>
             <button type="button" className="cg-btn" onClick={() => engine.refreshServerSide()}>
               {t('retry')}
             </button>
-          </div>
+          </Overlay>
         )}
       </div>
 
@@ -2151,7 +2231,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       )}
 
       {showStatusBar && (
-        <StatusBar state={state} t={t} locale={gridOptions.locale} engine={engine} stats={selectionStats} loading={serverSide && state.serverSide.loading} zoom={enableZoom ? zoom : undefined} onZoom={setZoom} />
+        <StatusBar state={state} t={t} locale={gridOptions.locale} engine={engine} stats={selectionStats} loading={serverSide && state.serverSide.loading} zoom={enableZoom ? zoom : undefined} onZoom={setZoom} pageSizes={pageSizes} autoPageSize={autoPageSize} pageButtons={pageButtons} renderPager={renderPager} />
       )}
 
       <div className="cg-sr-only" aria-live="polite">
@@ -2172,6 +2252,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             onAutoSize={(key) => autoSizeColumns([key])}
             onAutoSizeAll={() => autoSizeColumns()}
             onClose={closePopover}
+            transformItems={
+              columnMenuItems
+                ? (defaults) =>
+                    columnMenuItems(
+                      {
+                        column: popover.column,
+                        colIndex: stateRef.current.visibleColumns.findIndex((c) => c.key === popover.column.key),
+                        api,
+                      },
+                      defaults
+                    )
+                : undefined
+            }
           />
         </menus.Popover>
       )}
@@ -2234,6 +2327,24 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   );
 }
 
+// ==================== OVERLAYS ====================
+
+/** A message over the rows. `renderOverlay` may swap its content, or return `null` to show nothing. */
+function Overlay({
+  kind,
+  render,
+  children,
+  ...rest
+}: {
+  kind: OverlayKind;
+  render: CobaltGridProps['renderOverlay'];
+  children: React.ReactNode;
+} & React.HTMLAttributes<HTMLDivElement>) {
+  const content = render ? render(kind, children) : children;
+  if (content === null || content === undefined || content === false) return null;
+  return <div {...rest}>{content}</div>;
+}
+
 // ==================== CHART FORMAT ====================
 
 type ChartFormat = (value: number, series: number, index?: number) => string;
@@ -2268,6 +2379,10 @@ interface StatusBarProps<T> {
   /** Undefined when the user may not zoom */
   zoom?: number;
   onZoom: (zoom: number) => void;
+  pageSizes?: PageSizeOption[];
+  autoPageSize?: boolean;
+  pageButtons?: boolean;
+  renderPager?: (params: PagerParams) => React.ReactNode;
 }
 
 function fmt(n: number | null | undefined, locale?: string): string {
@@ -2275,7 +2390,7 @@ function fmt(n: number | null | undefined, locale?: string): string {
   return n.toLocaleString(locale, { maximumFractionDigits: 2 });
 }
 
-function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom }: StatusBarProps<T>) {
+function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, pageSizes, autoPageSize, pageButtons, renderPager }: StatusBarProps<T>) {
   const { pagination } = state;
   const num = (n: number) => n.toLocaleString(locale);
   return (
@@ -2336,37 +2451,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom }
       )}
 
       {pagination.enabled && (
-        <div className="cg-status-group cg-pagination">
-          <label className="cg-page-size">
-            {t('pageSize')}
-            <select
-              className="cg-input cg-input-sm"
-              value={pagination.pageSize}
-              onChange={(e) => engine.setPageSize(Number(e.target.value))}
-            >
-              {(PAGE_SIZES.includes(pagination.pageSize) ? PAGE_SIZES : [...PAGE_SIZES, pagination.pageSize].sort((a, b) => a - b)).map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className="cg-btn cg-btn-icon" disabled={pagination.pageIndex <= 0} onClick={() => engine.setPageIndex(0)} aria-label={t('firstPage')} title={t('firstPage')}>
-            <Icon name="chevronsLeft" />
-          </button>
-          <button type="button" className="cg-btn cg-btn-icon" disabled={pagination.pageIndex <= 0} onClick={() => engine.setPageIndex(pagination.pageIndex - 1)} aria-label={t('prevPage')} title={t('prevPage')}>
-            <Icon name="chevronLeft" />
-          </button>
-          <span>
-            {t('page')} <strong>{pagination.pageIndex + 1}</strong> {t('of')} {num(state.pageCount)}
-          </span>
-          <button type="button" className="cg-btn cg-btn-icon" disabled={pagination.pageIndex >= state.pageCount - 1} onClick={() => engine.setPageIndex(pagination.pageIndex + 1)} aria-label={t('nextPage')} title={t('nextPage')}>
-            <Icon name="chevronRight" />
-          </button>
-          <button type="button" className="cg-btn cg-btn-icon" disabled={pagination.pageIndex >= state.pageCount - 1} onClick={() => engine.setPageIndex(state.pageCount - 1)} aria-label={t('lastPage')} title={t('lastPage')}>
-            <Icon name="chevronsRight" />
-          </button>
-        </div>
+        <Pager state={state} engine={engine} t={t} locale={locale} pageSizes={pageSizes} autoPageSize={autoPageSize} pageButtons={pageButtons} renderPager={renderPager} />
       )}
 
       {zoom !== undefined && (

@@ -124,6 +124,28 @@ Formulas, Excel and PDF export, menus and charts are downloaded when first used.
 | `processCopyValue` | `(params: ProcessCopyParams<T>) => unknown` | none | Changes each cell as it is copied or cut, in the text and the HTML. `params` is `{ value, row, column, rowIndex, colIndex }`. Return the value to copy. The formula guard runs after it. |
 | `processPasteValue` | `(params: ProcessPasteParams<T>) => unknown` | none | Changes each cell's text as it is pasted. `params` is `{ value, row, column, rowIndex, colIndex }`. Return a string to have the column read it as usual, any other value to store it as it is, or `undefined` to keep the pasted text. |
 | `pasteAddsRows` | `boolean \| NewPasteRow<T>` | `false` | A paste that runs past the last row adds rows. `true` adds `{}` and gives the key through `getRowId` or an `id` field. A function `({ index, rowIndex }) => T` makes each new record. See [Paste that adds rows](#paste-that-adds-rows). |
+| `onPasteResult` | `(result: PasteResult) => void` | none | After a paste, with `{ applied, skipped, unparsed }` counts of cells. See [Paste, notices and lost data](#paste-notices-and-lost-data). |
+| `contextMenuItems` | `(params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]` | none | Gets the cell menu, with a `key` on each built-in entry, and returns the whole list. Runs after `getContextMenuItems` has added its entries. See [Menus](#menus). |
+| `columnMenuItems` | `(params: ColumnMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]` | none | The same for the general tab of the column menu. See [Menus](#menus). |
+| `renderOverlay` | `(kind: OverlayKind, defaultNode: React.ReactNode) => React.ReactNode` | none | Replaces what shows over the rows. See [Overlays and loading cells](#overlays-and-loading-cells). |
+| `renderLoadingCell` | `(params: LoadingCellParams<T>) => React.ReactNode` | none | Replaces the grey bar in a cell of a row that the server has not sent yet. |
+| `pageSizes` | `Array<number \| 'all'>` | `[25, 50, 100, 250, 500]` | The page sizes in the list. `'all'` puts every row on one page and follows the row count as filters change. See [Pager](#pager). |
+| `autoPageSize` | `boolean` | `false` | Sets the page size to the rows that fit, and again when the grid is resized. Hides the size list. See [Pager](#pager). |
+| `pageButtons` | `boolean` | `false` | Shows numbered page buttons, with gaps, in place of "Page x of y". See [Pager](#pager). |
+| `renderPager` | `(params: PagerParams) => React.ReactNode` | none | Replaces the pager in the status bar. See [Pager](#pager). |
+| `onCellClick` | `(params: CellEventParams<T>) => void` | none | A click on a body cell. See [Events](#events). |
+| `onCellDoubleClick` | `(params: CellEventParams<T>) => void` | none | A double click on a body cell. |
+| `onCellContextMenu` | `(params: CellEventParams<T>) => void` | none | A right click on a body cell. The grid still opens its own menu when `enableContextMenu` is on. |
+| `onCellKeyDown` | `(params: CellKeyEventParams<T>) => void` | none | A key pressed while the grid has focus, for its active cell. Runs before the grid's own keys. `event.preventDefault()` stops them. |
+| `onCellMouseEnter` | `(params: CellEventParams<T>) => void` | none | The pointer moves onto a cell. |
+| `onCellMouseLeave` | `(params: CellEventParams<T>) => void` | none | The pointer leaves a cell, for another cell, other parts of the grid, or outside it. |
+| `onHeaderClick` | `(params: HeaderEventParams<T>) => void` | none | A click on a column header. Sorting still runs. |
+| `onHeaderContextMenu` | `(params: HeaderEventParams<T>) => void` | none | A right click on a column header. |
+| `onGroupClick` | `(params: GroupEventParams<T>) => void` | none | A click on a group row. |
+| `onColumnMoved` | `(event: ColumnMovedEvent) => void` | none | A column changes place. See [Column events](#column-events). |
+| `onColumnResized` | `(event: ColumnResizedEvent) => void` | none | A column changes width. |
+| `onColumnPinned` | `(event: ColumnPinnedEvent) => void` | none | A column is pinned or unpinned. |
+| `onColumnVisibilityChanged` | `(event: ColumnVisibilityEvent) => void` | none | A column is hidden or shown. |
 
 #### Formula edits in onCellValueChanged
 
@@ -241,6 +263,10 @@ These state slices can be controlled. Each has a value prop and a change callbac
 | `onColumnStateChange` | `(columnState: CobaltColumnState) => void` | The column layout changed. |
 | `selectedRowIds` | `RowId[]` | Selected row ids. Controlled with `onSelectionChanged`. |
 | `onSelectionChanged` | `(selectedRowIds: RowId[]) => void` | The checkbox selection changed. |
+| `activeCell` | `CobaltCellAddress \| null` | The active cell, by row id and column key. `null` means none. Controlled with `onActiveCellChange`. |
+| `onActiveCellChange` | `(activeCell: CobaltCellAddress \| null) => void` | The active cell changed. |
+| `cellSelection` | `CobaltCellRange[]` | The selected blocks of cells, by row id and column key. Controlled with `onCellSelectionChange`. |
+| `onCellSelectionChange` | `(cellSelection: CobaltCellRange[]) => void` | The selected cells changed. |
 
 A slice is controlled when its value prop and its callback are both given.
 
@@ -253,6 +279,8 @@ A slice is controlled when its value prop and its callback are both given.
 - The engine can adjust a value, for example a page index past the last page. The callback then receives the adjusted value.
 
 `grouping`, `pivot`, `pagination` and `columnState` are partial. A field you leave out is not controlled. `grouping` controls `columns` and `defaultExpanded`. Use `expandedGroups` for the open and closed state of groups, and the `expandedGroups` inside `grouping` is ignored once that slice is controlled. `columnWidths` controls the widths you list. Pass the callback value straight back to control everything.
+
+`CobaltCellAddress` is `{ rowId: RowId; colKey: ColumnKey }`. `CobaltCellRange` is `{ start: CobaltCellAddress; end: CobaltCellAddress }`. Cells are named by id and key, not by index, so a selection stays on its cells when the rows are sorted or filtered. A cell whose row or column is not shown cannot be selected, so the grid clears it. Setting `activeCell` also sets `cellSelection` to that one cell, so when you control both, update both from their callbacks.
 
 `CobaltColumnState` is `{ columnOrder: ColumnKey[]; columnWidths: Record<ColumnKey, number>; hiddenColumns: ColumnKey[]; pinnedColumns: Record<ColumnKey, 'left' | 'right' | null> }`. `CobaltGroupingChange` and `CobaltGridControlledProps` are exported too.
 
@@ -476,21 +504,90 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `colIndex` | `number` | Index in `visibleColumns`. |
 | `api` | `CobaltGridApi<T>` | The grid API. |
 
+### ColumnMenuParams
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `column` | `ColumnDef<T>` | The column whose menu opens. |
+| `colIndex` | `number` | Index in `visibleColumns`. |
+| `api` | `CobaltGridApi<T>` | The grid API. |
+
 ### MenuEntry
 
-`MenuEntry` is a union of an item and a separator. The built-in cell menu holds Copy, Copy with headers, Cut, Paste, Clear cells, Chart selection (when `enableCharts`), and the Excel and CSV exports. Your entries come after those.
+`MenuEntry` is a union of an item and a separator. The built-in cell menu holds Copy, Copy with headers, Cut, Paste, Clear cells, Chart selection (when `enableCharts`), and the Excel and CSV exports. Your entries from `getContextMenuItems` come after those.
 
 | Variant | Field | Type | Description |
 | --- | --- | --- | --- |
 | item | `kind` | `'item'` | Optional. |
+| item | `key` | `string` | Optional stable name. Every built-in entry has one. |
 | item | `label` | `string` | Required. |
-| item | `onSelect` | `() => void` | Required. The menu closes after it runs. |
+| item | `onSelect` | `() => void` | Runs when the item is chosen, and then the menu closes. Not needed for an item with `items`. |
+| item | `items` | `MenuEntry[]` | Makes the item open a submenu. |
 | item | `icon` | `IconName` | Optional. Ignored when `checked` is set. |
 | item | `shortcut` | `string` | Optional text on the right. |
 | item | `checked` | `boolean` | Shows a tick in the icon slot. |
 | item | `disabled` | `boolean` | Greys the item. |
 | item | `danger` | `boolean` | Uses the danger colour. |
 | separator | `kind` | `'separator'` | A divider. |
+| separator | `key` | `string` | Optional stable name. |
+
+#### Menus
+
+`contextMenuItems(params, defaults)` and `columnMenuItems(params, defaults)` get the built-in entries and return the whole list, so you can remove, reorder, change or add entries. A separator that ends up first, last or next to another separator is left out.
+
+Keys of the cell menu: `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries from `getContextMenuItems` are in `defaults` too. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
+
+Keys of the column menu: `sortAsc`, `sortDesc`, `clearSort`, `pinLeft`, `pinRight`, `unpin`, `autosizeColumn`, `autosizeAll`, `groupBy`, `ungroup`, `hideColumn`, and the separators `separatorSort`, `separatorSize`, `separatorGroup` and `separatorHide`.
+
+A submenu opens with a click, the pointer, Enter, Space or the arrow key that points away from the start edge: Right in a left-to-right grid and Left in a right-to-left grid. The other arrow, or Escape, closes it and puts focus back on its parent entry. A submenu opens beside its parent, switches sides and moves up or down to stay on screen. Menus use the ARIA menu pattern: `role="menu"`, `role="menuitem"`, and `aria-haspopup`, `aria-expanded` and `aria-controls` on entries with a submenu. See [Keyboard](./KEYBOARD.md).
+
+### Events
+
+The cell, header and group events are delegated: the grid adds one listener each, and only for an event you handle, so scrolling costs nothing extra. Rows and cells are read when an event fires.
+
+`CellEventParams<T>`, for `onCellClick`, `onCellDoubleClick`, `onCellContextMenu`, `onCellMouseEnter` and `onCellMouseLeave`:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `row` | `GridRow<T>` | The row. |
+| `column` | `ColumnDef<T>` | The column. |
+| `rowIndex` | `number` | Index in `visibleRows`. |
+| `colIndex` | `number` | Index in `visibleColumns`. |
+| `value` | `unknown` | The cell value, with formulas worked out. |
+| `event` | `MouseEvent` | The browser's event. For `onCellMouseLeave` it is the event that ended the hover. |
+| `api` | `CobaltGridApi<T>` | The grid API. |
+
+`CellKeyEventParams<T>` is the same with `event: KeyboardEvent`. `onCellKeyDown` fires when the grid itself has focus and a cell is active, not while a cell editor or a header cell has focus. It runs before the grid's own keys. If it calls `event.preventDefault()`, the grid ignores the key.
+
+`HeaderEventParams<T>` has `column`, `colIndex`, `event` and `api`. It is sent for the header cell, not for its sort, menu and resize controls. `onGroupClick` gets `GroupEventParams<T>`: `row` (the group row), `rowIndex`, `groupKey`, `groupField`, `groupValue`, `expanded` (before the click), `event` and `api`. `GridEventHandlers<T>` lists the nine callbacks.
+
+#### Column events
+
+`onColumnMoved`, `onColumnResized`, `onColumnPinned` and `onColumnVisibilityChanged` report a change whatever caused it: the user, a menu, the engine API or a controlled `columnState`. Nothing is sent for the state the grid starts with. A change that a controlled parent refuses is not sent.
+
+| Event type | Fields |
+| --- | --- |
+| `ColumnMovedEvent` | `colKey`, `fromIndex`, `toIndex`. Places in the full column order, hidden columns included. |
+| `ColumnResizedEvent` | `colKey`, `width`, `finished`. While the user drags, `finished` is `false`. It is `true` once at the end of the drag. Other causes send one event with `finished: true`. |
+| `ColumnPinnedEvent` | `colKey`, `pinned` (`'left'`, `'right'` or `null`). |
+| `ColumnVisibilityEvent` | `colKey`, `visible`. |
+
+`ColumnEventHandlers` lists the four callbacks.
+
+### Overlays and loading cells
+
+`renderOverlay(kind, defaultNode)` is called for each message over the rows. `kind` is `'loading'`, `'empty'` (no rows), `'noMatches'` (filters or search hide every row) or `'error'` (a server-side load failed). `defaultNode` is the built-in content, so you can return it unchanged. The grid keeps the overlay element and its `role`, so the message is still announced. Return `null` to show nothing. The built-in `noMatches` message already has a Clear filters button.
+
+`renderLoadingCell({ rowIndex, colIndex, column })` replaces the grey bar in a cell of a server-side row that has not arrived. `LoadingCellParams<T>` is that object, and `OverlayKind` is the union of the four kinds.
+
+### Pager
+
+With `pagination.enabled`, the status bar shows a pager.
+
+- `pageSizes` is the list of sizes. A number is a count of rows. `'all'` puts every row on one page, shows as the `pageAll` text, and follows the row count as filters change. A size set by other means that is not on the list is added to it. `PageSizeOption` is `number | 'all'`.
+- `autoPageSize` sets the size to the rows that fit in the body of the grid, and recomputes it when the grid is resized. The page that holds the first row on show stays in view. Scrolling does not change it. The size list is hidden. With a controlled `pagination`, accept the change in `onPaginationChange`.
+- `pageButtons` shows numbered buttons, the first and last page, the pages beside the current one, and a gap in place of the rest. The current page has `aria-current="page"`. Each button is named with the `goToPage` text, and the group with `pagerLabel`.
+- `renderPager(params)` replaces the whole pager. `PagerParams` has `pageIndex` (from zero), `pageSize`, `pageCount`, `rowCount` (after filtering), `pageSizes`, `allSelected`, `setPageIndex(pageIndex)` and `setPageSize(size)`, where `size` is a number or `'all'`.
 
 ### Other exported types
 
@@ -1888,6 +1985,9 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `exportSelectedRows` | Export selected rows |
 | `copySelectedMarkdown` | Copy selected rows as Markdown table |
 | `exportNoneSelected` | Select at least one row to export. |
+| `pageAll` | All |
+| `pagerLabel` | Pages |
+| `goToPage` | Go to page {n} |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |
