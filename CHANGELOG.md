@@ -4,6 +4,15 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-11
+
+### Fixed
+
+- `CalendarView`: moving an event by keyboard no longer jumps back to the month the event began in.
+- `CalendarView` with `onCreateItem` alone: clicking an event no longer adds one.
+- `KanbanView`: choosing a lane in the edit box gives the lane as the data holds it, so a number stays a number.
+- Opening and saving an item no longer reports text that only had spaces around it.
+
 ## [1.2.4] - 2026-12-11
 
 ### Added
