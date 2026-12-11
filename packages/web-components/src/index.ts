@@ -71,11 +71,15 @@ function firstChangedKey(a: Record<string, unknown>, b: Record<string, unknown>)
   return undefined;
 }
 
+// On a server there is no HTMLElement. The class still exists, over an empty base, so the
+// module can be imported. It is never constructed there and nothing is registered.
+const ElementBase = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement) as typeof HTMLElement;
+
 /**
  * Framework-agnostic <cobalt-grid> Custom Element.
  * Works natively in HTMX, Angular, Vue, Svelte, Solid, and plain HTML/JS.
  */
-export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends HTMLElement {
+export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends ElementBase {
   public static get observedAttributes(): string[] {
     return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'row-height', 'locale', 'currency'];
   }
