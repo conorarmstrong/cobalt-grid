@@ -3,6 +3,7 @@ import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import type { LocaleKey } from './locale.js';
 import { resolveFilterType } from './layout.js';
+import { percentBoxText, percentFilterValue } from './percent.js';
 
 const TEXT_OPS: Array<[FilterOperator, LocaleKey]> = [
   ['contains', 'opContains'],
@@ -53,7 +54,9 @@ export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnF
   const colKey = col.key;
 
   if (type === 'number' || type === 'date') {
-    const num = (x: string) => (type === 'number' ? normalizeNumberText(x.trim(), col.locale) : x);
+    // A percent filter stores a ratio: 10 and 10% both mean 0.1
+    const percent = col.dataType === 'percent' && type === 'number';
+    const num = (x: string) => (percent ? percentFilterValue(x, col.locale) : type === 'number' ? normalizeNumberText(x.trim(), col.locale) : x);
     if (/^[<>=!]+$/.test(raw)) return null;
     const between = raw.match(/^(.+?)\s*\.\.\s*(.+)$/);
     if (between) return { colKey, operator: 'between', value: num(between[1]), valueTo: num(between[2]) };
@@ -74,9 +77,11 @@ export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnF
   return { colKey, operator: 'contains', value: raw };
 }
 
-export function filterToText(filter: ColumnFilter | undefined): string {
+export function filterToText<T>(filter: ColumnFilter | undefined, col?: ColumnDef<T>): string {
   if (!filter) return '';
-  const v = filter.value == null ? '' : String(filter.value);
+  // A percent filter stores a ratio and is shown as a percentage
+  const show = (x: unknown) => (x == null ? '' : col?.dataType === 'percent' && typeof x === 'number' ? percentBoxText(x, col.locale) : String(x));
+  const v = show(filter.value);
   switch (filter.operator) {
     case 'contains':
       return v;
@@ -99,7 +104,7 @@ export function filterToText(filter: ColumnFilter | undefined): string {
     case 'lte':
       return `<=${v}`;
     case 'between':
-      return `${v}..${filter.valueTo == null ? '' : String(filter.valueTo)}`;
+      return `${v}..${show(filter.valueTo)}`;
     default:
       return '';
   }
@@ -139,8 +144,12 @@ export function buildFilterPanel<T extends Record<string, unknown>>(ctx: GridCon
 
   const ops = type === 'number' ? NUMBER_OPS : type === 'date' ? DATE_OPS : TEXT_OPS;
   let op: FilterOperator = existing && !existingIsSet ? existing.operator : ops[0][0];
-  let v1 = existing && !existingIsSet && existing.value != null ? String(existing.value) : '';
-  let v2 = existing && !existingIsSet && existing.valueTo != null ? String(existing.valueTo) : '';
+  // A percent filter stores a ratio and the boxes show a percentage
+  const isPercent = column.dataType === 'percent' && type === 'number';
+  const boxText = (x: unknown) => (isPercent && typeof x === 'number' ? percentBoxText(x, column.locale) : String(x));
+  const stored = (x: string) => (isPercent ? percentFilterValue(x, column.locale) : x);
+  let v1 = existing && !existingIsSet && existing.value != null ? boxText(existing.value) : '';
+  let v2 = existing && !existingIsSet && existing.valueTo != null ? boxText(existing.valueTo) : '';
   let search = '';
 
   const tabs = el('div', 'seg', { role: 'tablist' });
@@ -155,13 +164,14 @@ export function buildFilterPanel<T extends Record<string, unknown>>(ctx: GridCon
       return;
     }
     const filter: ColumnFilter = { colKey: column.key, operator: op };
-    if (!valueless) filter.value = v1;
-    if (op === 'between') filter.valueTo = v2;
+    if (!valueless) filter.value = stored(v1);
+    if (op === 'between') filter.valueTo = stored(v2);
     engine.setColumnFilter(filter);
   };
 
   const renderCondition = () => {
-    const inputType = type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
+    // A percent box takes a sign, which a number input cannot hold
+    const inputType = type === 'number' && !isPercent ? 'number' : type === 'date' ? 'date' : 'text';
     const select = el('select', undefined, { 'aria-label': t('filterCondition') });
     for (const [value, key] of ops) {
       const o = el('option');

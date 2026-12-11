@@ -38,13 +38,13 @@ const grid = ref<CobaltGridHandle | null>(null);
 
 ## Props
 
-`rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom` and `zoomControl`. They map to the element's attributes and properties.
+`rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `formulaBar`, `exportMenu`, `undoButtons` and `noFillHandle`. They map to the element's attributes and properties. `contextMenuItems` is a function that gets the cell and the default entries and returns the whole list, as on the element.
 
 Any other attribute or listener, such as `@cobalt-future-event`, passes through to the element. A new element feature works before this package knows about it.
 
 ## Events
 
-`cobalt-cell-edit`, `cobalt-sort-change`, `cobalt-row-click`, `cobalt-filter-change`, `cobalt-rows-changed`, `cobalt-export` and `cobalt-zoom-change`. Each handler gets the event `detail`, not the `CustomEvent`. The detail types are exported:
+`cobalt-cell-edit`, `cobalt-sort-change`, `cobalt-row-click`, `cobalt-filter-change`, `cobalt-rows-changed`, `cobalt-export`, `cobalt-zoom-change`, `cobalt-paste`, `cobalt-cells-changed` and `cobalt-row-selection-change`. Each handler gets the event `detail`, not the `CustomEvent`. The detail types are exported:
 
 | Event | Detail type | Fields |
 | --- | --- | --- |
@@ -53,11 +53,14 @@ Any other attribute or listener, such as `@cobalt-future-event`, passes through 
 | `cobalt-row-click` | `RowClickDetail<T>` | `rowId`, `row` |
 | `cobalt-filter-change` | `FilterChangeDetail` | `quickSearch`, `filters` |
 | `cobalt-zoom-change` | `ZoomChangeDetail` | `zoom` |
-| `cobalt-export` | `ExportDetail` | `format` (`'csv'`, `'xlsx'` or `'pdf'`), then `content` for CSV or `byteLength` for the binary formats |
+| `cobalt-export` | `ExportDetail` | `format` (`'csv'`, `'json'`, `'xlsx'` or `'pdf'`), then `content` for CSV and JSON or `byteLength` for the binary formats |
+| `cobalt-paste` | `PasteResult` | `applied`, `skipped`, `unparsed` |
+| `cobalt-cells-changed` | `CellsChangedDetail` | `changes`, `source` |
+| `cobalt-row-selection-change` | `RowSelectionChangeDetail` | `selectedRowIds` |
 
 ## v-model
 
-`v-model:rows` updates after a cell edit or a row change. The rows it gives you are `GridRow` objects with an `id` and a `data` field. The grid accepts them back unchanged. The element has no selection model, so there is no selection model here.
+`v-model:rows` updates after a cell edit, a paste, a clear, a fill, an undo or a row change. The rows it gives you are `GridRow` objects with an `id` and a `data` field. The grid accepts them back unchanged. Ticked rows come through `cobalt-row-selection-change`. There is no `v-model` for them.
 
 ## Server-side rendering
 
@@ -65,6 +68,6 @@ The element module extends `HTMLElement` when it loads. The wrapper imports it w
 
 ## The ref
 
-`element` is the raw `<cobalt-grid>` element. The handle also has `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `loadFromUrl` and `hydrateFromHtmlTable`. `exportXLSX` and `exportPDF` return promises. Calling them before mount, or on the server, throws.
+`element` is the raw `<cobalt-grid>` element. The handle also has `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `loadFromUrl`, `hydrateFromHtmlTable`, `undo` and `redo`. `exportXLSX` and `exportPDF` return promises. Calling them before mount, or on the server, throws.
 
 Angular has no package. See the [Angular guide](../../docs/guides/angular.md). MIT licensed.

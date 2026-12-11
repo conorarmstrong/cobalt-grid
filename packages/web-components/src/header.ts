@@ -240,7 +240,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
       const want = isOpaqueFilter(filter) && !single ? '__multi' : single;
       if (inner.value !== want && Array.from(inner.options).some((o) => o.value === want)) inner.value = want;
     } else {
-      const external = isOpaqueFilter(filter) ? '' : filterToText(filter);
+      const external = isOpaqueFilter(filter) ? '' : filterToText(filter, col);
       const mine = parseFloatingFilter(cell.applied, col);
       const same = (!filter && !mine) || (filter && mine && filter.operator === mine.operator && String(filter.value) === String(mine.value));
       if (!same) {

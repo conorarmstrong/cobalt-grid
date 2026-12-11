@@ -1,6 +1,6 @@
 # Keyboard and mouse
 
-This page lists every key and pointer action in the React grid, taken from the key handler and the pointer handlers in the source, and then the accessibility attributes it sets. The custom element has none of this. It has header-click sorting and double-click editing only.
+This page lists every key and pointer action in the React grid, taken from the key handler and the pointer handlers in the source, and then the accessibility attributes it sets. The custom element has its own, shorter list in the [API reference](API.md#keyboard): arrow keys, copy, cut, paste, Delete, undo and redo, Ctrl+D, Space on a row, the Menu key and Shift+F10, editing, and Alt+ArrowDown for the column menu.
 
 On macOS, Cmd works wherever Ctrl is listed. The grid treats the two the same.
 

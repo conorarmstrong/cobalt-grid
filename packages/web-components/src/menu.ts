@@ -112,7 +112,8 @@ export class MenuController<T extends Record<string, unknown>> {
     if (restoreFocus) this.ctx.focusGrid();
   }
 
-  private show(content: HTMLElement, label: string, anchor: { x: number; y: number }): void {
+  /** Shows content in a popover at a point in client coordinates. Escape and a click outside close it. */
+  public show(content: HTMLElement, label: string, anchor: { x: number; y: number }): void {
     this.close(false);
     const pop = el('div', 'popover', { role: 'dialog', 'aria-label': label, tabindex: '-1' });
     pop.appendChild(content);

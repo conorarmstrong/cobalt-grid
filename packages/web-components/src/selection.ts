@@ -1,6 +1,11 @@
-import { numberToEditText, serializeRangeToTSV, type CellAddress, type CellRange } from '@cobalt-grid/core';
+import { getCellValue, numberToEditText, serializeRangeToTSV, type CellAddress, type CellRange } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import { columnStepForKey, type Rect } from './layout.js';
+
+// Text that starts like a formula runs as one when pasted into Excel, so a copy puts a quote in front
+// of it. Text that already starts with quotes before such a character gets one more, so the grid's
+// own paste can take exactly one off again. The same rule as the React grid.
+const FORMULA_LOOKALIKE = /^'*=/;
 
 export function normalizeRect(range: CellRange): Rect {
   return {
@@ -28,6 +33,8 @@ export interface SelectionHooks {
   toggleBoolean(rowIndex: number, colIndex: number): boolean;
   /** Rows that fit in the viewport, for PageUp and PageDown */
   pageRows(): number;
+  /** Takes a key before the grid's own handling. Returns true when it was handled. */
+  onKey?(e: KeyboardEvent): boolean;
 }
 
 /** Range selection, keyboard navigation and copy for the body. */
@@ -102,6 +109,7 @@ export class SelectionController<T extends Record<string, unknown>> {
     const { engine } = this.ctx;
     const s = engine.getState();
     if (s.editingCell) return false;
+    if (this.hooks.onKey?.(e)) return true;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key;
     const rCount = s.visibleRows.length;
@@ -216,12 +224,20 @@ export class SelectionController<T extends Record<string, unknown>> {
 
   // ---------- Copy ----------
 
-  public copyText(range: CellRange, withHeaders: boolean): string {
+  /** A range as tab-separated text. With `guard`, text that looks like a formula gets a quote in front. */
+  public copyText(range: CellRange, withHeaders: boolean, guard = false): string {
     const s = this.ctx.engine.getState();
-    const headers = withHeaders ? s.visibleColumns.map((c) => c.title) : undefined;
-    const cols = this.ctx.engine.getState().visibleColumns;
+    const cols = s.visibleColumns;
+    const headers = withHeaders ? cols.map((c) => c.title) : undefined;
     const value = (r: number, c: number): unknown => {
       const v = this.ctx.copyCell(r, c);
+      if (guard && typeof v === 'string' && FORMULA_LOOKALIKE.test(v)) {
+        const col = cols[c];
+        const row = s.visibleRows[r];
+        const raw = row && col ? (row.formulas?.[col.key] ?? getCellValue(row, col)) : undefined;
+        if ((col?.dataType === undefined || col.dataType === 'text') && !(typeof raw === 'string' && raw.startsWith('='))) return `'${v}`;
+      }
+      // In the form the column's locale reads back, so a paste gives the same number
       return typeof v === 'number' ? numberToEditText(v, cols[c]?.locale) : v;
     };
     return serializeRangeToTSV(range, value, headers);
@@ -239,7 +255,11 @@ export class SelectionController<T extends Record<string, unknown>> {
     }
     for (let r = n.r0; r <= n.r1; r++) {
       html += '<tr>';
-      for (let c = n.c0; c <= n.c1; c++) html += cell('td', this.ctx.copyCell(r, c));
+      for (let c = n.c0; c <= n.c1; c++) {
+        const v = this.ctx.copyCell(r, c);
+        // Tells Excel that this is text, so a cell that only looks like a formula does not run
+        html += typeof v === 'string' && /^[=+\-@]/.test(v) ? cell('td', v).replace('<td>', `<td style="mso-number-format:'\\@'">`) : cell('td', v);
+      }
       html += '</tr>';
     }
     return `${html}</table>`;

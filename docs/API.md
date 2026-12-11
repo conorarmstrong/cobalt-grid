@@ -1614,10 +1614,16 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `editable` | boolean attribute | Makes every cell editable. Also sets `editable` on columns created from a table or from `src`. |
 | `locale`, `currency` | string | As the grid options of the same name. `locale` also sets the number format of the counts in the status bar and the pager. |
 | `dir` | `'ltr' \| 'rtl' \| 'auto'` | Direction. `auto`, or no attribute, follows the direction the element inherits, and changes when an ancestor's `dir` changes. |
-| `floating-filters` | boolean attribute | Shows a row of filter inputs under the header. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`. Numbers and dates accept `>5`, `>=5`, `<5`, `<=5`, `=5`, `!=5` and `5..10`. Columns with `options` get a select. |
+| `floating-filters` | boolean attribute | Shows a row of filter inputs under the header. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`. Numbers and dates accept `>5`, `>=5`, `<5`, `<=5`, `=5`, `!=5` and `5..10`. Columns with `options` get a select. In a percent column the numbers are percentages, as in the React grid: `>10` and `>10%` both filter on a stored 0.1, and the column menu's boxes take the same text. |
 | `zoom` | number | How large the sheet is drawn, from `0.5` to `2`. Default `1`. |
 | `zoom-control` | boolean | Lets the user zoom, with Ctrl and the mouse wheel over the sheet, and with a slider in the status bar. |
 | `row-height` | number | Row height in px. Defaults to 28 for `compact-terminal` and 36 otherwise. |
+| `row-selection` | boolean attribute | Draws a checkbox column with a header checkbox. Space on the active row ticks it, and Shift with a checkbox or Space ticks the rows between. The ticked rows are `selectedRowIds`. |
+| `context-menu` | boolean attribute | Replaces the browser's menu on a cell with the grid's context menu: copy, copy with headers, cut, paste, clear cells, insert row above and below, delete rows and the exports. The Menu key and Shift+F10 open it on the active cell. Setting `contextMenuItems` turns it on as well. |
+| `formula-bar` | boolean attribute | Shows a formula bar under the toolbar. It has the address of the active cell and its raw value, with a percent column as a percentage. Enter stores it, Escape puts the cell value back. |
+| `export-menu` | boolean attribute | Replaces the CSV, XLSX and PDF buttons with one Export menu: XLSX, CSV, JSON, PDF and Copy as Markdown table. |
+| `undo-buttons` | boolean attribute | Adds Undo and Redo buttons to the toolbar. Undo and redo work from the keyboard and from `undo()` and `redo()` without it. |
+| `no-fill-handle` | boolean attribute | Turns off the fill handle and Ctrl+D. Both are drawn only for a grid that can be edited. |
 | `src` | URL | Fetches JSON and loads it. Either an array of objects or `{ columns, rows }`. For an array, columns are created from the first object's keys with capitalised titles. A failure raises `cobalt-load-error` and shows a message. |
 
 ### Properties
@@ -1628,7 +1634,10 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `rows` | set: `Array<T \| GridRow<T>>`, get: `GridRow<T>[]` | Setting wraps plain objects. Getting returns the stored rows. |
 | `zoom` | `number` | Get or set the zoom, from `0.5` to `2`. |
 | `gridEngine` | `GridEngine<T>` | Read-only access to the engine, for anything the element does not expose. |
-| `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. Keys the element does not use are ignored. It uses the search, filter, column menu, pager, announcement, `loading`, `retry`, `loadError` and export keys. The export buttons read `exportCsv`, `exportXlsx` and `exportPdf`, which default to `CSV`, `XLSX` and `PDF` in the element, not the longer text the React grid shows. A column made from an untitled table header reads `defaultColumnTitle`, which is `Col {n}` and is used by the element only. See [localeText keys](#localetext-keys). |
+| `selectedRowIds` | `Set<RowId>` | Get or set the keys of the rows ticked with `row-selection`. Set it from any iterable of keys. |
+| `contextMenuItems` | `(params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]` | Replaces the cell context menu. It gets the cell (`row`, `column`, `rowIndex`, `colIndex` and the `element`) and the default entries, and returns the whole list. An entry is `{ label, onSelect, shortcut?, checked?, disabled?, items? }` or `{ kind: 'separator' }`. Entries with `items` show those as an indented group under the label. |
+| `canUndo`, `canRedo` | `boolean` | Whether there is a step to undo or redo. |
+| `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. Keys the element does not use are ignored. It uses the search, filter, column menu, pager, announcement, `loading`, `retry`, `loadError` and export keys, and the keys of the editing tools: `undo`, `redo`, `export`, `exportJson`, `copyMarkdown`, `min`, `max`, `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `selectAllRows`, `selectRow`, `formulaPlaceholder`, `formulaLabel`, `clipboardFailed`, `noticeDismiss`, `pasteNotice` and `undoDropped`. `exportJson` reads `JSON` in the element. The export buttons read `exportCsv`, `exportXlsx` and `exportPdf`, which default to `CSV`, `XLSX` and `PDF` in the element, not the longer text the React grid shows. A column made from an untitled table header reads `defaultColumnTitle`, which is `Col {n}` and is used by the element only. See [localeText keys](#localetext-keys). |
 
 ### Methods
 
@@ -1641,10 +1650,12 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `exportPDF()` | `Promise<Uint8Array>` | PDF titled `Cobalt Grid Report`. |
 | `hydrateFromHtmlTable(table)` | `void` | Builds columns and rows from a `<table>`. |
 | `loadFromUrl(url)` | `Promise<boolean>` | The code behind `src`. Resolves `false` on failure, and raises `cobalt-load-error`. |
-| `copySelection(includeHeaders = false)` | `string` | The last selected range as tab-separated text, with formulas evaluated. Empty when nothing is selected. |
+| `copySelection(includeHeaders = false)` | `string` | The last selected range as tab-separated text, with formulas evaluated. Empty when nothing is selected. Unlike Copy, it does not put a quote in front of text that looks like a formula. |
 | `scrollToRow(rowIndex)` | `void` | Scrolls so the row at this index in the visible rows is at the top. Works in scaled mode. |
 | `scrollToCell(rowIndex, colIndex)` | `void` | Scrolls the least distance that brings the cell into view. |
 | `autosizeColumns(colKeys?)` | `void` | Sizes the given columns, or every visible column, to their content. |
+| `undo()` | `void` | Reverses the last edit, paste, cut, clear, fill, or row add, remove or move. A cell someone else changed since is left alone and reported through `engine.rejectChange`. Up to 100 steps are kept. |
+| `redo()` | `void` | Does the last undone step again. |
 | `openColumnMenu(colKey)` | `void` | Opens the column menu for a visible column. |
 | `closeMenu()` | `void` | Closes the column menu or the columns panel. |
 
@@ -1664,11 +1675,15 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-cell-click` | `{ rowId, rowIndex, colKey, colIndex, value }` | A cell is clicked. The indexes are positions in the visible rows and columns. |
 | `cobalt-cell-edit` | `{ rowId, colKey, value }` | An edit is committed. |
 | `cobalt-copy` | `{ text, rows, columns }` | The user copies the selected range. |
+| `cobalt-cut` | `{ text, rows, columns }` | The user cuts the selected range. The cells are cleared, as one step that can be undone. |
+| `cobalt-paste` | `{ applied, skipped, unparsed }` | The user pastes. `skipped` counts cells past the last row or column, cells that cannot be edited and cells in group or detail rows. `unparsed` counts cells in a number or date column whose text could not be read, which are kept as text. When either is above 0, a short notice says so, and it clears itself after 8 seconds. |
+| `cobalt-cells-changed` | `{ changes, source }` | Cells changed through the grid. `changes` is a `CellMutation[]` with `rowId`, `colKey`, `before` and `after`. `source` is `'edit'`, `'paste'`, `'clear'`, `'fill'`, `'undo'` or `'redo'`. An edit raises `cobalt-cell-edit` as well. |
+| `cobalt-row-selection-change` | `{ selectedRowIds }` | The ticked rows change, from a checkbox, a key, the `selectedRowIds` property or the engine. |
 | `cobalt-scroll` | `{ scrollTop, scrollLeft }` | The grid scrolls. Throttle it in your handler if you do heavy work. |
-| `cobalt-menu-open` | `{ menu, colKey? }` | The column menu (`menu: 'column'`) or the columns panel (`menu: 'columns'`) opens. |
+| `cobalt-menu-open` | `{ menu, colKey? }` | The column menu (`menu: 'column'`), the columns panel (`'columns'`), the cell context menu (`'context'`, with `rowIndex` and `colIndex`) or the export menu (`'export'`) opens. |
 | `cobalt-menu-close` | `{}` | A menu closes. |
 | `cobalt-rows-changed` | `{ source, added, removed, moved, replaced }` | Rows are added, removed, moved or re-keyed through the engine, for example `el.gridEngine.addRow(...)`. The detail has the shape of `RowsChangedEvent`. See [Row keys and row events](#row-keys-and-row-events). |
-| `cobalt-export` | `{ format, content }` for CSV, `{ format, byteLength }` for XLSX and PDF | An export button is pressed. |
+| `cobalt-export` | `{ format, content }` for CSV and JSON, `{ format, byteLength }` for XLSX and PDF | An export button or an entry of the export menu is used. |
 | `cobalt-load` | `{ url, rowCount }` | Rows from `src` or `loadFromUrl` are in the grid. |
 | `cobalt-zoom-change` | `{ zoom }` | The user zooms. Setting `zoom` does not raise it. |
 | `cobalt-load-error` | `{ url, error, message }` | A load failed, or inline JSON did not parse (`url` is `null`). Rows already shown stay. The error is also on `el.loadError`. |
@@ -1691,7 +1706,14 @@ The grid takes focus as one tab stop. The active cell is exposed through `aria-a
 | Any character | Start editing with that character, on editable cells. |
 | Escape | Cancel an edit, or collapse a range to the active cell. |
 | Alt+ArrowDown | Open the column menu for the active column. |
-| Space | Toggle a boolean cell. |
+| Space | Toggle a boolean cell. With `row-selection`, ticks the active row, and with Shift the rows between. |
+| Delete, Backspace | Clear the selected cells that can be edited. |
+| Ctrl or Cmd with X | Cut: copy the range, then clear it. |
+| Ctrl or Cmd with V | Paste at the selected range. One value fills the whole range. |
+| Ctrl or Cmd with Z | Undo. With Shift, redo. |
+| Ctrl or Cmd with Y | Redo. |
+| Ctrl or Cmd with D | Fill the range down from its first row. |
+| Menu key, Shift+F10 | Open the cell context menu, with `context-menu`. |
 
 In right to left, Arrow Left and Arrow Right swap, so each key moves the way it points. In an editor, Enter commits and moves down, Tab commits and moves right, and Escape cancels. Losing focus commits.
 
@@ -1719,9 +1741,10 @@ The grid is built from `div` elements with ARIA roles, not a `<table>`. Code tha
 
 The element does not have these React grid features:
 
-- Row selection with checkboxes (`enableRowSelection`) and row drag (`enableRowDrag`).
-- The cell context menu and `getContextMenuItems`.
-- The formula bar, the fill handle and smart fill, paste, cut, clearing cells with Delete, and undo and redo.
+- Row drag (`enableRowDrag`).
+- From the editing tools, the audit log. Text that a number or date column cannot read is kept as text and counted in `cobalt-paste`, but the cell gets no warning mark.
+- `getContextMenuItems`. Use `contextMenuItems`, which gets the default entries and returns the whole list.
+- Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
 - Charts (`enableCharts`) and the multi views.
 - The group panel for dragging columns to group. Grouping works through `gridEngine.setGrouping`, and group rows draw a toggle and label, but without the React grid's sticky group label.
 - Column reorder by dragging a header, and column group bands (`groupHeader`).
@@ -1730,12 +1753,11 @@ The element does not have these React grid features:
 - `renderCell`, `cellRenderer`, `renderDetailRow` and the built-in renderers for badge, progress, rating, sparkline and boolean cells. Those cells show their formatted text. `cellStyle`, `tooltip` and `flashOnChange` are not applied. `cellClass` is.
 - Cell spans and `autoMergeColumns`.
 - Skeleton rows for server-side blocks that have not arrived. They are drawn as blank bars. The first load and a failed block show a loading message and an error with a Retry button.
-- Export as JSON or Markdown from the toolbar, and the export menu.
-- The aggregate row of the status bar beyond count, sum and average.
+- The aggregate row of the status bar beyond count, sum, average, minimum and maximum.
 
 ### Exports
 
-`CobaltGridElement` (the class), `defineCobaltGridElement(tagName = 'cobalt-grid')` (registers once, skips if the name is taken), `WebComponentTheme` and `LocaleText`. Importing the package calls `defineCobaltGridElement()`.
+`CobaltGridElement` (the class), `defineCobaltGridElement(tagName = 'cobalt-grid')` (registers once, skips if the name is taken), `WebComponentTheme`, `LocaleText`, `ContextMenuParams`, `MenuEntry` and `PasteResult`. Importing the package calls `defineCobaltGridElement()`.
 
 ## Clipboard hooks
 
