@@ -153,7 +153,7 @@ function Pop({ place, className, children }: { place: Place; className?: string;
     <div
       className={`cg-vars cg-portal ${place.theme}`}
       ref={(el) => {
-        if (el && place.vars) el.setAttribute('style', place.vars);
+        if (el && place.vars) el.style.cssText = place.vars;
       }}
       dir={place.dir}
     >
