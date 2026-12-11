@@ -13,6 +13,7 @@ import {
 } from './data-pipeline.js';
 import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
 import { fitWidths } from './column-fit.js';
+import { planRowMoves } from './internal/row-order.js';
 import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
 import {
   changeKey,
@@ -48,6 +49,7 @@ import {
   GridState,
   PinPosition,
   PivotConfig,
+  RowDropPosition,
   RowId,
   RowKeyError,
   RowsChangedEvent,
@@ -1593,6 +1595,31 @@ export class GridEngine<T = Record<string, unknown>> {
       moved: [{ rowId: fromRowId, fromIndex: fromIdx, toIndex: toIdx }],
       replaced: [],
     });
+    return true;
+  }
+
+  /**
+   * Moves rows next to a target row, keeping their order. One `onRowsChanged` event holds every
+   * move, so it is one undo step. Returns false, and changes nothing, when the target is missing
+   * or one of the rows, or when rows come from a server (their order is the server's).
+   */
+  public moveRows(rowIds: RowId[], targetRowId: RowId, position: RowDropPosition, source = 'api'): boolean {
+    if (this.ssrm) return false;
+    const raw = this.state.rawRows;
+    const plan = planRowMoves(
+      raw.map((r) => r.id),
+      rowIds,
+      targetRowId,
+      position
+    );
+    if (!plan) return false;
+    if (plan.steps.length === 0) return true;
+    const byId = this.getRowIndexMap();
+    this.held = null;
+    this.state.rawRows = plan.order.map((id) => raw[byId.get(id)!]);
+    this.touchData();
+    this.recompute(true, 'rows');
+    this.emitRowsChanged({ source, added: [], removed: [], moved: plan.steps, replaced: [] });
     return true;
   }
 

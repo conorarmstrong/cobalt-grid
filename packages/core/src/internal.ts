@@ -5,5 +5,6 @@
 export * from './internal/clipboard-text.js';
 export * from './internal/filter-text.js';
 export * from './internal/percent.js';
+export * from './internal/row-order.js';
 export * from './internal/scroll.js';
 export * from './internal/zoom.js';

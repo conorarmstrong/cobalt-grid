@@ -631,6 +631,9 @@ export class RowKeyError extends Error {
   }
 }
 
+/** Which side of a target row dropped rows go. */
+export type RowDropPosition = 'before' | 'after';
+
 /**
  * One batch of row lifecycle changes. Cell edits are not reported here; those go
  * through `onCellValueChanged`.
