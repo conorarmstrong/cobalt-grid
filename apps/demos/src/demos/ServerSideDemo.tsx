@@ -255,7 +255,7 @@ export const ServerSideDemo: React.FC = () => {
               ...s,
               requests: s.requests + 1,
               rows: s.rows + res.rows.length,
-              total: res.totalRows,
+              total: res.totalRows ?? s.total,
               last: `${label} in ${Math.round(ms)} ms`,
             }));
             resolve(res);
