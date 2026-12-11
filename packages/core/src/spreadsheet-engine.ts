@@ -1,5 +1,6 @@
 import { isDayFirst, toISODate, toWallClockMs } from './dates.js';
 import { normalizeNumberText } from './number-format.js';
+import { readBigInt, readDateTime, readTime, timeToText } from './rich-types.js';
 import { shiftFormulaReferences } from './formula-refs.js';
 import type {
   CellAddress,
@@ -655,6 +656,44 @@ function parseDateInput(raw: string, locale?: string): string | null {
   return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
+const DATE_AND_TIME = /^(.*?)[T\s]+(\d{1,2}):(\d{2})(?::(\d{2})(\.\d+)?)?\s*(am|pm)?\s*(Z|[+-]\d{2}:?\d{2})?$/i;
+
+/**
+ * Reads typed or pasted date and time text into `yyyy-mm-ddThh:mm`, with seconds and a zone when
+ * the text had them. The date is read as `coercePastedValue` reads a date. Null when it cannot be read.
+ */
+function parseDateTimeInput(raw: string, locale?: string): string | null {
+  const s = raw.trim();
+  const m = DATE_AND_TIME.exec(s);
+  if (!m) return parseDateInput(s, locale);
+  const day = parseDateInput(m[1], locale);
+  if (day === null) return null;
+  let h = Number(m[2]);
+  const min = Number(m[3]);
+  const sec = m[4] === undefined ? undefined : Number(m[4]);
+  const ampm = m[6]?.toLowerCase();
+  if (min > 59 || (sec ?? 0) > 59) return null;
+  if (ampm) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (ampm === 'pm' ? 12 : 0);
+  } else if (h > 23) {
+    return null;
+  }
+  const two = (n: number) => String(n).padStart(2, '0');
+  const text = `${day}T${two(h)}:${two(min)}${sec === undefined ? '' : `:${two(sec)}${m[5] ?? ''}`}${m[7] ?? ''}`;
+  return readDateTime(text) === null ? null : text;
+}
+
+/** An object or array read from JSON text, or undefined when the text is not one. */
+function parseObjectInput(raw: string): object | undefined {
+  try {
+    const v: unknown = JSON.parse(raw);
+    return typeof v === 'object' && v !== null ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function coercePastedValue<T = Record<string, unknown>>(
   raw: string,
   column: ColumnDef<T>
@@ -691,6 +730,16 @@ export function coercePastedValue<T = Record<string, unknown>>(
     }
     case 'date':
       return parseDateInput(raw, column.locale) ?? raw;
+    case 'datetime':
+      return parseDateTimeInput(raw, column.locale) ?? raw;
+    case 'time': {
+      const seconds = readTime(raw);
+      return seconds === null ? raw : timeToText(seconds);
+    }
+    case 'bigint':
+      return readBigInt(raw, column.locale) ?? raw;
+    case 'object':
+      return parseObjectInput(raw) ?? raw;
     default:
       return raw;
   }
@@ -712,6 +761,14 @@ export function isUnreadableEntry<T = Record<string, unknown>>(value: unknown, c
       return typeof coercePastedValue(value, column) === 'string';
     case 'date':
       return parseDateInput(value, column.locale) === null;
+    case 'datetime':
+      return parseDateTimeInput(value, column.locale) === null;
+    case 'time':
+      return readTime(value) === null;
+    case 'bigint':
+      return readBigInt(value, column.locale) === null;
+    case 'object':
+      return parseObjectInput(value) === undefined;
     default:
       return false;
   }

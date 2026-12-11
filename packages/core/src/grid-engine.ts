@@ -10,6 +10,8 @@ import {
   sortRows,
   type QuickSearchCache,
 } from './data-pipeline.js';
+import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
+import { fitWidths } from './column-fit.js';
 import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
 import {
   changeKey,
@@ -126,6 +128,9 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Columns whose width the user (or API) set explicitly; these opt out of flex */
   private userSizedColumns = new Set<ColumnKey>();
   private viewportWidth = 0;
+  private sortCycle: GridOptions<T>['sortCycle'];
+  private fitMode: GridOptions<T>['fitColumns'];
+  private fitOnce = false;
 
   /** rowId -> index into rawRows, rebuilt lazily when rawRows is replaced */
   private rowIndexMap: Map<RowId, number> | null = null;
@@ -168,6 +173,8 @@ export class GridEngine<T = Record<string, unknown>> {
     this.defaultRowHeight = options.defaultRowHeight ?? 36;
     this.format = { locale: options.locale, currency: options.currency };
     this.baseColumns = options.columns;
+    this.sortCycle = options.sortCycle;
+    this.fitMode = options.fitColumns;
     this.defaultColumnWidth = options.defaultColumnWidth ?? 150;
     this.getRowId = options.getRowId;
     this.strictRowKeys = options.strictRowKeys ?? false;
@@ -636,6 +643,21 @@ export class GridEngine<T = Record<string, unknown>> {
         used += w;
         setOwn(resolved, col.key, w);
       });
+    }
+
+    if ((this.fitMode === 'width' || this.fitOnce) && this.viewportWidth > 0 && flexCols.length === 0) {
+      // Columns the user sized keep their width. The rest scale to fill what is left.
+      const scalable = visibleColumns.filter((c) => c.resizable !== false && !this.userSizedColumns.has(c.key));
+      if (scalable.length > 0) {
+        const keys = new Set(scalable.map((c) => c.key));
+        let others = 0;
+        for (const c of visibleColumns) if (!keys.has(c.key)) others += own(resolved, c.key) ?? 0;
+        const fitted = fitWidths(
+          scalable.map((c) => ({ width: own(resolved, c.key) ?? this.defaultColumnWidth, min: c.minWidth ?? 48, max: c.maxWidth ?? Infinity })),
+          this.viewportWidth - others
+        );
+        scalable.forEach((c, i) => setOwn(resolved, c.key, fitted[i]));
+      }
     }
 
     // Keep the previous identities when nothing changed, so a data edit does not invalidate
@@ -1144,8 +1166,61 @@ export class GridEngine<T = Record<string, unknown>> {
     const next = Math.max(0, Math.floor(width));
     if (next === this.viewportWidth) return;
     this.viewportWidth = next;
-    const hasFlex = this.state.columns.some((c) => (c.flex ?? 0) > 0);
+    const hasFlex = this.fitMode === 'width' || this.state.columns.some((c) => (c.flex ?? 0) > 0);
     if (hasFlex) this.recompute(true, 'columns');
+  }
+
+  /** The `fitColumns` mode in force. */
+  public getFitColumns(): GridOptions<T>['fitColumns'] {
+    return this.fitMode;
+  }
+
+  /** Change `fitColumns`. `'width'` scales columns to the viewport, whatever their own widths. */
+  public setFitColumns(mode: GridOptions<T>['fitColumns']): void {
+    if (mode === this.fitMode) return;
+    this.fitMode = mode;
+    this.recompute(true, 'columns');
+  }
+
+  /**
+   * Scale the columns that can be resized so that they fill the viewport once. The widths are kept
+   * as set widths until the next resize or `setColumns`, and do not count as the user's own.
+   * Columns the user resized and columns with `flex` keep their width.
+   */
+  public fitColumnsToWidth(): void {
+    if (this.viewportWidth <= 0) return;
+    this.fitOnce = true;
+    try {
+      this.recomputeColumns();
+    } finally {
+      this.fitOnce = false;
+    }
+    const widths = { ...this.state.columnWidths };
+    for (const col of this.state.visibleColumns) {
+      if (this.userSizedColumns.has(col.key) || (col.flex ?? 0) > 0) continue;
+      const w = own(this.state.resolvedWidths, col.key);
+      if (w !== undefined) setOwn(widths, col.key, w);
+    }
+    this.state.columnWidths = widths;
+    this.recompute(true, 'columns');
+  }
+
+  /** True when the user, or `setColumnWidth`, set this column's width. */
+  public isColumnSizedByUser(colKey: ColumnKey): boolean {
+    return this.userSizedColumns.has(colKey);
+  }
+
+  /**
+   * Set a column's width as a fit and not as the user's choice, so `fitColumns` and flex still
+   * apply to it later. A column the user sized is left alone.
+   */
+  public setFittedWidth(colKey: ColumnKey, width: number): void {
+    if (this.userSizedColumns.has(colKey)) return;
+    const col = this.state.columns.find((c) => c.key === colKey);
+    const clamped = Math.max(col?.minWidth ?? 48, Math.min(col?.maxWidth ?? 1200, Math.round(width)));
+    if (own(this.state.columnWidths, colKey) === clamped) return;
+    this.state.columnWidths = { ...this.state.columnWidths, [colKey]: clamped };
+    this.recompute(true, 'columns');
   }
 
   public setDefaultRowHeight(height: number): void {
@@ -1765,15 +1840,28 @@ export class GridEngine<T = Record<string, unknown>> {
     this.recompute(true, 'rows');
   }
 
+  /** The sort cycle for a column: its own `sortCycle`, else the grid's, else asc, desc, off. */
+  public getSortCycle(colKey?: ColumnKey): ReadonlyArray<SortDirection | null> {
+    return resolveSortCycle(colKey === undefined ? undefined : this.state.columns.find((c) => c.key === colKey), this.sortCycle);
+  }
+
+  /** Change the grid's `sortCycle`. Columns that set their own keep it. */
+  public setSortCycle(cycle: GridOptions<T>['sortCycle']): void {
+    this.sortCycle = cycle;
+  }
+
   public toggleSort(colKey: ColumnKey, multi = false): void {
     const existingIdx = this.state.sortModel.findIndex((s) => s.colKey === colKey);
     let next: SortModelItem[] = multi ? [...this.state.sortModel] : [];
+    const cycle = this.getSortCycle(colKey);
 
     if (existingIdx === -1) {
-      next.push({ colKey, direction: 'asc' });
+      // Off is a step too, so a cycle such as ['desc', null] starts at its first direction
+      const first = nextInSortCycle(cycle, null);
+      if (first) next.push({ colKey, direction: first });
     } else {
       const existing = this.state.sortModel[existingIdx];
-      const nextDir: SortDirection | null = existing.direction === 'asc' ? 'desc' : null;
+      const nextDir: SortDirection | null = nextInSortCycle(cycle, existing.direction);
       if (multi) {
         if (nextDir === null) {
           next.splice(existingIdx, 1);

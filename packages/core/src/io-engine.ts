@@ -1,5 +1,6 @@
 import { currencyDecimals } from './number-format.js';
 import { toWallClockMs } from './dates.js';
+import { dataColumns, isSafeBigInt, objectText, readBigInt, readDateTime, readTime } from './rich-types.js';
 import { isSelfContainedFormula } from './formula-engine.js';
 import { colIndexToLetter, shiftFormulaReferences } from './formula-refs.js';
 import {
@@ -386,6 +387,7 @@ const BUILTIN_NUMFMT: Record<string, number> = {
 
 const FMT_DATE = 'yyyy-mm-dd';
 const FMT_DATETIME = 'yyyy-mm-dd hh:mm:ss';
+const FMT_TIME = 'hh:mm:ss';
 const DAY_MS = 86400000;
 const NUMERIC_TYPES = new Set(['number', 'currency', 'percent']);
 
@@ -408,6 +410,10 @@ function numFmtFor<T>(col: ColumnDef<T>): string | null {
       return col.decimals !== undefined ? `#,##0${decimalsPattern(col.decimals)}` : null;
     case 'date':
       return FMT_DATE;
+    case 'datetime':
+      return FMT_DATETIME;
+    case 'time':
+      return FMT_TIME;
     default:
       return null;
   }
@@ -594,6 +600,19 @@ function sheetCell<T>(
   const encode = (v: unknown): { t: string; v: string; fmt: string | null } | null => {
     if (v === null || v === undefined || v === '') return null;
     let val = v;
+    if (col.dataType === 'datetime') {
+      const ms = readDateTime(val);
+      if (ms !== null) return { t: 'n', v: String(ms / DAY_MS + 25569), fmt: FMT_DATETIME };
+    } else if (col.dataType === 'time') {
+      const sec = readTime(val);
+      if (sec !== null) return { t: 'n', v: String(sec / 86400), fmt: FMT_TIME };
+    } else if (col.dataType === 'bigint') {
+      // Excel holds numbers as doubles, which round past 2^53, so a larger integer goes out as text
+      const big = readBigInt(val, col.locale);
+      if (big !== null) return isSafeBigInt(big) ? { t: 'n', v: big.toString(), fmt: null } : { t: 'str', v: big.toString(), fmt: null };
+    } else if (col.dataType === 'object') {
+      return { t: 'str', v: clipText(ctx, objectText(val)), fmt: null };
+    }
     if (typeof val === 'string' && col.dataType === 'date') {
       const d = parseIsoDateString(val);
       if (d) val = d;
@@ -859,7 +878,7 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
   sheets: XlsxSheet<T>[],
   options: XlsxWorkbookOptions = {}
 ): Uint8Array {
-  const list = sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [], columns: [] }];
+  const list = (sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [], columns: [] }]).map((s) => ({ ...s, columns: dataColumns(s.columns) }));
   const names = sanitizeSheetNames(list.map((s) => s.name));
   const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings(), cut: newCut() };
   const enc = new TextEncoder();
@@ -1018,8 +1037,10 @@ export async function* exportWorkbookToXlsxStream<T = Record<string, unknown>>(
   sheets: XlsxStreamSheet<T>[],
   options: XlsxStreamOptions = {}
 ): AsyncGenerator<Uint8Array, void, undefined> {
-  const list: XlsxStreamSheet<T>[] =
-    sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [], columns: [] }];
+  const list: XlsxStreamSheet<T>[] = (sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [], columns: [] }]).map((s) => ({
+    ...s,
+    columns: dataColumns(s.columns),
+  }));
   const names = sanitizeSheetNames(list.map((s) => s.name));
   const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings(), inline: true, cut: newCut() };
   const enc = new TextEncoder();

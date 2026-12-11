@@ -1,5 +1,18 @@
 import { isDayFirst, plainText, toISODate } from './dates.js';
 import { formatISODate, formatNumber } from './number-format.js';
+import {
+  cellText,
+  dayOfMs,
+  formatBigInt,
+  formatDateTime,
+  formatTime,
+  isRichType,
+  objectText,
+  readBigInt,
+  readDateTime,
+  readTime,
+  richSortValue,
+} from './rich-types.js';
 import { MAX_REGEX_TEXT, regexRefusal, type RegexRefusal } from './regex-safety.js';
 import type {
   ColumnDef,
@@ -112,6 +125,22 @@ export function formatCellValue<T = Record<string, unknown>>(
           : 'true';
       }
       return value ? 'true' : 'false';
+    case 'datetime': {
+      const ms = readDateTime(value);
+      return ms === null ? plainText(value) : formatDateTime(ms, column.locale);
+    }
+    case 'time': {
+      const s = readTime(value);
+      return s === null ? plainText(value) : formatTime(s, column.locale);
+    }
+    case 'bigint': {
+      const b = readBigInt(value, column.locale);
+      return b === null ? plainText(value) : formatBigInt(b, column.locale);
+    }
+    case 'object':
+      return objectText(value);
+    case 'actions':
+      return '';
     default:
       return plainText(value);
   }
@@ -147,6 +176,18 @@ function toComparableNumber(val: unknown, dayFirst = false): number | null {
  */
 export function filterValueKey<T>(v: unknown, column: ColumnDef<T>): unknown {
   if (column.dataType === 'date' && (v instanceof Date || typeof v === 'string')) return toISODate(v) ?? v;
+  switch (column.dataType) {
+    case 'datetime':
+      return readDateTime(v) ?? v;
+    case 'time':
+      return readTime(v) ?? v;
+    case 'bigint':
+      return readBigInt(v, column.locale)?.toString() ?? v;
+    case 'object':
+      return v === null || v === undefined ? v : objectText(v);
+    default:
+      break;
+  }
   return v instanceof Date ? `\u0000d${v.getTime()}` : v;
 }
 
@@ -176,6 +217,15 @@ function isEmptyValue(raw: unknown): boolean {
 
 /** How a filter reads a value as a number. A date column compares calendar days, so a Date at local midnight equals its ISO text. */
 function filterComparable<T>(filter: ColumnFilter, column: ColumnDef<T>): (v: unknown) => number | null {
+  if (column.dataType === 'datetime') {
+    // A filter that names a day and no time compares days, so a day picks every time on it
+    const dayFilter = isDayOnly(filter.value);
+    return (v) => {
+      const ms = readDateTime(v);
+      return ms === null ? null : dayFilter ? dayOfMs(ms) : ms;
+    };
+  }
+  if (column.dataType === 'time') return (v) => readTime(v);
   const dayFilter = column.dataType === 'date' && isDayOnly(filter.value);
   const dayFirst = column.dataType === 'date' && isDayFirst(column.locale);
   return (v) => {
@@ -257,6 +307,11 @@ export function compileColumnFilter<T = Record<string, unknown>>(
     };
   }
 
+  if (column.dataType === 'bigint') {
+    const exact = compileBigIntFilter(filter, column);
+    if (exact) return exact;
+  }
+
   const cs = Boolean(filter.caseSensitive);
   const target =
     filter.value === null || filter.value === undefined
@@ -264,8 +319,7 @@ export function compileColumnFilter<T = Record<string, unknown>>(
       : cs
         ? String(filter.value)
         : foldCase(String(filter.value), column.locale);
-  const dayOnly = column.dataType === 'date';
-  const str = (raw: unknown) => (cs ? plainText(raw, dayOnly) : foldCase(plainText(raw, dayOnly), column.locale));
+  const str = (raw: unknown) => (cs ? cellText(raw, column) : foldCase(cellText(raw, column), column.locale));
   const comparable = filterComparable(filter, column);
   const numTarget = comparable(filter.value);
 
@@ -359,13 +413,51 @@ export function compileColumnFilter<T = Record<string, unknown>>(
       return (row) => {
         const raw = getCellValue(row, column);
         if (isEmptyValue(raw)) return false;
-        const text = String(raw);
+        const text = column.dataType === 'object' ? objectText(raw) : String(raw);
         return re.test(text.length > MAX_REGEX_TEXT ? text.slice(0, MAX_REGEX_TEXT) : text);
       };
     }
     default:
       return () => true;
   }
+}
+
+/**
+ * Filters on a bigint column compare exact values, since a number would round them. Null for an
+ * operator that is not a comparison, or a value that is not a whole number, which then match as text.
+ */
+function compileBigIntFilter<T>(filter: ColumnFilter, column: ColumnDef<T>): RowPredicate<T> | null {
+  const op = filter.operator;
+  const target = readBigInt(filter.value, column.locale);
+  const read = (row: GridRow<T>): bigint | null => {
+    const raw = getCellValue(row, column);
+    return isEmptyValue(raw) ? null : readBigInt(raw, column.locale);
+  };
+  if (op === 'between') {
+    const to = readBigInt(filter.valueTo, column.locale);
+    if (target === null || to === null) return () => false;
+    const lo = target < to ? target : to;
+    const hi = target < to ? to : target;
+    return (row) => {
+      const n = read(row);
+      return n !== null && n >= lo && n <= hi;
+    };
+  }
+  if (target === null) return null;
+  const compare: Record<string, (a: bigint, b: bigint) => boolean> = {
+    equals: (a, b) => a === b,
+    notEquals: (a, b) => a !== b,
+    gt: (a, b) => a > b,
+    gte: (a, b) => a >= b,
+    lt: (a, b) => a < b,
+    lte: (a, b) => a <= b,
+  };
+  const cmp = compare[op];
+  if (!cmp) return null;
+  return (row) => {
+    const n = read(row);
+    return n !== null && cmp(n, target);
+  };
 }
 
 export function evaluateColumnFilter<T = Record<string, unknown>>(
@@ -457,7 +549,7 @@ export function filterRows<T = Record<string, unknown>>(
   }
 
   const searchTokens = trimmedSearch ? trimmedSearch.split(/\s+/).filter(Boolean) : [];
-  const searchable = columns.filter((c) => c.dataType !== 'sparkline');
+  const searchable = columns.filter((c) => c.dataType !== 'sparkline' && c.dataType !== 'actions');
   const pCount = predicates.length;
   const tCount = searchTokens.length;
   const out: GridRow<T>[] = [];
@@ -477,7 +569,7 @@ export function filterRows<T = Record<string, unknown>>(
         for (let c = 0; c < searchable.length; c++) {
           const val = getCellValue(row, searchable[c]);
           if (val !== null && val !== undefined && val !== '') {
-            combined += foldCase(plainText(val, searchable[c].dataType === 'date'), searchLocale) + '\u0001';
+            combined += foldCase(cellText(val, searchable[c]), searchLocale) + '\u0001';
           }
         }
         if (searchCache && cacheKey !== null && typeof cacheKey === 'object') {
@@ -545,6 +637,8 @@ function textKey(v: unknown): string {
 
 function defaultCompareValues(a: unknown, b: unknown, collator: Intl.Collator = NATURAL_COLLATOR): number {
   if (a === b) return 0;
+  // Big integers compare exactly. A number would round them.
+  if (typeof a === 'bigint' && typeof b === 'bigint') return a < b ? -1 : 1;
   return collator.compare(textKey(a), textKey(b));
 }
 
@@ -620,8 +714,9 @@ export function sortRows<T = Record<string, unknown>>(
     const vals: unknown[] = new Array(n);
     let numericOnly = true;
 
+    const rich = !col.comparator && isRichType(col.dataType);
     for (let i = 0; i < n; i++) {
-      const v = getCellValue(rows[i], col);
+      const v = rich ? richSortValue(col, getCellValue(rows[i], col)) : getCellValue(rows[i], col);
       vals[i] = v;
       if (v === null || v === undefined || v === '') continue;
       const t = typeof v;

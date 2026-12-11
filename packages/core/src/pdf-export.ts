@@ -1,4 +1,5 @@
 import { formatCellValue, getCellValue } from './data-pipeline.js';
+import { dataColumns } from './rich-types.js';
 import { buildToUnicode, bytesToBinaryString, parseTrueType, type ParsedTrueType } from './pdf-font.js';
 import type { ColumnDef, GridRow } from './types.js';
 
@@ -169,7 +170,7 @@ const PDF_FONT_NAME = 'CGSUBS+EmbeddedFont';
 const BOLD_ON = '2 Tr 0.3 w';
 const BOLD_OFF = '0 Tr';
 
-const RIGHT_ALIGNED_TYPES = new Set(['number', 'currency', 'percent', 'progress', 'rating']);
+const RIGHT_ALIGNED_TYPES = new Set(['number', 'currency', 'percent', 'progress', 'rating', 'bigint']);
 
 /**
  * Generates a valid, zero-dependency PDF 1.4 binary document (`Uint8Array`)
@@ -184,6 +185,7 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
   title = 'Cobalt Grid Export',
   options: PdfExportOptions = {}
 ): Uint8Array {
+  columns = dataColumns(columns);
   const maxRows = Math.max(0, options.maxRows ?? 10000);
   const allRows = rows.filter((r) => r.kind !== 'detail');
   const dataRows = allRows.length > maxRows ? allRows.slice(0, maxRows) : allRows;

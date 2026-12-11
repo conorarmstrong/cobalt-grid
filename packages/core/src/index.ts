@@ -21,3 +21,6 @@ export * from './views-and-plugins.js';
 export * from './cell-editability.js';
 export * from './workbook-provider.js';
 export * from './row-heights.js';
+export * from './column-defaults.js';
+export * from './column-groups.js';
+export * from './rich-types.js';

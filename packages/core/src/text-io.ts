@@ -1,5 +1,6 @@
 import { formatCellValue, getCellValue } from './data-pipeline.js';
-import { markWrittenAsUtc, plainText } from './dates.js';
+import { markWrittenAsUtc } from './dates.js';
+import { cellText, dataColumns } from './rich-types.js';
 import type { ColumnDef, GridRow } from './types.js';
 
 // CSV, JSON, Markdown and HTML. These are small, so the grid holds them from the start.
@@ -59,6 +60,7 @@ export function exportToCSV<T = Record<string, unknown>>(
   columns: ColumnDef<T>[],
   options: ExportOptions = {}
 ): string {
+  columns = dataColumns(columns);
   const includeHeaders = options.includeHeaders ?? true;
   const formatted = options.formatted ?? false;
   const delimiter = options.delimiter ?? ',';
@@ -75,7 +77,7 @@ export function exportToCSV<T = Record<string, unknown>>(
     if (isSkippedRow(row)) continue;
     const cells = columns.map((col) => {
       const raw = getCellValue(row, col);
-      const str = formatted ? formatCellValue(raw, row, col) : raw == null ? '' : plainText(raw, col.dataType === 'date');
+      const str = formatted ? formatCellValue(raw, row, col) : raw == null ? '' : cellText(raw, col);
       const numeric = typeof raw === 'number' || (str.startsWith('-') && NUMBER_RE.test(str));
       return escapeCsvCell(guard(str, numeric), delimiter);
     });
@@ -98,6 +100,7 @@ export function exportToJSON<T = Record<string, unknown>>(
   columns: ColumnDef<T>[],
   pretty = true
 ): string {
+  columns = dataColumns(columns);
   const records = rows
     .filter((r) => !isSkippedRow(r))
     .map((row) => {
@@ -107,7 +110,8 @@ export function exportToJSON<T = Record<string, unknown>>(
       }
       return obj;
     });
-  return JSON.stringify(records, null, pretty ? 2 : undefined);
+  // A bigint is written as text, since JSON numbers are read back as doubles and would round it
+  return JSON.stringify(records, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v), pretty ? 2 : undefined);
 }
 
 const CSV_DELIMITER_CANDIDATES = [',', ';', '\t', '|'];
@@ -350,7 +354,7 @@ function displayCell<T>(
   if (row.kind === 'group' && colIndex === 0) return groupLabel(row);
   const raw = safeCellValue(row, col);
   if (raw == null) return '';
-  return formatted ? formatCellValue(raw, row, col) : plainText(raw, col.dataType === 'date');
+  return formatted ? formatCellValue(raw, row, col) : cellText(raw, col);
 }
 
 /** GitHub flavoured Markdown table. Pipes and newlines are escaped. */
@@ -359,6 +363,7 @@ export function exportToMarkdown<T = Record<string, unknown>>(
   columns: ColumnDef<T>[],
   options: TableTextOptions = {}
 ): string {
+  columns = dataColumns(columns);
   const formatted = options.formatted ?? true;
   const esc = (s: string): string =>
     s
@@ -400,6 +405,7 @@ export function exportToHTML<T = Record<string, unknown>>(
   columns: ColumnDef<T>[],
   options: TableTextOptions = {}
 ): string {
+  columns = dataColumns(columns);
   const formatted = options.formatted ?? true;
   const alignAttr = (c: ColumnDef<T>): string =>
     isAlign(c.align) ? ` style="text-align:${c.align}"` : '';
