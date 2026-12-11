@@ -74,6 +74,7 @@ Known limits of this check:
 - A summary of the licensing page lists "Row Grouping and Multi-Column Sorting" together under Enterprise. The sorting page documents multi-column sort with no edition and its examples import from `ag-grid-community`. Multi-column sorting is marked Community (inferred). The two pages disagree.
 - AG Grid pages mention PDF export in the export events and a related link. I did not read a PDF export page, so its edition is still not confirmed.
 - A second pass on 10 December 2026 re-read the licensing, sorting, row spanning, row height, right-to-left, CSV export, filtering overview, text filter, external filter, row pinning and cell editing pages. The row selection page I tried returned an error, so selection rows are unchanged.
+- Phase 7 of the [roadmap](../ROADMAP.md) is newer and fuller. It compares Cobalt Grid with 12 grids, AG Grid included, on 11 December 2026. Where the two pages differ, trust the roadmap.
 - Pages not read are marked Not checked. AG Grid may have changed them since.
 
 ## Rendering and scale
@@ -222,7 +223,7 @@ Known limits of this check:
 | CSV export through the API | Community | Supported | Raw or formatted values, custom delimiter, optional BOM and formula-injection guard. Also TSV, JSON, Markdown and HTML. | - |
 | CSV export from the context menu | Enterprise | Supported | Under the export menu and the cell menu. | - |
 | Excel export | Enterprise | Partial | Typed cells, number formats, styled and frozen header, autofilter, formulas, several sheets and outline levels. No cell colours or fonts from `cellStyle`. None of images, merged cells, hyperlinks, Excel tables, notes, page setup or protection appear in the writer. | Proposed: write `cellStyle` colours, fonts and borders as XLSX styles. Images and Excel tables are not planned. Size: medium. |
-| PDF export | Not confirmed | Supported | Latin-1 text only. Other characters print as `?`. Capped at 10,000 rows by default. AG Grid pages mention PDF export in export events and a related link, but I did not read a PDF export page. | - |
+| PDF export | Enterprise | Partial | Text beyond Western European needs a font from you. Capped at 10,000 rows by default. No margins, colours, images or cover page. | Roadmap 7, export and import. |
 | Export only selected or chosen columns | Community | Partial | Core functions take any rows and columns. The grid menu exports every processed row and the visible columns. | Proposed: export options for selected rows and column keys in the menu and toolbar. Size: small. |
 | Export hooks for cell values and extra content | Community | Missing | There are no callbacks to prepend, append or rewrite exported content. | Proposed: `processCell`, `prependContent` and `appendContent` export callbacks. Size: small. |
 | Import XLSX and CSV | Not checked | Supported | AG Grid has no importer that I found. This is extra, not a gap. | - |
@@ -241,7 +242,7 @@ Known limits of this check:
 | Feature | AG Grid edition | Cobalt Grid | Note | Plan |
 | --- | --- | --- | --- | --- |
 | Column menu | Enterprise | Partial | Sort, pin, autosize, group by, hide, and filter and column tabs. No item customisation. It opens from the keyboard. | Proposed: same item as column menu customisation. Size: small. |
-| Context menu | Enterprise | Partial | Copy, copy with headers, cut, paste, clear, chart and exports. `getContextMenuItems` only adds entries. The menu key does not open it. | Proposed: `getContextMenuItems` can remove and replace defaults, and the menu key opens it. Size: small. |
+| Context menu | Enterprise | Partial | Copy, copy with headers, cut, paste, clear, chart and exports. `getContextMenuItems` only adds entries. The Menu key and Shift + F10 open it. | Proposed: `getContextMenuItems` can remove and replace defaults. Size: small. |
 | Side bar and tool panels | Enterprise | Missing | The toolbar has a columns panel. There are no panels for grouping, pivot, values or filters, and no custom panels. | Proposed: a side bar with columns, filters and grouping panels, and custom panels. Size: large. |
 | Status bar | Enterprise | Partial | Row counts, selection statistics and paging. The content is fixed. | Proposed: `statusPanels` option with custom content. Size: small. |
 | Find | Enterprise | Missing | Quick search filters rows. It does not highlight matches or step between them. | Proposed: highlight matches of quick search and step between them. Size: medium. |
@@ -274,8 +275,8 @@ Counts are of the rows above.
 
 | Mark | Rows |
 | --- | ---: |
-| Supported | 56 |
-| Partial | 36 |
+| Supported | 55 |
+| Partial | 37 |
 | Missing | 35 |
 
 A row counts for one, whatever its size. The totals are a rough guide, not a score.

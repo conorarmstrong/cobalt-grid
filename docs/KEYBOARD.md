@@ -277,7 +277,6 @@ These actions are pointer only. Use the API from your own controls when keyboard
 | Action | Alternative |
 | --- | --- |
 | Autosize a column to its content | Choose Autosize in the column menu, or call `api.autoSizeColumns`. |
-| Open the cell menu | The menu opens on the pointer's contextmenu event over a cell. The keyboard menu key does not open it. |
 | Group by dragging to the panel | `engine.setGrouping`. |
 | Reorder rows by dragging | `engine.moveRow`. |
 | Fill by dragging the handle | Ctrl + D fills down. There is no keyboard fill right, up or left. |
