@@ -854,7 +854,9 @@ function typeRank(v: unknown): number {
 /** Excel ordering: numbers < text < logicals; text compares case-insensitively; blanks adapt. */
 /** Excel compares numbers after rounding them to 15 significant digits. */
 function sig15(n: number): number {
-  return Number.isFinite(n) && n !== 0 ? Number(n.toPrecision(15)) : n;
+  // A whole number below 1e15 has no more than 15 digits, and toPrecision is slow
+  if (!Number.isFinite(n) || (Number.isInteger(n) && Math.abs(n) < 1e15)) return n;
+  return Number(n.toPrecision(15));
 }
 
 /**

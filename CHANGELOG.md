@@ -4,6 +4,10 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Fixed
+
+- Excel export is three times faster. It had been slow since 1.1.1.
+
 ## [1.2.0] - 2026-12-11
 
 The grid now downloads its larger parts when they are first needed. A page that uses `<CobaltGrid />` starts with 75 kB gzipped instead of 108 kB, and `<cobalt-grid>` with 56 kB instead of 84 kB.

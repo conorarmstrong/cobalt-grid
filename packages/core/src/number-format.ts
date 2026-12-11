@@ -44,11 +44,19 @@ export function formatISODate(iso: string, locale: string): string {
   return f ? f.format(new Date(`${iso}T00:00:00Z`)) : iso;
 }
 
+const currencyDigits = new Map<string, number>();
+
 /** How many decimals a currency has. Two when the code is not known. */
 export function currencyDecimals(currency: string): number {
-  return formatter('en-US', { style: 'currency', currency }).resolvedOptions().style === 'currency'
-    ? (formatter('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2)
-    : 2;
+  // Asked for every cell of an export, and `resolvedOptions` is slow
+  let digits = currencyDigits.get(currency);
+  if (digits === undefined) {
+    const o = formatter('en-US', { style: 'currency', currency }).resolvedOptions();
+    digits = o.style === 'currency' ? (o.maximumFractionDigits ?? 2) : 2;
+    if (currencyDigits.size >= 500) currencyDigits.clear();
+    currencyDigits.set(currency, digits);
+  }
+  return digits;
 }
 
 /** The character a locale puts before the fraction, `.` or `,` in most. */
