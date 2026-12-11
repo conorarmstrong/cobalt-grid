@@ -740,7 +740,17 @@ export interface XlsxSheetOptions<T = Record<string, unknown>> {
   formulaValue?: (row: GridRow<T>, column: ColumnDef<T>, formula: string) => unknown;
 }
 
+/** What an XLSX export cut to fit the format. Cell text is limited to 32,767 characters and a sheet to 1,048,576 rows. */
+export interface XlsxTruncation {
+  /** Rows left out because the sheet was full, counted across sheets. */
+  rowsDropped: number;
+  /** Cells whose text was cut to 32,767 characters. */
+  cellsTruncated: number;
+}
+
 export interface XlsxWorkbookOptions {
+  /** Called once, after the file is built, when anything was cut. Not called when nothing was. */
+  onTruncate?: (info: XlsxTruncation) => void;
   /** DEFLATE entries (fixed Huffman). Default false (stored entries). */
   compress?: boolean;
   creator?: string;
@@ -926,6 +936,22 @@ interface XlsxContext {
   strings: SharedStrings;
   /** Write strings in the cell (inlineStr) instead of the shared string table. */
   inline?: boolean;
+  /** Counts what was cut, for `onTruncate`. */
+  cut: XlsxTruncation;
+}
+
+function newCut(): XlsxTruncation {
+  return { rowsDropped: 0, cellsTruncated: 0 };
+}
+
+function reportCut(ctx: XlsxContext, options: XlsxWorkbookOptions): void {
+  if (options.onTruncate && (ctx.cut.rowsDropped > 0 || ctx.cut.cellsTruncated > 0)) options.onTruncate({ ...ctx.cut });
+}
+
+function clipText(ctx: XlsxContext, text: string): string {
+  if (text.length <= MAX_CELL_CHARS) return text;
+  ctx.cut.cellsTruncated++;
+  return text.slice(0, MAX_CELL_CHARS);
 }
 
 /** A string cell. The streaming writer keeps no shared string table, so it writes inline. */
@@ -998,7 +1024,7 @@ function sheetCell<T>(
       return { t: 'n', v: String(val), fmt: colFmt };
     }
     if (typeof val === 'boolean') return { t: 'b', v: val ? '1' : '0', fmt: null };
-    return { t: 'str', v: String(val).slice(0, MAX_CELL_CHARS), fmt: null };
+    return { t: 'str', v: clipText(ctx, String(val)), fmt: null };
   };
 
   if (formula !== undefined) {
@@ -1087,7 +1113,7 @@ function buildSheetXml<T>(
   const hAttr = hStyle ? ` s="${hStyle}"` : '';
   const headerCells = columns
     .map((col, ci) => {
-      return stringCell(ctx, `${colIndexToLetter(ci)}1`, hAttr, col.title.slice(0, MAX_CELL_CHARS));
+      return stringCell(ctx, `${colIndexToLetter(ci)}1`, hAttr, clipText(ctx, col.title));
     })
     .join('');
   rowXml.push(`<row r="1">${headerCells}</row>`);
@@ -1095,7 +1121,10 @@ function buildSheetXml<T>(
   let rowNum = FIRST_DATA_ROW;
   for (const row of rows) {
     if (isSkippedRow(row)) continue;
-    if (rowNum > MAX_ROWS) break;
+    if (rowNum > MAX_ROWS) {
+      ctx.cut.rowsDropped++;
+      continue;
+    }
     const built = buildRowXml(row, rowNum, sheet, ctx);
     if (built.level > maxLevel) maxLevel = built.level;
     rowXml.push(built.xml);
@@ -1238,7 +1267,7 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
 ): Uint8Array {
   const list = sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [], columns: [] }];
   const names = sanitizeSheetNames(list.map((s) => s.name));
-  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings() };
+  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings(), cut: newCut() };
   const enc = new TextEncoder();
 
   const sheetFiles: ZipFile[] = [];
@@ -1268,6 +1297,7 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
     { name: 'xl/sharedStrings.xml', data: enc.encode(ctx.strings.toXml()) },
     ...sheetFiles,
   ];
+  reportCut(ctx, options);
   return buildZipArchive(files, options.compress ?? false);
 }
 
@@ -1331,7 +1361,7 @@ async function* sheetXmlChunks<T>(
   const hAttr = hStyle ? ` s="${hStyle}"` : '';
   const headerCells = columns
     .map((col, ci) =>
-      stringCell(ctx, `${colIndexToLetter(ci)}1`, hAttr, col.title.slice(0, MAX_CELL_CHARS))
+      stringCell(ctx, `${colIndexToLetter(ci)}1`, hAttr, clipText(ctx, col.title))
     )
     .join('');
   const pane =
@@ -1363,7 +1393,10 @@ async function* sheetXmlChunks<T>(
   let rowNum = FIRST_DATA_ROW;
   for await (const row of sheet.rows) {
     if (isSkippedRow(row)) continue;
-    if (rowNum > MAX_ROWS) break;
+    if (rowNum > MAX_ROWS) {
+      ctx.cut.rowsDropped++;
+      continue;
+    }
     buf += buildRowXml(row, rowNum, rowSheet, ctx, maxLevel).xml;
     rowNum++;
     if (buf.length >= chunkSize) {
@@ -1394,7 +1427,7 @@ export async function* exportWorkbookToXlsxStream<T = Record<string, unknown>>(
   const list: XlsxStreamSheet<T>[] =
     sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [], columns: [] }];
   const names = sanitizeSheetNames(list.map((s) => s.name));
-  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings(), inline: true };
+  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings(), inline: true, cut: newCut() };
   const enc = new TextEncoder();
   const compress = options.compress ?? false;
   const chunkSize = Math.max(1, options.chunkSize ?? 65536);
@@ -1440,6 +1473,7 @@ export async function* exportWorkbookToXlsxStream<T = Record<string, unknown>>(
     buildPackageParts(list.length, names, filterNames, options, false).workbook,
   ]);
   yield* entry('xl/styles.xml', [ctx.styles.toXml()]);
+  reportCut(ctx, options);
   yield zip.finish();
 }
 

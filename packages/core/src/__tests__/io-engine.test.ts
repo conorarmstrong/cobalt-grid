@@ -8,6 +8,7 @@ import {
   exportToMarkdown,
   exportToTSV,
   exportToXlsxBytes,
+  exportToXlsxStream,
   exportWorkbookToXlsxBytes,
   importFromCSV,
   importFromXlsx,
@@ -356,6 +357,23 @@ describe('XLSX round trip', () => {
     const missing = await importFromXlsx(book(null));
     expect(missing.warnings[0].message).toMatch(/missing/);
   });
+
+  it('reports cut cells and rows once through onTruncate', async () => {
+    const calls: unknown[] = [];
+    exportToXlsxBytes([row('1', { a: 'x'.repeat(40000) }), row('2', { a: 'ok' })], [{ key: 'a', title: 'A' }], {
+      onTruncate: (i) => calls.push(i),
+    });
+    expect(calls).toEqual([{ rowsDropped: 0, cellsTruncated: 1 }]);
+    calls.length = 0;
+    exportToXlsxBytes([row('1', { a: 'ok' })], [{ key: 'a', title: 'A' }], { onTruncate: (i) => calls.push(i) });
+    expect(calls).toEqual([]);
+
+    function* many(): Generator<GridRow<Rec>> {
+      for (let i = 0; i < 1048576 + 3; i++) yield row(String(i), { a: 1 });
+    }
+    for await (const _chunk of exportToXlsxStream(many(), [{ key: 'a', title: 'A' }], { onTruncate: (i) => calls.push(i) })) void _chunk;
+    expect(calls).toEqual([{ rowsDropped: 4, cellsTruncated: 0 }]);
+  }, 60000);
 
   it('rejects non zip input', async () => {
     await expect(importFromXlsx(new Uint8Array(40))).rejects.toThrow(/Invalid XLSX/);
