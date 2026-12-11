@@ -2830,3 +2830,214 @@
 .cg-row-total-grand {
   border-block: 1px solid var(--cg-border);
 }
+
+/* ==================== PANELS: icons, tooltips, full screen, side bar ==================== */
+
+/* An icon given through the `icons` prop. It is drawn in a box the size of the built-in one. */
+.cg-icon-custom {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  line-height: 1;
+}
+
+.cg-icon-custom > svg,
+.cg-icon-custom > img {
+  width: 100%;
+  height: 100%;
+}
+
+.cg-tooltip {
+  position: fixed;
+  z-index: 10001;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--cg-text);
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: var(--cg-radius-sm);
+  box-shadow: var(--cg-shadow);
+  overflow-wrap: anywhere;
+}
+
+/* The browser's full screen mode fills the screen on its own. This is for where it is missing. */
+.cg-root:fullscreen {
+  height: 100% !important;
+  max-height: none !important;
+  border-radius: 0;
+}
+
+.cg-root.cg-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: auto;
+  height: auto !important;
+  max-height: none !important;
+  border-radius: 0;
+}
+
+.cg-sidebar {
+  display: flex;
+  flex: none;
+  min-height: 0;
+  background: var(--cg-surface);
+}
+
+.cg-sidebar-end {
+  border-inline-start: 1px solid var(--cg-border);
+}
+
+.cg-sidebar-start {
+  border-inline-end: 1px solid var(--cg-border);
+}
+
+.cg-sidebar-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 36px;
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+.cg-sidebar-tab-on {
+  background: var(--cg-accent-soft);
+}
+
+.cg-sidebar-panel {
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  min-height: 0;
+  box-sizing: border-box;
+  color: var(--cg-text);
+}
+
+.cg-sidebar-end .cg-sidebar-panel {
+  border-inline-end: 1px solid var(--cg-border);
+}
+
+.cg-sidebar-start .cg-sidebar-panel {
+  border-inline-start: 1px solid var(--cg-border);
+}
+
+.cg-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 6px;
+  padding-inline: 12px 8px;
+  border-bottom: 1px solid var(--cg-border);
+}
+
+.cg-sidebar-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.cg-columns-tool {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+}
+
+.cg-tool-list {
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.cg-tool-row {
+  position: relative;
+  height: 30px;
+}
+
+.cg-tool-row-before {
+  box-shadow: inset 0 2px 0 var(--cg-accent);
+}
+
+.cg-tool-row-after {
+  box-shadow: inset 0 -2px 0 var(--cg-accent);
+}
+
+.cg-tool-grip {
+  cursor: grab;
+}
+
+.cg-tool-actions {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.cg-btn-sm {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+}
+
+.cg-btn[aria-pressed='true'].cg-btn-sm {
+  background: var(--cg-accent-soft);
+}
+
+.cg-flip {
+  transform: scaleY(-1);
+}
+
+.cg-area {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--cg-border-strong);
+  border-radius: var(--cg-radius-sm);
+}
+
+.cg-area-over {
+  background: var(--cg-accent-soft);
+}
+
+.cg-area-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cg-area-hint {
+  font-size: 12px;
+}
+
+.cg-area-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.cg-area-select {
+  width: auto;
+  height: 20px;
+  padding: 0 2px;
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-tooltip {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .cg-tooltip,
+  .cg-sidebar,
+  .cg-area {
+    border: 1px solid CanvasText;
+  }
+}

@@ -101,6 +101,13 @@ import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
 import { useTouchInput } from './grid/useTouchInput.js';
 import { TouchHandles } from './grid/touchHandles.js';
+import { Toolbar, defaultToolbarItems, DEFAULT_STATUS_BAR_ITEMS, type StatusBarItem, type StatusBarKey } from './grid/Toolbar.js';
+import { useFullScreen } from './grid/fullScreen.js';
+import { useTooltips } from './grid/tooltips.js';
+import { useSideBar } from './grid/useSideBar.js';
+import { usePersistedState } from '../hooks/usePersistedState.js';
+import { IconOverridesContext } from './grid/icons.js';
+import type { PanelApi, PanelProps } from './grid/panelTypes.js';
 
 export type CobaltGridTheme =
   | 'obsidian'
@@ -114,7 +121,7 @@ export type CobaltGridTheme =
 export type ExportFormat = 'csv' | 'xlsx' | 'json' | 'pdf';
 
 /** Imperative handle passed to `onGridReady` and `apiRef`. Always reads live state. */
-export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGridResult<T> {
+export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGridResult<T>, PanelApi {
   scrollToCell: (rowIndex: number, colIndex: number) => void;
   /** Scroll a row into view. `start` (default) puts it at the top; `nearest` moves the minimum distance. */
   scrollToRow: (rowIndex: number, align?: 'start' | 'nearest') => void;
@@ -308,7 +315,7 @@ export interface CobaltGridProps<T = Record<string, unknown>>
 }
 
 // Declared apart so these props do not touch the list above
-export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventHandlers<T>, ColumnEventHandlers {
+export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventHandlers<T>, ColumnEventHandlers, PanelProps<T> {
   /** Change the cell menu. Gets the built-in entries, each with a `key`, and returns the whole list. */
   contextMenuItems?: (params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[];
   /** Change the general tab of the column menu. Gets the built-in entries and returns the whole list. */
@@ -433,6 +440,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     renderPager,
     defaultColumn,
     columnTypes,
+    icons,
+    toolbarItems,
+    statusBarItems,
+    tooltips,
+    persistState,
+    enableFullScreen = false,
+    onFullScreenChange,
+    sideBar,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
@@ -1156,6 +1171,31 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     exportNowRef.current(format, options);
   }, [showNotice, t]);
 
+  // ---------- Panels: full screen, side bar, tooltips, saved layout ----------
+  const fullScreen = useFullScreen(rootRef, enableFullScreen, onFullScreenChange);
+  const sideBarControl = useSideBar<T>(sideBar, () => showNotice(t('loadFailed')));
+  const tooltipNode = useTooltips(tooltips, { rootRef, themeClass, themeStyle: style, dir: direction });
+  const clearSavedState = usePersistedState(engine, persistState);
+  const toolbarItemList = toolbarItems ?? defaultToolbarItems(enableFullScreen);
+  const statusItemList: StatusBarItem<T>[] = statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS;
+  const live = useRef({ fullScreen, sideBar: sideBarControl, clearSavedState });
+  live.current = { fullScreen, sideBar: sideBarControl, clearSavedState };
+  const panelApi = useMemo<PanelApi>(
+    () => ({
+      setFullScreen: (on: boolean) => live.current.fullScreen.set(on),
+      isFullScreen: () => live.current.fullScreen.on,
+      openSideBar: (key?: string) => {
+        const { sideBar: bar } = live.current;
+        const first = bar.options.panels?.[0];
+        bar.setOpen(key ?? (typeof first === 'string' ? first : (first?.key ?? 'columns')));
+      },
+      closeSideBar: () => live.current.sideBar.setOpen(null),
+      getSideBarPanel: () => live.current.sideBar.open,
+      clearSavedState: () => live.current.clearSavedState(),
+    }),
+    []
+  );
+
   // ---------- Imperative API (stable object, live getters) ----------
   const api = useMemo<CobaltGridApi<T>>(() => {
     const target = {
@@ -1188,6 +1228,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       findNext: () => findRef.current.findNext(),
       findPrevious: () => findRef.current.findPrevious(),
       closeFind: () => findRef.current.closeFind(),
+      ...panelApi,
     };
     return new Proxy(target, {
       get(obj, prop: string) {
@@ -1198,7 +1239,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return prop in obj || prop in hookRef.current;
       },
     }) as unknown as CobaltGridApi<T>;
-  }, [autoSizeColumns, engine, exportAs, focusGrid, scrollToCell, setZoom, startEditing]);
+  }, [autoSizeColumns, engine, exportAs, focusGrid, panelApi, scrollToCell, setZoom, startEditing]);
 
   const readyFired = useRef(false);
   useEffect(() => {
@@ -2110,92 +2151,70 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     .map((k) => state.columns.find((c) => c.key === k))
     .filter((c): c is ColumnDef<T> => Boolean(c));
 
+  const SideBarView = sideBarControl.part?.SideBar;
+  const sideBarAtStart = sideBarControl.options.position === 'start';
+  const sideBarNode = sideBarControl.enabled
+    ? (SideBarView ? (
+        <SideBarView<T>
+          options={sideBarControl.options}
+          open={sideBarControl.open}
+          onOpen={sideBarControl.setOpen}
+          api={api}
+          engine={engine}
+          state={state}
+          t={t}
+        />
+      ) : (
+        // Holds the strip's place while the part loads
+        <div className={`cg-sidebar ${sideBarAtStart ? 'cg-sidebar-start' : 'cg-sidebar-end'}`} aria-hidden="true">
+          <div className="cg-sidebar-strip" />
+        </div>
+      ))
+    : null;
+  const sideBarStart = sideBarAtStart ? sideBarNode : null;
+  const sideBarEnd = sideBarAtStart ? null : sideBarNode;
+
   const rootStyle: React.CSSProperties = { height, ...(minHeight !== undefined && { minHeight }), ...(maxHeight !== undefined && { maxHeight }), ...style, ...rootProps?.style };
 
   return (
+    <IconOverridesContext.Provider value={icons}>
     <div
       {...rootProps}
       {...rootAttrs}
       ref={rootRef}
-      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
+      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${fullScreen.className}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
       style={rootStyle}
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
     >
       {showToolbar && (
-        <div className="cg-toolbar" role="toolbar" aria-label={t('toolbarLabel')}>
-          <div className="cg-toolbar-group">
-            <label className="cg-search">
-              <Icon name="search" />
-              <input
-                type="search"
-                className="cg-search-input"
-                placeholder={t('searchPlaceholder')}
-                aria-label={t('searchPlaceholder')}
-                value={searchText}
-                onChange={(e) => {
-                  engine.setQuickSearch(e.target.value);
-                  // A controlled parent may have refused the change
-                  setSearchText(engine.getState().quickSearch);
-                }}
-              />
-            </label>
-            {filterCount > 0 && (
-              <button type="button" className="cg-btn cg-btn-chip" onClick={() => engine.clearFilters()}>
-                <Icon name="filter" size={12} />
-                {t('clearFilters')}
-                <span className="cg-count">{filterCount}</span>
-              </button>
-            )}
-          </div>
-          <div className="cg-toolbar-group">
-            <button type="button" className="cg-btn cg-btn-icon" disabled={!canUndo} onClick={undo} title={t('undo')} aria-label={t('undo')}>
-              <Icon name="undo" />
-            </button>
-            <button type="button" className="cg-btn cg-btn-icon" disabled={!canRedo} onClick={redo} title={t('redo')} aria-label={t('redo')}>
-              <Icon name="redo" />
-            </button>
-            {enableCharts && (
-              <button
-                type="button"
-                className={`cg-btn${chartState.open ? ' cg-btn-primary' : ''}`}
-                aria-pressed={chartState.open}
-                onClick={() => setChartState((c) => ({ ...c, open: !c.open }))}
-              >
-                <Icon name="chart" />
-                {t('chart')}
-              </button>
-            )}
-            <button
-              type="button"
-              className="cg-btn"
-              aria-haspopup="dialog"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                setPopover({ kind: 'columns', x: rtl ? r.left : r.right, y: r.bottom + 4, opener: e.currentTarget });
-              }}
-            >
-              <Icon name="columns" />
-              {t('columns')}
-              <span className="cg-count">
-                {state.visibleColumns.length}/{state.columns.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              className="cg-btn"
-              aria-haspopup="menu"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                setPopover({ kind: 'export', x: rtl ? r.left : r.right, y: r.bottom + 4, opener: e.currentTarget });
-              }}
-            >
-              <Icon name="download" />
-              {t('export')}
-            </button>
-            {toolbarExtras}
-          </div>
-        </div>
+        <Toolbar<T>
+          items={toolbarItemList}
+          api={api}
+          t={t}
+          searchText={searchText}
+          onSearch={(text) => {
+            engine.setQuickSearch(text);
+            // A controlled parent may have refused the change
+            setSearchText(engine.getState().quickSearch);
+          }}
+          filterCount={filterCount}
+          onClearFilters={() => engine.clearFilters()}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          undo={undo}
+          redo={redo}
+          enableCharts={enableCharts}
+          chartOpen={chartState.open}
+          onToggleChart={() => setChartState((c) => ({ ...c, open: !c.open }))}
+          columnCount={{ shown: state.visibleColumns.length, total: state.columns.length }}
+          openMenu={(kind, button) => {
+            const r = button.getBoundingClientRect();
+            setPopover({ kind, x: rtl ? r.left : r.right, y: r.bottom + 4, opener: button });
+          }}
+          fullScreen={fullScreen.enabled ? { on: fullScreen.on, toggle: fullScreen.toggle } : null}
+          extras={toolbarExtras}
+        />
       )}
 
       {showFormulaBar && (
@@ -2285,6 +2304,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       )}
 
       <div className="cg-main" style={autoHeightStyle}>
+        {sideBarStart}
         <div
           ref={viewportRef}
           className="cg-viewport"
@@ -2350,6 +2370,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             </div>
           )}
         </div>
+        {sideBarEnd}
 
         {showLoading && (
           <Overlay kind="loading" render={renderOverlay} className="cg-overlay cg-overlay-loading" role="status">
@@ -2399,7 +2420,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       )}
 
       {showStatusBar && (
-        <StatusBar state={state} t={t} locale={gridOptions.locale} engine={engine} stats={selectionStats} loading={serverSide && state.serverSide.loading} zoom={enableZoom ? zoom : undefined} onZoom={setZoom} pageSizes={pageSizes} autoPageSize={autoPageSize} pageButtons={pageButtons} renderPager={renderPager} />
+        <StatusBar state={state} t={t} locale={gridOptions.locale} engine={engine} stats={selectionStats} loading={serverSide && state.serverSide.loading} zoom={enableZoom ? zoom : undefined} onZoom={setZoom} pageSizes={pageSizes} autoPageSize={autoPageSize} pageButtons={pageButtons} renderPager={renderPager} items={statusItemList} api={api} />
       )}
 
       <div className="cg-sr-only" aria-live="polite">
@@ -2408,6 +2429,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {find.open && FindBar && <FindBar {...find.bar} t={t} locale={gridOptions.locale} />}
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
       <RemoteCursorAnnouncer cursors={remoteCursors} t={t} />
+      {tooltipNode}
 
       {menus && popover?.kind === 'column' && (
         <menus.Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title} returnFocus={focusGrid}>
@@ -2498,6 +2520,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </menus.Popover>
       )}
     </div>
+    </IconOverridesContext.Provider>
   );
 }
 
@@ -2557,6 +2580,8 @@ interface StatusBarProps<T> {
   autoPageSize?: boolean;
   pageButtons?: boolean;
   renderPager?: (params: PagerParams) => React.ReactNode;
+  items: StatusBarItem<T>[];
+  api: CobaltGridApi<T>;
 }
 
 function fmt(n: number | null | undefined, locale?: string): string {
@@ -2564,11 +2589,11 @@ function fmt(n: number | null | undefined, locale?: string): string {
   return n.toLocaleString(locale, { maximumFractionDigits: 2 });
 }
 
-function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, pageSizes, autoPageSize, pageButtons, renderPager }: StatusBarProps<T>) {
+function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, pageSizes, autoPageSize, pageButtons, renderPager, items, api }: StatusBarProps<T>) {
   const { pagination } = state;
   const num = (n: number) => n.toLocaleString(locale);
-  return (
-    <div className="cg-status-bar">
+  const parts: Record<StatusBarKey, React.ReactNode> = {
+    rows: (
       <div className="cg-status-group">
         <span>
           {t('rows')}: <strong>{num(state.filteredRowCount)}{state.serverSide.moreRows ? '+' : ''}</strong>
@@ -2599,8 +2624,8 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
           </span>
         )}
       </div>
-
-      {stats && stats.count > 0 && (
+    ),
+    stats: stats && stats.count > 0 && (
         <div className="cg-status-group cg-status-stats">
           <span>
             {t('count')} <strong>{num(stats.count)}</strong>
@@ -2622,13 +2647,11 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
             </>
           )}
         </div>
-      )}
-
-      {pagination.enabled && (
+      ),
+    pager: pagination.enabled && (
         <Pager state={state} engine={engine} t={t} locale={locale} pageSizes={pageSizes} autoPageSize={autoPageSize} pageButtons={pageButtons} renderPager={renderPager} />
-      )}
-
-      {zoom !== undefined && (
+      ),
+    zoom: zoom !== undefined && (
         <div className="cg-status-group cg-zoom">
           <input
             type="range"
@@ -2644,6 +2667,16 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
             {zoom.toLocaleString(locale, { style: 'percent' })}
           </button>
         </div>
+      ),
+  };
+  return (
+    <div className="cg-status-bar">
+      {items.map((item) =>
+        typeof item === 'object' ? (
+          <React.Fragment key={item.key}>{item.render({ api })}</React.Fragment>
+        ) : (
+          <React.Fragment key={item}>{parts[item]}</React.Fragment>
+        )
       )}
     </div>
   );
