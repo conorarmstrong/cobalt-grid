@@ -138,6 +138,9 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `pageButtons` | `boolean` | `false` | Shows numbered page buttons, with gaps, in place of "Page x of y". See [Pager](#pager). |
 | `renderPager` | `(params: PagerParams) => React.ReactNode` | none | Replaces the pager in the status bar. See [Pager](#pager). |
 | `plugins` | `ReadonlyArray<CobaltGridPlugin<T>>` | none | Plugins for this grid. See [Plugins in the React grid](#plugins-in-the-react-grid). |
+| `renderToolbar` | `(params: GridPartParams<T>) => React.ReactNode` | none | Replaces the toolbar. `params` is `{ api, defaultNode }`. Return `defaultNode` to keep it, wrap it, or return `null` for nothing. Shows only while `showToolbar` is on. |
+| `renderFormulaBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the formula bar. Shows only with `showFormulaBar`. |
+| `renderStatusBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the status bar. Shows only while `showStatusBar` is on. Use `renderPager` to change only the pager. |
 | `onCellClick` | `(params: CellEventParams<T>) => void` | none | A click on a body cell. See [Events](#events). |
 | `onCellDoubleClick` | `(params: CellEventParams<T>) => void` | none | A double click on a body cell. |
 | `onCellContextMenu` | `(params: CellEventParams<T>) => void` | none | A right click on a body cell. The grid still opens its own menu when `enableContextMenu` is on. |

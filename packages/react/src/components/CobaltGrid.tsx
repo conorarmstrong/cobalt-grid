@@ -166,6 +166,17 @@ export interface ColumnMenuParams<T = Record<string, unknown>> {
 }
 
 /** The messages that sit over the rows */
+/** What a `render` prop for a part of the grid receives */
+export interface GridPartParams<T = Record<string, unknown>> {
+  api: CobaltGridApi<T>;
+  /** The part as the grid draws it. Return it to keep it, or wrap it. */
+  defaultNode: React.ReactNode;
+}
+
+function replacePart<T>(render: ((params: GridPartParams<T>) => React.ReactNode) | undefined, api: CobaltGridApi<T>, defaultNode: React.ReactNode): React.ReactNode {
+  return render ? render({ api, defaultNode }) : defaultNode;
+}
+
 export type OverlayKind = 'loading' | 'empty' | 'noMatches' | 'error';
 
 export interface LoadingCellParams<T = Record<string, unknown>> {
@@ -334,6 +345,12 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   renderPager?: (params: PagerParams) => React.ReactNode;
   /** Plugins for this grid, each with an optional pipeline hook and state listener. See `CobaltGridPlugin`. */
   plugins?: ReadonlyArray<CobaltGridPlugin<T>>;
+  /** Replace the toolbar. Gets the grid's own toolbar as `defaultNode`. Return `null` to show nothing. */
+  renderToolbar?: (params: GridPartParams<T>) => React.ReactNode;
+  /** Replace the formula bar, which shows only with `showFormulaBar`. */
+  renderFormulaBar?: (params: GridPartParams<T>) => React.ReactNode;
+  /** Replace the status bar, which shows only with `showStatusBar`. `renderPager` is the finer choice. */
+  renderStatusBar?: (params: GridPartParams<T>) => React.ReactNode;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -415,6 +432,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     localeText,
     remoteCursors,
     toolbarExtras,
+    renderToolbar,
+    renderFormulaBar,
+    renderStatusBar,
     renderCell,
     renderDetailRow,
     getContextMenuItems,
@@ -2133,7 +2153,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
     >
-      {showToolbar && (
+      {showToolbar && replacePart(renderToolbar, api, (
         <div className="cg-toolbar" role="toolbar" aria-label={t('toolbarLabel')}>
           <div className="cg-toolbar-group">
             <label className="cg-search">
@@ -2207,9 +2227,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             {toolbarExtras}
           </div>
         </div>
-      )}
+      ))}
 
-      {showFormulaBar && (
+      {showFormulaBar && replacePart(renderFormulaBar, api, (
         <div className="cg-formula-bar">
           <span className="cg-formula-address">{activeAddressLabel || ' '}</span>
           <span className="cg-formula-fx" aria-hidden="true">
@@ -2250,7 +2270,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             }}
           />
         </div>
-      )}
+      ))}
 
       {showGroupPanel && (
         <div
@@ -2409,9 +2429,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         />
       )}
 
-      {showStatusBar && (
+      {showStatusBar && replacePart(renderStatusBar, api, (
         <StatusBar state={state} t={t} locale={gridOptions.locale} engine={engine} stats={selectionStats} loading={serverSide && state.serverSide.loading} zoom={enableZoom ? zoom : undefined} onZoom={setZoom} pageSizes={pageSizes} autoPageSize={autoPageSize} pageButtons={pageButtons} renderPager={renderPager} />
-      )}
+      ))}
 
       <div className="cg-sr-only" aria-live="polite">
         {announcement}
