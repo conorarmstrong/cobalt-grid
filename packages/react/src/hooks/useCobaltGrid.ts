@@ -153,7 +153,7 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
     edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[],
     label: string,
     confirm?: (mutations: CellMutation[]) => boolean,
-    source?: 'rowEdit' | 'revert'
+    source?: CellChangeSource
   ) => CellEditsResult;
   /** Fills a range. The result counts cells left out by `onBeforeCellChange` or `invalidEdits` as `skipped`. */
   applySmartFill: (sourceRange: CellRange, targetRange: CellRange) => PasteResult;
@@ -719,7 +719,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[],
       label: string,
       confirm?: (mutations: CellMutation[]) => boolean,
-      source: 'rowEdit' | 'revert' = 'rowEdit'
+      source: CellChangeSource = 'rowEdit'
     ): CellEditsResult => {
       const s = engine.getState();
       const pending: PendingCellEdit<T>[] = [];

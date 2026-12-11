@@ -146,6 +146,7 @@ The status bar shows count, sum, average, minimum and maximum for a selection of
 | --- | --- | --- |
 | F2 | Active cell | Start editing, with the content selected. |
 | Enter | Active cell | Start editing, with the content selected. |
+| A key an input method has taken (Chinese, Japanese, Korean) | Active cell | Start editing with an empty editor, so the text goes on in it. |
 | A printable character | Active cell | Start editing and replace the content with that character. Ignored with Ctrl, Cmd or Alt held. |
 | Enter | Active cell that cannot be edited | Move down one row. Shift + Enter moves up. |
 | Space | Editable boolean cell | Toggle the value. Booleans have no editor. |
@@ -161,10 +162,26 @@ Inside the built-in editor:
 | Shift + Enter | Save and move up. |
 | Tab | Save and move right. |
 | Shift + Tab | Save and move left. |
+| Ctrl or Cmd + Enter | Save the value into every editable cell of the selection, as one undo step. |
+| Up, Down | In a number column with `step`, add or take away one step, within `min` and `max`. |
 | Escape | Cancel. |
-| Click or focus elsewhere | Save and stay. |
+| Click or focus elsewhere | Save and stay. With `editBlur="cancel"`, cancel. |
+
+`editEnterMoves` and `editTabMoves` change where Enter and Tab go, or make them stay. `editTrigger` sets whether a click, a second click, a double click or only the keyboard starts an edit.
 
 With `invalidEdits="block"`, Enter or Tab on a value that fails its checks keeps the editor open with an error. Fix it, or press Escape to cancel.
+
+The ready-made editors (`editor` on a column) follow the table above and add:
+
+| Editor | Key | Action |
+| --- | --- | --- |
+| `largeText` | Enter | Save and move down. |
+| `largeText` | Shift + Enter | Add a line. |
+| `slider` | Left, Right, Home, End | Change the value. |
+| `stepper` | Up, Down | Add or take away one `step`. |
+| `multiSelect` | Arrow Down, Arrow Up | Move through the options. |
+| `multiSelect` | Space | Tick or untick the highlighted option. |
+| `multiSelect` | Enter, Tab | Save the ticked options. |
 
 A searchable drop-down (`searchable` or `loadOptions`) is a combobox:
 

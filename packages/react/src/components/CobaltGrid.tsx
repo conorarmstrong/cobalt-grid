@@ -90,6 +90,7 @@ import {
 } from './grid/layout.js';
 import { useScrollAnchor } from './grid/useScrollAnchor.js';
 import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from './grid/editing.js';
+import { isImeKey, remapMove } from './grid/editOptions.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
@@ -145,7 +146,15 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
    * a file name, or `ExportOptions` to choose the rows and columns.
    */
   exportAs: (format: ExportFormat, filenameOrOptions?: string | ExportOptions) => Promise<void>;
-  startEditing: (rowIndex: number, colIndex: number) => void;
+  /** Opens the editor of a cell. False when the cell cannot be edited or `onCellEditStart` refused. */
+  startEditing: (rowIndex: number, colIndex: number) => boolean;
+  /**
+   * Ends the open edit. With `cancel` the value is dropped, otherwise it is saved. False when the
+   * edit stays open, as when `invalidEdits="block"` refused the value. True when none was open.
+   */
+  stopEditing: (cancel?: boolean) => boolean;
+  /** The cell being edited, or null. In row editing it is the cell with focus. */
+  getEditingCell: () => { rowIndex: number; colIndex: number; rowId: RowId; colKey: string } | null;
   /**
    * Opens a form for one record, with a field for each column. Saving writes the changed fields as one
    * undo step through `onBeforeCellChange`, `checkEdits` and the column validators, which always block
@@ -1026,12 +1035,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   const moveAfterEdit = useCallback(
     (rowIndex: number, colIndex: number, move: EditMove) => {
+      move = remapMove(move, props.editEnterMoves, props.editTabMoves);
       if (!move) return;
       const dr = move === 'down' ? 1 : move === 'up' ? -1 : 0;
       const dc = move === 'right' ? 1 : move === 'left' ? -1 : 0;
       selectCell(rowIndex + dr, colIndex + dc);
     },
-    [selectCell]
+    [props.editEnterMoves, props.editTabMoves, selectCell]
   );
 
   const cellEditing = useCellEditing<T>({
@@ -1311,8 +1321,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         else autoSizeColumns(undefined, true);
       },
       exportAs,
-      startEditing: (rowIndex: number, colIndex: number) => {
-        startEditing(rowIndex, colIndex);
+      startEditing: (rowIndex: number, colIndex: number) => startEditing(rowIndex, colIndex),
+      stopEditing: (cancel?: boolean) => editingRef.current?.stop(cancel === true) ?? true,
+      getEditingCell: () => {
+        const cell = engine.getState().editingCell;
+        return cell ? { rowIndex: cell.rowIndex, colIndex: cell.colIndex, rowId: cell.rowId, colKey: cell.colKey } : null;
       },
       editRecord: (rowId: RowId) => openRecord({ mode: 'edit', rowId }),
       addRecord: (defaults?: Partial<T>) => openRecord({ mode: 'add', defaults }),
@@ -1644,6 +1657,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
       engine.setEditingCell(null);
     }
+    const trigger = props.editTrigger;
+    if (trigger === 'click' || trigger === 'secondClick') {
+      const only = s.selectionRanges.length <= 1 && s.activeCell?.rowIndex === hit.ri && s.activeCell.colIndex === hit.ci;
+      const single = !s.selectionRanges[0] || (s.selectionRanges[0].start.rowIndex === s.selectionRanges[0].end.rowIndex && s.selectionRanges[0].start.colIndex === s.selectionRanges[0].end.colIndex);
+      clickEdits.current = trigger === 'click' || (only && single) ? { ri: hit.ri, ci: hit.ci } : null;
+    }
     selectCell(hit.ri, hit.ci, e.shiftKey ? 'extend' : e.metaKey || e.ctrlKey ? 'add' : 'replace');
     dragMode.current = 'select';
     window.addEventListener('mouseup', endDrag);
@@ -1698,6 +1717,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       rowCtx.toggleExpand(row);
       return;
     }
+    if ((props.editTrigger ?? 'doubleClick') === 'doubleClick') startEditing(hit.ri, hit.ci);
+  };
+
+  // `editTrigger="click"` and `"secondClick"`: the click that follows a press on a single cell opens its editor
+  const clickEdits = useRef<{ ri: number; ci: number } | null>(null);
+  const onBodyClick = (e: React.MouseEvent) => {
+    const pending = clickEdits.current;
+    clickEdits.current = null;
+    if (!pending || e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isFormField(e.target) || (e.target instanceof HTMLElement && e.target.closest('a'))) return;
+    const hit = cellFromEvent(e.target);
+    // A drag that ended on another cell is a selection, not a click
+    if (!hit || hit.ri !== pending.ri || hit.ci !== pending.ci || stateRef.current.editingCell) return;
     startEditing(hit.ri, hit.ci);
   };
 
@@ -2005,6 +2037,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     // Typing replaces the cell content, like a spreadsheet
     if (key.length === 1 && !mod && !e.altKey) {
       if (startEditing(active.rowIndex, active.colIndex, key)) e.preventDefault();
+    } else if (!mod && !e.altKey && isImeKey({ key, keyCode: e.keyCode, isComposing: e.nativeEvent.isComposing })) {
+      // An input method has the key: open the editor empty, so the composition goes on in it
+      startEditing(active.rowIndex, active.colIndex, '');
     }
   };
 
@@ -2510,6 +2545,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             style={{ height: canvasHeight, width: layout.totalWidth }}
             onMouseDown={onBodyMouseDown}
             onMouseOver={onBodyMouseOver}
+            onClick={props.editTrigger === 'click' || props.editTrigger === 'secondClick' ? onBodyClick : undefined}
             onDoubleClick={onBodyDoubleClick}
             onContextMenu={onBodyContextMenu}
             onDragOver={enableRowDrag ? onBodyDragOver : undefined}

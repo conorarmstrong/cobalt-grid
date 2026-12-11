@@ -26,6 +26,8 @@ import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
 import { percentEditText } from '@cobalt-grid/core/internal';
 import { LazySearchEditor } from './LazySearchEditor.js';
+import { LazyExtraEditor } from './LazyExtraEditor.js';
+import { stepEditText } from './editOptions.js';
 import {
   ROW_DRAG_WIDTH,
   ROW_SELECT_WIDTH,
@@ -69,6 +71,10 @@ export interface CellEditorParams<T = Record<string, unknown>> {
   draft?: unknown;
   /** In row editing, call with the editor's value as it changes, so it survives being scrolled out of view */
   onDraft?: (value: unknown) => void;
+  /** Call when the editor loses focus. When it answers true (the grid's `editBlur="cancel"`), call `cancel` and not `commit`. */
+  cancelOnBlur?: () => boolean;
+  /** Ctrl or Cmd with Enter: save the value into every editable cell of the selection. Absent in row editing. */
+  commitRange?: (value: unknown) => void;
 }
 
 /** What a column's `filterComponent` is given. */
@@ -87,6 +93,24 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
   cellRenderer?: (params: CellRendererParams<T>) => React.ReactNode;
   cellEditor?: (params: CellEditorParams<T>) => React.ReactNode;
   headerRenderer?: (column: ColumnDef<T>) => React.ReactNode;
+  /**
+   * A ready-made editor for this column, in place of the plain box. Ignored when `cellEditor` is set
+   * or the column is `searchable`. `'largeText'` is a multi-line box, `'slider'` and `'stepper'` take
+   * a number between `min` and `max` in `step`s, `'color'` is a colour picker, `'mask'` fills
+   * the pattern in `mask`, and `'multiSelect'` picks several of the column's `options` and stores an
+   * array of their values. The editors load the first time one opens.
+   */
+  editor?: 'largeText' | 'slider' | 'stepper' | 'color' | 'mask' | 'multiSelect';
+  /** The smallest number the column takes when it is edited. Typing, the slider and the stepper all keep to it. */
+  min?: number;
+  /** The largest number the column takes when it is edited */
+  max?: number;
+  /** How far the Up and Down arrows in a number editor, the slider and the stepper move the value */
+  step?: number;
+  /** Round edited numbers to this many decimal places. Unlike `decimals`, it changes what is stored. */
+  editDecimals?: number;
+  /** The pattern of a `'mask'` editor: `#` is a digit, `A` a letter, `*` either, and any other character is fixed. For example `(###) ###-####`. */
+  mask?: string;
   /** The cells of this column name their row, so screen readers announce them as row headers */
   rowHeader?: boolean;
   /**
@@ -277,9 +301,27 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
     commit(text, move);
   };
 
+  // Clicking away drops the value when the grid says so. Taking the window out of focus does not.
+  const leave = (e: React.FocusEvent) => {
+    if (!rowMode && params.cancelOnBlur?.() && e.currentTarget.ownerDocument.activeElement !== e.currentTarget) {
+      doneRef.current = true;
+      cancel();
+      return;
+    }
+    finish(draft, null);
+  };
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     e.stopPropagation();
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && params.commitRange) {
+      e.preventDefault();
+      if (doneRef.current) return;
+      doneRef.current = true;
+      params.commitRange(draft);
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && stepEditText(draft, e.key === 'ArrowUp' ? 1 : -1, column as ColumnDef<unknown>) !== null) {
+      e.preventDefault();
+      change(stepEditText(draft, e.key === 'ArrowUp' ? 1 : -1, column as ColumnDef<unknown>) as string);
+    } else if (e.key === 'Enter') {
       e.preventDefault();
       finish(draft, e.shiftKey ? 'up' : 'down');
     } else if (e.key === 'Tab') {
@@ -329,7 +371,7 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
           doneRef.current = true;
           commit(opt ? opt.value : e.target.value, null);
         }}
-        onBlur={() => finish(draft, null)}
+        onBlur={leave}
         onKeyDown={onKeyDown}
         aria-label={column.title}
         aria-invalid={error ? true : undefined}
@@ -357,7 +399,7 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
       spellCheck={false}
       autoComplete="off"
       onChange={(e) => change(e.target.value)}
-      onBlur={() => finish(draft, null)}
+      onBlur={leave}
       onKeyDown={onKeyDown}
       aria-label={column.title}
       aria-invalid={error ? true : undefined}
@@ -675,6 +717,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         reactCol.cellEditor(params)
       ) : col.searchable || col.loadOptions ? (
         <LazySearchEditor params={params as CellEditorParams<unknown>} t={ctx.t} />
+      ) : reactCol.editor ? (
+        <LazyExtraEditor params={params as CellEditorParams<unknown>} t={ctx.t} />
       ) : (
         <DefaultCellEditor params={params} />
       );

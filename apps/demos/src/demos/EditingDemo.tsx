@@ -7,6 +7,9 @@ interface Row {
   team: string;
   budget: number;
   start: string;
+  notes: string;
+  level: number;
+  tags: string[];
 }
 
 const NAMES = ['Layla', 'Omar', 'Noor', 'Yusuf', 'Mariam', 'Khaled'];
@@ -18,6 +21,9 @@ const ROWS: Row[] = Array.from({ length: 60 }, (_, i) => ({
   team: TEAMS[i % TEAMS.length],
   budget: (i + 1) * 100,
   start: '2025-01-15',
+  notes: 'First line',
+  level: 20,
+  tags: i % 2 ? ['Platform'] : [],
 }));
 
 const OPTIONS = TEAMS.map((t) => ({ label: t, value: t }));
@@ -52,8 +58,16 @@ const COLUMNS: CobaltGridColumn<Row>[] = [
   { key: 'start', title: 'Start', dataType: 'date', width: 140, editable: true },
 ];
 
+// Columns for the ready-made editors, shown with `extra=1`
+const EXTRA: CobaltGridColumn<Row>[] = [
+  { key: 'notes', title: 'Notes', width: 160, editable: true, editor: 'largeText' },
+  { key: 'level', title: 'Level', dataType: 'number', width: 160, editable: true, editor: 'slider', min: 0, max: 100, step: 10 },
+  { key: 'tags', title: 'Tags', dataType: 'object', width: 200, editable: true, editor: 'multiSelect', options: OPTIONS },
+];
+
 /**
- * Editing options on one grid. Query: `dir=rtl`, `zoom=1.5`, `mode=row`, `invalid=block|revert`.
+ * Editing options on one grid. Query: `dir=rtl`, `zoom=1.5`, `mode=row`, `invalid=block|revert`,
+ * `trigger=click|secondClick|keyboard`, `enter=right|stay`, `tab=down|stay`, `blur=cancel`, `extra=1`.
  */
 export function EditingDemo() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
@@ -61,7 +75,11 @@ export function EditingDemo() {
   return (
     <CobaltGrid<Row>
       rows={ROWS}
-      columns={COLUMNS}
+      columns={params.get('extra') ? [...COLUMNS, ...EXTRA] : COLUMNS}
+      editTrigger={(params.get('trigger') as 'click' | 'secondClick' | 'keyboard' | null) ?? undefined}
+      editEnterMoves={(params.get('enter') as 'right' | 'stay' | null) ?? undefined}
+      editTabMoves={(params.get('tab') as 'down' | 'stay' | null) ?? undefined}
+      editBlur={params.get('blur') === 'cancel' ? 'cancel' : undefined}
       getRowId={(d) => d.id}
       dir={params.get('dir') === 'rtl' ? 'rtl' : 'ltr'}
       zoom={params.get('zoom') ? Number(params.get('zoom')) : undefined}

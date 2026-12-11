@@ -6,6 +6,10 @@ import type { PasteResult, UseCobaltGridResult } from '../../hooks/useCobaltGrid
 import type { CellEditorParams, EditMove } from './GridRow.js';
 import { parseEntryText } from '../../hooks/cellEditGate.js';
 import type { Translate } from './locale.js';
+import { editorsPart } from '../lazyParts.js';
+import { limitColumnNumber, type EditBlur, type EditEnterMoves, type EditTrigger } from './editOptions.js';
+
+export type { EditBlur, EditEnterMoves, EditTrigger } from './editOptions.js';
 
 export type { BeforeCellChangeParams, BeforeCellChangeResult, CellChangeSource, InvalidEdits } from '../../hooks/cellEditGate.js';
 
@@ -69,11 +73,23 @@ export interface CobaltGridEditingProps<T = Record<string, unknown>> {
   onRowEditStart?: (params: RowEditStartParams<T>) => boolean | void;
   /** Called when a row edit ends. Return `false` from a save to keep the editors open. */
   onRowEditStop?: (params: RowEditStopParams<T>) => boolean | void;
+  /**
+   * What starts an edit with the pointer. `'doubleClick'` (default), `'click'` for one click on a
+   * cell, `'secondClick'` for a click on the cell that is already the only one selected, or
+   * `'keyboard'` for none. Typing, F2 and Enter start an edit in every mode.
+   */
+  editTrigger?: EditTrigger;
+  /** Where the active cell goes when Enter ends an edit: `'down'` (default), `'right'` or `'stay'`. Shift moves the other way. */
+  editEnterMoves?: EditEnterMoves;
+  /** Where the active cell goes when Tab ends an edit: `'right'` (default), `'down'` or `'stay'`. Shift moves the other way. */
+  editTabMoves?: EditEnterMoves;
+  /** What clicking away from an editor does: `'commit'` (default) keeps the value, `'cancel'` drops it. Not in `editMode="row"`. */
+  editBlur?: EditBlur;
 }
 
 /** What the row hands each editor besides the usual parameters */
 export type EditorExtras = Partial<
-  Pick<CellEditorParams, 'error' | 'errorTick' | 'autoFocus' | 'rowMode' | 'draft' | 'onDraft' | 'initialText'>
+  Pick<CellEditorParams, 'error' | 'errorTick' | 'autoFocus' | 'rowMode' | 'draft' | 'onDraft' | 'initialText' | 'cancelOnBlur' | 'commitRange'>
 >;
 
 interface RowEditState {
@@ -115,6 +131,11 @@ export interface CellEditing<T> {
   begin: (rowIndex: number, colIndex: number, initialText: string | undefined) => 'go' | 'refused';
   commitEdit: (rowIndex: number, colIndex: number, value: unknown, move: EditMove) => void;
   cancelEdit: () => void;
+  /**
+   * Ends the open edit from code. With `cancel` the value is dropped. Otherwise the editor's value
+   * is saved. False when the edit stays open, as when `invalidEdits="block"` refused the value.
+   */
+  stop: (cancel: boolean) => boolean;
   /** Saves the formula bar text into the active cell */
   commitFormulaBar: (row: GridRow<T>, col: ColumnDef<T>, text: string) => 'done' | 'blocked' | 'reverted';
   /**
@@ -151,8 +172,9 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
   const parse = useCallback((row: GridRow<T>, col: ColumnDef<T>, value: unknown): unknown => {
     const { coerce, enableFormulas } = a.current;
     // An option picked from a list is a value already
-    if (typeof value !== 'string' || col.searchable || col.loadOptions || col.dataType === 'select') return coerce(col, value);
-    return parseEntryText(value, row, col, enableFormulas, (text) => coerce(col, text));
+    const limit = (v: unknown) => limitColumnNumber(col as ColumnDef<unknown>, v);
+    if (typeof value !== 'string' || col.searchable || col.loadOptions || col.dataType === 'select') return limit(coerce(col, value));
+    return limit(parseEntryText(value, row, col, enableFormulas, (text) => coerce(col, text)));
   }, []);
 
   const stopCheck = useCallback(() => {
@@ -327,6 +349,8 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
         }
         return;
       }
+      // The edit was cancelled already, as by `stopEditing(true)`: the closing editor has nothing to save
+      if (!open.current) return;
       if (!row || !col) {
         engine.setEditingCell(null);
         closeCell(true, false);
@@ -406,10 +430,71 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       if (props.invalidEdits !== 'block') return 'close';
       // The editor commits when it loses focus. If it stays open, the entry was refused.
       const el = document.activeElement;
-      if (el instanceof HTMLElement && el.closest('.cg-cell-editing')) el.blur();
+      if (el instanceof HTMLElement && el.closest('.cg-cell-editing, .cg-editor-pop')) el.blur();
       return engine.getState().editingCell ? 'stay' : 'close';
     },
     [saveRow]
+  );
+
+  const forceCommit = useRef(false);
+
+  const stop = useCallback<CellEditing<T>['stop']>(
+    (cancel) => {
+      const { engine } = a.current;
+      if (!engine.getState().editingCell) return true;
+      if (cancel) {
+        cancelEdit();
+        return true;
+      }
+      if (rowEdit.current) return saveRow();
+      // The editor commits when it loses focus
+      const el = document.activeElement;
+      forceCommit.current = true;
+      if (el instanceof HTMLElement && el.closest('.cg-cell-editing, .cg-editor-pop')) el.blur();
+      forceCommit.current = false;
+      return !engine.getState().editingCell;
+    },
+    [cancelEdit, saveRow]
+  );
+
+  /** Ctrl or Cmd with Enter: the value goes into every editable cell of the selection, as one undo step */
+  const commitRange = useCallback(
+    (value: unknown) => {
+      const cur = open.current;
+      if (!cur) return;
+      // Typing in one cell is the common case, so the code for a whole range loads only when it is used
+      editorsPart
+        .load()
+        .then(({ commitToRange }) => {
+          // The edit may have ended while the code loaded
+          if (open.current !== cur) return;
+          const { engine, stateRef, hook, focusGrid, showNotice, t } = a.current;
+          commitToRange<T>(
+            {
+              state: stateRef.current,
+              hook,
+              rowIndex: cur.rowIndex,
+              colIndex: cur.colIndex,
+              parse,
+              single: () => commitEdit(cur.rowIndex, cur.colIndex, value, null),
+              blocked: (message) => {
+                cellError.current = { rowId: cur.row.id, colKey: cur.col.key, message, n: ++errorCount.current };
+                showNotice(message);
+                bump();
+              },
+              done: (changed, reverted) => {
+                if (reverted) showNotice(t('editReverted', { message: reverted }));
+                engine.setEditingCell(null);
+                closeCell(false, changed);
+                focusGrid();
+              },
+            },
+            value
+          );
+        })
+        .catch(() => a.current.showNotice(a.current.t('loadFailed')));
+    },
+    [bump, closeCell, commitEdit, parse]
   );
 
   const reportFill = useCallback((result: PasteResult) => {
@@ -440,10 +525,17 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
         };
       }
       const e = cellError.current;
-      if (e && e.rowId === row.id && e.colKey === col.key) return { error: e.message, errorTick: e.n };
-      return undefined;
+      const extras: EditorExtras = {
+        cancelOnBlur: () => a.current.props.editBlur === 'cancel' && !forceCommit.current,
+        commitRange,
+      };
+      if (e && e.rowId === row.id && e.colKey === col.key) {
+        extras.error = e.message;
+        extras.errorTick = e.n;
+      }
+      return extras;
     },
-    []
+    [commitRange]
   );
 
   // An editor that closes for another reason, such as its row being removed, ends the edit as cancelled
@@ -459,5 +551,5 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
     if (open.current) closeCell(true, false);
   }, [bump, closeCell, editingCell]);
 
-  return { begin, commitEdit, cancelEdit, commitFormulaBar, settle, reportFill, rowEditCell, editorExtras, tick };
+  return { begin, commitEdit, cancelEdit, stop, commitFormulaBar, settle, reportFill, rowEditCell, editorExtras, tick };
 }

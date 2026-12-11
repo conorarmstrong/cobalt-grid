@@ -52,7 +52,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | Name | Package | Description |
 | --- | --- | --- |
 | `preload(...parts)` | all three | Loads parts before they are needed, or every part when none is named. Resolves when they are ready and rejects if one cannot be loaded. |
-| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'editors'`. What `preload` takes in React. `'search'` is the searchable drop-down editor. `'editors'` is the ready-made editors of a column's `editor`. |
 | `CorePart` | core, web-components | `'formulas' \| 'export'`. What `preload` takes elsewhere. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
 | `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |
@@ -202,10 +202,14 @@ While a selection, the fill handle, a row or a column is dragged, the sheet scro
 | `holdEdits` | `boolean` | `false` | Keeps what a user changes unsaved, marked, until `saveEdits` or `revertEdits`. See [Edits that wait](#edits-that-wait). |
 | `onSaveEdits` | `(params: SaveEditsParams<T>) => void \| boolean \| Promise<void \| boolean>` | none | Called by `saveEdits` with every held cell. Return `false`, or reject, to keep them held. |
 | `checkEdits` | `(params: CheckEditsParams<T>) => EditCheckResult \| Promise<EditCheckResult>` | none | Asked before a cell editor or record form writes, and may take time. A string, `{ message }` or `false` refuses. |
+| `editTrigger` | `EditTrigger` | `'doubleClick'` | What starts an edit with the pointer. `'doubleClick'`, `'click'` for one click on a cell, `'secondClick'` for a click on the cell that is already the only one selected, or `'keyboard'` for none. Typing, F2 and Enter start an edit in every mode. A click that ends a drag, or has Shift, Ctrl, Cmd or Alt held, never starts one. |
+| `editEnterMoves` | `EditEnterMoves` | `'down'` | Where the active cell goes when Enter ends an edit: `'down'`, `'right'` or `'stay'`. Shift moves the other way. Not used in `editMode="row"`. |
+| `editTabMoves` | `EditEnterMoves` | `'right'` | Where the active cell goes when Tab ends an edit: `'right'`, `'down'` or `'stay'`. Shift moves the other way. Not used in `editMode="row"`. |
+| `editBlur` | `EditBlur` | `'commit'` | What clicking away from an editor does. `'commit'` saves the value, `'cancel'` drops it. Switching to another window never cancels. Not used in `editMode="row"`. Built-in and ready-made editors follow it. A custom `cellEditor` follows it through `cancelOnBlur`. |
 
 #### Editing events and checks
 
-`CobaltGridEditingProps<T>` is the type of the seven editing props above, for code that passes them on. `InvalidEdits` is `'keep' | 'block' | 'revert'`.
+`CobaltGridEditingProps<T>` is the type of the editing props above, for code that passes them on. `InvalidEdits` is `'keep' | 'block' | 'revert'`. `EditTrigger` is `'doubleClick' | 'click' | 'secondClick' | 'keyboard'`. `EditEnterMoves` is `'down' | 'right' | 'stay'`. `EditBlur` is `'commit' | 'cancel'`.
 
 `onCellEditStart` gets `CellEditStartParams`: `row`, `column`, `rowIndex`, `colIndex`, `value` (the raw value, or the formula text) and `initialText` (the character typed to start the edit, or `null`). Return `false` and no editor opens. `onCellEditStop` gets `CellEditStopParams`: the same position fields, `value` (what the cell holds now), `cancelled` (Escape, or the row or column went away) and `changed`. A blocked save, see `invalidEdits`, does not close the editor, so it fires no stop.
 
@@ -560,6 +564,12 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `cellRenderer` | `(params: CellRendererParams<T>) => React.ReactNode` | Replaces the built-in rendering for the column. Not called for group rows. |
 | `cellEditor` | `(params: CellEditorParams<T>) => React.ReactNode` | Replaces the built-in editor. You must call `commit` or `cancel`. |
 | `headerRenderer` | `(column: ColumnDef<T>) => React.ReactNode` | Replaces the header label. Sorting, menu and resize still work. |
+| `editor` | `'largeText' \| 'slider' \| 'stepper' \| 'color' \| 'mask' \| 'multiSelect'` | A ready-made editor in place of the plain box. See [Ready-made editors](#ready-made-editors). Ignored when `cellEditor` is set or the column is `searchable`. |
+| `min` | `number` | The smallest number the column takes when edited. Typing, the arrow keys, the slider and the stepper all keep to it. A number outside is set to the limit. Applies to number, currency and percent columns. |
+| `max` | `number` | The largest number the column takes when edited. Works as `min`. |
+| `step` | `number` | How far Up and Down move a number in the editor, and the step of the slider and stepper. Without it the arrow keys do nothing in a plain number editor. |
+| `editDecimals` | `number` | Rounds edited numbers to this many decimal places before they are stored. Unlike `decimals`, which only formats, this changes the stored value. |
+| `mask` | `string` | The pattern of a `'mask'` editor. `#` takes a digit, `A` a letter, `*` either, and any other character is fixed text. For example `(###) ###-####`. |
 | `rowHeader` | `boolean` | The cells of this column name their row. They get `role="rowheader"` instead of `gridcell`, so a screen reader reads the cell as the heading of its row. The header stays a `columnheader`. |
 
 ### CellDataType
@@ -735,6 +745,8 @@ The value goes to `onChange`, and is stored as `{ operator: 'custom', value }`. 
 | `rowMode` | `boolean \| undefined` | `true` in row editing. Then `commit` keeps the value as a draft and the editor stays open. `move` of `'right'` or `'left'` goes to the next or previous editor. `'down'` or `'up'` saves the row. |
 | `draft` | `unknown` | In row editing, the value this editor held before it scrolled out of view, if any. |
 | `onDraft` | `(value: unknown) => void \| undefined` | In row editing, call it as the editor's value changes, so the value survives scrolling out of view. |
+| `cancelOnBlur` | `() => boolean \| undefined` | Call it when the editor loses focus to something else. When it answers `true` (the grid's `editBlur="cancel"`), call `cancel` and not `commit`. |
+| `commitRange` | `(value: unknown) => void \| undefined` | For Ctrl or Cmd with Enter: saves the value into every editable cell of the selection, as one undo step. Absent in row editing. With one cell selected it saves that cell. |
 
 `EditMove` is `'down' \| 'up' \| 'right' \| 'left' \| null`. It moves the active cell after the edit.
 
@@ -745,6 +757,23 @@ A column with `searchable: true` and `options`, or with `loadOptions`, edits in 
 With `options` and `searchable`, typing narrows the list to labels that contain the text, ignoring case. With `loadOptions`, the editor asks for the list when it opens and then a quarter of a second after typing stops, with the text typed. It shows a loading line, an empty line, or an error line with a Try again button. An answer to an older query is dropped. `loadOptions` also fills the label of the current value when the answer holds it. The cell value is the chosen option's `value`.
 
 The input has `role="combobox"` with `aria-expanded`, `aria-controls`, `aria-activedescendant` and `aria-autocomplete="list"`. The list is a `listbox` of `option`s. A hidden status line announces loading, the number of options, no matches and errors. Keys are in [Keyboard](KEYBOARD.md#editing).
+
+### Ready-made editors
+
+Set `editor` on a `CobaltGridColumn` to open one of these in place of the plain box. Their code loads the first time one opens, or sooner with `preload('editors')`. Each takes the column's `editable` and goes through the same checks as any edit, so `onBeforeCellChange`, `invalidEdits`, undo and `onCellEditStop` all work. Each follows `editBlur` and `editEnterMoves`.
+
+| `editor` | What it is | Stores |
+| --- | --- | --- |
+| `'largeText'` | A multi-line box in a pop-up under the cell. Enter saves, Shift + Enter adds a line. The hint is read out with the box. | Text |
+| `'slider'` | A range slider with its value beside it, from `min` to `max` (default 0 to 100) in `step`s. | A number |
+| `'stepper'` | A number box with a minus and a plus button. Up and Down also step. `step` defaults to 1, and `min` and `max` apply. | A number |
+| `'color'` | A colour swatch and a box for the colour text. | The text, such as `#ff8800` |
+| `'mask'` | A text box that fits what is typed to `mask`. | The masked text, even when it is not complete |
+| `'multiSelect'` | A list of the column's `options` with a tick on each picked one. Space ticks, Enter saves, arrows move. | An array of option values, in the order of `options` |
+
+A time of day already has an editor: use `dataType: 'time'`, which opens the browser's time input. For `multiSelect` use `dataType: 'object'`. Such a column shows the labels of its option values in the cell, joined by commas, in copy, find and exports. A saved selection that matches what was there leaves the cell as it was and adds no undo step. Every editor is named after the column title. The list editor is a combobox with a status line that says how many are picked.
+
+**Several cells at once.** Ctrl or Cmd + Enter in any built-in or ready-made editor saves the value into every editable cell of the selection, as one undo step and one `onCellValueChanged`. Each cell is parsed by its own column and goes through `onBeforeCellChange` with source `'edit'`. Cells that cannot be edited, boolean cells and sparkline cells are skipped. With `invalidEdits="block"` a value that fails keeps the editor open. It does nothing different with one cell selected. In row editing it is the same as Enter.
 
 ### ContextMenuParams
 
@@ -961,6 +990,9 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `startEditing` | `(rowIndex: number, colIndex: number) => void` | Opens the editor if the cell is editable. Boolean and sparkline cells never open an editor. |
 | `editRecord` | `(rowId: RowId) => void` | Opens the record form for a row. See [Edits that wait](#edits-that-wait). |
 | `addRecord` | `(defaults?: Partial<T>) => void` | Opens the record form for a new record. |
+| `startEditing` | `(rowIndex: number, colIndex: number) => boolean` | Opens the editor if the cell is editable. Boolean and sparkline cells never open an editor. True when an editor opened. False when the cell cannot be edited or `onCellEditStart` stopped it. |
+| `stopEditing` | `(cancel?: boolean) => boolean` | Ends the open edit. Without `cancel` the editor's value is saved, as when focus leaves it. With `cancel` it is dropped. False when the edit stays open, as when `invalidEdits="block"` refused the value. True when no edit was open. In row editing it saves or cancels the row. |
+| `getEditingCell` | `() => { rowIndex: number; colIndex: number; rowId: RowId; colKey: string } \| null` | The cell being edited, or `null`. In row editing it is the cell that has focus. |
 | `setZoom` | `(zoom: number) => void` | Sets the zoom, from `0.5` to `2`. With a `zoom` prop it only fires `onZoomChange`. |
 | `focus` | `() => void` | Moves keyboard focus to the grid body. |
 
@@ -2594,6 +2626,12 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `recordYes` | Yes |
 | `recordNo` | No |
 | `recordRefused` | The change was refused |
+| `editorStepUp` | Increase |
+| `editorStepDown` | Decrease |
+| `editorSelectedCount` | {count} selected |
+| `editorNoOptions` | No options |
+| `editorLargeTextHint` | Enter saves. Shift and Enter adds a line. |
+| `editorMaskFormat` | Format: {mask} |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |

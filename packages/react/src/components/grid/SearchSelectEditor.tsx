@@ -238,8 +238,14 @@ export function SearchSelectEditor({ params, t }: { params: CellEditorParams<unk
           setTyped(true);
           setOpen(true);
         }}
-        onBlur={() => {
-          if (!rowMode) finish(selected, null);
+        onBlur={(e) => {
+          if (rowMode) return;
+          if (params.cancelOnBlur?.() && e.currentTarget.ownerDocument.activeElement !== e.currentTarget) {
+            doneRef.current = true;
+            cancel();
+            return;
+          }
+          finish(selected, null);
         }}
         onKeyDown={onKeyDown}
       />
