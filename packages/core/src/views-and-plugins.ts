@@ -1,4 +1,5 @@
 import { formatCellValue, getCellValue } from './data-pipeline.js';
+import { decimalSeparator, normalizeNumberText } from './number-format.js';
 import type { GridEngine, RowPipelineHook } from './grid-engine.js';
 import { buildToUnicode, bytesToBinaryString, parseTrueType, type ParsedTrueType } from './pdf-font.js';
 import type { ColumnDef, ColumnFilter, ColumnKey, GridRow, GridState, SortModelItem } from './types.js';
@@ -227,7 +228,7 @@ function singularWord(w: string): string {
 /** Splits camelCase, snake_case and spaced text into lower-cased singular words. */
 function wordTokens(text: string): Array<{ word: string; end: number }> {
   const toks: Array<{ word: string; end: number }> = [];
-  const re = /[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+/g;
+  const re = /\p{Lu}+(?!\p{Ll})|\p{Lu}?(?:\p{Ll}|\p{M})+|(?:\p{Lo}|\p{Lm}|\p{Lt}|\p{M})+|\p{N}+/gu;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     toks.push({ word: singularWord(m[0].toLowerCase()), end: m.index + m[0].length });
@@ -339,6 +340,20 @@ class NLContext<T> {
   }
 }
 
+/** A number with an optional sign, any currency symbol, a k m b suffix and a percent sign. */
+const NL_NUMBER = /^(-?)\s*\p{Sc}?\s*(\d[\d,]*\.?\d*|\.\d+)\s*([kmb])?\s*(%)?\s*\p{Sc}?$/iu;
+/** The same where the comma is the decimal separator and the dot or an apostrophe groups thousands. */
+const NL_NUMBER_DECIMAL_COMMA = /^(-?)\s*\p{Sc}?\s*(\d[\d.'’]*,?\d*|,\d+)\s*([kmb])?\s*(%)?\s*\p{Sc}?$/iu;
+
+function usesDecimalComma(locale: string | undefined): boolean {
+  if (!locale) return false;
+  try {
+    return decimalSeparator(locale) === ',';
+  } catch {
+    return false;
+  }
+}
+
 function parseNLValue<T>(raw: string, col: ColumnDef<T>): unknown {
   const text = raw.trim().replace(/^["']|["']$/g, '');
   if (col.dataType === 'boolean') {
@@ -346,8 +361,16 @@ function parseNLValue<T>(raw: string, col: ColumnDef<T>): unknown {
     if (['true', 'yes', 'y', '1', 'on'].includes(l)) return true;
     if (['false', 'no', 'n', '0', 'off'].includes(l)) return false;
   }
-  const m = /^(-?)\s*[$€£]?\s*(\d[\d,]*\.?\d*|\.\d+)\s*([kmb])?\s*(%)?$/i.exec(text);
-  if (m) {
+  const decimalComma = usesDecimalComma(col.locale);
+  const m = NL_NUMBER.exec(text);
+  const dm = decimalComma ? NL_NUMBER_DECIMAL_COMMA.exec(text) : null;
+  if (dm) {
+    let n = Number(normalizeNumberText(dm[2], col.locale));
+    if (dm[3]) n *= NUM_SUFFIX[dm[3].toLowerCase()];
+    if (dm[1]) n = -n;
+    if (dm[4] && col.dataType === 'percent') n /= 100;
+    if (Number.isFinite(n)) return n;
+  } else if (m) {
     let n = Number(m[2].replace(/,/g, ''));
     if (m[3]) n *= NUM_SUFFIX[m[3].toLowerCase()];
     if (m[1]) n = -n;
@@ -411,8 +434,9 @@ function parseNLCondition<T>(
     if (valueText === '') continue;
     const phrase = m[0].trim();
     if (rule.op === 'in') {
+      // Where the comma is a decimal point, items are split by a comma and a space
       const list = valueText
-        .split(/\s*,\s*|\s+or\s+/i)
+        .split(usesDecimalComma(col.locale) ? /\s*,\s+|\s+or\s+/i : /\s*,\s*|\s+or\s+/i)
         .filter(Boolean)
         .map((v) => parseNLValue(v, col));
       return { filter: { ...base, operator: 'in', value: list }, label: `${phrase} ${valueText}` };

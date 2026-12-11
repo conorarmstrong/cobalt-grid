@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { filterRows, sortRows } from '../data-pipeline.js';
 import { buildGroupedRows, buildPivotTable, createEnterprisePipelineHook } from '../enterprise-engine.js';
 import { GridEngine } from '../grid-engine.js';
+import { applyNaturalLanguageQuery } from '../views-and-plugins.js';
 import { FormulaEngine, isFormulaError } from '../formula-engine.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
@@ -199,6 +200,70 @@ describe('numeric dates in formulas follow the locale', () => {
       );
     expect(f(undefined)).toEqual(['2024-05-03']);
     expect(f('de-DE')).toEqual([]);
+  });
+});
+
+describe('natural-language queries across scripts and locales', () => {
+  const make = (columns: ColumnDef<Rec>[], data: Rec[], locale?: string) =>
+    new GridEngine<Rec>({ columns, rows: data, locale });
+
+  it('matches column titles in any script', () => {
+    const e = make(
+      [
+        { key: 'a', title: 'Größe', dataType: 'number' },
+        { key: 'b', title: 'Prénom' },
+        { key: 'c', title: '名前' },
+      ],
+      [
+        { a: 1, b: 'Zoé', c: '山田' },
+        { a: 9, b: 'Léa', c: '佐藤' },
+      ]
+    );
+    expect(applyNaturalLanguageQuery(e, 'Größe > 5').type).toBe('filter');
+    expect(e.getState().filters.map((f) => f.colKey)).toEqual(['a']);
+    applyNaturalLanguageQuery(e, 'clear');
+    expect(applyNaturalLanguageQuery(e, 'sort by Prénom desc').type).toBe('sort');
+    expect(e.getState().sortModel[0].colKey).toBe('b');
+    expect(applyNaturalLanguageQuery(e, '名前 is 山田').type).toBe('filter');
+    expect(e.getState().filters.map((f) => f.colKey)).toContain('c');
+    expect(e.getState().processedRows.length).toBe(1);
+  });
+
+  it('still splits camel case and snake case in English names', () => {
+    const e = make([{ key: 'unitPrice', title: 'Unit Price', dataType: 'number' }, { key: 'x', title: 'X' }], [{ unitPrice: 5, x: 'a' }]);
+    expect(applyNaturalLanguageQuery(e, 'unit price over 3').type).toBe('filter');
+  });
+
+  it('reads numbers by the column locale', () => {
+    const cols: ColumnDef<Rec>[] = [{ key: 'p', title: 'Preis', dataType: 'number' }];
+    const data = [{ p: 1 }, { p: 1.2 }, { p: 1.6 }, { p: 1500 }];
+    const de = make(cols, data, 'de-DE');
+    applyNaturalLanguageQuery(de, 'Preis over 1,5');
+    expect(de.getState().filters[0].value).toBe(1.5);
+    applyNaturalLanguageQuery(de, 'clear');
+    applyNaturalLanguageQuery(de, 'Preis > 1.500');
+    expect(de.getState().filters[0].value).toBe(1500);
+    const en = make(cols, data, 'en-US');
+    applyNaturalLanguageQuery(en, 'Preis over 1,500');
+    expect(en.getState().filters[0].value).toBe(1500);
+  });
+
+  it('keeps a decimal comma in a German list', () => {
+    const de = make([{ key: 'p', title: 'Preis', dataType: 'number' }], [{ p: 1 }], 'de-DE');
+    applyNaturalLanguageQuery(de, 'Preis in 1,5, 2,5');
+    expect(de.getState().filters[0].value).toEqual([1.5, 2.5]);
+  });
+
+  it('accepts any currency symbol', () => {
+    const e = make([{ key: 'p', title: 'Price', dataType: 'number' }], [{ p: 1 }]);
+    for (const sym of ['$', '€', '£', '¥', '₹', '₩', '₺', 'R$']) {
+      applyNaturalLanguageQuery(e, 'clear');
+      applyNaturalLanguageQuery(e, `price over ${sym}1000`.replace('R$', '$'));
+      expect(e.getState().filters[0].value, sym).toBe(1000);
+    }
+    applyNaturalLanguageQuery(e, 'clear');
+    applyNaturalLanguageQuery(e, 'price over ₺2k');
+    expect(e.getState().filters[0].value).toBe(2000);
   });
 });
 
