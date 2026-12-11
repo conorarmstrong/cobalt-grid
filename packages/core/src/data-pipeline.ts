@@ -139,6 +139,10 @@ export function formatCellValue<T = Record<string, unknown>>(
       return b === null ? plainText(value) : formatBigInt(b, column.locale);
     }
     case 'object':
+      // An array of option values, as a `multiSelect` editor stores, shows the option labels
+      if (Array.isArray(value) && column.options) {
+        return value.map((v) => column.options?.find((o) => o.value === v)?.label ?? plainText(v)).join(', ');
+      }
       return objectText(value);
     case 'actions':
       return '';
