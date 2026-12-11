@@ -84,7 +84,7 @@ it('puts the grand total in a CSV', async () => {
     r.onload = () => done(String(r.result));
     r.readAsText(blob as Blob);
   });
-  const lines = text.replace(/^﻿/, '').trim().split('\r\n');
+  const lines = text.replace(/^\uFEFF/, '').trim().split('\r\n');
   expect(lines[lines.length - 1]).toBe('Grand Total,35');
 });
 

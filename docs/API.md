@@ -197,6 +197,8 @@ interface RemoteCursor {
 | `masterDetail` | `Partial<MasterDetailConfig<T>>` | `{ enabled: false, detailHeight: 220 }` | Initial value only. There is no engine setter, so it cannot change after mount. |
 | `maxUndoHistory` | `number` | `100` | Initial value only. |
 | `serverSide` | `ServerDataSource<T>` | none | Initial value only. Create the data source once, for example with `useMemo`. |
+| `groupTotals` | `'top' \| 'bottom'` | none | A totals row at that end of each open group. Follows the prop when it changes. See [Group and grand totals](#group-and-grand-totals). |
+| `grandTotal` | `'top' \| 'bottom'` | none | A pinned totals row for the filtered rows, over all pages. Follows the prop when it changes. See [Group and grand totals](#group-and-grand-totals). |
 
 "Initial value only" means the engine is created once from the first render's props. To change these later, call the engine through `apiRef` or `onGridReady`, for example `api.engine.setPivot({ enabled: true, ... })`.
 
@@ -495,6 +497,7 @@ Each standalone component also exports its props type: `SparklineProps`, `Integr
 | `masterRowId` | `RowId` | On detail rows, the owning master row. |
 | `height` | `number` | Per-row height override in px. |
 | `formulas` | `Record<ColumnKey, string>` | Formula text per column, for example `{ total: '=SUM(B1:B5)' }`. A string value that starts with `=` works as well. |
+| `total` | `'group' \| 'grand'` | Set on a totals row. See [Group and grand totals](#group-and-grand-totals). |
 
 Plain records passed as `rows` are wrapped. The id comes from `getRowId`, then `data.id`, then `row-<index>`. The fallback index is the row's position in the array given to `setRows` (or the initial rows), and rows added later continue the count. It is not stable across `setRows` calls with reordered data, so supply real ids. `createGridRowsFromRecords(records, getRowId?)` does the wrapping yourself. Its type parameter must extend `Record<string, unknown>`, so declare row shapes with `type` rather than `interface` when you use it. `isGridRow(item)` tests for the wrapped form. A record is wrapped only when every key it has is a `GridRow` key, so a table with a column called `data` is not mistaken for wrapped rows. A record that has only the keys `id` and `data`, with an object in `data`, still counts as wrapped.
 
@@ -606,6 +609,7 @@ Returned by `serializeState`. Fields: `version` (currently `1`), `columnOrder`, 
 | `quickSearch` | `string` | Search text. |
 | `pagination` | `PaginationState` | Paging. |
 | `grouping` | `GroupingState` | Grouping. |
+| `totals` | `TotalsState` | `{ groupTotals: TotalsPosition \| null; grandTotal: TotalsPosition \| null }`. Set from the `groupTotals` and `grandTotal` options. |
 | `treeData` | `TreeDataConfig<T>` | Tree configuration. |
 | `pivot` | `PivotConfig` | Pivot configuration. |
 | `masterDetail` | `MasterDetailConfig<T>` | Master-detail configuration. |
@@ -808,6 +812,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | --- | --- | --- |
 | `setGrouping` | `(grouping: Partial<GroupingState>) => void` | Merges grouping settings. |
 | `toggleGroupExpanded` | `(groupKey: string) => void` | Flips one group. |
+| `setTotals` | `(totals: Partial<TotalsState>) => void` | Turns group totals rows and the grand totals row on, moves them or turns them off with `null`. See [Group and grand totals](#group-and-grand-totals). |
 | `setTreeData` | `(treeData: Partial<TreeDataConfig<T>>) => void` | Merges tree settings. |
 | `toggleTreeNodeExpanded` | `(nodeId: string) => void` | Flips one tree node. |
 | `setPivot` | `(pivot: Partial<PivotConfig>) => void` | Merges pivot settings. |
@@ -836,6 +841,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | `setServerTotalRows` | `(total: number) => void` | Corrects the total row count and drops blocks that start past it. Every block response also sets the total. |
 | `getServerSideInfo` | `() => { blockSize: number; cachedBlocks: number; pendingBlocks: number; staleBlocks: number }` | Cache statistics. |
 | `isServerSide` | `() => boolean` | Whether a data source was supplied. |
+| `serverEditing` | `() => { update: boolean; add: boolean; remove: boolean }` | Which of `updateRows`, `addRows` and `removeRows` the data source has. See [Editing server-side rows](#editing-server-side-rows). |
 
 ### Persistence
 
@@ -850,9 +856,9 @@ Pass a `ServerDataSource` as the `serverSide` option. The grid then keeps no cli
 
 | Type | Fields |
 | --- | --- |
-| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20). |
+| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
 | `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
-| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows: number`, and for a group level `groups?: ServerGroup[]`. |
+| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
 | `ServerGroup` | `key: unknown` (`null` for empty cells), `count: number`, `aggregates?: Record<ColumnKey, unknown>`. |
 | `ServerAggregate` | `colKey: ColumnKey`, `fn: 'sum' \| 'avg' \| 'min' \| 'max' \| 'count'`. |
 
@@ -862,10 +868,58 @@ Behaviour to know:
 - A change to sort, filters, quick search or group columns drops the cache and starts again from the top. A response that arrives for an older query is discarded.
 - A rejected `getRows` shows the error overlay with a Retry button and leaves the cache unchanged.
 - Row ids come from `getRowId(data, index)` when it is set, where `index` is the position in the whole result set. Otherwise they come from the record's `id` property, or `ssrm-<index>` when it has none. With `strictRowKeys`, a block with a missing key, or a key repeated inside the block, fails to load and shows the error overlay.
-- Rows are not stored in `rawRows`, so cell edits are not applied. Treat server-side grids as read-only and call `refreshServerSide()` after changing data on the server.
+- Rows are not stored in `rawRows`. Without `updateRows` the grid is read-only: cells do not edit, and paste, fill, clear and undo do nothing. Call `refreshServerSide()` after changing data on the server. With `updateRows`, see [Editing server-side rows](#editing-server-side-rows).
 - Groups load on demand. See [Server-side grouping](#server-side-grouping). The column menu still hides "Group by" in this mode, so set `grouping.columns` in the options or with `setGrouping`.
 - Pagination is ignored. The set filter lists only a column's `options`.
 - `exportAs` exports only the rows that are currently loaded.
+
+### Editing server-side rows
+
+Give the data source `updateRows`, `addRows` or `removeRows` and the grid sends edits to the server. Each is optional and works alone. Without `updateRows` cells stay read-only, without `addRows` and `removeRows` the insert and delete row menu items are hidden.
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| `updateRows` | `(changes: ServerRowChange<T>[]) => Promise<ServerEditResult \| void>` | Called with the edited cells, one entry per row. One call covers one edit, paste, fill, clear, undo or redo. |
+| `addRows` | `(rows: T[], options?: { index?: number }) => Promise<ServerEditResult \| void>` | Called by the insert row menu items and `engine.addRow`. The row is `{}`. `index` is the place the user chose in a flat grid. The server may put the row elsewhere. |
+| `removeRows` | `(ids: RowId[]) => Promise<ServerEditResult \| void>` | Called by the delete row menu item and `engine.removeRows`. |
+| `onEditError` | `(error: ServerEditError) => void` | Called when the server refuses a change or a call fails. |
+
+| Type | Fields |
+| --- | --- |
+| `ServerRowChange<T>` | `id: RowId`, `changes: Record<ColumnKey, unknown>` (the new value of each edited cell, by column key), `row: T` (the row as shown, with the edit applied). |
+| `ServerEditResult` | `rejected?: ServerRefusal[]`, `totalRows?: number` (for `addRows` and `removeRows`, the new row count). |
+| `ServerRefusal` | `id: RowId`, `colKey?: ColumnKey` (leave out to refuse every edited cell of the row), `message: string`, `code?: string`, `value?: unknown` (what the cell goes back to). |
+| `ServerEditError` | `kind: 'update' \| 'add' \| 'remove'`, `message: string`, `code?: string`, `rowIds?: RowId[]`. |
+
+How an edit goes:
+
+1. The cell shows the new value at once and is marked pending, as for [pending changes](#pending-confirmed-and-rejected-changes).
+2. Resolving `updateRows` with nothing accepts every change. A rejected promise refuses all of them, using the error's `message` and a string `code`.
+3. An accepted cell is confirmed. A refused cell goes back to `value` when the refusal has one, otherwise to what it held before the edit, and `pendingChanges.rejections` records the reason. The row and cell show it as they do for sync.
+4. An edit stays in place when its block leaves the cache and comes back. The block is drawn with the pending values over it.
+5. A second edit to a cell whose first edit is still in flight waits, and goes out after the first is answered, so the server sees them in order. If the first is refused, the newer value stays and is sent next. If that is refused too, the cell goes back to what it held before the first edit. Edits to other cells go at once.
+6. After an accepted edit the grid refetches blocks in view when the edited column is sorted or filtered on, or when quick search is on. A grouped grid refetches its levels, because counts and totals move.
+7. `addRows` and `removeRows` mark every block stale, refetch what is in view and correct the total. Give `totalRows` in the result to correct it before the refetch. A removed row shows as pending until the server answers, and is dropped from the selection when it accepts. A refused remove marks the row as rejected.
+
+Things to know:
+
+- Rows need stable keys, as `id` or `getRowId` gives. Edits are matched to rows by key, and the fallback `ssrm-<index>` key changes with the sort.
+- Paste, fill, clear, undo and redo reach the server through the same call as a typed edit. Undo sends the earlier value as a new edit. An edit the server refused stays in the undo history.
+- Adding and removing rows is not recorded for undo.
+- Server-side groups edit too. A group row, and a totals row, never edit.
+- `@cobalt-grid/sync` is unchanged. It still pushes into the grid through `updateServerRow` and `markServerBlocksStale`.
+
+### Unknown total
+
+A response may leave out `totalRows`. Say whether more follows with `hasMore`.
+
+- `hasMore: true` on a full block means more rows follow. A block that is not full, or a response with neither field, is the last.
+- The grid shows the rows it knows and one block of loading rows after them. The scroll range grows as blocks arrive. Jumping to the end loads the next block, not every block. The number of rows read is `state.totalRowCount`, and `state.serverSide.moreRows` is `true` while more follow.
+- The status bar shows `n+`, and `aria-rowcount` is `-1`, which the ARIA specification gives for an unknown count.
+- Group levels work the same, one level at a time, including the groups themselves.
+- A response with `totalRows` ends the unknown state at once. `setServerTotalRows` does too.
+- An export holds only the rows loaded, and says so.
+- `@cobalt-grid/sync` always has a total, because its protocol requires one.
 
 ### Server-side grouping
 
@@ -885,7 +939,28 @@ When data changes on the server, call `markServerGroupsStale(paths)` with the gr
 
 `ServerGroupTree<T>` holds the group levels and their block caches. It is the `groups` member of the enterprise engine. Its public methods are `subscribe(listener)`, `reset()`, `setQuery(query)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `markStale(paths?)` and `updateRow(rowId, patch)`. You rarely need it directly.
 
-`ServerSideRowModel<T>` is the class behind the flat case. Its methods are `subscribe(listener)`, `getTotalRows()`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
+`ServerSideRowModel<T>` is the class behind the flat case. Its methods are `subscribe(listener)`, `getTotalRows()`, `hasMoreRows()`, `findRow(rowId)`, `mapRow(rowId, fn)`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
+
+## Group and grand totals
+
+`groupTotals` adds a totals row at the top or bottom of each open group. `grandTotal` pins one totals row for all the filtered rows, at the top or bottom of the grid. Both use each column's `aggFunc`, so a column with none shows nothing. Set them as options or props, or call `engine.setTotals`.
+
+| Type or function | Description |
+| --- | --- |
+| `TotalsPosition` | `'top' \| 'bottom'`. |
+| `TotalsState` | `{ groupTotals: TotalsPosition \| null; grandTotal: TotalsPosition \| null }`, the `totals` member of `GridState`. |
+| `withGrandTotal(rows, total, at)` | Puts the grand totals row into a list of pinned rows, or takes it out when `total` is `null`. Returns the same array when nothing changes. |
+| `labelTotalRows(rows, columns)` | Writes each totals row's label into the first of `columns` that has no `aggFunc`, so a CSV carries it. The exports use it. |
+
+- A group totals row is a `GridRow` with `kind: 'group'`, `total: 'group'` and the label in `groupValue`. It has no `groupKey`, so it cannot be opened or closed. It reuses the aggregates worked out for its group row, so nothing is aggregated twice. A collapsed group has none.
+- The grand totals row is a pinned row with `total: 'grand'`, in `pinnedTopRows` or `pinnedBottomRows`. It is built once for a set of filtered rows, so opening a group or changing the page does not work it out again. It covers every page. Rows you pin yourself stay, the grand total sits outside them.
+- Totals rows are not editable, selectable or sortable, are not counted in `filteredRowCount` and `totalRowCount`, and take no part in A1 formula row numbering. They can be copied. The label is the first visible column with no `aggFunc`.
+- A CSV and an XLSX file hold the group totals rows where they are, and the grand total as the first or last row. Other formats hold the group totals rows only.
+- The labels come from `localeText`: `pivotTotal` ("Total {name}", with the group's value as the name) and `pivotGrandTotal`. With your own engine, `createEnterprisePipelineHook({ labels })` sets them.
+- Works with client-side grouping at any depth, with no grouping (a grand total only) and with pagination. Left out for tree data, pivots and server-side grids, which keep their own totals.
+- The custom element draws group totals rows. It does not draw the pinned grand total, because it has no pinned rows.
+- `buildGroupedRows` takes a fifth argument, `{ totals?: TotalsPosition | null }`.
+- A pipeline hook may have `grandTotal(rows, state)` that returns the grand totals row or `null`. The enterprise hook has one.
 
 ## Row transactions
 
@@ -955,7 +1030,7 @@ These pure functions power the engine and can be used on their own.
 | `sortRows(rows, columns, sortModel)` | Stable multi-column sort. Returns the input array when nothing sorts. |
 | `paginateRows(rows, pagination)` | Returns `{ pageRows, pageCount, clampedPageIndex }`. |
 | `computeAggregation(aggFunc, values, rows)` | One aggregate. |
-| `buildGroupedRows(rows, columns, grouping, labels?)` | Group rows with aggregates. `labels` is an `EnterpriseLabels`. |
+| `buildGroupedRows(rows, columns, grouping, labels?, options?)` | Group rows with aggregates. `labels` is an `EnterpriseLabels`. `options.totals` adds a totals row to each open group, see [Group and grand totals](#group-and-grand-totals). |
 | `buildTreeRows(rows, treeConfig, columns?)` | Tree flattening. Pass `columns` and set `treeConfig.aggregate` to aggregate up the tree. |
 | `buildPivotTable(rows, sourceColumns, pivot, labels?)` | Returns `{ columns, rows }`. |
 | `interleaveMasterDetailRows(rows, state)` | Inserts detail rows under open masters. |
