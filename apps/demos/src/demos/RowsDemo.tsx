@@ -68,7 +68,8 @@ export function RowsDemo() {
   }
   if (variant === 'fill') {
     const editable = COLUMNS.map((c) => ({ ...c, editable: true }));
-    return <CobaltGrid<Item> {...common} columns={editable} height={460} />;
+    // Fill up, right and left have no key until the app gives them one
+    return <CobaltGrid<Item> {...common} columns={editable} height={460} keyboardShortcuts={{ fillUp: 'Mod+Shift+D', fillRight: 'Mod+R', fillLeft: 'Mod+Shift+R' }} />;
   }
   if (variant === 'drag') {
     return (
