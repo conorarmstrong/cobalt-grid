@@ -175,11 +175,11 @@ Measured with `npm run size`. Each figure is one minified ES module.
 
 | Package | Minified | Gzipped |
 | --- | ---: | ---: |
-| `@cobalt-grid/core` | 239 kB | 79.1 kB |
-| `@cobalt-grid/react`, with core, React external | 347 kB | 115 kB |
-| `@cobalt-grid/web-components`, with core | 235 kB | 76.2 kB |
+| `@cobalt-grid/core` | 255 kB | 84.9 kB |
+| `@cobalt-grid/react`, with core, React external | 375 kB | 125 kB |
+| `@cobalt-grid/web-components`, with core | 259 kB | 84.2 kB |
 
-These are the whole packages. A bundler leaves out what you do not import: an app that uses only `<CobaltGrid />` takes 299 kB, or 99 kB gzipped.
+These are the whole packages. A bundler leaves out what you do not import: an app that uses only `<CobaltGrid />` takes 324 kB, or 108 kB gzipped.
 
 ## How it compares on licensing
 
