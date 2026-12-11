@@ -181,13 +181,15 @@ function parseIsoText(t: string): Date {
 }
 
 const NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const DECIMAL_COMMA_RE = /^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/;
 const ISO_DATE_RE =
   /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
 /** Convert a CSV text cell into a number, boolean, Date (ISO input) or the original string. */
-function inferCsvValue(s: string): unknown {
-  const t = s.trim();
+function inferCsvValue(s: string, decimal: '.' | ',' = '.'): unknown {
+  let t = s.trim();
   if (t === '') return s;
+  if (decimal === ',' && DECIMAL_COMMA_RE.test(t)) t = t.replace(/\./g, '').replace(',', '.');
   if (NUMBER_RE.test(t) && !/^[+-]?0\d/.test(t)) {
     const n = Number(t);
     if (Number.isFinite(n)) return n;
@@ -208,6 +210,14 @@ export interface CsvImportOptions {
   hasHeaders?: boolean;
   /** Convert numbers, booleans and ISO dates (to Date) instead of returning strings. Default false. */
   inferTypes?: boolean;
+  /** The decimal mark used when inferring numbers. With ',' both 1,5 and 1.234,50 read as numbers. Default '.'. */
+  decimal?: '.' | ',';
+}
+
+/** Something the import changed or left out. `row` counts lines of data from 1, the header being row 1. */
+export interface ImportWarning {
+  row?: number;
+  message: string;
 }
 
 /**
@@ -218,15 +228,16 @@ export interface CsvImportOptions {
 export function importFromCSV(
   csvText: string,
   options?: CsvImportOptions & { inferTypes?: false }
-): { headers: string[]; records: Record<string, string>[]; delimiter: string };
+): { headers: string[]; records: Record<string, string>[]; delimiter: string; warnings: ImportWarning[] };
 export function importFromCSV(
   csvText: string,
   options: CsvImportOptions & { inferTypes: true }
-): { headers: string[]; records: Record<string, unknown>[]; delimiter: string };
+): { headers: string[]; records: Record<string, unknown>[]; delimiter: string; warnings: ImportWarning[] };
 export function importFromCSV(
   csvText: string,
   options: CsvImportOptions = {}
-): { headers: string[]; records: Record<string, unknown>[]; delimiter: string } {
+): { headers: string[]; records: Record<string, unknown>[]; delimiter: string; warnings: ImportWarning[] } {
+  const warnings: ImportWarning[] = [];
   const text = csvText.charCodeAt(0) === 0xfeff ? csvText.slice(1) : csvText;
   const requested = options.delimiter ?? ',';
   const delimiter = requested === 'auto' ? detectDelimiter(text) : requested;
@@ -236,6 +247,7 @@ export function importFromCSV(
   let currentField = '';
   let inQuotes = false;
   let fieldQuoted = false;
+  let quoteRow = 0;
 
   const endField = (): void => {
     currentRow.push(currentField);
@@ -262,6 +274,7 @@ export function importFromCSV(
       }
     } else if (ch === '"' && currentField === '' && !fieldQuoted) {
       inQuotes = true;
+      quoteRow = rows.length + 1;
       fieldQuoted = true;
     } else if (ch === delimiter) {
       endField();
@@ -275,12 +288,18 @@ export function importFromCSV(
     }
   }
 
+  if (inQuotes) {
+    warnings.push({
+      row: quoteRow,
+      message: `A quoted field starting on line ${quoteRow} has no closing quote, so the rest of the file was read into it`,
+    });
+  }
   if (currentField.length > 0 || currentRow.length > 0 || fieldQuoted) {
     endRow();
   }
 
   const nonEmpty = rows.filter((r) => !(r.length === 1 && r[0] === ''));
-  if (nonEmpty.length === 0) return { headers: [], records: [], delimiter };
+  if (nonEmpty.length === 0) return { headers: [], records: [], delimiter, warnings };
 
   const headers = hasHeaders
     ? uniqueHeaders(nonEmpty[0].map((h, i) => h.trim() || `col_${i}`))
@@ -288,16 +307,24 @@ export function importFromCSV(
 
   const dataRows = hasHeaders ? nonEmpty.slice(1) : nonEmpty;
   const infer = options.inferTypes ?? false;
-  const records = dataRows.map((cells) => {
+  const decimal = options.decimal ?? '.';
+  const records = dataRows.map((cells, n) => {
+    if (cells.length > headers.length) {
+      const extra = cells.length - headers.length;
+      warnings.push({
+        row: n + (hasHeaders ? 2 : 1),
+        message: `Row has ${cells.length} cells but there are ${headers.length} headers, so ${extra} extra ${extra === 1 ? 'cell was' : 'cells were'} dropped`,
+      });
+    }
     const rec: Record<string, unknown> = {};
     headers.forEach((h, i) => {
       const cell = cells[i] ?? '';
-      rec[h] = infer ? inferCsvValue(cell) : cell;
+      rec[h] = infer ? inferCsvValue(cell, decimal) : cell;
     });
     return rec;
   });
 
-  return { headers, records, delimiter };
+  return { headers, records, delimiter, warnings };
 }
 
 /** Make header names unique by suffixing repeats with _2, _3 and so on. */
@@ -1809,8 +1836,10 @@ function parseSheetMatrix(
   xml: string,
   shared: string[],
   dateXfs: Set<number>,
-  date1904: boolean
+  date1904: boolean,
+  warn: (message: string) => void = () => undefined
 ): unknown[][] {
+  let outOfBounds = 0;
   const grid: unknown[][] = [];
   let maxCol = 0;
   let curRow = 0;
@@ -1848,8 +1877,10 @@ function parseSheetMatrix(
       }
     }
     nextCol = colIdx + 1;
-    if (!Number.isInteger(rowIdx) || !Number.isInteger(colIdx)) continue;
-    if (rowIdx < 0 || rowIdx >= MAX_ROWS || colIdx < 0 || colIdx >= 16384) continue;
+    if (!Number.isInteger(rowIdx) || !Number.isInteger(colIdx) || rowIdx < 0 || rowIdx >= MAX_ROWS || colIdx < 0 || colIdx >= 16384) {
+      outOfBounds++;
+      continue;
+    }
     // The matrix is dense, so a lone cell far from A1 would allocate every cell before it.
     if (Math.max(grid.length, rowIdx + 1) * Math.max(maxCol, colIdx + 1) > MAX_XLSX_MATRIX_CELLS) {
       throw new Error('Invalid XLSX: sheet is too large to import');
@@ -1881,6 +1912,13 @@ function parseSheetMatrix(
     while (rowArr.length < colIdx) rowArr.push(null);
     rowArr[colIdx] = value;
     if (colIdx + 1 > maxCol) maxCol = colIdx + 1;
+  }
+
+  if (outOfBounds > 0) warn(`${outOfBounds} ${outOfBounds === 1 ? 'cell' : 'cells'} outside the sheet bounds (1,048,576 rows by 16,384 columns) ${outOfBounds === 1 ? 'was' : 'were'} skipped`);
+  if (closeMissing) {
+    warn(
+      `A cell has no closing tag, so it and every cell after it were skipped`
+    );
   }
 
   // A cell far from the rest makes a sheet that is nearly all padding
@@ -1950,7 +1988,8 @@ function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean): Xlsx
 export async function importFromXlsx(
   input: Uint8Array | ArrayBuffer,
   options: XlsxImportOptions = {}
-): Promise<{ sheets: XlsxImportSheet[] }> {
+): Promise<{ sheets: XlsxImportSheet[]; warnings: ImportWarning[] }> {
+  const warnings: ImportWarning[] = [];
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const entries = readZipDirectory(bytes);
   const decoder = new TextDecoder();
@@ -1987,7 +2026,13 @@ export async function importFromXlsx(
     if (typeof f === 'number') return i === f;
     return s.name === f || s.name.toLowerCase() === f.toLowerCase();
   });
-  if (wanted.length === 0) return { sheets: [] };
+  if (wanted.length === 0) {
+    if (options.sheet !== undefined) {
+      const names = declared.map((d) => `"${d.name}"`).join(', ');
+      throw new Error(`Sheet ${JSON.stringify(options.sheet)} not found. The workbook has ${declared.length === 0 ? 'no sheets' : names}`);
+    }
+    return { sheets: [], warnings };
+  }
 
   const sharedXml = await text('xl/sharedStrings.xml');
   const shared = sharedXml ? parseSharedStrings(sharedXml) : [];
@@ -1998,8 +2043,11 @@ export async function importFromXlsx(
   const sheets: XlsxImportSheet[] = [];
   for (const s of wanted) {
     const xml = await text(s.path);
-    const matrix = xml ? parseSheetMatrix(xml, shared, dateXfs, date1904) : [];
+    if (xml === null) warnings.push({ message: `Sheet "${s.name}": its part ${s.path} is missing from the file, so the sheet was read as empty` });
+    const matrix = xml
+      ? parseSheetMatrix(xml, shared, dateXfs, date1904, (message) => warnings.push({ message: `Sheet "${s.name}": ${message}` }))
+      : [];
     sheets.push(shapeSheet(s.name, matrix, headerRow));
   }
-  return { sheets };
+  return { sheets, warnings };
 }

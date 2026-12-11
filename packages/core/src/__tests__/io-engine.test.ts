@@ -306,7 +306,7 @@ describe('XLSX round trip', () => {
     const raw = await importFromXlsx(bytes, { headerRow: false, sheet: 0 });
     expect(raw.sheets[0].headers).toEqual(['col_0']);
     expect(raw.sheets[0].rows).toEqual([{ col_0: 'A' }, { col_0: 1 }]);
-    expect((await importFromXlsx(bytes, { sheet: 'nope' })).sheets).toEqual([]);
+    await expect(importFromXlsx(bytes, { sheet: 'nope' })).rejects.toThrow(/Sheet "nope" not found/);
   });
 
   it('reads a hand built workbook with inline strings, errors, booleans and custom date formats', async () => {
@@ -334,6 +334,27 @@ describe('XLSX round trip', () => {
     expect(m[2][2]).toBe('#DIV/0!');
     expect(m[2][3]).toBe(true);
     expect(m[2][4]).toBe('12:00:00');
+  });
+
+  it('warns about out of bounds cells, an unclosed cell and a missing sheet part', async () => {
+    const enc = new TextEncoder();
+    const book = (sheet: string | null): Uint8Array => {
+      const files: Record<string, string> = {
+        'xl/workbook.xml': '<workbook><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Target="worksheets/s.xml" Type="x"/></Relationships>',
+      };
+      if (sheet !== null) files['xl/worksheets/s.xml'] = sheet;
+      return storedZip(Object.entries(files).map(([name, c]) => ({ name, data: enc.encode(c) })));
+    };
+    const clean = await importFromXlsx(book('<worksheet><sheetData><row r="1"><c r="A1" t="str"><v>x</v></c></row></sheetData></worksheet>'));
+    expect(clean.warnings).toEqual([]);
+    const oob = await importFromXlsx(book('<worksheet><sheetData><row r="1"><c r="A1" t="str"><v>x</v></c><c r="XFE1"><v>1</v></c><c r="A1048577"><v>1</v></c></row></sheetData></worksheet>'));
+    expect(oob.warnings).toHaveLength(1);
+    expect(oob.warnings[0].message).toMatch(/2 cells outside the sheet bounds/);
+    const open = await importFromXlsx(book('<worksheet><sheetData><row r="1"><c r="B1"><v>2</v></row><row r="2"><c r="A2"><v>3</v></row></sheetData></worksheet>'));
+    expect(open.warnings.some((w) => /no closing tag/.test(w.message))).toBe(true);
+    const missing = await importFromXlsx(book(null));
+    expect(missing.warnings[0].message).toMatch(/missing/);
   });
 
   it('rejects non zip input', async () => {
@@ -411,6 +432,23 @@ describe('CSV', () => {
     const r = importFromCSV('1,""', { hasHeaders: false });
     expect(r.headers).toEqual(['col_0', 'col_1']);
     expect(r.records).toEqual([{ col_0: '1', col_1: '' }]);
+  });
+
+  it('warns about extra cells and an unterminated quote', () => {
+    const extra = importFromCSV('a,b\n1,2,3\n4,5');
+    expect(extra.records).toEqual([{ a: '1', b: '2' }, { a: '4', b: '5' }]);
+    expect(extra.warnings).toEqual([{ row: 2, message: expect.stringMatching(/1 extra cell was dropped/) }]);
+    const open = importFromCSV('a,b\n1,"oops\n2,3\n4,5');
+    expect(open.records).toHaveLength(1);
+    expect(open.warnings).toEqual([{ row: 2, message: expect.stringMatching(/no closing quote/) }]);
+    expect(importFromCSV('a,b\n1,2').warnings).toEqual([]);
+  });
+
+  it('infers decimal comma numbers when asked', () => {
+    const r = importFromCSV('a;b;c;d\n"1,5";"1.234,50";1.234;-0,5', { delimiter: ';', inferTypes: true, decimal: ',' });
+    expect(r.records[0]).toEqual({ a: 1.5, b: 1234.5, c: 1234, d: -0.5 });
+    const dot = importFromCSV('a\n1.234', { inferTypes: true });
+    expect(dot.records[0].a).toBe(1.234);
   });
 
   it('treats a mid-field quote literally', () => {
