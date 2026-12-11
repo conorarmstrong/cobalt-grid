@@ -89,7 +89,8 @@ describe('audit: web-components', () => {
       document.body.innerHTML = '';
       const el = one(t, '1');
       editCell(el, '4');
-      expect((el.rows[0].data as Record<string, unknown>).v, t).toBe(4);
+      // A number typed into a percent column is a percentage, so 4 is stored as 0.04
+      expect((el.rows[0].data as Record<string, unknown>).v, t).toBe(t === 'percent' ? 0.04 : 4);
     }
   });
 

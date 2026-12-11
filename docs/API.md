@@ -1325,7 +1325,9 @@ What it has:
 - Pagination controls.
 - Range selection with the mouse and the keyboard, and copy as text and HTML.
 - Column resize by dragging the edge of a header, and double-click to autosize.
-- In-cell editing, formulas (strings starting with `=`), basic row grouping and tree toggles, and CSV, XLSX and PDF export buttons.
+- In-cell editing, formulas (strings starting with `=`), basic row grouping and tree toggles, and CSV, XLSX and PDF export buttons. Select columns with `options` edit in a select, date columns in a date input, and boolean cells draw a checkbox. A number typed into a percent column is a percentage: 12.5 stores 0.125, and the editor opens on 12.5%.
+- Column validators. They run when rows load and after an edit. An invalid cell has the `invalid` class and `aria-invalid`, and the message shows as its tooltip. A warning shows the tooltip only.
+- Right to left. The element follows its `dir` attribute, or the direction it inherits, and mirrors the layout, pinned columns, scrolling, arrow keys, resize and menus.
 - Seven themes, the same variables as the React grid, and `localeText`.
 - ARIA grid semantics that match the React grid.
 
@@ -1341,7 +1343,8 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `pagination` | boolean attribute | Enables paging and shows the page controls. |
 | `page-size` | number | Page size, default 50. Used with `pagination`. |
 | `editable` | boolean attribute | Makes every cell editable. Also sets `editable` on columns created from a table or from `src`. |
-| `locale`, `currency` | string | As the grid options of the same name. |
+| `locale`, `currency` | string | As the grid options of the same name. `locale` also sets the number format of the counts in the status bar and the pager. |
+| `dir` | `'ltr' \| 'rtl' \| 'auto'` | Direction. `auto`, or no attribute, follows the direction the element inherits, and changes when an ancestor's `dir` changes. |
 | `floating-filters` | boolean attribute | Shows a row of filter inputs under the header. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`. Numbers and dates accept `>5`, `>=5`, `<5`, `<=5`, `=5`, `!=5` and `5..10`. Columns with `options` get a select. |
 | `row-height` | number | Row height in px. Defaults to 28 for `compact-terminal` and 36 otherwise. |
 | `src` | URL | Fetches JSON and loads it. Either an array of objects or `{ columns, rows }`. For an array, columns are created from the first object's keys with capitalised titles. A failure raises `cobalt-load-error` and shows a message. |
@@ -1353,7 +1356,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `columns` | `ColumnDef[]` | Get or set. |
 | `rows` | set: `Array<T \| GridRow<T>>`, get: `GridRow<T>[]` | Setting wraps plain objects. Getting returns the stored rows. |
 | `gridEngine` | `GridEngine<T>` | Read-only access to the engine, for anything the element does not expose. |
-| `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. Keys the element does not use are ignored. It uses the search, filter, column menu, pager and announcement keys. The export buttons stay `CSV`, `XLSX` and `PDF`. See [localeText keys](#localetext-keys). |
+| `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. Keys the element does not use are ignored. It uses the search, filter, column menu, pager, announcement, `loading`, `retry`, `loadError` and export keys. The export buttons read `exportCsv`, `exportXlsx` and `exportPdf`, which default to `CSV`, `XLSX` and `PDF` in the element, not the longer text the React grid shows. A column made from an untitled table header reads `defaultColumnTitle`, which is `Col {n}` and is used by the element only. See [localeText keys](#localetext-keys). |
 
 ### Methods
 
@@ -1415,8 +1418,9 @@ The grid takes focus as one tab stop. The active cell is exposed through `aria-a
 | Any character | Start editing with that character, on editable cells. |
 | Escape | Cancel an edit, or collapse a range to the active cell. |
 | Alt+ArrowDown | Open the column menu for the active column. |
+| Space | Toggle a boolean cell. |
 
-In an editor, Enter commits and moves down, Tab commits and moves right, and Escape cancels. Losing focus commits.
+In right to left, Arrow Left and Arrow Right swap, so each key moves the way it points. In an editor, Enter commits and moves down, Tab commits and moves right, and Escape cancels. Losing focus commits.
 
 ### Themes and variables
 
@@ -1451,10 +1455,8 @@ The element does not have these React grid features:
 - Keyboard navigation inside the header row. Use Alt+ArrowDown for the column menu.
 - Pinned top and bottom rows, and master-detail rows. Both are in the engine state and are not drawn.
 - `renderCell`, `cellRenderer`, `renderDetailRow` and the built-in renderers for badge, progress, rating, sparkline and boolean cells. Those cells show their formatted text. `cellStyle`, `tooltip` and `flashOnChange` are not applied. `cellClass` is.
-- Cell validation. Validators do not run, and no messages show.
 - Cell spans and `autoMergeColumns`.
-- A loading overlay, and the error and retry state for server-side rows. A server-side data source loads rows as you scroll, and rows that have not arrived are drawn as blank bars.
-- Editors other than a text input. Select, date and boolean columns are edited as text.
+- Skeleton rows for server-side blocks that have not arrived. They are drawn as blank bars. The first load and a failed block show a loading message and an error with a Retry button.
 - Export as JSON or Markdown from the toolbar, and the export menu.
 - The aggregate row of the status bar beyond count, sum and average.
 
@@ -1464,7 +1466,7 @@ The element does not have these React grid features:
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` takes `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` takes `{date}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` takes `{date}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`.
 
 The chart, Kanban, Gantt and calendar keys also apply when those components are used alone, through their own `localeText` prop. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -1577,6 +1579,7 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `ascending` | ascending |
 | `descending` | descending |
 | `toolbarLabel` | Grid toolbar |
+| `defaultColumnTitle` | Col {n} |
 | `formulaLabel` | Formula |
 | `sheetTabsLabel` | Sheets |
 | `addSheet` | Add sheet |

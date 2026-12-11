@@ -101,6 +101,37 @@ test.describe('custom element in a plain HTML page', () => {
     expect(Math.abs(totalBox!.x + totalBox!.width - (gridBox!.x + gridBox!.width))).toBeLessThan(20);
   });
 
+  test('draws right to left with pinned columns, scrolling and arrow keys mirrored', async ({ page }) => {
+    await openPlain(page, '?dir=rtl');
+    const box = (await viewport(page).boundingBox())!;
+    // The column pinned to the start sits on the right, the one pinned to the end on the left
+    const id = (await header(page, 'id').boundingBox())!;
+    const total = (await header(page, 'total').boundingBox())!;
+    expect(Math.abs(id.x + id.width - (box.x + box.width))).toBeLessThan(20);
+    expect(Math.abs(total.x - box.x)).toBeLessThan(20);
+    const keys = () =>
+      page.locator('cobalt-grid .hrow:first-child [role="columnheader"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-col-key')));
+    expect(await keys()).toContain('name');
+    expect(await keys()).not.toContain('x30');
+
+    // Scrolling towards the end gives a negative scrollLeft
+    await scrollTo(page, { left: -3500 });
+    expect(await viewport(page).evaluate((el) => el.scrollLeft)).toBeLessThan(0);
+    expect(await keys()).not.toContain('name');
+    expect(await keys()).toContain('x30');
+    const after = (await header(page, 'id').boundingBox())!;
+    expect(Math.abs(after.x - id.x)).toBeLessThan(2);
+    await scrollTo(page, { left: 0 });
+
+    await cell(page, 2, 3).click();
+    await expect(cell(page, 2, 3)).toHaveClass(/active/);
+    await page.keyboard.press('ArrowRight');
+    await expect(cell(page, 2, 2)).toHaveClass(/active/);
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect(cell(page, 2, 4)).toHaveClass(/active/);
+  });
+
   test('column menu sorts, pins and hides', async ({ page }) => {
     await openPlain(page, '?rows=2000&cols=12');
     await header(page, 'qty').hover();

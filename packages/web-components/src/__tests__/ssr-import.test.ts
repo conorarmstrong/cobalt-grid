@@ -2,8 +2,12 @@
 import { describe, expect, it } from 'vitest';
 
 describe('@cobalt-grid/web-components on a server', () => {
-  it('cannot be imported without a DOM, so it must load on the client only', async () => {
+  it('can be imported without a DOM and registers nothing', async () => {
     expect(typeof HTMLElement).toBe('undefined');
-    await expect(import('../index')).rejects.toThrow(/HTMLElement/);
+    expect(typeof customElements).toBe('undefined');
+    const mod = await import('../index');
+    expect(typeof mod.CobaltGridElement).toBe('function');
+    expect(typeof mod.defineCobaltGridElement).toBe('function');
+    expect(() => mod.defineCobaltGridElement()).not.toThrow();
   });
 });

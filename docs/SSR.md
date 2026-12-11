@@ -194,9 +194,9 @@ Create a `SyncClient` in the browser, in an effect or in a client component, not
 
 ## The custom element
 
-`@cobalt-grid/web-components` cannot be imported on a server. The module defines `class CobaltGridElement extends HTMLElement` and registers the element as it loads, so a Node import throws `ReferenceError: HTMLElement is not defined`. `packages/web-components/src/__tests__/ssr-import.test.ts` checks this.
+`@cobalt-grid/web-components` can be imported on a server. With no `HTMLElement` the module exports the class over an empty base and registers nothing, so the import does not throw. The element cannot be created or rendered on a server. `packages/web-components/src/__tests__/ssr-import.test.ts` checks this.
 
-Load it from the browser only. In a Next.js client component:
+Register it in the browser only. In a Next.js client component:
 
 ```tsx
 'use client';
@@ -211,4 +211,4 @@ export function WithGridElement() {
 }
 ```
 
-`createElement` avoids a TypeScript error for the unknown tag. The server renders an empty `<cobalt-grid>` tag, and the element fills in after the import. In other frameworks, use a dynamic `import()` inside a browser-only hook such as `onMount` or `ngAfterViewInit`. The custom element has no server rendering of its own. If you need rows in the HTML, use the React grid.
+The import registers the tag in the browser. `createElement` avoids a TypeScript error for the unknown tag. The server renders an empty `<cobalt-grid>` tag, and the element fills in after the import. In other frameworks, use a dynamic `import()` inside a browser-only hook such as `onMount` or `ngAfterViewInit`. The custom element has no server rendering of its own. If you need rows in the HTML, use the React grid.

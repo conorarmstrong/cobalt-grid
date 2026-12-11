@@ -1,6 +1,6 @@
 import { numberToEditText, serializeRangeToTSV, type CellAddress, type CellRange } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
-import type { Rect } from './layout.js';
+import { columnStepForKey, type Rect } from './layout.js';
 
 export function normalizeRect(range: CellRange): Rect {
   return {
@@ -24,6 +24,8 @@ export interface SelectionHooks {
   startEdit(rowIndex: number, colIndex: number, initial?: string): boolean;
   openColumnMenu(colIndex: number): void;
   toggleRow(rowIndex: number): void;
+  /** Flips a boolean cell. False when the cell is not an editable boolean. */
+  toggleBoolean(rowIndex: number, colIndex: number): boolean;
   /** Rows that fit in the viewport, for PageUp and PageDown */
   pageRows(): number;
 }
@@ -140,11 +142,11 @@ export class SelectionController<T extends Record<string, unknown>> {
         target = [mod ? rCount - 1 : cursor.rowIndex + 1, cursor.colIndex];
         break;
       case 'ArrowLeft':
-        target = [cursor.rowIndex, mod ? 0 : cursor.colIndex - 1];
+      case 'ArrowRight': {
+        const step = columnStepForKey(key, this.ctx.isRtl());
+        target = [cursor.rowIndex, mod ? (step > 0 ? cCount - 1 : 0) : cursor.colIndex + step];
         break;
-      case 'ArrowRight':
-        target = [cursor.rowIndex, mod ? cCount - 1 : cursor.colIndex + 1];
-        break;
+      }
       case 'Home':
         target = [mod ? 0 : cursor.rowIndex, 0];
         break;
@@ -197,6 +199,10 @@ export class SelectionController<T extends Record<string, unknown>> {
         return true;
       }
       return false;
+    }
+    if (key === ' ' && !mod && !e.altKey && this.hooks.toggleBoolean(active.rowIndex, active.colIndex)) {
+      e.preventDefault();
+      return true;
     }
     // Typing replaces the cell content, like a spreadsheet
     if (key.length === 1 && !mod && !e.altKey) {

@@ -10,9 +10,10 @@ import {
   exportToXlsxBytes,
   isTreeAggregateCell,
   isFormulaError,
+  getCellValue,
   normalizeNumberText,
-  numberToEditText,
-  toISODate,
+  revalidateGridRows,
+  validateGridRows,
   type CellRange,
   type ColumnDef,
   type GridRow,
@@ -21,9 +22,18 @@ import {
 import { BodyRenderer, type EditingState } from './body.js';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
-import { buildEditor, coerceEditValue, type EditExit } from './editor.js';
+import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { HeaderRenderer } from './header.js';
-import { MAX_VIEWPORT_PX, computeLayout, computeRowScale, type GridLayout, type RowScale } from './layout.js';
+import {
+  MAX_VIEWPORT_PX,
+  computeLayout,
+  computeRowScale,
+  resolveDirection,
+  toLogicalScrollLeft,
+  toNativeScrollLeft,
+  type GridLayout,
+  type RowScale,
+} from './layout.js';
 import { createTranslator, type LocaleText, type Translate } from './locale.js';
 import { MenuController } from './menu.js';
 import { Pager } from './pager.js';
@@ -68,13 +78,17 @@ function firstChangedKey(a: Record<string, unknown>, b: Record<string, unknown>)
   return undefined;
 }
 
+// On a server there is no HTMLElement. The class still exists, over an empty base, so the
+// module can be imported. It is never constructed there and nothing is registered.
+const ElementBase = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement) as typeof HTMLElement;
+
 /**
  * Framework-agnostic <cobalt-grid> Custom Element.
  * Works natively in HTMX, Angular, Vue, Svelte, Solid, and plain HTML/JS.
  */
-export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends HTMLElement {
+export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends ElementBase {
   public static get observedAttributes(): string[] {
-    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'row-height', 'locale', 'currency'];
+    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'row-height', 'locale', 'currency', 'dir'];
   }
 
   private shadow: ShadowRoot;
@@ -84,6 +98,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private unsub: (() => void) | null = null;
   private unsubRows: (() => void) | null = null;
   private resizeObserver: ResizeObserver | null = null;
+  private dirObserver: MutationObserver | null = null;
+  private rtl = false;
   private editing: EditingState | null = null;
   private shellMounted = false;
   private tr: Translate = createTranslator();
@@ -94,10 +110,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private searchInputEl!: HTMLInputElement;
   private clearFiltersBtn!: HTMLButtonElement;
   private columnsBtn!: HTMLButtonElement;
+  private exportBtns: HTMLButtonElement[] = [];
   private toolbarEl!: HTMLDivElement;
   private gridEl!: HTMLDivElement;
   private viewportEl!: HTMLDivElement;
   private overlayEl!: HTMLDivElement;
+  private retryBtn!: HTMLButtonElement;
   private statusRows!: HTMLSpanElement;
   private statusSelection!: HTMLSpanElement;
   private liveEl!: HTMLDivElement;
@@ -127,11 +145,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.ctx = {
       engine: this.engine,
       t: (key, vars) => this.tr(key, vars),
+      num: (n, options) => n.toLocaleString(this.getAttribute('locale') || undefined, options),
       uid: this.uid,
       emit: (name, detail) => this.emit(name, detail),
       evaluateCell: (r, c) => this.evaluateCell(r, c),
       isEditable: (col, row) => this.isEditable(col, row),
       focusGrid: () => this.focusGrid(),
+      isRtl: () => this.rtl,
+      setCellValue: (row, col, value) => this.commitValue(row, col, value),
     };
   }
 
@@ -144,6 +165,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         const s = this.engine.getState();
         this.sheet.setData(s.rawRows, s.columns);
         this.sheet.bindLoaded(event.added.map((a) => a.row));
+        this.runValidation(event.added.map((a) => a.row.id));
       }
       this.emit('cobalt-rows-changed', { ...event });
     });
@@ -171,6 +193,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     this.syncAttributes();
     this.render();
+    if (typeof MutationObserver !== 'undefined') {
+      // An ancestor's dir can change without any attribute on the element changing
+      this.dirObserver = new MutationObserver(() => {
+        if (this.updateDirection()) this.render();
+      });
+      this.dirObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'], subtree: true });
+    }
     if (inlineError !== undefined) this.failLoad(inlineError, null);
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -191,6 +220,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.unsubRows = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    this.dirObserver?.disconnect();
+    this.dirObserver = null;
     if (this.shellMounted) this.menu.close(false);
   }
 
@@ -209,7 +240,26 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private appliedQs: string | null = null;
   private appliedPagination = '';
 
+  /** The element's `dir`, else the direction it inherits. Returns true when it changed. */
+  private updateDirection(): boolean {
+    let inherited: string | null = null;
+    const own = this.getAttribute('dir');
+    if (own !== 'rtl' && own !== 'ltr') {
+      const up = this.parentElement;
+      inherited = up?.closest('[dir="rtl"],[dir="ltr"]')?.getAttribute('dir') ?? (up ? getComputedStyle(up).direction : null);
+    }
+    const rtl = resolveDirection(own, inherited) === 'rtl';
+    if (rtl === this.rtl) return false;
+    this.rtl = rtl;
+    if (this.shellMounted) {
+      this.wrapEl.setAttribute('dir', rtl ? 'rtl' : 'ltr');
+      this.viewportEl.scrollLeft = 0;
+    }
+    return true;
+  }
+
   private syncAttributes(): void {
+    this.updateDirection();
     const locale = this.getAttribute('locale') ?? undefined;
     const currency = this.getAttribute('currency') ?? undefined;
     const format = `${locale ?? ''}|${currency ?? ''}`;
@@ -249,7 +299,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const headerCells = Array.from(table.querySelectorAll('thead th, tr:first-child th'));
     const used = new Set<string>();
     const columns: ColumnDef<T>[] = headerCells.map((th, i) => {
-      const title = th.textContent?.trim() || `Col ${i + 1}`;
+      const title = th.textContent?.trim() || this.tr('defaultColumnTitle', { n: i + 1 });
       const base =
         th.getAttribute('data-key') ||
         title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '') ||
@@ -344,6 +394,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         throw new Error('Expected an array of rows, or an object with a rows array');
       }
       this.lastLoadError = null;
+      this.runValidation();
       if (this.shellMounted) this.render();
       this.emit('cobalt-load', { url, rowCount: this.engine.getState().rawRows.length });
       return true;
@@ -458,7 +509,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (!col) return;
     const cell = Array.from(this.header.el.querySelectorAll<HTMLElement>('[data-col-key]')).find((h) => h.dataset.colKey === colKey);
     const r = (cell ?? this.gridEl).getBoundingClientRect();
-    this.menu.openColumnMenu(col, { x: r.left, y: r.bottom });
+    this.menu.openColumnMenu(col, { x: this.rtl ? r.right : r.left, y: r.bottom });
   }
 
   public closeMenu(): void {
@@ -499,6 +550,27 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private bindLoaded(): void {
     const s = this.syncSheet();
     this.sheet.bindLoaded(s.rawRows);
+    this.runValidation();
+  }
+
+  /** Runs column validators on every row, or only on the rows given, as the React grid does */
+  private runValidation(rowIds?: Array<GridRow<T>['id']>): void {
+    const s = this.engine.getState();
+    if (!s.columns.some((c) => c.validators && c.validators.length > 0)) {
+      if (Object.keys(s.validationErrors).length > 0) this.engine.setValidationErrors({});
+      return;
+    }
+    const value = (row: GridRow<T>, col: ColumnDef<T>) => getCellValue(row, col);
+    if (rowIds) {
+      const changed: GridRow<T>[] = [];
+      for (const id of new Set(rowIds)) {
+        const row = this.engine.getRowById(id);
+        if (row) changed.push(row);
+      }
+      this.engine.setValidationErrors(revalidateGridRows(s.validationErrors, changed, s.columns, value));
+      return;
+    }
+    this.engine.setValidationErrors(validateGridRows(s.rawRows, s.columns, value));
   }
 
   /** Rows with every formula written as A1 text, for an export */
@@ -532,7 +604,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (this.shellMounted) return;
     this.shellMounted = true;
 
-    const wrap = el('div', 'wrap');
+    const wrap = el('div', 'wrap', { dir: this.rtl ? 'rtl' : 'ltr' });
     this.wrapEl = wrap;
 
     const toolbar = el('div', 'toolbar', { role: 'toolbar' });
@@ -548,31 +620,29 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.columnsBtn = el('button', 'btn', { type: 'button', 'aria-haspopup': 'dialog' });
     this.columnsBtn.addEventListener('click', () => {
       const r = this.columnsBtn.getBoundingClientRect();
-      this.menu.openColumnsPanel({ x: r.left, y: r.bottom + 2 });
+      this.menu.openColumnsPanel({ x: this.rtl ? r.right : r.left, y: r.bottom + 2 });
     });
     actions.append(this.clearFiltersBtn, this.columnsBtn);
 
     const csvBtn = el('button', 'btn', { type: 'button' });
-    csvBtn.textContent = 'CSV';
     csvBtn.addEventListener('click', () => {
       const csv = this.exportCSV();
       this.emit('cobalt-export', { format: 'csv', content: csv });
       this.download(csv, 'text/csv', 'cobalt-grid.csv');
     });
     const xlsxBtn = el('button', 'btn', { type: 'button' });
-    xlsxBtn.textContent = 'XLSX';
     xlsxBtn.addEventListener('click', () => {
       const bytes = this.exportXLSX();
       this.emit('cobalt-export', { format: 'xlsx', byteLength: bytes.length });
       this.download(bytes.buffer as ArrayBuffer, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'cobalt-grid.xlsx');
     });
     const pdfBtn = el('button', 'btn', { type: 'button' });
-    pdfBtn.textContent = 'PDF';
     pdfBtn.addEventListener('click', () => {
       const bytes = this.exportPDF();
       this.emit('cobalt-export', { format: 'pdf', byteLength: bytes.length });
       this.download(bytes.buffer as ArrayBuffer, 'application/pdf', 'cobalt-grid.pdf');
     });
+    this.exportBtns = [csvBtn, xlsxBtn, pdfBtn];
     actions.append(csvBtn, xlsxBtn, pdfBtn);
     toolbar.appendChild(actions);
     wrap.appendChild(toolbar);
@@ -590,6 +660,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.body = new BodyRenderer<T>(this.ctx, (row, col, ri, ci, initial) => this.makeEditor(row, col, ri, ci, initial));
     viewport.append(this.header.el, this.body.el);
     this.overlayEl = el('div', 'overlay', { role: 'status' });
+    this.retryBtn = el('button', 'btn', { type: 'button' });
+    this.retryBtn.addEventListener('click', () => this.engine.refreshServerSide());
     grid.appendChild(viewport);
     // Beside the grid, because an ARIA grid may hold only rows and row groups
     const box = el('div', 'gridbox');
@@ -623,6 +695,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         if (col && col.suppressMenu !== true) this.openColumnMenu(col.key);
       },
       toggleRow: (r) => this.toggleRow(r),
+      toggleBoolean: (r, c) => this.toggleBoolean(r, c),
       pageRows: () => Math.max(1, Math.floor(this.bodyHeight / this.engine.getDefaultRowHeight()) - 1),
     });
     this.wireEvents();
@@ -636,6 +709,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.toolbarEl.setAttribute('aria-label', t('toolbarLabel'));
     this.clearFiltersBtn.textContent = t('clearFilters');
     this.columnsBtn.textContent = t('columns');
+    this.exportBtns[0].textContent = t('exportCsv');
+    this.exportBtns[1].textContent = t('exportXlsx');
+    this.exportBtns[2].textContent = t('exportPdf');
     this.pager.relabel();
     this.header.reset();
   }
@@ -660,12 +736,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     };
 
     body.el.addEventListener('mousedown', (e) => {
-      if (isFormField(e.target) || (e.target instanceof Element && e.target.closest('.tog'))) return;
+      const check = e.target instanceof Element && e.target.closest('.cell-check') !== null;
+      if ((isFormField(e.target) && !check) || (e.target instanceof Element && e.target.closest('.tog'))) return;
       const hit = hitOf(e.target);
       if (!hit) return;
       this.selection.onMouseDown(e, hit);
       this.focusGrid();
-      e.preventDefault();
+      // A checkbox needs its default action to toggle
+      if (!check) e.preventDefault();
     });
     body.el.addEventListener('mouseover', (e) => {
       const hit = hitOf(e.target);
@@ -746,24 +824,41 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     return this.sheet.bind(text);
   }
 
-  private makeEditor(row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string): HTMLInputElement {
-    const raw = this.displayValue(row, col);
-    const rawText = raw == null ? '' : typeof raw === 'number' ? numberToEditText(raw, col.locale) : raw instanceof Date ? (toISODate(raw) ?? '') : String(raw);
+  /** Stores a value from the user, validates the row and tells the host. */
+  private commitValue(row: GridRow<T>, col: ColumnDef<T>, typed: unknown): void {
+    // A formula is stored with its references bound to rows and columns
+    const value = typeof typed === 'string' && typed.startsWith('=') ? this.bindTyped(typed) : typed;
+    this.engine.updateCell(row.id, col.key, value);
+    this.runValidation([row.id]);
+    this.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
+  }
+
+  private toggleBoolean(rowIndex: number, colIndex: number): boolean {
+    const s = this.engine.getState();
+    const row = s.visibleRows[rowIndex];
+    const col = s.visibleColumns[colIndex];
+    if (!row || !col || col.dataType !== 'boolean' || !this.isEditable(col, row)) return false;
+    const raw = getCellValue(row, col);
+    if (typeof raw === 'string' && raw.startsWith('=')) return false;
+    this.commitValue(row, col, !toBoolean(raw));
+    return true;
+  }
+
+  private makeEditor(row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string): HTMLInputElement | HTMLSelectElement {
+    const rawText = editText(this.displayValue(row, col), col);
     const finish = () => {
       this.editing = null;
     };
     return buildEditor(
+      col,
       initial ?? rawText,
+      initial !== undefined,
       (text: string, exit: EditExit) => {
         finish();
         if (text === rawText) {
           this.paint();
         } else {
-          const typed = coerceEditValue(col, text);
-          // A formula is stored with its references bound to rows and columns
-          const value = typeof typed === 'string' && typed.startsWith('=') ? this.bindTyped(typed) : typed;
-          this.engine.updateCell(row.id, col.key, value);
-          this.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
+          this.commitValue(row, col, coerceEditValue(col, text));
         }
         if (exit === 'enter') this.selection.select(rowIndex + 1, colIndex);
         else if (exit === 'tab') this.selection.select(rowIndex, colIndex + 1);
@@ -790,7 +885,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   private startResize(e: MouseEvent, col: ColumnDef<T>, width: number): void {
     const startX = e.clientX;
-    const move = (ev: MouseEvent) => this.engine.setColumnWidth(col.key, width + ev.clientX - startX);
+    const move = (ev: MouseEvent) => this.engine.setColumnWidth(col.key, width + (this.rtl ? startX - ev.clientX : ev.clientX - startX));
     const up = () => {
       document.removeEventListener('mousemove', move, true);
       document.removeEventListener('mouseup', up, true);
@@ -867,8 +962,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       const viewW = Math.max(0, vp.clientWidth - this.layout.leftWidth - this.layout.rightWidth);
       const left = info.offset;
       const right = left + info.width;
-      if (left < vp.scrollLeft) vp.scrollLeft = left;
-      else if (viewW > 0 && right > vp.scrollLeft + viewW) vp.scrollLeft = right - viewW;
+      const at = toLogicalScrollLeft(vp.scrollLeft, this.rtl, vp);
+      if (left < at) vp.scrollLeft = toNativeScrollLeft(left, this.rtl, vp);
+      else if (viewW > 0 && right > at + viewW) vp.scrollLeft = toNativeScrollLeft(right - viewW, this.rtl, vp);
     }
   }
 
@@ -896,7 +992,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       this.colAxis.update({ count: widths.length, defaultSize: 150, getItemSize: (i) => widths[i], overscan: 3 });
     }
     const centerViewport = Math.max(0, width - layout.leftWidth - layout.rightWidth);
-    const colRange = this.colAxis.getRange(vp.scrollLeft, centerViewport);
+    const colRange = this.colAxis.getRange(toLogicalScrollLeft(vp.scrollLeft, this.rtl, vp), centerViewport);
     const centerVisible = colRange.items.map((item) => layout.center[item.index]).filter(Boolean);
 
     const rowWidth = Math.max(layout.totalWidth, width);
@@ -928,7 +1024,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     });
 
     // An editor whose cell was recycled or scrolled away is gone, so leave edit mode or the keyboard stays dead
-    if (this.editing && !this.body.getCellEl(this.editing.rowIndex, this.editing.colIndex)?.querySelector('input.cell-input')) {
+    if (this.editing && !this.body.getCellEl(this.editing.rowIndex, this.editing.colIndex)?.querySelector('.cell-input')) {
       this.editing = null;
     }
 
@@ -958,14 +1054,25 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     const empty = rowCount === 0 && !state.serverSide.enabled;
     const failed = this.lastLoadError !== null && state.totalRowCount === 0;
-    this.overlayEl.hidden = !empty;
+    const ss = state.serverSide;
+    const blockError = ss.enabled ? ss.error : null;
+    const firstLoad = ss.enabled && ss.initialLoad && blockError === null;
+    this.overlayEl.hidden = !(empty || blockError !== null || firstLoad);
     this.overlayEl.style.top = `${this.header.el.offsetHeight || FALLBACK_HEADER}px`;
-    this.overlayEl.textContent = !empty ? '' : failed ? t('loadError') : t(state.totalRowCount === 0 ? 'noRows' : 'noMatches');
+    this.overlayEl.setAttribute('role', blockError !== null ? 'alert' : 'status');
+    if (blockError !== null) {
+      this.retryBtn.textContent = t('retry');
+      const msg = el('span');
+      msg.textContent = `${t('loadError')}: ${blockError}`;
+      this.overlayEl.replaceChildren(msg, this.retryBtn);
+    } else {
+      this.overlayEl.textContent = firstLoad ? t('loading') : !empty ? '' : failed ? t('loadError') : t(state.totalRowCount === 0 ? 'noRows' : 'noMatches');
+    }
 
     this.statusRows.replaceChildren();
     const strong = el('strong');
-    strong.textContent = state.filteredRowCount.toLocaleString();
-    this.statusRows.append(`${t('rows')}: `, strong, ` / ${state.totalRowCount.toLocaleString()}`);
+    strong.textContent = this.ctx.num(state.filteredRowCount);
+    this.statusRows.append(`${t('rows')}: `, strong, ` / ${this.ctx.num(state.totalRowCount)}`);
     this.statusSelection.textContent = this.selectionSummary(state);
 
     this.paint();
@@ -980,7 +1087,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       cells += (n.r1 - n.r0 + 1) * (n.c1 - n.c0 + 1);
     }
     if (cells <= 1) return '';
-    let text = `${t('selected')}: ${cells.toLocaleString()}`;
+    let text = `${t('selected')}: ${this.ctx.num(cells)}`;
     if (cells <= MAX_STATS_CELLS) {
       let sum = 0;
       let numeric = 0;
@@ -996,7 +1103,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
           }
         }
       }
-      if (numeric > 1) text += `  ${t('sum')}: ${sum.toLocaleString()}  ${t('avg')}: ${(sum / numeric).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+      if (numeric > 1) text += `  ${t('sum')}: ${this.ctx.num(sum)}  ${t('avg')}: ${this.ctx.num(sum / numeric, { maximumFractionDigits: 2 })}`;
     }
     return text;
   }

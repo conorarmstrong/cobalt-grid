@@ -1,0 +1,156 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { ColumnDef } from '@cobalt-grid/core';
+import { CobaltGridElement, defineCobaltGridElement } from '../index';
+import { coerceEditValue, editText } from '../editor';
+
+defineCobaltGridElement();
+
+type Row = Record<string, unknown>;
+
+const q = (el: CobaltGridElement, sel: string) => el.shadowRoot!.querySelector(sel) as HTMLElement;
+const cell = (el: CobaltGridElement, ri: number, ci: number) => q(el, `.row[data-ri="${ri}"] .cell[data-ci="${ci}"]`);
+const press = (el: CobaltGridElement, key: string) =>
+  q(el, '.grid').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+const columns: ColumnDef<Row>[] = [
+  { key: 'rate', title: 'Rate', dataType: 'percent' },
+  { key: 'done', title: 'Done', dataType: 'boolean' },
+  {
+    key: 'stage',
+    title: 'Stage',
+    dataType: 'select',
+    options: [
+      { value: 1, label: 'One' },
+      { value: 2, label: 'Two' },
+    ],
+  },
+  { key: 'due', title: 'Due', dataType: 'date' },
+];
+
+function mount(rows: Row[] = [{ id: 1, rate: 0.125, done: false, stage: 1, due: '2026-03-04' }]): CobaltGridElement<Row> {
+  const el = document.createElement('cobalt-grid') as CobaltGridElement<Row>;
+  el.setAttribute('editable', '');
+  document.body.appendChild(el);
+  el.columns = columns;
+  el.rows = rows;
+  return el;
+}
+
+function open(el: CobaltGridElement, ri: number, ci: number): HTMLElement {
+  cell(el, ri, ci).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  return cell(el, ri, ci).querySelector('.cell-input') as HTMLElement;
+}
+
+const enter = (target: HTMLElement) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('percent values', () => {
+  const col = columns[0];
+  it('are typed as percentages', () => {
+    expect(coerceEditValue(col, '12.5')).toBe(0.125);
+    expect(coerceEditValue(col, '12.5%')).toBe(0.125);
+    expect(coerceEditValue(col, '1.1')).toBe(0.011);
+    expect(coerceEditValue(col, 'abc')).toBe('abc');
+  });
+
+  it('open as a percentage', () => {
+    expect(editText(0.125, col)).toBe('12.5%');
+    expect(editText(0.07, col)).toBe('7%');
+    expect(editText(0.1 + 0.2, col)).toBe('30%');
+  });
+
+  it('read the locale decimal mark', () => {
+    const de: ColumnDef<Row> = { ...col, locale: 'de-DE' };
+    expect(editText(0.125, de)).toBe('12,5%');
+    expect(coerceEditValue(de, '12,5')).toBe(0.125);
+  });
+
+  it('are left alone when the editor opens and Enter is pressed', () => {
+    const el = mount();
+    const edits: unknown[] = [];
+    el.addEventListener('cobalt-cell-edit', (e) => edits.push((e as CustomEvent).detail));
+    const input = open(el, 0, 0) as HTMLInputElement;
+    expect(input.value).toBe('12.5%');
+    enter(input);
+    expect(edits).toHaveLength(0);
+    expect(el.rows[0].data.rate).toBe(0.125);
+  });
+
+  it('store the typed number divided by 100', () => {
+    const el = mount();
+    const input = open(el, 0, 0) as HTMLInputElement;
+    input.value = '20';
+    enter(input);
+    expect(el.rows[0].data.rate).toBe(0.2);
+  });
+
+  it('leave other numeric columns as typed', () => {
+    expect(coerceEditValue({ key: 'n', title: 'N', dataType: 'number' }, '12.5')).toBe(12.5);
+  });
+});
+
+describe('editors by column type', () => {
+  it('uses a select for columns with options and stores the option value', () => {
+    const el = mount();
+    const select = open(el, 0, 2) as HTMLSelectElement;
+    expect(select.tagName).toBe('SELECT');
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['One', 'Two']);
+    expect(select.value).toBe('1');
+    select.value = '2';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(el.rows[0].data.stage).toBe(2);
+    expect(cell(el, 0, 2).querySelector('select')).toBeNull();
+  });
+
+  it('uses a date input and stores a date as the core coerces it', () => {
+    const el = mount();
+    const input = open(el, 0, 3) as HTMLInputElement;
+    expect(input.tagName).toBe('INPUT');
+    expect(input.type).toBe('date');
+    expect(input.value).toBe('2026-03-04');
+    input.value = '2026-05-06';
+    enter(input);
+    expect(String(el.rows[0].data.due)).toContain('2026-05-06');
+  });
+
+  it('draws a checkbox for a boolean cell and toggles it on a click', () => {
+    const el = mount();
+    const box = cell(el, 0, 1).querySelector('input[type=checkbox]') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(el.rows[0].data.done).toBe(true);
+    expect((cell(el, 0, 1).querySelector('input[type=checkbox]') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('reads text values such as "false" from a table as unchecked', () => {
+    const el = mount([{ id: 1, rate: 0, done: 'false', stage: 1, due: '' }]);
+    expect((cell(el, 0, 1).querySelector('input[type=checkbox]') as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('disables the checkbox when the cell cannot be edited', () => {
+    const el = mount();
+    el.removeAttribute('editable');
+    expect((cell(el, 0, 1).querySelector('input[type=checkbox]') as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('toggles a boolean cell with the space bar', () => {
+    const el = mount();
+    cell(el, 0, 1).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    press(el, ' ');
+    expect(el.rows[0].data.done).toBe(true);
+    press(el, ' ');
+    expect(el.rows[0].data.done).toBe(false);
+    expect(q(el, '.cell-input')).toBeNull();
+  });
+
+  it('does not start a text edit when space is pressed on another cell', () => {
+    const el = mount();
+    cell(el, 0, 0).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    press(el, ' ');
+    expect(q(el, '.cell-input')).toBeTruthy();
+  });
+});

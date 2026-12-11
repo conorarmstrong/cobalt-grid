@@ -58,15 +58,15 @@ export class Pager<T extends Record<string, unknown>> {
     const index = pagination.pageIndex;
     this.first.disabled = this.prev.disabled = index <= 0;
     this.next.disabled = this.last.disabled = index >= pageCount - 1;
-    this.label.textContent = `${t('page')} ${index + 1} ${t('of')} ${Math.max(1, pageCount)}`;
+    this.label.textContent = `${t('page')} ${this.ctx.num(index + 1)} ${t('of')} ${this.ctx.num(Math.max(1, pageCount))}`;
     this.sizeLabel.textContent = t('pageSize');
     const sizes = PAGE_SIZES.includes(pagination.pageSize) ? PAGE_SIZES : [...PAGE_SIZES, pagination.pageSize].sort((a, b) => a - b);
-    if (this.size.options.length !== sizes.length || Array.from(this.size.options).some((o, i) => o.value !== String(sizes[i]))) {
+    if (this.size.options.length !== sizes.length || Array.from(this.size.options).some((o, i) => o.value !== String(sizes[i]) || o.textContent !== this.ctx.num(sizes[i]))) {
       this.size.replaceChildren(
         ...sizes.map((n) => {
           const o = el('option');
           o.value = String(n);
-          o.textContent = String(n);
+          o.textContent = this.ctx.num(n);
           return o;
         })
       );

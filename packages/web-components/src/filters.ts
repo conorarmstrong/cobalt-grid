@@ -242,7 +242,7 @@ export function buildFilterPanel<T extends Record<string, unknown>>(ctx: GridCon
       const none = m.every((v) => !checked(v));
       allBox.checked = all;
       allBox.indeterminate = !all && !none;
-      allText.textContent = `${t('selectAll')} (${m.length.toLocaleString()})`;
+      allText.textContent = `${t('selectAll')} (${ctx.num(m.length)})`;
       list.replaceChildren(
         ...shown.map((v) => {
           const label = el('label', 'ck');
