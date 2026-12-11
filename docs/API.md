@@ -194,9 +194,9 @@ interface RemoteCursor {
 | `grouping` | `Partial<GroupingState>` | `{ columns: [], expandedGroups: {}, defaultExpanded: true }` | Initial value, or controlled with `onGroupingChange`. See [Controlled props](#controlled-props). |
 | `treeData` | `Partial<TreeDataConfig<T>>` | `{ enabled: false, defaultExpanded: true }` | Initial value only. |
 | `pivot` | `Partial<PivotConfig>` | `{ enabled: false, showRowTotals: true, showGrandTotal: true }` | Initial value, or controlled with `onPivotChange`. See [Controlled props](#controlled-props). |
-| `masterDetail` | `Partial<MasterDetailConfig<T>>` | `{ enabled: false, detailHeight: 220 }` | Initial value only. There is no engine setter, so it cannot change after mount. |
+| `masterDetail` | `Partial<MasterDetailConfig<T>>` | `{ enabled: false, detailHeight: 220 }` | Initial value only in the React component. The engine has `setMasterDetail`, which the element uses. |
 | `maxUndoHistory` | `number` | `100` | Initial value only. |
-| `serverSide` | `ServerDataSource<T>` | none | Initial value only. Create the data source once, for example with `useMemo`. |
+| `serverSide` | `ServerDataSource<T>` | none | Initial value only. Create the data source once, for example with `useMemo`. The engine has `setServerSide` to swap it later. |
 
 "Initial value only" means the engine is created once from the first render's props. To change these later, call the engine through `apiRef` or `onGridReady`, for example `api.engine.setPivot({ enabled: true, ... })`.
 
@@ -812,6 +812,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | `toggleTreeNodeExpanded` | `(nodeId: string) => void` | Flips one tree node. |
 | `setPivot` | `(pivot: Partial<PivotConfig>) => void` | Merges pivot settings. |
 | `toggleMasterRowExpanded` | `(rowId: RowId) => void` | Opens or closes a master row's detail. |
+| `setMasterDetail` | `(config: Partial<MasterDetailConfig<T>>) => void` | Merges master-detail settings: `enabled`, `detailHeight` and `isRowMaster`. Rows are worked out again. |
 
 ### Layout
 
@@ -829,6 +830,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | Method | Signature | Description |
 | --- | --- | --- |
 | `ensureRowsLoaded` | `(startRow: number, endRow: number) => void` | Loads the blocks covering both inclusive row indexes. Safe to call on every scroll frame. |
+| `setServerSide` | `(source: ServerDataSource<T> \| null) => void` | Swaps the data source after the engine was made. The cached blocks are dropped, answers still in flight are ignored and the first block loads at once. `null` goes back to client-side rows. |
 | `refreshServerSide` | `() => void` | Drops every cached block and refetches the current viewport. |
 | `updateServerRow` | `(rowId: RowId, patch: Partial<T>) => boolean` | Merges `patch` into a loaded row, found by key, without a refetch. Returns `false` when no cached block holds the row. |
 | `markServerBlocksStale` | `(blocks?: number[]) => void` | Marks cached blocks stale, all of them when `blocks` is omitted. Their old rows stay on screen. Stale blocks in view refetch at once and the rest when next in view. The scroll position is kept. A failed refetch keeps the old rows and the stale mark. |
@@ -1393,6 +1395,10 @@ What it has:
 - Right to left. The element follows its `dir` attribute, or the direction it inherits, and mirrors the layout, pinned columns, scrolling, arrow keys, resize and menus.
 - Seven themes, the same variables as the React grid, and `localeText`.
 - ARIA grid semantics that match the React grid.
+- Built-in cells for `badge`, `progress`, `rating`, `sparkline` and `select` columns, `cellStyle`, `tooltip` and `flashOnChange`, and custom cells through `renderCell` or `mountCell`. See [Cell renderers](#cell-renderers).
+- Cell spans (`colSpan`, `rowSpan`) and `autoMergeColumns`, pinned top and bottom rows, and master-detail rows.
+- Column group bands (`groupHeader`) that collapse, column reorder by dragging a header, and the group panel with a sticky group label.
+- Keyboard movement in the header rows, skeleton rows for server-side blocks that have not arrived, and a `serverSide` property.
 
 What it does not have is listed in [Not in the element](#not-in-the-element). See also [Getting started](GETTING_STARTED.md#the-custom-element) and [Theming](THEMING.md#the-custom-element).
 
@@ -1408,6 +1414,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `editable` | boolean attribute | Makes every cell editable. Also sets `editable` on columns created from a table or from `src`. |
 | `locale`, `currency` | string | As the grid options of the same name. `locale` also sets the number format of the counts in the status bar and the pager. |
 | `dir` | `'ltr' \| 'rtl' \| 'auto'` | Direction. `auto`, or no attribute, follows the direction the element inherits, and changes when an ancestor's `dir` changes. |
+| `group-panel` | boolean attribute | Shows the strip above the grid where a header is dropped to group by that column. Each grouped column is a chip with a button to remove it. The column menu also gets a Group by item. |
 | `floating-filters` | boolean attribute | Shows a row of filter inputs under the header. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`. Numbers and dates accept `>5`, `>=5`, `<5`, `<=5`, `=5`, `!=5` and `5..10`. Columns with `options` get a select. |
 | `zoom` | number | How large the sheet is drawn, from `0.5` to `2`. Default `1`. |
 | `zoom-control` | boolean | Lets the user zoom, with Ctrl and the mouse wheel over the sheet, and with a slider in the status bar. |
@@ -1421,6 +1428,10 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `columns` | `ColumnDef[]` | Get or set. |
 | `rows` | set: `Array<T \| GridRow<T>>`, get: `GridRow<T>[]` | Setting wraps plain objects. Getting returns the stored rows. |
 | `zoom` | `number` | Get or set the zoom, from `0.5` to `2`. |
+| `serverSide` | `ServerDataSource<T> \| null` | Get or set. The element asks the source for blocks of rows as the user scrolls and draws skeleton bars for rows that have not arrived. Set it before or after the element is in the page, and set it again to replace it. `null` goes back to `rows`. Sort, filter and search go to the source, as in the React grid. |
+| `renderDetailRow` | `(row: GridRow<T>, el: HTMLElement) => string \| Node \| null \| void \| (() => void)` | Get or set. Draws the panel of an expanded master-detail row into `el`. It may return text or a node to place there, or a function that cleans up when the panel is recycled. Setting it turns master-detail on, and a toggle appears in the first column. Without it, `masterDetail` alone shows the row as JSON. |
+| `masterDetail` | `Partial<MasterDetailConfig<T>>` | Get or set. `enabled`, `detailHeight` (default 220) and `isRowMaster`, as the React grid's `masterDetail`. |
+| `autoMergeColumns` | `string[]` | Get or set. Column keys whose equal, vertically neighbouring cells draw as one tall cell. Empty cells and group rows never merge. |
 | `gridEngine` | `GridEngine<T>` | Read-only access to the engine, for anything the element does not expose. |
 | `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. Keys the element does not use are ignored. It uses the search, filter, column menu, pager, announcement, `loading`, `retry`, `loadError` and export keys. The export buttons read `exportCsv`, `exportXlsx` and `exportPdf`, which default to `CSV`, `XLSX` and `PDF` in the element, not the longer text the React grid shows. A column made from an untitled table header reads `defaultColumnTitle`, which is `Col {n}` and is used by the element only. See [localeText keys](#localetext-keys). |
 
@@ -1467,6 +1478,41 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-zoom-change` | `{ zoom }` | The user zooms. Setting `zoom` does not raise it. |
 | `cobalt-load-error` | `{ url, error, message }` | A load failed, or inline JSON did not parse (`url` is `null`). Rows already shown stay. The error is also on `el.loadError`. |
 
+### Cell renderers
+
+These columns draw something other than text. Pinned rows use the same cells.
+
+| Column setting | Draws |
+| --- | --- |
+| `dataType: 'badge'` | A pill with the label of the matching `options` entry, tinted by its `color`. |
+| `dataType: 'progress'` | A bar and a percentage, from 0 to 100. |
+| `dataType: 'rating'` | Up to five stars. |
+| `dataType: 'sparkline'` | A line, area, bar or win and loss chart from an array of numbers, set by `sparkline`. |
+| `dataType: 'select'` | The label of the matching `options` entry. |
+| `cellStyle(value, row)` | Inline style properties on the cell. Layout properties such as `width` are left to the grid. |
+| `tooltip(value, row)` | The cell's `title`. A validation message wins. |
+| `flashOnChange` | A short colour wash when the value changes while the row stays. Green for up and red for down. It is off with `prefers-reduced-motion`. |
+| `renderCell(params)` | Text, a `Node`, or `null` for an empty cell. Returning `undefined` draws the default. It runs again when the cell shows new data. |
+| `mountCell(el, params)` and `unmountCell(el)` | A framework owns the cell. `mountCell` runs when the cell first shows the column and again each time it shows new data. `unmountCell` runs when the cell stops showing the column, because the columns changed or the row went away. |
+
+`params` is `{ value, formattedValue, row, column, rowIndex, colIndex }`, the same as the React grid's renderer params. Strings go in as text, never as HTML, so data cannot add markup. A cell with none of these settings is drawn as plain text, as before. Group rows ignore custom renderers.
+
+The code for the built-in cells, `renderCell`, `cellStyle` and the flash loads the first time a column needs it, so a grid of plain text columns does not download it. Until it arrives, those cells show their formatted text. If it cannot load, they keep showing text and the grid works as before.
+
+The Vue wrapper turns a `cell-<key>` slot into `mountCell` for you, and a `detail` slot into `renderDetailRow`. The [Angular guide](guides/angular.md#angular-templates-in-cells) does the same with `cellTemplates`.
+
+Types: `ElementColumn<T>` is `ColumnDef<T>` with `renderCell`, `mountCell` and `unmountCell`. `CellRendererParams<T>` is the `params` object. `DetailRenderer<T>` is the type of `renderDetailRow`.
+
+### Spans, pinned rows, detail rows and bands
+
+- A column's `colSpan(row, rowIndex)` and `rowSpan(row, rowIndex)` merge cells, and `autoMergeColumns` merges equal neighbours. The covered cells are not drawn. A grid with spans draws every centre column, not only the ones in view. Spans are not worked out for server-side rows.
+- `gridEngine.setPinnedTopRows(rows)` and `setPinnedBottomRows(rows)` draw rows that stay in view. Pinned top rows sit under the header. Pinned bottom rows sit at the foot of the scrolling area. Their cells are not selectable or editable, and formulas in them are shown as typed.
+- Group rows draw their label once, held at the start edge while the rows scroll sideways. The toggle and label are in `.gov`, not in a cell.
+- A column with `groupHeader` gets a band above the header row. Neighbouring columns with the same name share one band, and a band does not cross a pinned edge. A band over more than one column collapses to its first column when clicked, and opens again. A `groupHeader` that is an array of names uses its first name.
+- Drag a header onto another to move the column. A line shows where it will land. The drop goes before or after the target by which half the pointer is over, mirrored in right to left. A column with `reorderable: false` does not drag.
+
+The group bands, the header keys and the group panel are in a module that loads when a column has a `groupHeader`, when `group-panel` is set, or when the grid first takes focus.
+
 ### Keyboard
 
 The grid takes focus as one tab stop. The active cell is exposed through `aria-activedescendant`.
@@ -1486,6 +1532,7 @@ The grid takes focus as one tab stop. The active cell is exposed through `aria-a
 | Escape | Cancel an edit, or collapse a range to the active cell. |
 | Alt+ArrowDown | Open the column menu for the active column. |
 | Space | Toggle a boolean cell. |
+| Arrow Up on the first row | Move into the header, as described in [Keyboard and mouse](KEYBOARD.md#header-navigation). Arrow keys, Home and End then move along it, Enter sorts and Alt+ArrowDown opens the menu. |
 
 In right to left, Arrow Left and Arrow Right swap, so each key moves the way it points. In an editor, Enter commits and moves down, Tab commits and moves right, and Escape cancels. Losing focus commits.
 
@@ -1517,13 +1564,9 @@ The element does not have these React grid features:
 - The cell context menu and `getContextMenuItems`.
 - The formula bar, the fill handle and smart fill, paste, cut, clearing cells with Delete, and undo and redo.
 - Charts (`enableCharts`) and the multi views.
-- The group panel for dragging columns to group. Grouping works through `gridEngine.setGrouping`, and group rows draw a toggle and label, but without the React grid's sticky group label.
-- Column reorder by dragging a header, and column group bands (`groupHeader`).
-- Keyboard navigation inside the header row. Use Alt+ArrowDown for the column menu.
-- Pinned top and bottom rows, and master-detail rows. Both are in the engine state and are not drawn.
-- `renderCell`, `cellRenderer`, `renderDetailRow` and the built-in renderers for badge, progress, rating, sparkline and boolean cells. Those cells show their formatted text. `cellStyle`, `tooltip` and `flashOnChange` are not applied. `cellClass` is.
-- Cell spans and `autoMergeColumns`.
-- Skeleton rows for server-side blocks that have not arrived. They are drawn as blank bars. The first load and a failed block show a loading message and an error with a Retry button.
+- `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. There is no grid-level `renderCell` for every column, and no `headerRenderer`.
+- Pinned rows and detail rows cannot be selected or edited, and detail rows cannot be reached with the keyboard.
+- Skeleton rows draw for server-side blocks that have not arrived, but there is no `renderLoadingCell`. The first load and a failed block show a loading message and an error with a Retry button.
 - Export as JSON or Markdown from the toolbar, and the export menu.
 - The aggregate row of the status bar beyond count, sum and average.
 

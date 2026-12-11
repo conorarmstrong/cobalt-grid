@@ -1,6 +1,6 @@
 # Keyboard and mouse
 
-This page lists every key and pointer action in the React grid, taken from the key handler and the pointer handlers in the source, and then the accessibility attributes it sets. The custom element has none of this. It has header-click sorting and double-click editing only.
+This page lists every key and pointer action in the React grid, taken from the key handler and the pointer handlers in the source, and then the accessibility attributes it sets. The custom element has the cell navigation and the header navigation, the resize and move keys, and header-click sorting and double-click editing. It has none of the selection checkboxes, fill, clipboard paste, undo or context menu keys. See [Not in the element](API.md#not-in-the-element).
 
 On macOS, Cmd works wherever Ctrl is listed. The grid treats the two the same.
 
@@ -68,6 +68,8 @@ Tab and Shift + Tab keep their meaning: next and previous cell in reading order.
 The jumps go to the grid's edges. They do not stop at the edge of a block of data as a spreadsheet does.
 
 ## Header navigation
+
+The custom element does this too, with the same keys. Its group bands appear when a column has a `groupHeader`.
 
 Header cells share the grid's focus model. The scrolling body keeps DOM focus, and `aria-activedescendant` points at the focused header cell, the same way it points at the active cell in the body. Only one of the two is current at a time.
 
