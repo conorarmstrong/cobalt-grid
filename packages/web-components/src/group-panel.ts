@@ -1,0 +1,58 @@
+import type { GridState } from '@cobalt-grid/core';
+import type { GridContext } from './context.js';
+import { el } from './dom.js';
+import type { DragState } from './header.js';
+
+/** The strip above the grid where a column header is dropped to group by it. */
+export class GroupPanel<T extends Record<string, unknown>> {
+  public readonly el = el('div', 'gpanel', { role: 'group' });
+  private key = '';
+
+  constructor(private ctx: GridContext<T>, private drag: DragState) {
+    const node = this.el;
+    node.addEventListener('dragover', (e) => {
+      if (!drag.key) return;
+      e.preventDefault();
+      node.classList.add('over');
+    });
+    node.addEventListener('dragleave', () => node.classList.remove('over'));
+    node.addEventListener('drop', (e) => {
+      e.preventDefault();
+      node.classList.remove('over');
+      const key = drag.key;
+      drag.key = null;
+      const columns = ctx.engine.getState().grouping.columns;
+      if (key && !columns.includes(key)) ctx.engine.setGrouping({ columns: [...columns, key] });
+    });
+  }
+
+  public relabel(): void {
+    this.key = '';
+  }
+
+  public update(state: GridState<T>): void {
+    const columns = state.grouping.columns;
+    const key = `${columns.join('|')}|${state.columns.length}`;
+    if (key === this.key) return;
+    this.key = key;
+    const { t, engine } = this.ctx;
+    const parts: Array<Node | string> = [];
+    if (columns.length === 0) {
+      const hint = el('span', 'hint');
+      hint.textContent = t('groupPanelHint');
+      parts.push(hint);
+    }
+    columns.forEach((colKey, i) => {
+      const title = state.columns.find((c) => c.key === colKey)?.title ?? colKey;
+      if (i > 0) parts.push('›');
+      const chip = el('span', 'chip');
+      chip.append(title);
+      const remove = el('button', 'chipx', { type: 'button', 'aria-label': `${t('ungroup')}: ${title}` });
+      remove.textContent = '×';
+      remove.addEventListener('click', () => engine.setGrouping({ columns: engine.getState().grouping.columns.filter((k) => k !== colKey) }));
+      chip.appendChild(remove);
+      parts.push(chip);
+    });
+    this.el.replaceChildren(...parts);
+  }
+}

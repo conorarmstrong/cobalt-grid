@@ -36,6 +36,47 @@ interface FilterCell {
   applied: string;
 }
 
+/** Name of a column's group band. A path of names gives its outermost level. */
+export function bandName<T>(col: ColumnDef<T>): string {
+  const g = (col as { groupHeader?: string | string[] }).groupHeader;
+  return (Array.isArray(g) ? g[0] : g) ?? '';
+}
+
+export interface Band {
+  name: string;
+  /** Index of the first column in `visibleColumns` */
+  start: number;
+  /** Index of the last column */
+  end: number;
+  zone: 'left' | 'center' | 'right';
+}
+
+/** Runs of neighbouring columns with the same band name. A band never crosses a pinned edge. */
+export function bandsOf<T>(layout: GridLayout<T>): Band[] {
+  const out: Band[] = [];
+  for (const [zone, infos] of [['left', layout.left], ['center', layout.center], ['right', layout.right]] as const) {
+    for (const info of infos) {
+      const name = bandName(info.col);
+      const last = out[out.length - 1];
+      if (last && last.zone === zone && last.name === name) last.end = info.ci;
+      else out.push({ name, start: info.ci, end: info.ci, zone });
+    }
+  }
+  return out;
+}
+
+/** Where keyboard focus sits in the rows above the body. */
+export interface HeaderFocus {
+  level: 'band' | 'header' | 'filter';
+  /** Column index. A band uses its first column. */
+  ci: number;
+}
+
+export interface DragState {
+  /** Key of the column being dragged */
+  key: string | null;
+}
+
 export interface HeaderInput<T> {
   state: GridState<T>;
   layout: GridLayout<T>;
@@ -44,17 +85,24 @@ export interface HeaderInput<T> {
   rowWidth: number;
   floatingFilters: boolean;
   menuEnabled: boolean;
+  focus?: HeaderFocus | null;
+  /** Bands the user collapsed, by name */
+  collapsed?: Record<string, boolean>;
 }
 
 export interface HeaderHooks<T> {
   openMenu(col: ColumnDef<T>, anchor: { x: number; y: number }): void;
   startResize(e: MouseEvent, col: ColumnDef<T>, width: number): void;
   autosize(colKeys: string[]): void;
+  drag?: DragState;
+  toggleBand?(name: string, keys: string[]): void;
 }
 
 /** The sticky header: column headers and the optional floating filter row. */
 export class HeaderRenderer<T extends Record<string, unknown>> {
   public readonly el = el('div', 'header', { role: 'rowgroup' });
+  private bandRow = makeRow('hrow brow', 'row');
+  private bands = new Map<string, HTMLElement>();
   private head = makeRow('hrow', 'row');
   private filterRow = makeRow('hrow frow', 'row');
   private cells = new Map<string, HeaderCell>();
@@ -80,7 +128,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
       this.cells.clear();
       this.filterCells.clear();
     }
-    for (const z of [this.head, this.filterRow]) {
+    for (const z of [this.bandRow, this.head, this.filterRow]) {
       setStyle(z.row, 'width', `${rowWidth}px`);
       setStyle(z.l, 'width', `${layout.leftWidth}px`);
       setStyle(z.c, 'width', `${layout.centerWidth}px`);
@@ -89,6 +137,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
       setClass(z.r, layout.right.length ? 'pr edge' : 'pr');
     }
 
+    this.updateBands(input);
     const wanted = new Set<string>();
     const build = (infos: ColInfo<T>[], zone: HTMLElement, center: boolean) => {
       const nodes = infos.map((info) => {
@@ -129,6 +178,65 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
     }
   }
 
+  private updateBands(input: HeaderInput<T>): void {
+    const { layout, state } = input;
+    const all = bandsOf(layout);
+    if (!all.some((b) => b.name)) {
+      if (this.bandRow.row.isConnected) {
+        this.bandRow.row.remove();
+        this.bands.clear();
+        for (const z of [this.bandRow.l, this.bandRow.c, this.bandRow.r]) z.replaceChildren();
+      }
+      return;
+    }
+    if (!this.bandRow.row.isConnected) this.el.insertBefore(this.bandRow.row, this.head.row);
+    const keysOf = new Map<string, string[]>();
+    for (const col of state.columns) {
+      const name = bandName(col);
+      if (name) keysOf.set(name, [...(keysOf.get(name) ?? []), col.key]);
+    }
+    const shown = input.centerVisible;
+    const from = shown.length ? shown[0].offset : 0;
+    const to = shown.length ? shown[shown.length - 1].offset + shown[shown.length - 1].width : -1;
+    const live = new Set<string>();
+    const zones = { left: [] as HTMLElement[], center: [] as HTMLElement[], right: [] as HTMLElement[] };
+    for (const band of all) {
+      const first = layout.cols[band.start];
+      const last = layout.cols[band.end];
+      if (band.zone === 'center' && (first.offset > to || last.offset + last.width < from)) continue;
+      let width = 0;
+      for (let ci = band.start; ci <= band.end; ci++) width += layout.cols[ci].width;
+      const id = `${band.name}|${band.start}`;
+      live.add(id);
+      let node = this.bands.get(id);
+      if (!node) {
+        node = el('div', 'hc band', { role: 'columnheader' });
+        node.addEventListener('click', () => {
+          const keys = this.ctx.engine.getState().columns.filter((c) => bandName(c) === band.name).map((c) => c.key);
+          if (band.name && keys.length > 1) this.hooks.toggleBand?.(band.name, keys);
+        });
+        this.bands.set(id, node);
+      }
+      const keys = keysOf.get(band.name) ?? [];
+      const collapsible = band.name !== '' && keys.length > 1;
+      const collapsed = Boolean(input.collapsed?.[band.name]);
+      const focused = input.focus?.level === 'band' && input.focus.ci === band.start;
+      setClass(node, `hc band${band.name ? '' : ' none'}${collapsible ? ' tap' : ''}${focused ? ' focused' : ''}`);
+      node.id = `${this.ctx.uid}-hb-${band.start}`;
+      setAttr(node, 'aria-colindex', band.start + 1);
+      setAttr(node, 'aria-expanded', collapsible ? String(!collapsed) : null);
+      const text = collapsible ? `${band.name} ${collapsed ? '\u25b8' : '\u25be'}` : band.name;
+      if (node.textContent !== text) node.textContent = text;
+      setStyle(node, 'width', `${width}px`);
+      if (band.zone === 'center') setStyle(node, 'inset-inline-start', `${first.offset}px`);
+      zones[band.zone].push(node);
+    }
+    for (const id of Array.from(this.bands.keys())) if (!live.has(id)) this.bands.delete(id);
+    syncChildren(this.bandRow.l, zones.left);
+    syncChildren(this.bandRow.c, zones.center);
+    syncChildren(this.bandRow.r, zones.right);
+  }
+
   private position(node: HTMLElement, info: ColInfo<T>, center: boolean): void {
     setStyle(node, 'width', `${info.width}px`);
     if (center) setStyle(node, 'inset-inline-start', `${info.offset}px`);
@@ -148,7 +256,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
     const hasFilter = state.filters.some((f) => f.colKey === col.key);
     const node = cell.el;
 
-    setClass(node, `hc${isNumericColumn(col) || col.align === 'right' ? ' right' : ''}${sortItem ? ' sorted' : ''}${col.headerClass ? ` ${col.headerClass}` : ''}`);
+    setClass(node, `hc${isNumericColumn(col) || col.align === 'right' ? ' right' : ''}${sortItem ? ' sorted' : ''}${col.headerClass ? ` ${col.headerClass}` : ''}${input.focus?.level === 'header' && input.focus.ci === info.ci ? ' focused' : ''}`);
     setAttr(node, 'aria-colindex', info.ci + 1);
     setAttr(node, 'aria-sort', sortItem ? (sortItem.direction === 'asc' ? 'ascending' : 'descending') : sortable ? 'none' : null);
     setAttr(node, 'title', col.description ?? col.title);
@@ -187,6 +295,40 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
       return { x: ctx.isRtl() ? r.right : r.left, y: r.bottom + 2 };
     };
     const current = () => ctx.engine.getState().visibleColumns.find((c) => c.key === col.key) ?? col;
+    const drag = this.hooks.drag;
+    if (drag) {
+      node.draggable = col.reorderable !== false;
+      node.addEventListener('dragstart', (e) => {
+        drag.key = col.key;
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', col.title);
+        }
+      });
+      node.addEventListener('dragend', () => {
+        drag.key = null;
+        delete node.dataset.drop;
+      });
+      const sideOf = (e: DragEvent): 'before' | 'after' => {
+        const r = node.getBoundingClientRect();
+        const first = e.clientX < r.left + r.width / 2;
+        return first !== ctx.isRtl() ? 'before' : 'after';
+      };
+      node.addEventListener('dragover', (e) => {
+        if (!drag.key || drag.key === col.key) return;
+        e.preventDefault();
+        node.dataset.drop = sideOf(e);
+      });
+      node.addEventListener('dragleave', () => delete node.dataset.drop);
+      node.addEventListener('drop', (e) => {
+        const from = drag.key;
+        delete node.dataset.drop;
+        if (!from || from === col.key) return;
+        e.preventDefault();
+        drag.key = null;
+        ctx.engine.moveColumn(from, col.key, sideOf(e));
+      });
+    }
     node.addEventListener('click', (e) => {
       const c = current();
       if (c.sortable !== false) ctx.engine.toggleSort(c.key, e.shiftKey || e.metaKey || e.ctrlKey);
@@ -232,6 +374,8 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
       this.filterCells.set(col.key, cell);
     }
     setAttr(cell.el, 'aria-colindex', info.ci + 1);
+    cell.el.id = `${this.ctx.uid}-hf-${info.ci}`;
+    setClass(cell.el, input.focus?.level === 'filter' && input.focus.ci === info.ci ? 'hc fc focused' : 'hc fc');
     this.position(cell.el, info, center);
     const inner = cell.input;
     if (!inner) return cell.el;

@@ -73,6 +73,16 @@ export const DEFAULT_LOCALE = {
   retry: 'Retry',
   zoom: 'Zoom',
   zoomReset: 'Back to 100%',
+  ratingLabel: '{n} / 5',
+  sparklineLabel: 'Sparkline',
+  toggleDetail: 'Show or hide details',
+  groupPanelHint: 'Drag a column header here to group rows',
+  groupBy: 'Group by',
+  ungroup: 'Remove grouping',
+  announceColumnMoved: 'Moved {col} to position {n}',
+  announceColumnResized: '{col} width {n} pixels',
+  announceGroupCollapsed: '{group} collapsed',
+  announceGroupExpanded: '{group} expanded',
   defaultColumnTitle: 'Col {n}',
 } as const;
 

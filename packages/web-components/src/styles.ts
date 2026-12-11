@@ -75,7 +75,45 @@ button.btn:focus-visible,input:focus-visible,select:focus-visible,.grid:focus-vi
 .row.odd{background:var(--cg-row-stripe)}
 .row:hover{background:var(--cg-row-hover)}
 .row.group{background:var(--cg-group-bg);font-weight:600}
-.row.loading .cell{background:var(--cg-skeleton);background-clip:content-box;padding-top:12px;padding-bottom:12px}
+.sk{display:block;height:8px;border-radius:999px;background:var(--cg-skeleton);animation:cg-pulse 1.4s ease-in-out infinite}
+@keyframes cg-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.top{position:sticky;top:0;z-index:5;background:var(--cg-header-bg)}
+.hrow.brow{border-bottom:1px solid var(--cg-border)}
+.hc.band{justify-content:center;font-size:11.5px}
+.hc.band.tap{cursor:pointer}
+.hc.band.none{cursor:default}
+.hc.focused{outline:2px solid var(--cg-accent);outline-offset:-2px;z-index:1}
+.hc[data-drop]::after{content:'';position:absolute;top:0;bottom:0;width:2px;background:var(--cg-accent)}
+.hc[data-drop=before]::after{inset-inline-start:0}.hc[data-drop=after]::after{inset-inline-end:0}
+.pbody{position:relative;background:var(--cg-surface)}
+.pbody .row,.pbody .row:hover{background:var(--cg-surface);font-weight:600}
+.pbody.top{border-bottom:1px solid var(--cg-border-strong)}
+.pbody.bottom{position:sticky;bottom:0;z-index:5;border-top:1px solid var(--cg-border-strong)}
+.pbody[hidden]{display:none}
+.cell.spanned{z-index:2;background:var(--cg-root-bg)}
+.badge{--cg-badge-color:var(--cg-accent);display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:.85em;font-weight:600;color:color-mix(in srgb,var(--cg-badge-color) 70%,var(--cg-text));background:color-mix(in srgb,var(--cg-badge-color) 15%,transparent);overflow:hidden;text-overflow:ellipsis}
+.progress{display:flex;align-items:center;gap:8px;width:100%}
+.ptrack{flex:1;height:6px;background:var(--cg-border);border-radius:999px;overflow:hidden}
+.pfill{display:block;height:100%;background:var(--cg-accent);border-radius:999px}
+.plabel{min-width:32px;font-size:.85em;text-align:end;font-variant-numeric:tabular-nums;color:var(--cg-text-muted)}
+.rating{letter-spacing:1px;font-size:.95em}.ron{color:var(--cg-warning)}.roff{color:var(--cg-border-strong)}
+.cell>svg{flex:none}
+.flash{position:absolute;inset:0;pointer-events:none;opacity:0;animation:cg-flash .9s ease-out}
+.flash.fu{background:var(--cg-flash-up)}.flash.fd{background:var(--cg-flash-down)}
+@keyframes cg-flash{0%{opacity:1}100%{opacity:0}}
+.row.detail,.row.detail:hover{background:var(--cg-surface)}
+.row.detail>.pl,.row.detail>.pc,.row.detail>.pr{display:none}
+.di{position:sticky;inset-inline-start:0;width:var(--cg-vw,100%);max-width:100vw;height:100%;padding:12px 16px;overflow:auto;user-select:text}
+.di .json{margin:0;font-family:var(--cg-font-mono);font-size:12px}
+.gov{position:sticky;inset-inline-start:0;z-index:4;width:0;flex:none;overflow:visible;display:flex;align-items:center;white-space:nowrap}
+.gin{display:inline-flex;align-items:center;gap:4px;margin-inline-start:var(--cg-cell-padding);cursor:pointer}
+.glabel{display:inline-flex;gap:6px;align-items:baseline}.gfield{color:var(--cg-text-muted);font-weight:400}.gcount{color:var(--cg-text-muted);font-weight:400;font-variant-numeric:tabular-nums}
+.gpanel{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:36px;padding:5px 10px;font-size:12px;color:var(--cg-text-muted);background:var(--cg-surface);border-bottom:1px solid var(--cg-border)}
+.gpanel[hidden]{display:none}
+.gpanel.over{background:var(--cg-accent-soft);box-shadow:inset 0 0 0 1px var(--cg-accent)}
+.chip{display:inline-flex;align-items:center;gap:4px;height:24px;padding-block:0;padding-inline:10px 4px;font-size:12px;font-weight:500;color:var(--cg-text);background:var(--cg-surface-elevated);border:1px solid var(--cg-border-strong);border-radius:999px}
+.chipx{background:none;border:0;padding:0 4px;cursor:pointer;line-height:1;border-radius:999px}
+.chipx:hover,.chipx:focus-visible{background:var(--cg-accent-soft)}
 .cell{display:flex;align-items:center;height:100%;padding:0 var(--cg-cell-padding);border-inline-end:1px solid var(--cg-border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;position:relative;cursor:cell}
 .cell>span{overflow:hidden;text-overflow:ellipsis}
 .cell.bool{justify-content:center}
