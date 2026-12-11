@@ -44,7 +44,7 @@ import { useRowOptions } from '../hooks/useRowOptions.js';
 import { useDirection } from '../hooks/useDirection.js';
 import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, findPart, menusPart } from './lazyParts.js';
+import { chartPart, findPart, menusPart, tooltipsPart } from './lazyParts.js';
 import { useFind } from './grid/useFind.js';
 import {
   GridRowView,
@@ -103,7 +103,6 @@ import { useTouchInput } from './grid/useTouchInput.js';
 import { TouchHandles } from './grid/touchHandles.js';
 import { Toolbar, defaultToolbarItems, DEFAULT_STATUS_BAR_ITEMS, type StatusBarItem, type StatusBarKey } from './grid/Toolbar.js';
 import { useFullScreen } from './grid/fullScreen.js';
-import { useTooltips } from './grid/tooltips.js';
 import { useSideBar } from './grid/useSideBar.js';
 import { usePersistedState } from '../hooks/usePersistedState.js';
 import { IconOverridesContext } from './grid/icons.js';
@@ -1174,7 +1173,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // ---------- Panels: full screen, side bar, tooltips, saved layout ----------
   const fullScreen = useFullScreen(rootRef, enableFullScreen, onFullScreenChange);
   const sideBarControl = useSideBar<T>(sideBar, () => showNotice(t('loadFailed')));
-  const tooltipNode = useTooltips(tooltips, { rootRef, themeClass, themeStyle: style, dir: direction });
+  useSyncExternalStore(tooltipsPart.subscribe, tooltipsPart.status, loadStatus);
+  useEffect(() => {
+    if (tooltips) tooltipsPart.request();
+  }, [tooltips]);
+  const TooltipsView = tooltips ? tooltipsPart.get()?.Tooltips : undefined;
   const clearSavedState = usePersistedState(engine, persistState);
   const toolbarItemList = toolbarItems ?? defaultToolbarItems(enableFullScreen);
   const statusItemList: StatusBarItem<T>[] = statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS;
@@ -2429,7 +2432,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {find.open && FindBar && <FindBar {...find.bar} t={t} locale={gridOptions.locale} />}
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
       <RemoteCursorAnnouncer cursors={remoteCursors} t={t} />
-      {tooltipNode}
+      {TooltipsView && tooltips && <TooltipsView options={tooltips} host={{ rootRef, themeClass, themeStyle: style, dir: direction }} />}
 
       {menus && popover?.kind === 'column' && (
         <menus.Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title} returnFocus={focusGrid}>

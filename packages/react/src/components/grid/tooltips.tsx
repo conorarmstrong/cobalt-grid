@@ -49,7 +49,7 @@ function textOf(el: HTMLElement): string {
   return (own ?? el).textContent?.trim() ?? '';
 }
 
-interface TooltipHost {
+export interface TooltipHost {
   rootRef: React.RefObject<HTMLElement | null>;
   themeClass: string;
   themeStyle?: React.CSSProperties;
@@ -58,9 +58,9 @@ interface TooltipHost {
 
 /**
  * Tooltips the grid draws itself, in place of the browser's. One set of listeners on the root serves every
- * cell, so nothing is added per cell. Returns the element to render, or `null`.
+ * cell, so nothing is added per cell. It is a separate part, loaded when `tooltips` is set.
  */
-export function useTooltips(options: boolean | TooltipOptions | undefined, host: TooltipHost): React.ReactNode {
+export function Tooltips({ options, host }: { options: boolean | TooltipOptions; host: TooltipHost }): React.ReactNode {
   const opts: TooltipOptions | null = options ? (options === true ? {} : options) : null;
   const optsRef = useRef(opts);
   optsRef.current = opts;
