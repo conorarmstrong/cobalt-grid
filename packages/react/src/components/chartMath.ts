@@ -147,3 +147,48 @@ export function pieShares(values: number[]): number[] {
   const total = clipped.reduce((s, v) => s + v, 0);
   return clipped.map((v) => (total > 0 ? v / total : 0));
 }
+
+/** Highest and lowest stack heights, for the domain of a stacked bar chart. Includes zero. */
+export function stackExtent(values: number[][], categories: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < categories; i++) {
+    let pos = 0;
+    let neg = 0;
+    for (const s of values) {
+      const v = finite(s[i] ?? 0);
+      if (v >= 0) pos += v;
+      else neg += v;
+    }
+    out.push(pos, neg);
+  }
+  return out;
+}
+
+/** Stacked bars. Positive values pile up from the baseline and negative ones down from it. */
+export function stackedRects(
+  values: number[][],
+  categories: number,
+  domain: ChartDomain,
+  box: PlotBox,
+  fill = 0.6,
+): BarRect[] {
+  if (values.length === 0 || categories === 0) return [];
+  const step = box.width / categories;
+  const barW = Math.max(2, step * fill);
+  const out: BarRect[] = [];
+  for (let i = 0; i < categories; i++) {
+    let up = 0;
+    let down = 0;
+    values.forEach((s, series) => {
+      const value = finite(s[i] ?? 0);
+      const from = value >= 0 ? up : down;
+      const to = from + value;
+      if (value >= 0) up = to;
+      else down = to;
+      const y1 = scaleY(from, domain, box);
+      const y2 = scaleY(to, domain, box);
+      out.push({ series, index: i, x: box.left + i * step + (step - barW) / 2, y: Math.min(y1, y2), width: barW, height: Math.abs(y1 - y2), value });
+    });
+  }
+  return out;
+}
