@@ -4,6 +4,22 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-11
+
+The grid now downloads its larger parts when they are first needed. A page that uses `<CobaltGrid />` starts with 75 kB gzipped instead of 108 kB, and `<cobalt-grid>` with 56 kB instead of 84 kB.
+
+### Breaking
+
+- Formula results are not there the moment a grid first appears. Cells show `…` until formulas load. Call `await preload('formulas')` before you render if code reads them at once, and on both sides of a server render.
+- `<cobalt-grid>` and the Vue wrapper: `exportXLSX()` and `exportPDF()` return promises.
+- `useCobaltGrid` and the grid API: `formulaEngine` is `null` until formulas load. Use `await loadFormulas()` to get it. `exportAs` returns a promise.
+
+### Added
+
+- `preload()` fetches parts early, all of them or the ones you name.
+- `@cobalt-grid/web-components/standalone`, for a page with no bundler: one script that fetches the rest from the folder beside it. The single-file bundle is still there.
+- A message when a part cannot be downloaded, with Retry for formulas.
+
 ## [1.1.2] - 2026-12-11
 
 ### Changed

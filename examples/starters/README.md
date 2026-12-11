@@ -1,6 +1,6 @@
 # Starter projects
 
-Five small Vite projects, one per way of using Cobalt Grid. Each depends on the published package names at `^1.1.2`. They are not npm workspace members, so each one installs on its own.
+Five small Vite projects, one per way of using Cobalt Grid. Each depends on the published package names at `^1.2.0`. They are not npm workspace members, so each one installs on its own.
 
 | Starter | Shows |
 | --- | --- |
