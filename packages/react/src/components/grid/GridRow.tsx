@@ -94,6 +94,8 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
    * the operator `custom`, and `filterTest` decides which rows pass.
    */
   filterComponent?: (params: FilterComponentParams<T>) => React.ReactNode;
+  /** What the column's footer cell shows, in place of its text. Gets the text the grid would show as `text`. */
+  footerRenderer?: (params: { column: ColumnDef<T>; value: unknown; text: string; context?: unknown }) => React.ReactNode;
 };
 
 /**

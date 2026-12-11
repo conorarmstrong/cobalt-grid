@@ -233,6 +233,7 @@ export const fr: LocaleText = {
   cannotReadObject: 'Lecture comme JSON impossible. Le texte a été conservé.',
   rowActionsMore: 'Autres actions',
   filterTime: 'Heure',
+  columnFooter: 'Totaux des colonnes',
   calPrev: 'Préc.',
   calNext: 'Suiv.',
   calUndated: 'Événements sans date',

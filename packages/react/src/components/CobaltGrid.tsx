@@ -14,6 +14,8 @@ import {
   exportPart,
   formulasPart,
   formatCellValue,
+  computeColumnFooters,
+  hasColumnFooters,
   getCellValue,
   parseClipboardMatrix,
   isCellEditable,
@@ -97,6 +99,7 @@ import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.j
 import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
 import { useColumnEvents, type ColumnEventHandlers } from '../hooks/useColumnEvents.js';
 import { usePagerSize } from '../hooks/usePagerSize.js';
+import { ColumnFooterRow } from './grid/ColumnFooterRow.js';
 import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
 import { useTouchInput } from './grid/useTouchInput.js';
@@ -327,6 +330,15 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   renderPager?: (params: PagerParams) => React.ReactNode;
 }
 
+// Declared apart so these props do not touch the lists above
+export interface CobaltGridProps<T = Record<string, unknown>> {
+  /**
+   * Your own data, given back as `context` to the renderers, editors, footers and loading cells, and by
+   * `api.getContext()` to every callback that gets `api`. The grid never reads it and never draws again because of it.
+   */
+  context?: unknown;
+}
+
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
 const MAX_STATS_CELLS = 250_000;
 const MAX_VIEWPORT_PX = 8192;
@@ -433,6 +445,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     renderPager,
     defaultColumn,
     columnTypes,
+    context,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
@@ -625,7 +638,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     return () => ro.disconnect();
     // The boolean is the intended trigger, so the expression stays inline.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.pinnedBottomRows.length > 0]);
+  }, [state.pinnedBottomRows.length > 0, hasColumnFooters(state.visibleColumns)]);
 
   // ---------- Layout ----------
   const defaultColW = gridOptions.defaultColumnWidth ?? 150;
@@ -639,6 +652,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     () => computeColumnLayout(state, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows]
+  );
+
+  const columnFooters = useMemo(
+    () =>
+      hasColumnFooters(state.visibleColumns)
+        ? computeColumnFooters(state.visibleColumns, state.processedRows, { aggregate: !state.serverSide.enabled })
+        : null,
+    // dataVersion moves with an edit that leaves the row list the same
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.visibleColumns, state.processedRows, state.dataVersion, state.serverSide.enabled]
   );
 
   useEffect(() => {
@@ -2344,9 +2367,20 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             {touch && !state.editingCell && <TouchHandles ranges={state.selectionRanges} rtl={rtl} />}
           </div>
 
-          {state.pinnedBottomRows.length > 0 && (
+          {(state.pinnedBottomRows.length > 0 || columnFooters) && (
             <div ref={bottomRef} className="cg-pinned-rows cg-pinned-rows-bottom" style={{ width: layout.totalWidth }}>
               {state.pinnedBottomRows.map((row) => pinnedRow(row, 'bottom'))}
+              {columnFooters && (
+                <ColumnFooterRow<T>
+                  layout={layout}
+                  colStart={colStart}
+                  colEnd={colEnd}
+                  cells={columnFooters}
+                  height={effectiveRowHeight}
+                  t={t}
+                  context={context}
+                />
+              )}
             </div>
           )}
         </div>

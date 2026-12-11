@@ -2830,3 +2830,8 @@
 .cg-row-total-grand {
   border-block: 1px solid var(--cg-border);
 }
+
+/* Column footers */
+.cg-row-footer .cg-footer-cell {
+  font-variant-numeric: tabular-nums;
+}

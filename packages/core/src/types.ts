@@ -214,6 +214,29 @@ export interface ColumnDef<T = Record<string, unknown>> {
   filterTest?: (value: unknown, filterValue: unknown, row: GridRow<T>) => boolean;
   /** Hide the column menu button for this column */
   suppressMenu?: boolean;
+  /**
+   * A cell under the column, in a band that stays at the bottom of the grid. A string is a fixed
+   * label. An object can also show an aggregate of the rows that pass the filters.
+   */
+  footer?: string | ColumnFooter<T>;
+}
+
+/** What `ColumnFooter.format` is given. */
+export interface ColumnFooterParams<T = Record<string, unknown>> {
+  column: ColumnDef<T>;
+  /** The aggregate, or `undefined` when the footer has no `aggFunc` or the rows are server-side. */
+  value: unknown;
+  /** The data rows that pass the filters. Group, totals and detail rows are left out. */
+  rows: GridRow<T>[];
+}
+
+export interface ColumnFooter<T = Record<string, unknown>> {
+  /** Worked out over the rows that pass the filters. Not worked out for server-side rows. */
+  aggFunc?: AggregationFnName | CustomAggregationFn<T>;
+  /** Text before the value, such as `Total`. Alone, it is the whole cell. */
+  label?: string;
+  /** Replaces the default text of the value. The label is still put before it. */
+  format?: (params: ColumnFooterParams<T>) => string;
 }
 
 export type GridRowKind = 'data' | 'group' | 'detail' | 'pinned-top' | 'pinned-bottom' | 'loading';
