@@ -101,6 +101,7 @@ import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
 import { useTouchInput } from './grid/useTouchInput.js';
 import { TouchHandles } from './grid/touchHandles.js';
+import { useScrollEvents, type ScrollEventHandlers, type ScrollPosition } from './grid/scrollEvents.js';
 
 export type CobaltGridTheme =
   | 'obsidian'
@@ -118,6 +119,10 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   scrollToCell: (rowIndex: number, colIndex: number) => void;
   /** Scroll a row into view. `start` (default) puts it at the top; `nearest` moves the minimum distance. */
   scrollToRow: (rowIndex: number, align?: 'start' | 'nearest') => void;
+  /** Where the sheet is scrolled to, in pixels of the sheet. Works in a scaled grid of very many rows. */
+  getScrollPosition: () => ScrollPosition;
+  /** Scrolls to a pixel position of the sheet. Leave out `top` or `left` to keep that axis. Clamped to the sheet. */
+  scrollTo: (position: Partial<ScrollPosition>) => void;
   /** Fit columns to their content. Omit `colKeys` to fit every visible column. */
   autoSizeColumns: (colKeys?: string[]) => void;
   /**
@@ -308,7 +313,7 @@ export interface CobaltGridProps<T = Record<string, unknown>>
 }
 
 // Declared apart so these props do not touch the list above
-export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventHandlers<T>, ColumnEventHandlers {
+export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventHandlers<T>, ColumnEventHandlers, ScrollEventHandlers {
   /** Change the cell menu. Gets the built-in entries, each with a `key`, and returns the whole list. */
   contextMenuItems?: (params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[];
   /** Change the general tab of the column menu. Gets the built-in entries and returns the whole list. */
@@ -433,6 +438,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     renderPager,
     defaultColumn,
     columnTypes,
+    onBodyScroll,
+    onViewportChanged,
+    onFirstDataRendered,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
@@ -735,6 +743,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   autoRowHeight.windowKeyRef.current = `${rowRange.startIndex}-${rowRange.endIndex}-${rebase}`;
 
   useScrollAnchor(viewportRef, virtualizer, state, scaled);
+  useScrollEvents<T>({
+    virtualizer,
+    layout,
+    top: virtualTop,
+    left: scroll.left,
+    bodyHeight: bodyViewHeight,
+    viewportWidth: viewport.width,
+    rowCount,
+    loading: loading || (state.serverSide.enabled && state.serverSide.initialLoad),
+    onBodyScroll,
+    onViewportChanged,
+    onFirstDataRendered,
+  });
 
   const scaleRef = useRef({ scaled, scaleRatio, bodyViewHeight, virtualTop });
   scaleRef.current = { scaled, scaleRatio, bodyViewHeight, virtualTop };
@@ -1160,6 +1181,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const api = useMemo<CobaltGridApi<T>>(() => {
     const target = {
       scrollToCell,
+      getScrollPosition: (): ScrollPosition => {
+        const el = viewportRef.current;
+        if (!el) return { top: 0, left: 0 };
+        const s = scaleRef.current;
+        return { top: s.scaled ? el.scrollTop * s.scaleRatio : el.scrollTop, left: toLogicalScrollLeft(el.scrollLeft, rtl, el) };
+      },
+      scrollTo: ({ top, left }: Partial<ScrollPosition>) => {
+        const el = viewportRef.current;
+        if (!el) return;
+        const s = scaleRef.current;
+        if (top !== undefined && Number.isFinite(top)) el.scrollTop = Math.max(0, s.scaled ? top / s.scaleRatio : top);
+        if (left !== undefined && Number.isFinite(left)) el.scrollLeft = toNativeScrollLeft(Math.max(0, left), rtl, el);
+      },
       scrollToRow: (rowIndex: number, align: 'start' | 'nearest' = 'start') => {
         const el = viewportRef.current;
         const count = stateRef.current.visibleRows.length;
@@ -1198,7 +1232,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return prop in obj || prop in hookRef.current;
       },
     }) as unknown as CobaltGridApi<T>;
-  }, [autoSizeColumns, engine, exportAs, focusGrid, scrollToCell, setZoom, startEditing]);
+  }, [autoSizeColumns, engine, exportAs, focusGrid, rtl, scrollToCell, setZoom, startEditing]);
 
   const readyFired = useRef(false);
   useEffect(() => {

@@ -37,6 +37,12 @@ export type {
   ColumnResizedEvent,
   ColumnVisibilityEvent,
 } from './hooks/useColumnEvents.js';
+export type {
+  BodyScrollParams,
+  ScrollEventHandlers,
+  ScrollPosition,
+  ViewportChangedParams,
+} from './components/grid/scrollEvents.js';
 export type { PagerParams, PageSizeOption } from './components/grid/Pager.js';
 export type {
   BeforeCellChangeParams,
