@@ -549,6 +549,7 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `cellRenderer` | `(params: CellRendererParams<T>) => React.ReactNode` | Replaces the built-in rendering for the column. Not called for group rows. |
 | `cellEditor` | `(params: CellEditorParams<T>) => React.ReactNode` | Replaces the built-in editor. You must call `commit` or `cancel`. |
 | `headerRenderer` | `(column: ColumnDef<T>) => React.ReactNode` | Replaces the header label. Sorting, menu and resize still work. |
+| `headerComponent` | `(params: HeaderComponentParams<T>) => React.ReactNode` | Draws the whole content of the header cell and places the sort mark, filter button and menu button itself, so the grid draws none of them. Click, drag, resize, keyboard sorting and the right-click menu stay with the cell. A click inside the component also reaches the cell and sorts, so call `stopPropagation` on controls of your own. It replaces `headerRenderer`. See [HeaderComponentParams](#headercomponentparams). |
 | `wrapHeader` | `boolean` | `false` | Lets the header text wrap onto several lines, in place of an ellipsis. Give the row room with the grid's `headerHeight`, or `'auto'`. A column spanned by a group header already shares the group's cell: see `groupHeader`. |
 | `headerOrientation` | `'horizontal' \| 'vertical'` | `'horizontal'` | `'vertical'` runs the header text from bottom to top, for narrow columns. Use `headerHeight: 'auto'` or a number tall enough for the title. |
 | `rowHeader` | `boolean` | The cells of this column name their row. They get `role="rowheader"` instead of `gridcell`, so a screen reader reads the cell as the heading of its row. The header stays a `columnheader`. |
@@ -647,6 +648,23 @@ The column cannot be sorted, filtered, edited, searched, copied (it copies as an
 | `measureCell` | `(params: AutoSizeCellParams<T>) => number \| undefined` | The width of one cell in pixels, in place of the grid's measure. `undefined` keeps the grid's. It runs for each sampled cell, up to 300 rows, so keep it quick. |
 
 `AutoSizeCellParams` is `{ row, column, value, text, width }`. `text` is what the cell shows and `width` is the grid's own measure with padding.
+
+### HeaderComponentParams
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `column` | `ColumnDef<T>` | The column. |
+| `title` | `string` | The column title. |
+| `sortDirection` | `SortDirection \| null` | The sort on this column, or `null`. |
+| `sortOrder` | `number \| null` | The column's place in a multi-column sort, from 1. `null` when it is not sorted. |
+| `sortCount` | `number` | How many columns the sort holds. |
+| `filtered` | `boolean` | A filter is set on the column. |
+| `sortable` | `boolean` | `sortable` is not `false`. |
+| `toggleSort` | `(multi?: boolean) => void` | Sorts as a header click does. `multi` adds the column to the sort. |
+| `openMenu` | `(anchor: Element, tab?: 'general' \| 'filter') => void` | Opens the column menu below `anchor`. Does nothing when `enableColumnMenu` is off or the column sets `suppressMenu`. |
+| `sortIndicator` | `React.ReactNode` | The grid's own sort arrow and order number. `null` when the column is not sorted. |
+| `filterButton` | `React.ReactNode` | The grid's filter button. `null` when no filter is set. |
+| `menuButton` | `React.ReactNode` | The grid's menu button. `null` when the menu is off for this column. |
 
 ### AggregationFnName
 

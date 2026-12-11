@@ -21,6 +21,7 @@ import {
 import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
 import { Sparkline } from '../Sparkline.js';
 import { ActionsCell } from './ActionsCell.js';
+import type { HeaderComponentParams } from './HeaderComponent.js';
 import { Icon } from './icons.js';
 import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
@@ -87,6 +88,12 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
   cellRenderer?: (params: CellRendererParams<T>) => React.ReactNode;
   cellEditor?: (params: CellEditorParams<T>) => React.ReactNode;
   headerRenderer?: (column: ColumnDef<T>) => React.ReactNode;
+  /**
+   * Draws the whole content of this column's header cell, and places the sort mark, filter button and
+   * menu button itself: the grid does not draw them. Click, drag, resize, keyboard sorting and
+   * the right-click menu stay with the cell. It replaces `headerRenderer`.
+   */
+  headerComponent?: (params: HeaderComponentParams<T>) => React.ReactNode;
   /** Let the header text wrap onto several lines. Give the row room with the grid's `headerHeight`, or `'auto'`. */
   wrapHeader?: boolean;
   /** `'vertical'` runs the header text from bottom to top, for narrow columns. Default `'horizontal'`. */

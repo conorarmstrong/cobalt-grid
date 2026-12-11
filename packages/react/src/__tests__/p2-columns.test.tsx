@@ -474,3 +474,62 @@ describe('wrapHeader, headerOrientation and headerHeight auto', () => {
     expect(head(plain).style.getPropertyValue('--cg-header-height')).toBe('');
   });
 });
+
+describe('headerComponent', () => {
+  const custom: CobaltGridColumn<Rec>[] = [
+    {
+      key: 'a',
+      title: 'A',
+      width: 160,
+      headerComponent: (p) => (
+        <span className="mine">
+          <b>{p.title}</b>
+          <button type="button" className="mine-sort" onClick={(e) => {
+              e.stopPropagation();
+              p.toggleSort();
+            }}>
+            sort
+          </button>
+          {p.sortIndicator}
+          {p.menuButton}
+        </span>
+      ),
+    },
+    COLS[1],
+  ];
+
+  it('draws the component and leaves out the built-in controls', () => {
+    const m = mount({ columns: custom });
+    const h = header(m, 'a');
+    expect(q(h, '.mine b')?.textContent).toBe('A');
+    // Only the placed menu button: there is one, inside the component
+    expect(qa(h, '.cg-header-menu-btn')).toHaveLength(1);
+    expect(q(h, '.mine .cg-header-menu-btn')).not.toBeNull();
+    expect(q(header(m, 'n'), '.cg-header-menu-btn')).not.toBeNull();
+  });
+
+  it('leaves out what the component does not place', () => {
+    const m = mount({
+      columns: [{ key: 'a', title: 'A', width: 100, headerComponent: (p) => <i>{p.title}</i> }, COLS[1]],
+    });
+    expect(q(header(m, 'a'), '.cg-header-menu-btn')).toBeNull();
+    click(q(header(m, 'a'), 'i') as HTMLElement);
+    expect(state(m).sortModel).toHaveLength(1);
+    expect(q(header(m, 'a'), '.cg-sort-indicator')).toBeNull();
+  });
+
+  it('toggleSort sorts, the placed indicator shows it, and the menu button opens the menu', () => {
+    const m = mount({ columns: custom });
+    click(q(header(m, 'a'), '.mine-sort') as HTMLElement);
+    expect(state(m).sortModel).toEqual([{ colKey: 'a', direction: 'asc' }]);
+    expect(qa(header(m, 'a'), '.cg-sort-indicator')).toHaveLength(1);
+    expect(header(m, 'a').getAttribute('aria-sort')).toBe('ascending');
+    click(q(header(m, 'a'), '.cg-header-menu-btn') as HTMLElement);
+    expect(q(document.body, '.cg-popover')).not.toBeNull();
+  });
+
+  it('a column without it is unchanged', () => {
+    const m = mount();
+    expect(qa(header(m, 'a'), '.cg-header-menu-btn')).toHaveLength(1);
+  });
+});

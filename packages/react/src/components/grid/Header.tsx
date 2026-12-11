@@ -15,6 +15,7 @@ import { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
 import { selectionSummary } from './rowSelection.js';
 import { HeaderBands } from './HeaderBands.js';
+import { headerComponentParams } from './HeaderComponent.js';
 
 export const COLUMN_DRAG_MIME = 'application/x-cg-column';
 
@@ -269,15 +270,30 @@ function HeaderInner<T>({
         }}
       >
         <span className={`cg-header-label${col.wrapHeader ? ' cg-header-wrap' : ''}`}>
-          {col.headerRenderer ? col.headerRenderer(col) : col.title}
+          {col.headerComponent
+            ? col.headerComponent(
+                headerComponentParams({
+                  col,
+                  t,
+                  sort: sortItem ? { direction: sortItem.direction, order: sortIdx + 1 } : null,
+                  sortCount: state.sortModel.length,
+                  filtered: hasFilter,
+                  menuOn: enableColumnMenu && !col.suppressMenu,
+                  toggleSort: (multi) => engine.toggleSort(col.key, multi ?? false),
+                  openMenu: (anchor, tab) => ctx.openMenu(col, anchor.getBoundingClientRect(), tab),
+                })
+              )
+            : col.headerRenderer
+              ? col.headerRenderer(col)
+              : col.title}
         </span>
-        {sortItem && (
+        {!col.headerComponent && sortItem && (
           <span className="cg-sort-indicator">
             <Icon name={sortItem.direction === 'asc' ? 'sortAsc' : 'sortDesc'} size={12} />
             {state.sortModel.length > 1 && <span className="cg-sort-order">{sortIdx + 1}</span>}
           </span>
         )}
-        {hasFilter && (
+        {!col.headerComponent && hasFilter && (
           <button
             type="button"
             className="cg-header-btn cg-header-btn-active"
@@ -291,7 +307,7 @@ function HeaderInner<T>({
             <Icon name="filter" size={12} />
           </button>
         )}
-        {enableColumnMenu && !col.suppressMenu && (
+        {!col.headerComponent && enableColumnMenu && !col.suppressMenu && (
           <button
             type="button"
             className="cg-header-btn cg-header-menu-btn"
