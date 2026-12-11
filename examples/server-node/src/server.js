@@ -8,7 +8,7 @@ import { WebSocketServer } from 'ws';
 import { RequestError, badRequest, errorBody, notFound, tooLarge } from './errors.js';
 import { RateLimiter, StreamTokens } from './limits.js';
 import { ANONYMOUS, toUser } from './policy.js';
-import { PresenceHub } from './presence.js';
+import { PresenceHub, checkCell } from './presence.js';
 import { Store } from './store.js';
 import { conformanceTable, ordersTable } from './tables.js';
 import { isProtocolInt } from './values.js';
@@ -224,6 +224,7 @@ export function createServer(options = {}) {
     if (c !== null && !(isObject(c) && typeof c.key === 'string' && typeof c.column === 'string' && t.byKey.has(c.column))) {
       throw badRequest('cell must be null or an object with a key and a known column');
     }
+    checkCell(c);
     return body;
   }
 
