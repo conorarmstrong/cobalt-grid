@@ -102,7 +102,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::notice::Not published to npm, because there is no NPM_TOKEN secret."
+            echo "::warning::Not published to npm, because there is no NPM_TOKEN secret."
             exit 0
           fi
           version="${GITHUB_REF_NAME#v}"

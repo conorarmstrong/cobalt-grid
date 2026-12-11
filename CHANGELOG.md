@@ -4,6 +4,10 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-11
+
+Nothing changes in the packages. The build workflows use actions that run on Node 24, and a release with no npm token skips publishing.
+
 ## [1.2.1] - 2026-12-11
 
 ### Fixed
