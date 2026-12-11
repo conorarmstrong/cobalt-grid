@@ -11,6 +11,7 @@ import {
 import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
 import { filterProblemText } from './filterProblem.js';
+import { FloatingOperatorFilter } from './FloatingOperator.js';
 import { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
 import { selectionSummary } from './rowSelection.js';
@@ -143,6 +144,10 @@ function FloatingFilter<T>({
         ))}
       </select>
     );
+  }
+
+  if (col.filterParams?.floatingOperator && !isSetFilter) {
+    return <FloatingOperatorFilter col={col} filter={filter} engine={ctx.engine} t={ctx.t} />;
   }
 
   const problem = filterProblemText(filter, ctx.engine.getState().columns, ctx.t);

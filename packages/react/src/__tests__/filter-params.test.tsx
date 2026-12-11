@@ -314,3 +314,38 @@ describe('other controls', () => {
     expect(m.api.engine.getState().filters).toEqual([]);
   });
 });
+
+describe('floating filter condition picker', () => {
+  it('puts the condition beside the box and keeps `>` as text', () => {
+    vi.useFakeTimers();
+    const m = mount({
+      showFloatingFilters: true,
+      columns: cols({ qty: { filterParams: { floatingOperator: true } }, name: { filterParams: { floatingOperator: true } } }),
+    });
+    const pick = q<HTMLSelectElement>(m.container, 'select[aria-label="Condition Qty"]') as HTMLSelectElement;
+    expect(qa(pick, 'option').map((o) => o.textContent)).toContain('Greater than');
+    const box = q<HTMLInputElement>(m.container, 'input[aria-label="Filter Qty"]') as HTMLInputElement;
+    setValue(pick, 'gte');
+    setValue(box, '30');
+    expect(m.api.engine.getState().filters).toEqual([{ colKey: 'qty', operator: 'gte', value: '30' }]);
+    expect(ids(m)).toEqual([2, 4]);
+    setValue(pick, 'between');
+    expect(m.api.engine.getState().filters).toEqual([]);
+    setValue(box, '15..35');
+    expect(m.api.engine.getState().filters).toEqual([{ colKey: 'qty', operator: 'between', value: '15', valueTo: '35' }]);
+    expect(ids(m)).toEqual([2, 3]);
+    const name = q<HTMLSelectElement>(m.container, 'select[aria-label="Condition Name"]') as HTMLSelectElement;
+    setValue(name, 'isEmpty');
+    expect(q(m.container, 'input[aria-label="Filter Name"]')).toBeNull();
+    expect(m.api.engine.getState().filters.at(-1)).toEqual({ colKey: 'name', operator: 'isEmpty' });
+  });
+
+  it('follows a filter set elsewhere', () => {
+    const m = mount({ showFloatingFilters: true, columns: cols({ qty: { filterParams: { floatingOperator: true } } }) });
+    act(() => m.api.engine.setColumnFilter({ colKey: 'qty', operator: 'lt', value: 30 }));
+    expect((q<HTMLSelectElement>(m.container, 'select[aria-label="Condition Qty"]') as HTMLSelectElement).value).toBe('lt');
+    expect((q<HTMLInputElement>(m.container, 'input[aria-label="Filter Qty"]') as HTMLInputElement).value).toBe('30');
+    act(() => m.api.engine.clearFilters());
+    expect((q<HTMLInputElement>(m.container, 'input[aria-label="Filter Qty"]') as HTMLInputElement).value).toBe('');
+  });
+});

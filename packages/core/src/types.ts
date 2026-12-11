@@ -325,6 +325,8 @@ export interface FilterParams<T = Record<string, unknown>> {
   relativeDates?: boolean | RelativeDate[];
   /** The first day of the week for `thisWeek`, `lastWeek` and `nextWeek`. 0 is Sunday. Default 1, Monday. */
   weekStartsOn?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  /** Put a condition picker beside the floating filter box, so the box holds only the value. */
+  floatingOperator?: boolean;
   /** Use another control for the condition tab. */
   control?: FilterControl;
   /**

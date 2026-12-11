@@ -69,6 +69,37 @@ export const DATE_OPS: Array<[FilterOperator, FilterOperatorKey]> = [
   ['isNotEmpty', 'opIsNotEmpty'],
 ];
 
+/** Reads the number or date text of a floating filter. A percent filter stores a ratio: 10 and 10% both mean 0.1. */
+function floatingReader<T>(col: ColumnDef<T>, type: 'number' | 'date'): (x: string) => unknown {
+  const percent = col.dataType === 'percent' && type === 'number';
+  return (x) => (percent ? percentFilterValue(x, col.locale) : type === 'number' ? normalizeNumberText(x.trim(), col.locale) : x);
+}
+
+/**
+ * The filter for floating-filter text and a condition chosen apart from it. `between` reads `5..10`.
+ * Null when the text is not enough for the condition, as an empty box.
+ */
+export function floatingFilterWithOperator<T>(text: string, operator: FilterOperator | (string & {}), col: ColumnDef<T>, valueless = false): ColumnFilter | null {
+  const colKey = col.key;
+  if (valueless) return { colKey, operator };
+  const raw = text.trim();
+  if (!raw) return null;
+  const type = resolveFilterType(col);
+  const num = type === 'number' || type === 'date' ? floatingReader(col, type) : (x: string) => x;
+  if (operator === 'between') {
+    const m = raw.match(/^(.+?)\s*\.\.\s*(.+)$/);
+    return m ? { colKey, operator, value: num(m[1]), valueTo: num(m[2]) } : null;
+  }
+  return { colKey, operator, value: num(raw) };
+}
+
+/** The value of a filter as a floating-filter box shows it, without the condition. `between` is `5..10`. */
+export function floatingFilterValueText<T>(filter: ColumnFilter | undefined, col: ColumnDef<T>): string {
+  if (!filter || filter.value == null) return '';
+  const show = (x: unknown) => (col.dataType === 'percent' && typeof x === 'number' ? percentBoxText(x, col.locale) : String(x));
+  return filter.operator === 'between' && filter.valueTo != null ? `${show(filter.value)}..${show(filter.valueTo)}` : show(filter.value);
+}
+
 /**
  * Turns floating-filter text into a filter. Numbers and dates accept `>5`, `>=5`, `<5`,
  * `<=5`, `=5`, `!=5` and `5..10`. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`.
@@ -80,9 +111,7 @@ export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnF
   const colKey = col.key;
 
   if (type === 'number' || type === 'date') {
-    // A percent filter stores a ratio: 10 and 10% both mean 0.1
-    const percent = col.dataType === 'percent' && type === 'number';
-    const num = (x: string) => (percent ? percentFilterValue(x, col.locale) : type === 'number' ? normalizeNumberText(x.trim(), col.locale) : x);
+    const num = floatingReader(col, type);
     if (/^[<>=!]+$/.test(raw)) return null;
     const between = raw.match(/^(.+?)\s*\.\.\s*(.+)$/);
     if (between) return { colKey, operator: 'between', value: num(between[1]), valueTo: num(between[2]) };
