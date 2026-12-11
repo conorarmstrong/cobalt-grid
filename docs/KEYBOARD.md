@@ -329,3 +329,19 @@ Limits:
 - The column and cell menus open only from the keys listed above. The column menu offers pinning, hiding, autosize and the filter tab.
 - `prefers-reduced-motion` and `forced-colors` are handled in the stylesheet. See [Theming](THEMING.md#reduced-motion-and-forced-colours).
 - The `high-contrast` theme is a separate, authored theme.
+
+## Menu entries with a submenu
+
+Applies to the cell menu and the column menu when an entry has `items`.
+
+| Key | Context | Action |
+| --- | --- | --- |
+| Right (Left in right-to-left) | Entry with a submenu | Open the submenu and focus its first entry. |
+| Enter, Space | Entry with a submenu | The same. |
+| Left (Right in right-to-left) | Inside a submenu | Close it and return to its parent entry. |
+| Escape | Inside a submenu | The same. A second Escape closes the menu. |
+| Up, Down, Home, End, a letter | Inside a menu or submenu | Move within that list. |
+
+## Hooks for the app
+
+`onCellKeyDown` runs before the grid's own handling of a key on the body. If it calls `event.preventDefault()`, the grid does nothing with that key. See [Events](./API.md#events).

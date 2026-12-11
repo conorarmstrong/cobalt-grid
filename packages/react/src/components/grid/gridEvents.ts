@@ -204,6 +204,5 @@ export function useGridEvents<T>(options: Options<T>): void {
 
     return () => cleanups.forEach((fn) => fn());
     // The booleans are the triggers. Everything else is read when an event fires.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [has.click, has.dblclick, has.contextmenu, has.keydown, has.hover, has.headerClick, has.headerContext]);
 }

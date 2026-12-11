@@ -108,12 +108,16 @@ export const Popover: React.FC<PopoverProps> = ({
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
-      if (ref.current && e.target instanceof Node && !ref.current.contains(e.target)) onClose();
+      if (ref.current && e.target instanceof Node && !ref.current.contains(e.target)) {
+        // A submenu sits beside the popover, in the same portal
+        if (e.target instanceof Element && e.target.closest('.cg-submenu') && ref.current.parentElement?.contains(e.target)) return;
+        onClose();
+      }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         // An open submenu takes the key first, and closes alone
-        if (ref.current?.querySelector('.cg-submenu')) return;
+        if (ref.current?.closest('.cg-portal')?.querySelector('.cg-submenu')) return;
         e.stopPropagation();
         onClose();
       }

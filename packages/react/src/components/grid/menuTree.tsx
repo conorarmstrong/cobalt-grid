@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './icons.js';
 
 /**
@@ -253,7 +254,10 @@ function Submenu({ id, labelledBy, anchorRef, items, focusOnMount, onDone, onClo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos !== null]);
 
-  return (
+  // Drawn beside the popover, not in it. The popover animates a transform as it opens, and that
+  // would make it the frame of a fixed submenu and throw the placement off.
+  const host = anchorRef.current?.closest('.cg-portal') ?? document.body;
+  return createPortal(
     <div
       ref={ref}
       className="cg-submenu"
@@ -261,7 +265,8 @@ function Submenu({ id, labelledBy, anchorRef, items, focusOnMount, onDone, onClo
       style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
     >
       <MenuLevel items={items} onDone={onDone} onCloseSelf={onCloseSelf} id={id} labelledBy={labelledBy} className="cg-menu" />
-    </div>
+    </div>,
+    host
   );
 }
 
