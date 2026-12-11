@@ -2293,7 +2293,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           aria-rowcount={state.serverSide.moreRows ? -1 : rowCount + 1 + layout.bandRows}
           aria-colcount={layout.columns.length}
           aria-multiselectable={gridOptions.selectionMode !== 'single'}
-          aria-busy={showLoading || undefined}
+          aria-busy={showLoading || state.serverSide.showingPrevious || undefined}
+          data-cg-previous={state.serverSide.showingPrevious || undefined}
           {...gridAttrs}
           aria-activedescendant={headerNav.activeId ?? (state.activeCell ? `${gridId}-active` : undefined)}
           style={{ '--cg-viewport-width': `${viewport.width}px`, ...(zoom !== 1 ? { zoom } : null) } as React.CSSProperties}

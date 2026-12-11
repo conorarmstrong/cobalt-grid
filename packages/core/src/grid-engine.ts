@@ -1103,6 +1103,13 @@ export class GridEngine<T = Record<string, unknown>> {
     this.state.serverSide = more ? { ...rest, moreRows: true } : rest;
   }
 
+  /** Record whether rows of the last query are on show, so cells can be drawn as not final. */
+  private setServerPrevious(on: boolean): void {
+    if (Boolean(this.state.serverSide.showingPrevious) === on) return;
+    const { showingPrevious: _was, ...rest } = this.state.serverSide;
+    this.state.serverSide = on ? { ...rest, showingPrevious: true } : rest;
+  }
+
   private recomputeServerRows(): void {
     if (this.isServerGrouped()) {
       this.recomputeServerGroups();
@@ -1111,7 +1118,8 @@ export class GridEngine<T = Record<string, unknown>> {
     const ssrm = this.ssrm as ServerSideRowModel<T>;
     const s = this.state;
 
-    const sig = querySignature(this.serverQuery());
+    const query = this.serverQuery();
+    const sig = querySignature(query);
     const queryChanged = sig !== this.ssrmQuerySig;
     const refreshing = this.ssrmQuerySig === '\u0000refresh';
     if (queryChanged) {
@@ -1121,6 +1129,8 @@ export class GridEngine<T = Record<string, unknown>> {
       this.ssrmQuerySig = sig;
       this.ssrmBlocks.clear();
       this.ssrmPending.clear();
+      // Lets the model put the rows it has on show as the previous ones, before they are dropped
+      ssrm.setQuery(query);
     }
 
     const total = ssrm.getTotalRows();
@@ -1144,6 +1154,16 @@ export class GridEngine<T = Record<string, unknown>> {
         }
       }
     }
+    // Rows of the last query stand in for those of the new one until its blocks arrive
+    for (const b of ssrm.getPreviousBlocks()) {
+      const end = Math.min(total, (b + 1) * this.ssrmBlockSize);
+      for (let i = b * this.ssrmBlockSize; i < end; i++) {
+        if (rows[i]) continue;
+        const row = ssrm.getPreviousRow(i);
+        if (row) rows[i] = row;
+      }
+    }
+    this.setServerPrevious(ssrm.isShowingPrevious());
 
     s.processedRows = rows;
     s.visibleRows = rows;

@@ -2830,3 +2830,8 @@
 .cg-row-total-grand {
   border-block: 1px solid var(--cg-border);
 }
+
+/* Rows of the last query stay on show while a new one loads (keepPreviousRows) */
+.cg-viewport[data-cg-previous] {
+  cursor: progress;
+}

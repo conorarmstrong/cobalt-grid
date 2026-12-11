@@ -1036,7 +1036,7 @@ Returned by `serializeState`. Fields: `version` (currently `1`), `columnOrder`, 
 | `pageCount` | `number` | Pages. `1` when pagination is off. |
 | `version` | `number` | Bumps on every notification. |
 | `dataVersion` | `number` | Bumps only when row data changes. |
-| `serverSide` | `ServerSideState` | `{ enabled, loading, initialLoad, error }`. `initialLoad` is true until the first block arrives. |
+| `serverSide` | `ServerSideState` | `{ enabled, loading, initialLoad, error }`, and `editable`, `moreRows` and `showingPrevious` when set. `initialLoad` is true until the first block arrives. |
 
 ## GridEngine
 
@@ -1286,7 +1286,7 @@ Pass a `ServerDataSource` as the `serverSide` option. The grid then keeps no cli
 | `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20). |
 | `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]` (one condition each), `compoundFilter?: CompoundFilter \| null`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
 | `ServerBlockResponse<T>` | `rows: T[]`, `totalRows: number`, and for a group level `groups?: ServerGroup[]`. |
-| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
+| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), `keepPreviousRows?: boolean`, `onLoadError?: (error: ServerLoadError) => void`, and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
 | `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
 | `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
 | `ServerGroup` | `key: unknown` (`null` for empty cells), `count: number`, `aggregates?: Record<ColumnKey, unknown>`. |
@@ -1299,6 +1299,7 @@ Behaviour to know:
 - `@cobalt-grid/sync` puts only what protocol version 1 can say on the wire. It flattens an AND-only `compoundFilter` into `filters`, so `qty > 1 AND qty < 5` becomes two filters on one column, which the protocol allows. It does not send an OR. A request with an OR over several conditions rejects with a `bad_request` error, and the grid shows its error overlay with the reason. Operators the server does not know, such as a column's own, go on the wire by key and the server answers `bad_request`. See [the protocol](PROTOCOL.md#filtering).
 - A change to sort, filters, quick search or group columns drops the cache and starts again from the top. A response that arrives for an older query is discarded.
 - A rejected `getRows` shows the error overlay with a Retry button and leaves the cache unchanged.
+- `keepPreviousRows: true` on the data source keeps the rows of the last query on show while a new sort, filter, search or refresh loads, in place of loading rows. They are dropped when every block asked for first under the new query has arrived. A failed load keeps them, with the error overlay, and a retry works as usual. An answer to a query that was replaced is discarded as always. While they show, `state.serverSide.showingPrevious` is `true`, the viewport has `aria-busy` and the data attribute `data-cg-previous`, and the rows cannot be edited. Flat grids only: with group columns the loading rows show as before. The engine methods `setQuery(query)`, `isShowingPrevious()`, `getPreviousRow(index)` and `getPreviousBlocks()` on `ServerSideRowModel` back it.
 - `onLoadError(params)` on the data source is called for each failed load of the query now in use. `params` is a `ServerLoadError`: `error` (what `getRows` rejected with), `message`, `startRow` and `endRow` (the rows in view that were being loaded), `query` (the sort, filter and search it was asked under) and `retry()`. `retry` asks for the same rows again, and does nothing once the query or the data source has changed. A failure that answers an old query or an old data source is not reported. A callback that throws is ignored.
 - Row ids come from `getRowId(data, index)` when it is set, where `index` is the position in the whole result set. Otherwise they come from the record's `id` property, or `ssrm-<index>` when it has none. With `strictRowKeys`, a block with a missing key, or a key repeated inside the block, fails to load and shows the error overlay.
 - Rows are not stored in `rawRows`. Without `updateRows` the grid is read-only: cells do not edit, and paste, fill, clear and undo do nothing. Call `refreshServerSide()` after changing data on the server. With `updateRows`, see [Editing server-side rows](#editing-server-side-rows).
@@ -1322,6 +1323,7 @@ Give the data source `updateRows`, `addRows` or `removeRows` and the grid sends 
 | `ServerRowChange<T>` | `id: RowId`, `changes: Record<ColumnKey, unknown>` (the new value of each edited cell, by column key), `row: T` (the row as shown, with the edit applied). |
 | `ServerEditResult` | `rejected?: ServerRefusal[]`, `totalRows?: number` (for `addRows` and `removeRows`, the new row count). |
 | `ServerRefusal` | `id: RowId`, `colKey?: ColumnKey` (leave out to refuse every edited cell of the row), `message: string`, `code?: string`, `value?: unknown` (what the cell goes back to). |
+| `ServerLoadError` | `error: unknown`, `message: string`, `startRow: number`, `endRow: number`, `query: Omit<ServerBlockRequest, 'startRow' \| 'endRow'>`, `retry: () => void`. |
 | `ServerEditError` | `kind: 'update' \| 'add' \| 'remove'`, `message: string`, `code?: string`, `rowIds?: RowId[]`. |
 
 How an edit goes:
@@ -1372,7 +1374,7 @@ When data changes on the server, call `markServerGroupsStale(paths)` with the gr
 
 `ServerGroupTree<T>` holds the group levels and their block caches. It is the `groups` member of the enterprise engine. Its public methods are `subscribe(listener)`, `reset()`, `setQuery(query)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `markStale(paths?)` and `updateRow(rowId, patch)`. You rarely need it directly.
 
-`ServerSideRowModel<T>` is the class behind the flat case. Its methods are `subscribe(listener)`, `getTotalRows()`, `hasMoreRows()`, `findRow(rowId)`, `mapRow(rowId, fn)`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
+`ServerSideRowModel<T>` is the class behind the flat case. Its methods are `subscribe(listener)`, `setQuery(query)`, `isShowingPrevious()`, `getPreviousRow(index)`, `getPreviousBlocks()`, `getTotalRows()`, `hasMoreRows()`, `findRow(rowId)`, `mapRow(rowId, fn)`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
 
 ## Group and grand totals
 

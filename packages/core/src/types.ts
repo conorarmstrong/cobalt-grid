@@ -478,6 +478,12 @@ export interface ServerDataSource<T = Record<string, unknown>> {
   blockSize?: number;
   maxCachedBlocks?: number;
   /**
+   * Keep showing the rows of the last query while the first blocks of a new sort, filter or
+   * search load, instead of loading rows. They cannot be edited, and `state.serverSide.showingPrevious`
+   * is true meanwhile. Flat grids only. Off by default.
+   */
+  keepPreviousRows?: boolean;
+  /**
    * Makes cells editable. Called with the edited cells, one entry per row. The grid shows
    * the edit at once as pending, and confirms or rolls it back from the result. A rejected
    * promise refuses the whole call. Without it a server-side grid is read-only.
@@ -591,6 +597,8 @@ export interface ServerSideState {
   editable?: boolean;
   /** Set while the server has more rows than are loaded and has not given a total. */
   moreRows?: boolean;
+  /** Set while rows of the last query stand in for rows that are still loading. See `keepPreviousRows`. */
+  showingPrevious?: boolean;
 }
 
 export interface CellUpdate {

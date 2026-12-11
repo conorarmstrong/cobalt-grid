@@ -1199,6 +1199,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   private stale = new Set<number>();
   /** Blocks marked stale while a request for them was in flight. */
   private staleInFlight = new Set<number>();
+  /** Blocks of the query before the last one, shown until the new rows are in. Only with `keepPreviousRows`. */
+  private previous: Map<number, CachedBlock<T>> | null = null;
+  /** Blocks of the new query that have to arrive before `previous` is dropped. */
+  private awaiting: Set<number> | null = null;
   /** Lazy groups, used when the query has group columns. Each group has its own block cache. */
   public readonly groups: ServerGroupTree<T>;
 
@@ -1292,6 +1296,13 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
 
   private reset(): void {
     this.epoch++;
+    if (this.dataSource.keepPreviousRows) {
+      // Rows of a query that has not finished loading are not worth showing in place of older, fuller ones
+      if (this.cache.size > 0 && (this.awaiting === null || this.awaiting.size === 0)) this.previous = new Map(this.cache);
+    } else {
+      this.previous = null;
+    }
+    this.awaiting = null;
     this.cache.clear();
     this.places = null;
     this.inflight.clear();
@@ -1299,6 +1310,30 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     this.staleInFlight.clear();
     this.more = false;
     this.groups.reset();
+  }
+
+  /** True while rows of the last query stand in for rows of the new one that have not arrived. */
+  public isShowingPrevious(): boolean {
+    return this.previous !== null;
+  }
+
+  /** A row of the last query, by index. Null once the new rows are in, or when it was not loaded. */
+  public getPreviousRow(index: number): GridRow<T> | null {
+    if (!this.previous || !Number.isInteger(index) || index < 0) return null;
+    return this.previous.get(Math.floor(index / this.blockSize))?.rows[index % this.blockSize] ?? null;
+  }
+
+  /** Indexes of the blocks `getPreviousRow` can answer for. */
+  public getPreviousBlocks(): number[] {
+    return this.previous ? [...this.previous.keys()] : [];
+  }
+
+  /** Set the query the rows are for. A change drops the cache, keeping its rows on show when asked. */
+  public setQuery(query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>): void {
+    const sig = querySignature(query);
+    if (sig === this.querySignature) return;
+    this.querySignature = sig;
+    this.reset();
   }
 
   public isBlockStale(blockIndex: number): boolean {
@@ -1369,12 +1404,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>
   ): Promise<void> {
     if (!Number.isFinite(startRow) || !Number.isFinite(endRow)) return;
-    const sig = querySignature(query);
-    if (sig !== this.querySignature) {
-      this.querySignature = sig;
-      this.reset();
-    }
+    this.setQuery(query);
 
+    const first = this.previous !== null && this.awaiting === null;
+    if (first) this.awaiting = new Set();
     const lo = Math.min(startRow, endRow);
     const hi = Math.max(startRow, endRow);
     const firstBlock = Math.max(0, Math.floor(lo / this.blockSize));
@@ -1390,10 +1423,12 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         if (!this.stale.has(b)) continue;
       }
       if (pending) {
+        if (first) this.awaiting!.add(b);
         promises.push(pending);
         continue;
       }
       this.staleInFlight.delete(b);
+      if (first) this.awaiting!.add(b);
 
       const epoch = this.epoch;
       const blockStart = b * this.blockSize;
@@ -1412,6 +1447,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         }));
         this.cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.tick });
         this.places = null;
+        if (this.awaiting) {
+          this.awaiting.delete(b);
+          if (this.awaiting.size === 0) this.previous = null;
+        }
         if (this.staleInFlight.delete(b)) this.stale.add(b);
         else this.stale.delete(b);
         for (const k of Array.from(this.cache.keys())) {
@@ -1424,6 +1463,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         this.evictLRU();
         this.notify();
       })();
+      // A failed first load must not leave the old rows on show for good: the retry counts as the first
+      load.catch(() => {
+        if (epoch === this.epoch) this.awaiting = null;
+      });
       const p: Promise<void> = load.finally(() => {
         if (this.inflight.get(b) === p) {
           this.inflight.delete(b);
