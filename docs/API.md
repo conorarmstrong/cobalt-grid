@@ -313,6 +313,7 @@ interface RemoteCursor {
 | `pivot` | `Partial<PivotConfig>` | `{ enabled: false, showRowTotals: true, showGrandTotal: true }` | Initial value, or controlled with `onPivotChange`. See [Controlled props](#controlled-props). |
 | `masterDetail` | `Partial<MasterDetailConfig<T>>` | `{ enabled: false, detailHeight: 220 }` | Live. A change calls `engine.setMasterDetail`, with the same rules as `treeData`. Removing the prop turns master-detail off. Ignored when you pass your own `engine`. |
 | `maxUndoHistory` | `number` | `100` | Initial value only. |
+| `asyncTransactionWaitMillis` | `number` | `50` | Initial value only. How long `engine.queueTransaction` collects transactions before it applies them. See [Queued transactions](#queued-transactions). |
 | `groupTotals` | `'top' \| 'bottom'` | none | A totals row at that end of each open group. Follows the prop when it changes. See [Group and grand totals](#group-and-grand-totals). |
 | `grandTotal` | `'top' \| 'bottom'` | none | A pinned totals row for the filtered rows, over all pages. Follows the prop when it changes. See [Group and grand totals](#group-and-grand-totals). |
 | `serverSide` | `ServerDataSource<T>` | none | Live. A new object calls `engine.setServerSide`, which drops the blocks fetched so far. Create the data source once, for example with `useMemo`, or every render will reload. Removing it goes back to client rows. Ignored when you pass your own `engine`. |
@@ -1086,6 +1087,8 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 | `moveRow` | `(fromRowId: RowId, toRowId: RowId, source?: string) => boolean` | Moves a row in the stored order. Returns `false` if either id is unknown. While a sort is active the visible order does not change. |
 | `replaceRowId` | `(oldId: RowId, newId: RowId, source?: string) => boolean` | Swaps a row's key in place. The row keeps its position and data. Returns `false` if `oldId` is not a row or the keys are equal. Throws `RowKeyError` if `newId` is already used. See below. |
 | `applyTransaction` | `(tx: RowTransaction<T>) => RowTransactionResult<T>` | Adds, updates and removes in one pass. See [Row transactions](#row-transactions). |
+| `queueTransaction` | `(tx: RowTransaction<T>) => Promise<RowTransactionResult<T>>` | Collects transactions for `asyncTransactionWaitMillis`, then applies them in order as one batch. See [Queued transactions](#queued-transactions). |
+| `flushTransactions` | `() => void` | Applies the queued transactions now. |
 | `updateCell` | `(rowId: RowId, colKey: ColumnKey, value: unknown) => boolean` | Writes one cell. Returns `false` if the row or column is unknown. Uses `valueSetter` when present. Does not touch history or audit. |
 | `updateCells` | `(updates: CellUpdate[]) => number` | Writes many cells with one recompute. Returns how many applied. |
 | `setPinnedTopRows`, `setPinnedBottomRows` | `(rows: Array<T \| GridRow<T>>) => void` | Replaces pinned rows. |
@@ -1418,6 +1421,17 @@ When data changes on the server, call `markServerGroupsStale(paths)` with the gr
 | `unmatchedRemoves` | `RowId[]` | Keys in `remove` that matched no row. |
 
 An empty transaction does not notify. A transaction that only updates fires no row event, because no row was added, removed or moved. With `strictRowKeys`, a missing or duplicate key throws a `RowKeyError` before anything is changed. Strict mode accepts an add of a key that the same transaction removes.
+
+### Queued transactions
+
+A feed that sends many small updates a second can call `engine.queueTransaction(tx)` instead of `applyTransaction`. Transactions queued within `asyncTransactionWaitMillis` (a `GridOptions` field, default 50) are applied together, in the order they were queued, inside one `engine.batch`. That costs one pipeline pass and one notification for the whole burst.
+
+- The promise resolves with that transaction's own `RowTransactionResult`.
+- A transaction that fails, for example a repeated key under `strictRowKeys`, rejects its own promise and changes nothing. The others still run.
+- `engine.applyTransaction` first applies anything queued, so a direct call never overtakes a queued one.
+- `engine.flushTransactions()` applies the queue at once. `destroy` drops it and rejects what was waiting.
+- `onRowsChanged` fires once for each queued transaction, after the batch is applied.
+- Queued transactions are not undoable unless you give them a `source`, as with `applyTransaction`.
 
 ### Deferred reordering
 
