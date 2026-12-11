@@ -92,6 +92,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `enableRowSelection` | `boolean` | `false` | Adds a checkbox column. 38 px wide. The checkbox is disabled for a row `isRowSelectable` refuses, and the header box is left out in `selectionMode: 'single'`. |
 | `selectRowOnClick` | `boolean` | `false` | Click a row to select it. In multiple mode Shift selects the rows back to the last one clicked and Ctrl or Cmd toggles a row. A plain click selects that row alone. It adds no checkbox column, and works with or without `enableRowSelection`. Space selects the active row from the keyboard. Rows `isRowSelectable` refuses are skipped. See [Row selection](#row-selection). |
 | `rowNumbers` | `boolean \| { width?: number }` | `false` | A column at the start edge, after the drag and checkbox columns, that numbers the rows. See [Row numbers](#row-numbers). |
+| `testIds` | `boolean` | `false` | Puts `data-row-id` on each row and `data-col-key` on each cell, so tests can find them. Header cells always have `data-col-key`. Read when a row is drawn. See [Test helpers](#test-helpers). |
 | `getRowClass` | `(row: GridRow<T>) => string \| undefined \| null \| false` | none | A class name for a row. Runs for body, group and pinned rows. See [Row class and style](#row-class-and-style). |
 | `getRowStyle` | `(row: GridRow<T>) => React.CSSProperties \| undefined \| null` | none | An inline style for a row. Runs for body, group and pinned rows. The row keeps its own position, height and width. See [Row class and style](#row-class-and-style). |
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
@@ -817,6 +818,23 @@ With `pagination.enabled`, the status bar shows a pager.
 `RemoteCursor`, `CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'json' \| 'pdf'`), `ExportOptions`, `CopyBeforeParams`, `PasteBeforeParams`, `DeleteBeforeParams`, `ProcessCopyParams`, `ProcessPasteParams`, `NewPasteRow`, `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
 
 Each standalone component also exports its props type: `SparklineProps`, `IntegratedChartProps`, `KanbanViewProps`, `GanttViewProps` and `CalendarViewProps`. Their props are listed under [Standalone React components](#standalone-react-components).
+
+## Test helpers
+
+Pure DOM functions for tests, exported from the React package. Each takes the grid element or a container around it. Set `testIds` on the grid first. A virtualised grid draws only the rows in view, so a row outside the view returns `null`.
+
+| Function | Returns |
+| --- | --- |
+| `getGridRow(scope, rowId)` | The row element, or `null`. |
+| `getGridCell(scope, rowId, colKey)` | The cell element, or `null`. |
+| `getGridCellText(scope, rowId, colKey)` | The trimmed text of the cell, or `null`. |
+| `getGridHeaderCell(scope, colKey)` | The header cell. Works without `testIds`. |
+| `getRenderedRowIds(scope)` | The ids of the drawn rows as text, in document order. |
+
+```tsx
+render(<CobaltGrid rows={rows} columns={columns} testIds />);
+expect(getGridCellText(container, 7, 'name')).toBe('Ada');
+```
 
 ## Find
 

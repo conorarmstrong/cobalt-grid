@@ -288,6 +288,12 @@ export interface CobaltGridProps<T = Record<string, unknown>>
    * Pass `{ width }` to set the width. The numbers are not exported or copied.
    */
   rowNumbers?: RowNumbersOption;
+  /**
+   * Put `data-row-id` on each row and `data-col-key` on each cell, so tests can find them, with the
+   * helpers `getGridRow`, `getGridCell`, `getGridCellText`, `getGridHeaderCell` and `getRenderedRowIds`.
+   * Off by default. Read when a row is drawn.
+   */
+  testIds?: boolean;
   /** Runs before a copy reaches the clipboard, from the keyboard, the context menu or a clipboard event. Return `false` to stop it. */
   onBeforeCopy?: (params: CopyBeforeParams) => boolean | void;
   /** As `onBeforeCopy`, for a cut. Return `false` to stop the copy and the clearing. */
@@ -423,6 +429,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     getRowStyle,
     selectRowOnClick = false,
     rowNumbers,
+    testIds,
     contextMenuItems,
     columnMenuItems,
     renderOverlay,
@@ -1288,6 +1295,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   const rowCtx = useRef<RowContext<T>>({} as RowContext<T>).current;
   rowCtx.gridId = gridId;
+  rowCtx.testIds = testIds;
   rowCtx.t = t;
   rowCtx.locale = gridOptions.locale;
   rowCtx.getValue = getEvaluatedValue;
