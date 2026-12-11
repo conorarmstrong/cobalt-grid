@@ -14,6 +14,8 @@ import {
   type ImportWarning,
 } from './text-io.js';
 import type { ColumnDef, GridRow } from './types.js';
+import { groupBands, groupDepth } from './column-groups.js';
+import { isLiteralColumn, type ExportExtraCell } from './export-shaping.js';
 import { ZipStreamWriter, crc32Update } from './zip-writer.js';
 import { parseCellStyle, type XlsxBorderSide, type XlsxCellStyle } from './xlsx-styles.js';
 
@@ -339,6 +341,39 @@ export interface XlsxSheetOptions<T = Record<string, unknown>> {
    * strike-through, alignment, borders, font size and font. Default true. Set false to leave them out.
    */
   styles?: boolean;
+  /** Lines of text above the header, one array per row. Text stays text, even when it starts with `=`. Default none. */
+  prependRows?: ExportExtraCell[][];
+  /** Lines of text below the data, one array per row. Default none. */
+  appendRows?: ExportExtraCell[][];
+  /**
+   * Write a header row for each level of `ColumnDef.groupHeader` above the column names, with the
+   * cells of a group merged. Default false.
+   */
+  groupHeaders?: boolean;
+  /**
+   * Merge the cells that a column's `colSpan` and `rowSpan` cover. Rows count from 0 among the rows
+   * written. Default false.
+   */
+  mergeCells?: boolean;
+  /**
+   * Freeze this many columns at the left, beside the frozen header. Default 0. A number above the
+   * column count is cut to it.
+   */
+  freezeColumns?: number;
+  /** Give each column an outline level from the depth of its `groupHeader`, so Excel can fold the group. Default false. */
+  columnOutline?: boolean;
+  /**
+   * Make links of cell text. `true` links text that starts with `http://`, `https://` or `mailto:`. A
+   * function returns the address for a cell, or nothing. Only those three schemes are written.
+   * Default false.
+   */
+  hyperlinks?: boolean | ((params: { value: unknown; row: GridRow<T>; column: ColumnDef<T> }) => string | null | undefined);
+  /**
+   * Put a picture in the cell. `true` uses text that is a `data:image/png`, `jpeg` or `gif` base64
+   * URL. A function returns such a URL for a cell, or nothing. The picture fills the cell and the
+   * cell holds no text. Default false.
+   */
+  images?: boolean | ((params: { value: unknown; row: GridRow<T>; column: ColumnDef<T> }) => string | null | undefined);
 }
 
 /** What an XLSX export cut to fit the format. Cell text is limited to 32,767 characters and a sheet to 1,048,576 rows. */
@@ -623,6 +658,10 @@ interface XlsxContext {
   inline?: boolean;
   /** Counts what was cut, for `onTruncate`. */
   cut: XlsxTruncation;
+  /** Pictures of the workbook, by their data URL. Used by the synchronous writer. */
+  media?: Map<string, { path: string; ext: string; bytes: Uint8Array }>;
+  /** Drawing parts made so far. */
+  drawings?: number;
 }
 
 function newCut(): XlsxTruncation {
@@ -762,12 +801,21 @@ function sheetNumToChars(px: number): number {
   return Math.max(4, Math.round(((px - 5) / 7) * 100) / 100);
 }
 
+/** What the synchronous writer watches in each row, for merged cells, links and pictures. */
+interface RowExtras {
+  /** True for a cell that a merge covers. It is not written. */
+  covered(ci: number): boolean;
+  /** Sees a cell's value. Returns true when a picture takes the cell, so no cell is written. */
+  see(ref: string, ci: number, raw: unknown): boolean;
+}
+
 function buildRowXml<T>(
   row: GridRow<T>,
   rowNum: number,
-  sheet: XlsxSheetOptions<T> & { columns: ColumnDef<T>[] },
+  sheet: XlsxSheetOptions<T> & { columns: ColumnDef<T>[]; firstDataRow?: number },
   ctx: XlsxContext,
-  maxLevel = 7
+  maxLevel = 7,
+  extras?: RowExtras
 ): { xml: string; level: number } {
   const { columns } = sheet;
   const outline = sheet.groupOutline ?? true;
@@ -780,10 +828,14 @@ function buildRowXml<T>(
       cells.push(sheetCell(ref, groupLabel(row), col, ctx, true));
       return;
     }
+    if (!isGroup && extras?.covered(ci)) return;
     const raw = safeCellValue(row, col);
+    if (!isGroup && extras?.see(ref, ci, raw)) return;
     const mapped = row.formulas?.[col.key];
-    const held =
-      typeof mapped === 'string' && mapped.length > 0
+    // Text from `processCell` is text, never a formula
+    const held = isLiteralColumn(col)
+      ? undefined
+      : typeof mapped === 'string' && mapped.length > 0
         ? mapped
         : typeof raw === 'string' && raw.length > 1 && raw.startsWith('=')
           ? raw
@@ -795,7 +847,7 @@ function buildRowXml<T>(
       // Grid formulas count data rows from 1. In the file the header occupies row 1,
       // so every reference moves down by the number of rows above the data.
       const normalized = formula.startsWith('=') ? formula : `=${formula}`;
-      const text = shiftFormulaReferences(normalized, FIRST_DATA_ROW - 1, 0, true).slice(1);
+      const text = shiftFormulaReferences(normalized, (sheet.firstDataRow ?? FIRST_DATA_ROW) - 1, 0, true).slice(1);
       let cachedValue: unknown;
       if (sheet.formulaValue) cachedValue = sheet.formulaValue(row, col, formula);
       else if (raw !== formula && !(typeof raw === 'string' && raw.startsWith('='))) cachedValue = raw;
@@ -809,50 +861,238 @@ function buildRowXml<T>(
   return { xml: `<row r="${rowNum}"${level ? ` outlineLevel="${level}"` : ''}>${cells.join('')}</row>`, level };
 }
 
+const MAX_LINKS = 65530;
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const IMAGE_URL_RE = /^data:image\/(png|jpeg|jpg|gif);base64,([A-Za-z0-9+/=\s]+)$/i;
+const LINK_RE = /^(?:https?:\/\/|mailto:)[^\u0000-\u001f\u007f\s]*$/i;
+
+function decodeBase64(text: string): Uint8Array | null {
+  try {
+    const bin = atob(text.replace(/\s+/g, ''));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** The bytes of a picture, when the data URL is a PNG, JPEG or GIF whose first bytes say so. */
+function readImage(url: string): { ext: string; bytes: Uint8Array } | null {
+  if (url.length > MAX_IMAGE_BYTES * 1.4) return null;
+  const m = IMAGE_URL_RE.exec(url);
+  if (!m) return null;
+  const bytes = decodeBase64(m[2]);
+  if (!bytes || bytes.length < 8 || bytes.length > MAX_IMAGE_BYTES) return null;
+  const png = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
+  const gif = bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38;
+  if (png) return { ext: 'png', bytes };
+  if (jpeg) return { ext: 'jpeg', bytes };
+  if (gif) return { ext: 'gif', bytes };
+  return null;
+}
+
+const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+/** A part of a sheet other than its XML: the relationships, the drawing and its relationships. */
+interface SheetParts {
+  rels: string | null;
+  drawing: { index: number; xml: string; rels: string } | null;
+}
+
+function extraRowXml(rowNum: number, cells: ExportExtraCell[], ctx: XlsxContext): string {
+  const out: string[] = [];
+  const n = Math.min(cells.length, 16384);
+  for (let ci = 0; ci < n; ci++) {
+    const v = cells[ci];
+    if (v === null || v === undefined || v === '') continue;
+    const ref = `${colIndexToLetter(ci)}${rowNum}`;
+    if (typeof v === 'number') {
+      out.push(Number.isFinite(v) ? `<c r="${ref}"><v>${v}</v></c>` : stringCell(ctx, ref, '', String(v)));
+    } else if (typeof v === 'boolean') {
+      out.push(`<c r="${ref}" t="b"><v>${v ? 1 : 0}</v></c>`);
+    } else {
+      out.push(stringCell(ctx, ref, '', clipText(ctx, String(v))));
+    }
+  }
+  return `<row r="${rowNum}">${out.join('')}</row>`;
+}
+
 function buildSheetXml<T>(
   sheet: XlsxSheet<T>,
   ctx: XlsxContext,
   isFirst: boolean
-): { xml: string; lastRow: number } {
+): { xml: string; lastRow: number; headerRow: number; parts: SheetParts } {
   const { rows, columns } = sheet;
   const headerStyle = sheet.headerStyle ?? true;
   const freeze = sheet.freezeHeader ?? true;
   const useWidths = sheet.columnWidths ?? true;
   const rowXml: string[] = [];
   let maxLevel = 0;
+  const top = sheet.prependRows ?? [];
+  const bands = sheet.groupHeaders ? groupDepth(columns) : 0;
+  const headerRow = top.length + bands + 1;
+  const firstDataRow = headerRow + 1;
+  const merges: string[] = [];
+  const lastCol = columns.length > 0 ? colIndexToLetter(columns.length - 1) : 'A';
+
+  top.forEach((cells, i) => rowXml.push(extraRowXml(i + 1, cells, ctx)));
 
   const hStyle = ctx.styles.xf({ fmt: null, bold: false, header: headerStyle, align: undefined });
   const hAttr = hStyle ? ` s="${hStyle}"` : '';
+  if (bands > 0) {
+    const gStyle = ctx.styles.xf({ fmt: null, bold: false, header: headerStyle, align: 'center' });
+    const gAttr = gStyle ? ` s="${gStyle}"` : '';
+    for (let level = 0; level < bands; level++) {
+      const r = top.length + level + 1;
+      const cells: string[] = [];
+      for (const band of groupBands(columns, level)) {
+        const ref = `${colIndexToLetter(band.start)}${r}`;
+        cells.push(band.name === '' ? `<c r="${ref}"${gAttr}/>` : stringCell(ctx, ref, gAttr, clipText(ctx, band.name)));
+        if (band.span > 1) merges.push(`${ref}:${colIndexToLetter(band.start + band.span - 1)}${r}`);
+      }
+      rowXml.push(`<row r="${r}">${cells.join('')}</row>`);
+    }
+  }
   const headerCells = columns
     .map((col, ci) => {
-      return stringCell(ctx, `${colIndexToLetter(ci)}1`, hAttr, clipText(ctx, col.title));
+      return stringCell(ctx, `${colIndexToLetter(ci)}${headerRow}`, hAttr, clipText(ctx, col.title));
     })
     .join('');
-  rowXml.push(`<row r="1">${headerCells}</row>`);
+  rowXml.push(`<row r="${headerRow}">${headerCells}</row>`);
 
-  let rowNum = FIRST_DATA_ROW;
+  // Merged cells, links and pictures are looked for only when asked for
+  const links: Array<{ ref: string; url: string }> = [];
+  const pictures: Array<{ ci: number; row: number; target: string }> = [];
+  const wantSpans = sheet.mergeCells === true && columns.some((c) => c.colSpan || c.rowSpan);
+  const wantLinks = !!sheet.hyperlinks;
+  const wantImages = !!sheet.images;
+  const rowShape = { ...sheet, firstDataRow };
+  const below = new Array<number>(columns.length).fill(0);
+  let dataRows = 0;
+  if (wantSpans) for (const r of rows) if (!isSkippedRow(r)) dataRows++;
+  let current: GridRow<T> | null = null;
+  let blank = new Set<number>();
+  const extras: RowExtras | undefined =
+    wantSpans || wantLinks || wantImages
+      ? {
+          covered: (ci) => blank.has(ci),
+          see: (ref, ci, raw) => {
+            const row = current;
+            if (!row) return false;
+            const col = columns[ci];
+            if (wantImages) {
+              const url = typeof sheet.images === 'function' ? sheet.images({ value: raw, row, column: col }) : raw;
+              if (typeof url === 'string' && url.startsWith('data:image/')) {
+                let media = ctx.media?.get(url);
+                if (!media && ctx.media) {
+                  const img = readImage(url);
+                  if (img) {
+                    media = { path: `xl/media/image${ctx.media.size + 1}.${img.ext}`, ext: img.ext, bytes: img.bytes };
+                    ctx.media.set(url, media);
+                  }
+                }
+                if (media) {
+                  pictures.push({ ci, row: Number(/\d+$/.exec(ref)?.[0]) - 1, target: `../media/${media.path.slice(9)}` });
+                  return true;
+                }
+              }
+            }
+            if (wantLinks && links.length < MAX_LINKS) {
+              const url =
+                typeof sheet.hyperlinks === 'function'
+                  ? sheet.hyperlinks({ value: raw, row, column: col })
+                  : typeof raw === 'string'
+                    ? raw.trim()
+                    : null;
+              if (typeof url === 'string' && url.length <= 2083 && LINK_RE.test(url)) links.push({ ref, url });
+            }
+            return false;
+          },
+        }
+      : undefined;
+
+  let rowNum = firstDataRow;
+  let dataIndex = 0;
   for (const row of rows) {
     if (isSkippedRow(row)) continue;
     if (rowNum > MAX_ROWS) {
       ctx.cut.rowsDropped++;
       continue;
     }
-    const built = buildRowXml(row, rowNum, sheet, ctx);
+    current = row;
+    blank = new Set<number>();
+    if (wantSpans && row.kind !== 'group') {
+      for (let ci = 0; ci < columns.length; ci++) {
+        if (below[ci] > 0) {
+          below[ci]--;
+          blank.add(ci);
+          continue;
+        }
+        const col = columns[ci];
+        if (!col.colSpan && !col.rowSpan) continue;
+        let across = 1;
+        let down = 1;
+        try {
+          across = col.colSpan ? Math.floor(col.colSpan(row, dataIndex)) : 1;
+          down = col.rowSpan ? Math.floor(col.rowSpan(row, dataIndex)) : 1;
+        } catch {
+          // A span that fails on one row leaves it unmerged
+        }
+        across = Number.isFinite(across) ? Math.max(1, Math.min(across, columns.length - ci)) : 1;
+        down = Number.isFinite(down) ? Math.max(1, Math.min(down, dataRows - dataIndex, MAX_ROWS - rowNum + 1)) : 1;
+        if (across === 1 && down === 1) continue;
+        merges.push(`${colIndexToLetter(ci)}${rowNum}:${colIndexToLetter(ci + across - 1)}${rowNum + down - 1}`);
+        for (let k = 1; k < across; k++) blank.add(ci + k);
+        if (down > 1) for (let k = 0; k < across; k++) below[ci + k] = down - 1;
+        ci += across - 1;
+      }
+    }
+    const built = buildRowXml(row, rowNum, rowShape, ctx, 7, extras);
     if (built.level > maxLevel) maxLevel = built.level;
     rowXml.push(built.xml);
     rowNum++;
+    dataIndex++;
   }
   const lastRow = rowNum - 1;
-  const lastCol = columns.length > 0 ? colIndexToLetter(columns.length - 1) : 'A';
+  let endRow = lastRow;
+  for (const cells of sheet.appendRows ?? []) {
+    endRow++;
+    if (endRow > MAX_ROWS) {
+      ctx.cut.rowsDropped++;
+      continue;
+    }
+    rowXml.push(extraRowXml(endRow, cells, ctx));
+  }
 
+  let colLevels = 0;
+  const outline = sheet.columnOutline === true;
+  if (outline) {
+    for (const c of columns) colLevels = Math.max(colLevels, Math.min(7, groupDepth([c])));
+  }
   const sheetPr = maxLevel > 0 ? '<sheetPr><outlinePr summaryBelow="0"/></sheetPr>' : '';
-  const dimension = `<dimension ref="A1:${lastCol}${lastRow}"/>`;
-  const pane =
-    freeze && columns.length > 0
-      ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/>'
-      : '';
+  const dimension = `<dimension ref="A1:${lastCol}${Math.min(endRow, MAX_ROWS)}"/>`;
+  const xSplit = Math.max(0, Math.min(columns.length, Math.floor(sheet.freezeColumns ?? 0)));
+  const ySplit = freeze && columns.length > 0 ? headerRow : 0;
+  let pane = '';
+  if (xSplit > 0 && ySplit > 0) {
+    const at = `${colIndexToLetter(xSplit)}${ySplit + 1}`;
+    pane =
+      `<pane xSplit="${xSplit}" ySplit="${ySplit}" topLeftCell="${at}" activePane="bottomRight" state="frozen"/>` +
+      `<selection pane="topRight" activeCell="${colIndexToLetter(xSplit)}1" sqref="${colIndexToLetter(xSplit)}1"/>` +
+      `<selection pane="bottomLeft" activeCell="A${ySplit + 1}" sqref="A${ySplit + 1}"/>` +
+      `<selection pane="bottomRight" activeCell="${at}" sqref="${at}"/>`;
+  } else if (xSplit > 0) {
+    const at = `${colIndexToLetter(xSplit)}1`;
+    pane =
+      `<pane xSplit="${xSplit}" topLeftCell="${at}" activePane="topRight" state="frozen"/>` +
+      `<selection pane="topRight" activeCell="${at}" sqref="${at}"/>`;
+  } else if (ySplit > 0) {
+    pane = `<pane ySplit="${ySplit}" topLeftCell="A${ySplit + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${ySplit + 1}" sqref="A${ySplit + 1}"/>`;
+  }
   const views = `<sheetViews><sheetView${isFirst ? ' tabSelected="1"' : ''} workbookViewId="0">${pane}</sheetView></sheetViews>`;
-  const fmtPr = `<sheetFormatPr defaultRowHeight="15"${maxLevel ? ` outlineLevelRow="${maxLevel}"` : ''}/>`;
+  const fmtPr = `<sheetFormatPr defaultRowHeight="15"${maxLevel ? ` outlineLevelRow="${maxLevel}"` : ''}${colLevels ? ` outlineLevelCol="${colLevels}"` : ''}/>`;
   const cols =
     columns.length > 0
       ? `<cols>${columns
@@ -862,20 +1102,71 @@ function buildSheetXml<T>(
                 ? sheetNumToChars(col.width)
                 : Math.max(10, Math.min(60, col.title.length + 4))
               : 8.43;
-            return `<col min="${ci + 1}" max="${ci + 1}" width="${w}" customWidth="1"/>`;
+            const level = outline ? Math.min(7, groupDepth([col])) : 0;
+            return `<col min="${ci + 1}" max="${ci + 1}" width="${w}" customWidth="1"${level ? ` outlineLevel="${level}"` : ''}/>`;
           })
           .join('')}</cols>`
       : '';
   const filter =
     (sheet.autoFilter ?? false) && columns.length > 0
-      ? `<autoFilter ref="A1:${lastCol}${lastRow}"/>`
+      ? `<autoFilter ref="A${headerRow}:${lastCol}${lastRow}"/>`
       : '';
+  const mergeXml =
+    merges.length > 0 ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
+
+  // Relationships: links first, then the drawing
+  const rels: string[] = [];
+  const linkXml: string[] = [];
+  for (const l of links) {
+    rels.push(
+      `<Relationship Id="rId${rels.length + 1}" Type="${REL_NS}/hyperlink" Target="${xmlAttr(l.url)}" TargetMode="External"/>`
+    );
+    linkXml.push(`<hyperlink ref="${l.ref}" r:id="rId${rels.length}"/>`);
+  }
+  let drawing: SheetParts['drawing'] = null;
+  let drawingXml = '';
+  if (pictures.length > 0) {
+    const index = (ctx.drawings = (ctx.drawings ?? 0) + 1);
+    rels.push(`<Relationship Id="rId${rels.length + 1}" Type="${REL_NS}/drawing" Target="../drawings/drawing${index}.xml"/>`);
+    drawingXml = `<drawing r:id="rId${rels.length}"/>`;
+    const targets = [...new Set(pictures.map((p) => p.target))];
+    const anchors = pictures
+      .map((p, i) => {
+        const id = targets.indexOf(p.target) + 1;
+        return (
+          `<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${p.ci}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${p.row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>` +
+          `<xdr:to><xdr:col>${p.ci + 1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${p.row + 1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>` +
+          `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i + 2}" name="Picture ${i + 1}"/><xdr:cNvPicPr/></xdr:nvPicPr>` +
+          `<xdr:blipFill><a:blip r:embed="rId${id}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>` +
+          `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>`
+        );
+      })
+      .join('');
+    drawing = {
+      index,
+      xml:
+        `${XML_DECL}<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${REL_NS}">${anchors}</xdr:wsDr>`,
+      rels:
+        `${XML_DECL}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+        targets.map((t, i) => `<Relationship Id="rId${i + 1}" Type="${REL_NS}/image" Target="${t}"/>`).join('') +
+        `</Relationships>`,
+    };
+  }
 
   const xml =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
-    `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
-    `${sheetPr}${dimension}${views}${fmtPr}${cols}<sheetData>${rowXml.join('')}</sheetData>${filter}</worksheet>`;
-  return { xml, lastRow };
+    `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${REL_NS}">` +
+    `${sheetPr}${dimension}${views}${fmtPr}${cols}<sheetData>${rowXml.join('')}</sheetData>${filter}${mergeXml}` +
+    `${linkXml.length ? `<hyperlinks>${linkXml.join('')}</hyperlinks>` : ''}${drawingXml}</worksheet>`;
+  return {
+    xml,
+    lastRow,
+    headerRow,
+    parts: {
+      rels: rels.length ? `${XML_DECL}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>` : null,
+      drawing,
+    },
+  };
 }
 
 function sanitizeSheetNames(names: string[]): string[] {
@@ -902,7 +1193,8 @@ function buildPackageParts(
   names: string[],
   filterNames: string[],
   options: XlsxWorkbookOptions,
-  shared: boolean
+  shared: boolean,
+  extra?: { drawings: number; exts: string[] }
 ) {
   const XML = XML_DECL;
   const n = count;
@@ -910,6 +1202,8 @@ function buildPackageParts(
     `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
     `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
     `<Default Extension="xml" ContentType="application/xml"/>` +
+    (extra?.exts ?? []).map((e) => `<Default Extension="${e}" ContentType="image/${e}"/>`).join('') +
+    Array.from({ length: extra?.drawings ?? 0 }, (_, i) => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('') +
     `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
     Array.from({ length: count }, (_, i) => i)
       .map(
@@ -979,7 +1273,7 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
 ): Uint8Array {
   const list = (sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [], columns: [] }]).map((s) => ({ ...s, columns: dataColumns(s.columns) }));
   const names = sanitizeSheetNames(list.map((s) => s.name));
-  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings(), cut: newCut() };
+  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings(), cut: newCut(), media: new Map() };
   const enc = new TextEncoder();
 
   const sheetFiles: ZipFile[] = [];
@@ -987,16 +1281,29 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
   list.forEach((sheet, i) => {
     const built = buildSheetXml(sheet as XlsxSheet<T>, ctx, i === 0);
     sheetFiles.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: enc.encode(built.xml) });
+    if (built.parts.rels) {
+      sheetFiles.push({ name: `xl/worksheets/_rels/sheet${i + 1}.xml.rels`, data: enc.encode(built.parts.rels) });
+    }
+    if (built.parts.drawing) {
+      const d = built.parts.drawing;
+      sheetFiles.push({ name: `xl/drawings/drawing${d.index}.xml`, data: enc.encode(d.xml) });
+      sheetFiles.push({ name: `xl/drawings/_rels/drawing${d.index}.xml.rels`, data: enc.encode(d.rels) });
+    }
     if ((sheet.autoFilter ?? false) && sheet.columns.length > 0) {
       const last = colIndexToLetter(sheet.columns.length - 1);
       const q = names[i].replace(/'/g, "''");
       filterNames.push(
-        `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlAttr(q)}'!$A$1:$${last}$${built.lastRow}</definedName>`
+        `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlAttr(q)}'!$A$${built.headerRow}:$${last}$${built.lastRow}</definedName>`
       );
     }
   });
+  const media = [...(ctx.media?.values() ?? [])];
+  for (const m of media) sheetFiles.push({ name: m.path, data: m.bytes });
 
-  const pkg = buildPackageParts(list.length, names, filterNames, options, true);
+  const pkg = buildPackageParts(list.length, names, filterNames, options, true, {
+    drawings: ctx.drawings ?? 0,
+    exts: [...new Set(media.map((m) => m.ext))],
+  });
 
   const files: ZipFile[] = [
     { name: '[Content_Types].xml', data: enc.encode(pkg.contentTypes) },

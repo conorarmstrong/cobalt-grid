@@ -84,7 +84,7 @@ import type {
   DeleteBeforeParams,
   PasteBeforeParams,
 } from './grid/clipboardHooks.js';
-import { chooseExport, type ExportOptions } from './grid/exportSelection.js';
+import { chooseExport, type ExportEventParams, type ExportOptions } from './grid/exportSelection.js';
 import { Notice, useNotice, type NoticeAction } from './grid/notice.js';
 import type { MenuEntry } from './grid/Menus.js';
 import { Icon } from './grid/icons.js';
@@ -478,6 +478,10 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   renderStatusBar?: (params: GridPartParams<T>) => React.ReactNode;
   /** In a server-side grid, make every export fetch all the rows from the server first. See `ExportOptions.allFromServer`. */
   exportAllFromServer?: boolean;
+  /** Called before an export writes its file, with the rows and columns it will hold. Return `false` to cancel it. */
+  onBeforeExport?: (params: ExportEventParams) => boolean | void;
+  /** Called after an export has written its file. */
+  onAfterExport?: (params: ExportEventParams) => void;
   /** Show a toolbar button that switches between the pivot and the normal view. It shows once the pivot has a value column. */
   enablePivotSwitch?: boolean;
   /** Adds "Show records" to the menu of a pivot cell. Gets the records the cell was made from. */
@@ -1462,7 +1466,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const s = stateRef.current;
     const chosen = chooseExport(s, options);
     const rows = fetched ? fetched.rows : chosen.rows;
-    const cols = chosen.columns;
+    let cols = chosen.columns;
     const base = options.filename ?? 'grid-export';
     const cut: string[] = [];
     // The pinned grand total is part of a CSV or XLSX file that holds every row, as the first or last row
@@ -1475,7 +1479,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           ? [{ ...grand, kind: 'group' as const }, ...body]
           : [...body, { ...grand, kind: 'group' as const }]
         : body;
-    const sheetRows = labelTotalRows(withGrand, cols);
+    let sheetRows = labelTotalRows(withGrand, cols);
+    const started = (exportPart.get() ?? textPart.get())!.startExport(format, options, sheetRows, cols, base, props);
+    if (!started) return;
+    sheetRows = started.rows;
+    cols = started.columns;
     // Server rows that are not loaded are not in the file
     if (fetched) {
       if (!fetched.complete) cut.push(t('exportCutServer', { n: rows.length.toLocaleString() }));
@@ -1490,7 +1498,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const bytes = writers().exportToXlsxBytes(sheetRows, cols, {
         sheetName: t('exportSheetName'),
         formulas: formulasRef.current ? 'safe' : 'none',
-        styles: options.styles,
+        ...options,
         onTruncate: (info) => {
           if (info.rowsDropped > 0) cut.push(t('exportCutRows', { n: info.rowsDropped.toLocaleString() }));
           if (info.cellsTruncated > 0) cut.push(t('exportCutCells', { n: info.cellsTruncated.toLocaleString() }));
@@ -1508,8 +1516,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       });
       downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${base}.pdf`);
     }
+    started.finish();
     if (cut.length > 0) showNotice(cut.join(' '));
-  }, [engine, prepareRowsForExport, showNotice, t, valuesForExport]);
+  }, [engine, prepareRowsForExport, props, showNotice, t, valuesForExport]);
 
   const exportAllRef = useRef(exportAllFromServer);
   exportAllRef.current = exportAllFromServer;
@@ -1526,7 +1535,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if ((format === 'xlsx' || format === 'pdf') && !exportPart.get()) loads.push(exportPart.load());
     if ((format === 'csv' || format === 'json') && !textPart.get()) loads.push(textPart.load());
     // A CSV holds the results of formulas, so it needs them worked out
-    if (format === 'csv' && formulasRef.current && !hookRef.current.formulaEngine && holdsFormula(stateRef.current)) {
+    if ((format === 'csv') && formulasRef.current && !hookRef.current.formulaEngine && holdsFormula(stateRef.current)) {
       loads.push(formulasPart.load());
     }
     if (loads.length > 0) {
@@ -3343,7 +3352,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
 export type { CellRendererParams, GroupRowRendererParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams } from './grid/GridRow.js';
 export type { HeaderComponentParams } from './grid/HeaderComponent.js';
 export type { MenuEntry } from './grid/Menus.js';
-export type { ExportOptions } from './grid/exportSelection.js';
+export type { ExportEventParams, ExportOptions } from './grid/exportSelection.js';
 export type { FillOperationParams } from './grid/fillRules.js';
 export type {
   CopyBeforeParams,

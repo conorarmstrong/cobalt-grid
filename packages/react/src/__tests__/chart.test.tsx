@@ -188,3 +188,38 @@ describe('IntegratedChart rendering', () => {
     expect((markup.match(/<polyline /g) ?? []).length).toBe(8);
   });
 });
+
+describe('stacked and donut charts', () => {
+  const data = [
+    { label: 'A', value: 1 },
+    { label: 'B', value: 2 },
+  ];
+  const series = [
+    { name: 'x', values: [3, -1] },
+    { name: 'y', values: [2, -2] },
+  ];
+
+  it('piles positive values up and negative values down', async () => {
+    const { stackExtent, stackedRects } = await import('../components/chartMath');
+    expect(stackExtent([[3, -1], [2, -2]], 2)).toEqual([5, 0, 0, -3]);
+    const domain = buildDomain(stackExtent([[3, -1], [2, -2]], 2));
+    const rects = stackedRects([[3, -1], [2, -2]], 2, domain, box);
+    const zero = baselineY(domain, box);
+    const [a1, a2, b1, b2] = rects;
+    // First category: y sits on top of x
+    expect(a2.y + a2.height).toBeCloseTo(a1.y);
+    expect(a1.y + a1.height).toBeCloseTo(zero);
+    // Second category: both hang below the baseline, y under x
+    expect(b1.y).toBeCloseTo(zero);
+    expect(b2.y).toBeCloseTo(b1.y + b1.height);
+  });
+
+  it('draws both types, with a download button', () => {
+    for (const type of ['stacked', 'donut'] as const) {
+      const html = renderToStaticMarkup(<IntegratedChart data={data} series={series} type={type} />);
+      expect(html).toContain('<svg');
+      expect(html).toContain('Download picture');
+      expect(html).toContain(type === 'donut' ? 'donut chart' : 'stacked chart');
+    }
+  });
+});

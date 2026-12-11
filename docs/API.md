@@ -219,6 +219,8 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `renderToolbar` | `(params: GridPartParams<T>) => React.ReactNode` | none | Replaces the toolbar. `params` is `{ api, defaultNode }`. Return `defaultNode` to keep it, wrap it, or return `null` for nothing. Shows only while `showToolbar` is on. |
 | `renderFormulaBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the formula bar. Shows only with `showFormulaBar`. |
 | `renderStatusBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the status bar. Shows only while `showStatusBar` is on. Use `renderPager` to change only the pager. |
+| `onBeforeExport` | `(params: ExportEventParams) => boolean \| void` | none | Called before an export writes its file or opens the print dialog. Return `false` to cancel it. |
+| `onAfterExport` | `(params: ExportEventParams) => void` | none | Called after an export has written its file. |
 | `exportAllFromServer` | `boolean` | `false` | Server-side grids: every export fetches all the rows from the server first. See [Exporting every row from the server](#exporting-every-row-from-the-server). |
 | `enablePivotSwitch` | `boolean` | `false` | Shows a Pivot button in the toolbar that switches between the pivot and the normal view. It shows once `pivot.valueColumns` has an entry, and keeps the pivot settings while it is off. See [Pivot tables](#pivot-tables). |
 | `onPivotDrillDown` | `(params: PivotDrillParams<T>) => void` | none | Adds Show records to the menu of a pivot cell. Called with the records the cell was made from. See [Pivot tables](#pivot-tables). |
@@ -2587,7 +2589,7 @@ The SVG has `role="img"`, an accessible name and a `<desc>` that lists every plo
 | --- | --- | --- | --- |
 | `data` | `ChartDatum[]` | required | `{ label: string; value: number; x?: number }`. |
 | `series` | `ChartSeries[]` | none | `{ name: string; values: number[] }`. `values[i]` lines up with `data[i]`. When set, these are plotted in place of `data[].value`, and `data` supplies the labels. Missing or non-finite values count as 0. |
-| `type` | `ChartType` | required | `'bar' \| 'line' \| 'area' \| 'pie' \| 'scatter'`. |
+| `type` | `ChartType` | required | `'bar' \| 'line' \| 'area' \| 'pie' \| 'scatter' \| 'stacked' \| 'donut'`. A chart has a Download picture button that saves a PNG. |
 | `title` | `string` | `chartTitle` text, `'Integrated Chart'` | Drawer title. |
 | `locale` | `string` | browser locale | BCP 47 locale for numbers. |
 | `localeText` | `Partial<LocaleText>` | none | Overrides for the chart's text. See [localeText keys](#localetext-keys). |
@@ -3036,6 +3038,29 @@ The element does not have these React grid features:
 | `maxRows` | `number` | no limit | With `allFromServer`: stop after this many rows. The file is written and a notice says it stopped. |
 | `signal` | `AbortSignal` | none | With `allFromServer`: stops the fetch. No file is written. |
 | `onProgress` | `(progress: { loaded: number; total?: number }) => void` | none | With `allFromServer`: called after each block. |
+| `processCell` | `(params: ExportCellParams) => unknown` | none | Returns what to write in a cell, for every format. Gets `{ value, row, column, rowIndex, format }`. Text is written as text, even when it starts with `=`. A number, boolean or `Date` stays typed in XLSX. The grid's data does not change. |
+| `skipRow` | `(params: ExportRowParams) => boolean` | none | Return `true` to leave a row out. Gets `{ row, rowIndex, format }`. |
+| `prependRows` | `ExportExtraCell[][]` | none | XLSX: lines of text above the header, one array per row. Text stays text. |
+| `appendRows` | `ExportExtraCell[][]` | none | XLSX: lines below the data. |
+| `groupHeaders` | `boolean` | `false` | XLSX: one header row for each level of `groupHeader`, with the cells of a group merged. |
+| `mergeCells` | `boolean` | `false` | XLSX: merge the cells that `colSpan` and `rowSpan` cover. Covered cells are not written. |
+| `freezeColumns` | `number` | `0` | XLSX: freeze this many columns at the left, beside the header. |
+| `columnOutline` | `boolean` | `false` | XLSX: give each column an outline level from the depth of its `groupHeader`, so Excel can fold the group. |
+| `hyperlinks` | `boolean \| (params) => string \| null \| undefined` | `false` | XLSX: link text that starts with `http://`, `https://` or `mailto:`, or the address the function returns. Other schemes are never written. At most 65,530 links. |
+| `images` | `boolean \| (params) => string \| null \| undefined` | `false` | XLSX: put a picture in a cell that holds a `data:image/png`, `jpeg` or `gif` base64 URL, or the URL the function returns. The picture fills the cell and the cell holds no text. Pictures over 2 MB are left out. |
+
+`printGrid(api, options?: PrintOptions): Promise<void>` opens the browser's print dialog for the rows and columns of a grid, as a plain table from a hidden frame. It writes no file. Pass `apiRef.current`. `PrintOptions` takes `rows`, `columns`, `processCell`, `skipRow`, `onBeforeExport`, `onAfterExport`, a `title` (default the `exportTitle` text) and `localeText`. The table holds the values stored in the rows, and takes its direction from the page. It is not part of the grid's first load.
+
+The XLSX options above work with `exportToXlsxBytes` and `exportWorkbookToXlsxBytes` under the same names, and `shapeExport(rows, columns, shape, format)` applies `processCell` and `skipRow` to the rows and columns of any writer. The streaming XLSX writer ignores the XLSX options other than the existing ones.
+
+Two props tell the app about an export. Both get the same object, and `printGrid` calls them too:
+
+| Type | Description |
+| --- | --- |
+| `ExportEventParams` | `{ format, filename, options, rowCount, columnCount }`. Rows are counted after `skipRow`, and group and total rows count. |
+| `ExportEvent<O>` | The same object in core, with `options` of type `O`. `startExport(format, options, rows, columns, filename, events)` runs `skipRow` and `processCell`, calls `onBeforeExport`, and returns `null` when it returned `false`, or `{ rows, columns, finish }`, where `finish()` calls `onAfterExport`. |
+
+`ExportCellParams` is `{ value, row, column, rowIndex, format }`, `ExportRowParams` is `{ row, rowIndex, format }`, `ExportShape` is `{ processCell?, skipRow? }`, `ExportKind` is `'csv' | 'xlsx' | 'json' | 'pdf' | 'print'`, where `'print'` only comes from `printGrid`, and `ExportExtraCell` is `string | number | boolean | null | undefined`. `isLiteralColumn(column)` is true for a column made by `shapeExport` with `processCell`, whose text the XLSX writer never reads as a formula.
 
 A column with `exportable: false` is never written, even when its key is in `columns`. This holds for CSV, JSON, XLSX, PDF and Copy as Markdown.
 
@@ -3473,6 +3498,9 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `panelAggFirst` | First |
 | `panelAggLast` | Last |
 | `panelAggDistinctCount` | Distinct count |
+| `chartTypeStacked` | stacked |
+| `chartTypeDonut` | donut |
+| `chartDownload` | Download picture |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |

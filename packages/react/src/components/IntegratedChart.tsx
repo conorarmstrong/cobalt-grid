@@ -1,14 +1,15 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { downloadChartPng } from './chartDownload.js';
 import { addLocaleText, createTranslator, type LocaleText } from './grid/locale.js';
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
-import { areaPath, barRects, baselineY, buildDomain, linePoints, pieShares, scaleY, type PlotBox } from './chartMath.js';
+import { areaPath, barRects, baselineY, buildDomain, linePoints, pieShares, scaleY, stackedRects, stackExtent, type PlotBox } from './chartMath.js';
 
 // These components show strings the grid itself does not, so they bring them
 addLocaleText(LAZY_LOCALE_TEXT);
 
-export type ChartType = 'bar' | 'line' | 'area' | 'pie' | 'scatter';
+export type ChartType = 'bar' | 'line' | 'area' | 'pie' | 'scatter' | 'stacked' | 'donut';
 
 export interface ChartDatum {
   label: string;
@@ -49,13 +50,15 @@ export interface IntegratedChartProps {
 const MAX_POINTS = 24;
 const MAX_SERIES = 8;
 const PALETTE = ['var(--cg-accent)', '#22c55e', '#38bdf8', '#f59e0b', '#ec4899', '#a855f7', '#14b8a6', '#f97316'];
-const CHART_TYPES: ChartType[] = ['bar', 'line', 'area', 'pie', 'scatter'];
+const CHART_TYPES: ChartType[] = ['bar', 'line', 'area', 'pie', 'scatter', 'stacked', 'donut'];
 const TYPE_KEYS = {
   bar: 'chartTypeBar',
   line: 'chartTypeLine',
   area: 'chartTypeArea',
   pie: 'chartTypePie',
   scatter: 'chartTypeScatter',
+  stacked: 'chartTypeStacked',
+  donut: 'chartTypeDonut',
 } as const;
 
 /**
@@ -79,6 +82,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
   const fmt = (n: number, s = 0, i?: number) => (formatValue ? formatValue(n, s, i) : n.toLocaleString(locale));
   const typeName = (c: ChartType) => t(TYPE_KEYS[c]);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
   const sliced = data.slice(0, MAX_POINTS);
   const allSeries: ChartSeries[] =
     series && series.length > 0
@@ -86,7 +90,8 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
       : [{ name: t('chartSeriesValue'), values: sliced.map((d) => d.value) }];
   const multi = allSeries.length > 1;
   const seriesValues = allSeries.map((s) => sliced.map((_, i) => s.values[i] ?? 0));
-  const domain = buildDomain(seriesValues.flat());
+  const isPie = type === 'pie' || type === 'donut';
+  const domain = buildDomain(type === 'stacked' ? stackExtent(seriesValues, sliced.length) : seriesValues.flat());
   const svgW = 680;
   const svgH = height;
   const padL = 48;
@@ -101,7 +106,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
 
   const summary = (() => {
     if (sliced.length === 0) return `${title}. ${t('chartNoData')}.`;
-    const shown = type === 'pie' ? 1 : allSeries.length;
+    const shown = isPie ? 1 : allSeries.length;
     const parts: string[] = [];
     for (let s = 0; s < shown; s++) {
       parts.push(`${allSeries[s].name}: ${sliced.map((d, i) => `${d.label} ${fmt(seriesValues[s][i], s, i)}`).join(', ')}`);
@@ -120,7 +125,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
       );
     }
 
-    if (type === 'pie') {
+    if (isPie) {
       const shares = pieShares(seriesValues[0]);
       const cx = svgW * 0.34;
       const cy = svgH / 2;
@@ -153,7 +158,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
               />
             );
           })}
-          <circle cx={cx} cy={cy} r={r * 0.46} fill="var(--cg-surface)" />
+          <circle cx={cx} cy={cy} r={r * (type === 'donut' ? 0.62 : 0.46)} fill="var(--cg-surface)" />
           {sliced.slice(0, 8).map((d, i) => (
             <g key={i} transform={`translate(${svgW * 0.62}, ${20 + i * 22})`}>
               <rect width={10} height={10} rx={2} fill={PALETTE[i % PALETTE.length]} />
@@ -166,8 +171,8 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
       );
     }
 
-    if (type === 'bar') {
-      const rects = barRects(seriesValues, sliced.length, domain, box);
+    if (type === 'bar' || type === 'stacked') {
+      const rects = (type === 'stacked' ? stackedRects : barRects)(seriesValues, sliced.length, domain, box);
       const step = chartW / sliced.length;
       return (
         <g>
@@ -260,7 +265,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
           {hoveredIdx !== null && sliced[hoveredIdx] && (
             <span className="cg-badge">
               {sliced[hoveredIdx].label}:{' '}
-              {type === 'pie' || !multi
+              {isPie || !multi
                 ? fmt(seriesValues[0][hoveredIdx], 0, hoveredIdx)
                 : allSeries.map((s, si) => `${s.name} ${fmt(seriesValues[si][hoveredIdx], si, hoveredIdx)}`).join(', ')}
             </span>
@@ -277,6 +282,14 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
               {typeName(c)}
             </button>
           ))}
+          <button
+            type="button"
+            className="cg-btn"
+            onClick={() => svgRef.current && void downloadChartPng(svgRef.current, title)}
+            disabled={sliced.length === 0}
+          >
+            {t('chartDownload')}
+          </button>
           {onClose && (
             <button type="button" className="cg-btn" onClick={onClose} aria-label={t('chartClose')} title={t('chartClose')}>
               ✕
@@ -284,7 +297,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
           )}
         </div>
       </div>
-      {multi && type !== 'pie' && (
+      {multi && !isPie && (
         <ul
           aria-label={t('chartLegend')}
           style={{ display: 'flex', flexWrap: 'wrap', gap: 12, listStyle: 'none', margin: '0 0 6px', padding: 0, fontSize: 11 }}
@@ -301,6 +314,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
         </ul>
       )}
       <svg
+        ref={svgRef}
         role="img"
         aria-label={chartLabel}
         width="100%"
@@ -310,7 +324,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
       >
         <title>{chartLabel}</title>
         <desc>{summary}</desc>
-        {type !== 'pie' && sliced.length > 0 && (
+        {!isPie && sliced.length > 0 && (
           <g>
             {domain.ticks.map((tick) => {
               const y = scaleY(tick, domain, box);
