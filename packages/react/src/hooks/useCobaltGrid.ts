@@ -25,6 +25,7 @@ import {
   validateGridRows,
   revalidateGridRows,
   type CellMutation,
+  type CobaltGridPlugin,
   type CellRange,
   type CellUpdate,
   type FormulaCellProvider,
@@ -45,6 +46,7 @@ import {
 import { useColumnSettings } from './useColumnSettings.js';
 import { useLiveSettings } from './useLiveSettings.js';
 import { useDevWarnings } from './useDevWarnings.js';
+import { usePlugins } from './usePlugins.js';
 import { createTranslator } from '../components/grid/locale.js';
 import {
   canPasteAddRows,
@@ -211,6 +213,11 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
    * make each new record. Not in server-side, grouped, tree or pivot views. See the API guide.
    */
   pasteAddsRows?: boolean | NewPasteRow<T>;
+  /**
+   * Plugins for this grid. Each can add a row pipeline hook and listen to state changes. They start
+   * after the first draw and stop when the list changes or the grid unmounts. See the API guide.
+   */
+  plugins?: ReadonlyArray<CobaltGridPlugin<T>>;
 }
 
 /** What a formula cell reads as while formulas are loading. */
@@ -436,6 +443,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   useColumnSettings(engine, ownsEngine, options);
   useLiveSettings(engine, ownsEngine, options);
   useDevWarnings(options);
+  usePlugins(engine, options.plugins);
 
   useEffect(() => {
     if (options.columns !== prevColsRef.current) {

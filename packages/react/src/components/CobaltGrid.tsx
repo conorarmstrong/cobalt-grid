@@ -26,6 +26,7 @@ import {
   type CellAddress,
   type CellMutation,
   type CellRange,
+  type CobaltGridPlugin,
   type ColumnDef,
   type ColumnDefaults,
   type ColumnTypes,
@@ -331,6 +332,8 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   pageButtons?: boolean;
   /** Replace the pager in the status bar */
   renderPager?: (params: PagerParams) => React.ReactNode;
+  /** Plugins for this grid, each with an optional pipeline hook and state listener. See `CobaltGridPlugin`. */
+  plugins?: ReadonlyArray<CobaltGridPlugin<T>>;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };

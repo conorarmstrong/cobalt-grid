@@ -137,6 +137,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `autoPageSize` | `boolean` | `false` | Sets the page size to the rows that fit, and again when the grid is resized. Hides the size list. See [Pager](#pager). |
 | `pageButtons` | `boolean` | `false` | Shows numbered page buttons, with gaps, in place of "Page x of y". See [Pager](#pager). |
 | `renderPager` | `(params: PagerParams) => React.ReactNode` | none | Replaces the pager in the status bar. See [Pager](#pager). |
+| `plugins` | `ReadonlyArray<CobaltGridPlugin<T>>` | none | Plugins for this grid. See [Plugins in the React grid](#plugins-in-the-react-grid). |
 | `onCellClick` | `(params: CellEventParams<T>) => void` | none | A click on a body cell. See [Events](#events). |
 | `onCellDoubleClick` | `(params: CellEventParams<T>) => void` | none | A double click on a body cell. |
 | `onCellContextMenu` | `(params: CellEventParams<T>) => void` | none | A right click on a body cell. The grid still opens its own menu when `enableContextMenu` is on. |
@@ -1709,9 +1710,26 @@ The React grid does not use the dependency graph. It evaluates each visible cell
 | `validateCellValue(value, row, column)`, `validateGridRows(rows, columns, getValue)`, `revalidateGridRows(previous, changedRows, columns, getValue)`, `validationCellKey(rowId, colKey)` | Validation. |
 | `moveAddress(current, dRow, dCol, rowCount, colCount)` | Moves an address, clamped to the grid. |
 
+## Plugins in the React grid
+
+The `plugins` prop takes a list of `CobaltGridPlugin<T>`. After the first draw the grid registers each one with a `PluginManager` on its engine. This works with an engine you pass in as well.
+
+- `pipelineHook` joins the row pipeline. Its `transformRows` and `transformColumns` run after the grid's own hooks, in list order.
+- `onInit(engine)` runs once the plugin is registered. `onStateChange(state, engine)` runs on every state notification, so keep it short.
+- `onDestroy()` runs when the list changes, the grid unmounts or the plugin is removed.
+- A new array holding the same plugin objects is not a change. Keep plugins in a constant or in `useMemo`, because a new plugin object stops the old one and starts the new one.
+- A plugin whose `onInit` throws is left out. The error is logged with `console.error` and the grid still draws.
+- A plugin has no server render, because plugins start in an effect.
+- The custom element has no `plugins` prop. Call `new PluginManager(element.gridEngine)` yourself.
+
+```tsx
+const audit: CobaltGridPlugin = { name: 'audit', onStateChange: (s) => log(s.sortModel) };
+<CobaltGrid rows={rows} columns={columns} plugins={[audit]} />
+```
+
 ## Views, plugins and AI helpers
 
-These are core utilities. The React component does not use any of them itself. The demos show how to wire them.
+These are core utilities. The React component uses `PluginManager` for its `plugins` prop and none of the others. The demos show how to wire them.
 
 | Item | Description |
 | --- | --- |
