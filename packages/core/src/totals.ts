@@ -5,7 +5,7 @@ import type { ColumnDef, GridRow, TotalsPosition } from './types.js';
  * from an earlier pass is replaced. Returns the same array when nothing changes.
  */
 export function withGrandTotal<T>(rows: GridRow<T>[], total: GridRow<T> | null, at: TotalsPosition): GridRow<T>[] {
-  const had = rows.find((r) => r.total === 'grand');
+  const had = rows.find((r) => r.total === 'grand') ?? null;
   if (had === total) return rows;
   const rest = rows.filter((r) => r.total !== 'grand');
   if (!total) return rest;

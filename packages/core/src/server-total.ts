@@ -28,3 +28,8 @@ export function resolveLevelSize(res: TotalSource, blockStart: number, count: nu
   }
   return { total: end, more: false };
 }
+
+/** A query as text, to see whether it has changed. A filter value may be a bigint, which JSON cannot hold. */
+export function querySignature(query: unknown): string {
+  return JSON.stringify(query, (_k, v: unknown) => (typeof v === 'bigint' ? `${v}n` : v));
+}

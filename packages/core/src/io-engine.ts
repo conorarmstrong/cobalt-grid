@@ -671,7 +671,14 @@ function sheetCell<T>(
 ): string {
   const colFmt = numFmtFor(col);
   const align = col.align;
-  const css = styleRow && col.cellStyle ? ctx.styles.style(col.cellStyle(formula !== undefined ? cached : raw, styleRow)) : null;
+  let css: XlsxCellStyle | null = null;
+  if (styleRow && col.cellStyle) {
+    try {
+      css = ctx.styles.style(col.cellStyle(formula !== undefined ? cached : raw, styleRow));
+    } catch {
+      // A style that fails on one cell must not lose the file
+    }
+  }
   const sty = (fmt: string | null): string => {
     const s = ctx.styles.xf({ fmt, bold, header: false, align, css });
     return s ? ` s="${s}"` : '';
@@ -687,7 +694,7 @@ function sheetCell<T>(
       const sec = readTime(val);
       if (sec !== null) return { t: 'n', v: String(sec / 86400), fmt: FMT_TIME };
     } else if (col.dataType === 'bigint') {
-      // Excel holds numbers as doubles, which round past 2^53, so a larger integer goes out as text
+      // Excel holds numbers as doubles, and shows 15 digits, so a larger integer goes out as text
       const big = readBigInt(val, col.locale);
       if (big !== null) return isSafeBigInt(big) ? { t: 'n', v: big.toString(), fmt: null } : { t: 'str', v: big.toString(), fmt: null };
     } else if (col.dataType === 'object') {

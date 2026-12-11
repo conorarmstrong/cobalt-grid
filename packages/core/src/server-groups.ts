@@ -6,7 +6,7 @@ import type {
   ServerDataSource,
   ServerGroup,
 } from './types.js';
-import { resolveLevelSize } from './server-total.js';
+import { querySignature, resolveLevelSize } from './server-total.js';
 
 type Query = Omit<ServerBlockRequest, 'startRow' | 'endRow'>;
 
@@ -121,7 +121,7 @@ export class ServerGroupTree<T = Record<string, unknown>> {
 
   /** Returns true when the query changed and everything was dropped. */
   public setQuery(query: Query): boolean {
-    const sig = JSON.stringify(query);
+    const sig = querySignature(query);
     this.columns = query.groupColumns;
     if (sig === this.querySignature) return false;
     this.querySignature = sig;

@@ -29,6 +29,7 @@ import {
   type ChangeTarget,
 } from './pending-changes.js';
 import { ServerSideRowModel } from './enterprise-engine.js';
+import { querySignature } from './server-total.js';
 import { ServerEdits, type ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
@@ -287,15 +288,7 @@ export class GridEngine<T = Record<string, unknown>> {
     };
 
     if (options.serverSide) {
-      this.ssrm = new ServerSideRowModel<T>(options.serverSide, {
-        getRowId: options.getRowId,
-        strictRowKeys: this.strictRowKeys,
-        fieldFor: (colKey) => this.state.columns.find((c) => c.key === colKey)?.field ?? colKey,
-        decorate: (row) => (this.serverEdits ? this.serverEdits.decorate(row) : row),
-      });
-      const ds = options.serverSide;
-      if (ds.updateRows || ds.addRows || ds.removeRows) this.serverEdits = new ServerEdits<T>(ds, this.serverEditHost());
-      if (ds.updateRows) this.state.serverSide = { ...this.state.serverSide, editable: true };
+      this.ssrm = this.makeServerModel(options.serverSide);
       this.ssrmBlockSize = options.serverSide.blockSize ?? 100;
       this.ssrmUnsub = this.ssrm.subscribe(() => this.recompute(true, 'rows'));
     }
@@ -348,17 +341,29 @@ export class GridEngine<T = Record<string, unknown>> {
     this.ssrmQuerySig = '';
     this.ssrmLastRange = [0, 0];
     this.state.serverSide = { enabled: source !== null, loading: source !== null, initialLoad: source !== null, error: null };
+    // Edits belong to the source they were made on
+    this.serverEdits = null;
+    this.state.pendingChanges = emptyPendingChanges();
     if (source) {
-      this.ssrm = new ServerSideRowModel<T>(source, {
-        getRowId: this.getRowId,
-        strictRowKeys: this.strictRowKeys,
-        fieldFor: (colKey) => this.state.columns.find((c) => c.key === colKey)?.field ?? colKey,
-      });
+      this.ssrm = this.makeServerModel(source);
       this.ssrmBlockSize = source.blockSize ?? 100;
       this.ssrmUnsub = this.ssrm.subscribe(() => this.recompute(true, 'rows'));
     }
     this.recompute(true, 'rows');
     if (this.ssrm) this.ensureRowsLoaded(0, this.ssrmBlockSize - 1);
+  }
+
+  /** The row model for a data source, and the route for edits when the source takes them. */
+  private makeServerModel(source: ServerDataSource<T>): ServerSideRowModel<T> {
+    const model = new ServerSideRowModel<T>(source, {
+      getRowId: this.getRowId,
+      strictRowKeys: this.strictRowKeys,
+      fieldFor: (colKey) => this.state.columns.find((c) => c.key === colKey)?.field ?? colKey,
+      decorate: (row) => (this.serverEdits ? this.serverEdits.decorate(row) : row),
+    });
+    if (source.updateRows || source.addRows || source.removeRows) this.serverEdits = new ServerEdits<T>(source, this.serverEditHost());
+    if (source.updateRows) this.state.serverSide = { ...this.state.serverSide, editable: true };
+    return model;
   }
 
   /** Change the master-detail settings after the grid was made. */
@@ -1020,7 +1025,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const ssrm = this.ssrm as ServerSideRowModel<T>;
     const s = this.state;
     const query = this.serverQuery();
-    const sig = JSON.stringify(query);
+    const sig = querySignature(query);
     const queryChanged = sig !== this.ssrmQuerySig;
     const refreshing = this.ssrmQuerySig === '\u0000refresh';
     if (queryChanged) {
@@ -1100,7 +1105,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const ssrm = this.ssrm as ServerSideRowModel<T>;
     const s = this.state;
 
-    const sig = JSON.stringify(this.serverQuery());
+    const sig = querySignature(this.serverQuery());
     const queryChanged = sig !== this.ssrmQuerySig;
     const refreshing = this.ssrmQuerySig === '\u0000refresh';
     if (queryChanged) {
@@ -1310,6 +1315,8 @@ export class GridEngine<T = Record<string, unknown>> {
         // Group counts and totals move with any edit. A flat grid only needs it for sort and filter
         if (this.isServerGrouped()) this.markServerGroupsStale();
         else if (reorder) this.markServerBlocksStale();
+        // A block asked for before this edit was saved may answer with the value before it
+        else this.ssrm?.markInFlightStale();
       },
       rowsChanged: (total) => {
         if (total !== undefined) this.setServerTotalRows(total);

@@ -3,7 +3,7 @@ import { filterRows, getCellValue } from './data-pipeline.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
 import { ServerGroupTree } from './server-groups.js';
-import { resolveLevelSize } from './server-total.js';
+import { querySignature, resolveLevelSize } from './server-total.js';
 import type {
   AggregationFnName,
   AuditEntry,
@@ -1312,6 +1312,11 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     }
   }
 
+  /** Mark the blocks being fetched now, so they are fetched again once shown. */
+  public markInFlightStale(): void {
+    for (const b of this.inflight.keys()) this.staleInFlight.add(b);
+  }
+
   /**
    * Replace the data of a cached row, found by key. `patch` is merged into the row's data.
    * Returns false when no cached block holds the row. Notifies listeners on success.
@@ -1355,7 +1360,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>
   ): Promise<void> {
     if (!Number.isFinite(startRow) || !Number.isFinite(endRow)) return;
-    const sig = JSON.stringify(query);
+    const sig = querySignature(query);
     if (sig !== this.querySignature) {
       this.querySignature = sig;
       this.reset();

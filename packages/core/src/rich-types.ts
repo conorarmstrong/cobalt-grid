@@ -176,7 +176,8 @@ export function readBigInt(value: unknown, locale?: string): bigint | null {
   if (typeof value !== 'string') return null;
   let s = value.trim().replace(/[\s\u00a0\u202f_']/g, '');
   const group = groupSeparator(locale);
-  if (group && /[,.]/.test(group)) s = s.split(group).join('');
+  // "1.5" under a locale that groups with dots is not fifteen, so groups must look like groups
+  if (group && /[,.]/.test(group) && new RegExp(`^[+-]?\\d{1,3}(?:\\${group}\\d{2,3})*\\${group}\\d{3}$`).test(s)) s = s.split(group).join('');
   return INTEGER_TEXT.test(s) ? BigInt(s) : null;
 }
 
@@ -186,9 +187,8 @@ export function formatBigInt(value: bigint, locale?: string): string {
   return f ? f.format(value) : value.toString();
 }
 
-/** True when a bigint is within the range a `number` holds exactly. */
-export const isSafeBigInt = (b: bigint): boolean =>
-  b >= BigInt(Number.MIN_SAFE_INTEGER) && b <= BigInt(Number.MAX_SAFE_INTEGER);
+/** True when a spreadsheet can hold a bigint as a number. Excel keeps 15 digits. */
+export const isSafeBigInt = (b: bigint): boolean => b > -1_000_000_000_000_000n && b < 1_000_000_000_000_000n;
 
 // ==================== OBJECTS ====================
 

@@ -12,32 +12,32 @@ export interface FitItem {
  */
 export function fitWidths(items: FitItem[], target: number): number[] {
   const out = items.map((i) => Math.max(i.min, Math.min(i.max, i.width)));
+  const share = items.map((i) => Math.max(1, i.width));
   const free = new Set(items.map((_, i) => i));
   let room = target;
-  for (let pass = 0; pass <= items.length && free.size > 0; pass++) {
+  while (free.size > 0) {
     let base = 0;
-    for (const i of free) base += Math.max(1, items[i].width);
-    let clamped = false;
-    for (const i of [...free]) {
-      const want = (room * Math.max(1, items[i].width)) / base;
-      if (want < items[i].min || want > items[i].max) {
-        out[i] = want < items[i].min ? items[i].min : items[i].max;
-        room -= out[i];
-        base -= Math.max(1, items[i].width);
-        free.delete(i);
-        clamped = true;
-        break;
-      }
+    for (const i of free) base += share[i];
+    const want = (i: number) => (room * share[i]) / base;
+    // Limits met from both sides pull against each other, so only the side that wins is settled in one pass
+    let excess = 0;
+    for (const i of free) excess += Math.max(items[i].min, Math.min(items[i].max, want(i))) - want(i);
+    const stuck = [...free].filter((i) => (excess >= 0 && want(i) < items[i].min) || (excess <= 0 && want(i) > items[i].max));
+    if (stuck.length === 0) {
+      let used = 0;
+      const list = [...free];
+      list.forEach((i, n) => {
+        const w = n === list.length - 1 ? Math.round(room - used) : Math.floor(want(i));
+        out[i] = Math.max(items[i].min, Math.min(items[i].max, w));
+        used += out[i];
+      });
+      break;
     }
-    if (clamped) continue;
-    let used = 0;
-    const list = [...free];
-    list.forEach((i, n) => {
-      const w = n === list.length - 1 ? Math.round(room - used) : Math.floor((room * Math.max(1, items[i].width)) / base);
-      out[i] = Math.max(items[i].min, Math.min(items[i].max, w));
-      used += out[i];
-    });
-    break;
+    for (const i of stuck) out[i] = want(i) < items[i].min ? items[i].min : items[i].max;
+    for (const i of stuck) {
+      room -= out[i];
+      free.delete(i);
+    }
   }
   return out;
 }
