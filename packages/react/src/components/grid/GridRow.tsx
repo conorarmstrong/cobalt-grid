@@ -54,6 +54,8 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
   cellRenderer?: (params: CellRendererParams<T>) => React.ReactNode;
   cellEditor?: (params: CellEditorParams<T>) => React.ReactNode;
   headerRenderer?: (column: ColumnDef<T>) => React.ReactNode;
+  /** The cells of this column name their row, so screen readers announce them as row headers */
+  rowHeader?: boolean;
 };
 
 /**
@@ -600,7 +602,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     return (
       <div
         key={col.key}
-        role="gridcell"
+        role={(col as CobaltGridColumn<T>).rowHeader ? 'rowheader' : 'gridcell'}
         id={isActive ? `${ctx.gridId}-active` : undefined}
         aria-colindex={ci + 1}
         aria-selected={interactive ? isActive || undefined : undefined}
