@@ -2,12 +2,6 @@ import type { CompoundFilter, ServerBlockRequest } from '@cobalt-grid/core';
 import { TransportError } from './errors.js';
 import type { WireFilter } from './protocol.js';
 
-/** The operators of protocol version 1. A server refuses any other. */
-const WIRE_OPERATORS: ReadonlySet<string> = new Set([
-  'contains', 'notContains', 'equals', 'notEquals', 'startsWith', 'endsWith', 'gt', 'gte', 'lt', 'lte',
-  'between', 'in', 'notIn', 'isEmpty', 'isNotEmpty', 'regex',
-]);
-
 type Leaf = ServerBlockRequest['filters'][number];
 
 function fail(why: string): never {
@@ -15,7 +9,6 @@ function fail(why: string): never {
 }
 
 function leaf(f: Leaf): WireFilter {
-  if (!WIRE_OPERATORS.has(String(f.operator))) fail(`the operator "${String(f.operator)}" is not one the protocol knows`);
   if (f.extraConditions && f.extraConditions.length > 0) fail('a column filter with several conditions must come in the compound filter');
   const { extraConditions: _c, extraLogic: _l, ...rest } = f;
   return { ...rest } as WireFilter;
@@ -41,9 +34,9 @@ function flatten(c: CompoundFilter, out: WireFilter[]): void {
 /**
  * The filters to put on the wire for a block request. Protocol version 1 holds a list of filters
  * joined by AND, so an AND-only compound filter is flattened into it and the same column may
- * appear more than once. A filter the protocol cannot express, an OR of several conditions or an
- * operator of the grid's own, throws a `bad_request` error. The grid then shows its error state.
- * Nothing is sent that the server would apply differently.
+ * appear more than once. A filter the protocol cannot express, an OR of several conditions, throws a
+ * `bad_request` error and the grid shows its error state. An operator the server does not know, such
+ * as a column's own, is sent by key as it is, and the server answers `bad_request`.
  */
 export function wireFilters(request: Pick<ServerBlockRequest, 'filters' | 'compoundFilter'>): WireFilter[] {
   const out = request.filters.map(leaf);

@@ -150,10 +150,16 @@ export function useFind<T>(o: UseFindOptions<T>): UseFindResult {
       setIndex(-1);
       setHighlight({ re: new RegExp(pattern.source, 'giu'), current: jump ? null : prev });
       const id = run.current;
+      let lastReport = 0;
       const tick = () => {
         if (id !== run.current) return;
         const done = s.step(SLICE_MS);
-        setProgress({ count: s.matches.length, done, capped: s.capped });
+        // Drawing the count on every slice would cost more than the search, so it is drawn about ten times a second
+        const at = Date.now();
+        if (done || at - lastReport >= 100) {
+          lastReport = at;
+          setProgress({ count: s.matches.length, done, capped: s.capped });
+        }
         if (indexRef.current < 0 && s.matches.length > 0) {
           if (jumpFirst.current) goTo(0);
           else if (prev) {
