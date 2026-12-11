@@ -465,11 +465,26 @@ export interface ServerBlockRequest {
   groupKeys?: unknown[];
   /** Server-side grouping. Aggregates the groups at this level should carry. */
   aggregates?: ServerAggregate[];
+  /** With `paging` on the data source: the page asked for, from 0. `startRow` is `page * pageSize`. */
+  page?: number;
+  /** With `paging`: the rows in a page, which is also `endRow - startRow`. */
+  pageSize?: number;
+  /**
+   * Server-side tree data: the ids of the rows on the way down to the children asked for, outermost
+   * first. `[]` asks for the top rows. Set only when the data source has `tree`.
+   */
+  treePath?: RowId[];
+  /** With `paging: 'cursor'`: the `nextCursor` of the response for the page before. Absent for the first page. */
+  cursor?: unknown;
 }
 
 export interface ServerAggregate {
   colKey: ColumnKey;
-  fn: 'sum' | 'avg' | 'min' | 'max' | 'count';
+  /**
+   * `'custom'` is a column whose `aggFunc` is a function, which only the server can run. It and the
+   * names `first`, `last` and `distinctCount` are sent only when the data source sets `customAggregates`.
+   */
+  fn: 'sum' | 'avg' | 'min' | 'max' | 'count' | 'first' | 'last' | 'distinctCount' | 'custom';
 }
 
 /** One group at a server-side group level. */
@@ -495,8 +510,20 @@ export interface ServerBlockResponse<T = Record<string, unknown>> {
    * be full. Without `totalRows`, false or absent means this block is the last.
    */
   hasMore?: boolean;
+  /**
+   * With `paging: 'cursor'`: what the request for the next page carries as `cursor`. Leave it
+   * out, or send `null`, on the last page. Without `totalRows` and `hasMore` it also says that a next page exists.
+   */
+  nextCursor?: unknown;
   /** Set when the request asked for a group level. Then `rows` is empty. */
   groups?: ServerGroup[];
+  /**
+   * The grand totals row, by column key, over every row that passes the filters and search.
+   * Used when the grid's `grandTotal` is on. The request's `aggregates` says which columns. A
+   * response without it leaves the last value as it was. Grouped grids read it from the response
+   * for the outermost level.
+   */
+  grandTotal?: Record<ColumnKey, unknown>;
 }
 
 /** One row's edit sent to `ServerDataSource.updateRows`. */
@@ -536,10 +563,91 @@ export interface ServerEditError {
   rowIds?: RowId[];
 }
 
+/** Where a data source keeps block responses, so a block seen before is not asked for again. */
+export interface ServerBlockCache<T = Record<string, unknown>> {
+  /** The response kept for `key`, or `undefined`. May answer later. */
+  get: (key: string) => ServerBlockResponse<T> | undefined | Promise<ServerBlockResponse<T> | undefined>;
+  set: (key: string, response: ServerBlockResponse<T>) => void;
+  /** Called by `refreshServerSide`. Without it, a refresh still skips the cache for the blocks it fetches. */
+  clear?: () => void;
+}
+
+/** Block settings for one level of server-side groups. */
+export interface ServerLevelOptions {
+  /** Rows or groups per block at this level. */
+  blockSize?: number;
+  /** Blocks kept for each open group at this level. */
+  maxCachedBlocks?: number;
+}
+
+/** A failed block load, given to `ServerDataSource.onLoadError`. */
+export interface ServerLoadError {
+  /** What `getRows` rejected with. */
+  error: unknown;
+  message: string;
+  /** The rows in view that were being loaded, inclusive. */
+  startRow: number;
+  endRow: number;
+  /** The sort, filters and search the rows were asked under. */
+  query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>;
+  /** Asks for the failed rows again. Does nothing once the query or the data source has changed. */
+  retry: () => void;
+}
+
+/** Server-side tree data. See `ServerDataSource.tree`. */
+export interface ServerTreeOptions<T = Record<string, unknown>> {
+  /** True when the row has children to load. The grid shows an expand arrow for it. */
+  hasChildren: (data: T) => boolean;
+}
+
 export interface ServerDataSource<T = Record<string, unknown>> {
   getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>;
   blockSize?: number;
   maxCachedBlocks?: number;
+  /**
+   * Keep showing the rows of the last query while the first blocks of a new sort, filter or
+   * search load, instead of loading rows. They cannot be edited, and `state.serverSide.showingPrevious`
+   * is true meanwhile. Flat grids only. Off by default.
+   */
+  keepPreviousRows?: boolean;
+  /**
+   * Server-side tree data, with the grid's `treeData.enabled`. The grid asks for the top rows
+   * first, with `treePath: []`, and for the children of a row, with `treePath` holding the ids
+   * down to it, when the user opens it. Every level is a list of rows that can be told apart by
+   * `id` and loads in blocks like any other. Rows start closed and `treeData.defaultExpanded` is
+   * ignored. A row is open when `treeData.expandedIds` has its id set to `true`. Without it,
+   * `treeData` works on the rows in the grid as before. Not with group columns.
+   */
+  tree?: ServerTreeOptions<T>;
+  /**
+   * Show one page at a time, with the pager, when the grid's `pagination` is on. Each page is one
+   * request, of `pagination.pageSize` rows: `blockSize` is ignored. `'page'` asks by page number, and
+   * by `startRow` and `endRow` too, so a page can be reached from any other. `'cursor'` asks for the
+   * page after the one before it with the `cursor` that came back, so only the pages seen and the next
+   * one can be reached. A refresh then goes back to the first page. Flat grids only. Off by default.
+   */
+  paging?: 'page' | 'cursor';
+  /**
+   * Ask the server for every column's `aggFunc` in `aggregates`, not only `sum`, `avg`, `min`, `max`
+   * and `count`. A function `aggFunc` goes as `fn: 'custom'`. For group rows and the grand total.
+   * Off by default.
+   */
+  customAggregates?: boolean;
+  /**
+   * How long, in milliseconds, a loaded block is trusted. An older block keeps showing and is
+   * fetched again when it is next in view. Without it a block stays until evicted or marked stale.
+   */
+  cacheTtl?: number;
+  /**
+   * Keeps responses outside the grid, keyed by the request. A hit answers without calling
+   * `getRows`. A block that is stale, or fetched after `refreshServerSide`, skips it. See `createServerCache`.
+   */
+  cache?: ServerBlockCache<T>;
+  /**
+   * Block settings by level of server-side groups. Index 0 is the outermost groups, and the index
+   * after the last group column is the rows. A level left out uses `blockSize` and `maxCachedBlocks`.
+   */
+  levels?: ServerLevelOptions[];
   /**
    * Makes cells editable. Called with the edited cells, one entry per row. The grid shows
    * the edit at once as pending, and confirms or rolls it back from the result. A rejected
@@ -556,6 +664,11 @@ export interface ServerDataSource<T = Record<string, unknown>> {
   removeRows?: (ids: RowId[]) => Promise<ServerEditResult | void>;
   /** Called when the server refuses an edit, add or remove, or the call fails. */
   onEditError?: (error: ServerEditError) => void;
+  /**
+   * Called when `getRows` rejects for the query now in use. The grid still shows its error
+   * overlay with Retry. An answer to an old query or an old data source is not reported.
+   */
+  onLoadError?: (error: ServerLoadError) => void;
 }
 
 export interface AuditEntry {
@@ -651,6 +764,8 @@ export interface ServerSideState {
   editable?: boolean;
   /** Set while the server has more rows than are loaded and has not given a total. */
   moreRows?: boolean;
+  /** Set while rows of the last query stand in for rows that are still loading. See `keepPreviousRows`. */
+  showingPrevious?: boolean;
 }
 
 export interface CellUpdate {

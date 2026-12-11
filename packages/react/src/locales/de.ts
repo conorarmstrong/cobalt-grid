@@ -298,6 +298,8 @@ export const de: LocaleText = {
   builderGroup: 'Gruppe',
   builderEmpty: 'Zum Start eine Bedingung hinzufügen.',
   builderColumn: 'Spalte',
+  exportFetching: 'Alle Zeilen werden vom Server geholt',
+  exportCutServer: 'Der Export wurde bei {n} Zeilen beendet.',
   calPrev: 'Zurück',
   calNext: 'Weiter',
   calUndated: 'Ereignisse ohne Datum',

@@ -298,6 +298,8 @@ export const fr: LocaleText = {
   builderGroup: 'Groupe',
   builderEmpty: 'Ajoutez une condition pour commencer.',
   builderColumn: 'Colonne',
+  exportFetching: 'Récupération de toutes les lignes depuis le serveur',
+  exportCutServer: 'L’exportation s’est arrêtée à {n} lignes.',
   calPrev: 'Préc.',
   calNext: 'Suiv.',
   calUndated: 'Événements sans date',

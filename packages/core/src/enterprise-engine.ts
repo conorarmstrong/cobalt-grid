@@ -3,7 +3,7 @@ import { filterRows, getCellValue } from './data-pipeline.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
 import { ServerGroupTree } from './server-groups.js';
-import { querySignature, resolveLevelSize } from './server-total.js';
+import { fetchBlock, querySignature, resolveLevelSize } from './server-total.js';
 import type {
   AggregationFnName,
   AuditEntry,
@@ -1078,6 +1078,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
   setLabels(labels: EnterpriseLabels | undefined): void;
 } {
   let labels = options.labels;
+  let serverGrandMemo: { values: Record<string, unknown>; columns: ColumnDef<T>[]; at: TotalsPosition; row: GridRow<T> } | null = null;
   let grandMemo: { rows: GridRow<T>[]; columns: ColumnDef<T>[]; at: TotalsPosition; row: GridRow<T> } | null = null;
   // GridEngine resolves columns BEFORE rows, so pivot columns must be derived here
   // from the same filtered rows the row transform will see (not from a previous run).
@@ -1161,6 +1162,22 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       grandMemo = { rows, columns: state.columns, at, row };
       return row;
     },
+    serverGrandTotal(values, state) {
+      const at = state.totals?.grandTotal;
+      if (!at) return null;
+      if (serverGrandMemo && serverGrandMemo.values === values && serverGrandMemo.columns === state.columns && serverGrandMemo.at === at) return serverGrandMemo.row;
+      const data: Record<string, unknown> = {};
+      for (const col of state.columns) if (col.key in values) data[col.field ?? col.key] = values[col.key];
+      const row: GridRow<T> = {
+        id: 'total::grand',
+        data: data as T,
+        kind: at === 'top' ? 'pinned-top' : 'pinned-bottom',
+        total: 'grand',
+        groupValue: labels?.grandTotal ?? 'Grand Total',
+      };
+      serverGrandMemo = { values, columns: state.columns, at, row };
+      return row;
+    },
     transformColumns(columns, state) {
       if (!pivotIsActive(state.pivot)) return columns;
       return planPivot(filteredFor(state), state.columns, state.pivot, labels).columns;
@@ -1175,6 +1192,8 @@ interface CachedBlock<T> {
   rows: GridRow<T>[];
   /** Monotonic access counter (Date.now() ties made eviction order wrong). */
   lastAccessed: number;
+  /** When the response arrived, for `cacheTtl`. */
+  loadedAt: number;
 }
 
 /**
@@ -1190,6 +1209,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   private blockSize: number;
   private maxCachedBlocks: number;
   private cache = new Map<number, CachedBlock<T>>();
+  /** With `paging: 'cursor'`: the cursor that asks for each page, by page. Page 0 has none. */
+  private cursors = new Map<number, unknown>();
+  /** True once a response has said how many rows there are, for the query now in use. */
+  private sized = false;
   private inflight = new Map<number, Promise<void>>();
   private totalRows = 0;
   /** True when the server gave no total and more rows follow the ones known. */
@@ -1202,6 +1225,14 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   private stale = new Set<number>();
   /** Blocks marked stale while a request for them was in flight. */
   private staleInFlight = new Set<number>();
+  /** Blocks of the query before the last one, shown until the new rows are in. Only with `keepPreviousRows`. */
+  private previous: Map<number, CachedBlock<T>> | null = null;
+  /** Blocks of the new query that have to arrive before `previous` is dropped. */
+  private awaiting: Set<number> | null = null;
+  /** The grand totals the server last gave for the query now in use. */
+  private grandTotal: Record<ColumnKey, unknown> | null = null;
+  /** Set by a refresh: blocks are fetched without asking the data source's cache, until the query changes. */
+  private skipCache = false;
   /** Lazy groups, used when the query has group columns. Each group has its own block cache. */
   public readonly groups: ServerGroupTree<T>;
 
@@ -1281,6 +1312,31 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     return block && row && row.id === rowId ? { block, at: place!.at, row } : null;
   }
 
+  public getBlockSize(): number {
+    return this.blockSize;
+  }
+
+  /** Change the rows in a block, for pages. Everything cached is dropped. Does not notify: the caller recomputes. */
+  public resize(blockSize: number): void {
+    const next = Number.isFinite(blockSize) && blockSize >= 1 ? Math.floor(blockSize) : this.blockSize;
+    if (next === this.blockSize) return;
+    this.blockSize = next;
+    this.previous = null;
+    this.reset();
+  }
+
+  /** True once a response has said how many rows there are, for the query now in use. */
+  public isSized(): boolean {
+    return this.sized;
+  }
+
+  /** With cursor paging: the last page that can be asked for, which is the next after the last seen. */
+  public lastReachableBlock(): number {
+    let last = 0;
+    for (const b of this.cursors.keys()) if (b > last) last = b;
+    return last;
+  }
+
   public getCachedBlockCount(): number {
     return this.cache.size + this.groups.getCachedBlockCount();
   }
@@ -1295,6 +1351,15 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
 
   private reset(): void {
     this.epoch++;
+    if (this.dataSource.keepPreviousRows) {
+      // Rows of a query that has not finished loading are not worth showing in place of older, fuller ones
+      if (this.cache.size > 0 && (this.awaiting === null || this.awaiting.size === 0)) this.previous = new Map(this.cache);
+    } else {
+      this.previous = null;
+    }
+    this.awaiting = null;
+    this.cursors.clear();
+    this.sized = false;
     this.cache.clear();
     this.places = null;
     this.inflight.clear();
@@ -1304,8 +1369,48 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     this.groups.reset();
   }
 
+  /** True while rows of the last query stand in for rows of the new one that have not arrived. */
+  public isShowingPrevious(): boolean {
+    return this.previous !== null;
+  }
+
+  /** A row of the last query, by index. Null once the new rows are in, or when it was not loaded. */
+  public getPreviousRow(index: number): GridRow<T> | null {
+    if (!this.previous || !Number.isInteger(index) || index < 0) return null;
+    return this.previous.get(Math.floor(index / this.blockSize))?.rows[index % this.blockSize] ?? null;
+  }
+
+  /** Indexes of the blocks `getPreviousRow` can answer for. */
+  public getPreviousBlocks(): number[] {
+    return this.previous ? [...this.previous.keys()] : [];
+  }
+
+  /** Set the query the rows are for. A change drops the cache, keeping its rows on show when asked. */
+  public setQuery(query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>): void {
+    const sig = querySignature(query);
+    if (sig === this.querySignature) return;
+    this.querySignature = sig;
+    this.skipCache = false;
+    // Totals of the last query would be wrong for the new one. With old rows on show they stay with them.
+    if (!this.dataSource.keepPreviousRows) this.grandTotal = null;
+    this.reset();
+  }
+
+  /** The grand totals the server gave for the current query, flat or grouped, by column key. */
+  public getGrandTotal(): Record<ColumnKey, unknown> | null {
+    return this.groups.getGrandTotal() ?? this.grandTotal;
+  }
+
+  /** True when the block was marked stale, or has outlived `cacheTtl`. */
   public isBlockStale(blockIndex: number): boolean {
-    return this.stale.has(blockIndex);
+    if (this.stale.has(blockIndex)) return true;
+    const ttl = this.dataSource.cacheTtl;
+    const block = this.cache.get(blockIndex);
+    if (block && typeof ttl === 'number' && ttl >= 0 && Date.now() - block.loadedAt > ttl) {
+      this.stale.add(blockIndex);
+      return true;
+    }
+    return false;
   }
 
   public getStaleBlockCount(): number {
@@ -1362,6 +1467,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   }
 
   public invalidate(): void {
+    this.skipCache = true;
+    this.groups.bypassCache();
     this.reset();
     this.notify();
   }
@@ -1372,12 +1479,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>
   ): Promise<void> {
     if (!Number.isFinite(startRow) || !Number.isFinite(endRow)) return;
-    const sig = querySignature(query);
-    if (sig !== this.querySignature) {
-      this.querySignature = sig;
-      this.reset();
-    }
+    this.setQuery(query);
 
+    const first = this.previous !== null && this.awaiting === null;
+    if (first) this.awaiting = new Set();
     const lo = Math.min(startRow, endRow);
     const hi = Math.max(startRow, endRow);
     const firstBlock = Math.max(0, Math.floor(lo / this.blockSize));
@@ -1390,31 +1495,50 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       if (cached) {
         cached.lastAccessed = ++this.tick;
         // A stale block is refetched, with its old rows kept until the new ones arrive
-        if (!this.stale.has(b)) continue;
+        if (!this.isBlockStale(b)) continue;
       }
       if (pending) {
+        if (first) this.awaiting!.add(b);
         promises.push(pending);
         continue;
       }
       this.staleInFlight.delete(b);
+      if (first) this.awaiting!.add(b);
+      const cursorMode = this.dataSource.paging === 'cursor';
+      // A page can only be asked for with the cursor the page before gave
+      if (cursorMode && b > 0 && !this.cursors.has(b)) continue;
 
       const epoch = this.epoch;
       const blockStart = b * this.blockSize;
       const blockEnd = blockStart + this.blockSize;
       const load = (async () => {
-        const res: ServerBlockResponse<T> = await this.dataSource.getRows({
-          ...query,
-          startRow: blockStart,
-          endRow: blockEnd,
-        });
+        const res: ServerBlockResponse<T> = await fetchBlock(
+          this.dataSource,
+          {
+            ...query,
+            startRow: blockStart,
+            endRow: blockEnd,
+            ...(this.dataSource.paging ? { page: b, pageSize: this.blockSize } : {}),
+            ...(cursorMode && b > 0 ? { cursor: this.cursors.get(b) } : {}),
+          },
+          Boolean(cached) || this.skipCache
+        );
         if (epoch !== this.epoch) return; // stale: invalidated or query changed while in flight
+        if (res.grandTotal) this.grandTotal = res.grandTotal;
+        const hasNext = cursorMode && res.nextCursor !== undefined && res.nextCursor !== null;
+        if (cursorMode) this.takeCursor(b, hasNext ? res.nextCursor : undefined);
+        this.sized = true;
         const normalized = this.normalizeBlock(res.rows, blockStart);
-        ({ total: this.totalRows, more: this.more } = resolveLevelSize(res, blockStart, res.rows.length, this.blockSize, {
+        ({ total: this.totalRows, more: this.more } = resolveLevelSize(hasNext && res.hasMore === undefined ? { ...res, hasMore: true } : res, blockStart, res.rows.length, this.blockSize, {
           total: this.totalRows,
           more: this.more,
         }));
-        this.cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.tick });
+        this.cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.tick, loadedAt: Date.now() });
         this.places = null;
+        if (this.awaiting) {
+          this.awaiting.delete(b);
+          if (this.awaiting.size === 0) this.previous = null;
+        }
         if (this.staleInFlight.delete(b)) this.stale.add(b);
         else this.stale.delete(b);
         for (const k of Array.from(this.cache.keys())) {
@@ -1427,6 +1551,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         this.evictLRU();
         this.notify();
       })();
+      // A failed first load must not leave the old rows on show for good: the retry counts as the first
+      load.catch(() => {
+        if (epoch === this.epoch) this.awaiting = null;
+      });
       const p: Promise<void> = load.finally(() => {
         if (this.inflight.get(b) === p) {
           this.inflight.delete(b);
@@ -1438,6 +1566,23 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     }
 
     await Promise.all(promises);
+  }
+
+  /**
+   * Note the cursor for the page after block `b`. If the page after was reached with another
+   * cursor, the pages beyond it are from a chain that no longer holds, so they go.
+   */
+  private takeCursor(b: number, next: unknown): void {
+    if (next === undefined) {
+      for (const k of [...this.cursors.keys()]) if (k > b) this.cursors.delete(k);
+      return;
+    }
+    if (this.cursors.has(b + 1) && querySignature(this.cursors.get(b + 1)) !== querySignature(next)) {
+      for (const k of [...this.cursors.keys()]) if (k > b) this.cursors.delete(k);
+      for (const k of [...this.cache.keys()]) if (k > b) this.cache.delete(k);
+      this.places = null;
+    }
+    this.cursors.set(b + 1, next);
   }
 
   /** Wrap a block of records as rows. Keys come from `getRowId`, then `id`, then `ssrm-N`. */

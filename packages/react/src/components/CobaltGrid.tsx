@@ -10,6 +10,7 @@ import {
   isRichType,
   exportToCSV,
   exportToJSON,
+  type ServerFetchResult,
   exportToMarkdown,
   exportPart,
   formulasPart,
@@ -399,6 +400,8 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   renderFormulaBar?: (params: GridPartParams<T>) => React.ReactNode;
   /** Replace the status bar, which shows only with `showStatusBar`. `renderPager` is the finer choice. */
   renderStatusBar?: (params: GridPartParams<T>) => React.ReactNode;
+  /** In a server-side grid, make every export fetch all the rows from the server first. See `ExportOptions.allFromServer`. */
+  exportAllFromServer?: boolean;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -518,6 +521,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     navigateToNextCell,
     onBeforeAction,
     focusCellControls = false,
+    exportAllFromServer,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
@@ -1207,17 +1211,17 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // ---------- Export ----------
   const formulasRef = useRef(true);
   formulasRef.current = props.enableFormulas !== false;
-  const exportNow = useCallback((format: ExportFormat, options: ExportOptions = {}) => {
+  const exportNow = useCallback((format: ExportFormat, options: ExportOptions = {}, fetched?: ServerFetchResult<T>) => {
     const s = stateRef.current;
     const chosen = chooseExport(s, options);
-    const rows = chosen.rows;
+    const rows = fetched ? fetched.rows : chosen.rows;
     const cols = chosen.columns;
     const base = options.filename ?? 'grid-export';
     const cut: string[] = [];
     // The pinned grand total is part of a CSV or XLSX file that holds every row, as the first or last row
     const grand = (options.rows ?? 'all') === 'all' ? s.pinnedTopRows.concat(s.pinnedBottomRows).find((r) => r.total === 'grand') : undefined;
     // A CSV holds values, so formulas go out as what they compute. They are read before they become A1 text.
-    const body = format === 'csv' ? valuesForExport(chosen.rows, cols) : prepareRowsForExport(chosen.rows, cols);
+    const body = format === 'csv' ? valuesForExport(rows, cols) : prepareRowsForExport(rows, cols);
     const withGrand =
       grand && (format === 'csv' || format === 'xlsx')
         ? grand.kind === 'pinned-top'
@@ -1226,7 +1230,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         : body;
     const sheetRows = labelTotalRows(withGrand, cols);
     // Server rows that are not loaded are not in the file
-    if (s.serverSide.enabled && (options.rows ?? 'all') === 'all' && (rows.length < s.filteredRowCount || s.serverSide.moreRows)) {
+    if (fetched) {
+      if (!fetched.complete) cut.push(t('exportCutServer', { n: rows.length.toLocaleString() }));
+    } else if (s.serverSide.enabled && (options.rows ?? 'all') === 'all' && (rows.length < s.filteredRowCount || s.serverSide.moreRows)) {
       cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() + (s.serverSide.moreRows ? '+' : '') }));
     }
     if (format === 'csv') {
@@ -1258,6 +1264,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (cut.length > 0) showNotice(cut.join(' '));
   }, [engine, prepareRowsForExport, showNotice, t, valuesForExport]);
 
+  const exportAllRef = useRef(exportAllFromServer);
+  exportAllRef.current = exportAllFromServer;
   const exportNowRef = useRef(exportNow);
   exportNowRef.current = exportNow;
   const exportAs = useCallback(async (format: ExportFormat, filenameOrOptions?: string | ExportOptions) => {
@@ -1282,8 +1290,18 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return;
       }
     }
-    exportNowRef.current(format, options);
-  }, [showNotice, t]);
+    let fetched: ServerFetchResult<T> | undefined;
+    if (stateRef.current.serverSide.enabled && (options.rows ?? 'all') === 'all' && (options.allFromServer ?? exportAllRef.current)) {
+      showNotice(t('exportFetching'));
+      try {
+        fetched = await engine.fetchServerRows({ maxRows: options.maxRows, signal: options.signal, onProgress: options.onProgress });
+      } catch (err) {
+        if (!(err instanceof Error && err.name === 'AbortError')) showNotice(`${t('loadError')}: ${err instanceof Error ? err.message : String(err)}`);
+        return;
+      }
+    }
+    exportNowRef.current(format, options, fetched);
+  }, [engine, showNotice, t]);
 
   // ---------- Imperative API (stable object, live getters) ----------
   const api = useMemo<CobaltGridApi<T>>(() => {
@@ -2508,7 +2526,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           aria-rowcount={state.serverSide.moreRows ? -1 : rowCount + 1 + layout.bandRows}
           aria-colcount={layout.columns.length}
           aria-multiselectable={gridOptions.selectionMode !== 'single'}
-          aria-busy={showLoading || undefined}
+          aria-busy={showLoading || state.serverSide.showingPrevious || undefined}
+          data-cg-previous={state.serverSide.showingPrevious || undefined}
           {...gridAttrs}
           aria-activedescendant={headerNav.activeId ?? (state.activeCell ? `${gridId}-active` : undefined)}
           style={{ '--cg-viewport-width': `${viewport.width}px`, ...(zoom !== 1 ? { zoom } : null) } as React.CSSProperties}

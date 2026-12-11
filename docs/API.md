@@ -146,6 +146,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `renderToolbar` | `(params: GridPartParams<T>) => React.ReactNode` | none | Replaces the toolbar. `params` is `{ api, defaultNode }`. Return `defaultNode` to keep it, wrap it, or return `null` for nothing. Shows only while `showToolbar` is on. |
 | `renderFormulaBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the formula bar. Shows only with `showFormulaBar`. |
 | `renderStatusBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the status bar. Shows only while `showStatusBar` is on. Use `renderPager` to change only the pager. |
+| `exportAllFromServer` | `boolean` | `false` | Server-side grids: every export fetches all the rows from the server first. See [Exporting every row from the server](#exporting-every-row-from-the-server). |
 | `onCellClick` | `(params: CellEventParams<T>) => void` | none | A click on a body cell. See [Events](#events). |
 | `onCellDoubleClick` | `(params: CellEventParams<T>) => void` | none | A double click on a body cell. |
 | `onCellContextMenu` | `(params: CellEventParams<T>) => void` | none | A right click on a body cell. The grid still opens its own menu when `enableContextMenu` is on. |
@@ -1243,7 +1244,7 @@ Returned by `serializeState`. Fields: `version` (currently `1`), `columnOrder`, 
 | `pageCount` | `number` | Pages. `1` when pagination is off. |
 | `version` | `number` | Bumps on every notification. |
 | `dataVersion` | `number` | Bumps only when row data changes. |
-| `serverSide` | `ServerSideState` | `{ enabled, loading, initialLoad, error }`. `initialLoad` is true until the first block arrives. |
+| `serverSide` | `ServerSideState` | `{ enabled, loading, initialLoad, error }`, and `editable`, `moreRows` and `showingPrevious` when set. `initialLoad` is true until the first block arrives. |
 
 ## GridEngine
 
@@ -1473,6 +1474,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | --- | --- | --- |
 | `ensureRowsLoaded` | `(startRow: number, endRow: number) => void` | Loads the blocks covering both inclusive row indexes. Safe to call on every scroll frame. |
 | `setServerSide` | `(source: ServerDataSource<T> \| null) => void` | Swaps the data source after the engine was made. The cached blocks are dropped, answers still in flight are ignored and the first block loads at once. `null` goes back to client-side rows. |
+| `fetchServerRows` | `(options?: ServerFetchOptions) => Promise<ServerFetchResult<T>>` | Reads every row for the sort, filters and search now in use, from the data source, a block after another. Nothing is cached and the grid is not touched. Rejects with an error named AbortError when `signal` aborts. See [Exporting every row from the server](#exporting-every-row-from-the-server). |
 | `refreshServerSide` | `() => void` | Drops every cached block and refetches the current viewport. |
 | `updateServerRow` | `(rowId: RowId, patch: Partial<T>) => boolean` | Merges `patch` into a loaded row, found by key, without a refetch. Returns `false` when no cached block holds the row. |
 | `markServerBlocksStale` | `(blocks?: number[]) => void` | Marks cached blocks stale, all of them when `blocks` is omitted. Their old rows stay on screen. Stale blocks in view refetch at once and the rest when next in view. The scroll position is kept. A failed refetch keeps the old rows and the stale mark. |
@@ -1498,11 +1500,11 @@ Pass a `ServerDataSource` as the `serverSide` option. The grid then keeps no cli
 | `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20). |
 | `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]` (one condition each), `compoundFilter?: CompoundFilter \| null`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
 | `ServerBlockResponse<T>` | `rows: T[]`, `totalRows: number`, and for a group level `groups?: ServerGroup[]`. |
-| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
-| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
-| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
+| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), `keepPreviousRows?: boolean`, `tree?: ServerTreeOptions<T>`, `paging?: 'page' \| 'cursor'`, `cacheTtl?: number`, `cache?: ServerBlockCache<T>`, `levels?: ServerLevelOptions[]`, `customAggregates?: boolean`, `onLoadError?: (error: ServerLoadError) => void`, and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
+| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`, with `paging` the fields `page?: number`, `pageSize?: number` and `cursor?: unknown`, and with `tree` the field `treePath?: RowId[]`. |
+| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, `nextCursor?: unknown`, `grandTotal?: Record<ColumnKey, unknown>`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
 | `ServerGroup` | `key: unknown` (`null` for empty cells), `count: number`, `aggregates?: Record<ColumnKey, unknown>`. |
-| `ServerAggregate` | `colKey: ColumnKey`, `fn: 'sum' \| 'avg' \| 'min' \| 'max' \| 'count'`. |
+| `ServerAggregate` | `colKey: ColumnKey`, `fn: 'sum' \| 'avg' \| 'min' \| 'max' \| 'count'`, and with `customAggregates` also `'first' \| 'last' \| 'distinctCount' \| 'custom'`. |
 
 Behaviour to know:
 
@@ -1511,11 +1513,15 @@ Behaviour to know:
 - `@cobalt-grid/sync` puts only what protocol version 1 can say on the wire. It flattens an AND-only `compoundFilter` into `filters`, so `qty > 1 AND qty < 5` becomes two filters on one column, which the protocol allows. It does not send an OR. A request with an OR over several conditions rejects with a `bad_request` error, and the grid shows its error overlay with the reason. Operators the server does not know, such as a column's own, go on the wire by key and the server answers `bad_request`. See [the protocol](PROTOCOL.md#filtering).
 - A change to sort, filters, quick search or group columns drops the cache and starts again from the top. A response that arrives for an older query is discarded.
 - A rejected `getRows` shows the error overlay with a Retry button and leaves the cache unchanged.
+- `keepPreviousRows: true` on the data source keeps the rows of the last query on show while a new sort, filter, search or refresh loads, in place of loading rows. They are dropped when every block asked for first under the new query has arrived. A failed load keeps them, with the error overlay, and a retry works as usual. An answer to a query that was replaced is discarded as always. While they show, `state.serverSide.showingPrevious` is `true`, the viewport has `aria-busy` and the data attribute `data-cg-previous`, and the rows cannot be edited. Flat grids only: with group columns the loading rows show as before. The engine methods `setQuery(query)`, `getGrandTotal()`, `isShowingPrevious()`, `getPreviousRow(index)` and `getPreviousBlocks()` on `ServerSideRowModel` back it.
+- Cache. `cacheTtl` is the time in milliseconds a loaded block is trusted. An older block keeps showing and is fetched again when it is next in view, as a stale block is. `cache` is a `ServerBlockCache` that keeps responses outside the grid. It is asked first for each block, by a key made from the whole request, so a block seen under the same sort and filter is not asked for again, even after the query changed and came back. A block that is stale, or fetched after `refreshServerSide()`, skips the lookup, and the response is kept either way. `refreshServerSide()` also calls `cache.clear()` when it exists. `createServerCache({ ttl?, maxEntries? })` is a cache in memory, with a lifetime in milliseconds for each entry and a limit of 200 entries by default, the least recently used going first. A cache must not be shared between data sources that serve different data. An answer from the cache for a query that has since changed is discarded like any other.
+- `levels` sets `blockSize` and `maxCachedBlocks` for each level of server-side groups. Index 0 is the outermost groups, and the index after the last group column is the rows. A level left out uses the data source's own values.
+- `onLoadError(params)` on the data source is called for each failed load of the query now in use. `params` is a `ServerLoadError`: `error` (what `getRows` rejected with), `message`, `startRow` and `endRow` (the rows in view that were being loaded), `query` (the sort, filter and search it was asked under) and `retry()`. `retry` asks for the same rows again, and does nothing once the query or the data source has changed. A failure that answers an old query or an old data source is not reported. A callback that throws is ignored.
 - Row ids come from `getRowId(data, index)` when it is set, where `index` is the position in the whole result set. Otherwise they come from the record's `id` property, or `ssrm-<index>` when it has none. With `strictRowKeys`, a block with a missing key, or a key repeated inside the block, fails to load and shows the error overlay.
 - Rows are not stored in `rawRows`. Without `updateRows` the grid is read-only: cells do not edit, and paste, fill, clear and undo do nothing. Call `refreshServerSide()` after changing data on the server. With `updateRows`, see [Editing server-side rows](#editing-server-side-rows).
 - Groups load on demand. See [Server-side grouping](#server-side-grouping). The column menu still hides "Group by" in this mode, so set `grouping.columns` in the options or with `setGrouping`.
-- Pagination is ignored. The set filter lists only a column's `options`.
-- `exportAs` exports only the rows that are currently loaded.
+- Pagination is ignored, unless the data source sets `paging`. See [Pages](#pages). The set filter lists only a column's `options`.
+- `exportAs` exports only the rows that are currently loaded, unless `allFromServer` is set.
 
 ### Editing server-side rows
 
@@ -1533,6 +1539,11 @@ Give the data source `updateRows`, `addRows` or `removeRows` and the grid sends 
 | `ServerRowChange<T>` | `id: RowId`, `changes: Record<ColumnKey, unknown>` (the new value of each edited cell, by column key), `row: T` (the row as shown, with the edit applied). |
 | `ServerEditResult` | `rejected?: ServerRefusal[]`, `totalRows?: number` (for `addRows` and `removeRows`, the new row count). |
 | `ServerRefusal` | `id: RowId`, `colKey?: ColumnKey` (leave out to refuse every edited cell of the row), `message: string`, `code?: string`, `value?: unknown` (what the cell goes back to). |
+| `ServerBlockCache<T>` | `get(key: string)`, returning a `ServerBlockResponse<T>`, `undefined`, or a promise of either, `set(key: string, response)` and `clear?()`. |
+| `ServerTreeOptions<T>` | `hasChildren: (data: T) => boolean`. |
+| `ServerLevelOptions` | `blockSize?: number`, `maxCachedBlocks?: number`. |
+| `ServerCacheOptions` | `ttl?: number` (milliseconds, default no limit), `maxEntries?: number` (default 200). `createServerCache(options)` returns a `ServerBlockCache` in memory. |
+| `ServerLoadError` | `error: unknown`, `message: string`, `startRow: number`, `endRow: number`, `query: Omit<ServerBlockRequest, 'startRow' \| 'endRow'>`, `retry: () => void`. |
 | `ServerEditError` | `kind: 'update' \| 'add' \| 'remove'`, `message: string`, `code?: string`, `rowIds?: RowId[]`. |
 
 How an edit goes:
@@ -1553,6 +1564,37 @@ Things to know:
 - Server-side groups edit too. A group row, and a totals row, never edit.
 - `@cobalt-grid/sync` is unchanged. It still pushes into the grid through `updateServerRow` and `markServerBlocksStale`.
 
+### Pages
+
+Set `paging` on the data source, and turn on the grid's `pagination`, and the grid shows one page at a time with the pager. Each page is one request of `pagination.pageSize` rows, in place of blocks, so `blockSize` is ignored. Nothing changes without `paging`, where `pagination` is still ignored for server-side data.
+
+- `paging: 'page'` asks by number. The request has `page` (from 0), `pageSize`, and `startRow` and `endRow` as always, so a server that pages by offset needs no change. Any page can be reached from any other. Pages already seen stay in the cache, up to `maxCachedBlocks`.
+- `paging: 'cursor'` asks for a page with the `cursor` that the page before it returned as `nextCursor`. The first page has no `cursor`. A response with `nextCursor` has a next page, even without `hasMore`. Without `nextCursor`, or with `null`, it is the last page. Only the pages seen and the next one can be reached, so `state.pageCount` is the number of pages seen plus the next, and a page number beyond that goes back to the last that can be asked for. The last page button goes to the next page. A refresh, or a change to the sort, filter or search, forgets the cursors and goes back to the first page.
+- The response may give `totalRows`, and then `state.pageCount` is the real number of pages. Without it the pager grows as pages are seen, as in [Unknown total](#unknown-total).
+- A change to the page size drops the cache and asks again, and answers to the old size are discarded. A change to sort, filters or search drops the pages as before.
+- `state.visibleRows` and `state.processedRows` hold the rows of the page, with holes until it arrives. `state.totalRowCount` and `state.filteredRowCount` are the rows on all pages.
+- Flat grids only. With group columns the grid loads groups as before.
+- `@cobalt-grid/sync` does not set `paging`.
+
+### Server-side tree data
+
+Turn on `treeData.enabled` and give the data source a `tree` option, and the tree loads one level at a time:
+
+1. The first request has `treePath: []`. Answer with the top rows as usual, with `totalRows`, or `hasMore` for an unknown total.
+2. `tree.hasChildren(data)` says for each row of a response whether it has children. The grid draws the expand arrow for those rows, closed.
+3. When the user opens a row, the grid shows loading rows for its children at once and asks for them with `treePath` holding the ids of the rows on the way down, such as `['a', 'a1']`. Answer with the children in the same shape. The ids must tell rows apart within a level, and should be stable, so set `getRowId` or send an `id`.
+4. Every level has its own block cache, sized by `blockSize` and `maxCachedBlocks`, or by `levels` (index 0 is the top rows, 1 the children of a top row, and so on). Closing a row keeps what was loaded.
+
+Rows start closed and `treeData.defaultExpanded` is ignored. A row is open when `treeData.expandedIds` has its id set to `true`. `toggleTreeNodeExpanded(id)` works as before, and so do the arrow and the keyboard.
+
+- A change to sort, filters or search drops every level and loads the top rows again. Whether a filter keeps the parents of matching rows is for your server to decide. A response for an older query is discarded.
+- Rows are ordinary data rows. They edit, select and copy as any server-side row does, and edits go through `updateRows` by id. An add or remove marks every level stale. Stale levels in view fetch again, and keep their old rows meanwhile.
+- `markServerGroupsStale()` marks the levels stale, and `refreshServerSide()` drops them. Rows that were open open again as their parents arrive.
+- Turning `treeData.enabled` on or off with `setTreeData` refetches.
+- Without `tree`, `treeData` works on the rows the grid holds, as before. Group columns are ignored while the tree is on. Pagination, `paging` and `keepPreviousRows` do not apply to it.
+- Parent rows do not take aggregates from the grid. Send them in the row data.
+- `@cobalt-grid/sync` does not set `tree`.
+
 ### Unknown total
 
 A response may leave out `totalRows`. Say whether more follows with `hasMore`.
@@ -1562,8 +1604,18 @@ A response may leave out `totalRows`. Say whether more follows with `hasMore`.
 - The status bar shows `n+`, and `aria-rowcount` is `-1`, which the ARIA specification gives for an unknown count.
 - Group levels work the same, one level at a time, including the groups themselves.
 - A response with `totalRows` ends the unknown state at once. `setServerTotalRows` does too.
-- An export holds only the rows loaded, and says so.
+- An export holds only the rows loaded, and says so, unless it fetches all rows. See [Exporting every row from the server](#exporting-every-row-from-the-server).
 - `@cobalt-grid/sync` always has a total, because its protocol requires one.
+
+### Totals from the server
+
+A server-side grid cannot add up rows it does not hold, so the server does it.
+
+- With `grandTotal` on, every request carries `aggregates`: one `{ colKey, fn }` for each column whose `aggFunc` is `sum`, `avg`, `min`, `max` or `count`. Answer with `grandTotal` in the response, the value of each asked column by column key, over every row that passes the filters and search. The grid pins it as the grand totals row, at the top or bottom as set. Send it with every block of the first level. A response without it leaves the last value, until the sort, filter, search or group columns change. Then the row goes until a response brings a new one. `keepPreviousRows` keeps the old value until then.
+- A grouped grid reads `grandTotal` from the response for the outermost level, and still gets the group values from each group's `aggregates`.
+- `customAggregates: true` on the data source asks for every column's `aggFunc`, not only the five. The names `first`, `last` and `distinctCount` go as they are. A column whose `aggFunc` is a function goes as `fn: 'custom'`, because only the server can run it. The server decides what each means and answers by column key. Without the option nothing changes in the requests.
+- Group totals rows (`groupTotals`) are not drawn for server-side groups.
+- `@cobalt-grid/sync` sends only the five functions, only for grouped requests, and does not carry a grand total, because protocol version 1 has none.
 
 ### Server-side grouping
 
@@ -1573,7 +1625,7 @@ Set `grouping.columns` on a grid that has a data source. The grid then asks for 
 2. When the user opens a group, the grid shows skeleton rows for its children at once and asks for them with `groupKeys` holding the group values on the way down, such as `['Acme']`. Fewer keys than `groupColumns` asks for the groups of the next column. As many asks for the rows of the innermost group, which you answer with `rows` as usual.
 3. Every group keeps its own block cache, sized by `blockSize` and `maxCachedBlocks`. Closing a group keeps what was loaded.
 
-`aggregates` lists the columns whose `aggFunc` is `sum`, `avg`, `min`, `max` or `count`. Return the values in each group's `aggregates`, keyed by column key, and they show on the group row. Other aggregation functions are not sent.
+`aggregates` lists the columns whose `aggFunc` is `sum`, `avg`, `min`, `max` or `count`. Return the values in each group's `aggregates`, keyed by column key, and they show on the group row. Other aggregation functions are not sent, unless the data source sets `customAggregates`.
 
 Server-side groups start closed. `defaultExpanded` is ignored. A group is open only when `grouping.expandedGroups` has its key set to `true`. The key is `` `${column}=${JSON.stringify(value)}` `` joined by `::` for nested levels, such as `status="open"::active=true`, and `status=null` for the group of empty cells. `toggleGroupExpanded(groupKey)` works as for client-side groups.
 
@@ -1581,9 +1633,9 @@ If the server answers a grouped request with plain `rows`, the grid shows them a
 
 When data changes on the server, call `markServerGroupsStale(paths)` with the group values of the rows that changed. The sync package does this for pushed changes.
 
-`ServerGroupTree<T>` holds the group levels and their block caches. It is the `groups` member of the enterprise engine. Its public methods are `subscribe(listener)`, `reset()`, `setQuery(query)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `markStale(paths?)` and `updateRow(rowId, patch)`. You rarely need it directly.
+`ServerGroupTree<T>` holds the group levels and their block caches. It is the `groups` member of the enterprise engine. Its public methods are `subscribe(listener)`, `reset()`, `setQuery(query)`, `getGrandTotal()`, `bypassCache()`, `getCachedBlockCount()`, `getStaleBlockCount()`, `markStale(paths?)` and `updateRow(rowId, patch)`. You rarely need it directly.
 
-`ServerSideRowModel<T>` is the class behind the flat case. Its methods are `subscribe(listener)`, `getTotalRows()`, `hasMoreRows()`, `findRow(rowId)`, `mapRow(rowId, fn)`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
+`ServerSideRowModel<T>` is the class behind the flat case. Its methods are `subscribe(listener)`, `getBlockSize()`, `resize(blockSize)`, `isSized()`, `lastReachableBlock()`, `setQuery(query)`, `isShowingPrevious()`, `getPreviousRow(index)`, `getPreviousBlocks()`, `getTotalRows()`, `hasMoreRows()`, `findRow(rowId)`, `mapRow(rowId, fn)`, `setTotalRows(total)`, `getCachedBlockCount()`, `getStaleBlockCount()`, `isBlockStale(blockIndex)`, `getRow(index)`, `updateRow(rowId, patch)`, `markStale(blocks?)`, `invalidate()` and `ensureRangeLoaded(startRow, endRow, query)`. You rarely need it directly.
 
 ## Group and grand totals
 
@@ -1601,10 +1653,10 @@ When data changes on the server, call `markServerGroupsStale(paths)` with the gr
 - Totals rows are not editable, selectable or sortable, are not counted in `filteredRowCount` and `totalRowCount`, and take no part in A1 formula row numbering. They can be copied. The label is the first visible column with no `aggFunc`.
 - A CSV and an XLSX file hold the group totals rows where they are, and the grand total as the first or last row. Other formats hold the group totals rows only.
 - The labels come from `localeText`: `pivotTotal` ("Total {name}", with the group's value as the name) and `pivotGrandTotal`. With your own engine, `createEnterprisePipelineHook({ labels })` sets them.
-- Works with client-side grouping at any depth, with no grouping (a grand total only) and with pagination. Left out for tree data, pivots and server-side grids, which keep their own totals.
+- Works with client-side grouping at any depth, with no grouping (a grand total only) and with pagination. Left out for tree data and pivots, which keep their own totals. Server-side grids take the grand total from the server. See [Totals from the server](#totals-from-the-server).
 - The custom element draws group totals rows. It does not draw the pinned grand total, because it has no pinned rows.
 - `buildGroupedRows` takes a fifth argument, `{ totals?: TotalsPosition | null }`.
-- A pipeline hook may have `grandTotal(rows, state)` that returns the grand totals row or `null`. The enterprise hook has one.
+- A pipeline hook may have `grandTotal(rows, state)` that returns the grand totals row or `null`, and `serverGrandTotal(values, state)` for the values a server gave. The enterprise hook has both.
 
 ## Row transactions
 
@@ -2415,10 +2467,26 @@ The element does not have these React grid features:
 | `rows` | `'all' \| 'selected' \| 'page'` | `'all'` | `'all'` is every row that passes the filters, in sort order. `'selected'` is the rows ticked in the row selection. `'page'` is the rows now on show, which is the current page when pagination is on. With `'selected'` and no row selected, nothing is written and the grid shows a notice. |
 | `columns` | `string[]` | the visible columns | Keys of the columns to write, in the order given. Hidden columns may be listed. Keys that match no column are ignored. |
 | `styles` | `boolean` | `true` | For XLSX, write the styles from `cellStyle`. |
+| `allFromServer` | `boolean` | the grid's `exportAllFromServer` | Server-side grids with `rows: 'all'`. Fetches every row from the data source first, see [Exporting every row from the server](#exporting-every-row-from-the-server). |
+| `maxRows` | `number` | no limit | With `allFromServer`: stop after this many rows. The file is written and a notice says it stopped. |
+| `signal` | `AbortSignal` | none | With `allFromServer`: stops the fetch. No file is written. |
+| `onProgress` | `(progress: { loaded: number; total?: number }) => void` | none | With `allFromServer`: called after each block. |
 
 A column with `exportable: false` is never written, even when its key is in `columns`. This holds for CSV, JSON, XLSX, PDF and Copy as Markdown.
 
 When rows are selected, the export menu adds an item for each format, labelled Export selected rows, and Copy selected rows as Markdown table. They use the `'selected'` rows and the visible exportable columns.
+
+### Exporting every row from the server
+
+A server-side grid holds only the rows it has loaded, so an export holds those and says so. With `allFromServer: true` in the options, or `exportAllFromServer` on the grid, the export first reads every row for the sort, filters and search now in use. `engine.fetchServerRows` does it: block after block, in order, straight from `getRows`, with the cache left alone and the grid untouched.
+
+- A block is `blockSize` rows, or 100. The request has `groupColumns: []` and no `aggregates`, so a grouped grid exports plain rows.
+- It stops when the server has no more rows, or at `maxRows`. A failed block stops it, shows the error in a notice and writes no file. Aborting `signal` stops it without a notice.
+- The sort, filters and search are read once, when the export starts. A change to them while it runs does not affect it.
+- The grand total row, when the grid shows one, is written as usual. The notice "Fetching all rows from the server" shows while it runs.
+- Edits still waiting for the server are not in the file. The rows are what the server says now.
+
+`fetchAllServerRows(source, query, getRowId, options?)` is the function behind `engine.fetchServerRows`, for a data source and a query you hold yourself. `ServerFetchOptions`: `maxRows?`, `blockSize?`, `signal?` and `onProgress?`. `ServerFetchResult<T>`: `rows: GridRow<T>[]`, `complete: boolean` (false when `maxRows` stopped it) and `total?: number`.
 
 ## XLSX cell styles
 
@@ -2458,8 +2526,8 @@ The CSV download writes the computed value of a formula cell. `exportToCSV` itse
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `exportCutRows`, `exportCutCells` and `exportCutServer` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows`, `exportCutCells` and `exportCutServer` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
 
 The chart, Kanban, Gantt and calendar keys also apply when those components are used alone, through their own `localeText` prop. `copyMarkdown` is defined but is not shown anywhere at present.
 
@@ -2586,6 +2654,8 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `exportCutRows` | Export cut short: {n} rows did not fit in the file. |
 | `exportCutCells` | Export cut short: {n} cells were cut to 32,767 characters. |
 | `exportLoadedOnly` | Only the {n} of {total} rows loaded so far were exported. |
+| `exportFetching` | Fetching all rows from the server |
+| `exportCutServer` | The export stopped at {n} rows. |
 | `announceColumnMoved` | Moved {col} to position {n} |
 | `announceColumnResized` | {col} width {n} pixels |
 | `announceGroupCollapsed` | {group} collapsed |

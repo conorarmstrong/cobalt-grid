@@ -32,6 +32,7 @@ import {
   type ChangeTarget,
 } from './pending-changes.js';
 import { ServerSideRowModel } from './enterprise-engine.js';
+import { fetchAllServerRows, type ServerFetchOptions, type ServerFetchResult } from './server-export.js';
 import { querySignature } from './server-total.js';
 import { ServerEdits, type ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
@@ -78,6 +79,8 @@ export interface RowPipelineHook<T = Record<string, unknown>> {
   transformColumns?: (columns: ColumnDef<T>[], state: GridState<T>) => ColumnDef<T>[];
   /** The pinned grand totals row for the rows that reach the pipeline, or null for none. */
   grandTotal?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T> | null;
+  /** The pinned grand totals row for values the server worked out, by column key, or null for none. */
+  serverGrandTotal?: (values: Record<ColumnKey, unknown>, state: GridState<T>) => GridRow<T> | null;
 }
 
 const STATE_SCHEMA_VERSION = 1;
@@ -179,6 +182,7 @@ export class GridEngine<T = Record<string, unknown>> {
   private pendingEmit = false;
 
   private ssrm: ServerSideRowModel<T> | null = null;
+  private serverSource: ServerDataSource<T> | null = null;
   private serverEdits: ServerEdits<T> | null = null;
   private ssrmBlockSize = 100;
   private ssrmBlocks = new Set<number>();
@@ -363,6 +367,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.ssrmUnsub?.();
     this.ssrmUnsub = null;
     this.ssrm = null;
+    this.serverSource = null;
     this.ssrmBlocks.clear();
     this.ssrmPending.clear();
     this.ssrmEpoch++;
@@ -384,6 +389,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** The row model for a data source, and the route for edits when the source takes them. */
   private makeServerModel(source: ServerDataSource<T>): ServerSideRowModel<T> {
+    this.serverSource = source;
     const model = new ServerSideRowModel<T>(source, {
       getRowId: this.getRowId,
       strictRowKeys: this.strictRowKeys,
@@ -883,6 +889,7 @@ export class GridEngine<T = Record<string, unknown>> {
       this.state.reorderHeld = false;
       this.state.reorderHeldCount = 0;
       this.recomputeServerRows();
+      this.applyServerGrandTotal();
       return;
     }
     const s = this.state;
@@ -1035,25 +1042,36 @@ export class GridEngine<T = Record<string, unknown>> {
       quickSearch: s.quickSearch,
       groupColumns: s.grouping.columns,
     };
-    if (s.grouping.columns.length > 0) {
-      // Columns with a built-in aggregate the server can compute show it on their group rows
+    if (s.grouping.columns.length > 0 || s.totals.grandTotal) {
+      // Columns with a built-in aggregate the server can compute show it on their group rows and the grand total
+      const custom = this.serverSource?.customAggregates === true;
       const aggregates: ServerAggregate[] = [];
       for (const c of s.columns) {
         const fn = c.aggFunc;
         if (fn === 'sum' || fn === 'avg' || fn === 'min' || fn === 'max' || fn === 'count') aggregates.push({ colKey: c.key, fn });
+        else if (custom && fn !== undefined) aggregates.push({ colKey: c.key, fn: typeof fn === 'function' ? 'custom' : fn });
       }
       if (aggregates.length > 0) query.aggregates = aggregates;
     }
     return query;
   }
 
-  /** Server-side mode with group columns: groups load lazily, one level per open group. */
-  private isServerGrouped(): boolean {
-    return this.ssrm !== null && this.state.grouping.columns.length > 0;
+  /** Server-side mode with tree data: rows load lazily, one level per open row. */
+  private isServerTree(): boolean {
+    return this.ssrm !== null && this.serverSource?.tree !== undefined && this.state.treeData.enabled;
   }
 
-  /** Server-side groups start closed. Only a group set to true in `expandedGroups` is open. */
-  private isServerGroupOpen = (groupKey: string): boolean => this.state.grouping.expandedGroups[groupKey] === true;
+  /** Server-side mode with group columns or tree data: levels load lazily, one for each open group or row. */
+  private isServerGrouped(): boolean {
+    return this.ssrm !== null && (this.state.grouping.columns.length > 0 || this.isServerTree());
+  }
+
+  /**
+   * Server-side groups start closed. Only a group set to true in `expandedGroups` is open. A tree row
+   * is open when `treeData.expandedIds` has its id set to true.
+   */
+  private isServerGroupOpen = (groupKey: string): boolean =>
+    this.isServerTree() ? this.state.treeData.expandedIds?.[groupKey] === true : this.state.grouping.expandedGroups[groupKey] === true;
 
   private recomputeServerGroups(): void {
     const ssrm = this.ssrm as ServerSideRowModel<T>;
@@ -1097,7 +1115,7 @@ export class GridEngine<T = Record<string, unknown>> {
       this.state.serverSide = { ...this.state.serverSide, loading: true, error: null };
       this.emit();
     }
-    const done = (error: string | null) => {
+    const done = (error: string | null, cause?: unknown) => {
       this.ssrmInflight = Math.max(0, this.ssrmInflight - 1);
       if (epoch !== this.ssrmEpoch) {
         // Answer for an old query: drop it, but do not leave the loading flag on
@@ -1115,12 +1133,13 @@ export class GridEngine<T = Record<string, unknown>> {
         error,
       };
       this.recompute(true, 'rows');
+      if (error) this.reportServerLoadError(cause, error, epoch, startRow, endRow);
       // A level marked stale while in flight arrives stale: fetch it again if it is in view
       if (!error && ssrm.groups.getStaleBlockCount() > 0) this.ensureRowsLoaded(...this.ssrmLastRange);
     };
     load.then(
       () => done(null),
-      (err: unknown) => done(err instanceof Error ? err.message : String(err))
+      (err: unknown) => done(err instanceof Error ? err.message : String(err), err)
     );
   }
 
@@ -1131,6 +1150,74 @@ export class GridEngine<T = Record<string, unknown>> {
     this.state.serverSide = more ? { ...rest, moreRows: true } : rest;
   }
 
+  /** Record whether rows of the last query are on show, so cells can be drawn as not final. */
+  private setServerPrevious(on: boolean): void {
+    if (Boolean(this.state.serverSide.showingPrevious) === on) return;
+    const { showingPrevious: _was, ...rest } = this.state.serverSide;
+    this.state.serverSide = on ? { ...rest, showingPrevious: true } : rest;
+  }
+
+  /** Server-side paging is on: the data source asks for it, the pager is on and the rows are flat. */
+  private serverPaged(): boolean {
+    return this.ssrm !== null && this.serverSource?.paging !== undefined && this.state.pagination.enabled && !this.isServerGrouped();
+  }
+
+  /** The page last asked for, so a failed page is not asked for again by every recompute. */
+  private ssrmPage = -1;
+
+  /** Keep the model's block the size of a page while paging, and its own size otherwise. True when paging. */
+  private syncServerPaging(): boolean {
+    const ssrm = this.ssrm;
+    if (!ssrm) return false;
+    const paged = this.serverPaged();
+    const own = this.serverSource?.blockSize;
+    const want = paged ? this.state.pagination.pageSize : Number.isFinite(own) && (own as number) >= 1 ? Math.floor(own as number) : 100;
+    if (ssrm.getBlockSize() !== want) {
+      ssrm.resize(want);
+      this.ssrmBlockSize = want;
+      this.ssrmBlocks.clear();
+      this.ssrmPending.clear();
+      this.ssrmEpoch++;
+      this.ssrmPage = -1;
+    }
+    return paged;
+  }
+
+  /** One page of rows, with its page count, for the pager. */
+  private layoutServerPage(ssrm: ServerSideRowModel<T>, queryChanged: boolean): void {
+    const s = this.state;
+    const size = this.ssrmBlockSize;
+    const total = ssrm.getTotalRows();
+    const more = ssrm.hasMoreRows();
+    const cursor = this.serverSource?.paging === 'cursor';
+    let pageCount = Math.max(1, Math.ceil(total / size) + (more ? 1 : 0));
+    // Only pages whose cursor is known can be asked for
+    if (cursor) pageCount = Math.min(pageCount, ssrm.lastReachableBlock() + 1);
+    // Until a response has counted the rows, a page number cannot be said to be too high. With cursors it can.
+    let page = s.pagination.pageIndex;
+    if ((cursor || ssrm.isSized()) && page > pageCount - 1) page = pageCount - 1;
+    if (page !== s.pagination.pageIndex) s.pagination = { ...s.pagination, pageIndex: page };
+    const start = page * size;
+    const len = total > 0 && !more ? Math.max(0, Math.min(size, total - start)) : size;
+    const rows: GridRow<T>[] = new Array(len);
+    for (let i = 0; i < len; i++) {
+      const row = ssrm.getRow(start + i) ?? ssrm.getPreviousRow(start + i);
+      if (row) rows[i] = row;
+    }
+    this.setServerPrevious(ssrm.isShowingPrevious());
+    s.processedRows = rows;
+    s.visibleRows = rows;
+    s.totalRowCount = total;
+    s.filteredRowCount = total;
+    s.pageCount = pageCount;
+    this.setServerMore(more);
+    this.virtualizer.updateRows(len, this.defaultRowHeight + this.rowSpacing, undefined);
+    if (queryChanged || page !== this.ssrmPage) {
+      this.ssrmPage = page;
+      this.ensureRowsLoaded(start, start + size - 1);
+    }
+  }
+
   private recomputeServerRows(): void {
     if (this.isServerGrouped()) {
       this.recomputeServerGroups();
@@ -1138,8 +1225,10 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     const ssrm = this.ssrm as ServerSideRowModel<T>;
     const s = this.state;
+    const paged = this.syncServerPaging();
 
-    const sig = querySignature(this.serverQuery());
+    const query = this.serverQuery();
+    const sig = querySignature(query);
     const queryChanged = sig !== this.ssrmQuerySig;
     const refreshing = this.ssrmQuerySig === '\u0000refresh';
     if (queryChanged) {
@@ -1149,6 +1238,12 @@ export class GridEngine<T = Record<string, unknown>> {
       this.ssrmQuerySig = sig;
       this.ssrmBlocks.clear();
       this.ssrmPending.clear();
+      // Lets the model put the rows it has on show as the previous ones, before they are dropped
+      ssrm.setQuery(query);
+    }
+    if (paged) {
+      this.layoutServerPage(ssrm, queryChanged);
+      return;
     }
 
     const total = ssrm.getTotalRows();
@@ -1172,6 +1267,16 @@ export class GridEngine<T = Record<string, unknown>> {
         }
       }
     }
+    // Rows of the last query stand in for those of the new one until its blocks arrive
+    for (const b of ssrm.getPreviousBlocks()) {
+      const end = Math.min(total, (b + 1) * this.ssrmBlockSize);
+      for (let i = b * this.ssrmBlockSize; i < end; i++) {
+        if (rows[i]) continue;
+        const row = ssrm.getPreviousRow(i);
+        if (row) rows[i] = row;
+      }
+    }
+    this.setServerPrevious(ssrm.isShowingPrevious());
 
     s.processedRows = rows;
     s.visibleRows = rows;
@@ -1204,6 +1309,13 @@ export class GridEngine<T = Record<string, unknown>> {
       this.ensureServerGroupsLoaded(startRow, endRow);
       return;
     }
+    if (this.syncServerPaging()) {
+      // The viewport is in the page. The page is the request.
+      const size = this.ssrmBlockSize;
+      const page = Math.min(this.state.pagination.pageIndex, this.serverSource?.paging === 'cursor' ? ssrm.lastReachableBlock() : Infinity);
+      startRow = page * size;
+      endRow = startRow + size - 1;
+    }
     this.ssrmLastRange = [startRow, endRow];
     const first = Math.max(0, Math.floor(startRow / this.ssrmBlockSize));
     const last = Math.max(first, Math.floor(endRow / this.ssrmBlockSize));
@@ -1224,7 +1336,7 @@ export class GridEngine<T = Record<string, unknown>> {
       this.state.serverSide = { ...this.state.serverSide, loading: true, error: null };
       this.emit();
     }
-    const done = (error: string | null) => {
+    const done = (error: string | null, cause?: unknown) => {
       this.ssrmInflight = Math.max(0, this.ssrmInflight - 1);
       if (epoch !== this.ssrmEpoch) {
         // Stale response for an old query: drop the data, but if it was the last
@@ -1248,19 +1360,51 @@ export class GridEngine<T = Record<string, unknown>> {
         error,
       };
       this.recompute(true, 'rows');
+      if (error) this.reportServerLoadError(cause, error, epoch, startRow, endRow);
       // A block marked stale while in flight arrives stale: fetch it again if it is in view
       if (!error && ssrm.getStaleBlockCount() > 0) this.ensureRowsLoaded(...this.ssrmLastRange);
     };
     ssrm.ensureRangeLoaded(startRow, endRow, this.serverQuery()).then(
       () => done(null),
-      (err: unknown) => done(err instanceof Error ? err.message : String(err))
+      (err: unknown) => done(err instanceof Error ? err.message : String(err), err)
     );
+  }
+
+  /** Tell the data source a load failed. Only for the query and source still in use. */
+  private reportServerLoadError(cause: unknown, message: string, epoch: number, startRow: number, endRow: number): void {
+    const hook = this.serverSource?.onLoadError;
+    if (!hook || epoch !== this.ssrmEpoch) return;
+    try {
+      hook({
+        error: cause,
+        message,
+        startRow,
+        endRow,
+        query: this.serverQuery(),
+        retry: () => {
+          if (epoch === this.ssrmEpoch) this.ensureRowsLoaded(startRow, endRow);
+        },
+      });
+    } catch {
+      // A failing callback must not break the grid
+    }
+  }
+
+  /**
+   * Server-side mode: read every row for the sort, filters and search now in use, from the data
+   * source, a block after another. Rows go in no cache and the grid is not touched. Use it for an
+   * export of all rows. With `maxRows` the result may stop short and say so.
+   */
+  public fetchServerRows(options?: ServerFetchOptions): Promise<ServerFetchResult<T>> {
+    if (!this.serverSource) return Promise.reject(new Error('The grid has no server-side data source'));
+    return fetchAllServerRows(this.serverSource, this.serverQuery(), this.getRowId, options);
   }
 
   /** Server-side mode: drop every cached block and refetch the current viewport. */
   public refreshServerSide(): void {
     if (!this.ssrm) return;
     this.ssrmQuerySig = '\u0000refresh';
+    this.serverSource?.cache?.clear?.();
     this.ssrm.invalidate();
   }
 
@@ -2097,6 +2241,18 @@ export class GridEngine<T = Record<string, unknown>> {
   /** The grand totals row now pinned, if any. It sits in `pinnedTopRows` or `pinnedBottomRows` with `total: 'grand'`. */
   private grandRow: GridRow<T> | null = null;
 
+  /** Pin the grand totals row the server gave, or take it out. Server-side grids only. */
+  private applyServerGrandTotal(): void {
+    const s = this.state;
+    const values = s.totals.grandTotal && this.ssrm ? this.ssrm.getGrandTotal() : null;
+    let grand: GridRow<T> | null = null;
+    if (values) for (const hook of this.pipelineHooks) if (hook.serverGrandTotal) grand = hook.serverGrandTotal(values, s) ?? grand;
+    if (grand === this.grandRow) return;
+    this.grandRow = grand;
+    s.pinnedTopRows = withGrandTotal(s.pinnedTopRows, grand?.kind === 'pinned-top' ? grand : null, 'top');
+    s.pinnedBottomRows = withGrandTotal(s.pinnedBottomRows, grand?.kind === 'pinned-bottom' ? grand : null, 'bottom');
+  }
+
   private applyGrandTotal(rows: GridRow<T>[]): void {
     const s = this.state;
     let grand: GridRow<T> | null = null;
@@ -2683,19 +2839,28 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public setTreeData(treeData: Partial<GridState<T>['treeData']>): void {
+    const wasServerTree = this.isServerTree();
     this.state.treeData = { ...this.state.treeData, ...treeData };
     this.devCheck(['tree']);
+    // Turning a server-side tree on or off changes what is asked for, though the query is the same
+    if (wasServerTree !== this.isServerTree()) {
+      this.refreshServerSide();
+      return;
+    }
     this.recompute(true);
   }
 
   public toggleTreeNodeExpanded(nodeId: string): void {
     const expandedIds = this.state.treeData.expandedIds ?? {};
-    const current = own(expandedIds, nodeId) ?? this.state.treeData.defaultExpanded ?? true;
+    const serverTree = this.isServerTree();
+    // A server-side tree starts closed, and opening a row loads its children
+    const current = serverTree ? own(expandedIds, nodeId) === true : own(expandedIds, nodeId) ?? this.state.treeData.defaultExpanded ?? true;
     this.state.treeData = {
       ...this.state.treeData,
       expandedIds: { ...expandedIds, [nodeId]: !current },
     };
     this.recompute(true);
+    if (serverTree && !current) this.ensureRowsLoaded(...this.ssrmLastRange);
   }
 
   public setPivot(pivot: Partial<GridState<T>['pivot']>): void {

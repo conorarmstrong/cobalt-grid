@@ -299,6 +299,8 @@ export const DEFAULT_LOCALE_TEXT = {
   builderGroup: 'Group',
   builderEmpty: 'Add a condition to start.',
   builderColumn: 'Column',
+  exportFetching: 'Fetching all rows from the server',
+  exportCutServer: 'The export stopped at {n} rows.',
   calPrev: 'Prev',
   calNext: 'Next',
   calUndated: 'Undated events',

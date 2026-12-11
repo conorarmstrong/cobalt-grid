@@ -298,6 +298,8 @@ export const es: LocaleText = {
   builderGroup: 'Grupo',
   builderEmpty: 'Añada una condición para empezar.',
   builderColumn: 'Columna',
+  exportFetching: 'Obteniendo todas las filas del servidor',
+  exportCutServer: 'La exportación se detuvo en {n} filas.',
   calPrev: 'Ant.',
   calNext: 'Sig.',
   calUndated: 'Eventos sin fecha',
