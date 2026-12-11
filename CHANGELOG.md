@@ -4,6 +4,10 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
+1.0.0 was never published to npm.
+
 ### Added
 
 - Live data. A wire protocol in `docs/PROTOCOL.md`, a new package `@cobalt-grid/sync` with HTTP polling, SSE and WebSocket transports, reference servers in `examples/server-node` and `examples/server-php`, and a conformance kit in `tools/protocol-conformance`.
