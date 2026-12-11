@@ -893,6 +893,7 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `closeFind` | `() => void` | Closes the bar and clears the highlights. |
 | `scrollToRow` | `(rowIndex: number, align?: 'start' \| 'nearest') => void` | `'start'` (default) puts the row at the top. `'nearest'` moves the minimum distance. The index is clamped. |
 | `autoSizeColumns` | `(colKeys?: string[], options?: AutoSizeOptions) => void` | Fits columns to content. Omit `colKeys` to fit every visible column. `options` overrides the grid's `autoSizeOptions` for this call. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
+| `resetColumns` | `(parts?: ColumnResetPart[]) => void` | As the engine's `resetColumns`. Resetting visibility also opens every collapsed group header and hides `columnGroupShow: 'closed'` columns again. |
 | `exportAs` | `(format: ExportFormat, filenameOrOptions?: string \| ExportOptions) => Promise<void>` | Downloads a file. A string is the filename without extension, default `grid-export`. With no options it exports all processed rows, not only the current page, and the visible columns. Pass `ExportOptions` to choose rows and columns. See [Choosing what to export](#choosing-what-to-export). CSV uses formatted values. The XLSX sheet is named `Data`. |
 | `autoSizeColumns` | `(colKeys?: string[], options?: AutoSizeOptions) => void` | Fits columns to content. Omit `colKeys` to fit every visible column. `options` overrides the grid's `autoSizeOptions` for this call. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline`, `progress` and `actions`. Capped at 640 px. |
 | `fitColumns` | `(mode?: 'width' \| 'content') => void` | Fits the columns once. `'width'` scales the columns that can be resized to fill the grid, and `'content'` fits them to what they hold. Without `mode` it uses the grid's `fitColumns`, else `'width'`. Columns the user resized, columns with `flex` and, for `'width'`, columns with `resizable: false` are left alone. The widths are not counted as the user's own. |
@@ -1191,6 +1192,7 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `setColumnHidden` | `(colKey: ColumnKey, hidden: boolean) => void` | Shows or hides one column. |
 | `setColumnsHidden` | `(colKeys: ColumnKey[], hidden: boolean) => void` | Several columns, one layout pass. |
 | `moveColumn` | `(fromKey: ColumnKey, toKey: ColumnKey) => void` | Moves a column to the target's position. It adopts the target's pin zone. |
+| `resetColumns` | `(parts?: ColumnResetPart[]) => void` | Puts the column layout back as the column definitions give it: order, `width`, `hidden` and `pinned`. `parts` is a list of `'order'`, `'widths'`, `'visibility'` and `'pinning'` and resets only those. Sorting, filters and grouping stay. A width the user set stops counting as theirs. |
 | `canMoveColumn` | `(fromKey: ColumnKey, toKey: ColumnKey, position?: 'before' \| 'after') => boolean` | Whether a person may make this move. `false` for a column with `reorderable: false` or `lockPosition`, for a move that would shift a `lockPosition` column, and for a `lockPinned` column moved into another pinned zone. The header drag, the keyboard move and the touch drag ask it. `moveColumn` does not. |
 
 ### Selection and editing state
@@ -1326,7 +1328,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | Method | Signature | Description |
 | --- | --- | --- |
 | `serializeState` | `() => SerializedGridState` | Snapshot of column and query state. |
-| `restoreState` | `(snapshot: Partial<SerializedGridState>) => RestoreReport` | Applies the fields that are present, after checking them. Columns must exist, filter operators and sort directions must be known, `pageSize` must be a whole number from 1 to 10000 and widths must be finite and above zero. Anything else is left out and listed in `dropped` as `{ path, reason }`. A regex filter that is refused is kept and shows in `getFilterProblems`. Widths restored for a `flex` column are ignored until the user resizes that column. |
+| `restoreState` | `(snapshot: Partial<SerializedGridState>, options?: { only?: Array<keyof SerializedGridState> }) => RestoreReport` | Applies the fields that are present, after checking them. Columns must exist, filter operators and sort directions must be known, `pageSize` must be a whole number from 1 to 10000 and widths must be finite and above zero. Anything else is left out and listed in `dropped` as `{ path, reason }`. A regex filter that is refused is kept and shows in `getFilterProblems`. Widths restored for a `flex` column are ignored until the user resizes that column. | `only` applies just the named fields of the snapshot, so a saved view can restore its columns and leave the sort and filters as they are.
 
 ## Server-side row model
 

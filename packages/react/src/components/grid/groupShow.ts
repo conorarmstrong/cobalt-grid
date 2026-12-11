@@ -16,6 +16,12 @@ export function toggleGroupShow<T>(engine: GridEngine<T>, all: ColumnDef<T>[], g
   return true;
 }
 
+/** Hides the `'closed'` columns again, as at the start, when every group is open. */
+export function hideClosedGroupColumns<T>(engine: GridEngine<T>, all: ColumnDef<T>[]): void {
+  const hide = all.filter((c) => c.columnGroupShow && showGroupKey(c) !== '' && hiddenByGroupShow(c, false)).map((c) => c.key);
+  if (hide.length > 0) engine.setColumnsHidden(hide, true);
+}
+
 /**
  * Puts each column that sets `columnGroupShow` in the state its group is in, the first time the
  * column appears. Groups start open, so a `'closed'` column starts hidden.

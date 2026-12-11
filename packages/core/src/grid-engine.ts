@@ -12,6 +12,7 @@ import {
   type QuickSearchCache,
 } from './data-pipeline.js';
 import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
+import { columnLayoutOf, COLUMN_RESET_PARTS } from './internal/column-reset.js';
 import { canMoveColumnTo, movedColumnOrder } from './internal/column-locks.js';
 import { isMultiSortGesture, limitSortColumns, type MultiSortKey, type SortGesture } from './internal/sort-rules.js';
 import { fitWidths } from './column-fit.js';
@@ -43,6 +44,7 @@ import {
   ColumnDef,
   ColumnFilter,
   ColumnKey,
+  ColumnResetPart,
   CompoundFilter,
   FilterOperator,
   GridOptions,
@@ -2292,6 +2294,25 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   /**
+   * Puts the column layout back as the column definitions give it: their order, `width`, `hidden`
+   * and `pinned`. Name `parts` to reset only those: `'order'`, `'widths'`, `'visibility'`, `'pinning'`.
+   * Sorting, filters and grouping are not touched. A width the user set stops counting as theirs.
+   */
+  public resetColumns(parts?: ColumnResetPart[]): void {
+    const want = new Set<ColumnResetPart>(parts ?? COLUMN_RESET_PARTS);
+    const layout = columnLayoutOf(this.baseColumns);
+    const s = this.state;
+    if (want.has('order')) s.columnOrder = layout.order;
+    if (want.has('widths')) {
+      s.columnWidths = layout.widths;
+      this.userSizedColumns = new Set();
+    }
+    if (want.has('visibility')) s.hiddenColumns = layout.hidden;
+    if (want.has('pinning')) s.pinnedColumns = layout.pinned;
+    this.recompute(true, 'columns');
+  }
+
+  /**
    * Whether a person may move a column there: `reorderable`, `lockPosition` and `lockPinned` allow it.
    * `moveColumn` does not check, so code can always move columns.
    */
@@ -2655,7 +2676,13 @@ export class GridEngine<T = Record<string, unknown>> {
    * whole number from 1 to 10000 and widths must be finite and above zero. What is not valid is left
    * out, the rest is applied, and what was left out is returned.
    */
-  public restoreState(snapshot: Partial<SerializedGridState>): RestoreReport {
+  public restoreState(snapshot: Partial<SerializedGridState>, options?: { only?: Array<keyof SerializedGridState> }): RestoreReport {
+    // Only the named parts of a saved layout are applied
+    if (options?.only && isRecord(snapshot)) {
+      const part: Record<string, unknown> = {};
+      for (const k of options.only) if (k in snapshot) part[k] = (snapshot as Record<string, unknown>)[k];
+      snapshot = part as Partial<SerializedGridState>;
+    }
     const dropped: RestoreReport['dropped'] = [];
     const drop = (path: string, reason: string) => void dropped.push({ path, reason });
     if (!isRecord(snapshot)) {

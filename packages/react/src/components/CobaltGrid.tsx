@@ -28,6 +28,7 @@ import {
   type CellMutation,
   type CellRange,
   type ColumnDef,
+  type ColumnResetPart,
   type ColumnDefaults,
   type ColumnTypes,
   type GridOptions,
@@ -57,7 +58,7 @@ import {
 import { focusRowActions } from './grid/ActionsCell.js';
 import { unreadableKey } from './grid/richColumns.js';
 import { columnsToToggle } from './grid/groupCollapse.js';
-import { toggleGroupShow, useGroupShowStart } from './grid/groupShow.js';
+import { hideClosedGroupColumns, toggleGroupShow, useGroupShowStart } from './grid/groupShow.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
 import { useHeaderFocus } from './grid/headerFocus.js';
 import { formulaBarText, percentToRatio } from '@cobalt-grid/core/internal';
@@ -125,6 +126,12 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   scrollToRow: (rowIndex: number, align?: 'start' | 'nearest') => void;
   /** Fit columns to their content. Omit `colKeys` to fit every visible column. */
   autoSizeColumns: (colKeys?: string[], options?: AutoSizeOptions<T>) => void;
+  /**
+   * Puts the column layout back as the column definitions give it. Name `parts` to reset only
+   * those. Resetting visibility also opens every collapsed group header. Sorting, filters and
+   * grouping stay.
+   */
+  resetColumns: (parts?: ColumnResetPart[]) => void;
   /**
    * Fits the columns once. `'width'` scales the columns that can be resized to fill the grid.
    * `'content'` fits them to what they hold. Without `mode`, the grid's `fitColumns`, else `'width'`.
@@ -1226,6 +1233,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         el.scrollTop = s.scaled ? offset / s.scaleRatio : offset;
       },
       autoSizeColumns: (colKeys?: string[], options?: AutoSizeOptions<T>) => autoSizeColumns(colKeys, false, options),
+      resetColumns: (parts?: ColumnResetPart[]) => {
+        engine.batch(() => {
+          engine.resetColumns(parts);
+          if (!parts || parts.includes('visibility')) hideClosedGroupColumns(engine, stateRef.current.columns);
+        });
+        if (!parts || parts.includes('visibility')) setCollapsedGroups({});
+      },
       fitColumns: (mode?: 'width' | 'content') => {
         if ((mode ?? engine.getFitColumns() ?? 'width') === 'width') engine.fitColumnsToWidth();
         else autoSizeColumns(undefined, true);

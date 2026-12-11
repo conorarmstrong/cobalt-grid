@@ -110,3 +110,63 @@ describe('widestCell', () => {
     expect(widestCell([], true)).toBe(0);
   });
 });
+
+describe('resetColumns and restoreState with only', () => {
+  const make = () =>
+    new GridEngine<Rec>({
+      columns: [
+        { key: 'a', title: 'a', width: 100 },
+        { key: 'b', title: 'b', width: 120, hidden: true },
+        { key: 'c', title: 'c', width: 140, pinned: 'left' },
+      ],
+      rows: [],
+    });
+
+  function mess(e: GridEngine<Rec>) {
+    e.moveColumn('a', 'c', 'after');
+    e.setColumnWidth('a', 300);
+    e.setColumnHidden('b', false);
+    e.setColumnHidden('a', true);
+    e.setColumnPinned('c', null);
+    e.setSortModel([{ colKey: 'a', direction: 'asc' }]);
+  }
+
+  it('puts every part back and leaves the sort', () => {
+    const e = make();
+    mess(e);
+    e.resetColumns();
+    const s = e.getState();
+    expect(s.columnOrder).toEqual(['a', 'b', 'c']);
+    expect(s.columnWidths).toEqual({ a: 100, b: 120, c: 140 });
+    expect([...s.hiddenColumns]).toEqual(['b']);
+    expect(s.pinnedColumns).toEqual({ c: 'left' });
+    expect(s.sortModel).toHaveLength(1);
+    expect(e.isColumnSizedByUser('a')).toBe(false);
+  });
+
+  it('resets only the parts named', () => {
+    const e = make();
+    mess(e);
+    e.resetColumns(['order', 'pinning']);
+    const s = e.getState();
+    expect(s.columnOrder).toEqual(['a', 'b', 'c']);
+    expect(s.pinnedColumns).toEqual({ c: 'left' });
+    expect(s.columnWidths.a).toBe(300);
+    expect(s.hiddenColumns.has('a')).toBe(true);
+  });
+
+  it('restoreState with only applies those fields of a saved layout', () => {
+    const e = make();
+    mess(e);
+    const saved = e.serializeState();
+    e.resetColumns();
+    e.setSortModel([]);
+    const report = e.restoreState(saved, { only: ['columnOrder', 'hiddenColumns'] });
+    const s = e.getState();
+    expect(report.dropped).toEqual([]);
+    expect(s.columnOrder).toEqual(saved.columnOrder);
+    expect([...s.hiddenColumns].sort()).toEqual(['a', 'b'].filter((k) => saved.hiddenColumns.includes(k)).sort());
+    expect(s.columnWidths.a).toBe(100);
+    expect(s.sortModel).toEqual([]);
+  });
+});

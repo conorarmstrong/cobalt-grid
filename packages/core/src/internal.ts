@@ -6,6 +6,7 @@ export * from './internal/autosize.js';
 export * from './internal/clipboard-text.js';
 export * from './internal/column-group-show.js';
 export * from './internal/column-locks.js';
+export * from './internal/column-reset.js';
 export * from './internal/filter-text.js';
 export * from './internal/percent.js';
 export * from './internal/scroll.js';

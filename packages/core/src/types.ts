@@ -107,6 +107,9 @@ export interface RowAction<T = Record<string, unknown>> {
   inMenu?: boolean;
 }
 
+/** The parts of a column layout `resetColumns` can put back. */
+export type ColumnResetPart = 'order' | 'widths' | 'visibility' | 'pinning';
+
 /** What `AutoSizeOptions.measureCell` is given for one cell. */
 export interface AutoSizeCellParams<T = Record<string, unknown>> {
   row: GridRow<T>;

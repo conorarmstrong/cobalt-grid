@@ -533,3 +533,26 @@ describe('headerComponent', () => {
     expect(qa(header(m, 'a'), '.cg-header-menu-btn')).toHaveLength(1);
   });
 });
+
+describe('api.resetColumns', () => {
+  it('puts the layout back, opens collapsed groups and keeps the sort', () => {
+    const m = mount({
+      columns: [
+        { key: 'a', title: 'A', width: 100 },
+        { key: 'n', title: 'N', width: 100, groupHeader: 'Sales' },
+        { key: 'detail', title: 'Detail', width: 100, groupHeader: 'Sales', columnGroupShow: 'open' },
+        { key: 'sum', title: 'Sum', width: 100, groupHeader: 'Sales', columnGroupShow: 'closed' },
+      ],
+    });
+    act(() => m.api.engine.setColumnWidth('a', 250));
+    act(() => m.api.engine.moveColumn('a', 'n'));
+    click(qa(m.container, '.cg-header-band').find((b) => b.textContent === 'Sales') as HTMLElement);
+    act(() => m.api.engine.setSortModel([{ colKey: 'a', direction: 'asc' }]));
+    act(() => m.api.resetColumns());
+    expect(state(m).columnWidths.a).toBe(100);
+    expect(state(m).columnOrder[0]).toBe('a');
+    expect(state(m).visibleColumns.map((c) => c.key)).toEqual(['a', 'n', 'detail']);
+    expect(state(m).sortModel).toHaveLength(1);
+    expect(qa(m.container, '.cg-header-band').find((b) => b.textContent === 'Sales')?.getAttribute('aria-expanded')).toBe('true');
+  });
+});
