@@ -927,8 +927,8 @@ How the operators behave is described under [Filtering](GETTING_STARTED.md#filte
 
 | Type | Fields |
 | --- | --- |
-| `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`. Group keys look like `region=EMEA` and nested keys join with `::`. |
-| `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `aggregate?: boolean`. With `getDataPath` the tree is built from paths. Otherwise `parentIdField` (with optional `idField`) builds it from an adjacency list. `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). |
+| `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`, `expandLevel?: number`. `expandLevel` replaces `defaultExpanded` for groups with no entry in `expandedGroups`: a group opens when it is nested less than `expandLevel` deep. Group keys look like `region=EMEA` and nested keys join with `::`. |
+| `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `expandLevel?: number` (as on `GroupingState`, for tree depth), `aggregate?: boolean`. With `getDataPath` the tree is built from paths. Otherwise `parentIdField` (with optional `idField`) builds it from an adjacency list. `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). |
 | `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. |
 | `MasterDetailConfig<T>` | `enabled`, `detailHeight?` (default 220), `isRowMaster?: (row) => boolean`. |
 
@@ -1227,6 +1227,9 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | --- | --- | --- |
 | `setGrouping` | `(grouping: Partial<GroupingState>) => void` | Merges grouping settings. |
 | `toggleGroupExpanded` | `(groupKey: string) => void` | Flips one group. |
+| `expandAll` | `() => void` | Opens every group, or every tree node when tree data is on. Forgets what the user opened or closed before. Does nothing for server-side groups, whose keys are not all known. |
+| `collapseAll` | `() => void` | Closes every group or tree node. |
+| `expandToLevel` | `(level: number) => void` | Opens the groups or tree nodes nested less than `level` deep and closes the rest. `1` opens the top level, so its children show. Sets `expandLevel` on the grouping state or tree config. Server-side groups only close. |
 | `setTotals` | `(totals: Partial<TotalsState>) => void` | Turns group totals rows and the grand totals row on, moves them or turns them off with `null`. See [Group and grand totals](#group-and-grand-totals). |
 | `setTreeData` | `(treeData: Partial<TreeDataConfig<T>>) => void` | Merges tree settings. |
 | `toggleTreeNodeExpanded` | `(nodeId: string) => void` | Flips one tree node. |

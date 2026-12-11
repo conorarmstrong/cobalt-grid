@@ -186,7 +186,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
       }
       usedKeys.add(groupKey);
 
-      const isExpanded = grouping.expandedGroups[groupKey] ?? grouping.defaultExpanded ?? true;
+      const isExpanded = grouping.expandedGroups[groupKey] ?? (grouping.expandLevel !== undefined ? depth < grouping.expandLevel : grouping.defaultExpanded ?? true);
       const displayValue = bucket.value ?? labels?.blank ?? '(Blank)';
 
       const summaryData: Record<string, unknown> = {};
@@ -381,6 +381,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
 
   const expandedIds = treeConfig.expandedIds ?? {};
   const defaultExpanded = treeConfig.defaultExpanded ?? true;
+  const openAt = (depth: number): boolean => (treeConfig.expandLevel !== undefined ? depth < treeConfig.expandLevel : defaultExpanded);
 
   // Mode A: Path-based tree (getDataPath)
   if (treeConfig.getDataPath) {
@@ -447,7 +448,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
         const nodeAgg = aggByNode.get(node);
         const hasChildren = node.children.size > 0;
         const nodeId = node.row ? String(node.row.id) : `tree::${node.path.join('/')}`;
-        const isExpanded = (Object.hasOwn(expandedIds, nodeId) ? expandedIds[nodeId] : undefined) ?? defaultExpanded;
+        const isExpanded = (Object.hasOwn(expandedIds, nodeId) ? expandedIds[nodeId] : undefined) ?? openAt(node.depth);
 
         if (node.row) {
           out.push({
@@ -556,7 +557,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
         const id = keyOf(row);
         const kids = (childrenMap.get(id) ?? []).filter((k) => !visited.has(k));
         const hasChildren = kids.length > 0;
-        const isExpanded = (Object.hasOwn(expandedIds, id) ? expandedIds[id] : undefined) ?? defaultExpanded;
+        const isExpanded = (Object.hasOwn(expandedIds, id) ? expandedIds[id] : undefined) ?? openAt(depth);
 
         let outRow: GridRow<T> | null = null;
         if (visible) {

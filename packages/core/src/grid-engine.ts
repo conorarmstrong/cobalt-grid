@@ -2589,6 +2589,34 @@ export class GridEngine<T = Record<string, unknown>> {
     this.recompute(true);
   }
 
+  /** Opens every group, or every tree node. Not for server-side groups, whose keys are not known. */
+  public expandAll(): void {
+    this.expandToLevel(Infinity);
+  }
+
+  /** Closes every group, or every tree node. */
+  public collapseAll(): void {
+    this.expandToLevel(0);
+  }
+
+  /**
+   * Opens the groups, or tree nodes, nested less than `level` deep and closes the rest. `1` shows
+   * the top level opened. Applies to tree data when it is on, else to row groups. Every group
+   * the user opened or closed before is reset. Server-side groups only close.
+   */
+  public expandToLevel(level: number): void {
+    if (typeof level !== 'number' || Number.isNaN(level)) return;
+    const n = Math.max(0, Math.floor(level));
+    const expandLevel = n === Infinity ? undefined : n;
+    if (this.state.treeData.enabled) {
+      this.state.treeData = { ...this.state.treeData, expandedIds: {}, defaultExpanded: n > 0, expandLevel };
+    } else {
+      if (this.isServerGrouped() && n > 0) return;
+      this.state.grouping = { ...this.state.grouping, expandedGroups: {}, defaultExpanded: n > 0, expandLevel };
+    }
+    this.recompute(true);
+  }
+
   public setPivot(pivot: Partial<GridState<T>['pivot']>): void {
     this.state.pivot = { ...this.state.pivot, ...pivot };
     this.recompute(true);
@@ -2620,6 +2648,7 @@ export class GridEngine<T = Record<string, unknown>> {
         columns: [...this.state.grouping.columns],
         expandedGroups: { ...this.state.grouping.expandedGroups },
         defaultExpanded: this.state.grouping.defaultExpanded,
+        expandLevel: this.state.grouping.expandLevel,
       },
       pivot: {
         ...this.state.pivot,
@@ -2767,6 +2796,10 @@ export class GridEngine<T = Record<string, unknown>> {
         if (g.defaultExpanded !== undefined) {
           if (isFlag(g.defaultExpanded)) next.defaultExpanded = g.defaultExpanded;
           else drop('grouping.defaultExpanded', 'not true or false');
+        }
+        if (g.expandLevel !== undefined) {
+          if (Number.isInteger(g.expandLevel) && (g.expandLevel as number) >= 0) next.expandLevel = g.expandLevel as number;
+          else drop('grouping.expandLevel', 'not a whole number of 0 or more');
         }
         this.state.grouping = next;
       }

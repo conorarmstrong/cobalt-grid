@@ -329,6 +329,12 @@ export interface GroupingState {
   columns: ColumnKey[];
   expandedGroups: Record<string, boolean>;
   defaultExpanded?: boolean;
+  /**
+   * Groups nested less than this many levels deep start open, deeper ones start closed.
+   * `0` closes all, `1` opens the top level. Takes the place of `defaultExpanded`. A group in
+   * `expandedGroups` keeps its own setting. Set by `expandToLevel`.
+   */
+  expandLevel?: number;
 }
 
 export interface TreeDataConfig<T = Record<string, unknown>> {
@@ -338,6 +344,8 @@ export interface TreeDataConfig<T = Record<string, unknown>> {
   parentIdField?: keyof T & string;
   expandedIds?: Record<string, boolean>;
   defaultExpanded?: boolean;
+  /** As `expandLevel` on the grouping state, for tree depth. Set by `expandToLevel`. */
+  expandLevel?: number;
   /**
    * Opt in to aggregation up the tree. Parent rows show the `aggFunc` of each column
    * over their leaf descendants. A parent's own value in an aggregated column is not
