@@ -237,6 +237,22 @@ export interface ColumnDef<T = Record<string, unknown>> {
   meta?: Record<string, unknown>;
   /** Settings for the `link`, `image`, `avatar`, `button` and `masked` data types. */
   content?: CellContent<T>;
+  /**
+   * Makes the column calculated: its value in each row is this expression, such as `{price} * {qty}`.
+   * Names in braces are other columns' keys or titles. The column has no data of its own, so it is
+   * not editable. A `valueGetter` of your own wins. See `compileExpression` for the language.
+   */
+  expression?: string;
+}
+
+/** A column a user added from an expression. Keep these to bring the same columns back later. */
+export interface CalculatedColumn {
+  /** The column key. Must not be the key of another column. */
+  key: string;
+  title: string;
+  expression: string;
+  /** Default `'number'`. Use `'text'` for an expression that makes text. */
+  dataType?: CellDataType;
 }
 
 /** What `ColumnDef.content` can set. Each data type reads the fields that suit it. */

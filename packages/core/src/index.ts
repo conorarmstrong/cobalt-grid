@@ -23,6 +23,7 @@ export * from './totals.js';
 export * from './column-footer.js';
 export * from './cell-content.js';
 export * from './infer-types.js';
+export * from './expression.js';
 export * from './workbook-provider.js';
 export * from './row-heights.js';
 export * from './find-search.js';

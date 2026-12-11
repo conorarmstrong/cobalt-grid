@@ -29,6 +29,7 @@ import {
   type CellMutation,
   type CellRange,
   type ColumnDef,
+  type CalculatedColumn,
   type ColumnDefaults,
   type InferTypesOptions,
   type ColumnTypes,
@@ -47,8 +48,9 @@ import { useRowOptions } from '../hooks/useRowOptions.js';
 import { useDirection } from '../hooks/useDirection.js';
 import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
+import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, findPart, menusPart } from './lazyParts.js';
+import { chartPart, expressionPart, findPart, menusPart } from './lazyParts.js';
 import { useFind } from './grid/useFind.js';
 import {
   GridRowView,
@@ -160,6 +162,16 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
    * Nothing is drawn when the user prefers reduced motion.
    */
   flashCells: (cells: FlashCellRef[], options?: FlashOptions) => void;
+  /**
+   * Adds a column worked out from an expression, such as `{price} * {qty}`. Resolves with
+   * `{ ok: true }`, or `{ ok: false, problem }` when the key is taken, the expression cannot be read,
+   * or it reads itself. Loads the expression reader on first use.
+   */
+  addCalculatedColumn: (column: CalculatedColumn) => Promise<AddCalculatedColumnResult>;
+  /** Removes a column added by `addCalculatedColumn` or the form. Columns from the `columns` prop are not removed. */
+  removeCalculatedColumn: (key: string) => void;
+  /** The columns added by the user or `api.addCalculatedColumn`, and those in `defaultCalculatedColumns`. */
+  getCalculatedColumns: () => CalculatedColumn[];
   /** The grid's `context` prop, as it is now. For callbacks that are given `api` but not `context`. */
   getContext: () => unknown;
 }
@@ -358,6 +370,12 @@ export interface CobaltGridProps<T = Record<string, unknown>> {
    * with values arrive. Off by default.
    */
   inferColumnTypes?: boolean | InferTypesOptions<T>;
+  /** Adds a toolbar button that opens a form to add a column from an expression. Needs `showToolbar`. */
+  enableCalculatedColumns?: boolean;
+  /** The calculated columns to start with. Not read again. See `onCalculatedColumnsChange`. */
+  defaultCalculatedColumns?: CalculatedColumn[];
+  /** Fired with the whole list after the user or `api.addCalculatedColumn` adds a column, or one is removed. Keep it to restore the columns later. */
+  onCalculatedColumnsChange?: (columns: CalculatedColumn[]) => void;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -406,6 +424,7 @@ type PopoverState<T> =
   | { kind: 'context'; x: number; y: number; rowIndex: number; colIndex: number }
   | { kind: 'export'; x: number; y: number; opener?: HTMLElement }
   | { kind: 'columns'; x: number; y: number; opener?: HTMLElement }
+  | { kind: 'calc'; x: number; y: number; opener?: HTMLElement }
   | { kind: 'actions'; x: number; y: number; items: MenuEntry[]; opener: HTMLElement }
   | null;
 
@@ -468,15 +487,20 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     columnTypes,
     context,
     inferColumnTypes,
+    enableCalculatedColumns,
+    defaultCalculatedColumns,
+    onCalculatedColumnsChange,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
   const rootProps = props.rootProps;
-  const resolvedColumns = useInferredColumns(
+  const inferredColumns = useInferredColumns(
     useResolvedColumns(gridOptions.columns, defaultColumn, columnTypes),
     gridOptions.rows,
     inferColumnTypes
   );
+  const calculated = useCalculatedColumns<T, CobaltGridColumn<T>>(inferredColumns, { initial: defaultCalculatedColumns, onChange: onCalculatedColumnsChange });
+  const resolvedColumns = calculated.columns;
 
   const resolvedTheme = useResolvedTheme(theme);
   const effectiveRowHeight =
@@ -1206,6 +1230,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [showNotice, t]);
 
   const { flashRows, flashCells } = useCellFlash();
+  const calcRef = useRef(calculated);
+  calcRef.current = calculated;
   const contextRef = useRef(context);
   contextRef.current = context;
 
@@ -1243,6 +1269,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       closeFind: () => findRef.current.closeFind(),
       getContext: () => contextRef.current,
       flashCells,
+      addCalculatedColumn: (column: CalculatedColumn) => calcRef.current.addAsync(column),
+      removeCalculatedColumn: (key: string) => calcRef.current.remove(key),
+      getCalculatedColumns: () => calcRef.current.specs,
     };
     return new Proxy(target, {
       get(obj, prop: string) {
@@ -2223,6 +2252,21 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                 {t('chart')}
               </button>
             )}
+            {enableCalculatedColumns && (
+              <button
+                type="button"
+                className="cg-btn"
+                aria-haspopup="dialog"
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  expressionPart.request();
+                  setPopover({ kind: 'calc', x: rtl ? r.left : r.right, y: r.bottom + 4, opener: e.currentTarget });
+                }}
+              >
+                <Icon name="plus" />
+                {t('calcColumnAdd')}
+              </button>
+            )}
             <button
               type="button"
               className="cg-btn"
@@ -2558,6 +2602,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             ]}
             onDone={closePopover}
           />
+        </menus.Popover>
+      )}
+      {menus && calculated.part && popover?.kind === 'calc' && (
+        <menus.Popover dir={direction} x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('calcColumnAdd')} returnFocus={() => (popover.opener?.isConnected ? popover.opener.focus() : focusGrid())}>
+          <calculated.part.CalculatedColumnPanel columns={state.columns} calculated={calculated.specs} onAdd={calculated.add} onRemove={calculated.remove} t={t} />
         </menus.Popover>
       )}
       {menus && popover?.kind === 'columns' && (
