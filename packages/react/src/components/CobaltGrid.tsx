@@ -29,7 +29,7 @@ import {
   type RowId,
   type RowsChangedEvent,
 } from '@cobalt-grid/core';
-import { useCobaltGrid, type UseCobaltGridOptions, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
+import { useCobaltGrid, type PasteResult, type UseCobaltGridOptions, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js';
 import { useControlledGridState, type CobaltGridControlledProps } from '../hooks/useControlledGridState.js';
 import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js';
@@ -45,6 +45,8 @@ import {
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
 import { useHeaderFocus } from './grid/headerFocus.js';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
+import { writeClipboardText } from './grid/clipboardCopy.js';
+import { Notice, useNotice } from './grid/notice.js';
 import { ColumnMenu, ColumnsPanel, MenuList, Popover, type MenuEntry } from './grid/Menus.js';
 import { Icon } from './grid/icons.js';
 import {
@@ -158,6 +160,11 @@ export interface CobaltGridProps<T = Record<string, unknown>>
    * engine API, a transaction or a row drag. Cell edits go to `onCellValueChanged`.
    */
   onRowsChanged?: (event: RowsChangedEvent<T>) => void;
+  /**
+   * Fired after a paste, with counts of cells applied, skipped and kept as text because a number or
+   * date column could not read them. The grid also shows a short notice when any were skipped or kept.
+   */
+  onPasteResult?: (result: PasteResult) => void;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -226,6 +233,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onRowDoubleClicked,
     onRowMoved,
     onRowsChanged,
+    onPasteResult,
     ...gridOptions
   } = props;
 
@@ -233,11 +241,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const effectiveRowHeight =
     rowHeight ?? gridOptions.defaultRowHeight ?? THEME_ROW_HEIGHT[resolvedTheme] ?? 36;
 
+  const t = useMemo(() => createTranslator(localeText), [localeText]);
   const hook = useCobaltGrid<T>({
     ...(gridOptions as GridOptions<T>),
     defaultRowHeight: effectiveRowHeight,
     onCellValueChanged,
     onRowsChanged,
+    unreadableMessage: (col) => t(col.dataType === 'date' ? 'cannotReadDate' : 'cannotReadNumber'),
   });
   const {
     engine,
@@ -245,6 +255,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     getEvaluatedValue,
     getRawFormulaOrValue,
     prepareRowsForExport,
+    valuesForExport,
     commitCellEdit,
     applySmartFill,
     copyRangeToTSV,
@@ -265,7 +276,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const direction = useDirection(dirProp);
   const rtl = direction === 'rtl';
   const gridId = useId();
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
   const remoteByRow = useRemoteCursors(remoteCursors);
   const themeClass = themeClassFor(theme);
 
@@ -285,6 +295,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [formulaBarValue, setFormulaBarValue] = useState('');
   const [searchText, setSearchText] = useState(state.quickSearch);
   const [announcement, setAnnouncement] = useState('');
+  const notice = useNotice();
+  const noticeCount = useRef(0);
+  // Shows the notice and says it aloud. The mark makes the same text announce again.
+  const showNotice = useCallback((text: string) => {
+    notice.show(text);
+    noticeCount.current++;
+    setAnnouncement(text + (noticeCount.current % 2 ? '' : '\u200b'));
+  }, [notice.show]);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -583,6 +601,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const rect = normalizeRect(target);
       const matrix = parseClipboardMatrix(text);
       const single = matrix.length === 1 && matrix[0].length === 1;
+      let result: PasteResult;
       if (single && (rect.r1 > rect.r0 || rect.c1 > rect.c0)) {
         // One copied value fills the whole target range
         const cellText = serializeRangeToTSV(
@@ -591,12 +610,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         );
         const line = new Array(rect.c1 - rect.c0 + 1).fill(cellText).join('\t');
         const block = new Array(Math.min(rect.r1 - rect.r0 + 1, 50_000)).fill(line).join('\n');
-        pasteTSVAt(rect.r0, rect.c0, block);
+        result = pasteTSVAt(rect.r0, rect.c0, block);
       } else {
-        pasteTSVAt(rect.r0, rect.c0, text);
+        result = pasteTSVAt(rect.r0, rect.c0, text);
       }
+      onPasteResult?.(result);
+      if (result.skipped > 0 || result.unparsed > 0) showNotice(t('pasteNotice', result as unknown as Record<string, number>));
     },
-    [pasteTSVAt]
+    [onPasteResult, pasteTSVAt, showNotice, t]
   );
 
   // ---------- Autosize ----------
@@ -669,12 +690,25 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     );
     const cols = s.visibleColumns;
     const base = filename ?? 'grid-export';
+    const cut: string[] = [];
+    // Server rows that are not loaded are not in the file
+    if (s.serverSide.enabled && rows.length < s.filteredRowCount) {
+      cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() }));
+    }
     if (format === 'csv') {
-      downloadBlob(new Blob([exportToCSV(rows, cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
+      // A CSV holds values, so formulas go out as what they compute
+      downloadBlob(new Blob([exportToCSV(valuesForExport(rows, cols), cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
     } else if (format === 'json') {
       downloadBlob(new Blob([exportToJSON(rows, cols)], { type: 'application/json' }), `${base}.json`);
     } else if (format === 'xlsx') {
-      const bytes = exportToXlsxBytes(rows, cols, { sheetName: 'Data', formulas: formulasRef.current ? 'safe' : 'none' });
+      const bytes = exportToXlsxBytes(rows, cols, {
+        sheetName: 'Data',
+        formulas: formulasRef.current ? 'safe' : 'none',
+        onTruncate: (info) => {
+          if (info.rowsDropped > 0) cut.push(t('exportCutRows', { n: info.rowsDropped.toLocaleString() }));
+          if (info.cellsTruncated > 0) cut.push(t('exportCutCells', { n: info.cellsTruncated.toLocaleString() }));
+        },
+      });
       downloadBlob(
         new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
         `${base}.xlsx`
@@ -683,7 +717,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const bytes = exportToPdfBytes(rows, cols, 'Grid export');
       downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${base}.pdf`);
     }
-  }, [prepareRowsForExport]);
+    if (cut.length > 0) showNotice(cut.join(' '));
+  }, [prepareRowsForExport, showNotice, t, valuesForExport]);
 
   // ---------- Imperative API (stable object, live getters) ----------
   const hookRef = useRef(hook);
@@ -1084,11 +1119,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- Keyboard ----------
   const clipboardKeys = useClipboardKeys({
-    onFail: () => setAnnouncement(t('clipboardFailed')),
+    onFail: () => showNotice(t('clipboardFailed')),
     read: () => {
       const s = stateRef.current;
       const range = s.selectionRanges[s.selectionRanges.length - 1];
-      return range ? { text: copyRangeToTSV(range, false), html: rangeToHtml(range) } : null;
+      return range ? { text: copyRangeToTSV(range, false, true), html: rangeToHtml(range) } : null;
     },
     onCut: () => {
       const s = stateRef.current;
@@ -1295,7 +1330,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (!range) return;
     clipboardKeys.disarm(cut ? 'x' : 'c');
     e.preventDefault();
-    e.clipboardData.setData('text/plain', copyRangeToTSV(range, false));
+    e.clipboardData.setData('text/plain', copyRangeToTSV(range, false, true));
     e.clipboardData.setData('text/html', rangeToHtml(range));
     if (cut) clearRanges([range], 'Cut');
   };
@@ -1433,8 +1468,15 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (!navigator.clipboard) throw new Error('No clipboard');
       await action(navigator.clipboard);
     } catch {
-      setAnnouncement(t('clipboardFailed'));
+      showNotice(t('clipboardFailed'));
     }
+  };
+
+  /** Copies text, with a textarea fallback for pages without the async clipboard. Says so when both fail. */
+  const copyText = async (text: string): Promise<boolean> => {
+    const ok = await writeClipboardText(text);
+    if (!ok) showNotice(t('clipboardFailed'));
+    return ok;
   };
 
   const buildContextItems = (rowIndex: number, colIndex: number): MenuEntry[] => {
@@ -1445,21 +1487,23 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         end: { rowIndex, colIndex },
       };
     const write = (text: string) => {
-      void withClipboard((c) => c.writeText(text));
+      void copyText(text);
     };
     const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
     const k = (letter: string) => (isMac ? `⌘${letter}` : `Ctrl+${letter}`);
     const items: MenuEntry[] = [
-      { label: t('copy'), icon: 'copy', shortcut: k('C'), onSelect: () => write(copyRangeToTSV(range, false)) },
-      { label: t('copyWithHeaders'), onSelect: () => write(copyRangeToTSV(range, true)) },
+      { label: t('copy'), icon: 'copy', shortcut: k('C'), onSelect: () => write(copyRangeToTSV(range, false, true)) },
+      { label: t('copyWithHeaders'), onSelect: () => write(copyRangeToTSV(range, true, true)) },
       {
         label: t('cut'),
         icon: 'cut',
         shortcut: k('X'),
         onSelect: () => {
-          const text = copyRangeToTSV(range, false);
+          const text = copyRangeToTSV(range, false, true);
           // Only clear once the clipboard holds the data
-          void withClipboard((c) => c.writeText(text).then(() => clearRanges([range], 'Cut')));
+          void copyText(text).then((ok) => {
+            if (ok) clearRanges([range], 'Cut');
+          });
         },
       },
       {
@@ -1792,6 +1836,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       <div className="cg-sr-only" aria-live="polite">
         {announcement}
       </div>
+      {notice.text !== null && <Notice text={notice.text} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
       <RemoteCursorAnnouncer cursors={remoteCursors} t={t} />
 
       {popover?.kind === 'column' && (
@@ -1835,7 +1880,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                   const s = stateRef.current;
                   const rows = s.serverSide.enabled ? s.processedRows.filter(Boolean) : s.processedRows;
                   const text = exportToMarkdown(prepareRowsForExport(rows, s.visibleColumns), s.visibleColumns);
-                  void withClipboard((c) => c.writeText(text));
+                  void copyText(text);
                 },
               },
             ]}

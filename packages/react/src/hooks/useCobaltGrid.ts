@@ -60,6 +60,12 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   getRawFormulaOrValue: (rowIndex: number, colIndex: number) => unknown;
   /** Writes formulas as A1 text for the layout of an export. Rows pass through in positional mode. */
   prepareRowsForExport: (rows: GridRow<T>[], columns: ColumnDef<T>[]) => GridRow<T>[];
+  /**
+   * Rows with each formula cell holding its computed value, for an export that has no formulas. In
+   * positional mode a row that is not on the current page keeps its formula text, since A1 references
+   * read the rows shown.
+   */
+  valuesForExport: (rows: GridRow<T>[], columns: ColumnDef<T>[]) => GridRow<T>[];
   commitCellEdit: (rowId: RowId, colKey: ColumnKey, nextValue: unknown, label?: string) => void;
   applySmartFill: (sourceRange: CellRange, targetRange: CellRange) => void;
   /**
@@ -723,6 +729,45 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     [engine, sheet, stable]
   );
 
+  const valuesForExport = useCallback(
+    (rows: GridRow<T>[], columns: ColumnDef<T>[]): GridRow<T>[] => {
+      if (options.enableFormulas === false) return rows;
+      const s = engine.getState();
+      if (stable) sheet.setData(s.rawRows, s.columns);
+      const colIndex = new Map(s.visibleColumns.map((c, i) => [c.key, i]));
+      let rowIndex: Map<RowId, number> | undefined;
+      return rows.map((row) => {
+        if (row.kind === 'detail' || row.kind === 'loading' || row.data == null) return row;
+        const own = row.data as Record<string, unknown>;
+        let data: Record<string, unknown> | undefined;
+        for (const col of columns) {
+          if (col.valueGetter) continue;
+          const field = col.field ?? col.key;
+          const held = row.formulas?.[col.key];
+          const inData = own[field];
+          const isFormula =
+            typeof held === 'string' ? held.length > 0 : typeof inData === 'string' && inData.length > 1 && inData.startsWith('=');
+          if (!isFormula) continue;
+          let value: unknown;
+          if (stable) {
+            const out = sheet.evaluate(row, col);
+            value = isFormulaError(out) ? out.code : out;
+          } else {
+            rowIndex ??= new Map(s.visibleRows.map((r, i) => [r.id, i]));
+            const ri = rowIndex.get(row.id);
+            const ci = colIndex.get(col.key);
+            if (ri === undefined || ci === undefined) continue;
+            value = getEvaluatedValue(ri, ci);
+          }
+          data ??= { ...own };
+          data[field] = value;
+        }
+        return data ? { ...row, data: data as T } : row;
+      });
+    },
+    [engine, getEvaluatedValue, options.enableFormulas, sheet, stable]
+  );
+
   const undo = useCallback(() => {
     const entry = history.undo(isStale);
     if (!entry) return;
@@ -777,6 +822,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     getEvaluatedValue,
     getRawFormulaOrValue,
     prepareRowsForExport,
+    valuesForExport,
     commitCellEdit,
     applySmartFill,
     copyRangeToTSV,

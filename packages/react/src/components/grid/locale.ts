@@ -102,7 +102,7 @@ export const DEFAULT_LOCALE_TEXT = {
   pasteNotice: 'Pasted {applied} cells. {skipped} skipped, {unparsed} kept as text because they could not be read.',
   exportCutRows: 'Export cut short: {n} rows did not fit in the file.',
   exportCutCells: 'Export cut short: {n} cells were cut to 32,767 characters.',
-  exportLoadedOnly: 'Only the {n} rows loaded so far were exported.',
+  exportLoadedOnly: 'Only the {n} of {total} rows loaded so far were exported.',
   announceColumnMoved: 'Moved {col} to position {n}',
   announceColumnResized: '{col} width {n} pixels',
   announceGroupCollapsed: '{group} collapsed',

@@ -101,7 +101,7 @@ export const fr: LocaleText = {
   pasteNotice: '{applied} cellules collées. {skipped} ignorées, {unparsed} conservées comme texte car illisibles.',
   exportCutRows: 'Export tronqué : {n} lignes ne tenaient pas dans le fichier.',
   exportCutCells: 'Export tronqué : {n} cellules ont été coupées à 32 767 caractères.',
-  exportLoadedOnly: 'Seules les {n} lignes déjà chargées ont été exportées.',
+  exportLoadedOnly: 'Seules les {n} lignes déjà chargées sur {total} ont été exportées.',
   announceColumnMoved: '{col} déplacée en position {n}',
   announceColumnResized: '{col} largeur {n} pixels',
   announceGroupCollapsed: '{group} réduit',

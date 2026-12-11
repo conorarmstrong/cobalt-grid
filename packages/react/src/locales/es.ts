@@ -101,7 +101,7 @@ export const es: LocaleText = {
   pasteNotice: '{applied} celdas pegadas. {skipped} omitidas, {unparsed} conservadas como texto por no poder leerse.',
   exportCutRows: 'Exportación recortada: {n} filas no cabían en el archivo.',
   exportCutCells: 'Exportación recortada: {n} celdas se cortaron a 32.767 caracteres.',
-  exportLoadedOnly: 'Solo se exportaron las {n} filas cargadas hasta ahora.',
+  exportLoadedOnly: 'Solo se exportaron las {n} de {total} filas cargadas hasta ahora.',
   announceColumnMoved: '{col} movida a la posición {n}',
   announceColumnResized: '{col} ancho {n} píxeles',
   announceGroupCollapsed: '{group} contraído',

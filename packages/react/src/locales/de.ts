@@ -101,7 +101,7 @@ export const de: LocaleText = {
   pasteNotice: '{applied} Zellen eingefügt. {skipped} übersprungen, {unparsed} als Text beibehalten, weil sie nicht lesbar waren.',
   exportCutRows: 'Export gekürzt: {n} Zeilen passten nicht in die Datei.',
   exportCutCells: 'Export gekürzt: {n} Zellen wurden auf 32.767 Zeichen gekürzt.',
-  exportLoadedOnly: 'Es wurden nur die {n} bisher geladenen Zeilen exportiert.',
+  exportLoadedOnly: 'Es wurden nur die {n} von {total} bisher geladenen Zeilen exportiert.',
   announceColumnMoved: '{col} an Position {n} verschoben',
   announceColumnResized: '{col} Breite {n} Pixel',
   announceGroupCollapsed: '{group} eingeklappt',
