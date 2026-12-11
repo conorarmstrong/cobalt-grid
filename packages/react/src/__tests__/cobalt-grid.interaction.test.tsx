@@ -812,9 +812,9 @@ describe('CobaltGrid editing', () => {
       expect(cell(m, 0, 2).textContent).toBe('12.0%');
     });
 
-    it('a bare number on a percent column is kept as the ratio', () => {
+    it('a bare number on a percent column is a percentage', () => {
       const m = mount();
-      editCell(m, 0, 2, '0.25');
+      editCell(m, 0, 2, '25');
       expect(data(m, 1).pct).toBe(0.25);
     });
 
@@ -2046,5 +2046,66 @@ describe('CobaltGrid selection and viewport follow the row', () => {
       m.api.engine.setSortModel([{ colKey: 'name', direction: 'desc' }]);
     });
     expect(el.scrollTop).toBe(top);
+  });
+});
+
+describe('percent entry', () => {
+  it('a bare number typed into a percent cell is a percentage', () => {
+    const m = mount();
+    editCell(m, 0, 2, '12.5');
+    expect(data(m, 1).pct).toBe(0.125);
+    editCell(m, 1, 2, '12.5%');
+    expect(data(m, 2).pct).toBe(0.125);
+    editCell(m, 2, 2, '-3');
+    expect(data(m, 3).pct).toBe(-0.03);
+  });
+
+  it('the editor opens on the percentage and Enter keeps every value exact', () => {
+    const values = [0.125, 0.1234567, 1 / 3, 0.07, 0.1 + 0.2, 1e-7, 2, 0, -0.5, 0.011];
+    const m = mount({ rows: values.map((pct, i) => ({ id: i + 1, name: 'n', qty: 1, pct })) });
+    values.forEach((v, i) => {
+      clickCell(m, i, 2);
+      press(viewport(m), 'F2');
+      press(editor(m) as HTMLInputElement, 'Enter');
+      expect(data(m, i + 1).pct, String(v)).toBe(v);
+    });
+    clickCell(m, 0, 2);
+    press(viewport(m), 'F2');
+    expect((editor(m) as HTMLInputElement).value).toBe('12.5%');
+  });
+
+  it('the editor follows the column locale', () => {
+    const cols = COLUMNS.map((c) => (c.key === 'pct' ? { ...c, locale: 'de-DE' } : c));
+    const m = mount({ columns: cols, rows: [{ id: 1, name: 'a', qty: 1, pct: 0.125 }] });
+    clickCell(m, 0, 2);
+    press(viewport(m), 'F2');
+    const input = editor(m) as HTMLInputElement;
+    expect(input.value).toBe('12,5%');
+    press(input, 'Enter');
+    expect(data(m, 1).pct).toBe(0.125);
+  });
+
+  it('the formula bar shows the percentage and commits it unchanged', () => {
+    const m = mount({ showFormulaBar: true, rows: [{ id: 1, name: 'a', qty: 1, pct: 0.125 }] });
+    clickCell(m, 0, 2);
+    const bar = q<HTMLInputElement>(m.container, '.cg-formula-input') as HTMLInputElement;
+    expect(bar.value).toBe('12.5%');
+    press(bar, 'Enter');
+    expect(data(m, 1).pct).toBe(0.125);
+    setValue(bar, '40');
+    press(bar, 'Enter');
+    expect(data(m, 1).pct).toBe(0.4);
+  });
+
+  it('copy and paste inside a percent column is exact', () => {
+    const values = [0.125, 0.1234567, 1 / 3, 0.07];
+    const m = mount({ rows: values.map((pct, i) => ({ id: i + 1, name: 'n', qty: 1, pct })) });
+    clickCell(m, 0, 2);
+    clickCell(m, 3, 2, { shift: true });
+    const { cb } = clipboardEvent(viewport(m), 'copy');
+    const target = mount({ rows: Array.from({ length: 8 }, (_, i) => ({ id: i + 1, name: 'n', qty: 1, pct: 0 })) });
+    clickCell(target, 4, 2);
+    clipboardEvent(viewport(target), 'paste', { 'text/plain': cb.store['text/plain'] });
+    values.forEach((v, i) => expect(data(target, i + 5).pct, String(v)).toBe(v));
   });
 });
