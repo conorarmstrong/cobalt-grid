@@ -1,5 +1,13 @@
 import { plainText, toWallClockMs } from './dates.js';
-import { filterRows, getCellValue } from './data-pipeline.js';
+import { filterRows, getCellValue, sortRows } from './data-pipeline.js';
+import {
+  type PivotAggregate,
+  buildOutline,
+  filterPivotRows,
+  rememberPivotColumn,
+  rememberPivotRow,
+  type OutlineLeaf,
+} from './pivot-view.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
 import { ServerGroupTree } from './server-groups.js';
@@ -16,6 +24,7 @@ import type {
   GroupingState,
   PivotConfig,
   RowId,
+  SortModelItem,
   ServerBlockRequest,
   ServerBlockResponse,
   ServerDataSource,
@@ -684,6 +693,8 @@ interface PivotKeyInfo {
   label: string;
   /** What the header shows. Differs from `label` only when a blank is translated. */
   title: string;
+  /** What the header shows for each part */
+  titles: string[];
 }
 
 interface PivotPlan<T> {
@@ -694,6 +705,8 @@ interface PivotPlan<T> {
   colKeys: string[][];
   totalKeys: string[];
   columns: ColumnDef<T>[];
+  /** The columns that total a group of pivot columns, for each group of `pivotKeys` */
+  subtotals: Array<{ members: number[]; keys: string[]; level: number }>;
 }
 
 function pivotPartsOf<T>(
@@ -732,11 +745,11 @@ function pivotCollatorFor(locale: string | undefined): Intl.Collator {
   return c;
 }
 
-function comparePivotParts(a: PivotKeyInfo, b: PivotKeyInfo, locales: Array<string | undefined>): number {
+function comparePivotParts(a: PivotKeyInfo, b: PivotKeyInfo, locales: Array<string | undefined>, dir = 1): number {
   for (let i = 0; i < a.parts.length; i++) {
     if (a.blanks[i] !== b.blanks[i]) return a.blanks[i] ? 1 : -1;
     const c = pivotCollatorFor(locales[i]).compare(a.parts[i], b.parts[i]);
-    if (c !== 0) return c;
+    if (c !== 0) return dir * c;
   }
   return 0;
 }
@@ -755,18 +768,19 @@ function planPivot<T>(
 
   const keyMap = new Map<string, PivotKeyInfo>();
   if (pvCols.length === 0) {
-    keyMap.set('All', { id: 'All', parts: ['All'], blanks: [false], label: 'All', title: labels?.all ?? 'All' });
+    keyMap.set('All', { id: 'All', parts: ['All'], blanks: [false], label: 'All', title: labels?.all ?? 'All', titles: [labels?.all ?? 'All'] });
   } else {
     for (const row of rows) {
       const { parts, blanks, id } = pivotPartsOf(row, pvCols);
       if (!keyMap.has(id)) {
         const shown = parts.map((p, i) => (blanks[i] ? blankText : p));
-        keyMap.set(id, { id, parts, blanks, label: parts.join(' / '), title: shown.join(' / ') });
+        keyMap.set(id, { id, parts, blanks, label: parts.join(' / '), title: shown.join(' / '), titles: shown });
       }
     }
   }
   const pvLocales = pvCols.map((c) => c?.locale);
-  const pivotKeys = Array.from(keyMap.values()).sort((a, b) => comparePivotParts(a, b, pvLocales));
+  const colDir = pivot.sortColumns === 'desc' ? -1 : 1;
+  const pivotKeys = Array.from(keyMap.values()).sort((a, b) => comparePivotParts(a, b, pvLocales, colDir));
 
   const usedKeys = new Set<string>();
   const uniqueKey = (base: string): string => {
@@ -792,30 +806,127 @@ function planPivot<T>(
   }
 
   const colKeys: string[][] = [];
-  for (const pk of pivotKeys) {
+  const nParts = pvCols.length;
+  const subtotalMode = pivot.columnSubtotals && nParts >= 2 ? pivot.columnSubtotals : null;
+  const process = pivot.processColumn;
+  // Gives the column to `processColumn`, then remembers what it totals for `getPivotRecords`
+  const finish = (
+    col: ColumnDef<T>,
+    kind: 'value' | 'rowTotal' | 'subtotal',
+    pivotValues: string[],
+    vc: PivotConfig['valueColumns'][number],
+    ids: string[] | null
+  ): ColumnDef<T> => {
+    let out = col;
+    if (process) {
+      const change = process({ column: col as ColumnDef, kind, pivotValues, valueColumn: vc.colKey, aggFunc: vc.aggFunc });
+      if (change && typeof change === 'object') out = { ...col, ...(change as Partial<ColumnDef<T>>), key: col.key };
+    }
+    rememberPivotColumn(out, ids);
+    return out;
+  };
+  const valueLabel = (vc: PivotConfig['valueColumns'][number]): string =>
+    vc.label ?? colMap.get(vc.colKey)?.title ?? vc.colKey;
+  const shape = (srcCol: ColumnDef<T> | undefined, vc: PivotConfig['valueColumns'][number]) => {
+    const { dataType, keepFormat } = pivotValueDataType(srcCol, vc.aggFunc);
+    return {
+      dataType,
+      currency: keepFormat ? srcCol?.currency : undefined,
+      locale: srcCol?.locale,
+      decimals: keepFormat ? srcCol?.decimals : vc.aggFunc === 'count' || vc.aggFunc === 'distinctCount' ? 0 : undefined,
+    };
+  };
+
+  // Which pivot columns each subtotal covers, outer groups first
+  const subtotals: PivotPlan<T>['subtotals'] = [];
+  const startsAt = new Map<number, number[]>();
+  const endsAt = new Map<number, number[]>();
+  if (subtotalMode) {
+    for (let k = 1; k < nParts; k++) {
+      let from = 0;
+      for (let i = 1; i <= pivotKeys.length; i++) {
+        const same =
+          i < pivotKeys.length &&
+          pivotKeys[i].parts.slice(0, k).join(PIVOT_SEP) === pivotKeys[from].parts.slice(0, k).join(PIVOT_SEP);
+        if (same) continue;
+        const members: number[] = [];
+        for (let j = from; j < i; j++) members.push(j);
+        const idx = subtotals.push({ members, keys: [], level: k }) - 1;
+        const at = subtotalMode === 'start' ? from : i - 1;
+        const map = subtotalMode === 'start' ? startsAt : endsAt;
+        // Outer groups start first and end last
+        const list = map.get(at) ?? [];
+        if (subtotalMode === 'start') list.push(idx);
+        else list.unshift(idx);
+        map.set(at, list);
+        from = i;
+      }
+    }
+  }
+  const pushSubtotals = (list: number[] | undefined): void => {
+    for (const idx of list ?? []) {
+      const sub = subtotals[idx];
+      const level = sub.level;
+      const first = pivotKeys[sub.members[0]];
+      const path = first.titles.slice(0, level);
+      const labelPath = first.parts.slice(0, level).join(' / ');
+      const ids = sub.members.map((j) => pivotKeys[j].id);
+      pivot.valueColumns.forEach((vc) => {
+        const srcCol = colMap.get(vc.colKey);
+        const key = uniqueKey(`pivot::TOTAL::${escapePivotSegment(labelPath)}::${vc.colKey}::${vc.aggFunc}`);
+        sub.keys.push(key);
+        const name = labels?.total ? labels.total(path[level - 1]) : `Total ${path[level - 1]}`;
+        columns.push(
+          finish(
+            {
+              key,
+              title: pivot.valueColumns.length === 1 ? name : `${name} (${valueLabel(vc)})`,
+              groupHeader: path,
+              ...shape(srcCol, vc),
+              width: 130,
+              align: 'right',
+              sortable: true,
+            },
+            'subtotal',
+            first.parts.slice(0, level),
+            vc,
+            ids
+          )
+        );
+      });
+    }
+  };
+
+  pivotKeys.forEach((pk, pi) => {
+    if (subtotalMode === 'start') pushSubtotals(startsAt.get(pi));
     const keysForPivot: string[] = [];
     pivot.valueColumns.forEach((vc) => {
       const srcCol = colMap.get(vc.colKey);
       const key = uniqueKey(`pivot::${escapePivotSegment(pk.label)}::${vc.colKey}::${vc.aggFunc}`);
       keysForPivot.push(key);
-      const label =
-        pivot.valueColumns.length === 1 ? pk.title : `${pk.title} (${vc.label ?? srcCol?.title ?? vc.colKey})`;
-      const { dataType, keepFormat } = pivotValueDataType(srcCol, vc.aggFunc);
-      columns.push({
-        key,
-        title: label,
-        groupHeader: pk.title,
-        dataType,
-        currency: keepFormat ? srcCol?.currency : undefined,
-        locale: srcCol?.locale,
-        decimals: keepFormat ? srcCol?.decimals : vc.aggFunc === 'count' || vc.aggFunc === 'distinctCount' ? 0 : undefined,
-        width: 130,
-        align: 'right',
-        sortable: true,
-      });
+      const shown = subtotalMode ? pk.titles[nParts - 1] : pk.title;
+      const label = pivot.valueColumns.length === 1 ? shown : `${shown} (${valueLabel(vc)})`;
+      columns.push(
+        finish(
+          {
+            key,
+            title: label,
+            groupHeader: subtotalMode ? pk.titles.slice(0, nParts - 1) : pk.title,
+            ...shape(srcCol, vc),
+            width: 130,
+            align: 'right',
+            sortable: true,
+          },
+          'value',
+          pk.parts,
+          vc,
+          [pk.id]
+        )
+      );
     });
     colKeys.push(keysForPivot);
-  }
+    if (subtotalMode === 'end') pushSubtotals(endsAt.get(pi));
+  });
 
   const totalKeys: string[] = [];
   if (pivot.showRowTotals) {
@@ -823,23 +934,27 @@ function planPivot<T>(
       const srcCol = colMap.get(vc.colKey);
       const key = uniqueKey(`pivot::TOTAL::${vc.colKey}::${vc.aggFunc}`);
       totalKeys.push(key);
-      const { dataType, keepFormat } = pivotValueDataType(srcCol, vc.aggFunc);
-      columns.push({
-        key,
-        title: labels?.total ? labels.total(vc.label ?? srcCol?.title ?? vc.colKey) : `Total ${vc.label ?? srcCol?.title ?? vc.colKey}`,
-        dataType,
-        currency: keepFormat ? srcCol?.currency : undefined,
-        locale: srcCol?.locale,
-        decimals: keepFormat ? srcCol?.decimals : vc.aggFunc === 'count' || vc.aggFunc === 'distinctCount' ? 0 : undefined,
-        width: 140,
-        align: 'right',
-        pinned: 'right',
-        sortable: true,
-      });
+      columns.push(
+        finish(
+          {
+            key,
+            title: labels?.total ? labels.total(valueLabel(vc)) : `Total ${valueLabel(vc)}`,
+            ...shape(srcCol, vc),
+            width: 140,
+            align: 'right',
+            pinned: 'right',
+            sortable: true,
+          },
+          'rowTotal',
+          [],
+          vc,
+          null
+        )
+      );
     }
   }
 
-  return { rgCols, pvCols, pivotKeys, colKeys, totalKeys, columns };
+  return { rgCols, pvCols, pivotKeys, colKeys, totalKeys, columns, subtotals };
 }
 
 function pivotIsActive(pivot: PivotConfig): boolean {
@@ -850,12 +965,14 @@ export function buildPivotTable<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   sourceColumns: ColumnDef<T>[],
   pivot: PivotConfig,
-  labels?: EnterpriseLabels
+  labels?: EnterpriseLabels,
+  sortModel?: SortModelItem[]
 ): PivotResult<T> {
   if (!pivotIsActive(pivot)) {
     return { columns: sourceColumns, rows };
   }
 
+  rows = filterPivotRows(rows, sourceColumns, pivot, computeAggregation as PivotAggregate);
   const plan = planPivot(rows, sourceColumns, pivot, labels);
   const { rgCols, pvCols, pivotKeys, colKeys, totalKeys, columns } = plan;
   const colMap = new Map<ColumnKey, ColumnDef<T>>();
@@ -867,6 +984,7 @@ export function buildPivotTable<T = Record<string, unknown>>(
   interface Bucket {
     groupVals: Record<string, unknown>;
     labelParts: string[];
+    idParts: string[];
     items: GridRow<T>[];
     byPivot: Array<GridRow<T>[] | undefined>;
   }
@@ -876,6 +994,7 @@ export function buildPivotTable<T = Record<string, unknown>>(
   // Single pass over the input: O(rows), independent of the number of pivot columns.
   for (const row of rows) {
     const bucketParts: string[] = new Array(rgCols.length);
+    const idParts: string[] = new Array(rgCols.length);
     const groupVals: Record<string, unknown> = {};
     let bucketId = '';
     for (let i = 0; i < rgCols.length; i++) {
@@ -885,11 +1004,12 @@ export function buildPivotTable<T = Record<string, unknown>>(
       bucketParts[i] = blank ? PIVOT_BLANK : plainText(v, c?.dataType === 'date');
       groupVals[pivot.rowGroupColumns[i]] = blank ? (labels?.blank ?? PIVOT_BLANK) : v instanceof Date ? bucketParts[i] : v;
       // Distinguish a real null from the literal string "(Blank)".
-      bucketId += (blank ? '\u0000' : bucketParts[i]) + PIVOT_SEP;
+      idParts[i] = blank ? '\u0000' : bucketParts[i];
+      bucketId += idParts[i] + PIVOT_SEP;
     }
     let bucket = buckets.get(bucketId);
     if (!bucket) {
-      bucket = { groupVals, labelParts: bucketParts, items: [], byPivot: new Array(pivotKeys.length) };
+      bucket = { groupVals, labelParts: bucketParts, idParts, items: [], byPivot: new Array(pivotKeys.length) };
       buckets.set(bucketId, bucket);
     }
     bucket.items.push(row);
@@ -926,9 +1046,24 @@ export function buildPivotTable<T = Record<string, unknown>>(
         target[totalKeys[vi]] = computeAggregation(vc.aggFunc, vals, all);
       }
     }
+    for (const sub of plan.subtotals) {
+      const merged: GridRow<T>[] = [];
+      for (const j of sub.members) {
+        const part = byPivot[j];
+        if (part) for (const r of part) merged.push(r);
+      }
+      for (let vi = 0; vi < pivot.valueColumns.length; vi++) {
+        const src = valueSrc[vi];
+        target[sub.keys[vi]] =
+          merged.length === 0
+            ? null
+            : computeAggregation(pivot.valueColumns[vi].aggFunc, src ? merged.map((r) => getCellValue(r, src)) : [], merged);
+      }
+    }
   };
 
-  const outRows: GridRow<T>[] = [];
+  const flat: GridRow<T>[] = [];
+  const leaves: OutlineLeaf<T>[] = [];
   const usedRowIds = new Set<string>();
   for (const bucket of buckets.values()) {
     const rowData: Record<string, unknown> = { ...bucket.groupVals };
@@ -942,8 +1077,31 @@ export function buildPivotTable<T = Record<string, unknown>>(
       rowId = `${rowId}#${n}`;
     }
     usedRowIds.add(rowId);
-    outRows.push({ id: rowId, data: rowData as T, kind: 'data' });
+    const made: GridRow<T> = { id: rowId, data: rowData as T, kind: 'data' };
+    rememberPivotRow(made, { items: bucket.items, byPivot: bucket.byPivot, index: pivotIndex });
+    flat.push(made);
+    leaves.push({ labels: bucket.labelParts, ids: bucket.idParts, groupVals: bucket.groupVals, items: bucket.items, byPivot: bucket.byPivot, row: made });
   }
+
+  // A sort on a column the pivot made orders its rows. Sorts on the source columns were done on the records.
+  const generated = new Set<string>();
+  for (const c of columns) if (!pivot.rowGroupColumns.includes(c.key)) generated.add(c.key);
+  const sorts = sortModel && sortModel.some((m) => generated.has(m.colKey)) ? sortModel : null;
+  const order = (list: GridRow<T>[]): GridRow<T>[] => (sorts ? sortRows(list, columns, sorts) : list);
+
+  const outRows: GridRow<T>[] =
+    pivot.rowSubtotals && rgCols.length >= 2
+      ? buildOutline(leaves, {
+          rowGroupColumns: pivot.rowGroupColumns,
+          position: pivot.rowSubtotals,
+          fill: fillCells,
+          escape: escapePivotSegment,
+          isOpen: (key) => pivot.expandedRows?.[key] ?? pivot.defaultRowsExpanded ?? true,
+          order,
+          made: (row, items, byPivot) => rememberPivotRow(row, { items, byPivot, index: pivotIndex }),
+          nPivot: pivotKeys.length,
+        })
+      : order(flat);
 
   if (pivot.showGrandTotal && outRows.length > 0) {
     const totalData: Record<string, unknown> = {};
@@ -951,13 +1109,15 @@ export function buildPivotTable<T = Record<string, unknown>>(
       totalData[pivot.rowGroupColumns[0]] = labels?.grandTotal ?? 'Grand Total';
     }
     fillCells(totalData, globalByPivot, rows);
-    outRows.push({
+    const grand: GridRow<T> = {
       id: 'pivot-grand-total',
       data: totalData as T,
       kind: 'group',
       groupKey: 'pivot-grand-total',
       groupValue: labels?.grandTotal ?? 'Grand Total',
-    });
+    };
+    rememberPivotRow(grand, { items: rows, byPivot: globalByPivot, index: pivotIndex });
+    outRows.push(grand);
   }
 
   return { columns, rows: outRows };
@@ -1120,7 +1280,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     },
     transformRows(rows, state) {
       if (pivotIsActive(state.pivot)) {
-        return buildPivotTable(rows, state.columns, state.pivot, labels).rows;
+        return buildPivotTable(rows, state.columns, state.pivot, labels, state.sortModel).rows;
       }
 
       let next = rows;
@@ -1160,7 +1320,8 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     },
     transformColumns(columns, state) {
       if (!pivotIsActive(state.pivot)) return columns;
-      return planPivot(filteredFor(state), state.columns, state.pivot, labels).columns;
+      const source = filterPivotRows(filteredFor(state), state.columns, state.pivot, computeAggregation as PivotAggregate);
+      return planPivot(source, state.columns, state.pivot, labels).columns;
     },
   };
 }

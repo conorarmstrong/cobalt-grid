@@ -13,6 +13,7 @@ export * from './formula-engine.js';
 export * from './stable-refs.js';
 export * from './spreadsheet-engine.js';
 export * from './enterprise-engine.js';
+export * from './pivot-view.js';
 export * from './io-engine.js';
 export * from './lazy.js';
 export * from './migrations.js';

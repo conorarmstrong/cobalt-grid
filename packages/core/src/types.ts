@@ -357,6 +357,74 @@ export interface PivotConfig {
   }>;
   showRowTotals?: boolean;
   showGrandTotal?: boolean;
+  /**
+   * The order of the columns the pivot makes from `pivotColumns`, by their labels. Default `'asc'`.
+   * A blank label is last either way.
+   */
+  sortColumns?: 'asc' | 'desc';
+  /**
+   * Change a column the pivot makes. Return the settings to change, such as `title` or `width`. The
+   * `key` cannot be changed. It runs each time the pivot is built, so keep it quick.
+   */
+  processColumn?: (params: PivotColumnParams) => Partial<ColumnDef> | void;
+  /**
+   * With two or more `rowGroupColumns`, add a row for each group that totals its rows, above or below
+   * them. The row opens and closes the group. Off by default.
+   */
+  rowSubtotals?: 'top' | 'bottom';
+  /**
+   * With two or more `pivotColumns`, add a column for each group of columns that totals them, at the
+   * start or end of the group. Off by default.
+   */
+  columnSubtotals?: 'start' | 'end';
+  /** Which row groups are open, by the `groupKey` of the group row. Used with `rowSubtotals`. */
+  expandedRows?: Record<string, boolean>;
+  /** Whether a row group with no entry in `expandedRows` is open. Default `true`. */
+  defaultRowsExpanded?: boolean;
+  /** Narrow the rows the pivot is made from, by label, by total or to the top or bottom N. */
+  filters?: PivotFilter[];
+}
+
+/** What `processColumn` is told about a column the pivot is making */
+export interface PivotColumnParams {
+  /** The column as the pivot made it */
+  column: ColumnDef;
+  /**
+   * `'value'` is a column for one set of pivot labels, `'rowTotal'` the total across them and
+   * `'subtotal'` the total of a group of them.
+   */
+  kind: 'value' | 'rowTotal' | 'subtotal';
+  /** The labels of the `pivotColumns` the column is for, in English. Empty for a row total. */
+  pivotValues: string[];
+  /** The value column it shows */
+  valueColumn: ColumnKey;
+  aggFunc: AggregationFnName;
+}
+
+export type PivotLabelOperator = 'equals' | 'notEquals' | 'contains' | 'notContains' | 'startsWith' | 'endsWith';
+export type PivotTotalOperator = 'gt' | 'gte' | 'lt' | 'lte' | 'equals' | 'notEquals' | 'between';
+
+/**
+ * Keeps some labels of one row group column or pivot column. Every part that is set must pass. With
+ * several filters, each one narrows the rows the next sees, and the totals and grand total follow.
+ */
+export interface PivotFilter {
+  /** A column in `rowGroupColumns` or `pivotColumns` */
+  colKey: ColumnKey;
+  /** Keep labels that pass a test. Case is ignored. */
+  label?: { operator: PivotLabelOperator; value: string };
+  /** Keep only these labels. A missing value is `(Blank)`. */
+  values?: string[];
+  /**
+   * Keep labels whose total passes. The total is the aggregate of the value column at index `by`
+   * of `valueColumns` (default 0) over the label's rows.
+   */
+  total?: { by?: number; operator: PivotTotalOperator; value: number; value2?: number };
+  /**
+   * Keep the `n` labels with the largest total, or the smallest with `bottom`. Labels are ranked
+   * among those that share the labels of the columns before this one.
+   */
+  top?: { n: number; by?: number; bottom?: boolean };
 }
 
 export interface MasterDetailConfig<T = Record<string, unknown>> {
