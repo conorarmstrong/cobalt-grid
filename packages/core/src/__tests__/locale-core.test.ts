@@ -92,6 +92,81 @@ describe('sorting follows the column locale', () => {
   });
 });
 
+describe('group and pivot labels', () => {
+  const data: Rec[] = [
+    { team: 'red', kind: null, n: 1 },
+    { team: null, kind: '(Blank)', n: 2 },
+    { team: 'red', kind: 'x', n: 4 },
+  ];
+  const rows: GridRow<Rec>[] = data.map((d, i) => ({ id: `r${i}`, data: d }));
+  const cols: ColumnDef<Rec>[] = [
+    { key: 'team', title: 'Team' },
+    { key: 'kind', title: 'Kind' },
+    { key: 'n', title: 'N' },
+  ];
+  const labels = { blank: '(Leer)', all: 'Alle', total: (n: string) => `${n} gesamt`, grandTotal: 'Gesamtsumme' };
+
+  it('keeps group keys in English whatever the labels', () => {
+    const grouping = { columns: ['team'], expandedGroups: {}, defaultExpanded: true };
+    const plain = buildGroupedRows(rows, cols, grouping).filter((r) => r.kind === 'group');
+    const named = buildGroupedRows(rows, cols, grouping, labels).filter((r) => r.kind === 'group');
+    expect(named.map((r) => r.groupKey)).toEqual(plain.map((r) => r.groupKey));
+    expect(plain.map((r) => r.groupValue)).toEqual(['red', '(Blank)']);
+    expect(named.map((r) => r.groupValue)).toEqual(['red', '(Leer)']);
+    expect(named[1].groupKey).toBe('team=(Blank)');
+  });
+
+  it('keeps pivot column keys in English and translates the titles', () => {
+    const pivot = {
+      enabled: true,
+      rowGroupColumns: ['team'],
+      pivotColumns: ['kind'],
+      valueColumns: [{ colKey: 'n', aggFunc: 'sum' as const }],
+      showRowTotals: true,
+      showGrandTotal: true,
+    };
+    const a = buildPivotTable(rows, cols, pivot);
+    const b = buildPivotTable(rows, cols, pivot, labels);
+    expect(b.columns.map((c) => c.key)).toEqual(a.columns.map((c) => c.key));
+    expect(b.rows.map((r) => r.id)).toEqual(a.rows.map((r) => r.id));
+    expect(a.columns.map((c) => c.title)).toContain('Total N');
+    expect(b.columns.map((c) => c.title)).toEqual(expect.arrayContaining(['N gesamt', '(Leer)', '(Blank)']));
+    expect(b.rows[b.rows.length - 1].groupValue).toBe('Gesamtsumme');
+    const noPivot = buildPivotTable(rows, cols, { ...pivot, pivotColumns: [] }, labels);
+    expect(noPivot.columns.map((c) => c.title)).toContain('Alle');
+    expect(noPivot.columns.map((c) => c.key)).toContain('pivot::All::n::sum');
+  });
+
+  it('keeps a missing value and the text (Blank) apart in pivot columns', () => {
+    const pivot = {
+      enabled: true,
+      rowGroupColumns: ['team'],
+      pivotColumns: ['kind'],
+      valueColumns: [{ colKey: 'n', aggFunc: 'sum' as const }],
+      showRowTotals: false,
+      showGrandTotal: false,
+    };
+    const out = buildPivotTable(rows, cols, pivot, labels);
+    const blankCols = out.columns.filter((c) => String(c.key).startsWith('pivot::(Blank)'));
+    expect(blankCols).toHaveLength(2);
+  });
+
+  it('takes labels from the pipeline hook and changes them with setLabels', () => {
+    const engine = new GridEngine<Rec>({
+      columns: cols,
+      rows: data,
+      grouping: { columns: ['team'], expandedGroups: {}, defaultExpanded: true },
+    });
+    const hook = createEnterprisePipelineHook<Rec>({ labels });
+    engine.registerPipelineHook(hook);
+    const groupValues = () => engine.getState().processedRows.filter((r) => r.kind === 'group').map((r) => r.groupValue);
+    expect(groupValues()).toEqual(['red', '(Leer)']);
+    hook.setLabels(undefined);
+    engine.invalidateCaches();
+    expect(groupValues()).toEqual(['red', '(Blank)']);
+  });
+});
+
 describe('case folding follows the locale', () => {
   const rows = rowsOf('city', ['İstanbul', 'Ankara', 'ISPARTA']);
   const names = (out: GridRow<Rec>[]) => out.map((r) => r.data.city);
