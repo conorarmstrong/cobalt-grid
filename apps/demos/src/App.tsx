@@ -108,6 +108,13 @@ const SECTIONS: DemoSection[] = [
         blurb: 'Drop-downs you can search, row editing, checks',
         component: load(() => import('./demos/EditingDemo'), 'EditingDemo'),
       },
+      {
+        id: 'records',
+        hidden: true,
+        label: 'Records and held edits',
+        blurb: 'A form for one record, edits held until saved, checks that wait',
+        component: load(() => import('./demos/RecordsDemo'), 'RecordsDemo'),
+      },
     ],
   },
   {
