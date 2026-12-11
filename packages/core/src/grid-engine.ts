@@ -44,6 +44,8 @@ import { TransactionQueue } from './transaction-queue.js';
 import { isDevelopment } from './internal/dev.js';
 import type { DevCheckInput } from './dev-warnings.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
+import { buildGroupMembers, groupMemberKey, sameMembersKey, type GroupMembers, type GroupMembersKey } from './group-selection.js';
+import { normaliseSelectAllScope, selectAllQuery } from './select-all.js';
 import {
   CellAddress,
   CellRange,
@@ -66,8 +68,10 @@ import {
   RowTransaction,
   RowTransactionResult,
   SerializedGridState,
+  AggregationFnName,
   ServerAggregate,
   ServerBlockRequest,
+  SelectAllScope,
   ServerDataSource,
   SortDirection,
   SortModelItem,
@@ -142,6 +146,16 @@ export class GridEngine<T = Record<string, unknown>> {
   private selectionMode: 'single' | 'multiple' = 'multiple';
   private rowSelectableFn: ((row: GridRow<T>) => boolean) | null = null;
   private selectableVersion = 0;
+  private selectAllScope: SelectAllScope = 'filtered';
+  private groupSelectsChildren = false;
+  /** Totals the user chose for a column, over the column's own `aggFunc`. Null is no total. */
+  private aggOverrides = new Map<ColumnKey, AggregationFnName | null>();
+  /** Rows after filter and sort, before grouping, and what the group runs were built from */
+  private sortedRows: GridRow<T>[] = [];
+  private groupMembers: { key: GroupMembersKey<T>; members: GroupMembers<T> } | null = null;
+  private groupStates: { selected: Set<RowId>; version: number; members: GroupMembers<T>; states: Map<string, 'none' | 'some' | 'all'> } | null = null;
+  /** Bumped by any change of the selection, so a slow answer for select-all does not undo it */
+  private selectionEpoch = 0;
   private defaultColumnWidth: number;
   private getRowId?: (data: T, index: number) => RowId;
   private strictRowKeys: boolean;
@@ -211,6 +225,8 @@ export class GridEngine<T = Record<string, unknown>> {
     this.rowSpacing = Math.max(0, Math.round(options.rowSpacing ?? 0));
     this.selectionMode = options.selectionMode === 'single' ? 'single' : 'multiple';
     this.rowSelectableFn = options.isRowSelectable ?? null;
+    this.selectAllScope = normaliseSelectAllScope(options.selectAllScope);
+    this.groupSelectsChildren = options.groupSelectsChildren === true;
     this.format = { locale: options.locale, currency: options.currency };
     this.baseColumns = options.columns;
     this.sortCycle = options.sortCycle;
@@ -932,6 +948,7 @@ export class GridEngine<T = Record<string, unknown>> {
     s.reorderHeldCount = hold ? hold.changed.size : 0;
 
     // Stage 3: pipeline hooks (grouping / tree / pivot / master-detail)
+    this.sortedRows = sorted;
     let processed = sorted;
     for (const hook of this.pipelineHooks) {
       if (hook.transformRows) {
@@ -2488,7 +2505,15 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Columns with the grid's locale and currency filled in where they set none of their own. */
   private withFormat(columns: ColumnDef<T>[]): ColumnDef<T>[] {
     const { locale, currency } = this.format;
-    const formatted = !locale && !currency ? [...columns] : columns.map((c) => ({ ...c, locale: c.locale ?? locale, currency: c.currency ?? currency }));
+    let formatted = !locale && !currency ? [...columns] : columns.map((c) => ({ ...c, locale: c.locale ?? locale, currency: c.currency ?? currency }));
+    if (this.aggOverrides.size > 0) {
+      formatted = formatted.map((c) => {
+        if (!this.aggOverrides.has(c.key)) return c;
+        const fn = this.aggOverrides.get(c.key);
+        const { aggFunc: _own, ...rest } = c;
+        return fn ? { ...rest, aggFunc: fn } : rest;
+      });
+    }
     // An actions column holds no data, so it cannot be sorted or filtered
     return formatted.map((c) => (c.dataType === 'actions' && (c.sortable !== false || c.filterable !== false) ? { ...c, sortable: false, filterable: false } : c));
   }
@@ -2502,6 +2527,17 @@ export class GridEngine<T = Record<string, unknown>> {
   public setFormat(format: { locale?: string; currency?: string }): void {
     if (format.locale === this.format.locale && format.currency === this.format.currency) return;
     this.format = { locale: format.locale, currency: format.currency };
+    this.setColumns(this.baseColumns);
+  }
+
+  /**
+   * Sets the total a column shows on group rows, in totals rows and in the grand total, over its `aggFunc`.
+   * `null` shows none. `undefined` goes back to the column's own `aggFunc`. Kept until the engine goes.
+   */
+  public setColumnAggFunc(colKey: ColumnKey, aggFunc: AggregationFnName | null | undefined): void {
+    if (!this.baseColumns.some((c) => c.key === colKey)) return;
+    if (aggFunc === undefined) this.aggOverrides.delete(colKey);
+    else this.aggOverrides.set(colKey, aggFunc);
     this.setColumns(this.baseColumns);
   }
 
@@ -2658,6 +2694,85 @@ export class GridEngine<T = Record<string, unknown>> {
     return this.selectableVersion;
   }
 
+  public getSelectAllScope(): SelectAllScope {
+    return this.selectAllScope;
+  }
+
+  /** The rows select-all covers: the filtered rows, the rows of the page, or all rows whatever the filters. */
+  public getSelectAllRows(): GridRow<T>[] {
+    const s = this.state;
+    return this.selectAllScope === 'page' ? s.visibleRows : this.selectAllScope === 'all' ? s.rawRows : s.processedRows;
+  }
+
+  /** The rows under a group or tree parent, built once for the rows, columns and grouping it came from. */
+  private membersFor(): GroupMembers<T> {
+    const s = this.state;
+    const key: GroupMembersKey<T> = { sorted: this.sortedRows, columns: s.columns, groupColumns: s.grouping.columns, tree: s.treeData };
+    if (!this.groupMembers || !sameMembersKey(this.groupMembers.key, key)) this.groupMembers = { key, members: buildGroupMembers(key) };
+    return this.groupMembers.members;
+  }
+
+  private groupRun(row: GridRow<T>): [number, number] | null {
+    if (!this.groupSelectsChildren || this.selectionMode !== 'multiple' || this.ssrm) return null;
+    const key = groupMemberKey(row, this.state.treeData.enabled);
+    return key === null ? null : (this.membersFor().runs.get(key) ?? null);
+  }
+
+  /**
+   * With `groupSelectsChildren`: whether the rows under a group, or a tree parent and its descendants,
+   * are all selected, some, or none. Null for any other row, when the option is off, in single mode
+   * and for server-side groups. A group with no row that may be selected reads as none.
+   */
+  public getGroupSelection(row: GridRow<T>): 'none' | 'some' | 'all' | null {
+    const run = this.groupRun(row);
+    if (!run) return null;
+    const members = this.membersFor();
+    const cache = this.groupStates;
+    const states =
+      cache && cache.selected === this.state.selectedRowIds && cache.version === this.selectableVersion && cache.members === members
+        ? cache.states
+        : new Map<string, 'none' | 'some' | 'all'>();
+    if (states !== cache?.states) this.groupStates = { selected: this.state.selectedRowIds, version: this.selectableVersion, members, states };
+    const key = groupMemberKey(row, this.state.treeData.enabled) as string;
+    let result = states.get(key);
+    if (!result) {
+      let total = 0;
+      let on = 0;
+      for (let i = run[0]; i < run[1]; i++) {
+        const r = members.rows[i];
+        if (!this.isRowSelectable(r)) continue;
+        total++;
+        if (this.state.selectedRowIds.has(r.id)) on++;
+      }
+      result = on === 0 ? 'none' : on === total ? 'all' : 'some';
+      states.set(key, result);
+    }
+    return result;
+  }
+
+  /**
+   * With `groupSelectsChildren`: selects every row under a group, or a tree parent and its descendants,
+   * or clears them when they are all selected. Pass `selected` to force one. Returns false, and does
+   * nothing, when the row is not such a parent.
+   */
+  public toggleGroupSelection(row: GridRow<T>, selected?: boolean): boolean {
+    const run = this.groupRun(row);
+    if (!run) return false;
+    const members = this.membersFor();
+    const on = selected ?? this.getGroupSelection(row) !== 'all';
+    const next = new Set(this.state.selectedRowIds);
+    for (let i = run[0]; i < run[1]; i++) {
+      const r = members.rows[i];
+      if (!this.isRowSelectable(r)) continue;
+      if (on) next.add(r.id);
+      else next.delete(r.id);
+    }
+    this.state.selectedRowIds = next;
+    this.selectionEpoch++;
+    this.emit();
+    return true;
+  }
+
   public getSelectionMode(): 'single' | 'multiple' {
     return this.selectionMode;
   }
@@ -2666,7 +2781,11 @@ export class GridEngine<T = Record<string, unknown>> {
   public setSelectionOptions(options: {
     selectionMode?: 'single' | 'multiple';
     isRowSelectable?: ((row: GridRow<T>) => boolean) | null;
+    selectAllScope?: SelectAllScope;
+    groupSelectsChildren?: boolean;
   }): void {
+    if ('groupSelectsChildren' in options) this.groupSelectsChildren = options.groupSelectsChildren === true;
+    if ('selectAllScope' in options) this.selectAllScope = normaliseSelectAllScope(options.selectAllScope);
     if ('isRowSelectable' in options && (options.isRowSelectable ?? null) !== this.rowSelectableFn) {
       this.rowSelectableFn = options.isRowSelectable ?? null;
       this.selectableVersion++;
@@ -2692,15 +2811,40 @@ export class GridEngine<T = Record<string, unknown>> {
       next.delete(rowId);
     }
     this.state.selectedRowIds = next;
+    this.selectionEpoch++;
     this.emit();
   }
 
   public selectAllRows(selected: boolean): void {
-    this.state.selectedRowIds =
-      selected && this.selectionMode === 'multiple'
-        ? new Set(this.state.processedRows.filter((r) => this.isRowSelectable(r)).map((r) => r.id))
-        : new Set();
+    const all = selected && this.selectionMode === 'multiple';
+    this.state.selectedRowIds = all ? new Set(this.getSelectAllRows().filter((r) => this.isRowSelectable(r)).map((r) => r.id)) : new Set();
+    const epoch = ++this.selectionEpoch;
     this.emit();
+    if (all) this.selectUnloadedRows(epoch);
+  }
+
+  /**
+   * Server-side rows: asks the data source for the id of every row that matches, so rows not loaded
+   * yet are selected too. Rows already selected stay. A change of the selection, or of the query,
+   * while the answer is on its way drops it.
+   */
+  private selectUnloadedRows(epoch: number): void {
+    const source = this.serverSource;
+    if (!source?.getRowIds || this.selectAllScope === 'page' || this.isServerGrouped()) return;
+    const query = selectAllQuery(this.serverQuery(), this.selectAllScope);
+    const sig = JSON.stringify(this.serverQuery());
+    const serverEpoch = this.ssrmEpoch;
+    source.getRowIds(query).then(
+      (ids) => {
+        if (epoch !== this.selectionEpoch || serverEpoch !== this.ssrmEpoch || sig !== JSON.stringify(this.serverQuery())) return;
+        const next = new Set(this.state.selectedRowIds);
+        for (const id of ids) if (this.idSelectable(id)) next.add(id);
+        this.state.selectedRowIds = next;
+        this.selectionEpoch++;
+        this.emit();
+      },
+      () => undefined
+    );
   }
 
   public setSelectedRowIds(rowIds: Iterable<RowId>): void {
@@ -2711,6 +2855,7 @@ export class GridEngine<T = Record<string, unknown>> {
       if (this.selectionMode === 'single') break;
     }
     this.state.selectedRowIds = next;
+    this.selectionEpoch++;
     this.emit();
   }
 
@@ -2923,6 +3068,34 @@ export class GridEngine<T = Record<string, unknown>> {
     if (serverTree && !current) this.ensureRowsLoaded(...this.ssrmLastRange);
   }
 
+  /** Opens every group, or every tree node. Not for server-side groups, whose keys are not known. */
+  public expandAll(): void {
+    this.expandToLevel(Infinity);
+  }
+
+  /** Closes every group, or every tree node. */
+  public collapseAll(): void {
+    this.expandToLevel(0);
+  }
+
+  /**
+   * Opens the groups, or tree nodes, nested less than `level` deep and closes the rest. `1` shows
+   * the top level opened. Applies to tree data when it is on, else to row groups. Every group
+   * the user opened or closed before is reset. Server-side groups only close.
+   */
+  public expandToLevel(level: number): void {
+    if (typeof level !== 'number' || Number.isNaN(level)) return;
+    const n = Math.max(0, Math.floor(level));
+    const expandLevel = n === Infinity ? undefined : n;
+    if (this.state.treeData.enabled) {
+      this.state.treeData = { ...this.state.treeData, expandedIds: {}, defaultExpanded: n > 0, expandLevel };
+    } else {
+      if (this.isServerGrouped() && n > 0) return;
+      this.state.grouping = { ...this.state.grouping, expandedGroups: {}, defaultExpanded: n > 0, expandLevel };
+    }
+    this.recompute(true);
+  }
+
   public setPivot(pivot: Partial<GridState<T>['pivot']>): void {
     this.state.pivot = { ...this.state.pivot, ...pivot };
     this.recompute(true);
@@ -2969,6 +3142,7 @@ export class GridEngine<T = Record<string, unknown>> {
         columns: [...this.state.grouping.columns],
         expandedGroups: { ...this.state.grouping.expandedGroups },
         defaultExpanded: this.state.grouping.defaultExpanded,
+        expandLevel: this.state.grouping.expandLevel,
       },
       pivot: {
         ...this.state.pivot,
@@ -3122,6 +3296,10 @@ export class GridEngine<T = Record<string, unknown>> {
         if (g.defaultExpanded !== undefined) {
           if (isFlag(g.defaultExpanded)) next.defaultExpanded = g.defaultExpanded;
           else drop('grouping.defaultExpanded', 'not true or false');
+        }
+        if (g.expandLevel !== undefined) {
+          if (Number.isInteger(g.expandLevel) && (g.expandLevel as number) >= 0) next.expandLevel = g.expandLevel as number;
+          else drop('grouping.expandLevel', 'not a whole number of 0 or more');
         }
         this.state.grouping = next;
       }

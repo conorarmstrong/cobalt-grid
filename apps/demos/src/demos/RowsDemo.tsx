@@ -19,7 +19,7 @@ const COLUMNS: CobaltGridColumn<Item>[] = [
 
 /**
  * Row features in one page. Choose with `?v=`: `click` (select by click), `numbers` (row numbers),
- * `heights` (getRowHeight and spacing), `auto` (height="auto"), `autohuge` (auto with 200,000 rows).
+ * `heights` (getRowHeight and spacing), `groupselect` (groups that select their rows), `fill` (editable cells for the fill handle), `auto` (height="auto"), `autohuge` (auto with 200,000 rows).
  * Add `&dir=rtl` for right to left, `&zoom=2` for a zoomed sheet, `&rows=` for a row count.
  */
 export function RowsDemo() {
@@ -54,6 +54,21 @@ export function RowsDemo() {
         enableFillHandle={false}
       />
     );
+  }
+  if (variant === 'groupselect') {
+    return (
+      <CobaltGrid<Item>
+        {...common}
+        height={460}
+        enableRowSelection
+        groupSelectsChildren
+        grouping={{ columns: ['team'], expandedGroups: {}, defaultExpanded: q.get('open') !== '0' }}
+      />
+    );
+  }
+  if (variant === 'fill') {
+    const editable = COLUMNS.map((c) => ({ ...c, editable: true }));
+    return <CobaltGrid<Item> {...common} columns={editable} height={460} />;
   }
   if (variant === 'heights') {
     return (

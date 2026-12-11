@@ -9,6 +9,7 @@ import {
   HistoryManager,
   formulasPart,
   computeSmartFill,
+  type FillRule,
   createEnterprisePipelineHook,
   type EnterpriseLabels,
   getCellValue,
@@ -56,6 +57,7 @@ import {
   type ProcessCopyParams,
   type ProcessPasteParams,
 } from '../components/grid/clipboardHooks.js';
+import type { FillOperationParams } from '../components/grid/fillRules.js';
 import {
   applyChangeGate,
   parseEntryText,
@@ -238,6 +240,12 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
    * after the first draw and stop when the list changes or the grid unmounts. See the API guide.
    */
   plugins?: readonly CobaltGridPlugin<T>[];
+  /**
+   * Your own fill rule, called for each cell a drag of the fill handle, a double-click on it or
+   * Ctrl+D, Ctrl+R and their Shift forms is about to write. Return the value, or `undefined` to
+   * leave that cell to the built-in series. Return `null` to blank it.
+   */
+  fillOperation?: (params: FillOperationParams<T>) => unknown;
 }
 
 /** What a formula cell reads as while formulas are loading. */
@@ -359,6 +367,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   processCopyRef.current = options.processCopyValue;
   const processPasteRef = useRef(options.processPasteValue);
   processPasteRef.current = options.processPasteValue;
+  const fillOperationRef = useRef(options.fillOperation);
+  fillOperationRef.current = options.fillOperation;
   const pasteAddsRef = useRef(options.pasteAddsRows);
   pasteAddsRef.current = options.pasteAddsRows;
 
@@ -778,9 +788,17 @@ export function useCobaltGrid<T = Record<string, unknown>>(
 
   const applySmartFill = useCallback(
     (sourceRange: CellRange, targetRange: CellRange): PasteResult => {
-      const filled = computeSmartFill(sourceRange, targetRange, getRawFormulaOrValue);
-      const mutations: CellMutation[] = [];
       const s = engine.getState();
+      const operation = fillOperationRef.current;
+      const rule: FillRule | undefined = operation
+        ? (c) => {
+            const row = s.visibleRows[c.rowIndex];
+            const column = s.visibleColumns[c.colIndex];
+            return row && column ? operation({ ...c, row, column }) : undefined;
+          }
+        : undefined;
+      const filled = computeSmartFill(sourceRange, targetRange, getRawFormulaOrValue, rule);
+      const mutations: CellMutation[] = [];
       const result: PasteResult = { applied: 0, skipped: 0, unparsed: 0 };
 
       const pending: PendingCellEdit<T>[] = [];

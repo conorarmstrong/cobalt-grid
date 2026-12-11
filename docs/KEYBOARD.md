@@ -267,12 +267,16 @@ The right-click menu offers Copy, Copy with headers, Cut and Paste as well. They
 
 ## Fill
 
-Drag the fill handle at the bottom-right corner of the selection, or press Ctrl + D to fill down. The handle shows only when `enableFillHandle` is on and no cell is being edited.
+Drag the fill handle at the bottom-right corner of the selection, or press Ctrl + D, Ctrl + R and their Shift forms to fill by keyboard. The handle shows only when `enableFillHandle` is on and no cell is being edited.
 
 | Action | Result |
 | --- | --- |
 | Drag the handle | Extends along the dominant axis only, down, up, left or right. On release the added cells are filled. |
+| Double-click the handle | Fills down as far as the data beside the selection goes: the run of filled cells in the column to its left, else the one to its right, that starts on the row below. Does nothing when there is none. |
 | Ctrl + D | Fills the rest of the selected rows from the first row of the selection. Needs a selection of more than one row. It uses the same smart fill, so a single date or `Item 1` counts up instead of being copied. |
+| Ctrl + Shift + D | Fills up from the last row of the selection. |
+| Ctrl + R | Fills right from the first column of the selection. Needs more than one column. When it does not apply the browser reloads as usual. |
+| Ctrl + Shift + R | Fills left from the last column of the selection. |
 
 Smart fill continues the pattern in the source cells:
 
@@ -289,6 +293,7 @@ Anything else repeats the source cells in order. Source cells are never rewritte
 | Key | Context | Action |
 | --- | --- | --- |
 | Space | Row selection is on (`enableRowSelection` or `selectRowOnClick`), on a data row | Toggle the row's selection. Shift + Space selects the range back to the last toggled row. A row `isRowSelectable` refuses does nothing. In `selectionMode: 'single'` it selects that row alone. |
+| Space | `groupSelectsChildren` is on, on a group row or a tree parent | Select every row under it, or clear them when all are selected. |
 | Shift + Space | `rowNumbers` is on and row selection is off | Select all the cells of the active row. |
 | Ctrl or Cmd + Space | `selectColumnOnHeaderClick` is on | Select all the cells of the active cell's column. |
 | Click | `selectRowOnClick` is on, on a body cell | Select the row alone. Shift + click selects the range back to the last row clicked, and Ctrl or Cmd + click toggles the row. |
@@ -389,7 +394,7 @@ These actions are pointer only. Use the API from your own controls when keyboard
 | Autosize a column to its content | Choose Autosize in the column menu, or call `api.autoSizeColumns`. |
 | Group by dragging to the panel | `engine.setGrouping`. |
 | Reorder rows by dragging | `engine.moveRow`. |
-| Fill by dragging the handle | Ctrl + D fills down. There is no keyboard fill right, up or left. |
+| Fill by dragging the handle | Ctrl + D fills down, Ctrl + Shift + D up, Ctrl + R right and Ctrl + Shift + R left. |
 
 The toolbar controls, the floating filter inputs and the formula bar are native inputs and buttons, so they are reachable with Tab.
 

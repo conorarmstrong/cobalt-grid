@@ -10,6 +10,9 @@ import {
 } from './pivot-view.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
+import { groupByValue } from './group-by.js';
+import { percentOfWhole } from './percent-totals.js';
+import { computeStatAggregation, isStatAggregation } from './stat-aggregations.js';
 import { ServerGroupTree } from './server-groups.js';
 import { fetchBlock, querySignature, resolveLevelSize } from './server-total.js';
 import type {
@@ -119,7 +122,7 @@ export function computeAggregation<T = Record<string, unknown>>(
       return set.size;
     }
     default:
-      return null;
+      return isStatAggregation(aggFunc) ? computeStatAggregation(aggFunc, values, toAggNumber) : null;
   }
 }
 
@@ -165,17 +168,25 @@ export function buildGroupedRows<T = Record<string, unknown>>(
   const aggCols = columns.filter((c) => c.aggFunc !== undefined);
   const usedKeys = new Set<string>();
 
+  // Worked out only for columns that ask for percentages: the aggregate of every row
+  const wholeOf = (items: GridRow<T>[], col: ColumnDef<T>): unknown =>
+    computeAggregation(col.aggFunc!, items.map((r) => getCellValue(r, col)), items);
+  const asPercent = aggCols.filter((c) => c.totalAs !== undefined);
+  const rootAgg: Record<string, unknown> = {};
+  for (const c of asPercent) rootAgg[c.field ?? c.key] = wholeOf(rows, c);
+
   const buildLevel = (
     levelRows: GridRow<T>[],
     depth: number,
     parentGroupKey: string,
-    out: GridRow<T>[]
+    out: GridRow<T>[],
+    parentAgg: Record<string, unknown> = rootAgg
   ): void => {
     const groupCol = groupCols[depth];
     const buckets = new Map<string | symbol, { value: unknown; items: GridRow<T>[] }>();
     for (const row of levelRows) {
-      const val = getCellValue(row, groupCol);
-      const bucketId = val === null || val === undefined ? BLANK_BUCKET : plainText(val, groupCol.dataType === 'date');
+      const val = groupCol.groupBy ? groupByValue(groupCol.groupBy, getCellValue(row, groupCol), row) : getCellValue(row, groupCol);
+      const bucketId = val === null || val === undefined ? BLANK_BUCKET : plainText(val, groupCol.dataType === 'date' && !groupCol.groupBy);
       let bucket = buckets.get(bucketId);
       if (!bucket) {
         bucket = { value: val instanceof Date ? bucketId : val, items: [] };
@@ -195,7 +206,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
       }
       usedKeys.add(groupKey);
 
-      const isExpanded = grouping.expandedGroups[groupKey] ?? grouping.defaultExpanded ?? true;
+      const isExpanded = grouping.expandedGroups[groupKey] ?? (grouping.expandLevel !== undefined ? depth < grouping.expandLevel : grouping.defaultExpanded ?? true);
       const displayValue = bucket.value ?? labels?.blank ?? '(Blank)';
 
       const summaryData: Record<string, unknown> = {};
@@ -203,6 +214,13 @@ export function buildGroupedRows<T = Record<string, unknown>>(
         const vals = new Array<unknown>(bucket.items.length);
         for (let i = 0; i < bucket.items.length; i++) vals[i] = getCellValue(bucket.items[i], aggCol);
         summaryData[aggCol.field ?? aggCol.key] = computeAggregation(aggCol.aggFunc!, vals, bucket.items);
+      }
+      // What the children compare themselves to, before any column turns its total into a percentage
+      const ownAgg: Record<string, unknown> = {};
+      for (const c of asPercent) {
+        const f = c.field ?? c.key;
+        ownAgg[f] = summaryData[f];
+        summaryData[f] = percentOfWhole(ownAgg[f], c.totalAs === 'percentOfParent' ? parentAgg[f] : rootAgg[f], c);
       }
       // The grouped column's own cell always shows the group label, even if it also has an aggFunc.
       summaryData[groupCol.field ?? groupCol.key] = displayValue;
@@ -237,7 +255,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
         if (options.totals === 'top') out.push(totalRow);
       }
       if (!isLast) {
-        buildLevel(bucket.items, depth + 1, groupKey, out);
+        buildLevel(bucket.items, depth + 1, groupKey, out, ownAgg);
       } else {
         for (const leaf of bucket.items) {
           out.push({ ...leaf, depth: depth + 1 });
@@ -390,6 +408,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
 
   const expandedIds = treeConfig.expandedIds ?? {};
   const defaultExpanded = treeConfig.defaultExpanded ?? true;
+  const openAt = (depth: number): boolean => (treeConfig.expandLevel !== undefined ? depth < treeConfig.expandLevel : defaultExpanded);
 
   // Mode A: Path-based tree (getDataPath)
   if (treeConfig.getDataPath) {
@@ -456,7 +475,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
         const nodeAgg = aggByNode.get(node);
         const hasChildren = node.children.size > 0;
         const nodeId = node.row ? String(node.row.id) : `tree::${node.path.join('/')}`;
-        const isExpanded = (Object.hasOwn(expandedIds, nodeId) ? expandedIds[nodeId] : undefined) ?? defaultExpanded;
+        const isExpanded = (Object.hasOwn(expandedIds, nodeId) ? expandedIds[nodeId] : undefined) ?? openAt(node.depth);
 
         if (node.row) {
           out.push({
@@ -565,7 +584,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
         const id = keyOf(row);
         const kids = (childrenMap.get(id) ?? []).filter((k) => !visited.has(k));
         const hasChildren = kids.length > 0;
-        const isExpanded = (Object.hasOwn(expandedIds, id) ? expandedIds[id] : undefined) ?? defaultExpanded;
+        const isExpanded = (Object.hasOwn(expandedIds, id) ? expandedIds[id] : undefined) ?? openAt(depth);
 
         let outRow: GridRow<T> | null = null;
         if (visible) {
@@ -676,7 +695,8 @@ function pivotValueDataType<T>(
   src: ColumnDef<T> | undefined,
   aggFunc: AggregationFnName
 ): { dataType: CellDataType; keepFormat: boolean } {
-  if (aggFunc === 'count' || aggFunc === 'distinctCount') return { dataType: 'number', keepFormat: false };
+  if (aggFunc === 'count' || aggFunc === 'distinctCount' || aggFunc === 'variance') return { dataType: 'number', keepFormat: false };
+  if (aggFunc === 'uniqueValues') return { dataType: 'text', keepFormat: false };
   const t = src?.dataType;
   if (aggFunc === 'sum' || aggFunc === 'avg') {
     return t && NUMERIC_TYPES.has(t) ? { dataType: t, keepFormat: true } : { dataType: 'number', keepFormat: false };

@@ -12,7 +12,7 @@ const summaries = new WeakMap<object, Summary>();
  * kept per rows array until `isRowSelectable` is replaced, so the header does not recount on every render.
  */
 export function selectionSummary<T>(engine: GridEngine<T>, state: GridState<T>): { selectableCount: number; allSelected: boolean } {
-  const rows = state.processedRows;
+  const rows = engine.getSelectAllRows();
   const version = engine.getSelectableVersion();
   let cached = summaries.get(rows);
   if (!cached || cached.version !== version) {
@@ -59,6 +59,7 @@ export function useRowSelection<T>(engine: GridEngine<T>, stateRef: React.Mutabl
     const multiple = () => engine.getSelectionMode() === 'multiple';
     return {
       toggle(row, rowIndex, shiftKey) {
+        if (engine.toggleGroupSelection(row)) return;
         if (!engine.isRowSelectable(row)) return;
         if (shiftKey && multiple() && last.current !== null) {
           const next = new Set(stateRef.current.selectedRowIds);

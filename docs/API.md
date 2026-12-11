@@ -114,6 +114,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `showGroupPanel` | `boolean` | `false` | A bar above the header. Drop a column header on it to group by that column. |
 | `enableContextMenu` | `boolean` | `true` | Right-click menu on body cells. |
 | `enableColumnMenu` | `boolean` | `true` | Menu button on each header, and right-click on a header. |
+| `enableColumnTotals` | `boolean` | `false` | Adds a Total entry (key `columnTotal`, with `separatorTotal` before it) to the column menu. It lists the functions that suit the column, with the current one ticked: for a numeric column sum, average, min, max, count, median, standard deviation, variance, range and distinct count, for any other count, distinct count and unique values. The names of the first five are the status bar's `sum`, `avg`, `min`, `max` and `count`. It sets what the column shows on group rows, totals rows and the grand total. Shown only when grouping, `groupTotals`, `grandTotal` or an aggregating tree shows totals, and not for server-side rows or a pivot. Calls `engine.setColumnAggFunc`. |
 | `enableCharts` | `boolean` | `true` | Shows the Chart toolbar button and the "Chart selection" menu entry. |
 | `enableRowSelection` | `boolean` | `false` | Adds a checkbox column. 38 px wide. The checkbox is disabled for a row `isRowSelectable` refuses, and the header box is left out in `selectionMode: 'single'`. |
 | `selectRowOnClick` | `boolean` | `false` | Click a row to select it. In multiple mode Shift selects the rows back to the last one clicked and Ctrl or Cmd toggles a row. A plain click selects that row alone. It adds no checkbox column, and works with or without `enableRowSelection`. Space selects the active row from the keyboard. Rows `isRowSelectable` refuses are skipped. See [Row selection](#row-selection). |
@@ -129,7 +130,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `getRowClass` | `(row: GridRow<T>) => string \| undefined \| null \| false` | none | A class name for a row. Runs for body, group and pinned rows. See [Row class and style](#row-class-and-style). |
 | `getRowStyle` | `(row: GridRow<T>) => React.CSSProperties \| undefined \| null` | none | An inline style for a row. Runs for body, group and pinned rows. The row keeps its own position, height and width. See [Row class and style](#row-class-and-style). |
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
-| `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
+| `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. Double-clicking it fills down as far as the data beside the selection goes. |
 | `enableFind` | `boolean` | `false` | Ctrl or Cmd+F over the grid opens a find bar, and `api.find` works. See [Find](#find). |
 | `rowHeight` | `number` | theme default | Row height in px. Falls back to `defaultRowHeight`, then 28 for `compact-terminal`, then 36. Applied live. With an automatic theme, the theme in effect decides. |
 | `zoom` | `number` | none | How large the sheet is drawn, from `0.5` to `2`. `1` is full size. Toolbars, the status bar and menus keep their size. Set it to control the zoom yourself. |
@@ -150,6 +151,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `enableFullScreen` | `boolean` | `false` | A toolbar button, and `setFullScreen`, to fill the screen with the grid. |
 | `onFullScreenChange` | `(on: boolean) => void` | none | Fired when the grid enters or leaves full screen. |
 | `sideBar` | `boolean \| SideBarOptions<T>` | off | A side bar of panels beside the rows. See [Side bar](#side-bar). |
+| `groupRowRenderer` | `(params: GroupRowRendererParams<T>) => React.ReactNode` | none | Draws the label of a group row, in place of the field name, value and count. The chevron stays. Called once for the row. A click inside it still opens or closes the group unless you stop it, or call `toggle` yourself. For the aggregate cells use a column's `groupCellRenderer`. |
 | `renderCell` | `(params: CellRendererParams<T>) => React.ReactNode` | none | Grid-wide cell renderer. A column's own `cellRenderer` wins. Not called for group rows. |
 | `renderDetailRow` | `(row: GridRow<T>) => React.ReactNode` | none | Content of an expanded master-detail row. Without it the row's data is shown as JSON. |
 | `getContextMenuItems` | `(params: ContextMenuParams<T>) => MenuEntry[]` | none | Entries appended to the cell context menu after a separator. |
@@ -171,6 +173,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onBeforeDelete` | `(params: DeleteBeforeParams) => boolean \| void` | none | Before the Delete or Backspace key, or Clear cells in the context menu, blanks cells. `params` is `{ ranges }`. Return `false` to stop it. |
 | `onBeforeAction` | `(params: BeforeActionParams) => boolean \| void` | none | Before the user sorts, filters, moves, resizes, pins or hides a column, or drags a row. Return `false` to stop it. See [Stopping an action](#stopping-an-action). |
 | `processCopyValue` | `(params: ProcessCopyParams<T>) => unknown` | none | Changes each cell as it is copied or cut, in the text and the HTML. `params` is `{ value, row, column, rowIndex, colIndex }`. Return the value to copy. The formula guard runs after it. |
+| `fillOperation` | `(params: FillOperationParams<T>) => unknown` | none | Your own fill rule. Called for each cell a drag of the fill handle, a double-click on it, Ctrl + D, Ctrl + R or their Shift forms is about to write. `params` is `{ values, index, direction, row, column, rowIndex, colIndex }`: `values` are the raw source cells of that line from first to last, `index` counts from the first source cell and is negative before it, and `direction` is `'up'`, `'down'`, `'left'` or `'right'`. Return the value, `null` to blank the cell, or `undefined` to leave that cell to the built-in series. Edits go through the usual edit gate and are one undo step. |
 | `processPasteValue` | `(params: ProcessPasteParams<T>) => unknown` | none | Changes each cell's text as it is pasted. `params` is `{ value, row, column, rowIndex, colIndex }`. Return a string to have the column read it as usual, any other value to store it as it is, or `undefined` to keep the pasted text. |
 | `pasteAddsRows` | `boolean \| NewPasteRow<T>` | `false` | A paste that runs past the last row adds rows. `true` adds `{}` and gives the key through `getRowId` or an `id` field. A function `({ index, rowIndex }) => T` makes each new record. See [Paste that adds rows](#paste-that-adds-rows). |
 | `onPasteResult` | `(result: PasteResult) => void` | none | After a paste, with `{ applied, skipped, unparsed }` counts of cells. See [Paste, notices and lost data](#paste-notices-and-lost-data). |
@@ -282,7 +285,7 @@ While a selection, the fill handle, a row or a column is dragged, the sheet scro
 | `'paste'` | A paste. |
 | `'cut'` | The clearing half of a cut. |
 | `'clear'` | Delete, Backspace and the context menu. |
-| `'fill'` | The fill handle and Ctrl + D. |
+| `'fill'` | The fill handle, a double-click on it, and Ctrl + D, Ctrl + R and their Shift forms. |
 | `'undo'`, `'redo'` | Undo and redo. |
 | `'rowEdit'` | Saving a row edit or a record form. |
 | `'revert'` | `revertEdits`. Like undo, it can be refused but not changed, and `invalidEdits` does not apply. |
@@ -386,6 +389,12 @@ interface RemoteCursor {
 | `autoHeight` | `boolean` | `false` | Size rows to fit every column that sets `wrapText: true`. A column's own `autoHeight` overrides it. See [automatic row height](#automatic-row-height). |
 | `getRowHeight` | `(row: GridRow<T>) => number \| undefined` | none | Live. The height of a row in pixels, or `undefined` for the default. See [Row height and spacing](#row-height-and-spacing). |
 | `rowSpacing` | `number` | `0` | Live. Pixels of space between rows. See [Row height and spacing](#row-height-and-spacing). |
+| `selectAllScope` | `FillDirection` | `'up' \| 'down' \| 'left' \| 'right'`. |
+| `FillRuleCell` | `rowIndex`, `colIndex`, `direction: FillDirection`, `index: number` (from the first source cell, negative before it), `values: unknown[]` (the raw source cells of the line). |
+| `FillRule` | `(cell: FillRuleCell) => unknown`. The value for the cell, or `undefined` to leave it to the built-in fill. |
+| `FillOperationParams<T>` | `values`, `index`, `direction`, `row: GridRow<T>`, `column: ColumnDef<T>`, `rowIndex`, `colIndex`. See `fillOperation`. |
+| `SelectAllScope` | `'filtered'` | Live. What the select-all box and `selectAllRows` cover: `'filtered'` is every row that passes the filters, on all pages, `'page'` is the rows of the page shown, and `'all'` is every row whatever the filters. With a server-side source that has `getRowIds`, the first and last also cover rows not loaded yet. See [Row selection](#row-selection). |
+| `groupSelectsChildren` | `boolean` | `false` | Live. Group rows and tree parents get a checkbox that selects every row under them, collapsed or not. It shows mixed when some are selected. Space does the same on the active group row. Not for server-side groups or `selectionMode: 'single'`. See [Row selection](#row-selection). |
 | `selectionMode` | `'single' \| 'multiple'` | `'multiple'` | Live. `'single'` keeps at most one row selected. See [Row selection](#row-selection). |
 | `isRowSelectable` | `(row: GridRow<T>) => boolean` | none | Live. Return `false` to stop a row being selected. See [Row selection](#row-selection). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
@@ -503,6 +512,8 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `valueFormatter` | `(value: unknown, row: GridRow<T>, column: ColumnDef<T>) => string` | by `dataType` | Display text. Also used by formatted CSV, Markdown, HTML and PDF export. |
 | `comparator` | `(a, b, rowA, rowB) => number` | built-in | Custom sort. Blank values are placed before the comparator is called. |
 | `aggFunc` | `AggregationFnName \| CustomAggregationFn<T>` | none | Aggregate shown on group rows. Pivot value columns carry their own `aggFunc`. |
+| `groupBy` | `'year' \| 'quarter' \| 'month' \| ((value: unknown, row: GridRow<T>) => unknown)` | none | What rows are grouped by when this column is a grouping column, in place of the cell value. The three names read a date cell and group by `2024`, `2024 Q1` or `2024-03`. A function gets the cell value and the row and returns the value to group by. `null` and `undefined`, and a cell that is not a date for the three names, fall in the blank group. The group key is built from the value returned, as `when=2024-03`. Groups appear in the order the rows hold, so sort the column for time order. Not used by pivot or server-side groups. |
+| `totalAs` | `'percentOfTotal' \| 'percentOfParent'` | none | With `aggFunc`, shows the total of a group, and of a group totals row, as text in percent of a whole, such as `25%`: `'percentOfTotal'` of the same aggregate over every filtered row, `'percentOfParent'` of the group it sits in, which is the whole for the top level. The text is formatted with the column's `locale` and `decimals` (one decimal by default). A group whose whole is zero or not a number shows `null`. Row groups only, not tree, pivot or server-side groups. The grand total row keeps its own value. |
 | `options` | `SelectOption[]` | none | Choices for `select` and `badge`. |
 | `currency` | `string` | grid's `currency`, then `'USD'` | ISO currency code for `currency`. |
 | `locale` | `string` | grid's `locale` | BCP 47 locale for this column's numbers and dates, such as `'en-IE'`. Numbers typed and pasted are read the same way. |
@@ -565,6 +576,10 @@ Three props decide how rows are selected. They combine freely.
 - `selectionMode: 'single'` keeps one row. Selecting another replaces it. Shift has no range, and the select-all box is left out. Ctrl or Cmd with a click on the selected row clears it.
 
 In multiple mode a click selects that row alone, Shift with a click selects the range from the last row clicked or toggled, and Ctrl or Cmd with a click toggles one row. Space toggles the active row, and Shift with Space adds the range, as with the checkbox. Selected rows carry `aria-selected`, and `onSelectionChanged` and `selectedRowIds` follow.
+
+`groupSelectsChildren` puts a checkbox on group rows and tree parents. It selects the rows under the group, found from the filtered rows, so a collapsed group counts too. A group with no selectable row reads as none.
+
+`selectAllScope` sets what the select-all box covers. The box shows as checked when every selectable row in that scope is selected. With a server-side source, give the data source `getRowIds` to cover rows that are not loaded.
 
 `isRowSelectable(row)` returns `false` for a row that must not be selected. The row's checkbox is disabled, and the row is skipped by a click, a Shift range, Space, the select-all box, `engine.toggleRowSelection`, `engine.selectAllRows` and `engine.setSelectedRowIds`. Taking a row out of the selection is always allowed. Group and detail rows are never selectable. The select-all box counts the rows the function allows, and is worked out again when the function changes or rows change, so define it with `useCallback` on a large set.
 
@@ -641,6 +656,7 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | Field | Type | Description |
 | --- | --- | --- |
 | `cellRenderer` | `(params: CellRendererParams<T>) => React.ReactNode` | Replaces the built-in rendering for the column. Not called for group rows. |
+| `groupCellRenderer` | `(params: CellRendererParams<T>) => React.ReactNode` | Draws this column's cell on group rows, where `row` is the group row and `value` its aggregate. Not used for the cell that holds the group label, which `groupRowRenderer` draws, or for totals rows. |
 | `cellEditor` | `(params: CellEditorParams<T>) => React.ReactNode` | Replaces the built-in editor. You must call `commit` or `cancel`. |
 | `headerRenderer` | `(column: ColumnDef<T>) => React.ReactNode` | Replaces the header label. Sorting, menu and resize still work. |
 | `editor` | `'largeText' \| 'slider' \| 'stepper' \| 'color' \| 'mask' \| 'multiSelect'` | A ready-made editor in place of the plain box. See [Ready-made editors](#ready-made-editors). Ignored when `cellEditor` is set or the column is `searchable`. |
@@ -841,7 +857,7 @@ The column cannot be sorted, filtered, edited, searched, copied (it copies as an
 
 ### AggregationFnName
 
-`'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| 'first' \| 'last' \| 'distinctCount'`. A `CustomAggregationFn<T>` is `(values: unknown[], rows: GridRow<T>[]) => unknown`. `sum`, `avg`, `min` and `max` read numeric values and numeric strings and skip the rest. `avg`, `min` and `max` return `null` when nothing is numeric. `count` and `distinctCount` skip blank values.
+`'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| 'first' \| 'last' \| 'distinctCount' \| 'median' \| 'stdDev' \| 'variance' \| 'range' \| 'uniqueValues'`. A `CustomAggregationFn<T>` is `(values: unknown[], rows: GridRow<T>[]) => unknown`. `sum`, `avg`, `min` and `max` read numeric values and numeric strings and skip the rest. `avg`, `min` and `max` return `null` when nothing is numeric. `count` and `distinctCount` skip blank values. `median`, `stdDev`, `variance` and `range` read numeric values in the same way. `range` is the largest minus the smallest, and `median` is the mean of the middle two for an even count. `stdDev` and `variance` are the sample figures, divided by n - 1, and give `null` for fewer than two numbers. `uniqueValues` is each different non-blank value as text, in the order first seen, joined with a comma and a space. These five keep every value, so a tree with `aggregate` hands each parent a slice, as `distinctCount` does.
 
 ### SelectOption
 
@@ -955,6 +971,21 @@ The custom element's filter menu does not show these buttons, controls, value li
 | `colIndex` | `number` | Index in `state.visibleColumns`. |
 | `context` | `unknown` | The grid's `context` prop. |
 
+### GroupRowRendererParams
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `row` | `GridRow<T>` | The group row. |
+| `rowIndex` | `number` | Index in `state.visibleRows`. |
+| `value` | `unknown` | The value the group is made of. `null` or empty for the blank group. |
+| `field` | `string \| undefined` | Key of the column the group is made from. |
+| `title` | `string` | Title of that column. |
+| `count` | `number` | Rows under the group. |
+| `depth` | `number` | Nesting level, from 0. |
+| `expanded` | `boolean` | Whether the group is open. |
+| `toggle` | `() => void` | Opens or closes the group. |
+| `aggregates` | `T` | The group's aggregates, by column field. |
+
 ### CellEditorParams
 
 | Field | Type | Description |
@@ -1054,6 +1085,7 @@ A time of day already has an editor: use `dataType: 'time'`, which opens the bro
 `contextMenuItems(params, defaults)` and `columnMenuItems(params, defaults)` get the built-in entries and return the whole list, so you can remove, reorder, change or add entries. A separator that ends up first, last or next to another separator is left out.
 
 Keys of the cell menu: `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `pivotShowRecords`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorPivot`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries from `getContextMenuItems` are in `defaults` too. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
+Keys of the cell menu: `copy`, `copyWithHeaders`, `copyRows`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries from `getContextMenuItems` are in `defaults` too. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
 
 Keys of the column menu: `sortAsc`, `sortDesc`, `clearSort`, `pinLeft`, `pinRight`, `unpin`, `autosizeColumn`, `autosizeAll`, `groupBy`, `ungroup`, `hideColumn`, and the separators `separatorSort`, `separatorSize`, `separatorGroup` and `separatorHide`.
 
@@ -1320,6 +1352,7 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `addCalculatedColumn` | `(column: CalculatedColumn) => Promise<AddCalculatedColumnResult>` | Adds a column from an expression. See [Calculated columns](#calculated-columns). |
 | `removeCalculatedColumn` | `(key: string) => void` | Removes a column added that way. Columns from the `columns` prop are not removed. |
 | `getCalculatedColumns` | `() => CalculatedColumn[]` | The columns added so far, and those in `defaultCalculatedColumns`. |
+| `copySelectedRows` | `(options?: { headers?: boolean }) => Promise<boolean>` | Copies the rows ticked in the row selection to the clipboard as tab-separated text, in view order, over the visible columns. Selected rows on other pages, and group, detail and totals rows, are left out. `onBeforeCopy` can stop it. Resolves with `true` when the text reached the clipboard. The cell menu has the same as Copy selected rows. |
 | `scrollToRow` | `(rowIndex: number, align?: 'start' \| 'nearest') => void` | `'start'` (default) puts the row at the top. `'nearest'` moves the minimum distance. The index is clamped. |
 | `getScrollPosition` | `() => ScrollPosition` | The scroll position as `{ top, left }`, in pixels of the sheet. In a scaled grid of very many rows `top` is the position on the full sheet. `left` is a distance from the start edge in both directions. |
 | `scrollTo` | `(position: Partial<ScrollPosition>) => void` | Scrolls to a pixel position of the sheet. Leave out `top` or `left` to keep that axis. Values are clamped by the browser. To restore a position, pass what `getScrollPosition` returned once the rows are in place. With `serverSide`, rows past those loaded do not exist yet. |
@@ -1440,6 +1473,10 @@ How the operators behave is described under [Filtering](GETTING_STARTED.md#filte
 | `PivotFilter` | `{ colKey, label?, values?, total?, top? }`. See [Pivot filters](#pivot-filters). |
 | `PivotLabelOperator` | `'equals' \| 'notEquals' \| 'contains' \| 'notContains' \| 'startsWith' \| 'endsWith'`. |
 | `PivotTotalOperator` | `'gt' \| 'gte' \| 'lt' \| 'lte' \| 'equals' \| 'notEquals' \| 'between'`. |
+| `SelectAllScope` | `'filtered' \| 'page' \| 'all'`. See `selectAllScope`. |
+| `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`, `expandLevel?: number`. `expandLevel` replaces `defaultExpanded` for groups with no entry in `expandedGroups`: a group opens when it is nested less than `expandLevel` deep. Group keys look like `region=EMEA` and nested keys join with `::`. |
+| `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `expandLevel?: number` (as on `GroupingState`, for tree depth), `aggregate?: boolean`. With `getDataPath` the tree is built from paths. Otherwise `parentIdField` (with optional `idField`) builds it from an adjacency list. `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). |
+| `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. |
 | `MasterDetailConfig<T>` | `enabled`, `detailHeight?` (default 220), `isRowMaster?: (row) => boolean`. |
 
 When a pivot is active it takes over: grouping, tree data and master-detail are skipped. When tree data is enabled, grouping is skipped.
@@ -1708,11 +1745,15 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `setSelectionRanges` | `(ranges: CellRange[]) => void` | Replaces the ranges. |
 | `setEditingCell` | `(address: CellAddress \| null) => void` | Opens or closes the editor state. |
 | `toggleRowSelection` | `(rowId: RowId, selected?: boolean) => void` | Toggles, or sets when `selected` is given. Does not select a row `isRowSelectable` refuses. In single mode selecting replaces the selection. |
-| `selectAllRows` | `(selected: boolean) => void` | Selects every row `isRowSelectable` allows across all pages, or clears. Group and detail rows are never selected. Selects nothing in single mode. |
+| `selectAllRows` | `(selected: boolean) => void` | Selects every row `isRowSelectable` allows within `selectAllScope`, by default across all pages, or clears. With a server-side source that has `getRowIds`, it then adds the ids the server returns, unless the selection changed meanwhile. Group and detail rows are never selected. Selects nothing in single mode. |
 | `setSelectedRowIds` | `(rowIds: Iterable<RowId>) => void` | Replaces the selection, skipping rows `isRowSelectable` refuses. Keeps the first id in single mode. |
 | `isRowSelectable` | `(row: GridRow<T> \| undefined) => boolean` | True when the row may be selected. |
 | `getSelectionMode` | `() => 'single' \| 'multiple'` | The current selection mode. |
-| `setSelectionOptions` | `(options: { selectionMode?, isRowSelectable? }) => void` | Changes the mode or the function. Moving to single mode keeps one selected row. The React grid calls it for you. |
+| `getGroupSelection` | `(row: GridRow<T>) => 'none' \| 'some' \| 'all' \| null` | With `groupSelectsChildren`, how many rows under a group row, or a tree parent and its descendants, are selected. `null` for any other row. Rows `isRowSelectable` refuses are not counted. |
+| `toggleGroupSelection` | `(row: GridRow<T>, selected?: boolean) => boolean` | With `groupSelectsChildren`, selects the rows under a group or tree parent, or clears them when all are selected. `selected` forces one. Returns false when the row is not such a parent. One change of the selection. |
+| `getSelectAllScope` | `() => SelectAllScope` | What select-all covers. |
+| `getSelectAllRows` | `() => GridRow<T>[]` | The rows select-all covers, before `isRowSelectable` is applied. |
+| `setSelectionOptions` | `(options: { selectionMode?, isRowSelectable?, selectAllScope?, groupSelectsChildren? }) => void` | Changes the mode, the function or the scope of select-all. Moving to single mode keeps one selected row. The React grid calls it for you. |
 | `getSelectableVersion` | `() => number` | Changes whenever `isRowSelectable` is replaced. For callers that cache counts of selectable rows. |
 | `setValidationErrors` | `(errors: Record<string, ValidationResult>) => void` | Replaces the error map. |
 
@@ -1785,6 +1826,11 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | --- | --- | --- |
 | `setGrouping` | `(grouping: Partial<GroupingState>) => void` | Merges grouping settings. |
 | `toggleGroupExpanded` | `(groupKey: string) => void` | Flips one group. A key that starts `pivot-group::` flips a pivot row group. |
+| `toggleGroupExpanded` | `(groupKey: string) => void` | Flips one group. |
+| `setColumnAggFunc` | `(colKey: ColumnKey, aggFunc: AggregationFnName \| null \| undefined) => void` | Sets the total a column shows on group rows, totals rows and the grand total, over the column's own `aggFunc`. `null` shows none, `undefined` goes back to the column's own. The choice is kept when the columns are set again, and is not part of `serializeState`. |
+| `expandAll` | `() => void` | Opens every group, or every tree node when tree data is on. Forgets what the user opened or closed before. Does nothing for server-side groups, whose keys are not all known. |
+| `collapseAll` | `() => void` | Closes every group or tree node. |
+| `expandToLevel` | `(level: number) => void` | Opens the groups or tree nodes nested less than `level` deep and closes the rest. `1` opens the top level, so its children show. Sets `expandLevel` on the grouping state or tree config. Server-side groups only close. |
 | `setTotals` | `(totals: Partial<TotalsState>) => void` | Turns group totals rows and the grand totals row on, moves them or turns them off with `null`. See [Group and grand totals](#group-and-grand-totals). |
 | `setTreeData` | `(treeData: Partial<TreeDataConfig<T>>) => void` | Merges tree settings. |
 | `toggleTreeNodeExpanded` | `(nodeId: string) => void` | Flips one tree node. |
@@ -1850,6 +1896,9 @@ Pass a `ServerDataSource` as the `serverSide` option. The grid then keeps no cli
 | `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), `keepPreviousRows?: boolean`, `tree?: ServerTreeOptions<T>`, `paging?: 'page' \| 'cursor'`, `cacheTtl?: number`, `cache?: ServerBlockCache<T>`, `levels?: ServerLevelOptions[]`, `customAggregates?: boolean`, `onLoadError?: (error: ServerLoadError) => void`, and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). |
 | `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`, with `paging` the fields `page?: number`, `pageSize?: number` and `cursor?: unknown`, and with `tree` the field `treePath?: RowId[]`. |
 | `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, `nextCursor?: unknown`, `grandTotal?: Record<ColumnKey, unknown>`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
+| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). `getRowIds?: (query) => Promise<RowId[]>` lets select-all cover rows not loaded yet: it resolves with the id of every row that passes the query, which has the fields of `ServerBlockRequest` without `startRow` and `endRow`. With `selectAllScope: 'all'` its filters and search are empty. It is not called for server-side groups or when `selectAllScope` is `'page'`. If it fails, the rows loaded stay selected. |
+| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]`, `quickSearch: string`, `groupColumns: ColumnKey[]`, and for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`. |
+| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
 | `ServerGroup` | `key: unknown` (`null` for empty cells), `count: number`, `aggregates?: Record<ColumnKey, unknown>`. |
 | `ServerAggregate` | `colKey: ColumnKey`, `fn: 'sum' \| 'avg' \| 'min' \| 'max' \| 'count'`, and with `customAggregates` also `'first' \| 'last' \| 'distinctCount' \| 'custom'`. |
 
@@ -2281,7 +2330,7 @@ The React grid does not use the dependency graph. It evaluates each visible cell
 | `normalizeRange(range)` | Returns `{ minRow, maxRow, minCol, maxCol }`. |
 | `isCellInRanges(rowIndex, colIndex, ranges)` | Hit test. |
 | `computeSelectionStats(ranges, getValue)` | Returns `{ count, numericCount, sum, avg, min, max }`. Overlapping ranges count each cell once. |
-| `computeSmartFill(sourceRange, targetRange, getValue)` | Returns `FillCellResult[]` (`{ rowIndex, colIndex, value }`). Continues numeric progressions, ISO dates and `Date` values (daily or monthly), weekday and month names, text with a trailing number, and shifts relative formula references. Anything else repeats the source cyclically. |
+| `computeSmartFill(sourceRange, targetRange, getValue, rule?)` | Returns `FillCellResult[]` (`{ rowIndex, colIndex, value }`). Continues numeric progressions, ISO dates and `Date` values (daily or monthly), weekday and month names, text with a trailing number, and shifts relative formula references. Anything else repeats the source cyclically. `rule` is a `FillRule`, asked first for each cell. |
 | `serializeRangeToTSV(range, getValue, headers?)` | Tab-separated text with Excel-style quoting. |
 | `parseClipboardMatrix(text)` | Parses quoted tab-separated text into `string[][]`. |
 | `isUnreadableEntry(value, column)` | True when a number or date column holds text that could not be read as one. Formulas, empty text and values that are not text give false. |
@@ -3062,6 +3111,15 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `opRegex` | Matches regex |
 | `copy` | Copy |
 | `copyWithHeaders` | Copy with headers |
+| `copyRows` | Copy selected rows |
+| `columnTotal` | Total |
+| `totalNone` | None |
+| `totalMedian` | Median |
+| `totalStdDev` | Standard deviation |
+| `totalVariance` | Variance |
+| `totalRange` | Range |
+| `totalDistinct` | Distinct count |
+| `totalUnique` | Unique values |
 | `cut` | Cut |
 | `paste` | Paste |
 | `clearCells` | Clear cells |

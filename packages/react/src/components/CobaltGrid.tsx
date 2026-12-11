@@ -62,6 +62,7 @@ import { useFind } from './grid/useFind.js';
 import {
   GridRowView,
   type CellRendererParams,
+  type GroupRowRendererParams,
   type CobaltGridColumn,
   type EditMove,
   type RowContext,
@@ -77,6 +78,8 @@ import { useSheetTools, type SheetToolProps } from '../hooks/useSheetTools.js';
 import { SheetDialogHost } from './grid/sheetDialogHost.js';
 import { FormulaRefsHost, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
+import { selectedRowRanges, selectedRowsText } from './grid/copyRows.js';
+import { fillDownExtent, fillFromEdge } from './grid/fillRules.js';
 import { writeClipboardText } from '@cobalt-grid/core/internal';
 import type {
   CopyBeforeParams,
@@ -227,6 +230,12 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   getCalculatedColumns: () => CalculatedColumn[];
   /** The grid's `context` prop, as it is now. For callbacks that are given `api` but not `context`. */
   getContext: () => unknown;
+  /**
+   * Copies the selected rows to the clipboard as tab-separated text, in view order, with the visible
+   * columns. Selected rows on other pages, and group rows, are left out. `onBeforeCopy` can stop it.
+   * Resolves with true when the text reached the clipboard.
+   */
+  copySelectedRows: (options?: { headers?: boolean }) => Promise<boolean>;
 }
 
 export interface ContextMenuParams<T = Record<string, unknown>> {
@@ -328,6 +337,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   showGroupPanel?: boolean;
   enableContextMenu?: boolean;
   enableColumnMenu?: boolean;
+  /** Adds a Total entry to the column menu, to choose the total a column shows on group rows and in totals rows */
+  enableColumnTotals?: boolean;
   enableCharts?: boolean;
   enableRowSelection?: boolean;
   enableRowDrag?: boolean;
@@ -355,6 +366,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   /** Extra controls rendered at the end of the toolbar */
   toolbarExtras?: React.ReactNode;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
+  /** Draws the label of a group row, or of a tree parent that is a group, in place of the field, value and count. The chevron stays. Called once for the row, not per column. Use a column's `groupCellRenderer` for the aggregate cells. */
+  groupRowRenderer?: (params: GroupRowRendererParams<T>) => React.ReactNode;
   renderDetailRow?: (row: GridRow<T>) => React.ReactNode;
   /** Append custom entries to the cell context menu */
   getContextMenuItems?: (params: ContextMenuParams<T>) => MenuEntry[];
@@ -416,6 +429,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   processPasteValue?: UseCobaltGridOptions<T>['processPasteValue'];
   /** Let a paste past the last row add rows. See `UseCobaltGridOptions`. */
   pasteAddsRows?: UseCobaltGridOptions<T>['pasteAddsRows'];
+  /** Your own fill rule. See `UseCobaltGridOptions`. */
+  fillOperation?: UseCobaltGridOptions<T>['fillOperation'];
 }
 
 // Declared apart so these props do not touch the list above
@@ -584,6 +599,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     showGroupPanel = false,
     enableContextMenu = true,
     enableColumnMenu = true,
+    enableColumnTotals = false,
     enableCharts = true,
     enableRowSelection = false,
     enableRowDrag = false,
@@ -604,6 +620,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     renderFormulaBar,
     renderStatusBar,
     renderCell,
+    groupRowRenderer,
     renderDetailRow,
     getContextMenuItems,
     onGridReady,
@@ -952,6 +969,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     rowSpacing: gridOptions.rowSpacing,
     selectionMode: gridOptions.selectionMode,
     isRowSelectable: gridOptions.isRowSelectable,
+    selectAllScope: gridOptions.selectAllScope,
+    groupSelectsChildren: gridOptions.groupSelectsChildren,
     maxCanvas: maxCanvasHeight(zoom),
     getBodyHeight: () => bodyHeightRef.current,
     onScrollTop: (top) => setScroll((prev) => (prev.top === top ? prev : { ...prev, top })),
@@ -1573,6 +1592,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       addCalculatedColumn: (column: CalculatedColumn) => calcRef.current.addAsync(column),
       removeCalculatedColumn: (key: string) => calcRef.current.remove(key),
       getCalculatedColumns: () => calcRef.current.specs,
+      copySelectedRows: (options?: { headers?: boolean }) => copySelectedRowsRef.current(options?.headers === true),
     };
     return new Proxy(target, {
       get(obj, prop: string) {
@@ -1703,6 +1723,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getSpan = spanMap ? (r, c) => spanMap.get(`${r}:${c}`) : () => undefined;
   rowCtx.getColumnTitle = (key) => state.columns.find((c) => c.key === key)?.title ?? key;
   rowCtx.renderCell = renderCell;
+  rowCtx.renderGroupRow = groupRowRenderer;
   rowCtx.renderDetailRow = renderDetailRow;
   rowCtx.renderLoadingCell = renderLoadingCell;
   rowCtx.context = context;
@@ -1985,6 +2006,21 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (isFormField(e.target)) return;
     const hit = cellFromEvent(e.target);
     if (!hit) return;
+    if (hit.fill && enableFillHandle) {
+      // Double-clicking the fill handle fills down as far as the data beside the block goes
+      const s = stateRef.current;
+      const cur = s.selectionRanges[s.selectionRanges.length - 1];
+      const fill = cur && fillDownExtent(normalizeRect(cur), s.visibleColumns.length, (r, c) => {
+        const at = s.visibleRows[r];
+        const col = s.visibleColumns[c];
+        return at && col && at.kind !== 'group' && at.kind !== 'detail' ? getCellValue(at, col) : undefined;
+      });
+      if (fill) {
+        cellEditing.reportFill(applySmartFill(fill.source, fill.target));
+        engine.setSelectionRanges([fill.target]);
+      }
+      return;
+    }
     const row = stateRef.current.visibleRows[hit.ri];
     if (row && onRowDoubleClicked) onRowDoubleClicked(row, hit.ri);
     if (row && !row.total && (row.kind === 'group' || (row.hasChildren && hit.ci === 0))) {
@@ -2049,6 +2085,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const text = copyRangeToTSV(range, withHeaders, true);
     const hook = kind === 'copy' ? props.onBeforeCopy : props.onBeforeCut;
     return hook?.({ text, range }) === false ? null : text;
+  };
+  /** Copies the selected rows on show. False when none is on show, `onBeforeCopy` stopped it or the browser refused. */
+  const copySelectedRowsRef = useRef<(headers: boolean) => Promise<boolean>>(async () => false);
+  copySelectedRowsRef.current = async (headers) => {
+    const found = selectedRowsText(stateRef.current, (range, h) => copyRangeToTSV(range, h, true), headers);
+    if (!found || props.onBeforeCopy?.({ text: found.text, range: found.range }) === false) return false;
+    return copyText(found.text);
   };
   /** Blanks cells unless `onBeforeDelete` stops it */
   const deleteCells = (ranges: CellRange[]) => {
@@ -2274,17 +2317,23 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
       return;
     }
-    if (act('fillDown', mod && lower === 'd') && last) {
-      // Fill down from the first row of the range
-      const n = normalizeRect(last);
-      if (n.r1 > n.r0) {
+    const way = act('fillDown', mod && lower === 'd' && !e.shiftKey)
+      ? 'down'
+      : !mod
+        ? null
+        : lower === 'd' && e.shiftKey
+          ? 'up'
+          : lower === 'r'
+            ? e.shiftKey
+              ? 'left'
+              : 'right'
+            : null;
+    if (way && last) {
+      // Ctrl+D fills down from the first row, Ctrl+R right from the first column. Shift fills up and left.
+      const fill = fillFromEdge(normalizeRect(last), way);
+      if (fill) {
         e.preventDefault();
-        cellEditing.reportFill(
-          applySmartFill(
-            { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r0, colIndex: n.c1 } },
-            { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r1, colIndex: n.c1 } }
-          )
-        );
+        cellEditing.reportFill(applySmartFill(fill.source, fill.target));
       }
       return;
     }
@@ -2299,7 +2348,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           return;
         }
       }
-      if (selectsRows && row && row.kind !== 'group') {
+      if (selectsRows && row && (row.kind !== 'group' || engine.getGroupSelection(row) !== null)) {
         e.preventDefault();
         rowCtx.toggleRowSelected(row, active.rowIndex, e.shiftKey);
         return;
@@ -2408,6 +2457,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   for (const item of rowRange.items) {
     const row = state.visibleRows[item.index];
     const isDetail = row?.kind === 'detail';
+    const groupSel = row ? engine.getGroupSelection(row) : null;
     const styling = row && rowStyling ? rowStyling(row) : null;
     bodyRows.push(
       <GridRowView<T>
@@ -2423,7 +2473,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         editingCol={editing && editing.rowIndex === item.index ? editing.colIndex : -1}
         rangeKey={isDetail ? '' : rowRangeKey(rects, item.index)}
         fillCol={fillRow === item.index ? fillColIndex : -1}
-        selected={row ? state.selectedRowIds.has(row.id) : false}
+        selected={row ? (groupSel ? groupSel === 'all' : state.selectedRowIds.has(row.id)) : false}
+        partial={groupSel ? groupSel === 'some' : undefined}
         dragOver={row ? dragOverRowId === row.id : false}
         masterExpanded={row ? state.expandedMasterRows.has(row.id) : false}
         remote={row ? remoteByRow.get(String(row.id)) : undefined}
@@ -2526,6 +2577,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           if (text !== null) write(text);
         },
       },
+      ...(selectedRowRanges(s).length > 0
+        ? [{ key: 'copyRows', label: t('copyRows'), onSelect: () => void copySelectedRowsRef.current(false) }]
+        : []),
       {
         key: 'cut',
         label: t('cut'),
@@ -2947,6 +3001,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             onAutoSize={(key) => autoSizeColumns([key])}
             onAutoSizeAll={() => autoSizeColumns()}
             onClose={closePopover}
+            chooseTotal={enableColumnTotals}
             transformItems={
               columnMenuItems
                 ? (defaults) =>
@@ -3191,10 +3246,11 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
   );
 }
 
-export type { CellRendererParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams } from './grid/GridRow.js';
+export type { CellRendererParams, GroupRowRendererParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams } from './grid/GridRow.js';
 export type { HeaderComponentParams } from './grid/HeaderComponent.js';
 export type { MenuEntry } from './grid/Menus.js';
 export type { ExportOptions } from './grid/exportSelection.js';
+export type { FillOperationParams } from './grid/fillRules.js';
 export type {
   CopyBeforeParams,
   DeleteBeforeParams,
