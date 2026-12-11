@@ -46,6 +46,7 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
 import { chartPart, findPart, menusPart } from './lazyParts.js';
 import { heldBarPart } from './grid/heldBarPart.js';
+import { useRecordForm } from './grid/useRecordForm.js';
 import { useFind } from './grid/useFind.js';
 import {
   GridRowView,
@@ -133,6 +134,17 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
    */
   exportAs: (format: ExportFormat, filenameOrOptions?: string | ExportOptions) => Promise<void>;
   startEditing: (rowIndex: number, colIndex: number) => void;
+  /**
+   * Opens a form for one record, with a field for each column. Saving writes the changed fields as one
+   * undo step through `onBeforeCellChange`, `checkEdits` and the column validators, which always block
+   * here. Fields that cannot be edited are shown and not changed.
+   */
+  editRecord: (rowId: RowId) => void;
+  /**
+   * Opens a form for a new record. It is checked in the same way, then added as one undo step. `defaults`
+   * is what the record starts from. A grid of server-side rows needs a data source with `addRows`.
+   */
+  addRecord: (defaults?: Partial<T>) => void;
   /** Sets how large the sheet is drawn, from `0.5` to `2`. With a `zoom` prop it only fires `onZoomChange`. */
   setZoom: (zoom: number) => void;
   focus: () => void;
@@ -953,6 +965,18 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   editingRef.current = cellEditing;
   const { commitEdit, cancelEdit, reportFill } = cellEditing;
 
+  // ---------- Record form ----------
+  const recordForm = useRecordForm<T>({
+    hook,
+    coerce: coerceInput,
+    enableFormulas: props.enableFormulas !== false,
+    beforeChange: props.onBeforeCellChange,
+    unreadable: (col) => t(unreadableKey(col)),
+    showNotice,
+    t,
+  });
+  const openRecord = recordForm.open;
+
   // ---------- Clipboard ----------
   // The clipboard hooks are read when they run, so a new function each render does not remake the callbacks
   const propsRef = useRef(props);
@@ -1191,6 +1215,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       startEditing: (rowIndex: number, colIndex: number) => {
         startEditing(rowIndex, colIndex);
       },
+      editRecord: (rowId: RowId) => openRecord({ mode: 'edit', rowId }),
+      addRecord: (defaults?: Partial<T>) => openRecord({ mode: 'add', defaults }),
       setZoom,
       focus: focusGrid,
       find: (text: string) => findRef.current.find(text),
@@ -1207,7 +1233,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return prop in obj || prop in hookRef.current;
       },
     }) as unknown as CobaltGridApi<T>;
-  }, [autoSizeColumns, engine, exportAs, focusGrid, scrollToCell, setZoom, startEditing]);
+  }, [autoSizeColumns, engine, exportAs, focusGrid, openRecord, scrollToCell, setZoom, startEditing]);
 
   const readyFired = useRef(false);
   useEffect(() => {
@@ -2416,6 +2442,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         {announcement}
       </div>
       {find.open && FindBar && <FindBar {...find.bar} t={t} locale={gridOptions.locale} />}
+      {recordForm.element}
       {HeldBar && hook.heldEdits.count > 0 && <HeldBar held={hook.heldEdits} t={t} onSave={() => void hook.saveEdits()} onRevert={hook.revertEdits} />}
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
       <RemoteCursorAnnouncer cursors={remoteCursors} t={t} />

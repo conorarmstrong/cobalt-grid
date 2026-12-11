@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GridRow } from '@cobalt-grid/core';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
+import { recordFormPart } from '../components/grid/useRecordForm.js';
 import { heldBarPart } from '../components/grid/heldBarPart.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
 
@@ -11,6 +12,7 @@ type Props = CobaltGridProps<Rec>;
 
 beforeAll(async () => {
   await heldBarPart.preload();
+  await recordFormPart.preload();
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
@@ -273,5 +275,95 @@ describe('checkEdits', () => {
     const input = openEditor(m, 0, 0);
     enter(input);
     expect(checkEdits).not.toHaveBeenCalled();
+  });
+});
+
+describe('record form', () => {
+  const dialog = (m: ReturnType<typeof mount>) => q<HTMLFormElement>(m.container.ownerDocument.body, '.cg-item-editor form');
+  const field = (name: string) => q<HTMLInputElement>(document.body, `.cg-item-editor [name="${name}"]`) as HTMLInputElement;
+  const submit = async () =>
+    act(async () => {
+      q<HTMLFormElement>(document.body, ".cg-item-editor form")!.requestSubmit();
+    });
+  const open = async (m: ReturnType<typeof mount>, fn: () => void) => {
+    await act(async () => {
+      fn();
+      await Promise.resolve();
+    });
+  };
+
+  it('edits a record as one undo step', async () => {
+    const onCellValueChanged = vi.fn();
+    const m = mount({ onCellValueChanged });
+    await open(m, () => m.api.editRecord(1));
+    expect(dialog(m)).not.toBeNull();
+    expect(field('name').value).toBe('Alice');
+    typeInto(field('name'), 'Zed');
+    typeInto(field('qty'), '11');
+    await submit();
+    expect(data(m, 1)).toMatchObject({ name: 'Zed', qty: 11 });
+    expect(dialog(m)).toBeNull();
+    expect(onCellValueChanged).toHaveBeenCalledTimes(1);
+    act(() => m.api.undo());
+    expect(data(m, 1)).toMatchObject({ name: 'Alice', qty: 10 });
+  });
+
+  it('blocks an invalid entry and keeps the form open', async () => {
+    const columns: CobaltGridColumn<Rec>[] = [
+      { key: 'name', title: 'Name', width: 120, editable: true, validators: [(v) => (v === 'bad' ? 'Nope' : true)] },
+    ];
+    const m = mount({ columns });
+    await open(m, () => m.api.editRecord(1));
+    typeInto(field('name'), 'bad');
+    await submit();
+    expect(data(m, 1).name).toBe('Alice');
+    expect(q(document.body, '.cg-item-editor [role="alert"]')?.textContent).toContain('Nope');
+  });
+
+  it('waits for checkEdits and shows its message', async () => {
+    const checkEdits = vi.fn().mockResolvedValueOnce('Taken').mockResolvedValueOnce(undefined);
+    const m = mount({ checkEdits });
+    await open(m, () => m.api.editRecord(1));
+    typeInto(field('name'), 'Zed');
+    await submit();
+    expect(checkEdits.mock.calls[0][0].source).toBe('record');
+    expect(q(document.body, '.cg-item-editor [role="alert"]')?.textContent).toBe('Taken');
+    expect(data(m, 1).name).toBe('Alice');
+    await submit();
+    expect(data(m, 1).name).toBe('Zed');
+    expect(dialog(m)).toBeNull();
+  });
+
+  it('adds a record as one undo step, after the check', async () => {
+    const checkEdits = vi.fn().mockResolvedValue(undefined);
+    const m = mount({ checkEdits });
+    await open(m, () => m.api.addRecord({ id: 9 }));
+    typeInto(field('name'), 'Newt');
+    typeInto(field('qty'), '4');
+    await submit();
+    expect(checkEdits.mock.calls[0][0].source).toBe('add');
+    expect(data(m, 9)).toMatchObject({ name: 'Newt', qty: 4 });
+    act(() => m.api.undo());
+    expect(m.api.engine.getRowById(9)).toBeUndefined();
+  });
+
+  it('refuses an add when onBeforeCellChange refuses', async () => {
+    const m = mount({ onBeforeCellChange: () => false });
+    await open(m, () => m.api.addRecord({ id: 9 }));
+    typeInto(field('name'), 'Newt');
+    await submit();
+    expect(m.api.engine.getRowById(9)).toBeUndefined();
+    expect(dialog(m)).not.toBeNull();
+  });
+
+  it('closes on Escape without writing', async () => {
+    const m = mount();
+    await open(m, () => m.api.editRecord(1));
+    typeInto(field('name'), 'Zed');
+    act(() => {
+      dialog(m)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(dialog(m)).toBeNull();
+    expect(data(m, 1).name).toBe('Alice');
   });
 });
