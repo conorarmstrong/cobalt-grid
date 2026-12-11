@@ -1,3 +1,4 @@
+import { toISODate } from '@cobalt-grid/core';
 import type {
   CellMutation,
   RowsChangedEvent,
@@ -1605,8 +1606,8 @@ export class SyncClient<T = Record<string, unknown>> {
   private toWire(col: TableColumn | undefined, value: unknown): WireScalar {
     if (value === undefined || value === null) return null;
     if (value instanceof Date) {
-      const iso = value.toISOString();
-      return col?.type === 'date' ? iso.slice(0, 10) : iso;
+      if (Number.isNaN(value.getTime())) return null;
+      return col?.type === 'date' ? toISODate(value) : value.toISOString();
     }
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
     return String(value);

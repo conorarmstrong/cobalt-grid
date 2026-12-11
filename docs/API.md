@@ -252,7 +252,8 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `comparator` | `(a, b, rowA, rowB) => number` | built-in | Custom sort. Blank values are placed before the comparator is called. |
 | `aggFunc` | `AggregationFnName \| CustomAggregationFn<T>` | none | Aggregate shown on group rows. Pivot value columns carry their own `aggFunc`. |
 | `options` | `SelectOption[]` | none | Choices for `select` and `badge`. |
-| `currency` | `string` | `'USD'` | ISO currency code for `currency`. |
+| `currency` | `string` | grid's `currency`, then `'USD'` | ISO currency code for `currency`. |
+| `locale` | `string` | grid's `locale` | BCP 47 locale for this column's numbers and dates, such as `'en-IE'`. Numbers typed and pasted are read the same way. |
 | `decimals` | `number` | `2` currency, `1` percent, none for number | Fraction digits. |
 | `sparkline` | `SparklineConfig` | line chart | Options for `sparkline`. |
 | `validators` | `CellValidator<T>[]` | none | Checked after each committed edit. See below. |
@@ -909,7 +910,7 @@ These pure functions power the engine and can be used on their own.
 | Function | Description |
 | --- | --- |
 | `getCellValue(row, column)` | Raw value through `valueGetter`, `field` or `key`, with dot-path support. |
-| `formatCellValue(value, row, column)` | Display text. `valueFormatter` first, then the data type formatter (en-US number and currency formats, ISO dates, `true` or `false`). |
+| `formatCellValue(value, row, column)` | Display text. `valueFormatter` first, then the data type formatter (`true` or `false`, numbers, currency and dates). Uses the column's `locale`, or en-US numbers and `yyyy-mm-dd` dates without one. |
 | `filterRows(rows, columns, filters, compoundFilter, quickSearch, searchCache?)` | Applies column filters, the compound filter and quick search. |
 | `compileColumnFilter(filter, column)` | Turns a filter into a reusable predicate. |
 | `evaluateColumnFilter(row, filter, columnMap)`, `evaluateCompoundFilter(row, compound, columnMap)` | One-off evaluation against a `Map<string, ColumnDef>`. |
@@ -948,7 +949,7 @@ All functions are pure and run in the browser or Node. None need a third-party l
 | `includeHeaders` | `boolean` | `true` | Write a header row. |
 | `formatted` | `boolean` | `false` | Use display text instead of raw values. |
 | `delimiter` | `string` | `','` | Field separator. |
-| `sanitizeFormulas` | `boolean` | `false` | Prefix `'` to text cells that start with `=`, `+`, `-`, `@`, tab or carriage return, which blocks spreadsheet formula injection. Numbers are left alone. |
+| `sanitizeFormulas` | `boolean` | `true` | Prefix `'` to text cells that start with `=`, `+`, `-`, `@`, tab or carriage return, which blocks spreadsheet formula injection. Numbers are left alone. |
 | `bom` | `boolean` | `false` | Prepend a UTF-8 byte order mark so Excel detects the encoding. |
 
 `TableTextOptions`: `formatted?: boolean`, default `true`. `CsvImportOptions`: `delimiter?: string` (a single character, or `'auto'`; default `','`), `hasHeaders?: boolean` (default `true`), `inferTypes?: boolean` (default `false`).

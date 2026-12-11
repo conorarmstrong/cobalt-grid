@@ -55,7 +55,7 @@ export interface CobaltGridHandle<T extends Data = Data> {
   exportJSON(): string;
   exportXLSX(): Uint8Array;
   exportPDF(): Uint8Array;
-  loadFromUrl(url: string): Promise<void>;
+  loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
 }
 

@@ -14,6 +14,7 @@ import {
   isFormulaError,
   parseClipboardMatrix,
   coercePastedValue,
+  numberToEditText,
   serializeRangeToTSV,
   isCellEditable,
   validateGridRows,
@@ -252,6 +253,15 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     }
   }, [engine, options.rows, sheet, stable]);
 
+  // Before the columns effect, so new columns take the new format. An engine you own keeps its own unless you set one.
+  const { locale, currency } = options;
+  const formatSeen = useRef(false);
+  useEffect(() => {
+    if (locale === undefined && currency === undefined && !ownsEngine && !formatSeen.current) return;
+    formatSeen.current = true;
+    engine.setFormat({ locale, currency });
+  }, [engine, ownsEngine, locale, currency]);
+
   useEffect(() => {
     if (options.columns !== prevColsRef.current) {
       prevColsRef.current = options.columns;
@@ -437,7 +447,13 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const copyRangeToTSV = useCallback(
     (range: CellRange, includeHeaders = false): string => {
       const headers = includeHeaders ? state.visibleColumns.map((c) => c.title) : undefined;
-      return serializeRangeToTSV(range, getEvaluatedValue, headers);
+      const cols = state.visibleColumns;
+      const copied = (r: number, c: number): unknown => {
+        const v = getEvaluatedValue(r, c);
+        // In the form the column's locale reads back, so a paste gives the same number
+        return typeof v === 'number' ? numberToEditText(v, cols[c]?.locale) : v;
+      };
+      return serializeRangeToTSV(range, copied, headers);
     },
     [getEvaluatedValue, state.visibleColumns]
   );

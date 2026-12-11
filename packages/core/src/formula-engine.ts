@@ -9,8 +9,9 @@
  *
  * Dates are Excel serial numbers (1900 date system, including the historic
  * 1900-02-29 quirk). ISO date strings and JS Date objects are accepted as
- * inputs wherever a date is expected. Date objects are read in UTC.
+ * inputs wherever a date is expected. Date objects are read as the calendar day they show.
  */
+import { toWallClockMs } from './dates.js';
 
 export type FormulaErrorCode =
   | '#DIV/0!'
@@ -773,7 +774,7 @@ function parseDateText(s: string): number | null {
 function dateObjToSerial(d: Date): number {
   const t = d.getTime();
   if (Number.isNaN(t)) throw VALUE_ERR('Invalid date');
-  return t / MS_DAY + EXCEL_EPOCH_OFFSET;
+  return (toWallClockMs(d) as number) / MS_DAY + EXCEL_EPOCH_OFFSET;
 }
 
 function firstOf(v: unknown): unknown {
@@ -3047,6 +3048,44 @@ function firstError(args: unknown[]): FormulaError | null {
   return null;
 }
 
+/** A sheet name that reaches outside the workbook, such as `[book.xlsx]S` or a file path. */
+const EXTERNAL_SHEET = /[[\]\\/:?*|]/;
+
+/**
+ * True when a formula uses only built-in functions and cells in the same workbook, so it cannot
+ * fetch anything or run a command when a spreadsheet program opens it.
+ */
+export function isSelfContainedFormula(formula: string): boolean {
+  let ast: ASTNode;
+  try {
+    ast = parserOnly.parse(formula);
+  } catch {
+    return false;
+  }
+  const ok = (node: ASTNode): boolean => {
+    switch (node.type) {
+      case 'Cell':
+      case 'Range':
+        return node.sheet === undefined || !EXTERNAL_SHEET.test(node.sheet);
+      case 'Unary':
+      case 'Percent':
+        return ok(node.expr);
+      case 'Binary':
+        return ok(node.left) && ok(node.right);
+      case 'Call':
+        return (
+          (Object.hasOwn(BUILTIN_FORMULA_FUNCTIONS, node.name) || REFERENCE_FUNCTIONS.has(node.name)) &&
+          node.args.every(ok)
+        );
+      case 'Array':
+        return node.rows.every((r) => r.every(ok));
+      default:
+        return true;
+    }
+  };
+  return ok(ast);
+}
+
 /**
  * Stateful Formula Engine with AST caching, DAG dependency tracking,
  * circular reference detection, memoised evaluation and custom function registration.
@@ -3666,3 +3705,6 @@ export class FormulaEngine {
     }
   }
 }
+
+/** Parses for `isSelfContainedFormula`. Its cache is shared by every export. */
+const parserOnly = new FormulaEngine();

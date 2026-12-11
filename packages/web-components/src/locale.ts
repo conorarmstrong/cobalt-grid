@@ -20,6 +20,7 @@ export const DEFAULT_LOCALE = {
   nextPage: 'Next page',
   lastPage: 'Last page',
   noRows: 'No rows to show',
+  loadError: 'Could not load rows',
   noMatches: 'No rows match the current filters',
   sortAsc: 'Sort ascending',
   sortDesc: 'Sort descending',

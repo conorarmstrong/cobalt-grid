@@ -10,6 +10,7 @@ import {
   exportToXlsxBytes,
   isTreeAggregateCell,
   isFormulaError,
+  numberToEditText,
   type CellRange,
   type ColumnDef,
   type GridRow,
@@ -71,7 +72,7 @@ function firstChangedKey(a: Record<string, unknown>, b: Record<string, unknown>)
  */
 export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends HTMLElement {
   public static get observedAttributes(): string[] {
-    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'row-height'];
+    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'row-height', 'locale', 'currency'];
   }
 
   private shadow: ShadowRoot;
@@ -153,6 +154,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     }
 
     // Hydrate from <script type="application/json"> if present
+    let inlineError: unknown;
     const jsonScript = this.querySelector('script[type="application/json"]');
     if (jsonScript && jsonScript.textContent) {
       try {
@@ -160,13 +162,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         if (Array.isArray(parsed.columns)) this.engine.setColumns(parsed.columns);
         if (Array.isArray(parsed.rows)) this.engine.setRows(parsed.rows);
         this.bindLoaded();
-      } catch {
-        // Ignore malformed inline JSON
+      } catch (err) {
+        inlineError = err;
       }
     }
 
     this.syncAttributes();
     this.render();
+    if (inlineError !== undefined) this.failLoad(inlineError, null);
 
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => this.paint());
@@ -200,10 +203,18 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.render();
   }
 
+  private appliedFormat = '|';
   private appliedQs: string | null = null;
   private appliedPagination = '';
 
   private syncAttributes(): void {
+    const locale = this.getAttribute('locale') ?? undefined;
+    const currency = this.getAttribute('currency') ?? undefined;
+    const format = `${locale ?? ''}|${currency ?? ''}`;
+    if (format !== this.appliedFormat) {
+      this.appliedFormat = format;
+      this.engine.setFormat({ locale, currency });
+    }
     // Apply an attribute only when it changed, so runtime state is not reverted
     const qs = this.getAttribute('quick-search');
     if (qs !== this.appliedQs) {
@@ -269,11 +280,37 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   private loadedSrc: string | null = null;
   private autoColumns = false;
 
-  public async loadFromUrl(url: string): Promise<void> {
+  private loadToken = 0;
+  private lastLoadError: Error | null = null;
+
+  /** Why the last load failed, or null. A failed load keeps the rows already shown. */
+  public get loadError(): Error | null {
+    return this.lastLoadError;
+  }
+
+  private failLoad(err: unknown, url: string | null): void {
+    const error = err instanceof Error ? err : new Error(String(err));
+    this.lastLoadError = error;
+    if (this.shellMounted) {
+      this.render();
+      this.liveEl.textContent = this.tr('loadError');
+    }
+    this.emit('cobalt-load-error', { url, error, message: error.message });
+  }
+
+  /**
+   * Loads rows from a URL. Resolves true when they are in the grid. On any failure it resolves
+   * false, raises `cobalt-load-error`, sets `loadError` and shows a message in the grid.
+   */
+  public async loadFromUrl(url: string): Promise<boolean> {
     this.loadedSrc = url;
+    const token = ++this.loadToken;
     try {
       const res = await fetch(url);
+      if (res.ok === false) throw new Error(`The server answered ${res.status}`);
       const data = await res.json();
+      // A newer load has started, so this answer is out of date
+      if (token !== this.loadToken) return false;
       if (Array.isArray(data)) {
         if (data.length > 0 && (this.autoColumns || this.engine.getState().columns.length === 0)) {
           const editable = this.hasAttribute('editable');
@@ -294,9 +331,19 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
           this.autoColumns = false;
         }
         this.engine.setRows(data.rows);
+      } else {
+        throw new Error('Expected an array of rows, or an object with a rows array');
       }
-    } catch {
-      // Network error ignored gracefully
+      this.lastLoadError = null;
+      if (this.shellMounted) this.render();
+      this.emit('cobalt-load', { url, rowCount: this.engine.getState().rawRows.length });
+      return true;
+    } catch (err) {
+      if (token !== this.loadToken) return false;
+      // So that setting the same address again tries again
+      this.loadedSrc = null;
+      this.failLoad(err, url);
+      return false;
     }
   }
 
@@ -692,7 +739,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   private makeEditor(row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string): HTMLInputElement {
     const raw = this.displayValue(row, col);
-    const rawText = raw == null ? '' : String(raw);
+    const rawText = raw == null ? '' : typeof raw === 'number' ? numberToEditText(raw, col.locale) : String(raw);
     const finish = () => {
       this.editing = null;
     };
@@ -901,9 +948,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.pager.update(state);
 
     const empty = rowCount === 0 && !state.serverSide.enabled;
+    const failed = this.lastLoadError !== null && state.totalRowCount === 0;
     this.overlayEl.hidden = !empty;
     this.overlayEl.style.top = `${this.header.el.offsetHeight || FALLBACK_HEADER}px`;
-    this.overlayEl.textContent = empty ? (state.totalRowCount === 0 ? t('noRows') : t('noMatches')) : '';
+    this.overlayEl.textContent = !empty ? '' : failed ? t('loadError') : t(state.totalRowCount === 0 ? 'noRows' : 'noMatches');
 
     this.statusRows.replaceChildren();
     const strong = el('strong');

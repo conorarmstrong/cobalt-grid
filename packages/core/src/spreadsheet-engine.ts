@@ -1,3 +1,5 @@
+import { toISODate, toWallClockMs } from './dates.js';
+import { normalizeNumberText } from './number-format.js';
 import { shiftFormulaReferences } from './formula-engine.js';
 import type {
   CellAddress,
@@ -333,7 +335,8 @@ function linear(len: number, first: number, last: number, step: number, make: (n
 
 function toUtcDays(v: unknown): number | null {
   if (v instanceof Date) {
-    return Number.isNaN(v.getTime()) ? null : Math.floor(v.getTime() / MS_PER_DAY);
+    const t = toWallClockMs(v);
+    return t === null ? null : Math.floor(t / MS_PER_DAY);
   }
   if (typeof v === 'string') {
     const m = ISO_DATE_RE.exec(v);
@@ -532,7 +535,7 @@ export function computeSmartFill(
 function clipboardCell(val: unknown): string {
   if (val === null || val === undefined) return '';
   if (val instanceof Date) {
-    return Number.isNaN(val.getTime()) ? '' : val.toISOString().slice(0, 10);
+    return toISODate(val) ?? '';
   }
   const s = String(val);
   // Excel style: cells holding tabs, line breaks or quotes are wrapped in quotes with "" escaping.
@@ -639,10 +642,7 @@ function parseDateInput(raw: string): string | null {
   } else if (us) {
     [m, d, y] = [Number(us[1]), Number(us[2]), Number(us[3])];
   } else if (/^\d{4}-\d{2}-\d{2}[T ]/.test(s)) {
-    const t = new Date(s);
-    if (Number.isNaN(t.getTime())) return null;
-    // Without a zone the text is local time, so keep its own calendar date.
-    return /(Z|[+-]\d{2}(:?\d{2})?)$/i.test(s) ? t.toISOString().slice(0, 10) : s.slice(0, 10);
+    return toISODate(s);
   } else {
     const t = new Date(s);
     if (Number.isNaN(t.getTime()) || !MONTH_NAME.test(s)) return null;
@@ -673,7 +673,8 @@ export function coercePastedValue<T = Record<string, unknown>>(
         s = paren[1];
       }
       const hasPercent = s.includes('%');
-      s = s.replace(CURRENCY_SYMBOLS, '').replace(/[%\s,]/g, '').replace(/−/g, '-');
+      s = normalizeNumberText(s.replace(CURRENCY_SYMBOLS, '').replace(/[%\s]/g, ''), column.locale);
+      s = s.replace(/,/g, '').replace(/−/g, '-');
       const n = Number(s);
       if (s === '' || !Number.isFinite(n)) return raw;
       const signed = negative ? -n : n;

@@ -657,6 +657,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   );
 
   // ---------- Export ----------
+  const formulasRef = useRef(true);
+  formulasRef.current = props.enableFormulas !== false;
   const exportAs = useCallback((format: ExportFormat, filename?: string) => {
     const s = stateRef.current;
     // Formulas leave as A1 text for the layout of the export, in every format
@@ -671,7 +673,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     } else if (format === 'json') {
       downloadBlob(new Blob([exportToJSON(rows, cols)], { type: 'application/json' }), `${base}.json`);
     } else if (format === 'xlsx') {
-      const bytes = exportToXlsxBytes(rows, cols, 'Data');
+      const bytes = exportToXlsxBytes(rows, cols, { sheetName: 'Data', formulas: formulasRef.current ? 'safe' : 'none' });
       downloadBlob(
         new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
         `${base}.xlsx`

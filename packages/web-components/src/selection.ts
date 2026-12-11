@@ -1,4 +1,4 @@
-import { serializeRangeToTSV, type CellAddress, type CellRange } from '@cobalt-grid/core';
+import { numberToEditText, serializeRangeToTSV, type CellAddress, type CellRange } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import type { Rect } from './layout.js';
 
@@ -213,7 +213,12 @@ export class SelectionController<T extends Record<string, unknown>> {
   public copyText(range: CellRange, withHeaders: boolean): string {
     const s = this.ctx.engine.getState();
     const headers = withHeaders ? s.visibleColumns.map((c) => c.title) : undefined;
-    return serializeRangeToTSV(range, (r, c) => this.ctx.evaluateCell(r, c), headers);
+    const cols = this.ctx.engine.getState().visibleColumns;
+    const value = (r: number, c: number): unknown => {
+      const v = this.ctx.evaluateCell(r, c);
+      return typeof v === 'number' ? numberToEditText(v, cols[c]?.locale) : v;
+    };
+    return serializeRangeToTSV(range, value, headers);
   }
 
   public copyHtml(range: CellRange, withHeaders: boolean): string {

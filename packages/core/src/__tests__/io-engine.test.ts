@@ -453,7 +453,7 @@ describe('CSV', () => {
       row('4', { a: '@cmd', n: 4 }),
       row('5', { a: 'safe', n: 5 }),
     ];
-    const plain = exportToCSV(r, c);
+    const plain = exportToCSV(r, c, { sanitizeFormulas: false });
     expect(plain.startsWith('=Title,N\r\n=SUM(A1),-5')).toBe(true);
     const safe = exportToCSV(r, c, { sanitizeFormulas: true, bom: true });
     expect(safe.charCodeAt(0)).toBe(0xfeff);
@@ -470,7 +470,7 @@ describe('CSV', () => {
     const c: ColumnDef<Rec>[] = [{ key: 'a', title: 'A, "x"' }, { key: 'b', title: 'B' }];
     const r = [row('1', { a: 'multi\nline', b: 'q"uote' }), row('2', { a: ';', b: '\t' })];
     for (const d of [',', ';', '\t', '|']) {
-      const parsed = importFromCSV(exportToCSV(r, c, { delimiter: d }), { delimiter: d });
+      const parsed = importFromCSV(exportToCSV(r, c, { delimiter: d, sanitizeFormulas: false }), { delimiter: d });
       expect(parsed.headers).toEqual(['A, "x"', 'B']);
       expect(parsed.records).toEqual([
         { 'A, "x"': 'multi\nline', B: 'q"uote' },

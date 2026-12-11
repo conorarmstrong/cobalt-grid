@@ -639,10 +639,13 @@ export async function workbookFromXlsx(
 }
 
 /** Writes every sheet to an `.xlsx` file, in tab order, with formulas and column formats */
-export function workbookToXlsxBytes(workbook: Workbook, options: XlsxWorkbookOptions = {}): Uint8Array {
+export function workbookToXlsxBytes(
+  workbook: Workbook,
+  options: XlsxWorkbookOptions & Pick<XlsxSheet, 'formulas'> = {}
+): Uint8Array {
   const sheets: XlsxSheet<Rec>[] = workbook.sheets.map((s) => {
     // A1 text in data order, never the bound form a sheet keeps
-    return { name: s.name, rows: workbook.rowsAsText(s), columns: s.engine.getState().columns };
+    return { name: s.name, rows: workbook.rowsAsText(s), columns: s.engine.getState().columns, formulas: options.formulas };
   });
   return exportWorkbookToXlsxBytes(sheets, options);
 }

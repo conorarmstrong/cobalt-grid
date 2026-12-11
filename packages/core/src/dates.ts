@@ -1,0 +1,62 @@
+/**
+ * Calendar dates from the mixed values grids hold: `Date` objects, ISO text and other text.
+ *
+ * A `Date` is an instant, so which day it means is a guess. One at exactly midnight UTC is read
+ * as that UTC day, since `new Date('2026-07-01')` and date-only data make those. Any other is
+ * read in local time, since `new Date(2026, 6, 1)` and date pickers make those. Text with no time
+ * zone keeps the day it spells out.
+ */
+
+const DAY_MS = 86_400_000;
+
+/** Dates read from text with no zone. Their UTC fields hold the time as written. */
+const writtenAsUtc = new WeakSet<Date>();
+
+/** Marks a Date whose UTC fields hold the time as it was written. */
+export function markWrittenAsUtc(d: Date): Date {
+  writtenAsUtc.add(d);
+  return d;
+}
+
+const localWall = (d: Date): number => d.getTime() - d.getTimezoneOffset() * 60_000;
+
+function instantWall(d: Date): number | null {
+  const t = d.getTime();
+  if (Number.isNaN(t)) return null;
+  return t % DAY_MS === 0 || writtenAsUtc.has(d) ? t : localWall(d);
+}
+
+const DATE_ONLY = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
+const YEAR_MONTH = /^\d{4}(?:-\d{2})?$/;
+const NO_ZONE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
+const ZONED = /(?:Z|GMT|UTC|[+-]\d{2}:?\d{2})(?:\s*\([^)]*\))?$/i;
+
+/**
+ * The date and time a value shows on a clock and calendar, as milliseconds whose UTC fields hold
+ * it. Null when the value is not a date.
+ */
+export function toWallClockMs(value: unknown): number | null {
+  if (value instanceof Date) return instantWall(value);
+  if (value === null || value === undefined) return null;
+  const s = String(value).trim();
+  const ymd = DATE_ONLY.exec(s);
+  if (ymd) {
+    const [y, m, d] = [Number(ymd[1]), Number(ymd[2]), Number(ymd[3])];
+    const t = Date.UTC(y, m - 1, d);
+    return new Date(t).getUTCMonth() === m - 1 ? t : null;
+  }
+  const plain = NO_ZONE.exec(s);
+  if (plain) {
+    const t = Date.parse(`${plain[1]}T${plain[2]}Z`);
+    return Number.isNaN(t) ? null : t;
+  }
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return null;
+  return YEAR_MONTH.test(s) || ZONED.test(s) ? instantWall(d) : localWall(d);
+}
+
+/** The calendar day a value shows, as `yyyy-mm-dd`. Null when the value is not a date. */
+export function toISODate(value: unknown): string | null {
+  const t = toWallClockMs(value);
+  return t === null ? null : new Date(t).toISOString().slice(0, 10);
+}

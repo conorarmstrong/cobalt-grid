@@ -29,6 +29,9 @@ jobs:
       - run: npm run check:docs
       - run: npm run typecheck
       - run: npm run test:coverage
+      # Dates must not shift a day west or east of UTC
+      - run: TZ=America/New_York npx vitest run packages
+      - run: TZ=Asia/Kolkata npx vitest run packages
       - run: npm run bench
       # Compares against scripts/bench-baseline.json using ratios to a calibration case. One Node version is enough.
       - run: npm run bench:compare

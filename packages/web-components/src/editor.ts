@@ -1,4 +1,4 @@
-import type { ColumnDef } from '@cobalt-grid/core';
+import { normalizeNumberText, type ColumnDef } from '@cobalt-grid/core';
 import { el } from './dom.js';
 
 export type EditExit = 'enter' | 'tab' | 'blur';
@@ -9,7 +9,10 @@ const NUMERIC_TYPES = ['number', 'currency', 'percent', 'progress', 'rating'];
 export function coerceEditValue<T>(col: ColumnDef<T>, text: string): unknown {
   const numeric = NUMERIC_TYPES.includes(col.dataType ?? '');
   const bool = text.trim().toLowerCase();
-  if (numeric && text.trim() !== '' && !Number.isNaN(Number(text))) return Number(text);
+  if (numeric && text.trim() !== '') {
+    const n = Number(normalizeNumberText(text.trim(), col.locale));
+    if (!Number.isNaN(n)) return n;
+  }
   if (col.dataType === 'boolean' && (bool === 'true' || bool === 'false')) return bool === 'true';
   return text;
 }

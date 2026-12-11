@@ -1,5 +1,6 @@
+import { markWrittenAsUtc, toWallClockMs } from './dates.js';
 import { formatCellValue, getCellValue } from './data-pipeline.js';
-import { colIndexToLetter, shiftFormulaReferences } from './formula-engine.js';
+import { colIndexToLetter, isSelfContainedFormula, shiftFormulaReferences } from './formula-engine.js';
 import type { ColumnDef, GridRow } from './types.js';
 import { ZipStreamWriter, crc32Update } from './zip-writer.js';
 
@@ -42,7 +43,10 @@ export interface ExportOptions {
   includeHeaders?: boolean;
   formatted?: boolean;
   delimiter?: string;
-  /** Prefix a single quote to text cells starting with = + - @ (CSV injection guard). Default false. */
+  /**
+   * Prefix a single quote to text cells starting with = + - @, so a spreadsheet program does not
+   * run them as formulas. Numbers are left alone. Default true.
+   */
   sanitizeFormulas?: boolean;
   /** Prepend a UTF-8 byte order mark so Excel detects the encoding. Default false. */
   bom?: boolean;
@@ -56,7 +60,7 @@ export function exportToCSV<T = Record<string, unknown>>(
   const includeHeaders = options.includeHeaders ?? true;
   const formatted = options.formatted ?? false;
   const delimiter = options.delimiter ?? ',';
-  const sanitize = options.sanitizeFormulas ?? false;
+  const sanitize = options.sanitizeFormulas ?? true;
   const guard = (s: string, numeric: boolean): string =>
     sanitize && !numeric && FORMULA_TRIGGER.test(s) ? `'${s}` : s;
   const lines: string[] = [];
@@ -70,7 +74,8 @@ export function exportToCSV<T = Record<string, unknown>>(
     const cells = columns.map((col) => {
       const raw = getCellValue(row, col);
       const str = formatted ? formatCellValue(raw, row, col) : raw == null ? '' : String(raw);
-      return escapeCsvCell(guard(str, typeof raw === 'number'), delimiter);
+      const numeric = typeof raw === 'number' || (str.startsWith('-') && NUMBER_RE.test(str));
+      return escapeCsvCell(guard(str, numeric), delimiter);
     });
     lines.push(cells.join(delimiter));
   }
@@ -159,7 +164,8 @@ export function detectDelimiter(text: string): string {
 function parseIsoText(t: string): Date {
   if (t.length === 10) return new Date(`${t}T00:00:00Z`);
   const iso = t.replace(' ', 'T');
-  return new Date(/(?:Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}Z`);
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/.test(iso)) return new Date(iso);
+  return markWrittenAsUtc(new Date(`${iso}Z`));
 }
 
 const NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
@@ -672,6 +678,13 @@ function buildZipArchive(files: ZipFile[], compress = false): Uint8Array {
 // ==================== XLSX WRITER ====================
 
 export interface XlsxSheetOptions<T = Record<string, unknown>> {
+  /**
+   * Which formulas are written as live formulas. `'safe'`, the default, writes those that use only
+   * built-in functions and cells in the workbook. Any other, such as one with `WEBSERVICE` or a
+   * link to another file, is written as text, since cell data can come from people you do not
+   * trust. `'all'` writes every one and `'none'` writes none.
+   */
+  formulas?: 'safe' | 'all' | 'none';
   /** Bold header with fill. Default true. */
   headerStyle?: boolean;
   /** Freeze the header row. Default true. */
@@ -887,7 +900,7 @@ const ERROR_RE = /^#(?:DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!)$/;
 const PLAIN_NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 function dateToSerial(d: Date): number {
-  return d.getTime() / DAY_MS + 25569;
+  return (toWallClockMs(d) as number) / DAY_MS + 25569;
 }
 
 function parseIsoDateString(s: string): Date | null {
@@ -898,7 +911,7 @@ function parseIsoDateString(s: string): Date | null {
 }
 
 function hasTimePart(d: Date): boolean {
-  return (((d.getTime() % DAY_MS) + DAY_MS) % DAY_MS) !== 0;
+  return (toWallClockMs(d) as number) % DAY_MS !== 0;
 }
 
 function sheetCell<T>(
@@ -990,12 +1003,15 @@ function buildRowXml<T>(
     }
     const raw = safeCellValue(row, col);
     const mapped = row.formulas?.[col.key];
-    const formula =
+    const held =
       typeof mapped === 'string' && mapped.length > 0
         ? mapped
         : typeof raw === 'string' && raw.length > 1 && raw.startsWith('=')
           ? raw
           : undefined;
+    const mode = sheet.formulas ?? 'safe';
+    const formula =
+      held !== undefined && (mode === 'all' || (mode === 'safe' && isSelfContainedFormula(held))) ? held : undefined;
     if (formula !== undefined) {
       // Grid formulas count data rows from 1. In the file the header occupies row 1,
       // so every reference moves down by the number of rows above the data.
@@ -1006,7 +1022,8 @@ function buildRowXml<T>(
       else if (raw !== formula && !(typeof raw === 'string' && raw.startsWith('='))) cachedValue = raw;
       cells.push(sheetCell(ref, raw, col, ctx, isGroup, text, cachedValue));
     } else {
-      cells.push(sheetCell(ref, raw, col, ctx, isGroup));
+      // A formula that is not written as one still shows its text
+      cells.push(sheetCell(ref, mode === 'none' || held === undefined ? raw : held, col, ctx, isGroup));
     }
   });
   const level = outline ? Math.min(maxLevel, Math.max(0, row.depth ?? 0)) : 0;

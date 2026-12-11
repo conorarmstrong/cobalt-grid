@@ -1,3 +1,5 @@
+import { toISODate } from './dates.js';
+import { formatISODate, formatNumber } from './number-format.js';
 import type {
   ColumnDef,
   ColumnFilter,
@@ -64,34 +66,41 @@ export function formatCellValue<T = Record<string, unknown>>(
     case 'currency': {
       const num = Number(value);
       if (Number.isNaN(num)) return String(value);
-      return new Intl.NumberFormat('en-US', {
+      return formatNumber(num, column.locale, {
         style: 'currency',
         currency: column.currency ?? 'USD',
         minimumFractionDigits: column.decimals ?? 2,
         maximumFractionDigits: column.decimals ?? 2,
-      }).format(num);
+      });
     }
     case 'percent': {
       const num = Number(value);
       if (Number.isNaN(num)) return String(value);
       const decimals = column.decimals ?? 1;
+      if (column.locale) {
+        return formatNumber(num, column.locale, {
+          style: 'percent',
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals,
+        });
+      }
       return `${(num * 100).toFixed(decimals)}%`;
     }
     case 'number': {
       const num = Number(value);
       if (Number.isNaN(num)) return String(value);
       if (column.decimals !== undefined) {
-        return num.toLocaleString('en-US', {
+        return formatNumber(num, column.locale, {
           minimumFractionDigits: column.decimals,
           maximumFractionDigits: column.decimals,
         });
       }
-      return num.toLocaleString('en-US');
+      return formatNumber(num, column.locale, {});
     }
     case 'date': {
-      const d = value instanceof Date ? value : new Date(String(value));
-      if (Number.isNaN(d.getTime())) return String(value);
-      return d.toISOString().slice(0, 10);
+      const iso = toISODate(value);
+      if (iso === null) return String(value);
+      return column.locale ? formatISODate(iso, column.locale) : iso;
     }
     case 'boolean':
       if (typeof value === 'string') {
@@ -125,6 +134,11 @@ function toComparableNumber(val: unknown): number | null {
     }
   }
   return null;
+}
+
+/** True for a filter value that names a day and no time. */
+function isDayOnly(v: unknown): boolean {
+  return v instanceof Date || (typeof v === 'string' && /^\s*\d{4}-\d{1,2}-\d{1,2}\s*$/.test(v));
 }
 
 export type RowPredicate<T = Record<string, unknown>> = (row: GridRow<T>) => boolean;
@@ -170,7 +184,16 @@ export function compileColumnFilter<T = Record<string, unknown>>(
         ? String(filter.value)
         : String(filter.value).toLowerCase();
   const str = (raw: unknown) => (cs ? String(raw) : String(raw).toLowerCase());
-  const numTarget = toComparableNumber(filter.value);
+  // A date column compares calendar days, so a Date at local midnight equals its ISO text
+  const dayFilter = column.dataType === 'date' && isDayOnly(filter.value);
+  const comparable = (v: unknown): number | null => {
+    if (dayFilter) {
+      const iso = toISODate(v);
+      if (iso !== null) return Date.parse(iso);
+    }
+    return toComparableNumber(v);
+  };
+  const numTarget = comparable(filter.value);
 
   const numeric = (
     cmpNum: (a: number, b: number) => boolean,
@@ -180,7 +203,7 @@ export function compileColumnFilter<T = Record<string, unknown>>(
       const raw = getCellValue(row, column);
       if (isEmptyValue(raw)) return false;
       if (numTarget !== null) {
-        const n = toComparableNumber(raw);
+        const n = comparable(raw);
         if (n !== null) return cmpNum(n, numTarget);
       }
       return cmpStr(str(raw), target);
@@ -239,13 +262,13 @@ export function compileColumnFilter<T = Record<string, unknown>>(
         (a, b) => a <= b
       );
     case 'between': {
-      const from = toComparableNumber(filter.value);
-      const to = toComparableNumber(filter.valueTo);
+      const from = comparable(filter.value);
+      const to = comparable(filter.valueTo);
       if (from === null || to === null) return () => false;
       const lo = Math.min(from, to);
       const hi = Math.max(from, to);
       return (row) => {
-        const n = toComparableNumber(getCellValue(row, column));
+        const n = comparable(getCellValue(row, column));
         return n !== null && n >= lo && n <= hi;
       };
     }

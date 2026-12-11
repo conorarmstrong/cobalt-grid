@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import type { ColumnKey, GridRow, RowId } from '@cobalt-grid/core';
+import { toWallClockMs, type ColumnKey, type GridRow, type RowId } from '@cobalt-grid/core';
 
 const LANE_COLORS: Record<string, string> = {
   Todo: '#94a3b8',
@@ -259,6 +259,12 @@ export interface GanttViewProps<T = Record<string, unknown>> {
 
 const DAY_MS = 86_400_000;
 
+/** Midnight today on the user's calendar, as milliseconds whose UTC fields hold it. */
+function localToday(): number {
+  const d = new Date();
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
 /**
  * Gantt timeline. The empty state is handled here so the timeline component
  * below always runs the same hooks in the same order.
@@ -285,7 +291,7 @@ function GanttTimeline<T = Record<string, unknown>>({
   ownerField,
   dependencyField,
   milestoneField,
-  todayDate = new Date().toISOString().slice(0, 10),
+  todayDate = new Date(localToday()).toISOString().slice(0, 10),
   onShiftTask,
 }: GanttViewProps<T>) {
   const [zoom, setZoom] = useState<GanttZoom>('day');
@@ -298,10 +304,10 @@ function GanttTimeline<T = Record<string, unknown>>({
     const groupColorIdx = new Map<string, number>();
     return dataRows.map((row, idx) => {
       const rec = row.data as Record<string, unknown>;
-      const startMs = Date.parse(String(rec[startField] ?? ''));
-      const endMs = Date.parse(String(rec[endField] ?? ''));
-      const sMs = Number.isNaN(startMs) ? Date.now() : startMs;
-      const eMs = Number.isNaN(endMs) ? sMs + DAY_MS * 4 : Math.max(sMs, endMs);
+      const startMs = toWallClockMs(rec[startField]);
+      const endMs = toWallClockMs(rec[endField]);
+      const sMs = startMs === null ? localToday() : startMs;
+      const eMs = endMs === null ? sMs + DAY_MS * 4 : Math.max(sMs, endMs);
       const groupName = groupField ? String(rec[groupField] ?? 'General') : 'Tasks';
       if (!groupColorIdx.has(groupName)) {
         groupColorIdx.set(groupName, groupColorIdx.size);
@@ -957,8 +963,9 @@ export function CalendarView<T = Record<string, unknown>>({
   const eventsByDay = new Map<number, Array<{ title: string; color: string }>>();
   dataRows.forEach((row, idx) => {
     const rec = row.data as Record<string, unknown>;
-    const d = new Date(String(rec[dateField] ?? ''));
-    if (!Number.isNaN(d.getTime()) && d.getUTCFullYear() === curYear && d.getUTCMonth() === curMonth) {
+    const ms = toWallClockMs(rec[dateField]);
+    const d = new Date(ms ?? NaN);
+    if (ms !== null && d.getUTCFullYear() === curYear && d.getUTCMonth() === curMonth) {
       const day = d.getUTCDate();
       const list = eventsByDay.get(day) ?? [];
       list.push({

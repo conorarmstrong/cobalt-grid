@@ -118,6 +118,8 @@ export class GridEngine<T = Record<string, unknown>> {
   private ssrmBlockSize = 100;
   private ssrmBlocks = new Set<number>();
   private ssrmPending = new Set<number>();
+  private format: { locale?: string; currency?: string } = {};
+  private baseColumns: ColumnDef<T>[] = [];
   private ssrmInflight = 0;
   private ssrmLastRange: [number, number] = [0, 0];
   private ssrmQuerySig = '';
@@ -126,6 +128,8 @@ export class GridEngine<T = Record<string, unknown>> {
 
   constructor(options: GridOptions<T>) {
     this.defaultRowHeight = options.defaultRowHeight ?? 36;
+    this.format = { locale: options.locale, currency: options.currency };
+    this.baseColumns = options.columns;
     this.defaultColumnWidth = options.defaultColumnWidth ?? 150;
     this.getRowId = options.getRowId;
     this.strictRowKeys = options.strictRowKeys ?? false;
@@ -155,7 +159,7 @@ export class GridEngine<T = Record<string, unknown>> {
       visibleRows: rawRows,
       pinnedTopRows,
       pinnedBottomRows,
-      columns: [...options.columns],
+      columns: this.withFormat(options.columns),
       visibleColumns: [],
       columnOrder,
       columnWidths,
@@ -1801,9 +1805,24 @@ export class GridEngine<T = Record<string, unknown>> {
 
   // ==================== COLUMNS ====================
 
+  /** Columns with the grid's locale and currency filled in where they set none of their own. */
+  private withFormat(columns: ColumnDef<T>[]): ColumnDef<T>[] {
+    const { locale, currency } = this.format;
+    if (!locale && !currency) return [...columns];
+    return columns.map((c) => ({ ...c, locale: c.locale ?? locale, currency: c.currency ?? currency }));
+  }
+
+  /** Change the locale and currency for the whole grid. Leave one out to go back to the default. */
+  public setFormat(format: { locale?: string; currency?: string }): void {
+    if (format.locale === this.format.locale && format.currency === this.format.currency) return;
+    this.format = { locale: format.locale, currency: format.currency };
+    this.setColumns(this.baseColumns);
+  }
+
   public setColumns(columns: ColumnDef<T>[]): void {
     const s = this.state;
-    s.columns = [...columns];
+    this.baseColumns = columns;
+    s.columns = this.withFormat(columns);
     // Keep the user's ordering for columns that still exist; append new ones
     const incoming = new Set(columns.map((c) => c.key));
     const kept = s.columnOrder.filter((k) => incoming.has(k));

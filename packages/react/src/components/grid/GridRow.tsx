@@ -2,6 +2,8 @@ import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
   formatCellValue,
   isCellEditable,
+  numberToEditText,
+  toISODate,
   getCellValue,
   isWrapColumn,
   type CellSpanInfo,
@@ -123,9 +125,9 @@ interface DefaultEditorProps<T> {
 function toEditText(value: unknown, col: ColumnDef<unknown>): string {
   if (value === null || value === undefined) return '';
   if (col.dataType === 'date') {
-    const d = value instanceof Date ? value : new Date(String(value));
-    return Number.isNaN(d.getTime()) ? String(value) : d.toISOString().slice(0, 10);
+    return toISODate(value) ?? String(value);
   }
+  if (typeof value === 'number' && isNumericColumn(col)) return numberToEditText(value, col.locale);
   return String(value);
 }
 

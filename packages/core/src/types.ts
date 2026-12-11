@@ -110,8 +110,10 @@ export interface ColumnDef<T = Record<string, unknown>> {
   aggFunc?: AggregationFnName | CustomAggregationFn<T>;
   /** Options for 'select' or 'badge' column types */
   options?: SelectOption[];
-  /** Currency code for 'currency' dataType (default: 'USD') */
+  /** Currency code for 'currency' dataType. Defaults to the grid's `currency`, then 'USD'. */
   currency?: string;
+  /** BCP 47 locale for this column's numbers and dates. Defaults to the grid's `locale`. */
+  locale?: string;
   /** Decimal precision for numeric formatting */
   decimals?: number;
   /** Sparkline configuration for 'sparkline' dataType */
@@ -498,6 +500,13 @@ export interface GridOptions<T = Record<string, unknown>> {
   filters?: ColumnFilter[];
   compoundFilter?: CompoundFilter | null;
   quickSearch?: string;
+  /**
+   * BCP 47 locale for numbers and dates, such as `'en-IE'`. Without it, numbers use en-US and
+   * dates are written `yyyy-mm-dd`.
+   */
+  locale?: string;
+  /** Currency code for currency columns that do not set their own. Default `'USD'`. */
+  currency?: string;
   pagination?: Partial<PaginationState>;
   grouping?: Partial<GroupingState>;
   treeData?: Partial<TreeDataConfig<T>>;

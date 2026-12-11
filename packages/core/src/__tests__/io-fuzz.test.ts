@@ -9,6 +9,7 @@ import {
   importFromCSV,
   importFromXlsx,
 } from '../io-engine.js';
+import { toWallClockMs } from '../dates.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
 /*
@@ -313,7 +314,7 @@ describe('CSV round trip', () => {
       const rows = data.map((d, i) => row(String(i), d));
       const delimiter = rng.pick([',', ';', '\t', '|']);
       const bom = rng.bool();
-      const text = exportToCSV(rows, cols, { delimiter, bom });
+      const text = exportToCSV(rows, cols, { delimiter, bom, sanitizeFormulas: false });
       const back = importFromCSV(text, { delimiter });
       expect(back.headers, `seed ${seed}`).toEqual(titles);
       expect(back.records.length, `seed ${seed}`).toBe(data.length);
@@ -344,8 +345,9 @@ describe('XLSX round trip', () => {
   const expectedBack = (v: unknown): unknown => {
     if (v === '' || v === undefined) return null;
     if (v instanceof Date) {
-      const iso = v.toISOString();
-      const ms = v.getTime();
+      // A Date is written as the time it shows on a clock
+      const ms = toWallClockMs(v) as number;
+      const iso = new Date(ms).toISOString();
       if (ms % 86400000 === 0) return iso.slice(0, 10);
       return ms % 1000 === 0 ? iso.slice(0, 19) : iso.slice(0, 23);
     }

@@ -8,6 +8,8 @@ export * from './spreadsheet-engine.js';
 export * from './enterprise-engine.js';
 export { ServerGroupTree } from './server-groups.js';
 export * from './io-engine.js';
+export { toISODate, toWallClockMs } from './dates.js';
+export { numberToEditText, normalizeNumberText } from './number-format.js';
 export * from './migrations.js';
 export * from './ai-and-formatting.js';
 export * from './views-and-plugins.js';

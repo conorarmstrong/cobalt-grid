@@ -151,7 +151,9 @@ Every field is in the [column reference](API.md#column-definitions).
 
 ## Column data types
 
-`dataType` picks how a cell renders, edits, filters and exports. Formatting is fixed to `en-US`.
+`dataType` picks how a cell renders, edits, filters and exports. Numbers use `en-US` and dates `yyyy-mm-dd` unless you set `locale` on the grid or a column. Currency is `USD` unless you set `currency`.
+
+A `Date` at exactly midnight UTC shows that UTC day. Any other `Date` shows its day in the user's time zone. Date text with no time zone shows the day it spells out.
 
 | `dataType` | Renders as | Edits as | Default filter |
 | --- | --- | --- | --- |
