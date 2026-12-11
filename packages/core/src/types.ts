@@ -120,6 +120,19 @@ export interface ColumnDef<T = Record<string, unknown>> {
   sparkline?: SparklineConfig;
   /** Cell validators */
   validators?: CellValidator<T>[];
+  /**
+   * Turns text that was typed, put in the formula bar or pasted into a value, before the built-in
+   * parsing. A value that is not text is stored as it is. Text, or `undefined`, goes on to the
+   * built-in parsing. Not called for text that starts with `=` when formulas are on.
+   */
+  valueParser?: (text: string, row: GridRow<T>, column: ColumnDef<T>) => unknown;
+  /** With `options`, the editor is a drop-down you can type in to narrow the list */
+  searchable?: boolean;
+  /**
+   * Fetches the options for a searchable drop-down as the user types. Used instead of `options` for
+   * the list, though `options` still supply labels for values it has not fetched.
+   */
+  loadOptions?: (query: string, row: GridRow<T>) => Promise<SelectOption[]>;
   /** Dynamic cell spanning */
   colSpan?: (row: GridRow<T>, rowIndex: number) => number;
   rowSpan?: (row: GridRow<T>, rowIndex: number) => number;

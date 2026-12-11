@@ -16,6 +16,7 @@ import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
 import { Sparkline } from '../Sparkline.js';
 import { Icon } from './icons.js';
 import { percentEditText } from './percent.js';
+import { LazySearchEditor } from './LazySearchEditor.js';
 import {
   ROW_DRAG_WIDTH,
   ROW_SELECT_WIDTH,
@@ -47,6 +48,18 @@ export interface CellEditorParams<T = Record<string, unknown>> {
   /** Save and close. `move` shifts the active cell afterwards. */
   commit: (value: unknown, move?: EditMove) => void;
   cancel: () => void;
+  /** Set when `invalidEdits="block"` refused the last commit. The editor is still open. Show the message. */
+  error?: string;
+  /** Goes up each time a commit is blocked, so an editor can take focus again and accept another commit */
+  errorTick?: number;
+  /** In row editing, true for the editor that has focus. Take focus when this becomes true. */
+  autoFocus?: boolean;
+  /** True in row editing. Then `commit` keeps the value as a draft and `move` says where to go: 'right' and 'left' go to the next editor, 'down' and 'up' save the row. The editor stays open. */
+  rowMode?: boolean;
+  /** In row editing, the value this editor held before it was scrolled out of view, if any */
+  draft?: unknown;
+  /** In row editing, call with the editor's value as it changes, so it survives being scrolled out of view */
+  onDraft?: (value: unknown) => void;
 }
 
 /** Column definition with React-specific renderer and editor hooks. */
@@ -89,6 +102,10 @@ export interface RowContext<T = Record<string, unknown>> {
   toggleMaster: (row: GridRowModel<T>) => void;
   toggleRowSelected: (row: GridRowModel<T>, rowIndex: number, shiftKey: boolean) => void;
   setCellValue: (row: GridRowModel<T>, col: ColumnDef<T>, value: unknown) => void;
+  /** True when the cell shows an editor because its row is being edited */
+  rowEditCell?: (row: GridRowModel<T>, col: ColumnDef<T>) => boolean;
+  /** Extra editor parameters for a cell */
+  editorExtras?: (row: GridRowModel<T>, col: ColumnDef<T>) => Partial<CellEditorParams<T>> | undefined;
   onRowDragStart: (row: GridRowModel<T>, e: React.DragEvent) => void;
   onRowDragEnd: () => void;
 }
@@ -116,6 +133,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   spanTick: unknown;
   /** Identity of the pending and rejected change state */
   changeTick?: unknown;
+  /** Changes when the editors of the row being edited need to draw again */
+  editTick?: number;
   pinned?: 'top' | 'bottom';
   /** Other users' cursors on this row */
   remote?: readonly RemoteCursor[];
@@ -139,21 +158,54 @@ function toEditText(value: unknown, col: ColumnDef<unknown>): string {
 }
 
 function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
-  const { column, value, initialText, commit, cancel } = params;
+  const { column, value, initialText, commit, cancel, rowMode, autoFocus, draft: restored, onDraft, error, errorTick } = params;
   const [draft, setDraft] = useState(() =>
-    initialText !== null ? initialText : toEditText(value, column as ColumnDef<unknown>)
+    restored !== undefined
+      ? String(restored ?? '')
+      : column.dataType === 'boolean'
+        ? String(Boolean(value))
+        : initialText !== null
+          ? initialText
+          : toEditText(value, column as ColumnDef<unknown>)
   );
   const inputRef = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
   const doneRef = useRef(false);
+  // In row editing, only an editor the user changed has something to save
+  const touched = useRef(restored !== undefined || (rowMode === true && initialText !== null));
 
   useLayoutEffect(() => {
     const el = inputRef.current;
-    if (!el) return;
+    if (!el || autoFocus === false) return;
     el.focus({ preventScroll: true });
     if (el instanceof HTMLInputElement && initialText === null && el.type === 'text') el.select();
-  }, [initialText]);
+  }, [initialText, autoFocus]);
+
+  useEffect(() => {
+    if (rowMode && restored === undefined && initialText !== null) onDraft?.(initialText);
+    // Once, when the editor opens on a typed character
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A blocked commit leaves the editor open: let it commit again, and take focus back
+  useEffect(() => {
+    if (errorTick === undefined) return;
+    doneRef.current = false;
+    if (autoFocus !== false) inputRef.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [errorTick]);
+
+  const change = (text: string) => {
+    touched.current = true;
+    setDraft(text);
+    onDraft?.(text);
+  };
 
   const finish = (text: string, move: EditMove) => {
+    if (rowMode) {
+      // The editor stays open, so there is nothing to latch
+      commit(touched.current ? text : value, move);
+      return;
+    }
     if (doneRef.current) return;
     doneRef.current = true;
     commit(text, move);
@@ -174,6 +226,25 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
     }
   };
 
+  if (column.dataType === 'boolean') {
+    return (
+      <input
+        ref={inputRef as React.RefObject<HTMLInputElement>}
+        className="cg-checkbox cg-cell-editor-check"
+        type="checkbox"
+        checked={draft === 'true'}
+        aria-label={column.title}
+        aria-invalid={error ? true : undefined}
+        onChange={(e) => {
+          touched.current = true;
+          setDraft(String(e.target.checked));
+          commit(e.target.checked, null);
+        }}
+        onKeyDown={onKeyDown}
+      />
+    );
+  }
+
   if (column.dataType === 'select' || (column.dataType === 'badge' && column.options)) {
     return (
       <select
@@ -181,8 +252,13 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
         className="cg-cell-editor"
         value={draft}
         onChange={(e) => {
+          touched.current = true;
           setDraft(e.target.value);
           const opt = column.options?.find((o) => String(o.value) === e.target.value);
+          if (rowMode) {
+            commit(opt ? opt.value : e.target.value, null);
+            return;
+          }
           if (doneRef.current) return;
           doneRef.current = true;
           commit(opt ? opt.value : e.target.value, null);
@@ -190,6 +266,8 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
         onBlur={() => finish(draft, null)}
         onKeyDown={onKeyDown}
         aria-label={column.title}
+        aria-invalid={error ? true : undefined}
+        title={error}
       >
         {(column.options ?? []).map((opt) => (
           <option key={String(opt.value)} value={String(opt.value)}>
@@ -204,16 +282,18 @@ function DefaultCellEditor<T>({ params }: DefaultEditorProps<T>) {
   return (
     <input
       ref={inputRef as React.RefObject<HTMLInputElement>}
-      className={`cg-cell-editor${numeric ? ' cg-cell-editor-num' : ''}`}
+      className={`cg-cell-editor${numeric ? ' cg-cell-editor-num' : ''}${error ? ' cg-cell-editor-invalid' : ''}`}
       type={column.dataType === 'date' && !draft.startsWith('=') ? 'date' : 'text'}
       inputMode={numeric && !draft.startsWith('=') ? 'decimal' : undefined}
       value={draft}
       spellCheck={false}
       autoComplete="off"
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => change(e.target.value)}
       onBlur={() => finish(draft, null)}
       onKeyDown={onKeyDown}
       aria-label={column.title}
+      aria-invalid={error ? true : undefined}
+      title={error}
     />
   );
 }
@@ -442,7 +522,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     }
 
     const isActive = activeCol === ci;
-    const isEditing = editingCol === ci;
+    const isEditing = editingCol === ci || (editingCol >= 0 && ctx.rowEditCell?.(row, col) === true);
 
     if (interactive) {
       for (let s = 0; s < segments.length; s++) {
@@ -503,8 +583,15 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         column: col,
         commit: (v, move) => ctx.commitEdit(rowIndex, ci, v, move ?? null),
         cancel: ctx.cancelEdit,
+        ...ctx.editorExtras?.(row, col),
       };
-      content = reactCol.cellEditor ? reactCol.cellEditor(params) : <DefaultCellEditor params={params} />;
+      content = reactCol.cellEditor ? (
+        reactCol.cellEditor(params)
+      ) : col.searchable || col.loadOptions ? (
+        <LazySearchEditor params={params as CellEditorParams<unknown>} t={ctx.t} />
+      ) : (
+        <DefaultCellEditor params={params} />
+      );
     } else {
       const formatted = loading ? FORMULA_LOADING : formatCellValue(value, row, col);
       const reactCol = col as CobaltGridColumn<T>;

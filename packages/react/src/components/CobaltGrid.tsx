@@ -68,6 +68,7 @@ import {
   type GridDirectionProp,
 } from './grid/layout.js';
 import { useScrollAnchor } from './grid/useScrollAnchor.js';
+import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from './grid/editing.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from './grid/zoom.js';
@@ -109,7 +110,8 @@ export interface ContextMenuParams<T = Record<string, unknown>> {
 
 export interface CobaltGridProps<T = Record<string, unknown>>
   extends Omit<GridOptions<T>, 'columns'>,
-    CobaltGridControlledProps {
+    CobaltGridControlledProps,
+    CobaltGridEditingProps<T> {
   columns: CobaltGridColumn<T>[];
   /** An engine you own, such as a workbook sheet's. See `useCobaltGrid`. */
   engine?: UseCobaltGridOptions<T>['engine'];
@@ -651,6 +653,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- Editing ----------
   const editInitialText = useRef<string | null>(null);
+  const editingRef = useRef<CellEditing<T> | null>(null);
 
   const startEditing = useCallback(
     (rowIndex: number, colIndex: number, initialText?: string) => {
@@ -663,6 +666,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (s.serverSide.enabled) return false;
       const editable = isCellEditable(col, row, stateRef.current.treeData);
       if (!editable) return false;
+      if (editingRef.current?.begin(rowIndex, colIndex, initialText) === 'refused') return false;
       editInitialText.current = initialText ?? null;
       scrollToCell(rowIndex, colIndex);
       engine.setEditingCell({ rowIndex, colIndex, rowId: row.id, colKey: col.key });
@@ -698,23 +702,22 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     [selectCell]
   );
 
-  const commitEdit = useCallback(
-    (rowIndex: number, colIndex: number, value: unknown, move: EditMove) => {
-      const s = stateRef.current;
-      const row = s.visibleRows[rowIndex];
-      const col = s.visibleColumns[colIndex];
-      engine.setEditingCell(null);
-      if (row && col) commitCellEdit(row.id, col.key, coerceInput(col, value));
-      moveAfterEdit(rowIndex, colIndex, move);
-      focusGrid();
-    },
-    [coerceInput, commitCellEdit, engine, focusGrid, moveAfterEdit]
-  );
-
-  const cancelEdit = useCallback(() => {
-    engine.setEditingCell(null);
-    focusGrid();
-  }, [engine, focusGrid]);
+  const cellEditing = useCellEditing<T>({
+    props,
+    engine,
+    stateRef,
+    hook,
+    coerce: coerceInput,
+    enableFormulas: props.enableFormulas !== false,
+    selectCell,
+    moveAfterEdit,
+    scrollToCell,
+    focusGrid,
+    showNotice,
+    t,
+  });
+  editingRef.current = cellEditing;
+  const { commitEdit, cancelEdit } = cellEditing;
 
   // ---------- Clipboard ----------
   const rangeToHtml = useCallback(
@@ -1040,6 +1043,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.editInitialText = editInitialText.current;
   rowCtx.commitEdit = commitEdit;
   rowCtx.cancelEdit = cancelEdit;
+  rowCtx.rowEditCell = cellEditing.rowEditCell;
+  rowCtx.editorExtras = cellEditing.editorExtras;
   rowCtx.toggleExpand = (row) => {
     // Tree mode also uses `group` rows for path segments with no row of their own;
     // their expansion lives in the tree state, keyed by node id.
@@ -1064,7 +1069,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     lastSelectedIndex.current = rowIndex;
   };
-  rowCtx.setCellValue = (row, col, value) => commitCellEdit(row.id, col.key, value);
+  rowCtx.setCellValue = (row, col, value) => void commitCellEdit(row.id, col.key, value, 'Cell Edit', 'toggle');
   rowCtx.onRowDragStart = (row, e) => {
     dragRowId.current = row.id;
     e.dataTransfer.effectAllowed = 'move';
@@ -1164,7 +1169,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (target) {
         const dst = normalizeRect(target);
         if (dst.r0 !== src.r0 || dst.r1 !== src.r1 || dst.c0 !== src.c0 || dst.c1 !== src.c1) {
-          applySmartFill(fillSource.current, target);
+          cellEditing.reportFill(applySmartFill(fillSource.current, target));
         }
       }
     }
@@ -1202,7 +1207,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return;
     }
 
-    if (s.editingCell) engine.setEditingCell(null);
+    if (s.editingCell) {
+      // A blocked entry, or a row that will not save, keeps the editor and the click goes nowhere
+      if (cellEditing.settle(hit.ri) === 'stay') {
+        e.preventDefault();
+        return;
+      }
+      engine.setEditingCell(null);
+    }
     selectCell(hit.ri, hit.ci, e.shiftKey ? 'extend' : e.metaKey || e.ctrlKey ? 'add' : 'replace');
     dragMode.current = 'select';
     window.addEventListener('mouseup', endDrag);
@@ -1305,7 +1317,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onCut: () => {
       const s = stateRef.current;
       const range = s.selectionRanges[s.selectionRanges.length - 1];
-      if (range) clearRanges([range], 'Cut');
+      if (range) clearRanges([range], 'Cut', 'cut');
     },
     onPasteText: pasteText,
   });
@@ -1467,9 +1479,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const n = normalizeRect(last);
       if (n.r1 > n.r0) {
         e.preventDefault();
-        applySmartFill(
-          { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r0, colIndex: n.c1 } },
-          { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r1, colIndex: n.c1 } }
+        cellEditing.reportFill(
+          applySmartFill(
+            { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r0, colIndex: n.c1 } },
+            { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r1, colIndex: n.c1 } }
+          )
         );
       }
       return;
@@ -1479,7 +1493,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         const editable = isCellEditable(col, row, stateRef.current.treeData);
         if (editable) {
           e.preventDefault();
-          commitCellEdit(row.id, col.key, !getCellValue(row, col));
+          commitCellEdit(row.id, col.key, !getCellValue(row, col), 'Cell Edit', 'toggle');
           return;
         }
       }
@@ -1509,7 +1523,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     e.preventDefault();
     e.clipboardData.setData('text/plain', copyRangeToTSV(range, false, true));
     e.clipboardData.setData('text/html', rangeToHtml(range));
-    if (cut) clearRanges([range], 'Cut');
+    if (cut) clearRanges([range], 'Cut', 'cut');
   };
 
   const onPaste = (e: React.ClipboardEvent) => {
@@ -1607,6 +1621,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         remote={row ? remoteByRow.get(String(row.id)) : undefined}
         dataTick={formulasSeen && row ? rowDataTick(row) : 0}
         errorTick={state.validationErrors}
+        editTick={editing && editing.rowIndex === item.index ? cellEditing.tick : 0}
         changeTick={state.pendingChanges}
         spanTick={spanMap}
         ctx={rowCtx}
@@ -1850,8 +1865,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                   row.kind !== 'detail' &&
                   !stateRef.current.serverSide.enabled &&
                   isCellEditable(col, row, stateRef.current.treeData);
-                if (row && col && editable) {
-                  commitCellEdit(row.id, col.key, coerceInput(col, formulaBarValue), 'Formula Bar Edit');
+                const outcome = row && col && editable ? cellEditing.commitFormulaBar(row, col, formulaBarValue) : 'done';
+                // A blocked entry stays in the bar. A reverted one goes back to what the cell holds.
+                if (outcome === 'blocked') return;
+                if (outcome === 'reverted' && active && col) {
+                  setFormulaBarValue(formulaBarText(getRawFormulaOrValue(active.rowIndex, active.colIndex), col));
                 }
                 focusGrid();
               } else if (e.key === 'Escape') {

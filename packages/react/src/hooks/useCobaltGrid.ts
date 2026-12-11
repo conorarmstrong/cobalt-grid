@@ -38,9 +38,19 @@ import {
   type RowChange,
   type RowId,
   type RowsChangedEvent,
+  type StaleCheck,
   type ValidationResult,
 } from '@cobalt-grid/core';
 import { createTranslator } from '../components/grid/locale.js';
+import {
+  applyChangeGate,
+  parseEntryText,
+  type BeforeCellChangeParams,
+  type BeforeCellChangeResult,
+  type CellChangeSource,
+  type InvalidEdits,
+  type PendingCellEdit,
+} from './cellEditGate.js';
 
 // Text that starts like a formula runs as one when pasted into Excel. The copy puts a quote in front of it.
 // Text that already starts with quotes before such a character gets one more, so the grid's own
@@ -55,6 +65,22 @@ export interface PasteResult {
   applied: number;
   skipped: number;
   unparsed: number;
+}
+
+/** What `commitCellEdit` did. `blocked` and `reverted` carry the reason, from `invalidEdits`. */
+export type EditOutcome =
+  | { status: 'applied' | 'unchanged' | 'refused' }
+  | { status: 'blocked' | 'reverted'; message: string };
+
+/** What `commitCellEdits` did. `ok` is false when nothing was written. */
+export interface CellEditsResult {
+  ok: boolean;
+  /** The cells that were written */
+  mutations: CellMutation[];
+  /** Cells held back by `invalidEdits`, with the reason */
+  invalid: { colKey: ColumnKey; message: string }[];
+  /** Cells `onBeforeCellChange` refused */
+  refused: number;
 }
 
 export interface UseCobaltGridResult<T = Record<string, unknown>> {
@@ -78,8 +104,24 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
    * read the rows shown.
    */
   valuesForExport: (rows: GridRow<T>[], columns: ColumnDef<T>[]) => GridRow<T>[];
-  commitCellEdit: (rowId: RowId, colKey: ColumnKey, nextValue: unknown, label?: string) => void;
-  applySmartFill: (sourceRange: CellRange, targetRange: CellRange) => void;
+  commitCellEdit: (
+    rowId: RowId,
+    colKey: ColumnKey,
+    nextValue: unknown,
+    label?: string,
+    source?: CellChangeSource
+  ) => EditOutcome;
+  /**
+   * Writes several cells, possibly of one row, as one undoable step and one `onCellValueChanged`.
+   * `confirm` sees what will be written and can refuse the whole step by returning false.
+   */
+  commitCellEdits: (
+    edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[],
+    label: string,
+    confirm?: (mutations: CellMutation[]) => boolean
+  ) => CellEditsResult;
+  /** Fills a range. The result counts cells left out by `onBeforeCellChange` or `invalidEdits` as `skipped`. */
+  applySmartFill: (sourceRange: CellRange, targetRange: CellRange) => PasteResult;
   /**
    * Tab separated text for a range. With `guardFormulas`, text cells that are not formulas and start
    * with `=`, `+`, `-` or `@` get a leading quote, so a spreadsheet reads them as text. `pasteTSVAt` removes it.
@@ -87,7 +129,7 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   copyRangeToTSV: (range: CellRange, includeHeaders?: boolean, guardFormulas?: boolean) => string;
   pasteTSVAt: (startRowIndex: number, startColIndex: number, tsvText: string) => PasteResult;
   /** Blank every editable cell in the given ranges as one undoable step */
-  clearRanges: (ranges: CellRange[], label?: string) => void;
+  clearRanges: (ranges: CellRange[], label?: string, source?: 'clear' | 'cut') => void;
   /** Insert a blank row at a position in `rawRows` (end when omitted). One undoable step. Returns its key. */
   insertRow: (index?: number) => RowId | null;
   /** Remove rows by key as one undoable step */
@@ -121,6 +163,14 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
   labels?: EnterpriseLabels;
   /** Fired after any committed edit, paste, fill, clear, undo or redo */
   onCellValueChanged?: (changes: CellMutation[], source: string) => void;
+  /**
+   * Asked before each cell a user changes is written, whatever the way: editor, formula bar, toggle,
+   * paste, cut, clear, fill, undo, redo or row edit. Return `false` to refuse, or `{ value }` to
+   * store another value. Undo and redo can refuse only. It cannot be asynchronous.
+   */
+  onBeforeCellChange?: (params: BeforeCellChangeParams<T>) => BeforeCellChangeResult;
+  /** What to do with typed or pasted values a validator or the unreadable-entry check rejects. Default `'keep'`. */
+  invalidEdits?: InvalidEdits;
   /**
    * Fired after rows are added, removed, moved or re-keyed, including by undo and redo
    * (source `'undo'` or `'redo'`). Cell edits are not reported.
@@ -504,20 +554,52 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     [engine, history]
   );
 
+  const beforeChangeRef = useRef(options.onBeforeCellChange);
+  beforeChangeRef.current = options.onBeforeCellChange;
+  const invalidEditsRef = useRef(options.invalidEdits);
+  invalidEditsRef.current = options.invalidEdits;
+
+  /**
+   * THE GATE. Every change a user makes goes through here before it is written: the editor, formula
+   * bar, toggle, paste, cut, clear, fill, undo, redo and row edit. It runs `onBeforeCellChange`, then
+   * the `invalidEdits` mode, and says which cells may be written, which were refused and which were
+   * held back as invalid.
+   */
+  const gateCellChanges = useCallback(
+    <E extends PendingCellEdit<T>>(edits: E[], source: CellChangeSource) =>
+      applyChangeGate<T, E>(edits, source, {
+        before: beforeChangeRef.current,
+        mode: invalidEditsRef.current,
+        unreadable: (col) => unreadableMessageRef.current?.(col) ?? createTranslator()(col.dataType === 'date' ? 'cannotReadDate' : 'cannotReadNumber'),
+        shown: (row, col, stored) => (stable ? sheet.display(row, col) : stored),
+      }),
+    [sheet, stable]
+  );
+
   const commitCellEdit = useCallback(
-    (rowId: RowId, colKey: ColumnKey, typedValue: unknown, label = 'Cell Edit') => {
+    (rowId: RowId, colKey: ColumnKey, typedValue: unknown, label = 'Cell Edit', source: CellChangeSource = 'edit'): EditOutcome => {
       const s = engine.getState();
       const row = engine.getRowById(rowId);
       const col = s.columns.find((c) => c.key === colKey);
-      if (!row || !col) return;
+      if (!row || !col) return { status: 'unchanged' };
 
-      const nextValue = bindEntry(typedValue);
+      let nextValue = bindEntry(typedValue);
       const before = row.formulas?.[col.key] ?? getCellValue(row, col);
-      if (before === nextValue) return;
+      if (before === nextValue) return { status: 'unchanged' };
       // An unchanged formula shown as A1 text binds to what is already stored
       if (stable && typeof nextValue === 'string' && nextValue.startsWith('=')) {
         sheet.setData(s.rawRows, s.columns);
-        if (sheet.stored(row, col) === nextValue) return;
+        if (sheet.stored(row, col) === nextValue) return { status: 'unchanged' };
+      }
+
+      const gated = gateCellChanges([{ row, col, before, value: typedValue }], source);
+      if (gated.refused.length > 0) return { status: 'refused' };
+      if (gated.invalid.length > 0) {
+        return { status: invalidEditsRef.current === 'revert' ? 'reverted' : 'blocked', message: gated.invalid[0].message };
+      }
+      if (gated.accepted[0].value !== typedValue) {
+        nextValue = bindEntry(gated.accepted[0].value);
+        if (before === nextValue) return { status: 'unchanged' };
       }
 
       engine.updateCell(rowId, colKey, nextValue);
@@ -532,27 +614,85 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       });
       runValidation([rowId]);
       notifyChanged([mutation], 'edit');
+      return { status: 'applied' };
     },
-    [audit, bindEntry, engine, notifyChanged, recordHistory, runValidation, sheet, stable, trackUnreadable]
+    [audit, bindEntry, engine, gateCellChanges, notifyChanged, recordHistory, runValidation, sheet, stable, trackUnreadable]
+  );
+
+  const commitCellEdits = useCallback(
+    (
+      edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[],
+      label: string,
+      confirm?: (mutations: CellMutation[]) => boolean
+    ): CellEditsResult => {
+      const s = engine.getState();
+      const pending: PendingCellEdit<T>[] = [];
+      for (const e of edits) {
+        const row = engine.getRowById(e.rowId);
+        const col = s.columns.find((c) => c.key === e.colKey);
+        if (!row || !col) continue;
+        const before = row.formulas?.[col.key] ?? getCellValue(row, col);
+        if (before === bindEntry(e.value)) continue;
+        pending.push({ row, col, before, value: e.value });
+      }
+      const gated = gateCellChanges(pending, 'rowEdit');
+      const result: CellEditsResult = {
+        ok: false,
+        mutations: [],
+        invalid: gated.invalid.map((i) => ({ colKey: i.edit.col.key, message: i.message })),
+        refused: gated.refused.length,
+      };
+      if (gated.invalid.length > 0 && invalidEditsRef.current !== 'revert') return result;
+      const updates: CellUpdate[] = [];
+      for (const e of gated.accepted) {
+        const value = bindEntry(e.value);
+        if (e.before === value) continue;
+        updates.push({ rowId: e.row.id, colKey: e.col.key, value });
+        result.mutations.push({ rowId: e.row.id, colKey: e.col.key, before: e.before, after: value });
+      }
+      if (confirm && !confirm(result.mutations)) return result;
+      result.ok = true;
+      if (updates.length === 0) return result;
+      engine.updateCells(updates);
+      trackUnreadable(result.mutations, 'after');
+      recordHistory(label, result.mutations);
+      audit.record({
+        actor: 'user',
+        action: 'batch-edit',
+        summary: `${label}: ${result.mutations.length} cells`,
+        changes: result.mutations,
+      });
+      runValidation(result.mutations.map((m) => m.rowId));
+      notifyChanged(result.mutations, 'edit');
+      return result;
+    },
+    [audit, bindEntry, engine, gateCellChanges, notifyChanged, recordHistory, runValidation, trackUnreadable]
   );
 
   const applySmartFill = useCallback(
-    (sourceRange: CellRange, targetRange: CellRange) => {
+    (sourceRange: CellRange, targetRange: CellRange): PasteResult => {
       const filled = computeSmartFill(sourceRange, targetRange, getRawFormulaOrValue);
       const mutations: CellMutation[] = [];
       const s = engine.getState();
+      const result: PasteResult = { applied: 0, skipped: 0, unparsed: 0 };
 
-      const updates: CellUpdate[] = [];
+      const pending: PendingCellEdit<T>[] = [];
       for (const item of filled) {
         const row = s.visibleRows[item.rowIndex];
         const col = s.visibleColumns[item.colIndex];
         if (!row || !col || row.kind === 'group' || row.kind === 'detail') continue;
         if (!isEditable(col, row, s)) continue;
-        const before = row.formulas?.[col.key] ?? getCellValue(row, col);
-        const value = bindEntry(item.value);
-        updates.push({ rowId: row.id, colKey: col.key, value });
-        mutations.push({ rowId: row.id, colKey: col.key, before, after: value });
+        pending.push({ row, col, before: row.formulas?.[col.key] ?? getCellValue(row, col), value: item.value });
       }
+      const gated = gateCellChanges(pending, 'fill');
+      result.skipped = gated.refused.length + gated.invalid.length;
+      const updates: CellUpdate[] = [];
+      for (const e of gated.accepted) {
+        const value = bindEntry(e.value);
+        updates.push({ rowId: e.row.id, colKey: e.col.key, value });
+        mutations.push({ rowId: e.row.id, colKey: e.col.key, before: e.before, after: value });
+      }
+      result.applied = updates.length;
       engine.updateCells(updates);
       trackUnreadable(mutations, 'after');
 
@@ -567,8 +707,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         runValidation(mutations.map((m) => m.rowId));
         notifyChanged(mutations, 'fill');
       }
+      return result;
     },
-    [audit, bindEntry, engine, getRawFormulaOrValue, notifyChanged, recordHistory, runValidation, trackUnreadable]
+    [audit, bindEntry, engine, gateCellChanges, getRawFormulaOrValue, notifyChanged, recordHistory, runValidation, trackUnreadable]
   );
 
   const copyRangeToTSV = useCallback(
@@ -598,6 +739,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const s = engine.getState();
       const mutations: CellMutation[] = [];
       const updates: CellUpdate[] = [];
+      const pending: PendingCellEdit<T>[] = [];
       const result: PasteResult = { applied: 0, skipped: 0, unparsed: 0 };
 
       matrix.forEach((rowCells, dr) => {
@@ -613,15 +755,26 @@ export function useCobaltGrid<T = Record<string, unknown>>(
             return;
           }
           const rawStr = GUARDED_LOOKALIKE.test(pasted) ? pasted.slice(1) : pasted;
-          const coerced = bindEntry(coercePastedValue(rawStr, col));
-          result.applied++;
-          if (isUnreadableEntry(coerced, col)) result.unparsed++;
+          const typed = parseEntryText(rawStr, row, col, options.enableFormulas !== false, (x) => coercePastedValue(x, col));
           const before = row.formulas?.[col.key] ?? getCellValue(row, col);
-          if (before === coerced) return;
-          updates.push({ rowId: row.id, colKey: col.key, value: coerced });
-          mutations.push({ rowId: row.id, colKey: col.key, before, after: coerced });
+          const coerced = bindEntry(typed);
+          if (before === coerced) {
+            result.applied++;
+            if (isUnreadableEntry(coerced, col)) result.unparsed++;
+            return;
+          }
+          pending.push({ row, col, before, value: typed });
         });
       });
+      const gated = gateCellChanges(pending, 'paste');
+      result.skipped += gated.refused.length + gated.invalid.length;
+      for (const e of gated.accepted) {
+        const coerced = bindEntry(e.value);
+        result.applied++;
+        if (isUnreadableEntry(coerced, e.col)) result.unparsed++;
+        updates.push({ rowId: e.row.id, colKey: e.col.key, value: coerced });
+        mutations.push({ rowId: e.row.id, colKey: e.col.key, before: e.before, after: coerced });
+      }
       engine.updateCells(updates);
       trackUnreadable(mutations, 'after');
 
@@ -638,14 +791,15 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       }
       return result;
     },
-    [audit, bindEntry, engine, notifyChanged, recordHistory, runValidation, trackUnreadable]
+    [audit, bindEntry, engine, gateCellChanges, notifyChanged, options.enableFormulas, recordHistory, runValidation, trackUnreadable]
   );
 
   const clearRanges = useCallback(
-    (ranges: CellRange[], label = 'Clear Cells') => {
+    (ranges: CellRange[], label = 'Clear Cells', source: 'clear' | 'cut' = 'clear') => {
       const s = engine.getState();
       const mutations: CellMutation[] = [];
       const updates: CellUpdate[] = [];
+      const pending: PendingCellEdit<T>[] = [];
       const seen = new Set<string>();
       for (const range of ranges) {
         const r0 = Math.min(range.start.rowIndex, range.end.rowIndex);
@@ -665,10 +819,13 @@ export function useCobaltGrid<T = Record<string, unknown>>(
             if (before === null || before === undefined || before === '') continue;
             const after = col.dataType === 'boolean' ? false : null;
             if (before === after) continue;
-            updates.push({ rowId: row.id, colKey: col.key, value: after });
-            mutations.push({ rowId: row.id, colKey: col.key, before, after });
+            pending.push({ row, col, before, value: after });
           }
         }
+      }
+      for (const e of gateCellChanges(pending, source).accepted) {
+        updates.push({ rowId: e.row.id, colKey: e.col.key, value: e.value });
+        mutations.push({ rowId: e.row.id, colKey: e.col.key, before: e.before, after: e.value });
       }
       if (mutations.length === 0) return;
       engine.updateCells(updates);
@@ -682,7 +839,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       runValidation(mutations.map((m) => m.rowId));
       notifyChanged(mutations, 'clear');
     },
-    [audit, engine, notifyChanged, recordHistory, runValidation]
+    [audit, engine, gateCellChanges, notifyChanged, recordHistory, runValidation]
   );
 
   // A step's cell counts as stale when someone else changed it since the step was recorded.
@@ -690,6 +847,25 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     (m: CellMutation, entry: { stamp?: number }) =>
       entry.stamp !== undefined && engine.changedExternallySince(m.rowId, m.colKey, entry.stamp),
     [engine]
+  );
+
+  // Undo and redo ask `onBeforeCellChange` for each cell. A refused cell is left out of the step, as a
+  // stale one is, and the rest of the step still runs. Refused cells are not reported as stale.
+  const leaveOutRefused = useCallback(
+    (source: 'undo' | 'redo', refused: Set<CellMutation>): StaleCheck =>
+      (m, entry) => {
+        if (isStale(m, entry)) return true;
+        if (!beforeChangeRef.current) return false;
+        const row = engine.getRowById(m.rowId);
+        const col = engine.getState().columns.find((c) => c.key === m.colKey);
+        if (!row || !col) return false;
+        const from = source === 'undo' ? m.after : m.before;
+        const to = source === 'undo' ? m.before : m.after;
+        if (gateCellChanges([{ row, col, before: from, value: to }], source).refused.length === 0) return false;
+        refused.add(m);
+        return true;
+      },
+    [engine, gateCellChanges, isStale]
   );
 
   // Say a step cell was left out. The reason carries the code `undo_dropped`.
@@ -829,9 +1005,10 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   );
 
   const undo = useCallback(() => {
-    const entry = history.undo(isStale);
+    const refused = new Set<CellMutation>();
+    const entry = history.undo(leaveOutRefused('undo', refused));
     if (!entry) return;
-    reportDropped(entry.dropped);
+    reportDropped(entry.dropped?.filter((m) => !refused.has(m)));
     if (entry.mutations.length === 0 && !entry.rowChanges) return;
     if (entry.rowChanges) applyRowChanges(entry.rowChanges, false, 'undo');
     const updates: CellUpdate[] = [];
@@ -850,12 +1027,13 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     trackUnreadable(entry.mutations, 'before');
     runValidation(entry.mutations.map((m) => m.rowId));
     if (entry.mutations.length > 0) notifyChanged(entry.mutations, 'undo');
-  }, [applyRowChanges, audit, engine, history, isStale, notifyChanged, reportDropped, runValidation, trackUnreadable]);
+  }, [applyRowChanges, audit, engine, history, leaveOutRefused, notifyChanged, reportDropped, runValidation, trackUnreadable]);
 
   const redo = useCallback(() => {
-    const entry = history.redo(isStale);
+    const refused = new Set<CellMutation>();
+    const entry = history.redo(leaveOutRefused('redo', refused));
     if (!entry) return;
-    reportDropped(entry.dropped);
+    reportDropped(entry.dropped?.filter((m) => !refused.has(m)));
     if (entry.mutations.length === 0 && !entry.rowChanges) return;
     if (entry.rowChanges) applyRowChanges(entry.rowChanges, true, 'redo');
     engine.updateCells(
@@ -871,7 +1049,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     trackUnreadable(entry.mutations, 'after');
     runValidation(entry.mutations.map((m) => m.rowId));
     if (entry.mutations.length > 0) notifyChanged(entry.mutations, 'redo');
-  }, [applyRowChanges, audit, engine, history, isStale, notifyChanged, reportDropped, runValidation, trackUnreadable]);
+  }, [applyRowChanges, audit, engine, history, leaveOutRefused, notifyChanged, reportDropped, runValidation, trackUnreadable]);
 
   return {
     engine,
@@ -886,6 +1064,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     prepareRowsForExport,
     valuesForExport,
     commitCellEdit,
+    commitCellEdits,
     applySmartFill,
     copyRangeToTSV,
     pasteTSVAt,

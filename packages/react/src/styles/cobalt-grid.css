@@ -2386,3 +2386,53 @@
     background: CanvasText;
   }
 }
+
+/* Drop-down editor you can type in */
+.cg-cell-editor-invalid {
+  border-color: var(--cg-danger);
+}
+
+.cg-cell-editor-check {
+  margin-inline: auto;
+}
+
+.cg-search-pop {
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  max-width: min(420px, calc(100vw - 16px));
+  overflow: auto;
+  color: var(--cg-text);
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: 8px;
+  box-shadow: var(--cg-shadow);
+}
+
+.cg-search-list {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+
+.cg-search-option {
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cg-search-option[aria-selected='true'] {
+  font-weight: 600;
+}
+
+.cg-search-option-active {
+  background: var(--cg-accent-soft);
+}
+
+.cg-search-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
