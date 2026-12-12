@@ -4,6 +4,128 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-12
+
+The API is settled for the first npm publish, and the bugs found by four code reviews are fixed. This release breaks code written against 1.5. Nothing is on npm yet, so there are no deprecated aliases. Each break is listed below.
+
+### Breaking
+
+Core:
+
+- `filterValueKey`, `foldCase`, `naturalCollator`, `RowPredicate`, `filterConditions`, `COMPONENT_FILTER_OPERATOR`, `compileColumnFilter`, `evaluateColumnFilter`, `evaluateCompoundFilter` and `QuickSearchCache` move to `@cobalt-grid/core/internal`, which semver does not cover.
+- `buildGroupedRows`, `buildTreeRows`, `buildPivotTable`, `PivotResult`, `interleaveMasterDetailRows` and `ServerSideRowModel` are no longer exported. `createEnterprisePipelineHook` and `EnterpriseLabels` stay.
+- `filterRows(rows, columns, query, options?)` takes a `FilterQuery`. A `GridState` or a `ServerBlockRequest` can be passed as it is. The seven-argument form is gone.
+- `PivotConfig.expandedRows` is `expandedGroups`, and `defaultRowsExpanded` is `defaultExpanded`.
+- Every core writer takes `(rows, columns, options?)`. `exportToJSON` takes `{ pretty }` in `JsonExportOptions`. `exportToPdfBytes` takes `title` in `PdfExportOptions`. `exportToXlsxBytes` and `exportToXlsxStream` no longer take a sheet name string: pass `{ sheetName }`. A non-object options argument throws.
+- The core CSV `ExportOptions` is `CsvExportOptions`.
+- `XlsxStreamSheet` takes only the options the streaming writer honours, `XlsxStreamSheetOptions`. The others are a type error.
+- `parseInlineMarkdown` returns the text of a link to an unsafe address, such as `javascript:`, and no link node.
+- `ColumnFilter.operator`, `FilterCondition.operator` and `FilterProblemReport.operator` are `FilterOperator | (string & {})`, because custom operator keys are stored there. A `switch` over them needs a `default`.
+- `generateStateSchema` output changed. Column keys use `anyOf`, `filters.items` is closed, `pinnedColumns` lists each key, and `uniqueItems` and `propertyNames` are gone. Column titles are quoted data, cut to 60 characters.
+- `SerializedGridState.version` is 2. It adds `compoundFilter`, `treeData` and `columnTotals`, and `pivot` is a `SerializedPivotConfig` without `processColumn`. Version 1 states still restore.
+
+React:
+
+- A state prop given a value and no callback is applied on mount and again whenever its value changes. It was applied only on mount, or never again for `zoom`, `density`, `expandedDetailRows` and `sideBar.open`. With its callback, the prop is fully controlled.
+- `defaultZoom`, `defaultDensity`, `defaultExpandedDetailRows`, `sideBar.defaultOpen` and `defaultActiveSheetId` are removed. Use the value prop on its own.
+- `onSelectionChanged` is `onSelectedRowIdsChange`.
+- `onCellNotesChange` is `(notes, { rowId, colKey, text })` and `onMergedCellsChange` is `(merges)`, so a state setter can be passed straight in.
+- `oldValue` and `newValue` are `before` and `after` in `EditChange`, `HeldEdit` and `BeforeCellChangeParams`. `HeldEdit` is `CellMutation & { row; column }`.
+- `PasteBeforeParams.startRow` and `startColumn` are `rowIndex` and `colIndex`.
+- `onRowMoved` is removed. Use `onRowsMoved`.
+- `getContextMenuItems` is removed. Use `contextMenuItems(params, defaults)`.
+- `renderOverlay` takes one `OverlayParams<T>` object with `kind`, `api` and `defaultNode`.
+- `onCellValueChanged` gets the core `CellChangeSource`. React no longer exports its own.
+
+Custom element and Vue:
+
+- `cobalt-cells-changed` reports `source: 'formulaBar'` for a formula bar edit and `'cut'` for a cut. They were `'edit'` and `'clear'`. The Vue `CellsChangedDetail.source` is the core `CellChangeSource`.
+- The packages depend on the exact version of `@cobalt-grid/core`, and of `@cobalt-grid/web-components` for Vue. All packages release together.
+
+### Added
+
+- `context` grid option. Column callbacks such as `valueGetter`, `valueFormatter`, `comparator` and `cellClass` get it as their last argument, and the engine has `getContext` and `setContext`. The React `context` prop is passed to it. Keep the object stable, because a new one works the rows out again.
+- XLSX export writes hand-made merges through `merges`, and cell notes as Excel notes through `notes`. The React grid writes its `mergedCells` when `mergeCells` is on, and its `cellNotes` with `notes: true`.
+- CSV and TSV export write grouped column headers with `groupHeaders: true`, as XLSX does.
+- `ExportKind` has `'markdown'`. Copy as Markdown reports it to `onBeforeExport`.
+- `safeHref`, `FilterQuery`, `JsonExportOptions`, `SerializedPivotConfig` and `CellChangeSource` (with `'drag'`) are exported from core.
+- The element's `exportCSV`, `exportJSON`, `exportXLSX` and `exportPDF` take options: the writer's options plus `skipRow` and `processCell`. The Vue handle passes them on.
+- The Vue wrapper declares `locale`, `currency`, `dir`, `floatingFilters`, `rowHeight` and `localeText`, has `selectedRowIds` on its handle, and re-emits every `cobalt-*` event with a typed detail.
+- `HistoryManager.pushAction`, `HistoryAction`, `rowChangesFromEvent` and `placeRows` in core.
+
+### Changed
+
+- `onCellValueChanged` reports the real source: `'toggle'`, `'formulaBar'`, `'rowEdit'`, `'cut'`, `'revert'` or `'drag'`.
+- `cobalt-zoom-change` fires on every real change, including when the `zoom` property is set.
+- Pivot plans, columns and rows are kept between recomputes. Paging a 300,000-row pivot took about 190 ms and is now instant, and pivot columns keep their identity.
+- `getFilterFacets` keeps its answer until its inputs change and shares the quick search cache. Server group rows are found through an index, not a scan.
+- Status bar stats for a selection over 2,000 cells appear when the selection stops changing. The stats cap is 50,000 cells, down from 250,000.
+- Copying more than 100,000 cells puts plain text on the clipboard without the HTML table.
+- XLSX export with merges on a million rows takes about 3.7 s, down from 8.5 s, with half the memory.
+- The formula sheet no longer checks every row on each view change, only when a formula reads the view.
+- `restoreState` drops a repeated column key in `columnOrder`, `hiddenColumns` and `grouping.columns`.
+- The codemod renames AG Grid's `onSelectionChanged` with no parameters to `onSelectedRowIdsChange`, and its hints describe the new controlled-prop rule.
+- The benchmark guard compares against a baseline made on a GitHub runner.
+- `docs/SUPPORT.md` describes lockstep releases.
+
+### Fixed
+
+Core and sync:
+
+- `serializeState` output survives `structuredClone` and JSON.
+- `restoreState` restores every pivot setting, the compound filter, tree expansion and column totals. It clears `expandLevel` when the saved state has none, and adds back columns missing from a saved `columnOrder` so they can still be moved.
+- A total chosen from the column menu is kept by `serializeState`.
+- Select-all with the `'filtered'` scope covers the filtered rows of grouped, tree and pivot grids.
+- Select-all with `isRowSelectable` on a server source no longer scans the sparse row array, which could take minutes.
+- `applyExternalUpdate` writes through the column `field`, including dot paths.
+- `setPageSize` and `setPagination` keep the page size between 1 and 10,000 and ignore `NaN`.
+- A server `blockSize` of 0 or a fraction no longer hangs the grid.
+- `replaceRowId` keeps user pins and row heights. `removeRows` with unknown ids does nothing.
+- `updateCell` runs `externalFilter` again, so an edited row that stops passing it leaves the view.
+- `bigint` columns aggregate. `sum`, `min` and `max` stay `bigint` and `avg` is a number, in groups, trees, totals and pivots.
+- The server data source cache works again after `refreshServerSide`.
+- A refresh or `invalidate()` skips every block cached before it, not only the first block fetched again.
+- A server grid in cursor mode no longer keeps old rows on show while it waits for a page it cannot fetch.
+- `relative` date filters count from the new day after midnight, in the grid and in the server block cache.
+- `restoreState` drops malformed pivot filters and unknown value aggregations, and rolls back when the recompute fails. With `only: ['filters']` it keeps the compound filter.
+- Filter facets and pivot columns follow the new day for `relative` filters.
+- `applyExternalUpdate` writes pushed values as data and does not run `valueSetter`.
+- Pivot columns keep their identity across data changes when column subtotals are on.
+- Changing a server group row's key no longer hides another cached row with the same id.
+- `@cobalt-grid/sync` sends `relative` filters using the column's `filterParams.weekStartsOn`, and no longer ships its test helpers in `dist`.
+- Undoing or redoing a row delete or add puts the row back beside its old neighbours, even after other rows have been added, removed or moved.
+
+React:
+
+- Merging and unmerging cells, and adding, changing or removing a note, are undo steps.
+- Undoing or redoing a merge changes only that merge, so merges replaced from outside survive.
+- A value-only `activeSheetId` for a sheet added later is applied once the sheet exists.
+- The status bar no longer shows the last large selection's stats while a new one settles.
+- A refused group band toggle stays in step with the columns under a controlled `columnState`.
+- `api` keeps its identity with inline `renderFullWidthRow` and `isFullWidthRow`.
+- Drag-select and fill-drag no longer lose their `mouseup` listener when rows change mid-drag.
+- `onBeforeAction` is asked for row moves by mouse, key and touch, for Show all and Hide all, for filter Cancel and for collapsing a group band.
+- Copy as Markdown goes through `onBeforeCopy` and `onBeforeExport`. With `exportAllFromServer`, `onBeforeExport` is asked before the server fetch.
+- Right-clicking a pinned row before the menus have loaded opens the grid menu, not the browser menu.
+- The HTML clipboard flavour no longer carries the formula loading mark.
+- `quickSearch`, `sortModel`, `filters` and the other value props are no longer ignored after mount, and a controlled `quickSearch` no longer makes the toolbar search box jump back.
+- `persistState` no longer leaves a hydrated grid hidden.
+- `api` keeps its identity when `localeText` is an inline object.
+- `aria-activedescendant` is set only while the active cell is drawn.
+- Ctrl+Enter over a large selection no longer reads and looks up every old value when `checkEdits` is not set. A 10,000-row fill near the end of a million rows took 18 seconds.
+
+Custom element and Vue:
+
+- `v-model:rows` no longer resets the grid when the emitted rows come back through a ref.
+- `columns`, `rows`, `localeText` and `zoom` set before the element is defined are applied, and win over inline JSON.
+- Inline JSON is read once, so moving the element no longer wipes edits.
+- An edit made before the editing code has loaded reports its change in `cobalt-cells-changed`.
+- An export option passed as `undefined` keeps its default.
+
+Docs:
+
+- `docs/API.md` lost its corrupted `selectAllScope` row and its repeated `localeText`, `floating-filters`, server source and grouping rows.
+
 ## [1.5.1] - 2026-12-12
 
 Smaller first loads, with no change to the API. The React grid's first load is 8.4 kB smaller (2.6 kB gzip) and the custom element's 3 kB smaller (0.6 kB gzip).

@@ -12,7 +12,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 
 | Area | State |
 | --- | --- |
-| Release | 1.5.1. Not on npm. |
+| Release | 1.6.0. Not on npm. |
 | Tests | Over 2,900 unit and component tests in jsdom, a Playwright suite in three browsers, 92 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A tag-only release workflow exists and has never run. |
 | Packages | Six, ESM only: core, react, web-components, vue, sync and codemod. The custom element also ships as one bundled file. |
@@ -37,7 +37,6 @@ Goal: the claims in the README are backed by tests that run in real browsers.
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
 | 2.2 | Manual screen reader pass | axe runs against every demo. Nobody has checked the grid with a real screen reader. | One manual pass with VoiceOver and NVDA is written up in `docs/KEYBOARD.md`. |
-| 2.5 | Commit a baseline made on a CI runner | The stored baseline is provisional. It was made on a loaded machine. | The `bench-baseline` workflow has run, and its artifact replaces `scripts/bench-baseline.json`. |
 
 ## Phase 4: Close the known gaps
 
@@ -46,7 +45,6 @@ Goal: remove the items under "Known limits" in the README and "Trade-offs" in th
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
 | 4.22 | Workbook gaps | Frozen rows are stored per sheet and have no effect. References to another sheet count rows in stored order, so they do not follow a record. | Frozen rows work, and cross-sheet references bind to records. |
-| 4.23 | Undo position after remote changes | Undoing a row delete puts the row back at its old index, which is wrong if other rows have since moved. | The row returns beside its old neighbours. |
 
 ## Phase 5: Grow adoption
 
@@ -115,16 +113,12 @@ These parts of the "Next" items were not built. The custom element also lacks mo
 - 7.84, the Angular package: no Angular packages could be installed to check it, so the guide stays.
 - 7.120: histogram, bubble, radar, waterfall and tree map charts. Stacked and donut were added.
 - 7.148: a time axis for charts. Saving a chart as a picture was added.
-- 7.61: grouped headers in CSV. They go to Excel.
 - 7.50: a per-column switch for pivoting, once pivoting has a user interface to gate.
 - 7.51 and 7.85: dragging several rows, and dragging a header to pin or hide it, by touch and keyboard. They are mouse and pen only.
-- 7.83: `context` for core's positional callbacks, such as `valueGetter`.
-- 7.92: keeping a total chosen from the column menu in `serializeState`.
 - 7.117: moving the grand total of a pivot.
 - 7.122: a draft row for new records. They use a form.
 - 7.130: replacing group rows, checkboxes, the expand mark, the find bar and filter boxes.
 - 7.138: pivot filter controls in the pivot panel.
-- 7.141 and 7.146: merging cells and notes as undo steps.
 
 ### Later
 
