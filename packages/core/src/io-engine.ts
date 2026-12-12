@@ -7,7 +7,7 @@ import { ISO_DATE_RE, isAlign, parseIsoText, uniqueHeaders, type ImportWarning }
 import { groupLabel, isSkippedRow, safeCellValue, setOwn } from './text-writers.js';
 import type { ColumnDef, GridRow } from './types.js';
 import { resolveCellSpans, type CellSpanInfo } from './cell-spans.js';
-import { applyCellMerges, type CellMerge } from './sheet-tools.js';
+import { applyCellMerges, cellNoteKey, noteMap, type CellMerge, type CellNote } from './sheet-tools.js';
 import { groupBands, groupDepth } from './column-groups.js';
 import { isLiteralColumn, type ExportExtraCell } from './export-shaping.js';
 import { ZipStreamWriter, crc32Update } from './zip-writer.js';
@@ -357,6 +357,13 @@ export interface XlsxSheetOptions<T = Record<string, unknown>> {
    */
   merges?: readonly CellMerge[];
   /**
+   * Notes to write as legacy Excel notes, as `CellNote` (`rowId`, `colKey`, `text`). A note is found by its row id
+   * among the rows written, so a row `skipRow` leaves out takes its notes with it, and one on a group row, an unknown
+   * row or an unknown column is left out. A later note on the same cell wins, and empty text writes none. Text is cut
+   * to 32,767 characters. Not available to the streaming writer.
+   */
+  notes?: readonly CellNote[];
+  /**
    * Freeze this many columns at the left, beside the frozen header. Default 0. A number above the
    * column count is cut to it.
    */
@@ -667,6 +674,10 @@ interface XlsxContext {
   mediaRejected?: Set<string>;
   /** Drawing parts made so far. */
   drawings?: number;
+  /** Sheets with notes so far. */
+  noteParts?: number;
+  /** Blocks of 1,024 shape ids given to note drawings so far. */
+  noteBlocks?: number;
 }
 
 function newCut(): XlsxTruncation {
@@ -908,6 +919,7 @@ const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationsh
 interface SheetParts {
   rels: string | null;
   drawing: { index: number; xml: string; rels: string } | null;
+  notes: { index: number; comments: string; vml: string } | null;
 }
 
 function extraRowXml(rowNum: number, cells: ExportExtraCell[], ctx: XlsxContext): string {
@@ -977,6 +989,9 @@ function buildSheetXml<T>(
   const handMerges = sheet.merges ?? [];
   const wantSpans = (sheet.mergeCells === true && columns.some((c) => c.colSpan || c.rowSpan)) || handMerges.length > 0;
   const wantLinks = !!sheet.hyperlinks;
+  const noteText = sheet.notes && sheet.notes.length > 0 ? noteMap(sheet.notes) : null;
+  const colKeys = noteText ? columns.map((c) => c.key) : [];
+  const noteCells: Array<{ ci: number; row: number; text: string }> = [];
   const wantImages = !!sheet.images;
   const rowShape = { ...sheet, firstDataRow };
   // One map of every span and merge, by position among the rows written. Spans are not made at a group row
@@ -1070,6 +1085,12 @@ function buildSheetXml<T>(
         if (span.colSpan === 1 && down === 1) continue;
         merges.push(`${colIndexToLetter(ci)}${rowNum}:${colIndexToLetter(ci + span.colSpan - 1)}${rowNum + down - 1}`);
       }
+    }
+    if (noteText && row.kind !== 'group') {
+      colKeys.forEach((key, ci) => {
+        const text = noteText.get(cellNoteKey(row.id, key));
+        if (text !== undefined) noteCells.push({ ci, row: rowNum, text: text.slice(0, 32767) });
+      });
     }
     const built = buildRowXml(row, rowNum, rowShape, ctx, 7, extras);
     if (built.level > maxLevel) maxLevel = built.level;
@@ -1175,11 +1196,50 @@ function buildSheetXml<T>(
     };
   }
 
+  let notes: SheetParts['notes'] = null;
+  let legacyXml = '';
+  if (noteCells.length > 0) {
+    const index = (ctx.noteParts = (ctx.noteParts ?? 0) + 1);
+    rels.push(`<Relationship Id="rId${rels.length + 1}" Type="${REL_NS}/comments" Target="../comments${index}.xml"/>`);
+    rels.push(`<Relationship Id="rId${rels.length + 1}" Type="${REL_NS}/vmlDrawing" Target="../drawings/vmlDrawing${index}.vml"/>`);
+    legacyXml = `<legacyDrawing r:id="rId${rels.length}"/>`;
+    const firstBlock = (ctx.noteBlocks ?? 0) + 1;
+    const blocks = Math.ceil(noteCells.length / 1024);
+    ctx.noteBlocks = firstBlock + blocks - 1;
+    notes = {
+      index,
+      comments:
+        `${XML_DECL}<comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><authors><author>Cobalt Grid</author></authors><commentList>` +
+        noteCells
+          .map((n) => `<comment ref="${colIndexToLetter(n.ci)}${n.row}" authorId="0"><text><t xml:space="preserve">${xmlText(n.text)}</t></text></comment>`)
+          .join('') +
+        `</commentList></comments>`,
+      vml:
+        `<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">` +
+        `<o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="${Array.from({ length: blocks }, (_, b) => firstBlock + b).join(',')}"/></o:shapelayout>` +
+        `<v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>` +
+        noteCells
+          .map((n, i) => {
+            const id = (firstBlock + Math.floor(i / 1024)) * 1024 + (i % 1024) + 1;
+            return (
+              `<v:shape id="_x0000_s${id}" type="#_x0000_t202" style="position:absolute;margin-left:80pt;margin-top:5pt;width:120pt;height:60pt;z-index:${i + 1};visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto">` +
+              `<v:fill color2="#ffffe1"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/>` +
+              `<v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox>` +
+              `<x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/>` +
+              `<x:Anchor>${n.ci + 1}, 15, ${Math.max(0, n.row - 2)}, 10, ${n.ci + 3}, 15, ${n.row + 2}, 4</x:Anchor>` +
+              `<x:AutoFill>False</x:AutoFill><x:Row>${n.row - 1}</x:Row><x:Column>${n.ci}</x:Column></x:ClientData></v:shape>`
+            );
+          })
+          .join('') +
+        `</xml>`,
+    };
+  }
+
   const xml =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
     `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${REL_NS}">` +
     `${sheetPr}${dimension}${views}${fmtPr}${cols}<sheetData>${rowXml.join('')}</sheetData>${filter}${mergeXml}` +
-    `${linkXml.length ? `<hyperlinks>${linkXml.join('')}</hyperlinks>` : ''}${drawingXml}</worksheet>`;
+    `${linkXml.length ? `<hyperlinks>${linkXml.join('')}</hyperlinks>` : ''}${drawingXml}${legacyXml}</worksheet>`;
   return {
     xml,
     lastRow,
@@ -1187,6 +1247,7 @@ function buildSheetXml<T>(
     parts: {
       rels: rels.length ? `${XML_DECL}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>` : null,
       drawing,
+      notes,
     },
   };
 }
@@ -1216,7 +1277,7 @@ function buildPackageParts(
   filterNames: string[],
   options: XlsxWorkbookOptions,
   shared: boolean,
-  extra?: { drawings: number; exts: string[] }
+  extra?: { drawings: number; exts: string[]; notes?: number }
 ) {
   const XML = XML_DECL;
   const n = count;
@@ -1225,6 +1286,8 @@ function buildPackageParts(
     `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
     `<Default Extension="xml" ContentType="application/xml"/>` +
     (extra?.exts ?? []).map((e) => `<Default Extension="${e}" ContentType="image/${e}"/>`).join('') +
+    ((extra?.notes ?? 0) > 0 ? `<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>` : '') +
+    Array.from({ length: extra?.notes ?? 0 }, (_, i) => `<Override PartName="/xl/comments${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>`).join('') +
     Array.from({ length: extra?.drawings ?? 0 }, (_, i) => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('') +
     `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
     Array.from({ length: count }, (_, i) => i)
@@ -1312,6 +1375,11 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
       sheetFiles.push({ name: `xl/drawings/drawing${d.index}.xml`, data: enc.encode(d.xml) });
       sheetFiles.push({ name: `xl/drawings/_rels/drawing${d.index}.xml.rels`, data: enc.encode(d.rels) });
     }
+    if (built.parts.notes) {
+      const n = built.parts.notes;
+      sheetFiles.push({ name: `xl/comments${n.index}.xml`, data: enc.encode(n.comments) });
+      sheetFiles.push({ name: `xl/drawings/vmlDrawing${n.index}.vml`, data: enc.encode(n.vml) });
+    }
     if ((sheet.autoFilter ?? false) && sheet.columns.length > 0) {
       const last = colIndexToLetter(sheet.columns.length - 1);
       const q = names[i].replace(/'/g, "''");
@@ -1325,6 +1393,7 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
 
   const pkg = buildPackageParts(list.length, names, filterNames, options, true, {
     drawings: ctx.drawings ?? 0,
+    notes: ctx.noteParts ?? 0,
     exts: [...new Set(media.map((m) => m.ext))],
   });
 

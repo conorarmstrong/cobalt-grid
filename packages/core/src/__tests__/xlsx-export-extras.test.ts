@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { exportToXlsxBytes, shapeExport } from '../index.js';
+import { exportToXlsxBytes, exportWorkbookToXlsxBytes, importFromXlsx, shapeExport } from '../index.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
 type Rec = Record<string, unknown>;
@@ -194,5 +194,137 @@ describe('shapeExport', () => {
     const out = shapeExport(rows, cols, { processCell: () => '=SUM(A1)' }, 'xlsx');
     const sheet = unzip(exportToXlsxBytes(out.rows, out.columns)).get('xl/worksheets/sheet1.xml') ?? '';
     expect(sheet).not.toContain('<f>');
+  });
+
+  describe('notes', () => {
+    const cols: ColumnDef<Rec>[] = [
+      { key: 'a', title: 'A' },
+      { key: 'b', title: 'B' },
+      { key: 'c', title: 'C' },
+    ];
+    const rows = ['1', '2', '3'].map((id) => row(id, { a: `a${id}`, b: `b${id}`, c: `c${id}` }));
+
+    /** A small well-formedness check: tags nest and close, attributes are quoted, one root. */
+    function wellFormed(xml: string): void {
+      const body = xml.replace(/^<\?xml[^>]*\?>\s*/, '');
+      const stack: string[] = [];
+      let roots = 0;
+      const re = /<(\/?)([A-Za-z_][\w:.-]*)((?:\s+[\w:.-]+="[^"<]*")*)\s*(\/?)>|([^<]+)/g;
+      let end = 0;
+      for (let m = re.exec(body); m; m = re.exec(body)) {
+        if (m.index !== end) throw new Error(`bad markup at ${end}`);
+        end = re.lastIndex;
+        if (m[5] !== undefined) {
+          if (/[<>]|&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(m[5])) throw new Error('bad text');
+          if (stack.length === 0 && m[5].trim()) throw new Error('text outside root');
+        } else if (m[1]) {
+          if (stack.pop() !== m[2]) throw new Error(`mismatched </${m[2]}>`);
+        } else {
+          if (stack.length === 0) roots++;
+          if (!m[4]) stack.push(m[2]);
+        }
+      }
+      if (end !== body.length || stack.length > 0 || roots !== 1) throw new Error('not well formed');
+    }
+
+    it('writes the comments, the VML, the relationships and the content types', () => {
+      const files = unzip(
+        exportToXlsxBytes(rows, cols, {
+          notes: [
+            { rowId: '1', colKey: 'a', text: 'first <&> "q"' },
+            { rowId: '3', colKey: 'c', text: 'line1\nline2' },
+          ],
+        })
+      );
+      const comments = files.get('xl/comments1.xml') ?? '';
+      expect(comments).toContain('<comment ref="A2" authorId="0">');
+      expect(comments).toContain('first &lt;&amp;&gt; "q"');
+      expect(comments).toContain('<comment ref="C4" authorId="0">');
+      const vml = files.get('xl/drawings/vmlDrawing1.vml') ?? '';
+      expect(vml).toContain('<x:Row>1</x:Row><x:Column>0</x:Column>');
+      expect(vml).toContain('<x:Row>3</x:Row><x:Column>2</x:Column>');
+      expect(vml).toContain('id="_x0000_s1025"');
+      expect(vml).toContain('data="1"');
+      const sheet = files.get('xl/worksheets/sheet1.xml') ?? '';
+      expect(sheet).toContain('<legacyDrawing r:id="rId2"/>');
+      const rels = files.get('xl/worksheets/_rels/sheet1.xml.rels') ?? '';
+      expect(rels).toContain('Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"');
+      expect(rels).toContain('Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing1.vml"');
+      const types = files.get('[Content_Types].xml') ?? '';
+      expect(types).toContain('<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>');
+      expect(types).toContain('<Override PartName="/xl/comments1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>');
+      for (const text of files.values()) wellFormed(text);
+    });
+
+    it('counts rows after prepended rows and group header rows', () => {
+      const grouped: ColumnDef<Rec>[] = [{ ...cols[0], groupHeader: 'G' }, { ...cols[1], groupHeader: 'G' }, cols[2]];
+      const files = unzip(exportToXlsxBytes(rows, grouped, { prependRows: [['title']], groupHeaders: true, notes: [{ rowId: '2', colKey: 'b', text: 'n' }] }));
+      // title at 1, group header at 2, header at 3, first data row 4, so row 2 is at 5
+      expect(files.get('xl/comments1.xml')).toContain('ref="B5"');
+      expect(files.get('xl/drawings/vmlDrawing1.vml')).toContain('<x:Row>4</x:Row><x:Column>1</x:Column>');
+    });
+
+    it('leaves out notes on skipped rows, unknown rows and columns, group rows and empty text', () => {
+      const group = { id: 'g', kind: 'group', data: {}, depth: 0, groupValue: 'G' } as unknown as GridRow<Rec>;
+      const loading = { id: 'l', kind: 'loading', data: {} } as unknown as GridRow<Rec>;
+      const list = [rows[0], group, loading, rows[1], rows[2]];
+      const files = unzip(
+        exportToXlsxBytes(list, cols, {
+          notes: [
+            { rowId: 'l', colKey: 'a', text: 'skipped' },
+            { rowId: 'g', colKey: 'a', text: 'group' },
+            { rowId: 'nope', colKey: 'a', text: 'unknown row' },
+            { rowId: '1', colKey: 'zz', text: 'unknown col' },
+            { rowId: '1', colKey: 'b', text: '  ' },
+            { rowId: '3', colKey: 'a', text: 'kept' },
+          ],
+        })
+      );
+      const comments = files.get('xl/comments1.xml') ?? '';
+      // header 1, row 1 at 2, group at 3, loading skipped, row 2 at 4, row 3 at 5
+      expect([...comments.matchAll(/ref="([A-Z]+\d+)"/g)].map((m) => m[1])).toEqual(['A5']);
+      expect(comments).toContain('kept');
+    });
+
+    it('writes no parts when no note lands', () => {
+      const files = unzip(exportToXlsxBytes(rows, cols, { notes: [{ rowId: 'nope', colKey: 'a', text: 'x' }] }));
+      expect([...files.keys()].filter((n) => /comments|vml/i.test(n))).toEqual([]);
+      expect(files.get('xl/worksheets/sheet1.xml')).not.toContain('legacyDrawing');
+      expect(files.get('[Content_Types].xml')).not.toContain('vml');
+    });
+
+    it('numbers the parts across sheets and keeps pictures and links in the rels', () => {
+      const bytes = exportWorkbookToXlsxBytes([
+        { name: 'One', rows, columns: cols, hyperlinks: true, notes: [{ rowId: '1', colKey: 'a', text: 'one' }] },
+        { name: 'Two', rows, columns: cols, notes: [{ rowId: '2', colKey: 'b', text: 'two' }] },
+      ]);
+      const files = unzip(bytes);
+      expect(files.get('xl/comments1.xml')).toContain('one');
+      expect(files.get('xl/comments2.xml')).toContain('two');
+      expect(files.get('xl/drawings/vmlDrawing2.vml')).toContain('data="2"');
+      expect(files.get('xl/worksheets/_rels/sheet2.xml.rels')).toContain('../comments2.xml');
+      expect(files.get('[Content_Types].xml')).toContain('/xl/comments2.xml');
+      for (const text of files.values()) wellFormed(text);
+    });
+
+    it('gives every note its own shape id past 1,024 notes', () => {
+      const many = Array.from({ length: 1100 }, (_, i) => row(String(i), { a: i, b: 0, c: 0 }));
+      const files = unzip(exportToXlsxBytes(many, cols, { notes: many.map((r) => ({ rowId: r.id, colKey: 'a', text: 'n' })) }));
+      const vml = files.get('xl/drawings/vmlDrawing1.vml') ?? '';
+      const ids = [...vml.matchAll(/<v:shape id="(_x0000_s\d+)"/g)].map((m) => m[1]);
+      expect(ids).toHaveLength(1100);
+      expect(new Set(ids).size).toBe(1100);
+      expect(vml).toContain('data="1,2"');
+    });
+
+    it('does not disturb a read back of the data', async () => {
+      const bytes = exportToXlsxBytes(rows, cols, { notes: [{ rowId: '2', colKey: 'b', text: 'n' }] });
+      const sheet = (await importFromXlsx(bytes)).sheets[0];
+      expect(sheet.rows).toEqual([
+        { A: 'a1', B: 'b1', C: 'c1' },
+        { A: 'a2', B: 'b2', C: 'c2' },
+        { A: 'a3', B: 'b3', C: 'c3' },
+      ]);
+    });
   });
 });
