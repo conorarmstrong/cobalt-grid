@@ -915,7 +915,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       setOwnZoom(next);
     }
     onZoomChangeRef.current?.(next);
-  }, []);
+  }, [setOwnZoom]);
   useEffect(() => {
     const el = viewportRef.current;
     if (!el || !enableZoom) return;
