@@ -18,6 +18,7 @@ export * from './grid-engine.js';
 export * from './formula-engine.js';
 export * from './stable-refs.js';
 export * from './spreadsheet-engine.js';
+export * from './spreadsheet-coerce.js';
 export * from './history.js';
 export * from './history-rows.js';
 export * from './selection-stats.js';
