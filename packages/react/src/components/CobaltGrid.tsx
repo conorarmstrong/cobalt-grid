@@ -1526,11 +1526,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [filtersShown, filterGroupEvents]);
   // Tooltips, full screen and saved layouts run from one small part, loaded only when one is asked for
   const wantsPanels = !!tooltips || enableFullScreen || !!persistState;
-  useSyncExternalStore(panelsPart.subscribe, panelsPart.status, loadStatus);
+  // The status is read from the store, so a server render and a hydration agree on it even when the part is already loaded
+  const panelsStatus = useSyncExternalStore(panelsPart.subscribe, panelsPart.status, loadStatus);
   useEffect(() => {
     if (wantsPanels) panelsPart.request();
   }, [wantsPanels]);
-  const panelsRuntime = wantsPanels ? panelsPart.get() : undefined;
+  const panelsRuntime = wantsPanels && panelsStatus === 'ready' ? panelsPart.get() : undefined;
   const persistRef = useRef(persistState);
   persistRef.current = persistState;
   const clearSavedState = () => panelsPart.get()?.clearSaved(persistRef.current);
@@ -2765,7 +2766,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const sideBarEnd = sideBarAtStart ? null : sideBarNode;
 
   // Hidden until the saved layout is applied, so the default one never shows
-  const rootStyle: React.CSSProperties = { ...(persistState && !panelsRuntime && panelsPart.status() !== 'failed' && { visibility: 'hidden' as const }), height, ...(minHeight !== undefined && { minHeight }), ...(maxHeight !== undefined && { maxHeight }), ...style, ...rootProps?.style };
+  const rootStyle: React.CSSProperties = { ...(persistState && !panelsRuntime && panelsStatus !== 'failed' && { visibility: 'hidden' as const }), height, ...(minHeight !== undefined && { minHeight }), ...(maxHeight !== undefined && { maxHeight }), ...style, ...rootProps?.style };
 
   return (
     <IconOverridesContext.Provider value={icons}>
