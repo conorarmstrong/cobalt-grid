@@ -42,6 +42,8 @@ export interface ExportOptions {
   groupHeaders?: boolean;
   /** XLSX: merge the cells that `colSpan` and `rowSpan` cover, and write the grid's `mergedCells`. Default false. */
   mergeCells?: boolean;
+  /** XLSX: write the grid's `cellNotes` as Excel notes. Default false. */
+  notes?: boolean;
   /** XLSX: freeze this many columns at the left. Default 0. */
   freezeColumns?: number;
   /** XLSX: give columns an outline level from their `groupHeader`, so Excel can fold them. Default false. */

@@ -1498,6 +1498,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     formulas: props.enableFormulas !== false,
     formulaEngine: Boolean(hook.formulaEngine),
     mergedCells: sheet.merges,
+    cellNotes: sheet.notes,
     exportAllFromServer,
     streaming: exportStreamingRef,
     fetching: exportFetchingRef,

@@ -242,3 +242,11 @@ it('writes the hand-made merges to XLSX when mergeCells is on, and not when it i
   const off = await xlsxOf(api, {});
   expect(off!.text).not.toContain('<mergeCell ');
 });
+
+it('writes the cell notes to XLSX when notes is on, and not when it is off', async () => {
+  const api = mount({ cellNotes: [{ rowId: 1, colKey: 'name', text: 'Check this' }] });
+  const on = await xlsxOf(api, { notes: true });
+  expect(on!.text).toContain('xl/comments1.xml');
+  const off = await xlsxOf(api, {});
+  expect(off!.text).not.toContain('xl/comments1.xml');
+});

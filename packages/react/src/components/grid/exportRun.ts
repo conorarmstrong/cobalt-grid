@@ -1,4 +1,4 @@
-import { getCellValue, labelTotalRows, type CellMerge, type ServerFetchResult, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
+import { getCellValue, labelTotalRows, type CellMerge, type CellNote, type ServerFetchResult, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
 import { exportPart, formulasPart, textPart } from '@cobalt-grid/core/internal';
 import { chooseExport, type ExportEventParams, type ExportOptions } from './exportSelection.js';
 import type { NoticeAction } from './notice.js';
@@ -27,6 +27,8 @@ export interface ExportHost<T> {
   formulaEngine: boolean;
   /** The hand-made merges, which an XLSX export writes when it asks for `mergeCells` */
   mergedCells: readonly CellMerge[];
+  /** The cell notes, which an XLSX export writes when it asks for `notes` */
+  cellNotes: readonly CellNote[];
   exportAllFromServer: boolean | undefined;
   /** A chunked file is being written */
   streaming: { current: boolean };
@@ -42,6 +44,7 @@ function needsOnePieceXlsx(options: ExportOptions): boolean {
   const some = (v: unknown) => Array.isArray(v) && v.length > 0;
   return (
     on(options.mergeCells) ||
+    on(options.notes) ||
     on(options.hyperlinks) ||
     on(options.images) ||
     on(options.groupHeaders) ||
@@ -199,6 +202,7 @@ function exportNow<T>(host: ExportHost<T>, format: ExportFormat, options: Export
       formulas: host.formulas ? ('safe' as const) : ('none' as const),
       ...options,
       ...(options.mergeCells && host.mergedCells.length > 0 ? { merges: host.mergedCells } : {}),
+      notes: options.notes && host.cellNotes.length > 0 ? host.cellNotes : undefined,
       onTruncate: (info: { rowsDropped: number; cellsTruncated: number }) => {
         if (info.rowsDropped > 0) cut.push(t('exportCutRows', { n: info.rowsDropped.toLocaleString() }));
         if (info.cellsTruncated > 0) cut.push(t('exportCutCells', { n: info.cellsTruncated.toLocaleString() }));

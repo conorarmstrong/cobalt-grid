@@ -71,6 +71,8 @@ export interface SheetTools<T> {
   /** Changes when a note or a rule does, so rows draw again */
   tick: unknown;
   merges: CellMerge[];
+  /** The cell notes, for export */
+  notes: CellNote[];
   /** Adds the merges to the spans of the columns. Does nothing until the code for merges has loaded. */
   applyMerges: (spans: Map<string, CellSpanInfo>, rows: GridRow<T>[], columns: ColumnDef<T>[]) => void;
   getNote: (row: GridRow<T>, col: ColumnDef<T>) => string | undefined;
@@ -183,6 +185,7 @@ export function useSheetTools<T>({ props, stateRef, t, gridId, rtl, fallbackAnch
   return {
     tick,
     merges,
+    notes,
     applyMerges,
     getNote: useCallback((row, col) => (notesByCell.size > 0 ? notesByCell.get(noteKey(row.id, col.key)) : undefined), [notesByCell]),
     getCellFormat: useCallback((row, col) => (format ? (format(row, col) as React.CSSProperties | undefined) : undefined), [format]),
