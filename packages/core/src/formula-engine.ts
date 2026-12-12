@@ -3043,11 +3043,13 @@ export class FormulaEngine {
    * array, whose collected value is only the first element.
    */
   public arrayCells: Set<number> = new Set();
+  /** Tells Vue never to wrap the engine in a Proxy, which its private fields do not survive. */
+  readonly __v_skip = true;
   #collecting: Map<number, unknown> | null = null;
 
   constructor() {
     // A formula sheet finds its evaluator here, so the grid does not load it before formulas
-    provideSheetEvaluator(createSheetEvaluator);
+    provideSheetEvaluator(createSheetEvaluator, this);
   }
 
   /** Pass `volatile: true` for a function whose result can change between calls with the same arguments. */

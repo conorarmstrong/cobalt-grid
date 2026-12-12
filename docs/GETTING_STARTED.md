@@ -1034,7 +1034,7 @@ function onEdit(event: Event) {
 </template>
 ```
 
-Grid objects such as `GridEngine` and the element use native private fields, so do not wrap them in Vue `reactive()` or any other Proxy. Hold them in `shallowRef` or mark them with `markRaw`.
+Grid objects such as `GridEngine` use native private fields, which a Proxy breaks. `GridEngine`, `FormulaSheet`, `FormulaEngine` and `SyncClient` tell Vue not to wrap them, so `ref()` and `reactive()` are safe. Do not wrap them in any other Proxy.
 
 ### Angular
 

@@ -175,6 +175,8 @@ function copyFields(target: Record<string, unknown>, fields: Record<string, unkn
  *   A `reset` reloads the rows and puts pending values back on top.
  */
 export class SyncClient<T = Record<string, unknown>> {
+  /** Tells Vue never to wrap the client in a Proxy, which its private fields do not survive. */
+  readonly __v_skip = true;
   readonly clientId: string;
   readonly table: string;
   readonly mode: SyncMode;

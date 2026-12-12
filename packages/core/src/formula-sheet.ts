@@ -1,7 +1,7 @@
 import type { FormulaCellProvider, FormulaEngine } from './formula-engine.js';
 import { colIndexToLetter, colLetterToIndex } from './formula-refs.js';
 import { getCellValue } from './data-pipeline.js';
-import { type SheetEvaluator, sheetEvaluator } from './formula-sheet-slot.js';
+import { madeHere, type SheetEvaluator, sheetEvaluator } from './formula-sheet-slot.js';
 import type { ColumnDef, ColumnKey, GridRow, RowId } from './types.js';
 
 /**
@@ -300,7 +300,9 @@ export const FORMULA_PENDING: unique symbol = Symbol('formula pending');
  * `StableFormulaSheet` is the same sheet with its engine built in.
  */
 export class FormulaSheet<T = Record<string, unknown>> {
-  engine: FormulaEngine | null = null;
+  /** Tells Vue never to wrap the sheet in a Proxy, which its private fields do not survive. */
+  readonly __v_skip = true;
+  #engine: FormulaEngine | null = null;
   #rows: GridRow<T>[] = [];
   #cols: ColumnDef<T>[] = [];
   #viewInput: GridRow<T>[] = [];
@@ -323,6 +325,11 @@ export class FormulaSheet<T = Record<string, unknown>> {
   #names = new Map<string, { name: string; bound: string }>();
   #namesInput = '';
 
+  /** The engine that works formulas out, or null until `attachEngine` gives it one. */
+  get engine(): FormulaEngine | null {
+    return this.#engine;
+  }
+
   constructor(engine: FormulaEngine | null = null, options: { incremental?: boolean } = {}) {
     this.#incremental = options.incremental !== false;
     if (engine) this.attachEngine(engine);
@@ -332,12 +339,12 @@ export class FormulaSheet<T = Record<string, unknown>> {
   attachEngine(engine: FormulaEngine): void {
     // Making an engine leaves the evaluator in the slot
     const make = sheetEvaluator();
-    if (!make && !this.#evaluator) {
+    if (!make || !madeHere(engine)) {
       throw new Error('FormulaSheet.attachEngine needs a FormulaEngine from the same copy of Cobalt Grid core.');
     }
-    this.engine = engine;
+    this.#engine = engine;
     if (this.#locale !== undefined) engine.setLocale(this.#locale);
-    this.#evaluator ??= make!<T>(
+    this.#evaluator ??= make<T>(
       {
         rows: () => this.#rows,
         cols: () => this.#cols,

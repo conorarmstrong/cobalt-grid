@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
-import { defineComponent, h, nextTick, ref } from 'vue';
+import { defineComponent, h, nextTick, reactive, ref } from 'vue';
+import { FormulaEngine, FormulaSheet, GridEngine } from '@cobalt-grid/core';
 import { mount, flushPromises } from '@vue/test-utils';
 import { renderToString } from 'vue/server-renderer';
 import { createSSRApp } from 'vue';
@@ -218,5 +219,14 @@ describe('@cobalt-grid/vue slots', () => {
     expect(el.autoMergeColumns).toEqual(['name']);
     expect(el.hasAttribute('group-panel')).toBe(true);
     w.unmount();
+  });
+});
+
+describe('grid objects in Vue state', () => {
+  it('are left unwrapped, so their private fields keep working', () => {
+    const engine = ref(new GridEngine({ rows: [{ id: 'a', data: { name: 'A', qty: 1 } }], columns }));
+    expect(engine.value.getState().visibleRows).toHaveLength(1);
+    const state = reactive({ sheet: new FormulaSheet(new FormulaEngine()) });
+    expect(state.sheet.engine).not.toBeNull();
   });
 });

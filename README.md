@@ -192,11 +192,11 @@ Measured with `npm run size`. Each figure is one minified ES module.
 
 | Package | Minified | Gzipped |
 | --- | ---: | ---: |
-| `@cobalt-grid/core` | 342 kB | 118 kB |
+| `@cobalt-grid/core` | 343 kB | 118 kB |
 | `@cobalt-grid/react`, with core, React external | 740 kB | 251 kB |
 | `@cobalt-grid/web-components`, with core | 408 kB | 136 kB |
 
-These are the whole packages. A page downloads less to begin with: 324 kB, or 117 kB gzipped, for an app that uses `<CobaltGrid />`, and 200 kB, or 71 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand).
+These are the whole packages. A page downloads less to begin with: 325 kB, or 117 kB gzipped, for an app that uses `<CobaltGrid />`, and 200 kB, or 71 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand).
 
 ## How it compares on licensing
 

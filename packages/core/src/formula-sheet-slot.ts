@@ -28,9 +28,16 @@ export interface SheetEvaluator<T> {
 type Factory = <T>(host: SheetHost<T>, incremental: boolean) => SheetEvaluator<T>;
 
 let factory: Factory | undefined;
+// Engines this copy of core made, so a sheet can refuse one from another copy
+const made = new WeakSet<object>();
 
-export function provideSheetEvaluator(make: Factory): void {
+export function provideSheetEvaluator(make: Factory, engine: object): void {
   factory = make;
+  made.add(engine);
+}
+
+export function madeHere(engine: object): boolean {
+  return made.has(engine);
 }
 
 export function sheetEvaluator(): Factory | undefined {

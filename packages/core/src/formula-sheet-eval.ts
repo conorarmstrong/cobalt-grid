@@ -14,7 +14,8 @@ class FormulaSheetEvaluator<T> implements SheetEvaluator<T> {
 
   constructor(host: SheetHost<T>, incremental: boolean) {
     this.#host = host;
-    this.#incremental = incremental;}
+    this.#incremental = incremental;
+  }
 
   attach(engine: FormulaEngine): void {
     this.#engine = engine;

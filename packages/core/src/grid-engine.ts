@@ -146,6 +146,8 @@ function isMissingKey(id: unknown): boolean {
  * Works directly in Vanilla JS, HTMX, Angular, Vue, Svelte, Solid, and React.
  */
 export class GridEngine<T = Record<string, unknown>> {
+  /** Tells Vue never to wrap the engine in a Proxy, which its private fields do not survive. */
+  readonly __v_skip = true;
   #state: GridState<T>;
   #listeners = new Set<GridListener<T>>();
   #rowListeners = new Set<RowsChangedListener<T>>();

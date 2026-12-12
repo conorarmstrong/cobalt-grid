@@ -82,6 +82,15 @@ describe('FormulaSheet with no engine', () => {
 });
 
 describe('FormulaSheet before the formulas part', () => {
+  it('refuses an engine from another copy of core once this copy has made one', () => {
+    const sheet = new FormulaSheet();
+    new FormulaEngine();
+    expect(() => sheet.attachEngine({ setLocale() {} } as unknown as FormulaEngine)).toThrow(/same copy/);
+    const own = new FormulaEngine();
+    sheet.attachEngine(own);
+    expect(sheet.engine).toBe(own);
+  });
+
   it('refuses an engine from another copy of core, and stays without one', async () => {
     vi.resetModules();
     // A fresh copy of the sheet whose slot no engine has filled
