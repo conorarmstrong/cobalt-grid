@@ -367,3 +367,25 @@ describe('7.228 — BigInt and large whole-number filtering', () => {
     expect(engine.getDistinctValues('big')).toEqual([-10n, -2n, 9007199254740993n]);
   });
 });
+
+describe('in/notIn with a narrow custom isBlank', () => {
+  const rows = makeRows([
+    { id: 1, name: '' },
+    { id: 2, name: null },
+    { id: 3, name: 'A' },
+  ]);
+  const cols: ColumnDef<Rec>[] = [{ key: 'name', title: 'Name' }];
+  const isBlank = (v: unknown) => v === null || v === undefined;
+  const run = (operator: 'in' | 'notIn', value: unknown[]) =>
+    filterRows(rows, cols, { filters: [{ colKey: 'name', operator, value }] }, { isBlank }).map((r) => r.id);
+
+  it('matches a literal empty string by value only', () => {
+    expect(run('in', [''])).toEqual([1]);
+    expect(run('notIn', [''])).toEqual([2, 3]);
+  });
+
+  it('matches null cells only when the list holds a blank by isBlank', () => {
+    expect(run('in', [null])).toEqual([2]);
+    expect(run('in', [null, ''])).toEqual([1, 2]);
+  });
+});

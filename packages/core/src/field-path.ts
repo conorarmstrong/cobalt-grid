@@ -142,7 +142,7 @@ export function fieldPathsOverlap(a: string, b: string): boolean {
   if (!pa || !pb) return false;
   const minLen = Math.min(pa.length, pb.length);
   for (let i = 0; i < minLen; i++) {
-    if (pa[i] !== pb[i]) return false;
+    if (String(pa[i]) !== String(pb[i])) return false;
   }
   return true;
 }

@@ -868,7 +868,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
             return row && column ? operation({ ...c, row, column }) : undefined;
           }
         : undefined;
-      const filled = computeSmartFill(sourceRange, targetRange, getRawFormulaOrValue, rule);
+      const filled = computeSmartFill(sourceRange, targetRange, getRawFormulaOrValue, rule, {
+        isFormulaColumn: (c) => isColumnFormulaEnabled(s.visibleColumns[c], options.enableFormulas !== false),
+      });
       const mutations: CellMutation[] = [];
       const result: PasteResult = { applied: 0, skipped: 0, unparsed: 0 };
 
@@ -905,7 +907,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       }
       return result;
     },
-    [audit, bindEntry, engine, gateCellChanges, getRawFormulaOrValue, notifyChanged, recordHistory, runValidation, trackUnreadable]
+    [audit, bindEntry, engine, gateCellChanges, getRawFormulaOrValue, notifyChanged, options.enableFormulas, recordHistory, runValidation, trackUnreadable]
   );
 
   // The smart fill is a part that loads on its own. Called before it has arrived, this waits for it

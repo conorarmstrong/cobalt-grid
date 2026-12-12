@@ -267,3 +267,13 @@ describe('7.271 — Allow formulas on chosen columns only', () => {
     expect(xml).toContain('<f>B2*C2</f>');
   });
 });
+
+describe('extractRangeValues with non-finite coordinates', () => {
+  it('returns [] for NaN and Infinity, with or without headers', () => {
+    const get = () => 1;
+    const opts = { headers: ['A', 'B'], rowCount: 3, colCount: 2 };
+    expect(extractRangeValues({ start: { rowIndex: NaN, colIndex: 0 }, end: { rowIndex: 1, colIndex: 1 } }, get, opts)).toEqual([]);
+    expect(extractRangeValues({ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 1, colIndex: NaN } }, get, opts)).toEqual([]);
+    expect(extractRangeValues({ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: Infinity, colIndex: 1 } }, get)).toEqual([]);
+  });
+});

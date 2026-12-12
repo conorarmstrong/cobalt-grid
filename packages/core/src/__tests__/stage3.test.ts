@@ -181,3 +181,20 @@ describe('Stage 3 — Spreadsheet Engine (Undo/Redo, Selection, Fill, Clipboard,
     expect(validateCellValue(21, row, col)).toEqual({ valid: true });
   });
 });
+
+describe('smart fill in literal columns', () => {
+  const grid: unknown[][] = [['=A1', '=A1'], [null, null], [null, null]];
+  const src = { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 1 } };
+  const dst = { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 2, colIndex: 1 } };
+
+  it('does not shift =text when the column has formulas off', () => {
+    const filled = computeSmartFill(src, dst, (r, c) => grid[r][c], undefined, { isFormulaColumn: (c) => c === 1 });
+    expect(filled).toContainEqual({ rowIndex: 1, colIndex: 0, value: '=A1' });
+    expect(filled).toContainEqual({ rowIndex: 1, colIndex: 1, value: '=A2' });
+  });
+
+  it('shifts by default', () => {
+    const filled = computeSmartFill(src, dst, (r, c) => grid[r][c]);
+    expect(filled).toContainEqual({ rowIndex: 1, colIndex: 0, value: '=A2' });
+  });
+});

@@ -1593,6 +1593,7 @@ How the operators behave is described under [Filtering](GETTING_STARTED.md#filte
 | `SelectAllScope` | `'filtered' \| 'page' \| 'all'`. See `selectAllScope`. |
 | `FillDirection` | `'up' \| 'down' \| 'left' \| 'right'`. |
 | `FillRuleCell` | `rowIndex`, `colIndex`, `direction: FillDirection`, `index: number` (from the first source cell, negative before it), `values: unknown[]` (the raw source cells of the line). |
+| `SmartFillOptions` | `{ isFormulaColumn?: (colIndex: number) => boolean }`. Options for `computeSmartFill`. |
 | `FillRule` | `(cell: FillRuleCell) => unknown`. The value for the cell, or `undefined` to leave it to the built-in fill. |
 | `FillOperationParams<T>` | `values`, `index`, `direction`, `row: GridRow<T>`, `column: ColumnDef<T>`, `rowIndex`, `colIndex`. See `fillOperation`. |
 | `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`, `expandLevel?: number`. `expandLevel` replaces `defaultExpanded` for groups with no entry in `expandedGroups`: a group opens when it is nested less than `expandLevel` deep. Group keys look like `region=EMEA` and nested keys join with `::`. |
@@ -2454,7 +2455,7 @@ The React grid does not use the dependency graph. It evaluates each visible cell
 | `normalizeRange(range)` | Returns `{ minRow, maxRow, minCol, maxCol }`. |
 | `isCellInRanges(rowIndex, colIndex, ranges)` | Hit test. |
 | `computeSelectionStats(ranges, getValue)` | Returns `{ count, numericCount, sum, avg, min, max }`. Overlapping ranges count each cell once. |
-| `computeSmartFill(sourceRange, targetRange, getValue, rule?)` | Returns `FillCellResult[]` (`{ rowIndex, colIndex, value }`). Continues numeric progressions, ISO dates and `Date` values (daily or monthly), weekday and month names, text with a trailing number, and shifts relative formula references. Anything else repeats the source cyclically. `rule` is a `FillRule`, asked first for each cell. |
+| `computeSmartFill(sourceRange, targetRange, getValue, rule?, options?)` | Returns `FillCellResult[]` (`{ rowIndex, colIndex, value }`). Continues numeric progressions, ISO dates and `Date` values (daily or monthly), weekday and month names, text with a trailing number, and shifts relative formula references. Anything else repeats the source cyclically. `rule` is a `FillRule`, asked first for each cell. `options.isFormulaColumn(colIndex)` says where formulas are on; a string starting with `=` in any other column is literal text and is copied, not shifted (default: every column). |
 | `serializeRangeToTSV(range, getValue, headers?)` | Tab-separated text with Excel-style quoting. |
 | `extractRangeValues(range, getValue, options?)` | Reads a rectangular range as a 2D `unknown[][]` array. `ExtractRangeValuesOptions` is `{ headers?: string[]; rowCount?: number; colCount?: number }`. |
 | `isColumnFormulaEnabled(column, gridFormulas?)` | Returns whether formulas are enabled for `column` given `gridFormulas` (default `true`). |

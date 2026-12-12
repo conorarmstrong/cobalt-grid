@@ -159,7 +159,8 @@ function trailingNumberSeries(values: unknown[]): SeriesFn | null {
   return linear(nums.length, nums[0], nums[nums.length - 1], step, render);
 }
 
-function buildSeries(values: unknown[]): SeriesFn {
+function buildSeries(values: unknown[], formulas = true): SeriesFn {
+  if (!formulas && values.some((v) => typeof v === 'string' && v.startsWith('='))) return cyclic(values);
   if (values.every((v) => typeof v === 'number' && Number.isFinite(v))) {
     const nums = values as number[];
     const step = constantStep(nums);
@@ -184,9 +185,11 @@ function fillLine(
   srcStart: number,
   targets: number[],
   shift: (formula: string, delta: number) => string,
-  rule?: (pos: number, index: number) => unknown
+  rule?: (pos: number, index: number) => unknown,
+  formulas: (pos: number) => boolean = () => true,
+  sourceFormulas = true
 ): Array<{ pos: number; value: unknown }> {
-  const series = buildSeries(values);
+  const series = buildSeries(values, sourceFormulas);
   const n = values.length;
   const out: Array<{ pos: number; value: unknown }> = [];
   for (const pos of targets) {
@@ -198,13 +201,21 @@ function fillLine(
     }
     const idx = ((k % n) + n) % n;
     const base = values[idx];
-    if (typeof base === 'string' && base.startsWith('=')) {
+    if (formulas(pos) && typeof base === 'string' && base.startsWith('=')) {
       out.push({ pos, value: shift(base, pos - (srcStart + idx)) });
     } else {
       out.push({ pos, value: series(k) });
     }
   }
   return out;
+}
+
+export interface SmartFillOptions {
+  /**
+   * Whether formulas are on for a column index. A string starting with `=` in a column where this
+   * returns false is literal text: it is copied, never shifted. Defaults to true for every column.
+   */
+  isFormulaColumn?: (colIndex: number) => boolean;
 }
 
 /**
@@ -220,7 +231,8 @@ export function computeSmartFill(
   sourceRange: CellRange,
   targetRange: CellRange,
   getValue: (rowIndex: number, colIndex: number) => unknown,
-  rule?: FillRule
+  rule?: FillRule,
+  options?: SmartFillOptions
 ): FillCellResult[] {
   const src = normalizeRange(sourceRange);
   const dst = normalizeRange(targetRange);
@@ -239,7 +251,7 @@ export function computeSmartFill(
         ? (pos: number, index: number) => rule({ rowIndex: pos, colIndex: col, direction: pos < src.minRow ? 'up' : 'down', index, values: series })
         : undefined;
       for (const { pos, value } of fillLine(series, src.minRow, targets, (f, d) =>
-        shiftFormulaReferences(f, d, 0), byRule
+        shiftFormulaReferences(f, d, 0), byRule, () => options?.isFormulaColumn?.(col) ?? true, options?.isFormulaColumn?.(col) ?? true
       )) {
         results.push({ rowIndex: pos, colIndex: col, value });
       }
@@ -252,6 +264,10 @@ export function computeSmartFill(
     for (let c = dst.minCol; c <= dst.maxCol; c++) {
       if (c < src.minCol || c > src.maxCol) targets.push(c);
     }
+    let srcFormulas = true;
+    for (let c = src.minCol; c <= src.maxCol; c++) {
+      if (options?.isFormulaColumn && !options.isFormulaColumn(c)) srcFormulas = false;
+    }
     for (let row = src.minRow; row <= src.maxRow; row++) {
       const series: unknown[] = [];
       for (let c = src.minCol; c <= src.maxCol; c++) series.push(getValue(row, c));
@@ -259,7 +275,8 @@ export function computeSmartFill(
         ? (pos: number, index: number) => rule({ rowIndex: row, colIndex: pos, direction: pos < src.minCol ? 'left' : 'right', index, values: series })
         : undefined;
       for (const { pos, value } of fillLine(series, src.minCol, targets, (f, d) =>
-        shiftFormulaReferences(f, 0, d), byRule
+        shiftFormulaReferences(f, 0, d), byRule, (c) => options?.isFormulaColumn?.(c) ?? true,
+        srcFormulas
       )) {
         results.push({ rowIndex: row, colIndex: pos, value });
       }
