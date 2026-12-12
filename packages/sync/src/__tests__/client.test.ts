@@ -355,6 +355,20 @@ describe('pushed changes', () => {
     expect(h.events.filter((e) => e.type === 'remote')).toHaveLength(1);
   });
 
+  it('places rows whose anchor is added later in the same event', async () => {
+    const h = makeHarness({ push: true });
+    await h.start();
+    h.server.external((api) => api.add({ name: 'C' }, 'r001'));
+    h.server.external((api) => api.add({ name: 'D' }, 'r001'));
+    const [ec, ed] = h.transport.eventsAfter(0);
+    const c = ec.entries[0];
+    const d = ed.entries[0];
+    if (c.kind !== 'add' || d.kind !== 'add') throw new Error('expected adds');
+    // The server order is r001, D, C, r002. C is listed first and anchored on D.
+    h.transport.pushEvent({ ...ed, seq: 1, entries: [{ ...c, afterKey: d.key }, { ...d, afterKey: 'r001' }] });
+    expect(keys(h)).toEqual(['r001', d.key, c.key, 'r002', 'r003', 'r004', 'r005']);
+  });
+
   it('does not raise a remote event for its own change', async () => {
     const h = makeHarness();
     await h.start();

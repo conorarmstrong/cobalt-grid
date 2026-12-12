@@ -1375,7 +1375,32 @@ export class SyncClient<T = Record<string, unknown>> {
   #applyEvent(ev: ChangeEvent): void {
     const own = ev.clientId === this.clientId;
     const touched = new Set<string>();
-    for (const entry of ev.entries) this.#applyEntry(entry, own, touched);
+    // An add or move anchored on an unknown row that a later entry adds waits for that row, and so do its later entries.
+    const later = new Set<string>();
+    for (const e of ev.entries) if (e.kind === 'add' || e.kind === 'move') later.add(e.key);
+    const waiting = new Map<string, ChangeEntry[]>();
+    const waitingKeys = new Set<string>();
+    const apply = (entry: ChangeEntry): void => {
+      const anchor = entry.kind === 'add' || entry.kind === 'move' ? entry.afterKey : null;
+      const blocker = anchor !== null && anchor !== entry.key && later.has(anchor) && !this.rows.has(anchor) ? anchor : waitingKeys.has(entry.key) ? entry.key : null;
+      if (blocker !== null) {
+        waitingKeys.add(entry.key);
+        const list = waiting.get(blocker);
+        if (list) list.push(entry);
+        else waiting.set(blocker, [entry]);
+        return;
+      }
+      this.#applyEntry(entry, own, touched);
+      if (entry.kind === 'add' || entry.kind === 'move') {
+        const key = entry.key;
+        later.delete(key);
+        const held = waiting.get(key);
+        waiting.delete(key);
+        if (held) for (const w of held) apply(w);
+      }
+    };
+    for (const entry of ev.entries) apply(entry);
+    for (const list of waiting.values()) for (const w of list) this.#applyEntry(w, own, touched);
     for (const key of touched) this.#refreshRow(key);
     if (!own && ev.entries.length > 0) this.#emit({ type: 'remote', event: ev });
   }

@@ -557,8 +557,9 @@ export class Store {
   }
 
   /** The key of the nearest row before `pos` that the caller may read, or null. */
-  async visibleBefore(q, t, acc, pos) {
+  async visibleBefore(q, t, acc, pos, skip) {
     for (const r of await q.all(`SELECT * FROM ${t.sqlTable} WHERE pos < ? ORDER BY pos DESC`, [pos])) {
+      if (skip?.has(r.key)) continue;
       if (acc.canRead(this.valuesFromRow(t, r))) return r.key;
     }
     return null;
@@ -568,11 +569,16 @@ export class Store {
   async eventFor(t, event, acc) {
     const entries = [];
     // Natural order may have moved on since the event. The nearest visible row now is the best answer for a held row.
+    // A client applies the entries in order, so an anchor that a later entry places is skipped. Otherwise the row
+    // would be appended, and the later entry would not put it right.
+    const later = new Set();
+    for (const e of event.entries) if (e.kind === 'add' || e.kind === 'move') later.add(e.key);
     const placed = async (key) => {
       const row = await this.getRow(this.db, t, key);
-      return row ? this.visibleBefore(this.db, t, acc, row.pos) : null;
+      return row ? this.visibleBefore(this.db, t, acc, row.pos, later) : null;
     };
     for (const { scope, ...e } of event.entries) {
+      later.delete(e.key);
       if (!acc.rowRules) {
         if (e.kind === 'add') entries.push({ ...e, values: acc.project(e.values) });
         else if (e.kind === 'update') {
