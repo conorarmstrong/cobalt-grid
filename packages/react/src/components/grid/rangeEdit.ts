@@ -17,8 +17,8 @@ export interface RangeEditHost<T> {
   done: (changed: boolean, reverted?: string) => void;
   /** Called when only the open cell is selected */
   single: () => void;
-  /** What a cell holds now, as the editor shows it */
-  oldValue: (row: GridRow<T>, col: ColumnDef<T>) => unknown;
+  /** What a cell holds now, as the editor shows it. The indices skip a search for the row and column when the caller has them. */
+  oldValue: (row: GridRow<T>, col: ColumnDef<T>, rowIndex?: number, colIndex?: number) => unknown;
   /** Asks `checkEdits` about every change at once, then calls `go` if it passes. Absent without `checkEdits`. */
   check?: (changes: EditChange<T>[], go: () => void) => void;
 }
@@ -35,7 +35,7 @@ export function commitToRange<T>(host: RangeEditHost<T>, value: unknown): void {
     host.single();
     return;
   }
-  const items: { row: GridRow<T>; col: ColumnDef<T>; value: unknown }[] = [];
+  const items: { row: GridRow<T>; col: ColumnDef<T>; ri: number; ci: number; value: unknown }[] = [];
   const seen = ranges.length > 1 ? new Set<number>() : null;
   const width = s.visibleColumns.length;
   for (const range of ranges) {
@@ -51,7 +51,7 @@ export function commitToRange<T>(host: RangeEditHost<T>, value: unknown): void {
           if (seen.has(k)) continue;
           seen.add(k);
         }
-        items.push({ row, col, value: host.parse(row, col, value) });
+        items.push({ row, col, ri, ci, value: host.parse(row, col, value) });
       }
     }
   }
@@ -64,10 +64,14 @@ export function commitToRange<T>(host: RangeEditHost<T>, value: unknown): void {
     }
     host.done(result.mutations.length > 0, result.invalid[0]?.message);
   };
+  if (!host.check) {
+    go();
+    return;
+  }
   const changes: EditChange<T>[] = items.flatMap((i) => {
-    const oldValue = host.oldValue(i.row, i.col);
+    const oldValue = host.oldValue(i.row, i.col, i.ri, i.ci);
     return Object.is(oldValue, i.value) ? [] : [{ row: i.row, column: i.col, oldValue, newValue: i.value }];
   });
-  if (host.check && changes.length > 0) host.check(changes, go);
+  if (changes.length > 0) host.check(changes, go);
   else go();
 }

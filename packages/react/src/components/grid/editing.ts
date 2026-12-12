@@ -181,11 +181,11 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
   }, []);
 
   /** What a cell holds now, as the editor shows it: a formula as A1 text */
-  const oldOf = useCallback((row: GridRow<T>, col: ColumnDef<T>): unknown => {
+  const oldOf = useCallback((row: GridRow<T>, col: ColumnDef<T>, rowIndex?: number, colIndex?: number): unknown => {
     const { stateRef, hook } = a.current;
     const s = stateRef.current;
-    const ri = s.visibleRows.findIndex((r) => r.id === row.id);
-    const ci = s.visibleColumns.findIndex((c) => c.key === col.key);
+    const ri = rowIndex ?? s.visibleRows.findIndex((r) => r.id === row.id);
+    const ci = colIndex ?? s.visibleColumns.findIndex((c) => c.key === col.key);
     return ri >= 0 && ci >= 0 ? hook.getRawFormulaOrValue(ri, ci) : (row.formulas?.[col.key] ?? getCellValue(row, col));
   }, []);
 
