@@ -126,9 +126,27 @@ export function placeRows<T>(
 /** Says whether a step's cell was changed by someone else since the step was recorded. */
 export type StaleCheck = (mutation: CellMutation, entry: HistoryEntry) => boolean;
 
+/** Payload delivered to `onUndo` and `onRedo` listeners. */
+export interface HistoryEvent {
+  /** Whether this operation was an `'undo'` or `'redo'`. */
+  direction: 'undo' | 'redo';
+  /** The history entry that was undone or redone. */
+  entry: HistoryEntry;
+  /** `true` when the entry is a custom action pushed via `pushAction` / `pushUndoAction`. */
+  isAction: boolean;
+  /** Number of entries remaining on the undo stack after this operation. */
+  undoCount: number;
+  /** Number of entries remaining on the redo stack after this operation. */
+  redoCount: number;
+}
+
+export type HistoryEventListener = (event: HistoryEvent) => void;
+
 export class HistoryManager {
   #undoStack: HistoryEntry[] = [];
   #redoStack: HistoryEntry[] = [];
+  #undoListeners = new Set<HistoryEventListener>();
+  #redoListeners = new Set<HistoryEventListener>();
   #maxDepth: number;
 
   #seq = 0;
@@ -201,6 +219,22 @@ export class HistoryManager {
     return this.#redoStack.length > 0;
   }
 
+  /** Subscribe to undo events. Returns an unsubscribe function. */
+  public onUndo(listener: HistoryEventListener): () => void {
+    this.#undoListeners.add(listener);
+    return () => {
+      this.#undoListeners.delete(listener);
+    };
+  }
+
+  /** Subscribe to redo events. Returns an unsubscribe function. */
+  public onRedo(listener: HistoryEventListener): () => void {
+    this.#redoListeners.add(listener);
+    return () => {
+      this.#redoListeners.delete(listener);
+    };
+  }
+
   /**
    * Take the latest step. With `isStale`, mutations it flags are left out of the step and
    * listed in `dropped`. A step left with nothing to do is dropped and not offered for redo.
@@ -210,6 +244,7 @@ export class HistoryManager {
     if (!entry) return null;
     if (this.#dropStale(entry, isStale)) return entry;
     this.#redoStack.push(entry);
+    this.#emit('undo', entry);
     return entry;
   }
 
@@ -219,7 +254,23 @@ export class HistoryManager {
     if (!entry) return null;
     if (this.#dropStale(entry, isStale)) return entry;
     this.#undoStack.push(entry);
+    this.#emit('redo', entry);
     return entry;
+  }
+
+  #emit(direction: 'undo' | 'redo', entry: HistoryEntry): void {
+    const listeners = direction === 'undo' ? this.#undoListeners : this.#redoListeners;
+    if (listeners.size === 0) return;
+    const event: HistoryEvent = {
+      direction,
+      entry,
+      isAction: Boolean(entry.action),
+      undoCount: this.#undoStack.length,
+      redoCount: this.#redoStack.length,
+    };
+    for (const listener of Array.from(listeners)) {
+      listener(event);
+    }
   }
 
   /** Returns true when nothing is left in the step. */

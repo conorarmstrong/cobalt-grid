@@ -7,6 +7,16 @@ export * from './components/grid/printGrid.js';
 export * from './components/MultiViews.js';
 export { PivotPanel, type PivotPanelProps } from './components/PivotPanel.js';
 export * from './hooks/useCobaltGrid.js';
+export { useGridSelector } from './hooks/useGridSelector.js';
+export type {
+  GridSelectorEqualityFn,
+  GridSelectorListener,
+  GridStateSelector,
+  HistoryAction,
+  HistoryEntry,
+  HistoryEvent,
+  HistoryEventListener,
+} from '@cobalt-grid/core';
 export * from './testing.js';
 export * from './components/CobaltWorkbook.js';
 export {

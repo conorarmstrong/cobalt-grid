@@ -6,7 +6,6 @@ import {
   FORMULA_PENDING,
   FormulaSheet,
   GridEngine,
-  HistoryManager,
   placeRows,
   rowChangesFromEvent,
   type FillRule,
@@ -38,6 +37,10 @@ import {
   type GridOptions,
   type GridRow,
   type GridState,
+  type HistoryAction,
+  type HistoryEntry,
+  type HistoryEventListener,
+  type HistoryManager,
   type RowChange,
   type RowId,
   type RowsChangedEvent,
@@ -185,6 +188,11 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   deleteRows: (rowIds: RowId[]) => void;
   undo: () => void;
   redo: () => void;
+  /**
+   * Push a custom undoable action onto the grid's undo stack.
+   * Undoing invokes `action.undo()`, redoing invokes `action.redo()`, and both fire `onUndo`/`onRedo`.
+   */
+  pushUndoAction: (label: string, action: HistoryAction) => HistoryEntry;
   canUndo: boolean;
   canRedo: boolean;
   /** Becomes true once any formula cell has been evaluated */
@@ -227,6 +235,10 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
    * (source `'undo'` or `'redo'`). Cell edits are not reported.
    */
   onRowsChanged?: (event: RowsChangedEvent<T>) => void;
+  /** Fired after an undo step completes (cell edit, row change, or custom action). */
+  onUndo?: HistoryEventListener;
+  /** Fired after a redo step completes (cell edit, row change, or custom action). */
+  onRedo?: HistoryEventListener;
   /**
    * Changes each cell as it is copied or cut, for the clipboard text and HTML. Return the value to
    * copy. The guard that stops a text cell running as a formula in a spreadsheet still applies after this.
@@ -272,7 +284,6 @@ export function useCobaltGrid<T = Record<string, unknown>>(
 ): UseCobaltGridResult<T> {
   const engineRef = useRef<GridEngine<T> | null>(null);
   const sheetRef = useRef<FormulaSheet<T> | null>(null);
-  const historyRef = useRef<HistoryManager | null>(null);
   const auditRef = useRef<AuditGovernanceManager | null>(null);
   const enterpriseRef = useRef<ReturnType<typeof createLazyEnterpriseHook<T>> | null>(null);
 
@@ -304,9 +315,6 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   if (!sheetRef.current) {
     sheetRef.current = options.formulaSheet ?? new FormulaSheet<T>();
   }
-  if (!historyRef.current) {
-    historyRef.current = new HistoryManager(options.maxUndoHistory ?? 100);
-  }
   if (!auditRef.current) {
     auditRef.current = new AuditGovernanceManager();
   }
@@ -327,7 +335,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     await formulasPart.load();
     return takeEngine() as FormulaEngine;
   }, [takeEngine]);
-  const history = historyRef.current;
+  const history = engine.getHistory();
   const audit = auditRef.current;
 
   const ownsEngine = !options.engine;
@@ -372,6 +380,15 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     setState((prev) => (prev === engine.getState() ? prev : engine.getState()));
     const unsub = engine.subscribe((next) => setState(next));
     return unsub;
+  }, [engine]);
+
+  useEffect(() => {
+    const offUndo = engine.onUndo((ev) => latestOptions.current.onUndo?.(ev));
+    const offRedo = engine.onRedo((ev) => latestOptions.current.onRedo?.(ev));
+    return () => {
+      offUndo();
+      offRedo();
+    };
   }, [engine]);
 
   // An engine you own keeps its own setting unless you set one
@@ -1271,6 +1288,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     trackUnreadable(entry.mutations, 'before');
     runValidation(entry.mutations.map((m) => m.rowId));
     if (entry.mutations.length > 0) notifyChanged(entry.mutations, 'undo');
+    engine.notifyHistoryEvent('undo', entry);
   }, [applyRowChanges, audit, engine, history, leaveOutRefused, notifyChanged, reportDropped, runValidation, trackUnreadable]);
 
   const redo = useCallback(() => {
@@ -1294,7 +1312,13 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     trackUnreadable(entry.mutations, 'after');
     runValidation(entry.mutations.map((m) => m.rowId));
     if (entry.mutations.length > 0) notifyChanged(entry.mutations, 'redo');
+    engine.notifyHistoryEvent('redo', entry);
   }, [applyRowChanges, audit, engine, history, leaveOutRefused, notifyChanged, reportDropped, runValidation, trackUnreadable]);
+
+  const pushUndoAction = useCallback(
+    (label: string, action: HistoryAction): HistoryEntry => engine.pushUndoAction(label, action),
+    [engine]
+  );
 
   return {
     engine,
@@ -1327,6 +1351,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     deleteRows,
     undo,
     redo,
+    pushUndoAction,
     canUndo: history.canUndo(),
     canRedo: history.canRedo(),
     formulaSeen: formulaSeenRef,

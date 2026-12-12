@@ -33,6 +33,7 @@ import {
   type GridOptions,
   type GridRow,
   type GridState,
+  type HistoryEventListener,
   type LazyStatus,
   type ColumnKey,
   type RowId,
@@ -405,6 +406,10 @@ export interface CobaltGridProps<T = Record<string, unknown>>
    * engine API, a transaction or a row drag. Cell edits go to `onCellValueChanged`.
    */
   onRowsChanged?: (event: RowsChangedEvent<T>) => void;
+  /** Fired after an undo step completes (cell edit, row change, or custom action). */
+  onUndo?: HistoryEventListener;
+  /** Fired after a redo step completes (cell edit, row change, or custom action). */
+  onRedo?: HistoryEventListener;
   /**
    * Fired after a paste, with counts of cells applied, skipped and kept as text because a number or
    * date column could not read them. The grid also shows a short notice when any were skipped or kept.
@@ -667,6 +672,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onRowClicked,
     onRowDoubleClicked,
     onRowsChanged,
+    onUndo,
+    onRedo,
     onPasteResult,
     minHeight,
     maxHeight,
@@ -756,6 +763,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       onCellValueChanged?.(changes, source);
     },
     onRowsChanged,
+    onUndo,
+    onRedo,
     unreadableMessage: (col) => t(unreadableKey(col)),
   });
   const {

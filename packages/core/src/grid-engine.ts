@@ -86,12 +86,25 @@ import {
   isGridRow,
 } from './types.js';
 import { GridVirtualizer } from './virtualizer.js';
+import {
+  HistoryManager,
+  placeRows,
+  type HistoryAction,
+  type HistoryEntry,
+  type HistoryEvent,
+  type HistoryEventListener,
+  type RowChange,
+  type StaleCheck,
+} from './history.js';
 
 // This repo's own bundles set `__COBALT_DEV__` through `define`, so esbuild drops the development code at build time.
 // Anywhere else it is not declared and `isDevelopment()` decides.
 declare const __COBALT_DEV__: boolean | undefined;
 
 export type GridListener<T = Record<string, unknown>> = (state: GridState<T>) => void;
+export type GridStateSelector<T = Record<string, unknown>, R = unknown> = (state: GridState<T>) => R;
+export type GridSelectorListener<R> = (next: R, prev: R) => void;
+export type GridSelectorEqualityFn<R> = (a: R, b: R) => boolean;
 export type RowsChangedListener<T = Record<string, unknown>> = (event: RowsChangedEvent<T>) => void;
 
 export interface RowPipelineHook<T = Record<string, unknown>> {
@@ -277,8 +290,12 @@ export class GridEngine<T = Record<string, unknown>> {
   #ssrmUnsub: (() => void) | null = null;
   #txQueue: TransactionQueue<T> | null = null;
   #txWait: number;
+  #history: HistoryManager;
+  #undoListeners = new Set<HistoryEventListener>();
+  #redoListeners = new Set<HistoryEventListener>();
 
   constructor(options: GridOptions<T>) {
+    this.#history = new HistoryManager(options.maxUndoHistory ?? 100);
     this.#txWait = options.asyncTransactionWaitMillis ?? 50;
     this.#defaultRowHeight = options.defaultRowHeight ?? 36;
     if (options.rowOverscan !== undefined) this.#rowOverscan = options.rowOverscan === 'all' ? Infinity : Math.max(0, Math.floor(Number(options.rowOverscan)) || 0);
@@ -688,6 +705,178 @@ export class GridEngine<T = Record<string, unknown>> {
     return () => {
       this.#listeners.delete(listener);
     };
+  }
+
+  /**
+   * Subscribe to a selected slice of the grid's state. `listener(next, prev)` runs only when
+   * `equalityFn(next, prev)` returns `false` (`Object.is` by default). Returns an unsubscribe function.
+   */
+  public subscribeSelector<R>(
+    selector: GridStateSelector<T, R>,
+    listener: GridSelectorListener<R>,
+    equalityFn: GridSelectorEqualityFn<R> = Object.is
+  ): () => void {
+    let prev = selector(this.#state);
+    return this.subscribe((state) => {
+      const next = selector(state);
+      if (!equalityFn(next, prev)) {
+        const previous = prev;
+        prev = next;
+        listener(next, previous);
+      }
+    });
+  }
+
+  /** Returns the engine's undo/redo `HistoryManager`. */
+  public getHistory(): HistoryManager {
+    return this.#history;
+  }
+
+  /**
+   * Push a custom undoable action onto the grid's undo stack.
+   * Undoing invokes `action.undo()`, redoing invokes `action.redo()`, and both fire `onUndo`/`onRedo`.
+   */
+  public pushUndoAction(label: string, action: HistoryAction): HistoryEntry {
+    const entry = this.#history.pushAction(label, action);
+    this.#emit();
+    return entry;
+  }
+
+  /** Whether there is an entry available to undo. */
+  public canUndo(): boolean {
+    return this.#history.canUndo();
+  }
+
+  /** Whether there is an entry available to redo. */
+  public canRedo(): boolean {
+    return this.#history.canRedo();
+  }
+
+  /**
+   * Undo the latest history entry, applying its custom action, row changes, or cell mutations,
+   * and firing `onUndo` listeners. Returns the undone entry, or `null` when the stack is empty.
+   */
+  public undo(isStale?: StaleCheck): HistoryEntry | null {
+    const entry = this.#history.undo(isStale);
+    if (!entry) return null;
+    if (entry.mutations.length === 0 && !entry.rowChanges?.length && !entry.action) return entry;
+    entry.action?.undo();
+    if (entry.rowChanges?.length) {
+      this.#applyHistoryRowChanges(entry.rowChanges, false, 'undo');
+    }
+    if (entry.mutations.length > 0) {
+      const updates: CellUpdate[] = [];
+      for (let i = entry.mutations.length - 1; i >= 0; i--) {
+        const m = entry.mutations[i];
+        updates.push({ rowId: m.rowId, colKey: m.colKey, value: m.before });
+      }
+      this.updateCells(updates);
+      entry.stamp = this.trackExternalChanges(entry.mutations);
+    } else if (entry.action) {
+      this.#emit();
+    }
+    this.#dispatchHistoryEvent('undo', entry);
+    return entry;
+  }
+
+  /**
+   * Redo the latest undone history entry, applying its custom action, row changes, or cell mutations,
+   * and firing `onRedo` listeners. Returns the redone entry, or `null` when the stack is empty.
+   */
+  public redo(isStale?: StaleCheck): HistoryEntry | null {
+    const entry = this.#history.redo(isStale);
+    if (!entry) return null;
+    if (entry.mutations.length === 0 && !entry.rowChanges?.length && !entry.action) return entry;
+    entry.action?.redo();
+    if (entry.rowChanges?.length) {
+      this.#applyHistoryRowChanges(entry.rowChanges, true, 'redo');
+    }
+    if (entry.mutations.length > 0) {
+      this.updateCells(
+        entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after }))
+      );
+      entry.stamp = this.trackExternalChanges(entry.mutations);
+    } else if (entry.action) {
+      this.#emit();
+    }
+    this.#dispatchHistoryEvent('redo', entry);
+    return entry;
+  }
+
+  /** Subscribe to undo events emitted after an undo step is applied. Returns an unsubscribe function. */
+  public onUndo(listener: HistoryEventListener): () => void {
+    this.#undoListeners.add(listener);
+    return () => {
+      this.#undoListeners.delete(listener);
+    };
+  }
+
+  /** Subscribe to redo events emitted after a redo step is applied. Returns an unsubscribe function. */
+  public onRedo(listener: HistoryEventListener): () => void {
+    this.#redoListeners.add(listener);
+    return () => {
+      this.#redoListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Emit an undo or redo event to `onUndo` / `onRedo` listeners after an external coordinator
+   * (such as `useCobaltGrid`) has finished applying the history step.
+   */
+  public notifyHistoryEvent(direction: 'undo' | 'redo', entry: HistoryEntry): void {
+    if (entry.action && entry.mutations.length === 0 && !entry.rowChanges?.length) {
+      this.#emit();
+    }
+    this.#dispatchHistoryEvent(direction, entry);
+  }
+
+  #dispatchHistoryEvent(direction: 'undo' | 'redo', entry: HistoryEntry): void {
+    const listeners = direction === 'undo' ? this.#undoListeners : this.#redoListeners;
+    if (listeners.size === 0) return;
+    const event: HistoryEvent = {
+      direction,
+      entry,
+      isAction: Boolean(entry.action),
+      undoCount: this.#history.getUndoCount(),
+      redoCount: this.#history.getRedoCount(),
+    };
+    let failure: unknown;
+    let failed = false;
+    for (const listener of Array.from(listeners)) {
+      try {
+        listener(event);
+      } catch (err) {
+        if (!failed) failure = err;
+        failed = true;
+      }
+    }
+    if (failed) {
+      queueMicrotask(() => {
+        throw failure;
+      });
+    }
+  }
+
+  #applyHistoryRowChanges(changes: RowChange[], forward: boolean, source: 'undo' | 'redo'): void {
+    const adds = changes.filter((c): c is Extract<RowChange, { kind: 'add' }> => c.kind === 'add');
+    const removes = changes.filter((c): c is Extract<RowChange, { kind: 'remove' }> => c.kind === 'remove');
+    const moves = changes.filter((c): c is Extract<RowChange, { kind: 'move' }> => c.kind === 'move');
+    const toRemove = forward ? removes : adds;
+    const toInsert = forward ? adds : removes;
+
+    const ids = toRemove.map((c) => c.row.id).filter((id) => this.getRowById(id));
+    if (ids.length > 0) this.removeRows(ids, source);
+    const entries = placeRows(
+      this.#state.rawRows,
+      toInsert.filter((c) => !this.getRowById(c.row.id))
+    );
+    if (entries.length > 0) this.insertRows(entries, source);
+    for (const m of forward ? moves : moves.slice().reverse()) {
+      const raw = this.#state.rawRows;
+      const at = forward ? m.toIndex : m.fromIndex;
+      const target = raw[Math.min(at, raw.length - 1)];
+      if (target) this.moveRow(m.rowId, target.id, source);
+    }
   }
 
   /**
