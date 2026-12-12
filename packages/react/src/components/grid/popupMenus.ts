@@ -1,0 +1,178 @@
+import type { CellRange, ColumnDef, GridRow, GridState } from '@cobalt-grid/core';
+import { enterprisePart, textPart } from '@cobalt-grid/core/internal';
+import type { CobaltGridApi, CobaltGridProps, ContextMenuParams, ExportFormat } from '../CobaltGrid.js';
+import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
+import { chooseExport, type ExportOptions } from './exportSelection.js';
+import { selectedRowRanges } from './copyRows.js';
+import { pinMenuItems } from './pinMenus.js';
+import type { MenuEntry } from './menuTree.js';
+import type { Translate } from './locale.js';
+
+// The entries of the cell menu and the export menu. They load with the menus, which a menu cannot open without.
+
+/** What the cell menu and the export menu act on. The grid makes it on each draw. */
+export interface PopupHost<T> {
+  engine: UseCobaltGridResult<T>['engine'];
+  /** The state of the last draw */
+  state: GridState<T>;
+  /** The state now */
+  latest: () => GridState<T>;
+  props: CobaltGridProps<T>;
+  api: CobaltGridApi<T>;
+  t: Translate;
+  copyText: (text: string) => Promise<boolean>;
+  clipboardText: (range: CellRange, kind: 'copy' | 'cut', withHeaders?: boolean) => string | null;
+  copySelectedRows: (headers: boolean) => Promise<boolean>;
+  clearRanges: UseCobaltGridResult<T>['clearRanges'];
+  withClipboard: (action: (c: Clipboard) => Promise<unknown>) => Promise<void>;
+  pasteText: (text: string) => unknown;
+  deleteCells: (ranges: CellRange[]) => void;
+  insertRow: UseCobaltGridResult<T>['insertRow'];
+  deleteRows: UseCobaltGridResult<T>['deleteRows'];
+  openChart: (() => void) | null;
+  exportAs: (format: ExportFormat, options?: ExportOptions) => Promise<void>;
+  sheetItems: (rowIndex: number, colIndex: number) => MenuEntry[];
+  getContextMenuItems: CobaltGridProps<T>['getContextMenuItems'];
+  contextMenuItems: CobaltGridProps<T>['contextMenuItems'];
+  onPivotDrillDown: CobaltGridProps<T>['onPivotDrillDown'];
+  prepareRowsForExport: UseCobaltGridResult<T>['prepareRowsForExport'];
+}
+
+/** The menu of a cell, with what `getContextMenuItems` and `contextMenuItems` make of it. */
+export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: number): MenuEntry[] {
+  const { engine, props, api, t, copyText, clipboardText } = host;
+  const s = host.latest();
+  const range: CellRange =
+    s.selectionRanges[s.selectionRanges.length - 1] ?? {
+      start: { rowIndex, colIndex },
+      end: { rowIndex, colIndex },
+    };
+  const write = (text: string) => {
+    void copyText(text);
+  };
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
+  const k = (letter: string) => (isMac ? `⌘${letter}` : `Ctrl+${letter}`);
+  const items: MenuEntry[] = [
+    {
+      key: 'copy',
+      label: t('copy'),
+      icon: 'copy',
+      shortcut: k('C'),
+      onSelect: () => {
+        const text = clipboardText(range, 'copy');
+        if (text !== null) write(text);
+      },
+    },
+    {
+      key: 'copyWithHeaders',
+      label: t('copyWithHeaders'),
+      onSelect: () => {
+        const text = clipboardText(range, 'copy', true);
+        if (text !== null) write(text);
+      },
+    },
+    ...(selectedRowRanges(s).length > 0
+      ? [{ key: 'copyRows', label: t('copyRows'), onSelect: () => void host.copySelectedRows(false) }]
+      : []),
+    {
+      key: 'cut',
+      label: t('cut'),
+      icon: 'cut',
+      shortcut: k('X'),
+      onSelect: () => {
+        const text = clipboardText(range, 'cut');
+        if (text === null) return;
+        // Only clear once the clipboard holds the data
+        void copyText(text).then((ok) => {
+          if (ok) host.clearRanges([range], 'Cut', 'cut');
+        });
+      },
+    },
+    {
+      key: 'paste',
+      label: t('paste'),
+      icon: 'paste',
+      shortcut: k('V'),
+      onSelect: () => {
+        void host.withClipboard((c) => c.readText().then((text) => host.pasteText(text)));
+      },
+    },
+    { key: 'clearCells', label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => host.deleteCells(s.selectionRanges) },
+  ];
+  const menuRow = s.visibleRows[rowIndex];
+  const sse = s.serverSide.enabled ? engine.serverEditing() : null;
+  if (!s.readOnly && menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && (!sse || sse.add || sse.remove)) {
+    // A flat server-side grid passes the row's place in the result. Grouped, the server decides.
+    const rawAt = sse ? (s.grouping.columns.length > 0 ? -1 : rowIndex) : s.rawRows.findIndex((r) => r.id === menuRow.id);
+    const doomed = s.selectedRowIds.has(menuRow.id) ? Array.from(s.selectedRowIds) : [menuRow.id];
+    items.push({ kind: 'separator', key: 'separatorRows' });
+    if (!sse || sse.add) {
+      items.push(
+        { key: 'insertRowAbove', label: t('insertRowAbove'), onSelect: () => host.insertRow(rawAt) },
+        { key: 'insertRowBelow', label: t('insertRowBelow'), onSelect: () => host.insertRow(rawAt < 0 ? rawAt : rawAt + 1) }
+      );
+    }
+    if (!sse || sse.remove) items.push({ key: 'deleteRows', label: t('deleteRows'), icon: 'trash', onSelect: () => host.deleteRows(doomed) });
+    const pins = pinMenuItems({ engine, props, t }, menuRow, s.selectedRowIds);
+    if (pins.length > 0) items.push({ kind: 'separator', key: 'separatorPins' }, ...pins);
+  }
+  const pivotColumn = s.visibleColumns[colIndex];
+  const { onPivotDrillDown, getContextMenuItems, contextMenuItems } = host;
+  if (onPivotDrillDown && s.pivot.enabled && menuRow && pivotColumn) {
+    const records = enterprisePart.get()?.getPivotRecords(menuRow, pivotColumn) ?? [];
+    if (records.length > 0) {
+      items.push(
+        { kind: 'separator', key: 'separatorPivot' },
+        { key: 'pivotShowRecords', label: t('pivotShowRecords'), onSelect: () => onPivotDrillDown({ row: menuRow, column: pivotColumn, records, api }) }
+      );
+    }
+  }
+  if (host.openChart) {
+    items.push({ kind: 'separator', key: 'separatorChart' }, { key: 'chartRange', label: t('chartRange'), icon: 'chart', onSelect: host.openChart });
+  }
+  items.push(
+    { kind: 'separator', key: 'separatorExport' },
+    { key: 'exportXlsx', label: `${t('export')} ${t('exportXlsx')}`, icon: 'download', onSelect: () => host.exportAs('xlsx') },
+    { key: 'exportCsv', label: `${t('export')} ${t('exportCsv')}`, onSelect: () => host.exportAs('csv') }
+  );
+  items.push(...host.sheetItems(rowIndex, colIndex));
+  const params = (): ContextMenuParams<T> => ({ row: s.visibleRows[rowIndex], column: s.visibleColumns[colIndex], rowIndex, colIndex, api });
+  if (getContextMenuItems) {
+    const extra = getContextMenuItems(params());
+    if (extra.length > 0) items.push({ kind: 'separator', key: 'separatorCustom' }, ...extra);
+  }
+  if (contextMenuItems) return contextMenuItems(params(), items);
+  return items;
+}
+
+/** A table as Markdown. The writer loads with the text part, which the export menu asks for when it opens. */
+function markdownOf<T>(rows: GridRow<T>[], columns: ColumnDef<T>[]): Promise<string> {
+  return textPart.load().then((m) => m.exportToMarkdown(rows, columns));
+}
+
+/** The entries of the toolbar's export menu. */
+export function exportItems<T>(host: PopupHost<T>): MenuEntry[] {
+  const { t, exportAs } = host;
+  const copyMarkdown = (rows: ExportOptions['rows']) => {
+    const chosen = chooseExport(host.latest(), rows ? { rows } : undefined);
+    void markdownOf(host.prepareRowsForExport(chosen.rows, chosen.columns), chosen.columns).then(host.copyText);
+  };
+  return [
+    { label: t('exportXlsx'), icon: 'download', onSelect: () => exportAs('xlsx') },
+    { label: t('exportCsv'), onSelect: () => exportAs('csv') },
+    { label: t('exportJson'), onSelect: () => exportAs('json') },
+    { label: t('exportPdf'), onSelect: () => exportAs('pdf') },
+    { kind: 'separator' },
+    { label: t('copyMarkdown'), icon: 'copy', onSelect: () => copyMarkdown(undefined) },
+    ...(host.state.selectedRowIds.size > 0
+      ? [
+          { kind: 'separator' as const },
+          { label: `${t('exportSelectedRows')}: ${t('exportXlsx')}`, icon: 'download' as const, onSelect: () => exportAs('xlsx', { rows: 'selected' }) },
+          { label: `${t('exportSelectedRows')}: ${t('exportCsv')}`, onSelect: () => exportAs('csv', { rows: 'selected' }) },
+          { label: `${t('exportSelectedRows')}: ${t('exportJson')}`, onSelect: () => exportAs('json', { rows: 'selected' }) },
+          { label: `${t('exportSelectedRows')}: ${t('exportPdf')}`, onSelect: () => exportAs('pdf', { rows: 'selected' }) },
+          { label: t('copySelectedMarkdown'), icon: 'copy' as const, onSelect: () => copyMarkdown('selected') },
+        ]
+      : []),
+  ];
+}

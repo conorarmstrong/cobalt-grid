@@ -5,7 +5,7 @@ import { withLocaleText } from './grid/localeParts.js';
 // The parts of the React grid that load when first used
 
 export const menusPart = createLazyPart('menus', withLocaleText(() => import('./grid/Menus.js')));
-export const chartPart = createLazyPart('chart', withLocaleText(() => import('./IntegratedChart.js')));
+export const chartPart = createLazyPart('chart', withLocaleText(() => import('./grid/chartPart.js')));
 export const searchPart = createLazyPart('search', withLocaleText(() => import('./grid/SearchSelectEditor.js')));
 export const findPart = createLazyPart('find', withLocaleText(() => import('./grid/FindBar.js')));
 export const touchPart = createLazyPart('touch', withLocaleText(() => import('./grid/touchInput.js')));
