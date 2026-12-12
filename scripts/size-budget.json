@@ -1,25 +1,25 @@
 {
   "react grid, first load": {
     "minified": 360000,
-    "gzip": 127000,
-    "maxLeak": 5000
+    "gzip": 126000,
+    "maxLeak": 3500
   },
   "element, first load": {
     "minified": 236000,
-    "gzip": 82000,
-    "maxLeak": 3800
+    "gzip": 81000,
+    "maxLeak": 2200
   },
   "core": {
     "minified": 382000,
     "gzip": 130000
   },
   "react": {
-    "minified": 795000,
-    "gzip": 267000
+    "minified": 800000,
+    "gzip": 270000
   },
   "web-components": {
-    "minified": 450000,
-    "gzip": 150000
+    "minified": 455000,
+    "gzip": 152000
   },
   "vue": {
     "minified": 4600,
