@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
 import { AuditGovernanceManager } from '../audit-governance.js';
-import { HistoryManager } from '../spreadsheet-engine.js';
+import { HistoryManager } from '../history.js';
 import { RowKeyError } from '../types.js';
 import type { ColumnDef, RowsChangedEvent, ServerDataSource } from '../types.js';
 

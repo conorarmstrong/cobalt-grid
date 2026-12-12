@@ -53,7 +53,7 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, findPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
+import { chartPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
 import { heldBarPart } from './grid/heldBarPart.js';
 import { useRecordForm } from './grid/useRecordForm.js';
@@ -110,7 +110,7 @@ import { isImeKey, remapMove } from './grid/editOptions.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
-import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
+import { useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
@@ -835,6 +835,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const rtl = direction === 'rtl';
   const gridId = useId();
   const remoteByRow = useRemoteCursors(remoteCursors);
+  // The outline, labels and announcements are a part that loads when the grid is first given cursors
+  const cursorsFromEmpty = useRef(!remoteCursors?.length);
+  if (remoteCursors?.length) remoteCursorsPart.request();
+  useSyncExternalStore(remoteCursorsPart.subscribe, remoteCursorsPart.status, loadStatus);
+  const RemoteCursorAnnouncer = remoteCursorsPart.get()?.RemoteCursorAnnouncer;
   const themeClass = themeClassFor(theme);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -896,12 +901,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const formulaStatus = hook.formulaStatus;
   // Menus are fetched once the page is quiet, so the first one opens at once
   useEffect(() => {
-    if (menusPart.status() !== 'idle') return;
+    if (menusPart.status() !== 'idle' && fillPart.status() !== 'idle') return;
     if (typeof requestIdleCallback === 'function') {
-      const id = requestIdleCallback(() => menusPart.request(), { timeout: 3000 });
+      const id = requestIdleCallback(() => { menusPart.request(); fillPart.request(); }, { timeout: 3000 });
       return () => cancelIdleCallback(id);
     }
-    const id = setTimeout(() => menusPart.request(), 500);
+    const id = setTimeout(() => { menusPart.request(); fillPart.request(); }, 500);
     return () => clearTimeout(id);
   }, []);
   const tRef = useRef(t);
@@ -2171,6 +2176,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     };
   };
 
+  /** Runs a fill now when the smart fill has loaded, else once it has. Nothing runs if it cannot load. */
+  const whenFillLoaded = useCallback((run: () => void) => {
+    if (fillPart.get()) run();
+    else fillPart.load().then(run, () => undefined);
+  }, []);
+
   const endDrag = useCallback(() => {
     const mode = dragMode.current;
     dragMode.current = null;
@@ -2182,12 +2193,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (target) {
         const dst = normalizeRect(target);
         if (dst.r0 !== src.r0 || dst.r1 !== src.r1 || dst.c0 !== src.c0 || dst.c1 !== src.c1) {
-          reportFill(applySmartFill(fillSource.current, target));
+          const source = fillSource.current;
+          whenFillLoaded(() => reportFill(applySmartFill(source, target)));
         }
       }
     }
     fillSource.current = null;
-  }, [applySmartFill, reportFill]);
+  }, [applySmartFill, reportFill, whenFillLoaded]);
   useEffect(() => () => window.removeEventListener('mouseup', endDrag), [endDrag]);
 
   const onBodyMouseDown = (e: React.MouseEvent) => {
@@ -2212,6 +2224,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const cur = s.selectionRanges[s.selectionRanges.length - 1];
       if (!cur) return;
       const n = normalizeRect(cur);
+      fillPart.request();
       fillSource.current = {
         start: { rowIndex: n.r0, colIndex: n.c0 },
         end: { rowIndex: n.r1, colIndex: n.c1 },
@@ -2298,7 +2311,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return at && col && at.kind !== 'group' && at.kind !== 'detail' ? getCellValue(at, col) : undefined;
       });
       if (fill) {
-        cellEditing.reportFill(applySmartFill(fill.source, fill.target));
+        whenFillLoaded(() => cellEditing.reportFill(applySmartFill(fill.source, fill.target)));
         engine.setSelectionRanges([fill.target]);
       }
       return;
@@ -2609,7 +2622,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const fill = fillFromEdge(normalizeRect(last), way);
       if (fill) {
         e.preventDefault();
-        cellEditing.reportFill(applySmartFill(fill.source, fill.target));
+        whenFillLoaded(() => cellEditing.reportFill(applySmartFill(fill.source, fill.target)));
       }
       return;
     }
@@ -2754,7 +2767,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         dragOver={row ? dragOverRowId === row.id : false}
         dropPosition={row && rowDrag.dropMark && rowDrag.dropMark.id === row.id ? rowDrag.dropMark.position : undefined}
         masterExpanded={row ? state.expandedMasterRows.has(row.id) : false}
-        remote={row ? remoteByRow.get(String(row.id)) : undefined}
+        remote={row && RemoteCursorAnnouncer ? remoteByRow.get(String(row.id)) : undefined}
         find={find.highlight}
         dataTick={formulasSeen && row ? rowDataTick(row) : 0}
         errorTick={state.validationErrors}
@@ -3278,7 +3291,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {recordForm.element}
       {HeldBar && hook.heldEdits.count > 0 && <HeldBar held={hook.heldEdits} t={t} onSave={() => void hook.saveEdits()} onRevert={hook.revertEdits} />}
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
-      <RemoteCursorAnnouncer cursors={remoteCursors} t={t} />
+      {RemoteCursorAnnouncer && <RemoteCursorAnnouncer cursors={remoteCursors} t={t} fromEmpty={cursorsFromEmpty.current} />}
       {sheet.dialog && (
         <SheetDialogHost
           dialog={sheet.dialog}

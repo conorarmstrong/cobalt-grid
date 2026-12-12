@@ -8,7 +8,6 @@ import {
   GridEngine,
   HistoryManager,
   formulasPart,
-  computeSmartFill,
   type FillRule,
   type EnterpriseLabels,
   getCellValue,
@@ -58,6 +57,8 @@ import {
   type ProcessPasteParams,
 } from '../components/grid/clipboardHooks.js';
 import type { FillOperationParams } from '../components/grid/fillRules.js';
+import { fillPart } from '../components/lazyParts.js';
+import { normalizeRect } from '../components/grid/layout.js';
 import {
   applyChangeGate,
   parseEntryText,
@@ -822,8 +823,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     if (edits.length > 0) commitCellEdits(edits, 'Revert Edits', undefined, 'revert');
   }, [commitCellEdits, flowRevert]);
 
-  const applySmartFill = useCallback(
-    (sourceRange: CellRange, targetRange: CellRange): PasteResult => {
+  const fillNow = useCallback(
+    (computeSmartFill: NonNullable<ReturnType<typeof fillPart.get>>['computeSmartFill'], sourceRange: CellRange, targetRange: CellRange): PasteResult => {
       const s = engine.getState();
       const operation = fillOperationRef.current;
       const rule: FillRule | undefined = operation
@@ -871,6 +872,18 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       return result;
     },
     [audit, bindEntry, engine, gateCellChanges, getRawFormulaOrValue, notifyChanged, recordHistory, runValidation, trackUnreadable]
+  );
+
+  // The smart fill is a part that loads on its own. Called before it has arrived, this waits for it
+  // and then fills once, and returns nothing applied. The grid's own fills wait for the part first.
+  const applySmartFill = useCallback(
+    (sourceRange: CellRange, targetRange: CellRange): PasteResult => {
+      const part = fillPart.get();
+      if (part) return fillNow(part.computeSmartFill, sourceRange, targetRange);
+      fillPart.load().then((p) => fillNow(p.computeSmartFill, sourceRange, targetRange), () => undefined);
+      return { applied: 0, skipped: 0, unparsed: 0 };
+    },
+    [fillNow]
   );
 
   const copyRangeToTSV = useCallback(
@@ -1034,10 +1047,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const pending: PendingCellEdit<T>[] = [];
       const seen = new Set<string>();
       for (const range of ranges) {
-        const r0 = Math.min(range.start.rowIndex, range.end.rowIndex);
-        const r1 = Math.max(range.start.rowIndex, range.end.rowIndex);
-        const c0 = Math.min(range.start.colIndex, range.end.colIndex);
-        const c1 = Math.max(range.start.colIndex, range.end.colIndex);
+        const { r0, r1, c0, c1 } = normalizeRect(range);
         for (let r = r0; r <= r1; r++) {
           const row = s.visibleRows[r];
           if (!row || row.kind === 'group' || row.kind === 'detail') continue;

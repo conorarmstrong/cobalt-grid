@@ -46,8 +46,8 @@ export interface ExtrasHost<T extends Record<string, unknown>> {
   /** Shows a short notice and announces it */
   notify(text: string): void;
   exportAs(format: ExportFormat): void;
-  /** The grid as a Markdown table */
-  markdown(): string;
+  /** Resolves to the Markdown table, once the text writers have loaded */
+  markdown(): Promise<string>;
   /** The user's own menu, which gets the default entries and returns the whole list */
   customItems(params: ContextMenuParams<T>, defaults: MenuEntry[]): MenuEntry[];
   /** The value a formula bar shows, and stores */

@@ -1,4 +1,5 @@
 import type { CellRange, ColumnDef, GridRow } from '@cobalt-grid/core';
+import { normalizeRect } from './layout.js';
 
 /** The rows of a range as a JSON array of records, keyed by column key. Group and detail rows are left out. */
 export function rangeToJson<T>(
@@ -7,10 +8,7 @@ export function rangeToJson<T>(
   cols: ReadonlyArray<ColumnDef<T>>,
   valueAt: (rowIndex: number, colIndex: number) => unknown
 ): string {
-  const r0 = Math.min(range.start.rowIndex, range.end.rowIndex);
-  const r1 = Math.max(range.start.rowIndex, range.end.rowIndex);
-  const c0 = Math.min(range.start.colIndex, range.end.colIndex);
-  const c1 = Math.max(range.start.colIndex, range.end.colIndex);
+  const { r0, r1, c0, c1 } = normalizeRect(range);
   const records: Record<string, unknown>[] = [];
   for (let r = r0; r <= r1; r++) {
     if (!rows[r] || rows[r].kind === 'group' || rows[r].kind === 'detail') continue;

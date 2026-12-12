@@ -169,7 +169,7 @@ export class Extras<T extends Record<string, unknown>> {
       format(t('exportJson'), 'json'),
       format(t('exportPdf'), 'pdf'),
       { kind: 'separator' },
-      { label: t('copyMarkdown'), onSelect: () => void this.copy(this.h.markdown()) },
+      { label: t('copyMarkdown'), onSelect: () => void this.h.markdown().then((text) => this.copy(text)) },
     ];
     menu.show(this.render(items, () => menu.close()), t('export'), { x: ctx.isRtl() ? anchor.right : anchor.left, y: anchor.bottom + 2 });
     ctx.emit('cobalt-menu-open', { menu: 'export' });
