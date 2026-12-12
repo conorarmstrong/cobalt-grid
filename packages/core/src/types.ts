@@ -596,11 +596,24 @@ export interface GroupingState {
   expandLevel?: number;
 }
 
+/**
+ * Controls which related tree nodes are kept when filtering or quick-searching a tree:
+ * - `'strict'` (default): keep only rows that match directly.
+ * - `'includeParents'`: keep matching rows and all of their ancestors up to the root.
+ * - `'includeChildren'`: keep matching rows and all of their descendants.
+ * - `'includeBoth'`: keep matching rows, all of their ancestors, and all of their descendants.
+ */
+export type TreeFilterMode = 'strict' | 'includeParents' | 'includeChildren' | 'includeBoth';
+
 export interface TreeDataConfig<T = Record<string, unknown>> {
   enabled: boolean;
   getDataPath?: (data: T) => string[];
   idField?: keyof T & string;
   parentIdField?: keyof T & string;
+  /** Field on each row holding an array of nested child rows. */
+  childrenField?: keyof T & string;
+  /** Callback returning the nested child rows of a row. Takes precedence over `childrenField`. */
+  getSubRows?: (data: T) => readonly T[] | undefined | null;
   expandedIds?: Record<string, boolean>;
   defaultExpanded?: boolean;
   /** As `expandLevel` on the grouping state, for tree depth. Set by `expandToLevel`. */
@@ -611,6 +624,11 @@ export interface TreeDataConfig<T = Record<string, unknown>> {
    * included and is replaced by the aggregate. Off by default.
    */
   aggregate?: boolean;
+  /**
+   * Controls which related tree rows are kept when a filter or quick search matches a node.
+   * Defaults to `'strict'` (keep only matching rows).
+   */
+  filterMode?: TreeFilterMode;
 }
 
 export interface PivotConfig {
