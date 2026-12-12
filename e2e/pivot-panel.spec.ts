@@ -21,6 +21,8 @@ test('a subtotal row closes and opens its group', async ({ page }) => {
   await open(page);
   await page.locator('.cg-toolbar button', { hasText: 'Pivot' }).click();
   const rows = page.locator('.cg-body .cg-row[data-ri]');
+  // Count once the pivot has drawn its rows, which can follow the click by a moment
+  await expect(page.locator('.cg-row-group').first()).toBeVisible();
   const before = await rows.count();
   await page.locator('.cg-row-group .cg-group-overlay-inner').first().click();
   await expect.poll(() => rows.count()).toBeLessThan(before);

@@ -112,7 +112,10 @@ test.describe('saved layout', () => {
     await page.locator('.cg-sidebar-tab').first().click();
     await page.locator('.cg-tool-row input[type=checkbox]').nth(1).uncheck();
     await expect(page.locator('.cg-header-cell[data-col-key="team"]')).toHaveCount(0);
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('e2e-panels-layout'))).toContain('"team"');
+    // The saved layout always names team in its column order, so wait for it among the hidden columns
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('e2e-panels-layout')))
+      .toMatch(/"hiddenColumns":\[[^\]]*"team"/);
     await page.reload();
     await page.locator('.cg-viewport .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
     await expect(page.locator('.cg-header-cell[data-col-key="team"]')).toHaveCount(0);
