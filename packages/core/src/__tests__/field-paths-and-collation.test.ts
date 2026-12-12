@@ -447,3 +447,11 @@ describe('7.224 per-column sortCollation (accent and case options)', () => {
     expect(engine.getState().visibleRows.map((r) => r.data.custom)).toEqual(['c', 'b', 'a']);
   });
 });
+
+describe('fieldPathsOverlap dotted vs bracket indexes', () => {
+  it('treats albums.0.title and albums[0].title as overlapping', () => {
+    expect(fieldPathsOverlap('albums.0.title', 'albums[0].title')).toBe(true);
+    expect(fieldPathsOverlap('albums[0]', 'albums.0.title')).toBe(true);
+    expect(fieldPathsOverlap('albums.0.title', 'albums[1].title')).toBe(false);
+  });
+});

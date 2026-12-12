@@ -209,7 +209,9 @@ export class EditController<T extends Record<string, unknown>> {
   public smartFill(source: CellRange, target: CellRange): void {
     const { engine } = this.#host;
     const s = engine.getState();
-    const filled = computeSmartFill(source, target, (r, c) => this.#host.rawAt(r, c));
+    const filled = computeSmartFill(source, target, (r, c) => this.#host.rawAt(r, c), undefined, {
+      isFormulaColumn: (c) => s.visibleColumns[c]?.formulas !== false,
+    });
     const mutations: CellMutation[] = [];
     const updates: CellUpdate[] = [];
     for (const item of filled) {

@@ -20,6 +20,8 @@ export function extractRangeValues(
   getValue: (rowIndex: number, colIndex: number) => unknown,
   options?: ExtractRangeValuesOptions
 ): unknown[][] {
+  const { start, end } = range;
+  if (![start.rowIndex, start.colIndex, end.rowIndex, end.colIndex].every(Number.isFinite)) return [];
   const n = normalizeRange(range);
   const rowCount = options?.rowCount;
   const colCount = options?.colCount;
