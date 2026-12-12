@@ -460,7 +460,10 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   useEffect(() => {
     return engine.onRowsChanged((event) => {
       for (const { oldId, newId } of event.replaced) {
-        history.replaceRowId(oldId, newId);
+        const tree = engine.getState().treeData;
+        const parentField =
+          tree.enabled && !tree.getDataPath && !tree.idField ? tree.parentIdField : undefined;
+        history.replaceRowId(oldId, newId, parentField);
         audit.replaceRowId(oldId, newId);
         sheet.alias(oldId, newId);
       }
@@ -1326,29 +1329,31 @@ export function useCobaltGrid<T = Record<string, unknown>>(
 
   const undo = useCallback(() => {
     const refused = new Set<CellMutation>();
-    const entry = history.undo(leaveOutRefused('undo', refused));
+    const entry = history.undo(leaveOutRefused('undo', refused), true);
     if (!entry) return;
     reportDropped(entry.dropped?.filter((m) => !refused.has(m)));
     if (entry.mutations.length === 0 && !entry.rowChanges && !entry.action) return;
-    if (entry.action) {
-      inHistoryAction.current = true;
-      try {
-        entry.action.undo();
-      } catch (err) {
-        history.cancelUndo(entry);
-        throw err;
-      } finally {
-        inHistoryAction.current = false;
+    try {
+      if (entry.action) {
+        inHistoryAction.current = true;
+        try {
+          entry.action.undo();
+        } finally {
+          inHistoryAction.current = false;
+        }
       }
+      if (entry.rowChanges) applyRowChanges(entry.rowChanges, false, 'undo');
+      const updates: CellUpdate[] = [];
+      for (let i = entry.mutations.length - 1; i >= 0; i--) {
+        const m = entry.mutations[i];
+        updates.push({ rowId: m.rowId, colKey: m.colKey, value: m.before });
+      }
+      engine.updateCells(updates);
+      entry.stamp = engine.trackExternalChanges(entry.mutations);
+    } catch (err) {
+      history.cancelUndo(entry);
+      throw err;
     }
-    if (entry.rowChanges) applyRowChanges(entry.rowChanges, false, 'undo');
-    const updates: CellUpdate[] = [];
-    for (let i = entry.mutations.length - 1; i >= 0; i--) {
-      const m = entry.mutations[i];
-      updates.push({ rowId: m.rowId, colKey: m.colKey, value: m.before });
-    }
-    engine.updateCells(updates);
-    entry.stamp = engine.trackExternalChanges(entry.mutations);
     audit.record({
       actor: 'user',
       action: 'undo',
@@ -1358,31 +1363,34 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     trackUnreadable(entry.mutations, 'before');
     runValidation(entry.mutations.map((m) => m.rowId));
     if (entry.mutations.length > 0) notifyChanged(entry.mutations, 'undo');
+    history.emitApplied('undo', entry);
     engine.notifyHistoryEvent('undo', entry);
   }, [applyRowChanges, audit, engine, history, leaveOutRefused, notifyChanged, reportDropped, runValidation, trackUnreadable]);
 
   const redo = useCallback(() => {
     const refused = new Set<CellMutation>();
-    const entry = history.redo(leaveOutRefused('redo', refused));
+    const entry = history.redo(leaveOutRefused('redo', refused), true);
     if (!entry) return;
     reportDropped(entry.dropped?.filter((m) => !refused.has(m)));
     if (entry.mutations.length === 0 && !entry.rowChanges && !entry.action) return;
-    if (entry.action) {
-      inHistoryAction.current = true;
-      try {
-        entry.action.redo();
-      } catch (err) {
-        history.cancelRedo(entry);
-        throw err;
-      } finally {
-        inHistoryAction.current = false;
+    try {
+      if (entry.action) {
+        inHistoryAction.current = true;
+        try {
+          entry.action.redo();
+        } finally {
+          inHistoryAction.current = false;
+        }
       }
+      if (entry.rowChanges) applyRowChanges(entry.rowChanges, true, 'redo');
+      engine.updateCells(
+        entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after }))
+      );
+      entry.stamp = engine.trackExternalChanges(entry.mutations);
+    } catch (err) {
+      history.cancelRedo(entry);
+      throw err;
     }
-    if (entry.rowChanges) applyRowChanges(entry.rowChanges, true, 'redo');
-    engine.updateCells(
-      entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after }))
-    );
-    entry.stamp = engine.trackExternalChanges(entry.mutations);
     audit.record({
       actor: 'user',
       action: 'redo',
@@ -1392,6 +1400,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     trackUnreadable(entry.mutations, 'after');
     runValidation(entry.mutations.map((m) => m.rowId));
     if (entry.mutations.length > 0) notifyChanged(entry.mutations, 'redo');
+    history.emitApplied('redo', entry);
     engine.notifyHistoryEvent('redo', entry);
   }, [applyRowChanges, audit, engine, history, leaveOutRefused, notifyChanged, reportDropped, runValidation, trackUnreadable]);
 

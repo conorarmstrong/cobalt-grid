@@ -910,29 +910,30 @@ export class GridEngine<T = Record<string, unknown>> {
    * and firing `onUndo` listeners. Returns the undone entry, or `null` when the stack is empty.
    */
   public undo(isStale?: StaleCheck): HistoryEntry | null {
-    const entry = this.#history.undo(isStale);
+    const entry = this.#history.undo(isStale, true);
     if (!entry) return null;
     if (entry.mutations.length === 0 && !entry.rowChanges?.length && !entry.action) return entry;
     try {
       entry.action?.undo();
+      if (entry.rowChanges?.length) {
+        this.#applyHistoryRowChanges(entry.rowChanges, false, 'undo');
+      }
+      if (entry.mutations.length > 0) {
+        const updates: CellUpdate[] = [];
+        for (let i = entry.mutations.length - 1; i >= 0; i--) {
+          const m = entry.mutations[i];
+          updates.push({ rowId: m.rowId, colKey: m.colKey, value: m.before });
+        }
+        this.updateCells(updates);
+        entry.stamp = this.trackExternalChanges(entry.mutations);
+      } else if (entry.action) {
+        this.#emit();
+      }
     } catch (err) {
       this.#history.cancelUndo(entry);
       throw err;
     }
-    if (entry.rowChanges?.length) {
-      this.#applyHistoryRowChanges(entry.rowChanges, false, 'undo');
-    }
-    if (entry.mutations.length > 0) {
-      const updates: CellUpdate[] = [];
-      for (let i = entry.mutations.length - 1; i >= 0; i--) {
-        const m = entry.mutations[i];
-        updates.push({ rowId: m.rowId, colKey: m.colKey, value: m.before });
-      }
-      this.updateCells(updates);
-      entry.stamp = this.trackExternalChanges(entry.mutations);
-    } else if (entry.action) {
-      this.#emit();
-    }
+    this.#history.emitApplied('undo', entry);
     this.#dispatchHistoryEvent('undo', entry);
     return entry;
   }
@@ -942,26 +943,27 @@ export class GridEngine<T = Record<string, unknown>> {
    * and firing `onRedo` listeners. Returns the redone entry, or `null` when the stack is empty.
    */
   public redo(isStale?: StaleCheck): HistoryEntry | null {
-    const entry = this.#history.redo(isStale);
+    const entry = this.#history.redo(isStale, true);
     if (!entry) return null;
     if (entry.mutations.length === 0 && !entry.rowChanges?.length && !entry.action) return entry;
     try {
       entry.action?.redo();
+      if (entry.rowChanges?.length) {
+        this.#applyHistoryRowChanges(entry.rowChanges, true, 'redo');
+      }
+      if (entry.mutations.length > 0) {
+        this.updateCells(
+          entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after }))
+        );
+        entry.stamp = this.trackExternalChanges(entry.mutations);
+      } else if (entry.action) {
+        this.#emit();
+      }
     } catch (err) {
       this.#history.cancelRedo(entry);
       throw err;
     }
-    if (entry.rowChanges?.length) {
-      this.#applyHistoryRowChanges(entry.rowChanges, true, 'redo');
-    }
-    if (entry.mutations.length > 0) {
-      this.updateCells(
-        entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after }))
-      );
-      entry.stamp = this.trackExternalChanges(entry.mutations);
-    } else if (entry.action) {
-      this.#emit();
-    }
+    this.#history.emitApplied('redo', entry);
     this.#dispatchHistoryEvent('redo', entry);
     return entry;
   }

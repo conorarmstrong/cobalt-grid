@@ -194,8 +194,10 @@ export class HistoryManager {
   /**
    * Take the latest step. With `isStale`, mutations it flags are left out of the step and
    * listed in `dropped`. A step left with nothing to do is dropped and not offered for redo.
+   * With `deferEvent`, listeners are not told: the caller applies the step, then calls
+   * `emitApplied`, so listeners only hear of steps that went through.
    */
-  public undo(isStale?: StaleCheck): HistoryEntry | null {
+  public undo(isStale?: StaleCheck, deferEvent = false): HistoryEntry | null {
     const entry = this.#undoStack.pop();
     if (!entry) return null;
     if (this.#dropStale(entry, isStale)) {
@@ -203,12 +205,15 @@ export class HistoryManager {
       return entry;
     }
     this.#redoStack.push(entry);
-    this.#emit('undo', entry);
+    if (!deferEvent) this.#emit('undo', entry);
     return entry;
   }
 
-  /** As `undo`, in the other direction. */
-  public redo(isStale?: StaleCheck): HistoryEntry | null {
+  /**
+   * As `undo`, in the other direction. With `deferEvent`, listeners are not told: the caller
+   * applies the step, then calls `emitApplied`, so listeners only hear of steps that went through.
+   */
+  public redo(isStale?: StaleCheck, deferEvent = false): HistoryEntry | null {
     const entry = this.#redoStack.pop();
     if (!entry) return null;
     if (this.#dropStale(entry, isStale)) {
@@ -216,8 +221,13 @@ export class HistoryManager {
       return entry;
     }
     this.#undoStack.push(entry);
-    this.#emit('redo', entry);
+    if (!deferEvent) this.#emit('redo', entry);
     return entry;
+  }
+
+  /** Tell `onUndo` or `onRedo` listeners a step taken with `deferEvent` has been applied. */
+  public emitApplied(direction: 'undo' | 'redo', entry: HistoryEntry): void {
+    this.#emit(direction, entry);
   }
 
   /** Put an undone step back on the undo stack, for when applying it failed. */
@@ -276,10 +286,13 @@ export class HistoryManager {
 
   /**
    * Point every undo and redo step at a new row key, so history survives
-   * `GridEngine.replaceRowId`. Returns how many mutations were rewritten.
+   * `GridEngine.replaceRowId`. Rows held in a step that name the old key as their `parentId`,
+   * or hold it in `parentIdField` of their data, follow the new key. Returns how many
+   * mutations and row keys were rewritten.
    */
-  public replaceRowId(oldId: RowId, newId: RowId): number {
+  public replaceRowId(oldId: RowId, newId: RowId, parentIdField?: string): number {
     let count = 0;
+    const oldText = String(oldId);
     for (const entry of [...this.#undoStack, ...this.#redoStack]) {
       for (const m of entry.mutations) {
         if (m.rowId === oldId) {
@@ -297,9 +310,19 @@ export class HistoryManager {
             c.rowId = newId;
             count++;
           }
-        } else if (c.row.id === oldId) {
-          c.row = { ...c.row, id: newId };
-          count++;
+        } else {
+          let row = c.row;
+          if (row.id === oldId) {
+            row = { ...row, id: newId };
+            count++;
+          }
+          if (row.parentId === oldId) row = { ...row, parentId: newId };
+          const data = row.data as Record<string, unknown> | undefined;
+          const parent = parentIdField && data ? data[parentIdField] : undefined;
+          if (data && parentIdField && parent != null && String(parent) === oldText) {
+            row = { ...row, data: { ...data, [parentIdField]: newId } };
+          }
+          c.row = row;
         }
       }
     }

@@ -338,14 +338,20 @@ export class EditController<T extends Record<string, unknown>> {
     if (!entry) return;
     this.#reportDropped(entry.dropped);
     if (entry.mutations.length === 0 && !entry.rowChanges) return;
-    if (entry.rowChanges) this.#applyRowChanges(entry.rowChanges, false, 'undo');
-    const updates: CellUpdate[] = [];
-    for (let i = entry.mutations.length - 1; i >= 0; i--) {
-      const m = entry.mutations[i];
-      updates.push({ rowId: m.rowId, colKey: m.colKey, value: m.before });
+    try {
+      if (entry.rowChanges) this.#applyRowChanges(entry.rowChanges, false, 'undo');
+      const updates: CellUpdate[] = [];
+      for (let i = entry.mutations.length - 1; i >= 0; i--) {
+        const m = entry.mutations[i];
+        updates.push({ rowId: m.rowId, colKey: m.colKey, value: m.before });
+      }
+      engine.updateCells(updates);
+      entry.stamp = engine.trackExternalChanges(entry.mutations);
+    } catch (err) {
+      this.history.cancelUndo(entry);
+      this.#host.historyChanged();
+      throw err;
     }
-    engine.updateCells(updates);
-    entry.stamp = engine.trackExternalChanges(entry.mutations);
     if (entry.mutations.length > 0) this.#changed(entry.mutations, 'undo');
   }
 
@@ -357,9 +363,15 @@ export class EditController<T extends Record<string, unknown>> {
     if (!entry) return;
     this.#reportDropped(entry.dropped);
     if (entry.mutations.length === 0 && !entry.rowChanges) return;
-    if (entry.rowChanges) this.#applyRowChanges(entry.rowChanges, true, 'redo');
-    engine.updateCells(entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after })));
-    entry.stamp = engine.trackExternalChanges(entry.mutations);
+    try {
+      if (entry.rowChanges) this.#applyRowChanges(entry.rowChanges, true, 'redo');
+      engine.updateCells(entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after })));
+      entry.stamp = engine.trackExternalChanges(entry.mutations);
+    } catch (err) {
+      this.history.cancelRedo(entry);
+      this.#host.historyChanged();
+      throw err;
+    }
     if (entry.mutations.length > 0) this.#changed(entry.mutations, 'redo');
   }
 }
