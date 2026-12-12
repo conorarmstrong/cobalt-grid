@@ -146,61 +146,61 @@ function isMissingKey(id: unknown): boolean {
  * Works directly in Vanilla JS, HTMX, Angular, Vue, Svelte, Solid, and React.
  */
 export class GridEngine<T = Record<string, unknown>> {
-  private state: GridState<T>;
-  private listeners = new Set<GridListener<T>>();
-  private rowListeners = new Set<RowsChangedListener<T>>();
-  private queuedRowEvents: RowsChangedEvent<T>[] = [];
-  private defaultRowHeight: number;
-  private rowHeightResolver: ((row: GridRow<T>, index: number) => number | undefined) | null = null;
-  private rowHeightFn: ((row: GridRow<T>) => number | undefined) | null = null;
+  #state: GridState<T>;
+  #listeners = new Set<GridListener<T>>();
+  #rowListeners = new Set<RowsChangedListener<T>>();
+  #queuedRowEvents: RowsChangedEvent<T>[] = [];
+  #defaultRowHeight: number;
+  #rowHeightResolver: ((row: GridRow<T>, index: number) => number | undefined) | null = null;
+  #rowHeightFn: ((row: GridRow<T>) => number | undefined) | null = null;
   /** Heights people set by dragging a row's edge. They win over every other height. */
-  private userRowHeights = new Map<RowId, number>();
-  private rowOverscan = 6;
+  #userRowHeights = new Map<RowId, number>();
+  #rowOverscan = 6;
   /** Rows a person pinned. They stay in the data and leave the scrolling rows. */
-  private userPins = new Map<RowId, 'top' | 'bottom'>();
+  #userPins = new Map<RowId, 'top' | 'bottom'>();
   /** Where rows stay pinned while they are selected, or null */
-  private pinSelected: 'top' | 'bottom' | null = null;
+  #pinSelected: 'top' | 'bottom' | null = null;
   /** The rows now in the pinned zones because of `userPins` or `pinSelected` */
-  private appliedPins = new Set<RowId>();
-  private rowSpacing = 0;
-  private selectionMode: 'single' | 'multiple' = 'multiple';
-  private rowSelectableFn: ((row: GridRow<T>) => boolean) | null = null;
-  private selectableVersion = 0;
-  private selectAllScope: SelectAllScope = 'filtered';
-  private groupSelectsChildren = false;
+  #appliedPins = new Set<RowId>();
+  #rowSpacing = 0;
+  #selectionMode: 'single' | 'multiple' = 'multiple';
+  #rowSelectableFn: ((row: GridRow<T>) => boolean) | null = null;
+  #selectableVersion = 0;
+  #selectAllScope: SelectAllScope = 'filtered';
+  #groupSelectsChildren = false;
   /** Totals the user chose for a column, over the column's own `aggFunc`. Null is no total. */
-  private aggOverrides = new Map<ColumnKey, AggregationFnName | null>();
+  #aggOverrides = new Map<ColumnKey, AggregationFnName | null>();
   /** Rows after filter and sort, before grouping, and what the group runs were built from */
-  private sortedRows: GridRow<T>[] = [];
-  private groupMembers: { key: GroupMembersKey<T>; members: GroupMembers<T> } | null = null;
-  private groupStates: { selected: Set<RowId>; version: number; members: GroupMembers<T>; states: Map<string, 'none' | 'some' | 'all'> } | null = null;
+  #sortedRows: GridRow<T>[] = [];
+  #groupMembers: { key: GroupMembersKey<T>; members: GroupMembers<T> } | null = null;
+  #groupStates: { selected: Set<RowId>; version: number; members: GroupMembers<T>; states: Map<string, 'none' | 'some' | 'all'> } | null = null;
   /** Bumped by any change of the selection, so a slow answer for select-all does not undo it */
-  private selectionEpoch = 0;
-  private defaultColumnWidth: number;
-  private getRowId?: (data: T, index: number) => RowId;
-  private strictRowKeys: boolean;
-  private deferReordering: boolean;
-  private holdRowsWhileEditing: boolean;
+  #selectionEpoch = 0;
+  #defaultColumnWidth: number;
+  #getRowId?: (data: T, index: number) => RowId;
+  #strictRowKeys: boolean;
+  #deferReordering: boolean;
+  #holdRowsWhileEditing: boolean;
   /** Held row order, or null when rows sort and filter freely */
-  private held: OrderHold<T> | null = null;
-  private virtualizer: GridVirtualizer<T>;
-  private pipelineHooks: RowPipelineHook<T>[] = [];
+  #held: OrderHold<T> | null = null;
+  #virtualizer: GridVirtualizer<T>;
+  #pipelineHooks: RowPipelineHook<T>[] = [];
 
   /** Columns whose width the user (or API) set explicitly; these opt out of flex */
-  private userSizedColumns = new Set<ColumnKey>();
-  private viewportWidth = 0;
-  private sortCycle: GridOptions<T>['sortCycle'];
-  private multiSortKey: MultiSortKey | undefined;
-  private maxSortColumns: number | undefined;
-  private fitMode: GridOptions<T>['fitColumns'];
-  private fitOnce = false;
+  #userSizedColumns = new Set<ColumnKey>();
+  #viewportWidth = 0;
+  #sortCycle: GridOptions<T>['sortCycle'];
+  #multiSortKey: MultiSortKey | undefined;
+  #maxSortColumns: number | undefined;
+  #fitMode: GridOptions<T>['fitColumns'];
+  #fitOnce = false;
 
   /** rowId -> index into rawRows, rebuilt lazily when rawRows is replaced */
-  private rowIndexMap: Map<RowId, number> | null = null;
-  private rowIndexMapFor: GridRow<T>[] | null = null;
+  #rowIndexMap: Map<RowId, number> | null = null;
+  #rowIndexMapFor: GridRow<T>[] | null = null;
 
   /** Memoized pipeline stages, keyed by input identity */
-  private stageCache: {
+  #stageCache: {
     fRaw?: GridRow<T>[];
     fCols?: ColumnDef<T>[];
     fFilters?: ColumnFilter[];
@@ -213,58 +213,58 @@ export class GridEngine<T = Record<string, unknown>> {
     sCols?: ColumnDef<T>[];
     sorted?: GridRow<T>[];
   } = {};
-  private searchCache: QuickSearchCache = new WeakMap();
-  private searchCacheCols: ColumnDef<T>[] | null = null;
-  private searchCacheOptions: FilterRowsOptions<T> | undefined;
+  #searchCache: QuickSearchCache = new WeakMap();
+  #searchCacheCols: ColumnDef<T>[] | null = null;
+  #searchCacheOptions: FilterRowsOptions<T> | undefined;
 
-  private batchDepth = 0;
-  private pendingRows = false;
-  private pendingCols = false;
-  private pendingEmit = false;
+  #batchDepth = 0;
+  #pendingRows = false;
+  #pendingCols = false;
+  #pendingEmit = false;
 
-  private ssrm: ServerSideRowModel<T> | null = null;
-  private serverSource: ServerDataSource<T> | null = null;
-  private serverEdits: ServerEdits<T> | null = null;
-  private ssrmBlockSize = 100;
-  private ssrmBlocks = new Set<number>();
-  private ssrmPending = new Set<number>();
-  private format: { locale?: string; currency?: string } = {};
-  private baseColumns: ColumnDef<T>[] = [];
-  private ssrmInflight = 0;
-  private ssrmLastRange: [number, number] = [0, 0];
-  private ssrmQuerySig = '';
-  private ssrmEpoch = 0;
-  private ssrmUnsub: (() => void) | null = null;
-  private txQueue: TransactionQueue<T> | null = null;
-  private txWait: number;
+  #ssrm: ServerSideRowModel<T> | null = null;
+  #serverSource: ServerDataSource<T> | null = null;
+  #serverEdits: ServerEdits<T> | null = null;
+  #ssrmBlockSize = 100;
+  #ssrmBlocks = new Set<number>();
+  #ssrmPending = new Set<number>();
+  #format: { locale?: string; currency?: string } = {};
+  #baseColumns: ColumnDef<T>[] = [];
+  #ssrmInflight = 0;
+  #ssrmLastRange: [number, number] = [0, 0];
+  #ssrmQuerySig = '';
+  #ssrmEpoch = 0;
+  #ssrmUnsub: (() => void) | null = null;
+  #txQueue: TransactionQueue<T> | null = null;
+  #txWait: number;
 
   constructor(options: GridOptions<T>) {
-    this.txWait = options.asyncTransactionWaitMillis ?? 50;
-    this.defaultRowHeight = options.defaultRowHeight ?? 36;
-    if (options.rowOverscan !== undefined) this.rowOverscan = options.rowOverscan === 'all' ? Infinity : Math.max(0, Math.floor(Number(options.rowOverscan)) || 0);
-    this.rowHeightFn = options.getRowHeight ?? null;
-    this.rowSpacing = Math.max(0, Math.round(options.rowSpacing ?? 0));
-    this.selectionMode = options.selectionMode === 'single' ? 'single' : 'multiple';
-    this.rowSelectableFn = options.isRowSelectable ?? null;
-    this.selectAllScope = normaliseSelectAllScope(options.selectAllScope);
-    this.groupSelectsChildren = options.groupSelectsChildren === true;
-    this.format = { locale: options.locale, currency: options.currency };
-    this.baseColumns = options.columns;
-    this.sortCycle = options.sortCycle;
-    this.multiSortKey = options.multiSortKey;
-    this.maxSortColumns = options.maxSortColumns;
-    this.fitMode = options.fitColumns;
-    this.defaultColumnWidth = options.defaultColumnWidth ?? 150;
-    this.getRowId = options.getRowId;
-    this.strictRowKeys = options.strictRowKeys ?? false;
-    this.deferReordering = options.deferReordering ?? false;
-    this.holdRowsWhileEditing = options.holdRowsWhileEditing ?? true;
+    this.#txWait = options.asyncTransactionWaitMillis ?? 50;
+    this.#defaultRowHeight = options.defaultRowHeight ?? 36;
+    if (options.rowOverscan !== undefined) this.#rowOverscan = options.rowOverscan === 'all' ? Infinity : Math.max(0, Math.floor(Number(options.rowOverscan)) || 0);
+    this.#rowHeightFn = options.getRowHeight ?? null;
+    this.#rowSpacing = Math.max(0, Math.round(options.rowSpacing ?? 0));
+    this.#selectionMode = options.selectionMode === 'single' ? 'single' : 'multiple';
+    this.#rowSelectableFn = options.isRowSelectable ?? null;
+    this.#selectAllScope = normaliseSelectAllScope(options.selectAllScope);
+    this.#groupSelectsChildren = options.groupSelectsChildren === true;
+    this.#format = { locale: options.locale, currency: options.currency };
+    this.#baseColumns = options.columns;
+    this.#sortCycle = options.sortCycle;
+    this.#multiSortKey = options.multiSortKey;
+    this.#maxSortColumns = options.maxSortColumns;
+    this.#fitMode = options.fitColumns;
+    this.#defaultColumnWidth = options.defaultColumnWidth ?? 150;
+    this.#getRowId = options.getRowId;
+    this.#strictRowKeys = options.strictRowKeys ?? false;
+    this.#deferReordering = options.deferReordering ?? false;
+    this.#holdRowsWhileEditing = options.holdRowsWhileEditing ?? true;
 
-    const rawRows = this.normalizeRows(options.rows ?? []);
-    this.assertUniqueKeys(rawRows);
-    this.autoRowIndex = rawRows.length;
-    const pinnedTopRows = this.normalizeRows(options.pinnedTopRows ?? [], 'pinned-top');
-    const pinnedBottomRows = this.normalizeRows(options.pinnedBottomRows ?? [], 'pinned-bottom');
+    const rawRows = this.#normalizeRows(options.rows ?? []);
+    this.#assertUniqueKeys(rawRows);
+    this.#autoRowIndex = rawRows.length;
+    const pinnedTopRows = this.#normalizeRows(options.pinnedTopRows ?? [], 'pinned-top');
+    const pinnedBottomRows = this.#normalizeRows(options.pinnedBottomRows ?? [], 'pinned-bottom');
 
     const columnOrder = options.columns.map((c) => c.key);
     const columnWidths: Record<ColumnKey, number> = {};
@@ -277,13 +277,13 @@ export class GridEngine<T = Record<string, unknown>> {
       if (col.pinned) setOwn(pinnedColumns, col.key, col.pinned);
     }
 
-    this.state = {
+    this.#state = {
       rawRows,
       processedRows: rawRows,
       visibleRows: rawRows,
       pinnedTopRows,
       pinnedBottomRows,
-      columns: this.withFormat(options.columns),
+      columns: this.#withFormat(options.columns),
       visibleColumns: [],
       columnOrder,
       columnWidths,
@@ -360,46 +360,46 @@ export class GridEngine<T = Record<string, unknown>> {
       totals: { groupTotals: options.groupTotals ?? null, grandTotal: options.grandTotal ?? null },
     };
     if (options.ignoreAccents || options.searchOptions || options.externalFilter) {
-      this.state.filterOptions = {
+      this.#state.filterOptions = {
         ignoreAccents: options.ignoreAccents,
         search: options.searchOptions,
         external: options.externalFilter,
       };
     }
 
-    if (options.serverSide) this.startServer(options.serverSide);
+    if (options.serverSide) this.#startServer(options.serverSide);
 
-    this.virtualizer = new GridVirtualizer<T>({
+    this.#virtualizer = new GridVirtualizer<T>({
       rowCount: 0,
-      defaultRowHeight: this.defaultRowHeight,
+      defaultRowHeight: this.#defaultRowHeight,
       columns: [],
-      columnWidths: this.state.columnWidths,
-      pinnedColumns: this.state.pinnedColumns,
-      defaultColumnWidth: this.defaultColumnWidth,
+      columnWidths: this.#state.columnWidths,
+      pinnedColumns: this.#state.pinnedColumns,
+      defaultColumnWidth: this.#defaultColumnWidth,
     });
 
     this.recompute(false);
-    this.warnFilterProblems();
-    this.devCheck(['columns', 'rows', 'tree', 'grouping', 'sort']);
-    if (this.ssrm) this.ensureRowsLoaded(0, this.ssrmBlockSize - 1);
+    this.#warnFilterProblems();
+    this.#devCheck(['columns', 'rows', 'tree', 'grouping', 'sort']);
+    if (this.#ssrm) this.ensureRowsLoaded(0, this.#ssrmBlockSize - 1);
   }
 
   /** Checks for settings that look wrong, in development only. The checks load on demand and never throw. */
-  private devCheck(parts: DevCheckInput<T>['parts']): void {
+  #devCheck(parts: DevCheckInput<T>['parts']): void {
     if (typeof __COBALT_DEV__ !== 'undefined' ? __COBALT_DEV__ : isDevelopment()) {
       import('./dev-warnings.js')
-        .then((m) => m.checkDevelopment({ state: this.state, hasGetRowId: this.getRowId !== undefined, parts }))
+        .then((m) => m.checkDevelopment({ state: this.#state, hasGetRowId: this.#getRowId !== undefined, parts }))
         .catch(() => undefined);
     }
   }
 
   /** Release subscriptions (server-side row model). */
   public destroy(): void {
-    this.txQueue?.cancel(new Error('The grid was destroyed before the queued transaction ran'));
-    this.ssrmUnsub?.();
-    this.ssrmUnsub = null;
-    this.listeners.clear();
-    this.rowListeners.clear();
+    this.#txQueue?.cancel(new Error('The grid was destroyed before the queued transaction ran'));
+    this.#ssrmUnsub?.();
+    this.#ssrmUnsub = null;
+    this.#listeners.clear();
+    this.#rowListeners.clear();
   }
 
   /**
@@ -407,8 +407,8 @@ export class GridEngine<T = Record<string, unknown>> {
    * (React StrictMode effects, a custom element moved in the DOM) reuse the engine.
    */
   public attach(): void {
-    if (this.ssrm && !this.ssrmUnsub) {
-      this.ssrmUnsub = this.ssrm.subscribe(() => this.recompute(true, 'rows'));
+    if (this.#ssrm && !this.#ssrmUnsub) {
+      this.#ssrmUnsub = this.#ssrm.subscribe(() => this.recompute(true, 'rows'));
       this.recompute(true, 'rows');
     }
   }
@@ -418,90 +418,90 @@ export class GridEngine<T = Record<string, unknown>> {
    * fetched are dropped, and answers still in flight are ignored. The first block loads at once.
    */
   public setServerSide(source: ServerDataSource<T> | null): void {
-    this.ssrmUnsub?.();
-    this.ssrmUnsub = null;
-    this.ssrm = null;
-    this.serverSource = null;
-    this.ssrmBlocks.clear();
-    this.ssrmPending.clear();
-    this.ssrmEpoch++;
-    this.ssrmInflight = 0;
-    this.ssrmQuerySig = '';
-    this.ssrmLastRange = [0, 0];
-    this.state.serverSide = { enabled: source !== null, loading: source !== null, initialLoad: source !== null, error: null };
+    this.#ssrmUnsub?.();
+    this.#ssrmUnsub = null;
+    this.#ssrm = null;
+    this.#serverSource = null;
+    this.#ssrmBlocks.clear();
+    this.#ssrmPending.clear();
+    this.#ssrmEpoch++;
+    this.#ssrmInflight = 0;
+    this.#ssrmQuerySig = '';
+    this.#ssrmLastRange = [0, 0];
+    this.#state.serverSide = { enabled: source !== null, loading: source !== null, initialLoad: source !== null, error: null };
     // Edits belong to the source they were made on
-    this.serverEdits = null;
-    this.state.pendingChanges = emptyPendingChanges();
-    this.serverStarting = null;
-    if (source) this.startServer(source);
+    this.#serverEdits = null;
+    this.#state.pendingChanges = emptyPendingChanges();
+    this.#serverStarting = null;
+    if (source) this.#startServer(source);
     this.recompute(true, 'rows');
-    if (this.ssrm) this.ensureRowsLoaded(0, this.ssrmBlockSize - 1);
+    if (this.#ssrm) this.ensureRowsLoaded(0, this.#ssrmBlockSize - 1);
   }
 
-  private serverStarting: ServerDataSource<T> | null = null;
+  #serverStarting: ServerDataSource<T> | null = null;
 
   /**
    * Makes the row model for a data source. It loads with the first server-side grid, so when it
    * has not loaded yet the grid shows its loading state and takes the source when the part arrives.
    */
-  private startServer(source: ServerDataSource<T>): void {
+  #startServer(source: ServerDataSource<T>): void {
     const mod = enterprisePart.get();
     if (mod) {
-      this.attachServer(source, mod);
+      this.#attachServer(source, mod);
       return;
     }
-    this.serverStarting = source;
+    this.#serverStarting = source;
     enterprisePart.load().then(
       (loaded) => {
-        if (this.serverStarting !== source) return;
-        this.serverStarting = null;
-        this.attachServer(source, loaded);
+        if (this.#serverStarting !== source) return;
+        this.#serverStarting = null;
+        this.#attachServer(source, loaded);
         this.recompute(true, 'rows');
-        this.ensureRowsLoaded(0, this.ssrmBlockSize - 1);
+        this.ensureRowsLoaded(0, this.#ssrmBlockSize - 1);
       },
       (error: unknown) => {
-        if (this.serverStarting !== source) return;
-        this.serverStarting = null;
-        this.state.serverSide = { ...this.state.serverSide, loading: false, error: error instanceof Error ? error.message : String(error) };
+        if (this.#serverStarting !== source) return;
+        this.#serverStarting = null;
+        this.#state.serverSide = { ...this.#state.serverSide, loading: false, error: error instanceof Error ? error.message : String(error) };
         this.recompute(true, 'rows');
       }
     );
   }
 
-  private attachServer(source: ServerDataSource<T>, mod: NonNullable<ReturnType<typeof enterprisePart.get>>): void {
-    this.ssrm = this.makeServerModel(source, mod);
-    this.ssrmBlockSize = source.blockSize ?? 100;
-    this.ssrmUnsub = this.ssrm.subscribe(() => this.recompute(true, 'rows'));
+  #attachServer(source: ServerDataSource<T>, mod: NonNullable<ReturnType<typeof enterprisePart.get>>): void {
+    this.#ssrm = this.#makeServerModel(source, mod);
+    this.#ssrmBlockSize = source.blockSize ?? 100;
+    this.#ssrmUnsub = this.#ssrm.subscribe(() => this.recompute(true, 'rows'));
   }
 
   /** The row model for a data source, and the route for edits when the source takes them. */
-  private makeServerModel(source: ServerDataSource<T>, mod: NonNullable<ReturnType<typeof enterprisePart.get>>): ServerSideRowModel<T> {
-    this.serverSource = source;
+  #makeServerModel(source: ServerDataSource<T>, mod: NonNullable<ReturnType<typeof enterprisePart.get>>): ServerSideRowModel<T> {
+    this.#serverSource = source;
     const model = new mod.ServerSideRowModel<T>(source, {
-      getRowId: this.getRowId,
-      strictRowKeys: this.strictRowKeys,
-      fieldFor: (colKey) => this.state.columns.find((c) => c.key === colKey)?.field ?? colKey,
-      decorate: (row) => (this.serverEdits ? this.serverEdits.decorate(row) : row),
+      getRowId: this.#getRowId,
+      strictRowKeys: this.#strictRowKeys,
+      fieldFor: (colKey) => this.#state.columns.find((c) => c.key === colKey)?.field ?? colKey,
+      decorate: (row) => (this.#serverEdits ? this.#serverEdits.decorate(row) : row),
     });
-    if (source.updateRows || source.addRows || source.removeRows) this.serverEdits = new mod.ServerEdits<T>(source, this.serverEditHost());
-    if (source.updateRows) this.state.serverSide = { ...this.state.serverSide, editable: true };
+    if (source.updateRows || source.addRows || source.removeRows) this.#serverEdits = new mod.ServerEdits<T>(source, this.#serverEditHost());
+    if (source.updateRows) this.#state.serverSide = { ...this.#state.serverSide, editable: true };
     return model;
   }
 
   /** Change the master-detail settings after the grid was made. */
   public setMasterDetail(config: Partial<GridState<T>['masterDetail']>): void {
-    this.state.masterDetail = { ...this.state.masterDetail, ...config };
+    this.#state.masterDetail = { ...this.#state.masterDetail, ...config };
     this.recompute(true, 'rows');
   }
 
-  private cacheEpoch = 0;
+  #cacheEpoch = 0;
 
   /**
    * Counts calls to `invalidateCaches`. A formula cache keeps its results while the rows are the
    * same objects, so it drops them when this number moves.
    */
   public get cacheVersion(): number {
-    return this.cacheEpoch;
+    return this.#cacheEpoch;
   }
 
   /**
@@ -510,34 +510,34 @@ export class GridEngine<T = Record<string, unknown>> {
    * or `comparator` that reads outside state, or row data mutated in place.
    */
   public invalidateCaches(): void {
-    this.cacheEpoch++;
-    this.stageCache = {};
-    this.held = null;
-    this.searchCache = new WeakMap();
-    this.rowIndexMap = null;
-    this.touchData();
+    this.#cacheEpoch++;
+    this.#stageCache = {};
+    this.#held = null;
+    this.#searchCache = new WeakMap();
+    this.#rowIndexMap = null;
+    this.#touchData();
     this.recompute(true);
   }
 
   /** Next index used to derive ids for rows that carry none (`row-N`) */
-  private autoRowIndex = 0;
+  #autoRowIndex = 0;
 
-  private normalizeRows(
+  #normalizeRows(
     items: Array<T | GridRow<T>>,
     kindOverride?: GridRow<T>['kind'],
     indexOffset = 0
   ): GridRow<T>[] {
     return items.map((item, i) => {
       const index = i + indexOffset;
-      const strict = this.strictRowKeys && !kindOverride;
+      const strict = this.#strictRowKeys && !kindOverride;
       if (isGridRow<T>(item)) {
-        if (strict && isMissingKey(item.id)) throw this.missingKeyError(index);
+        if (strict && isMissingKey(item.id)) throw this.#missingKeyError(index);
         return kindOverride ? { ...item, kind: kindOverride } : { ...item };
       }
       const record = item as Record<string, unknown>;
-      const key = this.getRowId ? this.getRowId(item, index) : (record.id as RowId | undefined);
-      if (strict && isMissingKey(key)) throw this.missingKeyError(index);
-      const id = this.getRowId ? key as RowId : key ?? `row-${index}`;
+      const key = this.#getRowId ? this.#getRowId(item, index) : (record.id as RowId | undefined);
+      if (strict && isMissingKey(key)) throw this.#missingKeyError(index);
+      const id = this.#getRowId ? key as RowId : key ?? `row-${index}`;
       return {
         id,
         data: item,
@@ -546,7 +546,7 @@ export class GridEngine<T = Record<string, unknown>> {
     });
   }
 
-  private missingKeyError(index: number): RowKeyError {
+  #missingKeyError(index: number): RowKeyError {
     return new RowKeyError(
       'missing-key',
       `Row at position ${index} has no key. Strict row keys are on, so set getRowId or give every row an id.`,
@@ -559,12 +559,12 @@ export class GridEngine<T = Record<string, unknown>> {
    * Strict mode only. Throws if two rows in `rows` share a key, or if a key is
    * already held by a row in `existing` that `ignore` does not release.
    */
-  private assertUniqueKeys(
+  #assertUniqueKeys(
     rows: GridRow<T>[],
     existing?: Map<RowId, number>,
     ignore?: Set<RowId> | null
   ): void {
-    if (!this.strictRowKeys) return;
+    if (!this.#strictRowKeys) return;
     const seen = new Set<RowId>();
     rows.forEach((r, index) => {
       if (seen.has(r.id) || (existing?.has(r.id) && !ignore?.has(r.id))) {
@@ -582,48 +582,48 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Register an extensible pipeline hook (used by Grouping, Tree, Pivot, Master-Detail, Formulas). */
   /** True while a row feature that is turned on is still loading its code, so the grid has no rows to show yet. */
   public isLoadingParts(): boolean {
-    return this.pipelineHooks.some((h) => h.pending?.(this.state) === true);
+    return this.#pipelineHooks.some((h) => h.pending?.(this.#state) === true);
   }
 
   public registerPipelineHook(hook: RowPipelineHook<T>): () => void {
-    this.pipelineHooks.push(hook);
+    this.#pipelineHooks.push(hook);
     const stopReady = hook.onReady?.(() => this.recompute(true));
     try {
       this.recompute(true);
     } catch (err) {
       // A hook that throws on registration must not stay in the pipeline.
       stopReady?.();
-      this.pipelineHooks = this.pipelineHooks.filter((h) => h !== hook);
+      this.#pipelineHooks = this.#pipelineHooks.filter((h) => h !== hook);
       this.recompute(true);
       throw err;
     }
     return () => {
       stopReady?.();
-      this.pipelineHooks = this.pipelineHooks.filter((h) => h !== hook);
+      this.#pipelineHooks = this.#pipelineHooks.filter((h) => h !== hook);
       this.recompute(true);
     };
   }
 
   public getState(): GridState<T> {
-    return this.state;
+    return this.#state;
   }
 
   /** Call `fn` for every row in the grid, filtered out or not, in data order. Return `false` to stop. */
   public forEachRow(fn: (row: GridRow<T>, index: number) => boolean | void): void {
-    this.each(this.state.rawRows, fn);
+    this.#each(this.#state.rawRows, fn);
   }
 
   /** As `forEachRow`, for the rows that pass the filters, in sorted order, before paging. Skips rows a server has not sent. */
   public forEachFilteredRow(fn: (row: GridRow<T>, index: number) => boolean | void): void {
-    this.each(this.state.processedRows, fn);
+    this.#each(this.#state.processedRows, fn);
   }
 
   /** As `forEachRow`, for the page that is shown. Skips rows a server has not sent. */
   public forEachVisibleRow(fn: (row: GridRow<T>, index: number) => boolean | void): void {
-    this.each(this.state.visibleRows, fn);
+    this.#each(this.#state.visibleRows, fn);
   }
 
-  private each(rows: ReadonlyArray<GridRow<T> | undefined>, fn: (row: GridRow<T>, index: number) => boolean | void): void {
+  #each(rows: ReadonlyArray<GridRow<T> | undefined>, fn: (row: GridRow<T>, index: number) => boolean | void): void {
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
       if (row && fn(row, i) === false) return;
@@ -632,19 +632,19 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** Turn the grid-level read-only switch on or off. See `GridOptions.readOnly`. */
   public setReadOnly(readOnly: boolean): void {
-    if (readOnly === this.state.readOnly) return;
-    this.state.readOnly = readOnly;
-    this.emit();
+    if (readOnly === this.#state.readOnly) return;
+    this.#state.readOnly = readOnly;
+    this.#emit();
   }
 
   public getVirtualizer(): GridVirtualizer<T> {
-    return this.virtualizer;
+    return this.#virtualizer;
   }
 
   public subscribe(listener: GridListener<T>): () => void {
-    this.listeners.add(listener);
+    this.#listeners.add(listener);
     return () => {
-      this.listeners.delete(listener);
+      this.#listeners.delete(listener);
     };
   }
 
@@ -654,14 +654,14 @@ export class GridEngine<T = Record<string, unknown>> {
    * `setRows` replaces the whole data set and does not fire.
    */
   public onRowsChanged(listener: RowsChangedListener<T>): () => void {
-    this.rowListeners.add(listener);
+    this.#rowListeners.add(listener);
     return () => {
-      this.rowListeners.delete(listener);
+      this.#rowListeners.delete(listener);
     };
   }
 
-  private emitRowsChanged(event: RowsChangedEvent<T>): void {
-    if (this.rowListeners.size === 0) return;
+  #emitRowsChanged(event: RowsChangedEvent<T>): void {
+    if (this.#rowListeners.size === 0) return;
     if (
       event.added.length === 0 &&
       event.removed.length === 0 &&
@@ -670,14 +670,14 @@ export class GridEngine<T = Record<string, unknown>> {
     ) {
       return;
     }
-    if (this.batchDepth > 0) {
-      this.queuedRowEvents.push(event);
+    if (this.#batchDepth > 0) {
+      this.#queuedRowEvents.push(event);
       return;
     }
     // One listener that throws must not stop the others or fail a mutation already applied
     let failure: unknown;
     let failed = false;
-    for (const listener of Array.from(this.rowListeners)) {
+    for (const listener of Array.from(this.#rowListeners)) {
       try {
         listener(event);
       } catch (err) {
@@ -692,14 +692,14 @@ export class GridEngine<T = Record<string, unknown>> {
     }
   }
 
-  private emit(): void {
-    if (this.batchDepth > 0) {
-      this.pendingEmit = true;
+  #emit(): void {
+    if (this.#batchDepth > 0) {
+      this.#pendingEmit = true;
       return;
     }
-    this.state = { ...this.state, version: this.state.version + 1 };
-    for (const listener of this.listeners) {
-      listener(this.state);
+    this.#state = { ...this.#state, version: this.#state.version + 1 };
+    for (const listener of this.#listeners) {
+      listener(this.#state);
     }
   }
 
@@ -708,23 +708,23 @@ export class GridEngine<T = Record<string, unknown>> {
    * Batches nest; work is flushed when the outermost batch returns.
    */
   public batch<R>(fn: () => R): R {
-    this.batchDepth++;
+    this.#batchDepth++;
     try {
       return fn();
     } finally {
-      this.batchDepth--;
-      if (this.batchDepth === 0) {
-        this.batchPending = null;
-        const rows = this.pendingRows;
-        const cols = this.pendingCols;
-        const emit = this.pendingEmit;
-        this.pendingRows = this.pendingCols = this.pendingEmit = false;
+      this.#batchDepth--;
+      if (this.#batchDepth === 0) {
+        this.#batchPending = null;
+        const rows = this.#pendingRows;
+        const cols = this.#pendingCols;
+        const emit = this.#pendingEmit;
+        this.#pendingRows = this.#pendingCols = this.#pendingEmit = false;
         if (rows) this.recompute(true, 'all');
         else if (cols) this.recompute(true, 'columns');
-        else if (emit) this.emit();
-        const queued = this.queuedRowEvents;
-        this.queuedRowEvents = [];
-        for (const event of queued) this.emitRowsChanged(event);
+        else if (emit) this.#emit();
+        const queued = this.#queuedRowEvents;
+        this.#queuedRowEvents = [];
+        for (const event of queued) this.#emitRowsChanged(event);
       }
     }
   }
@@ -738,44 +738,44 @@ export class GridEngine<T = Record<string, unknown>> {
    * - 'all' (default): both
    */
   public recompute(notify = true, scope: 'all' | 'rows' | 'columns' = 'all'): void {
-    if (this.batchDepth > 0) {
-      if (scope !== 'columns') this.pendingRows = true;
-      if (scope !== 'rows') this.pendingCols = true;
-      if (notify) this.pendingEmit = true;
+    if (this.#batchDepth > 0) {
+      if (scope !== 'columns') this.#pendingRows = true;
+      if (scope !== 'rows') this.#pendingCols = true;
+      if (notify) this.#pendingEmit = true;
       return;
     }
 
-    if (scope !== 'columns') this.recomputeRows();
+    if (scope !== 'columns') this.#recomputeRows();
     // Columns run after rows because pivot hooks derive columns from the row pass
-    this.recomputeColumns();
-    this.reanchorSelection();
-    if (this.held && !this.state.editingCell && !this.deferReordering && !this.ssrm) {
+    this.#recomputeColumns();
+    this.#reanchorSelection();
+    if (this.#held && !this.#state.editingCell && !this.#deferReordering && !this.#ssrm) {
       // The editor closed because its row went, so nothing is left to hold rows for
-      this.held = null;
-      this.recomputeRows();
-      this.recomputeColumns();
-      this.reanchorSelection();
+      this.#held = null;
+      this.#recomputeRows();
+      this.#recomputeColumns();
+      this.#reanchorSelection();
     }
 
     if (notify) {
-      this.emit();
+      this.#emit();
     }
   }
 
-  private anchoredRows: GridRow<T>[] | null = null;
-  private anchoredCols: ColumnDef<T>[] | null = null;
+  #anchoredRows: GridRow<T>[] | null = null;
+  #anchoredCols: ColumnDef<T>[] | null = null;
 
   /**
    * Keep the active cell, the editing cell and the selection ranges on the same
    * records and columns after rows or columns changed. See reanchorSelection.
    * Skipped for the server-side model, whose rows load in blocks.
    */
-  private reanchorSelection(): void {
-    const s = this.state;
-    if (this.ssrm) return;
-    if (this.anchoredRows === s.visibleRows && this.anchoredCols === s.visibleColumns) return;
-    this.anchoredRows = s.visibleRows;
-    this.anchoredCols = s.visibleColumns;
+  #reanchorSelection(): void {
+    const s = this.#state;
+    if (this.#ssrm) return;
+    if (this.#anchoredRows === s.visibleRows && this.#anchoredCols === s.visibleColumns) return;
+    this.#anchoredRows = s.visibleRows;
+    this.#anchoredCols = s.visibleColumns;
     if (!s.activeCell && !s.editingCell && s.selectionRanges.length === 0) return;
     const out = reanchorSelection({
       activeCell: s.activeCell,
@@ -789,13 +789,13 @@ export class GridEngine<T = Record<string, unknown>> {
     s.selectionRanges = out.selectionRanges;
   }
 
-  private pinOf(col: ColumnDef<T>): PinPosition {
-    const explicit = own(this.state.pinnedColumns, col.key);
+  #pinOf(col: ColumnDef<T>): PinPosition {
+    const explicit = own(this.#state.pinnedColumns, col.key);
     return explicit !== undefined ? explicit : col.pinned ?? null;
   }
 
-  private recomputeColumns(): void {
-    const s = this.state;
+  #recomputeColumns(): void {
+    const s = this.#state;
     const colMap = new Map<ColumnKey, ColumnDef<T>>();
     for (const col of s.columns) colMap.set(col.key, col);
 
@@ -814,13 +814,13 @@ export class GridEngine<T = Record<string, unknown>> {
     }
 
     let visibleColumns = ordered;
-    for (const hook of this.pipelineHooks) {
+    for (const hook of this.#pipelineHooks) {
       if (hook.transformColumns) {
         visibleColumns = hook.transformColumns(visibleColumns, s);
       }
     }
     // Hiding a column the pivot made, as a closed column group does
-    this.pivotAll = s.pivot.enabled ? visibleColumns : null;
+    this.#pivotAll = s.pivot.enabled ? visibleColumns : null;
     if (s.pivot.enabled && s.hiddenColumns.size > 0) {
       const own = new Set(s.columns.map((c) => c.key));
       const shown = visibleColumns.filter((c) => own.has(c.key) || !s.hiddenColumns.has(c.key));
@@ -832,7 +832,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const center: ColumnDef<T>[] = [];
     const right: ColumnDef<T>[] = [];
     for (const col of visibleColumns) {
-      const pin = this.pinOf(col);
+      const pin = this.#pinOf(col);
       if (pin === 'left') left.push(col);
       else if (pin === 'right') right.push(col);
       else center.push(col);
@@ -848,18 +848,18 @@ export class GridEngine<T = Record<string, unknown>> {
     const flexCols: ColumnDef<T>[] = [];
     for (const col of visibleColumns) {
       const flexes =
-        this.viewportWidth > 0 && (col.flex ?? 0) > 0 && !this.userSizedColumns.has(col.key);
+        this.#viewportWidth > 0 && (col.flex ?? 0) > 0 && !this.#userSizedColumns.has(col.key);
       if (flexes) {
         flexCols.push(col);
         flexTotal += col.flex as number;
       } else {
-        const w = own(s.columnWidths, col.key) ?? col.width ?? this.defaultColumnWidth;
+        const w = own(s.columnWidths, col.key) ?? col.width ?? this.#defaultColumnWidth;
         setOwn(resolved, col.key, w);
         fixedTotal += w;
       }
     }
     if (flexCols.length > 0) {
-      const spare = Math.max(0, this.viewportWidth - fixedTotal);
+      const spare = Math.max(0, this.#viewportWidth - fixedTotal);
       let used = 0;
       flexCols.forEach((col, i) => {
         const min = col.minWidth ?? 60;
@@ -872,16 +872,16 @@ export class GridEngine<T = Record<string, unknown>> {
       });
     }
 
-    if ((this.fitMode === 'width' || this.fitOnce) && this.viewportWidth > 0 && flexCols.length === 0) {
+    if ((this.#fitMode === 'width' || this.#fitOnce) && this.#viewportWidth > 0 && flexCols.length === 0) {
       // Columns the user sized keep their width. The rest scale to fill what is left.
-      const scalable = visibleColumns.filter((c) => c.resizable !== false && !this.userSizedColumns.has(c.key));
+      const scalable = visibleColumns.filter((c) => c.resizable !== false && !this.#userSizedColumns.has(c.key));
       if (scalable.length > 0) {
         const keys = new Set(scalable.map((c) => c.key));
         let others = 0;
         for (const c of visibleColumns) if (!keys.has(c.key)) others += own(resolved, c.key) ?? 0;
         const fitted = fitWidths(
-          scalable.map((c) => ({ width: own(resolved, c.key) ?? this.defaultColumnWidth, min: c.minWidth ?? 48, max: c.maxWidth ?? Infinity })),
-          this.viewportWidth - others
+          scalable.map((c) => ({ width: own(resolved, c.key) ?? this.#defaultColumnWidth, min: c.minWidth ?? 48, max: c.maxWidth ?? Infinity })),
+          this.#viewportWidth - others
         );
         scalable.forEach((c, i) => setOwn(resolved, c.key, fitted[i]));
       }
@@ -902,18 +902,18 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     s.visibleColumns = visibleColumns;
 
-    this.virtualizer.updateColumns(
+    this.#virtualizer.updateColumns(
       visibleColumns,
       resolved,
       s.pinnedColumns,
-      this.defaultColumnWidth
+      this.#defaultColumnWidth
     );
   }
 
   /** Stages 1 and 2, memoised on input identity */
-  private runFilterSort(): { filtered: GridRow<T>[]; sorted: GridRow<T>[] } {
-    const s = this.state;
-    const c = this.stageCache;
+  #runFilterSort(): { filtered: GridRow<T>[]; sorted: GridRow<T>[] } {
+    const s = this.#state;
+    const c = this.#stageCache;
 
     // Stage 1: filter (memoized on input identity)
     let filtered: GridRow<T>[];
@@ -928,10 +928,10 @@ export class GridEngine<T = Record<string, unknown>> {
     ) {
       filtered = c.filtered;
     } else {
-      if (this.searchCacheCols !== s.columns || this.searchCacheOptions !== s.filterOptions) {
-        this.searchCache = new WeakMap();
-        this.searchCacheCols = s.columns;
-        this.searchCacheOptions = s.filterOptions;
+      if (this.#searchCacheCols !== s.columns || this.#searchCacheOptions !== s.filterOptions) {
+        this.#searchCache = new WeakMap();
+        this.#searchCacheCols = s.columns;
+        this.#searchCacheOptions = s.filterOptions;
       }
       filtered = filterRows(
         s.rawRows,
@@ -939,7 +939,7 @@ export class GridEngine<T = Record<string, unknown>> {
         s.filters,
         s.compoundFilter,
         s.quickSearch,
-        this.searchCache,
+        this.#searchCache,
         s.filterOptions
       );
       c.fRaw = s.rawRows;
@@ -965,18 +965,18 @@ export class GridEngine<T = Record<string, unknown>> {
     return { filtered, sorted };
   }
 
-  private filterRowsNow(rows: GridRow<T>[]): GridRow<T>[] {
-    const s = this.state;
-    return filterRows(rows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.searchCache, s.filterOptions);
+  #filterRowsNow(rows: GridRow<T>[]): GridRow<T>[] {
+    const s = this.#state;
+    return filterRows(rows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
   }
 
   /** The hold if it still applies, otherwise null with the hold dropped */
-  private currentHold(): OrderHold<T> | null {
-    const h = this.held;
+  #currentHold(): OrderHold<T> | null {
+    const h = this.#held;
     if (!h) return null;
-    const s = this.state;
-    if (!holdIsCurrent(h, s) || (!this.deferReordering && !s.editingCell)) {
-      this.held = null;
+    const s = this.#state;
+    if (!holdIsCurrent(h, s) || (!this.#deferReordering && !s.editingCell)) {
+      this.#held = null;
       return null;
     }
     return h;
@@ -987,14 +987,14 @@ export class GridEngine<T = Record<string, unknown>> {
    * order shown now when one is wanted, and marks `ids` as changed. A change with no
    * ids still starts the hold, for rows that are about to arrive.
    */
-  private noteOrderChange(ids: Iterable<RowId>): void {
-    if (this.ssrm) return;
-    if (!this.held) {
-      if (!this.deferReordering && !(this.holdRowsWhileEditing && this.state.editingCell)) return;
-      const s = this.state;
-      this.held = createHold(this.runFilterSort().sorted, s.rawRows, s);
+  #noteOrderChange(ids: Iterable<RowId>): void {
+    if (this.#ssrm) return;
+    if (!this.#held) {
+      if (!this.#deferReordering && !(this.#holdRowsWhileEditing && this.#state.editingCell)) return;
+      const s = this.#state;
+      this.#held = createHold(this.#runFilterSort().sorted, s.rawRows, s);
     }
-    for (const id of ids) this.held.changed.add(id);
+    for (const id of ids) this.#held.changed.add(id);
   }
 
   /**
@@ -1002,47 +1002,47 @@ export class GridEngine<T = Record<string, unknown>> {
    * rows are held.
    */
   public refreshOrder(): void {
-    if (!this.held) return;
-    this.held = null;
+    if (!this.#held) return;
+    this.#held = null;
     this.recompute(true, 'rows');
   }
 
   /** Turn the hold-until-refresh option on or off. Turning it off settles held rows. */
   public setDeferReordering(on: boolean): void {
-    if (this.deferReordering === on) return;
-    this.deferReordering = on;
+    if (this.#deferReordering === on) return;
+    this.#deferReordering = on;
     if (!on) this.refreshOrder();
   }
 
-  private recomputeRows(): void {
-    if (this.ssrm) {
-      this.held = null;
-      this.state.reorderHeld = false;
-      this.state.reorderHeldCount = 0;
-      this.recomputeServerRows();
-      this.applyServerGrandTotal();
+  #recomputeRows(): void {
+    if (this.#ssrm) {
+      this.#held = null;
+      this.#state.reorderHeld = false;
+      this.#state.reorderHeldCount = 0;
+      this.#recomputeServerRows();
+      this.#applyServerGrandTotal();
       return;
     }
-    const s = this.state;
+    const s = this.#state;
 
-    const hold = this.currentHold();
+    const hold = this.#currentHold();
     let filtered: GridRow<T>[];
     let sorted: GridRow<T>[];
     if (hold) {
       // The held view is built apart from the memoised stages and never writes to them
-      sorted = filtered = heldRows(hold, s.rawRows, this.getRowIndexMap(), (rows) =>
-        this.filterRowsNow(rows)
+      sorted = filtered = heldRows(hold, s.rawRows, this.#getRowIndexMap(), (rows) =>
+        this.#filterRowsNow(rows)
       );
     } else {
-      ({ filtered, sorted } = this.runFilterSort());
+      ({ filtered, sorted } = this.#runFilterSort());
     }
     s.reorderHeld = hold !== null;
     s.reorderHeldCount = hold ? hold.changed.size : 0;
 
     // Stage 3: pipeline hooks (grouping / tree / pivot / master-detail)
-    this.sortedRows = sorted;
+    this.#sortedRows = sorted;
     let processed = sorted;
-    for (const hook of this.pipelineHooks) {
+    for (const hook of this.#pipelineHooks) {
       if (hook.transformRows) {
         processed = hook.transformRows(processed, s);
       }
@@ -1051,9 +1051,9 @@ export class GridEngine<T = Record<string, unknown>> {
     // Stage 4: paginate
     const { pageRows: page, pageCount, clampedPageIndex } = paginateRows(processed, s.pagination);
 
-    this.applyGrandTotal(sorted);
-    const pins = this.pinnedNow();
-    this.applyPins(pins);
+    this.#applyGrandTotal(sorted);
+    const pins = this.#pinnedNow();
+    this.#applyPins(pins);
     const pageRows = pins ? page.filter((r) => !pins.ids.has(r.id)) : page;
     s.processedRows = processed;
     s.visibleRows = pageRows;
@@ -1071,16 +1071,16 @@ export class GridEngine<T = Record<string, unknown>> {
         break;
       }
     }
-    this.applyRowHeights(pageRows, hasCustomHeights);
+    this.#applyRowHeights(pageRows, hasCustomHeights);
   }
 
-  private applyRowHeights(pageRows: GridRow<T>[], hasCustomHeights: boolean): boolean {
-    const resolve = this.rowHeightResolver;
-    const fn = this.rowHeightFn;
-    const gap = this.rowSpacing;
-    const base = this.defaultRowHeight;
-    const user = this.userRowHeights;
-    return this.virtualizer.updateRows(
+  #applyRowHeights(pageRows: GridRow<T>[], hasCustomHeights: boolean): boolean {
+    const resolve = this.#rowHeightResolver;
+    const fn = this.#rowHeightFn;
+    const gap = this.#rowSpacing;
+    const base = this.#defaultRowHeight;
+    const user = this.#userRowHeights;
+    return this.#virtualizer.updateRows(
       pageRows.length,
       base + gap,
       resolve || fn || user.size > 0
@@ -1093,7 +1093,7 @@ export class GridEngine<T = Record<string, unknown>> {
         : hasCustomHeights
           ? (i) => (pageRows[i]?.height ?? base) + gap
           : undefined,
-      this.rowOverscan
+      this.#rowOverscan
     );
   }
 
@@ -1102,7 +1102,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * automatic height. Undefined when neither sets one.
    */
   public getFixedRowHeight(row: GridRow<T>): number | undefined {
-    const h = this.userRowHeights.get(row.id) ?? row.height ?? this.rowHeightFn?.(row);
+    const h = this.#userRowHeights.get(row.id) ?? row.height ?? this.#rowHeightFn?.(row);
     return h !== undefined && Number.isFinite(h) && h > 0 ? h : undefined;
   }
 
@@ -1111,25 +1111,25 @@ export class GridEngine<T = Record<string, unknown>> {
    * another height, so a function made again on every render costs one pass and no redraw.
    */
   public setRowHeightFn(fn: ((row: GridRow<T>) => number | undefined) | null): void {
-    if (fn === this.rowHeightFn) return;
-    this.rowHeightFn = fn;
-    if (this.ssrm) return;
-    const rows = this.state.visibleRows;
-    if (this.applyRowHeights(rows, rows.some((r) => r.height !== undefined))) this.emit();
+    if (fn === this.#rowHeightFn) return;
+    this.#rowHeightFn = fn;
+    if (this.#ssrm) return;
+    const rows = this.#state.visibleRows;
+    if (this.#applyRowHeights(rows, rows.some((r) => r.height !== undefined))) this.#emit();
   }
 
   /** Set the space between rows, in pixels. */
   public setRowSpacing(spacing: number): void {
     const next = Math.max(0, Math.round(spacing) || 0);
-    if (next === this.rowSpacing) return;
-    this.rowSpacing = next;
-    if (this.ssrm) {
+    if (next === this.#rowSpacing) return;
+    this.#rowSpacing = next;
+    if (this.#ssrm) {
       this.recompute(true, 'rows');
       return;
     }
-    const rows = this.state.visibleRows;
-    this.applyRowHeights(rows, rows.some((r) => r.height !== undefined));
-    this.emit();
+    const rows = this.#state.visibleRows;
+    this.#applyRowHeights(rows, rows.some((r) => r.height !== undefined));
+    this.#emit();
   }
 
   /**
@@ -1138,42 +1138,42 @@ export class GridEngine<T = Record<string, unknown>> {
    * and is not undone. Does nothing for a row from a server. Returns false when nothing changed.
    */
   public setRowHeight(rowId: RowId, height: number | null): boolean {
-    if (this.ssrm) return false;
+    if (this.#ssrm) return false;
     const next = height === null ? undefined : Math.max(12, Math.round(height));
     if (next !== undefined && !Number.isFinite(next)) return false;
-    if (this.userRowHeights.get(rowId) === next) return false;
-    if (next === undefined) this.userRowHeights.delete(rowId);
-    else this.userRowHeights.set(rowId, next);
-    const rows = this.state.visibleRows;
-    this.applyRowHeights(rows, rows.some((r) => r.height !== undefined));
-    this.emit();
+    if (this.#userRowHeights.get(rowId) === next) return false;
+    if (next === undefined) this.#userRowHeights.delete(rowId);
+    else this.#userRowHeights.set(rowId, next);
+    const rows = this.#state.visibleRows;
+    this.#applyRowHeights(rows, rows.some((r) => r.height !== undefined));
+    this.#emit();
     return true;
   }
 
   /** The heights set with `setRowHeight`, by row id. */
   public getRowHeightOverrides(): ReadonlyMap<RowId, number> {
-    return this.userRowHeights;
+    return this.#userRowHeights;
   }
 
   /** Sets how many rows are drawn beyond the visible ones. `'all'` draws every row. */
   public setRowOverscan(overscan: number | 'all'): void {
     const next = overscan === 'all' ? Infinity : Math.max(0, Math.floor(Number(overscan)) || 0);
-    if (next === this.rowOverscan) return;
-    this.rowOverscan = next;
+    if (next === this.#rowOverscan) return;
+    this.#rowOverscan = next;
     this.refreshRowHeights();
   }
 
   /** Rows drawn beyond the visible ones. `Infinity` when every row is drawn. */
   public getRowOverscan(): number {
-    return this.rowOverscan;
+    return this.#rowOverscan;
   }
 
   public getRowHeightFn(): ((row: GridRow<T>) => number | undefined) | null {
-    return this.rowHeightFn;
+    return this.#rowHeightFn;
   }
 
   public getRowSpacing(): number {
-    return this.rowSpacing;
+    return this.#rowSpacing;
   }
 
   /**
@@ -1182,78 +1182,120 @@ export class GridEngine<T = Record<string, unknown>> {
    * go back to the uniform fast path. Call `refreshRowHeights` after the answers change.
    */
   public setRowHeightResolver(resolver: ((row: GridRow<T>, index: number) => number | undefined) | null): void {
-    if (resolver === this.rowHeightResolver) return;
-    this.rowHeightResolver = resolver;
-    if (!this.ssrm) this.refreshRowHeights();
+    if (resolver === this.#rowHeightResolver) return;
+    this.#rowHeightResolver = resolver;
+    if (!this.#ssrm) this.refreshRowHeights();
   }
 
   /** Rebuild the row offsets from the resolver and notify listeners. No filter or sort work. */
   public refreshRowHeights(): void {
-    if (this.ssrm) return;
-    const rows = this.state.visibleRows;
-    this.applyRowHeights(rows, rows.some((r) => r.height !== undefined));
-    this.emit();
+    if (this.#ssrm) return;
+    const rows = this.#state.visibleRows;
+    this.#applyRowHeights(rows, rows.some((r) => r.height !== undefined));
+    this.#emit();
   }
 
   // ==================== SERVER-SIDE ROW MODEL ====================
 
   /** The server-side code, which has loaded by the time a grid has a row model. */
-  private serverApi(): NonNullable<ReturnType<typeof enterprisePart.get>>['serverRows'] {
+  #serverApi(): NonNullable<ReturnType<typeof enterprisePart.get>>['serverRows'] {
     return (enterprisePart.get() as NonNullable<ReturnType<typeof enterprisePart.get>>).serverRows;
   }
 
-  private serverQuery(): Omit<ServerBlockRequest, 'startRow' | 'endRow'> {
-    return this.serverApi().serverQuery(this as unknown as ServerHost<T>);
+  /** What the server-side code reads and writes in the engine, as accessors over the engine's own fields. */
+  #serverHostObj: ServerHost<T> | null = null;
+
+  #serverHost(): ServerHost<T> {
+    if (this.#serverHostObj) return this.#serverHostObj;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const e = this;
+    return (this.#serverHostObj = {
+      get state() { return e.#state; },
+      set state(v) { e.#state = v; },
+      get ssrm() { return e.#ssrm; },
+      set ssrm(v) { e.#ssrm = v; },
+      get serverSource() { return e.#serverSource; },
+      set serverSource(v) { e.#serverSource = v; },
+      get ssrmBlockSize() { return e.#ssrmBlockSize; },
+      set ssrmBlockSize(v) { e.#ssrmBlockSize = v; },
+      get ssrmBlocks() { return e.#ssrmBlocks; },
+      set ssrmBlocks(v) { e.#ssrmBlocks = v; },
+      get ssrmPending() { return e.#ssrmPending; },
+      set ssrmPending(v) { e.#ssrmPending = v; },
+      get ssrmInflight() { return e.#ssrmInflight; },
+      set ssrmInflight(v) { e.#ssrmInflight = v; },
+      get ssrmLastRange() { return e.#ssrmLastRange; },
+      set ssrmLastRange(v) { e.#ssrmLastRange = v; },
+      get ssrmQuerySig() { return e.#ssrmQuerySig; },
+      set ssrmQuerySig(v) { e.#ssrmQuerySig = v; },
+      get ssrmEpoch() { return e.#ssrmEpoch; },
+      set ssrmEpoch(v) { e.#ssrmEpoch = v; },
+      get ssrmPage() { return e.#ssrmPage; },
+      set ssrmPage(v) { e.#ssrmPage = v; },
+      get virtualizer() { return e.#virtualizer; },
+      set virtualizer(v) { e.#virtualizer = v; },
+      get defaultRowHeight() { return e.#defaultRowHeight; },
+      set defaultRowHeight(v) { e.#defaultRowHeight = v; },
+      get rowSpacing() { return e.#rowSpacing; },
+      set rowSpacing(v) { e.#rowSpacing = v; },
+      emit: () => e.#emit(),
+      recompute: (notify, scope) => e.recompute(notify, scope),
+      isServerGrouped: () => e.#isServerGrouped(),
+      isServerGroupOpen: (k) => e.#isServerGroupOpen(k),
+      setServerMore: (m) => e.#setServerMore(m),
+      setServerPrevious: (o) => e.#setServerPrevious(o),
+      serverPaged: () => e.#serverPaged(),
+    });
+  }
+
+  #serverQuery(): Omit<ServerBlockRequest, 'startRow' | 'endRow'> {
+    return this.#serverApi().serverQuery(this.#serverHost());
   }
 
   /** Server-side mode with tree data: rows load lazily, one level per open row. */
-  private isServerTree(): boolean {
-    return this.ssrm !== null && this.serverSource?.tree !== undefined && this.state.treeData.enabled;
+  #isServerTree(): boolean {
+    return this.#ssrm !== null && this.#serverSource?.tree !== undefined && this.#state.treeData.enabled;
   }
 
   /** Server-side mode with group columns or tree data: levels load lazily, one for each open group or row. */
-  private isServerGrouped(): boolean {
-    return this.ssrm !== null && (this.state.grouping.columns.length > 0 || this.isServerTree());
+  #isServerGrouped(): boolean {
+    return this.#ssrm !== null && (this.#state.grouping.columns.length > 0 || this.#isServerTree());
   }
 
   /**
    * Server-side groups start closed. Only a group set to true in `expandedGroups` is open. A tree row
    * is open when `treeData.expandedIds` has its id set to true.
    */
-  private isServerGroupOpen = (groupKey: string): boolean =>
-    this.isServerTree() ? this.state.treeData.expandedIds?.[groupKey] === true : this.state.grouping.expandedGroups[groupKey] === true;
+  #isServerGroupOpen = (groupKey: string): boolean =>
+    this.#isServerTree() ? this.#state.treeData.expandedIds?.[groupKey] === true : this.#state.grouping.expandedGroups[groupKey] === true;
 
 
 
   /** Record whether the server has more rows than it has said, so the UI can show `n+`. */
-  private setServerMore(more: boolean): void {
-    if (Boolean(this.state.serverSide.moreRows) === more) return;
-    const { moreRows: _was, ...rest } = this.state.serverSide;
-    this.state.serverSide = more ? { ...rest, moreRows: true } : rest;
+  #setServerMore(more: boolean): void {
+    if (Boolean(this.#state.serverSide.moreRows) === more) return;
+    const { moreRows: _was, ...rest } = this.#state.serverSide;
+    this.#state.serverSide = more ? { ...rest, moreRows: true } : rest;
   }
 
   /** Record whether rows of the last query are on show, so cells can be drawn as not final. */
-  private setServerPrevious(on: boolean): void {
-    if (Boolean(this.state.serverSide.showingPrevious) === on) return;
-    const { showingPrevious: _was, ...rest } = this.state.serverSide;
-    this.state.serverSide = on ? { ...rest, showingPrevious: true } : rest;
+  #setServerPrevious(on: boolean): void {
+    if (Boolean(this.#state.serverSide.showingPrevious) === on) return;
+    const { showingPrevious: _was, ...rest } = this.#state.serverSide;
+    this.#state.serverSide = on ? { ...rest, showingPrevious: true } : rest;
   }
 
   /** Server-side paging is on: the data source asks for it, the pager is on and the rows are flat. */
-  private serverPaged(): boolean {
-    return this.ssrm !== null && this.serverSource?.paging !== undefined && this.state.pagination.enabled && !this.isServerGrouped();
+  #serverPaged(): boolean {
+    return this.#ssrm !== null && this.#serverSource?.paging !== undefined && this.#state.pagination.enabled && !this.#isServerGrouped();
   }
 
   /** The page last asked for, so a failed page is not asked for again by every recompute. */
-  private ssrmPage = -1;
-
-  private syncServerPaging(): boolean {
-    return this.serverApi().syncServerPaging(this as unknown as ServerHost<T>);
-  }
+  #ssrmPage = -1;
 
 
-  private recomputeServerRows(): void {
-    this.serverApi().recomputeServerRows(this as unknown as ServerHost<T>);
+  #recomputeServerRows(): void {
+    this.#serverApi().recomputeServerRows(this.#serverHost());
   }
 
   /**
@@ -1262,7 +1304,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * de-duplicated and cached.
    */
   public ensureRowsLoaded(startRow: number, endRow: number): void {
-    if (this.ssrm) this.serverApi().ensureRowsLoaded(this as unknown as ServerHost<T>, startRow, endRow);
+    if (this.#ssrm) this.#serverApi().ensureRowsLoaded(this.#serverHost(), startRow, endRow);
   }
 
 
@@ -1272,19 +1314,19 @@ export class GridEngine<T = Record<string, unknown>> {
    * export of all rows. With `maxRows` the result may stop short and say so.
    */
   public fetchServerRows(options?: ServerFetchOptions): Promise<ServerFetchResult<T>> {
-    const source = this.serverSource;
+    const source = this.#serverSource;
     if (!source) return Promise.reject(new Error('The grid has no server-side data source'));
-    const { getRowId } = this;
-    const query = this.serverQuery();
+    const getRowId = this.#getRowId;
+    const query = this.#serverQuery();
     return enterprisePart.load().then((mod) => mod.fetchAllServerRows(source, query, getRowId, options));
   }
 
   /** Server-side mode: drop every cached block and refetch the current viewport. */
   public refreshServerSide(): void {
-    if (!this.ssrm) return;
-    this.ssrmQuerySig = '\u0000refresh';
-    this.serverSource?.cache?.clear?.();
-    this.ssrm.invalidate();
+    if (!this.#ssrm) return;
+    this.#ssrmQuerySig = '\u0000refresh';
+    this.#serverSource?.cache?.clear?.();
+    this.#ssrm.invalidate();
   }
 
   /**
@@ -1292,7 +1334,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * Returns false when no cached block holds the row.
    */
   public updateServerRow(rowId: RowId, patch: Partial<T>): boolean {
-    return this.ssrm ? this.ssrm.updateRow(rowId, patch) : false;
+    return this.#ssrm ? this.#ssrm.updateRow(rowId, patch) : false;
   }
 
   /**
@@ -1301,7 +1343,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * when they next come into view. The scroll position is not touched.
    */
   public markServerBlocksStale(blocks?: number[]): void {
-    if (this.ssrm) this.serverApi().markServerBlocksStale(this as unknown as ServerHost<T>, blocks);
+    if (this.#ssrm) this.#serverApi().markServerBlocksStale(this.#serverHost(), blocks);
   }
 
   /**
@@ -1312,12 +1354,12 @@ export class GridEngine<T = Record<string, unknown>> {
    * refetch when in view.
    */
   public markServerGroupsStale(paths?: unknown[][]): void {
-    if (this.ssrm) this.serverApi().markServerGroupsStale(this as unknown as ServerHost<T>, paths);
+    if (this.#ssrm) this.#serverApi().markServerGroupsStale(this.#serverHost(), paths);
   }
 
   /** Server-side mode: correct the total row count, for example after a pushed add or remove. */
   public setServerTotalRows(total: number): void {
-    this.ssrm?.setTotalRows(total);
+    this.#ssrm?.setTotalRows(total);
   }
 
   /** Server-side mode: block cache statistics for diagnostics and dashboards. */
@@ -1328,62 +1370,62 @@ export class GridEngine<T = Record<string, unknown>> {
     staleBlocks: number;
   } {
     return {
-      blockSize: this.ssrmBlockSize,
-      cachedBlocks: this.ssrm ? this.ssrm.getCachedBlockCount() : 0,
-      pendingBlocks: this.ssrmPending.size,
-      staleBlocks: this.ssrm ? this.ssrm.getStaleBlockCount() : 0,
+      blockSize: this.#ssrmBlockSize,
+      cachedBlocks: this.#ssrm ? this.#ssrm.getCachedBlockCount() : 0,
+      pendingBlocks: this.#ssrmPending.size,
+      staleBlocks: this.#ssrm ? this.#ssrm.getStaleBlockCount() : 0,
     };
   }
 
   public isServerSide(): boolean {
-    return this.ssrm !== null;
+    return this.#ssrm !== null;
   }
 
   /** Which edits the server-side data source accepts: `updateRows`, `addRows` and `removeRows`. */
   public serverEditing(): { update: boolean; add: boolean; remove: boolean } {
-    const e = this.serverEdits;
+    const e = this.#serverEdits;
     return { update: Boolean(e?.canUpdate), add: Boolean(e?.canAdd), remove: Boolean(e?.canRemove) };
   }
 
   /** Takes rows out of the selection. The set is replaced, so whoever compares sets sees the change. */
-  private unselect(ids: RowId[]): void {
-    const old = this.state.selectedRowIds;
+  #unselect(ids: RowId[]): void {
+    const old = this.#state.selectedRowIds;
     if (!ids.some((id) => old.has(id))) return;
     const next = new Set(old);
     for (const id of ids) next.delete(id);
-    this.state.selectedRowIds = next;
+    this.#state.selectedRowIds = next;
   }
 
-  private serverEditHost(): ServerEditHost<T> {
-    const ssrm = (): ServerSideRowModel<T> => this.ssrm as ServerSideRowModel<T>;
+  #serverEditHost(): ServerEditHost<T> {
+    const ssrm = (): ServerSideRowModel<T> => this.#ssrm as ServerSideRowModel<T>;
     return {
       findRow: (id) => ssrm().findRow(id),
       mapRow: (id, fn) => ssrm().mapRow(id, fn),
       column: (key) => this.getColumn(key),
       readCell: (row, col) => getCellValue(row, col),
-      writeCell: (row, col, value) => this.writeCell(row, col, value),
+      writeCell: (row, col, value) => this.#writeCell(row, col, value),
       batch: (fn) => this.batch(fn),
       markPending: (t) => this.markPending(t),
       confirm: (t) => this.confirmChange(t),
       reject: (t, reason) => this.rejectChange(t, reason),
-      affectsOrder: (col) => this.editMayReorder(col, col.key),
+      affectsOrder: (col) => this.#editMayReorder(col, col.key),
       updated: (reorder) => {
         // A cached answer from before the edit would bring the old value back
-        this.serverSource?.cache?.clear?.();
+        this.#serverSource?.cache?.clear?.();
         // Group counts and totals move with any edit. A flat grid only needs it for sort and filter
-        if (this.isServerGrouped()) this.markServerGroupsStale();
+        if (this.#isServerGrouped()) this.markServerGroupsStale();
         else if (reorder) this.markServerBlocksStale();
         // A block asked for before this edit was saved may answer with the value before it
-        else this.ssrm?.markInFlightStale();
+        else this.#ssrm?.markInFlightStale();
       },
       rowsChanged: (total) => {
-        this.serverSource?.cache?.clear?.();
+        this.#serverSource?.cache?.clear?.();
         if (total !== undefined) this.setServerTotalRows(total);
-        if (this.isServerGrouped()) this.markServerGroupsStale();
+        if (this.#isServerGrouped()) this.markServerGroupsStale();
         else this.markServerBlocksStale();
       },
       removed: (ids) => {
-        this.unselect(ids);
+        this.#unselect(ids);
       },
     };
   }
@@ -1393,21 +1435,21 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Width available to columns; drives `flex` column sizing. */
   public setViewportWidth(width: number): void {
     const next = Math.max(0, Math.floor(width));
-    if (next === this.viewportWidth) return;
-    this.viewportWidth = next;
-    const hasFlex = this.fitMode === 'width' || this.state.columns.some((c) => (c.flex ?? 0) > 0);
+    if (next === this.#viewportWidth) return;
+    this.#viewportWidth = next;
+    const hasFlex = this.#fitMode === 'width' || this.#state.columns.some((c) => (c.flex ?? 0) > 0);
     if (hasFlex) this.recompute(true, 'columns');
   }
 
   /** The `fitColumns` mode in force. */
   public getFitColumns(): GridOptions<T>['fitColumns'] {
-    return this.fitMode;
+    return this.#fitMode;
   }
 
   /** Change `fitColumns`. `'width'` scales columns to the viewport, whatever their own widths. */
   public setFitColumns(mode: GridOptions<T>['fitColumns']): void {
-    if (mode === this.fitMode) return;
-    this.fitMode = mode;
+    if (mode === this.#fitMode) return;
+    this.#fitMode = mode;
     this.recompute(true, 'columns');
   }
 
@@ -1417,26 +1459,26 @@ export class GridEngine<T = Record<string, unknown>> {
    * Columns the user resized and columns with `flex` keep their width.
    */
   public fitColumnsToWidth(): void {
-    if (this.viewportWidth <= 0) return;
-    this.fitOnce = true;
+    if (this.#viewportWidth <= 0) return;
+    this.#fitOnce = true;
     try {
-      this.recomputeColumns();
+      this.#recomputeColumns();
     } finally {
-      this.fitOnce = false;
+      this.#fitOnce = false;
     }
-    const widths = { ...this.state.columnWidths };
-    for (const col of this.state.visibleColumns) {
-      if (this.userSizedColumns.has(col.key) || (col.flex ?? 0) > 0) continue;
-      const w = own(this.state.resolvedWidths, col.key);
+    const widths = { ...this.#state.columnWidths };
+    for (const col of this.#state.visibleColumns) {
+      if (this.#userSizedColumns.has(col.key) || (col.flex ?? 0) > 0) continue;
+      const w = own(this.#state.resolvedWidths, col.key);
       if (w !== undefined) setOwn(widths, col.key, w);
     }
-    this.state.columnWidths = widths;
+    this.#state.columnWidths = widths;
     this.recompute(true, 'columns');
   }
 
   /** True when the user, or `setColumnWidth`, set this column's width. */
   public isColumnSizedByUser(colKey: ColumnKey): boolean {
-    return this.userSizedColumns.has(colKey);
+    return this.#userSizedColumns.has(colKey);
   }
 
   /**
@@ -1444,56 +1486,56 @@ export class GridEngine<T = Record<string, unknown>> {
    * apply to it later. A column the user sized is left alone.
    */
   public setFittedWidth(colKey: ColumnKey, width: number): void {
-    if (this.userSizedColumns.has(colKey)) return;
-    const col = this.state.columns.find((c) => c.key === colKey);
+    if (this.#userSizedColumns.has(colKey)) return;
+    const col = this.#state.columns.find((c) => c.key === colKey);
     const clamped = Math.max(col?.minWidth ?? 48, Math.min(col?.maxWidth ?? 1200, Math.round(width)));
-    if (own(this.state.columnWidths, colKey) === clamped) return;
-    this.state.columnWidths = { ...this.state.columnWidths, [colKey]: clamped };
+    if (own(this.#state.columnWidths, colKey) === clamped) return;
+    this.#state.columnWidths = { ...this.#state.columnWidths, [colKey]: clamped };
     this.recompute(true, 'columns');
   }
 
   public setDefaultRowHeight(height: number): void {
     const next = Math.max(12, Math.round(height));
-    if (next === this.defaultRowHeight) return;
-    this.defaultRowHeight = next;
+    if (next === this.#defaultRowHeight) return;
+    this.#defaultRowHeight = next;
     this.recompute(true, 'rows');
   }
 
   public getDefaultRowHeight(): number {
-    return this.defaultRowHeight;
+    return this.#defaultRowHeight;
   }
 
   public getColumnWidth(colKey: ColumnKey): number {
     return (
-      own(this.state.resolvedWidths, colKey) ??
-      own(this.state.columnWidths, colKey) ??
-      this.defaultColumnWidth
+      own(this.#state.resolvedWidths, colKey) ??
+      own(this.#state.columnWidths, colKey) ??
+      this.#defaultColumnWidth
     );
   }
 
   // ==================== ROW LOOKUP ====================
 
-  private getRowIndexMap(): Map<RowId, number> {
-    const raw = this.state.rawRows;
-    if (!this.rowIndexMap || this.rowIndexMapFor !== raw) {
+  #getRowIndexMap(): Map<RowId, number> {
+    const raw = this.#state.rawRows;
+    if (!this.#rowIndexMap || this.#rowIndexMapFor !== raw) {
       const map = new Map<RowId, number>();
       for (let i = 0; i < raw.length; i++) map.set(raw[i].id, i);
-      this.rowIndexMap = map;
-      this.rowIndexMapFor = raw;
+      this.#rowIndexMap = map;
+      this.#rowIndexMapFor = raw;
     }
-    return this.rowIndexMap;
+    return this.#rowIndexMap;
   }
 
   /** O(1) row lookup by id. */
   public getRowById(rowId: RowId): GridRow<T> | undefined {
-    const idx = this.getRowIndexMap().get(rowId);
+    const idx = this.#getRowIndexMap().get(rowId);
     // A server-side grid that can be edited finds the rows it has loaded
-    if (idx === undefined && this.serverEdits) return this.ssrm?.findRow(rowId);
-    return idx === undefined ? undefined : this.state.rawRows[idx];
+    if (idx === undefined && this.#serverEdits) return this.#ssrm?.findRow(rowId);
+    return idx === undefined ? undefined : this.#state.rawRows[idx];
   }
 
   public getColumn(colKey: ColumnKey): ColumnDef<T> | undefined {
-    return this.state.columns.find((c) => c.key === colKey);
+    return this.#state.columns.find((c) => c.key === colKey);
   }
 
   /**
@@ -1506,7 +1548,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const seen = new Set<unknown>();
     const dates = new Map<unknown, Date>();
     let hasBlank = false;
-    const rows = this.state.rawRows;
+    const rows = this.#state.rawRows;
     for (let i = 0; i < rows.length && seen.size + dates.size < limit; i++) {
       const v = getCellValue(rows[i], col);
       if (v === null || v === undefined || v === '' || v !== v) hasBlank = true;
@@ -1530,41 +1572,41 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public getFilterFacets(colKey: ColumnKey): FilterFacets {
     const col = this.getColumn(colKey);
-    if (!col || this.ssrm) return { counts: new Map(), min: null, max: null };
-    const s = this.state;
+    if (!col || this.#ssrm) return { counts: new Map(), min: null, max: null };
+    const s = this.#state;
     return computeFacets(s.rawRows, s.columns, s.filters, s.compoundFilter, s.quickSearch, s.filterOptions, col);
   }
 
   // ==================== DATA MUTATIONS ====================
 
-  private touchData(): void {
-    this.state.dataVersion++;
+  #touchData(): void {
+    this.#state.dataVersion++;
   }
 
   public setRows(rows: Array<T | GridRow<T>>): void {
-    const normalized = this.normalizeRows(rows);
-    this.assertUniqueKeys(normalized);
-    this.held = null;
-    this.state.rawRows = normalized;
-    this.autoRowIndex = rows.length;
-    this.devCheck(['rows']);
+    const normalized = this.#normalizeRows(rows);
+    this.#assertUniqueKeys(normalized);
+    this.#held = null;
+    this.#state.rawRows = normalized;
+    this.#autoRowIndex = rows.length;
+    this.#devCheck(['rows']);
     // Row data objects are shared with the caller, not copied. A caller that mutated
     // them in place and passed them again must not get stale cached search text.
-    this.searchCache = new WeakMap();
-    this.touchData();
+    this.#searchCache = new WeakMap();
+    this.#touchData();
     this.recompute(true, 'rows');
   }
 
   public addRow(row: T | GridRow<T>, index?: number, source = 'api'): GridRow<T> {
-    if (this.serverEdits?.canAdd) {
-      return this.serverEdits.add([isGridRow<T>(row) ? row.data : row], index);
+    if (this.#serverEdits?.canAdd) {
+      return this.#serverEdits.add([isGridRow<T>(row) ? row.data : row], index);
     }
     // Offset so a row without an id never collides with an existing `row-N`
-    const [normalized] = this.normalizeRows([row], undefined, this.autoRowIndex);
-    this.assertUniqueKeys([normalized], this.getRowIndexMap());
-    this.autoRowIndex++;
-    this.noteOrderChange([]);
-    const next = this.state.rawRows.slice();
+    const [normalized] = this.#normalizeRows([row], undefined, this.#autoRowIndex);
+    this.#assertUniqueKeys([normalized], this.#getRowIndexMap());
+    this.#autoRowIndex++;
+    this.#noteOrderChange([]);
+    const next = this.#state.rawRows.slice();
     let at: number;
     if (index === undefined || index < 0 || index >= next.length) {
       at = next.length;
@@ -1573,10 +1615,10 @@ export class GridEngine<T = Record<string, unknown>> {
       at = index;
       next.splice(index, 0, normalized);
     }
-    this.state.rawRows = next;
-    this.touchData();
+    this.#state.rawRows = next;
+    this.#touchData();
     this.recompute(true, 'rows');
-    this.emitRowsChanged({
+    this.#emitRowsChanged({
       source,
       added: [{ row: normalized, index: at }],
       removed: [],
@@ -1593,60 +1635,60 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public insertRows(entries: Array<{ row: GridRow<T>; index: number }>, source = 'api'): void {
     if (entries.length === 0) return;
-    this.assertUniqueKeys(
+    this.#assertUniqueKeys(
       entries.map((e) => e.row),
-      this.getRowIndexMap()
+      this.#getRowIndexMap()
     );
     const sorted = entries.slice().sort((a, b) => a.index - b.index);
-    const next = this.state.rawRows.slice();
+    const next = this.#state.rawRows.slice();
     const added: Array<{ row: GridRow<T>; index: number }> = [];
     for (const { row, index } of sorted) {
       const at = index < 0 || index > next.length ? next.length : index;
       next.splice(at, 0, row);
       added.push({ row, index: at });
     }
-    this.state.rawRows = next;
-    this.touchData();
+    this.#state.rawRows = next;
+    this.#touchData();
     this.recompute(true, 'rows');
-    this.emitRowsChanged({ source, added, removed: [], moved: [], replaced: [] });
+    this.#emitRowsChanged({ source, added, removed: [], moved: [], replaced: [] });
   }
 
   public removeRows(rowIds: RowId[], source = 'api'): void {
-    if (this.serverEdits?.canRemove) {
-      this.serverEdits.remove(rowIds);
+    if (this.#serverEdits?.canRemove) {
+      this.#serverEdits.remove(rowIds);
       return;
     }
     const idSet = new Set(rowIds);
     const removed: Array<{ row: GridRow<T>; index: number }> = [];
     const kept: GridRow<T>[] = [];
-    this.state.rawRows.forEach((r, index) => {
+    this.#state.rawRows.forEach((r, index) => {
       if (idSet.has(r.id)) removed.push({ row: r, index });
       else kept.push(r);
     });
-    this.state.rawRows = kept;
-    this.unselect(rowIds);
+    this.#state.rawRows = kept;
+    this.#unselect(rowIds);
     for (const id of rowIds) {
-      this.state.expandedMasterRows.delete(id);
+      this.#state.expandedMasterRows.delete(id);
     }
-    this.touchData();
+    this.#touchData();
     this.recompute(true, 'rows');
-    this.emitRowsChanged({ source, added: [], removed, moved: [], replaced: [] });
+    this.#emitRowsChanged({ source, added: [], removed, moved: [], replaced: [] });
   }
 
   public moveRow(fromRowId: RowId, toRowId: RowId, source = 'api'): boolean {
     if (fromRowId === toRowId) return false;
-    const map = this.getRowIndexMap();
+    const map = this.#getRowIndexMap();
     const fromIdx = map.get(fromRowId);
     const toIdx = map.get(toRowId);
     if (fromIdx === undefined || toIdx === undefined) return false;
-    this.held = null;
-    const next = this.state.rawRows.slice();
+    this.#held = null;
+    const next = this.#state.rawRows.slice();
     const [moved] = next.splice(fromIdx, 1);
     next.splice(toIdx, 0, moved);
-    this.state.rawRows = next;
-    this.touchData();
+    this.#state.rawRows = next;
+    this.#touchData();
     this.recompute(true, 'rows');
-    this.emitRowsChanged({
+    this.#emitRowsChanged({
       source,
       added: [],
       removed: [],
@@ -1663,14 +1705,14 @@ export class GridEngine<T = Record<string, unknown>> {
    * rejects with its own `RowKeyError`; one bad transaction does not stop the rest.
    */
   public queueTransaction(tx: RowTransaction<T>): Promise<RowTransactionResult<T>> {
-    if (!this.txQueue) {
-      this.txQueue = new TransactionQueue<T>(
-        () => this.txWait,
+    if (!this.#txQueue) {
+      this.#txQueue = new TransactionQueue<T>(
+        () => this.#txWait,
         (items) => {
           this.batch(() => {
             for (const { tx: t, done } of items) {
               try {
-                done(this.applyTransactionNow(t));
+                done(this.#applyTransactionNow(t));
               } catch (e) {
                 done(e instanceof Error ? e : new Error(String(e)));
               }
@@ -1679,12 +1721,12 @@ export class GridEngine<T = Record<string, unknown>> {
         }
       );
     }
-    return this.txQueue.add(tx);
+    return this.#txQueue.add(tx);
   }
 
   /** Apply the queued transactions now instead of waiting. Does nothing when none are queued. */
   public flushTransactions(): void {
-    this.txQueue?.flush();
+    this.#txQueue?.flush();
   }
 
   /**
@@ -1693,8 +1735,8 @@ export class GridEngine<T = Record<string, unknown>> {
    * or one of the rows, or when rows come from a server (their order is the server's).
    */
   public moveRows(rowIds: RowId[], targetRowId: RowId, position: RowDropPosition, source = 'api'): boolean {
-    if (this.ssrm) return false;
-    const raw = this.state.rawRows;
+    if (this.#ssrm) return false;
+    const raw = this.#state.rawRows;
     const plan = planRowMoves(
       raw.map((r) => r.id),
       rowIds,
@@ -1703,12 +1745,12 @@ export class GridEngine<T = Record<string, unknown>> {
     );
     if (!plan) return false;
     if (plan.steps.length === 0) return true;
-    const byId = this.getRowIndexMap();
-    this.held = null;
-    this.state.rawRows = plan.order.map((id) => raw[byId.get(id)!]);
-    this.touchData();
+    const byId = this.#getRowIndexMap();
+    this.#held = null;
+    this.#state.rawRows = plan.order.map((id) => raw[byId.get(id)!]);
+    this.#touchData();
     this.recompute(true, 'rows');
-    this.emitRowsChanged({ source, added: [], removed: [], moved: plan.steps, replaced: [] });
+    this.#emitRowsChanged({ source, added: [], removed: [], moved: plan.steps, replaced: [] });
     return true;
   }
 
@@ -1720,11 +1762,11 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public applyTransaction(tx: RowTransaction<T>): RowTransactionResult<T> {
     // A queued transaction must not be overtaken by one applied now
-    if (this.txQueue && this.txQueue.size > 0) this.txQueue.flush();
-    return this.applyTransactionNow(tx);
+    if (this.#txQueue && this.#txQueue.size > 0) this.#txQueue.flush();
+    return this.#applyTransactionNow(tx);
   }
 
-  private applyTransactionNow(tx: RowTransaction<T>): RowTransactionResult<T> {
+  #applyTransactionNow(tx: RowTransaction<T>): RowTransactionResult<T> {
     const result: RowTransactionResult<T> = {
       added: [],
       updated: [],
@@ -1736,13 +1778,13 @@ export class GridEngine<T = Record<string, unknown>> {
 
     // Normalise first so a bad key throws before any state moves
     let addRows =
-      tx.add && tx.add.length > 0 ? this.normalizeRows(tx.add, undefined, this.autoRowIndex) : [];
-    const updateRows = tx.update && tx.update.length > 0 ? this.normalizeRows(tx.update) : [];
+      tx.add && tx.add.length > 0 ? this.#normalizeRows(tx.add, undefined, this.#autoRowIndex) : [];
+    const updateRows = tx.update && tx.update.length > 0 ? this.#normalizeRows(tx.update) : [];
     const addCount = addRows.length;
 
     if (addRows.length > 0) {
       if (tx.upsert) {
-        const existing = this.getRowIndexMap();
+        const existing = this.#getRowIndexMap();
         const fresh: GridRow<T>[] = [];
         const freshAt = new Map<RowId, number>();
         for (const r of addRows) {
@@ -1758,16 +1800,16 @@ export class GridEngine<T = Record<string, unknown>> {
         }
         addRows = fresh;
       } else {
-        this.assertUniqueKeys(addRows, this.getRowIndexMap(), removeSet);
+        this.#assertUniqueKeys(addRows, this.#getRowIndexMap(), removeSet);
       }
     }
 
     if (addRows.length > 0 || updateRows.length > 0) {
-      const map = this.getRowIndexMap();
-      this.noteOrderChange(updateRows.filter((u) => map.has(u.id)).map((u) => u.id));
+      const map = this.#getRowIndexMap();
+      this.#noteOrderChange(updateRows.filter((u) => map.has(u.id)).map((u) => u.id));
     }
 
-    let next = this.state.rawRows;
+    let next = this.#state.rawRows;
     let copied = false;
     const ensureCopy = () => {
       if (!copied) {
@@ -1779,7 +1821,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const addedAt: Array<{ row: GridRow<T>; index: number }> = [];
 
     if (updateRows.length > 0) {
-      const map = this.getRowIndexMap();
+      const map = this.#getRowIndexMap();
       for (const u of updateRows) {
         const idx = map.get(u.id);
         if (idx === undefined) {
@@ -1795,7 +1837,7 @@ export class GridEngine<T = Record<string, unknown>> {
       }
       // Positions are unchanged so far, so the index map stays valid for the new array.
       // Removes and adds below shift positions and invalidate it again.
-      if (copied) this.rowIndexMapFor = next;
+      if (copied) this.#rowIndexMapFor = next;
     }
 
     if (removeSet) {
@@ -1811,14 +1853,14 @@ export class GridEngine<T = Record<string, unknown>> {
       if (result.removed.length > 0) {
         next = kept;
         copied = true;
-        this.unselect(result.removed.map((r) => r.id));
+        this.#unselect(result.removed.map((r) => r.id));
         for (const r of result.removed) {
-          this.state.expandedMasterRows.delete(r.id);
+          this.#state.expandedMasterRows.delete(r.id);
         }
       }
     }
 
-    if (addCount > 0) this.autoRowIndex += addCount;
+    if (addCount > 0) this.#autoRowIndex += addCount;
     if (addRows.length > 0) {
       ensureCopy();
       let start: number;
@@ -1836,13 +1878,13 @@ export class GridEngine<T = Record<string, unknown>> {
     if (copied) {
       if (result.removed.length > 0 || result.added.length > 0) {
         // Positions changed (and `next` may be the array the index map was stamped with)
-        this.rowIndexMap = null;
-        this.rowIndexMapFor = null;
+        this.#rowIndexMap = null;
+        this.#rowIndexMapFor = null;
       }
-      this.state.rawRows = next;
-      this.touchData();
+      this.#state.rawRows = next;
+      this.#touchData();
       this.recompute(true, 'rows');
-      this.emitRowsChanged({
+      this.#emitRowsChanged({
         source: tx.source ?? 'transaction',
         added: addedAt,
         removed: removedAt,
@@ -1864,7 +1906,7 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public replaceRowId(oldId: RowId, newId: RowId, source = 'api'): boolean {
     if (oldId === newId) return false;
-    const map = this.getRowIndexMap();
+    const map = this.#getRowIndexMap();
     const idx = map.get(oldId);
     if (idx === undefined) return false;
     if (map.has(newId)) {
@@ -1874,7 +1916,7 @@ export class GridEngine<T = Record<string, unknown>> {
         newId
       );
     }
-    const s = this.state;
+    const s = this.#state;
     const nextRows = s.rawRows.slice();
     nextRows[idx] = { ...nextRows[idx], id: newId };
 
@@ -1891,7 +1933,7 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
 
-    const held = this.held;
+    const held = this.#held;
     if (held) {
       // The row keeps its held place under its new key
       const at = held.order.indexOf(oldId);
@@ -1902,7 +1944,7 @@ export class GridEngine<T = Record<string, unknown>> {
     s.rawRows = nextRows;
     map.delete(oldId);
     map.set(newId, idx);
-    this.rowIndexMapFor = nextRows;
+    this.#rowIndexMapFor = nextRows;
 
     if (s.selectedRowIds.has(oldId)) {
       const next = new Set(s.selectedRowIds);
@@ -1939,10 +1981,10 @@ export class GridEngine<T = Record<string, unknown>> {
 
     s.pendingChanges = withRenamedRow(s.pendingChanges, oldId, newId);
     const externalPrefix = `${String(oldId)}::`;
-    for (const [k, v] of [...this.externalAt]) {
+    for (const [k, v] of [...this.#externalAt]) {
       if (!k.startsWith(externalPrefix)) continue;
-      this.externalAt.delete(k);
-      this.externalAt.set(`${String(newId)}::${k.slice(externalPrefix.length)}`, v);
+      this.#externalAt.delete(k);
+      this.#externalAt.set(`${String(newId)}::${k.slice(externalPrefix.length)}`, v);
     }
 
     const treeKey = String(oldId);
@@ -1952,9 +1994,9 @@ export class GridEngine<T = Record<string, unknown>> {
       s.treeData = { ...tree, expandedIds: { ...rest, [String(newId)]: expanded } };
     }
 
-    this.touchData();
+    this.#touchData();
     this.recompute(true, 'rows');
-    this.emitRowsChanged({
+    this.#emitRowsChanged({
       source,
       added: [],
       removed: [],
@@ -1964,7 +2006,7 @@ export class GridEngine<T = Record<string, unknown>> {
     return true;
   }
 
-  private writeCell(source: GridRow<T>, col: ColumnDef<T>, value: unknown): GridRow<T> {
+  #writeCell(source: GridRow<T>, col: ColumnDef<T>, value: unknown): GridRow<T> {
     // A written value replaces any formula held for the cell, otherwise the formula still wins on screen
     let row = source;
     if (row.formulas && col.key in row.formulas) {
@@ -1997,8 +2039,8 @@ export class GridEngine<T = Record<string, unknown>> {
    * column has a `valueSetter`, or a sorted or filtered column has a `valueGetter` or
    * `comparator`, or reads a field that overlaps the written one.
    */
-  private editReachesSortOrFilter(col: ColumnDef<T>): boolean {
-    const s = this.state;
+  #editReachesSortOrFilter(col: ColumnDef<T>): boolean {
+    const s = this.#state;
     const writtenField = col.field ?? col.key;
     const overlaps = (a: string, b: string): boolean =>
       a === b || a.startsWith(b + '.') || b.startsWith(a + '.');
@@ -2015,10 +2057,10 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   /** True when an edit to this column could move a row or change whether it passes the filter */
-  private editMayReorder(col: ColumnDef<T>, colKey: ColumnKey): boolean {
-    const s = this.state;
+  #editMayReorder(col: ColumnDef<T>, colKey: ColumnKey): boolean {
+    const s = this.#state;
     return (
-      this.editReachesSortOrFilter(col) ||
+      this.#editReachesSortOrFilter(col) ||
       Boolean(s.quickSearch.trim()) ||
       Boolean(s.compoundFilter && s.compoundFilter.conditions.length > 0) ||
       s.filters.some((f) => f.colKey === colKey) ||
@@ -2027,33 +2069,33 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public updateCell(rowId: RowId, colKey: ColumnKey, value: unknown): boolean {
-    if (this.serverEdits?.canUpdate) return this.serverEdits.edit([{ rowId, colKey, value }]) > 0;
-    const s = this.state;
-    const rowIdx = this.getRowIndexMap().get(rowId);
+    if (this.#serverEdits?.canUpdate) return this.#serverEdits.edit([{ rowId, colKey, value }]) > 0;
+    const s = this.#state;
+    const rowIdx = this.#getRowIndexMap().get(rowId);
     if (rowIdx === undefined) return false;
     const col = s.columns.find((c) => c.key === colKey);
     if (!col) return false;
 
     const prevRaw = s.rawRows;
     const currentRow = prevRaw[rowIdx];
-    if (this.editMayReorder(col, colKey)) this.noteOrderChange([rowId]);
-    const nextRow = this.writeCell(currentRow, col, value);
+    if (this.#editMayReorder(col, colKey)) this.#noteOrderChange([rowId]);
+    const nextRow = this.#writeCell(currentRow, col, value);
     const nextRows = prevRaw.slice();
     nextRows[rowIdx] = nextRow;
     s.rawRows = nextRows;
-    this.rowIndexMapFor = nextRows;
-    this.touchData();
+    this.#rowIndexMapFor = nextRows;
+    this.#touchData();
 
     // Fast path: when the edit cannot change filter or sort results, patch the
     // memoized stages in place instead of re-filtering and re-sorting everything.
-    const c = this.stageCache;
+    const c = this.#stageCache;
     // Any column the filter or sort reads from could be affected by this edit if it
     // has a valueGetter or comparator (they see whole rows), or reads the same field
     // as the edited column. A valueSetter may rewrite arbitrary fields.
-    const derivedCols = this.editReachesSortOrFilter(col);
+    const derivedCols = this.#editReachesSortOrFilter(col);
     const canPatch =
-      this.batchDepth === 0 &&
-      !this.ssrm &&
+      this.#batchDepth === 0 &&
+      !this.#ssrm &&
       c.filtered !== undefined &&
       c.sorted !== undefined &&
       c.fRaw === prevRaw &&
@@ -2102,9 +2144,9 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Apply many cell edits with a single pipeline pass. Returns how many were applied. */
   public updateCells(updates: CellUpdate[]): number {
     if (updates.length === 0) return 0;
-    if (this.serverEdits?.canUpdate) return this.serverEdits.edit(updates);
-    const s = this.state;
-    const map = this.getRowIndexMap();
+    if (this.#serverEdits?.canUpdate) return this.#serverEdits.edit(updates);
+    const s = this.#state;
+    const map = this.#getRowIndexMap();
     const colMap = new Map<ColumnKey, ColumnDef<T>>();
     for (const col of s.columns) colMap.set(col.key, col);
     const nextRows = s.rawRows.slice();
@@ -2113,72 +2155,72 @@ export class GridEngine<T = Record<string, unknown>> {
       const idx = map.get(u.rowId);
       const col = colMap.get(u.colKey);
       if (idx === undefined || !col) continue;
-      if (this.editMayReorder(col, u.colKey)) this.noteOrderChange([u.rowId]);
-      nextRows[idx] = this.writeCell(nextRows[idx], col, u.value);
+      if (this.#editMayReorder(col, u.colKey)) this.#noteOrderChange([u.rowId]);
+      nextRows[idx] = this.#writeCell(nextRows[idx], col, u.value);
       applied++;
     }
     if (applied === 0) return 0;
     s.rawRows = nextRows;
-    this.rowIndexMapFor = nextRows;
-    this.touchData();
+    this.#rowIndexMapFor = nextRows;
+    this.#touchData();
     this.recompute(true, 'rows');
     return applied;
   }
 
   public setPinnedTopRows(rows: Array<T | GridRow<T>>): void {
-    this.state.pinnedTopRows = withGrandTotal(this.normalizeRows(rows, 'pinned-top'), this.grandRow?.kind === 'pinned-top' ? this.grandRow : null, 'top');
-    if (this.appliedPins.size > 0) this.applyPins(this.pinnedNow());
-    this.emit();
+    this.#state.pinnedTopRows = withGrandTotal(this.#normalizeRows(rows, 'pinned-top'), this.#grandRow?.kind === 'pinned-top' ? this.#grandRow : null, 'top');
+    if (this.#appliedPins.size > 0) this.#applyPins(this.#pinnedNow());
+    this.#emit();
   }
 
   public setPinnedBottomRows(rows: Array<T | GridRow<T>>): void {
-    this.state.pinnedBottomRows = withGrandTotal(this.normalizeRows(rows, 'pinned-bottom'), this.grandRow?.kind === 'pinned-bottom' ? this.grandRow : null, 'bottom');
-    if (this.appliedPins.size > 0) this.applyPins(this.pinnedNow());
-    this.emit();
+    this.#state.pinnedBottomRows = withGrandTotal(this.#normalizeRows(rows, 'pinned-bottom'), this.#grandRow?.kind === 'pinned-bottom' ? this.#grandRow : null, 'bottom');
+    if (this.#appliedPins.size > 0) this.#applyPins(this.#pinnedNow());
+    this.#emit();
   }
 
   /** The grand totals row now pinned, if any. It sits in `pinnedTopRows` or `pinnedBottomRows` with `total: 'grand'`. */
-  private grandRow: GridRow<T> | null = null;
+  #grandRow: GridRow<T> | null = null;
 
   /** Pin the grand totals row the server gave, or take it out. Server-side grids only. */
-  private applyServerGrandTotal(): void {
-    const s = this.state;
-    const values = s.totals.grandTotal && this.ssrm ? this.ssrm.getGrandTotal() : null;
+  #applyServerGrandTotal(): void {
+    const s = this.#state;
+    const values = s.totals.grandTotal && this.#ssrm ? this.#ssrm.getGrandTotal() : null;
     let grand: GridRow<T> | null = null;
-    if (values) for (const hook of this.pipelineHooks) if (hook.serverGrandTotal) grand = hook.serverGrandTotal(values, s) ?? grand;
-    if (grand === this.grandRow) return;
-    this.grandRow = grand;
+    if (values) for (const hook of this.#pipelineHooks) if (hook.serverGrandTotal) grand = hook.serverGrandTotal(values, s) ?? grand;
+    if (grand === this.#grandRow) return;
+    this.#grandRow = grand;
     s.pinnedTopRows = withGrandTotal(s.pinnedTopRows, grand?.kind === 'pinned-top' ? grand : null, 'top');
     s.pinnedBottomRows = withGrandTotal(s.pinnedBottomRows, grand?.kind === 'pinned-bottom' ? grand : null, 'bottom');
   }
 
-  private applyGrandTotal(rows: GridRow<T>[]): void {
-    const s = this.state;
+  #applyGrandTotal(rows: GridRow<T>[]): void {
+    const s = this.#state;
     let grand: GridRow<T> | null = null;
     if (s.totals.grandTotal) {
-      for (const hook of this.pipelineHooks) if (hook.grandTotal) grand = hook.grandTotal(rows, s) ?? grand;
+      for (const hook of this.#pipelineHooks) if (hook.grandTotal) grand = hook.grandTotal(rows, s) ?? grand;
     }
-    this.grandRow = grand;
+    this.#grandRow = grand;
     s.pinnedTopRows = withGrandTotal(s.pinnedTopRows, grand?.kind === 'pinned-top' ? grand : null, 'top');
     s.pinnedBottomRows = withGrandTotal(s.pinnedBottomRows, grand?.kind === 'pinned-bottom' ? grand : null, 'bottom');
   }
 
   /** Show or hide group totals rows and the grand totals row. Omit a key to leave it as it is. */
   public setTotals(totals: Partial<GridState<T>['totals']>): void {
-    const next = { ...this.state.totals, ...totals };
-    if (next.groupTotals === this.state.totals.groupTotals && next.grandTotal === this.state.totals.grandTotal) return;
-    this.state.totals = next;
+    const next = { ...this.#state.totals, ...totals };
+    if (next.groupTotals === this.#state.totals.groupTotals && next.grandTotal === this.#state.totals.grandTotal) return;
+    this.#state.totals = next;
     this.recompute(true, 'rows');
   }
 
   public getCellValue(row: GridRow<T>, colKey: ColumnKey): unknown {
-    const col = this.state.columns.find((c) => c.key === colKey);
+    const col = this.#state.columns.find((c) => c.key === colKey);
     if (!col) return undefined;
     return getCellValue(row, col);
   }
 
   public formatCellValue(row: GridRow<T>, colKey: ColumnKey): string {
-    const col = this.state.columns.find((c) => c.key === colKey);
+    const col = this.#state.columns.find((c) => c.key === colKey);
     if (!col) return '';
     return formatCellValue(getCellValue(row, col), row, col);
   }
@@ -2186,37 +2228,37 @@ export class GridEngine<T = Record<string, unknown>> {
   // ==================== SORTING ====================
 
   public setSortModel(sortModel: SortModelItem[]): void {
-    this.state.sortModel = [...sortModel];
+    this.#state.sortModel = [...sortModel];
     this.recompute(true, 'rows');
   }
 
   /** The sort cycle for a column: its own `sortCycle`, else the grid's, else asc, desc, off. */
   public getSortCycle(colKey?: ColumnKey): ReadonlyArray<SortDirection | null> {
-    return resolveSortCycle(colKey === undefined ? undefined : this.state.columns.find((c) => c.key === colKey), this.sortCycle);
+    return resolveSortCycle(colKey === undefined ? undefined : this.#state.columns.find((c) => c.key === colKey), this.#sortCycle);
   }
 
   /** Change the grid's `sortCycle`. Columns that set their own keep it. */
   public setSortCycle(cycle: GridOptions<T>['sortCycle']): void {
-    this.sortCycle = cycle;
+    this.#sortCycle = cycle;
   }
 
   /** Change `multiSortKey` and `maxSortColumns`. */
   public setMultiSort(rule: { key?: MultiSortKey; max?: number }): void {
-    this.multiSortKey = rule.key;
-    this.maxSortColumns = rule.max;
+    this.#multiSortKey = rule.key;
+    this.#maxSortColumns = rule.max;
   }
 
   /** True when a click or key press with these modifiers adds to a multi-column sort, under `multiSortKey`. */
   public isMultiSortGesture(e: SortGesture): boolean {
-    return isMultiSortGesture(this.multiSortKey, e);
+    return isMultiSortGesture(this.#multiSortKey, e);
   }
 
   public toggleSort(colKey: ColumnKey, multi = false): void {
     // The rule has the last word, so a caller that always passes true still gets a single sort under 'never'
-    if (this.multiSortKey === 'never') multi = false;
-    else if (this.multiSortKey === 'always') multi = true;
-    const existingIdx = this.state.sortModel.findIndex((s) => s.colKey === colKey);
-    let next: SortModelItem[] = multi ? [...this.state.sortModel] : [];
+    if (this.#multiSortKey === 'never') multi = false;
+    else if (this.#multiSortKey === 'always') multi = true;
+    const existingIdx = this.#state.sortModel.findIndex((s) => s.colKey === colKey);
+    let next: SortModelItem[] = multi ? [...this.#state.sortModel] : [];
     const cycle = this.getSortCycle(colKey);
 
     if (existingIdx === -1) {
@@ -2224,7 +2266,7 @@ export class GridEngine<T = Record<string, unknown>> {
       const first = nextInSortCycle(cycle, null);
       if (first) next.push({ colKey, direction: first });
     } else {
-      const existing = this.state.sortModel[existingIdx];
+      const existing = this.#state.sortModel[existingIdx];
       const nextDir: SortDirection | null = nextInSortCycle(cycle, existing.direction);
       if (multi) {
         if (nextDir === null) {
@@ -2237,21 +2279,21 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
 
-    this.state.sortModel = multi ? limitSortColumns(next, this.maxSortColumns) : next;
+    this.#state.sortModel = multi ? limitSortColumns(next, this.#maxSortColumns) : next;
     this.recompute(true, 'rows');
   }
 
   // ==================== FILTERING & SEARCH ====================
 
   public setQuickSearch(query: string): void {
-    this.state.quickSearch = query;
-    this.state.pagination = { ...this.state.pagination, pageIndex: 0 };
+    this.#state.quickSearch = query;
+    this.#state.pagination = { ...this.#state.pagination, pageIndex: 0 };
     this.recompute(true);
   }
 
   /** Changes how filters and quick search match, then filters again. Leave a setting out to go back to its default. */
   public setFilterOptions(options: { ignoreAccents?: boolean; searchOptions?: QuickSearchOptions; externalFilter?: ((row: GridRow<T>) => boolean) | null }): void {
-    const prev = this.state.filterOptions;
+    const prev = this.#state.filterOptions;
     const next: FilterRowsOptions<T> = {
       ignoreAccents: options.ignoreAccents,
       search: options.searchOptions,
@@ -2261,30 +2303,30 @@ export class GridEngine<T = Record<string, unknown>> {
       ? prev.ignoreAccents === next.ignoreAccents && prev.search === next.search && prev.external === next.external
       : !next.ignoreAccents && !next.search && !next.external;
     if (same) return;
-    this.state.filterOptions = next.ignoreAccents || next.search || next.external ? next : undefined;
-    this.state.pagination = { ...this.state.pagination, pageIndex: 0 };
+    this.#state.filterOptions = next.ignoreAccents || next.search || next.external ? next : undefined;
+    this.#state.pagination = { ...this.#state.pagination, pageIndex: 0 };
     this.recompute(true);
   }
 
   /** Runs `externalFilter` again. Call it after something the function reads has changed. */
   public refreshExternalFilter(): void {
-    const prev = this.state.filterOptions;
+    const prev = this.#state.filterOptions;
     if (!prev?.external) return;
-    this.state.filterOptions = { ...prev };
+    this.#state.filterOptions = { ...prev };
     this.recompute(true);
   }
 
   public setFilters(filters: ColumnFilter[]): void {
-    this.state.filters = [...filters];
-    this.state.pagination = { ...this.state.pagination, pageIndex: 0 };
+    this.#state.filters = [...filters];
+    this.#state.pagination = { ...this.#state.pagination, pageIndex: 0 };
     this.recompute(true);
-    this.warnFilterProblems();
+    this.#warnFilterProblems();
   }
 
   public setColumnFilter(filter: ColumnFilter | null, colKey?: ColumnKey): void {
     const key = filter?.colKey ?? colKey;
     if (!key) return;
-    const without = this.state.filters.filter((f) => f.colKey !== key);
+    const without = this.#state.filters.filter((f) => f.colKey !== key);
     if (filter) {
       without.push(filter);
     }
@@ -2292,10 +2334,10 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public setCompoundFilter(compoundFilter: CompoundFilter | null): void {
-    this.state.compoundFilter = compoundFilter;
-    this.state.pagination = { ...this.state.pagination, pageIndex: 0 };
+    this.#state.compoundFilter = compoundFilter;
+    this.#state.pagination = { ...this.#state.pagination, pageIndex: 0 };
     this.recompute(true);
-    this.warnFilterProblems();
+    this.#warnFilterProblems();
   }
 
   /**
@@ -2309,7 +2351,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const check = (f: ColumnFilter) => {
       // Each condition of a multi-condition filter is reported with its own operator
       for (const part of filterConditions(f) ?? [{ ...f, extraConditions: undefined }]) {
-        const reason = validateFilter(part, this.state.columns);
+        const reason = validateFilter(part, this.#state.columns);
         if (reason) out.push({ colKey: f.colKey, operator: part.operator, reason });
       }
     };
@@ -2319,35 +2361,35 @@ export class GridEngine<T = Record<string, unknown>> {
         else check(cond);
       }
     };
-    for (const f of this.state.filters) check(f);
-    if (this.state.compoundFilter) walk(this.state.compoundFilter);
+    for (const f of this.#state.filters) check(f);
+    if (this.#state.compoundFilter) walk(this.#state.compoundFilter);
     return out;
   }
 
-  private warnedFilterProblems = new Set<string>();
+  #warnedFilterProblems = new Set<string>();
 
-  private warnFilterProblems(): void {
+  #warnFilterProblems(): void {
     if (typeof __COBALT_DEV__ !== 'undefined' ? !__COBALT_DEV__ : !isDevelopment()) return;
     for (const p of this.getFilterProblems()) {
       const id = `${p.colKey}\u0000${p.operator}\u0000${p.reason}`;
-      if (this.warnedFilterProblems.has(id)) continue;
-      this.warnedFilterProblems.add(id);
+      if (this.#warnedFilterProblems.has(id)) continue;
+      this.#warnedFilterProblems.add(id);
       console.warn(`[cobalt-grid] The ${p.operator} filter on "${p.colKey}" does nothing useful: ${p.reason}.`);
     }
   }
 
   public clearFilters(): void {
-    this.state.filters = [];
-    this.state.compoundFilter = null;
-    this.state.quickSearch = '';
-    this.state.pagination = { ...this.state.pagination, pageIndex: 0 };
+    this.#state.filters = [];
+    this.#state.compoundFilter = null;
+    this.#state.quickSearch = '';
+    this.#state.pagination = { ...this.#state.pagination, pageIndex: 0 };
     this.recompute(true);
   }
 
   // ==================== PAGINATION ====================
 
   public setPagination(partial: Partial<GridState<T>['pagination']>): void {
-    this.state.pagination = { ...this.state.pagination, ...partial };
+    this.#state.pagination = { ...this.#state.pagination, ...partial };
     this.recompute(true);
   }
 
@@ -2362,13 +2404,13 @@ export class GridEngine<T = Record<string, unknown>> {
   // ==================== COLUMNS ====================
 
   /** Columns with the grid's locale and currency filled in where they set none of their own. */
-  private withFormat(columns: ColumnDef<T>[]): ColumnDef<T>[] {
-    const { locale, currency } = this.format;
+  #withFormat(columns: ColumnDef<T>[]): ColumnDef<T>[] {
+    const { locale, currency } = this.#format;
     let formatted = !locale && !currency ? [...columns] : columns.map((c) => ({ ...c, locale: c.locale ?? locale, currency: c.currency ?? currency }));
-    if (this.aggOverrides.size > 0) {
+    if (this.#aggOverrides.size > 0) {
       formatted = formatted.map((c) => {
-        if (!this.aggOverrides.has(c.key)) return c;
-        const fn = this.aggOverrides.get(c.key);
+        if (!this.#aggOverrides.has(c.key)) return c;
+        const fn = this.#aggOverrides.get(c.key);
         const { aggFunc: _own, ...rest } = c;
         return fn ? { ...rest, aggFunc: fn } : rest;
       });
@@ -2379,14 +2421,14 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** The locale and currency set for the whole grid. */
   public getFormat(): { locale?: string; currency?: string } {
-    return { ...this.format };
+    return { ...this.#format };
   }
 
   /** Change the locale and currency for the whole grid. Leave one out to go back to the default. */
   public setFormat(format: { locale?: string; currency?: string }): void {
-    if (format.locale === this.format.locale && format.currency === this.format.currency) return;
-    this.format = { locale: format.locale, currency: format.currency };
-    this.setColumns(this.baseColumns);
+    if (format.locale === this.#format.locale && format.currency === this.#format.currency) return;
+    this.#format = { locale: format.locale, currency: format.currency };
+    this.setColumns(this.#baseColumns);
   }
 
   /**
@@ -2394,17 +2436,17 @@ export class GridEngine<T = Record<string, unknown>> {
    * `null` shows none. `undefined` goes back to the column's own `aggFunc`. Kept until the engine goes.
    */
   public setColumnAggFunc(colKey: ColumnKey, aggFunc: AggregationFnName | null | undefined): void {
-    if (!this.baseColumns.some((c) => c.key === colKey)) return;
-    if (aggFunc === undefined) this.aggOverrides.delete(colKey);
-    else this.aggOverrides.set(colKey, aggFunc);
-    this.setColumns(this.baseColumns);
+    if (!this.#baseColumns.some((c) => c.key === colKey)) return;
+    if (aggFunc === undefined) this.#aggOverrides.delete(colKey);
+    else this.#aggOverrides.set(colKey, aggFunc);
+    this.setColumns(this.#baseColumns);
   }
 
   public setColumns(columns: ColumnDef<T>[]): void {
-    const s = this.state;
-    this.baseColumns = columns;
-    this.devCheck(['columns', 'grouping', 'sort']);
-    s.columns = this.withFormat(columns);
+    const s = this.#state;
+    this.#baseColumns = columns;
+    this.#devCheck(['columns', 'grouping', 'sort']);
+    s.columns = this.#withFormat(columns);
     // Keep the user's ordering for columns that still exist; append new ones
     const incoming = new Set(columns.map((c) => c.key));
     const kept = s.columnOrder.filter((k) => incoming.has(k));
@@ -2415,35 +2457,35 @@ export class GridEngine<T = Record<string, unknown>> {
       : [...kept, ...columns.map((c) => c.key).filter((k) => !keptSet.has(k))];
     const widths = { ...s.columnWidths };
     for (const col of columns) {
-      if (col.width !== undefined && !this.userSizedColumns.has(col.key)) setOwn(widths, col.key, col.width);
+      if (col.width !== undefined && !this.#userSizedColumns.has(col.key)) setOwn(widths, col.key, col.width);
     }
     s.columnWidths = widths;
     this.recompute(true);
   }
 
   public setColumnWidth(colKey: ColumnKey, width: number): void {
-    const col = this.state.columns.find((c) => c.key === colKey);
+    const col = this.#state.columns.find((c) => c.key === colKey);
     const min = col?.minWidth ?? 48;
     const max = col?.maxWidth ?? 1200;
     const clamped = Math.max(min, Math.min(max, Math.round(width)));
-    this.userSizedColumns.add(colKey);
-    if (this.state.columnWidths[colKey] === clamped && this.state.resolvedWidths[colKey] === clamped) {
+    this.#userSizedColumns.add(colKey);
+    if (this.#state.columnWidths[colKey] === clamped && this.#state.resolvedWidths[colKey] === clamped) {
       return;
     }
-    this.state.columnWidths = { ...this.state.columnWidths, [colKey]: clamped };
+    this.#state.columnWidths = { ...this.#state.columnWidths, [colKey]: clamped };
     this.recompute(true, 'columns');
   }
 
   public setColumnPinned(colKey: ColumnKey, pin: PinPosition): void {
-    this.state.pinnedColumns = { ...this.state.pinnedColumns, [colKey]: pin };
+    this.#state.pinnedColumns = { ...this.#state.pinnedColumns, [colKey]: pin };
     this.recompute(true, 'columns');
   }
 
   public setColumnHidden(colKey: ColumnKey, hidden: boolean): void {
-    const next = new Set(this.state.hiddenColumns);
+    const next = new Set(this.#state.hiddenColumns);
     if (hidden) next.add(colKey);
     else next.delete(colKey);
-    this.state.hiddenColumns = next;
+    this.#state.hiddenColumns = next;
     this.recompute(true, 'columns');
   }
 
@@ -2454,14 +2496,14 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public moveColumn(fromKey: ColumnKey, toKey: ColumnKey, position?: 'before' | 'after'): void {
     if (fromKey === toKey) return;
-    const order = movedColumnOrder(this.state.columnOrder, fromKey, toKey, position);
+    const order = movedColumnOrder(this.#state.columnOrder, fromKey, toKey, position);
     if (!order) return;
-    this.state.columnOrder = order;
+    this.#state.columnOrder = order;
     // A column dropped onto a pinned (or unpinned) column adopts that zone
-    const target = this.state.columns.find((c) => c.key === toKey);
-    const moved = this.state.columns.find((c) => c.key === fromKey);
-    if (target && moved && this.pinOf(target) !== this.pinOf(moved)) {
-      this.state.pinnedColumns = { ...this.state.pinnedColumns, [fromKey]: this.pinOf(target) };
+    const target = this.#state.columns.find((c) => c.key === toKey);
+    const moved = this.#state.columns.find((c) => c.key === fromKey);
+    if (target && moved && this.#pinOf(target) !== this.#pinOf(moved)) {
+      this.#state.pinnedColumns = { ...this.#state.pinnedColumns, [fromKey]: this.#pinOf(target) };
     }
     this.recompute(true, 'columns');
   }
@@ -2473,12 +2515,12 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public resetColumns(parts?: ColumnResetPart[]): void {
     const want = new Set<ColumnResetPart>(parts ?? COLUMN_RESET_PARTS);
-    const layout = columnLayoutOf(this.baseColumns);
-    const s = this.state;
+    const layout = columnLayoutOf(this.#baseColumns);
+    const s = this.#state;
     if (want.has('order')) s.columnOrder = layout.order;
     if (want.has('widths')) {
       s.columnWidths = layout.widths;
-      this.userSizedColumns = new Set();
+      this.#userSizedColumns = new Set();
     }
     if (want.has('visibility')) s.hiddenColumns = layout.hidden;
     if (want.has('pinning')) s.pinnedColumns = layout.pinned;
@@ -2490,91 +2532,91 @@ export class GridEngine<T = Record<string, unknown>> {
    * `moveColumn` does not check, so code can always move columns.
    */
   public canMoveColumn(fromKey: ColumnKey, toKey: ColumnKey, position?: 'before' | 'after'): boolean {
-    return canMoveColumnTo(this.state.columnOrder, this.state.columns, (c) => this.pinOf(c), fromKey, toKey, position);
+    return canMoveColumnTo(this.#state.columnOrder, this.#state.columns, (c) => this.#pinOf(c), fromKey, toKey, position);
   }
 
   // ==================== SELECTION & EDITING STATE ====================
 
   /** Fill rowId and colKey from the indexes so the address follows its row and column. */
-  private fill(address: CellAddress): CellAddress {
-    return fillAddress(address, this.state.visibleRows, this.state.visibleColumns);
+  #fill(address: CellAddress): CellAddress {
+    return fillAddress(address, this.#state.visibleRows, this.#state.visibleColumns);
   }
 
   public setActiveCell(address: CellAddress | null): void {
-    const filled = address ? this.fill(address) : null;
-    this.state.activeCell = filled;
+    const filled = address ? this.#fill(address) : null;
+    this.#state.activeCell = filled;
     if (filled) {
-      this.state.selectionRanges = [{ start: filled, end: filled }];
+      this.#state.selectionRanges = [{ start: filled, end: filled }];
     }
-    this.emit();
+    this.#emit();
   }
 
   public setSelectionRanges(ranges: CellRange[]): void {
-    this.state.selectionRanges = fillRanges(ranges, this.state.visibleRows, this.state.visibleColumns);
-    this.emit();
+    this.#state.selectionRanges = fillRanges(ranges, this.#state.visibleRows, this.#state.visibleColumns);
+    this.#emit();
   }
 
-  private externalSeq = 0;
-  private externalAt = new Map<string, number>();
+  #externalSeq = 0;
+  #externalAt = new Map<string, number>();
 
   public setEditingCell(address: CellAddress | null): void {
-    const prev = this.state.editingCell;
-    this.state.editingCell = address ? this.fill(address) : null;
-    const next = this.state.editingCell;
+    const prev = this.#state.editingCell;
+    this.#state.editingCell = address ? this.#fill(address) : null;
+    const next = this.#state.editingCell;
     if (prev && prev.rowId !== undefined && prev.colKey !== undefined && (!next || next.rowId !== prev.rowId || next.colKey !== prev.colKey)) {
       const { rowId, colKey } = prev;
       const key = changeKey(rowId, colKey);
       // A commit follows this call at once and takes the held value. If nobody takes it, the
       // edit was cancelled, so the value that arrived while it was open is shown.
-      if (key in this.state.pendingChanges.elsewhere) {
-        queueMicrotask(() => this.settleChangedElsewhere({ rowId, colKey }));
+      if (key in this.#state.pendingChanges.elsewhere) {
+        queueMicrotask(() => this.#settleChangedElsewhere({ rowId, colKey }));
       }
     }
     // Ending the edit settles held rows
-    if (!address && this.held) this.recompute(true, 'rows');
-    else this.emit();
+    if (!address && this.#held) this.recompute(true, 'rows');
+    else this.#emit();
   }
 
   /** True when a row may be selected: not a group or detail row, and `isRowSelectable` allows it. */
   public isRowSelectable(row: GridRow<T> | undefined): boolean {
     if (!row || row.kind === 'group' || row.kind === 'detail') return false;
-    return this.rowSelectableFn ? this.rowSelectableFn(row) !== false : true;
+    return this.#rowSelectableFn ? this.#rowSelectableFn(row) !== false : true;
   }
 
   /** Without `isRowSelectable` every id is allowed. A row the engine does not hold, such as an unloaded server row, is too. */
-  private idSelectable(rowId: RowId): boolean {
-    if (!this.rowSelectableFn) return true;
-    const row = this.getRowById(rowId) ?? this.state.visibleRows.find((r) => r?.id === rowId);
+  #idSelectable(rowId: RowId): boolean {
+    if (!this.#rowSelectableFn) return true;
+    const row = this.getRowById(rowId) ?? this.#state.visibleRows.find((r) => r?.id === rowId);
     return row ? this.isRowSelectable(row) : true;
   }
 
   /** Changes whenever `isRowSelectable` is replaced, for callers that cache counts of selectable rows. */
   public getSelectableVersion(): number {
-    return this.selectableVersion;
+    return this.#selectableVersion;
   }
 
   public getSelectAllScope(): SelectAllScope {
-    return this.selectAllScope;
+    return this.#selectAllScope;
   }
 
   /** The rows select-all covers: the filtered rows, the rows of the page, or all rows whatever the filters. */
   public getSelectAllRows(): GridRow<T>[] {
-    const s = this.state;
-    return this.selectAllScope === 'page' ? s.visibleRows : this.selectAllScope === 'all' ? s.rawRows : s.processedRows;
+    const s = this.#state;
+    return this.#selectAllScope === 'page' ? s.visibleRows : this.#selectAllScope === 'all' ? s.rawRows : s.processedRows;
   }
 
   /** The rows under a group or tree parent, built once for the rows, columns and grouping it came from. */
-  private membersFor(): GroupMembers<T> {
-    const s = this.state;
-    const key: GroupMembersKey<T> = { sorted: this.sortedRows, columns: s.columns, groupColumns: s.grouping.columns, tree: s.treeData };
-    if (!this.groupMembers || !sameMembersKey(this.groupMembers.key, key)) this.groupMembers = { key, members: enterprisePart.get()?.buildGroupMembers(key) ?? { rows: [], runs: new Map() } };
-    return this.groupMembers.members;
+  #membersFor(): GroupMembers<T> {
+    const s = this.#state;
+    const key: GroupMembersKey<T> = { sorted: this.#sortedRows, columns: s.columns, groupColumns: s.grouping.columns, tree: s.treeData };
+    if (!this.#groupMembers || !sameMembersKey(this.#groupMembers.key, key)) this.#groupMembers = { key, members: enterprisePart.get()?.buildGroupMembers(key) ?? { rows: [], runs: new Map() } };
+    return this.#groupMembers.members;
   }
 
-  private groupRun(row: GridRow<T>): [number, number] | null {
-    if (!this.groupSelectsChildren || this.selectionMode !== 'multiple' || this.ssrm) return null;
-    const key = groupMemberKey(row, this.state.treeData.enabled);
-    return key === null ? null : (this.membersFor().runs.get(key) ?? null);
+  #groupRun(row: GridRow<T>): [number, number] | null {
+    if (!this.#groupSelectsChildren || this.#selectionMode !== 'multiple' || this.#ssrm) return null;
+    const key = groupMemberKey(row, this.#state.treeData.enabled);
+    return key === null ? null : (this.#membersFor().runs.get(key) ?? null);
   }
 
   /**
@@ -2583,16 +2625,16 @@ export class GridEngine<T = Record<string, unknown>> {
    * and for server-side groups. A group with no row that may be selected reads as none.
    */
   public getGroupSelection(row: GridRow<T>): 'none' | 'some' | 'all' | null {
-    const run = this.groupRun(row);
+    const run = this.#groupRun(row);
     if (!run) return null;
-    const members = this.membersFor();
-    const cache = this.groupStates;
+    const members = this.#membersFor();
+    const cache = this.#groupStates;
     const states =
-      cache && cache.selected === this.state.selectedRowIds && cache.version === this.selectableVersion && cache.members === members
+      cache && cache.selected === this.#state.selectedRowIds && cache.version === this.#selectableVersion && cache.members === members
         ? cache.states
         : new Map<string, 'none' | 'some' | 'all'>();
-    if (states !== cache?.states) this.groupStates = { selected: this.state.selectedRowIds, version: this.selectableVersion, members, states };
-    const key = groupMemberKey(row, this.state.treeData.enabled) as string;
+    if (states !== cache?.states) this.#groupStates = { selected: this.#state.selectedRowIds, version: this.#selectableVersion, members, states };
+    const key = groupMemberKey(row, this.#state.treeData.enabled) as string;
     let result = states.get(key);
     if (!result) {
       let total = 0;
@@ -2601,7 +2643,7 @@ export class GridEngine<T = Record<string, unknown>> {
         const r = members.rows[i];
         if (!this.isRowSelectable(r)) continue;
         total++;
-        if (this.state.selectedRowIds.has(r.id)) on++;
+        if (this.#state.selectedRowIds.has(r.id)) on++;
       }
       result = on === 0 ? 'none' : on === total ? 'all' : 'some';
       states.set(key, result);
@@ -2615,25 +2657,25 @@ export class GridEngine<T = Record<string, unknown>> {
    * nothing, when the row is not such a parent.
    */
   public toggleGroupSelection(row: GridRow<T>, selected?: boolean): boolean {
-    const run = this.groupRun(row);
+    const run = this.#groupRun(row);
     if (!run) return false;
-    const members = this.membersFor();
+    const members = this.#membersFor();
     const on = selected ?? this.getGroupSelection(row) !== 'all';
-    const next = new Set(this.state.selectedRowIds);
+    const next = new Set(this.#state.selectedRowIds);
     for (let i = run[0]; i < run[1]; i++) {
       const r = members.rows[i];
       if (!this.isRowSelectable(r)) continue;
       if (on) next.add(r.id);
       else next.delete(r.id);
     }
-    this.state.selectedRowIds = next;
-    this.selectionEpoch++;
-    this.selectionChanged();
+    this.#state.selectedRowIds = next;
+    this.#selectionEpoch++;
+    this.#selectionChanged();
     return true;
   }
 
   public getSelectionMode(): 'single' | 'multiple' {
-    return this.selectionMode;
+    return this.#selectionMode;
   }
 
   /** Change how many rows may be selected, and which. Rows already selected stay, up to one in single mode. */
@@ -2643,43 +2685,43 @@ export class GridEngine<T = Record<string, unknown>> {
     selectAllScope?: SelectAllScope;
     groupSelectsChildren?: boolean;
   }): void {
-    if ('groupSelectsChildren' in options) this.groupSelectsChildren = options.groupSelectsChildren === true;
-    if ('selectAllScope' in options) this.selectAllScope = normaliseSelectAllScope(options.selectAllScope);
-    if ('isRowSelectable' in options && (options.isRowSelectable ?? null) !== this.rowSelectableFn) {
-      this.rowSelectableFn = options.isRowSelectable ?? null;
-      this.selectableVersion++;
+    if ('groupSelectsChildren' in options) this.#groupSelectsChildren = options.groupSelectsChildren === true;
+    if ('selectAllScope' in options) this.#selectAllScope = normaliseSelectAllScope(options.selectAllScope);
+    if ('isRowSelectable' in options && (options.isRowSelectable ?? null) !== this.#rowSelectableFn) {
+      this.#rowSelectableFn = options.isRowSelectable ?? null;
+      this.#selectableVersion++;
     }
     const mode = options.selectionMode === 'single' ? 'single' : 'multiple';
-    if ('selectionMode' in options && mode !== this.selectionMode) {
-      this.selectionMode = mode;
-      if (mode === 'single' && this.state.selectedRowIds.size > 1) {
-        this.state.selectedRowIds = new Set([this.state.selectedRowIds.values().next().value as RowId]);
-        this.emit();
+    if ('selectionMode' in options && mode !== this.#selectionMode) {
+      this.#selectionMode = mode;
+      if (mode === 'single' && this.#state.selectedRowIds.size > 1) {
+        this.#state.selectedRowIds = new Set([this.#state.selectedRowIds.values().next().value as RowId]);
+        this.#emit();
       }
     }
   }
 
   public toggleRowSelection(rowId: RowId, selected?: boolean): void {
-    const next = new Set(this.state.selectedRowIds);
+    const next = new Set(this.#state.selectedRowIds);
     const shouldSelect = selected ?? !next.has(rowId);
     if (shouldSelect) {
-      if (!this.idSelectable(rowId)) return;
-      if (this.selectionMode === 'single') next.clear();
+      if (!this.#idSelectable(rowId)) return;
+      if (this.#selectionMode === 'single') next.clear();
       next.add(rowId);
     } else {
       next.delete(rowId);
     }
-    this.state.selectedRowIds = next;
-    this.selectionEpoch++;
-    this.selectionChanged();
+    this.#state.selectedRowIds = next;
+    this.#selectionEpoch++;
+    this.#selectionChanged();
   }
 
   public selectAllRows(selected: boolean): void {
-    const all = selected && this.selectionMode === 'multiple';
-    this.state.selectedRowIds = all ? new Set(this.getSelectAllRows().filter((r) => this.isRowSelectable(r)).map((r) => r.id)) : new Set();
-    const epoch = ++this.selectionEpoch;
-    this.selectionChanged();
-    if (all) this.selectUnloadedRows(epoch);
+    const all = selected && this.#selectionMode === 'multiple';
+    this.#state.selectedRowIds = all ? new Set(this.getSelectAllRows().filter((r) => this.isRowSelectable(r)).map((r) => r.id)) : new Set();
+    const epoch = ++this.#selectionEpoch;
+    this.#selectionChanged();
+    if (all) this.#selectUnloadedRows(epoch);
   }
 
   /**
@@ -2687,20 +2729,20 @@ export class GridEngine<T = Record<string, unknown>> {
    * yet are selected too. Rows already selected stay. A change of the selection, or of the query,
    * while the answer is on its way drops it.
    */
-  private selectUnloadedRows(epoch: number): void {
-    const source = this.serverSource;
-    if (!source?.getRowIds || this.selectAllScope === 'page' || this.isServerGrouped()) return;
-    const query = selectAllQuery(this.serverQuery(), this.selectAllScope);
-    const sig = querySignature(this.serverQuery());
-    const serverEpoch = this.ssrmEpoch;
+  #selectUnloadedRows(epoch: number): void {
+    const source = this.#serverSource;
+    if (!source?.getRowIds || this.#selectAllScope === 'page' || this.#isServerGrouped()) return;
+    const query = selectAllQuery(this.#serverQuery(), this.#selectAllScope);
+    const sig = querySignature(this.#serverQuery());
+    const serverEpoch = this.#ssrmEpoch;
     source.getRowIds(query).then(
       (ids) => {
-        if (epoch !== this.selectionEpoch || serverEpoch !== this.ssrmEpoch || sig !== querySignature(this.serverQuery())) return;
-        const next = new Set(this.state.selectedRowIds);
-        for (const id of ids) if (this.idSelectable(id)) next.add(id);
-        this.state.selectedRowIds = next;
-        this.selectionEpoch++;
-        this.selectionChanged();
+        if (epoch !== this.#selectionEpoch || serverEpoch !== this.#ssrmEpoch || sig !== querySignature(this.#serverQuery())) return;
+        const next = new Set(this.#state.selectedRowIds);
+        for (const id of ids) if (this.#idSelectable(id)) next.add(id);
+        this.#state.selectedRowIds = next;
+        this.#selectionEpoch++;
+        this.#selectionChanged();
       },
       () => undefined
     );
@@ -2709,19 +2751,19 @@ export class GridEngine<T = Record<string, unknown>> {
   public setSelectedRowIds(rowIds: Iterable<RowId>): void {
     const next = new Set<RowId>();
     for (const id of rowIds) {
-      if (!this.idSelectable(id)) continue;
+      if (!this.#idSelectable(id)) continue;
       next.add(id);
-      if (this.selectionMode === 'single') break;
+      if (this.#selectionMode === 'single') break;
     }
-    this.state.selectedRowIds = next;
-    this.selectionEpoch++;
-    this.selectionChanged();
+    this.#state.selectedRowIds = next;
+    this.#selectionEpoch++;
+    this.#selectionChanged();
   }
 
   /** Rows that follow the selection into the pinned zone need the rows worked out again. */
-  private selectionChanged(): void {
-    if (this.pinSelected && !this.ssrm) this.recompute(true, 'rows');
-    else this.emit();
+  #selectionChanged(): void {
+    if (this.#pinSelected && !this.#ssrm) this.recompute(true, 'rows');
+    else this.#emit();
   }
 
   /**
@@ -2731,14 +2773,14 @@ export class GridEngine<T = Record<string, unknown>> {
    * Returns how many rows changed. Server rows cannot be pinned.
    */
   public pinRows(rowIds: RowId[], position: 'top' | 'bottom' | null): number {
-    if (this.ssrm) return 0;
+    if (this.#ssrm) return 0;
     let changed = 0;
     for (const id of rowIds) {
       if (position === null) {
-        if (this.userPins.delete(id)) changed++;
-      } else if (this.userPins.get(id) !== position && this.getRowById(id)) {
-        this.userPins.delete(id);
-        this.userPins.set(id, position);
+        if (this.#userPins.delete(id)) changed++;
+      } else if (this.#userPins.get(id) !== position && this.getRowById(id)) {
+        this.#userPins.delete(id);
+        this.#userPins.set(id, position);
         changed++;
       }
     }
@@ -2748,12 +2790,12 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** The rows pinned with `pinRows`, with where each is pinned. Rows pinned by selection are not in it. */
   public getPinnedRowIds(): ReadonlyMap<RowId, 'top' | 'bottom'> {
-    return this.userPins;
+    return this.#userPins;
   }
 
   /** Where a row is pinned by `pinRows` or by `setPinSelectedRows`, or undefined. */
   public getRowPin(rowId: RowId): 'top' | 'bottom' | undefined {
-    return this.userPins.get(rowId) ?? (this.pinSelected && this.state.selectedRowIds.has(rowId) ? this.pinSelected : undefined);
+    return this.#userPins.get(rowId) ?? (this.#pinSelected && this.#state.selectedRowIds.has(rowId) ? this.#pinSelected : undefined);
   }
 
   /**
@@ -2762,15 +2804,15 @@ export class GridEngine<T = Record<string, unknown>> {
    * over the rows each time.
    */
   public setPinSelectedRows(position: 'top' | 'bottom' | null): void {
-    if (position === this.pinSelected) return;
-    this.pinSelected = position;
+    if (position === this.#pinSelected) return;
+    this.#pinSelected = position;
     this.recompute(true, 'rows');
   }
 
   /** The rows to pin now, in order, or null when none. */
-  private pinnedNow(): { top: GridRow<T>[]; bottom: GridRow<T>[]; ids: Set<RowId> } | null {
-    const sel = this.pinSelected && this.state.selectedRowIds.size > 0 ? this.state.selectedRowIds : null;
-    if (this.userPins.size === 0 && !sel) return null;
+  #pinnedNow(): { top: GridRow<T>[]; bottom: GridRow<T>[]; ids: Set<RowId> } | null {
+    const sel = this.#pinSelected && this.#state.selectedRowIds.size > 0 ? this.#state.selectedRowIds : null;
+    if (this.#userPins.size === 0 && !sel) return null;
     const top: GridRow<T>[] = [];
     const bottom: GridRow<T>[] = [];
     const ids = new Set<RowId>();
@@ -2780,19 +2822,19 @@ export class GridEngine<T = Record<string, unknown>> {
       ids.add(id);
       (where === 'top' ? top : bottom).push(row);
     };
-    for (const [id, where] of this.userPins) add(id, where);
-    if (sel && this.pinSelected) {
-      const at = this.getRowIndexMap();
+    for (const [id, where] of this.#userPins) add(id, where);
+    if (sel && this.#pinSelected) {
+      const at = this.#getRowIndexMap();
       const chosen = [...sel].filter((id) => at.has(id)).sort((a, b) => at.get(a)! - at.get(b)!);
-      for (const id of chosen) add(id, this.pinSelected);
+      for (const id of chosen) add(id, this.#pinSelected);
     }
     return ids.size === 0 ? null : { top, bottom, ids };
   }
 
   /** Puts the pinned rows in the zones, after the pinned rows of the options and the grand total. */
-  private applyPins(pins: { top: GridRow<T>[]; bottom: GridRow<T>[]; ids: Set<RowId> } | null): void {
-    const s = this.state;
-    const prev = this.appliedPins;
+  #applyPins(pins: { top: GridRow<T>[]; bottom: GridRow<T>[]; ids: Set<RowId> } | null): void {
+    const s = this.#state;
+    const prev = this.#appliedPins;
     if (!pins && prev.size === 0) return;
     const strip = (rows: GridRow<T>[]) => (prev.size > 0 ? rows.filter((r) => r.total || !prev.has(r.id)) : rows);
     const topBase = strip(s.pinnedTopRows);
@@ -2801,36 +2843,36 @@ export class GridEngine<T = Record<string, unknown>> {
     const bottomGrand = bottomBase.filter((r) => r.total === 'grand');
     s.pinnedTopRows = [...topGrand, ...topBase.filter((r) => r.total !== 'grand'), ...(pins?.top ?? [])];
     s.pinnedBottomRows = [...bottomBase.filter((r) => r.total !== 'grand'), ...(pins?.bottom ?? []), ...bottomGrand];
-    this.appliedPins = pins ? pins.ids : new Set();
+    this.#appliedPins = pins ? pins.ids : new Set();
   }
 
   /** Show or hide several columns with one layout pass. */
   public setColumnsHidden(colKeys: ColumnKey[], hidden: boolean): void {
-    const next = new Set(this.state.hiddenColumns);
+    const next = new Set(this.#state.hiddenColumns);
     for (const k of colKeys) {
       if (hidden) next.add(k);
       else next.delete(k);
     }
-    this.state.hiddenColumns = next;
+    this.#state.hiddenColumns = next;
     this.recompute(true, 'columns');
   }
 
   public setValidationErrors(errors: Record<string, ValidationResult>): void {
-    this.state.validationErrors = { ...errors };
-    this.emit();
+    this.#state.validationErrors = { ...errors };
+    this.#emit();
   }
 
   // ==================== PENDING, CONFIRMED AND REJECTED ====================
 
   /** The copy of `pendingChanges` the batch now running may change */
-  private batchPending: GridState<T>['pendingChanges'] | null = null;
+  #batchPending: GridState<T>['pendingChanges'] | null = null;
 
   /** Puts a copy of the pending changes in the state, to be changed. A batch makes one copy however many cells it marks. */
-  private pendingChangesCopy(): GridState<T>['pendingChanges'] {
-    if (this.batchPending && this.batchPending === this.state.pendingChanges) return this.batchPending;
-    const copy = copyPendingChanges(this.state.pendingChanges);
-    this.state.pendingChanges = copy;
-    this.batchPending = this.batchDepth > 0 ? copy : null;
+  #pendingChangesCopy(): GridState<T>['pendingChanges'] {
+    if (this.#batchPending && this.#batchPending === this.#state.pendingChanges) return this.#batchPending;
+    const copy = copyPendingChanges(this.#state.pendingChanges);
+    this.#state.pendingChanges = copy;
+    this.#batchPending = this.#batchDepth > 0 ? copy : null;
     return copy;
   }
 
@@ -2839,14 +2881,14 @@ export class GridEngine<T = Record<string, unknown>> {
    * accepted by a server. Clears an earlier rejection for the same target.
    */
   public markPending(target: ChangeTarget): void {
-    markPending(this.pendingChangesCopy(), target);
-    this.emit();
+    markPending(this.#pendingChangesCopy(), target);
+    this.#emit();
   }
 
   /** The server accepted the change. Clears the pending mark and any rejection. */
   public confirmChange(target: ChangeTarget): void {
-    markConfirmed(this.pendingChangesCopy(), target);
-    this.emit();
+    markConfirmed(this.#pendingChangesCopy(), target);
+    this.#emit();
   }
 
   /**
@@ -2857,8 +2899,8 @@ export class GridEngine<T = Record<string, unknown>> {
   public rejectChange(target: ChangeTarget, reason: ChangeReason, restore?: { value: unknown }): void {
     this.batch(() => {
       if (restore && target.colKey !== undefined) this.updateCell(target.rowId, target.colKey, restore.value);
-      markRejected(this.pendingChangesCopy(), target, reason);
-      this.emit();
+      markRejected(this.#pendingChangesCopy(), target, reason);
+      this.#emit();
     });
   }
 
@@ -2877,15 +2919,15 @@ export class GridEngine<T = Record<string, unknown>> {
     options: { version?: number; source?: string } = {}
   ): boolean {
     if (!this.getRowById(rowId)) return false;
-    const editing = this.state.editingCell;
+    const editing = this.#state.editingCell;
     const write: Record<string, unknown> = {};
     let held = false;
     for (const [colKey, value] of Object.entries(fields)) {
       const key = changeKey(rowId, colKey);
-      if (this.externalAt.has(key)) this.externalAt.set(key, ++this.externalSeq);
+      if (this.#externalAt.has(key)) this.#externalAt.set(key, ++this.#externalSeq);
       if (editing && editing.rowId === rowId && editing.colKey === colKey) {
         const heldRow = this.getRowById(rowId);
-        this.state.pendingChanges = withElsewhere(this.state.pendingChanges, {
+        this.#state.pendingChanges = withElsewhere(this.#state.pendingChanges, {
           rowId,
           colKey,
           value,
@@ -2897,7 +2939,7 @@ export class GridEngine<T = Record<string, unknown>> {
         write[colKey] = value;
       }
     }
-    if (held) this.emit();
+    if (held) this.#emit();
     if (Object.keys(write).length === 0) return true;
     const res = this.applyTransaction({
       update: [{ id: rowId, data: write, kind: 'data' } as unknown as GridRow<T>],
@@ -2909,20 +2951,20 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** The value held back from an open editor for this cell, if any. */
   public getChangedElsewhere(target: { rowId: RowId; colKey: ColumnKey }): ChangedElsewhere | undefined {
-    return this.state.pendingChanges.elsewhere[changeKey(target.rowId, target.colKey)];
+    return this.#state.pendingChanges.elsewhere[changeKey(target.rowId, target.colKey)];
   }
 
   /** Remove and return the held value for a cell. The caller decides what the cell shows. */
   public takeChangedElsewhere(target: { rowId: RowId; colKey: ColumnKey }): ChangedElsewhere | undefined {
     const entry = this.getChangedElsewhere(target);
     if (!entry) return undefined;
-    this.state.pendingChanges = withoutElsewhere(this.state.pendingChanges, target);
-    this.emit();
+    this.#state.pendingChanges = withoutElsewhere(this.#state.pendingChanges, target);
+    this.#emit();
     return entry;
   }
 
-  private settleChangedElsewhere(target: { rowId: RowId; colKey: ColumnKey }): void {
-    const editing = this.state.editingCell;
+  #settleChangedElsewhere(target: { rowId: RowId; colKey: ColumnKey }): void {
+    const editing = this.#state.editingCell;
     if (editing && editing.rowId === target.rowId && editing.colKey === target.colKey) return;
     const entry = this.takeChangedElsewhere(target);
     if (!entry) return;
@@ -2940,64 +2982,64 @@ export class GridEngine<T = Record<string, unknown>> {
   public trackExternalChanges(cells: Array<{ rowId: RowId; colKey: ColumnKey }>): number {
     for (const c of cells) {
       const key = changeKey(c.rowId, c.colKey);
-      if (!this.externalAt.has(key)) this.externalAt.set(key, 0);
+      if (!this.#externalAt.has(key)) this.#externalAt.set(key, 0);
     }
-    return this.externalSeq;
+    return this.#externalSeq;
   }
 
   /** True when a tracked cell was changed from outside after `stamp` was taken. */
   public changedExternallySince(rowId: RowId, colKey: ColumnKey, stamp: number): boolean {
-    return (this.externalAt.get(changeKey(rowId, colKey)) ?? 0) > stamp;
+    return (this.#externalAt.get(changeKey(rowId, colKey)) ?? 0) > stamp;
   }
 
   /** Forget the recorded rejection for a cell or row. */
   public clearRejection(target: ChangeTarget): void {
-    const next = withoutRejection(this.state.pendingChanges, target);
-    if (next === this.state.pendingChanges) return;
-    this.state.pendingChanges = next;
-    this.emit();
+    const next = withoutRejection(this.#state.pendingChanges, target);
+    if (next === this.#state.pendingChanges) return;
+    this.#state.pendingChanges = next;
+    this.#emit();
   }
 
   // ==================== ENTERPRISE STATE MUTATORS ====================
 
   public setGrouping(grouping: Partial<GridState<T>['grouping']>): void {
-    this.state.grouping = { ...this.state.grouping, ...grouping };
-    this.devCheck(['grouping']);
+    this.#state.grouping = { ...this.#state.grouping, ...grouping };
+    this.#devCheck(['grouping']);
     this.recompute(true);
   }
 
   public toggleGroupExpanded(groupKey: string): void {
-    if (groupKey.startsWith(PIVOT_GROUP_PREFIX) && this.state.pivot.enabled) {
-      const open = this.state.pivot.expandedRows?.[groupKey] ?? this.state.pivot.defaultRowsExpanded ?? true;
-      this.setPivot({ expandedRows: { ...this.state.pivot.expandedRows, [groupKey]: !open } });
+    if (groupKey.startsWith(PIVOT_GROUP_PREFIX) && this.#state.pivot.enabled) {
+      const open = this.#state.pivot.expandedRows?.[groupKey] ?? this.#state.pivot.defaultRowsExpanded ?? true;
+      this.setPivot({ expandedRows: { ...this.#state.pivot.expandedRows, [groupKey]: !open } });
       return;
     }
-    const serverGroups = this.isServerGrouped();
+    const serverGroups = this.#isServerGrouped();
     const current = serverGroups
-      ? this.isServerGroupOpen(groupKey)
+      ? this.#isServerGroupOpen(groupKey)
       : // As it is drawn, which `expandLevel` decides for groups nobody has opened or closed
-        this.state.processedRows.find((r) => r.kind === 'group' && r.groupKey === groupKey)?.isExpanded ??
-        this.state.grouping.expandedGroups[groupKey] ??
-        this.state.grouping.defaultExpanded ??
+        this.#state.processedRows.find((r) => r.kind === 'group' && r.groupKey === groupKey)?.isExpanded ??
+        this.#state.grouping.expandedGroups[groupKey] ??
+        this.#state.grouping.defaultExpanded ??
         true;
-    this.state.grouping = {
-      ...this.state.grouping,
+    this.#state.grouping = {
+      ...this.#state.grouping,
       expandedGroups: {
-        ...this.state.grouping.expandedGroups,
+        ...this.#state.grouping.expandedGroups,
         [groupKey]: !current,
       },
     };
     this.recompute(true);
     // Opening a server-side group shows skeleton rows at once and loads its first blocks
-    if (serverGroups && !current) this.ensureRowsLoaded(...this.ssrmLastRange);
+    if (serverGroups && !current) this.ensureRowsLoaded(...this.#ssrmLastRange);
   }
 
   public setTreeData(treeData: Partial<GridState<T>['treeData']>): void {
-    const wasServerTree = this.isServerTree();
-    this.state.treeData = { ...this.state.treeData, ...treeData };
-    this.devCheck(['tree']);
+    const wasServerTree = this.#isServerTree();
+    this.#state.treeData = { ...this.#state.treeData, ...treeData };
+    this.#devCheck(['tree']);
     // Turning a server-side tree on or off changes what is asked for, though the query is the same
-    if (wasServerTree !== this.isServerTree()) {
+    if (wasServerTree !== this.#isServerTree()) {
       this.refreshServerSide();
       return;
     }
@@ -3005,18 +3047,18 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public toggleTreeNodeExpanded(nodeId: string): void {
-    const expandedIds = this.state.treeData.expandedIds ?? {};
-    const serverTree = this.isServerTree();
+    const expandedIds = this.#state.treeData.expandedIds ?? {};
+    const serverTree = this.#isServerTree();
     // A server-side tree starts closed, and opening a row loads its children
     const current = serverTree
       ? own(expandedIds, nodeId) === true
-      : (own(expandedIds, nodeId) ?? this.state.processedRows.find((r) => String(r.id) === nodeId)?.isExpanded ?? this.state.treeData.defaultExpanded ?? true);
-    this.state.treeData = {
-      ...this.state.treeData,
+      : (own(expandedIds, nodeId) ?? this.#state.processedRows.find((r) => String(r.id) === nodeId)?.isExpanded ?? this.#state.treeData.defaultExpanded ?? true);
+    this.#state.treeData = {
+      ...this.#state.treeData,
       expandedIds: { ...expandedIds, [nodeId]: !current },
     };
     this.recompute(true);
-    if (serverTree && !current) this.ensureRowsLoaded(...this.ssrmLastRange);
+    if (serverTree && !current) this.ensureRowsLoaded(...this.#ssrmLastRange);
   }
 
   /** Opens every group, or every tree node. Not for server-side groups, whose keys are not known. */
@@ -3039,28 +3081,28 @@ export class GridEngine<T = Record<string, unknown>> {
     const n = Math.max(0, Math.floor(level));
     const expandLevel = n === Infinity ? undefined : n;
     // Server-side groups and trees open one level at a time, so nothing is known to open
-    if (this.isServerGrouped() && n > 0) return;
-    if (this.state.treeData.enabled) {
-      this.state.treeData = { ...this.state.treeData, expandedIds: {}, defaultExpanded: n > 0, expandLevel };
+    if (this.#isServerGrouped() && n > 0) return;
+    if (this.#state.treeData.enabled) {
+      this.#state.treeData = { ...this.#state.treeData, expandedIds: {}, defaultExpanded: n > 0, expandLevel };
     } else {
-      this.state.grouping = { ...this.state.grouping, expandedGroups: {}, defaultExpanded: n > 0, expandLevel };
+      this.#state.grouping = { ...this.#state.grouping, expandedGroups: {}, defaultExpanded: n > 0, expandLevel };
     }
     this.recompute(true);
   }
 
   public setPivot(pivot: Partial<GridState<T>['pivot']>): void {
-    this.state.pivot = { ...this.state.pivot, ...pivot };
+    this.#state.pivot = { ...this.#state.pivot, ...pivot };
     this.recompute(true);
   }
 
-  private pivotAll: ColumnDef<T>[] | null = null;
+  #pivotAll: ColumnDef<T>[] | null = null;
 
   /**
    * Every column the pivot makes, including ones hidden by a closed column group. Empty when the
    * pivot is off.
    */
   public getPivotColumns(): ColumnDef<T>[] {
-    return this.state.pivot.enabled && this.pivotAll ? this.pivotAll : [];
+    return this.#state.pivot.enabled && this.#pivotAll ? this.#pivotAll : [];
   }
 
   /** Open or close every row group of a pivot that has `rowSubtotals`. */
@@ -3069,23 +3111,23 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public toggleMasterRowExpanded(rowId: RowId, expanded?: boolean): void {
-    const open = this.state.expandedMasterRows.has(rowId);
+    const open = this.#state.expandedMasterRows.has(rowId);
     const want = expanded ?? !open;
     if (want === open) return;
-    const next = this.state.masterDetail.singleOpen ? new Set<RowId>() : new Set(this.state.expandedMasterRows);
+    const next = this.#state.masterDetail.singleOpen ? new Set<RowId>() : new Set(this.#state.expandedMasterRows);
     if (want) next.add(rowId);
     else next.delete(rowId);
-    this.state.expandedMasterRows = next;
+    this.#state.expandedMasterRows = next;
     this.recompute(true);
   }
 
   /** Replaces the open detail rows. Keeps only the first id with `masterDetail.singleOpen`. Does nothing when the set is the same. */
   public setExpandedMasterRows(rowIds: Iterable<RowId>): void {
     let next = new Set(rowIds);
-    if (this.state.masterDetail.singleOpen && next.size > 1) next = new Set([next.values().next().value as RowId]);
-    const now = this.state.expandedMasterRows;
+    if (this.#state.masterDetail.singleOpen && next.size > 1) next = new Set([next.values().next().value as RowId]);
+    const now = this.#state.expandedMasterRows;
     if (next.size === now.size && [...next].every((id) => now.has(id))) return;
-    this.state.expandedMasterRows = next;
+    this.#state.expandedMasterRows = next;
     this.recompute(true);
   }
 
@@ -3095,13 +3137,13 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public setDetailHeight(masterRowId: RowId, height: number | null): void {
     if (height !== null && !Number.isFinite(height)) return;
-    const prev = this.state.masterDetail.measuredHeights;
+    const prev = this.#state.masterDetail.measuredHeights;
     const next = Math.max(24, Math.ceil(height ?? 0));
     if (height === null ? !prev?.has(masterRowId) : prev?.get(masterRowId) === next) return;
     const map = new Map(prev);
     if (height === null) map.delete(masterRowId);
     else map.set(masterRowId, next);
-    this.state.masterDetail = { ...this.state.masterDetail, measuredHeights: map };
+    this.#state.masterDetail = { ...this.#state.masterDetail, measuredHeights: map };
     this.recompute(true, 'rows');
   }
 
@@ -3110,26 +3152,26 @@ export class GridEngine<T = Record<string, unknown>> {
   public serializeState(): SerializedGridState {
     return {
       version: STATE_SCHEMA_VERSION,
-      columnOrder: [...this.state.columnOrder],
-      columnWidths: { ...this.state.columnWidths },
-      userSizedColumns: Array.from(this.userSizedColumns),
-      hiddenColumns: Array.from(this.state.hiddenColumns),
-      pinnedColumns: { ...this.state.pinnedColumns },
-      sortModel: [...this.state.sortModel],
-      filters: [...this.state.filters],
-      quickSearch: this.state.quickSearch,
-      pagination: { ...this.state.pagination },
+      columnOrder: [...this.#state.columnOrder],
+      columnWidths: { ...this.#state.columnWidths },
+      userSizedColumns: Array.from(this.#userSizedColumns),
+      hiddenColumns: Array.from(this.#state.hiddenColumns),
+      pinnedColumns: { ...this.#state.pinnedColumns },
+      sortModel: [...this.#state.sortModel],
+      filters: [...this.#state.filters],
+      quickSearch: this.#state.quickSearch,
+      pagination: { ...this.#state.pagination },
       grouping: {
-        columns: [...this.state.grouping.columns],
-        expandedGroups: { ...this.state.grouping.expandedGroups },
-        defaultExpanded: this.state.grouping.defaultExpanded,
-        expandLevel: this.state.grouping.expandLevel,
+        columns: [...this.#state.grouping.columns],
+        expandedGroups: { ...this.#state.grouping.expandedGroups },
+        defaultExpanded: this.#state.grouping.defaultExpanded,
+        expandLevel: this.#state.grouping.expandLevel,
       },
       pivot: {
-        ...this.state.pivot,
-        rowGroupColumns: [...this.state.pivot.rowGroupColumns],
-        pivotColumns: [...this.state.pivot.pivotColumns],
-        valueColumns: [...this.state.pivot.valueColumns],
+        ...this.#state.pivot,
+        rowGroupColumns: [...this.#state.pivot.rowGroupColumns],
+        pivotColumns: [...this.#state.pivot.pivotColumns],
+        valueColumns: [...this.#state.pivot.valueColumns],
       },
     };
   }
@@ -3153,7 +3195,7 @@ export class GridEngine<T = Record<string, unknown>> {
       drop('state', 'not an object');
       return { dropped };
     }
-    const known = new Set(this.state.columns.map((c) => c.key));
+    const known = new Set(this.#state.columns.map((c) => c.key));
     const keyList = (path: string, v: unknown): ColumnKey[] | undefined => {
       if (!Array.isArray(v)) {
         drop(path, 'not a list');
@@ -3166,24 +3208,24 @@ export class GridEngine<T = Record<string, unknown>> {
     const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 
     const order = snapshot.columnOrder !== undefined ? keyList('columnOrder', snapshot.columnOrder) : undefined;
-    if (order) this.state.columnOrder = order;
+    if (order) this.#state.columnOrder = order;
 
     if (snapshot.columnWidths !== undefined) {
       if (!isRecord(snapshot.columnWidths)) drop('columnWidths', 'not an object');
       else {
-        const widths = { ...this.state.columnWidths };
+        const widths = { ...this.#state.columnWidths };
         for (const [k, w] of Object.entries(snapshot.columnWidths)) {
           if (!known.has(k)) drop(`columnWidths.${k}`, 'unknown column');
           else if (typeof w !== 'number' || !Number.isFinite(w) || w <= 0) drop(`columnWidths.${k}`, 'width must be a number above zero');
           else setOwn(widths, k, w);
         }
-        this.state.columnWidths = widths;
+        this.#state.columnWidths = widths;
       }
     }
     const sized = snapshot.userSizedColumns !== undefined ? keyList('userSizedColumns', snapshot.userSizedColumns) : undefined;
-    if (sized) this.userSizedColumns = new Set(sized);
+    if (sized) this.#userSizedColumns = new Set(sized);
     const hidden = snapshot.hiddenColumns !== undefined ? keyList('hiddenColumns', snapshot.hiddenColumns) : undefined;
-    if (hidden) this.state.hiddenColumns = new Set(hidden);
+    if (hidden) this.#state.hiddenColumns = new Set(hidden);
 
     if (snapshot.pinnedColumns !== undefined) {
       if (!isRecord(snapshot.pinnedColumns)) drop('pinnedColumns', 'not an object');
@@ -3194,7 +3236,7 @@ export class GridEngine<T = Record<string, unknown>> {
           else if (pin !== 'left' && pin !== 'right' && pin !== null) drop(`pinnedColumns.${k}`, 'unknown pin position');
           else setOwn(pins, k, pin);
         }
-        this.state.pinnedColumns = pins;
+        this.#state.pinnedColumns = pins;
       }
     }
 
@@ -3211,7 +3253,7 @@ export class GridEngine<T = Record<string, unknown>> {
             model.push(clean);
           }
         });
-        this.state.sortModel = model;
+        this.#state.sortModel = model;
       }
     }
 
@@ -3221,17 +3263,17 @@ export class GridEngine<T = Record<string, unknown>> {
         const kept: ColumnFilter[] = [];
         snapshot.filters.forEach((f: unknown, i) => {
           if (!isRecord(f)) return drop(`filters[${i}]`, 'not an object');
-          const problem = validateFilter(f as unknown as ColumnFilter, this.state.columns);
+          const problem = validateFilter(f as unknown as ColumnFilter, this.#state.columns);
           // A regex that is refused stays, and is reported by getFilterProblems. It matches nothing.
           if (problem === 'unknownColumn' || problem === 'unknownOperator') drop(`filters[${i}]`, problem);
           else kept.push(f as unknown as ColumnFilter);
         });
-        this.state.filters = kept;
+        this.#state.filters = kept;
       }
     }
 
     if (snapshot.quickSearch !== undefined) {
-      if (typeof snapshot.quickSearch === 'string') this.state.quickSearch = snapshot.quickSearch;
+      if (typeof snapshot.quickSearch === 'string') this.#state.quickSearch = snapshot.quickSearch;
       else drop('quickSearch', 'not text');
     }
 
@@ -3239,7 +3281,7 @@ export class GridEngine<T = Record<string, unknown>> {
       const pg = snapshot.pagination as unknown;
       if (!isRecord(pg)) drop('pagination', 'not an object');
       else {
-        const next = { ...this.state.pagination };
+        const next = { ...this.#state.pagination };
         if (pg.enabled !== undefined) {
           if (isFlag(pg.enabled)) next.enabled = pg.enabled;
           else drop('pagination.enabled', 'not true or false');
@@ -3252,7 +3294,7 @@ export class GridEngine<T = Record<string, unknown>> {
           if (Number.isInteger(pg.pageSize) && (pg.pageSize as number) >= 1 && (pg.pageSize as number) <= 10000) next.pageSize = pg.pageSize as number;
           else drop('pagination.pageSize', 'must be a whole number from 1 to 10000');
         }
-        this.state.pagination = next;
+        this.#state.pagination = next;
       }
     }
 
@@ -3260,7 +3302,7 @@ export class GridEngine<T = Record<string, unknown>> {
       const g = snapshot.grouping as unknown;
       if (!isRecord(g)) drop('grouping', 'not an object');
       else {
-        const next = { ...this.state.grouping };
+        const next = { ...this.#state.grouping };
         const cols = g.columns !== undefined ? keyList('grouping.columns', g.columns) : undefined;
         if (cols) next.columns = cols;
         if (g.expandedGroups !== undefined) {
@@ -3282,7 +3324,7 @@ export class GridEngine<T = Record<string, unknown>> {
           if (Number.isInteger(g.expandLevel) && (g.expandLevel as number) >= 0) next.expandLevel = g.expandLevel as number;
           else drop('grouping.expandLevel', 'not a whole number of 0 or more');
         }
-        this.state.grouping = next;
+        this.#state.grouping = next;
       }
     }
 
@@ -3290,7 +3332,7 @@ export class GridEngine<T = Record<string, unknown>> {
       const pv = snapshot.pivot as unknown;
       if (!isRecord(pv)) drop('pivot', 'not an object');
       else {
-        const next = { ...this.state.pivot };
+        const next = { ...this.#state.pivot };
         for (const flag of ['enabled', 'showRowTotals', 'showGrandTotal'] as const) {
           if (pv[flag] === undefined) continue;
           if (isFlag(pv[flag])) next[flag] = pv[flag] as boolean;
@@ -3312,12 +3354,12 @@ export class GridEngine<T = Record<string, unknown>> {
             next.valueColumns = values;
           }
         }
-        this.state.pivot = next;
+        this.#state.pivot = next;
       }
     }
 
     this.recompute(true);
-    this.warnFilterProblems();
+    this.#warnFilterProblems();
     return { dropped };
   }
 }
