@@ -53,7 +53,7 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, fillPart, findPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
+import { chartPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
 import { heldBarPart } from './grid/heldBarPart.js';
 import { useRecordForm } from './grid/useRecordForm.js';
@@ -110,7 +110,7 @@ import { isImeKey, remapMove } from './grid/editOptions.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
-import { RemoteCursorAnnouncer, useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
+import { useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
@@ -835,6 +835,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const rtl = direction === 'rtl';
   const gridId = useId();
   const remoteByRow = useRemoteCursors(remoteCursors);
+  // The outline, labels and announcements are a part that loads when the grid is first given cursors
+  const cursorsFromEmpty = useRef(!remoteCursors?.length);
+  if (remoteCursors?.length) remoteCursorsPart.request();
+  useSyncExternalStore(remoteCursorsPart.subscribe, remoteCursorsPart.status, loadStatus);
+  const RemoteCursorAnnouncer = remoteCursorsPart.get()?.RemoteCursorAnnouncer;
   const themeClass = themeClassFor(theme);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -2762,7 +2767,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         dragOver={row ? dragOverRowId === row.id : false}
         dropPosition={row && rowDrag.dropMark && rowDrag.dropMark.id === row.id ? rowDrag.dropMark.position : undefined}
         masterExpanded={row ? state.expandedMasterRows.has(row.id) : false}
-        remote={row ? remoteByRow.get(String(row.id)) : undefined}
+        remote={row && RemoteCursorAnnouncer ? remoteByRow.get(String(row.id)) : undefined}
         find={find.highlight}
         dataTick={formulasSeen && row ? rowDataTick(row) : 0}
         errorTick={state.validationErrors}
@@ -3286,7 +3291,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {recordForm.element}
       {HeldBar && hook.heldEdits.count > 0 && <HeldBar held={hook.heldEdits} t={t} onSave={() => void hook.saveEdits()} onRevert={hook.revertEdits} />}
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
-      <RemoteCursorAnnouncer cursors={remoteCursors} t={t} />
+      {RemoteCursorAnnouncer && <RemoteCursorAnnouncer cursors={remoteCursors} t={t} fromEmpty={cursorsFromEmpty.current} />}
       {sheet.dialog && (
         <SheetDialogHost
           dialog={sheet.dialog}

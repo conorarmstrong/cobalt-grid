@@ -2,7 +2,8 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CobaltGrid, type RemoteCursor } from '../index.js';
-import { RemoteCursorAnnouncer, useRemoteCursors } from '../components/grid/remoteCursors.js';
+import { useRemoteCursors } from '../components/grid/remoteCursors.js';
+import { RemoteCursorAnnouncer } from '../components/grid/remoteCursorMarks.js';
 import { createTranslator } from '../components/grid/locale.js';
 import { de } from '../locales/de.js';
 

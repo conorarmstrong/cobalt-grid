@@ -42,7 +42,8 @@ import {
 } from './layout.js';
 import type { Translate } from './locale.js';
 import type { CellFlash } from './useCellFlash.js';
-import { RemoteCursorMarks, cursorsForColumn, type RemoteCursor } from './remoteCursors.js';
+import { cursorsForColumn, type RemoteCursor } from './remoteCursors.js';
+import { remoteCursorsPart } from '../lazyParts.js';
 
 export type EditMove = 'down' | 'up' | 'right' | 'left' | null;
 
@@ -840,6 +841,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     if (validation) cls += validation.severity === 'warning' ? ' cg-cell-warning' : ' cg-cell-invalid';
 
     const marks = interactive ? cursorsForColumn(remote, col.key) : null;
+    // The grid hands over `remote` once this has loaded
+    const RemoteCursorMarks = marks ? remoteCursorsPart.get()?.RemoteCursorMarks : undefined;
     if (marks) cls += ' cg-cell-remote';
 
     const change = interactive ? ctx.getChange(row, col) : undefined;
@@ -1035,7 +1038,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
             <Icon name="copy" size={11} />
           </button>
         )}
-        {marks && <RemoteCursorMarks cursors={marks} t={ctx.t} />}
+        {marks && RemoteCursorMarks && <RemoteCursorMarks cursors={marks} t={ctx.t} />}
         {change?.pending && <span className="cg-sr-only">{ctx.t(change.held ? 'changeUnsaved' : 'changePending')}</span>}
         {change?.rejection && (
           <span className="cg-reject-marker" role="img" aria-label={ctx.t('changeRejected', { message: change.rejection.message })} />

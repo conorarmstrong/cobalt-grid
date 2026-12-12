@@ -292,6 +292,59 @@ describe('fill', () => {
   });
 });
 
+describe('remote cursors', () => {
+  const sam = { rowKey: '2', columnKey: 'a', userName: 'Sam Ortiz', color: '#e11d48' };
+
+  it('are not loaded by a grid without cursors, nor by an empty list', async () => {
+    const { React, lib, parts, root, host } = await fresh();
+    await React.act(async () => root.render(<lib.CobaltGrid rows={rows} columns={columns} getRowId={(d: { id: number }) => d.id} remoteCursors={[]} />));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(parts.remoteCursorsPart.status()).toBe('idle');
+    expect(host.querySelector('[data-remote-cursor-announcer]')).toBeNull();
+  });
+
+  it('load when the grid is given cursors, then draw them and announce the user who joined', async () => {
+    const { React, lib, parts, root, host } = await fresh();
+    const grid = (cursors: (typeof sam)[]) => <lib.CobaltGrid rows={rows} columns={columns} getRowId={(d: { id: number }) => d.id} remoteCursors={cursors} />;
+    await React.act(async () => root.render(grid([])));
+    expect(parts.remoteCursorsPart.status()).toBe('idle');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await React.act(async () => root.render(grid([sam])));
+      await React.act(async () => {
+        await parts.remoteCursorsPart.load();
+      });
+      expect(host.querySelector('.cg-remote-cursor-label')?.textContent).toBe('Sam Ortiz');
+      await React.act(async () => {
+        vi.advanceTimersByTime(1100);
+      });
+      expect(host.querySelector('[data-remote-cursor-announcer]')?.textContent).toBe('Sam Ortiz joined');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a grid that starts with cursors does not announce the ones that were there', async () => {
+    const { React, lib, parts, root, host } = await fresh();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await React.act(async () =>
+        root.render(<lib.CobaltGrid rows={rows} columns={columns} getRowId={(d: { id: number }) => d.id} remoteCursors={[sam]} />)
+      );
+      await React.act(async () => {
+        await parts.remoteCursorsPart.load();
+      });
+      await React.act(async () => {
+        vi.advanceTimersByTime(1100);
+      });
+      expect(host.querySelector('.cg-remote-cursor-label')?.textContent).toBe('Sam Ortiz');
+      expect(host.querySelector('[data-remote-cursor-announcer]')?.textContent).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('server rendering', () => {
   it('starts no download, and preload puts results in the page', async () => {
     const { React, core, lib } = await fresh();

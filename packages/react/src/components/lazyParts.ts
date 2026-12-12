@@ -32,11 +32,15 @@ export const columnsPart = createLazyPart('columns', withLocaleText(() => import
 /** The smart fill. Loads on idle, and when a fill handle or a fill key is used first. Not a `GridPart` name. */
 export const fillPart = createLazyPart('fill', () => import('./grid/fillPart.js'));
 
+/** Outline and name labels of other users. Loads when a grid is first given cursors. Not a `GridPart` name. */
+export const remoteCursorsPart = createLazyPart('remoteCursors', () => import('./grid/remoteCursorMarks.js'));
+
 export const rowDragPart = createLazyPart('rowDrag', withLocaleText(() => import('./grid/rowDragLogic.js')));
 
 
-const loaders: Record<GridPart | 'fill', () => Promise<unknown>> = {
+const loaders: Record<GridPart | 'fill' | 'remoteCursors', () => Promise<unknown>> = {
   fill: () => fillPart.preload(),
+  remoteCursors: () => remoteCursorsPart.preload(),
   formulas: () => preloadCore('formulas'),
   export: () => preloadCore('export'),
   menus: () => menusPart.preload(),
@@ -65,6 +69,6 @@ const loaders: Record<GridPart | 'fill', () => Promise<unknown>> = {
  * it loads them all. The promise rejects when a part cannot be loaded.
  */
 export async function preload(...parts: GridPart[]): Promise<void> {
-  const names = parts.length > 0 ? parts : (Object.keys(loaders) as (GridPart | 'fill')[]);
+  const names = parts.length > 0 ? parts : (Object.keys(loaders) as (GridPart | 'fill' | 'remoteCursors')[]);
   await Promise.all(names.map((name) => loaders[name]()));
 }
