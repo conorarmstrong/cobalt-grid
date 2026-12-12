@@ -9,6 +9,7 @@ import {
   isTreeAggregateCell,
   isFormulaError,
   getCellValue,
+  inferColumnsFromRows,
   normalizeNumberText,
   revalidateGridRows,
   validateGridRows,
@@ -485,13 +486,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       if (Array.isArray(data)) {
         if (data.length > 0 && (this.#autoColumns || this.engine.getState().columns.length === 0)) {
           const editable = this.hasAttribute('editable');
-          const cols: ColumnDef<T>[] = Object.keys(data[0]).map((k) => ({
-            key: k,
-            title: k.charAt(0).toUpperCase() + k.slice(1),
-            sortable: true,
-            filterable: true,
-            editable,
-          }));
+          const cols = inferColumnsFromRows<T>(data, {
+            defaults: { sortable: true, filterable: true, editable },
+          });
           this.engine.setColumns(cols);
           this.#autoColumns = true;
         }

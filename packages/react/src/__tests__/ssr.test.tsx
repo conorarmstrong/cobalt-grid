@@ -137,4 +137,91 @@ describe('server-side rendering', () => {
     expect(html).toContain('Team');
     expect(getRows).not.toHaveBeenCalled();
   });
+
+  it('renders inferred columns on the server when columns prop is omitted', () => {
+    const html = renderToString(<CobaltGrid<Row> rows={ROWS} />);
+    expect(html).toContain('Team');
+    expect(html).toContain('Score');
+    expect(html).toContain('Person 0');
+  });
+
+  it('uses initialViewportSize for SSR row and column virtualization and defaults to 960x420', () => {
+    const defaultHtml = renderToString(<CobaltGrid<Row> rows={ROWS} columns={COLUMNS} />);
+    expect(defaultHtml).toContain('--cg-viewport-width:960px');
+
+    const smallHtml = renderToString(
+      <CobaltGrid<Row> rows={ROWS} columns={COLUMNS} initialViewportSize={{ width: 320, height: 120 }} />
+    );
+    const largeHtml = renderToString(
+      <CobaltGrid<Row> rows={ROWS} columns={COLUMNS} initialViewportSize={{ width: 1440, height: 1200 }} />
+    );
+    expect(smallHtml).toContain('--cg-viewport-width:320px');
+    expect(largeHtml).toContain('--cg-viewport-width:1440px');
+
+    // Larger initial height renders substantially more rows on the server
+    const countRows = (h: string) => (h.match(/Person \d+/g) ?? []).length;
+    expect(countRows(smallHtml)).toBeGreaterThan(0);
+    expect(countRows(largeHtml)).toBeGreaterThan(countRows(smallHtml));
+
+    // Larger initial width renders more horizontal columns on the server
+    const wideColumns = Array.from({ length: 30 }, (_, i) => ({ key: `c${i}`, title: `Col ${i}`, width: 120 }));
+    const wideRows = [Object.fromEntries(wideColumns.map((c, i) => [c.key, `v${i}`]))];
+    const narrowColsHtml = renderToString(
+      <CobaltGrid rows={wideRows} columns={wideColumns} initialViewportSize={{ width: 300 }} />
+    );
+    const wideColsHtml = renderToString(
+      <CobaltGrid rows={wideRows} columns={wideColumns} initialViewportSize={{ width: 2400 }} />
+    );
+    expect(narrowColsHtml).toContain('--cg-viewport-width:300px');
+    expect(wideColsHtml).toContain('--cg-viewport-width:2400px');
+    expect((wideColsHtml.match(/Col \d+/g) ?? []).length).toBeGreaterThan((narrowColsHtml.match(/Col \d+/g) ?? []).length);
+  });
+
+  it('clamps out-of-range initialViewportSize and falls back on invalid values', () => {
+    const clampedHtml = renderToString(
+      <CobaltGrid<Row> rows={ROWS} columns={COLUMNS} initialViewportSize={{ width: 99_999, height: 99_999 }} />
+    );
+    expect(clampedHtml).toContain('--cg-viewport-width:8192px');
+
+    const invalidHtml = renderToString(
+      <CobaltGrid<Row> rows={ROWS} columns={COLUMNS} initialViewportSize={{ width: -50, height: Number.NaN }} />
+    );
+    expect(invalidHtml).toContain('--cg-viewport-width:960px');
+  });
+
+  it('hydrates without warnings when initialViewportSize is set', async () => {
+    const props: CobaltGridProps<Row> = {
+      rows: ROWS,
+      columns: COLUMNS,
+      initialViewportSize: { width: 1280, height: 640 },
+    };
+    const html = renderToString(<CobaltGrid<Row> {...props} />);
+    expect(html).toContain('--cg-viewport-width:1280px');
+
+    const dom = new JSDOM(`<!doctype html><body><div id="root">${html}</div></body>`, { pretendToBeVisual: true });
+    const g = globalThis as Record<string, unknown>;
+    g.window = dom.window;
+    g.document = dom.window.document;
+    g.HTMLElement = dom.window.HTMLElement;
+    g.Node = dom.window.Node;
+    g.Element = dom.window.Element;
+    g.MutationObserver = dom.window.MutationObserver;
+    Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
+    g.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
+    g.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
+    g.IS_REACT_ACT_ENVIRONMENT = true;
+
+    const errors: unknown[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((...a) => void errors.push(a));
+    const container = dom.window.document.getElementById('root')!;
+    const root = await act(async () =>
+      hydrateRoot(container, <CobaltGrid<Row> {...props} />, { onRecoverableError: (e) => errors.push(e) })
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    spy.mockRestore();
+    expect(errors).toEqual([]);
+    await act(async () => root.unmount());
+  });
 });
