@@ -29,10 +29,14 @@ export const expressionPart = createLazyPart('expression', withLocaleText(() => 
 
 export const columnsPart = createLazyPart('columns', withLocaleText(() => import('./grid/columnsPart.js')));
 
+/** The smart fill. Loads on idle, and when a fill handle or a fill key is used first. Not a `GridPart` name. */
+export const fillPart = createLazyPart('fill', () => import('./grid/fillPart.js'));
+
 export const rowDragPart = createLazyPart('rowDrag', withLocaleText(() => import('./grid/rowDragLogic.js')));
 
 
-const loaders: Record<GridPart, () => Promise<unknown>> = {
+const loaders: Record<GridPart | 'fill', () => Promise<unknown>> = {
+  fill: () => fillPart.preload(),
   formulas: () => preloadCore('formulas'),
   export: () => preloadCore('export'),
   menus: () => menusPart.preload(),
@@ -61,6 +65,6 @@ const loaders: Record<GridPart, () => Promise<unknown>> = {
  * it loads them all. The promise rejects when a part cannot be loaded.
  */
 export async function preload(...parts: GridPart[]): Promise<void> {
-  const names = parts.length > 0 ? parts : (Object.keys(loaders) as GridPart[]);
+  const names = parts.length > 0 ? parts : (Object.keys(loaders) as (GridPart | 'fill')[]);
   await Promise.all(names.map((name) => loaders[name]()));
 }

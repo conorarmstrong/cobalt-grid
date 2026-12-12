@@ -8,7 +8,6 @@ import {
   GridEngine,
   HistoryManager,
   formulasPart,
-  computeSmartFill,
   type FillRule,
   type EnterpriseLabels,
   getCellValue,
@@ -58,6 +57,7 @@ import {
   type ProcessPasteParams,
 } from '../components/grid/clipboardHooks.js';
 import type { FillOperationParams } from '../components/grid/fillRules.js';
+import { fillPart } from '../components/lazyParts.js';
 import {
   applyChangeGate,
   parseEntryText,
@@ -822,8 +822,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     if (edits.length > 0) commitCellEdits(edits, 'Revert Edits', undefined, 'revert');
   }, [commitCellEdits, flowRevert]);
 
-  const applySmartFill = useCallback(
-    (sourceRange: CellRange, targetRange: CellRange): PasteResult => {
+  const fillNow = useCallback(
+    (computeSmartFill: NonNullable<ReturnType<typeof fillPart.get>>['computeSmartFill'], sourceRange: CellRange, targetRange: CellRange): PasteResult => {
       const s = engine.getState();
       const operation = fillOperationRef.current;
       const rule: FillRule | undefined = operation
@@ -871,6 +871,18 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       return result;
     },
     [audit, bindEntry, engine, gateCellChanges, getRawFormulaOrValue, notifyChanged, recordHistory, runValidation, trackUnreadable]
+  );
+
+  // The smart fill is a part that loads on its own. Called before it has arrived, this waits for it
+  // and then fills once, and returns nothing applied. The grid's own fills wait for the part first.
+  const applySmartFill = useCallback(
+    (sourceRange: CellRange, targetRange: CellRange): PasteResult => {
+      const part = fillPart.get();
+      if (part) return fillNow(part.computeSmartFill, sourceRange, targetRange);
+      fillPart.load().then((p) => fillNow(p.computeSmartFill, sourceRange, targetRange), () => undefined);
+      return { applied: 0, skipped: 0, unparsed: 0 };
+    },
+    [fillNow]
   );
 
   const copyRangeToTSV = useCallback(

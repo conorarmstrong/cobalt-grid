@@ -53,7 +53,7 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, findPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
+import { chartPart, fillPart, findPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
 import { heldBarPart } from './grid/heldBarPart.js';
 import { useRecordForm } from './grid/useRecordForm.js';
@@ -896,12 +896,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const formulaStatus = hook.formulaStatus;
   // Menus are fetched once the page is quiet, so the first one opens at once
   useEffect(() => {
-    if (menusPart.status() !== 'idle') return;
+    if (menusPart.status() !== 'idle' && fillPart.status() !== 'idle') return;
     if (typeof requestIdleCallback === 'function') {
-      const id = requestIdleCallback(() => menusPart.request(), { timeout: 3000 });
+      const id = requestIdleCallback(() => { menusPart.request(); fillPart.request(); }, { timeout: 3000 });
       return () => cancelIdleCallback(id);
     }
-    const id = setTimeout(() => menusPart.request(), 500);
+    const id = setTimeout(() => { menusPart.request(); fillPart.request(); }, 500);
     return () => clearTimeout(id);
   }, []);
   const tRef = useRef(t);
@@ -2171,6 +2171,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     };
   };
 
+  /** Runs a fill now when the smart fill has loaded, else once it has. Nothing runs if it cannot load. */
+  const whenFillLoaded = useCallback((run: () => void) => {
+    if (fillPart.get()) run();
+    else fillPart.load().then(run, () => undefined);
+  }, []);
+
   const endDrag = useCallback(() => {
     const mode = dragMode.current;
     dragMode.current = null;
@@ -2182,12 +2188,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (target) {
         const dst = normalizeRect(target);
         if (dst.r0 !== src.r0 || dst.r1 !== src.r1 || dst.c0 !== src.c0 || dst.c1 !== src.c1) {
-          reportFill(applySmartFill(fillSource.current, target));
+          const source = fillSource.current;
+          whenFillLoaded(() => reportFill(applySmartFill(source, target)));
         }
       }
     }
     fillSource.current = null;
-  }, [applySmartFill, reportFill]);
+  }, [applySmartFill, reportFill, whenFillLoaded]);
   useEffect(() => () => window.removeEventListener('mouseup', endDrag), [endDrag]);
 
   const onBodyMouseDown = (e: React.MouseEvent) => {
@@ -2212,6 +2219,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const cur = s.selectionRanges[s.selectionRanges.length - 1];
       if (!cur) return;
       const n = normalizeRect(cur);
+      fillPart.request();
       fillSource.current = {
         start: { rowIndex: n.r0, colIndex: n.c0 },
         end: { rowIndex: n.r1, colIndex: n.c1 },
@@ -2298,7 +2306,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return at && col && at.kind !== 'group' && at.kind !== 'detail' ? getCellValue(at, col) : undefined;
       });
       if (fill) {
-        cellEditing.reportFill(applySmartFill(fill.source, fill.target));
+        whenFillLoaded(() => cellEditing.reportFill(applySmartFill(fill.source, fill.target)));
         engine.setSelectionRanges([fill.target]);
       }
       return;
@@ -2609,7 +2617,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const fill = fillFromEdge(normalizeRect(last), way);
       if (fill) {
         e.preventDefault();
-        cellEditing.reportFill(applySmartFill(fill.source, fill.target));
+        whenFillLoaded(() => cellEditing.reportFill(applySmartFill(fill.source, fill.target)));
       }
       return;
     }

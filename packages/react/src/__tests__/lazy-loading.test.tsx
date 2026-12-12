@@ -202,6 +202,96 @@ describe('menus, charts and export', () => {
   });
 });
 
+describe('fill', () => {
+  const fillRows = [
+    { id: 1, a: 5 },
+    { id: 2, a: null },
+    { id: 3, a: null },
+  ];
+  const fillColumns = [{ key: 'a', title: 'A', dataType: 'number' as const, editable: true, width: 100 }];
+  const values = (api: { current: import('../index').CobaltGridApi | null }) =>
+    api.current!.engine.getState().visibleRows.map((r) => (r.data as { a: unknown }).a);
+
+  async function setup(extra: Record<string, unknown> = {}) {
+    const f = await fresh();
+    // The idle preload would load the part before the test can look at it
+    vi.spyOn(f.parts.fillPart, 'request').mockImplementation(() => undefined);
+    const api = { current: null as import('../index').CobaltGridApi | null };
+    await f.React.act(async () =>
+      f.root.render(<f.lib.CobaltGrid rows={fillRows} columns={fillColumns} getRowId={(d: { id: number }) => d.id} apiRef={api as never} {...extra} />)
+    );
+    await f.React.act(async () => {
+      api.current!.engine.setActiveCell({ rowIndex: 0, colIndex: 0 });
+      api.current!.engine.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 2, colIndex: 0 } }]);
+    });
+    return { ...f, api };
+  }
+  const ctrlD = (host: HTMLElement) =>
+    host.querySelector('.cg-viewport')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, bubbles: true, cancelable: true }));
+
+  it('is not loaded by a grid that has not filled', async () => {
+    const { parts } = await setup();
+    expect(parts.fillPart.status()).toBe('idle');
+  });
+
+  it('the first Ctrl+D before the part has loaded fills once it has, as one undo step', async () => {
+    const { React, parts, host, api } = await setup();
+    expect(parts.fillPart.get()).toBeUndefined();
+    let prevented = false;
+    await React.act(async () => {
+      prevented = !ctrlD(host);
+      // Nothing is filled yet, and the part is on its way
+      expect(values(api)).toEqual([5, null, null]);
+    });
+    expect(prevented).toBe(true);
+    await React.act(async () => {
+      await parts.fillPart.load();
+    });
+    expect(values(api)).toEqual([5, 5, 5]);
+    await React.act(async () => api.current!.undo());
+    expect(values(api)).toEqual([5, null, null]);
+  });
+
+  it('keeps to onBeforeCellChange when it fills after the load', async () => {
+    const { React, parts, host, api } = await setup({
+      onBeforeCellChange: (p: { row: { id: unknown } }) => (p.row.id === 2 ? false : undefined),
+    });
+    await React.act(async () => {
+      ctrlD(host);
+      await parts.fillPart.load();
+    });
+    expect(values(api)).toEqual([5, null, 5]);
+  });
+
+  it('does not fill a read-only grid', async () => {
+    const { React, parts, host, api } = await setup({ readOnly: true });
+    await React.act(async () => {
+      ctrlD(host);
+      await parts.fillPart.load();
+    });
+    expect(values(api)).toEqual([5, null, null]);
+  });
+
+  it('a drag of the fill handle loads the part and fills on mouse up', async () => {
+    const { React, parts, host, api } = await setup();
+    await React.act(async () => {
+      api.current!.engine.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }]);
+    });
+    const request = vi.mocked(parts.fillPart.request);
+    const handle = host.querySelector<HTMLElement>('[data-fill]')!;
+    await React.act(async () => {
+      handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    });
+    expect(request).toHaveBeenCalled();
+    await React.act(async () => {
+      api.current!.engine.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 2, colIndex: 0 } }]);
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      await parts.fillPart.load();
+    });
+    expect(values(api)).toEqual([5, 5, 5]);
+  });
+});
+
 describe('server rendering', () => {
   it('starts no download, and preload puts results in the page', async () => {
     const { React, core, lib } = await fresh();
