@@ -1,8 +1,28 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { getCellValue, isGridRow } from '@cobalt-grid/core';
 import type { ColumnDef, GridRow, InferTypesOptions } from '@cobalt-grid/core';
 import { inferPart } from '../components/lazyParts.js';
 
 const idle = () => 'idle' as const;
+
+/** Whether the sampled rows give the column any value, by the same rule `inferColumnType` reads them */
+function hasValues<T>(col: ColumnDef<T>, rows: ReadonlyArray<T | GridRow<T>>, sample = 200): boolean {
+  const n = Math.min(rows.length, Math.max(1, Math.min(5000, Math.floor(sample) || 200)));
+  for (let i = 0; i < n; i++) {
+    const item = rows[i];
+    const row = isGridRow<T>(item) ? item : ({ id: i, data: item as T } as GridRow<T>);
+    if (row.kind === 'group' || row.kind === 'detail') continue;
+    let v: unknown;
+    try {
+      v = getCellValue(row, col);
+    } catch {
+      continue;
+    }
+    if (v === null || v === undefined || (typeof v === 'string' && (v.trim() === '' || v.startsWith('=')))) continue;
+    return true;
+  }
+  return false;
+}
 
 /**
  * Gives a type to the columns that have none, from the first rows. A column is read once, when
@@ -16,6 +36,8 @@ export function useInferredColumns<T, C extends ColumnDef<T>>(
   option: boolean | InferTypesOptions<T> | undefined
 ): C[] {
   const answers = useRef(new Map<string, Partial<ColumnDef<T>>>());
+  // Columns whose first sample with values was read, whether or not it gave a type
+  const read = useRef(new Set<string>());
   const on = Boolean(option);
   const options = typeof option === 'object' ? option : undefined;
   useSyncExternalStore(inferPart.subscribe, inferPart.status, idle);
@@ -26,9 +48,10 @@ export function useInferredColumns<T, C extends ColumnDef<T>>(
 
   if (on && part && rows && rows.length > 0) {
     for (const col of columns) {
-      if (col.dataType !== undefined || answers.current.has(col.key)) continue;
+      if (col.dataType !== undefined || answers.current.has(col.key) || read.current.has(col.key)) continue;
       const found = part.inferColumnType<T>(col, rows, options);
-      if (found) answers.current.set(col.key, found);
+            if (found) answers.current.set(col.key, found);
+      if (found || hasValues(col, rows, options?.sample)) read.current.add(col.key);
     }
   }
   const known = on ? answers.current.size : 0;
