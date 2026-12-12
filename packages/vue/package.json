@@ -1,6 +1,6 @@
 {
   "name": "@cobalt-grid/vue",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Vue 3 wrapper for the <cobalt-grid> custom element: typed props, typed events, v-model and SSR-safe loading.",
   "keywords": [
     "data-grid",
@@ -35,8 +35,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@cobalt-grid/core": "^1.4.0",
-    "@cobalt-grid/web-components": "^1.4.0"
+    "@cobalt-grid/core": "^1.4.1",
+    "@cobalt-grid/web-components": "^1.4.1"
   },
   "peerDependencies": {
     "vue": "^3.4.0"

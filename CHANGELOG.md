@@ -4,6 +4,24 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-12
+
+Smaller first loads, with no change to the API. The custom element's first load is 8.2 kB smaller (3 kB gzip) and the React grid's 6.6 kB smaller (1.8 kB gzip).
+
+### Changed
+
+- Undo history, smart fill, the clipboard helpers and the selection statistics moved out of `spreadsheet-engine` into files of their own, so a first load no longer carries them. Every export keeps its name.
+- The element's Markdown copy, and the React grid's smart fill and remote cursors, load when they are first used. The grid starts loading the smart fill when it is made. Called from code before it arrives, `applySmartFill` fills once it has and returns all zeros.
+- The panels' column search box and show and hide all buttons, the popup placement of the drop-down editors, and the lazy editor stand-in are each written once.
+- Development warnings are left out of the standalone element bundle. Apps that bundle the packages themselves still get them in development.
+- The size check fails when code that only on-demand parts use reaches a first load, and reports the stylesheet.
+
+### Fixed
+
+- The clear buttons in search and filter boxes are named "Clear text", so they no longer share a name with the filter Clear button. That broke the browser tests of 1.4.0.
+- A fill that cannot load its code says so, and a fill queued before the code arrives does not run once the grid has gone.
+- The element's Markdown copy says so when its code cannot load.
+
 ## [1.4.0] - 2026-12-12
 
 The 124 "Next" items of the roadmap, eleven small "Later" items, and fixes from a review of export and import. Almost all are React only: the custom element gets what comes from core. See [Not in the element](docs/API.md#not-in-the-element).
