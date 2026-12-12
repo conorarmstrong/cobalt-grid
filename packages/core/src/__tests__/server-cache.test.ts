@@ -92,6 +92,19 @@ describe('cache', () => {
     expect(getRows).toHaveBeenCalledTimes(3);
   });
 
+  it('uses the cache again once a refreshed block has come back', async () => {
+    const { ds, getRows } = source({ cache: createServerCache<Rec>(), maxCachedBlocks: 1 });
+    const m = new ServerSideRowModel<Rec>(ds);
+    await m.ensureRangeLoaded(0, 5, query);
+    m.invalidate();
+    await m.ensureRangeLoaded(0, 5, query);
+    expect(getRows).toHaveBeenCalledTimes(2);
+    await m.ensureRangeLoaded(10, 15, query);
+    expect(getRows).toHaveBeenCalledTimes(3);
+    await m.ensureRangeLoaded(0, 5, query);
+    expect(getRows).toHaveBeenCalledTimes(3);
+  });
+
   it('does not use a cached answer given for another query', async () => {
     const get = vi.fn(() => undefined);
     const set = vi.fn();

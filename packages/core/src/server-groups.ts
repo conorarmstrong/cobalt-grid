@@ -69,7 +69,7 @@ export class ServerGroupTree<T = Record<string, unknown>> {
   #epoch = 0;
   #tick = 0;
   #rootTotalHint = 0;
-  /** Set by `skipCache`: blocks are fetched without asking the data source's cache until the query changes. */
+  /** Set by `skipCache`: blocks are fetched without asking the data source's cache until one of them has come back. */
   #skipCache = false;
   /** The grand totals the outermost level last gave. */
   #grandTotal: Record<ColumnKey, unknown> | null = null;
@@ -381,6 +381,7 @@ export class ServerGroupTree<T = Record<string, unknown>> {
         fresh
       );
       if (epoch !== this.#epoch) return;
+      this.#skipCache = false;
       if (res.grandTotal && lv.path.length === 0) this.#grandTotal = res.grandTotal;
       ({ total: lv.total, more: lv.more } = resolveLevelSize(
         res,

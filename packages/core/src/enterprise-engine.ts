@@ -1554,10 +1554,11 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         continue;
       }
       this.#staleInFlight.delete(b);
-      if (first) this.#awaiting!.add(b);
       const cursorMode = this.#dataSource.paging === 'cursor';
-      // A page can only be asked for with the cursor the page before gave
+      // A page can only be asked for with the cursor the page before gave. Nothing is fetched,
+      // so the old rows must not wait for it.
       if (cursorMode && b > 0 && !this.#cursors.has(b)) continue;
+      if (first) this.#awaiting!.add(b);
 
       const epoch = this.#epoch;
       const blockStart = b * this.#blockSize;
@@ -1575,6 +1576,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
           Boolean(cached) || this.#skipCache
         );
         if (epoch !== this.#epoch) return; // stale: invalidated or query changed while in flight
+        // The refreshed rows are in the data source's cache now, so later fetches may use it again
+        this.#skipCache = false;
         if (res.grandTotal) this.#grandTotal = res.grandTotal;
         const hasNext = cursorMode && res.nextCursor !== undefined && res.nextCursor !== null;
         if (cursorMode) this.#takeCursor(b, hasNext ? res.nextCursor : undefined);
