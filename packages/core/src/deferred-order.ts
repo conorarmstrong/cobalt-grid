@@ -78,8 +78,13 @@ export function heldRows<T>(
 ): GridRow<T>[] {
   if (hold.memoRows && hold.memoRaw === raw) return hold.memoRows;
 
-  // Forget rows that have gone, so one that comes back is treated as new
-  for (const id of hold.known) if (!index.has(id)) hold.known.delete(id);
+  // A row that has gone keeps its place in the order, so one that comes back (an undone
+  // delete) returns to its held position. One that was filtered out is forgotten, so it
+  // is treated as new when it returns.
+  if (hold.known.size > hold.order.length) {
+    const inOrder = new Set(hold.order);
+    for (const id of hold.known) if (!index.has(id) && !inOrder.has(id)) hold.known.delete(id);
+  }
   const fresh: GridRow<T>[] = [];
   for (const r of raw) if (!hold.known.has(r.id)) fresh.push(r);
   if (fresh.length > 0) {
@@ -91,18 +96,10 @@ export function heldRows<T>(
   }
 
   const rows: GridRow<T>[] = [];
-  const kept: RowId[] = [];
   for (const id of hold.order) {
     const at = index.get(id);
-    if (at === undefined) {
-      hold.known.delete(id);
-      hold.changed.delete(id);
-    } else {
-      rows.push(raw[at]);
-      kept.push(id);
-    }
+    if (at !== undefined) rows.push(raw[at]);
   }
-  hold.order = kept;
   hold.memoRaw = raw;
   hold.memoRows = rows;
   return rows;
