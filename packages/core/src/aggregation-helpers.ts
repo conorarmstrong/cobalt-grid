@@ -2,6 +2,7 @@ import { toWallClockMs } from './dates.js';
 
 export function toAggNumber(v: unknown): number | null {
   if (typeof v === 'number') return Number.isNaN(v) ? null : v;
+  if (typeof v === 'bigint') return Number(v);
   if (typeof v === 'string' && v.trim() !== '') {
     const n = Number(v);
     return Number.isNaN(n) ? null : n;

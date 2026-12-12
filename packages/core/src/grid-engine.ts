@@ -2064,6 +2064,7 @@ export class GridEngine<T = Record<string, unknown>> {
     return (
       this.#editReachesSortOrFilter(col) ||
       Boolean(s.quickSearch.trim()) ||
+      Boolean(s.filterOptions?.external) ||
       Boolean(s.compoundFilter && s.compoundFilter.conditions.length > 0) ||
       s.filters.some((f) => f.colKey === colKey) ||
       s.sortModel.some((m) => m.colKey === colKey)
@@ -2104,6 +2105,7 @@ export class GridEngine<T = Record<string, unknown>> {
       c.sIn === c.filtered &&
       !derivedCols &&
       !s.quickSearch.trim() &&
+      !s.filterOptions?.external &&
       !(s.compoundFilter && s.compoundFilter.conditions.length > 0) &&
       !s.filters.some((f) => f.colKey === colKey) &&
       !s.sortModel.some((m) => m.colKey === colKey);

@@ -193,6 +193,11 @@ interface TreeAggAcc {
   min: number;
   max: number;
   count: number;
+  /** How many of the `n` numeric values were bigints, with their exact totals */
+  big: number;
+  bSum: bigint;
+  bMin: bigint;
+  bMax: bigint;
 }
 
 /** Running totals for one parent. `start` and `end` bound its leaves in the shared leaf list. */
@@ -238,7 +243,7 @@ class TreeAggregator<T> {
       end: at,
       acc: this.#cols.map((c) =>
         typeof c.aggFunc === 'string' && MERGEABLE_AGG.has(c.aggFunc)
-          ? { n: 0, sum: 0, min: Infinity, max: -Infinity, count: 0 }
+          ? { n: 0, sum: 0, min: Infinity, max: -Infinity, count: 0, big: 0, bSum: 0n, bMin: 0n, bMax: 0n }
           : undefined
       ),
     };
@@ -255,6 +260,12 @@ class TreeAggregator<T> {
         a.sum += num;
         if (num < a.min) a.min = num;
         if (num > a.max) a.max = num;
+        if (typeof v === 'bigint') {
+          if (a.big === 0 || v < a.bMin) a.bMin = v;
+          if (a.big === 0 || v > a.bMax) a.bMax = v;
+          a.bSum += v;
+          a.big++;
+        }
       }
       if (!isBlank(v)) a.count++;
     }
@@ -271,6 +282,12 @@ class TreeAggregator<T> {
       if (b.min < a.min) a.min = b.min;
       if (b.max > a.max) a.max = b.max;
       a.count += b.count;
+      if (b.big > 0) {
+        if (a.big === 0 || b.bMin < a.bMin) a.bMin = b.bMin;
+        if (a.big === 0 || b.bMax > a.bMax) a.bMax = b.bMax;
+        a.bSum += b.bSum;
+        a.big += b.big;
+      }
     }
     if (child.end > parent.end) parent.end = child.end;
   }
@@ -285,8 +302,10 @@ class TreeAggregator<T> {
       const a = node.acc[c];
       let v: unknown;
       if (a && typeof fn === 'string') {
-        if (fn === 'sum') v = a.sum;
+        const allBig = a.n > 0 && a.big === a.n;
+        if (fn === 'sum') v = allBig ? a.bSum : a.sum;
         else if (fn === 'count') v = a.count;
+        else if (allBig) v = fn === 'avg' ? Number(a.bSum) / a.n : fn === 'min' ? a.bMin : a.bMax;
         else if (a.n === 0) v = fn === 'avg' ? null : extremeDate(this.#values[c].slice(node.start, node.end), fn as 'min' | 'max');
         else v = fn === 'avg' ? a.sum / a.n : fn === 'min' ? a.min : a.max;
       } else if (fn === 'first') {

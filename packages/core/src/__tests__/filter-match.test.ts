@@ -145,6 +145,14 @@ describe('engine options', () => {
     e.setFilterOptions({ externalFilter: null });
     expect(shown(e)).toEqual([2, 3]);
   });
+  it('re-runs your own filter when a single cell edit changes the result', () => {
+    const e = make({ externalFilter: (r: { data: Rec }) => r.data.city === 'Cork' });
+    expect(shown(e)).toEqual([2, 3]);
+    e.updateCell(2, 'name', 'x');
+    e.updateCell(3, 'city', 'Paris');
+    expect(shown(e)).toEqual([2]);
+    expect(e.getState().filteredRowCount).toBe(1);
+  });
 });
 
 describe('filter facets', () => {
