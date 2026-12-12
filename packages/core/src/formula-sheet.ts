@@ -306,7 +306,8 @@ export class FormulaSheet<T = Record<string, unknown>> {
   #rows: GridRow<T>[] = [];
   #cols: ColumnDef<T>[] = [];
   #viewInput: GridRow<T>[] = [];
-  #viewRows: GridRow<T>[] = [];
+  /** The record rows of the view. Null until read, so a view that is never read costs nothing. */
+  #viewRows: GridRow<T>[] | null = [];
   #viewCols: ColumnDef<T>[] = [];
   #frame: DataFrame | null = null;
   #provider: FormulaCellProvider | null = null;
@@ -418,11 +419,18 @@ export class FormulaSheet<T = Record<string, unknown>> {
   setView(rows: GridRow<T>[], columns: ColumnDef<T>[]): void {
     if (rows === this.#viewInput && columns === this.#viewCols) return;
     this.#viewInput = rows;
-    const isRecord = (r: GridRow<T>): boolean => r.kind !== 'group' && r.kind !== 'detail' && r.kind !== 'loading';
-    // A1 counts records, so group headers, detail panels and loading rows take no number
-    this.#viewRows = rows.every(isRecord) ? rows : rows.filter(isRecord);
+    this.#viewRows = null;
     this.#viewCols = columns;
     this.#viewMaps = null;
+  }
+
+  /** A1 counts records, so group headers, detail panels and loading rows take no number */
+  #recordRows(): GridRow<T>[] {
+    if (!this.#viewRows) {
+      const isRecord = (r: GridRow<T>): boolean => r.kind !== 'group' && r.kind !== 'detail' && r.kind !== 'loading';
+      this.#viewRows = this.#viewInput.every(isRecord) ? this.#viewInput : this.#viewInput.filter(isRecord);
+    }
+    return this.#viewRows;
   }
 
   /** Keeps references working when a row key is swapped for another. */
@@ -472,7 +480,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
   }
 
   #getViewMaps(): ViewMaps {
-    if (!this.#viewMaps) this.#viewMaps = this.#withAliases(indexMaps(this.#viewRows, this.#viewCols));
+    if (!this.#viewMaps) this.#viewMaps = this.#withAliases(indexMaps(this.#recordRows(), this.#viewCols));
     return this.#viewMaps;
   }
 
@@ -512,7 +520,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
 
   /** Reads typed `A1` text against the current view and returns the text to store. */
   bind(typed: string): string {
-    return bindFormulaReferences(typed, this.#viewRows, this.#viewCols);
+    return bindFormulaReferences(typed, this.#recordRows(), this.#viewCols);
   }
 
   /** The text to store for a cell that already holds a formula, for comparing with a new entry. */

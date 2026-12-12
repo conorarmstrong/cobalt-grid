@@ -580,7 +580,13 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGrid
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
-const MAX_STATS_CELLS = 250_000;
+/** Above this many selected cells the status bar shows only the count */
+const MAX_STATS_CELLS = 50_000;
+/** Up to this many cells the stats are worked out at once. Above it they wait for the selection to rest. */
+const SYNC_STATS_CELLS = 2_000;
+const STATS_REST_MS = 120;
+/** Above this many cells a copy leaves out the HTML flavor and puts plain text only on the clipboard */
+const MAX_HTML_COPY_CELLS = 100_000;
 const MAX_VIEWPORT_PX = 8192;
 
 function isFormField(target: EventTarget | null): boolean {
@@ -1350,6 +1356,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return `${html}</table>`;
     },
     [getEvaluatedValue]
+  );
+  /** The HTML flavor of a copy, or null for a range past `MAX_HTML_COPY_CELLS`, which is copied as plain text only */
+  const htmlFor = useCallback(
+    (range: CellRange): string | null => {
+      const r = normalizeRect(range);
+      return (r.r1 - r.r0 + 1) * (r.c1 - r.c0 + 1) > MAX_HTML_COPY_CELLS ? null : rangeToHtml(range);
+    },
+    [rangeToHtml]
   );
 
   const pasteText = useCallback(
@@ -2220,7 +2234,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const range = s.selectionRanges[s.selectionRanges.length - 1];
       if (!range) return null;
       const text = clipboardText(range, kind === 'x' ? 'cut' : 'copy');
-      return text === null ? null : { text, html: rangeToHtml(range) };
+      return text === null ? null : { text, html: htmlFor(range) };
     },
     onCut: () => {
       const s = stateRef.current;
@@ -2497,7 +2511,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (text === null) return;
     e.preventDefault();
     e.clipboardData.setData('text/plain', text);
-    e.clipboardData.setData('text/html', rangeToHtml(range));
+    const html = htmlFor(range);
+    if (html !== null) e.clipboardData.setData('text/html', html);
     if (cut) clearRanges([range], 'Cut', 'cut');
   };
 
@@ -2509,14 +2524,26 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   };
 
   // ---------- Derived view data ----------
-  const selectionStats = useMemo(() => {
+  const statsCells = useMemo(() => {
     let cells = 0;
     for (const r of rects) cells += (r.r1 - r.r0 + 1) * (r.c1 - r.c0 + 1);
-    if (cells <= 1) return null;
-    if (cells > MAX_STATS_CELLS) return { count: cells, numericCount: 0, sum: 0, avg: null, min: null, max: null };
+    return cells;
+  }, [rects]);
+  // A big selection is worked out once it rests, so a drag does not run it on every cell it crosses
+  const exactStats = useMemo(() => {
+    if (statsCells <= 1) return null;
+    if (statsCells > MAX_STATS_CELLS) return { count: statsCells, numericCount: 0, sum: 0, avg: null, min: null, max: null };
+    if (statsCells > SYNC_STATS_CELLS) return undefined;
     return computeSelectionStats(ranges, getEvaluatedValue);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rects, ranges, getEvaluatedValue, state.dataVersion]);
+  }, [statsCells, ranges, getEvaluatedValue, state.dataVersion]);
+  const [lateStats, setLateStats] = useState<ReturnType<typeof computeSelectionStats> | null>(null);
+  useEffect(() => {
+    if (exactStats !== undefined) return;
+    const id = setTimeout(() => setLateStats(computeSelectionStats(ranges, getEvaluatedValue)), STATS_REST_MS);
+    return () => clearTimeout(id);
+  }, [exactStats, ranges, getEvaluatedValue, state.dataVersion]);
+  const selectionStats = exactStats === undefined ? lateStats : exactStats;
 
   const chartModel = useMemo<{ data: ChartDatum[]; series: ChartSeries[]; format?: (value: number, series: number, index?: number) => string }>(() => {
     const empty = { data: [], series: [] };
