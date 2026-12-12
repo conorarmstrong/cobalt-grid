@@ -20,6 +20,8 @@ import {
   type RowId,
   type MasterDetailConfig,
   type ServerDataSource,
+  type CorePart,
+  preload as corePreload,
 } from '@cobalt-grid/core';
 import { BodyRenderer, FORMULA_LOADING, type DetailRenderer, type EditingState } from './body.js';
 import type { GridContext } from './context.js';
@@ -28,7 +30,7 @@ import type { EditUi } from './edit-ui.js';
 import type { EditController } from './edit.js';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
 import type { Extras } from './extras.js';
-import { editingPart, extrasPart } from './parts.js';
+import { editingPart, extrasPart, themesPart } from './parts.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { bandName, HeaderRenderer, type DragState } from './header.js';
 import type { GroupPanel, HeaderNav, HeaderNavHooks } from './chrome.js';
@@ -49,7 +51,7 @@ import { Pager } from './pager.js';
 import { clampZoom, columnFilterChanges, createLazyEnterpriseHook, drawnScale, exportPart, formulasPart, groupSnapshot, type GroupSnapshot, groupToggles, textPart, wheelZoom, ZOOM_MAX, ZOOM_MIN } from '@cobalt-grid/core/internal';
 import { SelectionController, isFormField, normalizeRect } from './selection.js';
 import { SpanCache } from './spans.js';
-import { SHADOW_STYLES } from './styles.js';
+import { LATE_THEMES, SHADOW_STYLES } from './styles.js';
 import { addShadowCss } from './shadow-css.js';
 
 export type WebComponentTheme =
@@ -67,7 +69,20 @@ export type { ContextMenuParams, MenuEntry } from './extras-types.js';
 export type { PasteResult } from './edit.js';
 export type { CellRendererParams, ElementColumn } from './renderers.js';
 export type { DetailRenderer } from './body.js';
-export { preload, type CorePart } from '@cobalt-grid/core';
+export type { CorePart };
+
+/** A part of the element: those of core, and the themes other than obsidian, alpine and auto. */
+export type ElementPart = CorePart | 'themes';
+
+/** Loads parts before they are needed. With no names it loads them all. Rejects when a part cannot load. */
+export async function preload(...parts: ElementPart[]): Promise<void> {
+  const core = parts.filter((p): p is CorePart => p !== 'themes');
+  const all = parts.length === 0;
+  await Promise.all([
+    all || core.length > 0 ? corePreload(...core) : undefined,
+    all || parts.includes('themes') ? themesPart.preload() : undefined,
+  ]);
+}
 
 const THEME_ROW_HEIGHT: Record<string, number> = { 'compact-terminal': 28 };
 const FALLBACK_WIDTH = 960;
@@ -310,6 +325,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       return;
     }
     this.#syncAttributes();
+    if (name === 'theme' && this.#shellMounted) this.#loadTheme();
     this.#render();
   }
 
@@ -957,6 +973,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     wrap.appendChild(this.#liveEl);
 
     this.#addCss(SHADOW_STYLES);
+    this.#loadTheme();
     this.#actionsEl = actions;
     this.#statusEl = status;
     this.#shadow.appendChild(wrap);
@@ -1367,6 +1384,22 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #addCss(css: string): void {
     // Browsers hide the nonce attribute once read, and leave it as empty text
     addShadowCss(this.#shadow, css, this.nonce || this.getAttribute('nonce') || undefined);
+  }
+
+  #themeCss = false;
+
+  /** A theme outside the first load shows the default until its part arrives. A failed load leaves it so. */
+  #loadTheme(): void {
+    const theme = this.getAttribute('theme');
+    if (this.#themeCss || !theme || !LATE_THEMES.includes(theme)) return;
+    const add = (mod: NonNullable<ReturnType<typeof themesPart.get>>) => {
+      if (this.#themeCss) return;
+      this.#themeCss = true;
+      this.#addCss(mod.LATE_THEME_CSS);
+    };
+    const ready = themesPart.get();
+    if (ready) add(ready);
+    else themesPart.load().then(add, () => undefined);
   }
 
   #rendererCss = false;

@@ -1176,7 +1176,7 @@ preload();                    // every part
 preload('formulas', 'chart'); // or the ones you name
 ```
 
-It returns a promise, which rejects if a part cannot be loaded. `await preload('formulas')` before you render if code reads formula results as soon as the grid appears. `@cobalt-grid/web-components` and `@cobalt-grid/core` export `preload` too, for `formulas` and `export`.
+It returns a promise, which rejects if a part cannot be loaded. `await preload('formulas')` before you render if code reads formula results as soon as the grid appears. `@cobalt-grid/web-components` and `@cobalt-grid/core` export `preload` too, for `formulas` and `export`. The element's also takes `'themes'`.
 
 If a download fails, the grid says so. It offers Retry for formulas, and the other parts try again when next used. `CobaltWorkbook` has formulas from the start.
 

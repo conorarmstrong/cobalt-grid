@@ -713,9 +713,10 @@ describe('events', () => {
 });
 
 describe('themes and locale', () => {
-  it('ships all seven themes', () => {
+  it('ships all seven themes, five of them as a part', async () => {
     const el = mount();
-    const css = q(el, 'style').textContent!;
+    const { LATE_THEME_CSS } = await import('../themes');
+    const css = q(el, 'style').textContent! + LATE_THEME_CSS;
     for (const t of ['alpine', 'midnight', 'paper', 'liquid-glass', 'compact-terminal', 'high-contrast']) {
       expect(css).toContain(`:host([theme="${t}"])`);
     }

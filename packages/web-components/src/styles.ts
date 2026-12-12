@@ -1,28 +1,12 @@
+import { themeBlock as block } from './theme-block.js';
 import { THEME_VARS } from './theme-vars.js';
 
-/** Variable names the element used before it shared the React grid's names. They still work from outside. */
-const LEGACY: Record<string, string> = {
-  '--cg-header-bg': '--cg-header',
-  '--cg-text-muted': '--cg-muted',
-  '--cg-row-hover': '--cg-hover',
-};
-
-function block(selector: string, vars: Record<string, string>): string {
-  let body = '';
-  for (const k of Object.keys(vars)) {
-    const legacy = LEGACY[k];
-    body += `${k}:${legacy ? `var(${legacy},${vars[k]})` : vars[k]};`;
-  }
-  return `${selector}{${body}}`;
-}
-
-export const THEMES = Object.keys(THEME_VARS);
+/** Themes that are not in the first load. They download when a grid uses one. */
+export const LATE_THEMES = ['paper', 'midnight', 'liquid-glass', 'compact-terminal', 'high-contrast'];
 
 function themeCss(): string {
   let css = block(':host', THEME_VARS.obsidian);
-  for (const name of THEMES) {
-    if (name !== 'obsidian') css += block(`:host([theme="${name}"])`, THEME_VARS[name]);
-  }
+  css += block(':host([theme="alpine"])', THEME_VARS.alpine);
   css += `@media (prefers-color-scheme: light){${block(':host([theme="auto"])', THEME_VARS.alpine)}}`;
   return css;
 }

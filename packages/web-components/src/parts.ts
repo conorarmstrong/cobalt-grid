@@ -6,6 +6,9 @@ export const editingPart = createLazyPart('editing', () => import('./editing.js'
 /** The menus and the formula bar, which download the first time one is wanted. */
 export const extrasPart = createLazyPart('menus', () => import('./extras.js'));
 
+/** The themes other than obsidian, alpine and auto. Loads the first time a grid uses one. */
+export const themesPart = createLazyPart('themes', () => import('./themes.js'));
+
 /** A module the element loads the first time something needs it, so the first load stays small. */
 export interface Part<M> {
   /** The module once it has loaded, else null */
