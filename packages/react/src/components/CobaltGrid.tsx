@@ -2034,7 +2034,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     );
   }, [showNotice, t]);
 
-  const endDrag = useCallback(() => {
+  // One listener for the life of the grid. It runs the latest closure, so a data change in mid drag cannot leave the old listener behind.
+  const endDragLatest = useRef<() => void>(() => undefined);
+  const endDrag = useCallback(() => endDragLatest.current(), []);
+  endDragLatest.current = () => {
     const mode = dragMode.current;
     dragMode.current = null;
     window.removeEventListener('mouseup', endDrag);
@@ -2051,7 +2054,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
     }
     fillSource.current = null;
-  }, [applySmartFill, reportFill, whenFillLoaded]);
+  };
   useEffect(() => () => window.removeEventListener('mouseup', endDrag), [endDrag]);
 
   const onBodyMouseDown = (e: React.MouseEvent) => {

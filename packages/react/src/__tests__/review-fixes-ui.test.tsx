@@ -184,3 +184,17 @@ describe('header component', () => {
     expect(m.api().state.sortModel).toHaveLength(1);
   });
 });
+
+describe('drag select', () => {
+  it('still ends on mouseup after the rows change in the middle of the drag', () => {
+    const m = mount();
+    const cell = (ri: number, ci: number) => m.container.querySelector(`.cg-body [data-ri="${ri}"] [data-ci="${ci}"]`) as Element;
+    act(() => void cell(0, 0).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })));
+    // A live feed or a sort replaces the rows while the button is down
+    act(() => m.api().engine.setSortModel([{ colKey: 'a', direction: 'desc' }]));
+    act(() => void window.dispatchEvent(new MouseEvent('mouseup')));
+    act(() => void cell(3, 2).dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+    const range = m.api().state.selectionRanges[0];
+    expect(range.end).toEqual(range.start);
+  });
+});
