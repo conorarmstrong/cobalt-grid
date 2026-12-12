@@ -2417,14 +2417,15 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return;
     }
     // Fill right, left and up have no key until the app sets one in `keyboardShortcuts`
-    const way = act('fillDown', mod && lower === 'd' && !e.shiftKey)
-      ? 'down'
-      : shortcuts.matches('fillUp', e)
-        ? 'up'
-        : shortcuts.matches('fillRight', e)
-          ? 'right'
-          : shortcuts.matches('fillLeft', e)
-            ? 'left'
+    // Keys the app gave to fill up, right or left come first. Ctrl+D, with or without Shift, fills down as it always has.
+    const way = shortcuts.matches('fillUp', e)
+      ? 'up'
+      : shortcuts.matches('fillRight', e)
+        ? 'right'
+        : shortcuts.matches('fillLeft', e)
+          ? 'left'
+          : act('fillDown', mod && lower === 'd')
+            ? 'down'
             : null;
     if (way && last) {
       // Ctrl+D fills down from the first row. Fill right, left and up work the same from the other edges.

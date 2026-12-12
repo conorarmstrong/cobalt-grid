@@ -64,15 +64,15 @@ describe('fill keys', () => {
     expect(m.col('a').slice(0, 4)).toEqual([5, 5, 5, 5]);
   });
 
-  it('Ctrl+R and Ctrl+Shift+D do nothing and are not stopped until the app sets a key', () => {
+  it('Ctrl+R does nothing until the app sets a key, and Ctrl+Shift+D fills down as before', () => {
     const m = mount();
     m.select(0, 1, 0, 2);
     m.key('r');
     expect(m.col('b')[0]).toBe(null);
     const n = mount();
-    n.select(3, 2, 5, 2);
+    n.select(0, 1, 3, 1);
     n.key('D', { shift: true });
-    expect(n.col('b').slice(3)).toEqual([null, null, 7]);
+    expect(n.col('a').slice(0, 4)).toEqual([5, 5, 5, 5]);
   });
 
   it('fillRight, fillLeft and fillUp fill from the keys the app sets', () => {
