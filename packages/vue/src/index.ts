@@ -150,34 +150,66 @@ export interface CobaltGridHandle<T extends Data = Data> {
   redo(): void;
 }
 
-/** Custom events the wrapper re-emits with their `detail` as the payload. */
-const EVENTS = {
-  'cobalt-cell-edit': 'onCobaltCellEdit',
-  'cobalt-sort-change': 'onCobaltSortChange',
-  'cobalt-row-click': 'onCobaltRowClick',
-  'cobalt-filter-change': 'onCobaltFilterChange',
-  'cobalt-rows-changed': 'onCobaltRowsChanged',
-  'cobalt-export': 'onCobaltExport',
-  'cobalt-zoom-change': 'onCobaltZoomChange',
-  'cobalt-paste': 'onCobaltPaste',
-  'cobalt-cells-changed': 'onCobaltCellsChanged',
-  'cobalt-row-selection-change': 'onCobaltRowSelectionChange',
-  'cobalt-selection-change': 'onCobaltSelectionChange',
-  'cobalt-page-change': 'onCobaltPageChange',
-  'cobalt-column-change': 'onCobaltColumnChange',
-  'cobalt-column-filter-change': 'onCobaltColumnFilterChange',
-  'cobalt-group-open': 'onCobaltGroupOpen',
-  'cobalt-group-close': 'onCobaltGroupClose',
-  'cobalt-cell-click': 'onCobaltCellClick',
-  'cobalt-row-dblclick': 'onCobaltRowDblclick',
-  'cobalt-copy': 'onCobaltCopy',
-  'cobalt-cut': 'onCobaltCut',
-  'cobalt-scroll': 'onCobaltScroll',
-  'cobalt-load': 'onCobaltLoad',
-  'cobalt-load-error': 'onCobaltLoadError',
-  'cobalt-menu-open': 'onCobaltMenuOpen',
-  'cobalt-menu-close': 'onCobaltMenuClose',
-} as const;
+/** The detail each custom event carries. The wrapper re-emits every one of them with its `detail` as the payload. */
+interface EventDetails {
+  'cobalt-cell-edit': CellEditDetail;
+  'cobalt-sort-change': SortChangeDetail;
+  'cobalt-row-click': RowClickDetail;
+  'cobalt-filter-change': FilterChangeDetail;
+  'cobalt-rows-changed': RowsChangedEvent<Data>;
+  'cobalt-export': ExportDetail;
+  'cobalt-zoom-change': ZoomChangeDetail;
+  'cobalt-paste': PasteResult;
+  'cobalt-cells-changed': CellsChangedDetail;
+  'cobalt-row-selection-change': RowSelectionChangeDetail;
+  'cobalt-selection-change': SelectionChangeDetail;
+  'cobalt-page-change': PageChangeDetail;
+  'cobalt-column-change': ColumnChangeDetail;
+  'cobalt-column-filter-change': ColumnFilterChangeDetail;
+  'cobalt-group-open': GroupToggleDetail;
+  'cobalt-group-close': GroupToggleDetail;
+  'cobalt-cell-click': CellClickDetail;
+  'cobalt-row-dblclick': RowDblClickDetail;
+  'cobalt-copy': ClipboardDetail;
+  'cobalt-cut': ClipboardDetail;
+  'cobalt-scroll': ScrollDetail;
+  'cobalt-load': LoadDetail;
+  'cobalt-load-error': LoadErrorDetail;
+  'cobalt-menu-open': MenuOpenDetail;
+  'cobalt-menu-close': Record<string, never>;
+}
+
+const EVENTS = [
+  'cell-edit',
+  'sort-change',
+  'row-click',
+  'filter-change',
+  'rows-changed',
+  'export',
+  'zoom-change',
+  'paste',
+  'cells-changed',
+  'row-selection-change',
+  'selection-change',
+  'page-change',
+  'column-change',
+  'column-filter-change',
+  'group-open',
+  'group-close',
+  'cell-click',
+  'row-dblclick',
+  'copy',
+  'cut',
+  'scroll',
+  'load',
+  'load-error',
+  'menu-open',
+  'menu-close',
+] as const;
+
+/** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
+const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w)/g, (_, __, c: string) => c.toUpperCase());
+const accept = () => true;
 
 const TAG = 'cobalt-grid';
 
@@ -219,17 +251,17 @@ export const CobaltGrid = defineComponent({
     /** Columns, by key, whose equal neighbouring cells are merged. */
     autoMergeColumns: { type: Array as PropType<string[]>, default: undefined },
     /** Number format locale, such as `de-DE`. */
-    locale: { type: String, default: undefined },
+    locale: { type: String },
     /** ISO 4217 code used by currency columns, such as `EUR`. */
-    currency: { type: String, default: undefined },
+    currency: { type: String },
     /** Layout direction. `auto` follows the direction the element inherits. */
-    dir: { type: String as PropType<'ltr' | 'rtl' | 'auto'>, default: undefined },
+    dir: { type: String as PropType<'ltr' | 'rtl' | 'auto'> },
     /** A row of filter inputs under the header. */
-    floatingFilters: { type: Boolean, default: false },
+    floatingFilters: Boolean,
     /** Row height in pixels. The theme's height applies when it is left out. */
-    rowHeight: { type: Number, default: undefined },
+    rowHeight: { type: Number },
     /** Overrides for the grid's text. */
-    localeText: { type: Object as PropType<Partial<LocaleText>>, default: undefined },
+    localeText: { type: Object as PropType<Partial<LocaleText>> },
     /** A server-side data source. */
     serverSide: { type: Object as PropType<ServerDataSource<Data>>, default: undefined },
     /** Master-detail settings. The `detail` slot turns it on. */
@@ -237,31 +269,7 @@ export const CobaltGrid = defineComponent({
   },
   emits: {
     'update:rows': (_rows: GridRow<Data>[]) => true,
-    'cobalt-cell-edit': (_detail: CellEditDetail) => true,
-    'cobalt-sort-change': (_detail: SortChangeDetail) => true,
-    'cobalt-row-click': (_detail: RowClickDetail) => true,
-    'cobalt-filter-change': (_detail: FilterChangeDetail) => true,
-    'cobalt-rows-changed': (_detail: RowsChangedEvent<Data>) => true,
-    'cobalt-export': (_detail: ExportDetail) => true,
-    'cobalt-zoom-change': (_detail: ZoomChangeDetail) => true,
-    'cobalt-paste': (_detail: PasteResult) => true,
-    'cobalt-cells-changed': (_detail: CellsChangedDetail) => true,
-    'cobalt-row-selection-change': (_detail: RowSelectionChangeDetail) => true,
-    'cobalt-selection-change': (_detail: SelectionChangeDetail) => true,
-    'cobalt-page-change': (_detail: PageChangeDetail) => true,
-    'cobalt-column-change': (_detail: ColumnChangeDetail) => true,
-    'cobalt-column-filter-change': (_detail: ColumnFilterChangeDetail) => true,
-    'cobalt-group-open': (_detail: GroupToggleDetail) => true,
-    'cobalt-group-close': (_detail: GroupToggleDetail) => true,
-    'cobalt-cell-click': (_detail: CellClickDetail) => true,
-    'cobalt-row-dblclick': (_detail: RowDblClickDetail) => true,
-    'cobalt-copy': (_detail: ClipboardDetail) => true,
-    'cobalt-cut': (_detail: ClipboardDetail) => true,
-    'cobalt-scroll': (_detail: ScrollDetail) => true,
-    'cobalt-load': (_detail: LoadDetail) => true,
-    'cobalt-load-error': (_detail: LoadErrorDetail) => true,
-    'cobalt-menu-open': (_detail: MenuOpenDetail) => true,
-    'cobalt-menu-close': (_detail: Record<string, never>) => true,
+    ...(Object.fromEntries(EVENTS.map((name) => ['cobalt-' + name, accept])) as unknown as { [K in keyof EventDetails]: (detail: EventDetails[K]) => true }),
   },
   setup(props, { emit, expose, slots }) {
     const el = shallowRef<CobaltGridElement<Data> | null>(null);
@@ -336,17 +344,11 @@ export const CobaltGrid = defineComponent({
     );
 
     watch(
-      [ready, () => props.contextMenuItems],
+      [ready, () => props.contextMenuItems, () => props.localeText],
       () => {
-        if (ready.value && el.value) el.value.contextMenuItems = props.contextMenuItems as never;
-      },
-      { flush: 'post' },
-    );
-
-    watch(
-      [ready, () => props.localeText],
-      () => {
-        if (ready.value && el.value) el.value.localeText = props.localeText;
+        if (!ready.value || !el.value) return;
+        el.value.contextMenuItems = props.contextMenuItems as never;
+        el.value.localeText = props.localeText;
       },
       { flush: 'post' },
     );
@@ -385,32 +387,20 @@ export const CobaltGrid = defineComponent({
 
     return () => {
       const attrs: Record<string, unknown> = { ref: el };
-      if (props.theme !== undefined) attrs.theme = props.theme;
-      if (props.height !== undefined) attrs.height = props.height;
-      if (props.quickSearch !== undefined) attrs['quick-search'] = props.quickSearch;
-      if (props.pageSize !== undefined) attrs['page-size'] = props.pageSize;
-      if (props.src !== undefined) attrs.src = props.src;
-      if (props.pagination) attrs.pagination = '';
-      if (props.editable) attrs.editable = '';
+      // The attribute is the prop name in kebab-case. A flag is present when true. Anything else is set when given.
+      const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
+      for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir'] as const) {
+        if (props[name] !== undefined) attrs[kebab(name)] = props[name];
+      }
+      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters'] as const) {
+        if (props[name]) attrs[kebab(name)] = '';
+      }
       // `^` keeps it an attribute: Vue would set the property, which the element's attribute then overrules
       if (props.zoom !== undefined) attrs['^zoom'] = props.zoom;
-      if (props.zoomControl) attrs['zoom-control'] = '';
-      if (props.rowSelection) attrs['row-selection'] = '';
-      if (props.contextMenu) attrs['context-menu'] = '';
-      if (props.formulaBar) attrs['formula-bar'] = '';
-      if (props.exportMenu) attrs['export-menu'] = '';
-      if (props.undoButtons) attrs['undo-buttons'] = '';
-      if (props.noFillHandle) attrs['no-fill-handle'] = '';
-      if (props.groupPanel) attrs['group-panel'] = '';
-      if (props.floatingFilters) attrs['floating-filters'] = '';
-      if (props.locale !== undefined) attrs.locale = props.locale;
-      if (props.currency !== undefined) attrs.currency = props.currency;
-      if (props.dir !== undefined) attrs.dir = props.dir;
-      if (props.rowHeight !== undefined) attrs['row-height'] = props.rowHeight;
-      for (const [name, handler] of Object.entries(EVENTS)) {
-        attrs[handler] = (event: Event) => {
-          (emit as (name: string, detail: unknown) => void)(name, (event as CustomEvent).detail);
-          if (name === 'cobalt-cell-edit' || name === 'cobalt-rows-changed' || name === 'cobalt-cells-changed') publishRows();
+      for (const name of EVENTS) {
+        attrs[handlerName(name)] = (event: Event) => {
+          (emit as (name: string, detail: unknown) => void)('cobalt-' + name, (event as CustomEvent).detail);
+          if (name === 'cell-edit' || name === 'rows-changed' || name === 'cells-changed') publishRows();
         };
       }
       // Undeclared props, attributes and listeners fall through to the element.
