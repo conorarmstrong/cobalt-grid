@@ -1173,6 +1173,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const col = s.visibleColumns[colIndex];
     if (!row || !col || !this.#isEditable(col, row)) return false;
     this.#editing = { rowIndex, colIndex, initial };
+    // The engine follows the edited row by id and holds the row order while it is open
+    this.engine.setEditingCell({ rowIndex, colIndex });
     this.#paint();
     return true;
   }
@@ -1226,6 +1228,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const rawText = editText(this.#displayValue(row, col), col);
     const finish = () => {
       this.#editing = null;
+      this.engine.setEditingCell(null);
+    };
+    // The row may have moved since the editor opened
+    const currentIndex = () => {
+      const i = this.engine.getState().visibleRows.findIndex((r) => r.id === row.id);
+      return i < 0 ? rowIndex : i;
     };
     return buildEditor(
       col,
@@ -1238,8 +1246,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         } else {
           this.#commitValue(row, col, coerceEditValue(col, text));
         }
-        if (exit === 'enter') this.#selection.select(rowIndex + 1, colIndex);
-        else if (exit === 'tab') this.#selection.select(rowIndex, colIndex + 1);
+        if (exit === 'enter') this.#selection.select(currentIndex() + 1, colIndex);
+        else if (exit === 'tab') this.#selection.select(currentIndex(), colIndex + 1);
         if (exit !== 'blur') this.#focusGrid();
       },
       () => {
@@ -1712,6 +1720,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         if (r < top && (spans.get(`${r}:${ci}`)?.rowSpan ?? 1) > top - r) anchors.add(r);
       }
       for (const index of [...anchors].sort((a, b) => b - a)) rowItems.unshift({ index, offset: virt.getRowOffset(index), size: virt.getRowHeight(index) });
+    }
+
+    // The engine moved the edited cell with its row, so the editor follows
+    const followed = state.editingCell;
+    if (this.#editing && followed && (followed.rowIndex !== this.#editing.rowIndex || followed.colIndex !== this.#editing.colIndex)) {
+      this.#editing = { ...this.#editing, rowIndex: followed.rowIndex, colIndex: followed.colIndex };
     }
 
     this.#body.renderDetail = this.#detailRenderer;

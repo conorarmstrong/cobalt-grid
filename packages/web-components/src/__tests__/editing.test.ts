@@ -156,3 +156,40 @@ describe('editors by column type', () => {
     expect(q(el, '.cell-input')).toBeTruthy();
   });
 });
+
+describe('editor review fixes', () => {
+  it('blur does not commit a select whose text was not an option', () => {
+    const el = mount([{ id: 1, rate: 0.5, done: false, stage: 9, due: '2026-03-04' }]);
+    const sel = open(el, 0, 2) as HTMLSelectElement;
+    expect(sel.value).toBe('');
+    sel.dispatchEvent(new FocusEvent('blur'));
+    expect(el.engine.getRowById(1)!.data.stage).toBe(9);
+  });
+
+  it('blur does not commit a date whose text the control rejects', () => {
+    const el = mount([{ id: 1, rate: 0.5, done: false, stage: 1, due: 'not a date' }]);
+    const inp = open(el, 0, 3) as HTMLInputElement;
+    inp.dispatchEvent(new FocusEvent('blur'));
+    expect(el.engine.getRowById(1)!.data.due).toBe('not a date');
+  });
+
+  it('a row that moves while its editor is open keeps its editor, its id and its Enter target', () => {
+    const el = mount([
+      { id: 1, rate: 0.5, done: false, stage: 1, due: '2026-03-04' },
+      { id: 2, rate: 0.5, done: false, stage: 1, due: '2026-03-05' },
+      { id: 3, rate: 0.5, done: false, stage: 1, due: '2026-03-06' },
+    ]);
+    const inp = open(el, 1, 3) as HTMLInputElement;
+    el.engine.addRow({ id: 0, rate: 0, done: false, stage: 1, due: '2000-01-01' }, 0);
+    const rows = el.engine.getState().visibleRows;
+    const at = rows.findIndex((r) => r.id === 2);
+    const now = cell(el, at, 3).querySelector('.cell-input') as HTMLInputElement;
+    expect(now).toBeTruthy();
+    now.value = '2026-04-01';
+    now.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(el.engine.getRowById(2)!.data.due).toBe('2026-04-01');
+    expect(el.engine.getRowById(1)!.data.due).toBe('2026-03-04');
+    expect(el.engine.getState().activeCell?.rowId).toBe(3);
+    void inp;
+  });
+});

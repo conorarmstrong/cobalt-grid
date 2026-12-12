@@ -77,6 +77,9 @@ export function buildEditor<T>(
     input.value = initialText;
     inp = input;
   }
+  // A control may refuse the text it was given and show nothing. That is not a change by the user.
+  const opened = inp.value;
+  const current = () => (inp.value === opened ? initialText : inp.value);
   let finished = false;
   const done = (fn: () => void) => {
     if (finished) return;
@@ -87,17 +90,17 @@ export function buildEditor<T>(
     e.stopPropagation();
     if (e.key === 'Enter') {
       e.preventDefault();
-      done(() => onCommit(inp.value, 'enter'));
+      done(() => onCommit(current(), 'enter'));
     } else if (e.key === 'Tab') {
       e.preventDefault();
-      done(() => onCommit(inp.value, 'tab'));
+      done(() => onCommit(current(), 'tab'));
     } else if (e.key === 'Escape') {
       e.preventDefault();
       done(onCancel);
     }
   });
-  if (useSelect) inp.addEventListener('change', () => done(() => onCommit(inp.value, 'change')));
-  inp.addEventListener('blur', () => done(() => onCommit(inp.value, 'blur')));
+  if (useSelect) inp.addEventListener('change', () => done(() => onCommit(current(), 'change')));
+  inp.addEventListener('blur', () => done(() => onCommit(current(), 'blur')));
   queueMicrotask(() => {
     inp.focus();
     if (inp instanceof HTMLInputElement && inp.type === 'text') {
