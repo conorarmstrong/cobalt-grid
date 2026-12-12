@@ -108,24 +108,27 @@ export class BodyRenderer<T extends Record<string, unknown>> {
   public readonly rowsEl = el('div', 'rows', { role: 'presentation' });
   /** Draws the panel of an expanded master-detail row. Without it the panel shows the row as JSON. */
   public renderDetail: DetailRenderer<T> | null = null;
-  private byIndex = new Map<number, RowRec<T>>();
-  private pool: RowRec<T>[] = [];
+  #byIndex = new Map<number, RowRec<T>>();
+  #pool: RowRec<T>[] = [];
   /** Draws badges, bars, stars, custom cells, `cellStyle` and the flash. It loads when a column first needs it. */
   public renderers: Part<Renderers> | null = null;
   /** Called once the renderers module has loaded, so the cells can be drawn again */
   public onRenderers: (() => void) | null = null;
-  private R: Renderers | null = null;
-  private asked = false;
-  private idPrefix: string;
-  private viewWidth = -1;
+  #R: Renderers | null = null;
+  #asked = false;
+  #idPrefix: string;
+  #viewWidth = -1;
 
-  constructor(
-    private ctx: GridContext<T>,
-    private makeEditor: (row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string) => HTMLElement,
-    private pinned?: 'top' | 'bottom'
-  ) {
+  #ctx: GridContext<T>;
+  #makeEditor: (row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string) => HTMLElement;
+  #pinned?: 'top' | 'bottom';
+
+  constructor(ctx: GridContext<T>, makeEditor: (row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string) => HTMLElement, pinned?: 'top' | 'bottom') {
+    this.#ctx = ctx;
+    this.#makeEditor = makeEditor;
+    this.#pinned = pinned;
     this.el.appendChild(this.rowsEl);
-    this.idPrefix = `${ctx.uid}-${pinned === 'top' ? 'pt' : pinned === 'bottom' ? 'pb' : 'c'}`;
+    this.#idPrefix = `${ctx.uid}-${pinned === 'top' ? 'pt' : pinned === 'bottom' ? 'pb' : 'c'}`;
     if (pinned) {
       this.el.className = `pbody ${pinned}`;
       this.el.setAttribute('role', 'presentation');
@@ -134,17 +137,17 @@ export class BodyRenderer<T extends Record<string, unknown>> {
 
   /** Number of row elements currently attached. */
   public get renderedRowCount(): number {
-    return this.byIndex.size;
+    return this.#byIndex.size;
   }
 
   public getCellEl(rowIndex: number, colIndex: number): HTMLElement | null {
-    const cell = this.byIndex.get(rowIndex)?.cells.get(colIndex)?.el;
+    const cell = this.#byIndex.get(rowIndex)?.cells.get(colIndex)?.el;
     return cell && cell.isConnected ? cell : null;
   }
 
   /** Forgets what each cell shows, so every cell is drawn again. */
   public invalidate(): void {
-    for (const rec of [...this.byIndex.values(), ...this.pool]) {
+    for (const rec of [...this.#byIndex.values(), ...this.#pool]) {
       for (const cell of rec.cells.values()) {
         cell.row = null;
         cell.shape = '';
@@ -153,9 +156,9 @@ export class BodyRenderer<T extends Record<string, unknown>> {
   }
 
   /** Asks for the renderers module, once. */
-  private need(): void {
-    if (this.asked || !this.renderers) return;
-    this.asked = true;
+  #need(): void {
+    if (this.#asked || !this.renderers) return;
+    this.#asked = true;
     void this.renderers.load().then((m) => {
       if (m) this.onRenderers?.();
     });
@@ -163,54 +166,54 @@ export class BodyRenderer<T extends Record<string, unknown>> {
 
   public update(input: BodyInput<T>): void {
     const { scale, rowItems } = input;
-    this.R = this.renderers?.get() ?? null;
-    if (this.pinned) setAttr(this.el, 'role', rowItems.length > 0 ? 'rowgroup' : 'presentation');
+    this.#R = this.renderers?.get() ?? null;
+    if (this.#pinned) setAttr(this.el, 'role', rowItems.length > 0 ? 'rowgroup' : 'presentation');
     setStyle(this.el, 'height', `${scale.canvasHeight}px`);
     setStyle(this.el, 'width', `${input.rowWidth}px`);
     setStyle(this.rowsEl, 'transform', scale.shift ? `translateY(${scale.shift}px)` : '');
-    if (input.viewWidth !== undefined && input.viewWidth !== this.viewWidth) {
-      this.viewWidth = input.viewWidth;
+    if (input.viewWidth !== undefined && input.viewWidth !== this.#viewWidth) {
+      this.#viewWidth = input.viewWidth;
       this.el.style.setProperty('--cg-vw', `${input.viewWidth}px`);
     }
 
     const wanted = new Set<number>();
     for (const item of rowItems) wanted.add(item.index);
-    for (const [index, rec] of this.byIndex) {
+    for (const [index, rec] of this.#byIndex) {
       if (!wanted.has(index)) {
-        this.byIndex.delete(index);
-        if (rec.di) this.clearDetail(rec);
-        this.pool.push(rec);
+        this.#byIndex.delete(index);
+        if (rec.di) this.#clearDetail(rec);
+        this.#pool.push(rec);
       }
     }
     const nodes: HTMLElement[] = [];
     for (const item of rowItems) {
-      let rec = this.byIndex.get(item.index);
+      let rec = this.#byIndex.get(item.index);
       if (!rec) {
-        rec = this.pool.pop() ?? this.createRow();
-        this.byIndex.set(item.index, rec);
+        rec = this.#pool.pop() ?? this.#createRow();
+        this.#byIndex.set(item.index, rec);
       }
-      this.updateRow(rec, item, input);
+      this.#updateRow(rec, item, input);
       nodes.push(rec.el);
     }
     syncChildren(this.rowsEl, nodes);
-    if (this.pool.length > MAX_POOL) {
-      for (const rec of this.pool.splice(MAX_POOL)) this.dropRow(rec);
+    if (this.#pool.length > MAX_POOL) {
+      for (const rec of this.#pool.splice(MAX_POOL)) this.#dropRow(rec);
     }
   }
 
   /** Lets go of everything framework code mounted in the cells, for when the grid is torn down. */
   public releaseAll(): void {
-    for (const rec of [...this.byIndex.values(), ...this.pool]) this.dropRow(rec);
+    for (const rec of [...this.#byIndex.values(), ...this.#pool]) this.#dropRow(rec);
   }
 
-  private dropRow(rec: RowRec<T>): void {
-    for (const cell of rec.cells.values()) this.release(cell);
+  #dropRow(rec: RowRec<T>): void {
+    for (const cell of rec.cells.values()) this.#release(cell);
     rec.cells.clear();
-    this.clearDetail(rec);
+    this.#clearDetail(rec);
   }
 
   /** Tells the framework that owns a cell's content that the cell is done with it. */
-  private release(cell: CellRec<T>): void {
+  #release(cell: CellRec<T>): void {
     const col = cell.mounted;
     if (!col) return;
     const host = cell.mountHost ?? cell.el;
@@ -220,7 +223,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     col.unmountCell?.(host);
   }
 
-  private clearDetail(rec: RowRec<T>): void {
+  #clearDetail(rec: RowRec<T>): void {
     if (rec.diCleanup) {
       const done = rec.diCleanup;
       rec.diCleanup = null;
@@ -233,7 +236,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     }
   }
 
-  private createRow(): RowRec<T> {
+  #createRow(): RowRec<T> {
     const row = el('div', 'row', { role: 'row' });
     const l = el('div', 'pl', { role: 'presentation' });
     const c = el('div', 'pc', { role: 'presentation' });
@@ -242,9 +245,9 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     return { el: row, l, c, r, cells: new Map(), gov: null, govKey: '', di: null, diRow: null, diCleanup: null };
   }
 
-  private updateRow(rec: RowRec<T>, item: { index: number; offset: number; size: number }, input: BodyInput<T>): void {
+  #updateRow(rec: RowRec<T>, item: { index: number; offset: number; size: number }, input: BodyInput<T>): void {
     const { state, layout, scale } = input;
-    const pinned = this.pinned !== undefined;
+    const pinned = this.#pinned !== undefined;
     const row = (input.rows ?? state.visibleRows)[item.index] as GridRow<T> | undefined;
     const kind = row?.kind;
     const loading = !row || kind === 'loading';
@@ -264,17 +267,17 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     setAttr(rec.el, 'aria-level', row && row.depth !== undefined ? row.depth + 1 : null);
 
     if (detail && row) {
-      for (const cell of rec.cells.values()) this.release(cell);
+      for (const cell of rec.cells.values()) this.#release(cell);
       rec.cells.clear();
       rec.l.replaceChildren();
       rec.c.replaceChildren();
       rec.r.replaceChildren();
-      this.updateGroupLabel(rec, undefined, input);
-      this.drawDetail(rec, row);
+      this.#updateGroupLabel(rec, undefined, input);
+      this.#drawDetail(rec, row);
       return;
     }
-    if (rec.di) this.clearDetail(rec);
-    this.updateGroupLabel(rec, group && !pinned ? row : undefined, input);
+    if (rec.di) this.#clearDetail(rec);
+    this.#updateGroupLabel(rec, group && !pinned ? row : undefined, input);
 
     setStyle(rec.l, 'width', `${layout.leftWidth}px`);
     setStyle(rec.c, 'width', `${layout.centerWidth}px`);
@@ -318,7 +321,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
           cell.el.dataset.ci = String(info.ci);
           rec.cells.set(info.ci, cell);
         }
-        this.updateCell(cell, info, center, row, item, input, span);
+        this.#updateCell(cell, info, center, row, item, input, span);
         cells.push(cell.el);
       }
       syncChildren(node, cells);
@@ -328,13 +331,13 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     zone(layout.right, rec.r, false);
     for (const [key, cell] of Array.from(rec.cells)) {
       if (live.has(key)) continue;
-      this.release(cell);
+      this.#release(cell);
       rec.cells.delete(key);
     }
   }
 
   /** The panel of a master-detail row: the host's renderer, or the row as JSON. */
-  private drawDetail(rec: RowRec<T>, row: GridRow<T>): void {
+  #drawDetail(rec: RowRec<T>, row: GridRow<T>): void {
     if (!rec.di) {
       rec.di = el('div', 'di', { role: 'gridcell' });
       rec.el.appendChild(rec.di);
@@ -359,7 +362,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
   }
 
   /** Draws a group row's label once, held at the start edge while the row scrolls sideways. */
-  private updateGroupLabel(rec: RowRec<T>, row: GridRow<T> | undefined, input: BodyInput<T>): void {
+  #updateGroupLabel(rec: RowRec<T>, row: GridRow<T> | undefined, input: BodyInput<T>): void {
     if (!row) {
       if (rec.gov) {
         rec.gov.remove();
@@ -371,8 +374,8 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     const expanded = row.isExpanded ?? true;
     const field = row.groupField ? input.state.columns.find((c) => c.key === row.groupField)?.title ?? row.groupField : '';
     const blank = row.groupValue === null || row.groupValue === undefined || row.groupValue === '';
-    const value = blank ? this.ctx.t('blanks') : String(row.groupValue);
-    const count = this.ctx.num(row.groupChildCount ?? 0);
+    const value = blank ? this.#ctx.t('blanks') : String(row.groupValue);
+    const count = this.#ctx.num(row.groupChildCount ?? 0);
     const key = `${expanded}|${row.depth ?? 0}|${field}|${value}|${count}`;
     if (!rec.gov) {
       rec.gov = el('div', 'gov', { role: 'gridcell' });
@@ -382,7 +385,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     rec.govKey = key;
     const inner = el('span', 'gin');
     inner.style.paddingInlineStart = `${(row.depth ?? 0) * 18}px`;
-    const tog = el('button', 'tog', { type: 'button', tabindex: '-1', 'aria-label': this.ctx.t('toggleGroup'), 'aria-expanded': String(expanded) });
+    const tog = el('button', 'tog', { type: 'button', tabindex: '-1', 'aria-label': this.#ctx.t('toggleGroup'), 'aria-expanded': String(expanded) });
     tog.textContent = expanded ? '▾' : '▸';
     const label = el('span', 'glabel');
     if (field) {
@@ -399,7 +402,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     rec.gov.replaceChildren(inner);
   }
 
-  private fill(R: Renderers, host: HTMLElement, cell: CellRec<T>, drawer: Drawer, col: ColumnDef<T>, params: CellRendererParams<T>): void {
+  #fill(R: Renderers, host: HTMLElement, cell: CellRec<T>, drawer: Drawer, col: ColumnDef<T>, params: CellRendererParams<T>): void {
     if (drawer === 'mount') {
       if (cell.mounted !== col) {
         host.replaceChildren();
@@ -410,11 +413,11 @@ export class BodyRenderer<T extends Record<string, unknown>> {
       return;
     }
     if (drawer === 'render' && R.fillCustom(host, col, params)) return;
-    if (R.isBuiltIn(col)) R.fillBuiltIn(host, col, params.value, params.formattedValue, this.ctx.t);
+    if (R.isBuiltIn(col)) R.fillBuiltIn(host, col, params.value, params.formattedValue, this.#ctx.t);
     else host.textContent = params.formattedValue;
   }
 
-  private updateCell(
+  #updateCell(
     cell: CellRec<T>,
     info: ColInfo<T>,
     center: boolean,
@@ -424,11 +427,11 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     span: CellSpanInfo | undefined
   ): void {
     const rowIndex = item.index;
-    const pinned = this.pinned !== undefined;
+    const pinned = this.#pinned !== undefined;
     const { col } = info;
     const { state, rects, active, editing } = input;
     const node = cell.el;
-    node.id = `${this.idPrefix}-${rowIndex}-${info.ci}`;
+    node.id = `${this.#idPrefix}-${rowIndex}-${info.ci}`;
     setAttr(node, 'aria-colindex', info.ci + 1);
     let width = info.width;
     if (span && span.colSpan > 1) for (let k = 1; k < span.colSpan; k++) width += input.layout.cols[info.ci + k]?.width ?? 0;
@@ -470,7 +473,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
       setAttr(node, 'title', validation?.message ?? null);
       const shape = `sk|${skeletonWidth(rowIndex, info.ci)}`;
       if (cell.shape !== shape) {
-        this.release(cell);
+        this.#release(cell);
         const bar = el('span', 'sk');
         bar.style.width = `${skeletonWidth(rowIndex, info.ci)}%`;
         node.replaceChildren(bar);
@@ -484,8 +487,8 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     const isEditing = !pinned && editing !== null && editing.rowIndex === rowIndex && editing.colIndex === info.ci;
     if (isEditing) {
       if (!cell.editor) {
-        this.release(cell);
-        cell.editor = this.makeEditor(row, col, rowIndex, info.ci, editing.initial);
+        this.#release(cell);
+        cell.editor = this.#makeEditor(row, col, rowIndex, info.ci, editing.initial);
         node.replaceChildren(cell.editor);
         cell.shape = 'editor';
       }
@@ -510,7 +513,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     if (!fresh) {
       const raw = getCellValue(row, col);
       cell.formula = !pinned && typeof raw === 'string' && raw.startsWith('=');
-      const value = cell.formula ? this.ctx.evaluateCell(rowIndex, info.ci) : raw;
+      const value = cell.formula ? this.#ctx.evaluateCell(rowIndex, info.ci) : raw;
       // A formula still loading is shown as it is, not read as a number, a date or a tick
       cell.loading = cell.formula && value === FORMULA_LOADING;
       // A group row shows its label once, in the overlay, so the cells under it stay blank
@@ -522,7 +525,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
       // Colour wash on a changed value in the same row
       cell.flash = null;
       if (col.flashOnChange && !group && !cell.loading) {
-        if (!this.R) this.need();
+        if (!this.#R) this.#need();
         if (cell.flashRow === row.id && cell.flashVal !== value) cell.flash = Number(value) >= Number(cell.flashVal) ? 'up' : 'down';
         cell.flashRow = row.id;
         cell.flashVal = value;
@@ -532,8 +535,8 @@ export class BodyRenderer<T extends Record<string, unknown>> {
       }
       const plain = group || cell.loading;
       if (col.cellStyle || cell.styleKeys.length > 0) {
-        if (this.R) cell.styleKeys = this.R.applyCellStyle(node, cell.styleKeys, plain ? undefined : col.cellStyle?.(value, row));
-        else this.need();
+        if (this.#R) cell.styleKeys = this.#R.applyCellStyle(node, cell.styleKeys, plain ? undefined : col.cellStyle?.(value, row));
+        else this.#need();
       }
       cell.tip = !plain && col.tooltip ? col.tooltip(value, row) ?? null : null;
       cell.row = row;
@@ -547,13 +550,13 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     setAttr(node, 'title', validation?.message ?? cell.tip);
 
     let drawer: Drawer = group || cell.loading ? null : drawerOf(col);
-    const R = this.R;
+    const R = this.#R;
     // Until the renderers module loads, a cell that needs it shows its text
     if (drawer && !R) {
-      this.need();
+      this.#need();
       drawer = null;
     }
-    if (cell.mounted && (drawer !== 'mount' || cell.mounted !== col)) this.release(cell);
+    if (cell.mounted && (drawer !== 'mount' || cell.mounted !== col)) this.#release(cell);
 
     const master = info.ci === 0 && !pinned && row.kind === 'data' && state.masterDetail.enabled && (!state.masterDetail.isRowMaster || state.masterDetail.isRowMaster(row));
     const toggles = info.ci === 0 && !pinned && !group && (row.hasChildren === true || master);
@@ -561,16 +564,16 @@ export class BodyRenderer<T extends Record<string, unknown>> {
       const expanded = master ? state.expandedMasterRows.has(row.id) : row.isExpanded ?? true;
       const shape = `t|${expanded}|${row.depth ?? 0}|${master}|${drawer ? `g${cell.gen}` : text}`;
       if (cell.shape !== shape) {
-        this.release(cell);
+        this.#release(cell);
         const tog = el('button', 'tog', {
           type: 'button',
           tabindex: '-1',
-          'aria-label': this.ctx.t(master ? 'toggleDetail' : 'toggleGroup'),
+          'aria-label': this.#ctx.t(master ? 'toggleDetail' : 'toggleGroup'),
           'aria-expanded': String(expanded),
         });
         tog.textContent = expanded ? '▾' : '▸';
         const inner = el('span');
-        if (drawer) this.fill(R as Renderers, inner, cell, drawer, col, { value: cell.value, formattedValue: text, row, column: col, rowIndex, colIndex: info.ci });
+        if (drawer) this.#fill(R as Renderers, inner, cell, drawer, col, { value: cell.value, formattedValue: text, row, column: col, rowIndex, colIndex: info.ci });
         else inner.textContent = text;
         setStyle(node, 'padding-inline-start', `calc(var(--cg-cell-padding) + ${(row.depth ?? 0) * 18}px)`);
         node.replaceChildren(tog, inner);
@@ -580,37 +583,37 @@ export class BodyRenderer<T extends Record<string, unknown>> {
       const shape = drawer === 'built-in' ? `b|${(R as Renderers).builtInKey(col, cell.value, text)}` : `${drawer}|${cell.gen}`;
       if (cell.shape !== shape) {
         if (node.style.getPropertyValue('padding-inline-start')) node.style.removeProperty('padding-inline-start');
-        if (cell.shape.startsWith('t|')) this.release(cell);
-        this.fill(R as Renderers, node, cell, drawer, col, { value: cell.value, formattedValue: text, row, column: col, rowIndex, colIndex: info.ci });
+        if (cell.shape.startsWith('t|')) this.#release(cell);
+        this.#fill(R as Renderers, node, cell, drawer, col, { value: cell.value, formattedValue: text, row, column: col, rowIndex, colIndex: info.ci });
         cell.shape = shape;
       }
     } else if (col.dataType === 'boolean' && !group && !cell.loading) {
-      const checked = toBoolean(cell.formula ? this.ctx.evaluateCell(rowIndex, info.ci) : getCellValue(row, col));
-      const editable = !pinned && this.ctx.isEditable(col, row);
+      const checked = toBoolean(cell.formula ? this.#ctx.evaluateCell(rowIndex, info.ci) : getCellValue(row, col));
+      const editable = !pinned && this.#ctx.isEditable(col, row);
       const shape = `b|${checked}|${editable}`;
       if (cell.shape !== shape) {
-        this.release(cell);
+        this.#release(cell);
         const box = el('input', 'cell-check', { type: 'checkbox', tabindex: '-1', 'aria-label': col.title });
         box.checked = checked;
         box.disabled = !editable;
         // The cell record is current for whichever row and column it shows now
         box.addEventListener('change', () => {
-          if (cell.row && cell.col) this.ctx.setCellValue(cell.row, cell.col, box.checked);
-          this.ctx.focusGrid();
+          if (cell.row && cell.col) this.#ctx.setCellValue(cell.row, cell.col, box.checked);
+          this.#ctx.focusGrid();
         });
         if (node.style.getPropertyValue('padding-inline-start')) node.style.removeProperty('padding-inline-start');
         node.replaceChildren(box);
         cell.shape = shape;
       }
     } else if (cell.shape !== `p|${text}`) {
-      this.release(cell);
+      this.#release(cell);
       if (node.style.getPropertyValue('padding-inline-start')) node.style.removeProperty('padding-inline-start');
       node.textContent = text;
       cell.shape = `p|${text}`;
     }
     if (cell.flash) {
       if (R) R.addFlash(node, cell.flash === 'up');
-      else this.need();
+      else this.#need();
       cell.flash = null;
     }
   }

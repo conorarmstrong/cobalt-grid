@@ -131,14 +131,14 @@ export interface AIPromptAction<T = Record<string, unknown>> {
  * automatically routed through AuditGovernanceManager as a reviewable proposal.
  */
 export class AIPromptActionRegistry<T = Record<string, unknown>> {
-  private actions = new Map<string, AIPromptAction<T>>();
+  #actions = new Map<string, AIPromptAction<T>>();
 
   public register(action: AIPromptAction<T>): void {
-    this.actions.set(action.id, action);
+    this.#actions.set(action.id, action);
   }
 
   public list(): AIPromptAction<T>[] {
-    return Array.from(this.actions.values());
+    return Array.from(this.#actions.values());
   }
 
   public async execute(
@@ -146,7 +146,7 @@ export class AIPromptActionRegistry<T = Record<string, unknown>> {
     ctx: Omit<AIPromptActionContext<T>, 'schema'>,
     governance?: AuditGovernanceManager
   ): Promise<{ result: AIPromptActionResult; proposal?: GovernedProposal }> {
-    const action = this.actions.get(actionId);
+    const action = this.#actions.get(actionId);
     if (!action) throw new Error(`Unknown AI Prompt Action: ${actionId}`);
     const schema = generateAISchema(ctx.columns, ctx.rows);
     const result = await action.run({ ...ctx, schema });
@@ -168,26 +168,26 @@ export interface CellVisualStyle {
 }
 
 export class CellFormatStore {
-  private styles = new Map<string, CellVisualStyle>();
-  private merges = new Map<string, { colSpan: number; rowSpan: number }>();
+  #styles = new Map<string, CellVisualStyle>();
+  #merges = new Map<string, { colSpan: number; rowSpan: number }>();
 
-  private key(rowId: RowId, colKey: ColumnKey): string {
+  #key(rowId: RowId, colKey: ColumnKey): string {
     // \u0001 cannot appear in a typical id/key, so ("a::b","c") and ("a","b::c") stay distinct.
     return `${String(rowId)}\u0001${colKey}`;
   }
 
   public setCellStyle(rowId: RowId, colKey: ColumnKey, style: CellVisualStyle): void {
-    const k = this.key(rowId, colKey);
-    this.styles.set(k, { ...this.styles.get(k), ...style });
+    const k = this.#key(rowId, colKey);
+    this.#styles.set(k, { ...this.#styles.get(k), ...style });
   }
 
   public getCellStyle(rowId: RowId, colKey: ColumnKey): CellVisualStyle | undefined {
-    const style = this.styles.get(this.key(rowId, colKey));
+    const style = this.#styles.get(this.#key(rowId, colKey));
     return style ? { ...style } : undefined;
   }
 
   public clearCellStyle(rowId: RowId, colKey: ColumnKey): void {
-    this.styles.delete(this.key(rowId, colKey));
+    this.#styles.delete(this.#key(rowId, colKey));
   }
 
   public mergeCells(rowIndex: number, colIndex: number, rowSpan: number, colSpan: number): void {
@@ -195,18 +195,18 @@ export class CellFormatStore {
     const rs = toSpan(rowSpan);
     const cs = toSpan(colSpan);
     if (rs === 1 && cs === 1) {
-      this.merges.delete(`${rowIndex}:${colIndex}`);
+      this.#merges.delete(`${rowIndex}:${colIndex}`);
       return;
     }
-    this.merges.set(`${rowIndex}:${colIndex}`, { rowSpan: rs, colSpan: cs });
+    this.#merges.set(`${rowIndex}:${colIndex}`, { rowSpan: rs, colSpan: cs });
   }
 
   public unmergeCells(rowIndex: number, colIndex: number): void {
-    this.merges.delete(`${rowIndex}:${colIndex}`);
+    this.#merges.delete(`${rowIndex}:${colIndex}`);
   }
 
   public getMerge(rowIndex: number, colIndex: number): { colSpan: number; rowSpan: number } | undefined {
-    const m = this.merges.get(`${rowIndex}:${colIndex}`);
+    const m = this.#merges.get(`${rowIndex}:${colIndex}`);
     return m ? { ...m } : undefined;
   }
 }

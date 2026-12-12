@@ -64,12 +64,12 @@ export class HttpTransport implements Transport {
   protected readonly baseUrl: string;
   protected readonly table: string;
   protected readonly timers: Timers;
-  private readonly fetchFn: FetchLike;
-  private readonly headerSource?: HeaderSource;
-  private readonly credentials?: RequestCredentials;
-  private readonly timeoutMs: number;
-  private readonly controllers = new Set<AbortController>();
-  private closed = false;
+  readonly #fetchFn: FetchLike;
+  readonly #headerSource?: HeaderSource;
+  readonly #credentials?: RequestCredentials;
+  readonly #timeoutMs: number;
+  readonly #controllers = new Set<AbortController>();
+  #closed = false;
 
   constructor(options: HttpTransportOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, '');
@@ -77,10 +77,10 @@ export class HttpTransport implements Transport {
     if (!options.fetch && typeof globalThis.fetch !== 'function') {
       throw new Error('HttpTransport needs a fetch function');
     }
-    this.fetchFn = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
-    this.headerSource = options.headers;
-    this.credentials = options.credentials;
-    this.timeoutMs = options.timeoutMs ?? 30_000;
+    this.#fetchFn = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+    this.#headerSource = options.headers;
+    this.#credentials = options.credentials;
+    this.#timeoutMs = options.timeoutMs ?? 30_000;
     this.timers = options.timers ?? defaultTimers;
   }
 
@@ -89,7 +89,7 @@ export class HttpTransport implements Transport {
   }
 
   protected async extraHeaders(): Promise<Record<string, string>> {
-    const src = this.headerSource;
+    const src = this.#headerSource;
     if (!src) return {};
     return typeof src === 'function' ? await src() : src;
   }
@@ -122,9 +122,9 @@ export class HttpTransport implements Transport {
   }
 
   close(): void {
-    this.closed = true;
-    for (const c of this.controllers) c.abort();
-    this.controllers.clear();
+    this.#closed = true;
+    for (const c of this.#controllers) c.abort();
+    this.#controllers.clear();
   }
 
   protected async request<R extends { type: string }>(
@@ -134,7 +134,7 @@ export class HttpTransport implements Transport {
     body?: unknown,
     extraTimeoutMs = 0
   ): Promise<R> {
-    if (this.closed) throw new TransportError('closed', 'The transport is closed');
+    if (this.#closed) throw new TransportError('closed', 'The transport is closed');
     const headers: Record<string, string> = {
       'Cobalt-Protocol': String(PROTOCOL_VERSION),
       Accept: 'application/json',
@@ -143,28 +143,28 @@ export class HttpTransport implements Transport {
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
     const controller = new AbortController();
-    this.controllers.add(controller);
+    this.#controllers.add(controller);
     let timedOut = false;
     const timer = this.timers.setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, this.timeoutMs + extraTimeoutMs);
+    }, this.#timeoutMs + extraTimeoutMs);
 
     let res: Response;
     try {
-      res = await this.fetchFn(url, {
+      res = await this.#fetchFn(url, {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        credentials: this.credentials,
+        credentials: this.#credentials,
         cache: 'no-store',
         signal: controller.signal,
       });
     } catch (err) {
       this.timers.clearTimeout(timer);
-      this.controllers.delete(controller);
+      this.#controllers.delete(controller);
       if (timedOut) throw new TransportError('timeout', `Request timed out: ${method} ${url}`);
-      if (this.closed) throw new TransportError('closed', 'The transport is closed');
+      if (this.#closed) throw new TransportError('closed', 'The transport is closed');
       throw new TransportError('network', err instanceof Error ? err.message : 'Network error');
     }
 
@@ -174,10 +174,10 @@ export class HttpTransport implements Transport {
         json = await res.json();
       } catch {
         if (timedOut) throw new TransportError('timeout', `Request timed out: ${method} ${url}`);
-        if (this.closed) throw new TransportError('closed', 'The transport is closed');
+        if (this.#closed) throw new TransportError('closed', 'The transport is closed');
         json = undefined;
       }
-      if (res.status !== 200) throw this.toError(res, json);
+      if (res.status !== 200) throw this.#toError(res, json);
       const types = Array.isArray(expect) ? expect : [expect];
       const type = (json as { type?: unknown } | null | undefined)?.type;
       if (typeof type !== 'string' || !types.includes(type)) {
@@ -188,11 +188,11 @@ export class HttpTransport implements Transport {
       return json as R;
     } finally {
       this.timers.clearTimeout(timer);
-      this.controllers.delete(controller);
+      this.#controllers.delete(controller);
     }
   }
 
-  private toError(res: Response, json: unknown): TransportError {
+  #toError(res: Response, json: unknown): TransportError {
     const retryHeader = res.headers.get('Retry-After');
     const parsed = retryHeader === null ? NaN : Number(retryHeader);
     const retryAfter = Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;

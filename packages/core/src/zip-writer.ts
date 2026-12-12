@@ -50,21 +50,21 @@ const DOS_DATE = 0x0021; // 1980-01-01
 const FLAG_DESCRIPTOR_UTF8 = 0x0808;
 
 export class ZipStreamWriter {
-  private readonly encoder = new TextEncoder();
-  private readonly forced: boolean;
-  private readonly limit: number;
-  private readonly central: CentralEntry[] = [];
-  private offset = 0;
-  private current: CentralEntry | null = null;
-  private crcState = 0xffffffff;
+  readonly #encoder = new TextEncoder();
+  readonly #forced: boolean;
+  readonly #limit: number;
+  readonly #central: CentralEntry[] = [];
+  #offset = 0;
+  #current: CentralEntry | null = null;
+  #crcState = 0xffffffff;
 
   constructor(options: ZipStreamOptions = {}) {
-    this.forced = options.zip64 ?? false;
-    this.limit = options.limit ?? MAX_U32;
+    this.#forced = options.zip64 ?? false;
+    this.#limit = options.limit ?? MAX_U32;
   }
 
-  private count(bytes: Uint8Array): Uint8Array {
-    this.offset += bytes.length;
+  #count(bytes: Uint8Array): Uint8Array {
+    this.#offset += bytes.length;
     return bytes;
   }
 
@@ -73,9 +73,9 @@ export class ZipStreamWriter {
    * lets it grow past 4 GiB. Without it, and without the writer option, such an entry throws.
    */
   begin(name: string, method: 0 | 8, zip64 = false): Uint8Array {
-    if (this.current) throw new Error('ZIP entry already open');
-    const wide = this.forced || zip64;
-    const nameBytes = this.encoder.encode(name);
+    if (this.#current) throw new Error('ZIP entry already open');
+    const wide = this.#forced || zip64;
+    const nameBytes = this.#encoder.encode(name);
     const extraLen = wide ? 20 : 0;
     const header = new Uint8Array(30 + nameBytes.length + extraLen);
     const v = new DataView(header.buffer);
@@ -96,38 +96,38 @@ export class ZipStreamWriter {
       v.setUint16(at, 0x0001, true);
       v.setUint16(at + 2, 16, true);
     }
-    this.current = {
+    this.#current = {
       nameBytes,
       method,
       crc: 0,
       comp: 0,
       size: 0,
-      offset: this.offset,
+      offset: this.#offset,
       localZip64: wide,
     };
-    this.crcState = 0xffffffff;
-    return this.count(header);
+    this.#crcState = 0xffffffff;
+    return this.#count(header);
   }
 
   /** Records a chunk. `raw` is the uncompressed data and `body` what goes into the archive. */
   track(raw: Uint8Array, body: Uint8Array): Uint8Array {
-    const e = this.current;
+    const e = this.#current;
     if (!e) throw new Error('No ZIP entry open');
-    this.crcState = crc32Update(this.crcState, raw);
+    this.#crcState = crc32Update(this.#crcState, raw);
     e.size += raw.length;
     e.comp += body.length;
     // The local header is already written. Without a ZIP64 field in it, a 64-bit descriptor would be inconsistent.
-    if (!e.localZip64 && (e.size > this.limit || e.comp > this.limit)) {
+    if (!e.localZip64 && (e.size > this.#limit || e.comp > this.#limit)) {
       throw new Error(`ZIP entry "${new TextDecoder().decode(e.nameBytes)}" is larger than 4 GiB. Set zip64: true to write it`);
     }
-    return this.count(body);
+    return this.#count(body);
   }
 
   /** Ends the entry. Returns its data descriptor. */
   end(): Uint8Array {
-    const e = this.current;
+    const e = this.#current;
     if (!e) throw new Error('No ZIP entry open');
-    e.crc = (this.crcState ^ 0xffffffff) >>> 0;
+    e.crc = (this.#crcState ^ 0xffffffff) >>> 0;
     // The descriptor is 8 bytes wide only when the local header announced ZIP64.
     const wide = e.localZip64;
     const out = new Uint8Array(wide ? 24 : 16);
@@ -141,19 +141,19 @@ export class ZipStreamWriter {
       v.setUint32(8, e.comp, true);
       v.setUint32(12, e.size, true);
     }
-    this.central.push(e);
-    this.current = null;
-    return this.count(out);
+    this.#central.push(e);
+    this.#current = null;
+    return this.#count(out);
   }
 
   /** Returns the central directory and end records. */
   finish(): Uint8Array {
-    if (this.current) throw new Error('ZIP entry still open');
-    const cdOffset = this.offset;
+    if (this.#current) throw new Error('ZIP entry still open');
+    const cdOffset = this.#offset;
     const parts: Uint8Array[] = [];
     let cdSize = 0;
-    for (const e of this.central) {
-      const big = this.forced || e.localZip64 || e.size > this.limit || e.comp > this.limit || e.offset > this.limit;
+    for (const e of this.#central) {
+      const big = this.#forced || e.localZip64 || e.size > this.#limit || e.comp > this.#limit || e.offset > this.#limit;
       const extraLen = big ? 28 : 0;
       const h = new Uint8Array(46 + e.nameBytes.length + extraLen);
       const v = new DataView(h.buffer);
@@ -181,9 +181,9 @@ export class ZipStreamWriter {
       parts.push(h);
       cdSize += h.length;
     }
-    const n = this.central.length;
+    const n = this.#central.length;
     const needZip64 =
-      this.forced || n > Math.min(MAX_U16, this.limit) || cdSize > this.limit || cdOffset > this.limit;
+      this.#forced || n > Math.min(MAX_U16, this.#limit) || cdSize > this.#limit || cdOffset > this.#limit;
     if (needZip64) {
       const rec = new Uint8Array(56 + 20);
       const v = new DataView(rec.buffer);
@@ -215,6 +215,6 @@ export class ZipStreamWriter {
       out.set(p, pos);
       pos += p.length;
     }
-    return this.count(out);
+    return this.#count(out);
   }
 }

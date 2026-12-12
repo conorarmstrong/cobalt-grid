@@ -57,7 +57,11 @@ export interface EditHost<T extends Record<string, unknown>> {
 export class EditController<T extends Record<string, unknown>> {
   public readonly history = new HistoryManager(100);
 
-  constructor(private host: EditHost<T>) {}
+  #host: EditHost<T>;
+
+  constructor(host: EditHost<T>) {
+    this.#host = host;
+  }
 
   public get canUndo(): boolean {
     return this.history.canUndo();
@@ -67,43 +71,43 @@ export class EditController<T extends Record<string, unknown>> {
     return this.history.canRedo();
   }
 
-  private editable(col: ColumnDef<T> | undefined, row: GridRow<T> | undefined): row is GridRow<T> {
+  #editable(col: ColumnDef<T> | undefined, row: GridRow<T> | undefined): row is GridRow<T> {
     if (!col || !row || row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading') return false;
     // A server-side source that takes no edits would have them reported and then lost
-    const ss = this.host.engine.getState().serverSide;
-    return (!ss.enabled || Boolean(ss.editable)) && this.host.isEditable(col, row);
+    const ss = this.#host.engine.getState().serverSide;
+    return (!ss.enabled || Boolean(ss.editable)) && this.#host.isEditable(col, row);
   }
 
-  private record(label: string, mutations: CellMutation[]): void {
+  #record(label: string, mutations: CellMutation[]): void {
     const entry = this.history.push(label, mutations);
-    if (entry) entry.stamp = this.host.engine.trackExternalChanges(mutations);
-    this.host.historyChanged();
+    if (entry) entry.stamp = this.#host.engine.trackExternalChanges(mutations);
+    this.#host.historyChanged();
   }
 
-  private changed(mutations: CellMutation[], source: string): void {
-    this.host.runValidation(mutations.map((m) => m.rowId));
-    this.host.emit('cobalt-cells-changed', { changes: mutations, source });
+  #changed(mutations: CellMutation[], source: string): void {
+    this.#host.runValidation(mutations.map((m) => m.rowId));
+    this.#host.emit('cobalt-cells-changed', { changes: mutations, source });
   }
 
   /** Stores one value from the user. Does nothing when the cell already holds it. */
   public commit(row: GridRow<T>, col: ColumnDef<T>, typed: unknown, label = 'Cell Edit'): void {
-    const { engine } = this.host;
-    const value = this.host.bind(typed);
+    const { engine } = this.#host;
+    const value = this.#host.bind(typed);
     const before = row.formulas?.[col.key] ?? getCellValue(row, col);
     if (before === value) return;
     engine.updateCell(row.id, col.key, value);
     const mutation: CellMutation = { rowId: row.id, colKey: col.key, before, after: value };
-    this.record(label, [mutation]);
-    this.host.runValidation([row.id]);
-    this.host.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
-    this.host.emit('cobalt-cells-changed', { changes: [mutation], source: 'edit' });
+    this.#record(label, [mutation]);
+    this.#host.runValidation([row.id]);
+    this.#host.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
+    this.#host.emit('cobalt-cells-changed', { changes: [mutation], source: 'edit' });
   }
 
   // ---------- Paste ----------
 
   /** Pastes tab-separated text with its top left cell at a visible position. */
   public pasteAt(startRowIndex: number, startColIndex: number, text: string): PasteResult {
-    const { engine } = this.host;
+    const { engine } = this.#host;
     const matrix = parseClipboardMatrix(text);
     const s = engine.getState();
     const mutations: CellMutation[] = [];
@@ -117,12 +121,12 @@ export class EditController<T extends Record<string, unknown>> {
       }
       cells.forEach((pasted, dc) => {
         const col = s.visibleColumns[startColIndex + dc];
-        if (!this.editable(col, row)) {
+        if (!this.#editable(col, row)) {
           result.skipped++;
           return;
         }
         const plain = GUARDED_LOOKALIKE.test(pasted) ? pasted.slice(1) : pasted;
-        const coerced = this.host.bind(coercePastedValue(plain, col));
+        const coerced = this.#host.bind(coercePastedValue(plain, col));
         result.applied++;
         if (isUnreadableEntry(coerced, col)) result.unparsed++;
         const before = row.formulas?.[col.key] ?? getCellValue(row, col);
@@ -133,34 +137,34 @@ export class EditController<T extends Record<string, unknown>> {
     });
     engine.updateCells(updates);
     if (mutations.length > 0) {
-      this.record('Paste', mutations);
-      this.changed(mutations, 'paste');
+      this.#record('Paste', mutations);
+      this.#changed(mutations, 'paste');
     }
     return result;
   }
 
   /** Pastes at the last selected range. One value fills the whole range. */
   public pasteText(text: string): PasteResult | null {
-    const s = this.host.engine.getState();
+    const s = this.#host.engine.getState();
     const target = s.selectionRanges.at(-1);
     if (!text || !target) return null;
     const rect = normalizeRect(target);
     const matrix = parseClipboardMatrix(text);
     let result: PasteResult;
     if (matrix.length === 1 && matrix[0].length === 1 && (rect.r1 > rect.r0 || rect.c1 > rect.c0)) {
-      const line = new Array(rect.c1 - rect.c0 + 1).fill(this.single(matrix[0][0])).join('\t');
+      const line = new Array(rect.c1 - rect.c0 + 1).fill(this.#single(matrix[0][0])).join('\t');
       result = this.pasteAt(rect.r0, rect.c0, new Array(Math.min(rect.r1 - rect.r0 + 1, 50_000)).fill(line).join('\n'));
     } else {
       result = this.pasteAt(rect.r0, rect.c0, text);
     }
-    this.host.emit('cobalt-paste', { ...result });
+    this.#host.emit('cobalt-paste', { ...result });
     if (result.skipped > 0 || result.unparsed > 0) {
-      this.host.notify(this.host.t('pasteNotice', { ...result }));
+      this.#host.notify(this.#host.t('pasteNotice', { ...result }));
     }
     return result;
   }
 
-  private single(value: string): string {
+  #single(value: string): string {
     return serializeRangeToTSV({ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }, () => value);
   }
 
@@ -168,7 +172,7 @@ export class EditController<T extends Record<string, unknown>> {
 
   /** Blanks every editable cell in the ranges as one step. Cut uses this too. */
   public clear(ranges: CellRange[], label = 'Clear Cells'): void {
-    const s = this.host.engine.getState();
+    const s = this.#host.engine.getState();
     const mutations: CellMutation[] = [];
     const updates: CellUpdate[] = [];
     const seen = new Set<string>();
@@ -179,7 +183,7 @@ export class EditController<T extends Record<string, unknown>> {
         if (!row || row.kind === 'group' || row.kind === 'detail') continue;
         for (let c = n.c0; c <= n.c1; c++) {
           const col = s.visibleColumns[c];
-          if (!this.editable(col, row)) continue;
+          if (!this.#editable(col, row)) continue;
           const key = `${String(row.id)}\u0000${col.key}`;
           if (seen.has(key)) continue;
           seen.add(key);
@@ -193,31 +197,31 @@ export class EditController<T extends Record<string, unknown>> {
       }
     }
     if (mutations.length === 0) return;
-    this.host.engine.updateCells(updates);
-    this.record(label, mutations);
-    this.changed(mutations, 'clear');
+    this.#host.engine.updateCells(updates);
+    this.#record(label, mutations);
+    this.#changed(mutations, 'clear');
   }
 
   /** Fills `target` from `source` the way a spreadsheet does: series continue, anything else repeats. */
   public smartFill(source: CellRange, target: CellRange): void {
-    const { engine } = this.host;
+    const { engine } = this.#host;
     const s = engine.getState();
-    const filled = computeSmartFill(source, target, (r, c) => this.host.rawAt(r, c));
+    const filled = computeSmartFill(source, target, (r, c) => this.#host.rawAt(r, c));
     const mutations: CellMutation[] = [];
     const updates: CellUpdate[] = [];
     for (const item of filled) {
       const row = s.visibleRows[item.rowIndex];
       const col = s.visibleColumns[item.colIndex];
-      if (!this.editable(col, row)) continue;
+      if (!this.#editable(col, row)) continue;
       const before = row.formulas?.[col.key] ?? getCellValue(row, col);
-      const value = this.host.bind(item.value);
+      const value = this.#host.bind(item.value);
       updates.push({ rowId: row.id, colKey: col.key, value });
       mutations.push({ rowId: row.id, colKey: col.key, before, after: value });
     }
     engine.updateCells(updates);
     if (mutations.length > 0) {
-      this.record('Smart Fill', mutations);
-      this.changed(mutations, 'fill');
+      this.#record('Smart Fill', mutations);
+      this.#changed(mutations, 'fill');
     }
   }
 
@@ -237,7 +241,7 @@ export class EditController<T extends Record<string, unknown>> {
   /** Adds a blank row at a position in `rawRows`, as one step. Returns its key. */
   public insertRow(index?: number): RowId | null {
     try {
-      return this.host.engine.addRow({} as T, index, 'ui').id;
+      return this.#host.engine.addRow({} as T, index, 'ui').id;
     } catch {
       return null;
     }
@@ -246,8 +250,8 @@ export class EditController<T extends Record<string, unknown>> {
   /** Removes rows by key as one step. */
   public deleteRows(rowIds: RowId[]): void {
     if (rowIds.length === 0) return;
-    this.host.engine.removeRows(rowIds, 'ui');
-    this.reselect([]);
+    this.#host.engine.removeRows(rowIds, 'ui');
+    this.#reselect([]);
   }
 
   /** Row adds, removes and moves made here become steps. Undo, redo and remote changes do not. */
@@ -265,17 +269,17 @@ export class EditController<T extends Record<string, unknown>> {
     const removes = event.removed.length;
     const kind = event.moved.length > 0 && adds + removes === 0 ? 'move' : removes === 0 ? 'add' : adds === 0 ? 'remove' : 'mixed';
     this.history.pushRows(kind === 'move' ? 'Move Row' : kind === 'add' ? 'Add Rows' : kind === 'remove' ? 'Delete Rows' : 'Change Rows', changes);
-    this.host.historyChanged();
+    this.#host.historyChanged();
   }
 
   /** Puts the selection somewhere sensible after rows came back or went away */
-  private reselect(focusIds: RowId[]): void {
-    const { engine } = this.host;
+  #reselect(focusIds: RowId[]): void {
+    const { engine } = this.#host;
     const s = engine.getState();
     const col = Math.min(s.activeCell?.colIndex ?? 0, Math.max(0, s.visibleColumns.length - 1));
     const idx = focusIds.length > 0 ? s.visibleRows.findIndex((r) => r.id === focusIds[0]) : -1;
     if (idx >= 0) {
-      if (this.host.rowSelection()) engine.setSelectedRowIds(focusIds);
+      if (this.#host.rowSelection()) engine.setSelectedRowIds(focusIds);
       engine.setActiveCell({ rowIndex: idx, colIndex: col });
       return;
     }
@@ -289,8 +293,8 @@ export class EditController<T extends Record<string, unknown>> {
 
   // ---------- Undo and redo ----------
 
-  private applyRowChanges(changes: RowChange[], forward: boolean, source: 'undo' | 'redo'): void {
-    const { engine } = this.host;
+  #applyRowChanges(changes: RowChange[], forward: boolean, source: 'undo' | 'redo'): void {
+    const { engine } = this.#host;
     const adds = changes.filter((c): c is Extract<RowChange, { kind: 'add' }> => c.kind === 'add');
     const removes = changes.filter((c): c is Extract<RowChange, { kind: 'remove' }> => c.kind === 'remove');
     const moves = changes.filter((c): c is Extract<RowChange, { kind: 'move' }> => c.kind === 'move');
@@ -309,28 +313,28 @@ export class EditController<T extends Record<string, unknown>> {
       const target = raw[Math.min(forward ? m.toIndex : m.fromIndex, raw.length - 1)];
       if (target && engine.moveRow(m.rowId, target.id, source)) focus.push(m.rowId);
     }
-    this.reselect(focus);
+    this.#reselect(focus);
   }
 
   /** A step's cell counts as stale when someone else changed it since the step was recorded. */
-  private stale = (m: CellMutation, entry: { stamp?: number }): boolean =>
-    entry.stamp !== undefined && this.host.engine.changedExternallySince(m.rowId, m.colKey, entry.stamp);
+  #stale = (m: CellMutation, entry: { stamp?: number }): boolean =>
+    entry.stamp !== undefined && this.#host.engine.changedExternallySince(m.rowId, m.colKey, entry.stamp);
 
-  private reportDropped(dropped: CellMutation[] | undefined): void {
+  #reportDropped(dropped: CellMutation[] | undefined): void {
     for (const m of dropped ?? []) {
-      this.host.engine.rejectChange({ rowId: m.rowId, colKey: m.colKey }, { code: 'undo_dropped', message: this.host.t('undoDropped') });
+      this.#host.engine.rejectChange({ rowId: m.rowId, colKey: m.colKey }, { code: 'undo_dropped', message: this.#host.t('undoDropped') });
     }
   }
 
   /** Reverses the last step. Does nothing when there is none. */
   public undo(): void {
-    const { engine } = this.host;
-    const entry = this.history.undo(this.stale);
-    this.host.historyChanged();
+    const { engine } = this.#host;
+    const entry = this.history.undo(this.#stale);
+    this.#host.historyChanged();
     if (!entry) return;
-    this.reportDropped(entry.dropped);
+    this.#reportDropped(entry.dropped);
     if (entry.mutations.length === 0 && !entry.rowChanges) return;
-    if (entry.rowChanges) this.applyRowChanges(entry.rowChanges, false, 'undo');
+    if (entry.rowChanges) this.#applyRowChanges(entry.rowChanges, false, 'undo');
     const updates: CellUpdate[] = [];
     for (let i = entry.mutations.length - 1; i >= 0; i--) {
       const m = entry.mutations[i];
@@ -338,20 +342,20 @@ export class EditController<T extends Record<string, unknown>> {
     }
     engine.updateCells(updates);
     entry.stamp = engine.trackExternalChanges(entry.mutations);
-    if (entry.mutations.length > 0) this.changed(entry.mutations, 'undo');
+    if (entry.mutations.length > 0) this.#changed(entry.mutations, 'undo');
   }
 
   /** Does the last undone step again. Does nothing when there is none. */
   public redo(): void {
-    const { engine } = this.host;
-    const entry = this.history.redo(this.stale);
-    this.host.historyChanged();
+    const { engine } = this.#host;
+    const entry = this.history.redo(this.#stale);
+    this.#host.historyChanged();
     if (!entry) return;
-    this.reportDropped(entry.dropped);
+    this.#reportDropped(entry.dropped);
     if (entry.mutations.length === 0 && !entry.rowChanges) return;
-    if (entry.rowChanges) this.applyRowChanges(entry.rowChanges, true, 'redo');
+    if (entry.rowChanges) this.#applyRowChanges(entry.rowChanges, true, 'redo');
     engine.updateCells(entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after })));
     entry.stamp = engine.trackExternalChanges(entry.mutations);
-    if (entry.mutations.length > 0) this.changed(entry.mutations, 'redo');
+    if (entry.mutations.length > 0) this.#changed(entry.mutations, 'redo');
   }
 }

@@ -18,24 +18,24 @@ export interface BackoffOptions {
 const MAX_RETRY_AFTER_MS = 5 * 60_000;
 
 export class Backoff {
-  private failures = 0;
-  private readonly initialMs: number;
-  private readonly maxMs: number;
-  private readonly jitter: number;
-  private readonly random: () => number;
+  #failures = 0;
+  readonly #initialMs: number;
+  readonly #maxMs: number;
+  readonly #jitter: number;
+  readonly #random: () => number;
 
   constructor(options: BackoffOptions = {}) {
-    this.initialMs = options.initialMs ?? 1000;
-    this.maxMs = options.maxMs ?? 30_000;
-    this.jitter = options.jitter ?? 0.2;
-    this.random = options.random ?? Math.random;
+    this.#initialMs = options.initialMs ?? 1000;
+    this.#maxMs = options.maxMs ?? 30_000;
+    this.#jitter = options.jitter ?? 0.2;
+    this.#random = options.random ?? Math.random;
   }
 
   /** Record a failure and return how long to wait before the next try. */
   failure(retryAfterSeconds?: number): number {
-    const base = Math.min(this.initialMs * 2 ** this.failures, this.maxMs);
-    this.failures++;
-    const spread = 1 + (this.random() * 2 - 1) * this.jitter;
+    const base = Math.min(this.#initialMs * 2 ** this.#failures, this.#maxMs);
+    this.#failures++;
+    const spread = 1 + (this.#random() * 2 - 1) * this.#jitter;
     let wait = base * spread;
     if (retryAfterSeconds !== undefined && retryAfterSeconds > 0) {
       wait = Math.max(wait, Math.min(retryAfterSeconds * 1000, MAX_RETRY_AFTER_MS));
@@ -44,10 +44,10 @@ export class Backoff {
   }
 
   success(): void {
-    this.failures = 0;
+    this.#failures = 0;
   }
 
   get failureCount(): number {
-    return this.failures;
+    return this.#failures;
   }
 }

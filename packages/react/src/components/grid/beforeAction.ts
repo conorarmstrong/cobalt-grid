@@ -64,8 +64,8 @@ export function guardEngine<T>(engine: GridEngine<T>, getHandler: () => BeforeAc
   };
   const wrapped = new Map<string | symbol, unknown>();
   return new Proxy(engine, {
-    get(target, prop, receiver) {
-      const value = Reflect.get(target, prop, receiver) as unknown;
+    get(target, prop) {
+      const value = Reflect.get(target, prop) as unknown;
       if (typeof value !== 'function') return value;
       const cached = wrapped.get(prop);
       // The engine's methods do not change, so one wrapper each keeps their identity steady

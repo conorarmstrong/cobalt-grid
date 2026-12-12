@@ -28,34 +28,34 @@ const WIDE_RANGE = 64;
  */
 export class RecalcCache {
   readonly values = new Map<number, unknown>();
-  private precedents = new Map<number, Precedents>();
-  private cellDependents = new Map<number, Set<number>>();
-  private ranges = new Map<string, RangeEntry>();
-  private rangesByCol = new Map<number, Set<RangeEntry>>();
-  private wideRanges = new Set<RangeEntry>();
+  #precedents = new Map<number, Precedents>();
+  #cellDependents = new Map<number, Set<number>>();
+  #ranges = new Map<string, RangeEntry>();
+  #rangesByCol = new Map<number, Set<RangeEntry>>();
+  #wideRanges = new Set<RangeEntry>();
   /** Cells whose last evaluation reached a volatile function or a cycle. They are not cached. */
-  private uncachedCells = new Set<number>();
-  private rowStamps = new Map<string, number>();
-  private resetStamp = 0;
-  private stamp = 0;
+  #uncachedCells = new Set<number>();
+  #rowStamps = new Map<string, number>();
+  #resetStamp = 0;
+  #stamp = 0;
 
   /** A number for a row that changes whenever a formula result in it may have changed. */
   rowVersion(rowId: unknown): number {
-    const own = this.rowStamps.get(String(rowId));
-    return own !== undefined && own > this.resetStamp ? own : this.resetStamp;
+    const own = this.#rowStamps.get(String(rowId));
+    return own !== undefined && own > this.#resetStamp ? own : this.#resetStamp;
   }
 
   /** Drops everything. Every row reads as changed. */
   reset(): void {
     this.values.clear();
-    this.precedents.clear();
-    this.cellDependents.clear();
-    this.ranges.clear();
-    this.rangesByCol.clear();
-    this.wideRanges.clear();
-    this.uncachedCells.clear();
-    this.rowStamps.clear();
-    this.resetStamp = ++this.stamp;
+    this.#precedents.clear();
+    this.#cellDependents.clear();
+    this.#ranges.clear();
+    this.#rangesByCol.clear();
+    this.#wideRanges.clear();
+    this.#uncachedCells.clear();
+    this.#rowStamps.clear();
+    this.#resetStamp = ++this.#stamp;
   }
 
   /** Records what a cell reads, replacing any earlier record for it. */
@@ -64,58 +64,58 @@ export class RecalcCache {
     cells: ReadonlyArray<{ row: number; col: number }>,
     ranges: ReadonlyArray<{ r1: number; r2: number; c1: number; c2: number }>
   ): void {
-    this.clearPrecedents(cell);
+    this.#clearPrecedents(cell);
     const cellKeys: number[] = [];
     for (const c of cells) {
       const k = c.row * CELL_SPAN + c.col;
       cellKeys.push(k);
-      let set = this.cellDependents.get(k);
-      if (!set) this.cellDependents.set(k, (set = new Set()));
+      let set = this.#cellDependents.get(k);
+      if (!set) this.#cellDependents.set(k, (set = new Set()));
       set.add(cell);
     }
     const rangeKeys: string[] = [];
     for (const r of ranges) {
       const rk = `${r.r1}:${r.c1}:${r.r2}:${r.c2}`;
       rangeKeys.push(rk);
-      let entry = this.ranges.get(rk);
+      let entry = this.#ranges.get(rk);
       if (!entry) {
         entry = { ...r, dependents: new Set() };
-        this.ranges.set(rk, entry);
-        if (r.c2 - r.c1 >= WIDE_RANGE) this.wideRanges.add(entry);
+        this.#ranges.set(rk, entry);
+        if (r.c2 - r.c1 >= WIDE_RANGE) this.#wideRanges.add(entry);
         else {
           for (let c = r.c1; c <= r.c2; c++) {
-            let bucket = this.rangesByCol.get(c);
-            if (!bucket) this.rangesByCol.set(c, (bucket = new Set()));
+            let bucket = this.#rangesByCol.get(c);
+            if (!bucket) this.#rangesByCol.set(c, (bucket = new Set()));
             bucket.add(entry);
           }
         }
       }
       entry.dependents.add(cell);
     }
-    this.precedents.set(cell, { cells: cellKeys, ranges: rangeKeys });
+    this.#precedents.set(cell, { cells: cellKeys, ranges: rangeKeys });
   }
 
-  private clearPrecedents(cell: number): void {
-    const old = this.precedents.get(cell);
+  #clearPrecedents(cell: number): void {
+    const old = this.#precedents.get(cell);
     if (!old) return;
-    this.precedents.delete(cell);
+    this.#precedents.delete(cell);
     for (const k of old.cells) {
-      const set = this.cellDependents.get(k);
+      const set = this.#cellDependents.get(k);
       if (!set) continue;
       set.delete(cell);
-      if (set.size === 0) this.cellDependents.delete(k);
+      if (set.size === 0) this.#cellDependents.delete(k);
     }
     for (const rk of old.ranges) {
-      const entry = this.ranges.get(rk);
+      const entry = this.#ranges.get(rk);
       if (!entry) continue;
       entry.dependents.delete(cell);
       if (entry.dependents.size > 0) continue;
-      this.ranges.delete(rk);
-      this.wideRanges.delete(entry);
+      this.#ranges.delete(rk);
+      this.#wideRanges.delete(entry);
       for (let c = entry.c1; c <= entry.c2 && c - entry.c1 < WIDE_RANGE; c++) {
-        const bucket = this.rangesByCol.get(c);
+        const bucket = this.#rangesByCol.get(c);
         bucket?.delete(entry);
-        if (bucket && bucket.size === 0) this.rangesByCol.delete(c);
+        if (bucket && bucket.size === 0) this.#rangesByCol.delete(c);
       }
     }
   }
@@ -137,9 +137,9 @@ export class RecalcCache {
     for (const [k, v] of results) {
       if (volatile || unsafe) {
         this.values.delete(k);
-        this.uncachedCells.add(k);
+        this.#uncachedCells.add(k);
       } else {
-        this.uncachedCells.delete(k);
+        this.#uncachedCells.delete(k);
         this.values.set(k, v);
       }
     }
@@ -147,7 +147,7 @@ export class RecalcCache {
 
   /** Stores one result, for a formula that returned an array. */
   storeOne(cell: number, value: unknown): void {
-    this.uncachedCells.delete(cell);
+    this.#uncachedCells.delete(cell);
     this.values.set(cell, value);
   }
 
@@ -159,13 +159,13 @@ export class RecalcCache {
     const dropped = new Set<number>(changed);
     for (const k of changed) {
       // A new formula reads new cells, so its old record goes
-      this.clearPrecedents(k);
-      this.uncachedCells.delete(k);
+      this.#clearPrecedents(k);
+      this.#uncachedCells.delete(k);
     }
     const queue = changed.slice();
     while (queue.length > 0) {
       const k = queue.pop() as number;
-      const direct = this.cellDependents.get(k);
+      const direct = this.#cellDependents.get(k);
       if (direct) {
         for (const d of direct) {
           if (!dropped.has(d)) {
@@ -185,15 +185,15 @@ export class RecalcCache {
           }
         }
       };
-      this.rangesByCol.get(col)?.forEach(hit);
-      this.wideRanges.forEach(hit);
+      this.#rangesByCol.get(col)?.forEach(hit);
+      this.#wideRanges.forEach(hit);
     }
     let count = 0;
     for (const k of dropped) if (this.values.delete(k)) count++;
-    const stamp = ++this.stamp;
-    for (const k of dropped) this.rowStamps.set(String(rowIdAt(Math.floor(k / CELL_SPAN))), stamp);
+    const stamp = ++this.#stamp;
+    for (const k of dropped) this.#rowStamps.set(String(rowIdAt(Math.floor(k / CELL_SPAN))), stamp);
     // Cells that are not cached may change on any edit
-    for (const k of this.uncachedCells) this.rowStamps.set(String(rowIdAt(Math.floor(k / CELL_SPAN))), stamp);
+    for (const k of this.#uncachedCells) this.#rowStamps.set(String(rowIdAt(Math.floor(k / CELL_SPAN))), stamp);
     return count;
   }
 }

@@ -23,19 +23,25 @@ export const CHROME_CSS = `
 
 /** The row of group bands above the header row. */
 export class BandRow<T extends Record<string, unknown>> {
-  private row: Zones = makeRow('hrow brow', 'row');
-  private bands = new Map<string, HTMLElement>();
+  #row: Zones = makeRow('hrow brow', 'row');
+  #bands = new Map<string, HTMLElement>();
 
-  constructor(private ctx: GridContext<T>, private hooks: HeaderHooks<T>) {}
+  #ctx: GridContext<T>;
+  #hooks: HeaderHooks<T>;
+
+  constructor(ctx: GridContext<T>, hooks: HeaderHooks<T>) {
+    this.#ctx = ctx;
+    this.#hooks = hooks;
+  }
 
   public update(input: HeaderInput<T>, parent: HTMLElement, before: HTMLElement): void {
     const { layout, state } = input;
     const all = bandsOf(layout);
-    const { row } = this;
+    const row = this.#row;
     if (!all.some((b) => b.name)) {
       if (row.row.isConnected) {
         row.row.remove();
-        this.bands.clear();
+        this.#bands.clear();
         for (const z of [row.l, row.c, row.r]) z.replaceChildren();
       }
       return;
@@ -65,21 +71,21 @@ export class BandRow<T extends Record<string, unknown>> {
       for (let ci = band.start; ci <= band.end; ci++) width += layout.cols[ci].width;
       const id = `${band.name}|${band.start}`;
       live.add(id);
-      let node = this.bands.get(id);
+      let node = this.#bands.get(id);
       if (!node) {
         node = el('div', 'hc band', { role: 'columnheader' });
         node.addEventListener('click', () => {
-          const keys = this.ctx.engine.getState().columns.filter((c) => bandName(c) === band.name).map((c) => c.key);
-          if (band.name && keys.length > 1) this.hooks.toggleBand?.(band.name, keys);
+          const keys = this.#ctx.engine.getState().columns.filter((c) => bandName(c) === band.name).map((c) => c.key);
+          if (band.name && keys.length > 1) this.#hooks.toggleBand?.(band.name, keys);
         });
-        this.bands.set(id, node);
+        this.#bands.set(id, node);
       }
       const keys = keysOf.get(band.name) ?? [];
       const collapsible = band.name !== '' && keys.length > 1;
       const collapsed = input.collapsed?.[band.name] === true;
       const focused = input.focus?.level === 'band' && input.focus.ci === band.start;
       setClass(node, `hc band${band.name ? '' : ' none'}${collapsible ? ' tap' : ''}${focused ? ' focused' : ''}`);
-      node.id = `${this.ctx.uid}-hb-${band.start}`;
+      node.id = `${this.#ctx.uid}-hb-${band.start}`;
       setAttr(node, 'aria-colindex', band.start + 1);
       setAttr(node, 'aria-expanded', collapsible ? String(!collapsed) : null);
       const text = collapsible ? `${band.name} ${collapsed ? '\u25b8' : '\u25be'}` : band.name;
@@ -88,7 +94,7 @@ export class BandRow<T extends Record<string, unknown>> {
       if (band.zone === 'center') setStyle(node, 'inset-inline-start', `${first.offset}px`);
       zones[band.zone].push(node);
     }
-    for (const id of Array.from(this.bands.keys())) if (!live.has(id)) this.bands.delete(id);
+    for (const id of Array.from(this.#bands.keys())) if (!live.has(id)) this.#bands.delete(id);
     syncChildren(row.l, zones.left);
     syncChildren(row.c, zones.center);
     syncChildren(row.r, zones.right);

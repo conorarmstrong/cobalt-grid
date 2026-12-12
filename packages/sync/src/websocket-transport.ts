@@ -64,37 +64,37 @@ interface PendingMutation {
  * retryable error, so the client resends the same mutation id.
  */
 export class WebSocketTransport extends HttpTransport {
-  private readonly WebSocketCtor?: WebSocketConstructor;
-  private readonly token?: string | (() => string);
-  private readonly mutationTimeoutMs: number;
-  private socket: WebSocketLike | null = null;
-  private pending = new Map<string, PendingMutation>();
+  readonly #WebSocketCtor?: WebSocketConstructor;
+  readonly #token?: string | (() => string);
+  readonly #mutationTimeoutMs: number;
+  #socket: WebSocketLike | null = null;
+  #pending = new Map<string, PendingMutation>();
 
   constructor(options: WebSocketTransportOptions) {
     super(options);
-    this.WebSocketCtor = options.webSocket;
-    this.token = options.token;
-    this.mutationTimeoutMs = options.timeoutMs ?? 30_000;
+    this.#WebSocketCtor = options.webSocket;
+    this.#token = options.token;
+    this.#mutationTimeoutMs = options.timeoutMs ?? 30_000;
   }
 
   subscribe(since: number, handlers: PushHandlers, context: SubscribeContext): PushSubscription {
     const Ctor =
-      this.WebSocketCtor ?? (globalThis as { WebSocket?: WebSocketConstructor }).WebSocket;
+      this.#WebSocketCtor ?? (globalThis as { WebSocket?: WebSocketConstructor }).WebSocket;
     if (!Ctor) throw new Error('WebSocketTransport needs a WebSocket constructor');
 
-    this.socket?.close(1000);
+    this.#socket?.close(1000);
     const wsBase = this.baseUrl.replace(/^http/i, 'ws');
     let url = `${wsBase}/tables/${encodeURIComponent(this.table)}/socket`;
-    const token = typeof this.token === 'function' ? this.token() : this.token;
+    const token = typeof this.#token === 'function' ? this.#token() : this.#token;
     if (token) url += `?token=${encodeURIComponent(token)}`;
 
     const ws = new Ctor(url, WEBSOCKET_SUBPROTOCOL);
-    this.socket = ws;
+    this.#socket = ws;
     let done = false;
     const detach = () => {
-      if (this.socket === ws) {
-        this.socket = null;
-        this.failPending(new TransportError('closed', 'The socket closed'));
+      if (this.#socket === ws) {
+        this.#socket = null;
+        this.#failPending(new TransportError('closed', 'The socket closed'));
       }
     };
 
@@ -138,13 +138,13 @@ export class WebSocketTransport extends HttpTransport {
           break;
         case 'mutationResult': {
           const r = msg as MutationResult;
-          this.settle(r.mutationId, (p) => p.resolve(r));
+          this.#settle(r.mutationId, (p) => p.resolve(r));
           break;
         }
         case 'error': {
           const e = msg as ErrorMessage;
           if (e.mutationId !== undefined) {
-            this.settle(e.mutationId, (p) =>
+            this.#settle(e.mutationId, (p) =>
               p.reject(new TransportError(e.code, e.message, { status: statusFor(e.code) }))
             );
           } else if (WHOLE_SOCKET_ERRORS.has(e.code)) {
@@ -152,7 +152,7 @@ export class WebSocketTransport extends HttpTransport {
             // one makes the client resend the same mutation id, which is safe. Other codes, such as
             // a bad_request about a presence message, say nothing about the mutations, so they stay.
             const err = new TransportError(e.code, e.message, { status: statusFor(e.code) });
-            this.failPending(err);
+            this.#failPending(err);
           }
           break;
         }
@@ -186,17 +186,17 @@ export class WebSocketTransport extends HttpTransport {
   }
 
   override sendMutation(mutation: Mutation): Promise<MutationResult> {
-    const ws = this.socket;
+    const ws = this.#socket;
     if (!ws || ws.readyState !== OPEN) return super.sendMutation(mutation);
     return new Promise<MutationResult>((resolve, reject) => {
       const timer = this.timers.setTimeout(() => {
-        this.settle(mutation.mutationId, (p) => p.reject(new TransportError('timeout', 'Mutation timed out')));
-      }, this.mutationTimeoutMs);
-      this.pending.set(mutation.mutationId, { resolve, reject, timer });
+        this.#settle(mutation.mutationId, (p) => p.reject(new TransportError('timeout', 'Mutation timed out')));
+      }, this.#mutationTimeoutMs);
+      this.#pending.set(mutation.mutationId, { resolve, reject, timer });
       try {
         ws.send(JSON.stringify(mutation));
       } catch (err) {
-        this.settle(mutation.mutationId, (p) =>
+        this.#settle(mutation.mutationId, (p) =>
           p.reject(new TransportError('network', err instanceof Error ? err.message : 'Send failed'))
         );
       }
@@ -205,7 +205,7 @@ export class WebSocketTransport extends HttpTransport {
 
   /** Over the socket when it is open, which has no reply. Otherwise over HTTP. */
   override sendPresence(presence: ClientPresence): Promise<PresenceList | null> {
-    const ws = this.socket;
+    const ws = this.#socket;
     if (!ws || ws.readyState !== OPEN) return super.sendPresence(presence);
     try {
       ws.send(JSON.stringify(presence));
@@ -216,22 +216,22 @@ export class WebSocketTransport extends HttpTransport {
   }
 
   override close(): void {
-    this.socket?.close(1000);
-    this.socket = null;
-    this.failPending(new TransportError('closed', 'The transport is closed'));
+    this.#socket?.close(1000);
+    this.#socket = null;
+    this.#failPending(new TransportError('closed', 'The transport is closed'));
     super.close();
   }
 
-  private settle(mutationId: string, fn: (p: PendingMutation) => void): void {
-    const p = this.pending.get(mutationId);
+  #settle(mutationId: string, fn: (p: PendingMutation) => void): void {
+    const p = this.#pending.get(mutationId);
     if (!p) return;
-    this.pending.delete(mutationId);
+    this.#pending.delete(mutationId);
     this.timers.clearTimeout(p.timer);
     fn(p);
   }
 
-  private failPending(error: TransportError): void {
-    for (const id of Array.from(this.pending.keys())) this.settle(id, (p) => p.reject(error));
+  #failPending(error: TransportError): void {
+    for (const id of Array.from(this.#pending.keys())) this.#settle(id, (p) => p.reject(error));
   }
 }
 

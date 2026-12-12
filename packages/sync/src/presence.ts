@@ -54,203 +54,203 @@ export class PresenceClient {
   readonly clientId: string;
   readonly table: string;
 
-  private readonly transport: Transport;
-  private readonly source?: PresenceSource;
-  private readonly timers: Timers;
-  private readonly now: () => number;
-  private readonly throttleMs: number;
-  private readonly resendMs: number;
-  private readonly expireMs: number;
-  private readonly pollIntervalMs: number;
-  private readonly onError?: (error: Error) => void;
-  private readonly listeners = new Set<(entries: readonly RemotePresence[]) => void>();
-  private readonly remote = new Map<string, { entry: RemotePresence; seen: number }>();
-  private snapshot: readonly RemotePresence[] = [];
-  private cell: PresenceCell | null = null;
-  private running = false;
-  private lastSentAt = -Infinity;
-  private throttleTimer: unknown = null;
-  private resendTimer: unknown = null;
-  private expireTimer: unknown = null;
-  private pollTimer: unknown = null;
-  private unlisten: (() => void) | null = null;
-  private gen = 0;
+  readonly #transport: Transport;
+  readonly #source?: PresenceSource;
+  readonly #timers: Timers;
+  readonly #now: () => number;
+  readonly #throttleMs: number;
+  readonly #resendMs: number;
+  readonly #expireMs: number;
+  readonly #pollIntervalMs: number;
+  readonly #onError?: (error: Error) => void;
+  readonly #listeners = new Set<(entries: readonly RemotePresence[]) => void>();
+  readonly #remote = new Map<string, { entry: RemotePresence; seen: number }>();
+  #snapshot: readonly RemotePresence[] = [];
+  #cell: PresenceCell | null = null;
+  #running = false;
+  #lastSentAt = -Infinity;
+  #throttleTimer: unknown = null;
+  #resendTimer: unknown = null;
+  #expireTimer: unknown = null;
+  #pollTimer: unknown = null;
+  #unlisten: (() => void) | null = null;
+  #gen = 0;
 
   constructor(options: PresenceClientOptions) {
-    this.transport = options.transport;
+    this.#transport = options.transport;
     this.table = options.table;
     this.clientId = options.clientId;
-    this.source = options.source;
-    this.timers = options.timers ?? defaultTimers;
-    this.now = options.now ?? (() => Date.now());
-    this.throttleMs = options.throttleMs ?? 250;
-    this.resendMs = Math.min(options.resendMs ?? MAX_RESEND_MS, MAX_RESEND_MS);
-    this.expireMs = options.expireMs ?? 30_000;
-    this.pollIntervalMs = options.pollIntervalMs ?? (options.source && options.transport.subscribe ? 0 : 5000);
-    this.onError = options.onError;
+    this.#source = options.source;
+    this.#timers = options.timers ?? defaultTimers;
+    this.#now = options.now ?? (() => Date.now());
+    this.#throttleMs = options.throttleMs ?? 250;
+    this.#resendMs = Math.min(options.resendMs ?? MAX_RESEND_MS, MAX_RESEND_MS);
+    this.#expireMs = options.expireMs ?? 30_000;
+    this.#pollIntervalMs = options.pollIntervalMs ?? (options.source && options.transport.subscribe ? 0 : 5000);
+    this.#onError = options.onError;
   }
 
   /** Everyone else who is on a cell you may see. A new array only when it changed. */
   get entries(): readonly RemotePresence[] {
-    return this.snapshot;
+    return this.#snapshot;
   }
 
   /** False when the server says it has no presence, or the transport cannot carry it. */
   get supported(): boolean {
-    if (!this.transport.sendPresence || !this.transport.getPresence) return false;
-    const features = this.source?.tableInfo?.features;
+    if (!this.#transport.sendPresence || !this.#transport.getPresence) return false;
+    const features = this.#source?.tableInfo?.features;
     return features ? features.presence : true;
   }
 
   subscribe(listener: (entries: readonly RemotePresence[]) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
   }
 
   start(): void {
-    if (this.running) return;
-    this.running = true;
-    this.unlisten = this.source?.onPresence((p) => this.receive(p)) ?? null;
-    this.poll();
-    if (this.cell) this.sendNow();
+    if (this.#running) return;
+    this.#running = true;
+    this.#unlisten = this.#source?.onPresence((p) => this.#receive(p)) ?? null;
+    this.#poll();
+    if (this.#cell) this.#sendNow();
   }
 
   /** Tell the server this client has left, then stop. */
   stop(): void {
-    if (!this.running) return;
-    this.running = false;
-    this.gen++;
-    this.unlisten?.();
-    this.unlisten = null;
-    for (const t of [this.throttleTimer, this.resendTimer, this.expireTimer, this.pollTimer]) {
-      if (t !== null) this.timers.clearTimeout(t);
+    if (!this.#running) return;
+    this.#running = false;
+    this.#gen++;
+    this.#unlisten?.();
+    this.#unlisten = null;
+    for (const t of [this.#throttleTimer, this.#resendTimer, this.#expireTimer, this.#pollTimer]) {
+      if (t !== null) this.#timers.clearTimeout(t);
     }
-    this.throttleTimer = this.resendTimer = this.expireTimer = this.pollTimer = null;
-    if (this.cell && this.supported) this.post(null);
-    this.lastSentAt = -Infinity;
-    if (this.remote.size > 0) {
-      this.remote.clear();
-      this.publish();
+    this.#throttleTimer = this.#resendTimer = this.#expireTimer = this.#pollTimer = null;
+    if (this.#cell && this.supported) this.#post(null);
+    this.#lastSentAt = -Infinity;
+    if (this.#remote.size > 0) {
+      this.#remote.clear();
+      this.#publish();
     }
   }
 
   /** The grid's active cell, or null when there is none. Repeats are ignored. */
   setActiveCell(cell: PresenceCell | null): void {
     const next = cell === null ? null : { key: cell.key, column: cell.column };
-    if (sameCell(this.cell, next)) return;
-    this.cell = next;
-    if (!this.running) return;
-    const wait = this.lastSentAt + this.throttleMs - this.now();
-    if (wait <= 0) this.sendNow();
-    else if (this.throttleTimer === null) {
-      this.throttleTimer = this.timers.setTimeout(() => {
-        this.throttleTimer = null;
-        this.sendNow();
+    if (sameCell(this.#cell, next)) return;
+    this.#cell = next;
+    if (!this.#running) return;
+    const wait = this.#lastSentAt + this.#throttleMs - this.#now();
+    if (wait <= 0) this.#sendNow();
+    else if (this.#throttleTimer === null) {
+      this.#throttleTimer = this.#timers.setTimeout(() => {
+        this.#throttleTimer = null;
+        this.#sendNow();
       }, wait);
     }
   }
 
-  private sendNow(): void {
-    if (this.throttleTimer !== null) this.timers.clearTimeout(this.throttleTimer);
-    if (this.resendTimer !== null) this.timers.clearTimeout(this.resendTimer);
-    this.throttleTimer = this.resendTimer = null;
+  #sendNow(): void {
+    if (this.#throttleTimer !== null) this.#timers.clearTimeout(this.#throttleTimer);
+    if (this.#resendTimer !== null) this.#timers.clearTimeout(this.#resendTimer);
+    this.#throttleTimer = this.#resendTimer = null;
     if (!this.supported) return;
-    this.lastSentAt = this.now();
-    this.post(this.cell);
-    if (this.cell) {
-      this.resendTimer = this.timers.setTimeout(() => {
-        this.resendTimer = null;
-        this.sendNow();
-      }, this.resendMs);
+    this.#lastSentAt = this.#now();
+    this.#post(this.#cell);
+    if (this.#cell) {
+      this.#resendTimer = this.#timers.setTimeout(() => {
+        this.#resendTimer = null;
+        this.#sendNow();
+      }, this.#resendMs);
     }
   }
 
-  private post(cell: PresenceCell | null): void {
-    const gen = this.gen;
-    this.transport
+  #post(cell: PresenceCell | null): void {
+    const gen = this.#gen;
+    this.#transport
       .sendPresence!({ type: 'presence', table: this.table, clientId: this.clientId, cell })
       .then(
         (list) => {
-          if (list && gen === this.gen && this.running) this.replaceAll(list.entries);
+          if (list && gen === this.#gen && this.#running) this.#replaceAll(list.entries);
         },
-        (err) => this.report(err)
+        (err) => this.#report(err)
       );
   }
 
-  private poll(): void {
-    if (!this.running || !this.supported) return;
-    const gen = this.gen;
-    this.transport.getPresence!(this.clientId).then(
+  #poll(): void {
+    if (!this.#running || !this.supported) return;
+    const gen = this.#gen;
+    this.#transport.getPresence!(this.clientId).then(
       (list) => {
-        if (gen === this.gen && this.running) this.replaceAll(list.entries);
+        if (gen === this.#gen && this.#running) this.#replaceAll(list.entries);
       },
-      (err) => this.report(err)
+      (err) => this.#report(err)
     );
-    if (this.pollIntervalMs > 0 && this.pollTimer === null) this.armPoll();
+    if (this.#pollIntervalMs > 0 && this.#pollTimer === null) this.#armPoll();
   }
 
-  private armPoll(): void {
-    this.pollTimer = this.timers.setTimeout(() => {
-      this.pollTimer = null;
-      if (!this.running) return;
-      this.poll();
-      if (this.pollTimer === null) this.armPoll();
-    }, this.pollIntervalMs);
+  #armPoll(): void {
+    this.#pollTimer = this.#timers.setTimeout(() => {
+      this.#pollTimer = null;
+      if (!this.#running) return;
+      this.#poll();
+      if (this.#pollTimer === null) this.#armPoll();
+    }, this.#pollIntervalMs);
   }
 
-  private report(err: unknown): void {
-    this.onError?.(err instanceof Error ? err : new Error(String(err)));
+  #report(err: unknown): void {
+    this.#onError?.(err instanceof Error ? err : new Error(String(err)));
   }
 
-  private receive(p: ServerPresence): void {
+  #receive(p: ServerPresence): void {
     if (p.table !== this.table || p.clientId === this.clientId) return;
     if (p.cell === null) {
-      if (this.remote.delete(p.clientId)) this.publish();
+      if (this.#remote.delete(p.clientId)) this.#publish();
       return;
     }
-    this.put(p);
-    this.publish();
+    this.#put(p);
+    this.#publish();
   }
 
-  private replaceAll(entries: ServerPresence[]): void {
-    this.remote.clear();
-    for (const p of entries) if (p.cell !== null && p.clientId !== this.clientId) this.put(p);
-    this.publish();
+  #replaceAll(entries: ServerPresence[]): void {
+    this.#remote.clear();
+    for (const p of entries) if (p.cell !== null && p.clientId !== this.clientId) this.#put(p);
+    this.#publish();
   }
 
-  private put(p: ServerPresence): void {
-    this.remote.set(p.clientId, {
+  #put(p: ServerPresence): void {
+    this.#remote.set(p.clientId, {
       entry: { clientId: p.clientId, user: { id: p.user.id, name: p.user.name }, cell: { key: p.cell!.key, column: p.cell!.column }, at: p.at },
-      seen: this.now(),
+      seen: this.#now(),
     });
   }
 
-  private sweep(): void {
-    const cutoff = this.now() - this.expireMs;
-    for (const [id, e] of this.remote) if (e.seen <= cutoff) this.remote.delete(id);
+  #sweep(): void {
+    const cutoff = this.#now() - this.#expireMs;
+    for (const [id, e] of this.#remote) if (e.seen <= cutoff) this.#remote.delete(id);
   }
 
   // Rebuild the list, tell listeners if it differs, and arm the timer for the next expiry.
-  private publish(): void {
-    this.sweep();
-    if (this.expireTimer !== null) this.timers.clearTimeout(this.expireTimer);
-    this.expireTimer = null;
-    if (this.remote.size > 0 && this.running) {
-      const oldest = Math.min(...Array.from(this.remote.values(), (e) => e.seen));
-      this.expireTimer = this.timers.setTimeout(() => {
-        this.expireTimer = null;
-        this.publish();
-      }, Math.max(oldest + this.expireMs - this.now(), 0) + 1);
+  #publish(): void {
+    this.#sweep();
+    if (this.#expireTimer !== null) this.#timers.clearTimeout(this.#expireTimer);
+    this.#expireTimer = null;
+    if (this.#remote.size > 0 && this.#running) {
+      const oldest = Math.min(...Array.from(this.#remote.values(), (e) => e.seen));
+      this.#expireTimer = this.#timers.setTimeout(() => {
+        this.#expireTimer = null;
+        this.#publish();
+      }, Math.max(oldest + this.#expireMs - this.#now(), 0) + 1);
     }
-    const next = Array.from(this.remote.values(), (e) => e.entry);
+    const next = Array.from(this.#remote.values(), (e) => e.entry);
     const same =
-      next.length === this.snapshot.length &&
+      next.length === this.#snapshot.length &&
       next.every((e, i) => {
-        const o = this.snapshot[i];
+        const o = this.#snapshot[i];
         return o.clientId === e.clientId && o.user.id === e.user.id && o.user.name === e.user.name && sameCell(o.cell, e.cell);
       });
     if (same) return;
-    this.snapshot = next;
-    for (const fn of [...this.listeners]) fn(next);
+    this.#snapshot = next;
+    for (const fn of [...this.#listeners]) fn(next);
   }
 }

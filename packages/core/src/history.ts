@@ -47,30 +47,30 @@ export function isRemoteRowSource(source: string): boolean {
 export type StaleCheck = (mutation: CellMutation, entry: HistoryEntry) => boolean;
 
 export class HistoryManager {
-  private undoStack: HistoryEntry[] = [];
-  private redoStack: HistoryEntry[] = [];
-  private maxDepth: number;
+  #undoStack: HistoryEntry[] = [];
+  #redoStack: HistoryEntry[] = [];
+  #maxDepth: number;
 
-  private seq = 0;
+  #seq = 0;
 
   constructor(maxDepth = 100) {
-    this.maxDepth = Number.isFinite(maxDepth) ? Math.max(1, Math.floor(maxDepth)) : 100;
+    this.#maxDepth = Number.isFinite(maxDepth) ? Math.max(1, Math.floor(maxDepth)) : 100;
   }
 
   public push(label: string, mutations: CellMutation[]): HistoryEntry | null {
     if (mutations.length === 0) return null;
     const entry: HistoryEntry = {
-      id: `hist-${Date.now()}-${++this.seq}-${Math.random().toString(36).slice(2, 7)}`,
+      id: `hist-${Date.now()}-${++this.#seq}-${Math.random().toString(36).slice(2, 7)}`,
       label,
       timestamp: Date.now(),
       // Copied so later edits to the caller's array cannot corrupt undo history.
       mutations: mutations.map((m) => ({ ...m })),
     };
-    this.undoStack.push(entry);
-    if (this.undoStack.length > this.maxDepth) {
-      this.undoStack.shift();
+    this.#undoStack.push(entry);
+    if (this.#undoStack.length > this.#maxDepth) {
+      this.#undoStack.shift();
     }
-    this.redoStack = [];
+    this.#redoStack = [];
     return entry;
   }
 
@@ -82,26 +82,26 @@ export class HistoryManager {
   ): HistoryEntry | null {
     if (rowChanges.length === 0) return null;
     const entry: HistoryEntry = {
-      id: `hist-${Date.now()}-${++this.seq}-${Math.random().toString(36).slice(2, 7)}`,
+      id: `hist-${Date.now()}-${++this.#seq}-${Math.random().toString(36).slice(2, 7)}`,
       label,
       timestamp: Date.now(),
       mutations: mutations.map((m) => ({ ...m })),
       rowChanges: rowChanges.map((c) => ({ ...c })),
     };
-    this.undoStack.push(entry);
-    if (this.undoStack.length > this.maxDepth) {
-      this.undoStack.shift();
+    this.#undoStack.push(entry);
+    if (this.#undoStack.length > this.#maxDepth) {
+      this.#undoStack.shift();
     }
-    this.redoStack = [];
+    this.#redoStack = [];
     return entry;
   }
 
   public canUndo(): boolean {
-    return this.undoStack.length > 0;
+    return this.#undoStack.length > 0;
   }
 
   public canRedo(): boolean {
-    return this.redoStack.length > 0;
+    return this.#redoStack.length > 0;
   }
 
   /**
@@ -109,24 +109,24 @@ export class HistoryManager {
    * listed in `dropped`. A step left with nothing to do is dropped and not offered for redo.
    */
   public undo(isStale?: StaleCheck): HistoryEntry | null {
-    const entry = this.undoStack.pop();
+    const entry = this.#undoStack.pop();
     if (!entry) return null;
-    if (this.dropStale(entry, isStale)) return entry;
-    this.redoStack.push(entry);
+    if (this.#dropStale(entry, isStale)) return entry;
+    this.#redoStack.push(entry);
     return entry;
   }
 
   /** As `undo`, in the other direction. */
   public redo(isStale?: StaleCheck): HistoryEntry | null {
-    const entry = this.redoStack.pop();
+    const entry = this.#redoStack.pop();
     if (!entry) return null;
-    if (this.dropStale(entry, isStale)) return entry;
-    this.undoStack.push(entry);
+    if (this.#dropStale(entry, isStale)) return entry;
+    this.#undoStack.push(entry);
     return entry;
   }
 
   /** Returns true when nothing is left in the step. */
-  private dropStale(entry: HistoryEntry, isStale?: StaleCheck): boolean {
+  #dropStale(entry: HistoryEntry, isStale?: StaleCheck): boolean {
     entry.dropped = undefined;
     if (!isStale) return false;
     const dropped = entry.mutations.filter((m) => isStale(m, entry));
@@ -142,7 +142,7 @@ export class HistoryManager {
    */
   public replaceRowId(oldId: RowId, newId: RowId): number {
     let count = 0;
-    for (const entry of [...this.undoStack, ...this.redoStack]) {
+    for (const entry of [...this.#undoStack, ...this.#redoStack]) {
       for (const m of entry.mutations) {
         if (m.rowId === oldId) {
           m.rowId = newId;
@@ -165,16 +165,16 @@ export class HistoryManager {
   }
 
   public clear(): void {
-    this.undoStack = [];
-    this.redoStack = [];
+    this.#undoStack = [];
+    this.#redoStack = [];
   }
 
   public getUndoCount(): number {
-    return this.undoStack.length;
+    return this.#undoStack.length;
   }
 
   public getRedoCount(): number {
-    return this.redoStack.length;
+    return this.#redoStack.length;
   }
 }
 

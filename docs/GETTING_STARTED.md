@@ -1034,6 +1034,8 @@ function onEdit(event: Event) {
 </template>
 ```
 
+Grid objects such as `GridEngine` and the element use native private fields, so do not wrap them in Vue `reactive()` or any other Proxy. Hold them in `shallowRef` or mark them with `markRaw`.
+
 ### Angular
 
 There is no Angular package. The [Angular guide](guides/angular.md) has a typed standalone component to copy. To use the element directly, allow custom elements in the component and bind properties directly.

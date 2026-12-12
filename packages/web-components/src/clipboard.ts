@@ -19,22 +19,26 @@ const WAIT_MS = 10;
  * through the async Clipboard API.
  */
 export class ClipboardKeys {
-  private timers: Partial<Record<Kind, ReturnType<typeof setTimeout>>> = {};
+  #timers: Partial<Record<Kind, ReturnType<typeof setTimeout>>> = {};
 
-  constructor(private handlers: ClipboardKeyHandlers) {}
+  #handlers: ClipboardKeyHandlers;
+
+  constructor(handlers: ClipboardKeyHandlers) {
+    this.#handlers = handlers;
+  }
 
   public disarm(...kinds: Kind[]): void {
     for (const k of kinds) {
-      clearTimeout(this.timers[k]);
-      delete this.timers[k];
+      clearTimeout(this.#timers[k]);
+      delete this.#timers[k];
     }
   }
 
   public arm(kind: Kind): void {
     this.disarm(kind);
-    this.timers[kind] = setTimeout(() => {
-      delete this.timers[kind];
-      const h = this.handlers;
+    this.#timers[kind] = setTimeout(() => {
+      delete this.#timers[kind];
+      const h = this.#handlers;
       const clip = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
       if (!clip) {
         h.onFail();
