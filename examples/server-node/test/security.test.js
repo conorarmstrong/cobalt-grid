@@ -234,6 +234,25 @@ describe('visibility changes in change events', () => {
     assert.equal((await block('bob')).body.totalRows, 36);
   });
 
+  test('several adds in one event are placed so a client applying them in order matches the server', async () => {
+    const r = await mutate('alice', [
+      { op: 'add', key: 'tmp:c', temporary: true, values: { status: 'open' }, afterKey: 'r001' },
+      { op: 'add', key: 'tmp:d', temporary: true, values: { status: 'open' }, afterKey: 'r001' },
+    ]);
+    const [c, d] = r.body.results.map((x) => x.key);
+    const order = (await block('bob')).body.rows.map((x) => x.key);
+    const [e] = (await changes('bob')).events;
+    const sim = order.filter((k) => k !== c && k !== d);
+    for (const en of e.entries) {
+      const at = sim.indexOf(en.afterKey);
+      if (en.afterKey === null) sim.unshift(en.key);
+      else if (at < 0) sim.push(en.key);
+      else sim.splice(at + 1, 0, en.key);
+    }
+    assert.deepEqual(sim, order);
+    assert.deepEqual(order.slice(0, 3), ['r001', d, c]);
+  });
+
   test('a change that hides a row from the caller arrives as a remove', async () => {
     await mutate('alice', [set('r003', 'status', 'held', 'open')]);
     const [e] = (await changes('bob')).events;
