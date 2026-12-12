@@ -2541,7 +2541,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (exactStats !== undefined) return;
     const id = setTimeout(() => setLateStats(computeSelectionStats(ranges, getEvaluatedValue)), STATS_REST_MS);
     return () => clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exactStats, ranges, getEvaluatedValue, state.dataVersion]);
   const selectionStats = exactStats === undefined ? lateStats : exactStats;
 
