@@ -13,8 +13,8 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Area | State |
 | --- | --- |
 | Release | 1.6.0. Not on npm. |
-| Tests | Over 2,900 unit and component tests in jsdom, a Playwright suite in three browsers, 92 protocol conformance checks and the reference servers' own tests. |
-| CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A tag-only release workflow exists and has never run. |
+| Tests | About 4,600 unit and component tests in jsdom, about 820 Playwright tests across three browsers, 92 protocol conformance checks and the reference servers' own tests. |
+| CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes nothing until an npm token is set. |
 | Packages | Six, ESM only: core, react, web-components, vue, sync and codemod. The custom element also ships as one bundled file. |
 | Renderers | The React grid is complete. The custom element has its own virtualised renderer and lacks some React features, listed in [Not in the element](docs/API.md#not-in-the-element). |
 | Live data | Protocol version 1, the `@cobalt-grid/sync` client, and Node and PHP reference servers. New and not used in production. |
@@ -28,7 +28,7 @@ Goal: a stranger can install the grid, trust the build and report a bug.
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
-| 1.1 | Publish the packages to npm | Nobody can adopt a grid they must clone. This blocks everything else. It is the owner's to do. The first publish will be 1.3.1 or later, which settles item 1.2. | `npm install @cobalt-grid/react` works. The "not on npm yet" notes are gone from the README, the package READMEs and Getting started. |
+| 1.1 | Publish the packages to npm | Nobody can adopt a grid they must clone. This blocks everything else. It is the owner's to do. The first publish will be 1.6.0 or later. The API was settled for it in 1.6.0. | `npm install @cobalt-grid/react` works. The "not on npm yet" notes are gone from the README, the package READMEs and Getting started. |
 
 ## Phase 2: Prove it
 
@@ -64,19 +64,19 @@ These are open design questions. Each needs a short written decision before work
 | 6.1 | How should the two renderers converge? | Extract a framework-free DOM renderer that both packages use. Or wrap the React grid inside the custom element. Or keep two renderers and accept the cost. The first is the most work and the only one that stops the drift. |
 | 6.2 | Should `core` be split into entry points? | Formulas, input and output, and the AI helpers could be separate imports. `sideEffects: false` already allows tree shaking. The size budget from item 1.8 shows whether a split is worth it. |
 | 6.4 | How far should the AI features go? | The schema generator and query parser are small today. Decide whether to deepen them or keep them as hooks for the user's own model. |
-| 6.5 | Which key strategy is the default for new rows? | Keys generated in the browser, or temporary keys swapped for server keys. Phase 3 supports both. The protocol and the examples must pick one to lead with. |
-| 6.6 | Is offline editing in scope? | Phase 3 assumes a server that is reachable and decides every conflict. Editing offline for long periods needs merging without a server, such as a CRDT. That is a much larger design and may belong in a separate package. |
-| 6.7 | Who filters pushed changes in server-side mode? | The server can track each browser's sort and filter and push only what matters. Or it can broadcast every change and let browsers mark blocks stale. The first scales better. The second keeps servers simple and is the Phase 3 default. |
+| 6.5 | Which key strategy is the default for new rows? | Keys generated in the browser, or temporary keys swapped for server keys. The live data protocol supports both. The protocol and the examples must pick one to lead with. |
+| 6.6 | Is offline editing in scope? | The live data protocol assumes a server that is reachable and decides every conflict. Editing offline for long periods needs merging without a server, such as a CRDT. That is a much larger design and may belong in a separate package. |
+| 6.7 | Who filters pushed changes in server-side mode? | The server can track each browser's sort and filter and push only what matters. Or it can broadcast every change and let browsers mark blocks stale. The first scales better. The second keeps servers simple and is the default today. |
 
 ## Phase 7: Match the other grids
 
 Goal: every feature in the rival grids is here, or has been turned down for a reason.
 
-This phase lists what 12 other grids had on 11 December 2026 that Cobalt Grid did not. It had 321 items. The first 163, "First" and "Next", were built on 11 December 2026 and are in the changelog under 1.3.0 and 1.4.0. Eleven small items from "Later" followed on 12 December 2026, under Unreleased. It is a list to choose from, not a promise. Item 1.1, the first npm release, comes before all of it.
+This phase lists what 12 other grids had on 11 December 2026 that Cobalt Grid did not. It had 321 items. The first 163, "First" and "Next", were built on 11 December 2026 and are in the changelog under 1.3.0 and 1.4.0. Eleven small items from "Later" followed on 12 December 2026, also under 1.4.0. Five leftovers from "Next" were finished in 1.6.0. It is a list to choose from, not a promise. Item 1.1, the first npm release, comes before all of it.
 
 | Priority | Items left | Small | Medium | Large |
 | --- | ---: | ---: | ---: | ---: |
-| Left over from Next | 15 | n/a | n/a | n/a |
+| Left over from Next | 10 | n/a | n/a | n/a |
 | Later | 92 | 64 | 22 | 6 |
 | If asked for | 55 | 11 | 35 | 9 |
 
