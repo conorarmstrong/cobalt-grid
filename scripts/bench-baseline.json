@@ -1,87 +1,87 @@
 {
   "schema": 1,
-  "note": "Median of 5 local runs on an Apple M3 Max, load average about 35 on 16 cores. Provisional. Replace with the baseline artifact from the Bench baseline workflow (a CI runner).",
-  "generated": "2026-12-11T23:11:23.633Z",
+  "note": "Made by the Bench baseline workflow on a GitHub runner, run 49008338789, commit 7bf70e9aa72ca555c282f5885ece099c52cc3814.",
+  "generated": "2026-12-12T18:12:20.127Z",
   "attempts": 5,
   "calibration": "Calibration: sort 200,000 objects",
-  "node": "v26.13.1",
-  "cpu": "Apple M3 Max",
+  "node": "v22.23.5",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
   "cases": [
     {
       "label": "Calibration: sort 200,000 objects",
-      "min": 21.74758399999999
+      "min": 50.82640699999999
     },
     {
       "label": "Create engine (100k rows)",
-      "min": 1.3068329999999833
+      "min": 2.1761109999999917
     },
     {
       "label": "Sort by a number column",
-      "min": 12.713624999999979
+      "min": 17.413424000000077
     },
     {
       "label": "Sort by a text column (100k distinct values)",
-      "min": 71.20679199999995
+      "min": 124.36530199999993
     },
     {
       "label": "Sort by two columns (text, then number)",
-      "min": 17.345957999999882
+      "min": 24.50880499999994
     },
     {
       "label": "Filter: revenue >= 25000",
-      "min": 2.050166999999874
+      "min": 3.315975999999864
     },
     {
       "label": "Quick search across all columns (first keystroke)",
-      "min": 53.24791700000014
+      "min": 90.95720100000017
     },
     {
       "label": "Quick search across all columns (next keystroke)",
-      "min": 7.3715000000001965
+      "min": 17.22081500000013
     },
     {
       "label": "Group by two columns with sum aggregates",
-      "min": 5.2096660000001975
+      "min": 9.885741000000053
     },
     {
       "label": "Pivot: region x quarter, sum of revenue",
-      "min": 28.432500000000346
+      "min": 37.197619999999915
     },
     {
       "label": "Edit one cell while sorted by another column",
-      "min": 3.4645839999998316
+      "min": 11.450170000000071
     },
     {
       "label": "Apply 1,000 row updates in one transaction",
-      "min": 3.4528329999998277
+      "min": 10.6045639999993
     },
     {
       "label": "Resize a column",
-      "min": 0.0037919999999758147
+      "min": 0.019158999999490334
     },
     {
       "label": "Virtualizer: 1,000 viewport queries over 1M rows",
-      "min": 0.1700420000001941
+      "min": 0.2000029999999242
     },
     {
       "label": "Formula engine: 10,000 evaluations",
-      "min": 3.6459169999998267
+      "min": 6.222335999999814
     },
     {
       "label": "Export 10,000 rows to CSV",
-      "min": 5.209292000000005
+      "min": 7.999112999999852
     },
     {
       "label": "Export 10,000 rows to .xlsx",
-      "min": 27.24558399999978
+      "min": 53.24830699999984
     },
     {
       "label": "Create engine (1,000,000 rows)",
-      "min": 26.18208400000003
+      "min": 45.16038000000026
     },
     {
       "label": "Sort 1,000,000 rows by a number column",
-      "min": 177.73199999999997
+      "min": 253.21176800000012
     }
   ]
 }
