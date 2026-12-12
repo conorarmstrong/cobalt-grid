@@ -46,6 +46,7 @@ import { withGrandTotal } from './totals.js';
 import { TransactionQueue } from './transaction-queue.js';
 import { isDevelopment } from './internal/dev.js';
 import type { DevCheckInput } from './dev-warnings.js';
+
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
 import { groupMemberKey, sameMembersKey, type GroupMembers, type GroupMembersKey } from './group-member-key.js';
 import { normaliseSelectAllScope, selectAllQuery } from './select-all.js';
@@ -82,6 +83,10 @@ import {
   isGridRow,
 } from './types.js';
 import { GridVirtualizer } from './virtualizer.js';
+
+// This repo's own bundles set `__COBALT_DEV__` through `define`, so esbuild drops the development code at build time.
+// Anywhere else it is not declared and `isDevelopment()` decides.
+declare const __COBALT_DEV__: boolean | undefined;
 
 export type GridListener<T = Record<string, unknown>> = (state: GridState<T>) => void;
 export type RowsChangedListener<T = Record<string, unknown>> = (event: RowsChangedEvent<T>) => void;
@@ -381,10 +386,11 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** Checks for settings that look wrong, in development only. The checks load on demand and never throw. */
   private devCheck(parts: DevCheckInput<T>['parts']): void {
-    if (!isDevelopment()) return;
-    import('./dev-warnings.js')
-      .then((m) => m.checkDevelopment({ state: this.state, hasGetRowId: this.getRowId !== undefined, parts }))
-      .catch(() => undefined);
+    if (typeof __COBALT_DEV__ !== 'undefined' ? __COBALT_DEV__ : isDevelopment()) {
+      import('./dev-warnings.js')
+        .then((m) => m.checkDevelopment({ state: this.state, hasGetRowId: this.getRowId !== undefined, parts }))
+        .catch(() => undefined);
+    }
   }
 
   /** Release subscriptions (server-side row model). */
@@ -2321,7 +2327,7 @@ export class GridEngine<T = Record<string, unknown>> {
   private warnedFilterProblems = new Set<string>();
 
   private warnFilterProblems(): void {
-    if (!isDevelopment()) return;
+    if (typeof __COBALT_DEV__ !== 'undefined' ? !__COBALT_DEV__ : !isDevelopment()) return;
     for (const p of this.getFilterProblems()) {
       const id = `${p.colKey}\u0000${p.operator}\u0000${p.reason}`;
       if (this.warnedFilterProblems.has(id)) continue;

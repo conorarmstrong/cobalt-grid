@@ -1,25 +1,30 @@
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
-import { editorsPart } from '../lazyParts.js';
+import type { LazyPart } from '@cobalt-grid/core';
 import type { CellEditorParams } from './GridRow.js';
 import type { Translate } from './locale.js';
 
 const idle = () => 'idle' as const;
 
+type EditorProps = { params: CellEditorParams<unknown>; t: Translate };
+
 /**
- * The ready-made editors a column's `editor` picks. Their code loads the first time one opens, so a
- * grid that never uses one never downloads it. A plain box holds the place until then.
+ * An editor whose code loads the first time one opens, so a grid that never uses it never downloads it.
+ * A plain box holds the place until then. `pick` takes the editor out of the loaded part.
  */
-export function LazyExtraEditor({ params, t }: { params: CellEditorParams<unknown>; t: Translate }) {
-  const failed = useSyncExternalStore(editorsPart.subscribe, editorsPart.status, idle) === 'failed';
-  const part = editorsPart.get();
+export function LazyEditor<M>({ part: lazy, pick, params, t }: EditorProps & { part: LazyPart<M>; pick: (m: M) => React.ComponentType<EditorProps> }) {
+  const failed = useSyncExternalStore(lazy.subscribe, lazy.status, idle) === 'failed';
+  const part = lazy.get();
   const ref = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
-    editorsPart.request();
-  }, []);
+    lazy.request();
+  }, [lazy]);
   useEffect(() => {
     if (!part && params.autoFocus !== false) ref.current?.focus({ preventScroll: true });
   }, [part, params.autoFocus]);
-  if (part) return <part.ExtraEditor params={params} t={t} />;
+  if (part) {
+    const Editor = pick(part);
+    return <Editor params={params} t={t} />;
+  }
   return (
     <input
       ref={ref}
@@ -32,7 +37,7 @@ export function LazyExtraEditor({ params, t }: { params: CellEditorParams<unknow
         e.stopPropagation();
         if (failed && e.key === 'Enter') {
           e.preventDefault();
-          editorsPart.load().catch(() => undefined);
+          lazy.load().catch(() => undefined);
         } else if (e.key === 'Escape') {
           e.preventDefault();
           params.cancel();

@@ -1,24 +1,13 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { portalHost } from './fullScreen.js';
+import { placeBelowCell, useRepositionWhile, type Place } from './popupPlace.js';
 import type { SelectOption } from '@cobalt-grid/core';
 import type { CellEditorParams, EditMove } from './GridRow.js';
 import type { Translate } from './locale.js';
 
 /** Wait this long after the last keystroke before asking `loadOptions` */
 const DEBOUNCE_MS = 250;
-
-interface Place {
-  start: number;
-  top?: number;
-  bottom?: number;
-  minWidth: number;
-  maxHeight: number;
-  /** The grid's theme classes, variable overrides and direction, which the portal needs */
-  theme: string;
-  vars: string | null;
-  dir: string | undefined;
-}
 
 /**
  * A combobox that narrows a list of options as you type, for columns with `searchable` or
@@ -113,36 +102,9 @@ export function SearchSelectEditor({ params, t }: { params: CellEditorParams<unk
 
   // Put the list under the cell, or over it when there is no room. It follows the cell as the grid scrolls.
   const reposition = useCallback(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    const cell = input.closest('.cg-cell') ?? input;
-    const rect = cell.getBoundingClientRect();
-    const doc = document.documentElement;
-    const below = window.innerHeight - rect.bottom;
-    const flip = below < 180 && rect.top > below;
-    const root = input.closest('.cg-root');
-    const rtl = root?.getAttribute('dir') === 'rtl';
-    setPlace({
-      theme: (root?.className.split(' ') ?? []).filter((c) => c.startsWith('cg-theme-') || c.startsWith('cg-auto')).join(' '),
-      vars: (root?.getAttribute('style') ?? '').replace(/(^|;)\s*(height|width)\s*:[^;]*/g, '$1') || null,
-      dir: root?.getAttribute('dir') ?? undefined,
-      start: rtl ? doc.clientWidth - rect.right : rect.left,
-      top: flip ? undefined : rect.bottom + 2,
-      bottom: flip ? window.innerHeight - rect.top + 2 : undefined,
-      minWidth: rect.width,
-      maxHeight: Math.max(120, (flip ? rect.top : below) - 12),
-    });
+    if (inputRef.current) setPlace(placeBelowCell(inputRef.current, 180));
   }, []);
-  useLayoutEffect(() => {
-    if (!open) return;
-    reposition();
-    window.addEventListener('scroll', reposition, true);
-    window.addEventListener('resize', reposition);
-    return () => {
-      window.removeEventListener('scroll', reposition, true);
-      window.removeEventListener('resize', reposition);
-    };
-  }, [open, reposition]);
+  useRepositionWhile(open, reposition);
 
   useEffect(() => {
     if (active >= 0) document.getElementById(optionId(active))?.scrollIntoView?.({ block: 'nearest' });

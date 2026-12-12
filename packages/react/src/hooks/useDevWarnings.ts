@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { isDevelopment, warnOnce } from '@cobalt-grid/core/internal';
 
+
+// This repo's own bundles set `__COBALT_DEV__` through `define`, so esbuild drops the development code at build time.
+// Anywhere else it is not declared and `isDevelopment()` decides.
+declare const __COBALT_DEV__: boolean | undefined;
+
 type Watched = { columns: unknown; serverSide?: unknown };
 
 const WINDOW_MS = 2000;
@@ -38,4 +43,4 @@ function noop(): void {}
  * Warns in development about props that change on every render. In any other build this is an empty
  * function, chosen once when the module loads, so it costs nothing.
  */
-export const useDevWarnings: (options: Watched) => void = isDevelopment() ? useChurn : noop;
+export const useDevWarnings: (options: Watched) => void = (typeof __COBALT_DEV__ !== 'undefined' ? __COBALT_DEV__ : isDevelopment()) ? useChurn : noop;

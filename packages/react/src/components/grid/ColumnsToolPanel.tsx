@@ -1,10 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
-import type { AggregationFnName, ColumnDef, ColumnKey } from '@cobalt-grid/core';
+import type { AggregationFnName, ColumnKey } from '@cobalt-grid/core';
 import { canGroupColumn, canHideColumn } from '@cobalt-grid/core/internal';
 import { COLUMN_DRAG_MIME } from './Header.js';
 import { Icon } from './icons.js';
 import type { LocaleKey } from './locale.js';
-import { ClearButton } from './ClearButton.js';
+import { SearchBox, ShowHideAll, useColumnSearch } from './columnPanelParts.js';
 import type { SideBarPanelParams } from './panelTypes.js';
 
 const AGG_NAMES: Array<[AggregationFnName, LocaleKey]> = [
@@ -77,29 +77,14 @@ function Area({ title, hint, keys, titleOf, removeLabel, onRemove, onDropKey, ex
  * pivot mode, to choose values and column labels.
  */
 export function ColumnsToolPanel<T>({ engine, state, t }: SideBarPanelParams<T>) {
-  const [search, setSearch] = useState('');
+  const { search, setSearch, shown } = useColumnSearch(state);
   const [over, setOver] = useState<{ key: ColumnKey; side: 'before' | 'after' } | null>(null);
   const dragging = useRef<ColumnKey | null>(null);
   const pivotOn = state.pivot.enabled;
 
-  const ordered = useMemo(() => {
-    const byKey = new Map(state.columns.map((c) => [c.key, c] as const));
-    const out: ColumnDef<T>[] = [];
-    for (const key of state.columnOrder) {
-      const col = byKey.get(key);
-      if (col) {
-        out.push(col);
-        byKey.delete(key);
-      }
-    }
-    for (const col of byKey.values()) out.push(col);
-    return out;
-  }, [state.columns, state.columnOrder]);
   const titles = useMemo(() => new Map(state.columns.map((c) => [c.key, c.title] as const)), [state.columns]);
   const titleOf = (key: ColumnKey) => titles.get(key) ?? key;
 
-  const needle = search.trim().toLowerCase();
-  const shown = needle ? ordered.filter((c) => c.title.toLowerCase().includes(needle)) : ordered;
   const keys = shown.map((c) => c.key);
 
   const groupKeys = pivotOn ? state.pivot.rowGroupColumns : state.grouping.columns;
@@ -133,29 +118,12 @@ export function ColumnsToolPanel<T>({ engine, state, t }: SideBarPanelParams<T>)
 
   return (
     <div className="cg-columns-tool">
-      <span className="cg-clearable">
-        <input
-          className="cg-input"
-          type="search"
-          value={search}
-          placeholder={t('searchColumns')}
-          aria-label={t('searchColumns')}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <ClearButton show={search !== ''} t={t} onClear={() => setSearch('')} />
-      </span>
+      <SearchBox value={search} onChange={setSearch} label="searchColumns" t={t} />
       <label className="cg-check-row">
         <input type="checkbox" className="cg-checkbox" checked={pivotOn} onChange={(e) => engine.setPivot({ enabled: e.target.checked })} />
         <span className="cg-check-label">{t('panelPivotMode')}</span>
       </label>
-      <div className="cg-columns-actions">
-        <button type="button" className="cg-btn cg-btn-ghost" onClick={() => engine.setColumnsHidden(shown.filter(canHideColumn).map((c) => c.key), false)}>
-          {t('showAll')}
-        </button>
-        <button type="button" className="cg-btn cg-btn-ghost" onClick={() => engine.setColumnsHidden(shown.slice(1).filter(canHideColumn).map((c) => c.key), true)}>
-          {t('hideAll')}
-        </button>
-      </div>
+      <ShowHideAll engine={engine} shown={shown} t={t} />
       <ul className="cg-check-list cg-tool-list">
         {shown.map((col, i) => {
           const isGroup = groupKeys.includes(col.key);
