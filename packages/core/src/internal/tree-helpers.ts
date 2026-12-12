@@ -1,4 +1,4 @@
-import type { GridRow, TreeDataConfig } from '../types.js';
+import type { TreeDataConfig } from '../types.js';
 
 /** True when `treeConfig` is configured to read hierarchy from nested child arrays. */
 export function hasNestedTreeSource<T>(
