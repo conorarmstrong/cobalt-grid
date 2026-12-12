@@ -1,8 +1,8 @@
-import { filterValueKey, formatCellValue, type ColumnDef, type ColumnFilter, type FilterOperator, type GridRow } from '@cobalt-grid/core';
+import { formatCellValue, type ColumnDef, type ColumnFilter, type FilterOperator, type GridRow } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import { resolveFilterType } from './layout.js';
-import { DATE_OPS, NUMBER_OPS, percentBoxText, percentFilterValue, TEXT_OPS } from '@cobalt-grid/core/internal';
+import { DATE_OPS, filterValueKey, NUMBER_OPS, percentBoxText, percentFilterValue, TEXT_OPS } from '@cobalt-grid/core/internal';
 
 const MAX_SET_VALUES = 400;
 const STUB_ROW = { id: '', data: {} } as unknown as GridRow<never>;

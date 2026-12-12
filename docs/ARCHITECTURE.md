@@ -79,7 +79,7 @@ Stages 1 and 2 are memoised on input identity. When a recompute finds the same a
 
 Stage 3 is where features plug in. A `RowPipelineHook` has `transformRows(rows, state)` and `transformColumns(columns, state)`. `createEnterprisePipelineHook` is the one hook the grid ships. When a pivot is active it replaces the rows and columns. Otherwise it builds a tree if tree data is enabled, or groups if grouping columns are set, and then interleaves master-detail rows. Plugins can register more hooks.
 
-Columns are computed after rows, because a pivot's columns depend on the distinct values in the filtered rows. The pivot hook finds those rows with its own call to `filterRows`, with its own memo. While a pivot is on, filtering therefore runs twice: once in stage 1 and once for the columns. It is memoised, so the cost is paid only when the inputs change.
+Columns are computed after rows, because a pivot's columns depend on the distinct values in the filtered rows. The pivot hook finds those rows with its own filter call, with its own memo. While a pivot is on, filtering therefore runs twice: once in stage 1 and once for the columns. It is memoised, so the cost is paid only when the inputs change.
 
 Rows carry `kind`. Stage 3 emits `group` rows (with aggregates), `detail` rows (one per open master) and tree rows. Everything downstream, from selection to export, branches on `kind` instead of keeping separate lists.
 

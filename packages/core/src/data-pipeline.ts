@@ -636,8 +636,9 @@ export interface FilterRowsOptions<T = Record<string, unknown>> extends FilterEn
  * Filters rows by quickSearch (global full-text across all columns),
  * per-column filters, and optional compound AND/OR filter tree.
  * Pass a `searchCache` to make repeated quick searches (typing) near-instant.
+ * The engines call this one. `filterRows` is the public form of it.
  */
-export function filterRows<T = Record<string, unknown>>(
+export function applyFilters<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
   filters: ColumnFilter[],
@@ -710,6 +711,34 @@ export function filterRows<T = Record<string, unknown>>(
     out.push(row);
   }
   return out;
+}
+
+/** The filters `filterRows` applies. `GridState` and `ServerBlockRequest` both satisfy it. */
+export interface FilterQuery {
+  filters?: ColumnFilter[];
+  compoundFilter?: CompoundFilter | null;
+  quickSearch?: string;
+}
+
+/**
+ * Filters rows by the column filters, the compound filter and the quick search of `query`.
+ * Pass a grid state or a server block request as `query`.
+ */
+export function filterRows<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  columns: ColumnDef<T>[],
+  query: FilterQuery,
+  options?: FilterRowsOptions<T>
+): GridRow<T>[] {
+  return applyFilters(
+    rows,
+    columns,
+    query.filters ?? [],
+    query.compoundFilter ?? null,
+    query.quickSearch ?? '',
+    undefined,
+    options
+  );
 }
 
 const NATURAL_COLLATOR = new Intl.Collator(undefined, {

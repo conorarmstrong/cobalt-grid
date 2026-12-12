@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { filterValueKey, type ColumnDef } from '@cobalt-grid/core';
+import { type ColumnDef } from '@cobalt-grid/core';
+import { filterValueKey } from '@cobalt-grid/core/internal';
 import { readValueList } from './filterValuesLogic.js';
 
 export interface FilterValueList {

@@ -1,20 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-  GridEngine,
-  createEnterprisePipelineHook,
-  buildPivotTable,
-  resolveCellSpans,
-  ServerSideRowModel,
-  AuditGovernanceManager,
-  exportToCSV,
-  importFromCSV,
-  exportToJSON,
-  exportToXlsxBytes,
-  fromAgGridOptions,
-  fromAceGridOptions,
-  fromMuiDataGridColumns,
-  type ColumnDef,
-} from '../index';
+import { GridEngine, createEnterprisePipelineHook, resolveCellSpans, AuditGovernanceManager, exportToCSV, importFromCSV, exportToJSON, exportToXlsxBytes, fromAgGridOptions, fromAceGridOptions, fromMuiDataGridColumns, type ColumnDef } from '../index';
+import { buildPivotTable, ServerSideRowModel } from '../enterprise-engine.js';
 
 interface Sale {
   id: string;
@@ -198,7 +184,7 @@ describe('Stage 4 — I/O Engine (CSV, JSON, Native .xlsx) & Migration Adapters'
     const json = JSON.parse(exportToJSON(engine.getState().visibleRows, salesCols));
     expect(json[0].revenue).toBe(1200);
 
-    const xlsx = exportToXlsxBytes(engine.getState().visibleRows, salesCols, 'Sales');
+    const xlsx = exportToXlsxBytes(engine.getState().visibleRows, salesCols, { sheetName: 'Sales' });
     // ZIP magic header: PK\x03\x04
     expect(xlsx[0]).toBe(0x50);
     expect(xlsx[1]).toBe(0x4b);

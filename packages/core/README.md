@@ -26,9 +26,11 @@ What is inside:
 
 - `GridEngine`: state store with memoised filter and sort stages, batched transactions, column layout, selection, pagination, state save and restore, and a server-side row model.
 - `FormulaEngine`: 206 Excel-compatible functions, dependency graph, cycle detection.
-- `sortRows`, `filterRows`, `buildGroupedRows`, `buildTreeRows`, `buildPivotTable`: pure functions you can use on their own.
+- `sortRows`, `filterRows`, `paginateRows`: pure functions you can use on their own.
 - `exportToXlsxBytes`, `importFromXlsx`, `exportToCSV`, `importFromCSV`, `exportToPdfBytes`, `exportToMarkdown`, `exportToHTML`.
 - `HistoryManager`, `AuditGovernanceManager`, `computeSmartFill`, clipboard helpers.
 - Column converters for AG Grid and MUI DataGrid definitions.
+
+`@cobalt-grid/core/internal` is code the React package and the custom element share. It is not covered by semver and may change in any release. Use the root entry.
 
 See the [API reference](../../docs/API.md). MIT licensed.

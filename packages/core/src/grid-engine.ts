@@ -1,6 +1,6 @@
 import {
   filterConditions,
-  filterRows,
+  applyFilters,
   filterValueKey,
   validateFilter,
   type FilterProblem,
@@ -364,8 +364,8 @@ export class GridEngine<T = Record<string, unknown>> {
         processColumn: options.pivot?.processColumn,
         rowSubtotals: options.pivot?.rowSubtotals,
         columnSubtotals: options.pivot?.columnSubtotals,
-        expandedRows: options.pivot?.expandedRows ?? {},
-        defaultRowsExpanded: options.pivot?.defaultRowsExpanded ?? true,
+        expandedGroups: options.pivot?.expandedGroups ?? {},
+        defaultExpanded: options.pivot?.defaultExpanded ?? true,
         filters: options.pivot?.filters,
       },
       masterDetail: {
@@ -973,7 +973,7 @@ export class GridEngine<T = Record<string, unknown>> {
       filtered = c.filtered;
     } else {
       this.#syncSearchCache();
-      filtered = filterRows(
+      filtered = applyFilters(
         s.rawRows,
         s.columns,
         s.filters,
@@ -1018,7 +1018,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   #filterRowsNow(rows: GridRow<T>[]): GridRow<T>[] {
     const s = this.#state;
-    return filterRows(rows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
+    return applyFilters(rows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
   }
 
   /** The hold if it still applies, otherwise null with the hold dropped */
@@ -3113,8 +3113,8 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public toggleGroupExpanded(groupKey: string): void {
     if (groupKey.startsWith(PIVOT_GROUP_PREFIX) && this.#state.pivot.enabled) {
-      const open = this.#state.pivot.expandedRows?.[groupKey] ?? this.#state.pivot.defaultRowsExpanded ?? true;
-      this.setPivot({ expandedRows: { ...this.#state.pivot.expandedRows, [groupKey]: !open } });
+      const open = this.#state.pivot.expandedGroups?.[groupKey] ?? this.#state.pivot.defaultExpanded ?? true;
+      this.setPivot({ expandedGroups: { ...this.#state.pivot.expandedGroups, [groupKey]: !open } });
       return;
     }
     const serverGroups = this.#isServerGrouped();
@@ -3210,7 +3210,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** Open or close every row group of a pivot that has `rowSubtotals`. */
   public setPivotRowsExpanded(open: boolean): void {
-    this.setPivot({ expandedRows: {}, defaultRowsExpanded: open });
+    this.setPivot({ expandedGroups: {}, defaultExpanded: open });
   }
 
   public toggleMasterRowExpanded(rowId: RowId, expanded?: boolean): void {
@@ -3339,8 +3339,8 @@ export class GridEngine<T = Record<string, unknown>> {
         drop(path, 'not a list');
         return undefined;
       }
-      const kept = v.filter((k): k is string => typeof k === 'string' && known.has(k));
-      if (kept.length !== v.length) drop(path, 'unknown column');
+      const kept = [...new Set(v.filter((k): k is string => typeof k === 'string' && known.has(k)))];
+      if (kept.length !== v.length) drop(path, 'unknown or repeated column');
       return kept;
     };
     const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
@@ -3560,21 +3560,21 @@ export class GridEngine<T = Record<string, unknown>> {
         choice('sortColumns', ['asc', 'desc']);
         choice('rowSubtotals', ['top', 'bottom']);
         choice('columnSubtotals', ['start', 'end']);
-        if (pv.defaultRowsExpanded !== undefined) {
-          if (isFlag(pv.defaultRowsExpanded)) next.defaultRowsExpanded = pv.defaultRowsExpanded;
-          else drop('pivot.defaultRowsExpanded', 'not true or false');
-        } else if (whole) delete next.defaultRowsExpanded;
-        if (pv.expandedRows !== undefined) {
-          if (!isRecord(pv.expandedRows)) drop('pivot.expandedRows', 'not an object');
+        if (pv.defaultExpanded !== undefined) {
+          if (isFlag(pv.defaultExpanded)) next.defaultExpanded = pv.defaultExpanded;
+          else drop('pivot.defaultExpanded', 'not true or false');
+        } else if (whole) delete next.defaultExpanded;
+        if (pv.expandedGroups !== undefined) {
+          if (!isRecord(pv.expandedGroups)) drop('pivot.expandedGroups', 'not an object');
           else {
             const open: Record<string, boolean> = {};
-            for (const [k, v] of Object.entries(pv.expandedRows)) {
+            for (const [k, v] of Object.entries(pv.expandedGroups)) {
               if (isFlag(v)) setOwn(open, k, v);
-              else drop(`pivot.expandedRows.${k}`, 'not true or false');
+              else drop(`pivot.expandedGroups.${k}`, 'not true or false');
             }
-            next.expandedRows = open;
+            next.expandedGroups = open;
           }
-        } else if (whole) delete next.expandedRows;
+        } else if (whole) delete next.expandedGroups;
         if (pv.filters !== undefined) {
           if (!Array.isArray(pv.filters)) drop('pivot.filters', 'not a list');
           else {

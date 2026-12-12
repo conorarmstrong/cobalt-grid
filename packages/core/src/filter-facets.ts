@@ -1,4 +1,4 @@
-import { filterRows, filterValueKey, getCellValue, type FilterRowsOptions, type QuickSearchCache } from './data-pipeline.js';
+import { applyFilters, filterValueKey, getCellValue, type FilterRowsOptions, type QuickSearchCache } from './data-pipeline.js';
 import { toISODate } from './dates.js';
 import type { ColumnDef, ColumnFilter, CompoundFilter, GridRow } from './types.js';
 
@@ -27,7 +27,7 @@ export function computeFacets<T>(
   // A masked column never shows its values, so it has none to count
   if (column.dataType === 'masked') return { counts: new Map(), min: null, max: null };
   const others = filters.filter((f) => f.colKey !== column.key);
-  const rows = filterRows(rawRows, columns, others, compound, quickSearch, searchCache, options);
+  const rows = applyFilters(rawRows, columns, others, compound, quickSearch, searchCache, options);
   const counts = new Map<unknown, number>();
   const numeric = NUMERIC.has(column.dataType ?? '');
   const date = column.dataType === 'date';

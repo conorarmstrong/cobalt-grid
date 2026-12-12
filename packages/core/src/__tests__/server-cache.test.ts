@@ -1,13 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import {
-  GridEngine,
-  ServerSideRowModel,
-  createServerCache,
-  type ServerBlockRequest,
-  type ServerBlockResponse,
-  type ServerDataSource,
-  type ColumnDef,
-} from '../index';
+import { GridEngine, createServerCache, type ServerBlockRequest, type ServerBlockResponse, type ServerDataSource, type ColumnDef } from '../index';
+import { ServerSideRowModel } from '../enterprise-engine.js';
 
 interface Rec {
   id: string;

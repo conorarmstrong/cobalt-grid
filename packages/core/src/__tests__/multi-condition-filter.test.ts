@@ -17,7 +17,7 @@ const rows = [
   { id: 3, name: 'gamma', n: 9, p: 0.9, d: '2024-06-01' },
 ].map((data) => ({ id: data.id, data }));
 
-const ids = (f: ColumnFilter[]) => filterRows(rows, cols, f, null, '').map((r) => r.id);
+const ids = (f: ColumnFilter[]) => filterRows(rows, cols, { filters: f }).map((r) => r.id);
 
 describe('several conditions on one column', () => {
   it('AND by default', () => {
@@ -73,10 +73,10 @@ describe('own operators and filter test', () => {
     },
   ];
   it('runs the test by key', () => {
-    expect(filterRows(rows, own, [{ colKey: 'name', operator: 'vowel' }], null, '').map((r) => r.id)).toEqual([1]);
+    expect(filterRows(rows, own, { filters: [{ colKey: 'name', operator: 'vowel' }] }).map((r) => r.id)).toEqual([1]);
   });
   it('runs filterTest for the custom operator', () => {
-    expect(filterRows(rows, own, [{ colKey: 'name', operator: 'custom', value: 4 }], null, '').map((r) => r.id)).toEqual([2]);
+    expect(filterRows(rows, own, { filters: [{ colKey: 'name', operator: 'custom', value: 4 }] }).map((r) => r.id)).toEqual([2]);
   });
   it('a key the column does not own is a problem', () => {
     expect(validateFilter({ colKey: 'name', operator: 'vowel' }, [{ key: 'name', title: 'N' }])).toBe('unknownOperator');
@@ -84,7 +84,7 @@ describe('own operators and filter test', () => {
   });
   it('a throwing test matches nothing', () => {
     const bad: ColumnDef<Rec>[] = [{ key: 'name', title: 'N', filterOperators: [{ key: 'x', label: 'x', test: () => { throw new Error('no'); } }] }];
-    expect(filterRows(rows, bad, [{ colKey: 'name', operator: 'x' }], null, '')).toEqual([]);
+    expect(filterRows(rows, bad, { filters: [{ colKey: 'name', operator: 'x' }] })).toEqual([]);
   });
 });
 

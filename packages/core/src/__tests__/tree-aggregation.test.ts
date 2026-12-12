@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { GridEngine, buildTreeRows, createEnterprisePipelineHook, type ColumnDef, type GridRow } from '../index';
+import { GridEngine, createEnterprisePipelineHook, type ColumnDef, type GridRow } from '../index';
+import { buildTreeRows } from '../enterprise-engine.js';
 
 interface Node {
   id: string;

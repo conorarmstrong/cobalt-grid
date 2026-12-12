@@ -1,27 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  FormulaEngine,
-  GridEngine,
-  buildPivotTable,
-  compileColumnFilter,
-  computeAggregation,
-  createEnterprisePipelineHook,
-  detectDelimiter,
-  exportToHTML,
-  exportToMarkdown,
-  computeSmartFill,
-  exportToCSV,
-  exportToXlsxBytes,
-  exportWorkbookToXlsxBytes,
-  formatCellValue,
-  importFromCSV,
-  importFromXlsx,
-  serializeRangeToTSV,
-  coercePastedValue,
-  toISODate,
-  type ColumnDef,
-  type GridRow,
-} from '../index.js';
+import { FormulaEngine, GridEngine, computeAggregation, createEnterprisePipelineHook, detectDelimiter, exportToHTML, exportToMarkdown, computeSmartFill, exportToCSV, exportToXlsxBytes, exportWorkbookToXlsxBytes, formatCellValue, importFromCSV, importFromXlsx, serializeRangeToTSV, coercePastedValue, toISODate, type ColumnDef, type GridRow } from '../index.js';
+import { compileColumnFilter } from '../internal.js';
+import { buildPivotTable } from '../enterprise-engine.js';
 
 // These hold in any time zone. Run the suite with TZ set to a few to be sure: CI does.
 

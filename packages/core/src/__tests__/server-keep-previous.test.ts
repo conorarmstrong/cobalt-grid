@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { GridEngine, ServerSideRowModel, type ServerBlockRequest, type ServerDataSource, type ColumnDef } from '../index';
+import { GridEngine, type ServerBlockRequest, type ServerDataSource, type ColumnDef } from '../index';
+import { ServerSideRowModel } from '../enterprise-engine.js';
 
 interface Rec {
   id: string;

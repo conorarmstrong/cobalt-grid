@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react';
-import { filterConditions, type RelativeDate, type ColumnDef, type ColumnFilter, type GridEngine, type GridState } from '@cobalt-grid/core';
+import { type RelativeDate, type ColumnDef, type ColumnFilter, type GridEngine, type GridState } from '@cobalt-grid/core';
 import { DateTimeBox } from './DateTimeBox.js';
 import { ClearButton } from './ClearButton.js';
 import { filterProblemText } from './filterProblem.js';
 import type { OperatorChoice } from './filterOps.js';
 import { charFilter, dayText, relativeChoices, RELATIVE_LABELS } from './filterParamsUi.js';
 import type { Translate } from './locale.js';
-import { percentBoxText, percentFilterValue } from '@cobalt-grid/core/internal';
+import { filterConditions, percentBoxText, percentFilterValue } from '@cobalt-grid/core/internal';
 
 export interface Row {
   id: number;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyFilters,
   compileColumnFilter,
   evaluateCompoundFilter,
   filterRows,
@@ -532,12 +533,25 @@ describe('filterRows', () => {
     compound: CompoundFilter | null = null,
     search = '',
     cache?: WeakMap<object, string>
-  ) => ids(filterRows(rows, columns, filters, compound, search, cache));
+  ) => ids(applyFilters(rows, columns, filters, compound, search, cache));
+
+  it('takes a query, so a grid state or a server request can be passed as it is', () => {
+    const request = {
+      filters: [{ colKey: 'city', operator: 'notEquals', value: 'Cork' }],
+      compoundFilter: { logic: 'OR', conditions: [{ colKey: 'name', operator: 'startsWith', value: 'A' }, { colKey: 'name', operator: 'startsWith', value: 'C' }] },
+      quickSearch: 'smith',
+      startRow: 0,
+      endRow: 10,
+    } as const;
+    // The compound filter applies too: Carol is cut by the city filter, Bob by the compound filter
+    expect(ids(filterRows(rows, columns, request as never))).toEqual([0]);
+    expect(ids(filterRows(rows, columns, { quickSearch: 'smith' }, { ignoreAccents: true }))).toEqual([0, 2]);
+  });
 
   it('returns the same array when nothing is active', () => {
-    expect(filterRows(rows, columns, [], null, '')).toBe(rows);
-    expect(filterRows(rows, columns, [], null, '   ')).toBe(rows);
-    expect(filterRows(rows, columns, [], { logic: 'AND', conditions: [] }, '')).toBe(rows);
+    expect(filterRows(rows, columns, {})).toBe(rows);
+    expect(filterRows(rows, columns, { quickSearch: '   ' })).toBe(rows);
+    expect(filterRows(rows, columns, { compoundFilter: { logic: 'AND', conditions: [] } })).toBe(rows);
   });
 
   it('ANDs several column filters', () => {
@@ -600,7 +614,7 @@ describe('filterRows', () => {
 
   it('quick search does not match text across cell boundaries', () => {
     const r = mkRows([{ name: 'ab', age: 'cd', city: 'x' }]);
-    expect(filterRows(r, columns, [], null, 'bc')).toEqual([]);
+    expect(filterRows(r, columns, { quickSearch: 'bc' })).toEqual([]);
   });
 
   it('quick search combines with column filters', () => {
@@ -618,20 +632,20 @@ describe('filterRows', () => {
   it('search cache does not serve stale text after a row data object is replaced', () => {
     const cache = new WeakMap<object, string>();
     const local = mkRows([{ name: 'Alice', age: 1, city: 'a' }, { name: 'Bob', age: 2, city: 'b' }]);
-    expect(ids(filterRows(local, columns, [], null, 'alice', cache))).toEqual([0]);
+    expect(ids(applyFilters(local, columns, [], null, 'alice', cache))).toEqual([0]);
     // Replace row 0's data object (what updateCell does): cache key is the new object
     const next = local.slice();
     next[0] = { ...local[0], data: { name: 'Zed', age: 1, city: 'a' } };
-    expect(ids(filterRows(next, columns, [], null, 'alice', cache))).toEqual([]);
-    expect(ids(filterRows(next, columns, [], null, 'zed', cache))).toEqual([0]);
+    expect(ids(applyFilters(next, columns, [], null, 'alice', cache))).toEqual([]);
+    expect(ids(applyFilters(next, columns, [], null, 'zed', cache))).toEqual([0]);
   });
 
   it('search cache is keyed to the data object, so a different column set needs a fresh cache', () => {
     const cache = new WeakMap<object, string>();
     const local = mkRows([{ name: 'Alice', age: 1, city: 'Paris' }]);
-    expect(ids(filterRows(local, [col('name')], [], null, 'paris', cache))).toEqual([]);
+    expect(ids(applyFilters(local, [col('name')], [], null, 'paris', cache))).toEqual([]);
     // Same cache, different columns: documents that callers (GridEngine) must reset the cache per column set
-    expect(ids(filterRows(local, columns, [], null, 'paris'))).toEqual([0]);
+    expect(ids(filterRows(local, columns, { quickSearch: 'paris' }))).toEqual([0]);
   });
 
   it('random equivalence: filterRows equals a straightforward per-row evaluation', () => {
@@ -653,7 +667,7 @@ describe('filterRows', () => {
         filters.push({ colKey, operator, value });
       }
       const expected = data.filter((r) => filters.every((fl) => compileColumnFilter(fl, columns.find((c) => c.key === fl.colKey))(r)));
-      expect(ids(filterRows(data, columns, filters, null, ''))).toEqual(ids(expected));
+      expect(ids(filterRows(data, columns, { filters }))).toEqual(ids(expected));
     }
   });
 });

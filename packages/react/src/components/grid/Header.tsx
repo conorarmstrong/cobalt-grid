@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ColumnDef, ColumnFilter, GridEngine, GridState, SortDirection } from '@cobalt-grid/core';
-import { COMPONENT_FILTER_OPERATOR, filterConditions, getCellValue, isCellEditable } from '@cobalt-grid/core';
+import { getCellValue, isCellEditable } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import { ClearButton } from './ClearButton.js';
 import {
@@ -12,7 +12,7 @@ import {
 import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
 import { filterProblemText } from './filterProblem.js';
-import { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
+import { COMPONENT_FILTER_OPERATOR, filterConditions, filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
 import { selectionSummary } from './rowSelection.js';
 import { HeaderBands } from './HeaderBands.js';

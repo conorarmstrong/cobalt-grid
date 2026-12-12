@@ -29,7 +29,7 @@ const stored = createGridRowsFromRecords<Product>(
 
 // The mock server. Replace the body with a fetch call to use a real API.
 async function fakeServer(req: ServerBlockRequest): Promise<ServerBlockResponse<Product>> {
-  const filtered = filterRows(stored, columns, req.filters, null, req.quickSearch);
+  const filtered = filterRows(stored, columns, req);
   const sorted = sortRows(filtered, columns, req.sortModel);
   await new Promise((resolve) => setTimeout(resolve, 150)); // network latency
   return {

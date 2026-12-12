@@ -1,12 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  buildGroupedRows,
-  buildPivotTable,
-  isCellEditable,
-  isTreeAggregateCell,
-  type ColumnDef,
-  type GridRow,
-} from '../index';
+import { isCellEditable, isTreeAggregateCell, type ColumnDef, type GridRow } from '../index';
+import { buildGroupedRows, buildPivotTable } from '../enterprise-engine.js';
 
 interface Node {
   id: string;

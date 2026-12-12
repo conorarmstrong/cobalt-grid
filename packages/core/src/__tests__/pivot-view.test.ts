@@ -1,13 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  GridEngine,
-  buildPivotTable,
-  createEnterprisePipelineHook,
-  getPivotRecords,
-  type ColumnDef,
-  type GridRow,
-  type PivotConfig,
-} from '../index';
+import { GridEngine, createEnterprisePipelineHook, getPivotRecords, type ColumnDef, type GridRow, type PivotConfig } from '../index';
+import { buildPivotTable } from '../enterprise-engine.js';
 
 interface Sale {
   id: string;

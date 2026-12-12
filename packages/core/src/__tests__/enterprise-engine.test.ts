@@ -1,22 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-  GridEngine,
-  AuditGovernanceManager,
-  ServerSideRowModel,
-  buildGroupedRows,
-  buildPivotTable,
-  buildTreeRows,
-  computeAggregation,
-  createEnterprisePipelineHook,
-  interleaveMasterDetailRows,
-  resolveCellSpans,
-  type ColumnDef,
-  type GridRow,
-  type GridState,
-  type GroupingState,
-  type PivotConfig,
-  type ServerBlockRequest,
-} from '../index';
+import { GridEngine, AuditGovernanceManager, computeAggregation, createEnterprisePipelineHook, resolveCellSpans, type ColumnDef, type GridRow, type GridState, type GroupingState, type PivotConfig, type ServerBlockRequest } from '../index';
+import { ServerSideRowModel, buildGroupedRows, buildPivotTable, buildTreeRows, interleaveMasterDetailRows } from '../enterprise-engine.js';
 
 interface Sale {
   id: string;

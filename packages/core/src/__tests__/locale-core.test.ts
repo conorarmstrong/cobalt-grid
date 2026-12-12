@@ -195,7 +195,7 @@ describe('numeric dates in formulas follow the locale', () => {
   it('filters a date column by a numeric date in the column locale', () => {
     const rows = rowsOf('d', ['2024-05-03', '2024-03-05']);
     const f = (locale?: string) =>
-      filterRows(rows, [{ key: 'd', title: 'D', dataType: 'date', locale }], [{ colKey: 'd', operator: 'gt', value: '4/5/2024' }], null, '').map(
+      filterRows(rows, [{ key: 'd', title: 'D', dataType: 'date', locale }], { filters: [{ colKey: 'd', operator: 'gt', value: '4/5/2024' }] }).map(
         (r) => r.data.d
       );
     expect(f(undefined)).toEqual(['2024-05-03']);
@@ -274,10 +274,10 @@ describe('PDF page size and strings', () => {
 
   it('is US Letter by default and A4 on request', () => {
     expect(text(exportToPdfBytes(rs, cols))).toContain('/MediaBox [0 0 612 792]');
-    expect(text(exportToPdfBytes(rs, cols, 'T', { pageSize: 'letter' }))).toContain('/MediaBox [0 0 612 792]');
-    expect(text(exportToPdfBytes(rs, cols, 'T', { pageSize: 'a4' }))).toContain('/MediaBox [0 0 595 842]');
+    expect(text(exportToPdfBytes(rs, cols, { title: 'T', pageSize: 'letter' }))).toContain('/MediaBox [0 0 612 792]');
+    expect(text(exportToPdfBytes(rs, cols, { title: 'T', pageSize: 'a4' }))).toContain('/MediaBox [0 0 595 842]');
     const wide = Array.from({ length: 8 }, (_, i) => ({ key: `c${i}`, title: `C${i}` }));
-    expect(text(exportToPdfBytes(rs, wide, 'T', { pageSize: 'a4' }))).toContain('/MediaBox [0 0 842 595]');
+    expect(text(exportToPdfBytes(rs, wide, { title: 'T', pageSize: 'a4' }))).toContain('/MediaBox [0 0 842 595]');
   });
 
   it('picks A4 for every region but the US and Canada', () => {
@@ -289,7 +289,8 @@ describe('PDF page size and strings', () => {
 
   it('takes the footer and the cut note from the caller', () => {
     const out = text(
-      exportToPdfBytes(rs, cols, 'T', {
+      exportToPdfBytes(rs, cols, {
+        title: 'T',
         maxRows: 2,
         pageLabel: (p, n) => `Seite ${p} von ${n}`,
         truncatedLabel: (s, t) => `Die ersten ${s} von ${t}`,
@@ -297,7 +298,7 @@ describe('PDF page size and strings', () => {
     );
     expect(out).toContain('Seite 1 von 1');
     expect(out).toContain('Die ersten 2 von 3');
-    const plain = text(exportToPdfBytes(rs, cols, 'T', { maxRows: 2 }));
+    const plain = text(exportToPdfBytes(rs, cols, { title: 'T', maxRows: 2 }));
     expect(plain).toContain('Page 1 of 1');
     expect(plain).toContain('Showing first 2 of 3 rows');
   });
@@ -341,22 +342,22 @@ describe('case folding follows the locale', () => {
 
   it('matches a Turkish capital dotted I in quick search', () => {
     const tr: ColumnDef<Rec>[] = [{ key: 'city', title: 'City', locale: 'tr' }];
-    expect(names(filterRows(rows, tr, [], null, 'istanbul'))).toEqual(['İstanbul']);
-    expect(names(filterRows(rows, tr, [], null, 'ısparta'))).toEqual(['ISPARTA']);
+    expect(names(filterRows(rows, tr, { quickSearch: 'istanbul' }))).toEqual(['İstanbul']);
+    expect(names(filterRows(rows, tr, { quickSearch: 'ısparta' }))).toEqual(['ISPARTA']);
     const none: ColumnDef<Rec>[] = [{ key: 'city', title: 'City' }];
-    expect(names(filterRows(rows, none, [], null, 'istanbul'))).toEqual([]);
+    expect(names(filterRows(rows, none, { quickSearch: 'istanbul' }))).toEqual([]);
   });
 
   it('matches it in a text filter', () => {
     const tr: ColumnDef<Rec>[] = [{ key: 'city', title: 'City', locale: 'tr' }];
     const f = [{ colKey: 'city', operator: 'contains' as const, value: 'istanbul' }];
-    expect(names(filterRows(rows, tr, f, null, ''))).toEqual(['İstanbul']);
-    expect(names(filterRows(rows, [{ key: 'city', title: 'City' }], f, null, ''))).toEqual([]);
+    expect(names(filterRows(rows, tr, { filters: f }))).toEqual(['İstanbul']);
+    expect(names(filterRows(rows, [{ key: 'city', title: 'City' }], { filters: f }))).toEqual([]);
   });
 
   it('folds like toLowerCase for languages with no special casing', () => {
     const cols: ColumnDef<Rec>[] = [{ key: 'city', title: 'City', locale: 'de' }];
-    expect(names(filterRows(rows, cols, [], null, 'isparta'))).toEqual(['ISPARTA']);
+    expect(names(filterRows(rows, cols, { quickSearch: 'isparta' }))).toEqual(['ISPARTA']);
     for (const l of ['en', 'de', 'fr', 'es', 'sv', 'pl', 'ja']) {
       const s = 'İIıi ÄÖÜß ÉÈ Σ';
       expect(s.toLocaleLowerCase(l)).toBe(s.toLowerCase());

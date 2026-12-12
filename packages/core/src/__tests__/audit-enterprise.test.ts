@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { buildPivotTable, type ColumnDef, type GridRow, type PivotConfig } from '../index';
+import { type ColumnDef, type GridRow, type PivotConfig } from '../index';
+import { buildPivotTable } from '../enterprise-engine.js';
 
 interface Sale {
   id: string;

@@ -1,14 +1,14 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  COMPONENT_FILTER_OPERATOR, filterValueKey, formatCellValue,
+  formatCellValue,
   type ColumnDef,
   type GridEngine,
   type GridRow,
   type GridState,
   type PinPosition,
 } from '@cobalt-grid/core';
-import { querySignature } from '@cobalt-grid/core/internal';
+import { COMPONENT_FILTER_OPERATOR, filterValueKey, querySignature } from '@cobalt-grid/core/internal';
 import { totalMenuEntries } from './totalMenu.js';
 import { Icon, type IconName } from './icons.js';
 import { ClearButton } from './ClearButton.js';

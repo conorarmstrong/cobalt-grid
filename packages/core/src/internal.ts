@@ -23,3 +23,4 @@ export * from './internal/lazy-parts.js';
 // `./internal/formula-edit` is its own entry, so the grid does not load it with the rest
 export { relativeDateRange } from './filter-match.js';
 export { querySignature } from './server-total.js';
+export * from './data-pipeline.js';

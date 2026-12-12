@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
-import { filterRows, validateFilter } from '../data-pipeline.js';
+import { applyFilters, filterRows, validateFilter } from '../data-pipeline.js';
 import { foldAccents, parseSearchTerms, relativeDateRange } from '../filter-match.js';
 import type { ColumnDef, ColumnFilter } from '../types.js';
 
@@ -16,8 +16,8 @@ const data = [
   { id: 3, name: 'Anna Black', city: 'Cork', d: '2024-04-01' },
 ];
 const rows = data.map((r) => ({ id: r.id, data: r }));
-const ids = (f: ColumnFilter[], q = '', opts?: Parameters<typeof filterRows<Rec>>[6]) =>
-  filterRows(rows, cols, f, null, q, undefined, opts).map((r) => r.id);
+const ids = (f: ColumnFilter[], q = '', opts?: Parameters<typeof applyFilters<Rec>>[6]) =>
+  applyFilters(rows, cols, f, null, q, undefined, opts).map((r) => r.id);
 
 describe('ignore accents', () => {
   it('folds accents', () => {
@@ -37,14 +37,14 @@ describe('ignore accents', () => {
   it('a column setting wins over the grid', () => {
     const c: ColumnDef<Rec>[] = [{ key: 'name', title: 'N', filterParams: { ignoreAccents: true } }];
     const f: ColumnFilter[] = [{ colKey: 'name', operator: 'contains', value: 'jose' }];
-    expect(filterRows(rows, c, f, null, '').map((r) => r.id)).toEqual([1, 2]);
+    expect(filterRows(rows, c, { filters: f }).map((r) => r.id)).toEqual([1, 2]);
   });
 });
 
 describe('match rules', () => {
   it('filterParams.caseSensitive is the default, a condition overrides it', () => {
     const c: ColumnDef<Rec>[] = [{ key: 'city', title: 'C', filterParams: { caseSensitive: true } }];
-    const run = (f: ColumnFilter) => filterRows(rows, c, [f], null, '').map((r) => r.id);
+    const run = (f: ColumnFilter) => filterRows(rows, c, { filters: [f] }).map((r) => r.id);
     expect(run({ colKey: 'city', operator: 'contains', value: 'cork' })).toEqual([]);
     expect(run({ colKey: 'city', operator: 'contains', value: 'Cork' })).toEqual([2, 3]);
     expect(run({ colKey: 'city', operator: 'contains', value: 'cork', caseSensitive: false })).toEqual([2, 3]);

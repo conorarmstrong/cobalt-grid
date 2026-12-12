@@ -9,11 +9,11 @@ import {
   GridEngine,
   FormulaEngine,
   AxisVirtualizer,
-  buildPivotTable,
   createEnterprisePipelineHook,
   exportToCSV,
   exportToXlsxBytes,
 } from '../packages/core/dist/index.js';
+import { buildPivotTable } from '../packages/core/dist/enterprise-engine.js';
 
 const MARKDOWN = process.argv.includes('--md');
 const JSON_OUT = process.argv.includes('--json');
@@ -159,7 +159,7 @@ bench('Formula engine: 10,000 evaluations', () => {
 
 const exportRows = rows.slice(0, 10_000).map((data, i) => ({ id: i, data }));
 bench('Export 10,000 rows to CSV', () => exportToCSV(exportRows, columns));
-bench('Export 10,000 rows to .xlsx', () => exportToXlsxBytes(exportRows, columns, 'Bench'));
+bench('Export 10,000 rows to .xlsx', () => exportToXlsxBytes(exportRows, columns, { sheetName: 'Bench' }));
 
 const million = makeRows(1_000_000);
 bench('Create engine (1,000,000 rows)', () => newEngine(million), { runs: 3 });

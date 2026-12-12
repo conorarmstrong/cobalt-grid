@@ -1,5 +1,5 @@
 import { plainText } from './dates.js';
-import { filterRows, getCellValue, sortRows } from './data-pipeline.js';
+import { applyFilters, getCellValue, sortRows } from './data-pipeline.js';
 import {
   type PivotAggregate,
   buildOutline,
@@ -1128,7 +1128,7 @@ function buildPivot<T>(
           position: pivot.rowSubtotals,
           fill: fillCells,
           escape: escapePivotSegment,
-          isOpen: (key) => pivot.expandedRows?.[key] ?? pivot.defaultRowsExpanded ?? true,
+          isOpen: (key) => pivot.expandedGroups?.[key] ?? pivot.defaultExpanded ?? true,
           order,
           made: (row, items, byPivot) => rememberPivotRow(row, { items, byPivot, index: pivotIndex }),
           nPivot: pivotKeys.length,
@@ -1237,7 +1237,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     ) {
       return memo.filtered;
     }
-    const filtered = filterRows(state.rawRows, state.columns, state.filters, state.compoundFilter, state.quickSearch, undefined, state.filterOptions);
+    const filtered = applyFilters(state.rawRows, state.columns, state.filters, state.compoundFilter, state.quickSearch, undefined, state.filterOptions);
     memo = {
       rawRows: state.rawRows,
       columns: state.columns,
