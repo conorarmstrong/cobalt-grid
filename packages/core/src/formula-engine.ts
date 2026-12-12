@@ -604,7 +604,7 @@ function daysInMonth(y: number, m: number): number {
 }
 
 function ymdToSerial(yIn: number, mIn: number, dIn: number): number {
-  let y = Math.trunc(yIn);
+  const y = Math.trunc(yIn);
   const m = Math.trunc(mIn);
   const d = Math.trunc(dIn);
   if (y < 0 || y > 9999) throw NUM_ERR('Year out of range');
