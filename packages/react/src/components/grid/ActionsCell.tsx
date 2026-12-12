@@ -1,19 +1,9 @@
 import React from 'react';
-import type { ColumnDef, GridRow, RowAction } from '@cobalt-grid/core';
+import { safeHref, type ColumnDef, type GridRow, type RowAction } from '@cobalt-grid/core';
 import { Icon, isIconName } from './icons.js';
 import { ACTION_BUTTON as BUTTON } from './cellControls.js';
 import type { Translate } from './locale.js';
 import type { MenuEntry } from './Menus.js';
-
-/** Only these kinds of address can be followed from an action. Anything else, such as `javascript:`, is dropped. */
-export function safeHref(href: string | undefined): string | undefined {
-  if (!href) return undefined;
-  // Browsers ignore control characters and spaces inside a scheme, so `java\tscript:` is `javascript:`
-  const compact = href.replace(/[\u0000-\u0020]/g, '');
-  if (/^(?:https?:|mailto:|tel:)/i.test(compact)) return href.trim();
-  if (/^[a-z][a-z0-9+.-]*:/i.test(compact)) return undefined;
-  return href.trim();
-}
 
 /** The actions of a row, with those a bad `actions` function or entry would break left out. */
 export function rowActions<T>(col: ColumnDef<T>, row: GridRow<T>): RowAction<T>[] {

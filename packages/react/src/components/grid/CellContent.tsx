@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { parseInlineMarkdown, tagItems, type ColumnDef, type GridRow, type MarkdownNode, type RowAction } from '@cobalt-grid/core';
+import { parseInlineMarkdown, safeHref, tagItems, type ColumnDef, type GridRow, type MarkdownNode, type RowAction } from '@cobalt-grid/core';
 import { Sparkline } from '../Sparkline.js';
-import { ActionsCell, safeHref } from './ActionsCell.js';
+import { ActionsCell } from './ActionsCell.js';
 import type { Translate } from './locale.js';
 import type { MenuEntry } from './Menus.js';
 

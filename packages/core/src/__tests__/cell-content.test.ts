@@ -11,6 +11,7 @@ import {
   markdownPlainText,
   maskText,
   parseInlineMarkdown,
+  safeHref,
   parseTagsText,
   tagItems,
   tagValues,
@@ -94,9 +95,20 @@ describe('inline markdown', () => {
     expect(nodes[0]).toEqual({ type: 'text', text: '<img src=x onerror=alert(1)> ' });
     expect(markdownPlainText(nodes)).toBe('<img src=x onerror=alert(1)> b');
   });
-  it('keeps a hostile address as written, for the renderer to refuse', () => {
-    const n = parseInlineMarkdown('[x](javascript:alert(1))');
-    expect(n[0].type).toBe('link');
+  it('leaves a link to a hostile address as its text', () => {
+    expect(parseInlineMarkdown('[x](javascript:alert)')).toEqual([{ type: 'text', text: 'x' }]);
+    expect(parseInlineMarkdown('[x](data:text/html,hi)')).toEqual([{ type: 'text', text: 'x' }]);
+    expect(parseInlineMarkdown('[**x**](javascript:1)').map((n) => n.type)).toEqual(['strong']);
+    expect(parseInlineMarkdown('[x](/docs/a)')).toEqual([{ type: 'link', href: '/docs/a', children: [{ type: 'text', text: 'x' }] }]);
+  });
+  it('safeHref refuses every scheme but http, https, mailto and tel', () => {
+    expect(safeHref('javascript:alert(1)')).toBeUndefined();
+    expect(safeHref('java\tscript:alert(1)')).toBeUndefined();
+    expect(safeHref('data:text/html,hi')).toBeUndefined();
+    expect(safeHref(undefined)).toBeUndefined();
+    expect(safeHref(' https://x.test ')).toBe('https://x.test');
+    expect(safeHref('mailto:a@b.c')).toBe('mailto:a@b.c');
+    expect(safeHref('/relative/path')).toBe('/relative/path');
   });
   it('does not italicise sums, keeps escapes, and shows image text only', () => {
     expect(markdownPlainText(parseInlineMarkdown('2 * 3 * 4'))).toBe('2 * 3 * 4');

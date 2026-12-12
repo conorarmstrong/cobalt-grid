@@ -10,6 +10,16 @@ export type MarkdownNode =
   | { type: 'strong' | 'em' | 'del'; children: MarkdownNode[] }
   | { type: 'link'; href: string; children: MarkdownNode[] };
 
+/** Only these kinds of address can be followed from a link or an action. Anything else, such as `javascript:`, is dropped. */
+export function safeHref(href: string | undefined): string | undefined {
+  if (!href) return undefined;
+  // Browsers ignore control characters and spaces inside a scheme, so `java\tscript:` is `javascript:`
+  const compact = href.replace(/[\u0000-\u0020]/g, '');
+  if (/^(?:https?:|mailto:|tel:)/i.test(compact)) return href.trim();
+  if (/^[a-z][a-z0-9+.-]*:/i.test(compact)) return undefined;
+  return href.trim();
+}
+
 /** Text past this is cut before it is read, so one huge cell cannot hold the page */
 const MAX_MARKDOWN = 2000;
 const MAX_DEPTH = 4;
@@ -71,7 +81,11 @@ function parseInto(src: string, depth: number): MarkdownNode[] {
       const m = /^\[([^\]]+)\]\(([^)\s]+)\)/.exec(src.slice(i));
       if (m && depth < MAX_DEPTH) {
         flush();
-        out.push({ type: 'link', href: m[2], children: parseInto(m[1], depth + 1) });
+        const href = safeHref(m[2]);
+        const children = parseInto(m[1], depth + 1);
+        // A link to an unsafe address is its text alone
+        if (href === undefined) out.push(...children);
+        else out.push({ type: 'link', href, children });
         i += m[0].length;
         continue;
       }
@@ -95,8 +109,8 @@ function parseInto(src: string, depth: number): MarkdownNode[] {
 
 /**
  * The inline Markdown of a cell as a tree: bold, italic, struck-through, code, links and line
- * breaks. Anything else, headings and HTML included, stays text. A link keeps its address as
- * written. The renderer must check it before use.
+ * breaks. Anything else, headings and HTML included, stays text. A link whose address `safeHref`
+ * refuses, such as `javascript:`, is left as its text, so every `link.href` is safe to use.
  */
 export function parseInlineMarkdown(source: unknown): MarkdownNode[] {
   if (source === null || source === undefined || source === '') return [];
