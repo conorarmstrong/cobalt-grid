@@ -1,4 +1,4 @@
-import { freeRowId } from '@cobalt-grid/core/internal';
+import { freeRowId } from '@cobalt-grid/core/internal/lazy';
 import { getCellValue, isCellEditable, type ColumnDef, type ColumnKey, type GridRow, type GridState, type RowDropPosition, type RowId } from '@cobalt-grid/core';
 import type { RowDrag, RowDragInput } from './rowDrag.js';
 

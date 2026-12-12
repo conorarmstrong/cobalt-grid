@@ -1,4 +1,4 @@
-import { groupShowPlan, hiddenByGroupShow, showGroupKey } from '@cobalt-grid/core/internal';
+import { groupShowPlan, hiddenByGroupShow, showGroupKey } from '@cobalt-grid/core/internal/lazy';
 import type { ColumnDef, GridEngine } from '@cobalt-grid/core';
 
 /**

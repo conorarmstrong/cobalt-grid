@@ -12,11 +12,15 @@
  * inputs wherever a date is expected. Date objects are read as the calendar day they show.
  */
 import { isDayFirst, toWallClockMs } from './dates.js';
-import { FormulaError, isFormulaError, colLetterToIndex, parseCellRef, formatCellRef, cellKey, type FormulaErrorCode, type CellCoord } from './formula-refs.js';
+import { colLetterToIndex } from './formula-refs.js';
+import { parseCellRef, formatCellRef, cellKey, type CellCoord } from './formula-cells.js';
+import { FormulaError, isFormulaError, type FormulaErrorCode } from './formula-error.js';
 import { createSheetEvaluator } from './formula-sheet-eval.js';
 import { provideSheetEvaluator } from './formula-sheet-slot.js';
 
 export * from './formula-refs.js';
+export * from './formula-cells.js';
+export * from './formula-error.js';
 export * from './formula-ref-shift.js';
 
 // ==================== TOKENIZER ====================

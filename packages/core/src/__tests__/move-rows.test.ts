@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
-import { freeRowId, planRowMoves } from '../internal/row-order.js';
+import { planRowMoves } from '../internal/row-order.js';
+import { freeRowId } from '../internal/row-id.js';
 import type { RowsChangedEvent } from '../types.js';
 
 type Rec = Record<string, unknown>;
