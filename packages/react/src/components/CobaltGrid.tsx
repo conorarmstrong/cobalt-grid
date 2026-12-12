@@ -1759,6 +1759,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [state.filters, state.quickSearch, state.filteredRowCount, t]);
 
   // A controlled parent may have refused or changed what was typed, which shows once the render is done
+  // No dependency list on purpose: it runs after every render and only acts once after a typed change
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!searchTyped.current) return;
     searchTyped.current = false;
