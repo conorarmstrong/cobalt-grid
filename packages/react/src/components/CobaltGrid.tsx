@@ -9,12 +9,10 @@ import {
   cellCopyText,
   coercePastedValue,
   isRichType,
-  type ServerFetchResult,
   formatCellValue,
   getCellValue,
   parseClipboardMatrix,
   isCellEditable,
-  labelTotalRows,
   resolveCellSpans,
   normalizeNumberText,
   toISODate,
@@ -49,7 +47,8 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
+import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
+import type { ExportHost } from './grid/exportRun.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
 import { heldBarPart } from './grid/heldBarPart.js';
 import { useRecordForm } from './grid/useRecordForm.js';
@@ -69,7 +68,7 @@ import { unreadableKey } from './grid/richColumns.js';
 import { columnsToToggle } from './grid/groupCollapse.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
 import { useHeaderFocus } from './grid/headerFocus.js';
-import { enterprisePart, exportPart, formulaBarText, formulasPart, percentToRatio, textPart } from '@cobalt-grid/core/internal';
+import { enterprisePart, formulaBarText, formulasPart, percentToRatio, textPart } from '@cobalt-grid/core/internal';
 import { useSheetTools, type SheetToolProps } from '../hooks/useSheetTools.js';
 import { SheetDialogHost } from './grid/sheetDialogHost.js';
 import { FormulaRefsHost, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
@@ -583,33 +582,6 @@ const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-te
 const MAX_STATS_CELLS = 250_000;
 const MAX_VIEWPORT_PX = 8192;
 
-/** An XLSX export with more rows than this is written in chunks, when it asks for nothing the chunked writer leaves out. */
-const STREAM_XLSX_ROWS = 50_000;
-/** True when `options` asks for something that only the one-piece XLSX writer honours. */
-function needsOnePieceXlsx(options: ExportOptions): boolean {
-  const on = (v: unknown) => v === true || typeof v === 'function';
-  const some = (v: unknown) => Array.isArray(v) && v.length > 0;
-  return (
-    on(options.mergeCells) ||
-    on(options.hyperlinks) ||
-    on(options.images) ||
-    on(options.groupHeaders) ||
-    on(options.columnOutline) ||
-    (typeof options.freezeColumns === 'number' && options.freezeColumns > 0) ||
-    some(options.prependRows) ||
-    some(options.appendRows)
-  );
-}
-
-function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function isFormField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
@@ -621,16 +593,6 @@ function markdownOf<T>(rows: GridRow<T>[], columns: ColumnDef<T>[]): Promise<str
   return textPart.load().then((m) => m.exportToMarkdown(rows, columns));
 }
 
-/** The CSV and JSON writers, once `textPart` has loaded */
-function texts() {
-  return textPart.get() as NonNullable<ReturnType<typeof textPart.get>>;
-}
-
-/** The Excel and PDF writers, once `exportPart` has loaded */
-function writers() {
-  return exportPart.get() as NonNullable<ReturnType<typeof exportPart.get>>;
-}
-
 /** Root classes for the stripe and line switches. Nothing is added while a prop is unset. */
 function lineClasses(p: { stripedRows?: boolean; showRowLines?: boolean; showColumnLines?: boolean }): string {
   return `${p.stripedRows === true ? ' cg-stripes' : p.stripedRows === false ? ' cg-no-stripes' : ''}${p.showRowLines === false ? ' cg-no-row-lines' : ''}${p.showColumnLines === false ? ' cg-no-column-lines' : ''}`;
@@ -638,17 +600,6 @@ function lineClasses(p: { stripedRows?: boolean; showRowLines?: boolean; showCol
 
 const densityKey = (d: 'compact' | 'standard' | 'comfortable') =>
   d === 'compact' ? 'densityCompact' : d === 'comfortable' ? 'densityComfortable' : 'densityStandard';
-
-function holdsFormula<T>(state: GridState<T>): boolean {
-  return state.processedRows.some(
-    (row) =>
-      row?.data != null &&
-      state.visibleColumns.some((col) => {
-        const v = row.formulas?.[col.key] ?? getCellValue(row, col);
-        return typeof v === 'string' && v.startsWith('=');
-      })
-  );
-}
 
 const loadStatus = (): LazyStatus => 'idle';
 
@@ -849,6 +800,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [popover, setPopover] = useState<PopoverState<T>>(null);
   useEffect(() => {
     if (popover?.kind === 'export') textPart.request();
+    if (popover?.kind === 'export' || popover?.kind === 'context') exportRunPart.request();
   }, [popover?.kind]);
   const [chartState, setChartState] = useState<{ open: boolean; type: ChartType }>({ open: false, type: 'bar' });
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -1510,167 +1462,43 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [fitContent, haveRows, autoSizeColumns]);
 
   // ---------- Export ----------
-  const formulasRef = useRef(true);
-  formulasRef.current = props.enableFormulas !== false;
   const exportStreamingRef = useRef(false);
-  const exportNow = useCallback((format: ExportFormat, options: ExportOptions = {}, fetched?: ServerFetchResult<T>) => {
-    // A chunked file is still being written, so a second export waits for the user to ask again
-    if (exportStreamingRef.current) return;
-    const s = stateRef.current;
-    const chosen = chooseExport(s, options);
-    const rows = fetched ? fetched.rows : chosen.rows;
-    let cols = chosen.columns;
-    const base = options.filename ?? 'grid-export';
-    const cut: string[] = [];
-    // The pinned grand total is part of a CSV or XLSX file that holds every row, as the first or last row
-    const grand = (options.rows ?? 'all') === 'all' ? s.pinnedTopRows.concat(s.pinnedBottomRows).find((r) => r.total === 'grand') : undefined;
-    const grandRow = grand && (format === 'csv' || format === 'xlsx') ? { ...grand, kind: 'group' as const } : undefined;
-    // skipRow runs first, so the A1 references in formulas are worked out for the rows that are in the file
-    let input = rows;
-    let keepGrand = true;
-    if (options.skipRow) {
-      const all = grandRow ? (grand!.kind === 'pinned-top' ? [grandRow, ...rows] : [...rows, grandRow]) : rows;
-      const kept = (exportPart.get() ?? textPart.get())!.shapeExport(all, cols, { skipRow: options.skipRow }, format).rows;
-      keepGrand = !grandRow || kept.includes(grandRow);
-      input = grandRow ? kept.filter((r) => r !== grandRow) : kept;
-    }
-    // A CSV holds values, so formulas go out as what they compute. They are read before they become A1 text.
-    const body = format === 'csv' ? valuesForExport(input, cols) : prepareRowsForExport(input, cols);
-    const withGrand =
-      grandRow && keepGrand
-        ? grand!.kind === 'pinned-top'
-          ? [grandRow, ...body]
-          : [...body, grandRow]
-        : body;
-    let sheetRows = labelTotalRows(withGrand, cols);
-    // processCell is given what a formula computes. A cell it leaves as it is stays a formula in XLSX.
-    const userCell = options.processCell;
-    let shape: { processCell?: ExportOptions['processCell'] } | undefined;
-    if (userCell || options.skipRow) {
-      const computed = userCell && format !== 'csv' ? new Map(valuesForExport(input, cols).map((r) => [r.id, r])) : undefined;
-      shape = {
-        processCell: userCell
-          ? (p) => {
-              const evaluated = computed?.get(p.row.id);
-              const shown = evaluated ? getCellValue(evaluated, p.column) : p.value;
-              const out = userCell({ ...p, value: shown });
-              return Object.is(out, shown) ? p.value : out;
-            }
-          : undefined,
-      };
-    }
-    const started = (exportPart.get() ?? textPart.get())!.startExport(format, options, sheetRows, cols, base, props, shape);
-    if (!started) return;
-    sheetRows = started.rows;
-    cols = started.columns;
-    // Server rows that are not loaded are not in the file
-    if (fetched) {
-      if (!fetched.complete) cut.push(t('exportCutServer', { n: rows.length.toLocaleString() }));
-    } else if (s.serverSide.enabled && (options.rows ?? 'all') === 'all' && (rows.length < s.filteredRowCount || s.serverSide.moreRows)) {
-      cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() + (s.serverSide.moreRows ? '+' : '') }));
-    }
-    if (format === 'csv') {
-      downloadBlob(new Blob([texts().exportToCSV(sheetRows, cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
-    } else if (format === 'json') {
-      downloadBlob(new Blob([texts().exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
-    } else if (format === 'xlsx') {
-      const xlsxOptions = {
-        sheetName: t('exportSheetName'),
-        formulas: formulasRef.current ? ('safe' as const) : ('none' as const),
-        ...options,
-        onTruncate: (info: { rowsDropped: number; cellsTruncated: number }) => {
-          if (info.rowsDropped > 0) cut.push(t('exportCutRows', { n: info.rowsDropped.toLocaleString() }));
-          if (info.cellsTruncated > 0) cut.push(t('exportCutCells', { n: info.cellsTruncated.toLocaleString() }));
-        },
-      };
-      const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      if (sheetRows.length > STREAM_XLSX_ROWS && !needsOnePieceXlsx(options)) {
-        // Past this size the sheet is written in chunks, so it never exists as one string
-        let outline = 0;
-        for (const r of sheetRows) outline = Math.max(outline, Math.min(7, r.depth ?? 0));
-        const chunks: Uint8Array[] = [];
-        exportStreamingRef.current = true;
-        void (async () => {
-          let n = 0;
-          for await (const chunk of writers().exportToXlsxStream(sheetRows, cols, { ...xlsxOptions, maxOutlineLevel: outline })) {
-            chunks.push(chunk);
-            // Let the page draw now and then
-            if (++n % 16 === 0) await new Promise((done) => setTimeout(done));
-          }
-          downloadBlob(new Blob(chunks as BlobPart[], { type: xlsxType }), `${base}.xlsx`);
-          started.finish();
-          if (cut.length > 0) showNotice(cut.join(' '));
-        })()
-          .catch((e: unknown) => showNotice(e instanceof Error ? e.message : String(e)))
-          .finally(() => {
-            exportStreamingRef.current = false;
-          });
-        return;
-      }
-      const bytes = writers().exportToXlsxBytes(sheetRows, cols, xlsxOptions);
-      downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: xlsxType }), `${base}.xlsx`);
-    } else {
-      const bytes = writers().exportToPdfBytes(sheetRows, cols, t('exportTitle'), {
-        pageSize: writers().pdfPageSizeForLocale(engine.getFormat().locale),
-        pageLabel: (page, pages) => t('pdfPage', { page, pages }),
-        truncatedLabel: (shown, total) => t('pdfTruncated', { shown, total }),
-      });
-      downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${base}.pdf`);
-    }
-    started.finish();
-    if (cut.length > 0) showNotice(cut.join(' '));
-  }, [engine, prepareRowsForExport, props, showNotice, t, valuesForExport]);
-
-  const exportAllRef = useRef(exportAllFromServer);
-  exportAllRef.current = exportAllFromServer;
-  const exportNowRef = useRef(exportNow);
-  exportNowRef.current = exportNow;
   const exportFetchingRef = useRef(false);
-  const exportAs = useCallback(async (format: ExportFormat, filenameOrOptions?: string | ExportOptions) => {
+  const exportHost = useRef<ExportHost<T>>(null as unknown as ExportHost<T>);
+  exportHost.current = {
+    engine,
+    state: () => stateRef.current,
+    props,
+    t,
+    showNotice,
+    dismissNotice,
+    prepareRowsForExport,
+    valuesForExport,
+    formulas: props.enableFormulas !== false,
+    formulaEngine: Boolean(hook.formulaEngine),
+    exportAllFromServer,
+    streaming: exportStreamingRef,
+    fetching: exportFetchingRef,
+  };
+  const exportAlive = useRef(true);
+  useEffect(() => {
+    exportAlive.current = true;
+    return () => { exportAlive.current = false; };
+  }, []);
+  // The writing of files is a part that loads on the first export, unless the grid has gone by then
+  const exportAs = useCallback((format: ExportFormat, filenameOrOptions?: string | ExportOptions): Promise<void> => {
     const options: ExportOptions = typeof filenameOrOptions === 'string' ? { filename: filenameOrOptions } : filenameOrOptions ?? {};
     if (options.rows === 'selected' && stateRef.current.selectedRowIds.size === 0) {
       showNotice(t('exportNoneSelected'));
-      return;
+      return Promise.resolve();
     }
-    const loads: Promise<unknown>[] = [];
-    if ((format === 'xlsx' || format === 'pdf') && !exportPart.get()) loads.push(exportPart.load());
-    if ((format === 'csv' || format === 'json') && !textPart.get()) loads.push(textPart.load());
-    // A CSV holds the results of formulas, so it needs them worked out. So does a processCell, which is given them.
-    if ((format === 'csv' || options.processCell) && formulasRef.current && !hookRef.current.formulaEngine && holdsFormula(stateRef.current)) {
-      loads.push(formulasPart.load());
-    }
-    if (loads.length > 0) {
-      try {
-        await Promise.all(loads);
-        // The grid has drawn again by now, with its formulas worked out
-        await new Promise((done) => setTimeout(done));
-      } catch {
-        showNotice(t('loadFailed'));
-        return;
-      }
-    }
-    let fetched: ServerFetchResult<T> | undefined;
-    if (stateRef.current.serverSide.enabled && (options.rows ?? 'all') === 'all' && (options.allFromServer ?? exportAllRef.current)) {
-      if (exportFetchingRef.current) return;
-      exportFetchingRef.current = true;
-      showNotice(t('exportFetching'));
-      let failed = false;
-      try {
-        fetched = await engine.fetchServerRows({ maxRows: options.maxRows, signal: options.signal, onProgress: options.onProgress });
-      } catch (err) {
-        if (!(err instanceof Error && err.name === 'AbortError')) {
-          failed = true;
-          showNotice(`${t('loadError')}: ${err instanceof Error ? err.message : String(err)}`);
-        }
-        return;
-      } finally {
-        exportFetchingRef.current = false;
-        // The fetching notice goes on success and on abort, and an error notice stays
-        if (!failed) dismissNotice();
-      }
-    }
-    exportNowRef.current(format, options, fetched);
-  }, [engine, showNotice, dismissNotice, t]);
+    const run = exportRunPart.get();
+    if (run) return run.exportAs(exportHost, format, options);
+    return exportRunPart.load().then(
+      (m) => (exportAlive.current ? m.exportAs(exportHost, format, options) : undefined),
+      () => { if (exportAlive.current) showNotice(t('loadFailed')); }
+    );
+  }, [showNotice, t]);
 
   // ---------- Panels: full screen, side bar, tooltips, saved layout ----------
   const fullScreen = useFullScreen(rootRef, enableFullScreen);

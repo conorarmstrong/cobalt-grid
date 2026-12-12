@@ -36,6 +36,9 @@ export const fillPart = createLazyPart('fill', () => import('./grid/fillPart.js'
 /** Outline and name labels of other users. Loads when a grid is first given cursors. Not a `GridPart` name. */
 export const remoteCursorsPart = createLazyPart('remoteCursors', () => import('./grid/remoteCursorMarks.js'));
 
+/** The writing of export files. Loads on the first export, and with the `export` name. Not a `GridPart` name. */
+export const exportRunPart = createLazyPart('exportRun', withLocaleText(() => import('./grid/exportRun.js')));
+
 export const rowDragPart = createLazyPart('rowDrag', withLocaleText(() => import('./grid/rowDragLogic.js')));
 
 
@@ -43,7 +46,7 @@ const loaders: Record<GridPart | 'fill' | 'remoteCursors', () => Promise<unknown
   fill: () => fillPart.preload(),
   remoteCursors: () => remoteCursorsPart.preload(),
   formulas: () => preloadCore('formulas'),
-  export: () => preloadCore('export'),
+  export: () => Promise.all([preloadCore('export'), exportRunPart.preload()]),
   menus: () => menusPart.preload(),
   chart: () => chartPart.preload(),
   search: () => searchPart.preload(),
