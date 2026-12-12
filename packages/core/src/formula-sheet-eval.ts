@@ -102,7 +102,7 @@ class FormulaSheetEvaluator<T> implements SheetEvaluator<T> {
       const bound = row && col ? this.#host.bound(row, col) : undefined;
       if (bound === undefined) continue;
       try {
-        const refs = engine.extractReferences(this.#host.text(bound));
+        const refs = engine.extractReferences(this.#host.text(bound), this.#host.provider());
         this.#cache.setPrecedents(k, refs.cells, refs.ranges);
       } catch {
         // A formula that does not parse has no cells to read

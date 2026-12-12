@@ -264,6 +264,30 @@ function refInfoOf(node: ASTNode): FormulaRefInfo | null {
   return null;
 }
 
+/**
+ * SUMIF and AVERAGEIF take the sum range's top-left cell and read a block the shape of the criteria
+ * range, as Excel does. Doing it here keeps the dependency lists in step with what is read.
+ */
+function resizeSumRange(name: string, args: ASTNode[]): void {
+  if ((name !== 'SUMIF' && name !== 'AVERAGEIF') || args.length !== 3) return;
+  const crit = args[0];
+  const sum = args[2];
+  if ((crit.type !== 'Cell' && crit.type !== 'Range') || (sum.type !== 'Cell' && sum.type !== 'Range')) return;
+  if ((crit.type === 'Range' && crit.whole) || (sum.type === 'Range' && sum.whole)) return;
+  const c = refInfoOf(crit) as FormulaRefInfo;
+  const t = refInfoOf(sum) as FormulaRefInfo;
+  const rows = c.row2 - c.row1;
+  const cols = c.col2 - c.col1;
+  if (rows === t.row2 - t.row1 && cols === t.col2 - t.col1) return;
+  if (t.row1 + rows > MAX_ROW || t.col1 + cols > MAX_COL) return;
+  args[2] = {
+    type: 'Range',
+    start: { ...(sum.type === 'Cell' ? sum.ref : sum.start), row: t.row1, col: t.col1 },
+    end: { ...(sum.type === 'Cell' ? sum.ref : sum.end), row: t.row1 + rows, col: t.col1 + cols },
+    sheet: sum.sheet,
+  };
+}
+
 class Parser {
   #pos = 0;
   readonly #tokens: Token[];
@@ -464,6 +488,7 @@ class Parser {
           throw new FormulaError('#ERROR!', 'Expected closing parenthesis');
         }
         this.#consume();
+        resizeSumRange(tok.value, args);
         let refs: Array<FormulaRefInfo | null> | null = null;
         for (let i = 0; i < args.length; i++) {
           const info = refInfoOf(args[i]);
@@ -573,7 +598,8 @@ function isLeapYear(y: number): boolean {
 }
 
 function daysInMonth(y: number, m: number): number {
-  if (m === 2) return isLeapYear(y) ? 29 : 28;
+  // Excel counts a phantom 29 Feb 1900
+  if (m === 2) return isLeapYear(y) || y === 1900 ? 29 : 28;
   return m === 4 || m === 6 || m === 9 || m === 11 ? 30 : 31;
 }
 
@@ -582,7 +608,6 @@ function ymdToSerial(yIn: number, mIn: number, dIn: number): number {
   const m = Math.trunc(mIn);
   const d = Math.trunc(dIn);
   if (y < 0 || y > 9999) throw NUM_ERR('Year out of range');
-  if (y < 1900) y += 1900;
   if (y === 1900 && m === 2 && d === 29) return 60; // Excel's phantom leap day
   const t = new Date(0);
   t.setUTCFullYear(y, m - 1, d);
@@ -641,7 +666,7 @@ function parseDateText(s: string): number | null {
     const y = +m[1];
     const mo = +m[2];
     const d = +m[3];
-    if (!validYMD(y, mo, d)) return null;
+    if (y < 1900 || !validYMD(y, mo, d)) return null;
     const frac = m[4] !== undefined ? timeFraction(+m[4], +m[5], m[6] ? +m[6] : 0) : 0;
     return ymdToSerial(y, mo, d) + frac;
   }
@@ -654,7 +679,7 @@ function parseDateText(s: string): number | null {
     let y = +ys;
     if (ys.length <= 2) y += y < 30 ? 2000 : 1900;
     const [mo, d] = dayFirstActive ? [b, a] : [a, b];
-    if (!validYMD(y, mo, d)) return null;
+    if (y < 1900 || !validYMD(y, mo, d)) return null;
     return ymdToSerial(y, mo, d);
   }
   m = TIME_ONLY_RE.exec(t);
@@ -670,13 +695,13 @@ function parseDateText(s: string): number | null {
   m = DMY_NAME_RE.exec(t);
   if (m) {
     const mo = monthFromName(m[2]);
-    if (mo === 0 || !validYMD(+m[3], mo, +m[1])) return null;
+    if (mo === 0 || +m[3] < 1900 || !validYMD(+m[3], mo, +m[1])) return null;
     return ymdToSerial(+m[3], mo, +m[1]);
   }
   m = MDY_NAME_RE.exec(t);
   if (m) {
     const mo = monthFromName(m[1]);
-    if (mo === 0 || !validYMD(+m[3], mo, +m[2])) return null;
+    if (mo === 0 || +m[3] < 1900 || !validYMD(+m[3], mo, +m[2])) return null;
     return ymdToSerial(+m[3], mo, +m[2]);
   }
   return null;
@@ -1895,13 +1920,13 @@ def('AVEDEV', 1, 255, (a, ctx) => {
 });
 def('LARGE', 2, 2, (a) => {
   const nums = sortedNumbers(a[0]);
-  const k = Math.ceil(toNum(a[1]));
+  const k = Math.trunc(toNum(a[1]));
   if (k < 1 || k > nums.length) throw NUM_ERR();
   return nums[nums.length - k];
 });
 def('SMALL', 2, 2, (a) => {
   const nums = sortedNumbers(a[0]);
-  const k = Math.ceil(toNum(a[1]));
+  const k = Math.trunc(toNum(a[1]));
   if (k < 1 || k > nums.length) throw NUM_ERR();
   return nums[k - 1];
 });
@@ -2128,15 +2153,18 @@ def('DOLLAR', 1, 2, (a) => {
   const s = toFixedText(Math.abs(n), opt(a[1], 2), true);
   return n < 0 && roundTo(n, opt(a[1], 2), 'half') !== 0 ? `($${s})` : `$${s}`;
 });
+// Windows-1252 for 128 to 159, as Excel on Windows has it. 129, 141, 143, 144 and 157 are unassigned and stay as C1 controls.
+const CP1252_HIGH = '\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178';
 def('CHAR', 1, 1, (a) => {
   const n = Math.trunc(toNum(a[0]));
   if (n < 1 || n > 255) throw VALUE_ERR();
-  return String.fromCharCode(n);
+  return n >= 128 && n <= 159 ? CP1252_HIGH[n - 128] : String.fromCharCode(n);
 });
 def('CODE', 1, 1, (a) => {
   const s = toStr(a[0]);
   if (s === '') throw VALUE_ERR();
-  return s.charCodeAt(0);
+  const i = CP1252_HIGH.indexOf(s[0]);
+  return i >= 0 ? 128 + i : s.charCodeAt(0);
 });
 def('UNICHAR', 1, 1, (a) => {
   const n = Math.trunc(toNum(a[0]));
@@ -2230,7 +2258,8 @@ def('DATE', 3, 3, (a) => {
   const y = Math.trunc(toNum(a[0]));
   const mo = Math.trunc(toNum(a[1]));
   const d = Math.trunc(toNum(a[2]));
-  return ymdToSerial(y, mo, d);
+  // Excel reads a year argument below 1900 as an offset from 1900, for DATE only
+  return ymdToSerial(y >= 0 && y < 1900 ? y + 1900 : y, mo, d);
 });
 def('TIME', 3, 3, (a) => {
   const total = Math.trunc(toNum(a[0])) * 3600 + Math.trunc(toNum(a[1])) * 60 + Math.trunc(toNum(a[2]));
@@ -2274,11 +2303,15 @@ def('WEEKNUM', 1, 2, (a) => {
 });
 def('EDATE', 2, 2, (a) => {
   const r = addMonths(dateArg(a[0]), Math.trunc(toNum(a[1])));
-  return ymdToSerial(r.y, r.m, r.d);
+  const s = ymdToSerial(r.y, r.m, r.d);
+  if (s < 1) throw NUM_ERR('Date out of range');
+  return s;
 });
 def('EOMONTH', 2, 2, (a) => {
   const r = addMonths(dateArg(a[0]), Math.trunc(toNum(a[1])));
-  return ymdToSerial(r.y, r.m, daysInMonth(r.y, r.m));
+  const s = ymdToSerial(r.y, r.m, daysInMonth(r.y, r.m));
+  if (s < 1) throw NUM_ERR('Date out of range');
+  return s;
 });
 def('DATEDIF', 2, 3, (a) => {
   const s = Math.floor(dateArg(a[0]));
@@ -3239,20 +3272,22 @@ export class FormulaEngine {
    * column gives bounds that run to the grid limit. References to another sheet are left out,
    * because they are not cells of this one.
    */
-  public extractReferences(formula: string): {
+  public extractReferences(formula: string, self?: FormulaCellProvider): {
     cells: Array<{ row: number; col: number }>;
     ranges: Array<{ r1: number; r2: number; c1: number; c2: number }>;
   } {
     const cells: Array<{ row: number; col: number }> = [];
     const ranges: Array<{ r1: number; r2: number; c1: number; c2: number }> = [];
+    // A reference qualified with the sheet's own name is a same-sheet precedent
+    const isSelf = (sheet: string): boolean => self !== undefined && self.resolveSheet?.(sheet) === self;
     const visit = (node: ASTNode): void => {
       switch (node.type) {
         case 'Cell':
-          if (node.sheet !== undefined) break;
+          if (node.sheet !== undefined && !isSelf(node.sheet)) break;
           cells.push({ row: node.ref.row, col: node.ref.col });
           break;
         case 'Range':
-          if (node.sheet !== undefined) break;
+          if (node.sheet !== undefined && !isSelf(node.sheet)) break;
           ranges.push({
             r1: Math.min(node.start.row, node.end.row),
             r2: Math.max(node.start.row, node.end.row),
