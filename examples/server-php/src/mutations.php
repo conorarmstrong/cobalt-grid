@@ -164,7 +164,7 @@ function cg_apply_op(array &$cx, int $i, stdClass $op): array
     }
 
     // 3. Key is well formed.
-    $len = strlen($key);
+    $len = mb_strlen($key, 'UTF-8');
     if ($name === 'add') {
         if ($isTemp) {
             if (!str_starts_with($key, 'tmp:') || $len < 5 || $len > 256) {

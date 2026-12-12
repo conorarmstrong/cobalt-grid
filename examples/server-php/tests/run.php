@@ -578,6 +578,15 @@ test('42 malformed temporary keys', function () {
     $r = mut([['op' => 'add', 'key' => 'tmp:d', 'temporary' => true, 'values' => (object) []], ['op' => 'add', 'key' => 'tmp:d', 'temporary' => true, 'values' => (object) []]]);
     same($r['json']['results'][1]['error']['code'], 'bad_request', 'reused temporary key');
 });
+test('42b row keys count characters, not bytes', function () {
+    reset_fixture();
+    $key = str_repeat("\u{1F600}", 100);
+    $r = mut([['op' => 'add', 'key' => $key, 'values' => (object) []]]);
+    same($r['json']['results'][0]['status'] ?? null, 'applied', 'a key of 100 emoji is accepted');
+    $r = mut([['op' => 'remove', 'key' => $key]]);
+    same($r['json']['results'][0]['status'] ?? null, 'applied', 'and found again');
+    same(code(mut([['op' => 'add', 'key' => str_repeat("\u{1F600}", 257), 'values' => (object) []]])), 'bad_request', '257 characters is too long');
+});
 test('43 rejected add makes later ops fail', function () {
     reset_fixture();
     $r = mut([['op' => 'add', 'key' => 'tmp:b', 'temporary' => true, 'values' => ['status' => 'bad']], set('tmp:b', 'qty', 1, null, 1)]);
