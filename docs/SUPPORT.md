@@ -42,6 +42,10 @@ Support for browsers is rolling. A change that breaks a supported browser is a b
 
 Security reports follow [SECURITY.md](SECURITY.md).
 
+### Lockstep releases
+
+The packages release together at one version. `@cobalt-grid/react`, `@cobalt-grid/sync`, `@cobalt-grid/web-components` and `@cobalt-grid/vue` import `@cobalt-grid/core/internal`, which is not public API and can change in any release. They depend on the exact core version, with no caret, and `@cobalt-grid/vue` pins `@cobalt-grid/web-components` the same way. A release bumps every package version and every one of those pins together. Mixing versions of these packages is not supported.
+
 ## Status
 
 Nothing is published to npm yet. The floors above were raised before the first publish, so they do not need a major version.

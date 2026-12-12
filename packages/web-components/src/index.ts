@@ -138,6 +138,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #rtl = false;
   #editing: EditingState | null = null;
   #shellMounted = false;
+  #inlineRead = false;
   #tr: Translate = createTranslator();
   #localeOverrides: Partial<LocaleText> | undefined;
   readonly #uid = `cg${nextUid++}`;
@@ -230,7 +231,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   public connectedCallback(): void {
     // A property set before the element was defined sits on the instance and hides the accessor
-    for (const name of ['serverSide', 'renderDetailRow', 'masterDetail', 'autoMergeColumns', 'contextMenuItems', 'selectedRowIds']) {
+    for (const name of ['columns', 'rows', 'localeText', 'zoom', 'serverSide', 'renderDetailRow', 'masterDetail', 'autoMergeColumns', 'contextMenuItems', 'selectedRowIds']) {
       if (Object.prototype.hasOwnProperty.call(this, name)) {
         const value = (this as Record<string, unknown>)[name];
         delete (this as Record<string, unknown>)[name];
@@ -261,10 +262,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       childTable.style.display = 'none';
     }
 
-    // Hydrate from <script type="application/json"> if present
+    // Hydrate from <script type="application/json"> if present. Once only: a move in the page must not undo edits.
     let inlineError: unknown;
-    const jsonScript = this.querySelector('script[type="application/json"]');
+    const jsonScript = this.#inlineRead ? null : this.querySelector('script[type="application/json"]');
     if (jsonScript && jsonScript.textContent) {
+      this.#inlineRead = true;
       try {
         const parsed = JSON.parse(jsonScript.textContent);
         if (Array.isArray(parsed.columns)) this.engine.setColumns(parsed.columns);

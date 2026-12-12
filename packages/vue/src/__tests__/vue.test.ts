@@ -230,3 +230,66 @@ describe('grid objects in Vue state', () => {
     expect(state.sheet.engine).not.toBeNull();
   });
 });
+
+describe('@cobalt-grid/vue v-model, props and events', () => {
+  it('does not reset the grid when the emitted rows come back through a ref', async () => {
+    const Parent = defineComponent({
+      setup() {
+        const data = ref<unknown[]>(rows.map((r) => ({ id: r.id, data: r })));
+        return () => h(CobaltGrid, { columns, rows: data.value as never, 'onUpdate:rows': (v: unknown[]) => (data.value = v) });
+      },
+    });
+    const w = mount(Parent, { attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl;
+    const before = el.rows;
+    el.dispatchEvent(new CustomEvent('cobalt-cells-changed', { detail: { changes: [], source: 'edit' } }));
+    await ready();
+    expect(el.rows).toBe(before);
+    w.unmount();
+  });
+
+  it('declares locale, currency, dir, floatingFilters, rowHeight and localeText', async () => {
+    const w = mount(CobaltGrid, {
+      props: { columns, rows, locale: 'de-DE', currency: 'EUR', dir: 'rtl', floatingFilters: false, rowHeight: 40, localeText: { undo: 'Zurueck' } },
+      attachTo: document.body,
+    });
+    await ready();
+    const el = w.element as GridEl & { localeText: unknown };
+    expect(el.getAttribute('locale')).toBe('de-DE');
+    expect(el.getAttribute('currency')).toBe('EUR');
+    expect(el.getAttribute('dir')).toBe('rtl');
+    expect(el.getAttribute('row-height')).toBe('40');
+    expect(el.localeText).toEqual({ undo: 'Zurueck' });
+    // false is absence, not the string "false"
+    expect(el.hasAttribute('floating-filters')).toBe(false);
+    await w.setProps({ floatingFilters: true });
+    expect(el.hasAttribute('floating-filters')).toBe(true);
+    await w.setProps({ floatingFilters: false });
+    expect(el.hasAttribute('floating-filters')).toBe(false);
+    w.unmount();
+  });
+
+  it('exposes selectedRowIds on the handle', async () => {
+    const w = mount(CobaltGrid, { props: { columns, rows: rows.map((r) => ({ id: r.id, data: r })), rowSelection: true }, attachTo: document.body });
+    await ready();
+    const handle = w.vm as unknown as CobaltGridHandle;
+    handle.selectedRowIds = new Set([2]);
+    expect([...handle.selectedRowIds]).toEqual([2]);
+    w.unmount();
+  });
+
+  it('re-emits every event the element fires', async () => {
+    const w = mount(CobaltGrid, { props: { columns, rows }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl;
+    const names = [
+      'cobalt-selection-change', 'cobalt-page-change', 'cobalt-column-change', 'cobalt-column-filter-change',
+      'cobalt-group-open', 'cobalt-group-close', 'cobalt-cell-click', 'cobalt-row-dblclick', 'cobalt-copy',
+      'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close',
+    ];
+    for (const name of names) el.dispatchEvent(new CustomEvent(name, { detail: { name } }));
+    for (const name of names) expect(w.emitted(name)!.at(-1), name).toEqual([{ name }]);
+    w.unmount();
+  });
+});

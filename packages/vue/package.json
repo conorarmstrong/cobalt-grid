@@ -35,8 +35,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@cobalt-grid/core": "^1.5.1",
-    "@cobalt-grid/web-components": "^1.5.1"
+    "@cobalt-grid/core": "1.5.1",
+    "@cobalt-grid/web-components": "1.5.1"
   },
   "peerDependencies": {
     "vue": "^3.4.0"
