@@ -618,9 +618,9 @@ export interface PivotConfig {
    */
   columnSubtotals?: 'start' | 'end';
   /** Which row groups are open, by the `groupKey` of the group row. Used with `rowSubtotals`. */
-  expandedRows?: Record<string, boolean>;
-  /** Whether a row group with no entry in `expandedRows` is open. Default `true`. */
-  defaultRowsExpanded?: boolean;
+  expandedGroups?: Record<string, boolean>;
+  /** Whether a row group with no entry in `expandedGroups` is open. Default `true`. */
+  defaultExpanded?: boolean;
   /** Narrow the rows the pivot is made from, by label, by total or to the top or bottom N. */
   filters?: PivotFilter[];
 }
@@ -937,6 +937,9 @@ export interface AuditEntry {
   rolledBack?: boolean;
 }
 
+/** `PivotConfig` as saved: `processColumn` is a function and is left out. */
+export type SerializedPivotConfig = Omit<PivotConfig, 'processColumn'>;
+
 export interface SerializedGridState {
   version: number;
   /** Columns whose width was set by the user; these keep their width instead of flexing */
@@ -951,7 +954,7 @@ export interface SerializedGridState {
   pagination: PaginationState;
   grouping: GroupingState;
   /** The pivot setup without `processColumn`, which is a function and is not saved. */
-  pivot: Omit<PivotConfig, 'processColumn'>;
+  pivot: SerializedPivotConfig;
   /** The filter built from several conditions. `null` or missing for none. */
   compoundFilter?: CompoundFilter | null;
   /** The open and closed state of the tree. The tree itself is set in the options. */
@@ -1314,3 +1317,18 @@ export function isGridRow<T>(item: T | GridRow<T>): item is GridRow<T> {
   for (const key of Object.keys(item)) if (!GRID_ROW_KEYS.has(key)) return false;
   return true;
 }
+
+/** What made a cell change. The same names are given to `onBeforeCellChange`, `onCellValueChanged` and the element's `cobalt-cells-changed`. */
+export type CellChangeSource =
+  | 'edit'
+  | 'formulaBar'
+  | 'toggle'
+  | 'paste'
+  | 'cut'
+  | 'clear'
+  | 'fill'
+  | 'undo'
+  | 'redo'
+  | 'rowEdit'
+  | 'revert'
+  | 'drag';

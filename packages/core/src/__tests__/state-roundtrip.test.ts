@@ -38,8 +38,8 @@ describe('serializeState round trip', () => {
       rowSubtotals: 'top',
       columnSubtotals: 'end',
       sortColumns: 'desc',
-      defaultRowsExpanded: false,
-      expandedRows: { a: true },
+      defaultExpanded: false,
+      expandedGroups: { a: true },
       filters: [{ colKey: 'region', values: ['EMEA'] }],
     });
     e.setCompoundFilter({ logic: 'OR', conditions: [{ colKey: 'region', operator: 'equals', value: 'EMEA' }, { colKey: 'team', operator: 'in', value: ['A'] }] });
@@ -60,7 +60,7 @@ describe('serializeState round trip', () => {
       expect(t.restoreState(copy)).toEqual({ dropped: [] });
       const s = t.getState();
       expect(s.compoundFilter).toEqual(snap.compoundFilter);
-      expect(s.pivot).toMatchObject({ rowSubtotals: 'top', columnSubtotals: 'end', sortColumns: 'desc', defaultRowsExpanded: false, expandedRows: { a: true }, filters: [{ colKey: 'region', values: ['EMEA'] }] });
+      expect(s.pivot).toMatchObject({ rowSubtotals: 'top', columnSubtotals: 'end', sortColumns: 'desc', defaultExpanded: false, expandedGroups: { a: true }, filters: [{ colKey: 'region', values: ['EMEA'] }] });
       expect(s.columns.find((c) => c.key === 'revenue')?.aggFunc).toBe('max');
       expect(t.serializeState()).toEqual(JSON.parse(JSON.stringify(snap)));
     }
