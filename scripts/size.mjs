@@ -2,9 +2,12 @@
 //   npm run build:packages && npm run size
 // Bundles each package entry with esbuild (React external), reports minified and gzipped
 // bytes, both for what a page downloads first and for whole packages, and exits 1 if any package is over its budget in scripts/size-budget.json.
+// It also fails when code that only lazy parts use lands in a first load beyond `maxLeak` in that file. That happens when
+// first-load code imports one name from a file, because the bundler chunks by file and everything else lazy parts use from that
+// file comes along. The fix is to split the file. The React stylesheet is reported, with no budget.
 import { build } from 'esbuild';
 import { gzipSync } from 'node:zlib';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -42,8 +45,42 @@ function firstLoad({ metafile, outputFiles }) {
   return { min, gzip };
 }
 
+/** What a first load holds per source file, summed over every chunk it downloads at once. */
+function firstLoadInputs({ metafile }) {
+  const entry = Object.keys(metafile.outputs).find((k) => /(^|\/)main\.js$/.test(k));
+  const seen = new Set();
+  const inputs = {};
+  const walk = (name) => {
+    if (seen.has(name)) return;
+    seen.add(name);
+    for (const [file, v] of Object.entries(metafile.outputs[name].inputs)) inputs[file] = (inputs[file] ?? 0) + v.bytesInOutput;
+    for (const i of metafile.outputs[name].imports) if (i.kind === 'import-statement' && !i.external) walk(i.path);
+  };
+  walk(entry);
+  return inputs;
+}
+
+/** The same entry bundled once with every dynamic import left out, so only what the first load itself uses is in it. */
+async function eagerInputs(options) {
+  const { metafile } = await build({
+    ...options,
+    splitting: false,
+    write: false,
+    metafile: true,
+    plugins: [
+      {
+        name: 'lazy-external',
+        setup(b) {
+          b.onResolve({ filter: /.*/ }, (a) => (a.kind === 'dynamic-import' ? { path: a.path, external: true } : undefined));
+        },
+      },
+    ],
+  });
+  return Object.values(metafile.outputs)[0].inputs;
+}
+
 for (const [name, { entry, code, firstLoad: split }] of Object.entries(packages)) {
-  const result = await build({
+  const options = {
     ...(code
       ? { stdin: { contents: code, resolveDir: root } }
       : { entryPoints: { main: path.join(root, entry) } }),
@@ -62,20 +99,32 @@ for (const [name, { entry, code, firstLoad: split }] of Object.entries(packages)
     external: ['react', 'react-dom', 'react/jsx-runtime', 'vue', '@cobalt-grid/web-components'],
     loader: { '.css': 'empty' },
     logLevel: 'error',
-  });
+  };
+  const result = await build(options);
   let min;
   let gzip;
-  if (split) ({ min, gzip } = firstLoad(result));
-  else {
+  let leak;
+  if (split) {
+    ({ min, gzip } = firstLoad(result));
+    const first = firstLoadInputs(result);
+    const eager = await eagerInputs(options);
+    const files = Object.keys(first)
+      .map((file) => ({ file, extra: first[file] - (eager[file]?.bytesInOutput ?? 0) }))
+      .filter((f) => f.extra > 0)
+      .sort((a, b) => b.extra - a.extra);
+    leak = { total: files.reduce((n, f) => n + f.extra, 0), files };
+  } else {
     const out = result.outputFiles.find((f) => f.path.endsWith('.js')) ?? result.outputFiles[0];
     min = out.contents.length;
     gzip = gzipSync(out.contents).length;
   }
   const budget = budgets[name];
   if (!budget) throw new Error(`No budget for ${name} in scripts/size-budget.json`);
-  const over = min > budget.minified || gzip > budget.gzip;
-  if (over) failed = true;
-  rows.push({ name, min, gzip, budget, over });
+  let over = min > budget.minified || gzip > budget.gzip;
+  if (leak && budget.maxLeak === undefined) throw new Error(`No maxLeak for ${name} in scripts/size-budget.json`);
+  const leaking = leak && leak.total > budget.maxLeak;
+  if (over || leaking) failed = true;
+  rows.push({ name, min, gzip, budget, over: over || leaking, leak });
 }
 
 const pad = (s, n) => String(s).padEnd(n);
@@ -85,6 +134,16 @@ for (const r of rows) {
     `${pad(r.name, 24)}${pad(r.min, 12)}${pad(r.gzip, 12)}${pad(r.budget.minified, 12)}${pad(r.budget.gzip, 12)}${r.over ? 'OVER' : 'ok'}`,
   );
 }
+
+for (const r of rows) {
+  if (!r.leak) continue;
+  const bad = r.leak.total > r.budget.maxLeak;
+  console.log(`\n${r.name}: ${r.leak.total} bytes only lazy parts use are in the first load (allowed ${r.budget.maxLeak})${bad ? ', over' : ''}`);
+  if (bad) for (const f of r.leak.files.slice(0, 8)) console.log(`  ${String(f.extra).padStart(6)}  ${f.file}`);
+}
+
+const css = readFileSync(path.join(root, 'packages/react/src/styles/cobalt-grid.css'));
+console.log(`\nreact stylesheet: ${statSync(path.join(root, 'packages/react/src/styles/cobalt-grid.css')).size} bytes, ${gzipSync(css).length} gzip (no budget)`);
 
 if (failed) {
   console.error('\nOne or more packages are over budget.');
