@@ -404,3 +404,15 @@ describe('review fix: null blank marker with a custom isBlank', () => {
   });
 });
 
+
+describe('NaN number cells in numeric comparisons', () => {
+  it('treats NaN as blank for gt, gte, lt, lte and equals', () => {
+    const rows = [{ n: 1 }, { n: NaN }];
+    for (const operator of ['gt', 'gte', 'lt', 'lte', 'equals'] as const) {
+      const value = operator === 'lt' || operator === 'lte' ? 5 : operator === 'equals' ? 1 : 0;
+      const e = new GridEngine<{ n: number }>({ columns: [{ key: 'n', title: 'n', dataType: 'number' }], rows });
+      e.setColumnFilter({ colKey: 'n', operator, value });
+      expect(e.getState().visibleRows.length, operator).toBe(1);
+    }
+  });
+});
