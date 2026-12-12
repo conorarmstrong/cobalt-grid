@@ -238,11 +238,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   public connectedCallback(): void {
     // A property set before the element was defined sits on the instance and hides the accessor
+    let preset = false;
     for (const name of ['columns', 'rows', 'localeText', 'zoom', 'serverSide', 'renderDetailRow', 'masterDetail', 'autoMergeColumns', 'contextMenuItems', 'selectedRowIds']) {
       if (Object.prototype.hasOwnProperty.call(this, name)) {
         const value = (this as Record<string, unknown>)[name];
         delete (this as Record<string, unknown>)[name];
         (this as Record<string, unknown>)[name] = value;
+        if (name === 'columns' || name === 'rows') preset = true;
       }
     }
     this.#unsub = this.engine.subscribe(() => this.#render());
@@ -271,6 +273,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     // Hydrate from <script type="application/json"> if present. Once only: a move in the page must not undo edits.
     let inlineError: unknown;
+    // Columns or rows set before the element was defined win over the inline JSON
+    if (preset) this.#inlineRead = true;
     const jsonScript = this.#inlineRead ? null : this.querySelector('script[type="application/json"]');
     if (jsonScript && jsonScript.textContent) {
       this.#inlineRead = true;
@@ -628,7 +632,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** CSV text. Formatted values by default. `skipRow` and `processCell` shape the file. */
   public exportCSV(options: CsvExportOptions & ExportShape<T> = {}): string {
     const { rows, columns } = this.#shapedExport('csv', options);
-    return exportToCSV(rows, columns, { formatted: true, ...options });
+    return exportToCSV(rows, columns, { ...options, formatted: options.formatted ?? true });
   }
 
   public exportJSON(options: JsonExportOptions & ExportShape<T> = {}): string {
@@ -640,7 +644,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   public async exportXLSX(options: XlsxExportOptions<T> & ExportShape<T> = {}): Promise<Uint8Array> {
     const { exportToXlsxBytes } = await exportPart.load();
     const { rows, columns } = this.#shapedExport('xlsx', options);
-    return exportToXlsxBytes(rows, columns, { sheetName: 'CobaltGrid', ...options });
+    return exportToXlsxBytes(rows, columns, { ...options, sheetName: options.sheetName ?? 'CobaltGrid' });
   }
 
   /** Loads the PDF writer first if it has not loaded. Rejects if it cannot. */
@@ -648,9 +652,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const { exportToPdfBytes, pdfPageSizeForLocale } = await exportPart.load();
     const { rows, columns } = this.#shapedExport('pdf', options);
     return exportToPdfBytes(rows, columns, {
-      title: 'Cobalt Grid Report',
-      pageSize: pdfPageSizeForLocale(this.engine.getFormat().locale),
       ...options,
+      title: options.title ?? 'Cobalt Grid Report',
+      pageSize: options.pageSize ?? pdfPageSizeForLocale(this.engine.getFormat().locale),
     });
   }
 

@@ -369,7 +369,7 @@ export const CobaltGrid = defineComponent({
         return el.value;
       },
       get selectedRowIds() {
-        return need().selectedRowIds;
+        return el.value ? el.value.selectedRowIds : new Set<RowId>();
       },
       set selectedRowIds(ids: Set<RowId>) {
         need().selectedRowIds = ids;

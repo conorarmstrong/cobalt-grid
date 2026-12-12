@@ -71,4 +71,19 @@ describe('<cobalt-grid> properties set before the tag is defined', () => {
     expect(el.localeText).toEqual({ undo: 'Zurueck' });
     await vi.waitFor(() => expect(cell(el, 0, 0).textContent).toBe('x'));
   });
+
+  it('win over inline JSON', async () => {
+    const el = document.createElement('cobalt-grid-early-json') as unknown as CobaltGridElement<Row>;
+    el.columns = [{ key: 'a', title: 'A' }];
+    el.rows = [{ id: 1, a: 'set early' }];
+    const script = document.createElement('script');
+    script.type = 'application/json';
+    script.textContent = JSON.stringify({ columns: [{ key: 'b', title: 'B' }], rows: [{ id: 9, b: 'inline' }] });
+    el.appendChild(script);
+    document.body.appendChild(el);
+    customElements.define('cobalt-grid-early-json', class extends CobaltGridElement<Row> {});
+    expect(el.columns.map((c) => c.key)).toEqual(['a']);
+    expect(el.rows[0].data.a).toBe('set early');
+  });
 });
+

@@ -59,4 +59,10 @@ describe('export options on the element', () => {
     expect(text(await el.exportPDF())).toContain('Cobalt Grid Report');
     expect(text(await el.exportPDF({ title: 'Quarterly numbers' }))).toContain('Quarterly numbers');
   });
+
+  it('keeps its defaults when an option is passed as undefined', async () => {
+    const el = mount();
+    expect(text(await el.exportXLSX({ sheetName: undefined }))).toContain('CobaltGrid');
+    expect(text(await el.exportPDF({ title: undefined }))).toContain('Cobalt Grid Report');
+  });
 });

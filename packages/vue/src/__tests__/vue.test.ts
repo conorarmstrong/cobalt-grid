@@ -282,6 +282,13 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('reads selectedRowIds as empty when there is no element', () => {
+    const w = mount(CobaltGrid, { props: { columns, rows } });
+    const handle = w.vm as unknown as CobaltGridHandle;
+    w.unmount();
+    expect([...handle.selectedRowIds]).toEqual([]);
+  });
+
   it('re-emits every event the element fires', async () => {
     const w = mount(CobaltGrid, { props: { columns, rows }, attachTo: document.body });
     await ready();
