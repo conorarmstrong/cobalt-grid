@@ -16,9 +16,14 @@ function unzip(bytes: Uint8Array): Map<string, string> {
   const out = new Map<string, string>();
   for (let i = 0; i < count; i++) {
     const method = v.getUint16(p + 10, true);
-    const compSize = v.getUint32(p + 20, true);
+    let compSize = v.getUint32(p + 20, true);
     const nl = v.getUint16(p + 28, true);
-    const local = v.getUint32(p + 42, true);
+    let local = v.getUint32(p + 42, true);
+    // A ZIP64 entry keeps size, compressed size and offset in its extra field
+    if (compSize === 0xffffffff) {
+      compSize = Number(v.getBigUint64(p + 46 + nl + 12, true));
+      local = Number(v.getBigUint64(p + 46 + nl + 20, true));
+    }
     const name = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nl));
     const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
     const body = bytes.subarray(start, start + compSize);

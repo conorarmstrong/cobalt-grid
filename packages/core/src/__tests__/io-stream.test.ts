@@ -186,7 +186,8 @@ describe('streaming XLSX export', () => {
   it('writes data descriptors with correct sizes and CRCs', async () => {
     const bytes = await collect(exportToXlsxStream(sampleRows(100), COLS));
     const entries = readEntries(bytes);
-    expect(entries.every((e) => !e.zip64)).toBe(true);
+    // Only the sheet part announces ZIP64, so it can grow past 4 GiB
+    expect(entries.filter((e) => e.zip64).map((e) => e.name)).toEqual(['xl/worksheets/sheet1.xml']);
     const v = new DataView(bytes.buffer);
     expect(v.getUint16(6, true) & 0x08).toBe(0x08);
   });
@@ -203,22 +204,19 @@ describe('streaming XLSX export', () => {
     }
   });
 
-  it('switches to ZIP64 on its own when a limit is passed', async () => {
+  it('writes the sheet part as ZIP64 on its own, so a large sheet cannot fail mid-stream', async () => {
     const rows = sampleRows(400);
-    const small = await collect(exportToXlsxStream(rows, COLS));
-    expect(readEntries(small).some((e) => e.zip64)).toBe(false);
-    // Lower the limit so the worksheet and the directory offset cross it.
+    // Lower the limit so the worksheet crosses it. The small parts stay under it.
     const bytes = await collect(exportToXlsxStream(rows, COLS, { zip64Limit: 5000 }));
-    const entries = readEntries(bytes);
-    const flagged = entries.filter((e) => e.zip64).map((e) => e.name);
+    const flagged = readEntries(bytes).filter((e) => e.zip64).map((e) => e.name);
     expect(flagged).toContain('xl/worksheets/sheet1.xml');
     expect(flagged).not.toContain('[Content_Types].xml');
     const back = await importFromXlsx(bytes);
     expect(back.sheets[0].rows).toHaveLength(400);
   });
 
-  it('uses a ZIP64 end record when the entry count passes the limit', async () => {
-    const bytes = await collect(exportToXlsxStream(sampleRows(2), COLS, { zip64Limit: 5 }));
+  it('uses a ZIP64 end record when zip64 is set', async () => {
+    const bytes = await collect(exportToXlsxStream(sampleRows(2), COLS, { zip64Limit: 5, zip64: true }));
     const v = new DataView(bytes.buffer);
     expect(v.getUint32(bytes.length - 22 + 16, true)).toBe(0xffffffff);
     expect(v.getUint16(bytes.length - 22 + 10, true)).toBe(0xffff);

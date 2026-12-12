@@ -10,6 +10,7 @@ import {
   isSkippedRow,
   parseIsoText,
   safeCellValue,
+  setOwn,
   uniqueHeaders,
   type ImportWarning,
 } from './text-io.js';
@@ -660,6 +661,10 @@ interface XlsxContext {
   cut: XlsxTruncation;
   /** Pictures of the workbook, by their data URL. Used by the synchronous writer. */
   media?: Map<string, { path: string; ext: string; bytes: Uint8Array }>;
+  /** Picture bytes kept so far. */
+  mediaBytes?: number;
+  /** Data URLs that were left out, so a repeat is not decoded again. */
+  mediaRejected?: Set<string>;
   /** Drawing parts made so far. */
   drawings?: number;
 }
@@ -833,7 +838,7 @@ function buildRowXml<T>(
     if (!isGroup && extras?.see(ref, ci, raw)) return;
     const mapped = row.formulas?.[col.key];
     // Text from `processCell` is text, never a formula
-    const held = isLiteralColumn(col)
+    const held = isLiteralColumn(col, row)
       ? undefined
       : typeof mapped === 'string' && mapped.length > 0
         ? mapped
@@ -863,6 +868,10 @@ function buildRowXml<T>(
 
 const MAX_LINKS = 65530;
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+/** Most pictures one workbook carries. Later ones are left out. */
+const MAX_IMAGES = 1000;
+/** Most picture bytes one workbook carries, after decoding. Later pictures are left out. */
+const MAX_TOTAL_IMAGE_BYTES = 32 * 1024 * 1024;
 const IMAGE_URL_RE = /^data:image\/(png|jpeg|jpg|gif);base64,([A-Za-z0-9+/=\s]+)$/i;
 const LINK_RE = /^(?:https?:\/\/|mailto:)[^\u0000-\u001f\u007f\s]*$/i;
 
@@ -970,8 +979,12 @@ function buildSheetXml<T>(
   const wantImages = !!sheet.images;
   const rowShape = { ...sheet, firstDataRow };
   const below = new Array<number>(columns.length).fill(0);
-  let dataRows = 0;
-  if (wantSpans) for (const r of rows) if (!isSkippedRow(r)) dataRows++;
+  // Rows a span starting at each row can cover: the data rows up to the next group row
+  const run: number[] = [];
+  if (wantSpans) {
+    const kept = rows.filter((r) => !isSkippedRow(r));
+    for (let i = kept.length - 1; i >= 0; i--) run[i] = kept[i].kind === 'group' ? 0 : (run[i + 1] ?? 0) + 1;
+  }
   let current: GridRow<T> | null = null;
   let blank = new Set<number>();
   const extras: RowExtras | undefined =
@@ -982,16 +995,20 @@ function buildSheetXml<T>(
             const row = current;
             if (!row) return false;
             const col = columns[ci];
+            // A masked column never gives its raw value to a link or a picture
+            if (col.dataType === 'masked') raw = cellText(raw, col);
             if (wantImages) {
               const url = typeof sheet.images === 'function' ? sheet.images({ value: raw, row, column: col }) : raw;
               if (typeof url === 'string' && url.startsWith('data:image/')) {
                 let media = ctx.media?.get(url);
-                if (!media && ctx.media) {
-                  const img = readImage(url);
-                  if (img) {
+                if (!media && ctx.media && !ctx.mediaRejected?.has(url)) {
+                  // Past the picture count there is no point in decoding the next one
+                  const img = ctx.media.size < MAX_IMAGES ? readImage(url) : null;
+                  if (img && (ctx.mediaBytes ?? 0) + img.bytes.length <= MAX_TOTAL_IMAGE_BYTES) {
                     media = { path: `xl/media/image${ctx.media.size + 1}.${img.ext}`, ext: img.ext, bytes: img.bytes };
                     ctx.media.set(url, media);
-                  }
+                    ctx.mediaBytes = (ctx.mediaBytes ?? 0) + img.bytes.length;
+                  } else ctx.mediaRejected?.add(url);
                 }
                 if (media) {
                   pictures.push({ ci, row: Number(/\d+$/.exec(ref)?.[0]) - 1, target: `../media/${media.path.slice(9)}` });
@@ -1041,7 +1058,14 @@ function buildSheetXml<T>(
           // A span that fails on one row leaves it unmerged
         }
         across = Number.isFinite(across) ? Math.max(1, Math.min(across, columns.length - ci)) : 1;
-        down = Number.isFinite(down) ? Math.max(1, Math.min(down, dataRows - dataIndex, MAX_ROWS - rowNum + 1)) : 1;
+        // A merge never runs into a column that an earlier rowSpan already covers
+        for (let k = 1; k < across; k++) {
+          if (below[ci + k] > 0) {
+            across = k;
+            break;
+          }
+        }
+        down = Number.isFinite(down) ? Math.max(1, Math.min(down, run[dataIndex] ?? 1, MAX_ROWS - rowNum + 1)) : 1;
         if (across === 1 && down === 1) continue;
         merges.push(`${colIndexToLetter(ci)}${rowNum}:${colIndexToLetter(ci + across - 1)}${rowNum + down - 1}`);
         for (let k = 1; k < across; k++) blank.add(ci + k);
@@ -1172,7 +1196,7 @@ function buildSheetXml<T>(
 function sanitizeSheetNames(names: string[]): string[] {
   const used = new Set<string>();
   return names.map((raw, i) => {
-    let base = raw.replace(/[:\\/?*[\]]/g, '_').replace(/^'+|'+$/g, '').trim();
+    let base = raw.replace(/[:\\/?*[\]]/g, '_').replace(/[\u0000-\u001f\u007f]/g, '').replace(/^'+|'+$/g, '').trim();
     base = (base || `Sheet${i + 1}`).slice(0, 31);
     let name = base;
     let n = 2;
@@ -1226,7 +1250,8 @@ function buildPackageParts(
     `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>` +
     `</Relationships>`;
 
-  const created = (options.created ?? new Date()).toISOString().replace(/\.\d+Z$/, 'Z');
+  const made = options.created instanceof Date && !Number.isNaN(options.created.getTime()) ? options.created : new Date();
+  const created = made.toISOString().replace(/\.\d+Z$/, 'Z');
   const core =
     `${XML}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">` +
     `<dc:creator>${xmlText(options.creator ?? 'Cobalt Grid')}</dc:creator>` +
@@ -1273,7 +1298,7 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
 ): Uint8Array {
   const list = (sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [], columns: [] }]).map((s) => ({ ...s, columns: dataColumns(s.columns) }));
   const names = sanitizeSheetNames(list.map((s) => s.name));
-  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings(), cut: newCut(), media: new Map() };
+  const ctx: XlsxContext = { styles: new StyleRegistry(), strings: new SharedStrings(), cut: newCut(), media: new Map(), mediaBytes: 0, mediaRejected: new Set() };
   const enc = new TextEncoder();
 
   const sheetFiles: ZipFile[] = [];
@@ -1352,7 +1377,7 @@ export interface XlsxStreamSheet<T = Record<string, unknown>> extends XlsxSheetO
 }
 
 export interface XlsxStreamOptions extends XlsxWorkbookOptions {
-  /** Write ZIP64 structures even for a small file. Default false: only when a limit is passed. */
+  /** Write ZIP64 structures in every part. Default false. Sheet parts always use ZIP64, so they can pass 4 GiB. */
   zip64?: boolean;
   /** Characters of XML gathered before a chunk is emitted. Default 65536. */
   chunkSize?: number;
@@ -1436,8 +1461,9 @@ async function* sheetXmlChunks<T>(
  * the sheet XML is written row by row, so peak memory does not grow with the row count.
  * Strings are written inline instead of in a shared string table, and the styles and
  * workbook parts come last, because they depend on what the rows contained.
- * Entries use ZIP data descriptors. ZIP64 structures appear when a size, offset or count
- * passes the 32-bit limits, or always when `zip64` is set.
+ * Entries use ZIP data descriptors. Sheet parts always announce ZIP64, so they can pass 4 GiB.
+ * Other parts use ZIP64 only when `zip64` is set. The central directory uses ZIP64 records when
+ * a size, offset or count passes the 32-bit limits.
  */
 export async function* exportWorkbookToXlsxStream<T = Record<string, unknown>>(
   sheets: XlsxStreamSheet<T>[],
@@ -1456,9 +1482,10 @@ export async function* exportWorkbookToXlsxStream<T = Record<string, unknown>>(
 
   async function* entry(
     name: string,
-    chunks: Iterable<string> | AsyncIterable<string>
+    chunks: Iterable<string> | AsyncIterable<string>,
+    zip64 = false
   ): AsyncGenerator<Uint8Array> {
-    yield zip.begin(name, compress ? 8 : 0);
+    yield zip.begin(name, compress ? 8 : 0, zip64);
     for await (const text of chunks) {
       if (text.length === 0) continue;
       const raw = enc.encode(text);
@@ -1487,7 +1514,9 @@ export async function* exportWorkbookToXlsxStream<T = Record<string, unknown>>(
             `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlAttr(q)}'!$A$1:$${last}$${lastRow}</definedName>`
           );
         }
-      })
+      }),
+      // A sheet part can pass 4 GiB, and the local header is written before its size is known
+      true
     );
   }
   yield* entry('xl/workbook.xml', [
@@ -1544,6 +1573,12 @@ export interface XlsxImportOptions {
   headerRow?: boolean;
   /** Only read the sheet with this name, or at this zero based index. */
   sheet?: string | number;
+  /**
+   * `'values'`, the default, returns the cached result of a formula and falls back to the formula
+   * text (`=A1*2`) when the file holds no result. `'text'` returns the formula text whenever the
+   * cell has a formula. A shared formula child with no text keeps its cached value either way.
+   */
+  formulas?: 'values' | 'text';
 }
 
 export interface XlsxImportSheet {
@@ -1565,6 +1600,8 @@ interface ZipEntry {
 
 /** Largest single part the reader will inflate, whatever the archive declares. */
 const MAX_XLSX_PART_BYTES = 256 * 1024 * 1024;
+/** Largest total the reader will inflate across all the parts of one workbook. */
+const MAX_XLSX_TOTAL_BYTES = 512 * 1024 * 1024;
 /** Largest dense matrix (rows times columns) the reader will build for one sheet. */
 const MAX_XLSX_MATRIX_CELLS = 25_000_000;
 
@@ -1687,7 +1724,8 @@ async function inflateRaw(data: Uint8Array, limit: number): Promise<Uint8Array> 
 async function readZipEntry(
   bytes: Uint8Array,
   entries: Map<string, ZipEntry>,
-  name: string
+  name: string,
+  budget?: { left: number }
 ): Promise<Uint8Array | null> {
   const entry = entries.get(name.toLowerCase());
   if (!entry) return null;
@@ -1697,6 +1735,10 @@ async function readZipEntry(
     throw new Error('Invalid XLSX: bad local header');
   }
   if (entry.size > MAX_XLSX_PART_BYTES) throw new Error('Invalid XLSX: a part is too large to read');
+  if (budget) {
+    budget.left -= entry.size;
+    if (budget.left < 0) throw new Error('Invalid XLSX: the parts are too large to read');
+  }
   const start = o + 30 + view.getUint16(o + 26, true) + view.getUint16(o + 28, true);
   const raw = bytes.subarray(start, start + entry.compSize);
   if (entry.method === 0) return raw;
@@ -1892,7 +1934,8 @@ function parseSheetMatrix(
   shared: string[],
   dateXfs: Set<number>,
   date1904: boolean,
-  warn: (message: string) => void = () => undefined
+  warn: (message: string) => void = () => undefined,
+  formulasAsText = false
 ): unknown[][] {
   let outOfBounds = 0;
   const grid: unknown[][] = [];
@@ -1944,10 +1987,15 @@ function parseSheetMatrix(
     const vBody = firstElement(inner, 'v');
     const vText = typeof vBody === 'string' ? decodeXmlText(vBody) : undefined;
     const t = a.t ?? 'n';
+    // An empty body (a shared formula child) keeps the cached value.
+    const fBody = firstElement(inner, 'f');
+    const formulaText = typeof fBody === 'string' && fBody.trim() !== '' ? decodeXmlText(fBody) : undefined;
     let value: unknown = null;
     if (t === 'inlineStr') {
       const is = firstElement(inner, 'is');
       value = typeof is === 'string' ? collectText(is) : null;
+    } else if (formulaText !== undefined && (formulasAsText || vText === undefined)) {
+      value = `=${formulaText}`;
     } else if (vText !== undefined) {
       if (t === 's') value = shared[Number(vText)] ?? null;
       else if (t === 'str' || t === 'e' || t === 'd') value = vText;
@@ -1957,9 +2005,6 @@ function parseSheetMatrix(
         if (vText.trim() === '' || Number.isNaN(num)) value = vText === '' ? null : vText;
         else value = dateXfs.has(Number(a.s ?? 0)) ? serialToIso(num, date1904) : num;
       }
-    } else {
-      const f = firstElement(inner, 'f');
-      if (f) value = `=${decodeXmlText(f)}`;
     }
 
     while (grid.length <= rowIdx) grid.push([]);
@@ -2028,7 +2073,7 @@ function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean): Xlsx
     .map((r) => {
       const rec: Record<string, unknown> = {};
       headers.forEach((h, i) => {
-        rec[h] = r[i] ?? null;
+        setOwn(rec, h, r[i] ?? null);
       });
       return rec;
     });
@@ -2048,8 +2093,9 @@ export async function importFromXlsx(
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const entries = readZipDirectory(bytes);
   const decoder = new TextDecoder();
+  const budget = { left: MAX_XLSX_TOTAL_BYTES };
   const text = async (name: string): Promise<string | null> => {
-    const data = await readZipEntry(bytes, entries, name);
+    const data = await readZipEntry(bytes, entries, name, budget);
     return data ? decoder.decode(data) : null;
   };
 
@@ -2100,7 +2146,7 @@ export async function importFromXlsx(
     const xml = await text(s.path);
     if (xml === null) warnings.push({ message: `Sheet "${s.name}": its part ${s.path} is missing from the file, so the sheet was read as empty` });
     const matrix = xml
-      ? parseSheetMatrix(xml, shared, dateXfs, date1904, (message) => warnings.push({ message: `Sheet "${s.name}": ${message}` }))
+      ? parseSheetMatrix(xml, shared, dateXfs, date1904, (message) => warnings.push({ message: `Sheet "${s.name}": ${message}` }), options.formulas === 'text')
       : [];
     sheets.push(shapeSheet(s.name, matrix, headerRow));
   }

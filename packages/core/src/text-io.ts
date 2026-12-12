@@ -95,6 +95,11 @@ export function exportToTSV<T = Record<string, unknown>>(
   return exportToCSV(rows, columns, { ...options, delimiter: '\t' });
 }
 
+/** Sets an own property, so a key such as `__proto__` is data and does not change the prototype. */
+export function setOwn(obj: Record<string, unknown>, key: string, value: unknown): void {
+  Object.defineProperty(obj, key, { value, writable: true, enumerable: true, configurable: true });
+}
+
 export function exportToJSON<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
@@ -107,7 +112,7 @@ export function exportToJSON<T = Record<string, unknown>>(
       const obj: Record<string, unknown> = {};
       for (const col of columns) {
         // A masked value is never written out, whatever the file
-        obj[col.key] = col.dataType === 'masked' ? cellText(getCellValue(row, col), col) : getCellValue(row, col);
+        setOwn(obj, col.key, col.dataType === 'masked' ? cellText(getCellValue(row, col), col) : getCellValue(row, col));
       }
       return obj;
     });
@@ -320,7 +325,7 @@ export function importFromCSV(
     const rec: Record<string, unknown> = {};
     headers.forEach((h, i) => {
       const cell = cells[i] ?? '';
-      rec[h] = infer ? inferCsvValue(cell, decimal) : cell;
+      setOwn(rec, h, infer ? inferCsvValue(cell, decimal) : cell);
     });
     return rec;
   });

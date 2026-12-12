@@ -623,7 +623,7 @@ export async function workbookFromXlsx(
   input: Uint8Array | ArrayBuffer,
   options: Pick<XlsxImportOptions, 'headerRow'> = {}
 ): Promise<Workbook> {
-  const { sheets } = await importFromXlsx(input, { headerRow: options.headerRow ?? true });
+  const { sheets } = await importFromXlsx(input, { headerRow: options.headerRow ?? true, formulas: 'text' });
   if (sheets.length === 0) return new Workbook();
   return new Workbook({
     sheets: sheets.map((s) => ({

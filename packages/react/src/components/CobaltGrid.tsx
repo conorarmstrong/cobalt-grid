@@ -562,6 +562,24 @@ const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-te
 const MAX_STATS_CELLS = 250_000;
 const MAX_VIEWPORT_PX = 8192;
 
+/** An XLSX export with more rows than this is written in chunks, when it asks for nothing the chunked writer leaves out. */
+const STREAM_XLSX_ROWS = 50_000;
+/** True when `options` asks for something that only the one-piece XLSX writer honours. */
+function needsOnePieceXlsx(options: ExportOptions): boolean {
+  const on = (v: unknown) => v === true || typeof v === 'function';
+  const some = (v: unknown) => Array.isArray(v) && v.length > 0;
+  return (
+    on(options.mergeCells) ||
+    on(options.hyperlinks) ||
+    on(options.images) ||
+    on(options.groupHeaders) ||
+    on(options.columnOutline) ||
+    (typeof options.freezeColumns === 'number' && options.freezeColumns > 0) ||
+    some(options.prependRows) ||
+    some(options.appendRows)
+  );
+}
+
 function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -1462,7 +1480,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // ---------- Export ----------
   const formulasRef = useRef(true);
   formulasRef.current = props.enableFormulas !== false;
+  const exportStreamingRef = useRef(false);
   const exportNow = useCallback((format: ExportFormat, options: ExportOptions = {}, fetched?: ServerFetchResult<T>) => {
+    // A chunked file is still being written, so a second export waits for the user to ask again
+    if (exportStreamingRef.current) return;
     const s = stateRef.current;
     const chosen = chooseExport(s, options);
     const rows = fetched ? fetched.rows : chosen.rows;
@@ -1471,16 +1492,42 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const cut: string[] = [];
     // The pinned grand total is part of a CSV or XLSX file that holds every row, as the first or last row
     const grand = (options.rows ?? 'all') === 'all' ? s.pinnedTopRows.concat(s.pinnedBottomRows).find((r) => r.total === 'grand') : undefined;
+    const grandRow = grand && (format === 'csv' || format === 'xlsx') ? { ...grand, kind: 'group' as const } : undefined;
+    // skipRow runs first, so the A1 references in formulas are worked out for the rows that are in the file
+    let input = rows;
+    let keepGrand = true;
+    if (options.skipRow) {
+      const all = grandRow ? (grand!.kind === 'pinned-top' ? [grandRow, ...rows] : [...rows, grandRow]) : rows;
+      const kept = (exportPart.get() ?? textPart.get())!.shapeExport(all, cols, { skipRow: options.skipRow }, format).rows;
+      keepGrand = !grandRow || kept.includes(grandRow);
+      input = grandRow ? kept.filter((r) => r !== grandRow) : kept;
+    }
     // A CSV holds values, so formulas go out as what they compute. They are read before they become A1 text.
-    const body = format === 'csv' ? valuesForExport(rows, cols) : prepareRowsForExport(rows, cols);
+    const body = format === 'csv' ? valuesForExport(input, cols) : prepareRowsForExport(input, cols);
     const withGrand =
-      grand && (format === 'csv' || format === 'xlsx')
-        ? grand.kind === 'pinned-top'
-          ? [{ ...grand, kind: 'group' as const }, ...body]
-          : [...body, { ...grand, kind: 'group' as const }]
+      grandRow && keepGrand
+        ? grand!.kind === 'pinned-top'
+          ? [grandRow, ...body]
+          : [...body, grandRow]
         : body;
     let sheetRows = labelTotalRows(withGrand, cols);
-    const started = (exportPart.get() ?? textPart.get())!.startExport(format, options, sheetRows, cols, base, props);
+    // processCell is given what a formula computes. A cell it leaves as it is stays a formula in XLSX.
+    const userCell = options.processCell;
+    let shape: { processCell?: ExportOptions['processCell'] } | undefined;
+    if (userCell || options.skipRow) {
+      const computed = userCell && format !== 'csv' ? new Map(valuesForExport(input, cols).map((r) => [r.id, r])) : undefined;
+      shape = {
+        processCell: userCell
+          ? (p) => {
+              const evaluated = computed?.get(p.row.id);
+              const shown = evaluated ? getCellValue(evaluated, p.column) : p.value;
+              const out = userCell({ ...p, value: shown });
+              return Object.is(out, shown) ? p.value : out;
+            }
+          : undefined,
+      };
+    }
+    const started = (exportPart.get() ?? textPart.get())!.startExport(format, options, sheetRows, cols, base, props, shape);
     if (!started) return;
     sheetRows = started.rows;
     cols = started.columns;
@@ -1495,19 +1542,41 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     } else if (format === 'json') {
       downloadBlob(new Blob([texts().exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
     } else if (format === 'xlsx') {
-      const bytes = writers().exportToXlsxBytes(sheetRows, cols, {
+      const xlsxOptions = {
         sheetName: t('exportSheetName'),
-        formulas: formulasRef.current ? 'safe' : 'none',
+        formulas: formulasRef.current ? ('safe' as const) : ('none' as const),
         ...options,
-        onTruncate: (info) => {
+        onTruncate: (info: { rowsDropped: number; cellsTruncated: number }) => {
           if (info.rowsDropped > 0) cut.push(t('exportCutRows', { n: info.rowsDropped.toLocaleString() }));
           if (info.cellsTruncated > 0) cut.push(t('exportCutCells', { n: info.cellsTruncated.toLocaleString() }));
         },
-      });
-      downloadBlob(
-        new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-        `${base}.xlsx`
-      );
+      };
+      const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      if (sheetRows.length > STREAM_XLSX_ROWS && !needsOnePieceXlsx(options)) {
+        // Past this size the sheet is written in chunks, so it never exists as one string
+        let outline = 0;
+        for (const r of sheetRows) outline = Math.max(outline, Math.min(7, r.depth ?? 0));
+        const chunks: Uint8Array[] = [];
+        exportStreamingRef.current = true;
+        void (async () => {
+          let n = 0;
+          for await (const chunk of writers().exportToXlsxStream(sheetRows, cols, { ...xlsxOptions, maxOutlineLevel: outline })) {
+            chunks.push(chunk);
+            // Let the page draw now and then
+            if (++n % 16 === 0) await new Promise((done) => setTimeout(done));
+          }
+          downloadBlob(new Blob(chunks as BlobPart[], { type: xlsxType }), `${base}.xlsx`);
+          started.finish();
+          if (cut.length > 0) showNotice(cut.join(' '));
+        })()
+          .catch((e: unknown) => showNotice(e instanceof Error ? e.message : String(e)))
+          .finally(() => {
+            exportStreamingRef.current = false;
+          });
+        return;
+      }
+      const bytes = writers().exportToXlsxBytes(sheetRows, cols, xlsxOptions);
+      downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: xlsxType }), `${base}.xlsx`);
     } else {
       const bytes = writers().exportToPdfBytes(sheetRows, cols, t('exportTitle'), {
         pageSize: writers().pdfPageSizeForLocale(engine.getFormat().locale),
@@ -1534,8 +1603,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const loads: Promise<unknown>[] = [];
     if ((format === 'xlsx' || format === 'pdf') && !exportPart.get()) loads.push(exportPart.load());
     if ((format === 'csv' || format === 'json') && !textPart.get()) loads.push(textPart.load());
-    // A CSV holds the results of formulas, so it needs them worked out
-    if ((format === 'csv') && formulasRef.current && !hookRef.current.formulaEngine && holdsFormula(stateRef.current)) {
+    // A CSV holds the results of formulas, so it needs them worked out. So does a processCell, which is given them.
+    if ((format === 'csv' || options.processCell) && formulasRef.current && !hookRef.current.formulaEngine && holdsFormula(stateRef.current)) {
       loads.push(formulasPart.load());
     }
     if (loads.length > 0) {

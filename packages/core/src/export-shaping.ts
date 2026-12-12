@@ -35,12 +35,18 @@ export interface ExportShape<T = Record<string, unknown>> {
   skipRow?: (params: ExportRowParams<T>) => boolean;
 }
 
-// Columns made by `shapeExport`. The XLSX writer treats their text as text, never as a formula.
+// Columns made by `shapeExport`, and the rows whose cell `processCell` changed in each.
 const LITERAL = new WeakSet<object>();
+const CHANGED = new WeakMap<object, WeakSet<object>>();
 
-/** True for a column made by `shapeExport` with `processCell`. */
-export function isLiteralColumn(column: object): boolean {
-  return LITERAL.has(column);
+/**
+ * True for a column made by `shapeExport` with `processCell`. With a row, true only when
+ * `processCell` changed that row's cell. The XLSX writer treats the text of such a cell as text,
+ * never as a formula, and leaves the formulas of cells that were not changed alone.
+ */
+export function isLiteralColumn(column: object, row?: object): boolean {
+  if (!LITERAL.has(column)) return false;
+  return row === undefined ? true : (CHANGED.get(column)?.has(row) ?? false);
 }
 
 function asText(value: unknown): string {
@@ -73,16 +79,23 @@ export function shapeExport<T>(
   const index = new Map<GridRow<T>, number>();
   kept.forEach((row, i) => index.set(row, i));
   const made = columns.map((column): ColumnDef<T> => {
+    const changed = new WeakSet<object>();
     const copy: ColumnDef<T> = {
       ...column,
       valueGetter: (row) => {
         const value = row.data == null && !column.valueGetter ? undefined : getCellValue(row, column);
         // Group and totals rows are not data
-        return row.kind === 'group' ? value : processCell({ value, row, column, rowIndex: index.get(row) ?? 0, format });
+        if (row.kind === 'group') return value;
+        const out = processCell({ value, row, column, rowIndex: index.get(row) ?? 0, format });
+        // A cell that comes back as it went in keeps what it was, formula included
+        if (Object.is(out, value)) changed.delete(row);
+        else changed.add(row);
+        return out;
       },
       valueFormatter: (value, row) => (row.kind === 'group' ? formatCellValue(value, row, column) : asText(value)),
     };
     LITERAL.add(copy);
+    CHANGED.set(copy, changed);
     return copy;
   });
   return { rows: kept, columns: made };
@@ -101,7 +114,7 @@ export interface ExportEvent<O = unknown> {
 }
 
 /**
- * Runs `skipRow` and `processCell`, then tells `onBeforeExport`. Returns `null` when it returned `false`.
+ * Runs `skipRow` and `processCell`, then tells `onBeforeExport`. `shape` stands in for the two callbacks of `options`. Returns `null` when it returned `false`.
  * Otherwise returns the rows and columns to write, and `finish`, which tells `onAfterExport`.
  */
 export function startExport<T, O extends object>(
@@ -110,9 +123,10 @@ export function startExport<T, O extends object>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
   filename: string,
-  events: { onBeforeExport?: (event: ExportEvent<O>) => boolean | void; onAfterExport?: (event: ExportEvent<O>) => void }
+  events: { onBeforeExport?: (event: ExportEvent<O>) => boolean | void; onAfterExport?: (event: ExportEvent<O>) => void },
+  shape?: ExportShape<T>
 ): { rows: GridRow<T>[]; columns: ColumnDef<T>[]; finish: () => void } | null {
-  ({ rows, columns } = shapeExport(rows, columns, options as unknown as ExportShape<T>, format));
+  ({ rows, columns } = shapeExport(rows, columns, shape ?? (options as unknown as ExportShape<T>), format));
   const event: ExportEvent<O> = { format, filename, options, rowCount: rows.length, columnCount: columns.length };
   if (events.onBeforeExport?.(event) === false) return null;
   return { rows, columns, finish: () => events.onAfterExport?.(event) };
