@@ -30,8 +30,8 @@ import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
 import { LazyFormulaAssist, type FormulaAssistContext } from './formulaPoint.js';
 import { percentEditText } from '@cobalt-grid/core/internal';
-import { LazySearchEditor } from './LazySearchEditor.js';
-import { LazyExtraEditor } from './LazyExtraEditor.js';
+import { LazyEditor } from './LazyEditor.js';
+import { editorsPart, searchPart } from '../lazyParts.js';
 import { rowColumn, stepEditText } from './editOptions.js';
 import {
   ROW_DRAG_WIDTH,
@@ -297,6 +297,9 @@ export interface GridRowProps<T = Record<string, unknown>> {
 interface DefaultEditorProps<T> {
   params: CellEditorParams<T>;
 }
+
+const pickSearchEditor = (m: typeof import('./SearchSelectEditor.js')) => m.SearchSelectEditor;
+const pickExtraEditor = (m: typeof import('./ExtraEditors.js')) => m.ExtraEditor;
 
 function toEditText(value: unknown, col: ColumnDef<unknown>): string {
   if (value === null || value === undefined) return '';
@@ -874,9 +877,9 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       content = reactCol.cellEditor ? (
         reactCol.cellEditor(params)
       ) : col.searchable || col.loadOptions ? (
-        <LazySearchEditor params={params as CellEditorParams<unknown>} t={ctx.t} />
+        <LazyEditor part={searchPart} pick={pickSearchEditor} params={params as CellEditorParams<unknown>} t={ctx.t} />
       ) : reactCol.editor ? (
-        <LazyExtraEditor params={params as CellEditorParams<unknown>} t={ctx.t} />
+        <LazyEditor part={editorsPart} pick={pickExtraEditor} params={params as CellEditorParams<unknown>} t={ctx.t} />
       ) : (
         <DefaultCellEditor params={params} />
       );

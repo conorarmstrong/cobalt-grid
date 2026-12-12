@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { normalizeNumberText, numberToEditText, type ColumnDef, type SelectOption } from '@cobalt-grid/core';
 import type { CellEditorParams, CobaltGridColumn, EditMove } from './GridRow.js';
 import { portalHost } from './fullScreen.js';
+import { placeBelowCell, useRepositionWhile, type Place } from './popupPlace.js';
 import type { Translate } from './locale.js';
 import { stepEditText } from './editOptions.js';
 import { Icon } from './icons.js';
@@ -101,51 +102,13 @@ function useBase(params: Params) {
   return { ref, finish, leave, keys, onDraft, doneRef };
 }
 
-interface Place {
-  start: number;
-  top?: number;
-  bottom?: number;
-  minWidth: number;
-  maxHeight: number;
-  theme: string;
-  vars: string | null;
-  dir: string | undefined;
-}
-
 /** Where a pop-up goes: under the cell, or over it when there is no room. It follows the cell as the grid scrolls. */
 function usePlace(anchor: React.RefObject<HTMLElement | null>, wanted: number, active: boolean): Place | null {
   const [place, setPlace] = useState<Place | null>(null);
   const reposition = useCallback(() => {
-    const el = anchor.current;
-    if (!el) return;
-    const cell = el.closest('.cg-cell') ?? el;
-    const rect = cell.getBoundingClientRect();
-    const doc = document.documentElement;
-    const below = window.innerHeight - rect.bottom;
-    const flip = below < wanted && rect.top > below;
-    const root = el.closest('.cg-root');
-    const rtl = root?.getAttribute('dir') === 'rtl';
-    setPlace({
-      theme: (root?.className.split(' ') ?? []).filter((c) => c.startsWith('cg-theme-') || c.startsWith('cg-auto')).join(' '),
-      vars: (root?.getAttribute('style') ?? '').replace(/(^|;)\s*(height|width)\s*:[^;]*/g, '$1') || null,
-      dir: root?.getAttribute('dir') ?? undefined,
-      start: rtl ? doc.clientWidth - rect.right : rect.left,
-      top: flip ? undefined : rect.bottom + 2,
-      bottom: flip ? window.innerHeight - rect.top + 2 : undefined,
-      minWidth: rect.width,
-      maxHeight: Math.max(120, (flip ? rect.top : below) - 12),
-    });
+    if (anchor.current) setPlace(placeBelowCell(anchor.current, wanted));
   }, [anchor, wanted]);
-  useLayoutEffect(() => {
-    if (!active) return;
-    reposition();
-    window.addEventListener('scroll', reposition, true);
-    window.addEventListener('resize', reposition);
-    return () => {
-      window.removeEventListener('scroll', reposition, true);
-      window.removeEventListener('resize', reposition);
-    };
-  }, [active, reposition]);
+  useRepositionWhile(active, reposition);
   return place;
 }
 
