@@ -230,11 +230,22 @@ describe('menus, charts and export', () => {
   it('an export does not run for a grid that has gone before its part arrives', async () => {
     const { React, lib, parts, root } = await fresh();
     const files = catchFiles();
+    // Hold the load until the grid has gone, however fast the import is
+    const realLoad = parts.exportRunPart.load.bind(parts.exportRunPart);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const held = vi.spyOn(parts.exportRunPart, 'load').mockImplementation(async () => {
+      await gate;
+      return realLoad();
+    });
+    vi.spyOn(parts.exportRunPart, 'request').mockImplementation(() => undefined);
     const api = { current: null as import('../index').CobaltGridApi | null };
     await React.act(async () => root.render(<lib.CobaltGrid rows={rows} columns={columns} apiRef={api as never} />));
     const done = api.current!.exportAs('json');
     await React.act(async () => root.unmount());
+    release();
     await done;
+    held.mockRestore();
     expect(parts.exportRunPart.status()).toBe('ready');
     expect(files.length).toBe(0);
   });
@@ -397,11 +408,21 @@ describe('fill', () => {
   it('does not fill a grid that has gone before the part arrives', async () => {
     const { React, parts, host, api, root } = await setup();
     const engine = api.current!.engine;
+    // Hold the load until the grid has gone, however fast the import is
+    const realLoad = parts.fillPart.load.bind(parts.fillPart);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const held = vi.spyOn(parts.fillPart, 'load').mockImplementation(async () => {
+      await gate;
+      return realLoad();
+    });
     await React.act(async () => {
       ctrlD(host);
     });
     await React.act(async () => root.unmount());
+    held.mockRestore();
     await React.act(async () => {
+      release();
       await parts.fillPart.load();
     });
     expect(engine.getState().visibleRows.map((r) => (r.data as { a: unknown }).a)).toEqual([5, null, null]);
