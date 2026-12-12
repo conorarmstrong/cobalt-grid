@@ -143,8 +143,10 @@ for (const r of rows) {
   if (bad) for (const f of r.leak.files.slice(0, 8)) console.log(`  ${String(f.extra).padStart(6)}  ${f.file}`);
 }
 
-const css = readFileSync(path.join(root, 'packages/react/src/styles/cobalt-grid.css'));
-console.log(`\nreact stylesheet: ${statSync(path.join(root, 'packages/react/src/styles/cobalt-grid.css')).size} bytes, ${gzipSync(css).length} gzip (no budget)`);
+// The stylesheet as shipped: minified by the react build into dist/styles
+const cssPath = path.join(root, 'packages/react/dist/styles/cobalt-grid.css');
+const css = readFileSync(cssPath);
+console.log(`\nreact stylesheet: ${statSync(cssPath).size} bytes, ${gzipSync(css).length} gzip (no budget)`);
 
 if (failed) {
   console.error('\nOne or more packages are over budget.');
