@@ -559,3 +559,27 @@ describe('percent filters', () => {
     expect(el.gridEngine.getState().filters[0]).toMatchObject({ operator: 'gt', value: 0.25 });
   });
 });
+
+describe('history after a parent key swap', () => {
+  it('redo puts a child back under the new parent key held in its data', () => {
+    defineCobaltGridElement();
+    const el = document.createElement('cobalt-grid') as CobaltGridElement;
+    document.body.appendChild(el);
+    el.columns = [{ key: 'name', title: 'Name', editable: true }];
+    el.rows = [];
+    expect(el.canUndo).toBe(false);
+    el.gridEngine.setTreeData({ enabled: true, parentIdField: 'parent' });
+    el.gridEngine.insertRows(
+      [
+        { row: { id: 'p', kind: 'data', data: { name: 'P', parent: null } }, index: 0 },
+        { row: { id: 'c', kind: 'data', data: { name: 'C', parent: 'p' } }, index: 1 },
+      ],
+      'ui'
+    );
+    el.gridEngine.replaceRowId('p', 'srv');
+    el.undo();
+    expect(el.gridEngine.getRowById('c')).toBeUndefined();
+    el.redo();
+    expect((el.gridEngine.getRowById('c')?.data as Row).parent).toBe('srv');
+  });
+});

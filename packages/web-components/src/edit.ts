@@ -261,7 +261,12 @@ export class EditController<T extends Record<string, unknown>> {
 
   /** Row adds, removes and moves made here become steps. Undo, redo and remote changes do not. */
   public onRowsChanged(event: RowsChangedEvent<T>): void {
-    for (const { oldId, newId } of event.replaced) this.history.replaceRowId(oldId, newId);
+    if (event.replaced.length > 0) {
+      // A parent key held in row data follows the swap too, under the engine's own rule
+      const tree = this.#host.engine.getState().treeData;
+      const parentField = tree.enabled && !tree.getDataPath && !tree.idField ? tree.parentIdField : undefined;
+      for (const { oldId, newId } of event.replaced) this.history.replaceRowId(oldId, newId, parentField);
+    }
     const { source } = event;
     if (source === 'undo' || source === 'redo' || source === 'transaction' || isRemoteRowSource(source)) return;
     const changes = rowChangesFromEvent(event, this.#host.engine.getState().rawRows);
