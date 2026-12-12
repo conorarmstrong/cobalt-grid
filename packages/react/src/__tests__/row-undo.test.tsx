@@ -173,3 +173,37 @@ describe('custom action history', () => {
     expect(r.current.engine.canRedo()).toBe(false);
   });
 });
+
+describe('undo that throws while applying a cell step', () => {
+  it('puts the step back so it can be retried, and hides it from listeners', () => {
+    const result = { current: undefined as unknown as UseCobaltGridResult<Rec> };
+    const columns = [
+      {
+        key: 'name',
+        title: 'Name',
+        editable: true,
+        valueSetter: (row: GridRow<Rec>, value: unknown) => {
+          if (value === 'boom') throw new Error('setter');
+          return { ...row.data, name: value };
+        },
+      },
+    ];
+    const rows: GridRow<Rec>[] = [{ id: 'a', data: { name: 'next' } }];
+    function Probe() {
+      result.current = useCobaltGrid<Rec>({ rows, columns });
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe />));
+    cleanups.push(() => act(() => root.unmount()));
+    const heard: string[] = [];
+    result.current.history.onUndo((e) => heard.push(e.entry.label));
+    act(() => {
+      result.current.history.push('edit', [{ rowId: 'a', colKey: 'name', before: 'boom', after: 'next' }]);
+    });
+    expect(() => act(() => result.current.undo())).toThrow('setter');
+    expect(result.current.history.canUndo()).toBe(true);
+    expect(result.current.history.canRedo()).toBe(false);
+    expect(heard).toEqual([]);
+  });
+});
