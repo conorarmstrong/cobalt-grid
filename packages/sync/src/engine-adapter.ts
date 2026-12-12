@@ -53,34 +53,38 @@ export const SYNC_SOURCE = 'cobalt-sync';
  *   Changes made here carry `SYNC_SOURCE` and are not reported.
  */
 export class EngineAdapter<T = Record<string, unknown>> {
-  constructor(private readonly engine: SyncEngine<T>) {}
+  readonly #engine: SyncEngine<T>;
+
+  constructor(engine: SyncEngine<T>) {
+    this.#engine = engine;
+  }
 
   has(key: string): boolean {
-    return this.engine.getRowById(key) !== undefined;
+    return this.#engine.getRowById(key) !== undefined;
   }
 
   getData(key: string): Record<string, unknown> | undefined {
-    const row = this.engine.getRowById(key);
+    const row = this.#engine.getRowById(key);
     return row ? (row.data as Record<string, unknown>) : undefined;
   }
 
   keys(): string[] {
-    return this.engine.getState().rawRows.map((r) => String(r.id));
+    return this.#engine.getState().rawRows.map((r) => String(r.id));
   }
 
-  private indexOf(key: string): number {
-    const rows = this.engine.getState().rawRows;
+  #indexOf(key: string): number {
+    const rows = this.#engine.getState().rawRows;
     for (let i = 0; i < rows.length; i++) if (rows[i].id === key) return i;
     return -1;
   }
 
-  private toRow(key: string, data: Record<string, unknown>): GridRow<T> {
+  #toRow(key: string, data: Record<string, unknown>): GridRow<T> {
     return { id: key, data: data as T, kind: 'data' };
   }
 
   /** Listen for row adds, removes and moves that did not come from this adapter. */
   onLocalRowChanges(listener: (event: RowsChangedEvent<T>) => void): () => void {
-    return this.engine.onRowsChanged((event) => {
+    return this.#engine.onRowsChanged((event) => {
       if (event.source !== SYNC_SOURCE) listener(event);
     });
   }
@@ -88,7 +92,7 @@ export class EngineAdapter<T = Record<string, unknown>> {
   /** The key of the row now at `index - 1`, or null for the first place. */
   keyBefore(index: number): string | null {
     if (index <= 0) return null;
-    const row = this.engine.getState().rawRows[index - 1];
+    const row = this.#engine.getState().rawRows[index - 1];
     return row ? String(row.id) : null;
   }
 
@@ -100,11 +104,11 @@ export class EngineAdapter<T = Record<string, unknown>> {
     let at: number | undefined;
     if (afterKey === null) at = 0;
     else if (afterKey !== undefined) {
-      const i = this.indexOf(afterKey);
+      const i = this.#indexOf(afterKey);
       at = i < 0 ? undefined : i + 1;
     }
-    this.engine.applyTransaction({
-      add: [this.toRow(key, data)],
+    this.#engine.applyTransaction({
+      add: [this.#toRow(key, data)],
       addIndex: at,
       upsert: true,
       merge: true,
@@ -114,8 +118,8 @@ export class EngineAdapter<T = Record<string, unknown>> {
 
   /** Merge changed fields into a row. Returns false when the engine holds no such row. */
   patch(key: string, fields: Record<string, unknown>): boolean {
-    const res = this.engine.applyTransaction({
-      update: [this.toRow(key, fields)],
+    const res = this.#engine.applyTransaction({
+      update: [this.#toRow(key, fields)],
       merge: true,
       source: SYNC_SOURCE,
     });
@@ -127,8 +131,8 @@ export class EngineAdapter<T = Record<string, unknown>> {
    * holds back the value for that cell and remembers it with the row version.
    */
   patchExternal(key: string, fields: Record<string, unknown>, version: number): boolean {
-    if (!this.engine.applyExternalUpdate) return this.patch(key, fields);
-    return this.engine.applyExternalUpdate(key, fields, { version, source: SYNC_SOURCE });
+    if (!this.#engine.applyExternalUpdate) return this.patch(key, fields);
+    return this.#engine.applyExternalUpdate(key, fields, { version, source: SYNC_SOURCE });
   }
 
   /**
@@ -136,12 +140,12 @@ export class EngineAdapter<T = Record<string, unknown>> {
    * shown later. Undefined when none was held, or the engine does not hold values.
    */
   takeHeld(key: string, column: string): { value: unknown; version?: number } | undefined {
-    return this.engine.takeChangedElsewhere?.({ rowId: key, colKey: column });
+    return this.#engine.takeChangedElsewhere?.({ rowId: key, colKey: column });
   }
 
   /** Remove a row. Returns false when the engine held no such row. */
   remove(key: string): boolean {
-    const res = this.engine.applyTransaction({ remove: [key], source: SYNC_SOURCE });
+    const res = this.#engine.applyTransaction({ remove: [key], source: SYNC_SOURCE });
     return res.unmatchedRemoves.length === 0;
   }
 
@@ -155,32 +159,32 @@ export class EngineAdapter<T = Record<string, unknown>> {
       this.remove(oldKey);
       return false;
     }
-    this.engine.replaceRowId(oldKey, newKey, SYNC_SOURCE);
+    this.#engine.replaceRowId(oldKey, newKey, SYNC_SOURCE);
     if (idField) this.patch(newKey, { [idField]: newKey });
     return true;
   }
 
   /** Move a row so it sits straight after `afterKey`, or first when null. */
   move(key: string, afterKey: string | null): void {
-    const rows = this.engine.getState().rawRows;
-    const from = this.indexOf(key);
+    const rows = this.#engine.getState().rawRows;
+    const from = this.#indexOf(key);
     if (from < 0 || rows.length < 2) return;
     if (afterKey === null) {
-      if (from > 0) this.engine.moveRow(key, rows[0].id, SYNC_SOURCE);
+      if (from > 0) this.#engine.moveRow(key, rows[0].id, SYNC_SOURCE);
       return;
     }
-    const after = this.indexOf(afterKey);
+    const after = this.#indexOf(afterKey);
     if (after < 0 || afterKey === key) return;
     if (from < after) {
-      this.engine.moveRow(key, afterKey, SYNC_SOURCE);
+      this.#engine.moveRow(key, afterKey, SYNC_SOURCE);
     } else if (from > after + 1) {
-      this.engine.moveRow(key, rows[after + 1].id, SYNC_SOURCE);
+      this.#engine.moveRow(key, rows[after + 1].id, SYNC_SOURCE);
     }
   }
 
   /** Put the engine's rows in the given key order. Rows not named keep their relative order, last. */
   reorder(keys: string[]): void {
-    const rows = this.engine.getState().rawRows;
+    const rows = this.#engine.getState().rawRows;
     const byKey = new Map<string, GridRow<T>>();
     for (const r of rows) byKey.set(String(r.id), r);
     const out: GridRow<T>[] = [];
@@ -192,16 +196,16 @@ export class EngineAdapter<T = Record<string, unknown>> {
       }
     }
     for (const r of byKey.values()) out.push(r);
-    this.engine.setRows(out);
+    this.#engine.setRows(out);
   }
 
   replaceAll(rows: Array<{ key: string; data: Record<string, unknown> }>): void {
-    this.engine.setRows(rows.map((r) => this.toRow(r.key, r.data)));
+    this.#engine.setRows(rows.map((r) => this.#toRow(r.key, r.data)));
   }
 
   /** Show new values on a row the server-side cache holds, with no refetch. False when it is not cached. */
   patchLoaded(key: string, data: Record<string, unknown>): boolean {
-    return this.engine.updateServerRow?.(key, data as Partial<T>) ?? false;
+    return this.#engine.updateServerRow?.(key, data as Partial<T>) ?? false;
   }
 
   /**
@@ -209,8 +213,8 @@ export class EngineAdapter<T = Record<string, unknown>> {
    * next in view. An engine without that falls back to dropping the cache.
    */
   markStale(): void {
-    if (this.engine.markServerBlocksStale) this.engine.markServerBlocksStale();
-    else this.engine.refreshServerSide?.();
+    if (this.#engine.markServerBlocksStale) this.#engine.markServerBlocksStale();
+    else this.#engine.refreshServerSide?.();
   }
 
   /**
@@ -218,27 +222,27 @@ export class EngineAdapter<T = Record<string, unknown>> {
    * are given. An engine without lazy groups falls back to marking every block stale.
    */
   markGroupsStale(paths?: unknown[][]): void {
-    if (this.engine.markServerGroupsStale) this.engine.markServerGroupsStale(paths);
+    if (this.#engine.markServerGroupsStale) this.#engine.markServerGroupsStale(paths);
     else this.markStale();
   }
 
   /** Show a cell (with `column`) or a row as waiting for the server. */
   markPending(key: string, column?: string): void {
-    this.engine.markPending?.({ rowId: key, colKey: column });
+    this.#engine.markPending?.({ rowId: key, colKey: column });
   }
 
   /** The server accepted it. */
   confirm(key: string, column?: string): void {
-    this.engine.confirmChange?.({ rowId: key, colKey: column });
+    this.#engine.confirmChange?.({ rowId: key, colKey: column });
   }
 
   /** The server refused it. The reason is the protocol error code and message. */
   reject(key: string, reason: ChangeReason, column?: string): void {
-    this.engine.rejectChange?.({ rowId: key, colKey: column }, reason);
+    this.#engine.rejectChange?.({ rowId: key, colKey: column }, reason);
   }
 
   /** Ask a server-side engine to refetch what it holds. */
   invalidate(): void {
-    this.engine.refreshServerSide?.();
+    this.#engine.refreshServerSide?.();
   }
 }

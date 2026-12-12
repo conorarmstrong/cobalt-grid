@@ -29,24 +29,24 @@ export interface SseTransportOptions extends HttpTransportOptions {
  * a stale Last-Event-ID: the client always resumes from its own last applied seq.
  */
 export class SseTransport extends HttpTransport {
-  private readonly EventSourceCtor?: EventSourceConstructor;
-  private readonly token?: string | (() => string);
-  private readonly open = new Set<PushSubscription>();
+  readonly #EventSourceCtor?: EventSourceConstructor;
+  readonly #token?: string | (() => string);
+  readonly #open = new Set<PushSubscription>();
 
   constructor(options: SseTransportOptions) {
     super(options);
-    this.EventSourceCtor = options.eventSource;
-    this.token = options.token;
+    this.#EventSourceCtor = options.eventSource;
+    this.#token = options.token;
   }
 
   subscribe(since: number, handlers: PushHandlers, _context?: SubscribeContext): PushSubscription {
     const Ctor =
-      this.EventSourceCtor ??
+      this.#EventSourceCtor ??
       (globalThis as { EventSource?: EventSourceConstructor }).EventSource;
     if (!Ctor) throw new Error('SseTransport needs an EventSource constructor');
 
     let url = `${this.tableUrl}/events?since=${since}`;
-    const token = typeof this.token === 'function' ? this.token() : this.token;
+    const token = typeof this.#token === 'function' ? this.#token() : this.#token;
     if (token) url += `&token=${encodeURIComponent(token)}`;
 
     const es = new Ctor(url);
@@ -55,13 +55,13 @@ export class SseTransport extends HttpTransport {
       if (done) return;
       done = true;
       es.close();
-      this.open.delete(sub);
+      this.#open.delete(sub);
       if (error) handlers.onClose(error);
     };
     const sub: PushSubscription = {
       close: () => finish(),
     };
-    this.open.add(sub);
+    this.#open.add(sub);
 
     const parse = <M>(data: string, type: string): M | null => {
       try {
@@ -105,7 +105,7 @@ export class SseTransport extends HttpTransport {
   }
 
   override close(): void {
-    for (const sub of Array.from(this.open)) sub.close();
+    for (const sub of Array.from(this.#open)) sub.close();
     super.close();
   }
 }
