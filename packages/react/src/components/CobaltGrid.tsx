@@ -1755,6 +1755,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const rowNumbersApi = useRowNumbers({ engine, stateRef, enabled: rowNumberWidth > 0, scrollToRow: scrollToRowOnly, focus: focusGrid, settle: (ri) => cellEditing.settle(ri) });
   const columnSelectApi = useColumnSelect({ engine, stateRef, enabled: selectColumnOnHeaderClick, scrollToColumn: scrollToColOnly, focus: focusGrid });
   const rowStyling = useRowStyling(getRowClass, getRowStyle);
+  const beforeActionRef = useRef<BeforeActionHandler | undefined>(onBeforeAction);
+  beforeActionRef.current = onBeforeAction;
   const dragRowId = useRef<RowId | null>(null);
   const rowDrag = useRowDrag<T>({
     engine,
@@ -1765,6 +1767,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     setDragOverRowId,
     setAnnouncement,
     t,
+    beforeAction: (params) => beforeActionRef.current?.(params),
     commitEdits: hook.commitCellEdits,
     focusRow: (id) => {
       const idx = stateRef.current.visibleRows.findIndex((r) => r.id === id);
@@ -1857,8 +1860,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   };
   rowCtx.onRowDragEnd = rowDrag.end;
 
-  const beforeActionRef = useRef<BeforeActionHandler | undefined>(onBeforeAction);
-  beforeActionRef.current = onBeforeAction;
   // The engine as the grid's own controls use it, so `onBeforeAction` can stop what the user does
   const controlEngine = useMemo(() => guardEngine(engine, () => beforeActionRef.current), [engine]);
   useColumnDragActions({ rootRef, engine: controlEngine, dragToPin, dragToHide, rtl });

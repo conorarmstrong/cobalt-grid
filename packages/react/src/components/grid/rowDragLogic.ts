@@ -47,6 +47,9 @@ export function createRowDrag<T>(
     return out.length > 0 ? out : [row];
   };
 
+  /** Asks `onBeforeAction` about each row. Any `false` refuses the whole move. */
+  const allowed = (ids: RowId[], targetRowId: RowId) => ids.every((rowId) => live.current.beforeAction?.({ action: 'rowMove', rowId, targetRowId }) !== false);
+
   const rawRows = (ids: RowId[]) => ids.map((id) => engine.getRowById(id)).filter((r): r is GridRow<T> => Boolean(r));
 
   type Hit = { row: GridRow<T>; position: RowDropPosition | 'inside'; index: number };
@@ -156,6 +159,7 @@ export function createRowDrag<T>(
     if (p.canRowDrop && p.canRowDrop({ rows, rowIds: ids, targetRowId: hit.row.id, position: 'inside' }) === false) return false;
     const edits = planInto(ids, hit);
     if (!edits) return false;
+    if (!allowed(ids, hit.row.id)) return false;
     if (edits.length > 0) {
       const res = live.current.commitEdits(edits, 'Move Rows', (done) => done.length === edits.length);
       // In request mode nothing is written here, and the app was asked
@@ -180,6 +184,7 @@ export function createRowDrag<T>(
     const target = engine.getRowById(targetId);
     if (!target || locked(target)) return false;
     if (p.canRowDrop && p.canRowDrop({ rows, rowIds: ids, targetRowId: targetId, position }) === false) return false;
+    if (!allowed(ids, targetId)) return false;
     const ok = positional() || source === 'key' ? engine.moveRows(ids, targetId, position, source) : engine.moveRow(ids[0], targetId, source);
     if (ok) finishLocal(ids, targetId, position);
     return ok;
