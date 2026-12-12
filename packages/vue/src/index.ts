@@ -7,13 +7,14 @@ import {
   ref,
   shallowReactive,
   shallowRef,
+  toRaw,
   watch,
   type PropType,
 } from 'vue';
-import type { ColumnDef, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
-import type { CobaltGridElement, ContextMenuParams, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
+import type { CellAddress, CellRange, ColumnDef, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
+import type { CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
 
-export type { ContextMenuParams, MenuEntry, PasteResult, WebComponentTheme };
+export type { ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
 
 type Data = Record<string, unknown>;
 
@@ -58,6 +59,76 @@ export interface ExportDetail {
   byteLength?: number;
 }
 
+/** Detail of `cobalt-cell-click`. */
+export interface CellClickDetail {
+  rowId: RowId;
+  rowIndex: number;
+  colKey: string;
+  colIndex: number;
+  value: unknown;
+}
+/** Detail of `cobalt-row-dblclick`. */
+export interface RowDblClickDetail<T = Data> {
+  rowId: RowId;
+  row: T;
+  rowIndex: number;
+}
+/** Detail of `cobalt-selection-change`. */
+export interface SelectionChangeDetail {
+  activeCell: CellAddress | null;
+  ranges: CellRange[];
+}
+/** Detail of `cobalt-page-change`. */
+export interface PageChangeDetail {
+  pageIndex: number;
+  pageSize: number;
+  pageCount: number;
+}
+/** Detail of `cobalt-column-change`. `colKey` is absent for a reorder. */
+export interface ColumnChangeDetail {
+  change: 'width' | 'pin' | 'visibility' | 'order';
+  colKey?: string;
+}
+/** Detail of `cobalt-column-filter-change`. `filter` is null when the column's filter was removed. */
+export interface ColumnFilterChangeDetail {
+  colKey: string;
+  filter: ColumnFilter | null;
+}
+/** Detail of `cobalt-group-open` and `cobalt-group-close`. */
+export interface GroupToggleDetail {
+  groupKey: string;
+  level: number;
+}
+/** Detail of `cobalt-copy` and `cobalt-cut`. */
+export interface ClipboardDetail {
+  text: string;
+  rows: number;
+  columns: number;
+}
+/** Detail of `cobalt-scroll`. */
+export interface ScrollDetail {
+  scrollTop: number;
+  scrollLeft: number;
+}
+/** Detail of `cobalt-load`. */
+export interface LoadDetail {
+  url: string;
+  rowCount: number;
+}
+/** Detail of `cobalt-load-error`. */
+export interface LoadErrorDetail {
+  url: string | null;
+  error: Error;
+  message: string;
+}
+/** Detail of `cobalt-menu-open`. `cobalt-menu-close` carries an empty object. */
+export interface MenuOpenDetail {
+  menu: 'context' | 'export' | 'column' | 'columns';
+  rowIndex?: number;
+  colIndex?: number;
+  colKey?: string;
+}
+
 /**
  * What a template ref to `<CobaltGrid>` gives you. `element` is the raw
  * `<cobalt-grid>` element, so any method the element gains later is reachable
@@ -66,6 +137,8 @@ export interface ExportDetail {
 export interface CobaltGridHandle<T extends Data = Data> {
   /** The underlying element, or null before the client has mounted it. */
   readonly element: CobaltGridElement<T> | null;
+  /** Keys of the rows ticked in the checkbox column. Assign to tick rows from code. */
+  selectedRowIds: Set<RowId>;
   setQuickSearch(query: string): void;
   exportCSV(): string;
   exportJSON(): string;
@@ -89,6 +162,21 @@ const EVENTS = {
   'cobalt-paste': 'onCobaltPaste',
   'cobalt-cells-changed': 'onCobaltCellsChanged',
   'cobalt-row-selection-change': 'onCobaltRowSelectionChange',
+  'cobalt-selection-change': 'onCobaltSelectionChange',
+  'cobalt-page-change': 'onCobaltPageChange',
+  'cobalt-column-change': 'onCobaltColumnChange',
+  'cobalt-column-filter-change': 'onCobaltColumnFilterChange',
+  'cobalt-group-open': 'onCobaltGroupOpen',
+  'cobalt-group-close': 'onCobaltGroupClose',
+  'cobalt-cell-click': 'onCobaltCellClick',
+  'cobalt-row-dblclick': 'onCobaltRowDblclick',
+  'cobalt-copy': 'onCobaltCopy',
+  'cobalt-cut': 'onCobaltCut',
+  'cobalt-scroll': 'onCobaltScroll',
+  'cobalt-load': 'onCobaltLoad',
+  'cobalt-load-error': 'onCobaltLoadError',
+  'cobalt-menu-open': 'onCobaltMenuOpen',
+  'cobalt-menu-close': 'onCobaltMenuClose',
 } as const;
 
 const TAG = 'cobalt-grid';
@@ -130,6 +218,18 @@ export const CobaltGrid = defineComponent({
     groupPanel: { type: Boolean, default: false },
     /** Columns, by key, whose equal neighbouring cells are merged. */
     autoMergeColumns: { type: Array as PropType<string[]>, default: undefined },
+    /** Number format locale, such as `de-DE`. */
+    locale: { type: String, default: undefined },
+    /** ISO 4217 code used by currency columns, such as `EUR`. */
+    currency: { type: String, default: undefined },
+    /** Layout direction. `auto` follows the direction the element inherits. */
+    dir: { type: String as PropType<'ltr' | 'rtl' | 'auto'>, default: undefined },
+    /** A row of filter inputs under the header. */
+    floatingFilters: { type: Boolean, default: false },
+    /** Row height in pixels. The theme's height applies when it is left out. */
+    rowHeight: { type: Number, default: undefined },
+    /** Overrides for the grid's text. */
+    localeText: { type: Object as PropType<Partial<LocaleText>>, default: undefined },
     /** A server-side data source. */
     serverSide: { type: Object as PropType<ServerDataSource<Data>>, default: undefined },
     /** Master-detail settings. The `detail` slot turns it on. */
@@ -147,6 +247,21 @@ export const CobaltGrid = defineComponent({
     'cobalt-paste': (_detail: PasteResult) => true,
     'cobalt-cells-changed': (_detail: CellsChangedDetail) => true,
     'cobalt-row-selection-change': (_detail: RowSelectionChangeDetail) => true,
+    'cobalt-selection-change': (_detail: SelectionChangeDetail) => true,
+    'cobalt-page-change': (_detail: PageChangeDetail) => true,
+    'cobalt-column-change': (_detail: ColumnChangeDetail) => true,
+    'cobalt-column-filter-change': (_detail: ColumnFilterChangeDetail) => true,
+    'cobalt-group-open': (_detail: GroupToggleDetail) => true,
+    'cobalt-group-close': (_detail: GroupToggleDetail) => true,
+    'cobalt-cell-click': (_detail: CellClickDetail) => true,
+    'cobalt-row-dblclick': (_detail: RowDblClickDetail) => true,
+    'cobalt-copy': (_detail: ClipboardDetail) => true,
+    'cobalt-cut': (_detail: ClipboardDetail) => true,
+    'cobalt-scroll': (_detail: ScrollDetail) => true,
+    'cobalt-load': (_detail: LoadDetail) => true,
+    'cobalt-load-error': (_detail: LoadErrorDetail) => true,
+    'cobalt-menu-open': (_detail: MenuOpenDetail) => true,
+    'cobalt-menu-close': (_detail: Record<string, never>) => true,
   },
   setup(props, { emit, expose, slots }) {
     const el = shallowRef<CobaltGridElement<Data> | null>(null);
@@ -213,7 +328,8 @@ export const CobaltGrid = defineComponent({
       () => {
         if (!ready.value || !el.value || !props.rows) return;
         // Skip the array we just emitted through v-model. It is already in the grid.
-        if (props.rows === lastEmitted) return;
+        // `v-model` may hand the array back as a reactive proxy, so compare the raw array
+        if (toRaw(props.rows) === lastEmitted) return;
         el.value.rows = props.rows;
       },
       { flush: 'post' },
@@ -223,6 +339,14 @@ export const CobaltGrid = defineComponent({
       [ready, () => props.contextMenuItems],
       () => {
         if (ready.value && el.value) el.value.contextMenuItems = props.contextMenuItems as never;
+      },
+      { flush: 'post' },
+    );
+
+    watch(
+      [ready, () => props.localeText],
+      () => {
+        if (ready.value && el.value) el.value.localeText = props.localeText;
       },
       { flush: 'post' },
     );
@@ -241,6 +365,12 @@ export const CobaltGrid = defineComponent({
     expose({
       get element() {
         return el.value;
+      },
+      get selectedRowIds() {
+        return need().selectedRowIds;
+      },
+      set selectedRowIds(ids: Set<RowId>) {
+        need().selectedRowIds = ids;
       },
       setQuickSearch: (q: string) => need().setQuickSearch(q),
       exportCSV: () => need().exportCSV(),
@@ -272,6 +402,11 @@ export const CobaltGrid = defineComponent({
       if (props.undoButtons) attrs['undo-buttons'] = '';
       if (props.noFillHandle) attrs['no-fill-handle'] = '';
       if (props.groupPanel) attrs['group-panel'] = '';
+      if (props.floatingFilters) attrs['floating-filters'] = '';
+      if (props.locale !== undefined) attrs.locale = props.locale;
+      if (props.currency !== undefined) attrs.currency = props.currency;
+      if (props.dir !== undefined) attrs.dir = props.dir;
+      if (props.rowHeight !== undefined) attrs['row-height'] = props.rowHeight;
       for (const [name, handler] of Object.entries(EVENTS)) {
         attrs[handler] = (event: Event) => {
           (emit as (name: string, detail: unknown) => void)(name, (event as CustomEvent).detail);
