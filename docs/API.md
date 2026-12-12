@@ -404,11 +404,7 @@ interface RemoteCursor {
 | `autoHeight` | `boolean` | `false` | Size rows to fit every column that sets `wrapText: true`. A column's own `autoHeight` overrides it. See [automatic row height](#automatic-row-height). |
 | `getRowHeight` | `(row: GridRow<T>) => number \| undefined` | none | Live. The height of a row in pixels, or `undefined` for the default. See [Row height and spacing](#row-height-and-spacing). |
 | `rowSpacing` | `number` | `0` | Live. Pixels of space between rows. See [Row height and spacing](#row-height-and-spacing). |
-| `selectAllScope` | `FillDirection` | `'up' \| 'down' \| 'left' \| 'right'`. |
-| `FillRuleCell` | `rowIndex`, `colIndex`, `direction: FillDirection`, `index: number` (from the first source cell, negative before it), `values: unknown[]` (the raw source cells of the line). |
-| `FillRule` | `(cell: FillRuleCell) => unknown`. The value for the cell, or `undefined` to leave it to the built-in fill. |
-| `FillOperationParams<T>` | `values`, `index`, `direction`, `row: GridRow<T>`, `column: ColumnDef<T>`, `rowIndex`, `colIndex`. See `fillOperation`. |
-| `SelectAllScope` | `'filtered'` | Live. What the select-all box and `selectAllRows` cover: `'filtered'` is every row that passes the filters, on all pages, `'page'` is the rows of the page shown, and `'all'` is every row whatever the filters. With a server-side source that has `getRowIds`, the first and last also cover rows not loaded yet. See [Row selection](#row-selection). |
+| `selectAllScope` | `SelectAllScope` | `'filtered'` | Live. What the select-all box and `selectAllRows` cover: `'filtered'` is every row that passes the filters, on all pages, `'page'` is the rows of the page shown, and `'all'` is every row whatever the filters. With a server-side source that has `getRowIds`, the first and last also cover rows not loaded yet. See [Row selection](#row-selection). |
 | `groupSelectsChildren` | `boolean` | `false` | Live. Group rows and tree parents get a checkbox that selects every row under them, collapsed or not. It shows mixed when some are selected. Space does the same on the active group row. Not for server-side groups or `selectionMode: 'single'`. See [Row selection](#row-selection). |
 | `rowOverscan` | `number \| 'all'` | `6` | Live. Rows drawn above and below the visible ones. A larger number draws more at once and shows fewer blank rows in a fast scroll. `'all'` draws every row and turns row virtualization off, so keep it for small sets. |
 | `selectionMode` | `'single' \| 'multiple'` | `'multiple'` | Live. `'single'` keeps at most one row selected. See [Row selection](#row-selection). |
@@ -1577,6 +1573,10 @@ How the operators behave is described under [Filtering](GETTING_STARTED.md#filte
 | `PivotLabelOperator` | `'equals' \| 'notEquals' \| 'contains' \| 'notContains' \| 'startsWith' \| 'endsWith'`. |
 | `PivotTotalOperator` | `'gt' \| 'gte' \| 'lt' \| 'lte' \| 'equals' \| 'notEquals' \| 'between'`. |
 | `SelectAllScope` | `'filtered' \| 'page' \| 'all'`. See `selectAllScope`. |
+| `FillDirection` | `'up' \| 'down' \| 'left' \| 'right'`. |
+| `FillRuleCell` | `rowIndex`, `colIndex`, `direction: FillDirection`, `index: number` (from the first source cell, negative before it), `values: unknown[]` (the raw source cells of the line). |
+| `FillRule` | `(cell: FillRuleCell) => unknown`. The value for the cell, or `undefined` to leave it to the built-in fill. |
+| `FillOperationParams<T>` | `values`, `index`, `direction`, `row: GridRow<T>`, `column: ColumnDef<T>`, `rowIndex`, `colIndex`. See `fillOperation`. |
 | `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`, `expandLevel?: number`. `expandLevel` replaces `defaultExpanded` for groups with no entry in `expandedGroups`: a group opens when it is nested less than `expandLevel` deep. Group keys look like `region=EMEA` and nested keys join with `::`. |
 | `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `expandLevel?: number` (as on `GroupingState`, for tree depth), `aggregate?: boolean`. With `getDataPath` the tree is built from paths. Otherwise `parentIdField` (with optional `idField`) builds it from an adjacency list. `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). |
 | `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. |
