@@ -4,6 +4,7 @@ import {
   type PivotAggregate,
   buildOutline,
   filterPivotRows,
+  type PivotFilterCache,
   rememberPivotColumn,
   rememberPivotRow,
   type OutlineLeaf,
@@ -915,19 +916,86 @@ function pivotIsActive(pivot: PivotConfig): boolean {
   return pivot.enabled && pivot.valueColumns.length > 0;
 }
 
+/** What one grid keeps of its pivot between recomputes, so work that did not change is not done again */
+export interface PivotCache<T> {
+  filter: PivotFilterCache;
+  /** The last two plans, one for the rows the table is built from and one for the filtered rows the columns are */
+  plans: PivotPlanEntry<T>[];
+  /** The columns of the last plan, handed on to a new plan that made the same ones */
+  columns: ColumnDef<T>[] | null;
+}
+
+interface PivotPlanEntry<T> {
+  source: GridRow<T>[];
+  sourceColumns: ColumnDef<T>[];
+  pivot: PivotConfig;
+  labels: EnterpriseLabels | undefined;
+  plan: PivotPlan<T>;
+}
+
+export function newPivotCache<T>(): PivotCache<T> {
+  return { filter: { memo: null }, plans: [], columns: null };
+}
+
+const sameProps = (a: object, b: object): boolean => {
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) if ((a as Record<string, unknown>)[k] !== (b as Record<string, unknown>)[k]) return false;
+  return true;
+};
+
+/**
+ * `planPivot`, remembered for the same rows, columns, labels and the parts of the pivot it reads.
+ * A new plan that makes the same columns as the last one hands back those column objects, so a
+ * change to the data that does not change the pivot's shape keeps the columns' identity.
+ */
+function cachedPlan<T>(
+  cache: PivotCache<T>,
+  source: GridRow<T>[],
+  sourceColumns: ColumnDef<T>[],
+  pivot: PivotConfig,
+  labels?: EnterpriseLabels
+): PivotPlan<T> {
+  const hit = cache.plans.find(
+    (e) =>
+      e.source === source &&
+      e.sourceColumns === sourceColumns &&
+      e.labels === labels &&
+      e.pivot.rowGroupColumns === pivot.rowGroupColumns &&
+      e.pivot.pivotColumns === pivot.pivotColumns &&
+      e.pivot.valueColumns === pivot.valueColumns &&
+      e.pivot.sortColumns === pivot.sortColumns &&
+      e.pivot.columnSubtotals === pivot.columnSubtotals &&
+      e.pivot.processColumn === pivot.processColumn &&
+      e.pivot.showRowTotals === pivot.showRowTotals
+  );
+  if (hit) return hit.plan;
+  const plan = planPivot(source, sourceColumns, pivot, labels);
+  const prev = cache.columns;
+  if (prev && prev.length === plan.columns.length && plan.columns.every((c, i) => sameProps(c, prev[i]))) {
+    plan.columns = prev;
+  } else {
+    cache.columns = plan.columns;
+  }
+  cache.plans.unshift({ source, sourceColumns, pivot, labels, plan });
+  if (cache.plans.length > 2) cache.plans.pop();
+  return plan;
+}
+
 export function buildPivotTable<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   sourceColumns: ColumnDef<T>[],
   pivot: PivotConfig,
   labels?: EnterpriseLabels,
-  sortModel?: SortModelItem[]
+  sortModel?: SortModelItem[],
+  cache?: PivotCache<T>
 ): PivotResult<T> {
   if (!pivotIsActive(pivot)) {
     return { columns: sourceColumns, rows };
   }
 
-  rows = filterPivotRows(rows, sourceColumns, pivot, computeAggregation as PivotAggregate);
-  const plan = planPivot(rows, sourceColumns, pivot, labels);
+  rows = filterPivotRows(rows, sourceColumns, pivot, computeAggregation as PivotAggregate, cache?.filter);
+  const plan = cache ? cachedPlan(cache, rows, sourceColumns, pivot, labels) : planPivot(rows, sourceColumns, pivot, labels);
   const { rgCols, pvCols, pivotKeys, colKeys, totalKeys, columns } = plan;
   const colMap = new Map<ColumnKey, ColumnDef<T>>();
   for (const col of sourceColumns) colMap.set(col.key, col);
@@ -1136,6 +1204,17 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     filtered: GridRow<T>[];
   } | null = null;
 
+  const pivotCache = newPivotCache<T>();
+  // The pivot rows of the last build. Paging or a change that leaves the rows and the pivot as they were reuses them.
+  let tableMemo: {
+    rows: GridRow<T>[];
+    columns: ColumnDef<T>[];
+    pivot: PivotConfig;
+    labels: EnterpriseLabels | undefined;
+    sortModel: SortModelItem[];
+    result: GridRow<T>[];
+  } | null = null;
+
   const filteredFor = (state: GridState<T>): GridRow<T>[] => {
     if (
       memo &&
@@ -1168,7 +1247,13 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     },
     transformRows(rows, state) {
       if (pivotIsActive(state.pivot)) {
-        return buildPivotTable(rows, state.columns, state.pivot, labels, state.sortModel).rows;
+        const m = tableMemo;
+        if (m && m.rows === rows && m.columns === state.columns && m.pivot === state.pivot && m.labels === labels && m.sortModel === state.sortModel) {
+          return m.result;
+        }
+        const result = buildPivotTable(rows, state.columns, state.pivot, labels, state.sortModel, pivotCache).rows;
+        tableMemo = { rows, columns: state.columns, pivot: state.pivot, labels, sortModel: state.sortModel, result };
+        return result;
       }
 
       let next = rows;
@@ -1224,8 +1309,8 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     },
     transformColumns(columns, state) {
       if (!pivotIsActive(state.pivot)) return columns;
-      const source = filterPivotRows(filteredFor(state), state.columns, state.pivot, computeAggregation as PivotAggregate);
-      return planPivot(source, state.columns, state.pivot, labels).columns;
+      const source = filterPivotRows(filteredFor(state), state.columns, state.pivot, computeAggregation as PivotAggregate, pivotCache.filter);
+      return cachedPlan(pivotCache, source, state.columns, state.pivot, labels).columns;
     },
   };
 }
