@@ -37,7 +37,7 @@ import {
   type RowId,
   type RowsChangedEvent,
 } from '@cobalt-grid/core';
-import { useCobaltGrid, type PasteResult, type UseCobaltGridOptions, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
+import { FORMULA_LOADING, useCobaltGrid, type PasteResult, type UseCobaltGridOptions, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js';
 import { useControlledGridState, type CobaltGridControlledProps } from '../hooks/useControlledGridState.js';
 import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js';
@@ -1341,6 +1341,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             sourceRow?.total && ci === Math.max(0, stateRef.current.visibleColumns.findIndex((c) => c.aggFunc === undefined))
               ? sourceRow.groupValue
               : getEvaluatedValue(ri, ci);
+          // Not worked out yet, so the formula is copied and not the mark that stands for it
+          if (v === FORMULA_LOADING && !hook.formulaEngine) v = getRawFormulaOrValue(ri, ci);
           const process = propsRef.current.processCopyValue;
           if (process && sourceRow && sourceCol) v = process({ value: v, row: sourceRow, column: sourceCol, rowIndex: ri, colIndex: ci });
           const text =
@@ -1354,7 +1356,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
       return `${html}</table>`;
     },
-    [getEvaluatedValue]
+    [getEvaluatedValue, getRawFormulaOrValue, hook.formulaEngine]
   );
   /** The HTML flavor of a copy, or null for a range past `MAX_HTML_COPY_CELLS`, which is copied as plain text only */
   const htmlFor = useCallback(
@@ -2200,10 +2202,21 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (!props.enableRowPinning || !(e.target instanceof Element)) return;
     const el = e.target.closest<HTMLElement>('[data-pid]');
     const row = [...stateRef.current.pinnedTopRows, ...stateRef.current.pinnedBottomRows].find((r) => String(r.id) === el?.dataset.pid);
-    const items = row ? (menusPart.get()?.pinnedRowMenu({ engine, props, t }, row.id) ?? []) : [];
-    if (!el || items.length === 0) return;
+    if (!el || !row) return;
+    const { clientX: x, clientY: y } = e;
+    const open = (m: NonNullable<ReturnType<typeof menusPart.get>>): boolean => {
+      const items = m.pinnedRowMenu({ engine, props, t }, row.id);
+      if (items.length > 0) setPopover({ kind: 'actions', x, y, items, opener: el });
+      return items.length > 0;
+    };
+    const loaded = menusPart.get();
+    if (loaded) {
+      if (open(loaded)) e.preventDefault();
+      return;
+    }
+    // The menus have not loaded yet. Take the click, fetch them, then open the menu.
     e.preventDefault();
-    setPopover({ kind: 'actions', x: e.clientX, y: e.clientY, items, opener: el });
+    menusPart.load().then(open, () => showNotice(tRef.current('loadFailed')));
   };
 
   const onBodyDragOver = rowDrag.over;
