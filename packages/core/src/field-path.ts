@@ -73,7 +73,7 @@ export function getFieldValue(data: unknown, field: string): unknown {
     return undefined;
   }
   const record = data as Record<string, unknown>;
-  if (field in record) {
+  if (Object.hasOwn(record, field)) {
     return record[field];
   }
   if (!field.includes('.') && !field.includes('[')) {

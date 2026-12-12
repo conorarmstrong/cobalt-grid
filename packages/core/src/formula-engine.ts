@@ -684,7 +684,9 @@ function parseDateText(s: string): number | null {
 function dateObjToSerial(d: Date): number {
   const t = d.getTime();
   if (Number.isNaN(t)) throw VALUE_ERR('Invalid date');
-  return (toWallClockMs(d) as number) / MS_DAY + EXCEL_EPOCH_OFFSET;
+  const s = (toWallClockMs(d) as number) / MS_DAY + EXCEL_EPOCH_OFFSET;
+  // Excel counts a phantom 29 Feb 1900, so serials before 1 Mar 1900 are one lower, as ymdToSerial has them
+  return s < 61 ? s - 1 : s;
 }
 
 function firstOf(v: unknown): unknown {
@@ -2870,7 +2872,7 @@ const LAZY: Record<string, LazyFn> = {
     for (let i = 1; i + 1 < args.length; i += 2) {
       const v = ev(args[i]);
       if (v instanceof FormulaError) return v;
-      if (compareValues(x, v) === 0 && typeRank(x) === typeRank(v)) return orZero(ev(args[i + 1]));
+      if (compareValues(x, v) === 0 && typeRank(x instanceof Date ? 0 : x) === typeRank(v instanceof Date ? 0 : v)) return orZero(ev(args[i + 1]));
     }
     if ((args.length - 1) % 2 === 1) return orZero(ev(args[args.length - 1]));
     throw NA_ERR();
