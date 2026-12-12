@@ -60,6 +60,17 @@ describe('selection stats', () => {
     expect(stats(m)).toContain('Sum 9,000');
   });
 
+  it('drops the old figures when a new big selection starts', async () => {
+    const m = mount(3000);
+    select(m, 3000);
+    await wait(300);
+    expect(stats(m)).toContain('Sum 9,000');
+    select(m, 2500);
+    expect(stats(m)).not.toContain('Sum 9,000');
+    await wait(300);
+    expect(stats(m)).toContain('Count 5,000');
+  });
+
   it('works out a small selection at once', () => {
     const m = mount(100);
     select(m, 100);

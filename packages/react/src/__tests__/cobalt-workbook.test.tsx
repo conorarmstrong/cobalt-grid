@@ -209,6 +209,25 @@ describe('activeSheetId without a callback', () => {
   });
 });
 
+describe('activeSheetId for a sheet that arrives later', () => {
+  it('is applied once the sheet exists, and not forced again after the user moves', () => {
+    const wb = new Workbook({ sheets: [{ id: 'x', name: 'X' }, { id: 'y', name: 'Y' }] });
+    const { container } = mount({ workbook: wb, activeSheetId: 'late' });
+    expect(selectedName(container)).toBe('X');
+    act(() => {
+      wb.addSheet({ id: 'late', name: 'Late' });
+      wb.setActiveSheet('x');
+    });
+    expect(selectedName(container)).toBe('Late');
+    click(tabs(container)[1]);
+    expect(selectedName(container)).toBe('Y');
+    act(() => {
+      wb.renameSheet('x', 'X2');
+    });
+    expect(selectedName(container)).toBe('Y');
+  });
+});
+
 describe('keyboard', () => {
   it('moves between tabs with the arrow keys, wrapping, and with Home and End', () => {
     const { container } = mount({ workbook: makeWorkbook() });

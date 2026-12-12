@@ -183,8 +183,9 @@ export function createRowDrag<T>(
     const target = engine.getRowById(targetId);
     if (!target || locked(target)) return false;
     if (p.canRowDrop && p.canRowDrop({ rows, rowIds: ids, targetRowId: targetId, position }) === false) return false;
-    if (!allowed(ids, targetId)) return false;
-    const ok = positional() || source === 'key' ? engine.moveRows(ids, targetId, position, source) : engine.moveRow(ids[0], targetId, source);
+    const all = positional() || source === 'key';
+    if (!allowed(all ? ids : ids.slice(0, 1), targetId)) return false;
+    const ok = all ? engine.moveRows(ids, targetId, position, source) : engine.moveRow(ids[0], targetId, source);
     if (ok) finishLocal(ids, targetId, position);
     return ok;
   };

@@ -171,10 +171,19 @@ export function useSheetTools<T>({ props, stateRef, t, gridId, rtl, fallbackAnch
   };
   ctx.setMerges = (next, label) => {
     const was = ctx.merges;
+    const same = (a: CellMerge, b: CellMerge) =>
+      noteKey(a.rowId, a.colKey) === noteKey(b.rowId, b.colKey) && a.rowSpan === b.rowSpan && a.colSpan === b.colSpan;
+    const added = next.filter((m) => !was.some((w) => same(w, m)));
+    const removed = was.filter((w) => !next.some((m) => same(w, m)));
+    // Each step applies this one change to the merges as they are now, so merges replaced from outside survive
+    const swap = (out: CellMerge[], inn: CellMerge[]) => {
+      const drop = (m: CellMerge) => out.some((o) => noteKey(o.rowId, o.colKey) === noteKey(m.rowId, m.colKey));
+      putMerges([...ctx.merges.filter((m) => !drop(m)), ...inn]);
+    };
     putMerges(next);
     history.pushAction(label, {
-      undo: () => putMerges(was),
-      redo: () => putMerges(next),
+      undo: () => swap(added, removed),
+      redo: () => swap(removed, added),
     });
   };
   ctx.setFormats = (next) => {

@@ -233,6 +233,22 @@ describe('undo of merges and notes', () => {
     key(m.container, { key: 'z', ctrlKey: true });
     expect(cell(m.container, 0, 1)).toBeNull();
   });
+  it('undoes a merge without clobbering merges replaced from outside', () => {
+    const m = mount({ enableMergeCells: true });
+    down(cell(m.container, 0, 0)!);
+    down(cell(m.container, 1, 1)!, { shiftKey: true });
+    contextMenu(m.container, 1, 1);
+    click(menuItem('Merge cells')!);
+    expect(cell(m.container, 0, 1)).toBeNull();
+    m.rerender({ enableMergeCells: true, mergedCells: [{ rowId: 3, colKey: 'a', rowSpan: 2, colSpan: 1 }] });
+    expect(cell(m.container, 3, 0)).toBeNull();
+    key(m.container, { key: 'z', ctrlKey: true });
+    expect(cell(m.container, 0, 1)).toBeTruthy();
+    expect(cell(m.container, 3, 0)).toBeNull();
+    key(m.container, { key: 'z', ctrlKey: true, shiftKey: true });
+    expect(cell(m.container, 0, 1)).toBeNull();
+    expect(cell(m.container, 3, 0)).toBeNull();
+  });
   it('undoes and redoes adding a note', async () => {
     const onChange = vi.fn();
     const m = mount({ enableCellNotes: true, onCellNotesChange: onChange });

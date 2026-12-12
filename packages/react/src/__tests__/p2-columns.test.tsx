@@ -294,6 +294,17 @@ describe('columnGroupShow', () => {
     expect(shown(m)).toEqual(['a', 'n', 'detail']);
   });
 
+  it('a refused collapse leaves the band open even when the engine made a new hidden set', async () => {
+    const m = mount({
+      columns: COLS_G.filter((c) => c.key !== 'sum'),
+      onBeforeAction: (p) => p.action !== 'columnVisibility',
+    });
+    await act(async () => {});
+    click(band(m));
+    expect(shown(m)).toEqual(['a', 'n', 'detail']);
+    expect(band(m).getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('without the setting a collapsed group keeps its first column, as before', () => {
     const m = mount({
       columns: COLS_G.map(({ columnGroupShow: _s, ...c }) => c),

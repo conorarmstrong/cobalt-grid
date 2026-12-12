@@ -1577,8 +1577,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rtlRef.current = rtl;
 
   // ---------- Cell positions ----------
-  const fullWidthRender = props.renderFullWidthRow;
-  const fullWidthTest = props.isFullWidthRow;
+  const fullWidthRef = useRef({ render: props.renderFullWidthRow, test: props.isFullWidthRow });
+  fullWidthRef.current = { render: props.renderFullWidthRow, test: props.isFullWidthRow };
   const cellFrame = useCallback((): CellFrame<T> | null => {
     const el = viewportRef.current;
     if (!el) return null;
@@ -1603,10 +1603,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       rowAtOffset: (o) => virt.getRowIndexAtOffset(o),
       rowHasCells: (i) => {
         const row = stateRef.current.visibleRows[i];
-        return Boolean(row) && row.kind !== 'detail' && !(row.kind !== 'group' && !row.total && fullWidthRender && fullWidthTest?.(row));
+        const { render, test } = fullWidthRef.current;
+        return Boolean(row) && row.kind !== 'detail' && !(row.kind !== 'group' && !row.total && render && test?.(row));
       },
     };
-  }, [engine, fullWidthRender, fullWidthTest]);
+  }, [engine]);
   const locate = (rowIndex: number, colIndex: number): CellLocation | null => {
     const s = stateRef.current;
     const row = s.visibleRows[rowIndex];
@@ -1940,10 +1941,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.toggleGroupBand = (name, keys) => {
     const next = collapsedGroups[name] !== true;
     setCollapsedGroups((prev) => ({ ...prev, [name]: next }));
-    const before = engine.getState().hiddenColumns;
+    const hiddenKeys = () => [...engine.getState().hiddenColumns].sort().join('\u0000');
+    const before = hiddenKeys();
     // Asked per column. When the app refuses them all, the band stays as it was.
     const settle = () => {
-      if (engine.getState().hiddenColumns === before) setCollapsedGroups((prev) => ({ ...prev, [name]: !next }));
+      if (hiddenKeys() === before) setCollapsedGroups((prev) => ({ ...prev, [name]: !next }));
     };
     if (toggleGroupShow(controlEngine, stateRef.current.columns, name, next)) return settle();
     const made = engine.getPivotColumns();
@@ -2585,6 +2587,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [lateStats, setLateStats] = useState<ReturnType<typeof computeSelectionStats> | null>(null);
   useEffect(() => {
     if (exactStats !== undefined) return;
+    setLateStats(null);
     const id = setTimeout(() => setLateStats(computeSelectionStats(ranges, getEvaluatedValue)), STATS_REST_MS);
     return () => clearTimeout(id);
   }, [exactStats, ranges, getEvaluatedValue, state.dataVersion]);

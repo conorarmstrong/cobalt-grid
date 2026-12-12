@@ -207,14 +207,16 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
     }
   }, [controlled, activeProp, sheets, wb]);
 
-  // A value with no callback sets the sheet when it changes, and leaves the user free in between
+  // A value with no callback sets the sheet once it exists, and leaves the user free after that
+  const appliedActive = useRef<{ wb: Workbook; id: string | undefined } | null>(null);
   useEffect(() => {
-    if (!controlled && activeProp !== undefined && wb.sheets.some((s) => s.id === activeProp) && wb.activeSheetId !== activeProp) {
-      wb.setActiveSheet(activeProp);
-    }
-    // Only a change of the prop or the workbook applies it
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeProp, wb]);
+    if (controlled || activeProp === undefined) return;
+    const last = appliedActive.current;
+    if (last && last.wb === wb && last.id === activeProp) return;
+    if (!wb.sheets.some((s) => s.id === activeProp)) return;
+    appliedActive.current = { wb, id: activeProp };
+    if (wb.activeSheetId !== activeProp) wb.setActiveSheet(activeProp);
+  }, [controlled, activeProp, wb, sheets]);
 
   const select = useCallback(
     (id: string) => {

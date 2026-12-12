@@ -21,6 +21,8 @@ it('keeps the api object when localeText is a new object on every render', () =>
         columns={COLUMNS}
         getRowId={(d) => d.id as number}
         localeText={{ export: 'Out' }}
+        isFullWidthRow={(r) => r.id === 99}
+        renderFullWidthRow={() => null}
         data-tick={tick}
         onGridReady={(a: CobaltGridApi<Rec>) => void seen.add(a)}
         apiRef={{ current: null }}
