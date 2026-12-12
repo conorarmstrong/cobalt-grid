@@ -12,7 +12,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 
 | Area | State |
 | --- | --- |
-| Release | 1.6.0. Not on npm. |
+| Release | 1.6.2. Not on npm. |
 | Tests | About 4,600 unit and component tests in jsdom, about 820 Playwright tests across three browsers, 92 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes nothing until an npm token is set. |
 | Packages | Six, ESM only: core, react, web-components, vue, sync and codemod. The custom element also ships as one bundled file. |
@@ -72,7 +72,7 @@ These are open design questions. Each needs a short written decision before work
 
 Goal: every feature in the rival grids is here, or has been turned down for a reason.
 
-This phase lists what 12 other grids had on 11 December 2026 that Cobalt Grid did not. It had 321 items. The first 163, "First" and "Next", were built on 11 December 2026 and are in the changelog under 1.3.0 and 1.4.0. Eleven small items from "Later" followed on 12 December 2026, also under 1.4.0. Five leftovers from "Next" were finished in 1.6.0. It is a list to choose from, not a promise. Item 1.1, the first npm release, comes before all of it.
+This phase lists what 12 other grids had on 11 December 2026 that Cobalt Grid did not. It had 321 items. The first 163, "First" and "Next", were built on 11 December 2026 and are in the changelog under 1.3.0 and 1.4.0. Eleven small items from "Later" followed on 12 December 2026, also under 1.4.0. Five leftovers from "Next" were finished in 1.6.0. Sixteen items from "Later" and "If asked for" followed in 1.6.2. It is a list to choose from, not a promise. Item 1.1, the first npm release, comes before all of it.
 
 | Priority | Items left | Small | Medium | Large |
 | --- | ---: | ---: | ---: | ---: |

@@ -4,6 +4,10 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-12
+
+Sixteen roadmap features, fixes for the 26 bugs a review of them found, and a smaller first load for tree filtering.
+
 ### Added
 
 - Bracket array-index field paths (`albums[0].title`, `matrix[1][2]`) for reading and writing cell values across core and React.
@@ -22,6 +26,46 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - Exact BigInt / large whole-number filtering (`filterType: 'bigint'`) and sorting beyond `Number.MAX_SAFE_INTEGER`.
 - Native cell text selection via `CobaltGridProps.enableCellTextSelection`.
 - Selection limits via `maxSelectedRows` and `maxSelectedCells` on `GridOptions`, `GridEngine`, and `CobaltGridProps`.
+
+### Changed
+
+- Tree `filterMode` expansion loads with the enterprise part, not the first load. `RowPipelineHook` gains an optional `treeFilter` member.
+- `HistoryManager` takes an optional `onChange` callback and has `cancelUndo` and `cancelRedo`.
+- `computeSmartFill` takes an optional `options.isFormulaColumn`.
+- `GridEngine.setColumns([])` infers columns from the rows again, as an empty list does at creation.
+
+### Fixed
+
+Core:
+
+- `toggleGroupSelection` deselects a group capped by `maxSelectedRows`, and emits nothing when nothing changed.
+- Auto row ids no longer collide after `setRows` or `setTreeData` with nested children.
+- `replaceRowId` moves nested tree `parentId` values and `hiddenRowIds` to the new id.
+- `restoreState` no longer turns off column inference.
+- Deferred reordering releases its hold when `treeData.filterMode` changes. Rows added during a hold follow the tree filter mode.
+- An undo or redo listener that throws no longer skips the others or leaves the stacks out of step with the grid.
+- `canUndo` and `canRedo` subscribers hear about dropped, stale and no-op steps.
+- A custom undo action that throws goes back on its stack, and the error is rethrown.
+- `destroy()` clears `onUndo` and `onRedo` listeners.
+- `in` and `notIn` filters match a literal empty string by value when `isBlank` does not count it as blank.
+- Smart fill no longer shifts `=...` text in columns where formulas are off.
+- `a.0.b` and `a[0].b` count as the same field path, so edits through either re-sort and re-filter.
+- `extractRangeValues` returns `[]` for NaN or infinite coordinates.
+- `in` and `notIn` with the filter panel's `null` blank marker match rows a custom `isBlank` counts as blank.
+- Changing `maxSelectedRows` emits, so the select-all checkbox refreshes.
+
+React:
+
+- Row changes made by a custom undo action are not recorded as new steps, so its redo survives.
+- `onBeforeAction` no longer throws on a bigint filter value.
+- `persistState` keeps saving with a bigint filter, and restores bigint filter values.
+- `useCobaltGrid({ columns: [] })` keeps inferred columns when `[]` is a new array each render.
+- `getRangeValues` reads bounds, headers and values from one state.
+- `onHeaderClick` and `onHeaderContextMenu` work again after `hideHeader` is toggled.
+- The filter panel refreshes when `isBlank` changes, and shows `(Blanks)` checked for custom blanks.
+- Inferred columns refresh when `inferColumnTypes.infer` returns more than `dataType` or `title`.
+- `initialViewportSize` clamps positive sizes below 1 pixel to 1.
+- `useGridSelector` no longer writes refs during render, and keeps an equal result identical with an inline selector.
 
 ## [1.6.0] - 2026-12-12
 
