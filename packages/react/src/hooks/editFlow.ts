@@ -1,33 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CellMutation, ColumnDef, ColumnKey, GridEngine, GridRow, RowId, RowsChangedEvent } from '@cobalt-grid/core';
-import type { CellChangeSource, GateResult, PendingCellEdit } from './cellEditGate.js';
+import type { CellChangeSource, CellMutation, ColumnDef, ColumnKey, GridEngine, GridRow, RowId, RowsChangedEvent } from '@cobalt-grid/core';
+import type { GateResult, PendingCellEdit } from './cellEditGate.js';
 
 /** One cell in a batch the grid reports to your app. */
 export interface EditChange<T = Record<string, unknown>> {
   row: GridRow<T>;
   column: ColumnDef<T>;
   /** What the cell holds now. A formula shows as A1 text. */
-  oldValue: unknown;
+  before: unknown;
   /** What it would hold after the change */
-  newValue: unknown;
+  after: unknown;
 }
 
 export interface CellEditRequestParams<T = Record<string, unknown>> {
   /** Every cell of one user action: an edit, paste, fill, clear or row edit */
   changes: EditChange<T>[];
-  /** `'add'` is a new record from the record form. Its row has no key, and `oldValue` is `undefined`. Add it to the rows you pass in. */
+  /** `'add'` is a new record from the record form. Its row has no key, and `before` is `undefined`. Add it to the rows you pass in. */
   source: CellChangeSource | 'add';
 }
 
-/** A cell changed here that has not been saved yet. `oldValue` is what it held before the first change. */
-export interface HeldEdit<T = Record<string, unknown>> {
-  rowId: RowId;
-  colKey: ColumnKey;
+/** A cell changed here that has not been saved yet. `before` is what it held before the first change. */
+export type HeldEdit<T = Record<string, unknown>> = CellMutation & {
   row: GridRow<T>;
   column: ColumnDef<T>;
-  oldValue: unknown;
-  newValue: unknown;
-}
+};
 
 export interface SaveEditsParams<T = Record<string, unknown>> {
   changes: HeldEdit<T>[];
@@ -174,7 +170,7 @@ export function useEditFlow<T>(engine: GridEngine<T>, options: EditFlowOptions<T
         // A row a paste would add has no key yet
         const requested = res.accepted.filter((e) => e.row.id !== '');
         const request = () => {
-          const changes = requested.map((e) => ({ row: e.row, column: e.col, oldValue: shown ? shown(e.row, e.col, e.before) : e.before, newValue: e.value }));
+          const changes = requested.map((e) => ({ row: e.row, column: e.col, before: shown ? shown(e.row, e.col, e.before) : e.before, after: e.value }));
           if (changes.length > 0) o.onCellEditRequest?.({ changes, source });
         };
         if (send) request();
@@ -240,7 +236,7 @@ export function useEditFlow<T>(engine: GridEngine<T>, options: EditFlowOptions<T
       const row = engine.getRowById(h.rowId);
       const column = cols.get(h.colKey);
       if (!row || !column) continue;
-      out.push({ rowId: h.rowId, colKey: h.colKey, row, column, oldValue: h.original, newValue: h.value });
+      out.push({ rowId: h.rowId, colKey: h.colKey, row, column, before: h.original, after: h.value });
     }
     return out;
   }, [engine]);
@@ -266,10 +262,10 @@ export function useEditFlow<T>(engine: GridEngine<T>, options: EditFlowOptions<T
           const entry = held.current.get(key);
           if (!entry) continue;
           // Changed again while the save ran: what was saved becomes the starting point
-          if (same(entry.value, c.newValue)) {
+          if (same(entry.value, c.after)) {
             held.current.delete(key);
             engine.confirmChange({ rowId: c.rowId, colKey: c.colKey });
-          } else entry.original = c.newValue;
+          } else entry.original = c.after;
         }
       });
       // Rows that went while the save ran leave nothing to save
@@ -283,7 +279,7 @@ export function useEditFlow<T>(engine: GridEngine<T>, options: EditFlowOptions<T
   const revertEdits = useCallback(
     () => {
       prune();
-      return list().map((h) => ({ rowId: h.rowId, colKey: h.colKey, value: h.oldValue }));
+      return list().map((h) => ({ rowId: h.rowId, colKey: h.colKey, value: h.before }));
     },
     [list, prune]
   );

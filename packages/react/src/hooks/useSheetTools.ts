@@ -18,24 +18,29 @@ import type { UseCobaltGridOptions } from './useCobaltGrid.js';
 import type { MenuEntry } from '../components/grid/menuTree.js';
 import type { Translate } from '../components/grid/locale.js';
 import type { SheetCtx } from '../components/grid/sheetLogic.js';
+import { useValueState } from './useValueState.js';
+import { valueEqual } from './useControlledGridState.js';
 import { sheetDialogsPart } from '../components/lazyParts.js';
 
-/** Notes, merged cells and conditional formats. Each is controlled when its value and callback are both given. */
+/**
+ * Notes, merged cells and conditional formats. Each is controlled when its value and callback are both
+ * given. With only the value, it is applied on mount and again when it changes by value.
+ */
 // The type parameter lets this merge into `CobaltGridProps<T>`
 export interface SheetToolProps<_T = unknown> {
-  /** Notes on cells. Controlled with `onCellNotesChange`. With only this, it is the first value. */
+  /** Notes on cells. Controlled with `onCellNotesChange`. With only this, it is applied again when it changes. */
   cellNotes?: CellNote[];
-  /** Called with every note after one is added, changed or removed. */
-  onCellNotesChange?: (params: { notes: CellNote[]; rowId: RowId; colKey: ColumnKey; text: string | null }) => void;
+  /** Called with every note after one is added, changed or removed. `change` is the note that moved, with `text` `null` when it was removed. */
+  onCellNotesChange?: (notes: CellNote[], change: { rowId: RowId; colKey: ColumnKey; text: string | null }) => void;
   /** Offers Add, Edit and Delete note in the cell menu, and Shift+F2 on the active cell. Notes are drawn and read whatever this is set to. */
   enableCellNotes?: boolean;
-  /** Merged cells. Controlled with `onMergedCellsChange`. With only this, it is the first value. */
+  /** Merged cells. Controlled with `onMergedCellsChange`. With only this, it is applied again when it changes. */
   mergedCells?: CellMerge[];
   /** Called with every merge after the user merges or unmerges cells. */
-  onMergedCellsChange?: (params: { merges: CellMerge[] }) => void;
+  onMergedCellsChange?: (merges: CellMerge[]) => void;
   /** Offers Merge cells and Unmerge cells in the cell menu. Not in server-side mode. */
   enableMergeCells?: boolean;
-  /** Rules that style cells by their value. Controlled with `onConditionalFormatsChange`. With only this, it is the first value. */
+  /** Rules that style cells by their value. Controlled with `onConditionalFormatsChange`. With only this, it is applied again when it changes. */
   conditionalFormats?: ConditionalFormat[];
   /** Called with every rule after the user adds or removes one. */
   onConditionalFormatsChange?: (params: { formats: ConditionalFormat[] }) => void;
@@ -55,8 +60,7 @@ const serverStatus = () => (sheetDialogsPart.preloaded() ? 'ready' : 'idle');
 
 /** A value the app may control: it is, when it gives the value and a way to hear about changes. */
 function useOwned<V>(value: V | undefined, empty: V, controlled: boolean): [V, (next: V) => void] {
-  const [own, setOwn] = useState<V>(value ?? empty);
-  return [controlled && value !== undefined ? value : own, setOwn];
+  return useValueState(value, empty, controlled, valueEqual);
 }
 
 export type SheetDialog =
@@ -146,11 +150,11 @@ export function useSheetTools<T>({ props, stateRef, t, gridId, rtl, fallbackAnch
     const rest = ctx.notes.filter((n) => noteKey(n.rowId, n.colKey) !== key);
     const next = text === null || text.trim() === '' ? rest : [...rest, { rowId, colKey, text }];
     setNotesOwn(next);
-    ctx.props.onCellNotesChange?.({ notes: next, rowId, colKey, text: text === null || text.trim() === '' ? null : text });
+    ctx.props.onCellNotesChange?.(next, { rowId, colKey, text: text === null || text.trim() === '' ? null : text });
   };
   const putMerges = (next: CellMerge[]) => {
     setMergesOwn(next);
-    ctx.props.onMergedCellsChange?.({ merges: next });
+    ctx.props.onMergedCellsChange?.(next);
   };
   ctx.setNote = (rowId, colKey, text) => {
     const key = noteKey(rowId, colKey);

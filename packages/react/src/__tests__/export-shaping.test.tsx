@@ -234,3 +234,11 @@ it('writes grouped headers to a CSV only when asked', async () => {
   const lines = (await csvOf(api, { groupHeaders: true }))!.split('\r\n');
   expect(lines.slice(0, 3)).toEqual(['Person,Money', ',Total', 'Name,Amount']);
 });
+
+it('writes the hand-made merges to XLSX when mergeCells is on, and not when it is off', async () => {
+  const api = mount({ mergedCells: [{ rowId: 1, colKey: 'name', rowSpan: 2, colSpan: 2 }] });
+  const on = await xlsxOf(api, { mergeCells: true });
+  expect(on!.text).toContain('<mergeCell ref="A2:B3"');
+  const off = await xlsxOf(api, {});
+  expect(off!.text).not.toContain('<mergeCell ');
+});

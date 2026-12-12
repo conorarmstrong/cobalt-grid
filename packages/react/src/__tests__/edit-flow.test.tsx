@@ -74,7 +74,7 @@ describe('onCellEditRequest', () => {
     const { changes, source } = onCellEditRequest.mock.calls[0][0];
     expect(source).toBe('edit');
     expect(changes).toHaveLength(1);
-    expect(changes[0]).toMatchObject({ oldValue: 'Alice', newValue: 'Zed' });
+    expect(changes[0]).toMatchObject({ before: 'Alice', after: 'Zed' });
     expect(changes[0].row.id).toBe(1);
     expect(changes[0].column.key).toBe('name');
     expect(m.api.canUndo).toBe(false);
@@ -105,9 +105,9 @@ describe('holdEdits', () => {
     expect(m.api.heldEdits.count).toBe(1);
     expect(m.container.querySelectorAll('.cg-cell-pending')).toHaveLength(1);
     const [h] = m.api.getHeldEdits();
-    expect(h).toMatchObject({ rowId: 1, colKey: 'name', oldValue: 'Alice', newValue: 'Zed' });
+    expect(h).toMatchObject({ rowId: 1, colKey: 'name', before: 'Alice', after: 'Zed' });
     edit(m, 1, 'name', 'Yan');
-    expect(m.api.getHeldEdits()[0]).toMatchObject({ oldValue: 'Alice', newValue: 'Yan' });
+    expect(m.api.getHeldEdits()[0]).toMatchObject({ before: 'Alice', after: 'Yan' });
   });
 
   it('drops the mark when an edit goes back to the old value, or is undone', () => {
@@ -123,10 +123,12 @@ describe('holdEdits', () => {
   });
 
   it('reverts every held cell as one undo step', () => {
-    const m = mount({ holdEdits: true });
+    const onCellValueChanged = vi.fn();
+    const m = mount({ holdEdits: true, onCellValueChanged });
     edit(m, 1, 'name', 'Zed');
     edit(m, 2, 'qty', 5);
     act(() => m.api.revertEdits());
+    expect(onCellValueChanged).toHaveBeenLastCalledWith(expect.any(Array), 'revert');
     expect(data(m, 1).name).toBe('Alice');
     expect(data(m, 2).qty).toBe(20);
     expect(m.api.heldEdits.count).toBe(0);
@@ -217,7 +219,7 @@ describe('checkEdits', () => {
     typeInto(input, 'Zed');
     enter(input);
     expect(checkEdits).toHaveBeenCalledTimes(1);
-    expect(checkEdits.mock.calls[0][0]).toMatchObject({ source: 'edit', changes: [{ oldValue: 'Alice', newValue: 'Zed' }] });
+    expect(checkEdits.mock.calls[0][0]).toMatchObject({ source: 'edit', changes: [{ before: 'Alice', after: 'Zed' }] });
     expect(data(m, 1).name).toBe('Alice');
     expect(q(m.container, '.cg-cell-editor')).not.toBeNull();
     expect(m.container.querySelectorAll('.cg-cell-pending')).toHaveLength(1);

@@ -12,7 +12,7 @@ import { limitColumnNumber, type EditBlur, type EditEnterMoves, type EditTrigger
 
 export type { EditBlur, EditEnterMoves, EditTrigger } from './editOptions.js';
 
-export type { BeforeCellChangeParams, BeforeCellChangeResult, CellChangeSource, InvalidEdits } from '../../hooks/cellEditGate.js';
+export type { BeforeCellChangeParams, BeforeCellChangeResult, InvalidEdits } from '../../hooks/cellEditGate.js';
 
 export interface CellEditStartParams<T = Record<string, unknown>> {
   row: GridRow<T>;
@@ -259,8 +259,8 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       const changes: EditChange<T>[] = [];
       for (const e of edits) {
         const column = cols.get(e.colKey);
-        const oldValue = column ? oldOf(row, column) : undefined;
-        if (column && !Object.is(oldValue, e.value)) changes.push({ row, column, oldValue, newValue: e.value });
+        const before = column ? oldOf(row, column) : undefined;
+        if (column && !Object.is(before, e.value)) changes.push({ row, column, before, after: e.value });
       }
       if (changes.length > 0) {
         rowChecking.current = true;
@@ -408,7 +408,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
         engine.markPending(target);
         bump();
         void check(
-          { changes: [{ row, column: col, oldValue: hook.getRawFormulaOrValue(rowIndex, colIndex), newValue: typed }], source: 'edit' },
+          { changes: [{ row, column: col, before: hook.getRawFormulaOrValue(rowIndex, colIndex), after: typed }], source: 'edit' },
           t('editCheckFailed')
         ).then((message) => {
           // The edit was cancelled, or moved elsewhere, while the check ran
@@ -458,13 +458,13 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
         }
         return 'done';
       };
-      const oldValue = oldOf(row, col);
-      if (hook.runCheck && !Object.is(oldValue, typed)) {
+      const before = oldOf(row, col);
+      if (hook.runCheck && !Object.is(before, typed)) {
         if (barChecking.current) return 'blocked';
         barChecking.current = true;
         const target = { rowId: row.id, colKey: col.key };
         a.current.engine.markPending(target);
-        void hook.runCheck({ changes: [{ row, column: col, oldValue, newValue: typed }], source: 'edit' }, t('editCheckFailed')).then((message) => {
+        void hook.runCheck({ changes: [{ row, column: col, before, after: typed }], source: 'edit' }, t('editCheckFailed')).then((message) => {
           barChecking.current = false;
           if (!a.current.hook.isEditHeld(target.rowId, target.colKey)) a.current.engine.confirmChange(target);
           if (message !== null) {
@@ -545,7 +545,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
               parse,
               single: () => commitEdit(cur.rowIndex, cur.colIndex, value, null),
               blocked,
-              oldValue: oldOf,
+              shownValue: oldOf,
               check: hook.runCheck
                 ? (changes, go) => {
                     if (checking.current) return;

@@ -73,7 +73,7 @@ export interface RowDragInput<T> {
   engine: GridEngine<T>;
   stateRef: React.MutableRefObject<GridState<T>>;
   gridId: string;
-  props: CobaltGridRowDragProps<T> & { enableRowDrag?: boolean; onRowMoved?: (moved: RowId, target: RowId) => void };
+  props: CobaltGridRowDragProps<T> & { enableRowDrag?: boolean };
   /** The mark of a drag begun in this grid. Touch input reads it too. */
   dragRowId: React.MutableRefObject<RowId | null>;
   setDragOverRowId: (id: RowId | null) => void;

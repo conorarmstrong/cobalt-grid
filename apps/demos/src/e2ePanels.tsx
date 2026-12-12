@@ -32,7 +32,7 @@ function Page() {
         tooltips={{ showDelay: 50 }}
         enableFullScreen
         persistState={params.get('persist') ?? undefined}
-        sideBar={{ defaultOpen: params.has('open') ? 'columns' : null, position: params.get('side') === 'start' ? 'start' : 'end' }}
+        sideBar={{ open: params.has('open') ? 'columns' : null, position: params.get('side') === 'start' ? 'start' : 'end' }}
       />
     </div>
   );

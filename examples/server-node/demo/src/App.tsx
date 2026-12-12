@@ -149,7 +149,7 @@ function Pane({ name }: { name: string }) {
         showFloatingFilters={false}
         remoteCursors={cursors}
         onGridReady={setApi}
-        onSelectionChanged={(ids) => setSelected(ids.map(String))}
+        onSelectedRowIdsChange={(ids) => setSelected(ids.map(String))}
         onCellValueChanged={(changes, source) => clientRef.current?.applyLocalChanges(changes, source)}
       />
     </section>

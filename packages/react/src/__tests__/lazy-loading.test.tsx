@@ -267,8 +267,8 @@ describe('menus, charts and export', () => {
   it('a cell menu opened before the menus load shows its items, the custom ones too, once they have', async () => {
     const { React, lib, parts, host, root } = await fresh();
     vi.spyOn(parts.menusPart, 'request').mockImplementation(() => undefined);
-    const getContextMenuItems = vi.fn(() => [{ key: 'mine', label: 'Mine', onSelect: () => undefined }]);
-    await React.act(async () => root.render(<lib.CobaltGrid rows={rows} columns={columns} getContextMenuItems={getContextMenuItems} />));
+    const contextMenuItems = vi.fn((_p: unknown, defaults: Array<Record<string, unknown>>) => [...defaults, { key: 'mine', label: 'Mine', onSelect: () => undefined }]);
+    await React.act(async () => root.render(<lib.CobaltGrid rows={rows} columns={columns} contextMenuItems={contextMenuItems as never} />));
     expect(parts.menusPart.get()).toBeUndefined();
     await React.act(async () => {
       host.querySelector('.cg-body [role="gridcell"]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
@@ -281,7 +281,7 @@ describe('menus, charts and export', () => {
     expect(labels.some((l) => l?.startsWith('Copy'))).toBe(true);
     expect(labels.some((l) => l?.includes('CSV'))).toBe(true);
     expect(labels).toContain('Mine');
-    expect(getContextMenuItems).toHaveBeenCalledWith(expect.objectContaining({ rowIndex: 0, colIndex: 0 }));
+    expect(contextMenuItems).toHaveBeenCalledWith(expect.objectContaining({ rowIndex: 0, colIndex: 0 }), expect.any(Array));
   });
 
   it('a cell menu that cannot load says so and opens nothing', async () => {

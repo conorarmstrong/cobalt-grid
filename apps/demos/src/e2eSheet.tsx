@@ -31,10 +31,10 @@ function Page() {
         rowHeight={30}
         namedRanges={{ Totals: 'B1:B5' }}
         cellNotes={notes}
-        onCellNotesChange={({ notes: next }) => setNotes(next)}
+        onCellNotesChange={(next) => setNotes(next)}
         enableCellNotes
         mergedCells={merges}
-        onMergedCellsChange={({ merges: next }) => setMerges(next)}
+        onMergedCellsChange={(next) => setMerges(next)}
         enableMergeCells
         conditionalFormats={formats}
         onConditionalFormatsChange={({ formats: next }) => setFormats(next)}

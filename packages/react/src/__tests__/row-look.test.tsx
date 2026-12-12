@@ -94,12 +94,24 @@ describe('density', () => {
   });
 
   it('follows the prop when it is controlled', () => {
-    const m = mount({ density: 'compact', showDensityToggle: true });
+    const m = mount({ density: 'compact', onDensityChange: () => undefined, showDensityToggle: true });
     const btn = m.container.querySelector('.cg-toolbar .cg-btn[title="Density"]') as HTMLButtonElement;
     act(() => btn.click());
     expect(height(m)).toBe(30);
     m.rerender({ density: 'comfortable' });
     expect(height(m)).toBe(50);
+  });
+
+  it('a value alone is applied again when it changes, and the toggle still works between', () => {
+    const m = mount({ density: 'compact', showDensityToggle: true });
+    expect(height(m)).toBe(30);
+    const btn = m.container.querySelector('.cg-toolbar .cg-btn[title="Density"]') as HTMLButtonElement;
+    act(() => btn.click());
+    expect(height(m)).toBe(50);
+    m.rerender({ density: 'compact' });
+    expect(height(m)).toBe(50);
+    m.rerender({ density: 'standard' });
+    expect(height(m)).toBe(40);
   });
 });
 

@@ -161,7 +161,7 @@ export function createRowDrag<T>(
     if (!edits) return false;
     if (!allowed(ids, hit.row.id)) return false;
     if (edits.length > 0) {
-      const res = live.current.commitEdits(edits, 'Move Rows', (done) => done.length === edits.length);
+      const res = live.current.commitEdits(edits, 'Move Rows', (done) => done.length === edits.length, 'drag');
       // In request mode nothing is written here, and the app was asked
       if (!res.ok || (res.mutations.length === 0 && !res.requested)) return false;
     }
@@ -170,8 +170,7 @@ export function createRowDrag<T>(
   };
 
   const finishLocal = (ids: RowId[], targetId: RowId, position: RowDropPosition) => {
-    const { onRowMoved, onRowsMoved } = live.current.props;
-    if (ids.length === 1) onRowMoved?.(ids[0], targetId);
+    const { onRowsMoved } = live.current.props;
     onRowsMoved?.({ rowIds: ids, targetRowId: targetId, position });
   };
 

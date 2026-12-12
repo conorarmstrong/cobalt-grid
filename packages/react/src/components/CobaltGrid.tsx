@@ -20,6 +20,7 @@ import {
   changeKey,
   type AutoSizeOptions,
   type CellAddress,
+  type CellChangeSource,
   type CellMutation,
   type CellRange,
   type CobaltGridPlugin,
@@ -109,6 +110,7 @@ import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, 
 import { useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
+import { useValueState } from '../hooks/useValueState.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
 import { useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
 import { useRowOverscan } from './grid/rowOverscan.js';
@@ -291,6 +293,11 @@ function replacePart<T>(render: ((params: GridPartParams<T>) => React.ReactNode)
 
 export type OverlayKind = 'loading' | 'empty' | 'noMatches' | 'error';
 
+/** What `renderOverlay` receives */
+export interface OverlayParams<T = Record<string, unknown>> extends GridPartParams<T> {
+  kind: OverlayKind;
+}
+
 export interface LoadingCellParams<T = Record<string, unknown>> {
   rowIndex: number;
   colIndex: number;
@@ -365,10 +372,11 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   highlightHoveredColumn?: boolean;
   /** Row height in px. Defaults follow the theme (28 for compact-terminal, 36 otherwise). */
   rowHeight?: number;
-  /** How large the sheet is drawn, from `0.5` to `2`. `1` is full size. Toolbars and menus keep their size. */
+  /**
+   * How large the sheet is drawn, from `0.5` to `2`. `1` is full size. Toolbars and menus keep their size.
+   * Applied on mount and again when it changes. With `onZoomChange` too, it is controlled.
+   */
   zoom?: number;
-  /** The zoom to start with, when you do not set `zoom`. Default `1`. */
-  defaultZoom?: number;
   /** Lets the user zoom, with Ctrl and the mouse wheel and a slider in the status bar. Default `false`. */
   enableZoom?: boolean;
   /** Fired when the user or `api.setZoom` asks for another zoom */
@@ -387,15 +395,11 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   /** Draws the label of a group row, or of a tree parent that is a group, in place of the field, value and count. The chevron stays. Called once for the row, not per column. Use a column's `groupCellRenderer` for the aggregate cells. */
   groupRowRenderer?: (params: GroupRowRendererParams<T>) => React.ReactNode;
   renderDetailRow?: (row: GridRow<T>) => React.ReactNode;
-  /** Append custom entries to the cell context menu */
-  getContextMenuItems?: (params: ContextMenuParams<T>) => MenuEntry[];
   onGridReady?: (api: CobaltGridApi<T>) => void;
   apiRef?: React.MutableRefObject<CobaltGridApi<T> | null>;
-  onCellValueChanged?: (changes: CellMutation[], source: string) => void;
+  onCellValueChanged?: (changes: CellMutation[], source: CellChangeSource) => void;
   onRowClicked?: (row: GridRow<T>, rowIndex: number) => void;
   onRowDoubleClicked?: (row: GridRow<T>, rowIndex: number) => void;
-  /** Fired after a row is dragged to a new position (`enableRowDrag`) */
-  onRowMoved?: (movedRowId: RowId, targetRowId: RowId) => void;
   /**
    * Fired after rows are added, removed, moved or re-keyed, whatever caused it: the
    * engine API, a transaction or a row drag. Cell edits go to `onCellValueChanged`.
@@ -472,7 +476,7 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   /** Change the general tab of the column menu. Gets the built-in entries and returns the whole list. */
   columnMenuItems?: (params: ColumnMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[];
   /** Replace what shows over the rows. Gets the built-in content, and may return it unchanged. Return `null` to show nothing. */
-  renderOverlay?: (kind: OverlayKind, defaultNode: React.ReactNode) => React.ReactNode;
+  renderOverlay?: (params: OverlayParams<T>) => React.ReactNode;
   /** Replace the grey bar shown in a cell while its row loads from the server */
   renderLoadingCell?: (params: LoadingCellParams<T>) => React.ReactNode;
   /** The sizes in the page size list. `'all'` puts every row on one page. */
@@ -517,7 +521,8 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends SheetToolP
 export interface CobaltGridProps<T = Record<string, unknown>> {
   /**
    * Your own data, given back as `context` to the renderers, editors, footers and loading cells, and by
-   * `api.getContext()` to every callback that gets `api`. The grid never reads it and never draws again because of it.
+   * `api.getContext()` to every callback that gets `api`. Column callbacks that read cells get it as their
+   * last argument. The grid never reads it. A new value is passed to the engine, which works the rows out again.
    */
   context?: unknown;
   /**
@@ -642,7 +647,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     highlightHoveredColumn = false,
     rowHeight,
     zoom: zoomProp,
-    defaultZoom = 1,
     enableZoom = false,
     onZoomChange,
     measureRow,
@@ -657,13 +661,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     renderCell,
     groupRowRenderer,
     renderDetailRow,
-    getContextMenuItems,
     onGridReady,
     apiRef,
     onCellValueChanged,
     onRowClicked,
     onRowDoubleClicked,
-    onRowMoved,
     onRowsChanged,
     onPasteResult,
     minHeight,
@@ -742,10 +744,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     };
   }, [t]);
 
-  const announceChangesRef = useRef<((changes: CellMutation[], source: string) => void) | null>(null);
+  const announceChangesRef = useRef<((changes: CellMutation[], source: CellChangeSource) => void) | null>(null);
   const hook = useCobaltGrid<T>({
     ...(gridOptions as GridOptions<T>),
     columns: resolvedColumns,
+    context,
     labels: groupLabels,
     defaultRowHeight: effectiveRowHeight,
     onCellValueChanged: (changes, source) => {
@@ -895,18 +898,18 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [engine, effectiveRowHeight]);
 
   // ---------- Zoom ----------
-  const [ownZoom, setOwnZoom] = useState(() => clampZoom(defaultZoom));
-  const zoom = zoomProp === undefined ? ownZoom : clampZoom(zoomProp);
+  const zoomControlled = zoomProp !== undefined && onZoomChange !== undefined;
+  const [zoom, setOwnZoom] = useValueState(zoomProp === undefined ? undefined : clampZoom(zoomProp), 1, zoomControlled);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
-  const zoomPropRef = useRef(zoomProp);
-  zoomPropRef.current = zoomProp;
+  const zoomControlledRef = useRef(zoomControlled);
+  zoomControlledRef.current = zoomControlled;
   const onZoomChangeRef = useRef(onZoomChange);
   onZoomChangeRef.current = onZoomChange;
   const setZoom = useCallback((value: number) => {
     const next = clampZoom(value);
     if (next === zoomRef.current) return;
-    if (zoomPropRef.current === undefined) {
+    if (!zoomControlledRef.current) {
       // The wheel can turn again before the grid draws
       zoomRef.current = next;
       setOwnZoom(next);
@@ -1379,7 +1382,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (!text || !target || s.readOnly) return;
       const rect = normalizeRect(target);
       let matrix = (clipboardJson && jsonToMatrix(text, s.visibleColumns, rect.c0)) || parseClipboardMatrix(text);
-      const before = propsRef.current.onBeforePaste?.({ text, rows: matrix, startRow: rect.r0, startColumn: rect.c0 });
+      const before = propsRef.current.onBeforePaste?.({ text, rows: matrix, rowIndex: rect.r0, colIndex: rect.c0 });
       if (before === false) return;
       if (Array.isArray(before)) matrix = before;
       const single = matrix.length === 1 && matrix[0].length === 1;
@@ -1494,6 +1497,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     valuesForExport,
     formulas: props.enableFormulas !== false,
     formulaEngine: Boolean(hook.formulaEngine),
+    mergedCells: sheet.merges,
     exportAllFromServer,
     streaming: exportStreamingRef,
     fetching: exportFetchingRef,
@@ -2019,7 +2023,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     rtl,
     dragRowId,
     setDragOverRowId,
-    onRowMoved,
     dropRow: rowDrag.dropRow,
   });
 
@@ -2713,7 +2716,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     openChart: enableCharts ? () => setChartState({ open: true, type: 'bar' }) : null,
     exportAs,
     sheetItems: sheet.contextItems,
-    getContextMenuItems,
     contextMenuItems,
     onPivotDrillDown,
     prepareRowsForExport,
@@ -3004,13 +3006,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         {sideBarEnd}
 
         {showLoading && (
-          <Overlay kind="loading" render={renderOverlay} className="cg-overlay cg-overlay-loading" role="status">
+          <Overlay api={api} kind="loading" render={renderOverlay} className="cg-overlay cg-overlay-loading" role="status">
             <span className="cg-spinner" aria-hidden="true" />
             <span>{t('loading')}</span>
           </Overlay>
         )}
         {isEmpty && !state.serverSide.error && (
           <Overlay
+            api={api}
             kind={filterCount > 0 ? 'noMatches' : 'empty'}
             render={renderOverlay}
             className="cg-overlay cg-overlay-empty"
@@ -3026,7 +3029,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           </Overlay>
         )}
         {state.serverSide.error && (
-          <Overlay kind="error" render={renderOverlay} className="cg-overlay cg-overlay-empty" role="alert" style={{ top: chrome.header }}>
+          <Overlay api={api} kind="error" render={renderOverlay} className="cg-overlay cg-overlay-empty" role="alert" style={{ top: chrome.header }}>
             <span>
               {t('loadError')}: {state.serverSide.error}
             </span>
@@ -3153,17 +3156,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 // ==================== OVERLAYS ====================
 
 /** A message over the rows. `renderOverlay` may swap its content, or return `null` to show nothing. */
-function Overlay({
+function Overlay<T>({
   kind,
+  api,
   render,
   children,
   ...rest
 }: {
   kind: OverlayKind;
-  render: CobaltGridProps['renderOverlay'];
+  api: CobaltGridApi<T>;
+  render: CobaltGridProps<T>['renderOverlay'];
   children: React.ReactNode;
 } & React.HTMLAttributes<HTMLDivElement>) {
-  const content = render ? render(kind, children) : children;
+  const content = render ? render({ kind, api, defaultNode: children }) : children;
   if (content === null || content === undefined || content === false) return null;
   return <div {...rest}>{content}</div>;
 }

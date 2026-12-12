@@ -52,10 +52,11 @@ export interface CobaltWorkbookProps {
   workbook?: Workbook;
   /** Sheets for the workbook the component makes. Ignored when `workbook` is set. */
   defaultSheets?: WorkbookSheetInit[];
-  /** Controlled active sheet id. Pair with `onActiveSheetChange`. */
+  /**
+   * The active sheet id. Applied on mount and again when it changes. With `onActiveSheetChange`
+   * too, it is controlled: the workbook shows this sheet and asks the callback to change it.
+   */
   activeSheetId?: string;
-  /** Initial active sheet id when uncontrolled */
-  defaultActiveSheetId?: string;
   onActiveSheetChange?: (sheetId: string) => void;
   /** Fired after a sheet is added, removed, renamed, moved or activated, whoever caused it */
   onWorkbookChange?: (event: WorkbookEvent, workbook: Workbook) => void;
@@ -146,7 +147,6 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
     workbook: workbookProp,
     defaultSheets,
     activeSheetId: activeProp,
-    defaultActiveSheetId,
     onActiveSheetChange,
     onWorkbookChange,
     onImport,
@@ -168,7 +168,7 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
   const baseId = useId();
 
   const [ownWorkbook, setOwnWorkbook] = useState(
-    () => new Workbook({ sheets: defaultSheets, activeSheetId: defaultActiveSheetId })
+    () => new Workbook({ sheets: defaultSheets, activeSheetId: activeProp })
   );
   const wb = workbookProp ?? ownWorkbook;
 
@@ -177,7 +177,7 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
   useSyncExternalStore(subscribe, () => wb.getRevision(), () => wb.getRevision());
 
   const sheets = wb.sheets;
-  const controlled = activeProp !== undefined;
+  const controlled = activeProp !== undefined && onActiveSheetChange !== undefined;
   const activeId =
     controlled && sheets.some((s) => s.id === activeProp) ? (activeProp as string) : wb.activeSheetId;
 
@@ -206,6 +206,15 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
       wb.setActiveSheet(activeProp as string);
     }
   }, [controlled, activeProp, sheets, wb]);
+
+  // A value with no callback sets the sheet when it changes, and leaves the user free in between
+  useEffect(() => {
+    if (!controlled && activeProp !== undefined && wb.sheets.some((s) => s.id === activeProp) && wb.activeSheetId !== activeProp) {
+      wb.setActiveSheet(activeProp);
+    }
+    // Only a change of the prop or the workbook applies it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeProp, wb]);
 
   const select = useCallback(
     (id: string) => {

@@ -80,7 +80,7 @@ describe('notes', () => {
       box.dispatchEvent(new Event('input', { bubbles: true }));
     });
     click([...document.querySelectorAll('.cg-sheet-actions button')].find((b) => b.textContent === 'Save')!);
-    expect(onChange).toHaveBeenCalledWith({ notes: [{ rowId: 1, colKey: 'a', text: 'hello' }], rowId: 1, colKey: 'a', text: 'hello' });
+    expect(onChange).toHaveBeenCalledWith([{ rowId: 1, colKey: 'a', text: 'hello' }], { rowId: 1, colKey: 'a', text: 'hello' });
   });
   it('opens the editor with Shift+F2', async () => {
     const m = mount({ enableCellNotes: true });
@@ -111,6 +111,14 @@ describe('merged cells', () => {
     expect(cell(m.container, 1, 1)).toBeNull();
     expect(cell(m.container, 2, 0)).toBeNull();
   });
+  it('a value without a callback is applied again when it changes by value', () => {
+    const m = mount({ mergedCells: [{ rowId: 2, colKey: 'a', rowSpan: 2, colSpan: 2 }] });
+    expect(cell(m.container, 1, 1)).toBeNull();
+    m.rerender({ mergedCells: [{ rowId: 2, colKey: 'a', rowSpan: 2, colSpan: 2 }] });
+    expect(cell(m.container, 1, 1)).toBeNull();
+    m.rerender({ mergedCells: [] });
+    expect(cell(m.container, 1, 1)).toBeTruthy();
+  });
   it('merges the selection from the cell menu and unmerges it again', () => {
     const onChange = vi.fn();
     const m = mount({ enableMergeCells: true, onMergedCellsChange: onChange, mergedCells: [] });
@@ -118,14 +126,14 @@ describe('merged cells', () => {
     down(cell(m.container, 1, 1)!, { shiftKey: true });
     contextMenu(m.container, 1, 1);
     click(menuItem('Merge cells')!);
-    expect(onChange).toHaveBeenCalledWith({ merges: [{ rowId: 1, colKey: 'a', rowSpan: 2, colSpan: 2 }] });
+    expect(onChange).toHaveBeenCalledWith([{ rowId: 1, colKey: 'a', rowSpan: 2, colSpan: 2 }]);
     m.rerender({ mergedCells: [{ rowId: 1, colKey: 'a', rowSpan: 2, colSpan: 2 }] });
     expect(cell(m.container, 0, 1)).toBeNull();
     down(cell(m.container, 0, 0)!);
     contextMenu(m.container, 0, 0);
     expect(menuItem('Merge cells')).toBeUndefined();
     click(menuItem('Unmerge cells')!);
-    expect(onChange).toHaveBeenLastCalledWith({ merges: [] });
+    expect(onChange).toHaveBeenLastCalledWith([]);
   });
 });
 
@@ -243,7 +251,7 @@ describe('undo of merges and notes', () => {
     expect(cell(m.container, 0, 0)!.classList.contains('cg-cell-note')).toBe(true);
     key(m.container, { key: 'z', ctrlKey: true });
     expect(cell(m.container, 0, 0)!.classList.contains('cg-cell-note')).toBe(false);
-    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ notes: [], text: null }));
+    expect(onChange).toHaveBeenLastCalledWith([], expect.objectContaining({ text: null }));
     key(m.container, { key: 'z', ctrlKey: true, shiftKey: true });
     expect(cell(m.container, 0, 0)!.classList.contains('cg-cell-note')).toBe(true);
   });

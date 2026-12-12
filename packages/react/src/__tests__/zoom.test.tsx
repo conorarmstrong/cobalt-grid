@@ -59,8 +59,8 @@ describe('zoom', () => {
     expect(button()!.textContent).toBe('75%');
   });
 
-  it('starts at defaultZoom, and the slider moves it', () => {
-    mount({ enableZoom: true, defaultZoom: 0.8 });
+  it('starts at zoom, and the slider moves it', () => {
+    mount({ enableZoom: true, zoom: 0.8 });
     const slider = host.querySelector<HTMLInputElement>('.cg-zoom input')!;
     expect(slider.value).toBe('80');
     act(() => {
@@ -68,6 +68,22 @@ describe('zoom', () => {
       slider.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(button()!.textContent).toBe('150%');
+  });
+});
+
+describe('zoom value without a callback', () => {
+  it('is applied again when it changes, and the slider is free between', () => {
+    mount({ enableZoom: true, zoom: 0.8 });
+    const slider = () => host.querySelector<HTMLInputElement>('.cg-zoom input')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider(), '150');
+      slider().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(button()!.textContent).toBe('150%');
+    mount({ enableZoom: true, zoom: 0.8 });
+    expect(button()!.textContent).toBe('150%');
+    mount({ enableZoom: true, zoom: 1.2 });
+    expect(button()!.textContent).toBe('120%');
   });
 });
 

@@ -17,7 +17,7 @@ function setup(n: number, withCheck: boolean) {
     treeData: { enabled: false },
   } as unknown as GridState<Rec>;
   const commitCellEdits = vi.fn(() => ({ ok: true, mutations: [{}], invalid: [], refused: 0 }));
-  const oldValue = vi.fn((_r: GridRow<Rec>, _c: ColumnDef<Rec>, ri?: number, ci?: number) => (ri === undefined || ci === undefined ? -1 : rows[ri].data.v));
+  const shownValue = vi.fn((_r: GridRow<Rec>, _c: ColumnDef<Rec>, ri?: number, ci?: number) => (ri === undefined || ci === undefined ? -1 : rows[ri].data.v));
   const check = vi.fn((_c: unknown[], go: () => void) => go());
   const host = {
     state,
@@ -28,25 +28,25 @@ function setup(n: number, withCheck: boolean) {
     blocked: vi.fn(),
     done: vi.fn(),
     single: vi.fn(),
-    oldValue,
+    shownValue,
     check: withCheck ? check : undefined,
   } as RangeEditHost<Rec>;
-  return { host, oldValue, check, commitCellEdits };
+  return { host, shownValue, check, commitCellEdits };
 }
 
 describe('commitToRange cost', () => {
   it('reads no old values when there is no checkEdits', () => {
     const t = setup(1000, false);
     commitToRange(t.host, -5);
-    expect(t.oldValue).not.toHaveBeenCalled();
+    expect(t.shownValue).not.toHaveBeenCalled();
     expect(t.commitCellEdits).toHaveBeenCalledTimes(1);
   });
 
-  it('passes row and column indices to oldValue when checking', () => {
+  it('passes row and column indices to shownValue when checking', () => {
     const t = setup(50, true);
     commitToRange(t.host, -5);
-    expect(t.oldValue).toHaveBeenCalledTimes(50);
-    expect(t.oldValue.mock.calls.every(([, , ri, ci]) => ri !== undefined && ci === 0)).toBe(true);
+    expect(t.shownValue).toHaveBeenCalledTimes(50);
+    expect(t.shownValue.mock.calls.every(([, , ri, ci]) => ri !== undefined && ci === 0)).toBe(true);
     expect(t.check).toHaveBeenCalledTimes(1);
     expect((t.check.mock.calls[0][0] as unknown[]).length).toBe(50);
   });

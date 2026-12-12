@@ -90,7 +90,7 @@ export function RecordForm<T>({ target, hook, coerce, enableFormulas, beforeChan
     }
     const params: CheckEditsParams<T> = {
       source: adding ? 'add' : 'record',
-      changes: edits.map((e) => ({ row: draft, column: e.col, oldValue: e.before, newValue: e.value })),
+      changes: edits.map((e) => ({ row: draft, column: e.col, before: e.before, after: e.value })),
     };
     const write = (): string | void => {
       if (adding) {
@@ -102,7 +102,7 @@ export function RecordForm<T>({ target, hook, coerce, enableFormulas, beforeChan
         });
         if (gated.refused.length > 0) return t('recordRefused');
         // With `onCellEditRequest` the app adds the record
-        if (hook.requestAdd(gated.accepted.map((e) => ({ row: draft, column: e.col, oldValue: undefined, newValue: e.value })))) {
+        if (hook.requestAdd(gated.accepted.map((e) => ({ row: draft, column: e.col, before: undefined, after: e.value })))) {
           onClose();
           return;
         }

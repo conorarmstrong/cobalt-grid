@@ -49,7 +49,7 @@ export function RecordsDemo() {
         }}
         checkEdits={async ({ changes }) => {
           await new Promise((r) => setTimeout(r, 250));
-          return changes.some((c) => c.newValue === 'taken') ? 'That name is taken' : undefined;
+          return changes.some((c) => c.after === 'taken') ? 'That name is taken' : undefined;
         }}
         toolbarExtras={
           <>

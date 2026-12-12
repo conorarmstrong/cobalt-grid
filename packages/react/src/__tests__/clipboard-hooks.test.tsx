@@ -152,7 +152,7 @@ describe('onBeforePaste and processPasteValue', () => {
     const m = mount({ onBeforePaste });
     select(m, 1, 1);
     clip(viewport(m), 'paste', { 'text/plain': 'a\tb\nc\td' });
-    expect(onBeforePaste).toHaveBeenCalledWith({ text: 'a\tb\nc\td', rows: [['a', 'b'], ['c', 'd']], startRow: 1, startColumn: 1 });
+    expect(onBeforePaste).toHaveBeenCalledWith({ text: 'a\tb\nc\td', rows: [['a', 'b'], ['c', 'd']], rowIndex: 1, colIndex: 1 });
     expect(data(m, 2).qty).toBe(20);
   });
 

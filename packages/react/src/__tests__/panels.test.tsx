@@ -244,9 +244,20 @@ describe('side bar', () => {
     expect(q('.own')).not.toBeNull();
   });
 
+  it('a panel key alone is applied again when it changes, and the user is free between', () => {
+    mount({ sideBar: { open: 'columns' } });
+    expect(q('.cg-sidebar-panel')).not.toBeNull();
+    click(q('.cg-sidebar-tab'));
+    expect(q('.cg-sidebar-panel')).toBeNull();
+    mount({ sideBar: { open: 'columns' } });
+    expect(q('.cg-sidebar-panel')).toBeNull();
+    mount({ sideBar: { open: 'filters' } });
+    expect(q('.cg-sidebar-panel')).not.toBeNull();
+  });
+
   it('opens and closes through the api', () => {
     let api: CobaltGridApi | null = null;
-    mount({ sideBar: { defaultOpen: null }, onGridReady: (a) => (api = a) });
+    mount({ sideBar: { open: null }, onGridReady: (a) => (api = a) });
     act(() => api!.openSideBar());
     expect(api!.getSideBarPanel()).toBe('columns');
     expect(q('.cg-sidebar-panel')).not.toBeNull();
@@ -263,7 +274,7 @@ describe('side bar', () => {
 describe('columns panel', () => {
   let api: CobaltGridApi | null = null;
   const open = () => {
-    mount({ sideBar: { defaultOpen: 'columns' }, onGridReady: (a) => (api = a) });
+    mount({ sideBar: { open: 'columns' }, onGridReady: (a) => (api = a) });
     return q('.cg-sidebar-panel')!;
   };
 
