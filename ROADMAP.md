@@ -74,12 +74,12 @@ These are open design questions. Each needs a short written decision before work
 
 Goal: every feature in the rival grids is here, or has been turned down for a reason.
 
-This phase lists what 12 other grids had on 11 December 2026 that Cobalt Grid did not. It had 321 items. The first 163, "First" and "Next", were built on 11 December 2026 and are in the changelog under 1.3.0 and 1.4.0. It is a list to choose from, not a promise. Item 1.1, the first npm release, comes before all of it.
+This phase lists what 12 other grids had on 11 December 2026 that Cobalt Grid did not. It had 321 items. The first 163, "First" and "Next", were built on 11 December 2026 and are in the changelog under 1.3.0 and 1.4.0. Eleven small items from "Later" followed on 12 December 2026, under Unreleased. It is a list to choose from, not a promise. Item 1.1, the first npm release, comes before all of it.
 
 | Priority | Items left | Small | Medium | Large |
 | --- | ---: | ---: | ---: | ---: |
 | Left over from Next | 15 | n/a | n/a | n/a |
-| Later | 103 | 75 | 22 | 6 |
+| Later | 92 | 64 | 22 | 6 |
 | If asked for | 55 | 11 | 35 | 9 |
 
 ### How to read it
@@ -153,23 +153,18 @@ Useful to some apps. Same order.
 | 7.182 | Hide the header row | Rows | Simple Table, Tabulator | None | Small |
 | 7.183 | Rank search results by how well they match | Sorting | Mantine, TanStack | None | Small |
 | 7.184 | Your own floating filter or floating row component | Filtering | AG Grid, LyteNyte | None | Small |
-| 7.185 | Events for opening and changing filters | Filtering | AG Grid, Ext JS | Part: `onFiltersChange` | Small |
 | 7.186 | Edit ratings and progress bars in place | Editing | Glide, Tabulator | None | Small |
 | 7.187 | Editors in a pop-up or dialog | Editing | AG Grid, react-data-grid | None | Small |
-| 7.188 | Events for clicking groups, and for opening and closing them | Grouping and trees | Ext JS, Simple Table | Part: `onExpandedGroupsChange` | Small |
 | 7.189 | Server-side pivot tables | Server data | AG Grid\*, MUI X\*, RevoGrid\*, Ext JS, LyteNyte\* | None | Large |
 | 7.190 | Touch gestures: long press, swipe actions and pull to refresh | Accessibility and touch | Ext JS, Tabulator, AG Grid | None | Medium |
 | 7.191 | Choose how Tab works | Accessibility and touch | MUI X, Glide | None | Small |
 | 7.192 | Draw the focus outline yourself | Accessibility and touch | RevoGrid, Glide | None | Small |
-| 7.193 | Find the cell at a point, or the position of a cell | Developer experience | Glide, LyteNyte | None | Small |
 | 7.194 | Listen to part of the grid's state | Developer experience | MUI X, TanStack | Part: all of it | Small |
-| 7.195 | Go through all rows, filtered rows or visible rows from code | Developer experience | AG Grid, Tabulator | Part: the state arrays | Small |
 | 7.196 | Solid package | Frameworks | AG Grid, TanStack, Simple Table | None | Medium |
 | 7.197 | Users rename a column by editing its header | Columns | AG Grid\*, Simple Table | None | Small |
 | 7.198 | Parent group rows and group totals that stay in view | Rows | Simple Table, Ext JS, AG Grid\* | Part: a sticky group label | Medium |
 | 7.199 | Undo and redo events, and undo for your own actions | Editing | MUI X\*, AG Grid | Part: `HistoryManager` | Small |
 | 7.200 | A handle that grows or shrinks the selection | Selection and clipboard | AG Grid\*, Ext JS | Part: fill handle | Small |
-| 7.201 | Copy and paste records as JSON | Selection and clipboard | RevoGrid\*, Ext JS | None | Small |
 | 7.202 | Highlight chosen ranges in colour | Selection and clipboard | Glide, LyteNyte\* | None | Small |
 | 7.203 | Order groups, and keep that order | Grouping and trees | AG Grid\*, Ext JS | Part: sorting | Small |
 | 7.204 | Save and restore pivot layouts, with events | Pivot tables | RevoGrid\*, Ext JS | Part: `serializeState` | Small |
@@ -181,8 +176,6 @@ Useful to some apps. Same order.
 | 7.210 | Header text worked out by a function, header styles and custom header tooltips | Columns | AG Grid | Part: `headerClass` and `description` | Small |
 | 7.211 | Columns that hide, collapse or change by screen width | Columns | Tabulator, SVAR | None | Medium |
 | 7.212 | Columns that read a place in a nested list, such as `albums[0].title` | Columns | Simple Table | Part: dotted names | Small |
-| 7.213 | A check-all box in the header of a true or false column | Columns | Ext JS | None | Small |
-| 7.214 | Highlight the column under the pointer | Columns | AG Grid | None | Small |
 | 7.215 | Codes mapped to labels on any column, for display, filters and export | Columns | AG Grid | Part: `options` on select and badge columns | Small |
 | 7.216 | A custom picture while dragging a column, and an event when it is dropped outside | Columns | LyteNyte | None | Small |
 | 7.217 | Undo for column resizing, moving, pinning and hiding | Columns | SVAR | Part: cells and rows only | Small |
@@ -193,17 +186,14 @@ Useful to some apps. Same order.
 | 7.222 | An A to Z index bar | Rows | Ext JS | None | Small |
 | 7.223 | Space past the last row, and a panel at the end of the columns | Rows | Glide | None | Small |
 | 7.224 | Accent and case options for each column | Sorting | AG Grid | Part: follows the locale | Small |
-| 7.225 | Sort by absolute value | Sorting | AG Grid | None | Small |
 | 7.226 | Fuzzy search | Filtering | Mantine, TanStack | None | Medium |
 | 7.227 | Decide what counts as blank | Filtering | RevoGrid | None | Small |
 | 7.228 | A filter for very large whole numbers | Filtering | AG Grid | None | Small |
 | 7.229 | Filter settings as data that a server can turn into a database query | Filtering | SVAR | Part: `filters` | Small |
 | 7.230 | AND and OR typed into a filter box | Filtering | Tabulator | None | Small |
-| 7.231 | Make the whole grid read-only | Editing | RevoGrid | Part: per column, and workbooks | Small |
 | 7.232 | One edit that changes other cells | Editing | LyteNyte | None | Small |
 | 7.233 | Bulk edits from code that are checked and can be undone | Editing | LyteNyte | Part: unchecked | Small |
 | 7.234 | Choose whether a paste replaces, updates or inserts | Selection and clipboard | Tabulator | None | Small |
-| 7.235 | A button that copies one cell | Selection and clipboard | Mantine | None | Small |
 | 7.236 | Select the text inside cells | Selection and clipboard | AG Grid | None | Small |
 | 7.237 | A select mode with bulk actions | Selection and clipboard | Ext JS | Part: checkboxes | Small |
 | 7.238 | JSON Lines, Parquet and Arrow export | Export and import | Tabulator, LyteNyte | None | Medium |
@@ -211,7 +201,6 @@ Useful to some apps. Same order.
 | 7.240 | Change and check data as it is imported | Export and import | Tabulator | Part: warnings afterwards | Small |
 | 7.241 | Drop a file on the grid to import it | Export and import | AG Grid | Part: the workbook has a file button | Small |
 | 7.242 | Pop-ups on rows, cells and headers | Menus and panels | Tabulator | None | Small |
-| 7.243 | Clear buttons in search and filter boxes | Menus and panels | AG Grid | None | Small |
 | 7.244 | A title bar with buttons | Menus and panels | Ext JS | None | Small |
 | 7.245 | A theme that shows state without colour alone | Accessibility and touch | AG Grid | Part: high contrast | Small |
 | 7.246 | Build a grid from separate parts | Developer experience | LyteNyte, TanStack, MUI X | Part: the engine and `useCobaltGrid` | Large |
