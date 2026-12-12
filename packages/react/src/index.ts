@@ -16,6 +16,7 @@ export type {
   HistoryEntry,
   HistoryEvent,
   HistoryEventListener,
+  IsBlankFn,
 } from '@cobalt-grid/core';
 export * from './testing.js';
 export * from './components/CobaltWorkbook.js';

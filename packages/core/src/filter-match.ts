@@ -1,4 +1,4 @@
-import type { QuickSearchOptions, RelativeDate } from './types.js';
+import type { ColumnDef, IsBlankFn, QuickSearchOptions, RelativeDate } from './types.js';
 
 /** What a filter reads from the grid besides its own settings. */
 export interface FilterEnv {
@@ -6,6 +6,72 @@ export interface FilterEnv {
   ignoreAccents?: boolean;
   /** The moment `relative` conditions count from. Default is the time the filter is built. */
   now?: Date;
+  /** Decides whether a cell value counts as blank. Default treats `null`, `undefined` and `''` as blank. */
+  isBlank?: IsBlankFn;
+}
+
+/** Default blank check: `null`, `undefined` and `''` count as blank. */
+export function defaultIsBlank(value: unknown): boolean {
+  return value === null || value === undefined || value === '';
+}
+
+/** Resolves the blank predicate for a column: column `isBlank`, then `filterParams.isBlank`, then `env.isBlank`, then default. */
+export function resolveIsBlank<T>(column: ColumnDef<T> | undefined, env?: FilterEnv): IsBlankFn {
+  return column?.isBlank ?? column?.filterParams?.isBlank ?? env?.isBlank ?? defaultIsBlank;
+}
+
+const PLAIN_INTEGER = /^[+-]?\d+$/;
+
+/**
+ * Parses a `bigint`, a finite integer `number`, or a plain integer string (`+`/`-` and digits) as an exact `bigint`.
+ * Returns `null` for non-integers, fractional strings, or non-numeric values.
+ */
+export function parseExactBigInt(value: unknown): bigint | null {
+  if (typeof value === 'bigint') return value;
+  if (typeof value === 'number') return Number.isInteger(value) ? BigInt(value) : null;
+  if (typeof value !== 'string') return null;
+  const s = value.trim();
+  return PLAIN_INTEGER.test(s) ? BigInt(s) : null;
+}
+
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+const MIN_SAFE_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
+
+/** True when a `bigint` is within IEEE-754 safe integer bounds (`[-2^53 + 1, 2^53 - 1]`). */
+export function isSafeIntegerBigInt(value: bigint): boolean {
+  return value >= MIN_SAFE_BIGINT && value <= MAX_SAFE_BIGINT;
+}
+
+/**
+ * Exact ordering of a `bigint` against a `number`, without rounding the `bigint`.
+ * Returns `-1` if `a < b`, `0` if `a === b`, `1` if `a > b`, or `null` if `b` is `NaN`.
+ */
+export function compareBigIntToNumber(a: bigint, b: number): -1 | 0 | 1 | null {
+  if (Number.isNaN(b)) return null;
+  if (!Number.isFinite(b)) return b > 0 ? -1 : 1;
+  if (Number.isInteger(b)) {
+    const bb = BigInt(b);
+    return a < bb ? -1 : a > bb ? 1 : 0;
+  }
+  const floor = BigInt(Math.floor(b));
+  return a <= floor ? -1 : 1;
+}
+
+/**
+ * Exact ordering of two numeric values (`bigint` or `number`).
+ * Returns `-1`, `0`, `1`, or `null` if either value is `NaN`.
+ */
+export function compareNumericValues(a: bigint | number, b: bigint | number): -1 | 0 | 1 | null {
+  if (typeof a === 'bigint') {
+    if (typeof b === 'bigint') return a < b ? -1 : a > b ? 1 : 0;
+    return compareBigIntToNumber(a, b);
+  }
+  if (typeof b === 'bigint') {
+    const cmp = compareBigIntToNumber(b, a);
+    return cmp === null ? null : (cmp === 0 ? 0 : cmp === -1 ? 1 : -1);
+  }
+  if (Number.isNaN(a) || Number.isNaN(b)) return null;
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 const MARKS = /[̀-ͯ]/g;

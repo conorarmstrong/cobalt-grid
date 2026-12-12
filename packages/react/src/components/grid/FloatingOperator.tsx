@@ -25,7 +25,7 @@ export function FloatingOperatorFilter<T>({
 }) {
   const type = resolveFilterType(col);
   const choices = useMemo(
-    () => operatorChoices(col, type === 'number' ? NUMBER_OPS : type === 'date' ? DATE_OPS : TEXT_OPS, t),
+    () => operatorChoices(col, type === 'number' || type === 'bigint' ? NUMBER_OPS : type === 'date' ? DATE_OPS : TEXT_OPS, t),
     [col, type, t]
   );
   const startOp = () => {
@@ -34,7 +34,8 @@ export function FloatingOperatorFilter<T>({
   };
   const [op, setOp] = useState<string>(() => (filter ? String(filter.operator) : startOp()));
   const [text, setText] = useState(() => floatingFilterValueText(filter, col));
-  const signature = (f: ColumnFilter | null | undefined) => JSON.stringify(f ?? null);
+  const signature = (f: ColumnFilter | null | undefined) =>
+    JSON.stringify(f ?? null, (_k, v: unknown) => (typeof v === 'bigint' ? `${v}n` : v));
   const lastApplied = useRef(signature(filter));
 
   // Follow a change made elsewhere, such as the menu or clear filters, without fighting the typing

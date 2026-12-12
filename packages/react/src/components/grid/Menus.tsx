@@ -227,7 +227,7 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
     canUseValues && (existingIsSet || (type === 'set' && !existing)) ? 'values' : 'condition'
   );
 
-  const ops = type === 'number' ? NUMBER_OPS : type === 'date' ? DATE_OPS : TEXT_OPS;
+  const ops = type === 'number' || type === 'bigint' ? NUMBER_OPS : type === 'date' ? DATE_OPS : TEXT_OPS;
   const choices = useMemo(() => operatorChoices(column, ops, t), [column, ops, t]);
   // A percent filter stores a ratio and the boxes show a percentage
   const isPercent = column.dataType === 'percent' && type === 'number';
@@ -249,7 +249,11 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
 
   const isChecked = (v: unknown) => (selected ? selected.has(v) : true);
 
-  const countOf = (v: unknown) => facets?.counts.get(v === null || v === undefined || v === '' ? null : filterValueKey(v, column)) ?? 0;
+  const customBlank = column.isBlank ?? column.filterParams?.isBlank ?? state.filterOptions?.isBlank;
+  const countOf = (v: unknown) => {
+    const blank = customBlank ? customBlank(v) : v === null || v === undefined || v === '';
+    return facets?.counts.get(blank ? null : filterValueKey(v, column)) ?? 0;
+  };
   const labelOf = (v: unknown) => own.labels.get(filterValueKey(v, column)) ?? valueLabel(column, v, t);
 
   const applySet = (next: Set<unknown>) => {
@@ -283,7 +287,7 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
 
   // A big integer stays text, since a number input would round it. A time takes the clock, a date and time two boxes.
   const inputType =
-    column.dataType === 'time' ? 'time' : column.dataType === 'bigint' ? 'text' : type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
+    column.dataType === 'time' ? 'time' : type === 'bigint' ? 'text' : type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
 
   const custom = (column as CobaltGridColumn<T>).filterComponent;
   if (custom) {

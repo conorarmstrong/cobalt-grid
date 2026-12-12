@@ -110,6 +110,41 @@ describe('grid props', () => {
     render({});
     expect(shown()).toEqual([2]);
   });
+  it('isBlank prop reaches the engine and updates when changed', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    live.push({ root, container });
+    let api: CobaltGridApi<Rec> | null = null;
+    const rows = [
+      { id: 1, name: '', city: 'Cork' },
+      { id: 2, name: '   ', city: 'Cork' },
+      { id: 3, name: 'N/A', city: 'Cork' },
+      { id: 4, name: 'Alice', city: 'Cork' },
+    ];
+    const render = (p: Partial<CobaltGridProps<Rec>>) =>
+      act(() =>
+        root.render(
+          <CobaltGrid<Rec>
+            rows={rows}
+            columns={cols()}
+            getRowId={(d) => d.id as number}
+            filters={[{ colKey: 'name', operator: 'isEmpty' }]}
+            {...p}
+            onGridReady={(a) => void (api = a)}
+          />
+        )
+      );
+    const shown = () => (api as unknown as CobaltGridApi<Rec>).engine.getState().visibleRows.map((r) => r.id);
+    render({});
+    expect(shown()).toEqual([1]);
+    render({ isBlank: (v) => v == null || (typeof v === 'string' && v.trim() === '') });
+    expect(shown()).toEqual([1, 2]);
+    render({ isBlank: (v) => v == null || (typeof v === 'string' && (v.trim() === '' || v === 'N/A')) });
+    expect(shown()).toEqual([1, 2, 3]);
+    render({});
+    expect(shown()).toEqual([1]);
+  });
 });
 
 describe('filter buttons and rules', () => {
