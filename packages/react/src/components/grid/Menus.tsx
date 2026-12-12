@@ -572,6 +572,8 @@ export interface ColumnMenuProps<T> {
   chooseTotal?: boolean;
   /** Lets the app change the entries of the general tab. It gets the built-in list and returns the whole list. */
   transformItems?: (defaults: MenuEntry[]) => MenuEntry[];
+  /** Called with `true` when the Filter tab is on show, and with `false` when it goes away or the menu closes. */
+  onFilterShown?: (shown: boolean) => void;
 }
 
 export function ColumnMenu<T>({
@@ -586,11 +588,19 @@ export function ColumnMenu<T>({
   onClose,
   transformItems,
   chooseTotal,
+  onFilterShown,
 }: ColumnMenuProps<T>) {
   const filterable = column.filterable !== false && column.dataType !== 'sparkline';
   const [tab, setTab] = useState<'general' | 'filter' | 'columns'>(
     initialTab === 'filter' && !filterable ? 'general' : initialTab
   );
+  const filterShown = useRef(onFilterShown);
+  filterShown.current = onFilterShown;
+  useEffect(() => {
+    if (tab !== 'filter') return;
+    filterShown.current?.(true);
+    return () => filterShown.current?.(false);
+  }, [tab]);
 
   const sortItem = state.sortModel.find((s) => s.colKey === column.key);
   const explicitPin = state.pinnedColumns[column.key];

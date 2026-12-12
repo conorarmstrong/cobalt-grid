@@ -1,0 +1,62 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import { columnFilterChanges, groupSnapshot, groupToggles } from '@cobalt-grid/core/internal';
+import type { ColumnFilter, ColumnKey, GridEngine } from '@cobalt-grid/core';
+
+/** A filter box opened or closed */
+export interface FilterMenuEvent {
+  /** `'columnMenu'` is the Filter tab of a column menu, and `'sideBar'` is the side bar's filters panel */
+  ui: 'columnMenu' | 'sideBar';
+  /** The column of the column menu. Not set for the side bar, which holds every column. */
+  colKey?: ColumnKey;
+}
+
+export interface ColumnFilterChangedEvent {
+  colKey: ColumnKey;
+  /** The column's filter now, or `null` once it is cleared */
+  filter: ColumnFilter | null;
+}
+
+export interface GroupOpenEvent {
+  /** The group key, or the row id of a tree node */
+  groupKey: string;
+  /** Depth of the group or tree node, 0 for the outermost */
+  level: number | undefined;
+}
+
+export interface FilterGroupEventHandlers {
+  onFilterOpened?: (event: FilterMenuEvent) => void;
+  onFilterClosed?: (event: FilterMenuEvent) => void;
+  onColumnFilterChanged?: (event: ColumnFilterChangedEvent) => void;
+  onGroupOpened?: (event: GroupOpenEvent) => void;
+  onGroupClosed?: (event: GroupOpenEvent) => void;
+}
+
+/**
+ * Tells the app when one column's filter changes and when a group opens or closes, whatever caused
+ * it: the user, a menu or the API. Nothing is sent for the state the grid starts with.
+ */
+export function useFilterGroupEvents<T>(engine: GridEngine<T>, handlers: FilterGroupEventHandlers) {
+  const ref = useRef(handlers);
+  ref.current = handlers;
+  useEffect(() => {
+    // The engine changes its state in place, so what is compared is kept apart
+    let filters = engine.getState().filters;
+    let groups = groupSnapshot(engine.getState());
+    return engine.subscribe((s) => {
+      const h = ref.current;
+      const prevFilters = filters;
+      const prevGroups = groups;
+      filters = s.filters;
+      groups = groupSnapshot(s);
+      if (h.onColumnFilterChanged) {
+        for (const change of columnFilterChanges(prevFilters, filters)) h.onColumnFilterChanged(change);
+      }
+      if (h.onGroupOpened || h.onGroupClosed) {
+        for (const { groupKey, level, open } of groupToggles(prevGroups, groups)) (open ? h.onGroupOpened : h.onGroupClosed)?.({ groupKey, level });
+      }
+    });
+  }, [engine]);
+  return ref;
+}
