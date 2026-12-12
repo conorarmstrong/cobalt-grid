@@ -1860,7 +1860,7 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 
 | Method | Signature | Description |
 | --- | --- | --- |
-| `setColumns` | `(columns: ColumnDef<T>[]) => void` | Replaces definitions. Keeps user order and user-set widths for keys that still exist. |
+| `setColumns` | `(columns: ColumnDef<T>[]) => void` | Replaces definitions. Keeps user order and user-set widths for keys that still exist. An empty list infers columns from the rows, as at creation. |
 | `getFormat` | `() => { locale?, currency? }` | The locale and currency set for the whole grid with the options or `setFormat`. |
 | `getContext` | `() => unknown` | The `context` option, as it is now. |
 | `setContext` | `(context: unknown) => void` | Changes the `context` the column callbacks are given, and works the rows out again. |

@@ -115,3 +115,14 @@ describe('bugs 22 and 23: deferred order follows tree filterMode', () => {
     expect(ids(e)).toContain('c2');
   });
 });
+
+describe('review fix: setColumns([]) returns to inferred columns', () => {
+  it('infers columns from the rows after explicit columns are cleared', () => {
+    const e = new GridEngine<Rec>({ rows: [{ id: '1', name: 'A', age: 3 }], columns: cols });
+    e.setColumns([]);
+    expect(e.getState().columns.map((c) => c.key)).toEqual(expect.arrayContaining(['name', 'age']));
+    e.setRows([{ id: '2', name: 'B', age: 4, city: 'X' }]);
+    expect(e.getState().columns.map((c) => c.key)).toContain('name');
+  });
+});
+

@@ -98,6 +98,28 @@ describe('useGridSelector (7.194)', () => {
     expect(renders).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps an equal result identical across renders with an inline selector', () => {
+    const engine = new GridEngine<Rec>({ columns, rows: initialRows });
+    const seen: unknown[] = [];
+
+    function Probe({ tick }: { tick: number }) {
+      const picked = useGridSelector(
+        engine,
+        (s) => ({ count: s.visibleRows.length }),
+        (a, b) => a.count === b.count
+      );
+      seen.push(picked);
+      return <span>{`${tick}:${picked.count}`}</span>;
+    }
+
+    const { container, rerender } = mountNode(<Probe tick={1} />);
+    rerender(<Probe tick={2} />);
+    act(() => engine.setActiveCell({ rowIndex: 0, colIndex: 0 }));
+    rerender(<Probe tick={3} />);
+    expect(container.textContent).toBe('3:3');
+    expect(new Set(seen).size).toBe(1);
+  });
+
   it('updates cleanly when the selector target changes across renders', () => {
     const engine = new GridEngine<Rec>({ columns, rows: initialRows });
 

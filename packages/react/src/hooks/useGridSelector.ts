@@ -16,27 +16,30 @@ export function useGridSelector<T, R>(
   selector: GridStateSelector<T, R>,
   equalityFn: GridSelectorEqualityFn<R> = Object.is
 ): R {
-  // The memo lives in the closure, so a render that is abandoned leaves nothing behind
-  const getSnapshot = useMemo(() => {
-    let hasMemo = false;
-    let memoState: unknown;
-    let memoValue: R;
-    return (): R => {
-      const state = engine.getState();
-      if (hasMemo && Object.is(state, memoState)) return memoValue;
-      const next = selector(state);
-      if (hasMemo && equalityFn(next, memoValue)) {
-        memoState = state;
-        return memoValue;
-      }
-      hasMemo = true;
-      memoState = state;
-      memoValue = next;
-      return next;
-    };
-  }, [engine, selector, equalityFn]);
+  // One memo per engine. It keeps the last value across inline selectors, so an equal result
+  // keeps its identity. Only getSnapshot writes it, as React's own selector shim does.
+  const memo = useMemo<{ engine: unknown; has: boolean; state: unknown; value: R | undefined; selector: unknown }>(
+    () => ({ engine, has: false, state: undefined, value: undefined, selector: undefined }),
+    [engine]
+  );
 
-  const subscribe = useCallback((onStoreChange: () => void) => engine.subscribe(() => onStoreChange()), [engine]);
+  const getSnapshot = (): R => {
+    const state = engine.getState();
+    if (memo.has && Object.is(state, memo.state) && memo.selector === selector) return memo.value as R;
+    const next = selector(state);
+    const same = memo.has && equalityFn(next, memo.value as R);
+    memo.has = true;
+    memo.state = state;
+    memo.selector = selector;
+    if (same) return memo.value as R;
+    memo.value = next;
+    return next;
+  };
+
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => engine.subscribe(() => onStoreChange()),
+    [engine]
+  );
 
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

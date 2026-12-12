@@ -245,7 +245,7 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
     const keys = new Set(list.map((v) => filterValueKey(v, column)));
     // A blank is listed once as null, so it is chosen when the filter names any value the grid counts as blank
     const blankFn = column.isBlank ?? column.filterParams?.isBlank ?? state.filterOptions?.isBlank ?? ((v: unknown) => v === null || v === undefined || v === '');
-    const blankChosen = list.some((v) => blankFn(v));
+    const blankChosen = list.some((v) => v === null || v === undefined || blankFn(v));
     const chosen = existing.operator === 'in';
     return new Set(distinct.filter((v) => ((v === null && blankChosen) || keys.has(filterValueKey(v, column))) === chosen));
   }, [existing, existingIsSet, distinct, column, state.filterOptions?.isBlank]);

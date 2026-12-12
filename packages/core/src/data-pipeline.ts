@@ -416,7 +416,8 @@ export function compileColumnFilter<T = Record<string, unknown>>(
     const list = Array.isArray(filter.value) ? filter.value : [filter.value];
     const keyOf = (v: unknown) => filterValueKey(v, column);
     const set = new Set<unknown>(list.map(keyOf));
-    const matchesEmpty = list.some((v) => isBlank(v));
+    // null and undefined are the filter panel's blank marker, whatever isBlank says
+    const matchesEmpty = list.some((v) => v === null || v === undefined || isBlank(v));
     const bigCol = isBigIntFilterColumn(column);
     const hasBigIntInSet = !bigCol && list.some((v) => typeof v === 'bigint');
     const negate = op === 'notIn';

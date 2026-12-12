@@ -389,3 +389,18 @@ describe('in/notIn with a narrow custom isBlank', () => {
     expect(run('in', [null, ''])).toEqual([1, 2]);
   });
 });
+
+describe('review fix: null blank marker with a custom isBlank', () => {
+  it('in [null] matches rows the custom isBlank counts as blank', () => {
+    const rows = [
+      { id: 1, data: { x: 'N/A' } },
+      { id: 2, data: { x: 'A' } },
+      { id: 3, data: { x: '' } },
+    ];
+    const cols = [{ key: 'x', title: 'X' }];
+    const isBlank = (v: unknown) => v === 'N/A';
+    const ids = filterRows(rows as never, cols as never, { filters: [{ colKey: 'x', operator: 'in', value: [null] }] }, { isBlank }).map((r) => r.id);
+    expect(ids).toEqual([1]);
+  });
+});
+

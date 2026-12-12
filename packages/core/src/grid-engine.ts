@@ -3008,9 +3008,11 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public setColumns(columns: ColumnDef<T>[]): void {
-    this.#autoColumns = false;
+    // An empty list means infer columns from the rows, as at creation
+    this.#autoColumns = columns.length === 0;
     this.#devCheck(['columns', 'grouping', 'sort']);
-    this.#applyColumnsInternal(columns);
+    const rows = this.#state.rawRows;
+    this.#applyColumnsInternal(columns.length === 0 && rows.length > 0 ? inferColumnsFromRows<T>(rows) : columns);
     this.recompute(true);
   }
 
