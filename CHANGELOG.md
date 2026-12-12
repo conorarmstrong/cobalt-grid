@@ -4,6 +4,8 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-12
+
 Smaller bundles again. The React grid's first load is 11.8 kB smaller (2 kB gzip), the custom element's 17.3 kB smaller (3 kB gzip) and core 12.2 kB smaller (1.5 kB gzip).
 
 ### Changed
