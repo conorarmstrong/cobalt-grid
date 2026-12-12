@@ -5,54 +5,56 @@ import { CELL_SPAN, RecalcCache, diffCells } from './recalc-cache.js';
 import type { ColumnDef, GridRow, RowId } from './types.js';
 
 class FormulaSheetEvaluator<T> implements SheetEvaluator<T> {
-  private engine: FormulaEngine | null = null;
-  private cache = new RecalcCache();
-  private functionsVersion = 0;
+  #engine: FormulaEngine | null = null;
+  #cache = new RecalcCache();
+  #functionsVersion = 0;
 
-  constructor(
-    private host: SheetHost<T>,
-    private incremental: boolean
-  ) {}
+  readonly #host: SheetHost<T>;
+  readonly #incremental: boolean;
+
+  constructor(host: SheetHost<T>, incremental: boolean) {
+    this.#host = host;
+    this.#incremental = incremental;}
 
   attach(engine: FormulaEngine): void {
-    this.engine = engine;
-    this.functionsVersion = engine.stats.functionsVersion;
-    this.cache.reset();
+    this.#engine = engine;
+    this.#functionsVersion = engine.stats.functionsVersion;
+    this.#cache.reset();
   }
 
   reset(): void {
-    this.cache.reset();
+    this.#cache.reset();
   }
 
   rowVersion(rowId: RowId): number {
-    return this.cache.rowVersion(rowId);
+    return this.#cache.rowVersion(rowId);
   }
 
   dataChanged(prev: GridRow<T>[], rows: GridRow<T>[], columns: ColumnDef<T>[], sameColumns: boolean): boolean {
-    const changed = this.incremental && sameColumns ? diffCells(prev, rows, columns) : null;
+    const changed = this.#incremental && sameColumns ? diffCells(prev, rows, columns) : null;
     if (changed === null) {
-      this.cache.reset();
+      this.#cache.reset();
       return false;
     }
     // Same rows in the same places, so the index maps and bound text still hold
-    this.cache.invalidate(changed, (i) => rows[i]?.id);
+    this.#cache.invalidate(changed, (i) => rows[i]?.id);
     return true;
   }
 
   servable(r: number, c: number): boolean {
-    return this.incremental && this.cache.servable(r * CELL_SPAN + c);
+    return this.#incremental && this.#cache.servable(r * CELL_SPAN + c);
   }
 
   value(r: number, c: number): unknown {
-    return this.cache.values.get(r * CELL_SPAN + c);
+    return this.#cache.values.get(r * CELL_SPAN + c);
   }
 
   evaluate(row: GridRow<T>, col: ColumnDef<T>, bound: string): unknown {
-    const engine = this.engine as FormulaEngine;
-    const host = this.host;
-    if (engine.stats.functionsVersion !== this.functionsVersion) {
-      this.functionsVersion = engine.stats.functionsVersion;
-      this.cache.reset();
+    const engine = this.#engine as FormulaEngine;
+    const host = this.#host;
+    if (engine.stats.functionsVersion !== this.#functionsVersion) {
+      this.#functionsVersion = engine.stats.functionsVersion;
+      this.#cache.reset();
     }
     const frame = host.frame();
     const origin = {
@@ -62,14 +64,14 @@ class FormulaSheetEvaluator<T> implements SheetEvaluator<T> {
     // A view can hold copies of the data rows, as tree data does. Read the data row they stand for,
     // so the result is cached and its precedents are known.
     const rawRow = origin.row >= 0 ? host.rows()[origin.row] : undefined;
-    if (!this.incremental || origin.col < 0 || !rawRow || rawRow.id !== row.id) {
+    if (!this.#incremental || origin.col < 0 || !rawRow || rawRow.id !== row.id) {
       return engine.evaluate(host.text(bound), host.provider(), origin);
     }
     if (rawRow !== row && host.bound(rawRow, col) !== bound) {
       return engine.evaluate(host.text(bound), host.provider(), origin);
     }
     const key = origin.row * CELL_SPAN + origin.col;
-    if (this.cache.values.has(key)) return this.cache.values.get(key);
+    if (this.#cache.values.has(key)) return this.#cache.values.get(key);
     const stats = engine.stats;
     const volatile = stats.volatile;
     const unsafe = stats.unsafe;
@@ -81,29 +83,29 @@ class FormulaSheetEvaluator<T> implements SheetEvaluator<T> {
     if (Array.isArray(value)) results.set(key, value);
     const sawVolatile = stats.volatile !== volatile;
     const sawUnsafe = stats.unsafe !== unsafe;
-    if (!sawVolatile && !sawUnsafe) this.recordPrecedents(engine, results.keys());
+    if (!sawVolatile && !sawUnsafe) this.#recordPrecedents(engine, results.keys());
     for (const k of arrays) if (k !== key) results.delete(k);
-    this.cache.store(results, sawVolatile, sawUnsafe);
+    this.#cache.store(results, sawVolatile, sawUnsafe);
     return value;
   }
 
   /** Tells the graph what each newly evaluated formula reads. */
-  private recordPrecedents(engine: FormulaEngine, keys: Iterable<number>): void {
-    const rows = this.host.rows();
-    const cols = this.host.cols();
+  #recordPrecedents(engine: FormulaEngine, keys: Iterable<number>): void {
+    const rows = this.#host.rows();
+    const cols = this.#host.cols();
     for (const k of keys) {
       const r = Math.floor(k / CELL_SPAN);
       const c = k - r * CELL_SPAN;
       const row = rows[r];
       const col = cols[c];
-      const bound = row && col ? this.host.bound(row, col) : undefined;
+      const bound = row && col ? this.#host.bound(row, col) : undefined;
       if (bound === undefined) continue;
       try {
-        const refs = engine.extractReferences(this.host.text(bound));
-        this.cache.setPrecedents(k, refs.cells, refs.ranges);
+        const refs = engine.extractReferences(this.#host.text(bound));
+        this.#cache.setPrecedents(k, refs.cells, refs.ranges);
       } catch {
         // A formula that does not parse has no cells to read
-        this.cache.setPrecedents(k, [], []);
+        this.#cache.setPrecedents(k, [], []);
       }
     }
   }

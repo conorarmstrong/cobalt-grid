@@ -301,56 +301,56 @@ export const FORMULA_PENDING: unique symbol = Symbol('formula pending');
  */
 export class FormulaSheet<T = Record<string, unknown>> {
   engine: FormulaEngine | null = null;
-  private rows: GridRow<T>[] = [];
-  private cols: ColumnDef<T>[] = [];
-  private viewInput: GridRow<T>[] = [];
-  private viewRows: GridRow<T>[] = [];
-  private viewCols: ColumnDef<T>[] = [];
-  private frame: DataFrame | null = null;
-  private provider: FormulaCellProvider | null = null;
-  private viewMaps: ViewMaps | null = null;
-  private loaded = new Map<string, { source: string; bound: string }>();
-  private plain = new Map<string, boolean>();
-  private aliases = new Map<string, RowId>();
+  #rows: GridRow<T>[] = [];
+  #cols: ColumnDef<T>[] = [];
+  #viewInput: GridRow<T>[] = [];
+  #viewRows: GridRow<T>[] = [];
+  #viewCols: ColumnDef<T>[] = [];
+  #frame: DataFrame | null = null;
+  #provider: FormulaCellProvider | null = null;
+  #viewMaps: ViewMaps | null = null;
+  #loaded = new Map<string, { source: string; bound: string }>();
+  #plain = new Map<string, boolean>();
+  #aliases = new Map<string, RowId>();
   // Results and their cache arrive with the engine
-  private evaluator: SheetEvaluator<T> | null = null;
-  private resets = 0;
-  private readonly incremental: boolean;
-  private extend: ((base: FormulaCellProvider) => FormulaCellProvider) | undefined;
-  private extended: FormulaCellProvider | null = null;
-  private positional = false;
-  private epoch = 0;
-  private names = new Map<string, { name: string; bound: string }>();
-  private namesInput = '';
+  #evaluator: SheetEvaluator<T> | null = null;
+  #resets = 0;
+  readonly #incremental: boolean;
+  #extend: ((base: FormulaCellProvider) => FormulaCellProvider) | undefined;
+  #extended: FormulaCellProvider | null = null;
+  #positional = false;
+  #epoch = 0;
+  #names = new Map<string, { name: string; bound: string }>();
+  #namesInput = '';
 
   constructor(engine: FormulaEngine | null = null, options: { incremental?: boolean } = {}) {
-    this.incremental = options.incremental !== false;
+    this.#incremental = options.incremental !== false;
     if (engine) this.attachEngine(engine);
   }
 
   /** Gives the sheet its evaluator, and reports every row as changed. */
   attachEngine(engine: FormulaEngine): void {
     this.engine = engine;
-    if (this.locale !== undefined) engine.setLocale(this.locale);
+    if (this.#locale !== undefined) engine.setLocale(this.#locale);
     // Making an engine leaves the evaluator in the slot
-    this.evaluator ??= sheetEvaluator()!<T>(
+    this.#evaluator ??= sheetEvaluator()!<T>(
       {
-        rows: () => this.rows,
-        cols: () => this.cols,
+        rows: () => this.#rows,
+        cols: () => this.#cols,
         bound: (row, col) => this.boundFormula(row, col),
-        text: (bound) => this.dataText(bound),
-        frame: () => this.getFrame(),
-        provider: () => this.getProvider(),
+        text: (bound) => this.#dataText(bound),
+        frame: () => this.#getFrame(),
+        provider: () => this.#getProvider(),
       },
-      this.incremental
+      this.#incremental
     );
-    this.evaluator.attach(engine);
+    this.#evaluator.attach(engine);
   }
 
   /** Drops every cached result, and every row reads as changed. */
-  private reset(): void {
-    this.resets++;
-    this.evaluator?.reset();
+  #reset(): void {
+    this.#resets++;
+    this.#evaluator?.reset();
   }
 
   /**
@@ -359,9 +359,9 @@ export class FormulaSheet<T = Record<string, unknown>> {
    * Pass undefined to remove it.
    */
   wrapProvider(wrap: ((base: FormulaCellProvider) => FormulaCellProvider) | undefined): void {
-    if (wrap === this.extend) return;
-    this.extend = wrap;
-    this.extended = null;
+    if (wrap === this.#extend) return;
+    this.#extend = wrap;
+    this.#extended = null;
   }
 
   /**
@@ -369,60 +369,60 @@ export class FormulaSheet<T = Record<string, unknown>> {
    * time, which is how another sheet reads this one.
    */
   setPositional(on: boolean): void {
-    if (this.positional === on) return;
-    this.positional = on;
-    this.loaded.clear();
-    this.reset();
+    if (this.#positional === on) return;
+    this.#positional = on;
+    this.#loaded.clear();
+    this.#reset();
   }
 
-  private locale: string | undefined;
+  #locale: string | undefined;
 
   /** The locale that decides how numeric dates in formulas are read. See `FormulaEngine.setLocale`. */
   setLocale(locale: string | undefined): void {
-    if (this.locale === locale) return;
-    this.locale = locale;
+    if (this.#locale === locale) return;
+    this.#locale = locale;
     this.engine?.setLocale(locale);
-    this.reset();
+    this.#reset();
   }
 
   /** A number for a row that changes when a formula result in it may have changed. */
   rowVersion(rowId: RowId): number {
-    return this.resets + (this.evaluator?.rowVersion(rowId) ?? 0);
+    return this.#resets + (this.#evaluator?.rowVersion(rowId) ?? 0);
   }
 
   /** Sets the underlying data. Cheap when nothing changed. */
   setData(rows: GridRow<T>[], columns: ColumnDef<T>[]): void {
-    if (rows === this.rows && columns === this.cols) return;
-    const prevRows = this.rows;
-    const sameColumns = columns === this.cols;
-    this.rows = rows;
-    this.cols = columns;
-    this.provider = null;
-    this.extended = null;
+    if (rows === this.#rows && columns === this.#cols) return;
+    const prevRows = this.#rows;
+    const sameColumns = columns === this.#cols;
+    this.#rows = rows;
+    this.#cols = columns;
+    this.#provider = null;
+    this.#extended = null;
     // Without an evaluator nothing is cached, so only the index maps go
-    if (!this.evaluator?.dataChanged(prevRows, rows, columns, sameColumns)) this.frame = null;
+    if (!this.#evaluator?.dataChanged(prevRows, rows, columns, sameColumns)) this.#frame = null;
   }
 
   /** Sets what the user sees: the visible rows in order and the visible columns in order. */
   setView(rows: GridRow<T>[], columns: ColumnDef<T>[]): void {
-    if (rows === this.viewInput && columns === this.viewCols) return;
-    this.viewInput = rows;
+    if (rows === this.#viewInput && columns === this.#viewCols) return;
+    this.#viewInput = rows;
     const isRecord = (r: GridRow<T>): boolean => r.kind !== 'group' && r.kind !== 'detail' && r.kind !== 'loading';
     // A1 counts records, so group headers, detail panels and loading rows take no number
-    this.viewRows = rows.every(isRecord) ? rows : rows.filter(isRecord);
-    this.viewCols = columns;
-    this.viewMaps = null;
+    this.#viewRows = rows.every(isRecord) ? rows : rows.filter(isRecord);
+    this.#viewCols = columns;
+    this.#viewMaps = null;
   }
 
   /** Keeps references working when a row key is swapped for another. */
   alias(oldId: RowId, newId: RowId): void {
-    for (const [k, v] of this.aliases) if (String(v) === String(oldId)) this.aliases.set(k, newId);
-    this.aliases.set(String(oldId), newId);
-    this.frame = null;
-    this.viewMaps = null;
-    this.provider = null;
-    this.extended = null;
-    this.reset();
+    for (const [k, v] of this.#aliases) if (String(v) === String(oldId)) this.#aliases.set(k, newId);
+    this.#aliases.set(String(oldId), newId);
+    this.#frame = null;
+    this.#viewMaps = null;
+    this.#provider = null;
+    this.#extended = null;
+    this.#reset();
   }
 
   /**
@@ -430,9 +430,9 @@ export class FormulaSheet<T = Record<string, unknown>> {
    * something outside the rows changed, so every cached result goes.
    */
   setEpoch(version: number): void {
-    if (version === this.epoch) return;
-    this.epoch = version;
-    this.reset();
+    if (version === this.#epoch) return;
+    this.#epoch = version;
+    this.#reset();
   }
 
   /**
@@ -440,32 +440,32 @@ export class FormulaSheet<T = Record<string, unknown>> {
    * cannot see has changed, such as another sheet or a value getter that reads outside the rows.
    */
   invalidateAll(): void {
-    this.reset();
+    this.#reset();
   }
 
   /** Lets a replaced row key find the row that now holds it */
-  private withAliases(maps: ViewMaps): ViewMaps {
-    for (const [oldId, newId] of this.aliases) {
+  #withAliases(maps: ViewMaps): ViewMaps {
+    for (const [oldId, newId] of this.#aliases) {
       const at = maps.rowIndex.get(String(newId));
       if (at !== undefined && !maps.rowIndex.has(oldId)) maps.rowIndex.set(oldId, at);
     }
     return maps;
   }
 
-  private getFrame(): DataFrame {
-    if (!this.frame) {
-      const maps = this.withAliases(indexMaps(this.rows, this.cols));
-      this.frame = { ...maps, text: new Map() };
+  #getFrame(): DataFrame {
+    if (!this.#frame) {
+      const maps = this.#withAliases(indexMaps(this.#rows, this.#cols));
+      this.#frame = { ...maps, text: new Map() };
     }
-    return this.frame;
+    return this.#frame;
   }
 
-  private getViewMaps(): ViewMaps {
-    if (!this.viewMaps) this.viewMaps = this.withAliases(indexMaps(this.viewRows, this.viewCols));
-    return this.viewMaps;
+  #getViewMaps(): ViewMaps {
+    if (!this.#viewMaps) this.#viewMaps = this.#withAliases(indexMaps(this.#viewRows, this.#viewCols));
+    return this.#viewMaps;
   }
 
-  private rawFormulaText(row: GridRow<T>, col: ColumnDef<T>): string | undefined {
+  #rawFormulaText(row: GridRow<T>, col: ColumnDef<T>): string | undefined {
     const mapped = row.formulas?.[col.key];
     const raw = mapped ?? getCellValue(row, col);
     return typeof raw === 'string' && raw.charCodeAt(0) === 61 ? raw : undefined;
@@ -473,21 +473,21 @@ export class FormulaSheet<T = Record<string, unknown>> {
 
   /** The formula in a cell with every reference bound, or undefined when the cell holds none. */
   boundFormula(row: GridRow<T>, col: ColumnDef<T>): string | undefined {
-    const stored = this.rawFormulaText(row, col);
-    if (stored === undefined || this.positional) return stored;
-    let clean = this.plain.get(stored);
+    const stored = this.#rawFormulaText(row, col);
+    if (stored === undefined || this.#positional) return stored;
+    let clean = this.#plain.get(stored);
     if (clean === undefined) {
       clean = !hasPlainRef(stored);
-      if (this.plain.size >= 20_000) this.plain.clear();
-      this.plain.set(stored, clean);
+      if (this.#plain.size >= 20_000) this.#plain.clear();
+      this.#plain.set(stored, clean);
     }
     if (clean) return stored;
     const key = ownerKey(row.id, col.key);
-    const hit = this.loaded.get(key);
+    const hit = this.#loaded.get(key);
     if (hit && hit.source === stored) return hit.bound;
     // Loaded or API written text counts positions in data order and columns in definition order.
-    const bound = bindFormulaReferences(stored, this.rows, this.cols);
-    this.loaded.set(key, { source: stored, bound });
+    const bound = bindFormulaReferences(stored, this.#rows, this.#cols);
+    this.#loaded.set(key, { source: stored, bound });
     return bound;
   }
 
@@ -495,13 +495,13 @@ export class FormulaSheet<T = Record<string, unknown>> {
   bindLoaded(rows: ReadonlyArray<GridRow<T>>): void {
     for (const row of rows) {
       if (row.kind === 'group' || row.kind === 'detail') continue;
-      for (const col of this.cols) this.boundFormula(row, col);
+      for (const col of this.#cols) this.boundFormula(row, col);
     }
   }
 
   /** Reads typed `A1` text against the current view and returns the text to store. */
   bind(typed: string): string {
-    return bindFormulaReferences(typed, this.viewRows, this.viewCols);
+    return bindFormulaReferences(typed, this.#viewRows, this.#viewCols);
   }
 
   /** The text to store for a cell that already holds a formula, for comparing with a new entry. */
@@ -513,27 +513,27 @@ export class FormulaSheet<T = Record<string, unknown>> {
   display(row: GridRow<T>, col: ColumnDef<T>): unknown {
     const bound = this.boundFormula(row, col);
     if (bound === undefined) return row.formulas?.[col.key] ?? getCellValue(row, col);
-    return bindingToText(bound, this.getViewMaps(), false, this.getFrame());
+    return bindingToText(bound, this.#getViewMaps(), false, this.#getFrame());
   }
 
-  private dataText(bound: string): string {
-    const frame = this.getFrame();
+  #dataText(bound: string): string {
+    const frame = this.#getFrame();
     let text = frame.text.get(bound);
     if (text === undefined) {
       text = bindingToText(bound, frame, true);
-      if (this.names.size > 0) text = this.expandNames(text, frame);
+      if (this.#names.size > 0) text = this.#expandNames(text, frame);
       frame.text.set(bound, text);
     }
     return text;
   }
 
   /** Replaces each defined name outside strings and function calls with the range it stands for */
-  private expandNames(text: string, maps: ViewMaps): string {
+  #expandNames(text: string, maps: ViewMaps): string {
     let out = '';
     let at = 0;
     for (const m of text.matchAll(SCAN_RE)) {
       if (m[0].length === 0 || !/^[A-Za-z_]/.test(m[0]) || m[1] !== undefined || m[5] !== undefined || m[9] !== undefined || m[13] !== undefined) continue;
-      const hit = this.names.get(m[0].toUpperCase());
+      const hit = this.#names.get(m[0].toUpperCase());
       if (!hit) continue;
       const start = m.index ?? 0;
       const end = start + m[0].length;
@@ -553,22 +553,22 @@ export class FormulaSheet<T = Record<string, unknown>> {
    */
   setNames(names: Record<string, string> | undefined): void {
     const key = names ? JSON.stringify(names) : '';
-    if (key === this.namesInput) return;
-    this.namesInput = key;
-    this.names.clear();
+    if (key === this.#namesInput) return;
+    this.#namesInput = key;
+    this.#names.clear();
     for (const [name, range] of Object.entries(names ?? {})) {
       if (!isValidRangeName(name) || !NAME_RANGE.test(range)) continue;
-      const bound = this.positional ? range.trim() : this.bind('=' + range.trim()).slice(1);
-      if (!bound.includes('#REF!')) this.names.set(name.toUpperCase(), { name, bound });
+      const bound = this.#positional ? range.trim() : this.bind('=' + range.trim()).slice(1);
+      if (!bound.includes('#REF!')) this.#names.set(name.toUpperCase(), { name, bound });
     }
-    this.namesChanged();
+    this.#namesChanged();
   }
 
-  private namesChanged(): void {
-    this.frame = null;
-    this.provider = null;
-    this.extended = null;
-    this.reset();
+  #namesChanged(): void {
+    this.#frame = null;
+    this.#provider = null;
+    this.#extended = null;
+    this.#reset();
   }
 
   /**
@@ -576,11 +576,11 @@ export class FormulaSheet<T = Record<string, unknown>> {
    * holds no formula. This is the text the engine evaluates and what another sheet reads.
    */
   formulaTextAt(rowIndex: number, colIndex: number): string | undefined {
-    const row = this.rows[rowIndex];
-    const col = this.cols[colIndex];
+    const row = this.#rows[rowIndex];
+    const col = this.#cols[colIndex];
     if (!row || !col) return undefined;
     const bound = this.boundFormula(row, col);
-    return bound === undefined ? undefined : this.dataText(bound);
+    return bound === undefined ? undefined : this.#dataText(bound);
   }
 
   /**
@@ -588,21 +588,21 @@ export class FormulaSheet<T = Record<string, unknown>> {
    * use it to read this one. Give the sheet its current data with `setData` first.
    */
   dataProvider(): FormulaCellProvider {
-    return this.getBaseProvider();
+    return this.#getBaseProvider();
   }
 
-  private getProvider(): FormulaCellProvider {
-    if (!this.extend) return this.getBaseProvider();
-    return (this.extended ??= this.extend(this.getBaseProvider()));
+  #getProvider(): FormulaCellProvider {
+    if (!this.#extend) return this.#getBaseProvider();
+    return (this.#extended ??= this.#extend(this.#getBaseProvider()));
   }
 
-  private getBaseProvider(): FormulaCellProvider {
-    if (!this.provider) {
-      const rows = this.rows;
-      const cols = this.cols;
-      this.provider = {
+  #getBaseProvider(): FormulaCellProvider {
+    if (!this.#provider) {
+      const rows = this.#rows;
+      const cols = this.#cols;
+      this.#provider = {
         getRawCellValue: (r, c) => {
-          if (this.evaluator?.servable(r, c)) return this.evaluator.value(r, c);
+          if (this.#evaluator?.servable(r, c)) return this.#evaluator.value(r, c);
           const row = rows[r];
           const col = cols[c];
           return row && col ? getCellValue(row, col) : undefined;
@@ -612,21 +612,21 @@ export class FormulaSheet<T = Record<string, unknown>> {
           const col = cols[c];
           if (!row || !col) return undefined;
           // A cached result stands in for the formula, so a dependent reads it as a plain value
-          if (this.evaluator?.servable(r, c)) return undefined;
+          if (this.#evaluator?.servable(r, c)) return undefined;
           const bound = this.boundFormula(row, col);
-          return bound === undefined ? undefined : this.dataText(bound);
+          return bound === undefined ? undefined : this.#dataText(bound);
         },
         getUsedRange: () => ({ rows: rows.length, cols: cols.length }),
       };
     }
-    return this.provider;
+    return this.#provider;
   }
 
   /** The value of a cell. A formula is evaluated, and a failure comes back as a `FormulaError`. */
   evaluate(row: GridRow<T>, col: ColumnDef<T>): unknown {
     const bound = this.boundFormula(row, col);
     if (bound === undefined) return row.formulas?.[col.key] ?? getCellValue(row, col);
-    return this.evaluator ? this.evaluator.evaluate(row, col, bound) : FORMULA_PENDING;
+    return this.#evaluator ? this.#evaluator.evaluate(row, col, bound) : FORMULA_PENDING;
   }
 
   /**
@@ -636,7 +636,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
    */
   forExport(rows: GridRow<T>[], columns: ColumnDef<T>[]): GridRow<T>[] {
     const laid = rows.filter((r) => r.kind !== 'detail' && r.kind !== 'loading');
-    const maps = this.withAliases(indexMaps(laid, columns));
+    const maps = this.#withAliases(indexMaps(laid, columns));
     return rows.map((row) => {
       if (row.kind === 'detail' || row.kind === 'loading' || row.data == null) return row;
       let formulas: Record<string, string> | undefined;
@@ -646,7 +646,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
         if (bound === undefined) continue;
         let text = bindingToText(bound, maps, true);
         // A file has no names of ours, so they go out as the ranges they stand for
-        if (this.names.size > 0) text = this.expandNames(text, maps);
+        if (this.#names.size > 0) text = this.#expandNames(text, maps);
         const field = col.field ?? col.key;
         const own = row.data as Record<string, unknown>;
         formulas ??= { ...row.formulas };

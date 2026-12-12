@@ -264,136 +264,139 @@ function refInfoOf(node: ASTNode): FormulaRefInfo | null {
 }
 
 class Parser {
-  private pos = 0;
-  constructor(private tokens: Token[]) {}
+  #pos = 0;
+  readonly #tokens: Token[];
 
-  private peek(): Token {
-    return this.tokens[this.pos] ?? { type: 'EOF', value: '' };
+  constructor(tokens: Token[]) {
+    this.#tokens = tokens;}
+
+  #peek(): Token {
+    return this.#tokens[this.#pos] ?? { type: 'EOF', value: '' };
   }
 
-  private consume(): Token {
-    return this.tokens[this.pos++] ?? { type: 'EOF', value: '' };
+  #consume(): Token {
+    return this.#tokens[this.#pos++] ?? { type: 'EOF', value: '' };
   }
 
   public parse(): ASTNode {
-    const expr = this.parseComparison();
-    if (this.peek().type !== 'EOF') {
-      throw new FormulaError('#ERROR!', `Unexpected token: ${this.peek().value}`);
+    const expr = this.#parseComparison();
+    if (this.#peek().type !== 'EOF') {
+      throw new FormulaError('#ERROR!', `Unexpected token: ${this.#peek().value}`);
     }
     return expr;
   }
 
-  private parseComparison(): ASTNode {
-    let left = this.parseConcat();
-    while (this.peek().type === 'OP' && COMPARISON_OPS.includes(this.peek().value)) {
-      const op = this.consume().value;
-      const right = this.parseConcat();
+  #parseComparison(): ASTNode {
+    let left = this.#parseConcat();
+    while (this.#peek().type === 'OP' && COMPARISON_OPS.includes(this.#peek().value)) {
+      const op = this.#consume().value;
+      const right = this.#parseConcat();
       left = { type: 'Binary', op, left, right };
     }
     return left;
   }
 
-  private parseConcat(): ASTNode {
-    let left = this.parseAdditive();
-    while (this.peek().type === 'OP' && this.peek().value === '&') {
-      const op = this.consume().value;
-      const right = this.parseAdditive();
+  #parseConcat(): ASTNode {
+    let left = this.#parseAdditive();
+    while (this.#peek().type === 'OP' && this.#peek().value === '&') {
+      const op = this.#consume().value;
+      const right = this.#parseAdditive();
       left = { type: 'Binary', op, left, right };
     }
     return left;
   }
 
-  private parseAdditive(): ASTNode {
-    let left = this.parseMultiplicative();
-    while (this.peek().type === 'OP' && (this.peek().value === '+' || this.peek().value === '-')) {
-      const op = this.consume().value;
-      const right = this.parseMultiplicative();
+  #parseAdditive(): ASTNode {
+    let left = this.#parseMultiplicative();
+    while (this.#peek().type === 'OP' && (this.#peek().value === '+' || this.#peek().value === '-')) {
+      const op = this.#consume().value;
+      const right = this.#parseMultiplicative();
       left = { type: 'Binary', op, left, right };
     }
     return left;
   }
 
-  private parseMultiplicative(): ASTNode {
-    let left = this.parsePower();
-    while (this.peek().type === 'OP' && (this.peek().value === '*' || this.peek().value === '/')) {
-      const op = this.consume().value;
-      const right = this.parsePower();
+  #parseMultiplicative(): ASTNode {
+    let left = this.#parsePower();
+    while (this.#peek().type === 'OP' && (this.#peek().value === '*' || this.#peek().value === '/')) {
+      const op = this.#consume().value;
+      const right = this.#parsePower();
       left = { type: 'Binary', op, left, right };
     }
     return left;
   }
 
   /** Excel binds unary minus tighter than ^ (so -2^2 = 4) and ^ is left associative. */
-  private parsePower(): ASTNode {
-    let left = this.parseUnary();
-    while (this.peek().type === 'OP' && this.peek().value === '^') {
-      const op = this.consume().value;
-      const right = this.parseUnary();
+  #parsePower(): ASTNode {
+    let left = this.#parseUnary();
+    while (this.#peek().type === 'OP' && this.#peek().value === '^') {
+      const op = this.#consume().value;
+      const right = this.#parseUnary();
       left = { type: 'Binary', op, left, right };
     }
     return left;
   }
 
-  private parseUnary(): ASTNode {
-    if (this.peek().type === 'OP' && (this.peek().value === '+' || this.peek().value === '-')) {
-      const op = this.consume().value;
-      return { type: 'Unary', op, expr: this.parseUnary() };
+  #parseUnary(): ASTNode {
+    if (this.#peek().type === 'OP' && (this.#peek().value === '+' || this.#peek().value === '-')) {
+      const op = this.#consume().value;
+      return { type: 'Unary', op, expr: this.#parseUnary() };
     }
-    return this.parsePostfix();
+    return this.#parsePostfix();
   }
 
-  private parsePostfix(): ASTNode {
-    let node = this.parsePrimary();
-    while (this.peek().type === 'OP' && this.peek().value === '%') {
-      this.consume();
+  #parsePostfix(): ASTNode {
+    let node = this.#parsePrimary();
+    while (this.#peek().type === 'OP' && this.#peek().value === '%') {
+      this.#consume();
       node = { type: 'Percent', expr: node };
     }
     return node;
   }
 
-  private parseArgs(): ASTNode[] {
+  #parseArgs(): ASTNode[] {
     const args: ASTNode[] = [];
-    const empty = (): boolean => this.peek().type === 'COMMA' || this.peek().type === 'RPAREN';
-    if (this.peek().type === 'RPAREN') return args;
-    args.push(empty() ? { type: 'Empty' } : this.parseComparison());
-    while (this.peek().type === 'COMMA') {
-      this.consume();
-      args.push(empty() ? { type: 'Empty' } : this.parseComparison());
+    const empty = (): boolean => this.#peek().type === 'COMMA' || this.#peek().type === 'RPAREN';
+    if (this.#peek().type === 'RPAREN') return args;
+    args.push(empty() ? { type: 'Empty' } : this.#parseComparison());
+    while (this.#peek().type === 'COMMA') {
+      this.#consume();
+      args.push(empty() ? { type: 'Empty' } : this.#parseComparison());
     }
     return args;
   }
 
-  private isWholeRowAt(p: number): boolean {
-    const a = this.tokens[p];
-    const b = this.tokens[p + 2];
+  #isWholeRowAt(p: number): boolean {
+    const a = this.#tokens[p];
+    const b = this.#tokens[p + 2];
     const rowTok = (t: Token | undefined): boolean => t !== undefined && ((t.type === 'NUMBER' && /^\d+$/.test(t.value)) || (t.type === 'IDENT' && /^\$\d+$/.test(t.value)));
-    return this.tokens[p + 1]?.type === 'COLON' && rowTok(a) && rowTok(b);
+    return this.#tokens[p + 1]?.type === 'COLON' && rowTok(a) && rowTok(b);
   }
 
   /** Parses a cell, range, whole column or whole row reference at the cursor, or returns null and consumes nothing. */
-  private tryParseRef(sheet: string | undefined): ASTNode | null {
-    const tok = this.peek();
+  #tryParseRef(sheet: string | undefined): ASTNode | null {
+    const tok = this.#peek();
     const withSheet = <T extends ASTNode>(n: T): T => (sheet === undefined ? n : { ...n, sheet });
     if (tok.type === 'CELL') {
-      this.consume();
+      this.#consume();
       const start = parseCellRef(tok.value) as CellCoord;
-      if (this.peek().type === 'COLON') {
-        this.consume();
-        const endTok = this.consume();
+      if (this.#peek().type === 'COLON') {
+        this.#consume();
+        const endTok = this.#consume();
         const end = endTok.type === 'CELL' ? parseCellRef(endTok.value) : null;
         if (!end) throw new FormulaError('#REF!', `Invalid range end: ${endTok.value}`);
         return withSheet({ type: 'Range', start, end });
       }
       return withSheet({ type: 'Cell', ref: start });
     }
-    if (tok.type === 'IDENT' && this.tokens[this.pos + 1]?.type === 'COLON') {
-      const endTok = this.tokens[this.pos + 2];
+    if (tok.type === 'IDENT' && this.#tokens[this.#pos + 1]?.type === 'COLON') {
+      const endTok = this.#tokens[this.#pos + 2];
       const colRe = /^\$?[A-Z]+$/;
       if (colRe.test(tok.value) && endTok?.type === 'IDENT' && colRe.test(endTok.value)) {
         const c1 = colLetterToIndex(tok.value.replace('$', ''));
         const c2 = colLetterToIndex(endTok.value.replace('$', ''));
         if (c1 > MAX_COL || c2 > MAX_COL) throw new FormulaError('#REF!', 'Column out of range');
-        this.pos += 3;
+        this.#pos += 3;
         return withSheet({
           type: 'Range',
           start: { col: c1, row: 0, absCol: tok.value[0] === '$', absRow: true },
@@ -402,12 +405,12 @@ class Parser {
         });
       }
     }
-    if ((tok.type === 'NUMBER' || tok.type === 'IDENT') && this.isWholeRowAt(this.pos)) {
-      const endTok = this.tokens[this.pos + 2];
+    if ((tok.type === 'NUMBER' || tok.type === 'IDENT') && this.#isWholeRowAt(this.#pos)) {
+      const endTok = this.#tokens[this.#pos + 2];
       const r1 = parseInt(tok.value.replace('$', ''), 10) - 1;
       const r2 = parseInt(endTok.value.replace('$', ''), 10) - 1;
       if (r1 < 0 || r2 < 0 || r1 > MAX_ROW || r2 > MAX_ROW) throw new FormulaError('#REF!', 'Row out of range');
-      this.pos += 3;
+      this.#pos += 3;
       return withSheet({
         type: 'Range',
         start: { col: 0, row: r1, absCol: true, absRow: tok.value[0] === '$' },
@@ -418,48 +421,48 @@ class Parser {
     return null;
   }
 
-  private parsePrimary(): ASTNode {
-    const tok = this.peek();
+  #parsePrimary(): ASTNode {
+    const tok = this.#peek();
 
-    if (tok.type === 'NUMBER' && !this.isWholeRowAt(this.pos)) {
-      this.consume();
+    if (tok.type === 'NUMBER' && !this.#isWholeRowAt(this.#pos)) {
+      this.#consume();
       return { type: 'Number', value: parseFloat(tok.value) };
     }
     if (tok.type === 'STRING') {
-      this.consume();
+      this.#consume();
       return { type: 'String', value: tok.value };
     }
     if (tok.type === 'ERRLIT') {
-      this.consume();
+      this.#consume();
       return { type: 'Error', code: tok.value as FormulaErrorCode };
     }
     if (tok.type === 'BOOLEAN') {
-      this.consume();
+      this.#consume();
       // TRUE() and FALSE() are valid function forms
-      if (this.peek().type === 'LPAREN' && this.tokens[this.pos + 1]?.type === 'RPAREN') {
-        this.pos += 2;
+      if (this.#peek().type === 'LPAREN' && this.#tokens[this.#pos + 1]?.type === 'RPAREN') {
+        this.#pos += 2;
       }
       return { type: 'Boolean', value: tok.value === 'TRUE' };
     }
     if (tok.type === 'SHEET') {
-      this.consume();
-      const ref = this.tryParseRef(tok.value);
+      this.#consume();
+      const ref = this.#tryParseRef(tok.value);
       if (!ref) throw new FormulaError('#REF!', `Invalid reference after sheet name: ${tok.value}`);
       return ref;
     }
     {
-      const ref = this.tryParseRef(undefined);
+      const ref = this.#tryParseRef(undefined);
       if (ref) return ref;
     }
     if (tok.type === 'IDENT') {
-      this.consume();
-      if (this.peek().type === 'LPAREN') {
-        this.consume();
-        const args = this.parseArgs();
-        if (this.peek().type !== 'RPAREN') {
+      this.#consume();
+      if (this.#peek().type === 'LPAREN') {
+        this.#consume();
+        const args = this.#parseArgs();
+        if (this.#peek().type !== 'RPAREN') {
           throw new FormulaError('#ERROR!', 'Expected closing parenthesis');
         }
-        this.consume();
+        this.#consume();
         let refs: Array<FormulaRefInfo | null> | null = null;
         for (let i = 0; i < args.length; i++) {
           const info = refInfoOf(args[i]);
@@ -473,27 +476,27 @@ class Parser {
       throw new FormulaError('#NAME?', `Unknown identifier: ${tok.value}`);
     }
     if (tok.type === 'LPAREN') {
-      this.consume();
-      const expr = this.parseComparison();
-      if (this.peek().type !== 'RPAREN') {
+      this.#consume();
+      const expr = this.#parseComparison();
+      if (this.#peek().type !== 'RPAREN') {
         throw new FormulaError('#ERROR!', 'Unmatched parenthesis');
       }
-      this.consume();
+      this.#consume();
       return expr;
     }
     if (tok.type === 'LBRACE') {
-      this.consume();
+      this.#consume();
       const rows: ASTNode[][] = [[]];
       for (;;) {
-        rows[rows.length - 1].push(this.parseComparison());
-        const next = this.peek();
+        rows[rows.length - 1].push(this.#parseComparison());
+        const next = this.#peek();
         if (next.type === 'COMMA') {
-          this.consume();
+          this.#consume();
         } else if (next.type === 'SEMI') {
-          this.consume();
+          this.#consume();
           rows.push([]);
         } else if (next.type === 'RBRACE') {
-          this.consume();
+          this.#consume();
           break;
         } else {
           throw new FormulaError('#ERROR!', 'Malformed array constant');
@@ -3009,23 +3012,23 @@ export function isSelfContainedFormula(formula: string): boolean {
  * circular reference detection, memoised evaluation and custom function registration.
  */
 export class FormulaEngine {
-  private functions: Record<string, FormulaFunction> = { ...BUILTIN_FORMULA_FUNCTIONS };
-  private astCache = new Map<string, ASTNode>();
+  #functions: Record<string, FormulaFunction> = { ...BUILTIN_FORMULA_FUNCTIONS };
+  #astCache = new Map<string, ASTNode>();
   /** dependency graph: cellKey -> Set of cellKeys it depends on */
-  private dependencies = new Map<string, Set<string>>();
+  #dependencies = new Map<string, Set<string>>();
   /** reverse graph: cellKey -> Set of cellKeys that depend on it */
-  private dependents = new Map<string, Set<string>>();
+  #dependents = new Map<string, Set<string>>();
   /** memo shared across evaluate() calls while a pass is open */
-  private passMemo: Map<number, unknown> | null = null;
-  private passProvider: FormulaCellProvider | null = null;
-  private passShared: SheetShared | null = null;
+  #passMemo: Map<number, unknown> | null = null;
+  #passProvider: FormulaCellProvider | null = null;
+  #passShared: SheetShared | null = null;
   /** cells whose formula calls OFFSET or INDIRECT, so their precedents are only known at evaluation time */
-  private volatileCells = new Set<string>();
+  #volatileCells = new Set<string>();
   /** whole row and whole column references per cell, which cannot be listed one cell at a time */
-  private wholeRefs = new Map<string, WholeRef[]>();
+  #wholeRefs = new Map<string, WholeRef[]>();
   /** the same references grouped by bounds, so many formulas sharing one reference cost one check per edit */
-  private wholeIndex = new Map<string, { ref: WholeRef; origins: Set<string> }>();
-  private volatileNames = new Set<string>(VOLATILE_FUNCTIONS);
+  #wholeIndex = new Map<string, { ref: WholeRef; origins: Set<string> }>();
+  #volatileNames = new Set<string>(VOLATILE_FUNCTIONS);
 
   /**
    * Counters for callers that cache results. `evaluations` counts formula bodies evaluated,
@@ -3040,7 +3043,7 @@ export class FormulaEngine {
    * array, whose collected value is only the first element.
    */
   public arrayCells: Set<number> = new Set();
-  private collecting: Map<number, unknown> | null = null;
+  #collecting: Map<number, unknown> | null = null;
 
   constructor() {
     // A formula sheet finds its evaluator here, so the grid does not load it before formulas
@@ -3050,14 +3053,14 @@ export class FormulaEngine {
   /** Pass `volatile: true` for a function whose result can change between calls with the same arguments. */
   public registerFunction(name: string, fn: FormulaFunction, options?: { volatile?: boolean }): void {
     const key = name.toUpperCase();
-    this.functions[key] = fn;
-    if (options?.volatile) this.volatileNames.add(key);
-    else if (!VOLATILE_FUNCTIONS.includes(key)) this.volatileNames.delete(key);
+    this.#functions[key] = fn;
+    if (options?.volatile) this.#volatileNames.add(key);
+    else if (!VOLATILE_FUNCTIONS.includes(key)) this.#volatileNames.delete(key);
     this.stats.functionsVersion++;
   }
 
   public getRegisteredFunctions(): string[] {
-    return Object.keys(this.functions).sort();
+    return Object.keys(this.#functions).sort();
   }
 
   /**
@@ -3067,18 +3070,18 @@ export class FormulaEngine {
    * Without a pass every evaluate() call uses its own short lived memo, which is always correct.
    */
   public beginPass(): void {
-    this.passMemo = new Map();
-    this.passProvider = null;
-    this.passShared = null;
+    this.#passMemo = new Map();
+    this.#passProvider = null;
+    this.#passShared = null;
   }
 
   public endPass(): void {
-    this.passMemo = null;
-    this.passProvider = null;
-    this.passShared = null;
+    this.#passMemo = null;
+    this.#passProvider = null;
+    this.#passShared = null;
   }
 
-  private dayFirst = false;
+  #dayFirst = false;
 
   /**
    * Set the locale that decides how numeric dates are read. In a day-first locale `3/5/2024` is
@@ -3087,26 +3090,26 @@ export class FormulaEngine {
    */
   public setLocale(locale: string | undefined): void {
     const next = isDayFirst(locale);
-    if (next === this.dayFirst) return;
-    this.dayFirst = next;
+    if (next === this.#dayFirst) return;
+    this.#dayFirst = next;
     this.invalidate();
   }
 
   /** Discards memoised results. Safe to call at any time. */
   public invalidate(): void {
-    this.passMemo?.clear();
-    this.passProvider = null;
-    this.passShared = null;
+    this.#passMemo?.clear();
+    this.#passProvider = null;
+    this.#passShared = null;
   }
 
   public parse(formula: string): ASTNode {
     const body = formula.startsWith('=') ? formula.slice(1) : formula;
-    const cached = this.astCache.get(body);
+    const cached = this.#astCache.get(body);
     if (cached) return cached;
     const tokens = tokenize(body);
     const ast = new Parser(tokens).parse();
-    if (this.astCache.size >= 20_000) this.astCache.clear();
-    this.astCache.set(body, ast);
+    if (this.#astCache.size >= 20_000) this.#astCache.clear();
+    this.#astCache.set(body, ast);
     return ast;
   }
 
@@ -3160,7 +3163,7 @@ export class FormulaEngine {
   /** Whole row and whole column references in a formula, as inclusive bounds with the grid limits as open ends. */
   public extractWholeReferences(formula: string): WholeRef[] {
     const out: WholeRef[] = [];
-    this.walk(this.parse(formula), (node) => {
+    this.#walk(this.parse(formula), (node) => {
       if (node.type === 'Range' && node.whole) {
         out.push({
           sheet: node.sheet,
@@ -3177,46 +3180,46 @@ export class FormulaEngine {
   /** True when the formula calls OFFSET or INDIRECT, which can read any cell. Overridden functions do not count. */
   public isVolatile(formula: string): boolean {
     let found = false;
-    this.walk(this.parse(formula), (node) => {
-      if (node.type === 'Call' && REFERENCE_FUNCTIONS.has(node.name) && !this.functions[node.name]) {
+    this.#walk(this.parse(formula), (node) => {
+      if (node.type === 'Call' && REFERENCE_FUNCTIONS.has(node.name) && !this.#functions[node.name]) {
         found = true;
       }
     });
     return found;
   }
 
-  private walk(node: ASTNode, fn: (n: ASTNode) => void): void {
+  #walk(node: ASTNode, fn: (n: ASTNode) => void): void {
     fn(node);
     switch (node.type) {
       case 'Unary':
       case 'Percent':
-        this.walk(node.expr, fn);
+        this.#walk(node.expr, fn);
         break;
       case 'Binary':
-        this.walk(node.left, fn);
-        this.walk(node.right, fn);
+        this.#walk(node.left, fn);
+        this.#walk(node.right, fn);
         break;
       case 'Call':
-        for (const arg of node.args) this.walk(arg, fn);
+        for (const arg of node.args) this.#walk(arg, fn);
         break;
       case 'Array':
-        for (const row of node.rows) for (const item of row) this.walk(item, fn);
+        for (const row of node.rows) for (const item of row) this.#walk(item, fn);
         break;
       default:
         break;
     }
   }
 
-  private dropWholeRefs(key: string): void {
-    const old = this.wholeRefs.get(key);
+  #dropWholeRefs(key: string): void {
+    const old = this.#wholeRefs.get(key);
     if (!old) return;
-    this.wholeRefs.delete(key);
+    this.#wholeRefs.delete(key);
     for (const w of old) {
       const id = `${w.sheet?.toLowerCase() ?? ''}|${w.row1}|${w.col1}|${w.row2}|${w.col2}`;
-      const entry = this.wholeIndex.get(id);
+      const entry = this.#wholeIndex.get(id);
       if (!entry) continue;
       entry.origins.delete(key);
-      if (entry.origins.size === 0) this.wholeIndex.delete(id);
+      if (entry.origins.size === 0) this.#wholeIndex.delete(id);
     }
   }
 
@@ -3271,36 +3274,36 @@ export class FormulaEngine {
 
   public updateDependencies(row: number, col: number, formula: string | undefined): void {
     const key = cellKey(row, col);
-    this.volatileCells.delete(key);
-    this.dropWholeRefs(key);
+    this.#volatileCells.delete(key);
+    this.#dropWholeRefs(key);
     // Remove old edges
-    const oldDeps = this.dependencies.get(key);
+    const oldDeps = this.#dependencies.get(key);
     if (oldDeps) {
       for (const dep of oldDeps) {
-        this.dependents.get(dep)?.delete(key);
+        this.#dependents.get(dep)?.delete(key);
       }
-      this.dependencies.delete(key);
+      this.#dependencies.delete(key);
     }
 
     if (!formula || !formula.startsWith('=')) return;
 
     try {
       const nextDeps = new Set(this.extractDependencies(formula));
-      if (this.isVolatile(formula)) this.volatileCells.add(key);
+      if (this.isVolatile(formula)) this.#volatileCells.add(key);
       const whole = this.extractWholeReferences(formula);
       if (whole.length > 0) {
-        this.wholeRefs.set(key, whole);
+        this.#wholeRefs.set(key, whole);
         for (const w of whole) {
           const id = `${w.sheet?.toLowerCase() ?? ''}|${w.row1}|${w.col1}|${w.row2}|${w.col2}`;
-          let entry = this.wholeIndex.get(id);
-          if (!entry) this.wholeIndex.set(id, (entry = { ref: w, origins: new Set() }));
+          let entry = this.#wholeIndex.get(id);
+          if (!entry) this.#wholeIndex.set(id, (entry = { ref: w, origins: new Set() }));
           entry.origins.add(key);
         }
       }
-      this.dependencies.set(key, nextDeps);
+      this.#dependencies.set(key, nextDeps);
       for (const dep of nextDeps) {
-        if (!this.dependents.has(dep)) this.dependents.set(dep, new Set());
-        this.dependents.get(dep)!.add(key);
+        if (!this.#dependents.has(dep)) this.#dependents.set(dep, new Set());
+        this.#dependents.get(dep)!.add(key);
       }
     } catch {
       // Syntax error will surface on evaluation
@@ -3319,12 +3322,12 @@ export class FormulaEngine {
     const order: string[] = [];
 
     const covering = (k: string): string[] => {
-      if (this.wholeIndex.size === 0) return [];
+      if (this.#wholeIndex.size === 0) return [];
       const at = k.lastIndexOf('!');
       const from = at < 0 ? undefined : k.slice(0, at);
       const [r, c] = (at < 0 ? k : k.slice(at + 1)).split(':').map(Number);
       const out: string[] = [];
-      for (const { ref: w, origins } of this.wholeIndex.values()) {
+      for (const { ref: w, origins } of this.#wholeIndex.values()) {
         if (w.sheet?.toLowerCase() === from && r >= w.row1 && r <= w.row2 && c >= w.col1 && c <= w.col2) {
           for (const o of origins) out.push(o);
         }
@@ -3333,7 +3336,7 @@ export class FormulaEngine {
     };
 
     const dfs = (k: string): void => {
-      const direct = this.dependents.get(k);
+      const direct = this.#dependents.get(k);
       const extra = covering(k);
       const all: Iterable<string> = extra.length === 0 ? direct ?? [] : new Set<string>([...(direct ?? []), ...extra]);
       for (const dep of all) {
@@ -3346,7 +3349,7 @@ export class FormulaEngine {
     };
 
     dfs(startKey);
-    for (const v of this.volatileCells) {
+    for (const v of this.#volatileCells) {
       if (!visited.has(v) && v !== startKey) {
         visited.add(v);
         dfs(v);
@@ -3372,27 +3375,27 @@ export class FormulaEngine {
     if (collect) {
       // The caller wants every formula cell result, keyed by row * 2^26 + col
       memo = collect;
-      this.collecting = collect;
+      this.#collecting = collect;
       this.arrayCells = new Set();
       shared = newShared();
-    } else if (this.passMemo) {
-      if (this.passProvider !== provider) {
-        this.passMemo.clear();
-        this.passShared = null;
-        this.passProvider = provider;
+    } else if (this.#passMemo) {
+      if (this.#passProvider !== provider) {
+        this.#passMemo.clear();
+        this.#passShared = null;
+        this.#passProvider = provider;
       }
-      memo = this.passMemo;
-      shared = this.passShared ??= newShared();
+      memo = this.#passMemo;
+      shared = this.#passShared ??= newShared();
     } else {
       shared = newShared();
     }
     const cx: EvalCtx = { provider, visiting, origin, memo, sid: 0, shared };
-    const res = this.evalFormula(formula, cx, origin);
+    const res = this.#evalFormula(formula, cx, origin);
     if (memo && origin && !Array.isArray(res)) memo.set(origin.row * MEMO_COL_SPAN + origin.col, res);
     return res;
   }
 
-  private evalFormula(formula: string, cx: EvalCtx, origin?: { row: number; col: number }): unknown {
+  #evalFormula(formula: string, cx: EvalCtx, origin?: { row: number; col: number }): unknown {
     const originKey = origin ? visitKey(cx, origin.row, origin.col) : null;
     this.stats.evaluations++;
     if (originKey !== null) {
@@ -3405,11 +3408,11 @@ export class FormulaEngine {
     const prevOrigin = cx.origin;
     cx.origin = origin;
     const prevDayFirst = dayFirstActive;
-    dayFirstActive = this.dayFirst;
+    dayFirstActive = this.#dayFirst;
 
     try {
       const ast = this.parse(formula);
-      return this.evalNode(ast, cx);
+      return this.#evalNode(ast, cx);
     } catch (err) {
       if (isFormulaError(err)) return err;
       if (err instanceof RangeError) {
@@ -3424,7 +3427,7 @@ export class FormulaEngine {
     }
   }
 
-  private resolveCell(row: number, col: number, cx: EvalCtx): unknown {
+  #resolveCell(row: number, col: number, cx: EvalCtx): unknown {
     const provider = cx.provider;
     let formula = provider.getFormula?.(row, col);
     if (!formula || formula.charCodeAt(0) !== 61) {
@@ -3442,17 +3445,17 @@ export class FormulaEngine {
       return new FormulaError('#CIRC!', `Circular reference at ${cellKey(row, col)}`);
     }
     if (!cx.memo) cx.memo = new Map();
-    let res = this.evalFormula(formula, cx, { row, col });
+    let res = this.#evalFormula(formula, cx, { row, col });
     if (Array.isArray(res)) {
       res = firstOf(res);
-      if (cx.memo === this.collecting) this.arrayCells.add(memoKey);
+      if (cx.memo === this.#collecting) this.arrayCells.add(memoKey);
     }
     cx.memo.set(memoKey, res);
     return res;
   }
 
   /** Context for another sheet, or null when the provider has no such sheet. */
-  private sheetContext(name: string, cx: EvalCtx): EvalCtx | null {
+  #sheetContext(name: string, cx: EvalCtx): EvalCtx | null {
     const root = cx.rootCx ?? cx;
     const target = root.provider.resolveSheet?.(name);
     if (!target) return null;
@@ -3474,7 +3477,7 @@ export class FormulaEngine {
   }
 
   /** Reads a rectangle into a matrix. Whole row and column references are cut to the used range. */
-  private readRange(r1: number, c1: number, r2In: number, c2In: number, whole: boolean, cx: EvalCtx): unknown[][] {
+  #readRange(r1: number, c1: number, r2In: number, c2In: number, whole: boolean, cx: EvalCtx): unknown[][] {
     let r2 = r2In;
     let c2 = c2In;
     if (whole) {
@@ -3490,7 +3493,7 @@ export class FormulaEngine {
     for (let r = r1; r <= r2; r++) {
       const rowVals: unknown[] = new Array<unknown>(c2 - c1 + 1);
       for (let c = c1; c <= c2; c++) {
-        rowVals[c - c1] = this.resolveCell(r, c, cx);
+        rowVals[c - c1] = this.#resolveCell(r, c, cx);
       }
       matrix[r - r1] = rowVals;
     }
@@ -3498,18 +3501,18 @@ export class FormulaEngine {
   }
 
   /** OFFSET and INDIRECT. They read cells chosen at evaluation time, so they get the context, not values. */
-  private evalReferenceFunction(node: Extract<ASTNode, { type: 'Call' }>, cx: EvalCtx): unknown {
+  #evalReferenceFunction(node: Extract<ASTNode, { type: 'Call' }>, cx: EvalCtx): unknown {
     const args = node.args;
     const num = (n: ASTNode): number => {
-      const v = this.evalNode(n, cx);
+      const v = this.#evalNode(n, cx);
       if (v instanceof FormulaError) throw v;
       return Math.trunc(toNum(v));
     };
     if (node.name === 'INDIRECT') {
       needArgs(args, 1, 2);
-      const text = this.evalNode(args[0], cx);
+      const text = this.#evalNode(args[0], cx);
       if (text instanceof FormulaError) throw text;
-      const a1 = args.length > 1 ? this.evalNode(args[1], cx) : true;
+      const a1 = args.length > 1 ? this.#evalNode(args[1], cx) : true;
       if (a1 instanceof FormulaError) throw a1;
       if (args.length > 1 && !toBool(a1)) throw REF_ERR('R1C1 style is not supported');
       const t = firstOf(text);
@@ -3522,7 +3525,7 @@ export class FormulaEngine {
         throw e;
       }
       if (target.type !== 'Cell' && target.type !== 'Range') throw REF_ERR(`Invalid reference: ${t}`);
-      return this.evalNode(target, cx);
+      return this.#evalNode(target, cx);
     }
     needArgs(args, 3, 5);
     const base = args[0];
@@ -3537,14 +3540,14 @@ export class FormulaEngine {
     if (height < 1 || width < 1 || top < 0 || left < 0 || top + height - 1 > MAX_ROW || left + width - 1 > MAX_COL) {
       throw REF_ERR('OFFSET result is outside the grid');
     }
-    const sc = base.sheet === undefined ? cx : this.sheetContext(base.sheet, cx);
+    const sc = base.sheet === undefined ? cx : this.#sheetContext(base.sheet, cx);
     if (!sc) throw REF_ERR(`Unknown sheet: ${base.sheet}`);
     const whole = base.type === 'Range' && base.whole === true && args.length <= 3;
-    if (height === 1 && width === 1 && !whole) return this.resolveCell(top, left, sc);
-    return this.readRange(top, left, top + height - 1, left + width - 1, whole, sc);
+    if (height === 1 && width === 1 && !whole) return this.#resolveCell(top, left, sc);
+    return this.#readRange(top, left, top + height - 1, left + width - 1, whole, sc);
   }
 
-  private evalNode(node: ASTNode, cx: EvalCtx): unknown {
+  #evalNode(node: ASTNode, cx: EvalCtx): unknown {
     switch (node.type) {
       case 'Number':
         return node.value;
@@ -3557,14 +3560,14 @@ export class FormulaEngine {
       case 'Empty':
         return undefined;
       case 'Cell': {
-        const sc = node.sheet === undefined ? cx : this.sheetContext(node.sheet, cx);
+        const sc = node.sheet === undefined ? cx : this.#sheetContext(node.sheet, cx);
         if (!sc) return REF_ERR(`Unknown sheet: ${node.sheet}`);
-        return this.resolveCell(node.ref.row, node.ref.col, sc);
+        return this.#resolveCell(node.ref.row, node.ref.col, sc);
       }
       case 'Range': {
-        const sc = node.sheet === undefined ? cx : this.sheetContext(node.sheet, cx);
+        const sc = node.sheet === undefined ? cx : this.#sheetContext(node.sheet, cx);
         if (!sc) return REF_ERR(`Unknown sheet: ${node.sheet}`);
-        return this.readRange(
+        return this.#readRange(
           Math.min(node.start.row, node.end.row),
           Math.min(node.start.col, node.end.col),
           Math.max(node.start.row, node.end.row),
@@ -3574,9 +3577,9 @@ export class FormulaEngine {
         );
       }
       case 'Array':
-        return node.rows.map((row) => row.map((item) => this.evalNode(item, cx)));
+        return node.rows.map((row) => row.map((item) => this.#evalNode(item, cx)));
       case 'Unary': {
-        const val = this.evalNode(node.expr, cx);
+        const val = this.#evalNode(node.expr, cx);
         if (val instanceof FormulaError) return val;
         if (node.op === '+') return val;
         try {
@@ -3590,7 +3593,7 @@ export class FormulaEngine {
         }
       }
       case 'Percent': {
-        const val = this.evalNode(node.expr, cx);
+        const val = this.#evalNode(node.expr, cx);
         if (val instanceof FormulaError) return val;
         try {
           return mapUnary(val, (x) => (x instanceof FormulaError ? x : toNum(x) / 100));
@@ -3600,24 +3603,24 @@ export class FormulaEngine {
         }
       }
       case 'Binary': {
-        const l = this.evalNode(node.left, cx);
+        const l = this.#evalNode(node.left, cx);
         if (l instanceof FormulaError) return l;
-        const r = this.evalNode(node.right, cx);
+        const r = this.#evalNode(node.right, cx);
         if (r instanceof FormulaError) return r;
         if (Array.isArray(l) || Array.isArray(r)) return broadcastBinary(node.op, l, r);
         return safeBinary(node.op, l, r);
       }
       case 'Call':
-        return this.evalCall(node, cx);
+        return this.#evalCall(node, cx);
     }
   }
 
-  private evalCall(node: Extract<ASTNode, { type: 'Call' }>, cx: EvalCtx): unknown {
-    const fn = this.functions[node.name];
+  #evalCall(node: Extract<ASTNode, { type: 'Call' }>, cx: EvalCtx): unknown {
+    const fn = this.#functions[node.name];
     if (!fn && REFERENCE_FUNCTIONS.has(node.name)) {
       this.stats.volatile++;
       try {
-        return this.evalReferenceFunction(node, cx);
+        return this.#evalReferenceFunction(node, cx);
       } catch (e) {
         if (e instanceof FormulaError) return e;
         throw e;
@@ -3625,15 +3628,15 @@ export class FormulaEngine {
     }
     if (!fn) return new FormulaError('#NAME?', `Unknown function: ${node.name}`);
     const builtin = BUILTIN_FORMULA_FUNCTIONS[node.name] === fn;
-    if (this.volatileNames.has(node.name)) this.stats.volatile++;
+    if (this.#volatileNames.has(node.name)) this.stats.volatile++;
     try {
       if (builtin) {
         const lazy = LAZY[node.name];
-        if (lazy) return lazy(node.args, (n) => this.evalNode(n, cx));
+        if (lazy) return lazy(node.args, (n) => this.#evalNode(n, cx));
       }
       const argNodes = node.args;
       const args: unknown[] = new Array<unknown>(argNodes.length);
-      for (let i = 0; i < argNodes.length; i++) args[i] = this.evalNode(argNodes[i], cx);
+      for (let i = 0; i < argNodes.length; i++) args[i] = this.#evalNode(argNodes[i], cx);
       if (!builtin || !ERROR_TOLERANT.has(node.name)) {
         const e = firstError(args);
         if (e) return e;
