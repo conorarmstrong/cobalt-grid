@@ -271,7 +271,7 @@ const [page, setPage] = useState({ enabled: true, pageIndex: 0, pageSize: 25 });
 />
 ```
 
-When the user clicks a header, the grid calls `onSortModelChange` and keeps the old sort until you update `sortModel`. Without the value prop, the grid keeps its own state and still calls the callback. A value without a callback stays an initial value. The full list of props is in the [API reference](API.md#controlled-props).
+When the user clicks a header, the grid calls `onSortModelChange` and keeps the old sort until you update `sortModel`. Without the value prop, the grid keeps its own state and still calls the callback. A value without a callback is applied on mount and again whenever it changes, so `quickSearch={text}` from a search box outside the grid works. The full list of props is in the [API reference](API.md#controlled-props).
 
 ## Sorting
 
@@ -345,7 +345,7 @@ Rules that apply to all of them:
 
 The filter tab of the column menu takes several conditions on one column, joined by AND or OR. Add one with Add condition. They are stored as one `ColumnFilter` with `extraConditions`, see [the API](API.md#several-conditions-on-a-column). A column can offer its own conditions and its own filter tab, see [own conditions](API.md#own-conditions-and-filter-components).
 
-Compound filters combine conditions with `AND` or `OR`, nested to any depth. The built-in interface does not build them. Set one with `engine.setCompoundFilter({ logic: 'OR', conditions: [...] })`, or pass `compoundFilter` as an initial value.
+Compound filters combine conditions with `AND` or `OR`, nested to any depth. The built-in interface does not build them. Set one with `engine.setCompoundFilter({ logic: 'OR', conditions: [...] })`, or pass `compoundFilter`.
 
 ### Set filter
 
@@ -402,7 +402,7 @@ export function People() {
         rows={rows}
         columns={columns}
         enableRowSelection
-        onSelectionChanged={setSelected}
+        onSelectedRowIdsChange={setSelected}
         height={220}
       />
     </>

@@ -40,7 +40,7 @@ export interface ExportOptions {
   appendRows?: ExportExtraCell[][];
   /** CSV and XLSX: write a header row for each level of `groupHeader`. In XLSX the cells are merged. Default false. */
   groupHeaders?: boolean;
-  /** XLSX: merge the cells that `colSpan` and `rowSpan` cover. Default false. */
+  /** XLSX: merge the cells that `colSpan` and `rowSpan` cover, and write the grid's `mergedCells`. Default false. */
   mergeCells?: boolean;
   /** XLSX: freeze this many columns at the left. Default 0. */
   freezeColumns?: number;

@@ -199,7 +199,7 @@ The codemod converts only what this page documents, and only when it can check t
 - An import with no equivalent stays in place with a TODO line above it.
 - A file with syntax errors is reported and not changed.
 
-The report has two levels. "Not converted" sites need work by hand. "Converted, but check" sites were converted by a documented rule that changes behaviour, such as a generated column key, a theme class on a wrapper element, or `quickFilterText` becoming an initial value.
+The report has two levels. "Not converted" sites need work by hand. "Converted, but check" sites were converted by a documented rule that changes behaviour, such as a generated column key, a theme class on a wrapper element, or `quickFilterText` becoming `quickSearch`, which is applied again when it changes.
 
 ### Imports
 
@@ -232,7 +232,7 @@ Aliased imports keep their alias. Imports not in the table stay where they are a
 | `quickFilterText` | `quickSearch`, with a review note |
 | `onGridReady={({ api }) => ...}` | `onGridReady={(api) => ...}` |
 | `onRowClicked`, `onRowDoubleClicked` | The same names. `{ data }` stays. `rowIndex` becomes the second parameter. |
-| `onSelectionChanged` | Kept only when it takes no parameters. |
+| `onSelectionChanged` | Renamed to `onSelectedRowIdsChange`, only when it takes no parameters. |
 | `className="ag-theme-alpine"` | `theme="alpine"`. Other theme classes are reported. |
 | `rowHeight`, `loading`, `enableCharts`, `style`, `key` | Unchanged |
 
@@ -287,7 +287,7 @@ The codemod rewrites a call only when its receiver is clearly a grid API: the `a
 | `checkboxSelection` | `enableRowSelection` |
 | `hideFooter` | `showStatusBar={false}` |
 | `sortModel={[{ field, sort }]}` | `sortModel={[{ colKey, direction }]}`, for literal values |
-| `paginationModel={{ page, pageSize }}` | `pagination={{ enabled: true, pageIndex, pageSize }}`, for an object literal. The value is initial only. |
+| `paginationModel={{ page, pageSize }}` | `pagination={{ enabled: true, pageIndex, pageSize }}`, for an object literal. The value is applied again when it changes. Pair it with `onPaginationChange` to control it. |
 | `columnVisibilityModel={{ id: false }}` | `hidden: true` on that column, for an object literal |
 | `pinnedColumns={{ left: [...] }}` | `pinned` on those columns, for string literal arrays |
 | `onRowClick`, `onRowDoubleClick` | `onRowClicked`, `onRowDoubleClicked`. `({ row })` becomes `({ data: row })`. |
@@ -354,13 +354,13 @@ Every other prop, including `slots`, `slotProps`, `sx`, `filterModel`, `processR
 | `rowModelType: 'serverSide'`, `serverSideDatasource` | `serverSide` with a `ServerDataSource`. `getRows(request)` returns `{ rows, totalRows }`. |
 | `rowHeight` | `rowHeight`. A row can also carry its own `height`. |
 | `floatingFilter` | `showFloatingFilters` for the whole grid |
-| `quickFilterText` | `quickSearch` initially, `engine.setQuickSearch` later |
+| `quickFilterText` | `quickSearch`. It is applied again when it changes. Pair it with `onQuickSearchChange` to control it. |
 | `localeText` | `localeText`. The keys are different. See [localeText keys](API.md#localetext-keys). |
-| `getContextMenuItems` | `getContextMenuItems`. Your entries are appended to the built-in menu. |
+| `getContextMenuItems` | `contextMenuItems(params, defaults)`. It gets the built-in entries and returns the whole list. |
 | `statusBar` | `showStatusBar`. The content is fixed. |
 | `onGridReady({ api })` | `onGridReady(api)`, or `apiRef` |
 | `onCellValueChanged` | `onCellValueChanged(changes, source)`, with an array of `{ rowId, colKey, before, after }` |
-| `onSelectionChanged` | `onSelectionChanged(selectedRowIds)` |
+| `onSelectionChanged` | `onSelectedRowIdsChange(selectedRowIds)` |
 | `onRowClicked`, `onRowDoubleClicked` | `onRowClicked(row, rowIndex)`, `onRowDoubleClicked(row, rowIndex)` |
 | `api.applyTransaction` | `api.engine.applyTransaction`. Fields `add`, `update`, `remove`, `addIndex`, plus `merge`. |
 | `api.getSelectedRows` | `api.state.selectedRowIds`, with `api.engine.getRowById` |
@@ -386,9 +386,9 @@ Every other prop, including `slots`, `slotProps`, `sx`, `filterModel`, `processR
 | `renderHeader` | `headerRenderer(column)` |
 | `sortModel` | `sortModel`, as `{ colKey, direction }` items |
 | `filterModel` | `filters`, as `{ colKey, operator, value }` items. The operator names differ. See [Filtering](GETTING_STARTED.md#filtering). |
-| `paginationModel` | `pagination={{ enabled: true, pageIndex, pageSize }}`. Only an initial value. |
+| `paginationModel` | `pagination={{ enabled: true, pageIndex, pageSize }}`. The value is applied again when it changes. Pair it with `onPaginationChange` to control it. |
 | `checkboxSelection` | `enableRowSelection` |
-| `rowSelectionModel` | `onSelectionChanged(ids)` to read it, `engine.setSelectedRowIds(ids)` to set it |
+| `rowSelectionModel` | `selectedRowIds` and `onSelectedRowIdsChange(ids)` |
 | `processRowUpdate`, `onCellEditStop` | `onCellValueChanged(changes, source)` |
 | `columnVisibilityModel`, `hide` | `hidden`, or `engine.setColumnHidden` |
 | `pinnedColumns` | `pinned` on each column |
@@ -423,5 +423,4 @@ These are gaps in Cobalt Grid compared with what a migration might use. Each is 
 - **An unknown total.** Server-side mode needs `totalRows` in every response.
 - **Undo for transactions.** Undo and redo cover edits, paste, fill, clear, and rows added, removed or moved. Rows streamed in with `applyTransaction` are not recorded.
 - **Per-cell styles in exports.** XLSX export writes number formats, a styled header, widths and outline levels. It does not write cell colours or fonts from `cellStyle` or `cellClass`.
-- **Removing built-in menu items.** `getContextMenuItems` only adds entries.
 - **Typed dot-path fields.** `field` is typed `keyof T & string`, so a nested path needs a cast, and edits to a nested field need a `valueSetter`.
