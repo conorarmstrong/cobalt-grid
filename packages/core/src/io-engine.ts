@@ -1,13 +1,15 @@
 import { currencyDecimals } from './number-format.js';
 import { toWallClockMs } from './dates.js';
+import { assertOptionsObject } from './internal/options-guard.js';
 import { cellText, dataColumns, isSafeBigInt, objectText, readBigInt, readDateTime, readTime } from './rich-types.js';
 import { isSelfContainedFormula } from './formula-engine.js';
 import { colIndexToLetter, shiftFormulaReferences } from './formula-refs.js';
 import { ISO_DATE_RE, isAlign, parseIsoText, uniqueHeaders, type ImportWarning } from './text-io.js';
 import { groupLabel, isSkippedRow, safeCellValue, setOwn } from './text-writers.js';
 import type { ColumnDef, GridRow } from './types.js';
-import { resolveCellSpans, type CellSpanInfo } from './cell-spans.js';
-import { applyCellMerges, cellNoteKey, noteMap, type CellMerge, type CellNote } from './sheet-tools.js';
+import type { CellSpanInfo } from './cell-spans.js';
+import { applyCellMergesToIndex, resolveCellSpanIndex } from './internal/span-index.js';
+import { cellNoteKey, noteMap, type CellMerge, type CellNote } from './sheet-tools.js';
 import { groupBands, groupDepth } from './column-groups.js';
 import { isLiteralColumn, type ExportExtraCell } from './export-shaping.js';
 import { ZipStreamWriter, crc32Update } from './zip-writer.js';
@@ -996,7 +998,8 @@ function buildSheetXml<T>(
   const rowShape = { ...sheet, firstDataRow };
   // One map of every span and merge, by position among the rows written. Spans are not made at a group row
   // and a callback that fails leaves its cell unmerged.
-  let spans = new Map<string, CellSpanInfo>();
+  let spans = new Map<number, CellSpanInfo>();
+  const spanColsByRow = new Map<number, number[]>();
   if (wantSpans) {
     const kept = rows.filter((r) => !isSkippedRow(r));
     if (sheet.mergeCells === true) {
@@ -1011,12 +1014,21 @@ function buildSheetXml<T>(
               }
             }
           : undefined;
-      spans = resolveCellSpans(
+      spans = resolveCellSpanIndex(
         kept,
         columns.map((c) => (c.colSpan || c.rowSpan ? { ...c, colSpan: guard(c.colSpan), rowSpan: guard(c.rowSpan) } : c))
       );
     }
-    applyCellMerges(spans, handMerges, kept, columns);
+    applyCellMergesToIndex(spans, handMerges, kept, columns);
+    // The columns of each row that a span or merge touches, so the rows written visit those cells alone
+    const n = columns.length;
+    for (const key of spans.keys()) {
+      const r = Math.floor(key / n);
+      const list = spanColsByRow.get(r);
+      if (list) list.push(key % n);
+      else spanColsByRow.set(r, [key % n]);
+    }
+    for (const list of spanColsByRow.values()) list.sort((a, b) => a - b);
   }
   let current: GridRow<T> | null = null;
   let blank = new Set<number>();
@@ -1074,9 +1086,8 @@ function buildSheetXml<T>(
     current = row;
     blank = new Set<number>();
     if (wantSpans) {
-      for (let ci = 0; ci < columns.length; ci++) {
-        const span = spans.get(`${dataIndex}:${ci}`);
-        if (!span) continue;
+      for (const ci of spanColsByRow.get(dataIndex) ?? []) {
+        const span = spans.get(dataIndex * columns.length + ci)!;
         if (span.covered) {
           blank.add(ci);
           continue;
@@ -1204,7 +1215,7 @@ function buildSheetXml<T>(
     rels.push(`<Relationship Id="rId${rels.length + 1}" Type="${REL_NS}/vmlDrawing" Target="../drawings/vmlDrawing${index}.vml"/>`);
     legacyXml = `<legacyDrawing r:id="rId${rels.length}"/>`;
     const firstBlock = (ctx.noteBlocks ?? 0) + 1;
-    const blocks = Math.ceil(noteCells.length / 1024);
+    const blocks = Math.ceil(noteCells.length / 1023);
     ctx.noteBlocks = firstBlock + blocks - 1;
     notes = {
       index,
@@ -1220,7 +1231,8 @@ function buildSheetXml<T>(
         `<v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>` +
         noteCells
           .map((n, i) => {
-            const id = (firstBlock + Math.floor(i / 1024)) * 1024 + (i % 1024) + 1;
+            // A block holds the ids from block * 1024 to block * 1024 + 1023, so 1023 notes fit in one block after its first id
+            const id = (firstBlock + Math.floor(i / 1023)) * 1024 + (i % 1023) + 1;
             return (
               `<v:shape id="_x0000_s${id}" type="#_x0000_t202" style="position:absolute;margin-left:80pt;margin-top:5pt;width:120pt;height:60pt;z-index:${i + 1};visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto">` +
               `<v:fill color2="#ffffe1"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/>` +
@@ -1421,6 +1433,7 @@ export function exportToXlsxBytes<T = Record<string, unknown>>(
   columns: ColumnDef<T>[],
   opts: XlsxExportOptions<T> = {}
 ): Uint8Array {
+  assertOptionsObject(opts, 'exportToXlsxBytes(rows, columns, { sheetName, ... })');
   return exportWorkbookToXlsxBytes(
     [{ ...opts, name: opts.sheetName ?? 'CobaltGrid', rows, columns }],
     opts
@@ -1609,6 +1622,7 @@ export function exportToXlsxStream<T = Record<string, unknown>>(
   columns: ColumnDef<T>[],
   opts: XlsxStreamSheetOptions<T> & XlsxStreamOptions & { sheetName?: string; maxOutlineLevel?: number } = {}
 ): AsyncGenerator<Uint8Array, void, undefined> {
+  assertOptionsObject(opts, 'exportToXlsxStream(rows, columns, { sheetName, ... })');
   return exportWorkbookToXlsxStream([{ ...opts, name: opts.sheetName ?? 'CobaltGrid', rows, columns }], opts);
 }
 

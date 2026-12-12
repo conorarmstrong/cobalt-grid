@@ -114,6 +114,48 @@ describe('cache', () => {
     expect(getRows).toHaveBeenCalledTimes(3);
   });
 
+  it('never returns a block cached before an invalidate, however late it is fetched', async () => {
+    let version = 1;
+    const getRows = vi.fn(async (req: ServerBlockRequest): Promise<ServerBlockResponse<Rec>> => ({
+      rows: Array.from({ length: Math.min(req.endRow, 25) - req.startRow }, (_, i) => ({ id: `r${req.startRow + i}`, g: 'a', v: version })),
+      totalRows: 25,
+    }));
+    const m = new ServerSideRowModel<Rec>({ getRows, blockSize: 10, maxCachedBlocks: 1, cache: createServerCache<Rec>() });
+    await m.ensureRangeLoaded(0, 5, query);
+    await m.ensureRangeLoaded(10, 15, query);
+    version = 2;
+    m.invalidate();
+    await m.ensureRangeLoaded(0, 5, query);
+    // block 1 was never fetched since the invalidate: its old rows are in the cache and must not be used
+    await m.ensureRangeLoaded(10, 15, query);
+    expect(m.getRow(10)?.data.v).toBe(2);
+    expect(getRows).toHaveBeenCalledTimes(4);
+    // blocks fetched after the refresh are cached and reused
+    await m.ensureRangeLoaded(0, 5, query);
+    expect(getRows).toHaveBeenCalledTimes(4);
+  });
+
+  it('skips pre-invalidate cache entries for group blocks fetched after the first block', async () => {
+    let version = 1;
+    const getRows = vi.fn(async (req: ServerBlockRequest): Promise<ServerBlockResponse<Rec>> => {
+      if ((req.groupKeys?.length ?? 0) < req.groupColumns.length) {
+        return { rows: [], groups: [{ key: 'a', count: 5 }, { key: 'b', count: 5 }], totalRows: 2 };
+      }
+      return { rows: Array.from({ length: 5 }, (_, i) => ({ id: `${req.groupKeys?.join()}${i}`, g: String(req.groupKeys?.[0]), v: version })), totalRows: 5 };
+    });
+    const m = new ServerSideRowModel<Rec>({ getRows, blockSize: 10, cache: createServerCache<Rec>() });
+    const gq = { ...query, groupColumns: ['g'] };
+    await m.ensureRangeLoaded(0, 20, gq);
+    const open = () => true;
+    await m.groups.ensureRangeLoaded(0, 20, gq, open);
+    version = 2;
+    m.invalidate();
+    const before = getRows.mock.calls.length;
+    await m.groups.ensureRangeLoaded(0, 20, gq, open);
+    // root plus both children refetched, none served from pre-invalidate cache
+    expect(getRows.mock.calls.length - before).toBe(3);
+  });
+
   it('does not use a cached answer given for another query', async () => {
     const get = vi.fn(() => undefined);
     const set = vi.fn();

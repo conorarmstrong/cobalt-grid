@@ -69,8 +69,8 @@ export class ServerGroupTree<T = Record<string, unknown>> {
   #epoch = 0;
   #tick = 0;
   #rootTotalHint = 0;
-  /** Set by `skipCache`: blocks are fetched without asking the data source's cache until one of them has come back. */
-  #skipCache = false;
+  /** Set by `bypassCache`: blocks are cached under it, so entries from before the refresh are never read. */
+  #generation = 0;
   /** The grand totals the outermost level last gave. */
   #grandTotal: Record<ColumnKey, unknown> | null = null;
   #listeners = new Set<() => void>();
@@ -155,7 +155,6 @@ export class ServerGroupTree<T = Record<string, unknown>> {
     this.#columns = query.groupColumns;
     if (sig === this.#querySignature) return false;
     this.#querySignature = sig;
-    this.#skipCache = false;
     this.#grandTotal = null;
     this.reset();
     return true;
@@ -165,9 +164,9 @@ export class ServerGroupTree<T = Record<string, unknown>> {
     return this.#grandTotal;
   }
 
-  /** Make every block fetched from now on skip the data source's cache. */
-  public bypassCache(): void {
-    this.#skipCache = true;
+  /** Make every block fetched from now on skip data source cache entries written before `generation`. */
+  public bypassCache(generation: number): void {
+    this.#generation = generation;
   }
 
   /** True when the block was marked stale, or has outlived `cacheTtl`. */
@@ -247,9 +246,9 @@ export class ServerGroupTree<T = Record<string, unknown>> {
     const next = fn(found.rows[found.at]);
     found.rows[found.at] = next;
     if (next.id !== rowId) {
-      // The key changed, so the index follows it
-      this.#rowIndex!.delete(rowId);
-      if (next.kind !== 'group' && !this.#rowIndex!.has(next.id)) this.#rowIndex!.set(next.id, found);
+      // The key changed. Another cached row may share the old key, or the new one, so the index is
+      // made again with the first row of each key winning, as a scan would give.
+      this.#rowIndex = null;
     }
     this.#notify();
     return true;
@@ -376,7 +375,7 @@ export class ServerGroupTree<T = Record<string, unknown>> {
     const epoch = this.#epoch;
     const blockStart = b * lv.blockSize;
     // A block already held is being refreshed, so the cache would only give the same rows back
-    const fresh = lv.blocks.has(b) || this.#skipCache;
+    const fresh = lv.blocks.has(b);
     lv.staleInFlight.delete(b);
     const run = (async () => {
       const res: ServerBlockResponse<T> = await fetchBlock(
@@ -387,10 +386,10 @@ export class ServerGroupTree<T = Record<string, unknown>> {
           startRow: blockStart,
           endRow: blockStart + lv.blockSize,
         },
-        fresh
+        fresh,
+        this.#generation
       );
       if (epoch !== this.#epoch) return;
-      this.#skipCache = false;
       if (res.grandTotal && lv.path.length === 0) this.#grandTotal = res.grandTotal;
       ({ total: lv.total, more: lv.more } = resolveLevelSize(
         res,

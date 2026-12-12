@@ -1928,7 +1928,7 @@ A change made by someone else must not disturb the user's own edit. These method
 
 | Method | Signature | Description |
 | --- | --- | --- |
-| `applyExternalUpdate` | `(rowId: RowId, fields: Record<ColumnKey, unknown>, options?: { version?: number; source?: string }) => boolean` | Merges field values into a row. The value for the cell whose editor is open is not written. It is kept in `pendingChanges.elsewhere` with `version`. Returns `false` when the row is not held. `source` is reported on `onRowsChanged`. |
+| `applyExternalUpdate` | `(rowId: RowId, fields: Record<ColumnKey, unknown>, options?: { version?: number; source?: string }) => boolean` | Merges field values into a row. Values are written as given through the column's `field` or dot path. The column's `valueSetter` does not run, because a push is data and not a user edit. The value for the cell whose editor is open is not written. It is kept in `pendingChanges.elsewhere` with `version`. Returns `false` when the row is not held. `source` is reported on `onRowsChanged`. |
 | `getChangedElsewhere` | `(target: { rowId; colKey }) => ChangedElsewhere \| undefined` | The value held back for a cell. |
 | `takeChangedElsewhere` | `(target: { rowId; colKey }) => ChangedElsewhere \| undefined` | Returns the held value and forgets it. The caller decides what the cell shows. |
 | `trackExternalChanges` | `(cells: Array<{ rowId; colKey }>) => number` | Starts noting changes to these cells and returns a stamp. |

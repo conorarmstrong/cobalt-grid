@@ -1,5 +1,6 @@
 import { groupBands, groupDepth } from './column-groups.js';
 import { formatCellValue, getCellValue } from './data-pipeline.js';
+import { assertOptionsObject } from './internal/options-guard.js';
 import { cellText, dataColumns } from './rich-types.js';
 import type { ColumnDef, GridRow } from './types.js';
 
@@ -63,6 +64,7 @@ export function exportToCSV<T = Record<string, unknown>>(
   columns: ColumnDef<T>[],
   options: CsvExportOptions = {}
 ): string {
+  assertOptionsObject(options, 'exportToCSV(rows, columns, { includeHeaders, delimiter, ... })');
   columns = dataColumns(columns);
   const includeHeaders = options.includeHeaders ?? true;
   const formatted = options.formatted ?? false;
@@ -101,6 +103,7 @@ export function exportToTSV<T = Record<string, unknown>>(
   columns: ColumnDef<T>[],
   options: Omit<CsvExportOptions, 'delimiter'> = {}
 ): string {
+  assertOptionsObject(options, 'exportToTSV(rows, columns, { includeHeaders, ... })');
   return exportToCSV(rows, columns, { ...options, delimiter: '\t' });
 }
 
@@ -119,6 +122,7 @@ export function exportToJSON<T = Record<string, unknown>>(
   columns: ColumnDef<T>[],
   options: JsonExportOptions = {}
 ): string {
+  assertOptionsObject(options, 'exportToJSON(rows, columns, { pretty })');
   const pretty = options.pretty ?? true;
   columns = dataColumns(columns);
   const records = rows

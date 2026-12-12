@@ -14,6 +14,7 @@ import {
   richSortValue,
 } from './rich-types.js';
 import { maskText, tagsText } from './cell-content.js';
+import { assertOptionsObject } from './internal/options-guard.js';
 import { MAX_REGEX_TEXT, regexRefusal, type RegexRefusal } from './regex-safety.js';
 import { foldAccents, isRelativeDate, matchesTerms, parseSearchTerms, relativeDateRange, type FilterEnv } from './filter-match.js';
 import type {
@@ -730,6 +731,7 @@ export function filterRows<T = Record<string, unknown>>(
   query: FilterQuery,
   options?: FilterRowsOptions<T>
 ): GridRow<T>[] {
+  assertOptionsObject(query, 'filterRows(rows, columns, { filters, compoundFilter, quickSearch }, options?)');
   return applyFilters(
     rows,
     columns,

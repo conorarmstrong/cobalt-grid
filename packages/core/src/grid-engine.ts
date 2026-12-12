@@ -248,6 +248,7 @@ export class GridEngine<T = Record<string, unknown>> {
     compound: CompoundFilter | null;
     search: string;
     options: FilterRowsOptions<T> | undefined;
+    day: string;
     byColumn: Map<ColumnKey, FilterFacets>;
   } | null = null;
   #searchCacheCols: ColumnDef<T>[] | null = null;
@@ -1627,8 +1628,10 @@ export class GridEngine<T = Record<string, unknown>> {
     const s = this.#state;
     // The same rows, columns, filters, search and options give the same counts, so a panel that asks per column pays once
     const m = this.#facetMemo;
-    if (!m || m.rawRows !== s.rawRows || m.columns !== s.columns || m.filters !== s.filters || m.compound !== s.compoundFilter || m.search !== s.quickSearch || m.options !== s.filterOptions) {
-      this.#facetMemo = { rawRows: s.rawRows, columns: s.columns, filters: s.filters, compound: s.compoundFilter, search: s.quickSearch, options: s.filterOptions, byColumn: new Map() };
+    // A `relative` filter counts from today, so its counts are good for one day only
+    const day = relativeFilterDay(s.filters, s.compoundFilter, s.filterOptions);
+    if (!m || m.day !== day || m.rawRows !== s.rawRows || m.columns !== s.columns || m.filters !== s.filters || m.compound !== s.compoundFilter || m.search !== s.quickSearch || m.options !== s.filterOptions) {
+      this.#facetMemo = { rawRows: s.rawRows, columns: s.columns, filters: s.filters, compound: s.compoundFilter, search: s.quickSearch, options: s.filterOptions, day, byColumn: new Map() };
     }
     const memo = this.#facetMemo!;
     const hit = memo.byColumn.get(colKey);
@@ -2080,14 +2083,15 @@ export class GridEngine<T = Record<string, unknown>> {
     return true;
   }
 
-  #writeCell(source: GridRow<T>, col: ColumnDef<T>, value: unknown): GridRow<T> {
+  /** `raw` writes through the field or dot path and skips the column's `valueSetter`. */
+  #writeCell(source: GridRow<T>, col: ColumnDef<T>, value: unknown, raw = false): GridRow<T> {
     // A written value replaces any formula held for the cell, otherwise the formula still wins on screen
     let row = source;
     if (row.formulas && col.key in row.formulas) {
       const { [col.key]: _dropped, ...rest } = row.formulas;
       row = { ...row, formulas: rest };
     }
-    if (col.valueSetter) return { ...row, data: col.valueSetter(row, value) };
+    if (col.valueSetter && !raw) return { ...row, data: col.valueSetter(row, value) };
     const field: string = col.field ?? col.key;
     const data = row.data as Record<string, unknown>;
     if (!field.includes('.') || field in data) {
@@ -3010,6 +3014,8 @@ export class GridEngine<T = Record<string, unknown>> {
    * push. A value for the cell whose editor is open is not written: the editor keeps the
    * user's text and the value is remembered in `pendingChanges.elsewhere` with `version`.
    * Cells tracked by `trackExternalChanges` are marked as changed from outside.
+   * A pushed value is data, not a user edit: it is written as given through the column's
+   * `field` or dot path, and the column's `valueSetter` does not run.
    * Returns false when the engine holds no such row.
    */
   public applyExternalUpdate(
@@ -3039,7 +3045,7 @@ export class GridEngine<T = Record<string, unknown>> {
         // Written through the column's field, so a `field` that differs from the key or a dot path lands where the cell reads it
         const col = this.#state.columns.find((c) => c.key === colKey);
         const base = this.getRowById(rowId) as GridRow<T>;
-        draft = col ? this.#writeCell(draft ?? base, col, value) : { ...(draft ?? base), data: { ...(draft ?? base).data, [colKey]: value } as T };
+        draft = col ? this.#writeCell(draft ?? base, col, value, true) : { ...(draft ?? base), data: { ...(draft ?? base).data, [colKey]: value } as T };
         written++;
       }
     }
@@ -3333,6 +3339,8 @@ export class GridEngine<T = Record<string, unknown>> {
       if (typeof snapshot.version !== 'number') drop('version', 'not a number');
       else if (snapshot.version > STATE_SCHEMA_VERSION) drop('version', 'saved by a newer version, so only the parts this version knows were applied');
     }
+    // What a throw while recomputing puts back. Every part of the state is replaced, not changed, so a shallow copy is enough.
+    const backup = { state: { ...this.#state }, userSized: this.#userSizedColumns, aggOverrides: this.#aggOverrides };
     const known = new Set(this.#state.columns.map((c) => c.key));
     const keyList = (path: string, v: unknown): ColumnKey[] | undefined => {
       if (!Array.isArray(v)) {
@@ -3412,7 +3420,8 @@ export class GridEngine<T = Record<string, unknown>> {
         });
         this.#state.filters = kept;
         // Filters are a whole set, so a saved set with no compound filter has none
-        if (snapshot.compoundFilter === undefined) this.#state.compoundFilter = null;
+        // A restore of named parts that includes only `filters` leaves the compound filter as it is
+        if (snapshot.compoundFilter === undefined && !options?.only) this.#state.compoundFilter = null;
       }
     }
 
@@ -3543,7 +3552,7 @@ export class GridEngine<T = Record<string, unknown>> {
           else {
             const values: PivotConfig['valueColumns'] = [];
             pv.valueColumns.forEach((v: unknown, i) => {
-              if (!isRecord(v) || typeof v.colKey !== 'string' || !known.has(v.colKey) || typeof v.aggFunc !== 'string') {
+              if (!isRecord(v) || typeof v.colKey !== 'string' || !known.has(v.colKey) || typeof v.aggFunc !== 'string' || !AGG_FN_NAMES.has(v.aggFunc)) {
                 drop(`pivot.valueColumns[${i}]`, 'unknown column or aggregation');
               } else values.push(cloneValue(v) as unknown as PivotConfig['valueColumns'][number]);
             });
@@ -3581,6 +3590,10 @@ export class GridEngine<T = Record<string, unknown>> {
             const kept: PivotFilter[] = [];
             pv.filters.forEach((f: unknown, i) => {
               if (!isRecord(f) || typeof f.colKey !== 'string' || !known.has(f.colKey)) drop(`pivot.filters[${i}]`, 'unknown column');
+              else if (f.values !== undefined && !(Array.isArray(f.values) && f.values.every((v) => typeof v === 'string'))) drop(`pivot.filters[${i}].values`, 'not a list of text');
+              else if (f.label !== undefined && !(isRecord(f.label) && typeof f.label.operator === 'string' && typeof f.label.value === 'string')) drop(`pivot.filters[${i}].label`, 'needs an operator and a text value');
+              else if (f.top !== undefined && !(isRecord(f.top) && typeof f.top.n === 'number' && Number.isFinite(f.top.n) && (f.top.by === undefined || typeof f.top.by === 'number') && (f.top.bottom === undefined || isFlag(f.top.bottom)))) drop(`pivot.filters[${i}].top`, 'needs a finite n');
+              else if (f.total !== undefined && !isRecord(f.total)) drop(`pivot.filters[${i}].total`, 'not an object');
               else kept.push(cloneValue(f) as unknown as PivotFilter);
             });
             next.filters = kept;
@@ -3590,7 +3603,17 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
 
-    this.recompute(true);
+    try {
+      this.recompute(true);
+    } catch (err) {
+      // A saved view that cannot be shown leaves the grid as it was
+      Object.assign(this.#state, backup.state);
+      this.#userSizedColumns = backup.userSized;
+      this.#aggOverrides = backup.aggOverrides;
+      this.recompute(true);
+      drop('state', `could not be applied: ${err instanceof Error ? err.message : String(err)}`);
+      return { dropped };
+    }
     this.#warnFilterProblems();
     return { dropped };
   }

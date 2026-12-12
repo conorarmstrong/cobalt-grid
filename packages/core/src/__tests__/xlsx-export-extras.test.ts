@@ -317,6 +317,17 @@ describe('shapeExport', () => {
       expect(vml).toContain('data="1,2"');
     });
 
+    it('keeps every shape id inside a block the idmap names', () => {
+      const many = Array.from({ length: 2100 }, (_, i) => row(String(i), { a: i, b: 0, c: 0 }));
+      const files = unzip(exportToXlsxBytes(many, cols, { notes: many.map((r) => ({ rowId: r.id, colKey: 'a', text: 'n' })) }));
+      const vml = files.get('xl/drawings/vmlDrawing1.vml') ?? '';
+      const blocks = (/data="([\d,]+)"/.exec(vml)?.[1] ?? '').split(',').map(Number);
+      const ids = [...vml.matchAll(/<v:shape id="_x0000_s(\d+)"/g)].map((m) => Number(m[1]));
+      expect(new Set(ids).size).toBe(2100);
+      // Shape i belongs to the idmap block i / 1023, and a block's ids have to fall in its own 1,024
+      ids.forEach((id, i) => expect(Math.floor(id / 1024)).toBe(blocks[Math.floor(i / 1023)]));
+    });
+
     it('does not disturb a read back of the data', async () => {
       const bytes = exportToXlsxBytes(rows, cols, { notes: [{ rowId: '2', colKey: 'b', text: 'n' }] });
       const sheet = (await importFromXlsx(bytes)).sheets[0];

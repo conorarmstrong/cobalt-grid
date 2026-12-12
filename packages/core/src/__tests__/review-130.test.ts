@@ -94,7 +94,7 @@ it('an Excel export survives a cellStyle that throws, and a long integer keeps e
   const bytes = exportToXlsxBytes(
     [{ id: 1, data: { n: 1234567890123456n } }],
     [{ key: 'n', title: 'N', dataType: 'bigint' as const, cellStyle: () => { throw new Error('no'); } }],
-    'S'
+    { sheetName: 'S' }
   );
   const { sheets } = await importFromXlsx(bytes);
   expect(JSON.stringify(sheets[0].rows)).toContain('1234567890123456');

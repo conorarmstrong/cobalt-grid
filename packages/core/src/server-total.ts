@@ -45,14 +45,22 @@ export function querySignature(query: unknown): string {
  * Ask for a block, through the data source's `cache` when it has one. `fresh` skips the lookup,
  * for a block that is known to be out of date. A response is kept either way.
  */
+let lastGeneration = 0;
+/** A cache generation no earlier invalidate, in this process, has used. */
+export function nextCacheGeneration(): number {
+  return ++lastGeneration;
+}
+
 export async function fetchBlock<T>(
   ds: ServerDataSource<T>,
   request: ServerBlockRequest,
-  fresh: boolean
+  fresh: boolean,
+  generation = 0
 ): Promise<ServerBlockResponse<T>> {
   const cache = ds.cache;
   if (!cache) return ds.getRows(request);
-  const key = querySignature(request);
+  // After an invalidate every block is keyed under a new generation, so entries written before it are never read
+  const key = generation ? `${generation}\u0000${querySignature(request)}` : querySignature(request);
   if (!fresh) {
     const hit = await cache.get(key);
     if (hit) return hit;

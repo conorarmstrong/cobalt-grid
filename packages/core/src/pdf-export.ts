@@ -1,4 +1,5 @@
 import { formatCellValue, getCellValue } from './data-pipeline.js';
+import { assertOptionsObject } from './internal/options-guard.js';
 import { dataColumns } from './rich-types.js';
 import { buildToUnicode, bytesToBinaryString, parseTrueType, type ParsedTrueType } from './pdf-font.js';
 import type { ColumnDef, GridRow } from './types.js';
@@ -186,6 +187,7 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
   columns: ColumnDef<T>[],
   options: PdfExportOptions = {}
 ): Uint8Array {
+  assertOptionsObject(options, 'exportToPdfBytes(rows, columns, { title, pageSize, ... })');
   const title = options.title ?? 'Cobalt Grid Export';
   columns = dataColumns(columns);
   const maxRows = Math.max(0, options.maxRows ?? 10000);

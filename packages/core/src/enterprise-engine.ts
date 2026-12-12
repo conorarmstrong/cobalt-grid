@@ -17,7 +17,8 @@ import { percentOfWhole } from './percent-totals.js';
 import { computeAggregation } from './aggregation.js';
 import { extremeDate, isBlank, toAggNumber } from './aggregation-helpers.js';
 import { ServerGroupTree } from './server-groups.js';
-import { fetchBlock, querySignature, resolveLevelSize } from './server-total.js';
+import { fetchBlock, nextCacheGeneration, querySignature, resolveLevelSize } from './server-total.js';
+import { relativeFilterDay } from './relative-day.js';
 import type {
   AggregationFnName,
   CellDataType,
@@ -940,7 +941,13 @@ function newPivotCache<T>(): PivotCache<T> {
 const sameProps = (a: object, b: object): boolean => {
   const ka = Object.keys(a);
   if (ka.length !== Object.keys(b).length) return false;
-  for (const k of ka) if ((a as Record<string, unknown>)[k] !== (b as Record<string, unknown>)[k]) return false;
+  for (const k of ka) {
+    const x = (a as Record<string, unknown>)[k];
+    const y = (b as Record<string, unknown>)[k];
+    if (x === y) continue;
+    // `groupHeader` is a new array each plan, so a list is the same when its items are
+    if (!(Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((v, i) => v === y[i]))) return false;
+  }
   return true;
 };
 
@@ -1211,6 +1218,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     compound: GridState<T>['compoundFilter'];
     search: string;
     options: GridState<T>['filterOptions'];
+    day: string;
     filtered: GridRow<T>[];
   } | null = null;
 
@@ -1226,8 +1234,11 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
   } | null = null;
 
   const filteredFor = (state: GridState<T>): GridRow<T>[] => {
+    // A `relative` filter counts from today, so its result is good for one day only
+    const day = relativeFilterDay(state.filters, state.compoundFilter, state.filterOptions);
     if (
       memo &&
+      memo.day === day &&
       memo.rawRows === state.rawRows &&
       memo.columns === state.columns &&
       memo.filters === state.filters &&
@@ -1245,6 +1256,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       compound: state.compoundFilter,
       search: state.quickSearch,
       options: state.filterOptions,
+      day,
       filtered,
     };
     return filtered;
@@ -1380,8 +1392,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   #awaiting: Set<number> | null = null;
   /** The grand totals the server last gave for the query now in use. */
   #grandTotal: Record<ColumnKey, unknown> | null = null;
-  /** Set by a refresh: blocks are fetched without asking the data source's cache, until the query changes. */
-  #skipCache = false;
+  /** Bumped by a refresh: blocks are cached under it, so entries from before the refresh are never read. 0 until the first refresh. */
+  #generation = 0;
   /** Lazy groups, used when the query has group columns. Each group has its own block cache. */
   public readonly groups: ServerGroupTree<T>;
 
@@ -1536,7 +1548,6 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     const sig = querySignature(query);
     if (sig === this.#querySignature) return;
     this.#querySignature = sig;
-    this.#skipCache = false;
     // Totals of the last query would be wrong for the new one. With old rows on show they stay with them.
     if (!this.#dataSource.keepPreviousRows) this.#grandTotal = null;
     this.#reset();
@@ -1613,8 +1624,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   }
 
   public invalidate(): void {
-    this.#skipCache = true;
-    this.groups.bypassCache();
+    this.#generation = nextCacheGeneration();
+    this.groups.bypassCache(this.#generation);
     this.#reset();
     this.#notify();
   }
@@ -1668,11 +1679,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
             ...(this.#dataSource.paging ? { page: b, pageSize: this.#blockSize } : {}),
             ...(cursorMode && b > 0 ? { cursor: this.#cursors.get(b) } : {}),
           },
-          Boolean(cached) || this.#skipCache
+          Boolean(cached),
+          this.#generation
         );
         if (epoch !== this.#epoch) return; // stale: invalidated or query changed while in flight
-        // The refreshed rows are in the data source's cache now, so later fetches may use it again
-        this.#skipCache = false;
         if (res.grandTotal) this.#grandTotal = res.grandTotal;
         const hasNext = cursorMode && res.nextCursor !== undefined && res.nextCursor !== null;
         if (cursorMode) this.#takeCursor(b, hasNext ? res.nextCursor : undefined);
