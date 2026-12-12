@@ -133,6 +133,11 @@ export interface AnchorInput<T> {
   selectionRanges: CellRange[];
   rows: GridRow<T>[];
   cols: KeyedColumn[];
+  /**
+   * True when the row id is still in the table but not in `rows`, as when it moved to
+   * another page. The active cell on such a row is cleared, not moved to a different row.
+   */
+  isElsewhere?: (id: RowId) => boolean;
 }
 
 export interface AnchorOutput {
@@ -164,7 +169,15 @@ export function reanchorSelection<T>(input: AnchorInput<T>): AnchorOutput {
   };
 
   let activeCell = input.activeCell;
-  if (activeCell) activeCell = resolve(activeCell, lk, true).address;
+  if (activeCell) {
+    const id = activeCell.rowId;
+    const here = lk.rows[activeCell.rowIndex];
+    if (id !== undefined && here?.id !== id && indexOfRow(lk, id) < 0 && input.isElsewhere?.(id)) {
+      activeCell = null;
+    } else {
+      activeCell = resolve(activeCell, lk, true).address;
+    }
+  }
 
   let editingCell = input.editingCell;
   if (editingCell) editingCell = resolve(editingCell, lk, false).address;
