@@ -86,4 +86,53 @@ describe('history robustness', () => {
     e.redo();
     expect(fn).not.toHaveBeenCalled();
   });
+
+  it('a throwing valueSetter on undo puts the step back and hides it from listeners', () => {
+    const e = new GridEngine<Rec>({
+      columns: [
+        {
+          key: 'name',
+          title: 'Name',
+          valueSetter: (row, value) => {
+            if (value === 'boom') throw new Error('setter');
+            return { ...(row.data as Rec), name: value };
+          },
+        },
+      ],
+      rows: [{ id: 'a', name: 'next' }],
+    });
+    const heard = vi.fn();
+    e.getHistory().onUndo(heard);
+    e.onUndo(heard);
+    e.getHistory().push('edit', [{ rowId: 'a', colKey: 'name', before: 'boom', after: 'next' }]);
+    expect(() => e.undo()).toThrow('setter');
+    expect(e.canUndo()).toBe(true);
+    expect(e.canRedo()).toBe(false);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('history listeners run after the step is applied, with settled counts', () => {
+    const e = make();
+    let seen = '';
+    e.getHistory().onUndo(() => {
+      seen = String(e.getRowById('a')?.data && (e.getRowById('a')?.data as Rec).name);
+    });
+    e.updateCells([{ rowId: 'a', colKey: 'name', value: 'z' }]);
+    e.getHistory().push('edit', [{ rowId: 'a', colKey: 'name', before: 'ann', after: 'z' }]);
+    e.undo();
+    expect(seen).toBe('ann');
+  });
+
+  it('a throwing row step on redo puts the step back', () => {
+    const e = make();
+    e.getHistory().pushRows('add', [{ kind: 'add', row: { id: 'n', data: { name: 'x' } }, index: 0 }]);
+    e.undo();
+    const spy = vi.spyOn(e, 'insertRows').mockImplementation(() => {
+      throw new Error('insert');
+    });
+    expect(() => e.redo()).toThrow('insert');
+    spy.mockRestore();
+    expect(e.canRedo()).toBe(true);
+    expect(e.canUndo()).toBe(false);
+  });
 });

@@ -529,6 +529,18 @@ describe('history and audit follow a key swap', () => {
     expect(h.redo()?.mutations[0].rowId).toBe('srv');
   });
 
+  it('HistoryManager points held children at the new parent', () => {
+    const h = new HistoryManager();
+    h.pushRows('add', [
+      { kind: 'add', row: { id: 'c', parentId: 'p', data: { pid: 'p' } }, index: 1 },
+      { kind: 'add', row: { id: 'd', parentId: 'q', data: { pid: 'q' } }, index: 2 },
+    ]);
+    h.replaceRowId('p', 'srv', 'pid');
+    const rows = (h.undo()?.rowChanges ?? []).map((c) => (c.kind === 'move' ? null : c.row));
+    expect(rows[0]).toMatchObject({ id: 'c', parentId: 'srv', data: { pid: 'srv' } });
+    expect(rows[1]).toMatchObject({ id: 'd', parentId: 'q', data: { pid: 'q' } });
+  });
+
   it('AuditGovernanceManager rewrites the log and pending proposals', () => {
     const a = new AuditGovernanceManager();
     a.record({
