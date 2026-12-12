@@ -7,7 +7,8 @@ import type {
   ServerDataSource,
   ServerGroup,
 } from './types.js';
-import { fetchBlock, querySignature, resolveLevelSize } from './server-total.js';
+import { querySignature } from './server-total.js';
+import { fetchBlock, resolveLevelSize } from './server-blocks.js';
 
 type Query = Omit<ServerBlockRequest, 'startRow' | 'endRow'>;
 

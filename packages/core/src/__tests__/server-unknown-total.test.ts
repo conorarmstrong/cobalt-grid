@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { GridEngine, type ColumnDef, type ServerBlockRequest } from '../index';
-import { resolveLevelSize } from '../server-total';
+import { resolveLevelSize } from '../server-blocks';
 
 interface Rec {
   id: string;

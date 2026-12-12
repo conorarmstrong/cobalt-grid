@@ -1,5 +1,5 @@
 import type { GridRow, RowId, ServerBlockRequest, ServerBlockResponse, ServerDataSource } from './types.js';
-import { resolveLevelSize } from './server-total.js';
+import { resolveLevelSize } from './server-blocks.js';
 
 /** What `engine.fetchServerRows` is given. */
 export interface ServerFetchOptions {
