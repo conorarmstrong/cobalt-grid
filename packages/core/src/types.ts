@@ -1250,6 +1250,16 @@ export interface GridOptions<T = Record<string, unknown>> {
   /** `'single'` keeps at most one row selected. Default `'multiple'`. */
   selectionMode?: 'single' | 'multiple';
   /**
+   * The most rows that may be selected at once. Additions beyond the cap are ignored or clamped;
+   * deselection is always allowed. Default no limit.
+   */
+  maxSelectedRows?: number;
+  /**
+   * The most cells that may be selected across cell selection ranges at once. Ranges that would
+   * exceed the cap are clamped from their start cell. Default no limit.
+   */
+  maxSelectedCells?: number;
+  /**
    * Return false to stop a row being selected, by checkbox, click, keyboard, select-all or the API.
    * Group and detail rows are never selectable.
    */

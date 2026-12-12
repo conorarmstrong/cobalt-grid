@@ -800,6 +800,17 @@
   cursor: col-resize !important;
 }
 
+.cg-root.cg-cell-text-selection .cg-cell {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.cg-root.cg-cell-text-selection .cg-cell-util,
+.cg-root.cg-cell-text-selection .cg-cell-rownum {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .cg-icon {
   flex: none;
   display: block;

@@ -22,18 +22,33 @@ export function selectionSummary<T>(engine: GridEngine<T>, state: GridState<T>):
     summaries.set(rows, cached);
   }
   const selected = state.selectedRowIds;
+  const maxRows = engine.getMaxSelectedRows();
+  const targetCount = maxRows === null ? cached.count : Math.min(cached.count, maxRows);
   let allSelected = false;
   // Only walk the rows when enough ids are selected for "all" to be possible.
-  if (cached.count > 0 && selected.size >= cached.count) {
-    allSelected = true;
-    for (const r of rows) {
-      if (engine.isRowSelectable(r) && !selected.has(r.id)) {
-        allSelected = false;
-        break;
+  if (targetCount > 0 && selected.size >= targetCount) {
+    if (maxRows !== null && cached.count > maxRows) {
+      let inScope = 0;
+      for (const r of rows) {
+        if (engine.isRowSelectable(r) && selected.has(r.id)) {
+          inScope++;
+          if (inScope >= targetCount) {
+            allSelected = true;
+            break;
+          }
+        }
+      }
+    } else {
+      allSelected = true;
+      for (const r of rows) {
+        if (engine.isRowSelectable(r) && !selected.has(r.id)) {
+          allSelected = false;
+          break;
+        }
       }
     }
   }
-  return { selectableCount: cached.count, allSelected };
+  return { selectableCount: targetCount, allSelected };
 }
 
 export interface RowSelection<T> {

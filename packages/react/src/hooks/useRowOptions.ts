@@ -13,6 +13,8 @@ export interface UseRowOptionsInput<T> {
   isRowSelectable?: (row: GridRow<T>) => boolean;
   selectAllScope?: SelectAllScope;
   groupSelectsChildren?: boolean;
+  maxSelectedRows?: number;
+  maxSelectedCells?: number;
   /** The tallest the scrolling canvas may be */
   maxCanvas: number;
   getBodyHeight: () => number;
@@ -21,30 +23,53 @@ export interface UseRowOptionsInput<T> {
 
 /**
  * Hands the row options that can change after the first render to the engine: `getRowHeight`,
- * `rowSpacing`, `selectionMode` and `isRowSelectable`. When a change moves the rows, the scroll
- * position is set again so the row at the top of the view stays at the top.
+ * `rowSpacing`, `selectionMode`, `isRowSelectable`, `maxSelectedRows` and `maxSelectedCells`.
+ * When a change moves the rows, the scroll position is set again so the row at the top of the view stays at the top.
  */
 export function useRowOptions<T>(opts: UseRowOptionsInput<T>): void {
-  const { engine, viewportRef, getRowHeight, rowSpacing, selectionMode, isRowSelectable, selectAllScope, groupSelectsChildren } = opts;
+  const {
+    engine,
+    viewportRef,
+    getRowHeight,
+    rowSpacing,
+    selectionMode,
+    isRowSelectable,
+    selectAllScope,
+    groupSelectsChildren,
+    maxSelectedRows,
+    maxSelectedCells,
+  } = opts;
   // An engine you own may have been set up with these options, so they are left alone until a prop is used
   const selectionUsed = useRef(false);
   const sizingUsed = useRef(false);
-  if (selectionMode !== undefined || isRowSelectable !== undefined || selectAllScope !== undefined || groupSelectsChildren !== undefined) selectionUsed.current = true;
+  if (
+    selectionMode !== undefined ||
+    isRowSelectable !== undefined ||
+    selectAllScope !== undefined ||
+    groupSelectsChildren !== undefined ||
+    maxSelectedRows !== undefined ||
+    maxSelectedCells !== undefined
+  ) {
+    selectionUsed.current = true;
+  }
   if (getRowHeight !== undefined || rowSpacing !== undefined) sizingUsed.current = true;
 
   // A key the app never gave is left out, so an engine you own keeps its own setting. One given once and then taken away goes back to the default.
   const given = useRef(new Set<string>());
   useIsomorphicLayoutEffect(() => {
     if (!selectionUsed.current) return;
-    const next = { selectionMode, isRowSelectable, selectAllScope, groupSelectsChildren };
+    const next = { selectionMode, isRowSelectable, selectAllScope, groupSelectsChildren, maxSelectedRows, maxSelectedCells };
     const out: Parameters<typeof engine.setSelectionOptions>[0] = {};
     for (const key of Object.keys(next) as Array<keyof typeof next>) {
       if (next[key] !== undefined) given.current.add(key);
       if (!given.current.has(key)) continue;
-      (out as Record<string, unknown>)[key] = key === 'isRowSelectable' ? (next[key] ?? null) : next[key];
+      (out as Record<string, unknown>)[key] =
+        key === 'isRowSelectable' || key === 'maxSelectedRows' || key === 'maxSelectedCells'
+          ? (next[key] ?? null)
+          : next[key];
     }
     engine.setSelectionOptions(out);
-  }, [engine, selectionMode, isRowSelectable, selectAllScope, groupSelectsChildren]);
+  }, [engine, selectionMode, isRowSelectable, selectAllScope, groupSelectsChildren, maxSelectedRows, maxSelectedCells]);
 
   useIsomorphicLayoutEffect(() => {
     if (!sizingUsed.current) return;

@@ -185,6 +185,11 @@ function isMissingKey(id: unknown): boolean {
   return id === undefined || id === null || id === '';
 }
 
+function normaliseSelectionLimit(value: number | undefined | null): number | null {
+  if (value === undefined || value === null || !Number.isFinite(value)) return null;
+  return Math.max(0, Math.floor(value));
+}
+
 /**
  * Cobalt Grid — Core Reactive Engine (100% framework-agnostic).
  * Works directly in Vanilla JS, HTMX, Angular, Vue, Svelte, Solid, and React.
@@ -210,6 +215,8 @@ export class GridEngine<T = Record<string, unknown>> {
   #appliedPins = new Set<RowId>();
   #rowSpacing = 0;
   #selectionMode: 'single' | 'multiple' = 'multiple';
+  #maxSelectedRows: number | null = null;
+  #maxSelectedCells: number | null = null;
   #rowSelectableFn: ((row: GridRow<T>) => boolean) | null = null;
   #selectableVersion = 0;
   #selectAllScope: SelectAllScope = 'filtered';
@@ -318,6 +325,8 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#rowHeightFn = options.getRowHeight ?? null;
     this.#rowSpacing = Math.max(0, Math.round(options.rowSpacing ?? 0));
     this.#selectionMode = options.selectionMode === 'single' ? 'single' : 'multiple';
+    this.#maxSelectedRows = normaliseSelectionLimit(options.maxSelectedRows);
+    this.#maxSelectedCells = normaliseSelectionLimit(options.maxSelectedCells);
     this.#rowSelectableFn = options.isRowSelectable ?? null;
     this.#selectAllScope = normaliseSelectAllScope(options.selectAllScope);
     this.#groupSelectsChildren = options.groupSelectsChildren === true;
@@ -1151,7 +1160,7 @@ export class GridEngine<T = Record<string, unknown>> {
     });
     s.activeCell = out.activeCell;
     s.editingCell = out.editingCell;
-    s.selectionRanges = out.selectionRanges;
+    s.selectionRanges = this.#maxSelectedCells === null ? out.selectionRanges : this.#limitSelectionRanges(out.selectionRanges);
   }
 
   #pinOf(col: ColumnDef<T>): PinPosition {
@@ -3012,17 +3021,62 @@ export class GridEngine<T = Record<string, unknown>> {
     return fillAddress(address, this.#state.visibleRows, this.#state.visibleColumns);
   }
 
+  #effectiveMaxSelectedRows(): number | null {
+    if (this.#selectionMode === 'single') {
+      return this.#maxSelectedRows === null ? 1 : Math.min(1, this.#maxSelectedRows);
+    }
+    return this.#maxSelectedRows;
+  }
+
+  #limitSelectionRanges(ranges: CellRange[]): CellRange[] {
+    const max = this.#maxSelectedCells;
+    if (max === null) return ranges;
+    if (max === 0) return ranges.length === 0 ? ranges : [];
+    if (ranges.length === 0) return ranges;
+    let remaining = max;
+    let trimmed = false;
+    const out: CellRange[] = [];
+    for (const range of ranges) {
+      if (remaining <= 0) {
+        trimmed = true;
+        break;
+      }
+      const rowSpan = Math.abs(range.end.rowIndex - range.start.rowIndex) + 1;
+      const colSpan = Math.abs(range.end.colIndex - range.start.colIndex) + 1;
+      const count = rowSpan * colSpan;
+      if (count <= remaining) {
+        out.push(range);
+        remaining -= count;
+      } else {
+        trimmed = true;
+        const clampedCols = Math.min(colSpan, remaining);
+        const clampedRows = Math.min(rowSpan, Math.max(1, Math.floor(remaining / clampedCols)));
+        const rowDir = range.end.rowIndex >= range.start.rowIndex ? 1 : -1;
+        const colDir = range.end.colIndex >= range.start.colIndex ? 1 : -1;
+        const endRow = range.start.rowIndex + rowDir * (clampedRows - 1);
+        const endCol = range.start.colIndex + colDir * (clampedCols - 1);
+        out.push({
+          start: range.start,
+          end: this.#fill({ rowIndex: endRow, colIndex: endCol }),
+        });
+        break;
+      }
+    }
+    return trimmed ? out : ranges;
+  }
+
   public setActiveCell(address: CellAddress | null): void {
     const filled = address ? this.#fill(address) : null;
     this.#state.activeCell = filled;
     if (filled) {
-      this.#state.selectionRanges = [{ start: filled, end: filled }];
+      this.#state.selectionRanges = this.#limitSelectionRanges([{ start: filled, end: filled }]);
     }
     this.#emit();
   }
 
   public setSelectionRanges(ranges: CellRange[]): void {
-    this.#state.selectionRanges = fillRanges(ranges, this.#state.visibleRows, this.#state.visibleColumns);
+    const filled = fillRanges(ranges, this.#state.visibleRows, this.#state.visibleColumns);
+    this.#state.selectionRanges = this.#limitSelectionRanges(filled);
     this.#emit();
   }
 
@@ -3133,11 +3187,16 @@ export class GridEngine<T = Record<string, unknown>> {
     const members = this.#membersFor();
     const on = selected ?? this.getGroupSelection(row) !== 'all';
     const next = new Set(this.#state.selectedRowIds);
+    const limit = this.#effectiveMaxSelectedRows();
     for (let i = run[0]; i < run[1]; i++) {
       const r = members.rows[i];
       if (!this.isRowSelectable(r)) continue;
-      if (on) next.add(r.id);
-      else next.delete(r.id);
+      if (on) {
+        if (limit !== null && !next.has(r.id) && next.size >= limit) break;
+        next.add(r.id);
+      } else {
+        next.delete(r.id);
+      }
     }
     this.#state.selectedRowIds = next;
     this.#selectionEpoch++;
@@ -3149,27 +3208,62 @@ export class GridEngine<T = Record<string, unknown>> {
     return this.#selectionMode;
   }
 
-  /** Change how many rows may be selected, and which. Rows already selected stay, up to one in single mode. */
+  public getMaxSelectedRows(): number | null {
+    return this.#maxSelectedRows;
+  }
+
+  public getMaxSelectedCells(): number | null {
+    return this.#maxSelectedCells;
+  }
+
+  /** Change how many rows or cells may be selected, and which. Existing selections are trimmed if they exceed a new limit. */
   public setSelectionOptions(options: {
     selectionMode?: 'single' | 'multiple';
     isRowSelectable?: ((row: GridRow<T>) => boolean) | null;
     selectAllScope?: SelectAllScope;
     groupSelectsChildren?: boolean;
+    maxSelectedRows?: number | null;
+    maxSelectedCells?: number | null;
   }): void {
+    let changed = false;
     if ('groupSelectsChildren' in options) this.#groupSelectsChildren = options.groupSelectsChildren === true;
     if ('selectAllScope' in options) this.#selectAllScope = normaliseSelectAllScope(options.selectAllScope);
     if ('isRowSelectable' in options && (options.isRowSelectable ?? null) !== this.#rowSelectableFn) {
       this.#rowSelectableFn = options.isRowSelectable ?? null;
       this.#selectableVersion++;
     }
+    if ('maxSelectedRows' in options) {
+      this.#maxSelectedRows = normaliseSelectionLimit(options.maxSelectedRows);
+    }
+    if ('maxSelectedCells' in options) {
+      const nextMaxCells = normaliseSelectionLimit(options.maxSelectedCells);
+      if (nextMaxCells !== this.#maxSelectedCells) {
+        this.#maxSelectedCells = nextMaxCells;
+        if (nextMaxCells !== null && this.#state.selectionRanges.length > 0) {
+          const limited = this.#limitSelectionRanges(this.#state.selectionRanges);
+          if (limited !== this.#state.selectionRanges) {
+            this.#state.selectionRanges = limited;
+            changed = true;
+          }
+        }
+      }
+    }
     const mode = options.selectionMode === 'single' ? 'single' : 'multiple';
     if ('selectionMode' in options && mode !== this.#selectionMode) {
       this.#selectionMode = mode;
-      if (mode === 'single' && this.#state.selectedRowIds.size > 1) {
-        this.#state.selectedRowIds = new Set([this.#state.selectedRowIds.values().next().value as RowId]);
-        this.#emit();
-      }
     }
+    const rowLimit = this.#effectiveMaxSelectedRows();
+    if (rowLimit !== null && this.#state.selectedRowIds.size > rowLimit) {
+      const trimmed = new Set<RowId>();
+      for (const id of this.#state.selectedRowIds) {
+        if (trimmed.size >= rowLimit) break;
+        trimmed.add(id);
+      }
+      this.#state.selectedRowIds = trimmed;
+      this.#selectionEpoch++;
+      changed = true;
+    }
+    if (changed) this.#selectionChanged();
   }
 
   public toggleRowSelection(rowId: RowId, selected?: boolean): void {
@@ -3177,8 +3271,17 @@ export class GridEngine<T = Record<string, unknown>> {
     const shouldSelect = selected ?? !next.has(rowId);
     if (shouldSelect) {
       if (!this.#idSelectable(rowId)) return;
-      if (this.#selectionMode === 'single') next.clear();
-      next.add(rowId);
+      const limit = this.#effectiveMaxSelectedRows();
+      if (this.#selectionMode === 'single') {
+        if (limit === 0) return;
+        next.clear();
+        next.add(rowId);
+      } else {
+        if (!next.has(rowId)) {
+          if (limit !== null && next.size >= limit) return;
+          next.add(rowId);
+        }
+      }
     } else {
       next.delete(rowId);
     }
@@ -3189,10 +3292,18 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public selectAllRows(selected: boolean): void {
     const all = selected && this.#selectionMode === 'multiple';
-    this.#state.selectedRowIds = all ? new Set(this.getSelectAllRows().filter((r) => this.isRowSelectable(r)).map((r) => r.id)) : new Set();
+    const limit = this.#effectiveMaxSelectedRows();
+    const next = new Set<RowId>();
+    if (all) {
+      for (const r of this.getSelectAllRows()) {
+        if (limit !== null && next.size >= limit) break;
+        if (this.isRowSelectable(r)) next.add(r.id);
+      }
+    }
+    this.#state.selectedRowIds = next;
     const epoch = ++this.#selectionEpoch;
     this.#selectionChanged();
-    if (all) this.#selectUnloadedRows(epoch);
+    if (all && (limit === null || next.size < limit)) this.#selectUnloadedRows(epoch);
   }
 
   /**
@@ -3209,8 +3320,12 @@ export class GridEngine<T = Record<string, unknown>> {
     source.getRowIds(query).then(
       (ids) => {
         if (epoch !== this.#selectionEpoch || serverEpoch !== this.#ssrmEpoch || sig !== querySignature(this.#serverQuery())) return;
+        const limit = this.#effectiveMaxSelectedRows();
         const next = new Set(this.#state.selectedRowIds);
-        for (const id of ids) if (this.#idSelectable(id)) next.add(id);
+        for (const id of ids) {
+          if (limit !== null && next.size >= limit) break;
+          if (this.#idSelectable(id)) next.add(id);
+        }
         this.#state.selectedRowIds = next;
         this.#selectionEpoch++;
         this.#selectionChanged();
@@ -3220,11 +3335,12 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public setSelectedRowIds(rowIds: Iterable<RowId>): void {
+    const limit = this.#effectiveMaxSelectedRows();
     const next = new Set<RowId>();
     for (const id of rowIds) {
+      if (limit !== null && next.size >= limit) break;
       if (!this.#idSelectable(id)) continue;
       next.add(id);
-      if (this.#selectionMode === 'single') break;
     }
     this.#state.selectedRowIds = next;
     this.#selectionEpoch++;

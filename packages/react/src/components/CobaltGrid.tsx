@@ -376,6 +376,13 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   enableColumnTotals?: boolean;
   enableCharts?: boolean;
   enableRowSelection?: boolean;
+  /**
+   * Allow users to highlight and copy text inside grid cells naturally (`user-select: text`).
+   * While enabled, mouse dragging inside cells selects text instead of multi-cell ranges;
+   * Shift-click, Ctrl/Cmd-click, fill handle, focus, and double-click/Enter editing still work.
+   * Default `false`.
+   */
+  enableCellTextSelection?: boolean;
   enableRowDrag?: boolean;
   enableFillHandle?: boolean;
   /** Ctrl or Cmd+F opens a find bar over the grid, and `api.find` works. It highlights matches and hides no rows. */
@@ -690,6 +697,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     enableColumnTotals = false,
     enableCharts = true,
     enableRowSelection = false,
+    enableCellTextSelection = false,
     enableRowDrag = false,
     enableFillHandle = true,
     clipboardJson,
@@ -1099,6 +1107,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     isRowSelectable: gridOptions.isRowSelectable,
     selectAllScope: gridOptions.selectAllScope,
     groupSelectsChildren: gridOptions.groupSelectsChildren,
+    maxSelectedRows: gridOptions.maxSelectedRows,
+    maxSelectedCells: gridOptions.maxSelectedCells,
     maxCanvas: maxCanvasHeight(zoom),
     getBodyHeight: () => bodyHeightRef.current,
     onScrollTop: (top) => setScroll((prev) => (prev.top === top ? prev : { ...prev, top })),
@@ -2132,6 +2142,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // One listener for the life of the grid. It runs the latest closure, so a data change in mid drag cannot leave the old listener behind.
   const endDragLatest = useRef<() => void>(() => undefined);
+  const hasCellTextSelection = (): boolean => {
+    if (!enableCellTextSelection || typeof window === 'undefined') return false;
+    const sel = window.getSelection?.();
+    if (!sel || sel.isCollapsed || sel.toString().length === 0) return false;
+    const vp = viewportRef.current;
+    return Boolean(vp && sel.anchorNode && vp.contains(sel.anchorNode));
+  };
+
   const endDrag = useCallback(() => endDragLatest.current(), []);
   endDragLatest.current = () => {
     const mode = dragMode.current;
@@ -2205,8 +2223,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       clickEdits.current = trigger === 'click' || (only && single) ? { ri: hit.ri, ci: hit.ci } : null;
     }
     selectCell(hit.ri, hit.ci, e.shiftKey ? 'extend' : e.metaKey || e.ctrlKey ? 'add' : 'replace');
-    dragMode.current = 'select';
-    window.addEventListener('mouseup', endDrag);
+    if (!enableCellTextSelection) {
+      dragMode.current = 'select';
+      window.addEventListener('mouseup', endDrag);
+    }
     focusGrid();
     const row = s.visibleRows[hit.ri];
     if (row && selectRowOnClick) rowSelect.click(row, hit.ri, e);
@@ -2284,8 +2304,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (!pending || e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
     if (isFormField(e.target) || (e.target instanceof HTMLElement && e.target.closest('a'))) return;
     const hit = cellFromEvent(e.target);
-    // A drag that ended on another cell is a selection, not a click
-    if (!hit || hit.ri !== pending.ri || hit.ci !== pending.ci || stateRef.current.editingCell) return;
+    // A drag that ended on another cell or highlighted text is a selection, not a click
+    if (!hit || hit.ri !== pending.ri || hit.ci !== pending.ci || stateRef.current.editingCell || hasCellTextSelection()) return;
     startEditing(hit.ri, hit.ci);
   };
 
@@ -2383,6 +2403,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const cCount = s.visibleColumns.length;
 
     if (mod && !e.shiftKey && !e.altKey && (lower === 'c' || lower === 'x' || lower === 'v')) {
+      if (lower === 'c' && hasCellTextSelection()) return;
       // Firefox sends no clipboard event to the grid body, so fall back if none arrives
       clipboardKeys.arm(lower);
       return;
@@ -2621,6 +2642,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   const onCopy = (e: React.ClipboardEvent, cut = false) => {
     if (e.target !== e.currentTarget && isFormField(e.target)) return;
+    if (!cut && hasCellTextSelection()) return;
     const s = stateRef.current;
     const range = s.selectionRanges[s.selectionRanges.length - 1];
     if (!range) return;
@@ -2868,7 +2890,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {...rootProps}
       {...rootAttrs}
       ref={rootRef}
-      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${fullScreen.className}${lineClasses(props)}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
+      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${enableCellTextSelection ? ' cg-cell-text-selection' : ''}${fullScreen.className}${lineClasses(props)}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
       style={rootStyle}
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
