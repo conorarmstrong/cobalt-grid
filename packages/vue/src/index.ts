@@ -11,7 +11,7 @@ import {
   watch,
   type PropType,
 } from 'vue';
-import type { CellAddress, CellRange, ColumnDef, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
+import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
 import type { CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
 
 export type { ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
@@ -45,7 +45,7 @@ export interface ZoomChangeDetail {
 /** Detail of `cobalt-cells-changed`. */
 export interface CellsChangedDetail {
   changes: Array<{ rowId: RowId; colKey: string; before: unknown; after: unknown }>;
-  source: 'edit' | 'paste' | 'clear' | 'fill' | 'undo' | 'redo';
+  source: CellChangeSource;
 }
 /** Detail of `cobalt-row-selection-change`. */
 export interface RowSelectionChangeDetail {
@@ -140,10 +140,10 @@ export interface CobaltGridHandle<T extends Data = Data> {
   /** Keys of the rows ticked in the checkbox column. Assign to tick rows from code. */
   selectedRowIds: Set<RowId>;
   setQuickSearch(query: string): void;
-  exportCSV(): string;
-  exportJSON(): string;
-  exportXLSX(): Promise<Uint8Array>;
-  exportPDF(): Promise<Uint8Array>;
+  exportCSV(options?: CsvExportOptions & ExportShape<T>): string;
+  exportJSON(options?: JsonExportOptions & ExportShape<T>): string;
+  exportXLSX(options?: XlsxExportOptions<T> & ExportShape<T>): Promise<Uint8Array>;
+  exportPDF(options?: PdfExportOptions & ExportShape<T>): Promise<Uint8Array>;
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;
@@ -375,10 +375,10 @@ export const CobaltGrid = defineComponent({
         need().selectedRowIds = ids;
       },
       setQuickSearch: (q: string) => need().setQuickSearch(q),
-      exportCSV: () => need().exportCSV(),
-      exportJSON: () => need().exportJSON(),
-      exportXLSX: () => need().exportXLSX(),
-      exportPDF: () => need().exportPDF(),
+      exportCSV: (o) => need().exportCSV(o),
+      exportJSON: (o) => need().exportJSON(o),
+      exportXLSX: (o) => need().exportXLSX(o),
+      exportPDF: (o) => need().exportPDF(o),
       loadFromUrl: (url: string) => need().loadFromUrl(url),
       hydrateFromHtmlTable: (t: HTMLTableElement) => need().hydrateFromHtmlTable(t),
       undo: () => need().undo(),

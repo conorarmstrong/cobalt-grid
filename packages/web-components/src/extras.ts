@@ -114,7 +114,7 @@ export class Extras<T extends Record<string, unknown>> {
         onSelect: () => {
           // Only clear once the clipboard holds the data
           void this.#copy(selection.copyText(range, false, true)).then((ok) => {
-            if (ok) edit.clear([range], 'Cut');
+            if (ok) edit.clear([range], 'Cut', 'cut');
           });
         },
       },
@@ -238,7 +238,7 @@ export class Extras<T extends Record<string, unknown>> {
     const col = active ? s.visibleColumns[active.colIndex] : undefined;
     if (!row || !col || row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading' || (s.serverSide.enabled && !s.serverSide.editable)) return;
     if (!this.#h.isEditable(col as ColumnDef<T>, row as GridRow<T>)) return;
-    this.#h.edit.commit(row as GridRow<T>, col as ColumnDef<T>, coerceEditValue(col, this.#input.value), 'Formula Bar Edit');
+    this.#h.edit.commit(row as GridRow<T>, col as ColumnDef<T>, coerceEditValue(col, this.#input.value), 'Formula Bar Edit', 'formulaBar');
   }
 
   /** Brings the bar to the active cell. Called after each render. */

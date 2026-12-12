@@ -39,3 +39,14 @@ it('zoom-control lets the user zoom, and reports it', () => {
   btn.click();
   expect(seen.mock.calls.flat()).toEqual([1.11, 1]);
 });
+
+it('reports a zoom set from code, once per real change', () => {
+  const el = mount('<cobalt-grid></cobalt-grid>');
+  const seen = vi.fn();
+  el.addEventListener('cobalt-zoom-change', (e) => seen((e as CustomEvent).detail.zoom));
+  el.zoom = 1.5;
+  el.zoom = 1.5;
+  el.zoom = 9;
+  el.zoom = 2;
+  expect(seen.mock.calls.flat()).toEqual([1.5, 2]);
+});

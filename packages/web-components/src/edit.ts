@@ -18,6 +18,7 @@ import {
   type RowChange,
   type RowId,
   type RowsChangedEvent,
+  type CellChangeSource,
 } from '@cobalt-grid/core';
 import type { Translate } from './locale.js';
 import { normalizeRect } from './selection.js';
@@ -86,13 +87,13 @@ export class EditController<T extends Record<string, unknown>> {
     this.#host.historyChanged();
   }
 
-  #changed(mutations: CellMutation[], source: string): void {
+  #changed(mutations: CellMutation[], source: CellChangeSource): void {
     this.#host.runValidation(mutations.map((m) => m.rowId));
     this.#host.emit('cobalt-cells-changed', { changes: mutations, source });
   }
 
   /** Stores one value from the user. Does nothing when the cell already holds it. */
-  public commit(row: GridRow<T>, col: ColumnDef<T>, typed: unknown, label = 'Cell Edit'): void {
+  public commit(row: GridRow<T>, col: ColumnDef<T>, typed: unknown, label = 'Cell Edit', source: CellChangeSource = 'edit'): void {
     const { engine } = this.#host;
     const value = this.#host.bind(typed);
     const before = row.formulas?.[col.key] ?? getCellValue(row, col);
@@ -102,7 +103,7 @@ export class EditController<T extends Record<string, unknown>> {
     this.#record(label, [mutation]);
     this.#host.runValidation([row.id]);
     this.#host.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
-    this.#host.emit('cobalt-cells-changed', { changes: [mutation], source: 'edit' });
+    this.#host.emit('cobalt-cells-changed', { changes: [mutation], source });
   }
 
   // ---------- Paste ----------
@@ -173,7 +174,7 @@ export class EditController<T extends Record<string, unknown>> {
   // ---------- Clear and fill ----------
 
   /** Blanks every editable cell in the ranges as one step. Cut uses this too. */
-  public clear(ranges: CellRange[], label = 'Clear Cells'): void {
+  public clear(ranges: CellRange[], label = 'Clear Cells', source: 'clear' | 'cut' = 'clear'): void {
     const s = this.#host.engine.getState();
     const mutations: CellMutation[] = [];
     const updates: CellUpdate[] = [];
@@ -201,7 +202,7 @@ export class EditController<T extends Record<string, unknown>> {
     if (mutations.length === 0) return;
     this.#host.engine.updateCells(updates);
     this.#record(label, mutations);
-    this.#changed(mutations, 'clear');
+    this.#changed(mutations, source);
   }
 
   /** Fills `target` from `source` the way a spreadsheet does: series continue, anything else repeats. */
