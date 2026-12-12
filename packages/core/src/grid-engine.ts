@@ -1,4 +1,5 @@
 import {
+  COMPONENT_FILTER_OPERATOR,
   filterConditions,
   applyFilters,
   filterValueKey,
@@ -1230,6 +1231,7 @@ export class GridEngine<T = Record<string, unknown>> {
     }
   }
 
+  #processedIds: Set<RowId> | null = null;
   #anchoredRows: GridRow<T>[] | null = null;
   #anchoredCols: ColumnDef<T>[] | null = null;
 
@@ -1251,7 +1253,14 @@ export class GridEngine<T = Record<string, unknown>> {
       selectionRanges: s.selectionRanges,
       rows: s.visibleRows,
       cols: s.visibleColumns,
+      isElsewhere: s.pagination.enabled
+        ? (id) => {
+            this.#processedIds ??= new Set(s.processedRows.map((r) => r.id));
+            return this.#processedIds.has(id);
+          }
+        : undefined,
     });
+    this.#processedIds = null;
     s.activeCell = out.activeCell;
     s.editingCell = out.editingCell;
     s.selectionRanges = this.#maxSelectedCells === null ? out.selectionRanges : this.#limitSelectionRanges(out.selectionRanges);
@@ -2637,7 +2646,31 @@ export class GridEngine<T = Record<string, unknown>> {
   #editReachesSortOrFilter(col: ColumnDef<T>): boolean {
     const s = this.#state;
     const writtenField = col.field ?? col.key;
+    const t = s.treeData;
+    // A tree filter mode decides membership from the tree structure, which getDataPath and
+    // getSubRows read from the whole row
+    const treeReads =
+      t.enabled &&
+      Boolean(t.filterMode) &&
+      t.filterMode !== 'strict' &&
+      (Boolean(t.getDataPath) ||
+        Boolean(t.getSubRows) ||
+        [t.idField, t.parentIdField, t.childrenField].some((f) => f !== undefined && fieldPathsOverlap(f, writtenField)));
+    // A custom filter test receives the whole row
+    const customTest = (f: { colKey: ColumnKey; operator: string }) => {
+      const c = s.columns.find((cc) => cc.key === f.colKey);
+      return (
+        c !== undefined &&
+        ((f.operator === COMPONENT_FILTER_OPERATOR && Boolean(c.filterTest)) ||
+          (c.filterOperators ?? []).some((o) => typeof o === 'object' && o.key === f.operator))
+      );
+    };
+    const customFilter = s.filters.some(
+      (f) => customTest(f) || (f.extraConditions ?? []).some((x) => customTest({ ...x, colKey: f.colKey }))
+    );
     return (
+      treeReads ||
+      customFilter ||
       Boolean(col.valueSetter) ||
       s.columns.some((cc) => {
         const used =

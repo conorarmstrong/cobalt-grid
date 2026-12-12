@@ -121,4 +121,30 @@ describe('selection follows the row', () => {
       if (a) expect(ids(e)[a.rowIndex]).toBe(a.rowId);
     }
   });
+
+  it('does not adopt another row when the active row moves to another page', () => {
+    const e = new GridEngine<Rec>({
+      columns: cols,
+      rows: Array.from({ length: 20 }, (_, i) => rec(i)),
+      pagination: { enabled: true, pageIndex: 0, pageSize: 10 },
+    } as never);
+    e.setActiveCell({ rowIndex: 2, colIndex: 0 });
+    e.setSortModel([{ colKey: 'n', direction: 'desc' }]);
+    const a = e.getState().activeCell;
+    expect(a === null || a.rowId === 2).toBe(true);
+    e.setSortModel([]);
+    const b = e.getState().activeCell;
+    expect(b === null || b.rowId === 2).toBe(true);
+  });
+
+  it('clears the active cell, not adopts a row, when the page changes', () => {
+    const e = new GridEngine<Rec>({
+      columns: cols,
+      rows: Array.from({ length: 20 }, (_, i) => rec(i)),
+      pagination: { enabled: true, pageIndex: 0, pageSize: 10 },
+    });
+    e.setActiveCell({ rowIndex: 2, colIndex: 0 });
+    e.setPageIndex(1);
+    expect(e.getState().activeCell).toBeNull();
+  });
 });

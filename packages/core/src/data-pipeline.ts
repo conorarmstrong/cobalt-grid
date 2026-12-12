@@ -470,7 +470,8 @@ export function compileColumnFilter<T = Record<string, unknown>>(
   ): RowPredicate<T> => {
     return (row) => {
       const raw = getCellValue(row, column);
-      if (isBlank(raw)) return false;
+      // NaN is blank here, as it is in facets and `between`, so it never reaches the string compare
+      if (isBlank(raw) || (typeof raw === 'number' && Number.isNaN(raw))) return false;
       if (typeof raw === 'bigint' || preferBigInt) {
         const lhs = exactOrNumber(raw, comparable);
         const rhs: bigint | number | null = preferBigInt ? exactBigTarget : exactBigTarget ?? numTarget;
