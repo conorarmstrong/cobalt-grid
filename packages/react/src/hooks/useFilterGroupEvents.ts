@@ -42,18 +42,20 @@ export function useFilterGroupEvents<T>(engine: GridEngine<T>, handlers: FilterG
   ref.current = handlers;
   useEffect(() => {
     // The engine changes its state in place, so what is compared is kept apart
+    // Group snapshots walk every row on show, so they are only taken while a group handler is set
+    const wantsGroups = () => !!(ref.current.onGroupOpened || ref.current.onGroupClosed);
     let filters = engine.getState().filters;
-    let groups = groupSnapshot(engine.getState());
+    let groups = wantsGroups() ? groupSnapshot(engine.getState()) : null;
     return engine.subscribe((s) => {
       const h = ref.current;
       const prevFilters = filters;
       const prevGroups = groups;
       filters = s.filters;
-      groups = groupSnapshot(s);
+      groups = wantsGroups() ? groupSnapshot(s) : null;
       if (h.onColumnFilterChanged) {
         for (const change of columnFilterChanges(prevFilters, filters)) h.onColumnFilterChanged(change);
       }
-      if (h.onGroupOpened || h.onGroupClosed) {
+      if (prevGroups && groups) {
         for (const { groupKey, level, open } of groupToggles(prevGroups, groups)) (open ? h.onGroupOpened : h.onGroupClosed)?.({ groupKey, level });
       }
     });

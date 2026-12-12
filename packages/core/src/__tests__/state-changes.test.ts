@@ -74,6 +74,15 @@ describe('groupToggles', () => {
   });
 });
 
+describe('groupSnapshot', () => {
+  it('skips rows that are not loaded yet, which are holes in a server-side grid', () => {
+    const rows = new Array(5);
+    rows[1] = { id: 'g', kind: 'group', groupKey: 'g', isExpanded: true, depth: 0 };
+    const snap = groupSnapshot({ grouping: { columns: ['a'] }, treeData: { enabled: false }, visibleRows: rows } as never);
+    expect([...snap]).toEqual([['g', { open: true, level: 0 }]]);
+  });
+});
+
 describe('columnFilterChanges', () => {
   const a: ColumnFilter = { colKey: 'team', operator: 'equals', value: 'red' };
   const b: ColumnFilter = { colKey: 'name', operator: 'equals', value: 'a' };

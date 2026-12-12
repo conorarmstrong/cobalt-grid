@@ -23,7 +23,8 @@ export function groupSnapshot<T>(s: GridState<T>): GroupSnapshot {
   if (cached) return cached;
   const out: GroupSnapshot = new Map();
   for (const r of s.visibleRows) {
-    if (r.isExpanded === undefined) continue;
+    // Server-side rows that are not loaded yet are holes
+    if (!r || r.isExpanded === undefined) continue;
     if (r.kind === 'group' && r.groupKey !== undefined) out.set(r.groupKey, { open: r.isExpanded, level: r.depth });
     else if (r.kind !== 'group' && r.hasChildren) out.set(String(r.id), { open: r.isExpanded, level: r.depth });
   }
