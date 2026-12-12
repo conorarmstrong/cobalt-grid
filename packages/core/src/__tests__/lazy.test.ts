@@ -82,6 +82,17 @@ describe('FormulaSheet with no engine', () => {
 });
 
 describe('FormulaSheet before the formulas part', () => {
+  it('refuses an engine from another copy of core, and stays without one', async () => {
+    vi.resetModules();
+    // A fresh copy of the sheet whose slot no engine has filled
+    const { FormulaSheet: Sheet, FORMULA_PENDING: pending } = await import('../formula-sheet.js');
+    const sheet = new Sheet();
+    expect(() => sheet.attachEngine({} as FormulaEngine)).toThrow(/same copy/);
+    expect(sheet.engine).toBeNull();
+    sheet.setData([{ id: 'x', data: { a: '=1+1' } }], [{ key: 'a', title: 'A' }]);
+    expect(sheet.evaluate({ id: 'x', data: { a: '=1+1' } }, { key: 'a', title: 'A' })).toBe(pending);
+  });
+
   it('waits for the part, then works results out and keeps them up to date', async () => {
     vi.resetModules();
     // The sheet alone, so nothing has made an engine yet

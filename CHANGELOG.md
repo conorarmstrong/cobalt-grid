@@ -4,6 +4,15 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+Smaller bundles again. The React grid's first load is 11.8 kB smaller (2 kB gzip), the custom element's 17.3 kB smaller (3 kB gzip) and core 12.2 kB smaller (1.5 kB gzip).
+
+### Changed
+
+- `formulasPart`, `exportPart`, `enterprisePart`, `textPart`, `createLazyPart` and `LazyPart` move from `@cobalt-grid/core` to `@cobalt-grid/core/internal`. They are plumbing for the grids. `preload`, `CorePart` and `LazyStatus` stay public.
+- The formula sheet's evaluation and result cache load with the formula engine, not with the grid. Binding, showing and exporting formulas still work before it arrives.
+- Private members of the engine, the formula sheet, the element and the sync client are native `#private` fields, which minifiers shorten. Do not wrap grid objects in Vue `reactive()` or another `Proxy`. Use `shallowRef` or `markRaw`.
+- `FormulaSheet.attachEngine` throws a clear error when given an engine from another copy of `@cobalt-grid/core`.
+
 ## [1.4.1] - 2026-12-12
 
 Smaller first loads, with no change to the API. The custom element's first load is 8.2 kB smaller (3 kB gzip) and the React grid's 6.6 kB smaller (1.8 kB gzip).

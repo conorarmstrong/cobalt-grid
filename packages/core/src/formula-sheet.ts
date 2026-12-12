@@ -330,10 +330,14 @@ export class FormulaSheet<T = Record<string, unknown>> {
 
   /** Gives the sheet its evaluator, and reports every row as changed. */
   attachEngine(engine: FormulaEngine): void {
+    // Making an engine leaves the evaluator in the slot
+    const make = sheetEvaluator();
+    if (!make && !this.#evaluator) {
+      throw new Error('FormulaSheet.attachEngine needs a FormulaEngine from the same copy of Cobalt Grid core.');
+    }
     this.engine = engine;
     if (this.#locale !== undefined) engine.setLocale(this.#locale);
-    // Making an engine leaves the evaluator in the slot
-    this.#evaluator ??= sheetEvaluator()!<T>(
+    this.#evaluator ??= make!<T>(
       {
         rows: () => this.#rows,
         cols: () => this.#cols,
