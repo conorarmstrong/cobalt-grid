@@ -65,45 +65,48 @@ function isSelectable(row: { kind?: string } | undefined): boolean {
  * undo and redo buttons, the notice, and the keys and clipboard events that reach the edit controller.
  */
 export class EditUi<T extends Record<string, unknown>> {
-  private undoBtn: HTMLButtonElement;
-  private redoBtn: HTMLButtonElement;
-  private exportBtn: HTMLButtonElement;
-  private selectedSpan: HTMLSpanElement;
-  private noticeEl: HTMLDivElement;
-  private noticeText: HTMLSpanElement;
-  private noticeClose: HTMLButtonElement;
-  private noticeTimer: ReturnType<typeof setTimeout> | null = null;
-  private fillEl: HTMLDivElement;
-  private fillSource: CellRange | null = null;
-  private lastIndex: number | null = null;
-  private checks = false;
-  private noticeCount = 0;
-  private readonly keys: ClipboardKeys;
+  #undoBtn: HTMLButtonElement;
+  #redoBtn: HTMLButtonElement;
+  #exportBtn: HTMLButtonElement;
+  #selectedSpan: HTMLSpanElement;
+  #noticeEl: HTMLDivElement;
+  #noticeText: HTMLSpanElement;
+  #noticeClose: HTMLButtonElement;
+  #noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  #fillEl: HTMLDivElement;
+  #fillSource: CellRange | null = null;
+  #lastIndex: number | null = null;
+  #checks = false;
+  #noticeCount = 0;
+  readonly #keys: ClipboardKeys;
 
-  constructor(private h: UiHost<T>) {
+  #h: UiHost<T>;
+
+  constructor(h: UiHost<T>) {
+    this.#h = h;
     const { ctx } = h;
-    this.undoBtn = el('button', 'btn', { type: 'button' });
-    this.undoBtn.addEventListener('click', () => this.run(() => h.edit.undo()));
-    this.redoBtn = el('button', 'btn', { type: 'button' });
-    this.redoBtn.addEventListener('click', () => this.run(() => h.edit.redo()));
-    this.exportBtn = el('button', 'btn', { type: 'button', 'aria-haspopup': 'menu' });
-    this.exportBtn.addEventListener('click', () => h.openExportMenu(this.exportBtn.getBoundingClientRect()));
+    this.#undoBtn = el('button', 'btn', { type: 'button' });
+    this.#undoBtn.addEventListener('click', () => this.#run(() => h.edit.undo()));
+    this.#redoBtn = el('button', 'btn', { type: 'button' });
+    this.#redoBtn.addEventListener('click', () => this.#run(() => h.edit.redo()));
+    this.#exportBtn = el('button', 'btn', { type: 'button', 'aria-haspopup': 'menu' });
+    this.#exportBtn.addEventListener('click', () => h.openExportMenu(this.#exportBtn.getBoundingClientRect()));
 
-    this.selectedSpan = el('span');
-    h.status.insertBefore(this.selectedSpan, h.status.children[1] ?? null);
+    this.#selectedSpan = el('span');
+    h.status.insertBefore(this.#selectedSpan, h.status.children[1] ?? null);
 
-    this.noticeText = el('span');
-    this.noticeClose = el('button', undefined, { type: 'button' });
-    this.noticeClose.textContent = '×';
-    this.noticeClose.addEventListener('click', () => this.dismiss());
-    this.noticeEl = el('div', 'notice');
-    this.noticeEl.hidden = true;
-    this.noticeEl.append(this.noticeText, this.noticeClose);
-    h.wrap.appendChild(this.noticeEl);
+    this.#noticeText = el('span');
+    this.#noticeClose = el('button', undefined, { type: 'button' });
+    this.#noticeClose.textContent = '×';
+    this.#noticeClose.addEventListener('click', () => this.#dismiss());
+    this.#noticeEl = el('div', 'notice');
+    this.#noticeEl.hidden = true;
+    this.#noticeEl.append(this.#noticeText, this.#noticeClose);
+    h.wrap.appendChild(this.#noticeEl);
 
-    this.fillEl = el('div', 'fill', { 'data-fill': '', 'aria-hidden': 'true' });
+    this.#fillEl = el('div', 'fill', { 'data-fill': '', 'aria-hidden': 'true' });
 
-    this.keys = new ClipboardKeys({
+    this.#keys = new ClipboardKeys({
       onFail: () => this.notify(ctx.t('clipboardFailed')),
       read: () => {
         const range = ctx.engine.getState().selectionRanges.at(-1);
@@ -116,71 +119,71 @@ export class EditUi<T extends Record<string, unknown>> {
       onPasteText: (text) => h.edit.pasteText(text),
     });
 
-    h.viewport.addEventListener('click', (e) => this.onCheckClick(e));
-    h.body.addEventListener('mousedown', (e) => this.onFillDown(e), true);
-    h.body.addEventListener('mouseover', (e) => this.onFillOver(e));
-    h.body.addEventListener('contextmenu', (e) => this.onContextMenu(e));
+    h.viewport.addEventListener('click', (e) => this.#onCheckClick(e));
+    h.body.addEventListener('mousedown', (e) => this.#onFillDown(e), true);
+    h.body.addEventListener('mouseover', (e) => this.#onFillOver(e));
+    h.body.addEventListener('contextmenu', (e) => this.#onContextMenu(e));
     // The grid answers a copy itself. This only tells the Firefox fallback that the event came.
-    h.grid.addEventListener('copy', () => this.keys.disarm('c'));
-    h.grid.addEventListener('cut', (e) => this.onCut(e as ClipboardEvent));
-    h.grid.addEventListener('paste', (e) => this.onPaste(e as ClipboardEvent));
+    h.grid.addEventListener('copy', () => this.#keys.disarm('c'));
+    h.grid.addEventListener('cut', (e) => this.#onCut(e as ClipboardEvent));
+    h.grid.addEventListener('paste', (e) => this.#onPaste(e as ClipboardEvent));
     this.relabel();
   }
 
-  private run(fn: () => void): void {
+  #run(fn: () => void): void {
     fn();
-    this.h.ctx.focusGrid();
+    this.#h.ctx.focusGrid();
   }
 
   public relabel(): void {
-    const t = this.h.ctx.t;
-    for (const [btn, key] of [[this.undoBtn, 'undo'], [this.redoBtn, 'redo']] as const) {
+    const t = this.#h.ctx.t;
+    for (const [btn, key] of [[this.#undoBtn, 'undo'], [this.#redoBtn, 'redo']] as const) {
       btn.textContent = t(key);
       btn.title = t(key);
     }
-    this.exportBtn.textContent = t('export');
-    this.noticeClose.setAttribute('aria-label', t('noticeDismiss'));
+    this.#exportBtn.textContent = t('export');
+    this.#noticeClose.setAttribute('aria-label', t('noticeDismiss'));
   }
 
   // ---------- Notice ----------
 
   public notify(text: string): void {
-    this.noticeText.textContent = text;
-    this.noticeEl.hidden = false;
-    if (this.noticeTimer) clearTimeout(this.noticeTimer);
-    this.noticeTimer = setTimeout(() => this.dismiss(), NOTICE_MS);
+    this.#noticeText.textContent = text;
+    this.#noticeEl.hidden = false;
+    if (this.#noticeTimer) clearTimeout(this.#noticeTimer);
+    this.#noticeTimer = setTimeout(() => this.#dismiss(), NOTICE_MS);
     // The mark makes the same text announce again
-    this.noticeCount++;
-    this.h.announce(text + (this.noticeCount % 2 ? '' : '​'));
+    this.#noticeCount++;
+    this.#h.announce(text + (this.#noticeCount % 2 ? '' : '​'));
   }
 
-  private dismiss(): void {
-    if (this.noticeTimer) clearTimeout(this.noticeTimer);
-    this.noticeTimer = null;
-    this.noticeEl.hidden = true;
+  #dismiss(): void {
+    if (this.#noticeTimer) clearTimeout(this.#noticeTimer);
+    this.#noticeTimer = null;
+    this.#noticeEl.hidden = true;
   }
 
   // ---------- What is drawn ----------
 
   /** Width the checkbox column adds to every row */
   public leadWidth(): number {
-    return this.h.host.hasAttribute('row-selection') ? ROW_SELECT_WIDTH : 0;
+    return this.#h.host.hasAttribute('row-selection') ? ROW_SELECT_WIDTH : 0;
   }
 
   /** Called after the rows are drawn. */
   public paint(state: GridState<T>): void {
-    const { host, wrap, header, body } = this.h;
+    const { host, wrap, header, body } = this.#h;
     const on = host.hasAttribute('row-selection');
-    if (on !== this.checks) {
-      this.checks = on;
+    if (on !== this.#checks) {
+      this.#checks = on;
       wrap.classList.toggle('rsel', on);
     }
-    this.syncChecks(state, on, header, body);
-    this.syncFill(state);
+    this.#syncChecks(state, on, header, body);
+    this.#syncFill(state);
   }
 
-  private syncChecks(state: GridState<T>, on: boolean, header: HTMLElement, body: HTMLElement): void {
-    const t = this.h.ctx.t;
+  #syncChecks(state: GridState<T>, on: boolean, header: HTMLElement, body: HTMLElement): void {
+    const t = this.#h.ctx.t;
     const lead = (row: Element, make: () => HTMLElement): HTMLElement | null => {
       const have = (Array.from(row.children).find((n) => n.classList.contains('rs')) as HTMLElement | undefined) ?? null;
       if (!on) {
@@ -203,7 +206,7 @@ export class EditUi<T extends Record<string, unknown>> {
         const node = el('div', 'rs', { role: first ? 'columnheader' : 'presentation' });
         if (first) {
           const box = el('input', undefined, { type: 'checkbox', 'aria-label': t('selectAllRows') });
-          box.addEventListener('change', () => this.h.ctx.engine.selectAllRows(box.checked));
+          box.addEventListener('change', () => this.#h.ctx.engine.selectAllRows(box.checked));
           node.appendChild(box);
         }
         return node;
@@ -211,7 +214,7 @@ export class EditUi<T extends Record<string, unknown>> {
       const box = cell?.querySelector('input');
       if (box) {
         const picked = state.selectedRowIds.size;
-        const all = picked > 0 && this.allSelected(state);
+        const all = picked > 0 && this.#allSelected(state);
         box.checked = all;
         box.indeterminate = picked > 0 && !all;
         box.setAttribute('aria-label', t('selectAllRows'));
@@ -249,87 +252,87 @@ export class EditUi<T extends Record<string, unknown>> {
       else rowEl.removeAttribute('aria-selected');
     }
     // Pinned rows have nothing to tick, but their columns start where the others do
-    for (const part of this.h.pinned) {
+    for (const part of this.#h.pinned) {
       for (const rowEl of Array.from(part.querySelectorAll('.row'))) lead(rowEl, () => el('div', 'rs', { role: 'presentation' }));
     }
-    this.selectedSpan.textContent = on && state.selectedRowIds.size > 0 ? `${t('selected')}: ${this.h.ctx.num(state.selectedRowIds.size)}` : '';
+    this.#selectedSpan.textContent = on && state.selectedRowIds.size > 0 ? `${t('selected')}: ${this.#h.ctx.num(state.selectedRowIds.size)}` : '';
   }
 
-  private allKey: unknown[] = [];
-  private allValue = false;
+  #allKey: unknown[] = [];
+  #allValue = false;
 
   /** Whether every selectable row is selected. Walks the rows only when the rows or the selection changed. */
-  private allSelected(state: GridState<T>): boolean {
-    if (this.allKey[0] !== state.processedRows || this.allKey[1] !== state.selectedRowIds) {
-      this.allKey = [state.processedRows, state.selectedRowIds];
+  #allSelected(state: GridState<T>): boolean {
+    if (this.#allKey[0] !== state.processedRows || this.#allKey[1] !== state.selectedRowIds) {
+      this.#allKey = [state.processedRows, state.selectedRowIds];
       let selectable = 0;
       for (const r of state.processedRows) if (isSelectable(r)) selectable++;
-      this.allValue =
+      this.#allValue =
         selectable > 0 &&
         state.selectedRowIds.size >= selectable &&
         state.processedRows.every((r) => !r || !isSelectable(r) || state.selectedRowIds.has(r.id));
     }
-    return this.allValue;
+    return this.#allValue;
   }
 
-  private fillOn(): boolean {
-    return !this.h.host.hasAttribute('no-fill-handle') && this.h.anyEditable();
+  #fillOn(): boolean {
+    return !this.#h.host.hasAttribute('no-fill-handle') && this.#h.anyEditable();
   }
 
-  private syncFill(state: GridState<T>): void {
+  #syncFill(state: GridState<T>): void {
     const range = state.selectionRanges.at(-1);
-    const cell = range && this.fillOn() && !this.h.isEditing() && (!state.serverSide.enabled || state.serverSide.editable) ? this.cellAt(range) : null;
+    const cell = range && this.#fillOn() && !this.#h.isEditing() && (!state.serverSide.enabled || state.serverSide.editable) ? this.#cellAt(range) : null;
     if (!cell) {
-      this.fillEl.remove();
+      this.#fillEl.remove();
       return;
     }
-    if (this.fillEl.parentElement !== cell) cell.appendChild(this.fillEl);
+    if (this.#fillEl.parentElement !== cell) cell.appendChild(this.#fillEl);
   }
 
   /** The last cell of a range, which carries the fill handle */
-  private cellAt(range: CellRange): HTMLElement | null {
+  #cellAt(range: CellRange): HTMLElement | null {
     const n = normalizeRect(range);
-    return this.h.getCellEl(n.r1, n.c1);
+    return this.#h.getCellEl(n.r1, n.c1);
   }
 
   /** Buttons that depend on what can be done now, and on attributes */
   public sync(): void {
-    const { host, edit, exportButtons } = this.h;
+    const { host, edit, exportButtons } = this.#h;
     // The buttons are in the toolbar only while an attribute asks for them
-    const { actions } = this.h;
+    const { actions } = this.#h;
     const buttons = host.hasAttribute('undo-buttons');
-    if (buttons !== this.undoBtn.isConnected) {
-      if (buttons) actions.prepend(this.undoBtn, this.redoBtn);
+    if (buttons !== this.#undoBtn.isConnected) {
+      if (buttons) actions.prepend(this.#undoBtn, this.#redoBtn);
       else {
-        this.undoBtn.remove();
-        this.redoBtn.remove();
+        this.#undoBtn.remove();
+        this.#redoBtn.remove();
       }
     }
-    this.undoBtn.disabled = !edit.canUndo;
-    this.redoBtn.disabled = !edit.canRedo;
+    this.#undoBtn.disabled = !edit.canUndo;
+    this.#redoBtn.disabled = !edit.canRedo;
     const menu = host.hasAttribute('export-menu');
-    if (menu !== this.exportBtn.isConnected) {
-      if (menu) actions.append(this.exportBtn);
-      else this.exportBtn.remove();
+    if (menu !== this.#exportBtn.isConnected) {
+      if (menu) actions.append(this.#exportBtn);
+      else this.#exportBtn.remove();
     }
     for (const b of exportButtons) b.hidden = menu;
   }
 
   // ---------- Row selection ----------
 
-  private onCheckClick(e: MouseEvent): void {
+  #onCheckClick(e: MouseEvent): void {
     const target = e.target instanceof Element ? e.target : null;
     const box = target?.closest('.row .rs input');
     const rowEl = box?.closest<HTMLElement>('.row[data-ri]');
     if (!box || !rowEl) return;
-    const { engine } = this.h.ctx;
+    const { engine } = this.#h.ctx;
     const s = engine.getState();
     const index = Number(rowEl.dataset.ri);
     const row = s.visibleRows[index];
     if (!row) return;
-    if (e.shiftKey && this.lastIndex !== null) {
+    if (e.shiftKey && this.#lastIndex !== null) {
       const next = new Set(s.selectedRowIds);
-      for (let i = Math.min(this.lastIndex, index); i <= Math.max(this.lastIndex, index); i++) {
+      for (let i = Math.min(this.#lastIndex, index); i <= Math.max(this.#lastIndex, index); i++) {
         const r = s.visibleRows[i];
         if (r && isSelectable(r)) next.add(r.id);
       }
@@ -337,20 +340,20 @@ export class EditUi<T extends Record<string, unknown>> {
     } else {
       engine.toggleRowSelection(row.id);
     }
-    this.lastIndex = index;
-    this.h.ctx.focusGrid();
+    this.#lastIndex = index;
+    this.#h.ctx.focusGrid();
   }
 
   /** Space on the active row, with Shift to take the rows between */
-  private toggleActiveRow(shift: boolean): boolean {
-    const s = this.h.ctx.engine.getState();
+  #toggleActiveRow(shift: boolean): boolean {
+    const s = this.#h.ctx.engine.getState();
     const active = s.activeCell;
     const row = active ? s.visibleRows[active.rowIndex] : undefined;
     if (!active || !row || !isSelectable(row)) return false;
-    const { engine } = this.h.ctx;
-    if (shift && this.lastIndex !== null) {
+    const { engine } = this.#h.ctx;
+    if (shift && this.#lastIndex !== null) {
       const next = new Set(s.selectedRowIds);
-      for (let i = Math.min(this.lastIndex, active.rowIndex); i <= Math.max(this.lastIndex, active.rowIndex); i++) {
+      for (let i = Math.min(this.#lastIndex, active.rowIndex); i <= Math.max(this.#lastIndex, active.rowIndex); i++) {
         const r = s.visibleRows[i];
         if (r && isSelectable(r)) next.add(r.id);
       }
@@ -358,47 +361,47 @@ export class EditUi<T extends Record<string, unknown>> {
     } else {
       engine.toggleRowSelection(row.id);
     }
-    this.lastIndex = active.rowIndex;
+    this.#lastIndex = active.rowIndex;
     return true;
   }
 
   // ---------- Fill handle ----------
 
-  private hit(target: EventTarget | null): { ri: number; ci: number } | null {
+  #hit(target: EventTarget | null): { ri: number; ci: number } | null {
     if (!(target instanceof Element)) return null;
     const cell = target.closest<HTMLElement>('.cell[data-ci]');
     const row = target.closest<HTMLElement>('.row[data-ri]');
     return cell && row ? { ri: Number(row.dataset.ri), ci: Number(cell.dataset.ci) } : null;
   }
 
-  private onFillDown(e: MouseEvent): void {
+  #onFillDown(e: MouseEvent): void {
     if (e.button !== 0 || !(e.target instanceof Element) || !e.target.closest('.fill')) return;
-    const range = this.h.ctx.engine.getState().selectionRanges.at(-1);
+    const range = this.#h.ctx.engine.getState().selectionRanges.at(-1);
     if (!range) return;
     e.preventDefault();
     e.stopPropagation();
     const n = normalizeRect(range);
-    this.fillSource = { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r1, colIndex: n.c1 } };
+    this.#fillSource = { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r1, colIndex: n.c1 } };
     const end = () => {
       document.removeEventListener('mouseup', end, true);
-      this.endFill = null;
-      const src = this.fillSource;
-      this.fillSource = null;
-      const target = this.h.ctx.engine.getState().selectionRanges.at(-1);
+      this.#endFill = null;
+      const src = this.#fillSource;
+      this.#fillSource = null;
+      const target = this.#h.ctx.engine.getState().selectionRanges.at(-1);
       if (!src || !target) return;
       const a = normalizeRect(src);
       const b = normalizeRect(target);
-      if (a.r0 !== b.r0 || a.r1 !== b.r1 || a.c0 !== b.c0 || a.c1 !== b.c1) this.h.edit.smartFill(src, target);
+      if (a.r0 !== b.r0 || a.r1 !== b.r1 || a.c0 !== b.c0 || a.c1 !== b.c1) this.#h.edit.smartFill(src, target);
     };
     document.addEventListener('mouseup', end, true);
-    this.endFill = () => document.removeEventListener('mouseup', end, true);
+    this.#endFill = () => document.removeEventListener('mouseup', end, true);
   }
 
-  private endFill: (() => void) | null = null;
+  #endFill: (() => void) | null = null;
 
-  private onFillOver(e: MouseEvent): void {
-    const src = this.fillSource;
-    const at = src ? this.hit(e.target) : null;
+  #onFillOver(e: MouseEvent): void {
+    const src = this.#fillSource;
+    const at = src ? this.#hit(e.target) : null;
     if (!src || !at) return;
     const n = normalizeRect(src);
     // Extend along the dominant axis only, like a spreadsheet fill
@@ -412,30 +415,30 @@ export class EditUi<T extends Record<string, unknown>> {
       c0 = Math.min(n.c0, at.ci);
       c1 = Math.max(n.c1, at.ci);
     }
-    this.h.ctx.engine.setSelectionRanges([{ start: { rowIndex: r0, colIndex: c0 }, end: { rowIndex: r1, colIndex: c1 } }]);
+    this.#h.ctx.engine.setSelectionRanges([{ start: { rowIndex: r0, colIndex: c0 }, end: { rowIndex: r1, colIndex: c1 } }]);
   }
 
   // ---------- Context menu ----------
 
-  private onContextMenu(e: MouseEvent): void {
-    if (!this.h.contextMenuOn() || isFormField(e.target)) return;
-    const at = this.hit(e.target);
+  #onContextMenu(e: MouseEvent): void {
+    if (!this.#h.contextMenuOn() || isFormField(e.target)) return;
+    const at = this.#hit(e.target);
     if (!at) return;
     e.preventDefault();
-    const s = this.h.ctx.engine.getState();
+    const s = this.#h.ctx.engine.getState();
     const inside = s.selectionRanges.some((r) => {
       const n = normalizeRect(r);
       return at.ri >= n.r0 && at.ri <= n.r1 && at.ci >= n.c0 && at.ci <= n.c1;
     });
-    if (!inside) this.h.selection.select(at.ri, at.ci);
-    this.h.openContextMenu(e.clientX, e.clientY, at.ri, at.ci);
+    if (!inside) this.#h.selection.select(at.ri, at.ci);
+    this.#h.openContextMenu(e.clientX, e.clientY, at.ri, at.ci);
   }
 
-  private openForActiveCell(): boolean {
-    const active = this.h.ctx.engine.getState().activeCell;
-    if (!active || !this.h.contextMenuOn()) return false;
-    const rect = (this.h.getCellEl(active.rowIndex, active.colIndex) ?? this.h.grid).getBoundingClientRect();
-    this.h.openContextMenu(this.h.ctx.isRtl() ? rect.right - 12 : rect.left + 12, rect.bottom, active.rowIndex, active.colIndex);
+  #openForActiveCell(): boolean {
+    const active = this.#h.ctx.engine.getState().activeCell;
+    if (!active || !this.#h.contextMenuOn()) return false;
+    const rect = (this.#h.getCellEl(active.rowIndex, active.colIndex) ?? this.#h.grid).getBoundingClientRect();
+    this.#h.openContextMenu(this.#h.ctx.isRtl() ? rect.right - 12 : rect.left + 12, rect.bottom, active.rowIndex, active.colIndex);
     return true;
   }
 
@@ -443,14 +446,14 @@ export class EditUi<T extends Record<string, unknown>> {
 
   /** Keys for editing. Returns true when the key was handled. */
   public onKeyDown(e: KeyboardEvent): boolean {
-    const { edit, ctx } = this.h;
+    const { edit, ctx } = this.#h;
     const s = ctx.engine.getState();
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key;
     const lower = key.toLowerCase();
     if (mod && !e.shiftKey && !e.altKey && (lower === 'c' || lower === 'x' || lower === 'v')) {
       // Firefox sends no clipboard event to the grid, so fall back if none arrives
-      this.keys.arm(lower as 'c' | 'x' | 'v');
+      this.#keys.arm(lower as 'c' | 'x' | 'v');
       return false;
     }
     if (mod && !e.altKey && lower === 'z') {
@@ -465,7 +468,7 @@ export class EditUi<T extends Record<string, unknown>> {
       return true;
     }
     if (key === 'ContextMenu' || (key === 'F10' && e.shiftKey)) {
-      if (!this.openForActiveCell()) return false;
+      if (!this.#openForActiveCell()) return false;
       e.preventDefault();
       return true;
     }
@@ -478,18 +481,18 @@ export class EditUi<T extends Record<string, unknown>> {
     }
     if (mod && lower === 'd') {
       const last = s.selectionRanges.at(-1);
-      if (last && this.fillOn() && edit.fillDown(last)) {
+      if (last && this.#fillOn() && edit.fillDown(last)) {
         e.preventDefault();
         return true;
       }
       return false;
     }
-    if (key === ' ' && !mod && !e.altKey && this.checks) {
+    if (key === ' ' && !mod && !e.altKey && this.#checks) {
       // A boolean cell that can be edited takes the space first
       const row = s.visibleRows[active.rowIndex];
       const col = s.visibleColumns[active.colIndex];
       if (row && col && col.dataType === 'boolean' && ctx.isEditable(col, row)) return false;
-      if (this.toggleActiveRow(e.shiftKey)) {
+      if (this.#toggleActiveRow(e.shiftKey)) {
         e.preventDefault();
         return true;
       }
@@ -499,12 +502,12 @@ export class EditUi<T extends Record<string, unknown>> {
 
   // ---------- Clipboard events ----------
 
-  private onCut(e: ClipboardEvent): void {
+  #onCut(e: ClipboardEvent): void {
     if (isFormField(e.target)) return;
-    const { edit, selection, ctx } = this.h;
+    const { edit, selection, ctx } = this.#h;
     const range = ctx.engine.getState().selectionRanges.at(-1);
     if (!range) return;
-    this.keys.disarm('x');
+    this.#keys.disarm('x');
     const text = selection.copyText(range, false, true);
     e.preventDefault();
     e.clipboardData?.setData('text/plain', text);
@@ -514,18 +517,18 @@ export class EditUi<T extends Record<string, unknown>> {
     edit.clear([range], 'Cut');
   }
 
-  private onPaste(e: ClipboardEvent): void {
+  #onPaste(e: ClipboardEvent): void {
     if (isFormField(e.target)) return;
-    this.keys.disarm('v');
+    this.#keys.disarm('v');
     e.preventDefault();
-    this.h.edit.pasteText(e.clipboardData?.getData('text/plain') ?? '');
+    this.#h.edit.pasteText(e.clipboardData?.getData('text/plain') ?? '');
   }
 
   public destroy(): void {
-    this.keys.disarm('c', 'x', 'v');
-    this.endFill?.();
-    this.endFill = null;
-    this.fillSource = null;
-    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.#keys.disarm('c', 'x', 'v');
+    this.#endFill?.();
+    this.#endFill = null;
+    this.#fillSource = null;
+    if (this.#noticeTimer) clearTimeout(this.#noticeTimer);
   }
 }

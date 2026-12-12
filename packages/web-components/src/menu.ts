@@ -16,22 +16,27 @@ export interface MenuActions {
  * variables reach them.
  */
 export class MenuController<T extends Record<string, unknown>> {
-  private pop: HTMLElement | null = null;
-  private teardown: (() => void) | null = null;
+  #pop: HTMLElement | null = null;
+  #teardown: (() => void) | null = null;
 
-  constructor(
-    private ctx: GridContext<T>,
-    private root: ShadowRoot,
-    private host: HTMLElement,
-    private actions: MenuActions
-  ) {}
+  #ctx: GridContext<T>;
+  #root: ShadowRoot;
+  #host: HTMLElement;
+  #actions: MenuActions;
+
+  constructor(ctx: GridContext<T>, root: ShadowRoot, host: HTMLElement, actions: MenuActions) {
+    this.#ctx = ctx;
+    this.#root = root;
+    this.#host = host;
+    this.#actions = actions;
+  }
 
   public get isOpen(): boolean {
-    return this.pop !== null;
+    return this.#pop !== null;
   }
 
   public openColumnMenu(col: ColumnDef<T>, anchor: { x: number; y: number }): void {
-    const { engine, t } = this.ctx;
+    const { engine, t } = this.#ctx;
     const state = engine.getState();
     const close = () => this.close();
     const menu = el('div', 'menu', { role: 'menu' });
@@ -64,9 +69,9 @@ export class MenuController<T extends Record<string, unknown>> {
       if (pin) item(t('unpin'), () => engine.setColumnPinned(col.key, null));
       sep();
     }
-    item(t('autosizeColumn'), () => this.actions.autosize([col.key]));
-    item(t('autosizeAll'), () => this.actions.autosize());
-    if (this.actions.canGroup?.() && canGroupColumn(col)) {
+    item(t('autosizeColumn'), () => this.#actions.autosize([col.key]));
+    item(t('autosizeAll'), () => this.#actions.autosize());
+    if (this.#actions.canGroup?.() && canGroupColumn(col)) {
       sep();
       const grouped = state.grouping.columns.includes(col.key);
       item(grouped ? t('ungroup') : `${t('groupBy')} ${col.title}`, () =>
@@ -83,14 +88,14 @@ export class MenuController<T extends Record<string, unknown>> {
     body.appendChild(menu);
     if (col.filterable !== false && col.dataType !== 'sparkline') {
       body.appendChild(el('div', 'sep', { role: 'separator' }));
-      body.appendChild(buildFilterPanel(this.ctx, col));
+      body.appendChild(buildFilterPanel(this.#ctx, col));
     }
     this.show(body, `${t('columnMenu')}: ${col.title}`, anchor);
-    this.ctx.emit('cobalt-menu-open', { menu: 'column', colKey: col.key });
+    this.#ctx.emit('cobalt-menu-open', { menu: 'column', colKey: col.key });
   }
 
   public openColumnsPanel(anchor: { x: number; y: number }): void {
-    const { engine, t } = this.ctx;
+    const { engine, t } = this.#ctx;
     const list = el('div', 'fp');
     const render = () => {
       const state = engine.getState();
@@ -112,17 +117,17 @@ export class MenuController<T extends Record<string, unknown>> {
     };
     render();
     this.show(list, t('columns'), anchor);
-    this.ctx.emit('cobalt-menu-open', { menu: 'columns' });
+    this.#ctx.emit('cobalt-menu-open', { menu: 'columns' });
   }
 
   public close(restoreFocus = true): void {
-    if (!this.pop) return;
-    this.teardown?.();
-    this.teardown = null;
-    this.pop.remove();
-    this.pop = null;
-    this.ctx.emit('cobalt-menu-close', {});
-    if (restoreFocus) this.ctx.focusGrid();
+    if (!this.#pop) return;
+    this.#teardown?.();
+    this.#teardown = null;
+    this.#pop.remove();
+    this.#pop = null;
+    this.#ctx.emit('cobalt-menu-close', {});
+    if (restoreFocus) this.#ctx.focusGrid();
   }
 
   /** Shows content in a popover at a point in client coordinates. Escape and a click outside close it. */
@@ -131,15 +136,15 @@ export class MenuController<T extends Record<string, unknown>> {
     const pop = el('div', 'popover', { role: 'dialog', 'aria-label': label, tabindex: '-1' });
     pop.appendChild(content);
     pop.style.visibility = 'hidden';
-    this.root.appendChild(pop);
-    this.pop = pop;
+    this.#root.appendChild(pop);
+    this.#pop = pop;
 
-    const hostRect = this.host.getBoundingClientRect();
+    const hostRect = this.#host.getBoundingClientRect();
     const rect = pop.getBoundingClientRect();
     const margin = 8;
     const vw = window.innerWidth || 1024;
     const vh = window.innerHeight || 768;
-    const rtl = this.ctx.isRtl();
+    const rtl = this.#ctx.isRtl();
     pop.dir = rtl ? 'rtl' : 'ltr';
     // In right to left the popover hangs to the left of the anchor, so its end edge meets it
     const wanted = rtl ? anchor.x - rect.width : anchor.x;
@@ -161,15 +166,15 @@ export class MenuController<T extends Record<string, unknown>> {
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       const items = Array.from(pop.querySelectorAll<HTMLElement>('.mi'));
       if (items.length === 0) return;
-      const at = items.indexOf(this.root.activeElement as HTMLElement);
-      if (at < 0 && (this.root.activeElement as HTMLElement | null)?.tagName === 'INPUT') return;
+      const at = items.indexOf(this.#root.activeElement as HTMLElement);
+      if (at < 0 && (this.#root.activeElement as HTMLElement | null)?.tagName === 'INPUT') return;
       e.preventDefault();
       const next = e.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
       items[next].focus();
     };
     document.addEventListener('pointerdown', onDown, true);
     pop.addEventListener('keydown', onKey);
-    this.teardown = () => {
+    this.#teardown = () => {
       document.removeEventListener('pointerdown', onDown, true);
       pop.removeEventListener('keydown', onKey);
     };

@@ -7,9 +7,12 @@ import type { DragState } from './header.js';
 /** The strip above the grid where a column header is dropped to group by it. */
 export class GroupPanel<T extends Record<string, unknown>> {
   public readonly el = el('div', 'gpanel', { role: 'group' });
-  private key = '';
+  #key = '';
 
-  constructor(private ctx: GridContext<T>, private drag: DragState) {
+  #ctx: GridContext<T>;
+
+  constructor(ctx: GridContext<T>, drag: DragState) {
+    this.#ctx = ctx;
     const node = this.el;
     node.addEventListener('dragover', (e) => {
       if (!drag.key) return;
@@ -29,15 +32,15 @@ export class GroupPanel<T extends Record<string, unknown>> {
   }
 
   public relabel(): void {
-    this.key = '';
+    this.#key = '';
   }
 
   public update(state: GridState<T>): void {
     const columns = state.grouping.columns;
     const key = `${columns.join('|')}|${state.columns.length}`;
-    if (key === this.key) return;
-    this.key = key;
-    const { t, engine } = this.ctx;
+    if (key === this.#key) return;
+    this.#key = key;
+    const { t, engine } = this.#ctx;
     const parts: Array<Node | string> = [];
     if (columns.length === 0) {
       const hint = el('span', 'hint');

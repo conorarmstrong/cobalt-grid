@@ -110,106 +110,106 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel'];
   }
 
-  private shadow: ShadowRoot;
+  #shadow: ShadowRoot;
   private engine: GridEngine<T>;
-  private sheet = new FormulaSheet<T>();
-  private formulasPending = false;
-  private loadFailed: 'formulas' | 'export' | null = null;
-  private unsubFormulas: (() => void) | null = null;
-  private unsub: (() => void) | null = null;
-  private unsubRows: (() => void) | null = null;
-  private resizeObserver: ResizeObserver | null = null;
-  private dirObserver: MutationObserver | null = null;
-  private rtl = false;
-  private editing: EditingState | null = null;
-  private shellMounted = false;
-  private tr: Translate = createTranslator();
-  private localeOverrides: Partial<LocaleText> | undefined;
-  private readonly uid = `cg${nextUid++}`;
+  #sheet = new FormulaSheet<T>();
+  #formulasPending = false;
+  #loadFailed: 'formulas' | 'export' | null = null;
+  #unsubFormulas: (() => void) | null = null;
+  #unsub: (() => void) | null = null;
+  #unsubRows: (() => void) | null = null;
+  #resizeObserver: ResizeObserver | null = null;
+  #dirObserver: MutationObserver | null = null;
+  #rtl = false;
+  #editing: EditingState | null = null;
+  #shellMounted = false;
+  #tr: Translate = createTranslator();
+  #localeOverrides: Partial<LocaleText> | undefined;
+  readonly #uid = `cg${nextUid++}`;
 
-  private wrapEl!: HTMLDivElement;
-  private searchInputEl!: HTMLInputElement;
-  private clearFiltersBtn!: HTMLButtonElement;
-  private columnsBtn!: HTMLButtonElement;
-  private exportBtns: HTMLButtonElement[] = [];
-  private toolbarEl!: HTMLDivElement;
-  private gridEl!: HTMLDivElement;
-  private viewportEl!: HTMLDivElement;
-  private overlayEl!: HTMLDivElement;
-  private retryBtn!: HTMLButtonElement;
-  private statusRows!: HTMLSpanElement;
-  private statusSelection!: HTMLSpanElement;
-  private zoomLevel = 1;
-  private drawnZoom = 1;
-  private appliedZoom: string | null = null;
-  private zoomBox!: HTMLSpanElement;
-  private zoomSlider!: HTMLInputElement;
-  private zoomReset!: HTMLButtonElement;
-  private partError!: HTMLSpanElement;
-  private partErrorText!: HTMLSpanElement;
-  private partRetry!: HTMLButtonElement;
-  private liveEl!: HTMLDivElement;
-  private header!: HeaderRenderer<T>;
-  private body!: BodyRenderer<T>;
-  private topEl!: HTMLDivElement;
-  private pinnedTop!: BodyRenderer<T>;
-  private pinnedBottom!: BodyRenderer<T>;
-  private groupPanel: GroupPanel<T> | null = null;
-  private headerNav: HeaderNav<T> | null = null;
-  private readonly parts = {
+  #wrapEl!: HTMLDivElement;
+  #searchInputEl!: HTMLInputElement;
+  #clearFiltersBtn!: HTMLButtonElement;
+  #columnsBtn!: HTMLButtonElement;
+  #exportBtns: HTMLButtonElement[] = [];
+  #toolbarEl!: HTMLDivElement;
+  #gridEl!: HTMLDivElement;
+  #viewportEl!: HTMLDivElement;
+  #overlayEl!: HTMLDivElement;
+  #retryBtn!: HTMLButtonElement;
+  #statusRows!: HTMLSpanElement;
+  #statusSelection!: HTMLSpanElement;
+  #zoomLevel = 1;
+  #drawnZoom = 1;
+  #appliedZoom: string | null = null;
+  #zoomBox!: HTMLSpanElement;
+  #zoomSlider!: HTMLInputElement;
+  #zoomReset!: HTMLButtonElement;
+  #partError!: HTMLSpanElement;
+  #partErrorText!: HTMLSpanElement;
+  #partRetry!: HTMLButtonElement;
+  #liveEl!: HTMLDivElement;
+  #header!: HeaderRenderer<T>;
+  #body!: BodyRenderer<T>;
+  #topEl!: HTMLDivElement;
+  #pinnedTop!: BodyRenderer<T>;
+  #pinnedBottom!: BodyRenderer<T>;
+  #groupPanel: GroupPanel<T> | null = null;
+  #headerNav: HeaderNav<T> | null = null;
+  readonly #parts = {
     renderers: lazyPart(() => import('./renderers.js')),
     chrome: lazyPart(() => import('./chrome.js')),
   };
-  private chromeAsked = false;
-  private readonly dragState: DragState = { key: null };
-  private readonly spanCache = new SpanCache<T>();
-  private autoMerge: string[] = [];
-  private detailRenderer: DetailRenderer<T> | null = null;
-  private detailConfig: Partial<MasterDetailConfig<T>> | undefined;
-  private serverSource: ServerDataSource<T> | null = null;
-  private collapsedBands: Record<string, boolean> = {};
-  private pager!: Pager<T>;
-  private menu!: MenuController<T>;
-  private selection!: SelectionController<T>;
+  #chromeAsked = false;
+  readonly #dragState: DragState = { key: null };
+  readonly #spanCache = new SpanCache<T>();
+  #autoMerge: string[] = [];
+  #detailRenderer: DetailRenderer<T> | null = null;
+  #detailConfig: Partial<MasterDetailConfig<T>> | undefined;
+  #serverSource: ServerDataSource<T> | null = null;
+  #collapsedBands: Record<string, boolean> = {};
+  #pager!: Pager<T>;
+  #menu!: MenuController<T>;
+  #selection!: SelectionController<T>;
   private edit: EditController<T> | null = null;
-  private ui: EditUi<T> | null = null;
-  private editPending = false;
-  private actionsEl!: HTMLDivElement;
-  private statusEl!: HTMLDivElement;
-  private extras: Extras<T> | null = null;
-  private extrasPending = false;
-  private menuItems: ((params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]) | undefined;
-  private editableFor: { columns: unknown; any: boolean } = { columns: null, any: false };
+  #ui: EditUi<T> | null = null;
+  #editPending = false;
+  #actionsEl!: HTMLDivElement;
+  #statusEl!: HTMLDivElement;
+  #extras: Extras<T> | null = null;
+  #extrasPending = false;
+  #menuItems: ((params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]) | undefined;
+  #editableFor: { columns: unknown; any: boolean } = { columns: null, any: false };
 
-  private layout: GridLayout<T> | null = null;
-  private scale: RowScale = { scaled: false, canvasHeight: 0, virtualTop: 0, rebase: 0, shift: 0, ratio: 1 };
-  private bodyHeight = 0;
-  private lastWidth = -1;
-  private colAxis = new AxisVirtualizer({ count: 0, defaultSize: 150, overscan: 3 });
-  private colAxisKey: unknown[] = [];
-  private prev: Snapshot | null = null;
-  private appliedRowHeight = 0;
-  private measureCanvas: HTMLCanvasElement | null = null;
+  #layout: GridLayout<T> | null = null;
+  #scale: RowScale = { scaled: false, canvasHeight: 0, virtualTop: 0, rebase: 0, shift: 0, ratio: 1 };
+  #bodyHeight = 0;
+  #lastWidth = -1;
+  #colAxis = new AxisVirtualizer({ count: 0, defaultSize: 150, overscan: 3 });
+  #colAxisKey: unknown[] = [];
+  #prev: Snapshot | null = null;
+  #appliedRowHeight = 0;
+  #measureCanvas: HTMLCanvasElement | null = null;
 
-  private readonly ctx: GridContext<T>;
+  readonly #ctx: GridContext<T>;
 
   constructor() {
     super();
-    this.shadow = this.attachShadow({ mode: 'open' });
+    this.#shadow = this.attachShadow({ mode: 'open' });
     this.engine = new GridEngine<T>({ columns: [], rows: [] });
     this.engine.registerPipelineHook(createLazyEnterpriseHook<T>());
-    this.ctx = {
+    this.#ctx = {
       engine: this.engine,
-      t: (key, vars) => this.tr(key, vars),
+      t: (key, vars) => this.#tr(key, vars),
       num: (n, options) => n.toLocaleString(this.getAttribute('locale') || undefined, options),
-      uid: this.uid,
-      emit: (name, detail) => this.emit(name, detail),
-      evaluateCell: (r, c) => this.evaluateCell(r, c),
-      copyCell: (r, c) => this.copyCell(r, c),
-      isEditable: (col, row) => this.isEditable(col, row),
-      focusGrid: () => this.focusGrid(),
-      isRtl: () => this.rtl,
-      setCellValue: (row, col, value) => this.commitValue(row, col, value),
+      uid: this.#uid,
+      emit: (name, detail) => this.#emit(name, detail),
+      evaluateCell: (r, c) => this.#evaluateCell(r, c),
+      copyCell: (r, c) => this.#copyCell(r, c),
+      isEditable: (col, row) => this.#isEditable(col, row),
+      focusGrid: () => this.#focusGrid(),
+      isRtl: () => this.#rtl,
+      setCellValue: (row, col, value) => this.#commitValue(row, col, value),
     };
   }
 
@@ -222,21 +222,21 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         (this as Record<string, unknown>)[name] = value;
       }
     }
-    this.unsub = this.engine.subscribe(() => this.render());
-    this.unsubFormulas = formulasPart.subscribe(() => this.onFormulasPart());
+    this.#unsub = this.engine.subscribe(() => this.#render());
+    this.#unsubFormulas = formulasPart.subscribe(() => this.#onFormulasPart());
     // It may have loaded or failed while the element was out of the page
-    this.onFormulasPart();
-    this.unsubRows = this.engine.onRowsChanged((event) => {
+    this.#onFormulasPart();
+    this.#unsubRows = this.engine.onRowsChanged((event) => {
       // Formulas on new rows are bound now, so a later insert above them cannot shift what they read
-      for (const { oldId, newId } of event.replaced) this.sheet.alias(oldId, newId);
+      for (const { oldId, newId } of event.replaced) this.#sheet.alias(oldId, newId);
       this.edit?.onRowsChanged(event);
       if (event.added.length > 0) {
         const s = this.engine.getState();
-        this.sheet.setData(s.rawRows, s.columns);
-        this.sheet.bindLoaded(event.added.map((a) => a.row));
-        this.runValidation(event.added.map((a) => a.row.id));
+        this.#sheet.setData(s.rawRows, s.columns);
+        this.#sheet.bindLoaded(event.added.map((a) => a.row));
+        this.#runValidation(event.added.map((a) => a.row.id));
       }
-      this.emit('cobalt-rows-changed', { ...event });
+      this.#emit('cobalt-rows-changed', { ...event });
     });
 
     // HTMX / Progressive Enhancement: hydrate declarative child <table> if present
@@ -254,51 +254,51 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         const parsed = JSON.parse(jsonScript.textContent);
         if (Array.isArray(parsed.columns)) this.engine.setColumns(parsed.columns);
         if (Array.isArray(parsed.rows)) this.engine.setRows(parsed.rows);
-        this.bindLoaded();
+        this.#bindLoaded();
       } catch (err) {
         inlineError = err;
       }
     }
 
-    this.syncAttributes();
-    this.render();
+    this.#syncAttributes();
+    this.#render();
     // It may have loaded while the element was out of the page
-    if (!this.rendererCss) this.onRenderers();
+    if (!this.#rendererCss) this.#onRenderers();
     if (typeof MutationObserver !== 'undefined') {
       // An ancestor's dir can change without any attribute on the element changing
-      this.dirObserver = new MutationObserver(() => {
-        if (this.updateDirection()) this.render();
+      this.#dirObserver = new MutationObserver(() => {
+        if (this.#updateDirection()) this.#render();
       });
-      this.dirObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'], subtree: true });
+      this.#dirObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'], subtree: true });
     }
-    if (inlineError !== undefined) this.failLoad(inlineError, null);
+    if (inlineError !== undefined) this.#failLoad(inlineError, null);
 
     if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => this.paint());
-      this.resizeObserver.observe(this.viewportEl);
+      this.#resizeObserver = new ResizeObserver(() => this.#paint());
+      this.#resizeObserver.observe(this.#viewportEl);
     }
 
     const src = this.getAttribute('src');
-    if (src && src !== this.loadedSrc) {
+    if (src && src !== this.#loadedSrc) {
       this.loadFromUrl(src);
     }
   }
 
   public disconnectedCallback(): void {
-    this.unsub?.();
-    this.unsub = null;
-    this.unsubRows?.();
-    this.unsubRows = null;
-    this.unsubFormulas?.();
-    this.unsubFormulas = null;
-    this.resizeObserver?.disconnect();
-    this.resizeObserver = null;
-    this.dirObserver?.disconnect();
-    this.dirObserver = null;
-    if (this.shellMounted) {
-      for (const b of [this.body, this.pinnedTop, this.pinnedBottom]) b.releaseAll();
-      this.menu.close(false);
-      this.ui?.destroy();
+    this.#unsub?.();
+    this.#unsub = null;
+    this.#unsubRows?.();
+    this.#unsubRows = null;
+    this.#unsubFormulas?.();
+    this.#unsubFormulas = null;
+    this.#resizeObserver?.disconnect();
+    this.#resizeObserver = null;
+    this.#dirObserver?.disconnect();
+    this.#dirObserver = null;
+    if (this.#shellMounted) {
+      for (const b of [this.#body, this.#pinnedTop, this.#pinnedBottom]) b.releaseAll();
+      this.#menu.close(false);
+      this.#ui?.destroy();
     }
   }
 
@@ -306,19 +306,19 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (oldVal === newVal) return;
     if (name === 'src' && newVal) {
       // Attributes set in markup fire before connectedCallback; load only once connected
-      if (this.isConnected && newVal !== this.loadedSrc) this.loadFromUrl(newVal);
+      if (this.isConnected && newVal !== this.#loadedSrc) this.loadFromUrl(newVal);
       return;
     }
-    this.syncAttributes();
-    this.render();
+    this.#syncAttributes();
+    this.#render();
   }
 
-  private appliedFormat = '|';
-  private appliedQs: string | null = null;
-  private appliedPagination = '';
+  #appliedFormat = '|';
+  #appliedQs: string | null = null;
+  #appliedPagination = '';
 
   /** The element's `dir`, else the direction it inherits. Returns true when it changed. */
-  private updateDirection(): boolean {
+  #updateDirection(): boolean {
     let inherited: string | null = null;
     const own = this.getAttribute('dir');
     if (own !== 'rtl' && own !== 'ltr') {
@@ -326,28 +326,28 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       inherited = up?.closest('[dir="rtl"],[dir="ltr"]')?.getAttribute('dir') ?? (up ? getComputedStyle(up).direction : null);
     }
     const rtl = resolveDirection(own, inherited) === 'rtl';
-    if (rtl === this.rtl) return false;
-    this.rtl = rtl;
-    if (this.shellMounted) {
-      this.wrapEl.setAttribute('dir', rtl ? 'rtl' : 'ltr');
-      this.viewportEl.scrollLeft = 0;
+    if (rtl === this.#rtl) return false;
+    this.#rtl = rtl;
+    if (this.#shellMounted) {
+      this.#wrapEl.setAttribute('dir', rtl ? 'rtl' : 'ltr');
+      this.#viewportEl.scrollLeft = 0;
     }
     return true;
   }
 
-  private syncAttributes(): void {
-    this.updateDirection();
+  #syncAttributes(): void {
+    this.#updateDirection();
     const locale = this.getAttribute('locale') ?? undefined;
     const currency = this.getAttribute('currency') ?? undefined;
     const format = `${locale ?? ''}|${currency ?? ''}`;
-    if (format !== this.appliedFormat) {
-      this.appliedFormat = format;
+    if (format !== this.#appliedFormat) {
+      this.#appliedFormat = format;
       this.engine.setFormat({ locale, currency });
     }
     // Apply an attribute only when it changed, so runtime state is not reverted
     const qs = this.getAttribute('quick-search');
-    if (qs !== this.appliedQs) {
-      this.appliedQs = qs;
+    if (qs !== this.#appliedQs) {
+      this.#appliedQs = qs;
       if (qs !== null && qs !== this.engine.getState().quickSearch) {
         this.engine.setQuickSearch(qs);
       }
@@ -355,22 +355,22 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const pag = this.hasAttribute('pagination');
     const pageSize = Number(this.getAttribute('page-size')) || 50;
     const pagKey = `${pag}:${pageSize}`;
-    if (pagKey !== this.appliedPagination) {
-      this.appliedPagination = pagKey;
+    if (pagKey !== this.#appliedPagination) {
+      this.#appliedPagination = pagKey;
       const curPag = this.engine.getState().pagination;
       if (curPag.enabled !== pag || curPag.pageSize !== pageSize) {
         this.engine.setPagination({ enabled: pag, pageSize });
       }
     }
     const zoom = this.getAttribute('zoom');
-    if (zoom !== this.appliedZoom) {
-      this.appliedZoom = zoom;
-      this.zoomLevel = zoom === null ? 1 : clampZoom(parseFloat(zoom));
+    if (zoom !== this.#appliedZoom) {
+      this.#appliedZoom = zoom;
+      this.#zoomLevel = zoom === null ? 1 : clampZoom(parseFloat(zoom));
     }
-    this.drawZoom();
+    this.#drawZoom();
     const rowHeight = Number(this.getAttribute('row-height')) || THEME_ROW_HEIGHT[this.getAttribute('theme') ?? ''] || 36;
-    if (rowHeight !== this.appliedRowHeight) {
-      this.appliedRowHeight = rowHeight;
+    if (rowHeight !== this.#appliedRowHeight) {
+      this.#appliedRowHeight = rowHeight;
       this.engine.setDefaultRowHeight(rowHeight);
     }
   }
@@ -382,7 +382,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const headerCells = Array.from(table.querySelectorAll('thead th, tr:first-child th'));
     const used = new Set<string>();
     const columns: ColumnDef<T>[] = headerCells.map((th, i) => {
-      const title = th.textContent?.trim() || this.tr('defaultColumnTitle', { n: i + 1 });
+      const title = th.textContent?.trim() || this.#tr('defaultColumnTitle', { n: i + 1 });
       const base =
         th.getAttribute('data-key') ||
         title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '') ||
@@ -416,28 +416,28 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     if (columns.length > 0) this.engine.setColumns(columns);
     if (rows.length > 0) this.engine.setRows(rows);
-    this.bindLoaded();
+    this.#bindLoaded();
   }
 
-  private loadedSrc: string | null = null;
-  private autoColumns = false;
+  #loadedSrc: string | null = null;
+  #autoColumns = false;
 
-  private loadToken = 0;
-  private lastLoadError: Error | null = null;
+  #loadToken = 0;
+  #lastLoadError: Error | null = null;
 
   /** Why the last load failed, or null. A failed load keeps the rows already shown. */
   public get loadError(): Error | null {
-    return this.lastLoadError;
+    return this.#lastLoadError;
   }
 
-  private failLoad(err: unknown, url: string | null): void {
+  #failLoad(err: unknown, url: string | null): void {
     const error = err instanceof Error ? err : new Error(String(err));
-    this.lastLoadError = error;
-    if (this.shellMounted) {
-      this.render();
-      this.liveEl.textContent = this.tr('loadError');
+    this.#lastLoadError = error;
+    if (this.#shellMounted) {
+      this.#render();
+      this.#liveEl.textContent = this.#tr('loadError');
     }
-    this.emit('cobalt-load-error', { url, error, message: error.message });
+    this.#emit('cobalt-load-error', { url, error, message: error.message });
   }
 
   /**
@@ -445,16 +445,16 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
    * false, raises `cobalt-load-error`, sets `loadError` and shows a message in the grid.
    */
   public async loadFromUrl(url: string): Promise<boolean> {
-    this.loadedSrc = url;
-    const token = ++this.loadToken;
+    this.#loadedSrc = url;
+    const token = ++this.#loadToken;
     try {
       const res = await fetch(url);
       if (res.ok === false) throw new Error(`The server answered ${res.status}`);
       const data = await res.json();
       // A newer load has started, so this answer is out of date
-      if (token !== this.loadToken) return false;
+      if (token !== this.#loadToken) return false;
       if (Array.isArray(data)) {
-        if (data.length > 0 && (this.autoColumns || this.engine.getState().columns.length === 0)) {
+        if (data.length > 0 && (this.#autoColumns || this.engine.getState().columns.length === 0)) {
           const editable = this.hasAttribute('editable');
           const cols: ColumnDef<T>[] = Object.keys(data[0]).map((k) => ({
             key: k,
@@ -464,28 +464,28 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
             editable,
           }));
           this.engine.setColumns(cols);
-          this.autoColumns = true;
+          this.#autoColumns = true;
         }
         this.engine.setRows(data);
       } else if (data && Array.isArray(data.rows)) {
         if (Array.isArray(data.columns)) {
           this.engine.setColumns(data.columns);
-          this.autoColumns = false;
+          this.#autoColumns = false;
         }
         this.engine.setRows(data.rows);
       } else {
         throw new Error('Expected an array of rows, or an object with a rows array');
       }
-      this.lastLoadError = null;
-      this.runValidation();
-      if (this.shellMounted) this.render();
-      this.emit('cobalt-load', { url, rowCount: this.engine.getState().rawRows.length });
+      this.#lastLoadError = null;
+      this.#runValidation();
+      if (this.#shellMounted) this.#render();
+      this.#emit('cobalt-load', { url, rowCount: this.engine.getState().rawRows.length });
       return true;
     } catch (err) {
-      if (token !== this.loadToken) return false;
+      if (token !== this.#loadToken) return false;
       // So that setting the same address again tries again
-      this.loadedSrc = null;
-      this.failLoad(err, url);
+      this.#loadedSrc = null;
+      this.#failLoad(err, url);
       return false;
     }
   }
@@ -498,18 +498,18 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   /** How large the sheet is drawn, from `0.5` to `2`. Toolbars and menus keep their size. */
   public get zoom(): number {
-    return this.zoomLevel;
+    return this.#zoomLevel;
   }
 
   public set zoom(zoom: number) {
-    this.zoomLevel = clampZoom(zoom);
-    this.drawZoom();
+    this.#zoomLevel = clampZoom(zoom);
+    this.#drawZoom();
   }
 
   public set columns(cols: ColumnDef<T>[]) {
-    this.autoColumns = false;
+    this.#autoColumns = false;
     this.engine.setColumns(cols);
-    this.bindLoaded();
+    this.#bindLoaded();
   }
 
   public get columns(): ColumnDef<T>[] {
@@ -518,7 +518,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   public set rows(rows: Array<T | GridRow<T>>) {
     this.engine.setRows(rows);
-    this.bindLoaded();
+    this.#bindLoaded();
   }
 
   public get rows(): GridRow<T>[] {
@@ -530,36 +530,36 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
    * a function that cleans up when the panel is recycled. Setting it turns master-detail on.
    */
   public set renderDetailRow(fn: DetailRenderer<T> | null | undefined) {
-    this.detailRenderer = fn ?? null;
-    if (this.detailConfig?.enabled === undefined) this.engine.setMasterDetail({ ...this.detailConfig, enabled: this.detailRenderer !== null });
-    if (this.shellMounted) {
-      this.body.releaseAll();
-      this.paint();
+    this.#detailRenderer = fn ?? null;
+    if (this.#detailConfig?.enabled === undefined) this.engine.setMasterDetail({ ...this.#detailConfig, enabled: this.#detailRenderer !== null });
+    if (this.#shellMounted) {
+      this.#body.releaseAll();
+      this.#paint();
     }
   }
 
   public get renderDetailRow(): DetailRenderer<T> | null {
-    return this.detailRenderer;
+    return this.#detailRenderer;
   }
 
   /** Master-detail settings: `enabled`, `detailHeight` and `isRowMaster`, as the React grid's `masterDetail`. */
   public set masterDetail(config: Partial<MasterDetailConfig<T>> | undefined) {
-    this.detailConfig = config;
-    this.engine.setMasterDetail({ enabled: this.detailRenderer !== null, ...config });
+    this.#detailConfig = config;
+    this.engine.setMasterDetail({ enabled: this.#detailRenderer !== null, ...config });
   }
 
   public get masterDetail(): Partial<MasterDetailConfig<T>> | undefined {
-    return this.detailConfig;
+    return this.#detailConfig;
   }
 
   /** Columns, by key, whose equal neighbouring cells are drawn as one tall cell. */
   public set autoMergeColumns(keys: string[] | undefined) {
-    this.autoMerge = keys ?? [];
-    if (this.shellMounted) this.paint();
+    this.#autoMerge = keys ?? [];
+    if (this.#shellMounted) this.#paint();
   }
 
   public get autoMergeColumns(): string[] {
-    return this.autoMerge;
+    return this.#autoMerge;
   }
 
   /**
@@ -567,98 +567,98 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
    * rows until they arrive. Set it before or after the element is in the page. `null` goes back to `rows`.
    */
   public set serverSide(source: ServerDataSource<T> | null | undefined) {
-    this.serverSource = source ?? null;
-    this.engine.setServerSide(this.serverSource);
+    this.#serverSource = source ?? null;
+    this.engine.setServerSide(this.#serverSource);
   }
 
   public get serverSide(): ServerDataSource<T> | null {
-    return this.serverSource;
+    return this.#serverSource;
   }
 
   /** Overrides for the grid's text. Accepts the same keys as the React grid's `localeText`. */
   public set localeText(overrides: Partial<LocaleText> | undefined) {
-    this.localeOverrides = overrides;
-    this.tr = createTranslator(overrides);
-    if (this.shellMounted) {
-      this.applyLocale();
-      this.render();
+    this.#localeOverrides = overrides;
+    this.#tr = createTranslator(overrides);
+    if (this.#shellMounted) {
+      this.#applyLocale();
+      this.#render();
     }
   }
 
   public get localeText(): Partial<LocaleText> | undefined {
-    return this.localeOverrides;
+    return this.#localeOverrides;
   }
 
   public setQuickSearch(query: string): void {
     this.engine.setQuickSearch(query);
-    this.emit('cobalt-filter-change', {
+    this.#emit('cobalt-filter-change', {
       quickSearch: query,
       filters: this.engine.getState().filters,
     });
   }
 
   public exportCSV(): string {
-    return exportToCSV(this.exportRows(), this.exportColumns(), { formatted: true });
+    return exportToCSV(this.#exportRows(), this.#exportColumns(), { formatted: true });
   }
 
   public exportJSON(): string {
-    return exportToJSON(this.exportRows(), this.exportColumns());
+    return exportToJSON(this.#exportRows(), this.#exportColumns());
   }
 
   /** Loads the Excel writer first if it has not loaded. Rejects if it cannot. */
   public async exportXLSX(): Promise<Uint8Array> {
     const { exportToXlsxBytes } = await exportPart.load();
-    return exportToXlsxBytes(this.exportRows(), this.exportColumns(), 'CobaltGrid');
+    return exportToXlsxBytes(this.#exportRows(), this.#exportColumns(), 'CobaltGrid');
   }
 
   /** Loads the PDF writer first if it has not loaded. Rejects if it cannot. */
   public async exportPDF(): Promise<Uint8Array> {
     const { exportToPdfBytes, pdfPageSizeForLocale } = await exportPart.load();
-    return exportToPdfBytes(this.exportRows(), this.exportColumns(), 'Cobalt Grid Report', {
+    return exportToPdfBytes(this.#exportRows(), this.#exportColumns(), 'Cobalt Grid Report', {
       pageSize: pdfPageSizeForLocale(this.engine.getFormat().locale),
     });
   }
 
   /** The selected range as tab-separated text, as Copy puts it on the clipboard. Empty when nothing is selected. */
   public copySelection(includeHeaders = false): string {
-    this.mountShell();
+    this.#mountShell();
     const range = this.engine.getState().selectionRanges.at(-1);
-    return range ? this.selection.copyText(range, includeHeaders) : '';
+    return range ? this.#selection.copyText(range, includeHeaders) : '';
   }
 
   /** Scrolls so the row at this index in the visible rows is in view. In scaled mode this maps onto the scroll bar. */
   public scrollToRow(rowIndex: number): void {
-    this.mountShell();
+    this.#mountShell();
     const virt = this.engine.getVirtualizer();
     const offset = virt.getRowOffset(Math.max(0, rowIndex));
-    this.viewportEl.scrollTop = this.scale.scaled ? offset / this.scale.ratio : offset;
-    this.paint();
+    this.#viewportEl.scrollTop = this.#scale.scaled ? offset / this.#scale.ratio : offset;
+    this.#paint();
   }
 
   /** Scrolls the minimum distance so a cell is in view. */
   public scrollToCell(rowIndex: number, colIndex: number): void {
-    this.mountShell();
-    this.ensureVisible(rowIndex, colIndex);
-    this.paint();
+    this.#mountShell();
+    this.#ensureVisible(rowIndex, colIndex);
+    this.#paint();
   }
 
   /** Sizes columns to their content. Without keys, every visible column. */
   public autosizeColumns(colKeys?: string[]): void {
-    this.mountShell();
-    this.autosize(colKeys);
+    this.#mountShell();
+    this.#autosize(colKeys);
   }
 
   public openColumnMenu(colKey: string): void {
-    this.mountShell();
+    this.#mountShell();
     const col = this.engine.getState().visibleColumns.find((c) => c.key === colKey);
     if (!col) return;
-    const cell = Array.from(this.header.el.querySelectorAll<HTMLElement>('[data-col-key]')).find((h) => h.dataset.colKey === colKey);
-    const r = (cell ?? this.gridEl).getBoundingClientRect();
-    this.menu.openColumnMenu(col, { x: this.rtl ? r.right : r.left, y: r.bottom });
+    const cell = Array.from(this.#header.el.querySelectorAll<HTMLElement>('[data-col-key]')).find((h) => h.dataset.colKey === colKey);
+    const r = (cell ?? this.#gridEl).getBoundingClientRect();
+    this.#menu.openColumnMenu(col, { x: this.#rtl ? r.right : r.left, y: r.bottom });
   }
 
   public closeMenu(): void {
-    if (this.shellMounted) this.menu.close();
+    if (this.#shellMounted) this.#menu.close();
   }
 
   /** Reverses the last edit, paste, cut, clear, fill or row change. Does nothing when there is none. */
@@ -693,14 +693,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
    * list. Setting it turns the context menu on.
    */
   public get contextMenuItems(): ((params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]) | undefined {
-    return this.menuItems;
+    return this.#menuItems;
   }
 
   public set contextMenuItems(fn: ((params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]) | undefined) {
-    this.menuItems = fn;
+    this.#menuItems = fn;
   }
 
-  private emit(name: string, detail: Record<string, unknown>): void {
+  #emit(name: string, detail: Record<string, unknown>): void {
     this.dispatchEvent(
       new CustomEvent(name, {
         detail,
@@ -710,35 +710,35 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     );
   }
 
-  private isEditable(col: ColumnDef<T>, row: GridRow<T>): boolean {
+  #isEditable(col: ColumnDef<T>, row: GridRow<T>): boolean {
     if (row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading') return false;
     if (isTreeAggregateCell(col, row, this.engine.getState().treeData)) return false;
     if (this.hasAttribute('editable')) return true;
     return typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable);
   }
 
-  private focusGrid(): void {
-    this.gridEl?.focus({ preventScroll: true });
+  #focusGrid(): void {
+    this.#gridEl?.focus({ preventScroll: true });
   }
 
   /** Gives the formula sheet the rows and the view the engine holds now */
-  private syncSheet(): GridState<T> {
+  #syncSheet(): GridState<T> {
     const s = this.engine.getState();
-    this.sheet.setEpoch(this.engine.cacheVersion);
-    this.sheet.setData(s.rawRows, s.columns);
-    this.sheet.setView(s.visibleRows, s.visibleColumns);
+    this.#sheet.setEpoch(this.engine.cacheVersion);
+    this.#sheet.setData(s.rawRows, s.columns);
+    this.#sheet.setView(s.visibleRows, s.visibleColumns);
     return s;
   }
 
   /** Binds the formulas in the current rows to row and column keys */
-  private bindLoaded(): void {
-    const s = this.syncSheet();
-    this.sheet.bindLoaded(s.rawRows);
-    this.runValidation();
+  #bindLoaded(): void {
+    const s = this.#syncSheet();
+    this.#sheet.bindLoaded(s.rawRows);
+    this.#runValidation();
   }
 
   /** Runs column validators on every row, or only on the rows given, as the React grid does */
-  private runValidation(rowIds?: Array<GridRow<T>['id']>): void {
+  #runValidation(rowIds?: Array<GridRow<T>['id']>): void {
     const s = this.engine.getState();
     if (!s.columns.some((c) => c.validators && c.validators.length > 0)) {
       if (Object.keys(s.validationErrors).length > 0) this.engine.setValidationErrors({});
@@ -759,89 +759,89 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   /** Rows with every formula written as A1 text, for an export */
   /** The columns a file holds */
-  private exportColumns(): ColumnDef<T>[] {
+  #exportColumns(): ColumnDef<T>[] {
     return this.engine.getState().visibleColumns.filter((c) => c.exportable !== false);
   }
 
-  private exportRows(): GridRow<T>[] {
-    const s = this.syncSheet();
-    return this.sheet.forExport(s.processedRows, this.exportColumns());
+  #exportRows(): GridRow<T>[] {
+    const s = this.#syncSheet();
+    return this.#sheet.forExport(s.processedRows, this.#exportColumns());
   }
 
-  private evaluateCell(rowIndex: number, colIndex: number): unknown {
-    const s = this.syncSheet();
+  #evaluateCell(rowIndex: number, colIndex: number): unknown {
+    const s = this.#syncSheet();
     const row = s.visibleRows[rowIndex];
     const col = s.visibleColumns[colIndex];
     if (!row || !col) return undefined;
-    if (!this.sheet.engine && formulasPart.get()) this.attachFormulas();
-    const res = this.sheet.evaluate(row, col);
+    if (!this.#sheet.engine && formulasPart.get()) this.#attachFormulas();
+    const res = this.#sheet.evaluate(row, col);
     if (res === FORMULA_PENDING) {
-      this.formulasPending = true;
+      this.#formulasPending = true;
       formulasPart.request();
-      if (formulasPart.status() === 'failed' && this.loadFailed !== 'formulas') queueMicrotask(() => this.onFormulasPart());
+      if (formulasPart.status() === 'failed' && this.#loadFailed !== 'formulas') queueMicrotask(() => this.#onFormulasPart());
       return FORMULA_LOADING;
     }
     return isFormulaError(res) ? res.code : res;
   }
 
   /** A cell for the clipboard. A formula that is not worked out yet is copied as a formula. */
-  private copyCell(rowIndex: number, colIndex: number): unknown {
+  #copyCell(rowIndex: number, colIndex: number): unknown {
     const s = this.engine.getState();
     const row = s.visibleRows[rowIndex];
     const col = s.visibleColumns[colIndex];
     if (!row || !col) return undefined;
-    const value = this.evaluateCell(rowIndex, colIndex);
-    return value === FORMULA_LOADING && !this.sheet.engine ? this.displayValue(row, col) : value;
+    const value = this.#evaluateCell(rowIndex, colIndex);
+    return value === FORMULA_LOADING && !this.#sheet.engine ? this.#displayValue(row, col) : value;
   }
 
-  private attachFormulas(): void {
+  #attachFormulas(): void {
     const mod = formulasPart.get();
-    if (mod && !this.sheet.engine) this.sheet.attachEngine(new mod.FormulaEngine());
+    if (mod && !this.#sheet.engine) this.#sheet.attachEngine(new mod.FormulaEngine());
   }
 
   /** Formulas loaded, or could not be */
-  private onFormulasPart(): void {
+  #onFormulasPart(): void {
     const status = formulasPart.status();
     if (status === 'failed') {
-      if (this.formulasPending) this.showLoadFailed('formulas');
+      if (this.#formulasPending) this.#showLoadFailed('formulas');
       return;
     }
     if (status !== 'ready') return;
-    this.attachFormulas();
-    if (this.loadFailed === 'formulas') this.showLoadFailed(null);
-    if (!this.formulasPending) return;
-    this.formulasPending = false;
+    this.#attachFormulas();
+    if (this.#loadFailed === 'formulas') this.#showLoadFailed(null);
+    if (!this.#formulasPending) return;
+    this.#formulasPending = false;
     // Every formula cell is drawn again
     this.engine.invalidateCaches();
   }
 
-  private showLoadFailed(part: 'formulas' | 'export' | null): void {
-    if (part === this.loadFailed) return;
-    this.loadFailed = part;
-    if (!this.shellMounted) return;
-    this.partError.hidden = part === null;
-    this.partErrorText.textContent = part === null ? '' : this.ctx.t('loadFailed');
-    this.partRetry.textContent = this.ctx.t('retry');
-    if (part !== null) this.liveEl.textContent = this.ctx.t('loadFailed');
+  #showLoadFailed(part: 'formulas' | 'export' | null): void {
+    if (part === this.#loadFailed) return;
+    this.#loadFailed = part;
+    if (!this.#shellMounted) return;
+    this.#partError.hidden = part === null;
+    this.#partErrorText.textContent = part === null ? '' : this.#ctx.t('loadFailed');
+    this.#partRetry.textContent = this.#ctx.t('retry');
+    if (part !== null) this.#liveEl.textContent = this.#ctx.t('loadFailed');
   }
 
-  private async exportFile(format: 'xlsx' | 'pdf'): Promise<void> {
+  async #exportFile(format: 'xlsx' | 'pdf'): Promise<void> {
     try {
       await exportPart.load();
     } catch {
-      this.showLoadFailed('export');
+      this.#showLoadFailed('export');
       return;
     }
-    if (this.loadFailed === 'export') this.showLoadFailed(null);
+    if (this.#loadFailed === 'export') this.#showLoadFailed(null);
     const bytes = await (format === 'xlsx' ? this.exportXLSX() : this.exportPDF());
-    this.emit('cobalt-export', { format, byteLength: bytes.length });
+    this.#emit('cobalt-export', { format, byteLength: bytes.length });
     const type = format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf';
-    this.download(bytes.buffer as ArrayBuffer, type, `cobalt-grid.${format}`);
+    this.#download(bytes.buffer as ArrayBuffer, type, `cobalt-grid.${format}`);
   }
 
   // ==================== SHELL ====================
 
-  private download(bytes: BlobPart, type: string, name: string): void {
+  #download(bytes: BlobPart, type: string, name: string): void {
     if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
     const url = URL.createObjectURL(new Blob([bytes], { type }));
     const a = document.createElement('a');
@@ -851,41 +851,41 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     URL.revokeObjectURL(url);
   }
 
-  private mountShell(): void {
-    if (this.shellMounted) return;
-    this.shellMounted = true;
+  #mountShell(): void {
+    if (this.#shellMounted) return;
+    this.#shellMounted = true;
 
-    const wrap = el('div', 'wrap', { dir: this.rtl ? 'rtl' : 'ltr' });
-    this.wrapEl = wrap;
+    const wrap = el('div', 'wrap', { dir: this.#rtl ? 'rtl' : 'ltr' });
+    this.#wrapEl = wrap;
 
     const toolbar = el('div', 'toolbar', { role: 'toolbar' });
-    this.toolbarEl = toolbar;
+    this.#toolbarEl = toolbar;
     const search = el('input', undefined, { type: 'search' });
     search.addEventListener('input', () => this.setQuickSearch(search.value));
-    this.searchInputEl = search;
+    this.#searchInputEl = search;
     toolbar.appendChild(search);
 
     const actions = el('div', 'actions');
-    this.clearFiltersBtn = el('button', 'btn', { type: 'button' });
-    this.clearFiltersBtn.addEventListener('click', () => this.engine.clearFilters());
-    this.columnsBtn = el('button', 'btn', { type: 'button', 'aria-haspopup': 'dialog' });
-    this.columnsBtn.addEventListener('click', () => {
-      const r = this.columnsBtn.getBoundingClientRect();
-      this.menu.openColumnsPanel({ x: this.rtl ? r.right : r.left, y: r.bottom + 2 });
+    this.#clearFiltersBtn = el('button', 'btn', { type: 'button' });
+    this.#clearFiltersBtn.addEventListener('click', () => this.engine.clearFilters());
+    this.#columnsBtn = el('button', 'btn', { type: 'button', 'aria-haspopup': 'dialog' });
+    this.#columnsBtn.addEventListener('click', () => {
+      const r = this.#columnsBtn.getBoundingClientRect();
+      this.#menu.openColumnsPanel({ x: this.#rtl ? r.right : r.left, y: r.bottom + 2 });
     });
-    actions.append(this.clearFiltersBtn, this.columnsBtn);
+    actions.append(this.#clearFiltersBtn, this.#columnsBtn);
 
     const csvBtn = el('button', 'btn', { type: 'button' });
     csvBtn.addEventListener('click', () => {
       const csv = this.exportCSV();
-      this.emit('cobalt-export', { format: 'csv', content: csv });
-      this.download(csv, 'text/csv', 'cobalt-grid.csv');
+      this.#emit('cobalt-export', { format: 'csv', content: csv });
+      this.#download(csv, 'text/csv', 'cobalt-grid.csv');
     });
     const xlsxBtn = el('button', 'btn', { type: 'button' });
-    xlsxBtn.addEventListener('click', () => void this.exportFile('xlsx'));
+    xlsxBtn.addEventListener('click', () => void this.#exportFile('xlsx'));
     const pdfBtn = el('button', 'btn', { type: 'button' });
-    pdfBtn.addEventListener('click', () => void this.exportFile('pdf'));
-    this.exportBtns = [csvBtn, xlsxBtn, pdfBtn];
+    pdfBtn.addEventListener('click', () => void this.#exportFile('pdf'));
+    this.#exportBtns = [csvBtn, xlsxBtn, pdfBtn];
     actions.append(csvBtn, xlsxBtn, pdfBtn);
     toolbar.appendChild(actions);
     wrap.appendChild(toolbar);
@@ -893,133 +893,135 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     // The grid proper: ARIA grid with a sticky header and a virtualised body
     const grid = el('div', 'grid', { role: 'grid', tabindex: '0', 'aria-multiselectable': 'true' });
     // The header keys live in a module that loads the first time the grid is used
-    grid.addEventListener('focusin', () => this.loadChrome(), { once: true });
-    this.gridEl = grid;
+    grid.addEventListener('focusin', () => this.#loadChrome(), { once: true });
+    this.#gridEl = grid;
     const viewport = el('div', 'viewport', { role: 'presentation' });
-    this.viewportEl = viewport;
-    this.header = new HeaderRenderer<T>(this.ctx, {
-      openMenu: (col, anchor) => this.menu.openColumnMenu(col, anchor),
-      startResize: (e, col, width) => this.startResize(e, col, width),
-      autosize: (keys) => this.autosize(keys),
-      drag: this.dragState,
-      toggleBand: (name, keys) => this.toggleBand(name, keys),
+    this.#viewportEl = viewport;
+    this.#header = new HeaderRenderer<T>(this.#ctx, {
+      openMenu: (col, anchor) => this.#menu.openColumnMenu(col, anchor),
+      startResize: (e, col, width) => this.#startResize(e, col, width),
+      autosize: (keys) => this.#autosize(keys),
+      drag: this.#dragState,
+      toggleBand: (name, keys) => this.#toggleBand(name, keys),
     });
-    const edit = (row: GridRow<T>, col: ColumnDef<T>, ri: number, ci: number, initial?: string) => this.makeEditor(row, col, ri, ci, initial);
-    this.body = new BodyRenderer<T>(this.ctx, edit);
-    this.pinnedTop = new BodyRenderer<T>(this.ctx, edit, 'top');
-    this.pinnedBottom = new BodyRenderer<T>(this.ctx, edit, 'bottom');
-    for (const b of [this.body, this.pinnedTop, this.pinnedBottom]) {
-      b.renderers = this.parts.renderers;
-      b.onRenderers = () => this.onRenderers();
+    const edit = (row: GridRow<T>, col: ColumnDef<T>, ri: number, ci: number, initial?: string) => this.#makeEditor(row, col, ri, ci, initial);
+    this.#body = new BodyRenderer<T>(this.#ctx, edit);
+    this.#pinnedTop = new BodyRenderer<T>(this.#ctx, edit, 'top');
+    this.#pinnedBottom = new BodyRenderer<T>(this.#ctx, edit, 'bottom');
+    for (const b of [this.#body, this.#pinnedTop, this.#pinnedBottom]) {
+      b.renderers = this.#parts.renderers;
+      b.onRenderers = () => this.#onRenderers();
     }
-    this.topEl = el('div', 'top');
-    this.topEl.append(this.header.el, this.pinnedTop.el);
-    viewport.append(this.topEl, this.body.el, this.pinnedBottom.el);
-    this.overlayEl = el('div', 'overlay', { role: 'status' });
-    this.retryBtn = el('button', 'btn', { type: 'button' });
-    this.retryBtn.addEventListener('click', () => this.engine.refreshServerSide());
+    this.#topEl = el('div', 'top');
+    this.#topEl.append(this.#header.el, this.#pinnedTop.el);
+    viewport.append(this.#topEl, this.#body.el, this.#pinnedBottom.el);
+    this.#overlayEl = el('div', 'overlay', { role: 'status' });
+    this.#retryBtn = el('button', 'btn', { type: 'button' });
+    this.#retryBtn.addEventListener('click', () => this.engine.refreshServerSide());
     grid.appendChild(viewport);
     // Beside the grid, because an ARIA grid may hold only rows and row groups
     const box = el('div', 'gridbox');
-    box.append(grid, this.overlayEl);
+    box.append(grid, this.#overlayEl);
     wrap.appendChild(box);
 
-    this.pager = new Pager<T>(this.ctx);
-    wrap.appendChild(this.pager.el);
+    this.#pager = new Pager<T>(this.#ctx);
+    wrap.appendChild(this.#pager.el);
 
     const status = el('div', 'status');
-    this.statusRows = el('span');
-    this.statusSelection = el('span');
-    this.partError = el('span');
-    this.partErrorText = el('span');
-    this.partRetry = el('button', 'btn', { type: 'button' });
-    this.partRetry.addEventListener('click', () => {
-      if (this.loadFailed === 'formulas') void formulasPart.load().catch(() => undefined);
+    this.#statusRows = el('span');
+    this.#statusSelection = el('span');
+    this.#partError = el('span');
+    this.#partErrorText = el('span');
+    this.#partRetry = el('button', 'btn', { type: 'button' });
+    this.#partRetry.addEventListener('click', () => {
+      if (this.#loadFailed === 'formulas') void formulasPart.load().catch(() => undefined);
       else {
         exportPart.load().then(
-          () => this.showLoadFailed(null),
+          () => this.#showLoadFailed(null),
           () => undefined
         );
       }
     });
-    this.partError.append(this.partErrorText, ' ', this.partRetry);
-    this.partError.hidden = true;
-    this.zoomBox = el('span', 'zoom');
-    this.zoomSlider = el('input', undefined, { type: 'range', min: String(ZOOM_MIN * 100), max: String(ZOOM_MAX * 100), step: '10' });
-    this.zoomSlider.addEventListener('input', () => this.userZoom(Number(this.zoomSlider.value) / 100));
-    this.zoomReset = el('button', 'btn', { type: 'button' });
-    this.zoomReset.addEventListener('click', () => this.userZoom(1));
-    this.zoomBox.append(this.zoomSlider, this.zoomReset);
-    status.append(this.statusRows, this.partError, this.statusSelection, this.zoomBox);
+    this.#partError.append(this.#partErrorText, ' ', this.#partRetry);
+    this.#partError.hidden = true;
+    this.#zoomBox = el('span', 'zoom');
+    this.#zoomSlider = el('input', undefined, { type: 'range', min: String(ZOOM_MIN * 100), max: String(ZOOM_MAX * 100), step: '10' });
+    this.#zoomSlider.addEventListener('input', () => this.#userZoom(Number(this.#zoomSlider.value) / 100));
+    this.#zoomReset = el('button', 'btn', { type: 'button' });
+    this.#zoomReset.addEventListener('click', () => this.#userZoom(1));
+    this.#zoomBox.append(this.#zoomSlider, this.#zoomReset);
+    status.append(this.#statusRows, this.#partError, this.#statusSelection, this.#zoomBox);
     wrap.appendChild(status);
 
-    this.liveEl = el('div', 'sr-only', { 'aria-live': 'polite', role: 'status' });
-    wrap.appendChild(this.liveEl);
+    this.#liveEl = el('div', 'sr-only', { 'aria-live': 'polite', role: 'status' });
+    wrap.appendChild(this.#liveEl);
 
-    this.addCss(SHADOW_STYLES);
-    this.actionsEl = actions;
-    this.statusEl = status;
-    this.shadow.appendChild(wrap);
+    this.#addCss(SHADOW_STYLES);
+    this.#actionsEl = actions;
+    this.#statusEl = status;
+    this.#shadow.appendChild(wrap);
 
-    this.menu = new MenuController<T>(this.ctx, this.shadow, this, {
-      autosize: (keys) => this.autosize(keys),
+    this.#menu = new MenuController<T>(this.#ctx, this.#shadow, this, {
+      autosize: (keys) => this.#autosize(keys),
       canGroup: () => this.hasAttribute('group-panel'),
     });
-    this.selection = new SelectionController<T>(this.ctx, {
+    this.#selection = new SelectionController<T>(this.#ctx, {
       scrollToCell: (r, c) => {
-        this.ensureVisible(r, c);
-        this.paint();
+        this.#ensureVisible(r, c);
+        this.#paint();
       },
-      startEdit: (r, c, initial) => this.startEdit(r, c, initial),
+      startEdit: (r, c, initial) => this.#startEdit(r, c, initial),
       openColumnMenu: (ci) => {
         const col = this.engine.getState().visibleColumns[ci];
         if (col && col.suppressMenu !== true) this.openColumnMenu(col.key);
       },
-      toggleRow: (r) => this.toggleRow(r),
-      toggleBoolean: (r, c) => this.toggleBoolean(r, c),
-      pageRows: () => Math.max(1, Math.floor(this.bodyHeight / this.engine.getDefaultRowHeight()) - 1),
-      onKey: (e) => this.ui?.onKeyDown(e) ?? false,
+      toggleRow: (r) => this.#toggleRow(r),
+      toggleBoolean: (r, c) => this.#toggleBoolean(r, c),
+      pageRows: () => Math.max(1, Math.floor(this.#bodyHeight / this.engine.getDefaultRowHeight()) - 1),
+      onKey: (e) => this.#ui?.onKeyDown(e) ?? false,
     });
-    this.wireEvents();
-    this.applyLocale();
-    this.drawZoom();
+    this.#wireEvents();
+    this.#applyLocale();
+    this.#drawZoom();
   }
 
-  private applyLocale(): void {
-    const t = this.ctx.t;
-    this.searchInputEl.placeholder = t('searchPlaceholder');
-    this.searchInputEl.setAttribute('aria-label', t('searchPlaceholder'));
-    this.toolbarEl.setAttribute('aria-label', t('toolbarLabel'));
-    this.clearFiltersBtn.textContent = t('clearFilters');
-    this.columnsBtn.textContent = t('columns');
-    this.exportBtns[0].textContent = t('exportCsv');
-    this.exportBtns[1].textContent = t('exportXlsx');
-    this.exportBtns[2].textContent = t('exportPdf');
-    this.zoomSlider.setAttribute('aria-label', t('zoom'));
-    this.zoomReset.title = t('zoomReset');
-    this.pager.relabel();
-    this.header.reset();
-    this.ui?.relabel();
-    this.extras?.relabel();
-    this.groupPanel?.relabel();
+  #applyLocale(): void {
+    const t = this.#ctx.t;
+    this.#searchInputEl.placeholder = t('searchPlaceholder');
+    this.#searchInputEl.setAttribute('aria-label', t('searchPlaceholder'));
+    this.#toolbarEl.setAttribute('aria-label', t('toolbarLabel'));
+    this.#clearFiltersBtn.textContent = t('clearFilters');
+    this.#columnsBtn.textContent = t('columns');
+    this.#exportBtns[0].textContent = t('exportCsv');
+    this.#exportBtns[1].textContent = t('exportXlsx');
+    this.#exportBtns[2].textContent = t('exportPdf');
+    this.#zoomSlider.setAttribute('aria-label', t('zoom'));
+    this.#zoomReset.title = t('zoomReset');
+    this.#pager.relabel();
+    this.#header.reset();
+    this.#ui?.relabel();
+    this.#extras?.relabel();
+    this.#groupPanel?.relabel();
   }
 
-  private wireEvents(): void {
-    const { viewportEl: viewport, gridEl: grid, body } = this;
+  #wireEvents(): void {
+    const viewport = this.#viewportEl;
+    const grid = this.#gridEl;
+    const body = this.#body;
     viewport.addEventListener(
       'wheel',
       (e) => {
         if (!e.ctrlKey || !this.hasAttribute('zoom-control')) return;
         e.preventDefault(); // or the browser zooms the page
-        this.userZoom(wheelZoom(this.zoomLevel, e));
+        this.#userZoom(wheelZoom(this.#zoomLevel, e));
       },
       { passive: false }
     );
     viewport.addEventListener(
       'scroll',
       () => {
-        this.paint();
-        this.emit('cobalt-scroll', { scrollTop: viewport.scrollTop, scrollLeft: viewport.scrollLeft });
+        this.#paint();
+        this.#emit('cobalt-scroll', { scrollTop: viewport.scrollTop, scrollLeft: viewport.scrollLeft });
       },
       { passive: true }
     );
@@ -1037,15 +1039,15 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       if ((isFormField(e.target) && !check) || (e.target instanceof Element && e.target.closest('.tog'))) return;
       const hit = hitOf(e.target);
       if (!hit) return;
-      this.headerNav?.clear();
-      this.selection.onMouseDown(e, hit);
-      this.focusGrid();
+      this.#headerNav?.clear();
+      this.#selection.onMouseDown(e, hit);
+      this.#focusGrid();
       // A checkbox needs its default action to toggle
       if (!check) e.preventDefault();
     });
     body.el.addEventListener('mouseover', (e) => {
       const hit = hitOf(e.target);
-      if (hit) this.selection.onMouseOver(hit);
+      if (hit) this.#selection.onMouseOver(hit);
     });
     body.el.addEventListener('click', (e) => {
       const target = e.target instanceof Element ? e.target : null;
@@ -1053,8 +1055,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       const label = target?.closest('.gov');
       if (label) {
         const at = label.closest<HTMLElement>('.row[data-ri]');
-        if (at) this.toggleRow(Number(at.dataset.ri));
-        this.focusGrid();
+        if (at) this.#toggleRow(Number(at.dataset.ri));
+        this.#focusGrid();
         return;
       }
       const hit = hitOf(target);
@@ -1063,19 +1065,19 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       const row = state.visibleRows[hit.ri];
       if (!row) return;
       if (target?.closest('.tog')) {
-        this.toggleRow(hit.ri);
-        this.focusGrid(); // the button is redrawn, which would drop focus
+        this.#toggleRow(hit.ri);
+        this.#focusGrid(); // the button is redrawn, which would drop focus
         return;
       }
       const col = state.visibleColumns[hit.ci];
-      this.emit('cobalt-row-click', { rowId: row.id, row: row.data });
+      this.#emit('cobalt-row-click', { rowId: row.id, row: row.data });
       if (col) {
-        this.emit('cobalt-cell-click', {
+        this.#emit('cobalt-cell-click', {
           rowId: row.id,
           rowIndex: hit.ri,
           colKey: col.key,
           colIndex: hit.ci,
-          value: this.displayValue(row, col),
+          value: this.#displayValue(row, col),
         });
       }
     });
@@ -1084,91 +1086,91 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       const hit = hitOf(e.target);
       if (!hit) return;
       const row = this.engine.getState().visibleRows[hit.ri];
-      if (row) this.emit('cobalt-row-dblclick', { rowId: row.id, row: row.data, rowIndex: hit.ri });
-      this.startEdit(hit.ri, hit.ci);
+      if (row) this.#emit('cobalt-row-dblclick', { rowId: row.id, row: row.data, rowIndex: hit.ri });
+      this.#startEdit(hit.ri, hit.ci);
     });
 
-    grid.addEventListener('copy', (e) => this.onCopy(e as ClipboardEvent));
+    grid.addEventListener('copy', (e) => this.#onCopy(e as ClipboardEvent));
     grid.addEventListener('keydown', (e) => {
-      if (!this.editing && this.headerNav?.onKeyDown(e)) return;
-      if (!this.headerNav && !this.editing && e.key === 'ArrowUp') this.enterHeaderLate(e);
-      if (this.editing || isFormField(e.target)) return;
-      this.selection.onKeyDown(e);
+      if (!this.#editing && this.#headerNav?.onKeyDown(e)) return;
+      if (!this.#headerNav && !this.#editing && e.key === 'ArrowUp') this.#enterHeaderLate(e);
+      if (this.#editing || isFormField(e.target)) return;
+      this.#selection.onKeyDown(e);
     });
   }
 
-  private onCopy(e: ClipboardEvent): void {
+  #onCopy(e: ClipboardEvent): void {
     if (isFormField(e.target)) return;
     const range = this.engine.getState().selectionRanges.at(-1);
     if (!range) return;
-    const text = this.selection.copyText(range, false, true);
+    const text = this.#selection.copyText(range, false, true);
     e.preventDefault();
     e.clipboardData?.setData('text/plain', text);
-    e.clipboardData?.setData('text/html', this.selection.copyHtml(range, false));
+    e.clipboardData?.setData('text/html', this.#selection.copyHtml(range, false));
     const n = normalizeRect(range);
-    this.emit('cobalt-copy', { text, rows: n.r1 - n.r0 + 1, columns: n.c1 - n.c0 + 1 });
+    this.#emit('cobalt-copy', { text, rows: n.r1 - n.r0 + 1, columns: n.c1 - n.c0 + 1 });
   }
 
   // ==================== EDITING ====================
 
-  private startEdit(rowIndex: number, colIndex: number, initial?: string): boolean {
+  #startEdit(rowIndex: number, colIndex: number, initial?: string): boolean {
     const s = this.engine.getState();
     const row = s.visibleRows[rowIndex];
     const col = s.visibleColumns[colIndex];
-    if (!row || !col || !this.isEditable(col, row)) return false;
-    this.editing = { rowIndex, colIndex, initial };
-    this.paint();
+    if (!row || !col || !this.#isEditable(col, row)) return false;
+    this.#editing = { rowIndex, colIndex, initial };
+    this.#paint();
     return true;
   }
 
   /** What the cell shows when edited: a formula as A1 text for the current view */
-  private displayValue(row: GridRow<T>, col: ColumnDef<T>): unknown {
-    this.syncSheet();
-    return this.sheet.display(row, col);
+  #displayValue(row: GridRow<T>, col: ColumnDef<T>): unknown {
+    this.#syncSheet();
+    return this.#sheet.display(row, col);
   }
 
-  private bindTyped(text: string): string {
-    this.syncSheet();
-    return this.sheet.bind(text);
+  #bindTyped(text: string): string {
+    this.#syncSheet();
+    return this.#sheet.bind(text);
   }
 
   /** Stores a value from the user, validates the row and tells the host. */
-  private commitValue(row: GridRow<T>, col: ColumnDef<T>, typed: unknown): void {
+  #commitValue(row: GridRow<T>, col: ColumnDef<T>, typed: unknown): void {
     if (this.edit) {
       this.edit.commit(row, col, typed);
       return;
     }
     // Editing has not loaded yet, so this edit cannot be undone
-    const value = typeof typed === 'string' && typed.startsWith('=') ? this.bindTyped(typed) : typed;
+    const value = typeof typed === 'string' && typed.startsWith('=') ? this.#bindTyped(typed) : typed;
     this.engine.updateCell(row.id, col.key, value);
-    this.runValidation([row.id]);
-    this.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
-    this.emit('cobalt-cells-changed', { changes: [], source: 'edit' });
+    this.#runValidation([row.id]);
+    this.#emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
+    this.#emit('cobalt-cells-changed', { changes: [], source: 'edit' });
   }
 
   /** A cell as the formula bar and a fill see it: a formula as A1 text */
-  private rawAt(rowIndex: number, colIndex: number): unknown {
+  #rawAt(rowIndex: number, colIndex: number): unknown {
     const s = this.engine.getState();
     const row = s.visibleRows[rowIndex];
     const col = s.visibleColumns[colIndex];
-    return row && col ? this.displayValue(row, col) : undefined;
+    return row && col ? this.#displayValue(row, col) : undefined;
   }
 
-  private toggleBoolean(rowIndex: number, colIndex: number): boolean {
+  #toggleBoolean(rowIndex: number, colIndex: number): boolean {
     const s = this.engine.getState();
     const row = s.visibleRows[rowIndex];
     const col = s.visibleColumns[colIndex];
-    if (!row || !col || col.dataType !== 'boolean' || !this.isEditable(col, row)) return false;
+    if (!row || !col || col.dataType !== 'boolean' || !this.#isEditable(col, row)) return false;
     const raw = getCellValue(row, col);
     if (typeof raw === 'string' && raw.startsWith('=')) return false;
-    this.commitValue(row, col, !toBoolean(raw));
+    this.#commitValue(row, col, !toBoolean(raw));
     return true;
   }
 
-  private makeEditor(row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string): HTMLInputElement | HTMLSelectElement {
-    const rawText = editText(this.displayValue(row, col), col);
+  #makeEditor(row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number, initial?: string): HTMLInputElement | HTMLSelectElement {
+    const rawText = editText(this.#displayValue(row, col), col);
     const finish = () => {
-      this.editing = null;
+      this.#editing = null;
     };
     return buildEditor(
       col,
@@ -1177,23 +1179,23 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       (text: string, exit: EditExit) => {
         finish();
         if (text === rawText) {
-          this.paint();
+          this.#paint();
         } else {
-          this.commitValue(row, col, coerceEditValue(col, text));
+          this.#commitValue(row, col, coerceEditValue(col, text));
         }
-        if (exit === 'enter') this.selection.select(rowIndex + 1, colIndex);
-        else if (exit === 'tab') this.selection.select(rowIndex, colIndex + 1);
-        if (exit !== 'blur') this.focusGrid();
+        if (exit === 'enter') this.#selection.select(rowIndex + 1, colIndex);
+        else if (exit === 'tab') this.#selection.select(rowIndex, colIndex + 1);
+        if (exit !== 'blur') this.#focusGrid();
       },
       () => {
         finish();
-        this.paint();
-        this.focusGrid();
+        this.#paint();
+        this.#focusGrid();
       }
     );
   }
 
-  private toggleRow(rowIndex: number): void {
+  #toggleRow(rowIndex: number): void {
     const s = this.engine.getState();
     const row = s.visibleRows[rowIndex];
     if (!row) return;
@@ -1206,272 +1208,272 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   // ==================== EDITING, MENUS AND THE FORMULA BAR ====================
 
   /** True when the element or a column lets cells be edited */
-  private anyEditable(): boolean {
+  #anyEditable(): boolean {
     const columns = this.engine.getState().columns;
-    if (this.editableFor.columns !== columns) this.editableFor = { columns, any: columns.some((c) => Boolean(c.editable)) };
-    return this.hasAttribute('editable') || this.editableFor.any;
+    if (this.#editableFor.columns !== columns) this.#editableFor = { columns, any: columns.some((c) => Boolean(c.editable)) };
+    return this.hasAttribute('editable') || this.#editableFor.any;
   }
 
-  private contextMenuOn(): boolean {
-    return this.hasAttribute('context-menu') || this.menuItems !== undefined;
+  #contextMenuOn(): boolean {
+    return this.hasAttribute('context-menu') || this.#menuItems !== undefined;
   }
 
   /** A grid that can be edited, or that has a part of editing on screen, loads the editing code */
-  private syncEditing(): void {
-    if (this.edit || this.editPending || editingPart.status() === 'failed') return;
+  #syncEditing(): void {
+    if (this.edit || this.#editPending || editingPart.status() === 'failed') return;
     const wanted =
-      this.anyEditable() ||
-      this.contextMenuOn() ||
+      this.#anyEditable() ||
+      this.#contextMenuOn() ||
       ['row-selection', 'undo-buttons', 'export-menu', 'formula-bar'].some((name) => this.hasAttribute(name));
     if (!wanted) return;
     const attach = (mod: NonNullable<ReturnType<typeof editingPart.get>>) => {
       // It may arrive after the element has left the page. Coming back asks for it again.
-      if (this.edit || !this.shellMounted || !this.isConnected) return;
-      this.attachEditing(mod);
+      if (this.edit || !this.#shellMounted || !this.isConnected) return;
+      this.#attachEditing(mod);
     };
     const ready = editingPart.get();
     if (ready) {
       attach(ready);
       return;
     }
-    this.editPending = true;
+    this.#editPending = true;
     editingPart.load().then(
       (mod) => {
-        this.editPending = false;
+        this.#editPending = false;
         attach(mod);
       },
       () => {
-        this.editPending = false;
+        this.#editPending = false;
       }
     );
   }
 
-  private attachEditing(mod: NonNullable<ReturnType<typeof editingPart.get>>): void {
+  #attachEditing(mod: NonNullable<ReturnType<typeof editingPart.get>>): void {
     const edit = new mod.EditController<T>({
       engine: this.engine,
-      t: (key, vars) => this.tr(key, vars),
-      bind: (value) => (typeof value === 'string' && value.startsWith('=') ? this.bindTyped(value) : value),
-      rawAt: (r, c) => this.rawAt(r, c),
-      isEditable: (col, row) => this.isEditable(col, row),
-      runValidation: (ids) => this.runValidation(ids),
-      emit: (name, detail) => this.emit(name, detail),
-      notify: (text) => this.notify(text),
+      t: (key, vars) => this.#tr(key, vars),
+      bind: (value) => (typeof value === 'string' && value.startsWith('=') ? this.#bindTyped(value) : value),
+      rawAt: (r, c) => this.#rawAt(r, c),
+      isEditable: (col, row) => this.#isEditable(col, row),
+      runValidation: (ids) => this.#runValidation(ids),
+      emit: (name, detail) => this.#emit(name, detail),
+      notify: (text) => this.#notify(text),
       rowSelection: () => this.hasAttribute('row-selection'),
-      historyChanged: () => this.ui?.sync(),
+      historyChanged: () => this.#ui?.sync(),
     });
     this.edit = edit;
-    this.addCss(mod.EDIT_CSS);
-    this.ui = new mod.EditUi<T>({
-      ctx: this.ctx,
+    this.#addCss(mod.EDIT_CSS);
+    this.#ui = new mod.EditUi<T>({
+      ctx: this.#ctx,
       edit,
-      selection: this.selection,
+      selection: this.#selection,
       host: this,
-      wrap: this.wrapEl,
-      grid: this.gridEl,
-      viewport: this.viewportEl,
-      header: this.header.el,
-      body: this.body.el,
-      pinned: [this.pinnedTop.el, this.pinnedBottom.el],
-      actions: this.actionsEl,
-      exportButtons: this.exportBtns,
-      status: this.statusEl,
-      getCellEl: (r, c) => this.body.getCellEl(r, c),
-      isEditing: () => this.editing !== null,
+      wrap: this.#wrapEl,
+      grid: this.#gridEl,
+      viewport: this.#viewportEl,
+      header: this.#header.el,
+      body: this.#body.el,
+      pinned: [this.#pinnedTop.el, this.#pinnedBottom.el],
+      actions: this.#actionsEl,
+      exportButtons: this.#exportBtns,
+      status: this.#statusEl,
+      getCellEl: (r, c) => this.#body.getCellEl(r, c),
+      isEditing: () => this.#editing !== null,
       announce: (text) => {
-        this.liveEl.textContent = text;
+        this.#liveEl.textContent = text;
       },
-      openContextMenu: (x, y, r, c) => this.withExtras((extras) => extras.openContextMenu(x, y, r, c)),
-      openExportMenu: (anchor) => this.withExtras((extras) => extras.openExportMenu(anchor)),
-      contextMenuOn: () => this.contextMenuOn(),
-      anyEditable: () => this.anyEditable(),
+      openContextMenu: (x, y, r, c) => this.#withExtras((extras) => extras.openContextMenu(x, y, r, c)),
+      openExportMenu: (anchor) => this.#withExtras((extras) => extras.openExportMenu(anchor)),
+      contextMenuOn: () => this.#contextMenuOn(),
+      anyEditable: () => this.#anyEditable(),
     });
-    this.ui.relabel();
-    this.render();
+    this.#ui.relabel();
+    this.#render();
   }
 
   /** A short notice, or the live region alone before editing has loaded */
-  private notify(text: string): void {
-    if (this.ui) this.ui.notify(text);
-    else if (this.shellMounted) this.liveEl.textContent = text;
+  #notify(text: string): void {
+    if (this.#ui) this.#ui.notify(text);
+    else if (this.#shellMounted) this.#liveEl.textContent = text;
   }
 
   /** Runs `fn` with the menus and the formula bar, loading them first if they have not loaded. */
-  private withExtras(fn: (extras: Extras<T>) => void): void {
-    if (this.extras) {
-      fn(this.extras);
+  #withExtras(fn: (extras: Extras<T>) => void): void {
+    if (this.#extras) {
+      fn(this.#extras);
       return;
     }
-    if (this.extrasPending) return;
-    this.extrasPending = true;
+    if (this.#extrasPending) return;
+    this.#extrasPending = true;
     Promise.all([editingPart.load(), extrasPart.load()]).then(
       ([editing, mod]) => {
-        this.extrasPending = false;
+        this.#extrasPending = false;
         if (!this.isConnected) return;
-        if (!this.edit && this.shellMounted) this.attachEditing(editing);
-        if (!this.extras && this.shellMounted && this.edit) this.extras = mod.createExtras(this.extrasHost(this.edit));
-        if (this.extras) fn(this.extras);
+        if (!this.edit && this.#shellMounted) this.#attachEditing(editing);
+        if (!this.#extras && this.#shellMounted && this.edit) this.#extras = mod.createExtras(this.#extrasHost(this.edit));
+        if (this.#extras) fn(this.#extras);
       },
       () => {
-        this.extrasPending = false;
-        this.notify(this.ctx.t('loadFailed'));
+        this.#extrasPending = false;
+        this.#notify(this.#ctx.t('loadFailed'));
       }
     );
   }
 
-  private extrasHost(edit: EditController<T>): ExtrasHost<T> {
+  #extrasHost(edit: EditController<T>): ExtrasHost<T> {
     return {
-      ctx: this.ctx,
+      ctx: this.#ctx,
       edit,
-      menu: this.menu,
-      selection: this.selection,
+      menu: this.#menu,
+      selection: this.#selection,
       element: this,
-      wrap: this.wrapEl,
-      before: this.gridEl.parentElement as HTMLElement,
-      notify: (text) => this.notify(text),
-      exportAs: (format) => this.runExport(format),
-      markdown: () => textPart.load().then((m) => m.exportToMarkdown(this.exportRows(), this.exportColumns())),
-      customItems: (params, defaults) => (this.menuItems ? this.menuItems(params, defaults) : defaults),
-      rawAt: (r, c) => this.rawAt(r, c),
-      isEditable: (col, row) => this.isEditable(col, row),
-      focusGrid: () => this.focusGrid(),
+      wrap: this.#wrapEl,
+      before: this.#gridEl.parentElement as HTMLElement,
+      notify: (text) => this.#notify(text),
+      exportAs: (format) => this.#runExport(format),
+      markdown: () => textPart.load().then((m) => m.exportToMarkdown(this.#exportRows(), this.#exportColumns())),
+      customItems: (params, defaults) => (this.#menuItems ? this.#menuItems(params, defaults) : defaults),
+      rawAt: (r, c) => this.#rawAt(r, c),
+      isEditable: (col, row) => this.#isEditable(col, row),
+      focusGrid: () => this.#focusGrid(),
     };
   }
 
   /** Shows or hides the formula bar, and brings it to the active cell */
-  private syncExtras(state: GridState<T>): void {
+  #syncExtras(state: GridState<T>): void {
     const want = this.hasAttribute('formula-bar');
-    if (this.extras) {
-      this.extras.setFormulaBar(want);
-      this.extras.sync(state);
+    if (this.#extras) {
+      this.#extras.setFormulaBar(want);
+      this.#extras.sync(state);
     } else if (want && extrasPart.status() !== 'failed' && editingPart.status() !== 'failed') {
-      this.withExtras((extras) => {
+      this.#withExtras((extras) => {
         extras.setFormulaBar(true);
         extras.sync(this.engine.getState());
       });
     }
   }
 
-  private runExport(format: ExportFormat): void {
+  #runExport(format: ExportFormat): void {
     if (format === 'csv' || format === 'json') {
       const content = format === 'csv' ? this.exportCSV() : this.exportJSON();
-      this.emit('cobalt-export', { format, content });
-      this.download(content, format === 'csv' ? 'text/csv' : 'application/json', `cobalt-grid.${format}`);
+      this.#emit('cobalt-export', { format, content });
+      this.#download(content, format === 'csv' ? 'text/csv' : 'application/json', `cobalt-grid.${format}`);
     } else {
-      void this.exportFile(format);
+      void this.#exportFile(format);
     }
   }
 
   /** Adds a style sheet to the shadow root, for a module that loaded after the shell was drawn. */
-  private addCss(css: string): void {
+  #addCss(css: string): void {
     // Browsers hide the nonce attribute once read, and leave it as empty text
-    addShadowCss(this.shadow, css, this.nonce || this.getAttribute('nonce') || undefined);
+    addShadowCss(this.#shadow, css, this.nonce || this.getAttribute('nonce') || undefined);
   }
 
-  private rendererCss = false;
+  #rendererCss = false;
 
   /** The renderers module loaded: badges, bars, custom cells, `cellStyle` and the flash can be drawn. */
-  private onRenderers(): void {
-    const m = this.parts.renderers.get();
-    if (!m || !this.shellMounted || !this.isConnected) return;
+  #onRenderers(): void {
+    const m = this.#parts.renderers.get();
+    if (!m || !this.#shellMounted || !this.isConnected) return;
     // Each of the three bodies says when its renderers are in
-    if (!this.rendererCss) this.addCss(m.RENDERER_CSS);
-    this.rendererCss = true;
-    for (const b of [this.body, this.pinnedTop, this.pinnedBottom]) b.invalidate();
-    this.paint();
+    if (!this.#rendererCss) this.#addCss(m.RENDERER_CSS);
+    this.#rendererCss = true;
+    for (const b of [this.#body, this.#pinnedTop, this.#pinnedBottom]) b.invalidate();
+    this.#paint();
   }
 
   /** Loads the group bands, the header keys and the group panel the first time one is needed. */
-  private loadChrome(): void {
-    if (this.chromeAsked) return;
-    this.chromeAsked = true;
-    void this.parts.chrome.load().then((m) => {
-      if (!m || !this.shellMounted || !this.isConnected) {
+  #loadChrome(): void {
+    if (this.#chromeAsked) return;
+    this.#chromeAsked = true;
+    void this.#parts.chrome.load().then((m) => {
+      if (!m || !this.#shellMounted || !this.isConnected) {
         // Loaded after the element left the page, so asked for again when it comes back
-        if (m) this.chromeAsked = false;
+        if (m) this.#chromeAsked = false;
         return;
       }
-      this.addCss(m.CHROME_CSS);
+      this.#addCss(m.CHROME_CSS);
       const navHooks: HeaderNavHooks<T> = {
-        layout: () => this.layout,
+        layout: () => this.#layout,
         floatingFilters: () => this.hasAttribute('floating-filters'),
-        collapsed: () => this.collapsedBands,
-        toggleBand: (name, keys) => this.toggleBand(name, keys),
+        collapsed: () => this.#collapsedBands,
+        toggleBand: (name, keys) => this.#toggleBand(name, keys),
         openMenu: (colKey, anchor, below) => {
           const col = this.engine.getState().visibleColumns.find((c) => c.key === colKey);
           if (!col) return;
           const r = below?.getBoundingClientRect();
-          this.menu.openColumnMenu(col, r ? { x: this.rtl ? r.right : r.left, y: r.bottom } : anchor);
+          this.#menu.openColumnMenu(col, r ? { x: this.#rtl ? r.right : r.left, y: r.bottom } : anchor);
         },
         announce: (text) => {
-          this.liveEl.textContent = text;
+          this.#liveEl.textContent = text;
         },
-        focusGrid: () => this.focusGrid(),
-        selectCell: (r, c) => this.selection.select(r, c),
-        scrollToColumn: (ci) => this.ensureColumnVisible(ci),
-        changed: () => this.paint(),
-        idOf: (level, ci) => `${this.uid}-${level === 'band' ? 'hb' : level === 'filter' ? 'hf' : 'h'}-${ci}`,
-        byId: (id) => this.shadow.getElementById(id),
+        focusGrid: () => this.#focusGrid(),
+        selectCell: (r, c) => this.#selection.select(r, c),
+        scrollToColumn: (ci) => this.#ensureColumnVisible(ci),
+        changed: () => this.#paint(),
+        idOf: (level, ci) => `${this.#uid}-${level === 'band' ? 'hb' : level === 'filter' ? 'hf' : 'h'}-${ci}`,
+        byId: (id) => this.#shadow.getElementById(id),
       };
-      this.headerNav = new m.HeaderNav<T>(this.ctx, navHooks);
-      this.groupPanel = new m.GroupPanel<T>(this.ctx, this.dragState);
-      this.gridEl.parentElement?.before(this.groupPanel.el);
-      this.header.bandRow = new m.BandRow<T>(this.ctx, this.header.hooks);
-      this.render();
+      this.#headerNav = new m.HeaderNav<T>(this.#ctx, navHooks);
+      this.#groupPanel = new m.GroupPanel<T>(this.#ctx, this.#dragState);
+      this.#gridEl.parentElement?.before(this.#groupPanel.el);
+      this.#header.bandRow = new m.BandRow<T>(this.#ctx, this.#header.hooks);
+      this.#render();
     });
   }
 
   /** Arrow Up before the header keys have loaded: wait for them, then go into the header. */
-  private enterHeaderLate(e: KeyboardEvent): void {
+  #enterHeaderLate(e: KeyboardEvent): void {
     const a = this.engine.getState().activeCell;
     if (!a || a.rowIndex !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     e.preventDefault();
-    this.loadChrome();
-    void this.parts.chrome.load().then(() => this.headerNav?.enter());
+    this.#loadChrome();
+    void this.#parts.chrome.load().then(() => this.#headerNav?.enter());
   }
 
   /** Collapses a group band to its first column, or opens it again. */
-  private toggleBand(name: string, keys: string[]): void {
-    const next = this.collapsedBands[name] !== true;
-    this.collapsedBands = { ...this.collapsedBands, [name]: next };
+  #toggleBand(name: string, keys: string[]): void {
+    const next = this.#collapsedBands[name] !== true;
+    this.#collapsedBands = { ...this.#collapsedBands, [name]: next };
     this.engine.setColumnsHidden(keys.slice(1), next);
   }
 
   // ==================== ZOOM ====================
 
-  private drawZoom(): void {
-    if (!this.shellMounted) return;
-    const zoom = this.zoomLevel;
-    const top = this.scale.scaled ? this.scale.virtualTop : this.viewportEl.scrollTop;
-    const moved = zoom !== this.drawnZoom;
-    this.drawnZoom = zoom;
-    if (zoom === 1) this.viewportEl.style.removeProperty('zoom');
-    else this.viewportEl.style.setProperty('zoom', String(zoom));
-    this.zoomBox.hidden = !this.hasAttribute('zoom-control');
-    this.zoomSlider.value = String(Math.round(zoom * 100));
-    const text = this.ctx.num(zoom, { style: 'percent' });
-    this.zoomSlider.setAttribute('aria-valuetext', text);
-    this.zoomReset.textContent = text;
+  #drawZoom(): void {
+    if (!this.#shellMounted) return;
+    const zoom = this.#zoomLevel;
+    const top = this.#scale.scaled ? this.#scale.virtualTop : this.#viewportEl.scrollTop;
+    const moved = zoom !== this.#drawnZoom;
+    this.#drawnZoom = zoom;
+    if (zoom === 1) this.#viewportEl.style.removeProperty('zoom');
+    else this.#viewportEl.style.setProperty('zoom', String(zoom));
+    this.#zoomBox.hidden = !this.hasAttribute('zoom-control');
+    this.#zoomSlider.value = String(Math.round(zoom * 100));
+    const text = this.#ctx.num(zoom, { style: 'percent' });
+    this.#zoomSlider.setAttribute('aria-valuetext', text);
+    this.#zoomReset.textContent = text;
     if (!moved) return;
-    this.paint();
+    this.#paint();
     // The scroll bar can map onto the rows differently now, so they are put back where they were
-    this.viewportEl.scrollTop = top / this.scale.ratio;
-    this.paint();
+    this.#viewportEl.scrollTop = top / this.#scale.ratio;
+    this.#paint();
   }
 
   /** A zoom the user asked for, which the page is told about */
-  private userZoom(zoom: number): void {
+  #userZoom(zoom: number): void {
     const next = clampZoom(zoom);
-    if (next === this.zoomLevel) return;
+    if (next === this.#zoomLevel) return;
     this.zoom = next;
-    this.emit('cobalt-zoom-change', { zoom: next });
+    this.#emit('cobalt-zoom-change', { zoom: next });
   }
 
   // ==================== COLUMN SIZING ====================
 
-  private startResize(e: MouseEvent, col: ColumnDef<T>, width: number): void {
+  #startResize(e: MouseEvent, col: ColumnDef<T>, width: number): void {
     const startX = e.clientX;
-    const scale = drawnScale(this.viewportEl);
-    const move = (ev: MouseEvent) => this.engine.setColumnWidth(col.key, width + (this.rtl ? startX - ev.clientX : ev.clientX - startX) / scale);
+    const scale = drawnScale(this.#viewportEl);
+    const move = (ev: MouseEvent) => this.engine.setColumnWidth(col.key, width + (this.#rtl ? startX - ev.clientX : ev.clientX - startX) / scale);
     const up = () => {
       document.removeEventListener('mousemove', move, true);
       document.removeEventListener('mouseup', up, true);
@@ -1480,14 +1482,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     document.addEventListener('mouseup', up, true);
   }
 
-  private autosize(colKeys?: string[]): void {
+  #autosize(colKeys?: string[]): void {
     const s = this.engine.getState();
-    const cs = getComputedStyle(this.gridEl);
+    const cs = getComputedStyle(this.#gridEl);
     const family = cs.fontFamily || 'sans-serif';
     const size = cs.fontSize || '13px';
     let ctx2d: CanvasRenderingContext2D | null = null;
     try {
-      const canvas = this.measureCanvas ?? (this.measureCanvas = document.createElement('canvas'));
+      const canvas = this.#measureCanvas ?? (this.#measureCanvas = document.createElement('canvas'));
       ctx2d = canvas.getContext('2d');
     } catch {
       ctx2d = null;
@@ -1521,8 +1523,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   // ==================== RENDER ====================
 
-  private viewportSize(): { width: number; height: number } {
-    const vp = this.viewportEl;
+  #viewportSize(): { width: number; height: number } {
+    const vp = this.#viewportEl;
     const attrHeight = parseFloat(this.getAttribute('height') ?? '');
     return {
       width: Math.min(vp.clientWidth || FALLBACK_WIDTH, MAX_VIEWPORT_PX),
@@ -1531,70 +1533,71 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   /** Brings a cell into view with the least scrolling. */
-  private ensureVisible(rowIndex: number, colIndex: number): void {
-    const vp = this.viewportEl;
+  #ensureVisible(rowIndex: number, colIndex: number): void {
+    const vp = this.#viewportEl;
     const virt = this.engine.getVirtualizer();
     const top = virt.getRowOffset(rowIndex);
     const h = virt.getRowHeight(rowIndex);
-    const { scale, bodyHeight } = this;
+    const scale = this.#scale;
+    const bodyHeight = this.#bodyHeight;
     const current = scale.scaled ? scale.virtualTop : vp.scrollTop;
     let target: number | null = null;
     if (top < current) target = top;
     else if (top + h > current + bodyHeight) target = top + h - bodyHeight;
     if (target !== null) vp.scrollTop = scale.scaled ? target / scale.ratio : Math.max(0, target);
-    this.ensureColumnVisible(colIndex);
+    this.#ensureColumnVisible(colIndex);
   }
 
   /** Scrolls sideways the least distance that shows a column. */
-  private ensureColumnVisible(colIndex: number): void {
-    const vp = this.viewportEl;
-    const info = this.layout?.cols[colIndex];
-    if (info && info.pin === null && this.layout) {
-      const viewW = Math.max(0, vp.clientWidth - this.layout.leftWidth - this.layout.rightWidth - (this.ui?.leadWidth() ?? 0));
+  #ensureColumnVisible(colIndex: number): void {
+    const vp = this.#viewportEl;
+    const info = this.#layout?.cols[colIndex];
+    if (info && info.pin === null && this.#layout) {
+      const viewW = Math.max(0, vp.clientWidth - this.#layout.leftWidth - this.#layout.rightWidth - (this.#ui?.leadWidth() ?? 0));
       const left = info.offset;
       const right = left + info.width;
-      const at = toLogicalScrollLeft(vp.scrollLeft, this.rtl, vp);
-      if (left < at) vp.scrollLeft = toNativeScrollLeft(left, this.rtl, vp);
-      else if (viewW > 0 && right > at + viewW) vp.scrollLeft = toNativeScrollLeft(right - viewW, this.rtl, vp);
+      const at = toLogicalScrollLeft(vp.scrollLeft, this.#rtl, vp);
+      if (left < at) vp.scrollLeft = toNativeScrollLeft(left, this.#rtl, vp);
+      else if (viewW > 0 && right > at + viewW) vp.scrollLeft = toNativeScrollLeft(right - viewW, this.#rtl, vp);
     }
   }
 
   /** Draws what is in view. Cheap enough to run on every scroll event. */
-  private paint(): void {
-    if (!this.shellMounted) return;
+  #paint(): void {
+    if (!this.#shellMounted) return;
     let state = this.engine.getState();
-    const { width, height } = this.viewportSize();
-    if (width !== this.lastWidth) {
-      this.lastWidth = width;
+    const { width, height } = this.#viewportSize();
+    if (width !== this.#lastWidth) {
+      this.#lastWidth = width;
       const before = state.version;
       this.engine.setViewportWidth(width);
       state = this.engine.getState();
       if (state.version !== before) return; // the engine notified, and the nested render painted
     }
     const layout = computeLayout(state, 150);
-    this.layout = layout;
+    this.#layout = layout;
     const floating = this.hasAttribute('floating-filters');
-    const vp = this.viewportEl;
+    const vp = this.#viewportEl;
     // Column virtualisation: the centre zone through the core's axis virtualiser
     const axisKey = [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns];
-    if (axisKey.some((v, i) => v !== this.colAxisKey[i])) {
-      this.colAxisKey = axisKey;
+    if (axisKey.some((v, i) => v !== this.#colAxisKey[i])) {
+      this.#colAxisKey = axisKey;
       const widths = layout.center.map((c) => c.width);
-      this.colAxis.update({ count: widths.length, defaultSize: 150, getItemSize: (i) => widths[i], overscan: 3 });
+      this.#colAxis.update({ count: widths.length, defaultSize: 150, getItemSize: (i) => widths[i], overscan: 3 });
     }
-    const lead = this.ui?.leadWidth() ?? 0;
+    const lead = this.#ui?.leadWidth() ?? 0;
     const centerViewport = Math.max(0, width - layout.leftWidth - layout.rightWidth - lead);
-    const colRange = this.colAxis.getRange(toLogicalScrollLeft(vp.scrollLeft, this.rtl, vp), centerViewport);
-    const spans = this.spanCache.get(state, this.autoMerge);
+    const colRange = this.#colAxis.getRange(toLogicalScrollLeft(vp.scrollLeft, this.#rtl, vp), centerViewport);
+    const spans = this.#spanCache.get(state, this.#autoMerge);
     // A span can reach a column that is out of view, so spanned grids draw every centre column
     const centerVisible = spans ? layout.center : colRange.items.map((item) => layout.center[item.index]).filter(Boolean);
 
     const rowWidth = Math.max(layout.totalWidth + lead, width);
     const rects = state.selectionRanges.map(normalizeRect);
     // The header goes first so its real height, which a theme or the filter row changes, sizes the body
-    if (!this.chromeAsked && layout.cols.some((c) => bandName(c.col))) this.loadChrome();
-    const focus = this.headerNav?.target ?? null;
-    this.header.update({ state, layout, centerVisible, rowWidth, floatingFilters: floating, menuEnabled: true, focus, collapsed: this.collapsedBands });
+    if (!this.#chromeAsked && layout.cols.some((c) => bandName(c.col))) this.#loadChrome();
+    const focus = this.#headerNav?.target ?? null;
+    this.#header.update({ state, layout, centerVisible, rowWidth, floatingFilters: floating, menuEnabled: true, focus, collapsed: this.#collapsedBands });
     const rowHeight = this.engine.getDefaultRowHeight();
     const pinnedInput = (rows: GridRow<T>[]) => ({
       state,
@@ -1608,21 +1611,21 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       editing: null,
       rows,
     });
-    this.pinnedTop.el.hidden = state.pinnedTopRows.length === 0;
-    this.pinnedBottom.el.hidden = state.pinnedBottomRows.length === 0;
-    if (state.pinnedTopRows.length > 0 || this.pinnedTop.renderedRowCount > 0) this.pinnedTop.update(pinnedInput(state.pinnedTopRows));
-    if (state.pinnedBottomRows.length > 0 || this.pinnedBottom.renderedRowCount > 0) this.pinnedBottom.update(pinnedInput(state.pinnedBottomRows));
+    this.#pinnedTop.el.hidden = state.pinnedTopRows.length === 0;
+    this.#pinnedBottom.el.hidden = state.pinnedBottomRows.length === 0;
+    if (state.pinnedTopRows.length > 0 || this.#pinnedTop.renderedRowCount > 0) this.#pinnedTop.update(pinnedInput(state.pinnedTopRows));
+    if (state.pinnedBottomRows.length > 0 || this.#pinnedBottom.renderedRowCount > 0) this.#pinnedBottom.update(pinnedInput(state.pinnedBottomRows));
     const headerRows = floating ? 2 : 1;
-    const headerHeight = this.topEl.offsetHeight || headerRows * FALLBACK_HEADER + state.pinnedTopRows.length * rowHeight;
-    const bottomHeight = this.pinnedBottom.el.hidden ? 0 : this.pinnedBottom.el.offsetHeight || state.pinnedBottomRows.length * rowHeight;
+    const headerHeight = this.#topEl.offsetHeight || headerRows * FALLBACK_HEADER + state.pinnedTopRows.length * rowHeight;
+    const bottomHeight = this.#pinnedBottom.el.hidden ? 0 : this.#pinnedBottom.el.offsetHeight || state.pinnedBottomRows.length * rowHeight;
     const bodyHeight = Math.max(0, height - headerHeight - bottomHeight);
-    this.bodyHeight = bodyHeight;
+    this.#bodyHeight = bodyHeight;
 
     const virt = this.engine.getVirtualizer();
     const rowCount = state.visibleRows.length;
     const total = rowCount === 0 ? 0 : virt.getRowOffset(rowCount - 1) + virt.getRowHeight(rowCount - 1);
-    const scale = computeRowScale(total, bodyHeight, vp.scrollTop, this.zoomLevel);
-    this.scale = scale;
+    const scale = computeRowScale(total, bodyHeight, vp.scrollTop, this.#zoomLevel);
+    this.#scale = scale;
     const rowRange = virt.computeViewport(scale.virtualTop, 0, bodyHeight || 1, width).rowRange;
 
     // A merged cell is drawn by its first row, so that row stays while any of the cell is in view
@@ -1638,8 +1641,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       for (const index of [...anchors].sort((a, b) => b - a)) rowItems.unshift({ index, offset: virt.getRowOffset(index), size: virt.getRowHeight(index) });
     }
 
-    this.body.renderDetail = this.detailRenderer;
-    this.body.update({
+    this.#body.renderDetail = this.#detailRenderer;
+    this.#body.update({
       state,
       layout,
       scale,
@@ -1648,89 +1651,89 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       rowWidth,
       rects,
       active: state.activeCell,
-      editing: this.editing,
+      editing: this.#editing,
       spans,
       viewWidth: width,
     });
 
     // An editor whose cell was recycled or scrolled away is gone, so leave edit mode or the keyboard stays dead
-    if (this.editing && !this.body.getCellEl(this.editing.rowIndex, this.editing.colIndex)?.querySelector('.cell-input')) {
-      this.editing = null;
+    if (this.#editing && !this.#body.getCellEl(this.#editing.rowIndex, this.#editing.colIndex)?.querySelector('.cell-input')) {
+      this.#editing = null;
     }
 
-    this.ui?.paint(state);
+    this.#ui?.paint(state);
 
     const active = state.activeCell;
-    const activeEl = active ? this.body.getCellEl(active.rowIndex, active.colIndex) : null;
-    if (focus && this.headerNav) this.gridEl.setAttribute('aria-activedescendant', this.headerNav.idOf(focus));
-    else if (activeEl) this.gridEl.setAttribute('aria-activedescendant', activeEl.id);
-    else this.gridEl.removeAttribute('aria-activedescendant');
+    const activeEl = active ? this.#body.getCellEl(active.rowIndex, active.colIndex) : null;
+    if (focus && this.#headerNav) this.#gridEl.setAttribute('aria-activedescendant', this.#headerNav.idOf(focus));
+    else if (activeEl) this.#gridEl.setAttribute('aria-activedescendant', activeEl.id);
+    else this.#gridEl.removeAttribute('aria-activedescendant');
 
     if (state.serverSide.enabled && rowRange.endIndex >= rowRange.startIndex) {
       this.engine.ensureRowsLoaded(rowRange.startIndex, rowRange.endIndex);
     }
   }
 
-  private render(): void {
-    this.mountShell();
+  #render(): void {
+    this.#mountShell();
     const state = this.engine.getState();
-    const t = this.ctx.t;
+    const t = this.#ctx.t;
     const height = this.getAttribute('height') || '380px';
-    this.wrapEl.style.height = height;
-    if (this.searchInputEl.value !== state.quickSearch) this.searchInputEl.value = state.quickSearch;
+    this.#wrapEl.style.height = height;
+    if (this.#searchInputEl.value !== state.quickSearch) this.#searchInputEl.value = state.quickSearch;
 
     const rowCount = state.visibleRows.length;
-    this.gridEl.setAttribute('aria-rowcount', state.serverSide.moreRows ? '-1' : String(rowCount + 1));
-    this.gridEl.setAttribute('aria-colcount', String(state.visibleColumns.length));
-    this.clearFiltersBtn.hidden = !(state.filters.length > 0 || state.compoundFilter || state.quickSearch);
-    this.pager.update(state);
-    this.ui?.sync();
-    this.syncEditing();
+    this.#gridEl.setAttribute('aria-rowcount', state.serverSide.moreRows ? '-1' : String(rowCount + 1));
+    this.#gridEl.setAttribute('aria-colcount', String(state.visibleColumns.length));
+    this.#clearFiltersBtn.hidden = !(state.filters.length > 0 || state.compoundFilter || state.quickSearch);
+    this.#pager.update(state);
+    this.#ui?.sync();
+    this.#syncEditing();
 
     // A row feature that has not loaded its code has no rows to show yet, which is not an empty grid
     const waiting = this.engine.isLoadingParts();
     const empty = rowCount === 0 && !state.serverSide.enabled && !waiting;
-    const failed = this.lastLoadError !== null && state.totalRowCount === 0;
+    const failed = this.#lastLoadError !== null && state.totalRowCount === 0;
     const ss = state.serverSide;
     const blockError = ss.enabled ? ss.error : null;
     const firstLoad = (ss.enabled && ss.initialLoad && blockError === null) || waiting;
-    this.overlayEl.hidden = !(empty || blockError !== null || firstLoad);
-    this.overlayEl.style.top = `${this.topEl.offsetHeight || FALLBACK_HEADER}px`;
-    if (this.hasAttribute('group-panel')) this.loadChrome();
-    if (this.groupPanel) {
-      this.groupPanel.el.hidden = !this.hasAttribute('group-panel');
-      if (!this.groupPanel.el.hidden) this.groupPanel.update(state);
+    this.#overlayEl.hidden = !(empty || blockError !== null || firstLoad);
+    this.#overlayEl.style.top = `${this.#topEl.offsetHeight || FALLBACK_HEADER}px`;
+    if (this.hasAttribute('group-panel')) this.#loadChrome();
+    if (this.#groupPanel) {
+      this.#groupPanel.el.hidden = !this.hasAttribute('group-panel');
+      if (!this.#groupPanel.el.hidden) this.#groupPanel.update(state);
     }
-    this.overlayEl.setAttribute('role', blockError !== null ? 'alert' : 'status');
+    this.#overlayEl.setAttribute('role', blockError !== null ? 'alert' : 'status');
     if (blockError !== null) {
-      this.retryBtn.textContent = t('retry');
+      this.#retryBtn.textContent = t('retry');
       const msg = el('span');
       msg.textContent = `${t('loadError')}: ${blockError}`;
-      this.overlayEl.replaceChildren(msg, this.retryBtn);
+      this.#overlayEl.replaceChildren(msg, this.#retryBtn);
     } else {
-      this.overlayEl.textContent = firstLoad ? t('loading') : !empty ? '' : failed ? t('loadError') : t(state.totalRowCount === 0 ? 'noRows' : 'noMatches');
+      this.#overlayEl.textContent = firstLoad ? t('loading') : !empty ? '' : failed ? t('loadError') : t(state.totalRowCount === 0 ? 'noRows' : 'noMatches');
     }
 
-    this.statusRows.replaceChildren();
+    this.#statusRows.replaceChildren();
     const strong = el('strong');
-    strong.textContent = this.ctx.num(state.filteredRowCount) + (state.serverSide.moreRows ? '+' : '');
-    this.statusRows.append(`${t('rows')}: `, strong, ` / ${this.ctx.num(state.totalRowCount)}${state.serverSide.moreRows ? '+' : ''}`);
-    this.statusSelection.textContent = this.selectionSummary(state);
+    strong.textContent = this.#ctx.num(state.filteredRowCount) + (state.serverSide.moreRows ? '+' : '');
+    this.#statusRows.append(`${t('rows')}: `, strong, ` / ${this.#ctx.num(state.totalRowCount)}${state.serverSide.moreRows ? '+' : ''}`);
+    this.#statusSelection.textContent = this.#selectionSummary(state);
 
-    this.paint();
-    this.syncExtras(state);
-    this.afterRender(state);
+    this.#paint();
+    this.#syncExtras(state);
+    this.#afterRender(state);
   }
 
-  private selectionSummary(state: GridState<T>): string {
-    const t = this.ctx.t;
+  #selectionSummary(state: GridState<T>): string {
+    const t = this.#ctx.t;
     let cells = 0;
     for (const range of state.selectionRanges) {
       const n = normalizeRect(range);
       cells += (n.r1 - n.r0 + 1) * (n.c1 - n.c0 + 1);
     }
     if (cells <= 1) return '';
-    let text = `${t('selected')}: ${this.ctx.num(cells)}`;
+    let text = `${t('selected')}: ${this.#ctx.num(cells)}`;
     if (cells <= MAX_STATS_CELLS) {
       let sum = 0;
       let numeric = 0;
@@ -1742,7 +1745,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
           // It carries the data of the row above it
           if (state.visibleRows[r]?.kind === 'detail') continue;
           for (let c = n.c0; c <= n.c1; c++) {
-            const v = this.evaluateCell(r, c);
+            const v = this.#evaluateCell(r, c);
             if (typeof v === 'number' && Number.isFinite(v)) {
               sum += v;
               numeric++;
@@ -1753,15 +1756,15 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         }
       }
       if (numeric > 1) {
-        text += `  ${t('sum')}: ${this.ctx.num(sum)}  ${t('avg')}: ${this.ctx.num(sum / numeric, { maximumFractionDigits: 2 })}`;
-        text += `  ${t('min')}: ${this.ctx.num(min, { maximumFractionDigits: 2 })}  ${t('max')}: ${this.ctx.num(max, { maximumFractionDigits: 2 })}`;
+        text += `  ${t('sum')}: ${this.#ctx.num(sum)}  ${t('avg')}: ${this.#ctx.num(sum / numeric, { maximumFractionDigits: 2 })}`;
+        text += `  ${t('min')}: ${this.#ctx.num(min, { maximumFractionDigits: 2 })}  ${t('max')}: ${this.#ctx.num(max, { maximumFractionDigits: 2 })}`;
       }
     }
     return text;
   }
 
   /** Compares with the last render and raises an event for each kind of change a host may care about. */
-  private afterRender(state: GridState<T>): void {
+  #afterRender(state: GridState<T>): void {
     const snap: Snapshot = {
       sortModel: state.sortModel,
       filters: state.filters,
@@ -1777,15 +1780,15 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       rowSel: state.selectedRowIds,
       groups: groupSnapshot(state),
     };
-    const prev = this.prev;
-    this.prev = snap;
+    const prev = this.#prev;
+    this.#prev = snap;
     if (!prev) return;
-    const t = this.ctx.t;
+    const t = this.#ctx.t;
 
     if (prev.sortModel !== snap.sortModel) {
-      this.emit('cobalt-sort-change', { sortModel: state.sortModel });
+      this.#emit('cobalt-sort-change', { sortModel: state.sortModel });
       const first = state.sortModel[0];
-      this.liveEl.textContent = first
+      this.#liveEl.textContent = first
         ? t('announceSorted', {
             col: state.columns.find((c) => c.key === first.colKey)?.title ?? first.colKey,
             dir: t(first.direction === 'asc' ? 'ascending' : 'descending'),
@@ -1793,15 +1796,15 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         : t('announceSortCleared');
     }
     if (prev.filters !== snap.filters || prev.compoundFilter !== snap.compoundFilter) {
-      this.emit('cobalt-filter-change', { quickSearch: state.quickSearch, filters: state.filters });
-      this.liveEl.textContent = t('announceFiltered', { n: state.filteredRowCount });
-      for (const change of columnFilterChanges(prev.filters as ColumnFilter[], state.filters)) this.emit('cobalt-column-filter-change', { colKey: change.colKey, filter: change.filter });
+      this.#emit('cobalt-filter-change', { quickSearch: state.quickSearch, filters: state.filters });
+      this.#liveEl.textContent = t('announceFiltered', { n: state.filteredRowCount });
+      for (const change of columnFilterChanges(prev.filters as ColumnFilter[], state.filters)) this.#emit('cobalt-column-filter-change', { colKey: change.colKey, filter: change.filter });
     }
     for (const { groupKey, level, open } of groupToggles(prev.groups as GroupSnapshot, groupSnapshot(state))) {
-      this.emit(open ? 'cobalt-group-open' : 'cobalt-group-close', { groupKey, level });
+      this.#emit(open ? 'cobalt-group-open' : 'cobalt-group-close', { groupKey, level });
     }
     if (prev.pageIndex !== snap.pageIndex || prev.pageSize !== snap.pageSize) {
-      this.emit('cobalt-page-change', {
+      this.#emit('cobalt-page-change', {
         pageIndex: state.pagination.pageIndex,
         pageSize: state.pagination.pageSize,
         pageCount: state.pageCount,
@@ -1810,18 +1813,18 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     // Not when the engine only re-anchored the same cell after rows or columns moved
     const was = prev.active as CellAddress | null;
     const followed = was && state.activeCell && was.rowId !== undefined && was.rowId === state.activeCell.rowId && was.colKey === state.activeCell.colKey;
-    if (prev.active !== snap.active && !followed && this.headerNav?.target) this.headerNav.clear();
+    if (prev.active !== snap.active && !followed && this.#headerNav?.target) this.#headerNav.clear();
     if (prev.ranges !== snap.ranges || prev.active !== snap.active) {
-      this.emit('cobalt-selection-change', { activeCell: state.activeCell, ranges: state.selectionRanges as CellRange[] });
+      this.#emit('cobalt-selection-change', { activeCell: state.activeCell, ranges: state.selectionRanges as CellRange[] });
     }
     if (prev.widths !== snap.widths) {
-      this.emit('cobalt-column-change', {
+      this.#emit('cobalt-column-change', {
         change: 'width',
         colKey: firstChangedKey(prev.widths as Record<string, unknown>, state.columnWidths),
       });
     }
     if (prev.pinned !== snap.pinned) {
-      this.emit('cobalt-column-change', {
+      this.#emit('cobalt-column-change', {
         change: 'pin',
         colKey: firstChangedKey(prev.pinned as Record<string, unknown>, state.pinnedColumns),
       });
@@ -1829,10 +1832,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (prev.hidden !== snap.hidden) {
       const before = prev.hidden as Set<string>;
       const colKey = [...state.hiddenColumns, ...before].find((k) => state.hiddenColumns.has(k) !== before.has(k));
-      this.emit('cobalt-column-change', { change: 'visibility', colKey });
+      this.#emit('cobalt-column-change', { change: 'visibility', colKey });
     }
-    if (prev.order !== snap.order) this.emit('cobalt-column-change', { change: 'order' });
-    if (prev.rowSel !== snap.rowSel) this.emit('cobalt-row-selection-change', { selectedRowIds: Array.from(state.selectedRowIds) });
+    if (prev.order !== snap.order) this.#emit('cobalt-column-change', { change: 'order' });
+    if (prev.rowSel !== snap.rowSel) this.#emit('cobalt-row-selection-change', { selectedRowIds: Array.from(state.selectedRowIds) });
   }
 }
 

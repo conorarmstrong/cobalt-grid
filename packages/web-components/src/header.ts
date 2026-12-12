@@ -103,32 +103,35 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
   public readonly el = el('div', 'header', { role: 'rowgroup' });
   /** Draws the group bands. Set once the module that does so has loaded. */
   public bandRow: { update(input: HeaderInput<T>, parent: HTMLElement, before: HTMLElement): void } | null = null;
-  private head = makeRow('hrow', 'row');
-  private filterRow = makeRow('hrow frow', 'row');
-  private cells = new Map<string, HeaderCell>();
-  private filterCells = new Map<string, FilterCell>();
-  private columnDefs: unknown = null;
+  #head = makeRow('hrow', 'row');
+  #filterRow = makeRow('hrow frow', 'row');
+  #cells = new Map<string, HeaderCell>();
+  #filterCells = new Map<string, FilterCell>();
+  #columnDefs: unknown = null;
 
-  constructor(private ctx: GridContext<T>, public readonly hooks: HeaderHooks<T>) {
-    this.head.row.setAttribute('aria-rowindex', '1');
-    this.el.append(this.head.row);
+  #ctx: GridContext<T>;
+
+  constructor(ctx: GridContext<T>, public readonly hooks: HeaderHooks<T>) {
+    this.#ctx = ctx;
+    this.#head.row.setAttribute('aria-rowindex', '1');
+    this.el.append(this.#head.row);
   }
 
   /** Drops cached cells so they are rebuilt, for example after the locale changes. */
   public reset(): void {
-    this.cells.clear();
-    this.filterCells.clear();
+    this.#cells.clear();
+    this.#filterCells.clear();
   }
 
   public update(input: HeaderInput<T>): void {
     const { layout, rowWidth } = input;
-    if (input.state.columns !== this.columnDefs) {
+    if (input.state.columns !== this.#columnDefs) {
       // New column definitions: cached cells hold the old ones
-      this.columnDefs = input.state.columns;
-      this.cells.clear();
-      this.filterCells.clear();
+      this.#columnDefs = input.state.columns;
+      this.#cells.clear();
+      this.#filterCells.clear();
     }
-    for (const z of [this.head, this.filterRow]) {
+    for (const z of [this.#head, this.#filterRow]) {
       setStyle(z.row, 'width', `${rowWidth}px`);
       setStyle(z.l, 'width', `${layout.leftWidth}px`);
       setStyle(z.c, 'width', `${layout.centerWidth}px`);
@@ -137,59 +140,59 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
       setClass(z.r, layout.right.length ? 'pr edge' : 'pr');
     }
 
-    this.bandRow?.update(input, this.el, this.head.row);
+    this.bandRow?.update(input, this.el, this.#head.row);
     const wanted = new Set<string>();
     const build = (infos: ColInfo<T>[], zone: HTMLElement, center: boolean) => {
       const nodes = infos.map((info) => {
         wanted.add(info.col.key);
-        return this.updateCell(info, input, center);
+        return this.#updateCell(info, input, center);
       });
       syncChildren(zone, nodes);
     };
-    build(layout.left, this.head.l, false);
-    build(input.centerVisible, this.head.c, true);
-    build(layout.right, this.head.r, false);
-    for (const [key, cell] of this.cells) {
+    build(layout.left, this.#head.l, false);
+    build(input.centerVisible, this.#head.c, true);
+    build(layout.right, this.#head.r, false);
+    for (const [key, cell] of this.#cells) {
       if (!wanted.has(key)) {
         cell.el.remove();
-        this.cells.delete(key);
+        this.#cells.delete(key);
       }
     }
 
     if (input.floatingFilters) {
-      if (!this.filterRow.row.isConnected) this.el.append(this.filterRow.row);
+      if (!this.#filterRow.row.isConnected) this.el.append(this.#filterRow.row);
       const live = new Set<string>();
       const buildF = (infos: ColInfo<T>[], zone: HTMLElement, center: boolean) => {
         const nodes = infos.map((info) => {
           live.add(info.col.key);
-          return this.updateFilterCell(info, input, center);
+          return this.#updateFilterCell(info, input, center);
         });
         syncChildren(zone, nodes);
       };
-      buildF(layout.left, this.filterRow.l, false);
-      buildF(input.centerVisible, this.filterRow.c, true);
-      buildF(layout.right, this.filterRow.r, false);
-      for (const key of Array.from(this.filterCells.keys())) {
-        if (!live.has(key)) this.filterCells.delete(key);
+      buildF(layout.left, this.#filterRow.l, false);
+      buildF(input.centerVisible, this.#filterRow.c, true);
+      buildF(layout.right, this.#filterRow.r, false);
+      for (const key of Array.from(this.#filterCells.keys())) {
+        if (!live.has(key)) this.#filterCells.delete(key);
       }
-    } else if (this.filterRow.row.isConnected) {
-      this.filterRow.row.remove();
-      this.filterCells.clear();
+    } else if (this.#filterRow.row.isConnected) {
+      this.#filterRow.row.remove();
+      this.#filterCells.clear();
     }
   }
 
-  private position(node: HTMLElement, info: ColInfo<T>, center: boolean): void {
+  #position(node: HTMLElement, info: ColInfo<T>, center: boolean): void {
     setStyle(node, 'width', `${info.width}px`);
     if (center) setStyle(node, 'inset-inline-start', `${info.offset}px`);
   }
 
-  private updateCell(info: ColInfo<T>, input: HeaderInput<T>, center: boolean): HTMLElement {
+  #updateCell(info: ColInfo<T>, input: HeaderInput<T>, center: boolean): HTMLElement {
     const { col } = info;
     const { state } = input;
-    let cell = this.cells.get(col.key);
+    let cell = this.#cells.get(col.key);
     if (!cell) {
-      cell = this.createCell(col);
-      this.cells.set(col.key, cell);
+      cell = this.#createCell(col);
+      this.#cells.set(col.key, cell);
     }
     const sortIdx = state.sortModel.findIndex((s) => s.colKey === col.key);
     const sortItem = sortIdx >= 0 ? state.sortModel[sortIdx] : undefined;
@@ -202,19 +205,19 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
     setAttr(node, 'aria-sort', sortItem ? (sortItem.direction === 'asc' ? 'ascending' : 'descending') : sortable ? 'none' : null);
     setAttr(node, 'title', col.description ?? col.title);
     setAttr(node, 'data-col-key', col.key);
-    node.id = `${this.ctx.uid}-h-${info.ci}`;
+    node.id = `${this.#ctx.uid}-h-${info.ci}`;
     if (cell.label.textContent !== col.title) cell.label.textContent = col.title;
     const sortText = sortItem ? `${sortItem.direction === 'asc' ? '▲' : '▼'}${state.sortModel.length > 1 ? sortIdx + 1 : ''}` : '';
     if (cell.sort.textContent !== sortText) cell.sort.textContent = sortText;
     cell.sort.hidden = !sortItem;
     cell.filterBtn.hidden = !hasFilter;
     cell.menuBtn.hidden = !input.menuEnabled || col.suppressMenu === true;
-    this.position(node, info, center);
+    this.#position(node, info, center);
     return node;
   }
 
-  private createCell(col: ColumnDef<T>): HeaderCell {
-    const { ctx } = this;
+  #createCell(col: ColumnDef<T>): HeaderCell {
+    const ctx = this.#ctx;
     const node = el('div', 'hc', { role: 'columnheader', tabindex: '-1' });
     const label = el('span', 'lbl');
     const sort = el('span', 'sort', { 'aria-hidden': 'true' });
@@ -277,7 +280,7 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
     });
     node.addEventListener('contextmenu', (e) => {
       const c = current();
-      if (!this.menuAllowed(c)) return;
+      if (!this.#menuAllowed(c)) return;
       e.preventDefault();
       this.hooks.openMenu(c, { x: e.clientX, y: e.clientY });
     });
@@ -303,23 +306,23 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
     return { el: node, label, sort, filterBtn, menuBtn };
   }
 
-  private menuAllowed(col: ColumnDef<T>): boolean {
-    return !this.cells.get(col.key)?.menuBtn.hidden && col.suppressMenu !== true;
+  #menuAllowed(col: ColumnDef<T>): boolean {
+    return !this.#cells.get(col.key)?.menuBtn.hidden && col.suppressMenu !== true;
   }
 
-  private updateFilterCell(info: ColInfo<T>, input: HeaderInput<T>, center: boolean): HTMLElement {
+  #updateFilterCell(info: ColInfo<T>, input: HeaderInput<T>, center: boolean): HTMLElement {
     const { col } = info;
     const filter = input.state.filters.find((f) => f.colKey === col.key);
     const locked = isLockedFilter(input.state.filters.filter((f) => f.colKey === col.key));
-    let cell = this.filterCells.get(col.key);
+    let cell = this.#filterCells.get(col.key);
     if (!cell) {
-      cell = this.createFilterCell(col);
-      this.filterCells.set(col.key, cell);
+      cell = this.#createFilterCell(col);
+      this.#filterCells.set(col.key, cell);
     }
     setAttr(cell.el, 'aria-colindex', info.ci + 1);
-    cell.el.id = `${this.ctx.uid}-hf-${info.ci}`;
+    cell.el.id = `${this.#ctx.uid}-hf-${info.ci}`;
     setClass(cell.el, input.focus?.level === 'filter' && input.focus.ci === info.ci ? 'hc fc focused' : 'hc fc');
-    this.position(cell.el, info, center);
+    this.#position(cell.el, info, center);
     const inner = cell.input;
     if (!inner) return cell.el;
     if (inner instanceof HTMLSelectElement) {
@@ -341,8 +344,8 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
     return cell.el;
   }
 
-  private createFilterCell(col: ColumnDef<T>): FilterCell {
-    const { ctx } = this;
+  #createFilterCell(col: ColumnDef<T>): FilterCell {
+    const ctx = this.#ctx;
     const node = el('div', 'hc fc', { role: 'gridcell' });
     if (col.filterable === false || col.dataType === 'sparkline') return { el: node, input: null, applied: '' };
     const label = `${ctx.t('filter')} ${col.title}`;

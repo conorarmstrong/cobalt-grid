@@ -39,16 +39,22 @@ export interface SelectionHooks {
 
 /** Range selection, keyboard navigation and copy for the body. */
 export class SelectionController<T extends Record<string, unknown>> {
-  private dragging = false;
+  #dragging = false;
 
-  constructor(private ctx: GridContext<T>, private hooks: SelectionHooks) {}
+  #ctx: GridContext<T>;
+  #hooks: SelectionHooks;
+
+  constructor(ctx: GridContext<T>, hooks: SelectionHooks) {
+    this.#ctx = ctx;
+    this.#hooks = hooks;
+  }
 
   public rects(): Rect[] {
-    return this.ctx.engine.getState().selectionRanges.map(normalizeRect);
+    return this.#ctx.engine.getState().selectionRanges.map(normalizeRect);
   }
 
   public select(rowIndex: number, colIndex: number, mode: 'replace' | 'extend' | 'add' = 'replace'): void {
-    const { engine } = this.ctx;
+    const { engine } = this.#ctx;
     const s = engine.getState();
     const rCount = s.visibleRows.length;
     const cCount = s.visibleColumns.length;
@@ -67,11 +73,11 @@ export class SelectionController<T extends Record<string, unknown>> {
         engine.setActiveCell(addr);
       }
     });
-    this.hooks.scrollToCell(r, c);
+    this.#hooks.scrollToCell(r, c);
   }
 
   public selectAll(): void {
-    const { engine } = this.ctx;
+    const { engine } = this.#ctx;
     const s = engine.getState();
     const rCount = s.visibleRows.length;
     const cCount = s.visibleColumns.length;
@@ -87,17 +93,17 @@ export class SelectionController<T extends Record<string, unknown>> {
   public onMouseDown(e: MouseEvent, hit: { ri: number; ci: number }): void {
     if (e.button !== 0) return;
     this.select(hit.ri, hit.ci, e.shiftKey ? 'extend' : e.metaKey || e.ctrlKey ? 'add' : 'replace');
-    this.dragging = true;
+    this.#dragging = true;
     const end = () => {
-      this.dragging = false;
+      this.#dragging = false;
       document.removeEventListener('mouseup', end, true);
     };
     document.addEventListener('mouseup', end, true);
   }
 
   public onMouseOver(hit: { ri: number; ci: number }): void {
-    if (!this.dragging) return;
-    const last = this.ctx.engine.getState().selectionRanges.at(-1);
+    if (!this.#dragging) return;
+    const last = this.#ctx.engine.getState().selectionRanges.at(-1);
     if (last && last.end.rowIndex === hit.ri && last.end.colIndex === hit.ci) return;
     this.select(hit.ri, hit.ci, 'extend');
   }
@@ -106,10 +112,10 @@ export class SelectionController<T extends Record<string, unknown>> {
 
   /** Returns true when the key was handled. */
   public onKeyDown(e: KeyboardEvent): boolean {
-    const { engine } = this.ctx;
+    const { engine } = this.#ctx;
     const s = engine.getState();
     if (s.editingCell) return false;
-    if (this.hooks.onKey?.(e)) return true;
+    if (this.#hooks.onKey?.(e)) return true;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key;
     const rCount = s.visibleRows.length;
@@ -117,7 +123,7 @@ export class SelectionController<T extends Record<string, unknown>> {
 
     if (key === 'ArrowDown' && e.altKey) {
       e.preventDefault();
-      this.hooks.openColumnMenu(s.activeCell?.colIndex ?? 0);
+      this.#hooks.openColumnMenu(s.activeCell?.colIndex ?? 0);
       return true;
     }
     if (mod && key.toLowerCase() === 'a') {
@@ -140,7 +146,7 @@ export class SelectionController<T extends Record<string, unknown>> {
 
     const last = s.selectionRanges.at(-1);
     const cursor = e.shiftKey && last ? last.end : active;
-    const page = this.hooks.pageRows();
+    const page = this.#hooks.pageRows();
     let target: [number, number] | null = null;
     switch (key) {
       case 'ArrowUp':
@@ -151,7 +157,7 @@ export class SelectionController<T extends Record<string, unknown>> {
         break;
       case 'ArrowLeft':
       case 'ArrowRight': {
-        const step = columnStepForKey(key, this.ctx.isRtl());
+        const step = columnStepForKey(key, this.#ctx.isRtl());
         target = [cursor.rowIndex, mod ? (step > 0 ? cCount - 1 : 0) : cursor.colIndex + step];
         break;
       }
@@ -195,8 +201,8 @@ export class SelectionController<T extends Record<string, unknown>> {
       e.preventDefault();
       const row = s.visibleRows[active.rowIndex];
       if (row && (row.kind === 'group' || (row.hasChildren && active.colIndex === 0 && key === 'Enter'))) {
-        this.hooks.toggleRow(active.rowIndex);
-      } else if (!this.hooks.startEdit(active.rowIndex, active.colIndex) && key === 'Enter') {
+        this.#hooks.toggleRow(active.rowIndex);
+      } else if (!this.#hooks.startEdit(active.rowIndex, active.colIndex) && key === 'Enter') {
         this.select(active.rowIndex + (e.shiftKey ? -1 : 1), active.colIndex);
       }
       return true;
@@ -208,13 +214,13 @@ export class SelectionController<T extends Record<string, unknown>> {
       }
       return false;
     }
-    if (key === ' ' && !mod && !e.altKey && this.hooks.toggleBoolean(active.rowIndex, active.colIndex)) {
+    if (key === ' ' && !mod && !e.altKey && this.#hooks.toggleBoolean(active.rowIndex, active.colIndex)) {
       e.preventDefault();
       return true;
     }
     // Typing replaces the cell content, like a spreadsheet
     if (key.length === 1 && !mod && !e.altKey) {
-      if (this.hooks.startEdit(active.rowIndex, active.colIndex, key)) {
+      if (this.#hooks.startEdit(active.rowIndex, active.colIndex, key)) {
         e.preventDefault();
         return true;
       }
@@ -226,13 +232,13 @@ export class SelectionController<T extends Record<string, unknown>> {
 
   /** A range as tab-separated text. With `guard`, text that looks like a formula gets a quote in front. */
   public copyText(range: CellRange, withHeaders: boolean, guard = false): string {
-    const s = this.ctx.engine.getState();
+    const s = this.#ctx.engine.getState();
     const cols = s.visibleColumns;
     const headers = withHeaders ? cols.map((c) => c.title) : undefined;
     const value = (r: number, c: number): unknown => {
       // A detail panel carries the data of the row above it
       if (s.visibleRows[r]?.kind === 'detail') return '';
-      const v = this.ctx.copyCell(r, c);
+      const v = this.#ctx.copyCell(r, c);
       if (guard && typeof v === 'string' && FORMULA_LOOKALIKE.test(v)) {
         const col = cols[c];
         const row = s.visibleRows[r];
@@ -246,7 +252,7 @@ export class SelectionController<T extends Record<string, unknown>> {
   }
 
   public copyHtml(range: CellRange, withHeaders: boolean): string {
-    const s = this.ctx.engine.getState();
+    const s = this.#ctx.engine.getState();
     const n = normalizeRect(range);
     const cell = (tag: string, v: unknown) => `<${tag}>${escapeHtml(v === null || v === undefined ? '' : String(v))}</${tag}>`;
     let html = '<table>';
@@ -258,7 +264,7 @@ export class SelectionController<T extends Record<string, unknown>> {
     for (let r = n.r0; r <= n.r1; r++) {
       html += '<tr>';
       for (let c = n.c0; c <= n.c1; c++) {
-        const v = s.visibleRows[r]?.kind === 'detail' ? '' : this.ctx.copyCell(r, c);
+        const v = s.visibleRows[r]?.kind === 'detail' ? '' : this.#ctx.copyCell(r, c);
         // Tells Excel that this is text, so a cell that only looks like a formula does not run
         html += typeof v === 'string' && /^[=+\-@]/.test(v) ? cell('td', v).replace('<td>', `<td style="mso-number-format:'\\@'">`) : cell('td', v);
       }
