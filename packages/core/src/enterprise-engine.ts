@@ -917,7 +917,7 @@ function pivotIsActive(pivot: PivotConfig): boolean {
 }
 
 /** What one grid keeps of its pivot between recomputes, so work that did not change is not done again */
-export interface PivotCache<T> {
+interface PivotCache<T> {
   filter: PivotFilterCache;
   /** The last two plans, one for the rows the table is built from and one for the filtered rows the columns are */
   plans: PivotPlanEntry<T>[];
@@ -933,7 +933,7 @@ interface PivotPlanEntry<T> {
   plan: PivotPlan<T>;
 }
 
-export function newPivotCache<T>(): PivotCache<T> {
+function newPivotCache<T>(): PivotCache<T> {
   return { filter: { memo: null }, plans: [], columns: null };
 }
 
@@ -983,6 +983,16 @@ function cachedPlan<T>(
 }
 
 export function buildPivotTable<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  sourceColumns: ColumnDef<T>[],
+  pivot: PivotConfig,
+  labels?: EnterpriseLabels,
+  sortModel?: SortModelItem[]
+): PivotResult<T> {
+  return buildPivot(rows, sourceColumns, pivot, labels, sortModel);
+}
+
+function buildPivot<T>(
   rows: GridRow<T>[],
   sourceColumns: ColumnDef<T>[],
   pivot: PivotConfig,
@@ -1251,7 +1261,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
         if (m && m.rows === rows && m.columns === state.columns && m.pivot === state.pivot && m.labels === labels && m.sortModel === state.sortModel) {
           return m.result;
         }
-        const result = buildPivotTable(rows, state.columns, state.pivot, labels, state.sortModel, pivotCache).rows;
+        const result = buildPivot(rows, state.columns, state.pivot, labels, state.sortModel, pivotCache).rows;
         tableMemo = { rows, columns: state.columns, pivot: state.pivot, labels, sortModel: state.sortModel, result };
         return result;
       }
