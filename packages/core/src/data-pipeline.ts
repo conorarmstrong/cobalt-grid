@@ -471,12 +471,7 @@ export function compileColumnFilter<T = Record<string, unknown>>(
       const raw = getCellValue(row, column);
       if (isBlank(raw)) return false;
       if (typeof raw === 'bigint' || preferBigInt) {
-        const lhs: bigint | number | null =
-          typeof raw === 'bigint'
-            ? raw
-            : typeof raw === 'number'
-              ? Number.isNaN(raw) ? null : raw
-              : parseExactBigInt(raw) ?? comparable(raw);
+        const lhs = exactOrNumber(raw, comparable);
         const rhs: bigint | number | null = preferBigInt ? exactBigTarget : exactBigTarget ?? numTarget;
         if (lhs !== null && rhs !== null) {
           const ord = compareNumericValues(lhs, rhs);
@@ -567,12 +562,7 @@ export function compileColumnFilter<T = Record<string, unknown>>(
         return (row) => {
           const raw = getCellValue(row, column);
           if (isBlank(raw)) return false;
-          const n: bigint | number | null =
-            typeof raw === 'bigint'
-              ? raw
-              : typeof raw === 'number'
-                ? Number.isNaN(raw) ? null : raw
-                : parseExactBigInt(raw) ?? comparable(raw);
+          const n = exactOrNumber(raw, comparable);
           if (n === null) return false;
           const cLo = compareNumericValues(n, lo);
           const cHi = compareNumericValues(n, hi);
@@ -621,6 +611,11 @@ export function compileColumnFilter<T = Record<string, unknown>>(
     default:
       return () => true;
   }
+}
+
+/** A cell read for comparing exactly: a bigint stays one, a number is itself, text is read as a bigint when it is whole. */
+function exactOrNumber(raw: unknown, comparable: (v: unknown) => number | null): bigint | number | null {
+  return typeof raw === 'bigint' ? raw : typeof raw === 'number' ? (Number.isNaN(raw) ? null : raw) : parseExactBigInt(raw) ?? comparable(raw);
 }
 
 /**
