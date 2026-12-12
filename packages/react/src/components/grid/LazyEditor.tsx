@@ -1,5 +1,5 @@
+import { type LazyPart } from '@cobalt-grid/core/internal';
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
-import type { LazyPart } from '@cobalt-grid/core';
 import type { CellEditorParams } from './GridRow.js';
 import type { Translate } from './locale.js';
 

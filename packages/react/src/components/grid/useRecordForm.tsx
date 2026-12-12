@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { createLazyPart } from '@cobalt-grid/core';
 import type { ColumnDef, RowId } from '@cobalt-grid/core';
+import { createLazyPart } from '@cobalt-grid/core/internal';
 import type { BeforeCellChangeParams, BeforeCellChangeResult } from '../../hooks/cellEditGate.js';
 import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import type { Translate } from './locale.js';

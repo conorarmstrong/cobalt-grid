@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { formulasPart } from '@cobalt-grid/core';
-import { drawnScale } from '@cobalt-grid/core/internal';
+import { drawnScale, formulasPart } from '@cobalt-grid/core/internal';
 import {
   callContext,
   editRefText,

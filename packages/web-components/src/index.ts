@@ -2,9 +2,6 @@ import {
   AxisVirtualizer,
   FORMULA_PENDING,
   FormulaSheet,
-  exportPart,
-  textPart,
-  formulasPart,
   GridEngine,
   exportToCSV,
   exportToJSON,
@@ -49,7 +46,7 @@ import {
 import { createTranslator, type LocaleText, type Translate } from './locale.js';
 import { MenuController } from './menu.js';
 import { Pager } from './pager.js';
-import { ZOOM_MAX, ZOOM_MIN, clampZoom, columnFilterChanges, createLazyEnterpriseHook, drawnScale, groupSnapshot, groupToggles, wheelZoom, type GroupSnapshot } from '@cobalt-grid/core/internal';
+import { clampZoom, columnFilterChanges, createLazyEnterpriseHook, drawnScale, exportPart, formulasPart, groupSnapshot, type GroupSnapshot, groupToggles, textPart, wheelZoom, ZOOM_MAX, ZOOM_MIN } from '@cobalt-grid/core/internal';
 import { SelectionController, isFormField, normalizeRect } from './selection.js';
 import { SpanCache } from './spans.js';
 import { SHADOW_STYLES } from './styles.js';

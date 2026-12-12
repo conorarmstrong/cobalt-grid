@@ -1,6 +1,6 @@
 import type { EnterpriseLabels, createEnterprisePipelineHook } from './enterprise-engine.js';
 import type { RowPipelineHook } from './grid-engine.js';
-import { enterprisePart } from './lazy.js';
+import { enterprisePart } from './internal/lazy-parts.js';
 import type { GridState } from './types.js';
 
 type RealHook<T> = ReturnType<typeof createEnterprisePipelineHook<T>>;

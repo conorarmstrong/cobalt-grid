@@ -38,7 +38,7 @@ import {
 import type { ServerSideRowModel } from './enterprise-engine.js';
 import type { ServerHost } from './server-engine.js';
 import { querySignature } from './server-total.js';
-import { enterprisePart } from './lazy.js';
+import { enterprisePart } from './internal/lazy-parts.js';
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
 import type { ServerEdits, ServerEditHost } from './server-edits.js';

@@ -1,4 +1,5 @@
-import { createLazyPart, preload as preloadCore } from '@cobalt-grid/core';
+import { preload as preloadCore } from '@cobalt-grid/core';
+import { createLazyPart } from '@cobalt-grid/core/internal';
 import { withLocaleText } from './grid/localeParts.js';
 
 // The parts of the React grid that load when first used

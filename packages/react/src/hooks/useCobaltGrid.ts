@@ -7,7 +7,6 @@ import {
   FormulaSheet,
   GridEngine,
   HistoryManager,
-  formulasPart,
   type FillRule,
   type EnterpriseLabels,
   getCellValue,
@@ -42,7 +41,7 @@ import {
   type StaleCheck,
   type ValidationResult,
 } from '@cobalt-grid/core';
-import { createLazyEnterpriseHook } from '@cobalt-grid/core/internal';
+import { createLazyEnterpriseHook, formulasPart } from '@cobalt-grid/core/internal';
 import { useColumnSettings } from './useColumnSettings.js';
 import { liveFunctions, useLiveSettings } from './useLiveSettings.js';
 import { useDevWarnings } from './useDevWarnings.js';

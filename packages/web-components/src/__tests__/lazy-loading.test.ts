@@ -5,7 +5,7 @@ let tag = 0;
 
 async function fresh() {
   vi.resetModules();
-  const core = await import('@cobalt-grid/core');
+  const core = { ...(await import('@cobalt-grid/core')), ...(await import('@cobalt-grid/core/internal')) };
   const lib = await import('../index');
   // A name can be taken once for the whole file, and these are new classes each time
   const name = `lazy-grid-${tag++}`;

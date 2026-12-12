@@ -1,4 +1,4 @@
-import { createLazyPart } from '@cobalt-grid/core';
+import { createLazyPart } from '@cobalt-grid/core/internal';
 import type { HeldEditsState } from '../../hooks/editFlow.js';
 import type { Translate } from './locale.js';
 import { withLocaleText } from './localeParts.js';

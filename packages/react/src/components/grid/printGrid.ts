@@ -1,4 +1,4 @@
-import { textPart } from '@cobalt-grid/core';
+import { textPart } from '@cobalt-grid/core/internal';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import { chooseExport, type ExportEventParams, type ExportOptions } from './exportSelection.js';
 import { createTranslator, type LocaleText } from './locale.js';

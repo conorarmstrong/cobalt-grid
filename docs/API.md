@@ -83,8 +83,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
 | `FORMULA_PENDING` | core | The symbol `FormulaSheet.evaluate` gives while the sheet has no engine. |
 | `FormulaSheet` | core | `StableFormulaSheet` without its engine. `engine` is `null` until you call `attachEngine(engine)`. It binds, shows and exports formulas without one. |
-| `formulasPart`, `exportPart`, `enterprisePart`, `textPart` | core | The four core parts, each a `LazyPart`. |
-| `LazyPart`, `LazyStatus`, `createLazyPart(name, load)` | core | A part with `get`, `status`, `preloaded`, `load`, `request`, `preload` and `subscribe`. The status is `'idle'`, `'loading'`, `'ready'` or `'failed'`. |
+| `LazyStatus` | core | `'idle'`, `'loading'`, `'ready'` or `'failed'`. How far a part that loads on demand has got. |
 
 ## CobaltGrid props
 

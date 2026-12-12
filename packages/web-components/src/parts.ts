@@ -1,4 +1,4 @@
-import { createLazyPart } from '@cobalt-grid/core';
+import { createLazyPart } from '@cobalt-grid/core/internal';
 
 /** Undo, paste, fill, row selection and the other parts of editing. Loads when a grid can be edited. */
 export const editingPart = createLazyPart('editing', () => import('./editing.js'));

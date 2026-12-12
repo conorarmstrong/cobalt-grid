@@ -7,7 +7,7 @@ async function fresh() {
   vi.resetModules();
   const React = await import('react');
   const { createRoot } = await import('react-dom/client');
-  const core = await import('@cobalt-grid/core');
+  const core = { ...(await import('@cobalt-grid/core')), ...(await import('@cobalt-grid/core/internal')) };
   const lib = await import('../index');
   const host = document.createElement('div');
   document.body.appendChild(host);

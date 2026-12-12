@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FORMULA_PENDING, FormulaEngine, FormulaSheet, createLazyPart, exportPart, formulasPart, preload } from '../index.js';
+import { FORMULA_PENDING, FormulaEngine, FormulaSheet, preload } from '../index.js';
+import { createLazyPart, exportPart, formulasPart } from '../internal.js';
 
 afterEach(() => vi.restoreAllMocks());
 
