@@ -83,7 +83,8 @@ export function guardEngine<T>(engine: GridEngine<T>, getHandler: () => BeforeAc
         if (prop === 'setFilters') {
           const [next] = args as [ColumnFilter[]];
           const now = target.getState().filters;
-          const same = (a?: ColumnFilter, b?: ColumnFilter) => JSON.stringify(a) === JSON.stringify(b);
+          const text = (f?: ColumnFilter) => JSON.stringify(f, (_k, v: unknown) => (typeof v === 'bigint' ? `${v}n` : v));
+          const same = (a?: ColumnFilter, b?: ColumnFilter) => text(a) === text(b);
           const keys = new Set([...now, ...next].map((f) => f.colKey));
           for (const colKey of keys) {
             const filter = next.find((f) => f.colKey === colKey);
