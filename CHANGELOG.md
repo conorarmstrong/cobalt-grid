@@ -4,6 +4,49 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.6.3] - 2026-12-13
+
+Fixes for 18 bugs from an outside review, and a smaller first load.
+
+### Changed
+
+- `HistoryManager` `onUndo` and `onRedo` listeners fire after the step is applied, in the engine, React and the element, so they see settled counts and never hear of a step that was put back. `undo` and `redo` take a `deferEvent` flag, and `emitApplied` fires the listeners.
+- `HistoryManager.replaceRowId` takes an optional `parentIdField`.
+- Formula reference shifting, server block fetching, find, total row labels, paste coercion, clipboard parsing and export start moved into their own files. The React first load is 1.6 KB gzipped smaller and the element's 1.0 KB.
+- Size budgets: the first loads and lazy leaks are tighter, and the whole `react` and `web-components` packages are a little looser.
+
+### Fixed
+
+Core:
+
+- Auto row ids never collide with each other or with explicit keys, including repeated objects in nested tree data and explicit keys later in the same batch.
+- `setTreeData` restores its previous state when expansion or the key check throws, so a retry works.
+- `setRows` drops selected ids and expanded master rows for rows that are gone, so they no longer fill `maxSelectedRows`.
+- A row put back during a deferred reorder hold returns to its held place, and the filter does not hide it.
+- `HistoryManager.replaceRowId` rewrites `parentId` and the data parent field in held steps, so redo after a parent key swap keeps children under the new key.
+- A cell or row write that throws during undo or redo puts the step back and rethrows, in the engine, React and the element.
+- `setSelectionOptions` emits when the selection mode, select-all scope, `groupSelectsChildren` or `isRowSelectable` changes.
+- The floating number filter reads grouped numbers such as `>1,000` as numbers.
+- Date objects and `DATE()` agree for January and February 1900, and XLSX export writes those dates with Excel's leap-day offset.
+- `SWITCH` matches a Date against an equal serial.
+- Cell reads ignore members every object inherits, such as `toString` and `__proto__`. Getters on class rows still read.
+- `startExport` is exported from `@cobalt-grid/core` again.
+- A row deleted during a deferred reorder hold no longer counts as changed.
+
+React:
+
+- The select-all box is mixed only when a row inside its scope is selected.
+- The Shift-select anchor is a row id, so sorting and filtering no longer move it, and pinned rows never set it.
+- Smart fill reads and writes one live snapshot, and skips unchanged values.
+- `inferColumnTypes` keeps the first sample with values even when it gave no type.
+
+Custom element and sync:
+
+- The element's editor stays with its row when rows move or sort, and Enter and Tab move from the row's current place.
+- Blur, Enter and Tab no longer write an empty value when a select or date control rejected the original text. Choosing an empty option still saves it.
+- The element's editor closes when its row is deleted.
+- A multi-row move sends each row's `afterKey` from the final order.
+
 ## [1.6.2] - 2026-12-12
 
 Sixteen roadmap features, fixes for the 26 bugs a review of them found, and a smaller first load for tree filtering.
