@@ -559,7 +559,8 @@ export class SyncClient<T = Record<string, unknown>> {
       this.#enqueueAdd(key, values, afterKey, temporary, false);
     }
     for (const m of e.moved) {
-      const after = this.#adapter!.keyBefore(m.toIndex);
+      // The engine already applied every step, so read the row's place in the final order.
+      const after = this.#adapter!.keyBeforeKey(String(m.rowId));
       this.moveRow(String(m.rowId), after);
     }
   }

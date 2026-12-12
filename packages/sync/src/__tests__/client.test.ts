@@ -940,6 +940,17 @@ describe('engine row events', () => {
     expect(h.server.rows.map((r) => r.key)).toEqual(['r005', 'r001', 'r003', 'r004']);
   });
 
+  it('sends a multi-row move with afterKeys from the final order', async () => {
+    const h = makeHarness();
+    await h.start();
+    h.engine.moveRows(['r002', 'r004'], 'r005', 'after');
+    const finalOrder = keys(h);
+    await h.run(2500);
+    const moves = h.transport.mutations.flatMap((m) => m.operations).filter((o) => o.op === 'move');
+    for (const m of moves) expect((m as { afterKey: string | null }).afterKey).not.toBe((m as { key: string }).key);
+    expect(h.server.rows.map((r) => r.key)).toEqual(finalOrder);
+  });
+
   it('gives an engine-added row a temporary key when the server picks keys', async () => {
     const h = makeHarness({ server: { keyMode: 'server' } });
     await h.start();

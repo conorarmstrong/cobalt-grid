@@ -101,6 +101,11 @@ export class EngineAdapter<T = Record<string, unknown>> {
     return row ? String(row.id) : null;
   }
 
+  /** The key of the row now just before row `key`, or null when it is first or unknown. */
+  keyBeforeKey(key: string): string | null {
+    return this.keyBefore(this.#indexOf(key));
+  }
+
   /**
    * Insert after `afterKey`: undefined or an unknown key means the end, null the start.
    * A key the engine already holds is updated in place, so a replay changes nothing.
