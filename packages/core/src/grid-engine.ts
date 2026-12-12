@@ -51,7 +51,7 @@ import { TransactionQueue } from './transaction-queue.js';
 import { isDevelopment } from './internal/dev.js';
 import type { DevCheckInput } from './dev-warnings.js';
 
-import { extractRangeValues } from './clipboard-matrix.js';
+import { extractRangeValues } from './range-values.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
 import { groupMemberKey, sameMembersKey, type GroupMembers, type GroupMembersKey } from './group-member-key.js';
 import { normaliseSelectAllScope, selectAllQuery } from './select-all.js';

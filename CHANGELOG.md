@@ -4,6 +4,25 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- Bracket array-index field paths (`albums[0].title`, `matrix[1][2]`) for reading and writing cell values across core and React.
+- Per-column sort collation options (`ColumnDef.sortCollation` with `SortSensitivity` and `SortCollationOptions`).
+- Tree data filter match modes (`TreeDataConfig.filterMode`: `'strict' | 'includeParents' | 'includeChildren' | 'includeBoth'`).
+- Nested-list tree data input (`TreeDataConfig.childrenField` and `TreeDataConfig.getSubRows`).
+- State slice subscriptions via `GridEngine.subscribeSelector` and React `useGridSelector`.
+- Undo and redo events (`HistoryManager.onUndo` / `onRedo`, `GridEngine.onUndo` / `onRedo`, and React `CobaltGrid` / `useCobaltGrid` `onUndo` / `onRedo`) plus `pushUndoAction` on `GridEngine`, `useCobaltGrid`, and `CobaltGridApi`.
+- Automatic column inference when `columns` is omitted or empty in `GridEngine`, `useCobaltGrid`, and `<CobaltGrid />`, plus `inferColumnsFromRows` in core.
+- Configurable SSR starting viewport dimensions via `CobaltGridProps.initialViewportSize` (`ViewportSize`, default `960 × 420`).
+- Programmatic rectangular range reads via `GridEngine.getRangeValues`, `CobaltGridApi.getRangeValues`, and `extractRangeValues`.
+- Per-column formula opt-in/opt-out via `ColumnDef.formulas` and `isColumnFormulaEnabled`.
+- `hideHeader` prop on `<CobaltGrid />` and `hide-header` / `hideHeader` on `<cobalt-grid>` to omit the header row while preserving layout, ARIA row counts, and keyboard navigation.
+- Row hiding without filters via `GridOptions.hiddenRowIds`, `CobaltGridProps.hiddenRowIds`, and `GridEngine` methods (`setHiddenRowIds`, `hideRows`, `showRows`, `getHiddenRowIds`, `isRowHidden`).
+- Configurable blank detection (`isBlank?: IsBlankFn`) on `GridOptions`, `ColumnDef`, `FilterParams`, and `CobaltGridProps`.
+- Exact BigInt / large whole-number filtering (`filterType: 'bigint'`) and sorting beyond `Number.MAX_SAFE_INTEGER`.
+- Native cell text selection via `CobaltGridProps.enableCellTextSelection`.
+- Selection limits via `maxSelectedRows` and `maxSelectedCells` on `GridOptions`, `GridEngine`, and `CobaltGridProps`.
+
 ## [1.6.0] - 2026-12-12
 
 The API is settled for the first npm publish, and the bugs found by four code reviews are fixed. This release breaks code written against 1.5. Nothing is on npm yet, so there are no deprecated aliases. Each break is listed below.

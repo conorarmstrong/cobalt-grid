@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
-import { HistoryManager, isRemoteRowSource, placeRows, rowChangesFromEvent } from '../history.js';
+import { HistoryManager, placeRows } from '../history.js';
+import { isRemoteRowSource, rowChangesFromEvent } from '../history-rows.js';
 import type { ColumnDef, GridRow, RowsChangedEvent } from '../types.js';
 
 type Rec = Record<string, unknown>;
