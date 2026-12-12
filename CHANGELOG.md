@@ -4,6 +4,19 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-12
+
+Smaller first loads, with no change to the API. The React grid's first load is 8.4 kB smaller (2.6 kB gzip) and the custom element's 3 kB smaller (0.6 kB gzip).
+
+### Changed
+
+- The React grid loads the code that writes export files on the first export, or with `preload('export')`. The cell and export menu entries load with the menus, and the chart's data model with the chart.
+- The custom element loads the `paper`, `midnight`, `liquid-glass`, `compact-terminal` and `high-contrast` themes when first used. Until they arrive the grid shows the default theme. Call `preload('themes')` to have them ready. The element's `preload` takes `'themes'` as well as the core part names.
+
+### Fixed
+
+- Two end-to-end tests that could read the page before it was ready: the saved layout test in Firefox and the pivot subtotal test in WebKit.
+
 ## [1.5.0] - 2026-12-12
 
 Smaller bundles again. The React grid's first load is 11.7 kB smaller (1.9 kB gzip), the custom element's 17.2 kB smaller (3 kB gzip) and core 12 kB smaller (1.4 kB gzip).
