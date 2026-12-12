@@ -878,7 +878,15 @@ export function useCobaltGrid<T = Record<string, unknown>>(
             return row && column ? operation({ ...c, row, column }) : undefined;
           }
         : undefined;
-      const filled = computeSmartFill(sourceRange, targetRange, getRawFormulaOrValue, rule, {
+      // Source values and targets come from the same live snapshot
+      const readRaw = (rowIndex: number, colIndex: number): unknown => {
+        const row = s.visibleRows[rowIndex];
+        const col = s.visibleColumns[colIndex];
+        if (!row || !col) return undefined;
+        if (stable) return sheet.display(row, col);
+        return row.formulas?.[col.key] ?? getCellValue(row, col);
+      };
+      const filled = computeSmartFill(sourceRange, targetRange, readRaw, rule, {
         isFormulaColumn: (c) => isColumnFormulaEnabled(s.visibleColumns[c], options.enableFormulas !== false),
       });
       const mutations: CellMutation[] = [];
@@ -890,7 +898,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         const col = s.visibleColumns[item.colIndex];
         if (!row || !col || row.kind === 'group' || row.kind === 'detail') continue;
         if (col.fillable === false || !isEditable(col, row, s)) continue;
-        pending.push({ row, col, before: row.formulas?.[col.key] ?? getCellValue(row, col), value: item.value });
+        const before = row.formulas?.[col.key] ?? getCellValue(row, col);
+        if (before === bindEntry(item.value, col)) continue;
+        pending.push({ row, col, before, value: item.value });
       }
       const gated = gateCellChanges(pending, 'fill');
       result.skipped = gated.refused.length + gated.invalid.length;
@@ -917,7 +927,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       }
       return result;
     },
-    [audit, bindEntry, engine, gateCellChanges, getRawFormulaOrValue, notifyChanged, options.enableFormulas, recordHistory, runValidation, trackUnreadable]
+    [audit, bindEntry, engine, gateCellChanges, notifyChanged, options.enableFormulas, recordHistory, runValidation, sheet, stable, trackUnreadable]
   );
 
   // The smart fill is a part that loads on its own. Called before it has arrived, this waits for it
