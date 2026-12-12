@@ -80,6 +80,17 @@ describe('columns panel honours the column locks', () => {
     click(stopped.container.querySelector('.cg-sidebar-panel input[aria-label="Delta"]'));
     expect(stopped.api().state.hiddenColumns.has('d')).toBe(false);
   });
+
+  it('asks per column for Hide all and leaves out the ones refused', () => {
+    const calls: Array<{ colKey?: string }> = [];
+    const m = open({ onBeforeAction: (p) => { calls.push(p as { colKey?: string }); return (p as { colKey?: string }).colKey === 'a' ? false : undefined; } });
+    const hideAll = Array.from(m.container.querySelectorAll('.cg-columns-actions button')).find((b) => /hide all/i.test(b.textContent ?? ''));
+    click(hideAll ?? null);
+    expect(calls.map((c) => c.colKey)).toContain('d');
+    const hidden = m.api().state.hiddenColumns;
+    expect(hidden.has('a')).toBe(false);
+    expect(hidden.has('d')).toBe(true);
+  });
 });
 
 describe('Clear filters', () => {

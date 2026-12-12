@@ -1900,9 +1900,15 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.toggleGroupBand = (name, keys) => {
     const next = collapsedGroups[name] !== true;
     setCollapsedGroups((prev) => ({ ...prev, [name]: next }));
-    if (toggleGroupShow(engine, stateRef.current.columns, name, next)) return;
+    const before = engine.getState().hiddenColumns;
+    // Asked per column. When the app refuses them all, the band stays as it was.
+    const settle = () => {
+      if (engine.getState().hiddenColumns === before) setCollapsedGroups((prev) => ({ ...prev, [name]: !next }));
+    };
+    if (toggleGroupShow(controlEngine, stateRef.current.columns, name, next)) return settle();
     const made = engine.getPivotColumns();
-    engine.setColumnsHidden(columnsToToggle(made.length > 0 ? made : stateRef.current.columns, { ...collapsedGroups, [name]: next }, keys, next), next);
+    controlEngine.setColumnsHidden(columnsToToggle(made.length > 0 ? made : stateRef.current.columns, { ...collapsedGroups, [name]: next }, keys, next), next);
+    settle();
   };
   headerCtx.startResize = (e, colIndex) => {
     e.stopPropagation();
