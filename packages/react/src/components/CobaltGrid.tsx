@@ -811,6 +811,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [groupPanelOver, setGroupPanelOver] = useState(false);
   const [formulaBarValue, setFormulaBarValue] = useState('');
   const [searchText, setSearchText] = useState(state.quickSearch);
+  const searchTyped = useRef(false);
   const [announcement, setAnnouncement] = useState('');
   const notice = useNotice();
   const showNoticeText = notice.show;
@@ -1749,6 +1750,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     setAnnouncement(t('announceFiltered', { n: state.filteredRowCount.toLocaleString(localeRef.current) }));
   }, [state.filters, state.quickSearch, state.filteredRowCount, t]);
 
+  // A controlled parent may have refused or changed what was typed, which shows once the render is done
+  useEffect(() => {
+    if (!searchTyped.current) return;
+    searchTyped.current = false;
+    setSearchText(engine.getState().quickSearch);
+  });
   // Keep the toolbar search box in step with external changes
   useEffect(() => {
     setSearchText(state.quickSearch);
@@ -2787,8 +2794,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           searchText={searchText}
           onSearch={(text) => {
             engine.setQuickSearch(text);
-            // A controlled parent may have refused the change
-            setSearchText(engine.getState().quickSearch);
+            // The box keeps what was typed, so the caret stays put. The effect below corrects it if a controlled parent refused.
+            searchTyped.current = true;
+            setSearchText(text);
           }}
           filterCount={filterCount}
           onClearFilters={() => controlEngine.clearFilters()}
