@@ -1,4 +1,4 @@
-import { currencyDecimals } from './number-format.js';
+import { currencyDecimals } from './currency-decimals.js';
 import { toWallClockMs } from './dates.js';
 import { assertOptionsObject } from './internal/options-guard.js';
 import { cellText, dataColumns, isSafeBigInt, objectText, readBigInt, readDateTime, readTime } from './rich-types.js';

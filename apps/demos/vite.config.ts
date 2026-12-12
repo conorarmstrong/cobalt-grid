@@ -8,6 +8,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
+      '@cobalt-grid/core/internal/lazy': path.resolve(__dirname, '../../packages/core/src/internal/lazy.ts'),
       '@cobalt-grid/core/internal/formula-edit': path.resolve(__dirname, '../../packages/core/src/internal/formula-edit.ts'),
       '@cobalt-grid/core/internal': path.resolve(__dirname, '../../packages/core/src/internal.ts'),
       '@cobalt-grid/core': path.resolve(__dirname, '../../packages/core/src/index.ts'),

@@ -7,7 +7,7 @@ function defined<T extends object>(o: T): Partial<T> {
 
 const formatters = new Map<string, Intl.NumberFormat>();
 
-function formatter(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+export function formatter(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
   const key = `${locale}|${options.style ?? ''}|${options.currency ?? ''}|${options.minimumFractionDigits ?? ''}|${options.maximumFractionDigits ?? ''}`;
   let f = formatters.get(key);
   if (f) return f;
@@ -42,21 +42,6 @@ export function formatISODate(iso: string, locale: string): string {
     dateFormatters.set(locale, f);
   }
   return f ? f.format(new Date(`${iso}T00:00:00Z`)) : iso;
-}
-
-const currencyDigits = new Map<string, number>();
-
-/** How many decimals a currency has. Two when the code is not known. */
-export function currencyDecimals(currency: string): number {
-  // Asked for every cell of an export, and `resolvedOptions` is slow
-  let digits = currencyDigits.get(currency);
-  if (digits === undefined) {
-    const o = formatter('en-US', { style: 'currency', currency }).resolvedOptions();
-    digits = o.style === 'currency' ? (o.maximumFractionDigits ?? 2) : 2;
-    if (currencyDigits.size >= 500) currencyDigits.clear();
-    currencyDigits.set(currency, digits);
-  }
-  return digits;
 }
 
 /** The character a locale puts before the fraction, `.` or `,` in most. */

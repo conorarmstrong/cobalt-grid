@@ -33,6 +33,10 @@
       "types": "./dist/internal.d.ts",
       "import": "./dist/internal.js"
     },
+    "./internal/lazy": {
+      "types": "./dist/internal/lazy.d.ts",
+      "import": "./dist/internal/lazy.js"
+    },
     "./internal/formula-edit": {
       "types": "./dist/internal/formula-edit.d.ts",
       "import": "./dist/internal/formula-edit.js"

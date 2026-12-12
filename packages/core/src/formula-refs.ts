@@ -1,34 +1,5 @@
-// Reading and rewriting cell references, kept apart from `formula-engine.ts` so the grid can
-// bind and show formulas without loading the evaluator.
-
-export type FormulaErrorCode =
-  | '#DIV/0!'
-  | '#VALUE!'
-  | '#REF!'
-  | '#NAME?'
-  | '#N/A'
-  | '#NUM!'
-  | '#NULL!'
-  | '#CIRC!'
-  | '#ERROR!';
-
-export class FormulaError {
-  constructor(public readonly code: FormulaErrorCode, public readonly detail?: string) {}
-  toString(): string {
-    return this.code;
-  }
-}
-
-export function isFormulaError(val: unknown): val is FormulaError {
-  return val instanceof FormulaError;
-}
-
-export interface CellCoord {
-  col: number; // 0-based
-  row: number; // 0-based
-  absCol?: boolean;
-  absRow?: boolean;
-}
+// Column letters and indexes. Cell references and the error type are in `formula-cells.ts`, apart from this file so a
+// first load that only names columns leaves them out.
 
 export function colIndexToLetter(index: number): string {
   let n = index;
@@ -47,23 +18,4 @@ export function colLetterToIndex(letters: string): number {
     idx = idx * 26 + (upper.charCodeAt(i) - 64);
   }
   return idx - 1;
-}
-
-export function parseCellRef(ref: string): CellCoord | null {
-  const match = /^(\$?)([A-Za-z]+)(\$?)(\d+)$/.exec(ref.trim());
-  if (!match) return null;
-  const absCol = match[1] === '$';
-  const col = colLetterToIndex(match[2]);
-  const absRow = match[3] === '$';
-  const row = parseInt(match[4], 10) - 1;
-  if (row < 0 || col < 0) return null;
-  return { col, row, absCol, absRow };
-}
-
-export function formatCellRef(coord: CellCoord): string {
-  return `${coord.absCol ? '$' : ''}${colIndexToLetter(coord.col)}${coord.absRow ? '$' : ''}${coord.row + 1}`;
-}
-
-export function cellKey(row: number, col: number): string {
-  return `${row}:${col}`;
 }
