@@ -1,5 +1,7 @@
 import {
   HistoryManager,
+  placeRows,
+  rowChangesFromEvent,
   computeSmartFill,
   coercePastedValue,
   getCellValue,
@@ -259,11 +261,7 @@ export class EditController<T extends Record<string, unknown>> {
     for (const { oldId, newId } of event.replaced) this.history.replaceRowId(oldId, newId);
     const { source } = event;
     if (source === 'undo' || source === 'redo' || source === 'transaction' || isRemoteRowSource(source)) return;
-    const changes: RowChange[] = [
-      ...event.removed.map((r) => ({ kind: 'remove' as const, row: r.row, index: r.index })),
-      ...event.added.map((r) => ({ kind: 'add' as const, row: r.row, index: r.index })),
-      ...event.moved.map((m) => ({ kind: 'move' as const, ...m })),
-    ];
+    const changes = rowChangesFromEvent(event, this.#host.engine.getState().rawRows);
     if (changes.length === 0) return;
     const adds = event.added.length;
     const removes = event.removed.length;
@@ -303,7 +301,10 @@ export class EditController<T extends Record<string, unknown>> {
     const focus: RowId[] = [];
     const ids = toRemove.map((c) => c.row.id).filter((id) => engine.getRowById(id));
     if (ids.length > 0) engine.removeRows(ids, source);
-    const entries = toInsert.filter((c) => !engine.getRowById(c.row.id)).map((c) => ({ row: c.row as GridRow<T>, index: c.index }));
+    const entries = placeRows(
+      engine.getState().rawRows,
+      toInsert.filter((c) => !engine.getRowById(c.row.id))
+    );
     if (entries.length > 0) {
       engine.insertRows(entries, source);
       focus.push(...entries.map((e) => e.row.id));

@@ -201,3 +201,59 @@ describe('named ranges', () => {
     expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toContain('Sales');
   });
 });
+
+describe('undo of merges and notes', () => {
+  const key = (c: HTMLElement, init: KeyboardEventInit) =>
+    act(() => {
+      c.querySelector('.cg-viewport')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+    });
+  it('undoes and redoes a merge and an unmerge', () => {
+    const m = mount({ enableMergeCells: true });
+    down(cell(m.container, 0, 0)!);
+    down(cell(m.container, 1, 1)!, { shiftKey: true });
+    contextMenu(m.container, 1, 1);
+    click(menuItem('Merge cells')!);
+    expect(cell(m.container, 0, 1)).toBeNull();
+    key(m.container, { key: 'z', ctrlKey: true });
+    expect(cell(m.container, 0, 1)).toBeTruthy();
+    key(m.container, { key: 'z', ctrlKey: true, shiftKey: true });
+    expect(cell(m.container, 0, 1)).toBeNull();
+    down(cell(m.container, 0, 0)!);
+    contextMenu(m.container, 0, 0);
+    click(menuItem('Unmerge cells')!);
+    expect(cell(m.container, 0, 1)).toBeTruthy();
+    key(m.container, { key: 'z', ctrlKey: true });
+    expect(cell(m.container, 0, 1)).toBeNull();
+  });
+  it('undoes and redoes adding a note', async () => {
+    const onChange = vi.fn();
+    const m = mount({ enableCellNotes: true, onCellNotesChange: onChange });
+    down(cell(m.container, 0, 0)!);
+    contextMenu(m.container, 0, 0);
+    click(menuItem('Add note')!);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    const box = document.querySelector<HTMLTextAreaElement>('textarea.cg-note-text')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'hi');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    click([...document.querySelectorAll('.cg-sheet-actions button')].find((b) => b.textContent === 'Save')!);
+    expect(cell(m.container, 0, 0)!.classList.contains('cg-cell-note')).toBe(true);
+    key(m.container, { key: 'z', ctrlKey: true });
+    expect(cell(m.container, 0, 0)!.classList.contains('cg-cell-note')).toBe(false);
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ notes: [], text: null }));
+    key(m.container, { key: 'z', ctrlKey: true, shiftKey: true });
+    expect(cell(m.container, 0, 0)!.classList.contains('cg-cell-note')).toBe(true);
+  });
+  it('undoes removing a note', () => {
+    const m = mount({ enableCellNotes: true, cellNotes: [{ rowId: 1, colKey: 'a', text: 'keep' }] });
+    down(cell(m.container, 0, 0)!);
+    contextMenu(m.container, 0, 0);
+    click(menuItem('Delete note')!);
+    expect(cell(m.container, 0, 0)!.classList.contains('cg-cell-note')).toBe(false);
+    key(m.container, { key: 'z', ctrlKey: true });
+    expect(cell(m.container, 0, 0)!.title).toBe('keep');
+  });
+});

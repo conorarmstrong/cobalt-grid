@@ -11,6 +11,7 @@ import type {
   ConditionalFormat,
   GridRow,
   GridState,
+  HistoryManager,
   RowId,
 } from '@cobalt-grid/core';
 import type { UseCobaltGridOptions } from './useCobaltGrid.js';
@@ -88,13 +89,15 @@ interface Args<T> {
   rtl: boolean;
   /** Where a dialog opens when the cell has no place on screen */
   fallbackAnchor: () => DOMRect | undefined;
+  /** Notes and merges the user makes are recorded here as undo steps */
+  history: HistoryManager;
 }
 
 /**
  * The state of the three tools and what the grid draws from it. What they do when the user acts is in
  * `sheetLogic`, which loads when a grid uses one of them.
  */
-export function useSheetTools<T>({ props, stateRef, t, gridId, rtl, fallbackAnchor }: Args<T>): SheetTools<T> {
+export function useSheetTools<T>({ props, stateRef, t, gridId, rtl, fallbackAnchor, history }: Args<T>): SheetTools<T> {
   const [notes, setNotesOwn] = useOwned(props.cellNotes, NO_NOTES, props.onCellNotesChange !== undefined);
   const [merges, setMergesOwn] = useOwned(props.mergedCells, NO_MERGES, props.onMergedCellsChange !== undefined);
   const [formats, setFormatsOwn] = useOwned(props.conditionalFormats, NO_FORMATS, props.onConditionalFormatsChange !== undefined);
@@ -138,16 +141,35 @@ export function useSheetTools<T>({ props, stateRef, t, gridId, rtl, fallbackAnch
   ctx.fallbackAnchor = fallbackAnchor;
   ctx.noteKey = noteKey;
   ctx.setDialog = setDialog;
-  ctx.setNote = (rowId, colKey, text) => {
+  const putNote = (rowId: RowId, colKey: ColumnKey, text: string | null) => {
     const key = noteKey(rowId, colKey);
     const rest = ctx.notes.filter((n) => noteKey(n.rowId, n.colKey) !== key);
     const next = text === null || text.trim() === '' ? rest : [...rest, { rowId, colKey, text }];
     setNotesOwn(next);
     ctx.props.onCellNotesChange?.({ notes: next, rowId, colKey, text: text === null || text.trim() === '' ? null : text });
   };
-  ctx.setMerges = (next) => {
+  const putMerges = (next: CellMerge[]) => {
     setMergesOwn(next);
     ctx.props.onMergedCellsChange?.({ merges: next });
+  };
+  ctx.setNote = (rowId, colKey, text) => {
+    const key = noteKey(rowId, colKey);
+    const was = ctx.notes.find((n) => noteKey(n.rowId, n.colKey) === key)?.text ?? null;
+    const now = text === null || text.trim() === '' ? null : text;
+    putNote(rowId, colKey, text);
+    if (was === now) return;
+    history.pushAction(was === null ? 'Add Note' : now === null ? 'Delete Note' : 'Edit Note', {
+      undo: () => putNote(rowId, colKey, was),
+      redo: () => putNote(rowId, colKey, now),
+    });
+  };
+  ctx.setMerges = (next, label) => {
+    const was = ctx.merges;
+    putMerges(next);
+    history.pushAction(label, {
+      undo: () => putMerges(was),
+      redo: () => putMerges(next),
+    });
   };
   ctx.setFormats = (next) => {
     setFormatsOwn(next);

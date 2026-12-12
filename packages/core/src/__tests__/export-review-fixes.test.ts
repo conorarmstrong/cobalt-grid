@@ -327,3 +327,23 @@ describe('small fixes', () => {
   });
 });
 
+
+describe('CSV grouped headers', () => {
+  const cols: ColumnDef<Record<string, unknown>>[] = [
+    { key: 'a', title: 'A', groupHeader: ['G, one', 'H'] },
+    { key: 'b', title: 'B', groupHeader: ['G, one'] },
+    { key: 'c', title: 'C' },
+  ];
+  it('is off by default', async () => {
+    const { exportToCSV } = await import('../text-writers.js');
+    expect(exportToCSV([], cols)).toBe('A,B,C');
+  });
+  it('writes a row per level with the name in the first column of the group', async () => {
+    const { exportToCSV } = await import('../text-writers.js');
+    expect(exportToCSV([], cols, { groupHeaders: true })).toBe('"G, one",,\r\nH,,\r\nA,B,C');
+  });
+  it('writes none without headers', async () => {
+    const { exportToCSV } = await import('../text-writers.js');
+    expect(exportToCSV([], cols, { groupHeaders: true, includeHeaders: false })).toBe('');
+  });
+});

@@ -38,7 +38,7 @@ export interface ExportOptions {
   prependRows?: ExportExtraCell[][];
   /** XLSX: lines of text below the data, one array per row. */
   appendRows?: ExportExtraCell[][];
-  /** XLSX: write a header row for each level of `groupHeader`, with the cells merged. Default false. */
+  /** CSV and XLSX: write a header row for each level of `groupHeader`. In XLSX the cells are merged. Default false. */
   groupHeaders?: boolean;
   /** XLSX: merge the cells that `colSpan` and `rowSpan` cover. Default false. */
   mergeCells?: boolean;

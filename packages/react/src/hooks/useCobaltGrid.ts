@@ -7,6 +7,8 @@ import {
   FormulaSheet,
   GridEngine,
   HistoryManager,
+  placeRows,
+  rowChangesFromEvent,
   type FillRule,
   type EnterpriseLabels,
   getCellValue,
@@ -400,11 +402,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const { source } = event;
       if (source === 'undo' || source === 'redo' || source === 'transaction') return;
       if (isRemoteRowSource(source)) return;
-      const changes: RowChange[] = [
-        ...event.removed.map((r) => ({ kind: 'remove' as const, row: r.row, index: r.index })),
-        ...event.added.map((r) => ({ kind: 'add' as const, row: r.row, index: r.index })),
-        ...event.moved.map((m) => ({ kind: 'move' as const, ...m })),
-      ];
+      const changes = rowChangesFromEvent(event, engine.getState().rawRows);
       if (changes.length === 0) return;
       const nAdd = event.added.length;
       const nRemove = event.removed.length;
@@ -1178,9 +1176,10 @@ export function useCobaltGrid<T = Record<string, unknown>>(
 
       const ids = toRemove.map((c) => c.row.id).filter((id) => engine.getRowById(id));
       if (ids.length > 0) engine.removeRows(ids, source);
-      const entries = toInsert
-        .filter((c) => !engine.getRowById(c.row.id))
-        .map((c) => ({ row: c.row as GridRow<T>, index: c.index }));
+      const entries = placeRows(
+        engine.getState().rawRows,
+        toInsert.filter((c) => !engine.getRowById(c.row.id))
+      );
       if (entries.length > 0) {
         engine.insertRows(entries, source);
         focus.push(...entries.map((e) => e.row.id));
@@ -1253,7 +1252,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     const entry = history.undo(leaveOutRefused('undo', refused));
     if (!entry) return;
     reportDropped(entry.dropped?.filter((m) => !refused.has(m)));
-    if (entry.mutations.length === 0 && !entry.rowChanges) return;
+    if (entry.mutations.length === 0 && !entry.rowChanges && !entry.action) return;
+    entry.action?.undo();
     if (entry.rowChanges) applyRowChanges(entry.rowChanges, false, 'undo');
     const updates: CellUpdate[] = [];
     for (let i = entry.mutations.length - 1; i >= 0; i--) {
@@ -1278,7 +1278,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     const entry = history.redo(leaveOutRefused('redo', refused));
     if (!entry) return;
     reportDropped(entry.dropped?.filter((m) => !refused.has(m)));
-    if (entry.mutations.length === 0 && !entry.rowChanges) return;
+    if (entry.mutations.length === 0 && !entry.rowChanges && !entry.action) return;
+    entry.action?.redo();
     if (entry.rowChanges) applyRowChanges(entry.rowChanges, true, 'redo');
     engine.updateCells(
       entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after }))
