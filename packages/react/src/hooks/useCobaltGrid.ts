@@ -11,6 +11,8 @@ import {
   type FillRule,
   type EnterpriseLabels,
   getCellValue,
+  formatCellValue,
+  extractRangeValues,
   isRemoteRowSource,
   isFormulaError,
   parseClipboardMatrix,
@@ -529,8 +531,11 @@ export function useCobaltGrid<T = Record<string, unknown>>(
 
   useEffect(() => {
     if (options.columns !== prevColsRef.current) {
+      const prev = prevColsRef.current;
       prevColsRef.current = options.columns;
-      if (options.columns !== undefined) {
+      // An empty list means auto columns, and a fresh [] each render must not switch them off
+      const stillEmpty = options.columns?.length === 0 && (prev === undefined || prev.length === 0);
+      if (options.columns !== undefined && !stillEmpty) {
         engine.setColumns(options.columns);
       }
     }
@@ -924,6 +929,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
 
   const getRangeValues = useCallback(
     (range: CellRange, rangeOptions: RangeValuesOptions<T> = {}): unknown[][] => {
+      // Bounds, headers, rows and values all come from the rendered state, so none is read from a newer engine state
+      const rows = state.visibleRows;
+      const cols = state.visibleColumns;
       const resolve = rangeOptions.getValue
         ? rangeOptions.getValue
         : rangeOptions.raw
@@ -932,14 +940,19 @@ export function useCobaltGrid<T = Record<string, unknown>>(
               const v = getEvaluatedValue(r, c);
               return v === FORMULA_LOADING && !formulaEngine ? getRawFormulaOrValue(r, c) : v;
             };
-      return engine.getRangeValues(range, {
-        formatted: rangeOptions.formatted,
-        includeHeaders: rangeOptions.includeHeaders,
-        raw: rangeOptions.raw,
-        getValue: resolve,
-      });
+      return extractRangeValues(
+        range,
+        (r, c) => {
+          const row = rows[r];
+          const col = cols[c];
+          if (!row || !col) return undefined;
+          const val = resolve(row, col, r, c);
+          return rangeOptions.formatted === true ? formatCellValue(val, row, col) : val;
+        },
+        { headers: rangeOptions.includeHeaders ? cols.map((c) => c.title) : undefined, rowCount: rows.length, colCount: cols.length }
+      );
     },
-    [engine, formulaEngine, getEvaluatedValue, getRawFormulaOrValue]
+    [state.visibleRows, state.visibleColumns, formulaEngine, getEvaluatedValue, getRawFormulaOrValue]
   );
 
   const copyRangeToTSV = useCallback(

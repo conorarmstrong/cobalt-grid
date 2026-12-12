@@ -639,11 +639,11 @@ function resolveInitialViewportSize(size?: ViewportSize): { width: number; heigh
   const rawH = size?.height;
   const width =
     typeof rawW === 'number' && Number.isFinite(rawW) && rawW > 0
-      ? Math.min(Math.round(rawW), MAX_VIEWPORT_PX)
+      ? Math.min(Math.max(1, Math.round(rawW)), MAX_VIEWPORT_PX)
       : DEFAULT_VIEWPORT_WIDTH;
   const height =
     typeof rawH === 'number' && Number.isFinite(rawH) && rawH > 0
-      ? Math.min(Math.round(rawH), MAX_VIEWPORT_PX)
+      ? Math.min(Math.max(1, Math.round(rawH)), MAX_VIEWPORT_PX)
       : DEFAULT_VIEWPORT_HEIGHT;
   return { width, height };
 }
@@ -652,7 +652,11 @@ function sameAutoColumns<T>(a: CobaltGridColumn<T>[], b: CobaltGridColumn<T>[]):
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
-    if (a[i].key !== b[i].key || a[i].dataType !== b[i].dataType || a[i].title !== b[i].title) return false;
+    const x = a[i] as unknown as Record<string, unknown>;
+    const y = b[i] as unknown as Record<string, unknown>;
+    const keys = Object.keys(x);
+    if (keys.length !== Object.keys(y).length) return false;
+    for (const k of keys) if (!Object.is(x[k], y[k])) return false;
   }
   return true;
 }
@@ -2102,6 +2106,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     getApi: () => api,
     getValue: getEvaluatedValue,
     headerFocused: () => headerNav.activeId != null,
+    headerMounted: !hideHeader || state.pinnedTopRows.length > 0,
   });
 
   const { touch } = useTouchInput<T>({

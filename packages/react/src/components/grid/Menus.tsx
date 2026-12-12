@@ -208,7 +208,7 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
     return engine.getDistinctValues(column.key, DISTINCT_LIMIT);
     // dataVersion keeps the list fresh while the panel is open
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, column, serverSide, hasOwn, state.dataVersion]);
+  }, [engine, column, serverSide, hasOwn, state.dataVersion, state.filterOptions?.isBlank]);
   const distinct = own.values ?? columnValues;
 
   // Rows per value among the rows this column's own filter is not hiding. The key leaves its own filter out, so ticking a box does not count again.
@@ -218,7 +218,7 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
   const facets = useMemo(
     () => (wantFacets && !serverSide ? engine.getFilterFacets(column.key) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, column, wantFacets, serverSide, state.dataVersion, othersKey]
+    [engine, column, wantFacets, serverSide, state.dataVersion, othersKey, state.filterOptions?.isBlank]
   );
 
   const canUseValues = (hasOwn || distinct.length > 0) && column.dataType !== 'sparkline' && !params?.control;
@@ -243,9 +243,12 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
     const list = Array.isArray(existing.value) ? existing.value : [existing.value];
     // By key and not identity, so a date matches after a data refresh or a saved state
     const keys = new Set(list.map((v) => filterValueKey(v, column)));
+    // A blank is listed once as null, so it is chosen when the filter names any value the grid counts as blank
+    const blankFn = column.isBlank ?? column.filterParams?.isBlank ?? state.filterOptions?.isBlank ?? ((v: unknown) => v === null || v === undefined || v === '');
+    const blankChosen = list.some((v) => blankFn(v));
     const chosen = existing.operator === 'in';
-    return new Set(distinct.filter((v) => keys.has(filterValueKey(v, column)) === chosen));
-  }, [existing, existingIsSet, distinct, column]);
+    return new Set(distinct.filter((v) => ((v === null && blankChosen) || keys.has(filterValueKey(v, column))) === chosen));
+  }, [existing, existingIsSet, distinct, column, state.filterOptions?.isBlank]);
 
   const isChecked = (v: unknown) => (selected ? selected.has(v) : true);
 
