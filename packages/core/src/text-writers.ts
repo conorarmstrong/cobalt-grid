@@ -1,3 +1,4 @@
+import { groupBands, groupDepth } from './column-groups.js';
 import { formatCellValue, getCellValue } from './data-pipeline.js';
 import { cellText, dataColumns } from './rich-types.js';
 import type { ColumnDef, GridRow } from './types.js';
@@ -50,6 +51,11 @@ export interface ExportOptions {
   sanitizeFormulas?: boolean;
   /** Prepend a UTF-8 byte order mark so Excel detects the encoding. Default false. */
   bom?: boolean;
+  /**
+   * With headers: write a row for each level of `ColumnDef.groupHeader` above the column names. A
+   * group's name is in the first column it covers and the rest of its cells are empty. Default false.
+   */
+  groupHeaders?: boolean;
 }
 
 export function exportToCSV<T = Record<string, unknown>>(
@@ -67,6 +73,12 @@ export function exportToCSV<T = Record<string, unknown>>(
   const lines: string[] = [];
 
   if (includeHeaders) {
+    const bands = options.groupHeaders ? groupDepth(columns) : 0;
+    for (let level = 0; level < bands; level++) {
+      const cells = columns.map(() => '');
+      for (const band of groupBands(columns, level)) cells[band.start] = escapeCsvCell(guard(band.name, false), delimiter);
+      lines.push(cells.join(delimiter));
+    }
     lines.push(columns.map((c) => escapeCsvCell(guard(c.title, false), delimiter)).join(delimiter));
   }
 

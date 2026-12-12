@@ -223,3 +223,14 @@ it('reports a stream that throws, skips onAfterExport and lets the next export r
   expect(made).toHaveLength(1);
   expect(after).toHaveBeenCalledTimes(1);
 });
+
+it('writes grouped headers to a CSV only when asked', async () => {
+  const columns = [
+    { key: 'name', title: 'Name', groupHeader: 'Person' },
+    { key: 'amount', title: 'Amount', dataType: 'number' as const, groupHeader: ['Money', 'Total'] },
+  ];
+  const api = mount({ columns });
+  expect((await csvOf(api, {}))!.split('\r\n')[0]).toBe('Name,Amount');
+  const lines = (await csvOf(api, { groupHeaders: true }))!.split('\r\n');
+  expect(lines.slice(0, 3)).toEqual(['Person,Money', ',Total', 'Name,Amount']);
+});

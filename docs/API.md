@@ -2321,6 +2321,7 @@ All functions are pure and run in the browser or Node. None need a third-party l
 | `delimiter` | `string` | `','` | Field separator. |
 | `sanitizeFormulas` | `boolean` | `true` | Prefix `'` to text cells that start with `=`, `+`, `-`, `@`, tab or carriage return, which blocks spreadsheet formula injection. Numbers are left alone. |
 | `bom` | `boolean` | `false` | Prepend a UTF-8 byte order mark so Excel detects the encoding. |
+| `groupHeaders` | `boolean` | `false` | With headers: one row for each level of `groupHeader` above the column names. A group's name is in its first column and the rest of its cells are empty. |
 
 `TableTextOptions`: `formatted?: boolean`, default `true`. `CsvImportOptions`: `delimiter?: string` (a single character, or `'auto'`; default `','`), `hasHeaders?: boolean` (default `true`), `inferTypes?: boolean` (default `false`), `decimal?: '.' | ','` (default `'.'`). With `decimal: ','` and `inferTypes`, `1,5` reads as 1.5 and `1.234,50` as 1234.5. `ImportWarning` is `{ row?: number; message: string }`. `row` counts lines of data from 1, the header being row 1.
 
@@ -2390,8 +2391,11 @@ Undo and redo stacks of cell mutations. It records and returns entries. It does 
 | `replaceRowId` | `(oldId: RowId, newId: RowId) => number` | Points every undo and redo mutation at the new key. Returns how many mutations changed. `useCobaltGrid` calls it when `engine.replaceRowId` runs. |
 
 | `pushRows` | `(label: string, rowChanges: RowChange[], mutations?: CellMutation[]) => HistoryEntry \| null` | Adds a step made of row adds, removes or moves, with any cell edits that go with it. Returns `null` for an empty list. |
+| `pushAction` | `(label: string, action: HistoryAction) => HistoryEntry` | Adds a step that is not about cells or rows, such as merging cells. `HistoryAction` is `{ undo: () => void; redo: () => void }`. The caller runs `entry.action.undo()` or `.redo()` after `undo()` or `redo()` returns the entry. The React grid does this for merges and notes. |
 
-`HistoryEntry` is `{ id, label, timestamp, mutations: CellMutation[], rowChanges?: RowChange[], stamp?, dropped? }`. `stamp` is a value from `engine.trackExternalChanges`. `StaleCheck` is `(mutation: CellMutation, entry: HistoryEntry) => boolean`. `RowChange` is `{ kind: 'add' \| 'remove', row: GridRow, index: number }` or `{ kind: 'move', rowId, fromIndex, toIndex }`. Indexes are positions in `rawRows`: after the change for adds, before it for removes. `replaceRowId` also rewrites rows held in `rowChanges`.
+`HistoryEntry` is `{ id, label, timestamp, mutations: CellMutation[], rowChanges?: RowChange[], stamp?, dropped? }`. `stamp` is a value from `engine.trackExternalChanges`. `StaleCheck` is `(mutation: CellMutation, entry: HistoryEntry) => boolean`. `RowChange` is `{ kind: 'add' \| 'remove', row: GridRow, index: number, prev?: RowId \| null, next?: RowId \| null }` or `{ kind: 'move', rowId, fromIndex, toIndex }`. Indexes are positions in `rawRows`: after the change for adds, before it for removes. `prev` and `next` are the keys of the nearest rows beside the change that were not part of it, `null` at an edge. `replaceRowId` also rewrites rows and neighbour keys held in `rowChanges`.
+
+`rowChangesFromEvent(event, rawRows)` turns a `RowsChangedEvent` into `RowChange[]` with `prev` and `next` filled in. Call it from `onRowsChanged`, while `rawRows` is the state after the change. `placeRows(rawRows, changes)` gives the `{ row, index }` entries for `engine.insertRows` that put adds or removes back beside `prev`, else beside `next`, else at `index`. Undo and redo in the grids use both, so a deleted row returns beside its old neighbours after other rows were added, removed or moved.
 
 `isRemoteRowSource(source: string): boolean` is true for `'cobalt-sync'`, `'remote'` and any source starting `'remote:'`.
 
@@ -3095,7 +3099,7 @@ The element does not have these React grid features:
 | `skipRow` | `(params: ExportRowParams) => boolean` | none | Return `true` to leave a row out. Gets `{ row, rowIndex, format }`. In the grid, skipped rows are removed before formula references are written, so a formula points at the rows that are in the file. |
 | `prependRows` | `ExportExtraCell[][]` | none | XLSX: lines of text above the header, one array per row. Text stays text. |
 | `appendRows` | `ExportExtraCell[][]` | none | XLSX: lines below the data. |
-| `groupHeaders` | `boolean` | `false` | XLSX: one header row for each level of `groupHeader`, with the cells of a group merged. |
+| `groupHeaders` | `boolean` | `false` | CSV and XLSX: one header row for each level of `groupHeader`. In XLSX the cells of a group are merged. In CSV the name is in the first column of the group. |
 | `mergeCells` | `boolean` | `false` | XLSX: merge the cells that `colSpan` and `rowSpan` cover. Covered cells are not written. |
 | `freezeColumns` | `number` | `0` | XLSX: freeze this many columns at the left, beside the header. |
 | `columnOutline` | `boolean` | `false` | XLSX: give each column an outline level from the depth of its `groupHeader`, so Excel can fold the group. |
