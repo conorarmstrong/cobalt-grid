@@ -479,40 +479,40 @@ function borderSide(tag: string, side: XlsxBorderSide | null): string {
 }
 
 class StyleRegistry {
-  private customFmts = new Map<string, number>();
-  private xfIndex = new Map<string, number>();
-  private xfs: Array<{ numFmtId: number; font: number; fill: number; border: number; align?: string }> =
+  #customFmts = new Map<string, number>();
+  #xfIndex = new Map<string, number>();
+  #xfs: Array<{ numFmtId: number; font: number; fill: number; border: number; align?: string }> =
     [{ numFmtId: 0, font: 0, fill: 0, border: 0 }];
-  private fonts = [BASE_FONT, BOLD_FONT];
-  private fills = [NO_FILL, GRAY_FILL, HEADER_FILL];
-  private borders = [NO_BORDER, HEADER_BORDER];
-  private fontIndex = new Map(this.fonts.map((x, i) => [x, i]));
-  private fillIndex = new Map(this.fills.map((x, i) => [x, i]));
-  private borderIndex = new Map(this.borders.map((x, i) => [x, i]));
+  #fonts = [BASE_FONT, BOLD_FONT];
+  #fills = [NO_FILL, GRAY_FILL, HEADER_FILL];
+  #borders = [NO_BORDER, HEADER_BORDER];
+  #fontIndex = new Map(this.#fonts.map((x, i) => [x, i]));
+  #fillIndex = new Map(this.#fills.map((x, i) => [x, i]));
+  #borderIndex = new Map(this.#borders.map((x, i) => [x, i]));
   // A cellStyle that returns the same object each time is read once
-  private byObject = new WeakMap<object, XlsxCellStyle | null>();
-  private byText = new Map<string, XlsxCellStyle | null>();
-  private bySig = new Map<string, XlsxCellStyle>();
+  #byObject = new WeakMap<object, XlsxCellStyle | null>();
+  #byText = new Map<string, XlsxCellStyle | null>();
+  #bySig = new Map<string, XlsxCellStyle>();
 
   /** Reads a `cellStyle` result. Equal styles come back as the same object. */
   style(css: Record<string, string | number> | null | undefined): XlsxCellStyle | null {
     if (!css || typeof css !== 'object') return null;
-    const seen = this.byObject.get(css);
+    const seen = this.#byObject.get(css);
     if (seen !== undefined) return seen;
     // Most callbacks make a new object each time, with one of a few sets of values in it
     let text = '';
     for (const k in css) text += `${k}\u0001${css[k]}\u0002`;
-    let found = this.byText.get(text);
+    let found = this.#byText.get(text);
     if (found === undefined) {
       const read = parseCellStyle(css);
-      found = read ? (this.bySig.get(read.sig) ?? (this.bySig.set(read.sig, read), read)) : null;
-      if (this.byText.size < 10_000) this.byText.set(text, found);
+      found = read ? (this.#bySig.get(read.sig) ?? (this.#bySig.set(read.sig, read), read)) : null;
+      if (this.#byText.size < 10_000) this.#byText.set(text, found);
     }
-    this.byObject.set(css, found);
+    this.#byObject.set(css, found);
     return found;
   }
 
-  private slot(list: string[], index: Map<string, number>, xml: string): number {
+  #slot(list: string[], index: Map<string, number>, xml: string): number {
     let at = index.get(xml);
     if (at === undefined) {
       at = list.length;
@@ -523,19 +523,19 @@ class StyleRegistry {
   }
 
   xf(key: XfKey): number {
-    const css = this.xfs.length < MAX_XFS ? key.css : null;
+    const css = this.#xfs.length < MAX_XFS ? key.css : null;
     const id = `${key.fmt ?? ''}|${key.bold ? 1 : 0}|${key.header ? 1 : 0}|${key.align ?? ''}${css ? `|${css.sig}` : ''}`;
-    const existing = this.xfIndex.get(id);
+    const existing = this.#xfIndex.get(id);
     if (existing !== undefined) return existing;
     let numFmtId = 0;
     if (key.fmt) {
       const builtin = BUILTIN_NUMFMT[key.fmt];
       if (builtin !== undefined) numFmtId = builtin;
       else {
-        let cid = this.customFmts.get(key.fmt);
+        let cid = this.#customFmts.get(key.fmt);
         if (cid === undefined) {
-          cid = 164 + this.customFmts.size;
-          this.customFmts.set(key.fmt, cid);
+          cid = 164 + this.#customFmts.size;
+          this.#customFmts.set(key.fmt, cid);
         }
         numFmtId = cid;
       }
@@ -548,24 +548,24 @@ class StyleRegistry {
       align: key.align,
     };
     if (css) {
-      entry.font = this.slot(
-        this.fonts,
-        this.fontIndex,
+      entry.font = this.#slot(
+        this.#fonts,
+        this.#fontIndex,
         `<font>${key.bold || css.bold ? '<b/>' : ''}${css.italic ? '<i/>' : ''}${css.strike ? '<strike/>' : ''}` +
           `${css.underline ? '<u/>' : ''}<sz val="${css.size ?? 11}"/>${css.color ? `<color rgb="${css.color}"/>` : ''}` +
           `<name val="${xmlAttr(css.name ?? 'Calibri')}"/>${css.name ? '' : '<family val="2"/>'}</font>`
       );
       if (css.fill) {
-        entry.fill = this.slot(
-          this.fills,
-          this.fillIndex,
+        entry.fill = this.#slot(
+          this.#fills,
+          this.#fillIndex,
           `<fill><patternFill patternType="solid"><fgColor rgb="${css.fill}"/><bgColor indexed="64"/></patternFill></fill>`
         );
       }
       if (css.left || css.right || css.top || css.bottom) {
-        entry.border = this.slot(
-          this.borders,
-          this.borderIndex,
+        entry.border = this.#slot(
+          this.#borders,
+          this.#borderIndex,
           `<border>${borderSide('left', css.left)}${borderSide('right', css.right)}${borderSide('top', css.top)}` +
             `${borderSide('bottom', css.bottom)}<diagonal/></border>`
         );
@@ -573,19 +573,19 @@ class StyleRegistry {
       if (css.align) entry.align = css.align;
     }
     if (numFmtId === 0 && entry.font === 0 && entry.fill === 0 && entry.border === 0 && !entry.align) {
-      this.xfIndex.set(id, 0);
+      this.#xfIndex.set(id, 0);
       return 0;
     }
-    this.xfs.push(entry);
-    this.xfIndex.set(id, this.xfs.length - 1);
-    return this.xfs.length - 1;
+    this.#xfs.push(entry);
+    this.#xfIndex.set(id, this.#xfs.length - 1);
+    return this.#xfs.length - 1;
   }
 
   toXml(): string {
-    const fmts = [...this.customFmts.entries()]
+    const fmts = [...this.#customFmts.entries()]
       .map(([code, id]) => `<numFmt numFmtId="${id}" formatCode="${xmlAttr(code)}"/>`)
       .join('');
-    const xfs = this.xfs
+    const xfs = this.#xfs
       .map((x) => {
         const align = isAlign(x.align) ? `<alignment horizontal="${x.align}"/>` : '';
         const attrs =
@@ -601,12 +601,12 @@ class StyleRegistry {
     return (
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
       `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-      (fmts ? `<numFmts count="${this.customFmts.size}">${fmts}</numFmts>` : '') +
-      `<fonts count="${this.fonts.length}">${this.fonts.join('')}</fonts>` +
-      `<fills count="${this.fills.length}">${this.fills.join('')}</fills>` +
-      `<borders count="${this.borders.length}">${this.borders.join('')}</borders>` +
+      (fmts ? `<numFmts count="${this.#customFmts.size}">${fmts}</numFmts>` : '') +
+      `<fonts count="${this.#fonts.length}">${this.#fonts.join('')}</fonts>` +
+      `<fills count="${this.#fills.length}">${this.#fills.join('')}</fills>` +
+      `<borders count="${this.#borders.length}">${this.#borders.join('')}</borders>` +
       `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-      `<cellXfs count="${this.xfs.length}">${xfs}</cellXfs>` +
+      `<cellXfs count="${this.#xfs.length}">${xfs}</cellXfs>` +
       `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
       `</styleSheet>`
     );
@@ -614,23 +614,23 @@ class StyleRegistry {
 }
 
 class SharedStrings {
-  private index = new Map<string, number>();
-  private list: string[] = [];
+  #index = new Map<string, number>();
+  #list: string[] = [];
   count = 0;
 
   add(s: string): number {
     this.count++;
-    let i = this.index.get(s);
+    let i = this.#index.get(s);
     if (i === undefined) {
-      i = this.list.length;
-      this.list.push(s);
-      this.index.set(s, i);
+      i = this.#list.length;
+      this.#list.push(s);
+      this.#index.set(s, i);
     }
     return i;
   }
 
   toXml(): string {
-    const items = this.list
+    const items = this.#list
       .map((s) => {
         const preserve = /^\s|\s$|\n/.test(s) ? ' xml:space="preserve"' : '';
         return `<si><t${preserve}>${xmlText(s)}</t></si>`;
@@ -638,7 +638,7 @@ class SharedStrings {
       .join('');
     return (
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
-      `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${this.count}" uniqueCount="${this.list.length}">${items}</sst>`
+      `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${this.count}" uniqueCount="${this.#list.length}">${items}</sst>`
     );
   }
 }

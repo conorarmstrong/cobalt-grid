@@ -211,32 +211,32 @@ const MERGEABLE_AGG: ReadonlySet<string> = new Set(['sum', 'avg', 'min', 'max', 
  * and custom functions get a slice of the range, which is the cost of their contract.
  */
 class TreeAggregator<T> {
-  private readonly cols: ColumnDef<T>[];
-  private readonly values: unknown[][];
-  private readonly leaves: GridRow<T>[] = [];
+  readonly #cols: ColumnDef<T>[];
+  readonly #values: unknown[][];
+  readonly #leaves: GridRow<T>[] = [];
 
   constructor(columns: ColumnDef<T>[]) {
-    this.cols = columns.filter((c) => c.aggFunc !== undefined);
-    this.values = this.cols.map(() => []);
+    this.#cols = columns.filter((c) => c.aggFunc !== undefined);
+    this.#values = this.#cols.map(() => []);
   }
 
   get active(): boolean {
-    return this.cols.length > 0;
+    return this.#cols.length > 0;
   }
 
   pushLeaf(row: GridRow<T>): number {
-    const idx = this.leaves.length;
-    this.leaves.push(row);
-    for (let c = 0; c < this.cols.length; c++) this.values[c].push(getCellValue(row, this.cols[c]));
+    const idx = this.#leaves.length;
+    this.#leaves.push(row);
+    for (let c = 0; c < this.#cols.length; c++) this.#values[c].push(getCellValue(row, this.#cols[c]));
     return idx;
   }
 
   openNode(): TreeAggNode {
-    const at = this.leaves.length;
+    const at = this.#leaves.length;
     return {
       start: at,
       end: at,
-      acc: this.cols.map((c) =>
+      acc: this.#cols.map((c) =>
         typeof c.aggFunc === 'string' && MERGEABLE_AGG.has(c.aggFunc)
           ? { n: 0, sum: 0, min: Infinity, max: -Infinity, count: 0 }
           : undefined
@@ -245,10 +245,10 @@ class TreeAggregator<T> {
   }
 
   addLeaf(node: TreeAggNode, idx: number): void {
-    for (let c = 0; c < this.cols.length; c++) {
+    for (let c = 0; c < this.#cols.length; c++) {
       const a = node.acc[c];
       if (!a) continue;
-      const v = this.values[c][idx];
+      const v = this.#values[c][idx];
       const num = toAggNumber(v);
       if (num !== null) {
         a.n++;
@@ -262,7 +262,7 @@ class TreeAggregator<T> {
   }
 
   addNode(parent: TreeAggNode, child: TreeAggNode): void {
-    for (let c = 0; c < this.cols.length; c++) {
+    for (let c = 0; c < this.#cols.length; c++) {
       const a = parent.acc[c];
       const b = child.acc[c];
       if (!a || !b) continue;
@@ -279,23 +279,23 @@ class TreeAggregator<T> {
   result(node: TreeAggNode): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     let rowSlice: GridRow<T>[] | null = null;
-    for (let c = 0; c < this.cols.length; c++) {
-      const col = this.cols[c];
+    for (let c = 0; c < this.#cols.length; c++) {
+      const col = this.#cols[c];
       const fn = col.aggFunc!;
       const a = node.acc[c];
       let v: unknown;
       if (a && typeof fn === 'string') {
         if (fn === 'sum') v = a.sum;
         else if (fn === 'count') v = a.count;
-        else if (a.n === 0) v = fn === 'avg' ? null : extremeDate(this.values[c].slice(node.start, node.end), fn as 'min' | 'max');
+        else if (a.n === 0) v = fn === 'avg' ? null : extremeDate(this.#values[c].slice(node.start, node.end), fn as 'min' | 'max');
         else v = fn === 'avg' ? a.sum / a.n : fn === 'min' ? a.min : a.max;
       } else if (fn === 'first') {
-        v = node.end > node.start ? this.values[c][node.start] : undefined;
+        v = node.end > node.start ? this.#values[c][node.start] : undefined;
       } else if (fn === 'last') {
-        v = node.end > node.start ? this.values[c][node.end - 1] : undefined;
+        v = node.end > node.start ? this.#values[c][node.end - 1] : undefined;
       } else {
-        rowSlice ??= this.leaves.slice(node.start, node.end);
-        v = computeAggregation(fn, this.values[c].slice(node.start, node.end), rowSlice);
+        rowSlice ??= this.#leaves.slice(node.start, node.end);
+        v = computeAggregation(fn, this.#values[c].slice(node.start, node.end), rowSlice);
       }
       out[col.field ?? col.key] = v;
     }
@@ -1222,6 +1222,15 @@ interface CachedBlock<T> {
   loadedAt: number;
 }
 
+interface ServerRowModelKeyOptions<T> {
+  getRowId?: (data: T, index: number) => RowId;
+  strictRowKeys?: boolean;
+  /** The data field a column reads, for the cells of group rows. */
+  fieldFor?: (colKey: ColumnKey) => string;
+  /** Lets the engine lay edits that are still waiting for the server over rows as they load. */
+  decorate?: (row: GridRow<T>) => GridRow<T>;
+}
+
 /**
  * Server-Side Row Model (SSRM) with LRU block caching, in-flight request
  * deduplication, and automatic cache invalidation on sort/filter/search change.
@@ -1232,217 +1241,212 @@ interface CachedBlock<T> {
  * A rejected request leaves the cache untouched and can simply be retried.
  */
 export class ServerSideRowModel<T = Record<string, unknown>> {
-  private blockSize: number;
-  private maxCachedBlocks: number;
-  private cache = new Map<number, CachedBlock<T>>();
+  #blockSize: number;
+  #maxCachedBlocks: number;
+  #cache = new Map<number, CachedBlock<T>>();
   /** With `paging: 'cursor'`: the cursor that asks for each page, by page. Page 0 has none. */
-  private cursors = new Map<number, unknown>();
+  #cursors = new Map<number, unknown>();
   /** True once a response has said how many rows there are, for the query now in use. */
-  private sized = false;
-  private inflight = new Map<number, Promise<void>>();
-  private totalRows = 0;
+  #sized = false;
+  #inflight = new Map<number, Promise<void>>();
+  #totalRows = 0;
   /** True when the server gave no total and more rows follow the ones known. */
-  private more = false;
-  private querySignature = '';
-  private listeners = new Set<() => void>();
-  private epoch = 0;
-  private tick = 0;
+  #more = false;
+  #querySignature = '';
+  #listeners = new Set<() => void>();
+  #epoch = 0;
+  #tick = 0;
   /** Cached blocks whose rows are out of date. They stay on screen until refetched. */
-  private stale = new Set<number>();
+  #stale = new Set<number>();
   /** Blocks marked stale while a request for them was in flight. */
-  private staleInFlight = new Set<number>();
+  #staleInFlight = new Set<number>();
   /** Blocks of the query before the last one, shown until the new rows are in. Only with `keepPreviousRows`. */
-  private previous: Map<number, CachedBlock<T>> | null = null;
+  #previous: Map<number, CachedBlock<T>> | null = null;
   /** Blocks of the new query that have to arrive before `previous` is dropped. */
-  private awaiting: Set<number> | null = null;
+  #awaiting: Set<number> | null = null;
   /** The grand totals the server last gave for the query now in use. */
-  private grandTotal: Record<ColumnKey, unknown> | null = null;
+  #grandTotal: Record<ColumnKey, unknown> | null = null;
   /** Set by a refresh: blocks are fetched without asking the data source's cache, until the query changes. */
-  private skipCache = false;
+  #skipCache = false;
   /** Lazy groups, used when the query has group columns. Each group has its own block cache. */
   public readonly groups: ServerGroupTree<T>;
 
-  constructor(
-    private dataSource: ServerDataSource<T>,
-    private keyOptions: {
-      getRowId?: (data: T, index: number) => RowId;
-      strictRowKeys?: boolean;
-      /** The data field a column reads, for the cells of group rows. */
-      fieldFor?: (colKey: ColumnKey) => string;
-      /** Lets the engine lay edits that are still waiting for the server over rows as they load. */
-      decorate?: (row: GridRow<T>) => GridRow<T>;
-    } = {}
-  ) {
+  #dataSource: ServerDataSource<T>;
+  #keyOptions: ServerRowModelKeyOptions<T>;
+
+  constructor(dataSource: ServerDataSource<T>, keyOptions: ServerRowModelKeyOptions<T> = {}) {
+    this.#dataSource = dataSource;
+    this.#keyOptions = keyOptions;
     const bs = dataSource.blockSize ?? 100;
     const mc = dataSource.maxCachedBlocks ?? 20;
-    this.blockSize = Number.isFinite(bs) && bs >= 1 ? Math.floor(bs) : 100;
-    this.maxCachedBlocks = Number.isFinite(mc) && mc >= 1 ? Math.floor(mc) : 20;
+    this.#blockSize = Number.isFinite(bs) && bs >= 1 ? Math.floor(bs) : 100;
+    this.#maxCachedBlocks = Number.isFinite(mc) && mc >= 1 ? Math.floor(mc) : 20;
     this.groups = new ServerGroupTree<T>(
       dataSource,
-      this.blockSize,
-      this.maxCachedBlocks,
-      (records, blockStart) => this.normalizeBlock(records, blockStart),
+      this.#blockSize,
+      this.#maxCachedBlocks,
+      (records, blockStart) => this.#normalizeBlock(records, blockStart),
       keyOptions.fieldFor
     );
-    this.groups.subscribe(() => this.notify());
+    this.groups.subscribe(() => this.#notify());
   }
 
   public subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
   }
 
-  private notify(): void {
-    for (const l of Array.from(this.listeners)) l();
+  #notify(): void {
+    for (const l of Array.from(this.#listeners)) l();
   }
 
   /** Rows known so far. The real total, unless `hasMoreRows()` says more follow. */
   public getTotalRows(): number {
-    return this.totalRows;
+    return this.#totalRows;
   }
 
   /** True when the server gave no total and more rows follow the known ones. */
   public hasMoreRows(): boolean {
-    return this.more;
+    return this.#more;
   }
 
   /** A cached row by key, in a flat block or a group level. */
   public findRow(rowId: RowId): GridRow<T> | undefined {
-    return this.locate(rowId)?.row ?? this.groups.findRow(rowId);
+    return this.#locate(rowId)?.row ?? this.groups.findRow(rowId);
   }
 
   /** Replace a cached row, found by key, with what `fn` returns. False when no block holds it. */
   public mapRow(rowId: RowId, fn: (row: GridRow<T>) => GridRow<T>): boolean {
-    const found = this.locate(rowId);
+    const found = this.#locate(rowId);
     if (!found) return this.groups.mapRow(rowId, fn);
     found.block.rows[found.at] = fn(found.row);
-    this.notify();
+    this.#notify();
     return true;
   }
 
   /** Where each cached row is, by key. Built when first asked for, and checked when read, so a block that has gone is never used. */
-  private places: Map<RowId, { block: number; at: number }> | null = null;
+  #places: Map<RowId, { block: number; at: number }> | null = null;
 
-  private locate(rowId: RowId): { block: { rows: GridRow<T>[] }; at: number; row: GridRow<T> } | null {
-    if (!this.places) {
-      this.places = new Map();
-      for (const [b, block] of this.cache) {
+  #locate(rowId: RowId): { block: { rows: GridRow<T>[] }; at: number; row: GridRow<T> } | null {
+    if (!this.#places) {
+      this.#places = new Map();
+      for (const [b, block] of this.#cache) {
         block.rows.forEach((r, at) => {
-          if (!this.places!.has(r.id)) this.places!.set(r.id, { block: b, at });
+          if (!this.#places!.has(r.id)) this.#places!.set(r.id, { block: b, at });
         });
       }
     }
-    const place = this.places.get(rowId);
-    const block = place && this.cache.get(place.block);
+    const place = this.#places.get(rowId);
+    const block = place && this.#cache.get(place.block);
     const row = block?.rows[place!.at];
     return block && row && row.id === rowId ? { block, at: place!.at, row } : null;
   }
 
   public getBlockSize(): number {
-    return this.blockSize;
+    return this.#blockSize;
   }
 
   /** Change the rows in a block, for pages. Everything cached is dropped. Does not notify: the caller recomputes. */
   public resize(blockSize: number): void {
-    const next = Number.isFinite(blockSize) && blockSize >= 1 ? Math.floor(blockSize) : this.blockSize;
-    if (next === this.blockSize) return;
-    this.blockSize = next;
+    const next = Number.isFinite(blockSize) && blockSize >= 1 ? Math.floor(blockSize) : this.#blockSize;
+    if (next === this.#blockSize) return;
+    this.#blockSize = next;
     // Rows of the old size cannot stand in for rows of the new
-    this.cache.clear();
-    this.previous = null;
-    this.reset();
+    this.#cache.clear();
+    this.#previous = null;
+    this.#reset();
   }
 
   /** True once a response has said how many rows there are, for the query now in use. */
   public isSized(): boolean {
-    return this.sized;
+    return this.#sized;
   }
 
   /** With cursor paging: the last page that can be asked for, which is the next after the last seen. */
   public lastReachableBlock(): number {
     let last = 0;
-    for (const b of this.cursors.keys()) if (b > last) last = b;
+    for (const b of this.#cursors.keys()) if (b > last) last = b;
     return last;
   }
 
   public getCachedBlockCount(): number {
-    return this.cache.size + this.groups.getCachedBlockCount();
+    return this.#cache.size + this.groups.getCachedBlockCount();
   }
 
   public getRow(index: number): GridRow<T> | null {
     if (!Number.isInteger(index) || index < 0) return null;
-    const block = this.cache.get(Math.floor(index / this.blockSize));
+    const block = this.#cache.get(Math.floor(index / this.#blockSize));
     if (!block) return null;
-    block.lastAccessed = ++this.tick;
-    return block.rows[index % this.blockSize] ?? null;
+    block.lastAccessed = ++this.#tick;
+    return block.rows[index % this.#blockSize] ?? null;
   }
 
-  private reset(): void {
-    this.epoch++;
-    if (this.dataSource.keepPreviousRows) {
+  #reset(): void {
+    this.#epoch++;
+    if (this.#dataSource.keepPreviousRows) {
       // Rows of a query that has not finished loading are not worth showing in place of older, fuller ones
-      if (this.cache.size > 0 && (this.awaiting === null || this.awaiting.size === 0)) this.previous = new Map(this.cache);
+      if (this.#cache.size > 0 && (this.#awaiting === null || this.#awaiting.size === 0)) this.#previous = new Map(this.#cache);
     } else {
-      this.previous = null;
+      this.#previous = null;
     }
-    this.awaiting = null;
-    this.cursors.clear();
-    this.sized = false;
-    this.cache.clear();
-    this.places = null;
-    this.inflight.clear();
-    this.stale.clear();
-    this.staleInFlight.clear();
-    this.more = false;
+    this.#awaiting = null;
+    this.#cursors.clear();
+    this.#sized = false;
+    this.#cache.clear();
+    this.#places = null;
+    this.#inflight.clear();
+    this.#stale.clear();
+    this.#staleInFlight.clear();
+    this.#more = false;
     this.groups.reset();
   }
 
   /** True while rows of the last query stand in for rows of the new one that have not arrived. */
   public isShowingPrevious(): boolean {
-    return this.previous !== null;
+    return this.#previous !== null;
   }
 
   /** A row of the last query, by index. Null once the new rows are in, or when it was not loaded. */
   public getPreviousRow(index: number): GridRow<T> | null {
-    if (!this.previous || !Number.isInteger(index) || index < 0) return null;
-    return this.previous.get(Math.floor(index / this.blockSize))?.rows[index % this.blockSize] ?? null;
+    if (!this.#previous || !Number.isInteger(index) || index < 0) return null;
+    return this.#previous.get(Math.floor(index / this.#blockSize))?.rows[index % this.#blockSize] ?? null;
   }
 
   /** Indexes of the blocks `getPreviousRow` can answer for. */
   public getPreviousBlocks(): number[] {
-    return this.previous ? [...this.previous.keys()] : [];
+    return this.#previous ? [...this.#previous.keys()] : [];
   }
 
   /** Set the query the rows are for. A change drops the cache, keeping its rows on show when asked. */
   public setQuery(query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>): void {
     const sig = querySignature(query);
-    if (sig === this.querySignature) return;
-    this.querySignature = sig;
-    this.skipCache = false;
+    if (sig === this.#querySignature) return;
+    this.#querySignature = sig;
+    this.#skipCache = false;
     // Totals of the last query would be wrong for the new one. With old rows on show they stay with them.
-    if (!this.dataSource.keepPreviousRows) this.grandTotal = null;
-    this.reset();
+    if (!this.#dataSource.keepPreviousRows) this.#grandTotal = null;
+    this.#reset();
   }
 
   /** The grand totals the server gave for the current query, flat or grouped, by column key. */
   public getGrandTotal(): Record<ColumnKey, unknown> | null {
-    return this.groups.getGrandTotal() ?? this.grandTotal;
+    return this.groups.getGrandTotal() ?? this.#grandTotal;
   }
 
   /** True when the block was marked stale, or has outlived `cacheTtl`. */
   public isBlockStale(blockIndex: number): boolean {
-    if (this.stale.has(blockIndex)) return true;
-    const ttl = this.dataSource.cacheTtl;
-    const block = this.cache.get(blockIndex);
+    if (this.#stale.has(blockIndex)) return true;
+    const ttl = this.#dataSource.cacheTtl;
+    const block = this.#cache.get(blockIndex);
     if (block && typeof ttl === 'number' && ttl >= 0 && Date.now() - block.loadedAt > ttl) {
-      this.stale.add(blockIndex);
+      this.#stale.add(blockIndex);
       return true;
     }
     return false;
   }
 
   public getStaleBlockCount(): number {
-    return this.stale.size + this.groups.getStaleBlockCount();
+    return this.#stale.size + this.groups.getStaleBlockCount();
   }
 
   /**
@@ -1453,16 +1457,16 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
    */
   public markStale(blocks?: number[]): void {
     if (!blocks) this.groups.markStale();
-    const targets = blocks ?? [...this.cache.keys(), ...this.inflight.keys()];
+    const targets = blocks ?? [...this.#cache.keys(), ...this.#inflight.keys()];
     for (const b of targets) {
-      if (this.cache.has(b)) this.stale.add(b);
-      if (this.inflight.has(b)) this.staleInFlight.add(b);
+      if (this.#cache.has(b)) this.#stale.add(b);
+      if (this.#inflight.has(b)) this.#staleInFlight.add(b);
     }
   }
 
   /** Mark the blocks being fetched now, so they are fetched again once shown. */
   public markInFlightStale(): void {
-    for (const b of this.inflight.keys()) this.staleInFlight.add(b);
+    for (const b of this.#inflight.keys()) this.#staleInFlight.add(b);
   }
 
   /**
@@ -1470,10 +1474,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
    * Returns false when no cached block holds the row. Notifies listeners on success.
    */
   public updateRow(rowId: RowId, patch: Partial<T>): boolean {
-    const found = this.locate(rowId);
+    const found = this.#locate(rowId);
     if (!found) return this.groups.updateRow(rowId, patch);
     found.block.rows[found.at] = { ...found.row, data: { ...found.row.data, ...patch } };
-    this.notify();
+    this.#notify();
     return true;
   }
 
@@ -1481,24 +1485,24 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   public setTotalRows(total: number): void {
     if (!Number.isFinite(total) || total < 0) return;
     const next = Math.floor(total);
-    if (next === this.totalRows && !this.more) return;
-    this.totalRows = next;
-    this.more = false;
-    for (const k of Array.from(this.cache.keys())) {
-      if (k * this.blockSize >= next) {
-        this.cache.delete(k);
-        this.places = null;
-        this.stale.delete(k);
+    if (next === this.#totalRows && !this.#more) return;
+    this.#totalRows = next;
+    this.#more = false;
+    for (const k of Array.from(this.#cache.keys())) {
+      if (k * this.#blockSize >= next) {
+        this.#cache.delete(k);
+        this.#places = null;
+        this.#stale.delete(k);
       }
     }
-    this.notify();
+    this.#notify();
   }
 
   public invalidate(): void {
-    this.skipCache = true;
+    this.#skipCache = true;
     this.groups.bypassCache();
-    this.reset();
-    this.notify();
+    this.#reset();
+    this.#notify();
   }
 
   public async ensureRangeLoaded(
@@ -1509,87 +1513,87 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     if (!Number.isFinite(startRow) || !Number.isFinite(endRow)) return;
     this.setQuery(query);
 
-    const first = this.previous !== null && this.awaiting === null;
-    if (first) this.awaiting = new Set();
+    const first = this.#previous !== null && this.#awaiting === null;
+    if (first) this.#awaiting = new Set();
     const lo = Math.min(startRow, endRow);
     const hi = Math.max(startRow, endRow);
-    const firstBlock = Math.max(0, Math.floor(lo / this.blockSize));
-    const lastBlock = Math.max(firstBlock, Math.floor(hi / this.blockSize));
+    const firstBlock = Math.max(0, Math.floor(lo / this.#blockSize));
+    const lastBlock = Math.max(firstBlock, Math.floor(hi / this.#blockSize));
 
     const promises: Promise<void>[] = [];
     for (let b = firstBlock; b <= lastBlock; b++) {
-      const cached = this.cache.get(b);
-      const pending = this.inflight.get(b);
+      const cached = this.#cache.get(b);
+      const pending = this.#inflight.get(b);
       if (cached) {
-        cached.lastAccessed = ++this.tick;
+        cached.lastAccessed = ++this.#tick;
         // A stale block is refetched, with its old rows kept until the new ones arrive
         if (!this.isBlockStale(b)) continue;
       }
       if (pending) {
-        if (first) this.awaiting!.add(b);
+        if (first) this.#awaiting!.add(b);
         promises.push(pending);
         continue;
       }
-      this.staleInFlight.delete(b);
-      if (first) this.awaiting!.add(b);
-      const cursorMode = this.dataSource.paging === 'cursor';
+      this.#staleInFlight.delete(b);
+      if (first) this.#awaiting!.add(b);
+      const cursorMode = this.#dataSource.paging === 'cursor';
       // A page can only be asked for with the cursor the page before gave
-      if (cursorMode && b > 0 && !this.cursors.has(b)) continue;
+      if (cursorMode && b > 0 && !this.#cursors.has(b)) continue;
 
-      const epoch = this.epoch;
-      const blockStart = b * this.blockSize;
-      const blockEnd = blockStart + this.blockSize;
+      const epoch = this.#epoch;
+      const blockStart = b * this.#blockSize;
+      const blockEnd = blockStart + this.#blockSize;
       const load = (async () => {
         const res: ServerBlockResponse<T> = await fetchBlock(
-          this.dataSource,
+          this.#dataSource,
           {
             ...query,
             startRow: blockStart,
             endRow: blockEnd,
-            ...(this.dataSource.paging ? { page: b, pageSize: this.blockSize } : {}),
-            ...(cursorMode && b > 0 ? { cursor: this.cursors.get(b) } : {}),
+            ...(this.#dataSource.paging ? { page: b, pageSize: this.#blockSize } : {}),
+            ...(cursorMode && b > 0 ? { cursor: this.#cursors.get(b) } : {}),
           },
-          Boolean(cached) || this.skipCache
+          Boolean(cached) || this.#skipCache
         );
-        if (epoch !== this.epoch) return; // stale: invalidated or query changed while in flight
-        if (res.grandTotal) this.grandTotal = res.grandTotal;
+        if (epoch !== this.#epoch) return; // stale: invalidated or query changed while in flight
+        if (res.grandTotal) this.#grandTotal = res.grandTotal;
         const hasNext = cursorMode && res.nextCursor !== undefined && res.nextCursor !== null;
-        if (cursorMode) this.takeCursor(b, hasNext ? res.nextCursor : undefined);
-        this.sized = true;
-        const normalized = this.normalizeBlock(res.rows, blockStart);
-        ({ total: this.totalRows, more: this.more } = resolveLevelSize(hasNext && res.hasMore === undefined ? { ...res, hasMore: true } : res, blockStart, res.rows.length, this.blockSize, {
-          total: this.totalRows,
-          more: this.more,
+        if (cursorMode) this.#takeCursor(b, hasNext ? res.nextCursor : undefined);
+        this.#sized = true;
+        const normalized = this.#normalizeBlock(res.rows, blockStart);
+        ({ total: this.#totalRows, more: this.#more } = resolveLevelSize(hasNext && res.hasMore === undefined ? { ...res, hasMore: true } : res, blockStart, res.rows.length, this.#blockSize, {
+          total: this.#totalRows,
+          more: this.#more,
         }));
-        this.cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.tick, loadedAt: Date.now() });
-        this.places = null;
-        if (this.awaiting) {
-          this.awaiting.delete(b);
-          if (this.awaiting.size === 0) this.previous = null;
+        this.#cache.set(b, { blockIndex: b, rows: normalized, lastAccessed: ++this.#tick, loadedAt: Date.now() });
+        this.#places = null;
+        if (this.#awaiting) {
+          this.#awaiting.delete(b);
+          if (this.#awaiting.size === 0) this.#previous = null;
         }
-        if (this.staleInFlight.delete(b)) this.stale.add(b);
-        else this.stale.delete(b);
-        for (const k of Array.from(this.cache.keys())) {
-          if (k * this.blockSize >= this.totalRows) {
-            this.cache.delete(k);
-            this.places = null;
-            this.stale.delete(k);
+        if (this.#staleInFlight.delete(b)) this.#stale.add(b);
+        else this.#stale.delete(b);
+        for (const k of Array.from(this.#cache.keys())) {
+          if (k * this.#blockSize >= this.#totalRows) {
+            this.#cache.delete(k);
+            this.#places = null;
+            this.#stale.delete(k);
           }
         }
-        this.evictLRU();
-        this.notify();
+        this.#evictLRU();
+        this.#notify();
       })();
       // A failed first load must not leave the old rows on show for good: the retry counts as the first
       load.catch(() => {
-        if (epoch === this.epoch) this.awaiting = null;
+        if (epoch === this.#epoch) this.#awaiting = null;
       });
       const p: Promise<void> = load.finally(() => {
-        if (this.inflight.get(b) === p) {
-          this.inflight.delete(b);
-          this.staleInFlight.delete(b);
+        if (this.#inflight.get(b) === p) {
+          this.#inflight.delete(b);
+          this.#staleInFlight.delete(b);
         }
       });
-      this.inflight.set(b, p);
+      this.#inflight.set(b, p);
       promises.push(p);
     }
 
@@ -1600,22 +1604,22 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
    * Note the cursor for the page after block `b`. If the page after was reached with another
    * cursor, the pages beyond it are from a chain that no longer holds, so they go.
    */
-  private takeCursor(b: number, next: unknown): void {
+  #takeCursor(b: number, next: unknown): void {
     if (next === undefined) {
-      for (const k of [...this.cursors.keys()]) if (k > b) this.cursors.delete(k);
+      for (const k of [...this.#cursors.keys()]) if (k > b) this.#cursors.delete(k);
       return;
     }
-    if (this.cursors.has(b + 1) && querySignature(this.cursors.get(b + 1)) !== querySignature(next)) {
-      for (const k of [...this.cursors.keys()]) if (k > b) this.cursors.delete(k);
-      for (const k of [...this.cache.keys()]) if (k > b) this.cache.delete(k);
-      this.places = null;
+    if (this.#cursors.has(b + 1) && querySignature(this.#cursors.get(b + 1)) !== querySignature(next)) {
+      for (const k of [...this.#cursors.keys()]) if (k > b) this.#cursors.delete(k);
+      for (const k of [...this.#cache.keys()]) if (k > b) this.#cache.delete(k);
+      this.#places = null;
     }
-    this.cursors.set(b + 1, next);
+    this.#cursors.set(b + 1, next);
   }
 
   /** Wrap a block of records as rows. Keys come from `getRowId`, then `id`, then `ssrm-N`. */
-  private normalizeBlock(records: T[], blockStart: number): GridRow<T>[] {
-    const { getRowId, strictRowKeys } = this.keyOptions;
+  #normalizeBlock(records: T[], blockStart: number): GridRow<T>[] {
+    const { getRowId, strictRowKeys } = this.#keyOptions;
     const seen = strictRowKeys ? new Set<RowId>() : null;
     return records.map((data, i) => {
       const index = blockStart + i;
@@ -1641,24 +1645,24 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         seen.add(id);
       }
       const row: GridRow<T> = { id, data, kind: 'data' };
-      return this.keyOptions.decorate ? this.keyOptions.decorate(row) : row;
+      return this.#keyOptions.decorate ? this.#keyOptions.decorate(row) : row;
     });
   }
 
-  private evictLRU(): void {
-    while (this.cache.size > this.maxCachedBlocks) {
+  #evictLRU(): void {
+    while (this.#cache.size > this.#maxCachedBlocks) {
       let oldestKey: number | null = null;
       let oldest = Infinity;
-      for (const [k, v] of this.cache) {
+      for (const [k, v] of this.#cache) {
         if (v.lastAccessed < oldest) {
           oldest = v.lastAccessed;
           oldestKey = k;
         }
       }
       if (oldestKey === null) break;
-      this.cache.delete(oldestKey);
-      this.places = null;
-      this.stale.delete(oldestKey);
+      this.#cache.delete(oldestKey);
+      this.#places = null;
+      this.#stale.delete(oldestKey);
     }
   }
 }

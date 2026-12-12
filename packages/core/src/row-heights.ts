@@ -40,29 +40,33 @@ interface HeightEntry {
  * so it serves as the estimate until the row is measured again.
  */
 export class RowHeightCache {
-  private entries = new Map<RowId, HeightEntry>();
-  private layout = '';
+  #entries = new Map<RowId, HeightEntry>();
+  #layout = '';
 
-  constructor(private readonly maxEntries = 100_000) {}
+  readonly #maxEntries;
+
+  constructor(maxEntries = 100_000) {
+    this.#maxEntries = maxEntries;
+  }
 
   /** Set what the current layout looks like. Entries measured under another one go stale. */
   public setLayoutSignature(signature: string): void {
-    this.layout = signature;
+    this.#layout = signature;
   }
 
   public getLayoutSignature(): string {
-    return this.layout;
+    return this.#layout;
   }
 
   /** The cached height, fresh or stale. */
   public get(rowId: RowId): number | undefined {
-    return this.entries.get(rowId)?.height;
+    return this.#entries.get(rowId)?.height;
   }
 
   /** True when the row was measured under the current layout with these values. */
   public isFresh(rowId: RowId, valueSignature: string): boolean {
-    const e = this.entries.get(rowId);
-    return e !== undefined && e.layout === this.layout && e.values === valueSignature;
+    const e = this.#entries.get(rowId);
+    return e !== undefined && e.layout === this.#layout && e.values === valueSignature;
   }
 
   /**
@@ -76,32 +80,32 @@ export class RowHeightCache {
     valueSignature: string,
     minHeight: number
   ): boolean {
-    const prev = this.entries.get(rowId);
-    const keep = prev !== undefined && prev.layout === this.layout && prev.values === valueSignature;
+    const prev = this.#entries.get(rowId);
+    const keep = prev !== undefined && prev.layout === this.#layout && prev.values === valueSignature;
     const columns = keep ? new Map(prev.columns) : new Map<ColumnKey, number>();
     for (const [k, h] of heights) columns.set(k, h);
     let height = minHeight;
     for (const h of columns.values()) if (h > height) height = h;
     height = Math.ceil(height);
-    this.entries.delete(rowId);
-    this.entries.set(rowId, { layout: this.layout, values: valueSignature, columns, height });
-    if (this.entries.size > this.maxEntries) {
-      const oldest = this.entries.keys().next().value;
-      if (oldest !== undefined) this.entries.delete(oldest);
+    this.#entries.delete(rowId);
+    this.#entries.set(rowId, { layout: this.#layout, values: valueSignature, columns, height });
+    if (this.#entries.size > this.#maxEntries) {
+      const oldest = this.#entries.keys().next().value;
+      if (oldest !== undefined) this.#entries.delete(oldest);
     }
     return prev?.height !== height;
   }
 
   public delete(rowId: RowId): void {
-    this.entries.delete(rowId);
+    this.#entries.delete(rowId);
   }
 
   public clear(): void {
-    this.entries.clear();
+    this.#entries.clear();
   }
 
   public get size(): number {
-    return this.entries.size;
+    return this.#entries.size;
   }
 }
 

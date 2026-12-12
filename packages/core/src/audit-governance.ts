@@ -31,27 +31,27 @@ function cloneProposal(p: GovernedProposal): GovernedProposal {
  * rewrite history by mutating what they receive.
  */
 export class AuditGovernanceManager {
-  private log: AuditEntry[] = [];
-  private proposals = new Map<string, GovernedProposal>();
-  private seq = 0;
+  #log: AuditEntry[] = [];
+  #proposals = new Map<string, GovernedProposal>();
+  #seq = 0;
 
-  private nextId(prefix: string): string {
-    return `${prefix}-${Date.now()}-${++this.seq}-${Math.random().toString(36).slice(2, 7)}`;
+  #nextId(prefix: string): string {
+    return `${prefix}-${Date.now()}-${++this.#seq}-${Math.random().toString(36).slice(2, 7)}`;
   }
 
   public record(entry: Omit<AuditEntry, 'id' | 'timestamp'>): AuditEntry {
     const full: AuditEntry = {
       ...entry,
       changes: cloneChanges(entry.changes ?? []),
-      id: this.nextId('audit'),
+      id: this.#nextId('audit'),
       timestamp: Date.now(),
     };
-    this.log.push(full);
+    this.#log.push(full);
     return cloneEntry(full);
   }
 
   public getLog(): AuditEntry[] {
-    return this.log.map(cloneEntry);
+    return this.#log.map(cloneEntry);
   }
 
   /**
@@ -69,8 +69,8 @@ export class AuditGovernanceManager {
         }
       }
     };
-    for (const entry of this.log) swap(entry.changes);
-    for (const prop of this.proposals.values()) swap(prop.changes);
+    for (const entry of this.#log) swap(entry.changes);
+    for (const prop of this.#proposals.values()) swap(prop.changes);
     return count;
   }
 
@@ -80,14 +80,14 @@ export class AuditGovernanceManager {
     changes: GovernedProposal['changes']
   ): GovernedProposal {
     const proposal: GovernedProposal = {
-      id: this.nextId('prop'),
+      id: this.#nextId('prop'),
       actorLabel,
       summary,
       changes: cloneChanges(changes),
       status: 'pending',
       createdAt: Date.now(),
     };
-    this.proposals.set(proposal.id, proposal);
+    this.#proposals.set(proposal.id, proposal);
     this.record({
       actor: 'ai',
       actorLabel,
@@ -100,11 +100,11 @@ export class AuditGovernanceManager {
   }
 
   public getProposals(): GovernedProposal[] {
-    return Array.from(this.proposals.values()).map(cloneProposal);
+    return Array.from(this.#proposals.values()).map(cloneProposal);
   }
 
   /** Applies changes in order. If one throws, already-applied ones are undone and the error is rethrown. */
-  private applyAll(
+  #applyAll(
     changes: ProposalChange[],
     pick: 'after' | 'before',
     applyChange: (rowId: RowId, colKey: ColumnKey, value: unknown) => void
@@ -132,10 +132,10 @@ export class AuditGovernanceManager {
     proposalId: string,
     applyChange: (rowId: RowId, colKey: ColumnKey, value: unknown) => void
   ): boolean {
-    const prop = this.proposals.get(proposalId);
+    const prop = this.#proposals.get(proposalId);
     if (!prop || prop.status !== 'pending') return false;
 
-    this.applyAll(prop.changes, 'after', applyChange);
+    this.#applyAll(prop.changes, 'after', applyChange);
     prop.status = 'approved';
     this.record({
       actor: 'user',
@@ -150,7 +150,7 @@ export class AuditGovernanceManager {
 
   /** Rejects a pending proposal without applying anything. */
   public rejectProposal(proposalId: string): boolean {
-    const prop = this.proposals.get(proposalId);
+    const prop = this.#proposals.get(proposalId);
     if (!prop || prop.status !== 'pending') return false;
     prop.status = 'rejected';
     this.record({
@@ -168,11 +168,11 @@ export class AuditGovernanceManager {
     proposalId: string,
     applyChange: (rowId: RowId, colKey: ColumnKey, value: unknown) => void
   ): boolean {
-    const prop = this.proposals.get(proposalId);
+    const prop = this.#proposals.get(proposalId);
     if (!prop || prop.status !== 'approved') return false;
 
     // Reverse order so several edits to the same cell restore the original value.
-    this.applyAll(prop.changes.slice().reverse(), 'before', applyChange);
+    this.#applyAll(prop.changes.slice().reverse(), 'before', applyChange);
     prop.status = 'rolled-back';
     this.record({
       actor: 'user',

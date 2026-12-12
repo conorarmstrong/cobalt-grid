@@ -15,27 +15,31 @@ export interface CobaltGridPlugin<T = Record<string, unknown>> {
 }
 
 export class PluginManager<T = Record<string, unknown>> {
-  private plugins = new Map<
+  #plugins = new Map<
     string,
     { plugin: CobaltGridPlugin<T>; unsubState?: () => void; unsubHook?: () => void }
   >();
 
-  constructor(private engine: GridEngine<T>) {}
+  #engine: GridEngine<T>;
+
+  constructor(engine: GridEngine<T>) {
+    this.#engine = engine;
+  }
 
   public register(plugin: CobaltGridPlugin<T>): void {
-    if (this.plugins.has(plugin.name)) {
+    if (this.#plugins.has(plugin.name)) {
       this.unregister(plugin.name);
     }
     const unsubHook = plugin.pipelineHook
-      ? this.engine.registerPipelineHook(plugin.pipelineHook)
+      ? this.#engine.registerPipelineHook(plugin.pipelineHook)
       : undefined;
     const unsubState = plugin.onStateChange
-      ? this.engine.subscribe((s) => plugin.onStateChange!(s, this.engine))
+      ? this.#engine.subscribe((s) => plugin.onStateChange!(s, this.#engine))
       : undefined;
 
-    this.plugins.set(plugin.name, { plugin, unsubHook, unsubState });
+    this.#plugins.set(plugin.name, { plugin, unsubHook, unsubState });
     try {
-      plugin.onInit?.(this.engine);
+      plugin.onInit?.(this.#engine);
     } catch (err) {
       // A plugin that fails to initialise must not stay half-registered.
       this.unregister(plugin.name);
@@ -44,9 +48,9 @@ export class PluginManager<T = Record<string, unknown>> {
   }
 
   public unregister(name: string): boolean {
-    const entry = this.plugins.get(name);
+    const entry = this.#plugins.get(name);
     if (!entry) return false;
-    this.plugins.delete(name);
+    this.#plugins.delete(name);
     entry.unsubHook?.();
     entry.unsubState?.();
     entry.plugin.onDestroy?.();
@@ -54,12 +58,12 @@ export class PluginManager<T = Record<string, unknown>> {
   }
 
   public list(): string[] {
-    return Array.from(this.plugins.keys());
+    return Array.from(this.#plugins.keys());
   }
 
   public destroyAll(): void {
     let firstError: unknown;
-    for (const name of Array.from(this.plugins.keys())) {
+    for (const name of Array.from(this.#plugins.keys())) {
       try {
         this.unregister(name);
       } catch (err) {
@@ -307,13 +311,17 @@ function splitClauses(input: string): string[] {
 }
 
 class NLContext<T> {
-  constructor(private cols: ColumnDef<T>[]) {}
+  #cols: ColumnDef<T>[];
+
+  constructor(cols: ColumnDef<T>[]) {
+    this.#cols = cols;
+  }
 
   /** Longest column whose title or key (plural tolerant, case-insensitive) starts the text. */
   public matchPrefix(text: string): { col: ColumnDef<T>; rest: string } | null {
     const toks = wordTokens(text);
     let best: { col: ColumnDef<T>; len: number } | null = null;
-    for (const col of this.cols) {
+    for (const col of this.#cols) {
       const names = [nameWords(col.title), nameWords(col.key)];
       if (col.field) names.push(nameWords(col.field));
       for (const words of names) {
@@ -327,7 +335,7 @@ class NLContext<T> {
 
     // Fuzzy: first word is an unambiguous prefix of exactly one column's first word (min 3 chars).
     if (toks.length > 0 && toks[0].word.length >= 3) {
-      const hits = this.cols.filter((c) => nameWords(c.title)[0]?.startsWith(toks[0].word));
+      const hits = this.#cols.filter((c) => nameWords(c.title)[0]?.startsWith(toks[0].word));
       if (hits.length === 1) return { col: hits[0], rest: text.slice(toks[0].end).trim() };
     }
     return null;
