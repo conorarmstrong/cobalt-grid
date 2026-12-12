@@ -55,7 +55,7 @@ import { extractRangeValues } from './range-values.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
 import { groupMemberKey, sameMembersKey, type GroupMembers, type GroupMembersKey } from './group-member-key.js';
 import { normaliseSelectAllScope, selectAllQuery } from './select-all.js';
-import { expandTreeFilterMatches, getNestedChildren, hasNestedTreeSource } from './internal/tree-helpers.js';
+import { getNestedChildren, hasNestedTreeSource } from './internal/tree-helpers.js';
 import {
   CellAddress,
   CellRange,
@@ -116,6 +116,8 @@ export type RowsChangedListener<T = Record<string, unknown>> = (event: RowsChang
 
 export interface RowPipelineHook<T = Record<string, unknown>> {
   transformRows?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T>[];
+  /** Widens the rows a filter matched, as `treeData.filterMode` asks. Without a hook that has it, matches stay as they are. */
+  treeFilter?: (all: GridRow<T>[], matched: GridRow<T>[], tree: TreeDataConfig<T>) => GridRow<T>[];
   transformColumns?: (columns: ColumnDef<T>[], state: GridState<T>) => ColumnDef<T>[];
   /** The pinned grand totals row for the rows that reach the pipeline, or null for none. */
   grandTotal?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T> | null;
@@ -264,6 +266,7 @@ export class GridEngine<T = Record<string, unknown>> {
     fDay?: string;
     fTreeEnabled?: boolean;
     fTreeFilterMode?: TreeFilterMode;
+    fTreeFilter?: RowPipelineHook<T>['treeFilter'];
     fTreeGetDataPath?: TreeDataConfig<T>['getDataPath'];
     fTreeIdField?: TreeDataConfig<T>['idField'];
     fTreeParentIdField?: TreeDataConfig<T>['parentIdField'];
@@ -1298,6 +1301,7 @@ export class GridEngine<T = Record<string, unknown>> {
     // A `relative` filter counts from today, so its result is good for one day only
     const day = relativeFilterDay(s.filters, s.compoundFilter, s.filterOptions);
     const t = s.treeData;
+    const treeFilter = t.enabled && t.filterMode && t.filterMode !== 'strict' ? this.#pipelineHooks.find((h) => h.treeFilter)?.treeFilter : undefined;
     if (
       c.filtered &&
       c.fDay === day &&
@@ -1310,6 +1314,7 @@ export class GridEngine<T = Record<string, unknown>> {
       c.fOptions === s.filterOptions &&
       c.fTreeEnabled === t.enabled &&
       c.fTreeFilterMode === t.filterMode &&
+      c.fTreeFilter === treeFilter &&
       c.fTreeGetDataPath === t.getDataPath &&
       c.fTreeIdField === t.idField &&
       c.fTreeParentIdField === t.parentIdField &&
@@ -1329,9 +1334,7 @@ export class GridEngine<T = Record<string, unknown>> {
         this.#searchCache,
         s.filterOptions
       );
-      if (t.enabled && t.filterMode && t.filterMode !== 'strict') {
-        filtered = expandTreeFilterMatches(sourceRows, filtered, t);
-      }
+      if (treeFilter) filtered = treeFilter(sourceRows, filtered, t);
       c.fRaw = s.rawRows;
       c.fHidden = s.hiddenRowIds;
       c.fCols = s.columns;
@@ -1342,6 +1345,7 @@ export class GridEngine<T = Record<string, unknown>> {
       c.fDay = day;
       c.fTreeEnabled = t.enabled;
       c.fTreeFilterMode = t.filterMode;
+      c.fTreeFilter = treeFilter;
       c.fTreeGetDataPath = t.getDataPath;
       c.fTreeIdField = t.idField;
       c.fTreeParentIdField = t.parentIdField;

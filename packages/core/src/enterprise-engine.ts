@@ -20,6 +20,7 @@ import { ServerGroupTree } from './server-groups.js';
 import { fetchBlock, nextCacheGeneration, querySignature, resolveLevelSize } from './server-total.js';
 import { relativeFilterDay } from './relative-day.js';
 import { getNestedChildren } from './internal/tree-helpers.js';
+import { expandTreeFilterMatches } from './internal/tree-filter.js';
 import type {
   AggregationFnName,
   CellDataType,
@@ -1322,6 +1323,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       labels = next;
       grandMemo = null;
     },
+    treeFilter: expandTreeFilterMatches,
     transformRows(rows, state) {
       if (pivotIsActive(state.pivot)) {
         const m = tableMemo;
