@@ -477,7 +477,7 @@ A slice is controlled when its value prop and its callback are both given.
 | `X` only | Applied on mount, and applied again when the prop changes by value. Between changes the user and the API can change it. |
 | `X` and `onXChange` | Controlled. The grid reports the request and shows the prop. |
 
-The same rule holds for `zoom`, `density`, `expandedDetailRows`, `sideBar.open`, `CobaltWorkbook`'s `activeSheetId`, `cellNotes`, `mergedCells` and `conditionalFormats`. There is no `defaultZoom`, `defaultDensity`, `defaultExpandedDetailRows`, `sideBar.defaultOpen` or `defaultActiveSheetId`. `defaultCalculatedColumns`, `defaultColumn` and `defaultSheets` stay, because they are not state with a controlled mode.
+The same rule holds for `zoom`, `density`, `expandedDetailRows`, `sideBar.open`, `CobaltWorkbook`'s `activeSheetId`, `cellNotes`, `mergedCells` and `conditionalFormats`. None of them has a `default` twin. `defaultCalculatedColumns`, `defaultColumn` and `defaultSheets` stay, because they are not state with a controlled mode.
 - A new array or object that equals the current state by value does nothing, so inline literals are safe. The comparison is by value, not by identity.
 - A callback fires only when the value changes. It is not called on mount.
 - Programmatic engine calls are reported and, for controlled state, undone in the same way as user actions.
@@ -640,7 +640,7 @@ Three props decide how rows are selected. They combine freely.
 - `selectRowOnClick` selects a row when you click it. Use it alone for selection with no checkbox column.
 - `selectionMode: 'single'` keeps one row. Selecting another replaces it. Shift has no range, and the select-all box is left out. Ctrl or Cmd with a click on the selected row clears it.
 
-In multiple mode a click selects that row alone, Shift with a click selects the range from the last row clicked or toggled, and Ctrl or Cmd with a click toggles one row. Space toggles the active row, and Shift with Space adds the range, as with the checkbox. Selected rows carry `aria-selected`, and `onSelectionChanged` and `selectedRowIds` follow.
+In multiple mode a click selects that row alone, Shift with a click selects the range from the last row clicked or toggled, and Ctrl or Cmd with a click toggles one row. Space toggles the active row, and Shift with Space adds the range, as with the checkbox. Selected rows carry `aria-selected`, and `onSelectedRowIdsChange` and `selectedRowIds` follow.
 
 `groupSelectsChildren` puts a checkbox on group rows and tree parents. It selects the rows under the group, found from the filtered rows, so a collapsed group counts too. A group with no selectable row reads as none.
 
