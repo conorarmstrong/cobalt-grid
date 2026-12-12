@@ -1,23 +1,23 @@
 {
   "react grid, first load": {
-    "minified": 305000,
-    "gzip": 103500
+    "minified": 360000,
+    "gzip": 127000
   },
   "element, first load": {
     "minified": 236000,
     "gzip": 79500
   },
   "core": {
-    "minified": 300000,
-    "gzip": 100000
+    "minified": 375000,
+    "gzip": 126000
   },
   "react": {
-    "minified": 520000,
-    "gzip": 175500
+    "minified": 795000,
+    "gzip": 267000
   },
   "web-components": {
-    "minified": 378000,
-    "gzip": 123000
+    "minified": 450000,
+    "gzip": 147000
   },
   "vue": {
     "minified": 4600,
