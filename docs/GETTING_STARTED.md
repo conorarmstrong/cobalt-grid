@@ -701,7 +701,7 @@ A request looks like this:
 
 `startRow` is inclusive and `endRow` is exclusive. Filter values from the interface arrive as strings, such as `"100"`. A `between` filter also carries `valueTo`. A set filter arrives as `operator: "in"` with an array in `value`. Respond with `{ rows, totalRows }`, where `totalRows` is the count after filtering. The request carries `compoundFilter` when there is a compound filter or a column filter with several conditions. See [the server-side row model](API.md#server-side-row-model).
 
-This example is complete. It uses the core `filterRows` and `sortRows` functions in place of a real backend, which is also a quick way to prototype one:
+This example is complete. It uses the core `filterRows` and `sortRows` functions in place of a real backend, which is also a quick way to prototype one. `filterRows(rows, columns, req)` applies the column filters, the compound filter and the quick search of the request:
 
 ```tsx
 import { useMemo } from 'react';
@@ -733,7 +733,7 @@ const stored = createGridRowsFromRecords<Product>(
 );
 
 async function fakeServer(req: ServerBlockRequest): Promise<ServerBlockResponse<Product>> {
-  const filtered = filterRows(stored, columns, req.filters, null, req.quickSearch);
+  const filtered = filterRows(stored, columns, req);
   const sorted = sortRows(filtered, columns, req.sortModel);
   await new Promise((resolve) => setTimeout(resolve, 150)); // network latency
   return {
@@ -821,7 +821,7 @@ export function exportAll<T>(rows: GridRow<T>[], columns: ColumnDef<T>[]): void 
   const xlsx = exportToXlsxBytes(rows, columns, { sheetName: 'Data', autoFilter: true });
   download(xlsx, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'data.xlsx');
 
-  const pdf = exportToPdfBytes(rows, columns, 'Data export', { maxRows: 5000 });
+  const pdf = exportToPdfBytes(rows, columns, { title: 'Data export', maxRows: 5000 });
   download(pdf, 'application/pdf', 'data.pdf');
 }
 ```
