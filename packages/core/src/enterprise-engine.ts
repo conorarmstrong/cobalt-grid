@@ -4,6 +4,7 @@ import {
   type PivotAggregate,
   buildOutline,
   filterPivotRows,
+  type PivotFilterCache,
   rememberPivotColumn,
   rememberPivotRow,
   type OutlineLeaf,
@@ -193,6 +194,11 @@ interface TreeAggAcc {
   min: number;
   max: number;
   count: number;
+  /** How many of the `n` numeric values were bigints, with their exact totals */
+  big: number;
+  bSum: bigint;
+  bMin: bigint;
+  bMax: bigint;
 }
 
 /** Running totals for one parent. `start` and `end` bound its leaves in the shared leaf list. */
@@ -238,7 +244,7 @@ class TreeAggregator<T> {
       end: at,
       acc: this.#cols.map((c) =>
         typeof c.aggFunc === 'string' && MERGEABLE_AGG.has(c.aggFunc)
-          ? { n: 0, sum: 0, min: Infinity, max: -Infinity, count: 0 }
+          ? { n: 0, sum: 0, min: Infinity, max: -Infinity, count: 0, big: 0, bSum: 0n, bMin: 0n, bMax: 0n }
           : undefined
       ),
     };
@@ -255,6 +261,12 @@ class TreeAggregator<T> {
         a.sum += num;
         if (num < a.min) a.min = num;
         if (num > a.max) a.max = num;
+        if (typeof v === 'bigint') {
+          if (a.big === 0 || v < a.bMin) a.bMin = v;
+          if (a.big === 0 || v > a.bMax) a.bMax = v;
+          a.bSum += v;
+          a.big++;
+        }
       }
       if (!isBlank(v)) a.count++;
     }
@@ -271,6 +283,12 @@ class TreeAggregator<T> {
       if (b.min < a.min) a.min = b.min;
       if (b.max > a.max) a.max = b.max;
       a.count += b.count;
+      if (b.big > 0) {
+        if (a.big === 0 || b.bMin < a.bMin) a.bMin = b.bMin;
+        if (a.big === 0 || b.bMax > a.bMax) a.bMax = b.bMax;
+        a.bSum += b.bSum;
+        a.big += b.big;
+      }
     }
     if (child.end > parent.end) parent.end = child.end;
   }
@@ -285,8 +303,10 @@ class TreeAggregator<T> {
       const a = node.acc[c];
       let v: unknown;
       if (a && typeof fn === 'string') {
-        if (fn === 'sum') v = a.sum;
+        const allBig = a.n > 0 && a.big === a.n;
+        if (fn === 'sum') v = allBig ? a.bSum : a.sum;
         else if (fn === 'count') v = a.count;
+        else if (allBig) v = fn === 'avg' ? Number(a.bSum) / a.n : fn === 'min' ? a.bMin : a.bMax;
         else if (a.n === 0) v = fn === 'avg' ? null : extremeDate(this.#values[c].slice(node.start, node.end), fn as 'min' | 'max');
         else v = fn === 'avg' ? a.sum / a.n : fn === 'min' ? a.min : a.max;
       } else if (fn === 'first') {
@@ -896,6 +916,72 @@ function pivotIsActive(pivot: PivotConfig): boolean {
   return pivot.enabled && pivot.valueColumns.length > 0;
 }
 
+/** What one grid keeps of its pivot between recomputes, so work that did not change is not done again */
+interface PivotCache<T> {
+  filter: PivotFilterCache;
+  /** The last two plans, one for the rows the table is built from and one for the filtered rows the columns are */
+  plans: PivotPlanEntry<T>[];
+  /** The columns of the last plan, handed on to a new plan that made the same ones */
+  columns: ColumnDef<T>[] | null;
+}
+
+interface PivotPlanEntry<T> {
+  source: GridRow<T>[];
+  sourceColumns: ColumnDef<T>[];
+  pivot: PivotConfig;
+  labels: EnterpriseLabels | undefined;
+  plan: PivotPlan<T>;
+}
+
+function newPivotCache<T>(): PivotCache<T> {
+  return { filter: { memo: null }, plans: [], columns: null };
+}
+
+const sameProps = (a: object, b: object): boolean => {
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) if ((a as Record<string, unknown>)[k] !== (b as Record<string, unknown>)[k]) return false;
+  return true;
+};
+
+/**
+ * `planPivot`, remembered for the same rows, columns, labels and the parts of the pivot it reads.
+ * A new plan that makes the same columns as the last one hands back those column objects, so a
+ * change to the data that does not change the pivot's shape keeps the columns' identity.
+ */
+function cachedPlan<T>(
+  cache: PivotCache<T>,
+  source: GridRow<T>[],
+  sourceColumns: ColumnDef<T>[],
+  pivot: PivotConfig,
+  labels?: EnterpriseLabels
+): PivotPlan<T> {
+  const hit = cache.plans.find(
+    (e) =>
+      e.source === source &&
+      e.sourceColumns === sourceColumns &&
+      e.labels === labels &&
+      e.pivot.rowGroupColumns === pivot.rowGroupColumns &&
+      e.pivot.pivotColumns === pivot.pivotColumns &&
+      e.pivot.valueColumns === pivot.valueColumns &&
+      e.pivot.sortColumns === pivot.sortColumns &&
+      e.pivot.columnSubtotals === pivot.columnSubtotals &&
+      e.pivot.processColumn === pivot.processColumn &&
+      e.pivot.showRowTotals === pivot.showRowTotals
+  );
+  if (hit) return hit.plan;
+  const plan = planPivot(source, sourceColumns, pivot, labels);
+  const prev = cache.columns;
+  if (prev && prev.length === plan.columns.length && plan.columns.every((c, i) => sameProps(c, prev[i]))) {
+    plan.columns = prev;
+  } else {
+    cache.columns = plan.columns;
+  }
+  cache.plans.unshift({ source, sourceColumns, pivot, labels, plan });
+  if (cache.plans.length > 2) cache.plans.pop();
+  return plan;
+}
+
 export function buildPivotTable<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   sourceColumns: ColumnDef<T>[],
@@ -903,12 +989,23 @@ export function buildPivotTable<T = Record<string, unknown>>(
   labels?: EnterpriseLabels,
   sortModel?: SortModelItem[]
 ): PivotResult<T> {
+  return buildPivot(rows, sourceColumns, pivot, labels, sortModel);
+}
+
+function buildPivot<T>(
+  rows: GridRow<T>[],
+  sourceColumns: ColumnDef<T>[],
+  pivot: PivotConfig,
+  labels?: EnterpriseLabels,
+  sortModel?: SortModelItem[],
+  cache?: PivotCache<T>
+): PivotResult<T> {
   if (!pivotIsActive(pivot)) {
     return { columns: sourceColumns, rows };
   }
 
-  rows = filterPivotRows(rows, sourceColumns, pivot, computeAggregation as PivotAggregate);
-  const plan = planPivot(rows, sourceColumns, pivot, labels);
+  rows = filterPivotRows(rows, sourceColumns, pivot, computeAggregation as PivotAggregate, cache?.filter);
+  const plan = cache ? cachedPlan(cache, rows, sourceColumns, pivot, labels) : planPivot(rows, sourceColumns, pivot, labels);
   const { rgCols, pvCols, pivotKeys, colKeys, totalKeys, columns } = plan;
   const colMap = new Map<ColumnKey, ColumnDef<T>>();
   for (const col of sourceColumns) colMap.set(col.key, col);
@@ -1117,6 +1214,17 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     filtered: GridRow<T>[];
   } | null = null;
 
+  const pivotCache = newPivotCache<T>();
+  // The pivot rows of the last build. Paging or a change that leaves the rows and the pivot as they were reuses them.
+  let tableMemo: {
+    rows: GridRow<T>[];
+    columns: ColumnDef<T>[];
+    pivot: PivotConfig;
+    labels: EnterpriseLabels | undefined;
+    sortModel: SortModelItem[];
+    result: GridRow<T>[];
+  } | null = null;
+
   const filteredFor = (state: GridState<T>): GridRow<T>[] => {
     if (
       memo &&
@@ -1149,7 +1257,13 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     },
     transformRows(rows, state) {
       if (pivotIsActive(state.pivot)) {
-        return buildPivotTable(rows, state.columns, state.pivot, labels, state.sortModel).rows;
+        const m = tableMemo;
+        if (m && m.rows === rows && m.columns === state.columns && m.pivot === state.pivot && m.labels === labels && m.sortModel === state.sortModel) {
+          return m.result;
+        }
+        const result = buildPivot(rows, state.columns, state.pivot, labels, state.sortModel, pivotCache).rows;
+        tableMemo = { rows, columns: state.columns, pivot: state.pivot, labels, sortModel: state.sortModel, result };
+        return result;
       }
 
       let next = rows;
@@ -1205,8 +1319,8 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     },
     transformColumns(columns, state) {
       if (!pivotIsActive(state.pivot)) return columns;
-      const source = filterPivotRows(filteredFor(state), state.columns, state.pivot, computeAggregation as PivotAggregate);
-      return planPivot(source, state.columns, state.pivot, labels).columns;
+      const source = filterPivotRows(filteredFor(state), state.columns, state.pivot, computeAggregation as PivotAggregate, pivotCache.filter);
+      return cachedPlan(pivotCache, source, state.columns, state.pivot, labels).columns;
     },
   };
 }
@@ -1535,10 +1649,11 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         continue;
       }
       this.#staleInFlight.delete(b);
-      if (first) this.#awaiting!.add(b);
       const cursorMode = this.#dataSource.paging === 'cursor';
-      // A page can only be asked for with the cursor the page before gave
+      // A page can only be asked for with the cursor the page before gave. Nothing is fetched,
+      // so the old rows must not wait for it.
       if (cursorMode && b > 0 && !this.#cursors.has(b)) continue;
+      if (first) this.#awaiting!.add(b);
 
       const epoch = this.#epoch;
       const blockStart = b * this.#blockSize;
@@ -1556,6 +1671,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
           Boolean(cached) || this.#skipCache
         );
         if (epoch !== this.#epoch) return; // stale: invalidated or query changed while in flight
+        // The refreshed rows are in the data source's cache now, so later fetches may use it again
+        this.#skipCache = false;
         if (res.grandTotal) this.#grandTotal = res.grandTotal;
         const hasNext = cursorMode && res.nextCursor !== undefined && res.nextCursor !== null;
         if (cursorMode) this.#takeCursor(b, hasNext ? res.nextCursor : undefined);

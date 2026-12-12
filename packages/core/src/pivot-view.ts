@@ -159,29 +159,33 @@ function applyFilter<T>(
   return out.length === rows.length ? rows : out;
 }
 
-let filterMemo: {
-  rows: GridRow<never>[];
-  columns: ColumnDef<never>[];
-  filters: PivotFilter[];
-  rowGroupColumns: ColumnKey[];
-  pivotColumns: ColumnKey[];
-  valueColumns: PivotConfig['valueColumns'];
-  result: GridRow<never>[];
-} | null = null;
+/** The last answer of `filterPivotRows`. One per grid, so grids do not share it or keep each other's rows alive. */
+export interface PivotFilterCache {
+  memo: {
+    rows: GridRow<never>[];
+    columns: ColumnDef<never>[];
+    filters: PivotFilter[];
+    rowGroupColumns: ColumnKey[];
+    pivotColumns: ColumnKey[];
+    valueColumns: PivotConfig['valueColumns'];
+    result: GridRow<never>[];
+  } | null;
+}
 
 /**
  * The rows a pivot is made from once its `filters` have been applied. Without filters it is `rows`
- * itself. The last answer is kept, so building the rows and the columns of one pivot filters once.
+ * itself. With a `cache`, the last answer is kept, so building the rows and the columns of one pivot filters once.
  */
 export function filterPivotRows<T>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
   pivot: PivotConfig,
-  aggregate: PivotAggregate
+  aggregate: PivotAggregate,
+  cache?: PivotFilterCache
 ): GridRow<T>[] {
   const filters = pivot.filters;
   if (!filters || filters.length === 0) return rows;
-  const m = filterMemo;
+  const m = cache?.memo;
   if (
     m &&
     m.rows === (rows as unknown) &&
@@ -206,15 +210,17 @@ export function filterPivotRows<T>(
     if (level < 0) continue;
     cur = applyFilter(cur, colMap, dims, level, f, pivot, aggregate);
   }
-  filterMemo = {
-    rows: rows as never,
-    columns: columns as never,
-    filters,
-    rowGroupColumns: pivot.rowGroupColumns,
-    pivotColumns: pivot.pivotColumns,
-    valueColumns: pivot.valueColumns,
-    result: cur as never,
-  };
+  if (cache) {
+    cache.memo = {
+      rows: rows as never,
+      columns: columns as never,
+      filters,
+      rowGroupColumns: pivot.rowGroupColumns,
+      pivotColumns: pivot.pivotColumns,
+      valueColumns: pivot.valueColumns,
+      result: cur as never,
+    };
+  }
   return cur;
 }
 

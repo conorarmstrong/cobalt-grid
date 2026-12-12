@@ -3,6 +3,13 @@ import { wireFilters } from '../filters.js';
 import { TransportError } from '../errors.js';
 
 describe('wireFilters', () => {
+  it('counts a relative filter from the weekStartsOn of its column', () => {
+    const f = { filters: [{ colKey: 'd', operator: 'relative' as const, value: 'thisWeek' }] };
+    const monday = wireFilters(f)[0] as { value: string };
+    const sunday = wireFilters(f, () => 0)[0] as { value: string };
+    expect(new Date(`${monday.value}T00:00:00`).getDay()).toBe(1);
+    expect(new Date(`${sunday.value}T00:00:00`).getDay()).toBe(0);
+  });
   it('passes plain filters through', () => {
     expect(wireFilters({ filters: [{ colKey: 'a', operator: 'equals', value: 1 }] })).toEqual([{ colKey: 'a', operator: 'equals', value: 1 }]);
   });

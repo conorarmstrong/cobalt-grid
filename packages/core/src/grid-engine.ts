@@ -12,6 +12,8 @@ import {
   type FilterRowsOptions,
   type QuickSearchCache,
 } from './data-pipeline.js';
+import { relativeFilterDay } from './relative-day.js';
+import { withContext } from './column-context.js';
 import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
 import { columnLayoutOf, COLUMN_RESET_PARTS } from './internal/column-reset.js';
 import { canMoveColumnTo, movedColumnOrder } from './internal/column-locks.js';
@@ -231,6 +233,7 @@ export class GridEngine<T = Record<string, unknown>> {
     fCompound?: CompoundFilter | null;
     fSearch?: string;
     fOptions?: FilterRowsOptions<T>;
+    fDay?: string;
     filtered?: GridRow<T>[];
     sIn?: GridRow<T>[];
     sModel?: SortModelItem[];
@@ -238,6 +241,15 @@ export class GridEngine<T = Record<string, unknown>> {
     sorted?: GridRow<T>[];
   } = {};
   #searchCache: QuickSearchCache = new WeakMap();
+  #facetMemo: {
+    rawRows: GridRow<T>[];
+    columns: ColumnDef<T>[];
+    filters: ColumnFilter[];
+    compound: CompoundFilter | null;
+    search: string;
+    options: FilterRowsOptions<T> | undefined;
+    byColumn: Map<ColumnKey, FilterFacets>;
+  } | null = null;
   #searchCacheCols: ColumnDef<T>[] | null = null;
   #searchCacheOptions: FilterRowsOptions<T> | undefined;
 
@@ -253,6 +265,9 @@ export class GridEngine<T = Record<string, unknown>> {
   #ssrmBlocks = new Set<number>();
   #ssrmPending = new Set<number>();
   #format: { locale?: string; currency?: string } = {};
+  #context: unknown;
+  /** Set once a context is given, so the column callbacks are wrapped to receive it */
+  #bindContext = false;
   #baseColumns: ColumnDef<T>[] = [];
   #ssrmInflight = 0;
   #ssrmLastRange: [number, number] = [0, 0];
@@ -273,6 +288,8 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#selectAllScope = normaliseSelectAllScope(options.selectAllScope);
     this.#groupSelectsChildren = options.groupSelectsChildren === true;
     this.#format = { locale: options.locale, currency: options.currency };
+    this.#context = options.context;
+    this.#bindContext = options.context !== undefined;
     this.#baseColumns = options.columns;
     this.#sortCycle = options.sortCycle;
     this.#multiSortKey = options.multiSortKey;
@@ -941,8 +958,11 @@ export class GridEngine<T = Record<string, unknown>> {
 
     // Stage 1: filter (memoized on input identity)
     let filtered: GridRow<T>[];
+    // A `relative` filter counts from today, so its result is good for one day only
+    const day = relativeFilterDay(s.filters, s.compoundFilter, s.filterOptions);
     if (
       c.filtered &&
+      c.fDay === day &&
       c.fRaw === s.rawRows &&
       c.fCols === s.columns &&
       c.fFilters === s.filters &&
@@ -952,11 +972,7 @@ export class GridEngine<T = Record<string, unknown>> {
     ) {
       filtered = c.filtered;
     } else {
-      if (this.#searchCacheCols !== s.columns || this.#searchCacheOptions !== s.filterOptions) {
-        this.#searchCache = new WeakMap();
-        this.#searchCacheCols = s.columns;
-        this.#searchCacheOptions = s.filterOptions;
-      }
+      this.#syncSearchCache();
       filtered = filterRows(
         s.rawRows,
         s.columns,
@@ -972,6 +988,7 @@ export class GridEngine<T = Record<string, unknown>> {
       c.fCompound = s.compoundFilter;
       c.fSearch = s.quickSearch;
       c.fOptions = s.filterOptions;
+      c.fDay = day;
       c.filtered = filtered;
     }
 
@@ -987,6 +1004,16 @@ export class GridEngine<T = Record<string, unknown>> {
       c.sorted = sorted;
     }
     return { filtered, sorted };
+  }
+
+  /** Drops the cached search text when the columns or the options it was made with have changed */
+  #syncSearchCache(): void {
+    const s = this.#state;
+    if (this.#searchCacheCols !== s.columns || this.#searchCacheOptions !== s.filterOptions) {
+      this.#searchCache = new WeakMap();
+      this.#searchCacheCols = s.columns;
+      this.#searchCacheOptions = s.filterOptions;
+    }
   }
 
   #filterRowsNow(rows: GridRow<T>[]): GridRow<T>[] {
@@ -1598,7 +1625,18 @@ export class GridEngine<T = Record<string, unknown>> {
     const col = this.getColumn(colKey);
     if (!col || this.#ssrm) return { counts: new Map(), min: null, max: null };
     const s = this.#state;
-    return computeFacets(s.rawRows, s.columns, s.filters, s.compoundFilter, s.quickSearch, s.filterOptions, col);
+    // The same rows, columns, filters, search and options give the same counts, so a panel that asks per column pays once
+    const m = this.#facetMemo;
+    if (!m || m.rawRows !== s.rawRows || m.columns !== s.columns || m.filters !== s.filters || m.compound !== s.compoundFilter || m.search !== s.quickSearch || m.options !== s.filterOptions) {
+      this.#facetMemo = { rawRows: s.rawRows, columns: s.columns, filters: s.filters, compound: s.compoundFilter, search: s.quickSearch, options: s.filterOptions, byColumn: new Map() };
+    }
+    const memo = this.#facetMemo!;
+    const hit = memo.byColumn.get(colKey);
+    if (hit) return hit;
+    this.#syncSearchCache();
+    const facets = computeFacets(s.rawRows, s.columns, s.filters, s.compoundFilter, s.quickSearch, s.filterOptions, col, this.#searchCache);
+    memo.byColumn.set(colKey, facets);
+    return facets;
   }
 
   // ==================== DATA MUTATIONS ====================
@@ -2098,6 +2136,7 @@ export class GridEngine<T = Record<string, unknown>> {
     return (
       this.#editReachesSortOrFilter(col) ||
       Boolean(s.quickSearch.trim()) ||
+      Boolean(s.filterOptions?.external) ||
       Boolean(s.compoundFilter && s.compoundFilter.conditions.length > 0) ||
       s.filters.some((f) => f.colKey === colKey) ||
       s.sortModel.some((m) => m.colKey === colKey)
@@ -2138,6 +2177,7 @@ export class GridEngine<T = Record<string, unknown>> {
       c.sIn === c.filtered &&
       !derivedCols &&
       !s.quickSearch.trim() &&
+      !s.filterOptions?.external &&
       !(s.compoundFilter && s.compoundFilter.conditions.length > 0) &&
       !s.filters.some((f) => f.colKey === colKey) &&
       !s.sortModel.some((m) => m.colKey === colKey);
@@ -2458,8 +2498,23 @@ export class GridEngine<T = Record<string, unknown>> {
         return fn ? { ...rest, aggFunc: fn } : rest;
       });
     }
+    if (this.#bindContext) formatted = formatted.map((c) => withContext(c, () => this.#context));
     // An actions column holds no data, so it cannot be sorted or filtered
     return formatted.map((c) => (c.dataType === 'actions' && (c.sortable !== false || c.filterable !== false) ? { ...c, sortable: false, filterable: false } : c));
+  }
+
+  /** The `context` option, as it is now. */
+  public getContext(): unknown {
+    return this.#context;
+  }
+
+  /** Change the `context` the column callbacks are given. Rows are worked out again. */
+  public setContext(context: unknown): void {
+    if (Object.is(context, this.#context)) return;
+    this.#context = context;
+    if (context !== undefined) this.#bindContext = true;
+    // New columns, so the sorted and filtered rows are not taken from a memo made with the old context
+    if (this.#bindContext) this.setColumns(this.#baseColumns);
   }
 
   /** The locale and currency set for the whole grid. */

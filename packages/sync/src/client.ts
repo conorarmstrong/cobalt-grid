@@ -634,7 +634,7 @@ export class SyncClient<T = Record<string, unknown>> {
         const grouped = request.groupColumns.length > 0 && this.#info?.features.grouping === true;
         // A server answers 400 to an aggregate it cannot compute, so only send the ones it can
         const aggregates = grouped ? (request.aggregates ?? []).filter((a): a is typeof a & { fn: 'sum' | 'avg' | 'min' | 'max' | 'count' } => this.#canAggregate(String(a.colKey), a.fn)) : [];
-        const filters = wireFilters(request);
+        const filters = wireFilters(request, (key) => this.#adapter?.weekStartsOn(key));
         this.#view = {
           sort: new Set(request.sortModel.map((s) => String(s.colKey))),
           filter: new Set(filters.map((f) => f.colKey)),

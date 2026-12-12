@@ -64,6 +64,22 @@ describe('cacheTtl', () => {
   });
 });
 
+describe('relative filters', () => {
+  it('refetch for the new day once midnight has passed', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2024, 2, 4, 23, 59));
+    const { ds, getRows } = source();
+    const m = new ServerSideRowModel<Rec>(ds);
+    const q = { ...query, filters: [{ colKey: 'd', operator: 'relative' as const, value: 'today' }] };
+    await m.ensureRangeLoaded(0, 5, q);
+    await m.ensureRangeLoaded(0, 5, q);
+    expect(getRows).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(new Date(2024, 2, 5, 0, 1));
+    await m.ensureRangeLoaded(0, 5, q);
+    expect(getRows).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('cache', () => {
   it('answers from the cache for a block seen before, across a query change', async () => {
     const { ds, getRows } = source({ cache: createServerCache<Rec>() });
@@ -89,6 +105,19 @@ describe('cache', () => {
     e.refreshServerSide();
     await flush();
     expect(clear).toHaveBeenCalledTimes(1);
+    expect(getRows).toHaveBeenCalledTimes(3);
+  });
+
+  it('uses the cache again once a refreshed block has come back', async () => {
+    const { ds, getRows } = source({ cache: createServerCache<Rec>(), maxCachedBlocks: 1 });
+    const m = new ServerSideRowModel<Rec>(ds);
+    await m.ensureRangeLoaded(0, 5, query);
+    m.invalidate();
+    await m.ensureRangeLoaded(0, 5, query);
+    expect(getRows).toHaveBeenCalledTimes(2);
+    await m.ensureRangeLoaded(10, 15, query);
+    expect(getRows).toHaveBeenCalledTimes(3);
+    await m.ensureRangeLoaded(0, 5, query);
     expect(getRows).toHaveBeenCalledTimes(3);
   });
 

@@ -305,3 +305,52 @@ describe('7.138 filter by label, by total or to the top N', () => {
     expect(regions(out)).toEqual(['EMEA', 'Grand Total']);
   });
 });
+
+describe('pivot work is kept between recomputes', () => {
+  const make = (processColumn: PivotConfig['processColumn']) => {
+    const e = new GridEngine<Sale>({ rows: data, columns: cols, pagination: { enabled: true, pageSize: 2, pageIndex: 0 } });
+    e.registerPipelineHook(createEnterprisePipelineHook());
+    e.setPivot(cfg({ processColumn }));
+    return e;
+  };
+  it('does not plan or build the pivot again for paging, and keeps the columns and rows', () => {
+    let calls = 0;
+    const e = make(() => {
+      calls++;
+      return undefined;
+    });
+    const planned = calls;
+    expect(planned).toBeGreaterThan(0);
+    const columns = e.getState().visibleColumns;
+    const processed = e.getState().processedRows;
+    e.setPagination({ pageIndex: 1 });
+    e.setQuickSearch('');
+    expect(calls).toBe(planned);
+    expect(e.getState().visibleColumns).toBe(columns);
+    expect(e.getState().processedRows).toBe(processed);
+  });
+  it('keeps the column objects when an edit leaves the pivot the same shape', () => {
+    const e = make(undefined);
+    const columns = e.getState().visibleColumns;
+    e.updateCell('1', 'revenue', 101);
+    expect(e.getState().visibleColumns).toBe(columns);
+    const all = e.getState().processedRows;
+    expect(Object.values(all[all.length - 1].data as object)).toContain(526);
+  });
+  it('plans again when the data brings a new pivot column', () => {
+    const e = make(undefined);
+    e.updateCell('1', 'year', '2030');
+    expect(e.getState().visibleColumns.map((c) => c.key).some((k) => k.includes('2030'))).toBe(true);
+  });
+  it('keeps the filtered rows per cache, so grids do not share or lose them', async () => {
+    const { filterPivotRows } = await import('../pivot-view.js');
+    const agg = (() => 0) as never;
+    const p = cfg({ filters: [{ colKey: 'region', values: ['EMEA'] }] });
+    const a = { memo: null };
+    const b = { memo: null };
+    const first = filterPivotRows(rows, cols, p, agg, a);
+    filterPivotRows(rows, cols, cfg({ filters: [{ colKey: 'region', values: ['APAC'] }] }), agg, b);
+    expect(filterPivotRows(rows, cols, p, agg, a)).toBe(first);
+    expect(filterPivotRows(rows, cols, p, agg)).not.toBe(first);
+  });
+});

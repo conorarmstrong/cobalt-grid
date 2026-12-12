@@ -14,7 +14,7 @@ import type {
 export interface SyncEngine<T = Record<string, unknown>> {
   applyTransaction(tx: RowTransaction<T>): RowTransactionResult<T>;
   getRowById(rowId: RowId): GridRow<T> | undefined;
-  getState(): { rawRows: GridRow<T>[] };
+  getState(): { rawRows: GridRow<T>[]; columns?: ReadonlyArray<{ key: string; filterParams?: { weekStartsOn?: number } }> };
   setRows(rows: Array<T | GridRow<T>>): void;
   moveRow(fromRowId: RowId, toRowId: RowId, source?: string): boolean;
   replaceRowId(oldId: RowId, newId: RowId, source?: string): boolean;
@@ -57,6 +57,11 @@ export class EngineAdapter<T = Record<string, unknown>> {
 
   constructor(engine: SyncEngine<T>) {
     this.#engine = engine;
+  }
+
+  /** The first day of the week the engine's column asks for in its date filters, if it says. */
+  weekStartsOn(colKey: string): number | undefined {
+    return this.#engine.getState().columns?.find((c) => c.key === colKey)?.filterParams?.weekStartsOn;
   }
 
   has(key: string): boolean {

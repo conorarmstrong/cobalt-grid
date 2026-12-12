@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GridEngine, type ServerBlockRequest, type ServerDataSource, type ColumnDef } from '../index';
+import { GridEngine, ServerSideRowModel, type ServerBlockRequest, type ServerDataSource, type ColumnDef } from '../index';
 
 interface Rec {
   id: string;
@@ -98,5 +98,25 @@ describe('keepPreviousRows', () => {
     engine.setQuickSearch('a');
     expect(engine.updateCell('0', 'tag', 'x')).toBe(false);
     calls[1].ok();
+  });
+});
+
+describe('keepPreviousRows with cursor paging', () => {
+  it('drops the old rows when the pages that can be fetched have arrived', async () => {
+    const ds: ServerDataSource<Rec> = {
+      blockSize: 10,
+      keepPreviousRows: true,
+      paging: 'cursor',
+      getRows: async (req) => ({
+        rows: Array.from({ length: 10 }, (_, i) => ({ id: `${req.quickSearch}${req.startRow + i}`, tag: req.quickSearch || 'base' })),
+        nextCursor: 'c',
+        hasMore: true,
+      }),
+    };
+    const m = new ServerSideRowModel<Rec>(ds);
+    const q = { sortModel: [], filters: [], quickSearch: '', groupColumns: [] };
+    await m.ensureRangeLoaded(0, 5, q);
+    await m.ensureRangeLoaded(0, 15, { ...q, quickSearch: 'a' });
+    expect(m.isShowingPrevious()).toBe(false);
   });
 });

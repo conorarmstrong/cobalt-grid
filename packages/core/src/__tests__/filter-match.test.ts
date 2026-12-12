@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
 import { filterRows, validateFilter } from '../data-pipeline.js';
 import { foldAccents, parseSearchTerms, relativeDateRange } from '../filter-match.js';
@@ -145,6 +145,14 @@ describe('engine options', () => {
     e.setFilterOptions({ externalFilter: null });
     expect(shown(e)).toEqual([2, 3]);
   });
+  it('re-runs your own filter when a single cell edit changes the result', () => {
+    const e = make({ externalFilter: (r: { data: Rec }) => r.data.city === 'Cork' });
+    expect(shown(e)).toEqual([2, 3]);
+    e.updateCell(2, 'name', 'x');
+    e.updateCell(3, 'city', 'Paris');
+    expect(shown(e)).toEqual([2]);
+    expect(e.getState().filteredRowCount).toBe(1);
+  });
 });
 
 describe('filter facets', () => {
@@ -169,6 +177,17 @@ describe('filter facets', () => {
     expect(f.counts.get('Cork')).toBe(2);
     expect(f.counts.get('Oslo')).toBeUndefined();
   });
+  it('keeps the answer until something it depends on changes', () => {
+    const e = new GridEngine<Rec>({ columns: nums, rows: recs });
+    const first = e.getFilterFacets('city');
+    expect(e.getFilterFacets('city')).toBe(first);
+    e.setQuickSearch('cork');
+    const second = e.getFilterFacets('city');
+    expect(second).not.toBe(first);
+    expect(second.counts.get('Oslo')).toBeUndefined();
+    e.updateCell(3, 'city', 'Cork');
+    expect(e.getFilterFacets('city').counts.get('Cork')).toBe(3);
+  });
   it('gives the range of numbers and dates', () => {
     const e = new GridEngine<Rec>({ columns: nums, rows: recs });
     expect(e.getFilterFacets('n')).toMatchObject({ min: 2, max: 9 });
@@ -178,5 +197,19 @@ describe('filter facets', () => {
   it('is empty on a server-side grid', () => {
     const e = new GridEngine<Rec>({ columns: nums, serverSide: { getRows: async () => ({ rows: [], totalRows: 0 }) } });
     expect(e.getFilterFacets('city').counts.size).toBe(0);
+  });
+});
+
+describe('relative filters across midnight', () => {
+  afterEach(() => vi.useRealTimers());
+  it('count from the new day on the next recompute', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2024, 2, 4, 23, 59));
+    const e = new GridEngine<Rec>({ columns: cols, rows: data });
+    e.setFilters([{ colKey: 'd', operator: 'relative', value: 'today' }]);
+    expect(e.getState().processedRows.map((r) => r.id)).toEqual([1]);
+    vi.setSystemTime(new Date(2024, 2, 12, 0, 1));
+    e.setPagination({ pageIndex: 0 });
+    expect(e.getState().processedRows.map((r) => r.id)).toEqual([2]);
   });
 });
