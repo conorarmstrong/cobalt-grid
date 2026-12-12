@@ -1108,7 +1108,11 @@ export interface RowsChangedEvent<T = Record<string, unknown>> {
 
 export interface GridOptions<T = Record<string, unknown>> {
   rows?: Array<T | GridRow<T>>;
-  columns: ColumnDef<T>[];
+  /**
+   * Column definitions. When omitted or empty, columns are inferred automatically from the rows
+   * (and updated when rows arrive if initially empty).
+   */
+  columns?: ColumnDef<T>[];
   /**
    * Blocks every change a person can make: editing, the formula bar, checkboxes, paste, cut, delete,
    * fill, row edits, and adding or removing rows. Reading, copying, sorting and filtering still work.

@@ -13,6 +13,12 @@ export interface InferTypesOptions<T = Record<string, unknown>> {
   infer?: (values: unknown[], column: ColumnDef<T>) => CellDataType | Partial<ColumnDef<T>> | undefined;
 }
 
+/** What `inferColumnsFromRows` can be told. */
+export interface InferColumnsOptions<T = Record<string, unknown>> extends InferTypesOptions<T> {
+  /** Base settings merged into each generated column (for example `{ editable: true }`). */
+  defaults?: Partial<Omit<ColumnDef<T>, 'key'>>;
+}
+
 const DEFAULT_SAMPLE = 200;
 /** A hard stop, so a huge `sample` cannot hold the page */
 const MAX_SAMPLE = 5000;
@@ -96,4 +102,66 @@ export function inferColumnType<T>(
   }
   const type = builtInColumnType(values);
   return type ? { dataType: type } : undefined;
+}
+
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function titleFromKey(key: string): string {
+  const spaced = key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim();
+  if (!spaced) return key;
+  return spaced.replace(/(^|\s)\S/g, (m) => m.toUpperCase());
+}
+
+/**
+ * Generates typed `ColumnDef`s from the keys and values of the first rows. Preserves first-seen
+ * key order across the sampled rows and infers each column's `dataType` with `inferColumnType`.
+ * Returns an empty array when `rows` is empty or contains no object records.
+ */
+export function inferColumnsFromRows<T = Record<string, unknown>>(
+  rows: ReadonlyArray<T | GridRow<T>>,
+  options: InferColumnsOptions<T> = {}
+): ColumnDef<T>[] {
+  if (!rows || rows.length === 0) return [];
+  const limit = Math.max(1, Math.min(MAX_SAMPLE, Math.floor(options.sample ?? DEFAULT_SAMPLE) || DEFAULT_SAMPLE));
+  const n = Math.min(rows.length, limit);
+  const keys = new Set<string>();
+  for (let i = 0; i < n; i++) {
+    const item = rows[i];
+    if (isGridRow<T>(item)) {
+      if (item.kind === 'group' || item.kind === 'detail') continue;
+      const data = item.data;
+      if (data && typeof data === 'object' && !Array.isArray(data)) {
+        for (const k of Object.keys(data)) {
+          if (!UNSAFE_KEYS.has(k)) keys.add(k);
+        }
+      }
+    } else if (item && typeof item === 'object' && !Array.isArray(item)) {
+      for (const k of Object.keys(item)) {
+        if (!UNSAFE_KEYS.has(k)) keys.add(k);
+      }
+    }
+  }
+  if (keys.size === 0) return [];
+  const columns: ColumnDef<T>[] = [];
+  for (const key of keys) {
+    const col: ColumnDef<T> = {
+      ...options.defaults,
+      key,
+      title: titleFromKey(key),
+    };
+    const inferred = inferColumnType<T>(col, rows, options);
+    if (inferred) {
+      for (const [k, v] of Object.entries(inferred)) {
+        if (v !== undefined && (col as unknown as Record<string, unknown>)[k] === undefined) {
+          (col as unknown as Record<string, unknown>)[k] = v;
+        }
+      }
+    }
+    columns.push(col);
+  }
+  return columns;
 }

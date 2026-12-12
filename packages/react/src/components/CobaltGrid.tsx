@@ -11,6 +11,7 @@ import {
   isRichType,
   formatCellValue,
   getCellValue,
+  inferColumnsFromRows,
   parseClipboardMatrix,
   isCellEditable,
   resolveCellSpans,
@@ -306,13 +307,25 @@ export interface LoadingCellParams<T = Record<string, unknown>> {
   context?: unknown;
 }
 
+/** Starting viewport dimensions in pixels, used during SSR and before ResizeObserver measures the container. */
+export interface ViewportSize {
+  /** Viewport width in pixels. Defaults to 960 when omitted. */
+  width?: number;
+  /** Viewport height in pixels. Defaults to 420 when omitted. */
+  height?: number;
+}
+
 export interface CobaltGridProps<T = Record<string, unknown>>
   extends Omit<GridOptions<T>, 'columns'>,
     CobaltGridControlledProps,
     PassThroughProps,
     CobaltGridEditingProps<T>,
     EditFlowOptions<T> {
-  columns: CobaltGridColumn<T>[];
+  /**
+   * Column definitions. When omitted or empty, columns are inferred automatically from `rows`
+   * (and updated when rows arrive if initially empty).
+   */
+  columns?: CobaltGridColumn<T>[];
   /**
    * Settings every column starts from. A column's own settings, and those of its `type`, win over these.
    * Merged once per change, so an inline object is fine.
@@ -582,6 +595,11 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGrid
   showRowLines?: boolean;
   /** `false` hides the lines between columns, in the header and the body. Defaults to `true`. */
   showColumnLines?: boolean;
+  /**
+   * Starting viewport size in pixels, used during server rendering and before the browser measures
+   * the container. Unset fields default to 960×420. Clamped to the grid's viewport limit.
+   */
+  initialViewportSize?: ViewportSize;
 }
 
 const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-terminal': 28 };
@@ -593,6 +611,32 @@ const STATS_REST_MS = 120;
 /** Above this many cells a copy leaves out the HTML flavor and puts plain text only on the clipboard */
 const MAX_HTML_COPY_CELLS = 100_000;
 const MAX_VIEWPORT_PX = 8192;
+const DEFAULT_VIEWPORT_WIDTH = 960;
+const DEFAULT_VIEWPORT_HEIGHT = 420;
+const EMPTY_COLUMNS: CobaltGridColumn<never>[] = [];
+
+function resolveInitialViewportSize(size?: ViewportSize): { width: number; height: number } {
+  const rawW = size?.width;
+  const rawH = size?.height;
+  const width =
+    typeof rawW === 'number' && Number.isFinite(rawW) && rawW > 0
+      ? Math.min(Math.round(rawW), MAX_VIEWPORT_PX)
+      : DEFAULT_VIEWPORT_WIDTH;
+  const height =
+    typeof rawH === 'number' && Number.isFinite(rawH) && rawH > 0
+      ? Math.min(Math.round(rawH), MAX_VIEWPORT_PX)
+      : DEFAULT_VIEWPORT_HEIGHT;
+  return { width, height };
+}
+
+function sameAutoColumns<T>(a: CobaltGridColumn<T>[], b: CobaltGridColumn<T>[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].key !== b[i].key || a[i].dataType !== b[i].dataType || a[i].title !== b[i].title) return false;
+  }
+  return true;
+}
 
 function isFormField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -715,12 +759,28 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     autoSizeOptions,
     dragToPin = false,
     dragToHide = false,
+    initialViewportSize,
     ...restProps
   } = props;
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
   const rootProps = props.rootProps;
+  const autoColsRef = useRef<CobaltGridColumn<T>[]>(EMPTY_COLUMNS as CobaltGridColumn<T>[]);
+  const hasExplicitColumns = Array.isArray(gridOptions.columns) && gridOptions.columns.length > 0;
+  const externalEngineWithoutColumns = Boolean(gridOptions.engine) && gridOptions.columns === undefined;
+  const rawColumns = useMemo<CobaltGridColumn<T>[]>(() => {
+    if (hasExplicitColumns) return gridOptions.columns!;
+    if (externalEngineWithoutColumns) return EMPTY_COLUMNS as CobaltGridColumn<T>[];
+    const rows = gridOptions.rows;
+    if (!rows || rows.length === 0) return autoColsRef.current;
+    const inferOpts = typeof inferColumnTypes === 'object' ? inferColumnTypes : undefined;
+    const next = inferColumnsFromRows<T>(rows, inferOpts) as CobaltGridColumn<T>[];
+    if (!sameAutoColumns(autoColsRef.current, next)) {
+      autoColsRef.current = next;
+    }
+    return autoColsRef.current;
+  }, [hasExplicitColumns, externalEngineWithoutColumns, gridOptions.columns, gridOptions.rows, inferColumnTypes]);
   const inferredColumns = useInferredColumns(
-    useResolvedColumns(gridOptions.columns, defaultColumn, columnTypes),
+    useResolvedColumns(rawColumns, defaultColumn, columnTypes),
     gridOptions.rows,
     inferColumnTypes
   );
@@ -747,7 +807,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const announceChangesRef = useRef<((changes: CellMutation[], source: CellChangeSource) => void) | null>(null);
   const hook = useCobaltGrid<T>({
     ...(gridOptions as GridOptions<T>),
-    columns: resolvedColumns,
+    columns: externalEngineWithoutColumns ? undefined : resolvedColumns,
     context,
     labels: groupLabels,
     defaultRowHeight: effectiveRowHeight,
@@ -799,8 +859,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const headerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
+  const fallbackViewport = resolveInitialViewportSize(initialViewportSize);
   const [scroll, setScroll] = useState({ top: 0, left: 0 });
-  const [viewport, setViewport] = useState({ width: 960, height: 420 });
+  const [viewport, setViewport] = useState(fallbackViewport);
   const [chrome, setChrome] = useState({ header: 40, bottom: 0 });
   const [popover, setPopover] = useState<PopoverState<T>>(null);
   useEffect(() => {
@@ -938,8 +999,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const measure = () => {
       // Capped so a grid with no height limit (for example, a missing stylesheet)
       // can never try to render every row at once.
-      const width = Math.min(el.clientWidth || 960, MAX_VIEWPORT_PX);
-      const heightPx = Math.min(el.clientHeight || 420, MAX_VIEWPORT_PX);
+      const width = Math.min(el.clientWidth || fallbackViewport.width, MAX_VIEWPORT_PX);
+      const heightPx = Math.min(el.clientHeight || fallbackViewport.height, MAX_VIEWPORT_PX);
       setViewport((prev) => (prev.width === width && prev.height === heightPx ? prev : { width, height: heightPx }));
       const header = headerRef.current?.offsetHeight ?? 40;
       const bottom = bottomRef.current?.offsetHeight ?? 0;
@@ -954,7 +1015,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     return () => ro.disconnect();
     // The boolean is the intended trigger, so the expression stays inline.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.pinnedBottomRows.length > 0, hasFooters]);
+  }, [state.pinnedBottomRows.length > 0, hasFooters, fallbackViewport.width, fallbackViewport.height]);
 
   // ---------- Layout ----------
   const defaultColW = gridOptions.defaultColumnWidth ?? 150;

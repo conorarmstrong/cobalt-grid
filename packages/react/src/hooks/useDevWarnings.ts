@@ -6,7 +6,7 @@ import { isDevelopment, warnOnce } from '@cobalt-grid/core/internal';
 // Anywhere else it is not declared and `isDevelopment()` decides.
 declare const __COBALT_DEV__: boolean | undefined;
 
-type Watched = { columns: unknown; serverSide?: unknown };
+type Watched = { columns?: unknown; serverSide?: unknown };
 
 const WINDOW_MS = 2000;
 const LIMIT = 10;

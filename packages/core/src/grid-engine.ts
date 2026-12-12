@@ -13,6 +13,7 @@ import {
   type QuickSearchCache,
 } from './data-pipeline.js';
 import { relativeFilterDay } from './relative-day.js';
+import { inferColumnsFromRows } from './infer-types.js';
 import { withContext } from './column-context.js';
 import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
 import { columnLayoutOf, COLUMN_RESET_PARTS } from './internal/column-reset.js';
@@ -270,6 +271,8 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Set once a context is given, so the column callbacks are wrapped to receive it */
   #bindContext = false;
   #baseColumns: ColumnDef<T>[] = [];
+  /** True when columns were omitted or empty, so they are inferred from incoming rows */
+  #autoColumns = false;
   #ssrmInflight = 0;
   #ssrmLastRange: [number, number] = [0, 0];
   #ssrmQuerySig = '';
@@ -291,7 +294,6 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#format = { locale: options.locale, currency: options.currency };
     this.#context = options.context;
     this.#bindContext = options.context !== undefined;
-    this.#baseColumns = options.columns;
     this.#sortCycle = options.sortCycle;
     this.#multiSortKey = options.multiSortKey;
     this.#maxSortColumns = options.maxSortColumns;
@@ -308,12 +310,21 @@ export class GridEngine<T = Record<string, unknown>> {
     const pinnedTopRows = this.#normalizeRows(options.pinnedTopRows ?? [], 'pinned-top');
     const pinnedBottomRows = this.#normalizeRows(options.pinnedBottomRows ?? [], 'pinned-bottom');
 
-    const columnOrder = options.columns.map((c) => c.key);
+    const hasExplicitColumns = Array.isArray(options.columns) && options.columns.length > 0;
+    this.#autoColumns = !hasExplicitColumns;
+    const initialColumns = hasExplicitColumns
+      ? options.columns!
+      : rawRows.length > 0
+        ? inferColumnsFromRows<T>(rawRows)
+        : [];
+    this.#baseColumns = initialColumns;
+
+    const columnOrder = initialColumns.map((c) => c.key);
     const columnWidths: Record<ColumnKey, number> = {};
     const hiddenColumns = new Set<ColumnKey>();
     const pinnedColumns: Record<ColumnKey, PinPosition> = {};
 
-    for (const col of options.columns) {
+    for (const col of initialColumns) {
       if (col.width !== undefined) setOwn(columnWidths, col.key, col.width);
       if (col.hidden) hiddenColumns.add(col.key);
       if (col.pinned) setOwn(pinnedColumns, col.key, col.pinned);
@@ -325,7 +336,7 @@ export class GridEngine<T = Record<string, unknown>> {
       visibleRows: rawRows,
       pinnedTopRows,
       pinnedBottomRows,
-      columns: this.#withFormat(options.columns),
+      columns: this.#withFormat(initialColumns),
       visibleColumns: [],
       columnOrder,
       columnWidths,
@@ -1654,12 +1665,13 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#held = null;
     this.#state.rawRows = normalized;
     this.#autoRowIndex = rows.length;
+    const colsUpdated = this.#autoColumns && normalized.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(normalized));
     this.#devCheck(['rows']);
     // Row data objects are shared with the caller, not copied. A caller that mutated
     // them in place and passed them again must not get stale cached search text.
     this.#searchCache = new WeakMap();
     this.#touchData();
-    this.recompute(true, 'rows');
+    this.recompute(true, colsUpdated ? 'all' : 'rows');
   }
 
   public addRow(row: T | GridRow<T>, index?: number, source = 'api'): GridRow<T> {
@@ -1681,8 +1693,9 @@ export class GridEngine<T = Record<string, unknown>> {
       next.splice(index, 0, normalized);
     }
     this.#state.rawRows = next;
+    const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(next));
     this.#touchData();
-    this.recompute(true, 'rows');
+    this.recompute(true, colsUpdated ? 'all' : 'rows');
     this.#emitRowsChanged({
       source,
       added: [{ row: normalized, index: at }],
@@ -1713,8 +1726,9 @@ export class GridEngine<T = Record<string, unknown>> {
       added.push({ row, index: at });
     }
     this.#state.rawRows = next;
+    const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(next));
     this.#touchData();
-    this.recompute(true, 'rows');
+    this.recompute(true, colsUpdated ? 'all' : 'rows');
     this.#emitRowsChanged({ source, added, removed: [], moved: [], replaced: [] });
   }
 
@@ -1948,8 +1962,9 @@ export class GridEngine<T = Record<string, unknown>> {
         this.#rowIndexMapFor = null;
       }
       this.#state.rawRows = next;
+      const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(next));
       this.#touchData();
-      this.recompute(true, 'rows');
+      this.recompute(true, colsUpdated ? 'all' : 'rows');
       this.#emitRowsChanged({
         source: tx.source ?? 'transaction',
         added: addedAt,
@@ -2518,7 +2533,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#context = context;
     if (context !== undefined) this.#bindContext = true;
     // New columns, so the sorted and filtered rows are not taken from a memo made with the old context
-    if (this.#bindContext) this.setColumns(this.#baseColumns);
+    if (this.#bindContext) this.#refreshColumns();
   }
 
   /** The locale and currency set for the whole grid. */
@@ -2530,7 +2545,7 @@ export class GridEngine<T = Record<string, unknown>> {
   public setFormat(format: { locale?: string; currency?: string }): void {
     if (format.locale === this.#format.locale && format.currency === this.#format.currency) return;
     this.#format = { locale: format.locale, currency: format.currency };
-    this.setColumns(this.#baseColumns);
+    this.#refreshColumns();
   }
 
   /**
@@ -2541,13 +2556,17 @@ export class GridEngine<T = Record<string, unknown>> {
     if (!this.#baseColumns.some((c) => c.key === colKey)) return;
     if (aggFunc === undefined) this.#aggOverrides.delete(colKey);
     else this.#aggOverrides.set(colKey, aggFunc);
-    this.setColumns(this.#baseColumns);
+    this.#refreshColumns();
   }
 
-  public setColumns(columns: ColumnDef<T>[]): void {
+  #refreshColumns(): void {
+    this.#applyColumnsInternal(this.#baseColumns);
+    this.recompute(true);
+  }
+
+  #applyColumnsInternal(columns: ColumnDef<T>[]): boolean {
     const s = this.#state;
     this.#baseColumns = columns;
-    this.#devCheck(['columns', 'grouping', 'sort']);
     s.columns = this.#withFormat(columns);
     // Keep the user's ordering for columns that still exist; append new ones
     const incoming = new Set(columns.map((c) => c.key));
@@ -2562,6 +2581,13 @@ export class GridEngine<T = Record<string, unknown>> {
       if (col.width !== undefined && !this.#userSizedColumns.has(col.key)) setOwn(widths, col.key, col.width);
     }
     s.columnWidths = widths;
+    return true;
+  }
+
+  public setColumns(columns: ColumnDef<T>[]): void {
+    this.#autoColumns = false;
+    this.#devCheck(['columns', 'grouping', 'sort']);
+    this.#applyColumnsInternal(columns);
     this.recompute(true);
   }
 

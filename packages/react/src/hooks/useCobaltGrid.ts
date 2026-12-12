@@ -504,7 +504,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   useEffect(() => {
     if (options.columns !== prevColsRef.current) {
       prevColsRef.current = options.columns;
-      engine.setColumns(options.columns);
+      if (options.columns !== undefined) {
+        engine.setColumns(options.columns);
+      }
     }
   }, [engine, options.columns]);
 
