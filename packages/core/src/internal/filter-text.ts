@@ -1,5 +1,4 @@
 import { normalizeNumberText } from '../number-format.js';
-import { coercePastedValue } from '../spreadsheet-engine.js';
 import { readBigInt } from '../rich-types.js';
 import type { ColumnDef, ColumnFilter, FilterOperator } from '../types.js';
 import { percentBoxText, percentFilterValue } from './percent.js';
@@ -72,10 +71,13 @@ export const DATE_OPS: Array<[FilterOperator, FilterOperatorKey]> = [
 ];
 
 /** Reads the number, bigint or date text of a floating filter. A percent filter stores a ratio: 10 and 10% both mean 0.1. */
-/** Number text read as a paste reads it, so `1,000` and locale grouping work. The value stays text, as filter values are typed. */
+/** Number text read the way paste reads it, so `1,000` and locale grouping work. The value stays text, as filter values are typed. */
 function numberText<T>(x: string, col: ColumnDef<T>): string {
-  const n = coercePastedValue(x.trim(), { ...col, dataType: 'number', formulas: false });
-  return typeof n === 'number' ? String(n) : normalizeNumberText(x.trim(), col.locale);
+  const text = normalizeNumberText(x.trim(), col.locale);
+  // Leftover grouping commas and spaces go, as paste drops them
+  const bare = text.replace(/[,\s]/g, '');
+  const n = Number(bare);
+  return bare !== '' && Number.isFinite(n) ? String(n) : text;
 }
 
 export function floatingReader<T>(col: ColumnDef<T>, type: 'number' | 'date' | 'bigint'): (x: string) => unknown {
