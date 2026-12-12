@@ -219,6 +219,15 @@ export class GridEngine<T = Record<string, unknown>> {
     sorted?: GridRow<T>[];
   } = {};
   #searchCache: QuickSearchCache = new WeakMap();
+  #facetMemo: {
+    rawRows: GridRow<T>[];
+    columns: ColumnDef<T>[];
+    filters: ColumnFilter[];
+    compound: CompoundFilter | null;
+    search: string;
+    options: FilterRowsOptions<T> | undefined;
+    byColumn: Map<ColumnKey, FilterFacets>;
+  } | null = null;
   #searchCacheCols: ColumnDef<T>[] | null = null;
   #searchCacheOptions: FilterRowsOptions<T> | undefined;
 
@@ -941,11 +950,7 @@ export class GridEngine<T = Record<string, unknown>> {
     ) {
       filtered = c.filtered;
     } else {
-      if (this.#searchCacheCols !== s.columns || this.#searchCacheOptions !== s.filterOptions) {
-        this.#searchCache = new WeakMap();
-        this.#searchCacheCols = s.columns;
-        this.#searchCacheOptions = s.filterOptions;
-      }
+      this.#syncSearchCache();
       filtered = filterRows(
         s.rawRows,
         s.columns,
@@ -977,6 +982,16 @@ export class GridEngine<T = Record<string, unknown>> {
       c.sorted = sorted;
     }
     return { filtered, sorted };
+  }
+
+  /** Drops the cached search text when the columns or the options it was made with have changed */
+  #syncSearchCache(): void {
+    const s = this.#state;
+    if (this.#searchCacheCols !== s.columns || this.#searchCacheOptions !== s.filterOptions) {
+      this.#searchCache = new WeakMap();
+      this.#searchCacheCols = s.columns;
+      this.#searchCacheOptions = s.filterOptions;
+    }
   }
 
   #filterRowsNow(rows: GridRow<T>[]): GridRow<T>[] {
@@ -1588,7 +1603,18 @@ export class GridEngine<T = Record<string, unknown>> {
     const col = this.getColumn(colKey);
     if (!col || this.#ssrm) return { counts: new Map(), min: null, max: null };
     const s = this.#state;
-    return computeFacets(s.rawRows, s.columns, s.filters, s.compoundFilter, s.quickSearch, s.filterOptions, col);
+    // The same rows, columns, filters, search and options give the same counts, so a panel that asks per column pays once
+    const m = this.#facetMemo;
+    if (!m || m.rawRows !== s.rawRows || m.columns !== s.columns || m.filters !== s.filters || m.compound !== s.compoundFilter || m.search !== s.quickSearch || m.options !== s.filterOptions) {
+      this.#facetMemo = { rawRows: s.rawRows, columns: s.columns, filters: s.filters, compound: s.compoundFilter, search: s.quickSearch, options: s.filterOptions, byColumn: new Map() };
+    }
+    const memo = this.#facetMemo!;
+    const hit = memo.byColumn.get(colKey);
+    if (hit) return hit;
+    this.#syncSearchCache();
+    const facets = computeFacets(s.rawRows, s.columns, s.filters, s.compoundFilter, s.quickSearch, s.filterOptions, col, this.#searchCache);
+    memo.byColumn.set(colKey, facets);
+    return facets;
   }
 
   // ==================== DATA MUTATIONS ====================

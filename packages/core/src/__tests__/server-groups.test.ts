@@ -291,6 +291,24 @@ describe('server-side groups', () => {
     e.destroy();
   });
 
+  it('finds rows by key after blocks come and go', async () => {
+    const { e, rows, open } = await ready(['dept']);
+    await open('dept="b"');
+    expect(e.updateServerRow('b1', { team: 'q' })).toBe(true);
+    expect(e.updateServerRow('nope', { team: 'q' })).toBe(false);
+    await open('dept="a"');
+    expect(e.updateServerRow('a3', { team: 'w' })).toBe(true);
+    expect(e.updateServerRow('b2', { team: 'v' })).toBe(true);
+    expect(rows().find((r) => r.id === 'a3')?.data.team).toBe('w');
+    expect(rows().find((r) => r.id === 'b2')?.data.team).toBe('v');
+    e.refreshServerSide();
+    await flush();
+    expect(e.updateServerRow('a3', { team: 'again' })).toBe(true);
+    expect(rows().find((r) => r.id === 'a3')?.data.team).toBe('again');
+    expect(rows().find((r) => r.id === 'b1')?.data.team).toBe('x');
+    e.destroy();
+  });
+
   it('a failed group request sets the error and a later request retries it', async () => {
     const { e, s, rows } = await ready(['dept']);
     s.getRows.mockImplementationOnce(async () => {

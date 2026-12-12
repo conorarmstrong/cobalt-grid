@@ -136,6 +136,7 @@ export class ServerGroupTree<T = Record<string, unknown>> {
     for (const [id] of candidates) {
       if (this.#levels.size <= MAX_LEVELS + 1) break;
       this.#levels.delete(id);
+      this.#rowIndex = null;
     }
   }
 
@@ -145,6 +146,7 @@ export class ServerGroupTree<T = Record<string, unknown>> {
     const root = this.#levels.get(pathId([]));
     if (root) this.#rootTotalHint = root.total;
     this.#levels.clear();
+    this.#rowIndex = null;
   }
 
   /** Returns true when the query changed and everything was dropped. */
@@ -217,44 +219,51 @@ export class ServerGroupTree<T = Record<string, unknown>> {
     }
   }
 
-  /** Replace the data of a loaded leaf row, found by key. */
-  public updateRow(rowId: GridRow<T>['id'], patch: Partial<T>): boolean {
-    for (const lv of this.#levels.values()) {
-      for (const block of lv.blocks.values()) {
-        const at = block.rows.findIndex((r) => r.kind !== 'group' && r.id === rowId);
-        if (at < 0) continue;
-        const row = block.rows[at];
-        block.rows[at] = { ...row, data: { ...row.data, ...patch } };
-        this.#notify();
-        return true;
-      }
-    }
-    return false;
-  }
+  /**
+   * Where each cached leaf row is, by key. Built when first asked for and dropped whenever a
+   * block comes or goes, so a run of edits finds its rows without reading every block each time.
+   * The first row of a key in level and block order wins, as a scan would give.
+   */
+  #rowIndex: Map<GridRow<T>['id'], { rows: GridRow<T>[]; at: number }> | null = null;
 
-  /** A cached leaf row by key. */
-  public findRow(rowId: GridRow<T>['id']): GridRow<T> | undefined {
+  #indexOfRow(): Map<GridRow<T>['id'], { rows: GridRow<T>[]; at: number }> {
+    if (this.#rowIndex) return this.#rowIndex;
+    const index = new Map<GridRow<T>['id'], { rows: GridRow<T>[]; at: number }>();
     for (const lv of this.#levels.values()) {
       for (const block of lv.blocks.values()) {
-        const row = block.rows.find((r) => r.kind !== 'group' && r.id === rowId);
-        if (row) return row;
+        for (let at = 0; at < block.rows.length; at++) {
+          const r = block.rows[at];
+          if (r.kind !== 'group' && !index.has(r.id)) index.set(r.id, { rows: block.rows, at });
+        }
       }
     }
-    return undefined;
+    return (this.#rowIndex = index);
   }
 
   /** Replace a cached leaf row, found by key, with what `fn` returns. */
   public mapRow(rowId: GridRow<T>['id'], fn: (row: GridRow<T>) => GridRow<T>): boolean {
-    for (const lv of this.#levels.values()) {
-      for (const block of lv.blocks.values()) {
-        const at = block.rows.findIndex((r) => r.kind !== 'group' && r.id === rowId);
-        if (at < 0) continue;
-        block.rows[at] = fn(block.rows[at]);
-        this.#notify();
-        return true;
-      }
+    const found = this.#indexOfRow().get(rowId);
+    if (!found) return false;
+    const next = fn(found.rows[found.at]);
+    found.rows[found.at] = next;
+    if (next.id !== rowId) {
+      // The key changed, so the index follows it
+      this.#rowIndex!.delete(rowId);
+      if (next.kind !== 'group' && !this.#rowIndex!.has(next.id)) this.#rowIndex!.set(next.id, found);
     }
-    return false;
+    this.#notify();
+    return true;
+  }
+
+  /** Replace the data of a loaded leaf row, found by key. */
+  public updateRow(rowId: GridRow<T>['id'], patch: Partial<T>): boolean {
+    return this.mapRow(rowId, (row) => ({ ...row, data: { ...row.data, ...patch } }));
+  }
+
+  /** A cached leaf row by key. */
+  public findRow(rowId: GridRow<T>['id']): GridRow<T> | undefined {
+    const found = this.#indexOfRow().get(rowId);
+    return found?.rows[found.at];
   }
 
   /** True when any level has more rows than it has loaded and no total. */
@@ -392,12 +401,14 @@ export class ServerGroupTree<T = Record<string, unknown>> {
       ));
       lv.loaded = true;
       lv.blocks.set(b, this.#build(lv, res, blockStart));
+      this.#rowIndex = null;
       if (lv.staleInFlight.delete(b)) lv.stale.add(b);
       else lv.stale.delete(b);
       for (const k of Array.from(lv.blocks.keys())) {
         if (k * lv.blockSize >= lv.total) {
           lv.blocks.delete(k);
           lv.stale.delete(k);
+          this.#rowIndex = null;
         }
       }
       this.#evictBlocks(lv);
@@ -479,6 +490,7 @@ export class ServerGroupTree<T = Record<string, unknown>> {
       if (oldest === null) break;
       lv.blocks.delete(oldest);
       lv.stale.delete(oldest);
+      this.#rowIndex = null;
     }
   }
 }

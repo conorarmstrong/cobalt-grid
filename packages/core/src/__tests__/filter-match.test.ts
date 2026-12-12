@@ -177,6 +177,17 @@ describe('filter facets', () => {
     expect(f.counts.get('Cork')).toBe(2);
     expect(f.counts.get('Oslo')).toBeUndefined();
   });
+  it('keeps the answer until something it depends on changes', () => {
+    const e = new GridEngine<Rec>({ columns: nums, rows: recs });
+    const first = e.getFilterFacets('city');
+    expect(e.getFilterFacets('city')).toBe(first);
+    e.setQuickSearch('cork');
+    const second = e.getFilterFacets('city');
+    expect(second).not.toBe(first);
+    expect(second.counts.get('Oslo')).toBeUndefined();
+    e.updateCell(3, 'city', 'Cork');
+    expect(e.getFilterFacets('city').counts.get('Cork')).toBe(3);
+  });
   it('gives the range of numbers and dates', () => {
     const e = new GridEngine<Rec>({ columns: nums, rows: recs });
     expect(e.getFilterFacets('n')).toMatchObject({ min: 2, max: 9 });
