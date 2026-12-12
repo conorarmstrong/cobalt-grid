@@ -335,6 +335,7 @@ export class GridEngine<T = Record<string, unknown>> {
       activeCell: null,
       selectionRanges: [],
       editingCell: null,
+      readOnly: Boolean(options.readOnly),
       validationErrors: {},
       pendingChanges: emptyPendingChanges(),
       totalRowCount: rawRows.length,
@@ -599,6 +600,35 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public getState(): GridState<T> {
     return this.state;
+  }
+
+  /** Call `fn` for every row in the grid, filtered out or not, in data order. Return `false` to stop. */
+  public forEachRow(fn: (row: GridRow<T>, index: number) => boolean | void): void {
+    this.each(this.state.rawRows, fn);
+  }
+
+  /** As `forEachRow`, for the rows that pass the filters, in sorted order, before paging. Skips rows a server has not sent. */
+  public forEachFilteredRow(fn: (row: GridRow<T>, index: number) => boolean | void): void {
+    this.each(this.state.processedRows, fn);
+  }
+
+  /** As `forEachRow`, for the page that is shown. Skips rows a server has not sent. */
+  public forEachVisibleRow(fn: (row: GridRow<T>, index: number) => boolean | void): void {
+    this.each(this.state.visibleRows, fn);
+  }
+
+  private each(rows: ReadonlyArray<GridRow<T> | undefined>, fn: (row: GridRow<T>, index: number) => boolean | void): void {
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (row && fn(row, i) === false) return;
+    }
+  }
+
+  /** Turn the grid-level read-only switch on or off. See `GridOptions.readOnly`. */
+  public setReadOnly(readOnly: boolean): void {
+    if (readOnly === this.state.readOnly) return;
+    this.state.readOnly = readOnly;
+    this.emit();
   }
 
   public getVirtualizer(): GridVirtualizer<T> {

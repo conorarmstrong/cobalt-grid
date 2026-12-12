@@ -76,3 +76,12 @@ describe('group rows and pivot cells', () => {
     expect(res.columns.some((c) => c.editable)).toBe(false);
   });
 });
+
+describe('isCellEditable with readOnly', () => {
+  it('is false for every cell while the grid is read-only', () => {
+    const row = { id: 'a', data: { id: 'a', parent: null, label: 'A', size: 1 }, kind: 'data' } as GridRow<Node>;
+    expect(isCellEditable(cols[0], row)).toBe(true);
+    expect(isCellEditable(cols[0], row, undefined, false)).toBe(true);
+    expect(isCellEditable(cols[0], row, undefined, true)).toBe(false);
+  });
+});

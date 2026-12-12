@@ -84,6 +84,7 @@ export function invalidEntryMessage<T>(
  * The checks every user change passes through: `onBeforeCellChange` first, then the `invalidEdits`
  * mode. Pure, so the engine hook and the tests share it.
  *
+ * A `readOnly` grid refuses every change but undo, redo and revert, whatever path it came by.
  * `replace` is off for undo, redo and revert, which restore a value that was already stored.
  */
 export function applyChangeGate<T, E extends PendingCellEdit<T>>(
@@ -92,12 +93,15 @@ export function applyChangeGate<T, E extends PendingCellEdit<T>>(
   opts: {
     before?: (params: BeforeCellChangeParams<T>) => BeforeCellChangeResult;
     mode?: InvalidEdits;
+    /** Refuses every change but undo and redo */
+    readOnly?: boolean;
     unreadable: (col: ColumnDef<T>) => string;
     shown: (row: GridRow<T>, col: ColumnDef<T>, stored: unknown) => unknown;
   }
 ): GateResult<E> {
   const out: GateResult<E> = { accepted: [], refused: [], invalid: [] };
   const replace = source !== 'undo' && source !== 'redo' && source !== 'revert';
+  if (opts.readOnly && replace) return { accepted: [], refused: [...edits], invalid: [] };
   const passed: E[] = [];
   for (const original of edits) {
     let e = original;

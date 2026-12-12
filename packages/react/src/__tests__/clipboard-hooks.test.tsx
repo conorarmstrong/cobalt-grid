@@ -1,7 +1,8 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { GridRow } from '@cobalt-grid/core';
+import { GridEngine, type GridRow } from '@cobalt-grid/core';
+import { guardEngine } from '../components/grid/beforeAction.js';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
 import type { PasteResult } from '../hooks/useCobaltGrid.js';
@@ -389,5 +390,98 @@ describe('export menu', () => {
     expect(text).toContain('Bob');
     expect(text).not.toContain('Alice');
     expect(text).not.toContain('Secret');
+  });
+});
+
+describe('clipboardJson', () => {
+  it('copies the selected rows as a JSON array of records keyed by column', () => {
+    const m = mount({ clipboardJson: true });
+    select(m, 0, 0, [1, 1]);
+    const { store } = clip(viewport(m), 'copy');
+    expect(JSON.parse(store['text/plain'])).toEqual([
+      { name: 'Alice', qty: 10 },
+      { name: 'Bob', qty: 20 },
+    ]);
+  });
+
+  it('pastes a JSON array of records into the columns they name, from the active cell', () => {
+    const m = mount({ clipboardJson: true });
+    select(m, 1, 0);
+    clip(viewport(m), 'paste', { 'text/plain': JSON.stringify([{ name: 'Zed', qty: 5 }, { name: 'Yan', qty: 6 }]) });
+    expect(data(m, 2)).toMatchObject({ name: 'Zed', qty: 5 });
+    expect(data(m, 3)).toMatchObject({ name: 'Yan', qty: 6 });
+  });
+
+  it('pastes other text as a table, and does nothing special when off', () => {
+    const on = mount({ clipboardJson: true });
+    select(on, 0, 0);
+    clip(viewport(on), 'paste', { 'text/plain': 'Q\t1' });
+    expect(data(on, 1)).toMatchObject({ name: 'Q', qty: 1 });
+    const off = mount();
+    select(off, 0, 0);
+    expect(clip(viewport(off), 'copy').store['text/plain']).toBe('Alice');
+  });
+});
+
+describe('readOnly', () => {
+  const before = () => ({ name: 'Alice', qty: 10 });
+
+  it('blocks paste, cut, delete and fill', () => {
+    const m = mount({ readOnly: true });
+    select(m, 0, 0, [1, 1]);
+    clip(viewport(m), 'paste', { 'text/plain': 'x\t1' });
+    const cut = clip(viewport(m), 'cut');
+    key(viewport(m), 'Delete');
+    key(viewport(m), 'd', { ctrl: true });
+    key(viewport(m), 'z', { ctrl: true });
+    expect(cut.store['text/plain']).toBeUndefined();
+    expect(data(m, 1)).toMatchObject(before());
+    expect(data(m, 2)).toMatchObject({ name: 'Bob', qty: 20 });
+  });
+
+  it('still copies, and opens no editor', () => {
+    const m = mount({ readOnly: true });
+    select(m, 0, 0);
+    expect(clip(viewport(m), 'copy').store['text/plain']).toBe('Alice');
+    key(viewport(m), 'F2');
+    key(viewport(m), 'x');
+    expect(state(m).editingCell).toBeNull();
+    expect(m.container.querySelector('[data-fill]')).toBeNull();
+  });
+
+  it('refuses every programmatic user path, and adding or removing rows', () => {
+    const m = mount({ readOnly: true, pasteAddsRows: true });
+    const api = m.api();
+    expect(api.commitCellEdit(1, 'name', 'Zed').status).toBe('refused');
+    expect(api.commitCellEdits([{ rowId: 1, colKey: 'name', value: 'Zed' }], 'Row Edit').ok).toBe(true);
+    expect(data(m, 1).name).toBe('Alice');
+    api.clearRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 2, colIndex: 1 } }]);
+    api.deleteRows([1]);
+    expect(api.insertRow()).toBeNull();
+    select(m, 2, 0);
+    clip(viewport(m), 'paste', { 'text/plain': 'a\t1\nb\t2' });
+    expect(state(m).rawRows).toHaveLength(3);
+    expect(data(m, 1).name).toBe('Alice');
+    expect(data(m, 3).name).toBe('Carol');
+  });
+
+  it('stops the grid controls from moving rows, but not the engine', () => {
+    const engine = new GridEngine<Rec>({ rows: rows(), columns: COLUMNS, getRowId: (d) => d.id as number, readOnly: true });
+    const controls = guardEngine(engine, () => undefined);
+    expect(controls.moveRow(1, 3)).toBe(false);
+    expect(engine.getState().rawRows.map((r) => r.id)).toEqual([1, 2, 3]);
+    expect(engine.moveRow(1, 3)).toBe(true);
+    engine.setReadOnly(false);
+    expect(controls.moveRow(3, 1)).toBe(true);
+  });
+
+  it('turns on and off with the prop', () => {
+    const m = mount();
+    select(m, 0, 0);
+    clip(viewport(m), 'paste', { 'text/plain': 'A1' });
+    expect(data(m, 1).name).toBe('A1');
+    act(() => m.api().engine.setReadOnly(true));
+    clip(viewport(m), 'paste', { 'text/plain': 'A2' });
+    expect(data(m, 1).name).toBe('A1');
   });
 });

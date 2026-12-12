@@ -841,8 +841,10 @@ export function sortRows<T = Record<string, unknown>>(
     let numericOnly = true;
 
     const rich = !col.comparator && isRichType(col.dataType);
+    const abs = col.sortByAbs && !col.comparator;
     for (let i = 0; i < n; i++) {
-      const v = rich ? richSortValue(col, getCellValue(rows[i], col)) : getCellValue(rows[i], col);
+      let v = rich ? richSortValue(col, getCellValue(rows[i], col)) : getCellValue(rows[i], col);
+      if (abs && typeof v === 'number') v = Math.abs(v);
       vals[i] = v;
       if (v === null || v === undefined || v === '') continue;
       const t = typeof v;

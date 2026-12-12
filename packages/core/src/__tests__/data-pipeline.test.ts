@@ -657,3 +657,19 @@ describe('filterRows', () => {
     }
   });
 });
+
+describe('sortByAbs', () => {
+  const data = [-5, 3, -1, 4, null, 2].map((n, i) => ({ id: i, data: { n }, kind: 'data' }) as unknown as GridRow<{ n: number | null }>);
+  const order = (extra: Partial<ColumnDef<{ n: number | null }>>, direction: 'asc' | 'desc') =>
+    sortRows(data, [{ key: 'n', title: 'N', ...extra }], [{ colKey: 'n', direction }]).map((r) => r.data.n);
+
+  it('sorts numbers by size, whatever the sign', () => {
+    expect(order({ sortByAbs: true }, 'asc')).toEqual([-1, 2, 3, 4, -5, null]);
+    expect(order({ sortByAbs: true }, 'desc')).toEqual([-5, 4, 3, 2, -1, null]);
+  });
+
+  it('is off by default and gives way to a comparator', () => {
+    expect(order({}, 'asc')).toEqual([-5, -1, 2, 3, 4, null]);
+    expect(order({ sortByAbs: true, comparator: (a, b) => (a as number) - (b as number) }, 'asc')).toEqual([-5, -1, 2, 3, 4, null]);
+  });
+});

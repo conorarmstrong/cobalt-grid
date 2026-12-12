@@ -57,6 +57,7 @@ import type { EditFlowOptions } from '../hooks/editFlow.js';
 import { heldBarPart } from './grid/heldBarPart.js';
 import { useRecordForm } from './grid/useRecordForm.js';
 import { useFind } from './grid/useFind.js';
+import { jsonToMatrix, rangeToJson } from './grid/clipboardJson.js';
 import {
   GridRowView,
   type CellRendererParams,
@@ -466,6 +467,12 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   autoPageSize?: boolean;
   /** Show numbered page buttons, with gaps, in place of "Page x of y" */
   pageButtons?: boolean;
+  /**
+   * Copy as a JSON array of records keyed by column key, and paste a JSON array of records. Text
+   * that is not one still pastes as a table. The paste fills the run of columns from the active one
+   * whose keys the records have.
+   */
+  clipboardJson?: boolean;
   /** Replace the pager in the status bar */
   renderPager?: (params: PagerParams) => React.ReactNode;
   /** Plugins for this grid, each with an optional pipeline hook and state listener. See `CobaltGridPlugin`. */
@@ -663,6 +670,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     enableRowSelection = false,
     enableRowDrag = false,
     enableFillHandle = true,
+    clipboardJson,
     enableFind = false,
     rowHeight,
     zoom: zoomProp,
@@ -1268,7 +1276,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (col.dataType === 'boolean' || col.dataType === 'sparkline') return false;
       // Server-side rows are owned by the server; only a data source with updateRows takes edits
       if (s.serverSide.enabled && !s.serverSide.editable) return false;
-      const editable = isCellEditable(col, row, stateRef.current.treeData);
+      const editable = isCellEditable(col, row, stateRef.current.treeData, stateRef.current.readOnly);
       if (!editable) return false;
       if (editingRef.current?.begin(rowIndex, colIndex, initialText) === 'refused') return false;
       editInitialText.current = initialText ?? null;
@@ -1374,9 +1382,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     (text: string) => {
       const s = stateRef.current;
       const target = s.selectionRanges[s.selectionRanges.length - 1];
-      if (!text || !target) return;
+      if (!text || !target || s.readOnly) return;
       const rect = normalizeRect(target);
-      let matrix = parseClipboardMatrix(text);
+      let matrix = (clipboardJson && jsonToMatrix(text, s.visibleColumns, rect.c0)) || parseClipboardMatrix(text);
       const before = propsRef.current.onBeforePaste?.({ text, rows: matrix, startRow: rect.r0, startColumn: rect.c0 });
       if (before === false) return;
       if (Array.isArray(before)) matrix = before;
@@ -1391,7 +1399,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (result.refused) showNotice(t('pasteRowsRefused', { reason: result.refused }));
       else if (result.skipped > 0 || result.unparsed > 0) showNotice(t('pasteNotice', result as unknown as Record<string, number>));
     },
-    [onPasteResult, pasteMatrixAt, showNotice, t]
+    [clipboardJson, onPasteResult, pasteMatrixAt, showNotice, t]
   );
 
   // ---------- Autosize ----------
@@ -1896,6 +1904,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.context = context;
   rowCtx.treeEnabled = state.treeData.enabled;
   rowCtx.treeAggregate = Boolean(state.treeData.aggregate);
+  rowCtx.readOnly = state.readOnly;
   rowCtx.masterDetailEnabled = state.masterDetail.enabled;
   rowCtx.editInitialText = editInitialText.current;
   rowCtx.commitEdit = commitEdit;
@@ -2103,7 +2112,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     if (e.button !== 0) return;
 
-    if (hit.fill && enableFillHandle) {
+    if (hit.fill && enableFillHandle && !stateRef.current.readOnly) {
       e.preventDefault();
       const cur = s.selectionRanges[s.selectionRanges.length - 1];
       if (!cur) return;
@@ -2245,7 +2254,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // ---------- Keyboard ----------
   /** The text to copy or cut, or null when `onBeforeCopy` or `onBeforeCut` stopped it */
   const clipboardText = (range: CellRange, kind: 'copy' | 'cut', withHeaders = false): string | null => {
-    const text = copyRangeToTSV(range, withHeaders, true);
+    const text = clipboardJson
+      ? rangeToJson(range, stateRef.current.visibleRows, stateRef.current.visibleColumns, getEvaluatedValue)
+      : copyRangeToTSV(range, withHeaders, true);
+    // A read-only grid copies but does not cut
+    if (kind === 'cut' && stateRef.current.readOnly) return null;
     const hook = kind === 'copy' ? props.onBeforeCopy : props.onBeforeCut;
     return hook?.({ text, range }) === false ? null : text;
   };
@@ -2459,7 +2472,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       !e.altKey &&
       row &&
       row.kind !== 'group' &&
-      !(col && isCellEditable(col, row, stateRef.current.treeData)) &&
+      !(col && isCellEditable(col, row, stateRef.current.treeData, stateRef.current.readOnly)) &&
       focusCellControl(document.getElementById(`${gridId}-active`))
     ) {
       e.preventDefault();
@@ -2509,7 +2522,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (!selectsRows && rowNumbersApi.onKeyDown(e)) return;
     if (key === ' ') {
       if (row && col?.dataType === 'boolean') {
-        const editable = isCellEditable(col, row, stateRef.current.treeData);
+        const editable = isCellEditable(col, row, stateRef.current.treeData, stateRef.current.readOnly);
         if (editable) {
           e.preventDefault();
           commitCellEdit(row.id, col.key, !getCellValue(row, col), 'Cell Edit', 'toggle');
@@ -2618,7 +2631,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const slotCount = Math.max(8, Math.ceil((rowRange.items.length + 2) / 8) * 8);
   const formulasSeen = formulaSeen.current;
   const editing = state.editingCell;
-  const fillRow = enableFillHandle && currentRect && !editing ? currentRect.r1 : -1;
+  const fillRow = enableFillHandle && !state.readOnly && currentRect && !editing ? currentRect.r1 : -1;
   const fillColIndex = currentRect ? currentRect.c1 : -1;
 
   const bodyRows: React.ReactNode[] = [];
@@ -2776,7 +2789,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     ];
     const menuRow = s.visibleRows[rowIndex];
     const sse = s.serverSide.enabled ? engine.serverEditing() : null;
-    if (menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && (!sse || sse.add || sse.remove)) {
+    if (!s.readOnly && menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && (!sse || sse.add || sse.remove)) {
       // A flat server-side grid passes the row's place in the result. Grouped, the server decides.
       const rawAt = sse ? (s.grouping.columns.length > 0 ? -1 : rowIndex) : s.rawRows.findIndex((r) => r.id === menuRow.id);
       const doomed = s.selectedRowIds.has(menuRow.id) ? Array.from(s.selectedRowIds) : [menuRow.id];
@@ -2937,7 +2950,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                   row.kind !== 'group' &&
                   row.kind !== 'detail' &&
                   (!stateRef.current.serverSide.enabled || stateRef.current.serverSide.editable) &&
-                  isCellEditable(col, row, stateRef.current.treeData);
+                  isCellEditable(col, row, stateRef.current.treeData, stateRef.current.readOnly);
                 const outcome = row && col && editable ? cellEditing.commitFormulaBar(row, col, formulaBarValue) : 'done';
                 // A blocked entry stays in the bar. A reverted one goes back to what the cell holds.
                 if (outcome === 'blocked') return;

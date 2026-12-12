@@ -55,7 +55,7 @@ export function RecordForm<T>({ target, hook, coerce, enableFormulas, beforeChan
   const editable = adding ? !serverRows || engine.serverEditing().add : !serverRows || Boolean(s.serverSide.editable);
   const cols = s.visibleColumns.filter((c) => c.dataType !== 'actions' && c.dataType !== 'sparkline' && !c.actions);
   const stored = (c: ColumnDef<T>) => (row ? (row.formulas?.[c.key] ?? getCellValue(row, c)) : getCellValue(draft, c));
-  const usable = (c: ColumnDef<T>) => isCellEditable(c, draft, s.treeData);
+  const usable = (c: ColumnDef<T>) => isCellEditable(c, draft, s.treeData, s.readOnly);
   const shown = adding ? cols.filter(usable) : cols;
   const fields = shown.map((c) => fieldFor(c, stored(c), !usable(c), t('recordYes'), t('recordNo')));
 
@@ -96,6 +96,7 @@ export function RecordForm<T>({ target, hook, coerce, enableFormulas, beforeChan
       if (adding) {
         const gated = applyChangeGate<T, PendingCellEdit<T>>(edits, 'rowEdit', {
           before: beforeChange,
+          readOnly: s.readOnly,
           unreadable,
           shown: (_r, _c, v) => v,
         });

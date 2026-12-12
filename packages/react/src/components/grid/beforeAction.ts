@@ -70,6 +70,8 @@ export function guardEngine<T>(engine: GridEngine<T>, getHandler: () => BeforeAc
       if (cached) return cached;
       const describe = typeof prop === 'string' ? guards[prop] : undefined;
       const wrapper = (...args: unknown[]) => {
+        // A read-only grid does not let its own controls move rows
+        if (prop === 'moveRow' && target.getState().readOnly) return false;
         if (describe && !ask((describe as (...a: unknown[]) => BeforeActionParams)(...args))) return prop === 'moveRow' ? false : undefined;
         return (value as (...a: unknown[]) => unknown).apply(target, args);
       };

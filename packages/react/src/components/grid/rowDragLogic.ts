@@ -32,7 +32,7 @@ export function createRowDrag<T>(
     return Boolean(p.rowDragMultiple || p.canRowDrop || p.rowDragGroup || p.rowDragInto);
   };
   const locked = (row: GridRow<T>) => live.current.props.isRowLocked?.(row) === true;
-  const canDrag = (row: GridRow<T>) => plain(row) && !locked(row);
+  const canDrag = (row: GridRow<T>) => plain(row) && !locked(row) && !stateRef.current.readOnly;
 
   const mark = (next: RowDrag<T>['dropMark']) => {
     setDropMark((prev) => (prev?.id === next?.id && prev?.position === next?.position ? prev : next));
@@ -124,7 +124,7 @@ export function createRowDrag<T>(
           const col = s.columns.find((c) => c.key === key);
           if (!col) continue;
           if (norm(getCellValue(row, col)) === norm(value)) continue;
-          if (!isCellEditable(col, row, s.treeData)) return null;
+          if (!isCellEditable(col, row, s.treeData, s.readOnly)) return null;
           edits.push({ rowId: row.id, colKey: key, value: norm(value) });
         }
       }
@@ -141,7 +141,7 @@ export function createRowDrag<T>(
     }
     for (const row of rows) {
       if (norm(getCellValue(row, col)) === norm(value)) continue;
-      if (!isCellEditable(col, row, s.treeData)) return null;
+      if (!isCellEditable(col, row, s.treeData, s.readOnly)) return null;
       edits.push({ rowId: row.id, colKey: col.key, value });
     }
     return edits;
@@ -231,7 +231,7 @@ export function createRowDrag<T>(
 
   const foreign = (): ActiveDrag | null => {
     const group = live.current.props.rowDragGroup;
-    return active && group !== undefined && active.group === group && active.gridId !== live.current.gridId ? active : null;
+    return active && !stateRef.current.readOnly && group !== undefined && active.group === group && active.gridId !== live.current.gridId ? active : null;
   };
 
   const drag: Omit<RowDrag<T>, 'dropMark' | 'canDrag'> = {
@@ -327,7 +327,7 @@ export function createRowDrag<T>(
       const s = stateRef.current;
       const at = s.activeCell;
       const row = at ? s.visibleRows[at.rowIndex] : undefined;
-      if (!row || !plain(row)) return false;
+      if (!row || !plain(row) || s.readOnly) return false;
       if (engine.isServerSide()) {
         setAnnouncement(t('announceRowsNotMoved'));
         return true;
