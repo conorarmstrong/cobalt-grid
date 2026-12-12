@@ -2862,10 +2862,12 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | Method | Returns | Description |
 | --- | --- | --- |
 | `setQuickSearch(query)` | `void` | Sets the search and fires `cobalt-filter-change`. |
-| `exportCSV()` | `string` | Formatted CSV of the processed rows and visible columns. |
-| `exportJSON()` | `string` | JSON of the same. |
-| `exportXLSX()` | `Promise<Uint8Array>` | Workbook with a sheet named `CobaltGrid`. |
-| `exportPDF()` | `Promise<Uint8Array>` | PDF titled `Cobalt Grid Report`. |
+| `exportCSV(options?)` | `string` | Formatted CSV of the processed rows and visible columns. `options` is `CsvExportOptions` plus `skipRow` and `processCell`. |
+| `exportJSON(options?)` | `string` | JSON of the same. `options` is `JsonExportOptions` plus `skipRow` and `processCell`. |
+| `exportXLSX(options?)` | `Promise<Uint8Array>` | Workbook with a sheet named `CobaltGrid`. `options` is `XlsxExportOptions` plus `skipRow` and `processCell`, so `sheetName`, `freezeHeader`, `groupOutline`, `hyperlinks`, `images`, `merges` and the rest are open to the element. |
+| `exportPDF(options?)` | `Promise<Uint8Array>` | PDF titled `Cobalt Grid Report`, on the page size of the locale. `options` is `PdfExportOptions` plus `skipRow` and `processCell`. |
+
+The options you pass override these defaults. `skipRow` runs before formulas are written as A1 text, so the references fit the rows in the file. `processCell` runs after, and sees a formula cell as its A1 text.
 | `hydrateFromHtmlTable(table)` | `void` | Builds columns and rows from a `<table>`. |
 | `loadFromUrl(url)` | `Promise<boolean>` | The code behind `src`. Resolves `false` on failure, and raises `cobalt-load-error`. |
 | `copySelection(includeHeaders = false)` | `string` | The last selected range as tab-separated text, with formulas evaluated. Empty when nothing is selected. Unlike Copy, it does not put a quote in front of text that looks like a formula. |
@@ -2895,7 +2897,7 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-copy` | `{ text, rows, columns }` | The user copies the selected range. |
 | `cobalt-cut` | `{ text, rows, columns }` | The user cuts the selected range. The cells are cleared, as one step that can be undone. |
 | `cobalt-paste` | `{ applied, skipped, unparsed }` | The user pastes. `skipped` counts cells past the last row or column, cells that cannot be edited and cells in group or detail rows. `unparsed` counts cells in a number or date column whose text could not be read, which are kept as text. When either is above 0, a short notice says so, and it clears itself after 8 seconds. |
-| `cobalt-cells-changed` | `{ changes, source }` | Cells changed through the grid. `changes` is a `CellMutation[]` with `rowId`, `colKey`, `before` and `after`. `source` is `'edit'`, `'paste'`, `'clear'`, `'fill'`, `'undo'` or `'redo'`. An edit raises `cobalt-cell-edit` as well. |
+| `cobalt-cells-changed` | `{ changes, source }` | Cells changed through the grid. `changes` is a `CellMutation[]` with `rowId`, `colKey`, `before` and `after`. `source` is a `CellChangeSource`: `'edit'`, `'formulaBar'`, `'paste'`, `'cut'`, `'clear'`, `'fill'`, `'undo'` or `'redo'`. An edit raises `cobalt-cell-edit` as well. |
 | `cobalt-row-selection-change` | `{ selectedRowIds }` | The ticked rows change, from a checkbox, a key, the `selectedRowIds` property or the engine. |
 | `cobalt-scroll` | `{ scrollTop, scrollLeft }` | The grid scrolls. Throttle it in your handler if you do heavy work. |
 | `cobalt-column-filter-change` | `{ colKey, filter }` | The filter of one column is set, changed or cleared. `filter` is `null` once cleared. `cobalt-filter-change` still fires with the whole list. |
@@ -2906,7 +2908,7 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-rows-changed` | `{ source, added, removed, moved, replaced }` | Rows are added, removed, moved or re-keyed through the engine, for example `el.gridEngine.addRow(...)`. The detail has the shape of `RowsChangedEvent`. See [Row keys and row events](#row-keys-and-row-events). |
 | `cobalt-export` | `{ format, content }` for CSV and JSON, `{ format, byteLength }` for XLSX and PDF | An export button or an entry of the export menu is used. |
 | `cobalt-load` | `{ url, rowCount }` | Rows from `src` or `loadFromUrl` are in the grid. |
-| `cobalt-zoom-change` | `{ zoom }` | The user zooms. Setting `zoom` does not raise it. |
+| `cobalt-zoom-change` | `{ zoom }` | The zoom changes, from the user or the `zoom` property. Setting the `zoom` attribute does not raise it. |
 | `cobalt-load-error` | `{ url, error, message }` | A load failed, or inline JSON did not parse (`url` is `null`). Rows already shown stay. The error is also on `el.loadError`. |
 
 ### Cell renderers
@@ -3000,6 +3002,7 @@ The grid is built from `div` elements with ARIA roles, not a `<table>`. Code tha
 The element does not have these React grid features:
 
 - Row drag (`enableRowDrag`).
+- Export options that pick what is written: `rows`, `columns`, `onBeforeExport`, `onAfterExport` and print. The element writes the processed rows and visible columns. `skipRow` and `processCell` shape the file, and the writer options of each format are passed through.
 - `readOnly`. Use `editable: false` on the columns. The engine accepts the option, but the element's own edit code does not read it.
 - `clipboardJson`.
 - Clear buttons in the search and filter boxes. The browser may show its own on a search box.

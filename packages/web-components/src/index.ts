@@ -5,6 +5,7 @@ import {
   GridEngine,
   exportToCSV,
   exportToJSON,
+  shapeExport,
   isTreeAggregateCell,
   isFormulaError,
   getCellValue,
@@ -12,7 +13,14 @@ import {
   revalidateGridRows,
   validateGridRows,
   type CellAddress,
+  type CellChangeSource,
   type CellRange,
+  type CsvExportOptions,
+  type ExportKind,
+  type ExportShape,
+  type JsonExportOptions,
+  type PdfExportOptions,
+  type XlsxExportOptions,
   type ColumnDef,
   type GridRow,
   type ColumnFilter,
@@ -520,8 +528,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   public set zoom(zoom: number) {
-    this.#zoomLevel = clampZoom(zoom);
+    const next = clampZoom(zoom);
+    const moved = next !== this.#zoomLevel;
+    this.#zoomLevel = next;
     this.#drawZoom();
+    if (moved) this.#emit('cobalt-zoom-change', { zoom: next });
   }
 
   public set columns(cols: ColumnDef<T>[]) {
@@ -615,26 +626,32 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     });
   }
 
-  public exportCSV(): string {
-    return exportToCSV(this.#exportRows(), this.#exportColumns(), { formatted: true });
+  /** CSV text. Formatted values by default. `skipRow` and `processCell` shape the file. */
+  public exportCSV(options: CsvExportOptions & ExportShape<T> = {}): string {
+    const { rows, columns } = this.#shapedExport('csv', options);
+    return exportToCSV(rows, columns, { formatted: true, ...options });
   }
 
-  public exportJSON(): string {
-    return exportToJSON(this.#exportRows(), this.#exportColumns());
+  public exportJSON(options: JsonExportOptions & ExportShape<T> = {}): string {
+    const { rows, columns } = this.#shapedExport('json', options);
+    return exportToJSON(rows, columns, options);
   }
 
   /** Loads the Excel writer first if it has not loaded. Rejects if it cannot. */
-  public async exportXLSX(): Promise<Uint8Array> {
+  public async exportXLSX(options: XlsxExportOptions<T> & ExportShape<T> = {}): Promise<Uint8Array> {
     const { exportToXlsxBytes } = await exportPart.load();
-    return exportToXlsxBytes(this.#exportRows(), this.#exportColumns(), { sheetName: 'CobaltGrid' });
+    const { rows, columns } = this.#shapedExport('xlsx', options);
+    return exportToXlsxBytes(rows, columns, { sheetName: 'CobaltGrid', ...options });
   }
 
   /** Loads the PDF writer first if it has not loaded. Rejects if it cannot. */
-  public async exportPDF(): Promise<Uint8Array> {
+  public async exportPDF(options: PdfExportOptions & ExportShape<T> = {}): Promise<Uint8Array> {
     const { exportToPdfBytes, pdfPageSizeForLocale } = await exportPart.load();
-    return exportToPdfBytes(this.#exportRows(), this.#exportColumns(), {
+    const { rows, columns } = this.#shapedExport('pdf', options);
+    return exportToPdfBytes(rows, columns, {
       title: 'Cobalt Grid Report',
       pageSize: pdfPageSizeForLocale(this.engine.getFormat().locale),
+      ...options,
     });
   }
 
@@ -785,6 +802,15 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #exportRows(): GridRow<T>[] {
     const s = this.#syncSheet();
     return this.#sheet.forExport(s.processedRows, this.#exportColumns());
+  }
+
+  /** `skipRow` runs before formulas become A1 text, so the references fit the rows in the file. `processCell` runs after. */
+  #shapedExport(format: ExportKind, shape: ExportShape<T>): { rows: GridRow<T>[]; columns: ColumnDef<T>[] } {
+    if (!shape.skipRow && !shape.processCell) return { rows: this.#exportRows(), columns: this.#exportColumns() };
+    const s = this.#syncSheet();
+    const columns = this.#exportColumns();
+    const kept = shapeExport(s.processedRows, columns, { skipRow: shape.skipRow }, format).rows;
+    return shapeExport(this.#sheet.forExport(kept, columns), columns, { processCell: shape.processCell }, format);
   }
 
   #evaluateCell(rowIndex: number, colIndex: number): unknown {
@@ -1162,10 +1188,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     }
     // Editing has not loaded yet, so this edit cannot be undone
     const value = typeof typed === 'string' && typed.startsWith('=') ? this.#bindTyped(typed) : typed;
+    const before = row.formulas?.[col.key] ?? getCellValue(row, col);
     this.engine.updateCell(row.id, col.key, value);
     this.#runValidation([row.id]);
     this.#emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
-    this.#emit('cobalt-cells-changed', { changes: [], source: 'edit' });
+    this.#emit('cobalt-cells-changed', { changes: [{ rowId: row.id, colKey: col.key, before, after: value }], source: 'edit' });
   }
 
   /** A cell as the formula bar and a fill see it: a formula as A1 text */
@@ -1498,10 +1525,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   /** A zoom the user asked for, which the page is told about */
   #userZoom(zoom: number): void {
-    const next = clampZoom(zoom);
-    if (next === this.#zoomLevel) return;
-    this.zoom = next;
-    this.#emit('cobalt-zoom-change', { zoom: next });
+    this.zoom = zoom;
   }
 
   // ==================== COLUMN SIZING ====================

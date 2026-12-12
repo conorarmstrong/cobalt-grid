@@ -406,6 +406,36 @@ describe('context menu', () => {
   });
 });
 
+describe('change sources', () => {
+  const sources = (el: CobaltGridElement<Row>) => {
+    const seen: string[] = [];
+    el.addEventListener('cobalt-cells-changed', (e) => seen.push((e as CustomEvent).detail.source));
+    return seen;
+  };
+
+  it('reports cut as cut, and Delete as clear', () => {
+    const el = mount();
+    const seen = sources(el);
+    click(el, 1, 0);
+    copyEvent(el, 'cut');
+    click(el, 2, 0);
+    press(el, 'Delete');
+    expect(seen).toEqual(['cut', 'clear']);
+  });
+
+  it('reports a formula bar edit as formulaBar', async () => {
+    await extrasPart.load();
+    const el = mount(['formula-bar']);
+    await vi.waitFor(() => expect(q(el, '.fbar')).not.toBeNull());
+    const seen = sources(el);
+    click(el, 0, 2);
+    const input = q(el, '.fbar input') as HTMLInputElement;
+    input.value = '50%';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(seen).toEqual(['formulaBar']);
+  });
+});
+
 describe('formula bar', () => {
   it('shows the address and the raw value, and commits on Enter', async () => {
     await extrasPart.load();

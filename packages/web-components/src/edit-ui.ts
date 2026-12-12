@@ -114,7 +114,7 @@ export class EditUi<T extends Record<string, unknown>> {
       },
       onCut: () => {
         const range = ctx.engine.getState().selectionRanges.at(-1);
-        if (range) h.edit.clear([range], 'Cut');
+        if (range) h.edit.clear([range], 'Cut', 'cut');
       },
       onPasteText: (text) => h.edit.pasteText(text),
     });
@@ -514,7 +514,7 @@ export class EditUi<T extends Record<string, unknown>> {
     e.clipboardData?.setData('text/html', selection.copyHtml(range, false));
     const n = normalizeRect(range);
     ctx.emit('cobalt-cut', { text, rows: n.r1 - n.r0 + 1, columns: n.c1 - n.c0 + 1 });
-    edit.clear([range], 'Cut');
+    edit.clear([range], 'Cut', 'cut');
   }
 
   #onPaste(e: ClipboardEvent): void {

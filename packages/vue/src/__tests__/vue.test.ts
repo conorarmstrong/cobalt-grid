@@ -119,6 +119,9 @@ describe('@cobalt-grid/vue', () => {
     expect(JSON.parse(handle.value!.exportJSON())).toHaveLength(2);
     handle.value!.setQuickSearch('Gadgets');
     expect(handle.value!.exportCSV()).not.toContain('Widgets');
+    handle.value!.setQuickSearch('');
+    expect(handle.value!.exportCSV({ delimiter: ';' })).toContain('Name;Qty');
+    expect(JSON.parse(handle.value!.exportJSON({ skipRow: ({ rowIndex }) => rowIndex > 0 }))).toHaveLength(1);
     w.unmount();
   });
 

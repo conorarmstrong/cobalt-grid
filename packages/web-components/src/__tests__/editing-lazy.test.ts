@@ -61,4 +61,17 @@ describe('<cobalt-grid> loading the editing code', () => {
     expect(seen).toEqual([{ rowId: 1, colKey: 'a', value: 'z' }]);
     expect(el.canUndo).toBe(false);
   });
+
+  it('reports the real change for an edit made before the code has arrived', async () => {
+    const { mount } = await fresh();
+    const el = mount();
+    const changed: unknown[] = [];
+    el.addEventListener('cobalt-cells-changed', (e) => changed.push((e as CustomEvent).detail));
+    const cell = el.shadowRoot!.querySelector<HTMLElement>('.row[data-ri="0"] .cell')!;
+    cell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const input = cell.querySelector('input')!;
+    input.value = 'z';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(changed).toEqual([{ changes: [{ rowId: 1, colKey: 'a', before: 'x', after: 'z' }], source: 'edit' }]);
+  });
 });
