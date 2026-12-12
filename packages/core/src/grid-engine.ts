@@ -3386,11 +3386,20 @@ export class GridEngine<T = Record<string, unknown>> {
     maxSelectedCells?: number | null;
   }): void {
     let changed = false;
-    if ('groupSelectsChildren' in options) this.#groupSelectsChildren = options.groupSelectsChildren === true;
-    if ('selectAllScope' in options) this.#selectAllScope = normaliseSelectAllScope(options.selectAllScope);
+    if ('groupSelectsChildren' in options) {
+      const next = options.groupSelectsChildren === true;
+      if (next !== this.#groupSelectsChildren) changed = true;
+      this.#groupSelectsChildren = next;
+    }
+    if ('selectAllScope' in options) {
+      const next = normaliseSelectAllScope(options.selectAllScope);
+      if (next !== this.#selectAllScope) changed = true;
+      this.#selectAllScope = next;
+    }
     if ('isRowSelectable' in options && (options.isRowSelectable ?? null) !== this.#rowSelectableFn) {
       this.#rowSelectableFn = options.isRowSelectable ?? null;
       this.#selectableVersion++;
+      changed = true;
     }
     if ('maxSelectedRows' in options) {
       const nextMaxRows = normaliseSelectionLimit(options.maxSelectedRows);
@@ -3414,6 +3423,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const mode = options.selectionMode === 'single' ? 'single' : 'multiple';
     if ('selectionMode' in options && mode !== this.#selectionMode) {
       this.#selectionMode = mode;
+      changed = true;
     }
     const rowLimit = this.#effectiveMaxSelectedRows();
     if (rowLimit !== null && this.#state.selectedRowIds.size > rowLimit) {
