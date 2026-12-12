@@ -235,6 +235,8 @@ export class GridEngine<T = Record<string, unknown>> {
   #getRowId?: (data: T, index: number) => RowId;
   #strictRowKeys: boolean;
   #deferReordering: boolean;
+  /** Rows put back by undo or redo during a hold, waiting to be placed by the sort */
+  #returning = new Set<RowId>();
   #holdRowsWhileEditing: boolean;
   /** Held row order, or null when rows sort and filter freely */
   #held: OrderHold<T> | null = null;
@@ -1538,8 +1540,16 @@ export class GridEngine<T = Record<string, unknown>> {
     let sorted: GridRow<T>[];
     if (hold) {
       // The held view is built apart from the memoised stages and never writes to them
-      sorted = filtered = heldRows(hold, s.rawRows, this.#getRowIndexMap(), (rows) =>
-        this.#filterRowsNow(rows)
+      const sortModel = s.sortModel;
+      sorted = filtered = heldRows(
+        hold,
+        s.rawRows,
+        this.#getRowIndexMap(),
+        (rows) => this.#filterRowsNow(rows),
+        // sortRows is stable, so the returning row comes first only when it sorts strictly before
+        sortModel.length > 0 && this.#returning.size > 0
+          ? { ids: this.#returning, sortsBefore: (row, held) => sortRows([held, row], s.columns, sortModel)[0] === row }
+          : undefined
       );
     } else {
       ({ filtered, sorted } = this.#runFilterSort());
@@ -2220,9 +2230,11 @@ export class GridEngine<T = Record<string, unknown>> {
       added.push({ row, index: at });
     }
     this.#state.rawRows = next;
+    if (this.#held && (source === 'undo' || source === 'redo')) for (const a of added) this.#returning.add(a.row.id);
     const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(next));
     this.#touchData();
     this.recompute(true, colsUpdated ? 'all' : 'rows');
+    this.#returning.clear();
     this.#emitRowsChanged({ source, added, removed: [], moved: [], replaced: [] });
   }
 

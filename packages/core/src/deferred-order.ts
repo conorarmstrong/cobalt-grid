@@ -74,7 +74,13 @@ export function heldRows<T>(
   hold: OrderHold<T>,
   raw: GridRow<T>[],
   index: Map<RowId, number>,
-  filterNew: (rows: GridRow<T>[]) => GridRow<T>[]
+  filterNew: (rows: GridRow<T>[]) => GridRow<T>[],
+  /**
+   * Rows put back by undo or redo, with a test for whether `row` sorts before `held`. Given while a
+   * sort is on. A returning row goes to its sorted place, since its raw position says nothing. A new
+   * row still goes after the row before it in raw order. Ids are taken out of `returning` once placed.
+   */
+  returning?: { ids: Set<RowId>; sortsBefore: (row: GridRow<T>, held: GridRow<T>) => boolean }
 ): GridRow<T>[] {
   if (hold.memoRows && hold.memoRaw === raw) return hold.memoRows;
 
@@ -97,8 +103,18 @@ export function heldRows<T>(
     for (const r of fresh) hold.known.add(r.id);
     const passing = new Set<RowId>();
     for (const r of filterNew(fresh)) passing.add(r.id);
+    const back = new Set<RowId>();
+    if (returning) {
+      for (const id of passing) if (returning.ids.has(id)) back.add(id);
+      for (const id of back) passing.delete(id);
+    }
     if (passing.size > 0) hold.order = placeNew(hold.order, raw, passing);
+    if (back.size > 0) hold.order = placeSorted(hold.order, raw, index, back, hold.changed, returning!.sortsBefore);
     for (const id of passing) hold.changed.add(id);
+    for (const id of back) {
+      hold.changed.add(id);
+      returning!.ids.delete(id);
+    }
   }
 
   const rows: GridRow<T>[] = [];
@@ -109,6 +125,41 @@ export function heldRows<T>(
   hold.memoRaw = raw;
   hold.memoRows = rows;
   return rows;
+}
+
+/**
+ * Insert rows where the sort puts them among the held rows, found by binary search on current
+ * values. Held rows that are gone, or whose values were changed during the hold, sit out of
+ * sorted order, so only the others are compared. A row equal to held ones goes after them.
+ */
+function placeSorted<T>(
+  order: RowId[],
+  raw: GridRow<T>[],
+  index: Map<RowId, number>,
+  added: Set<RowId>,
+  changed: Set<RowId>,
+  sortsBefore: (row: GridRow<T>, held: GridRow<T>) => boolean
+): RowId[] {
+  const out = order.slice();
+  const rowOf = (id: RowId) => {
+    const at = index.get(id);
+    return at === undefined ? undefined : raw[at];
+  };
+  for (const id of added) {
+    const row = rowOf(id);
+    if (!row) continue;
+    const comparable: number[] = [];
+    for (let i = 0; i < out.length; i++) if (!changed.has(out[i]) && index.has(out[i])) comparable.push(i);
+    let lo = 0;
+    let hi = comparable.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (sortsBefore(row, rowOf(out[comparable[mid]])!)) hi = mid;
+      else lo = mid + 1;
+    }
+    out.splice(lo < comparable.length ? comparable[lo] : out.length, 0, id);
+  }
+  return out;
 }
 
 /**

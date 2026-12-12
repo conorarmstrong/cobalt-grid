@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GridEngine, type GridRow } from '@cobalt-grid/core';
 import { CobaltGrid, type CobaltGridApi } from '../components/CobaltGrid.js';
+import { useCobaltGrid, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { selectionSummary, useRowSelection, type RowSelection } from '../components/grid/rowSelection.js';
 
 type Rec = { id: number; n: number };
@@ -128,5 +129,37 @@ describe('smart fill (#10)', () => {
     });
     expect(result?.applied).toBe(0);
     expect(api.engine.canUndo()).toBe(false);
+  });
+
+  it('reads and writes the live order when rows move before React renders', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    live.push({ root, container });
+    const hook = { current: undefined as unknown as UseCobaltGridResult<Rec> };
+    const rows = ['a', 'b', 'c', 'd'].map((id, i) => ({ id, n: i + 1, v: id.toUpperCase() })) as unknown as Rec[];
+    const columns = [
+      { key: 'n', title: 'N', dataType: 'number' as const },
+      { key: 'v', title: 'V', editable: true },
+    ];
+    function Probe() {
+      hook.current = useCobaltGrid<Rec>({ rows, columns, getRowId: (d) => (d as unknown as { id: string }).id });
+      return null;
+    }
+    act(() => root.render(<Probe />));
+    const one = { start: { rowIndex: 0, colIndex: 1 }, end: { rowIndex: 0, colIndex: 1 } };
+    await act(async () => {
+      hook.current.applySmartFill(one, one);
+      await new Promise((r) => setTimeout(r, 200));
+    });
+    const rendered = hook.current;
+    act(() => {
+      // Both in one turn, through the rendered result: the sort has not been rendered when the fill runs
+      rendered.engine.setSortModel([{ colKey: 'n', direction: 'desc' }]);
+      rendered.applySmartFill(one, { start: { rowIndex: 1, colIndex: 1 }, end: { rowIndex: 1, colIndex: 1 } });
+    });
+    const v = (id: string) => (rendered.engine.getRowById(id)!.data as Record<string, unknown>).v;
+    expect(v('c')).toBe('D');
+    expect(v('b')).toBe('B');
   });
 });

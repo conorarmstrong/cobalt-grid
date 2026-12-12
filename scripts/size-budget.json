@@ -10,8 +10,8 @@
     "maxLeak": 2200
   },
   "core": {
-    "minified": 382000,
-    "gzip": 130000
+    "minified": 386000,
+    "gzip": 132000
   },
   "react": {
     "minified": 800000,

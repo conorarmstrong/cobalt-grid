@@ -281,4 +281,37 @@ describe('rows re-inserted during a hold', () => {
     e.removeRows([edited]);
     expect(e.getState().reorderHeldCount).toBe(0);
   });
+
+  it('puts a row deleted before the hold started back in its sorted place', () => {
+    const e = new GridEngine<Rec>({
+      columns: cols,
+      rows: [{ id: 'a', n: 1 }, { id: 'b', n: 2 }, { id: 'c', n: 3 }, { id: 'd', n: 4 }],
+      getRowId: (d) => d.id as string,
+      sortModel: [{ colKey: 'n', direction: 'desc' }],
+      deferReordering: true,
+    });
+    const b = e.getState().rawRows[1];
+    e.removeRows(['b']);
+    e.updateCell('d', 'n', 0);
+    expect(ids(e)).toEqual(['d', 'c', 'a']);
+    e.insertRows([{ row: b, index: 1 }], 'undo');
+    expect(ids(e)).toEqual(['d', 'c', 'b', 'a']);
+  });
+
+  it('does the same under a filter', () => {
+    const e = new GridEngine<Rec>({
+      columns: cols,
+      rows: [{ id: 'a', n: 1 }, { id: 'b', n: 2 }, { id: 'c', n: 3 }, { id: 'd', n: 4 }],
+      getRowId: (d) => d.id as string,
+      sortModel: [{ colKey: 'n', direction: 'desc' }],
+      filters: [{ colKey: 'n', operator: 'gt', value: 1 }],
+      deferReordering: true,
+    });
+    const c = e.getState().rawRows[2];
+    e.removeRows(['c']);
+    e.updateCell('d', 'n', -5);
+    e.insertRows([{ row: c, index: 2 }], 'undo');
+    expect(ids(e)).toEqual(['d', 'c', 'b']);
+  });
 });
+
