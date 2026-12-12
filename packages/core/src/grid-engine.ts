@@ -1988,9 +1988,15 @@ export class GridEngine<T = Record<string, unknown>> {
     const dates = new Map<unknown, Date>();
     let hasBlank = false;
     const rows = this.#state.rawRows;
+    const hidden = this.#state.hiddenRowIds;
+    const customBlank = col.isBlank ?? col.filterParams?.isBlank ?? this.#state.filterOptions?.isBlank;
     for (let i = 0; i < rows.length && seen.size + dates.size < limit; i++) {
+      if (hidden.size > 0 && hidden.has(rows[i].id)) continue;
       const v = getCellValue(rows[i], col);
-      if (v === null || v === undefined || v === '' || v !== v) hasBlank = true;
+      const blank = customBlank
+        ? customBlank(v)
+        : v === null || v === undefined || v === '' || v !== v;
+      if (blank) hasBlank = true;
       else if (v instanceof Date) {
         const key = filterValueKey(v, col);
         if (!Number.isNaN(v.getTime()) && !dates.has(key)) dates.set(key, v);
@@ -1998,7 +2004,11 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     const collator = naturalCollator(col.locale, col.sortCollation);
     const out: unknown[] = Array.from(seen).sort((a, b) =>
-      typeof a === 'number' && typeof b === 'number' ? a - b : collator.compare(String(a), String(b))
+      typeof a === 'number' && typeof b === 'number'
+        ? a - b
+        : typeof a === 'bigint' && typeof b === 'bigint'
+          ? a < b ? -1 : a > b ? 1 : 0
+          : collator.compare(String(a), String(b))
     );
     out.push(...Array.from(dates.values()).sort((a, b) => a.getTime() - b.getTime()));
     if (hasBlank) out.unshift(null);

@@ -2456,7 +2456,7 @@ The React grid does not use the dependency graph. It evaluates each visible cell
 | `computeSelectionStats(ranges, getValue)` | Returns `{ count, numericCount, sum, avg, min, max }`. Overlapping ranges count each cell once. |
 | `computeSmartFill(sourceRange, targetRange, getValue, rule?)` | Returns `FillCellResult[]` (`{ rowIndex, colIndex, value }`). Continues numeric progressions, ISO dates and `Date` values (daily or monthly), weekday and month names, text with a trailing number, and shifts relative formula references. Anything else repeats the source cyclically. `rule` is a `FillRule`, asked first for each cell. |
 | `serializeRangeToTSV(range, getValue, headers?)` | Tab-separated text with Excel-style quoting. |
-| `extractRangeValues(range, getValue, options?)` | Reads a rectangular range as a 2D `unknown[][]` array. `ExtractRangeValuesOptions` is `{ headers?: readonly string[]; maxRowIndex?: number; maxColIndex?: number }`. |
+| `extractRangeValues(range, getValue, options?)` | Reads a rectangular range as a 2D `unknown[][]` array. `ExtractRangeValuesOptions` is `{ headers?: string[]; rowCount?: number; colCount?: number }`. |
 | `isColumnFormulaEnabled(column, gridFormulas?)` | Returns whether formulas are enabled for `column` given `gridFormulas` (default `true`). |
 | `parseClipboardMatrix(text)` | Parses quoted tab-separated text into `string[][]`. |
 | `isUnreadableEntry(value, column)` | True when a number or date column holds text that could not be read as one. Formulas, empty text and values that are not text give false. |
@@ -3627,7 +3627,7 @@ Types exported from `@cobalt-grid/core` that appear in the signatures above.
 | `SortSensitivity` | `'base' \| 'accent' \| 'case' \| 'variant'` | `SortCollationOptions.sensitivity`. |
 | `SortCollationOptions` | `{ sensitivity?: SortSensitivity; caseFirst?: 'upper' \| 'lower' \| 'false'; ignorePunctuation?: boolean; numeric?: boolean }` | `ColumnDef.sortCollation`. |
 | `IsBlankFn` | `(value: unknown) => boolean` | Custom blank predicate for `GridOptions.isBlank`, `ColumnDef.isBlank` and `FilterParams.isBlank`. |
-| `RangeValuesOptions<T>` | `{ formatted?: boolean; includeHeaders?: boolean; raw?: boolean; getValue?: (rowIndex: number, colIndex: number, row: GridRow<T>, col: ColumnDef<T>) => unknown }` | Options for `engine.getRangeValues` and `api.getRangeValues`. |
+| `RangeValuesOptions<T>` | `{ formatted?: boolean; includeHeaders?: boolean; raw?: boolean; getValue?: (row: GridRow<T>, col: ColumnDef<T>, rowIndex: number, colIndex: number) => unknown }` | Options for `engine.getRangeValues` and `api.getRangeValues`. |
 | `RowsChangedListener<T>` | `(event: RowsChangedEvent<T>) => void` | The argument of `engine.onRowsChanged`. |
 | `CellCoord` | `{ col, row, absCol?, absRow? }`, zero-based | `parseCellRef` and `formatCellRef`. `absCol` and `absRow` mark `$` references. |
 | `NormalizedRange` | `{ minRow, maxRow, minCol, maxCol }` | Returned by `normalizeRange`. |

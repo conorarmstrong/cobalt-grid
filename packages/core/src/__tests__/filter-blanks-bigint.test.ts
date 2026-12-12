@@ -348,4 +348,22 @@ describe('7.228 — BigInt and large whole-number filtering', () => {
     expect(compareNumericValues(9007199254740993n, 9007199254740992)).toBe(1);
     expect(compareNumericValues(9007199254740992, 9007199254740993n)).toBe(-1);
   });
+
+  it('getDistinctValues respects hiddenRowIds, custom isBlank, and numeric BigInt order', () => {
+    const engine = new GridEngine({
+      columns: [
+        { key: 'tag', title: 'Tag', isBlank: (v) => v == null || v === '' || v === 'N/A' },
+        { key: 'big', title: 'Big', dataType: 'bigint' },
+      ],
+      rows: [
+        { id: 1, tag: 'N/A', big: -2n },
+        { id: 2, tag: 'alpha', big: -10n },
+        { id: 3, tag: 'secret', big: 9007199254740995n },
+        { id: 4, tag: 'beta', big: 9007199254740993n },
+      ],
+      hiddenRowIds: [3],
+    });
+    expect(engine.getDistinctValues('tag')).toEqual([null, 'alpha', 'beta']);
+    expect(engine.getDistinctValues('big')).toEqual([-10n, -2n, 9007199254740993n]);
+  });
 });
