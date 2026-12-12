@@ -74,3 +74,25 @@ describe('setRows selection', () => {
     expect(e.getState().selectedRowIds.has('a')).toBe(true);
   });
 });
+
+describe('auto ids skip explicit keys later in the same batch', () => {
+  it('flat rows', () => {
+    const e = new GridEngine<Record<string, unknown>>({
+      rows: [{ name: 'auto' }, { id: 'row-0', name: 'explicit' }],
+      columns: [{ key: 'name', title: 'Name' }],
+    });
+    const ids = e.getState().rawRows.map((r) => r.id);
+    expect(new Set(ids).size).toBe(2);
+    expect(ids).toContain('row-0');
+  });
+
+  it('nested tree rows', () => {
+    const e = new GridEngine<Record<string, unknown>>({
+      rows: [{ name: 'p', children: [{ name: 'auto' }] }, { id: 'row-1', name: 'explicit' }],
+      columns: [{ key: 'name', title: 'Name' }],
+      treeData: { enabled: true, childrenField: 'children' },
+    });
+    const ids = e.getState().rawRows.map((r) => r.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});

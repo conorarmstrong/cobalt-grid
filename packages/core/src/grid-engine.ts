@@ -647,6 +647,31 @@ export class GridEngine<T = Record<string, unknown>> {
     return id;
   }
 
+  /** Adds every explicit key in a batch to `taken`, so an auto id never claims a key that comes later */
+  #takeExplicitKeys(items: Array<T | GridRow<T>>, taken: Set<RowId>, treeConfig?: TreeDataConfig<T>): void {
+    const idField = treeConfig?.idField;
+    const seen = new WeakSet<object>();
+    const stack = [...items];
+    while (stack.length > 0) {
+      const item = stack.pop()!;
+      if (item !== null && typeof item === 'object') {
+        if (seen.has(item)) continue;
+        seen.add(item);
+      }
+      let data: unknown = item;
+      if (isGridRow<T>(item)) {
+        taken.add(item.id);
+        data = item.data;
+      } else {
+        const record = item as Record<string, unknown>;
+        const key = (idField ? record?.[idField] : undefined) ?? record?.id;
+        if (key !== undefined && key !== null) taken.add(key as RowId);
+      }
+      const kids = treeConfig ? getNestedChildren(data as T, treeConfig) : undefined;
+      if (kids) stack.push(...kids);
+    }
+  }
+
   #normalizeRows(
     items: Array<T | GridRow<T>>,
     kindOverride?: GridRow<T>['kind'],
@@ -661,6 +686,7 @@ export class GridEngine<T = Record<string, unknown>> {
       const seenData = new WeakSet<object>();
       let nextIndex = indexOffset;
       const taken = new Set<RowId>();
+      let scanned = false;
       const floor = { next: indexOffset };
       const stack: Array<{ item: T | GridRow<T>; parentId: RowId | null }> = [];
       for (let i = items.length - 1; i >= 0; i--) {
@@ -679,6 +705,10 @@ export class GridEngine<T = Record<string, unknown>> {
             ? this.#getRowId(item, index)
             : (((idField ? record[idField] : undefined) ?? record.id) as RowId | undefined);
           if (strict && isMissingKey(rawKey)) throw this.#missingKeyError(index);
+          if (!this.#getRowId && (rawKey === undefined || rawKey === null) && !scanned) {
+            scanned = true;
+            this.#takeExplicitKeys(items, taken, treeConfig);
+          }
           const id = this.#getRowId || (rawKey !== undefined && rawKey !== null) ? (rawKey as RowId) : this.#autoId(index, taken, existing, floor);
           row = {
             id,
@@ -706,6 +736,7 @@ export class GridEngine<T = Record<string, unknown>> {
     }
 
     const taken = new Set<RowId>();
+    let scanned = false;
     const floor = { next: indexOffset + items.length };
     const mapped = items.map((item, i) => {
       const index = i + indexOffset;
@@ -717,6 +748,10 @@ export class GridEngine<T = Record<string, unknown>> {
       const record = item as Record<string, unknown>;
       const key = this.#getRowId ? this.#getRowId(item, index) : (record.id as RowId | undefined);
       if (strict && isMissingKey(key)) throw this.#missingKeyError(index);
+      if (!this.#getRowId && (key === undefined || key === null) && !scanned) {
+        scanned = true;
+        this.#takeExplicitKeys(items, taken);
+      }
       const id = this.#getRowId ? key as RowId : key ?? this.#autoId(index, taken, existing, floor);
       taken.add(id);
       return {
