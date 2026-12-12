@@ -505,3 +505,39 @@ describe('dev warnings for nested-list treeData', () => {
     expect(joined).not.toContain('`treeData` is on');
   });
 });
+
+describe('single cell edit with a tree filter', () => {
+  const rows: OrgNode[] = [
+    { id: 'p', parent: null, name: 'Keep', role: 'a', budget: 1 },
+    { id: 'o', parent: null, name: 'Other', role: 'a', budget: 1 },
+    { id: 'c', parent: 'p', name: 'Child', role: 'a', budget: 1 },
+  ];
+  const cols: ColumnDef<OrgNode>[] = [...columns, { key: 'parent', title: 'Parent', dataType: 'text' }];
+
+  it('re-runs the tree filter when the parent field is edited', () => {
+    const engine = new GridEngine<OrgNode>({
+      rows,
+      columns: cols,
+      treeData: { enabled: true, idField: 'id', parentIdField: 'parent', filterMode: 'includeChildren' },
+    });
+    engine.registerPipelineHook(createEnterprisePipelineHook<OrgNode>());
+    engine.setColumnFilter({ colKey: 'name', operator: 'equals', value: 'Keep' });
+    expect(rowIds(engine)).toEqual(['p', 'c']);
+    engine.updateCell('c', 'parent', 'o');
+    expect(rowIds(engine)).toEqual(['p']);
+  });
+
+  it('re-runs a custom filter test that reads another column of the row', () => {
+    const engine = new GridEngine<OrgNode>({
+      rows,
+      columns: [
+        { key: 'name', title: 'Name', dataType: 'text', filterOperators: [{ key: 'byRole', label: 'By role', test: (_v, arg, row) => row.data.role === arg }] },
+        ...cols.slice(1),
+      ],
+    });
+    engine.setColumnFilter({ colKey: 'name', operator: 'byRole', value: 'a' });
+    expect(engine.getState().visibleRows.length).toBe(3);
+    engine.updateCell('c', 'role', 'b');
+    expect(engine.getState().visibleRows.map((r) => r.id)).toEqual(['p', 'o']);
+  });
+});
