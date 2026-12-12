@@ -1324,6 +1324,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     t,
   });
   const openRecord = recordForm.open;
+  // The api reads these when it runs, so a new `localeText` object each render does not remake it
+  const openRecordRef = useRef(openRecord);
+  openRecordRef.current = openRecord;
 
   // ---------- Clipboard ----------
   // The clipboard hooks are read when they run, so a new function each render does not remake the callbacks
@@ -1562,6 +1565,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const contextRef = useRef(context);
   contextRef.current = context;
 
+  const exportAsRef = useRef(exportAs);
+  exportAsRef.current = exportAs;
+  const rtlRef = useRef(rtl);
+  rtlRef.current = rtl;
+
   // ---------- Cell positions ----------
   const fullWidthRender = props.renderFullWidthRow;
   const fullWidthTest = props.isFullWidthRow;
@@ -1576,12 +1584,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       right: box.right,
       top: box.top,
       scale: drawnScale(el),
-      rtl,
+      rtl: rtlRef.current,
       clientWidth: el.clientWidth,
       header: chromeRef.current.header,
       bodyHeight: s.bodyViewHeight,
       scrollTop: s.scaled ? s.virtualTop : el.scrollTop,
-      scrollLeft: toLogicalScrollLeft(el.scrollLeft, rtl, el),
+      scrollLeft: toLogicalScrollLeft(el.scrollLeft, rtlRef.current, el),
       layout: layoutRef.current,
       rowCount: stateRef.current.visibleRows.length,
       rowOffset: (i) => virt.getRowOffset(i),
@@ -1592,7 +1600,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return Boolean(row) && row.kind !== 'detail' && !(row.kind !== 'group' && !row.total && fullWidthRender && fullWidthTest?.(row));
       },
     };
-  }, [engine, rtl, fullWidthRender, fullWidthTest]);
+  }, [engine, fullWidthRender, fullWidthTest]);
   const locate = (rowIndex: number, colIndex: number): CellLocation | null => {
     const s = stateRef.current;
     const row = s.visibleRows[rowIndex];
@@ -1608,14 +1616,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         const el = viewportRef.current;
         if (!el) return { top: 0, left: 0 };
         const s = scaleRef.current;
-        return { top: s.scaled ? el.scrollTop * s.scaleRatio : el.scrollTop, left: toLogicalScrollLeft(el.scrollLeft, rtl, el) };
+        return { top: s.scaled ? el.scrollTop * s.scaleRatio : el.scrollTop, left: toLogicalScrollLeft(el.scrollLeft, rtlRef.current, el) };
       },
       scrollTo: ({ top, left }: Partial<ScrollPosition>) => {
         const el = viewportRef.current;
         if (!el) return;
         const s = scaleRef.current;
         if (top !== undefined && Number.isFinite(top)) el.scrollTop = Math.max(0, s.scaled ? top / s.scaleRatio : top);
-        if (left !== undefined && Number.isFinite(left)) el.scrollLeft = toNativeScrollLeft(Math.max(0, left), rtl, el);
+        if (left !== undefined && Number.isFinite(left)) el.scrollLeft = toNativeScrollLeft(Math.max(0, left), rtlRef.current, el);
       },
       scrollToRow: (rowIndex: number, align: 'start' | 'nearest' = 'start') => {
         const el = viewportRef.current;
@@ -1642,15 +1650,15 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         if ((mode ?? engine.getFitColumns() ?? 'width') === 'width') engine.fitColumnsToWidth();
         else autoSizeColumns(undefined, true);
       },
-      exportAs,
+      exportAs: (format: ExportFormat, filenameOrOptions?: string | ExportOptions) => exportAsRef.current(format, filenameOrOptions),
       startEditing: (rowIndex: number, colIndex: number) => startEditing(rowIndex, colIndex),
       stopEditing: (cancel?: boolean) => editingRef.current?.stop(cancel === true) ?? true,
       getEditingCell: () => {
         const cell = engine.getState().editingCell;
         return cell ? { rowIndex: cell.rowIndex, colIndex: cell.colIndex, rowId: cell.rowId, colKey: cell.colKey } : null;
       },
-      editRecord: (rowId: RowId) => openRecord({ mode: 'edit', rowId }),
-      addRecord: (defaults?: Partial<T>) => openRecord({ mode: 'add', defaults }),
+      editRecord: (rowId: RowId) => openRecordRef.current({ mode: 'edit', rowId }),
+      addRecord: (defaults?: Partial<T>) => openRecordRef.current({ mode: 'add', defaults }),
       setZoom,
       focus: focusGrid,
       find: (text: string) => findRef.current.find(text),
@@ -1685,7 +1693,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return prop in obj || prop in hookRef.current;
       },
     }) as unknown as CobaltGridApi<T>;
-  }, [autoSizeColumns, cellFrame, engine, exportAs, flashCells, focusGrid, openRecord, panelApi, rtl, scrollToCell, setZoom, startEditing]);
+  }, [autoSizeColumns, cellFrame, engine, flashCells, focusGrid, panelApi, scrollToCell, setZoom, startEditing]);
 
   const readyFired = useRef(false);
   useEffect(() => {
