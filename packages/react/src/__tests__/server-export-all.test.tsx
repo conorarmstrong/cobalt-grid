@@ -87,3 +87,13 @@ it('writes no file when stopped or when a block fails', async () => {
   expect(await csv(() => api.current!.exportAs('csv', { allFromServer: true }))).toEqual([]);
   expect(el.textContent).toContain('offline');
 });
+
+it('asks onBeforeExport before the server fetch and does not fetch when it says no', async () => {
+  const onBeforeExport = vi.fn(() => false);
+  const { api } = mount({ exportAllFromServer: true, onBeforeExport });
+  await wait();
+  getRows.mockClear();
+  expect(await csv(() => api.current!.exportAs('csv'))).toEqual([]);
+  expect(onBeforeExport).toHaveBeenCalledTimes(1);
+  expect(getRows).not.toHaveBeenCalled();
+});
