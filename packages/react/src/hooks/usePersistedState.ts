@@ -22,6 +22,19 @@ export interface PersistStateOptions {
   onRestore?: (report: RestoreReport) => void;
 }
 
+/** A bigint filter value is saved as `{ $bigint: "123" }`, since JSON cannot hold one. */
+const replace = (_k: string, v: unknown): unknown => (typeof v === 'bigint' ? { $bigint: v.toString() } : v);
+const revive = (_k: string, v: unknown): unknown => {
+  if (v && typeof v === 'object' && Object.keys(v).length === 1 && typeof (v as { $bigint?: unknown }).$bigint === 'string') {
+    try {
+      return BigInt((v as { $bigint: string }).$bigint);
+    } catch {
+      return v;
+    }
+  }
+  return v;
+};
+
 function defaultStorage(): StateStorage | null {
   try {
     return typeof window === 'undefined' ? null : window.localStorage;
@@ -68,7 +81,7 @@ export function PersistState<T>({ engine, option }: { engine: GridEngine<T>; opt
       const saved = store.getItem(key);
       if (saved) {
         last = saved;
-        const report = engine.restoreState(JSON.parse(saved) as Partial<SerializedGridState>);
+        const report = engine.restoreState(JSON.parse(saved, revive) as Partial<SerializedGridState>);
         onRestoreRef.current?.(report);
       }
     } catch {
@@ -79,7 +92,7 @@ export function PersistState<T>({ engine, option }: { engine: GridEngine<T>; opt
     const save = () => {
       timer = undefined;
       try {
-        const text = JSON.stringify(engine.serializeState());
+        const text = JSON.stringify(engine.serializeState(), replace);
         if (text === last) return;
         store.setItem(key, text);
         last = text;

@@ -3391,7 +3391,10 @@ export class GridEngine<T = Record<string, unknown>> {
       this.#selectableVersion++;
     }
     if ('maxSelectedRows' in options) {
-      this.#maxSelectedRows = normaliseSelectionLimit(options.maxSelectedRows);
+      const nextMaxRows = normaliseSelectionLimit(options.maxSelectedRows);
+      // A new limit changes what select-all covers, so a view of it must refresh
+      if (nextMaxRows !== this.#maxSelectedRows) changed = true;
+      this.#maxSelectedRows = nextMaxRows;
     }
     if ('maxSelectedCells' in options) {
       const nextMaxCells = normaliseSelectionLimit(options.maxSelectedCells);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type {
   GridEngine,
   GridSelectorEqualityFn,
@@ -16,43 +16,27 @@ export function useGridSelector<T, R>(
   selector: GridStateSelector<T, R>,
   equalityFn: GridSelectorEqualityFn<R> = Object.is
 ): R {
-  const selectorRef = useRef(selector);
-  selectorRef.current = selector;
-  const equalityRef = useRef(equalityFn);
-  equalityRef.current = equalityFn;
+  // The memo lives in the closure, so a render that is abandoned leaves nothing behind
+  const getSnapshot = useMemo(() => {
+    let hasMemo = false;
+    let memoState: unknown;
+    let memoValue: R;
+    return (): R => {
+      const state = engine.getState();
+      if (hasMemo && Object.is(state, memoState)) return memoValue;
+      const next = selector(state);
+      if (hasMemo && equalityFn(next, memoValue)) {
+        memoState = state;
+        return memoValue;
+      }
+      hasMemo = true;
+      memoState = state;
+      memoValue = next;
+      return next;
+    };
+  }, [engine, selector, equalityFn]);
 
-  const cacheRef = useRef<{ engine: GridEngine<T>; hasValue: boolean; value: R }>({
-    engine,
-    hasValue: false,
-    value: undefined as R,
-  });
-
-  const getSnapshot = useCallback((): R => {
-    const next = selectorRef.current(engine.getState());
-    const cache = cacheRef.current;
-    if (cache.hasValue && cache.engine === engine && equalityRef.current(next, cache.value)) {
-      return cache.value;
-    }
-    cache.engine = engine;
-    cache.hasValue = true;
-    cache.value = next;
-    return next;
-  }, [engine]);
-
-  const subscribe = useCallback(
-    (onStoreChange: () => void) =>
-      engine.subscribe((state) => {
-        const next = selectorRef.current(state);
-        const cache = cacheRef.current;
-        if (!cache.hasValue || cache.engine !== engine || !equalityRef.current(next, cache.value)) {
-          cache.engine = engine;
-          cache.hasValue = true;
-          cache.value = next;
-          onStoreChange();
-        }
-      }),
-    [engine]
-  );
+  const subscribe = useCallback((onStoreChange: () => void) => engine.subscribe(() => onStoreChange()), [engine]);
 
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
