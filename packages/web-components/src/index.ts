@@ -1747,6 +1747,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     // An editor whose cell was recycled or scrolled away is gone, so leave edit mode or the keyboard stays dead
     if (this.#editing && !this.#body.getCellEl(this.#editing.rowIndex, this.#editing.colIndex)?.querySelector('.cell-input')) {
       this.#editing = null;
+      this.engine.setEditingCell(null);
     }
 
     this.#ui?.paint(state);
