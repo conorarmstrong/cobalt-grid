@@ -185,7 +185,7 @@ function exportNow<T>(host: ExportHost<T>, format: ExportFormat, options: Export
     cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() + (s.serverSide.moreRows ? '+' : '') }));
   }
   if (format === 'csv') {
-    downloadBlob(new Blob([texts().exportToCSV(sheetRows, cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
+    downloadBlob(new Blob([texts().exportToCSV(sheetRows, cols, { formatted: true, bom: true, groupHeaders: options.groupHeaders })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
   } else if (format === 'json') {
     downloadBlob(new Blob([texts().exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
   } else if (format === 'xlsx') {

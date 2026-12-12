@@ -833,6 +833,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     gridId,
     rtl,
     fallbackAnchor: () => rootRef.current?.getBoundingClientRect(),
+    history: hook.history,
   });
 
   // ---------- Parts that load when first used ----------

@@ -36,7 +36,7 @@ export interface SheetCtx<T> {
   noteKey: (rowId: RowId, colKey: ColumnKey) => string;
   setDialog: (dialog: SheetDialog | null) => void;
   setNote: (rowId: RowId, colKey: ColumnKey, text: string | null) => void;
-  setMerges: (next: CellMerge[]) => void;
+  setMerges: (next: CellMerge[], label: 'Merge Cells' | 'Unmerge Cells') => void;
   setFormats: (next: ConditionalFormat[]) => void;
 }
 
@@ -54,7 +54,7 @@ export function mergeSelection<T>(c: SheetCtx<T>): boolean {
   if (!b || s.serverSide.enabled) return false;
   const next = mergeBlock(c.merges, s.visibleRows, s.visibleColumns, b);
   if (!next) return false;
-  c.setMerges(next);
+  c.setMerges(next, 'Merge Cells');
   return true;
 }
 
@@ -64,7 +64,7 @@ export function unmergeSelection<T>(c: SheetCtx<T>): boolean {
   if (!b || s.serverSide.enabled) return false;
   const next = unmergeBlock(c.merges, s.visibleRows, s.visibleColumns, b);
   if (next === c.merges) return false;
-  c.setMerges([...next]);
+  c.setMerges([...next], 'Unmerge Cells');
   return true;
 }
 
