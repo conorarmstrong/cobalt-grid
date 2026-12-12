@@ -154,10 +154,31 @@ export interface AutoSizeOptions<T = Record<string, unknown>> {
   measureCell?: (params: AutoSizeCellParams<T>) => number | undefined;
 }
 
+/** Sensitivity level for text sorting: which differences between letters affect sort order. */
+export type SortSensitivity = 'base' | 'accent' | 'case' | 'variant';
+
+/** Per-column text collation options for sorting (forwarded to `Intl.Collator`). */
+export interface SortCollationOptions {
+  /**
+   * Which letter differences affect sort order:
+   * - `'base'` (default): ignores both accents and case (`a` = `á` = `A`)
+   * - `'accent'`: distinguishes accents, ignores case (`a` ≠ `á`, `a` = `A`)
+   * - `'case'`: distinguishes case, ignores accents (`a` ≠ `A`, `a` = `á`)
+   * - `'variant'`: distinguishes both accents and case (`a` ≠ `á`, `a` ≠ `A`)
+   */
+  sensitivity?: SortSensitivity;
+  /** Whether uppercase or lowercase sorts first when case affects order (`'upper'`, `'lower'`, or `'false'`). */
+  caseFirst?: 'upper' | 'lower' | 'false';
+  /** Whether punctuation is ignored during comparison. Default `false`. */
+  ignorePunctuation?: boolean;
+  /** Whether runs of digits are compared numerically (`'2'` before `'10'`). Default `true`. */
+  numeric?: boolean;
+}
+
 export interface ColumnDef<T = Record<string, unknown>> {
   key: ColumnKey;
   title: string;
-  field?: keyof T & string;
+  field?: (keyof T & string) | (string & {});
   dataType?: CellDataType;
   width?: number;
   minWidth?: number;
@@ -203,6 +224,12 @@ export interface ColumnDef<T = Record<string, unknown>> {
   valueFormatter?: (value: unknown, row: GridRow<T>, column: ColumnDef<T>, context?: unknown) => string;
   /** Sort numbers by their absolute value, so -5 comes after 3. Ignored when `comparator` is set. */
   sortByAbs?: boolean;
+  /**
+   * Accent, case and punctuation rules for text sorting on this column, passed to `Intl.Collator`.
+   * Defaults to `{ sensitivity: 'base', numeric: true }` (accent- and case-insensitive natural order).
+   * Ignored when `comparator` is set.
+   */
+  sortCollation?: SortCollationOptions;
   /** Custom sort comparator */
   comparator?: (a: unknown, b: unknown, rowA: GridRow<T>, rowB: GridRow<T>, context?: unknown) => number;
   /** Aggregation function for grouping / pivot / summary */

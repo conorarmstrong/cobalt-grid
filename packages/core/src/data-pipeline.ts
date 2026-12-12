@@ -17,6 +17,7 @@ import { maskText, tagsText } from './cell-content.js';
 import { assertOptionsObject } from './internal/options-guard.js';
 import { MAX_REGEX_TEXT, regexRefusal, type RegexRefusal } from './regex-safety.js';
 import { foldAccents, isRelativeDate, matchesTerms, parseSearchTerms, relativeDateRange, type FilterEnv } from './filter-match.js';
+import { getFieldValue } from './field-path.js';
 import type {
   ColumnDef,
   ColumnFilter,
@@ -26,11 +27,13 @@ import type {
   GridRow,
   PaginationState,
   QuickSearchOptions,
+  SortCollationOptions,
   SortModelItem,
 } from './types.js';
 
 /**
  * Extracts a cell's raw value from a GridRow using valueGetter, field, or key.
+ * Supports dotted paths (e.g. "address.city") and bracket array indices (e.g. "albums[0].title").
  */
 export function getCellValue<T = Record<string, unknown>>(
   row: GridRow<T>,
@@ -44,19 +47,7 @@ export function getCellValue<T = Record<string, unknown>>(
   if (field in data) {
     return data[field];
   }
-  // Support dot-path nested properties (e.g. "address.city")
-  if (field.includes('.')) {
-    const parts = field.split('.');
-    let current: unknown = data;
-    for (const part of parts) {
-      if (current === null || current === undefined || typeof current !== 'object') {
-        return undefined;
-      }
-      current = (current as Record<string, unknown>)[part];
-    }
-    return current;
-  }
-  return undefined;
+  return getFieldValue(data, field);
 }
 
 /**
@@ -748,19 +739,52 @@ const NATURAL_COLLATOR = new Intl.Collator(undefined, {
   sensitivity: 'base',
 });
 
+const MAX_COLLATOR_CACHE = 256;
 const naturalCollators = new Map<string, Intl.Collator>();
 
-/** The natural-order text collator for a locale. Without one it follows the host, as it always did. */
-export function naturalCollator(locale?: string): Intl.Collator {
-  if (!locale) return NATURAL_COLLATOR;
-  let c = naturalCollators.get(locale);
+function isDefaultCollation(options?: SortCollationOptions): boolean {
+  if (!options) return true;
+  return (
+    (options.sensitivity === undefined || options.sensitivity === 'base') &&
+    (options.numeric === undefined || options.numeric === true) &&
+    options.caseFirst === undefined &&
+    !options.ignorePunctuation
+  );
+}
+
+/**
+ * The text collator for a locale and optional per-column collation settings.
+ * Without a locale or custom options it follows the host in natural base-sensitivity order.
+ */
+export function naturalCollator(locale?: string, options?: SortCollationOptions): Intl.Collator {
+  const defaultOpts = isDefaultCollation(options);
+  if (!locale && defaultOpts) return NATURAL_COLLATOR;
+  const sensitivity = options?.sensitivity ?? 'base';
+  const numeric = options?.numeric ?? true;
+  const caseFirst = options?.caseFirst;
+  const ignorePunctuation = options?.ignorePunctuation ?? false;
+  const key = defaultOpts
+    ? locale!
+    : `${locale ?? ''}|${sensitivity}|${numeric ? '1' : '0'}|${caseFirst ?? ''}|${ignorePunctuation ? '1' : '0'}`;
+  let c = naturalCollators.get(key);
   if (!c) {
+    const collatorOpts: Intl.CollatorOptions = {
+      numeric,
+      sensitivity,
+      ...(caseFirst !== undefined ? { caseFirst } : {}),
+      ...(ignorePunctuation ? { ignorePunctuation: true } : {}),
+    };
     try {
-      c = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
+      c = new Intl.Collator(locale, collatorOpts);
     } catch {
-      c = NATURAL_COLLATOR;
+      try {
+        c = new Intl.Collator(undefined, collatorOpts);
+      } catch {
+        c = NATURAL_COLLATOR;
+      }
     }
-    naturalCollators.set(locale, c);
+    if (naturalCollators.size >= MAX_COLLATOR_CACHE) naturalCollators.clear();
+    naturalCollators.set(key, c);
   }
   return c;
 }
@@ -943,7 +967,9 @@ export function sortRows<T = Record<string, unknown>>(
       }
       const order = reps.map((_, i) => i);
       const rankOfSlot = new Float64Array(reps.length);
-      const asciiKeys = buildAsciiNaturalKeys(reps, col.locale);
+      const asciiKeys = isDefaultCollation(col.sortCollation)
+        ? buildAsciiNaturalKeys(reps, col.locale)
+        : null;
       let rank = 0;
       if (asciiKeys) {
         // Plain string comparison on precomputed natural keys: far cheaper than a collator
@@ -953,7 +979,7 @@ export function sortRows<T = Record<string, unknown>>(
           rankOfSlot[order[i]] = rank;
         }
       } else {
-        const collator = naturalCollator(col.locale);
+        const collator = naturalCollator(col.locale, col.sortCollation);
         order.sort((a, b) => defaultCompareValues(reps[a], reps[b], collator));
         for (let i = 0; i < order.length; i++) {
           if (i > 0 && defaultCompareValues(reps[order[i - 1]], reps[order[i]], collator) !== 0) rank++;

@@ -12,6 +12,7 @@ import {
   type FilterRowsOptions,
   type QuickSearchCache,
 } from './data-pipeline.js';
+import { fieldPathsOverlap, setFieldValue } from './field-path.js';
 import { relativeFilterDay } from './relative-day.js';
 import { withContext } from './column-context.js';
 import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
@@ -1609,7 +1610,7 @@ export class GridEngine<T = Record<string, unknown>> {
         if (!Number.isNaN(v.getTime()) && !dates.has(key)) dates.set(key, v);
       } else if (typeof v !== 'object') seen.add(v);
     }
-    const collator = naturalCollator(col.locale);
+    const collator = naturalCollator(col.locale, col.sortCollation);
     const out: unknown[] = Array.from(seen).sort((a, b) =>
       typeof a === 'number' && typeof b === 'number' ? a - b : collator.compare(String(a), String(b))
     );
@@ -2093,23 +2094,7 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     if (col.valueSetter && !raw) return { ...row, data: col.valueSetter(row, value) };
     const field: string = col.field ?? col.key;
-    const data = row.data as Record<string, unknown>;
-    if (!field.includes('.') || field in data) {
-      return { ...row, data: { ...data, [field]: value } as T };
-    }
-    // Dot-path field ("address.city"): copy each level on the way down, then set the leaf
-    const parts = field.split('.');
-    const root: Record<string, unknown> = { ...data };
-    let cursor = root;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const child = cursor[parts[i]];
-      const copy: Record<string, unknown> =
-        child !== null && typeof child === 'object' ? { ...(child as Record<string, unknown>) } : {};
-      cursor[parts[i]] = copy;
-      cursor = copy;
-    }
-    cursor[parts[parts.length - 1]] = value;
-    return { ...row, data: root as T };
+    return { ...row, data: setFieldValue(row.data, field, value) };
   }
 
   /**
@@ -2120,8 +2105,6 @@ export class GridEngine<T = Record<string, unknown>> {
   #editReachesSortOrFilter(col: ColumnDef<T>): boolean {
     const s = this.#state;
     const writtenField = col.field ?? col.key;
-    const overlaps = (a: string, b: string): boolean =>
-      a === b || a.startsWith(b + '.') || b.startsWith(a + '.');
     return (
       Boolean(col.valueSetter) ||
       s.columns.some((cc) => {
@@ -2129,7 +2112,7 @@ export class GridEngine<T = Record<string, unknown>> {
           s.sortModel.some((m) => m.colKey === cc.key) || s.filters.some((f) => f.colKey === cc.key);
         if (!used) return false;
         if (cc.valueGetter || cc.comparator) return true;
-        return overlaps(cc.field ?? cc.key, writtenField);
+        return fieldPathsOverlap(cc.field ?? cc.key, writtenField);
       })
     );
   }

@@ -24,3 +24,4 @@ export * from './internal/lazy-parts.js';
 export { relativeDateRange } from './filter-match.js';
 export { querySignature } from './server-total.js';
 export * from './data-pipeline.js';
+export * from './field-path.js';

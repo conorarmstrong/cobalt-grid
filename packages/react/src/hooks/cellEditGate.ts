@@ -1,4 +1,5 @@
 import { isUnreadableEntry, validateCellValue, type CellChangeSource, type ColumnDef, type GridRow } from '@cobalt-grid/core';
+import { setFieldValue } from '@cobalt-grid/core/internal';
 
 export interface BeforeCellChangeParams<T = Record<string, unknown>> {
   row: GridRow<T>;
@@ -46,7 +47,7 @@ export function candidateRow<T>(row: GridRow<T>, edits: PendingCellEdit<T>[]): G
   for (const e of edits) {
     try {
       if (e.col.valueSetter) data = e.col.valueSetter({ ...row, data } as GridRow<T>, e.value);
-      else data = { ...(data as Record<string, unknown>), [e.col.field ?? e.col.key]: e.value } as T;
+      else data = setFieldValue(data, e.col.field ?? e.col.key, e.value);
     } catch {
       // A setter that cannot run on a copy leaves the row as it was
     }

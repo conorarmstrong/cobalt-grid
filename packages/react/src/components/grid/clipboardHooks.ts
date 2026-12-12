@@ -1,4 +1,5 @@
 import type { CellRange, ColumnDef, GridRow, GridState } from '@cobalt-grid/core';
+import { setFieldValue } from '@cobalt-grid/core/internal';
 
 /** What `processCopyValue` is given for each copied cell. */
 export interface ProcessCopyParams<T = Record<string, unknown>> {
@@ -58,18 +59,5 @@ export function canPasteAddRows<T>(s: GridState<T>): boolean {
 export function writeDraftCell<T>(draft: GridRow<T>, col: ColumnDef<T>, value: unknown): GridRow<T> {
   if (col.valueSetter) return { ...draft, data: col.valueSetter(draft, value) };
   const field: string = col.field ?? col.key;
-  const data = draft.data as Record<string, unknown>;
-  if (!field.includes('.') || field in data) return { ...draft, data: { ...data, [field]: value } as T };
-  const parts = field.split('.');
-  const root: Record<string, unknown> = { ...data };
-  let cursor = root;
-  for (let i = 0; i < parts.length - 1; i++) {
-    const child = cursor[parts[i]];
-    const copy: Record<string, unknown> =
-      child !== null && typeof child === 'object' ? { ...(child as Record<string, unknown>) } : {};
-    cursor[parts[i]] = copy;
-    cursor = copy;
-  }
-  cursor[parts[parts.length - 1]] = value;
-  return { ...draft, data: root as T };
+  return { ...draft, data: setFieldValue(draft.data, field, value) };
 }
