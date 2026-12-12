@@ -1,4 +1,4 @@
-import type { ColumnDef, ColumnFilter, CompoundFilter, GridRow, RowId, SortModelItem } from './types.js';
+import type { ColumnDef, ColumnFilter, CompoundFilter, GridRow, RowId, SortModelItem, TreeDataConfig } from './types.js';
 
 /**
  * A hold on row order and filter membership. While a hold exists, rows keep the
@@ -14,6 +14,8 @@ export interface OrderHold<T> {
   quickSearch: string;
   sortModel: SortModelItem[];
   hiddenRowIds: Set<RowId>;
+  treeEnabled: boolean;
+  treeFilterMode: TreeDataConfig<T>['filterMode'];
   /** Ids of the rows that passed the filter when the hold began, in display order */
   order: RowId[];
   /** Every id seen so far, including rows that were filtered out. Anything else is new. */
@@ -27,17 +29,29 @@ export interface OrderHold<T> {
 export function createHold<T>(
   sorted: GridRow<T>[],
   raw: GridRow<T>[],
-  inputs: Pick<OrderHold<T>, 'columns' | 'filters' | 'compoundFilter' | 'quickSearch' | 'sortModel' | 'hiddenRowIds'>
+  inputs: Pick<OrderHold<T>, 'columns' | 'filters' | 'compoundFilter' | 'quickSearch' | 'sortModel' | 'hiddenRowIds'> & {
+    treeData: Pick<TreeDataConfig<T>, 'enabled' | 'filterMode'>;
+  }
 ): OrderHold<T> {
   const known = new Set<RowId>();
   for (const r of raw) known.add(r.id);
-  return { ...inputs, order: sorted.map((r) => r.id), known, changed: new Set() };
+  const { treeData, ...rest } = inputs;
+  return {
+    ...rest,
+    treeEnabled: treeData.enabled,
+    treeFilterMode: treeData.filterMode,
+    order: sorted.map((r) => r.id),
+    known,
+    changed: new Set(),
+  };
 }
 
 /** True while the inputs the hold was built from are still the current ones. */
 export function holdIsCurrent<T>(
   hold: OrderHold<T>,
-  inputs: Pick<OrderHold<T>, 'columns' | 'filters' | 'compoundFilter' | 'quickSearch' | 'sortModel' | 'hiddenRowIds'>
+  inputs: Pick<OrderHold<T>, 'columns' | 'filters' | 'compoundFilter' | 'quickSearch' | 'sortModel' | 'hiddenRowIds'> & {
+    treeData: Pick<TreeDataConfig<T>, 'enabled' | 'filterMode'>;
+  }
 ): boolean {
   return (
     hold.columns === inputs.columns &&
@@ -45,7 +59,9 @@ export function holdIsCurrent<T>(
     hold.compoundFilter === inputs.compoundFilter &&
     hold.quickSearch === inputs.quickSearch &&
     hold.sortModel === inputs.sortModel &&
-    hold.hiddenRowIds === inputs.hiddenRowIds
+    hold.hiddenRowIds === inputs.hiddenRowIds &&
+    hold.treeEnabled === inputs.treeData.enabled &&
+    hold.treeFilterMode === inputs.treeData.filterMode
   );
 }
 

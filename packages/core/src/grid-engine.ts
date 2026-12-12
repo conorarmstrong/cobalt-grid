@@ -749,6 +749,7 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
 
+    this.#autoRowIndex = Math.max(this.#autoRowIndex, nextIndex);
     return changed ? out : rows;
   }
 
@@ -1377,7 +1378,15 @@ export class GridEngine<T = Record<string, unknown>> {
   #filterRowsNow(rows: GridRow<T>[]): GridRow<T>[] {
     const s = this.#state;
     const source = s.hiddenRowIds.size > 0 ? rows.filter((r) => !s.hiddenRowIds.has(r.id)) : rows;
-    return applyFilters(source, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
+    const filtered = applyFilters(source, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
+    const t = s.treeData;
+    if (!t.enabled || !t.filterMode || t.filterMode === 'strict') return filtered;
+    // Tree filter modes need the whole tree, so match every row, then keep those asked about
+    const all = s.hiddenRowIds.size > 0 ? s.rawRows.filter((r) => !s.hiddenRowIds.has(r.id)) : s.rawRows;
+    const matched = applyFilters(all, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
+    const keep = new Set<RowId>();
+    for (const r of expandTreeFilterMatches(all, matched, t)) keep.add(r.id);
+    return source.filter((r) => keep.has(r.id));
   }
 
   /** The hold if it still applies, otherwise null with the hold dropped */
@@ -2051,7 +2060,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#assertUniqueKeys(normalized);
     this.#held = null;
     this.#state.rawRows = normalized;
-    this.#autoRowIndex = rows.length;
+    this.#autoRowIndex = normalized.length;
     const colsUpdated = this.#autoColumns && normalized.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(normalized));
     this.#devCheck(['rows']);
     // Row data objects are shared with the caller, not copied. A caller that mutated
@@ -2388,6 +2397,15 @@ export class GridEngine<T = Record<string, unknown>> {
     const s = this.#state;
     const nextRows = s.rawRows.slice();
     nextRows[idx] = { ...nextRows[idx], id: newId };
+    for (let i = 0; i < nextRows.length; i++) {
+      if (nextRows[i].parentId === oldId) nextRows[i] = { ...nextRows[i], parentId: newId };
+    }
+    if (s.hiddenRowIds.has(oldId)) {
+      const hidden = new Set(s.hiddenRowIds);
+      hidden.delete(oldId);
+      hidden.add(newId);
+      s.hiddenRowIds = hidden;
+    }
 
     const tree = s.treeData;
     if (tree.enabled && !tree.getDataPath && tree.parentIdField && !tree.idField) {
@@ -3294,9 +3312,22 @@ export class GridEngine<T = Record<string, unknown>> {
     const run = this.#groupRun(row);
     if (!run) return false;
     const members = this.#membersFor();
-    const on = selected ?? this.getGroupSelection(row) !== 'all';
-    const next = new Set(this.#state.selectedRowIds);
     const limit = this.#effectiveMaxSelectedRows();
+    let on = selected;
+    if (on === undefined) {
+      // Select only when a selectable child is unselected and the limit still lets it in
+      on = false;
+      if (limit === null || this.#state.selectedRowIds.size < limit) {
+        for (let i = run[0]; i < run[1]; i++) {
+          const r = members.rows[i];
+          if (this.isRowSelectable(r) && !this.#state.selectedRowIds.has(r.id)) {
+            on = true;
+            break;
+          }
+        }
+      }
+    }
+    const next = new Set(this.#state.selectedRowIds);
     for (let i = run[0]; i < run[1]; i++) {
       const r = members.rows[i];
       if (!this.isRowSelectable(r)) continue;
@@ -3307,6 +3338,7 @@ export class GridEngine<T = Record<string, unknown>> {
         next.delete(r.id);
       }
     }
+    if (next.size === this.#state.selectedRowIds.size && [...next].every((id) => this.#state.selectedRowIds.has(id))) return true;
     this.#state.selectedRowIds = next;
     this.#selectionEpoch++;
     this.#selectionChanged();
@@ -3753,7 +3785,6 @@ export class GridEngine<T = Record<string, unknown>> {
       if (expanded !== this.#state.rawRows) {
         this.#assertUniqueKeys(expanded);
         this.#state.rawRows = expanded;
-        this.#autoRowIndex = Math.max(this.#autoRowIndex, expanded.length);
         this.#touchData();
       }
     }
@@ -4152,7 +4183,9 @@ export class GridEngine<T = Record<string, unknown>> {
           else totals.set(k, fn as AggregationFnName | null);
         }
         this.#aggOverrides = totals;
+        const auto = this.#autoColumns;
         this.setColumns(this.#baseColumns);
+        this.#autoColumns = auto;
       }
     }
 
