@@ -8,6 +8,7 @@ import {
   getCellValue,
   naturalCollator,
   paginateRows,
+  relativeFilterDay,
   sortRows,
   type FilterRowsOptions,
   type QuickSearchCache,
@@ -209,6 +210,7 @@ export class GridEngine<T = Record<string, unknown>> {
     fCompound?: CompoundFilter | null;
     fSearch?: string;
     fOptions?: FilterRowsOptions<T>;
+    fDay?: string;
     filtered?: GridRow<T>[];
     sIn?: GridRow<T>[];
     sModel?: SortModelItem[];
@@ -919,8 +921,11 @@ export class GridEngine<T = Record<string, unknown>> {
 
     // Stage 1: filter (memoized on input identity)
     let filtered: GridRow<T>[];
+    // A `relative` filter counts from today, so its result is good for one day only
+    const day = relativeFilterDay(s.filters, s.compoundFilter, s.filterOptions);
     if (
       c.filtered &&
+      c.fDay === day &&
       c.fRaw === s.rawRows &&
       c.fCols === s.columns &&
       c.fFilters === s.filters &&
@@ -950,6 +955,7 @@ export class GridEngine<T = Record<string, unknown>> {
       c.fCompound = s.compoundFilter;
       c.fSearch = s.quickSearch;
       c.fOptions = s.filterOptions;
+      c.fDay = day;
       c.filtered = filtered;
     }
 

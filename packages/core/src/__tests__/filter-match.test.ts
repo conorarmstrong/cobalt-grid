@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
 import { filterRows, validateFilter } from '../data-pipeline.js';
 import { foldAccents, parseSearchTerms, relativeDateRange } from '../filter-match.js';
@@ -186,5 +186,19 @@ describe('filter facets', () => {
   it('is empty on a server-side grid', () => {
     const e = new GridEngine<Rec>({ columns: nums, serverSide: { getRows: async () => ({ rows: [], totalRows: 0 }) } });
     expect(e.getFilterFacets('city').counts.size).toBe(0);
+  });
+});
+
+describe('relative filters across midnight', () => {
+  afterEach(() => vi.useRealTimers());
+  it('count from the new day on the next recompute', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2024, 2, 4, 23, 59));
+    const e = new GridEngine<Rec>({ columns: cols, rows: data });
+    e.setFilters([{ colKey: 'd', operator: 'relative', value: 'today' }]);
+    expect(e.getState().processedRows.map((r) => r.id)).toEqual([1]);
+    vi.setSystemTime(new Date(2024, 2, 12, 0, 1));
+    e.setPagination({ pageIndex: 0 });
+    expect(e.getState().processedRows.map((r) => r.id)).toEqual([2]);
   });
 });
