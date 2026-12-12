@@ -64,6 +64,8 @@ async function makeFinger(page: Page, browserName: string, pointerType: 'touch' 
 }
 
 async function openTouch(page: Page, query = ''): Promise<void> {
+  // The dev server loads more than the default 250 resource entries, and makeFinger looks for one of them
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(5000));
   await page.goto(`/${query}#/touch`);
   await page.locator('.cg-viewport .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
 }

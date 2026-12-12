@@ -79,7 +79,9 @@ export function buildEditor<T>(
   }
   // A control may refuse the text it was given and show nothing. That is not a change by the user.
   const opened = inp.value;
-  const current = () => (inp.value === opened ? initialText : inp.value);
+  let touched = false;
+  for (const name of ['input', 'change']) inp.addEventListener(name, () => (touched = true));
+  const current = () => (touched || inp.value !== opened ? inp.value : initialText);
   let finished = false;
   const done = (fn: () => void) => {
     if (finished) return;

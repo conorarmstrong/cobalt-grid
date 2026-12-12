@@ -272,4 +272,13 @@ describe('rows re-inserted during a hold', () => {
     e.addRow(row, at);
     expect(ids(e)).toEqual(before);
   });
+
+  it('stops counting a deleted row as changed', () => {
+    const e = make(5, { deferReordering: true });
+    e.updateCell(0, 'n', 99);
+    const edited = e.getState().rawRows[0].id;
+    expect(e.getState().reorderHeldCount).toBe(1);
+    e.removeRows([edited]);
+    expect(e.getState().reorderHeldCount).toBe(0);
+  });
 });

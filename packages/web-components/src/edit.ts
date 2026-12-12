@@ -338,7 +338,7 @@ export class EditController<T extends Record<string, unknown>> {
   /** Reverses the last step. Does nothing when there is none. */
   public undo(): void {
     const { engine } = this.#host;
-    const entry = this.history.undo(this.#stale);
+    const entry = this.history.undo(this.#stale, true);
     this.#host.historyChanged();
     if (!entry) return;
     this.#reportDropped(entry.dropped);
@@ -357,13 +357,14 @@ export class EditController<T extends Record<string, unknown>> {
       this.#host.historyChanged();
       throw err;
     }
+    this.history.emitApplied('undo', entry);
     if (entry.mutations.length > 0) this.#changed(entry.mutations, 'undo');
   }
 
   /** Does the last undone step again. Does nothing when there is none. */
   public redo(): void {
     const { engine } = this.#host;
-    const entry = this.history.redo(this.#stale);
+    const entry = this.history.redo(this.#stale, true);
     this.#host.historyChanged();
     if (!entry) return;
     this.#reportDropped(entry.dropped);
@@ -377,6 +378,7 @@ export class EditController<T extends Record<string, unknown>> {
       this.#host.historyChanged();
       throw err;
     }
+    this.history.emitApplied('redo', entry);
     if (entry.mutations.length > 0) this.#changed(entry.mutations, 'redo');
   }
 }

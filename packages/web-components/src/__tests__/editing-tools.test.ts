@@ -583,3 +583,17 @@ describe('history after a parent key swap', () => {
     expect((el.gridEngine.getRowById('c')?.data as Row).parent).toBe('srv');
   });
 });
+
+describe('element undo listeners', () => {
+  it('hear an undo only after it is applied', () => {
+    const el = mount();
+    click(el, 0, 1);
+    paste(el, '10');
+    const history = (el as unknown as { edit: { history: { onUndo: (fn: () => void) => void } } }).edit.history;
+    let seen: unknown;
+    history.onUndo(() => (seen = value(el, 'a', 'qty')));
+    el.undo();
+    expect(seen).toBe(1);
+  });
+});
+

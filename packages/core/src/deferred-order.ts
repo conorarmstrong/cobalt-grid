@@ -85,6 +85,12 @@ export function heldRows<T>(
     const inOrder = new Set(hold.order);
     for (const id of hold.known) if (!index.has(id) && !inOrder.has(id)) hold.known.delete(id);
   }
+  // A gone row no longer counts as changed, and under heavy churn the gone rows are let go
+  for (const id of hold.changed) if (!index.has(id)) hold.changed.delete(id);
+  if (hold.order.length > raw.length * 2 + 64) {
+    hold.order = hold.order.filter((id) => index.has(id));
+    for (const id of hold.known) if (!index.has(id)) hold.known.delete(id);
+  }
   const fresh: GridRow<T>[] = [];
   for (const r of raw) if (!hold.known.has(r.id)) fresh.push(r);
   if (fresh.length > 0) {

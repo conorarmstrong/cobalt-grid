@@ -193,3 +193,37 @@ describe('editor review fixes', () => {
     void inp;
   });
 });
+
+describe('review fixes', () => {
+  it('closes the editor when its row is deleted', () => {
+    const el = mount([
+      { id: 1, rate: 0.1, done: false, stage: 1, due: '2026-03-04' },
+      { id: 2, rate: 0.2, done: false, stage: 2, due: '2026-03-05' },
+    ]);
+    expect(open(el, 0, 0)).toBeTruthy();
+    el.gridEngine.removeRows([1]);
+    expect(q(el, '.cell-input')).toBeNull();
+  });
+
+  it('commits a chosen empty option when the stored value was not an option', () => {
+    const el = document.createElement('cobalt-grid') as CobaltGridElement<Row>;
+    el.setAttribute('editable', '');
+    document.body.appendChild(el);
+    el.columns = [
+      {
+        key: 'pick',
+        title: 'Pick',
+        dataType: 'select',
+        options: [
+          { value: '', label: 'None' },
+          { value: 'a', label: 'A' },
+        ],
+      },
+    ];
+    el.rows = [{ id: 1, pick: 'zzz' }];
+    const sel = open(el, 0, 0) as HTMLSelectElement;
+    sel.value = '';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    expect((el.gridEngine.getRowById(1)!.data as Row).pick).not.toBe('zzz');
+  });
+});

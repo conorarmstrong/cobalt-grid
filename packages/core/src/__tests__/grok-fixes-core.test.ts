@@ -64,3 +64,21 @@ describe('own-property cell reads', () => {
     expect(getCellValue(r, c('toString'))).toBe('x');
   });
 });
+
+describe('review fix: prototype values still read', () => {
+  it('reads a getter on a class row and a value from a prototype object', async () => {
+    const { getCellValue } = await import('../data-pipeline.js');
+    class P {
+      first = 'Ada';
+      get fullName() {
+        return `${this.first} L`;
+      }
+    }
+    const row = { id: 1, kind: 'data' as const, data: new P() as unknown as Record<string, unknown> };
+    expect(getCellValue(row, { key: 'fullName', title: 'N' })).toBe('Ada L');
+    const proto = { region: 'EMEA' };
+    const row2 = { id: 2, kind: 'data' as const, data: Object.create(proto) as Record<string, unknown> };
+    expect(getCellValue(row2, { key: 'region', title: 'R' })).toBe('EMEA');
+    expect(getCellValue(row2, { key: 'toString', title: 'T' })).toBeUndefined();
+  });
+});

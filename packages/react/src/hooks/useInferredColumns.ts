@@ -50,7 +50,7 @@ export function useInferredColumns<T, C extends ColumnDef<T>>(
     for (const col of columns) {
       if (col.dataType !== undefined || answers.current.has(col.key) || read.current.has(col.key)) continue;
       const found = part.inferColumnType<T>(col, rows, options);
-            if (found) answers.current.set(col.key, found);
+      if (found) answers.current.set(col.key, found);
       if (found || hasValues(col, rows, options?.sample)) read.current.add(col.key);
     }
   }

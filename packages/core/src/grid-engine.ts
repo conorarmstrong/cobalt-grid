@@ -722,7 +722,6 @@ export class GridEngine<T = Record<string, unknown>> {
           if (seenData.has(dataObj)) continue;
           seenData.add(dataObj);
         }
-        taken.add(row.id);
         out.push(row);
         const kids = getNestedChildren(row.data, treeConfig);
         if (kids) {
@@ -742,7 +741,6 @@ export class GridEngine<T = Record<string, unknown>> {
       const index = i + indexOffset;
       if (isGridRow<T>(item)) {
         if (strict && isMissingKey(item.id)) throw this.#missingKeyError(index);
-        taken.add(item.id);
         return kindOverride ? { ...item, kind: kindOverride } : { ...item };
       }
       const record = item as Record<string, unknown>;
@@ -752,8 +750,8 @@ export class GridEngine<T = Record<string, unknown>> {
         scanned = true;
         this.#takeExplicitKeys(items, taken);
       }
+      // Explicit keys were taken by the scan before the first auto id, and #autoId takes its own
       const id = this.#getRowId ? key as RowId : key ?? this.#autoId(index, taken, existing, floor);
-      taken.add(id);
       return {
         id,
         data: item,
@@ -775,8 +773,9 @@ export class GridEngine<T = Record<string, unknown>> {
     const strict = this.#strictRowKeys;
     const seenData = new WeakSet<object>();
     let nextIndex = Math.max(this.#autoRowIndex, rows.length);
+    // Filled on the first keyless child only, so keyed data costs nothing
     const taken = new Set<RowId>();
-    for (const r of rows) taken.add(r.id);
+    let scanned = false;
     const floor = { next: nextIndex };
     let changed = false;
     const out: GridRow<T>[] = [];
@@ -807,8 +806,11 @@ export class GridEngine<T = Record<string, unknown>> {
           ? this.#getRowId(data, index)
           : (((idField ? record[idField] : undefined) ?? record.id) as RowId | undefined);
         if (strict && isMissingKey(rawKey)) throw this.#missingKeyError(index);
+        if (!this.#getRowId && (rawKey === undefined || rawKey === null) && !scanned) {
+          scanned = true;
+          this.#takeExplicitKeys(rows, taken, treeConfig);
+        }
         const id = this.#getRowId || (rawKey !== undefined && rawKey !== null) ? (rawKey as RowId) : this.#autoId(index, taken, undefined, floor);
-        taken.add(id);
         const childRow: GridRow<T> = { id, data, kind: 'data', parentId };
         existingData.add(data);
         out.push(childRow);

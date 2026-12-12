@@ -96,3 +96,22 @@ describe('auto ids skip explicit keys later in the same batch', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
+
+describe('review fix: nested expansion skips explicit keys later in the walk', () => {
+  it('setTreeData on keyless and explicit children gives unique ids', () => {
+    const e = new GridEngine<Record<string, unknown>>({
+      rows: [{ id: 'p', name: 'p', children: [{ name: 'auto' }, { id: 'row-1', name: 'explicit' }] }],
+      columns: [{ key: 'name', title: 'Name' }],
+    });
+    e.setTreeData({ enabled: true, childrenField: 'children' });
+    const ids = e.getState().rawRows.map((r) => r.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('core index still exports startExport', () => {
+  it('is exported', async () => {
+    const core = await import('../index.js');
+    expect(typeof (core as Record<string, unknown>).startExport).toBe('function');
+  });
+});

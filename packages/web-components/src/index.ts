@@ -1724,6 +1724,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     // The engine moved the edited cell with its row, so the editor follows
     const followed = state.editingCell;
+    // The edited row is gone, so the editor goes with it
+    if (this.#editing && !followed) this.#editing = null;
     if (this.#editing && followed && (followed.rowIndex !== this.#editing.rowIndex || followed.colIndex !== this.#editing.colIndex)) {
       this.#editing = { ...this.#editing, rowIndex: followed.rowIndex, colIndex: followed.colIndex };
     }

@@ -56,7 +56,8 @@ export function getCellValue<T = Record<string, unknown>>(
   }
   const field = column.field ?? column.key;
   const data = row.data as Record<string, unknown>;
-  if (Object.hasOwn(data, field)) {
+  // Getters and prototype values count, but not members every object inherits, such as toString
+  if (field in data && (Object.hasOwn(data, field) || !(field in Object.prototype))) {
     return data[field];
   }
   return getFieldValue(data, field);
