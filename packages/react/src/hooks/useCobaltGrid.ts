@@ -885,6 +885,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     },
     [fillNow]
   );
+  // Start the load when the grid is made, so a call from code rarely arrives before the part
+  useEffect(() => fillPart.request(), []);
 
   const copyRangeToTSV = useCallback(
     (range: CellRange, includeHeaders = false, guardFormulas = false): string => {
