@@ -13,7 +13,6 @@ import {
   revalidateGridRows,
   validateGridRows,
   type CellAddress,
-  type CellChangeSource,
   type CellRange,
   type CsvExportOptions,
   type ExportKind,
