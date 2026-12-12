@@ -143,7 +143,7 @@ The calculated column form, opened by the toolbar button when `enableCalculatedC
 | Ctrl + A | Active cell | Select every cell. |
 | Escape | A multi-cell or multi-range selection | Collapse to the active cell. |
 
-The status bar shows count, sum, average, minimum and maximum for a selection of more than one cell. Above 250,000 selected cells only the count is shown.
+The status bar shows count, sum, average, minimum and maximum for a selection of more than one cell. Above 50,000 selected cells only the count is shown. For more than 2,000 cells the figures appear once the selection stops changing, so a drag stays smooth.
 
 ## Editing
 
@@ -245,7 +245,7 @@ What is copied:
 
 - Only the current range, which is the last one if you have several.
 - Computed values, not formulas. A formula cell copies its result.
-- Two formats on the clipboard: tab-separated text, and an HTML table. No header row.
+- Two formats on the clipboard: tab-separated text, and an HTML table. No header row. A range of more than 100,000 cells copies as text only.
 - Cells containing tabs, line breaks or quotes are quoted as Excel does, so the text pastes into Excel and Google Sheets with the layout intact.
 - `Date` values copy as `YYYY-MM-DD`.
 

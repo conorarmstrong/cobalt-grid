@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef } from 'react';
  */
 export interface ClipboardKeyHandlers {
   /** Plain text and HTML for the current selection, or null when there is nothing to copy. `kind` is `'x'` for a cut. */
-  read: (kind: 'c' | 'x') => { text: string; html: string } | null;
+  read: (kind: 'c' | 'x') => { text: string; html: string | null } | null;
   /** Called after a cut has reached the clipboard. */
   onCut: () => void;
   onPasteText: (text: string) => void;
@@ -58,7 +58,7 @@ export function useClipboardKeys(handlers: ClipboardKeyHandlers) {
         if (!data) return;
         const plain = () => clip.writeText(data.text);
         const Item = typeof ClipboardItem === 'undefined' ? undefined : ClipboardItem;
-        const rich = Item
+        const rich = Item && data.html !== null
           ? clip.write([
               new Item({
                 'text/plain': new Blob([data.text], { type: 'text/plain' }),
