@@ -4,6 +4,43 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-11
+
+The 124 "Next" items of the roadmap. Almost all are React only: the custom element gets what comes from core. See [Not in the element](docs/API.md#not-in-the-element).
+
+### Changed
+
+- Grouping, tree data, pivot tables, detail rows and server-side rows load the first time a grid uses them. Until then the grid shows its loading state, never the rows ungrouped. A server render of such a grid shows the loading state.
+- Typing with an input method, such as for Chinese, Japanese or Korean, opens the cell editor.
+- Edits, undo and redo, and the size of a selection are said aloud through the live region.
+- Ctrl+Shift+D still fills down, as before. Fill up, right and left have no key until `keyboardShortcuts` gives them one.
+- `grandTotal` on a server-side grid now asks the server for totals: requests carry `aggregates`. Before, the option did nothing there.
+- A new `serverSide` object passed on each render no longer reloads the rows. To change the source, call `engine.setServerSide` or give the grid a new `key`.
+- Types are wider: `FilterOperator` has `relative`, `ServerAggregate.fn` and the aggregation names have the new statistics, and `CellDataType` has the new cell types. Code that covers every case must allow for them.
+- `@cobalt-grid/sync` sends a relative date filter as the dates it covers.
+
+### Added
+
+- **Columns.** Multi-sort rules, selecting columns from their headers, header heights, locks on position, pinning and visibility, switches for pinning, hiding, grouping, pasting and filling, columns shown only while their group is open or closed, autosize options, drag to pin or hide, wrapped and vertical headers, `headerComponent`, resetting columns and restoring part of a layout. Footers, `context` and column `meta`, inferred types, calculated columns from an expression, and cells for tags, links, images, avatars, buttons, masked text and Markdown.
+- **Rows.** Drag several rows, by any part of the row, between grids, and into another group or parent. Row locks and keyboard moves, resizing rows, stripes and grid lines, density, pinning rows from the menu and with the selection, detail rows that size to their content or open one at a time, full-width rows, and overscan settings.
+- **Selection and grouping.** Expand and collapse to a level, the scope of select-all and select-all over server rows, selecting a group with its rows, fill up, right and left with your own fill rules and a double-click to fill, grouping by year, quarter, month or a function, group row renderers, median, standard deviation, variance, range and unique values, totals chosen from the column menu, totals as a percentage, and copying selected rows.
+- **Editing.** What starts an edit, where Enter and Tab go and what clicking away does, edits started and stopped from code, number limits and steps, drop-down options that depend on the row, Ctrl+Enter over the selection (`fillSelectionOnCtrlEnter`), and editors for long text, sliders, steppers, colours, masks and several values. Edits your app makes (`onCellEditRequest`), edits held until saved or reverted together, a server check before saving, and record forms for editing and adding rows.
+- **Filtering.** Search options, accent folding, your own filter, filter settings with Apply and Reset, relative dates, sliders, date ranges, autocomplete and tick boxes, value counts, value lists from a server, an operator picker on floating filters, a filter builder with nested groups and a filters panel.
+- **Pivot tables.** Sorting and changing the columns a pivot makes, a pivot switch, the records behind a cell, row and column subtotals, opening and closing groups, filters by label, value or top N, and a pivot panel.
+- **Server data.** A callback for load errors, keeping old rows on show while new ones load, cache lifetime and your own cache, totals from the server, pages by number or cursor, exporting every row, and server-side tree data.
+- **Export and charts.** Grouped headers, shaping values and skipping rows, frozen columns and outlines, merged cells, links and pictures in Excel, events before and after an export, `printGrid`, stacked and donut charts, and saving a chart as a picture.
+- **Spreadsheet.** Coloured references, clicking cells into a formula, function suggestions, notes on cells, merging cells by hand, named ranges, and conditional formatting that users set.
+- **Panels and theming.** Your own icons, toolbar and status bar items, tooltips, a strict content security policy and CSS layers, layouts saved to browser storage, full screen, and a side bar with columns, filters and pivot panels.
+- **Keyboard and access.** Scroll, viewport and first-draw events, reading and restoring the scroll position, changing or turning off shortcuts, a callback that decides where the keyboard moves, actions that can be stopped before they happen, and reaching controls inside cells.
+- **Developer experience.** Settings that follow props after mount, queued transactions, test ids and helpers, development warnings, plugins, and replaceable toolbar, formula bar and status bar.
+- **Languages and tools.** Twelve more language packs, not yet checked by native speakers: Italian, Portuguese, Dutch, Polish, Russian, Turkish, Japanese, Korean, Simplified Chinese, Arabic, Hebrew and Swedish. A JSON Schema of the grid state for a model to fill in, a skill file and a private docs server for coding assistants, and an accessibility report in `docs/ACCESSIBILITY.md`.
+
+### Fixed
+
+- The side bar's columns panel, drags to pin or hide, and the toolbar's Clear filters are asked through `onBeforeAction` like the rest.
+- Striped rows no longer hide the colour of selected, group and total rows.
+- Masked values no longer show in group labels, value counts or announcements.
+
 ## [1.3.1] - 2026-12-11
 
 ### Changed
