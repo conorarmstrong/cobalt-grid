@@ -489,6 +489,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const prevColsRef = useRef(options.columns);
   const prevPinnedTopRef = useRef(options.pinnedTopRows);
   const prevPinnedBottomRef = useRef(options.pinnedBottomRows);
+  const prevHiddenRowIdsRef = useRef(options.hiddenRowIds);
 
   useEffect(() => {
     if (options.rows && options.rows !== prevRowsRef.current) {
@@ -548,6 +549,13 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       engine.setPinnedBottomRows(options.pinnedBottomRows);
     }
   }, [engine, options.pinnedBottomRows]);
+
+  useEffect(() => {
+    if (options.hiddenRowIds !== prevHiddenRowIdsRef.current) {
+      prevHiddenRowIdsRef.current = options.hiddenRowIds;
+      engine.setHiddenRowIds(options.hiddenRowIds ?? []);
+    }
+  }, [engine, options.hiddenRowIds]);
 
   const prevTotalsRef = useRef({ group: options.groupTotals, grand: options.grandTotal });
   useEffect(() => {

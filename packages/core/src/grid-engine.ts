@@ -255,6 +255,7 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Memoized pipeline stages, keyed by input identity */
   #stageCache: {
     fRaw?: GridRow<T>[];
+    fHidden?: Set<RowId>;
     fCols?: ColumnDef<T>[];
     fFilters?: ColumnFilter[];
     fCompound?: CompoundFilter | null;
@@ -277,6 +278,7 @@ export class GridEngine<T = Record<string, unknown>> {
   #searchCache: QuickSearchCache = new WeakMap();
   #facetMemo: {
     rawRows: GridRow<T>[];
+    hiddenRowIds: Set<RowId>;
     columns: ColumnDef<T>[];
     filters: ColumnFilter[];
     compound: CompoundFilter | null;
@@ -394,6 +396,7 @@ export class GridEngine<T = Record<string, unknown>> {
       columnOrder,
       columnWidths,
       hiddenColumns,
+      hiddenRowIds: options.hiddenRowIds ? new Set(options.hiddenRowIds) : new Set<RowId>(),
       pinnedColumns,
       sortModel: options.sortModel ? [...options.sortModel] : [],
       filters: options.filters ? [...options.filters] : [],
@@ -1299,6 +1302,7 @@ export class GridEngine<T = Record<string, unknown>> {
       c.filtered &&
       c.fDay === day &&
       c.fRaw === s.rawRows &&
+      c.fHidden === s.hiddenRowIds &&
       c.fCols === s.columns &&
       c.fFilters === s.filters &&
       c.fCompound === s.compoundFilter &&
@@ -1315,8 +1319,9 @@ export class GridEngine<T = Record<string, unknown>> {
       filtered = c.filtered;
     } else {
       this.#syncSearchCache();
+      const sourceRows = s.hiddenRowIds.size > 0 ? s.rawRows.filter((r) => !s.hiddenRowIds.has(r.id)) : s.rawRows;
       filtered = applyFilters(
-        s.rawRows,
+        sourceRows,
         s.columns,
         s.filters,
         s.compoundFilter,
@@ -1325,9 +1330,10 @@ export class GridEngine<T = Record<string, unknown>> {
         s.filterOptions
       );
       if (t.enabled && t.filterMode && t.filterMode !== 'strict') {
-        filtered = expandTreeFilterMatches(s.rawRows, filtered, t);
+        filtered = expandTreeFilterMatches(sourceRows, filtered, t);
       }
       c.fRaw = s.rawRows;
+      c.fHidden = s.hiddenRowIds;
       c.fCols = s.columns;
       c.fFilters = s.filters;
       c.fCompound = s.compoundFilter;
@@ -1370,7 +1376,8 @@ export class GridEngine<T = Record<string, unknown>> {
 
   #filterRowsNow(rows: GridRow<T>[]): GridRow<T>[] {
     const s = this.#state;
-    return applyFilters(rows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
+    const source = s.hiddenRowIds.size > 0 ? rows.filter((r) => !s.hiddenRowIds.has(r.id)) : rows;
+    return applyFilters(source, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
   }
 
   /** The hold if it still applies, otherwise null with the hold dropped */
@@ -2010,14 +2017,15 @@ export class GridEngine<T = Record<string, unknown>> {
     const m = this.#facetMemo;
     // A `relative` filter counts from today, so its counts are good for one day only
     const day = relativeFilterDay(s.filters, s.compoundFilter, s.filterOptions);
-    if (!m || m.day !== day || m.rawRows !== s.rawRows || m.columns !== s.columns || m.filters !== s.filters || m.compound !== s.compoundFilter || m.search !== s.quickSearch || m.options !== s.filterOptions) {
-      this.#facetMemo = { rawRows: s.rawRows, columns: s.columns, filters: s.filters, compound: s.compoundFilter, search: s.quickSearch, options: s.filterOptions, day, byColumn: new Map() };
+    if (!m || m.day !== day || m.rawRows !== s.rawRows || m.hiddenRowIds !== s.hiddenRowIds || m.columns !== s.columns || m.filters !== s.filters || m.compound !== s.compoundFilter || m.search !== s.quickSearch || m.options !== s.filterOptions) {
+      this.#facetMemo = { rawRows: s.rawRows, hiddenRowIds: s.hiddenRowIds, columns: s.columns, filters: s.filters, compound: s.compoundFilter, search: s.quickSearch, options: s.filterOptions, day, byColumn: new Map() };
     }
     const memo = this.#facetMemo!;
     const hit = memo.byColumn.get(colKey);
     if (hit) return hit;
     this.#syncSearchCache();
-    const facets = computeFacets(s.rawRows, s.columns, s.filters, s.compoundFilter, s.quickSearch, s.filterOptions, col, this.#searchCache);
+    const sourceRows = s.hiddenRowIds.size > 0 ? s.rawRows.filter((r) => !s.hiddenRowIds.has(r.id)) : s.rawRows;
+    const facets = computeFacets(sourceRows, s.columns, s.filters, s.compoundFilter, s.quickSearch, s.filterOptions, col, this.#searchCache);
     memo.byColumn.set(colKey, facets);
     return facets;
   }
@@ -3143,10 +3151,82 @@ export class GridEngine<T = Record<string, unknown>> {
     return this.#selectAllScope;
   }
 
-  /** The rows select-all covers: the filtered rows before grouping, tree and pivot (the loaded rows with a server source), the rows of the page, or all rows whatever the filters. */
+  /** The rows select-all covers: the filtered rows before grouping, tree and pivot (the loaded rows with a server source), the rows of the page, or all non-hidden rows whatever the filters. */
   public getSelectAllRows(): GridRow<T>[] {
     const s = this.#state;
-    return this.#selectAllScope === 'page' ? s.visibleRows : this.#selectAllScope === 'all' ? s.rawRows : this.#ssrm ? s.processedRows : this.#sortedRows;
+    if (this.#selectAllScope === 'page') return s.visibleRows;
+    if (this.#selectAllScope === 'all') {
+      return s.hiddenRowIds.size > 0 ? s.rawRows.filter((r) => !s.hiddenRowIds.has(r.id)) : s.rawRows;
+    }
+    return this.#ssrm ? s.processedRows : this.#sortedRows;
+  }
+
+  // ==================== HIDDEN ROWS ====================
+
+  /** Replace the set of hidden row IDs without modifying filters. */
+  public setHiddenRowIds(rowIds: Iterable<RowId>): void {
+    const next = new Set<RowId>(rowIds);
+    const prev = this.#state.hiddenRowIds;
+    if (next.size === prev.size) {
+      let same = true;
+      for (const id of next) {
+        if (!prev.has(id)) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return;
+    }
+    this.#state.hiddenRowIds = next;
+    this.recompute(true, 'rows');
+  }
+
+  /** Hide one or more rows by ID without modifying filters. */
+  public hideRows(rowIds: Iterable<RowId>): void {
+    const prev = this.#state.hiddenRowIds;
+    let changed = false;
+    const next = new Set<RowId>(prev);
+    for (const id of rowIds) {
+      if (!next.has(id)) {
+        next.add(id);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    this.#state.hiddenRowIds = next;
+    this.recompute(true, 'rows');
+  }
+
+  /**
+   * Show previously hidden rows by ID without modifying filters.
+   * When called with no argument, shows all hidden rows.
+   */
+  public showRows(rowIds?: Iterable<RowId>): void {
+    const prev = this.#state.hiddenRowIds;
+    if (prev.size === 0) return;
+    if (rowIds === undefined) {
+      this.#state.hiddenRowIds = new Set<RowId>();
+      this.recompute(true, 'rows');
+      return;
+    }
+    let changed = false;
+    const next = new Set<RowId>(prev);
+    for (const id of rowIds) {
+      if (next.delete(id)) changed = true;
+    }
+    if (!changed) return;
+    this.#state.hiddenRowIds = next;
+    this.recompute(true, 'rows');
+  }
+
+  /** Returns a copy of the currently hidden row IDs. */
+  public getHiddenRowIds(): Set<RowId> {
+    return new Set(this.#state.hiddenRowIds);
+  }
+
+  /** True when the given row ID is currently hidden. */
+  public isRowHidden(rowId: RowId): boolean {
+    return this.#state.hiddenRowIds.has(rowId);
   }
 
   /** The rows under a group or tree parent, built once for the rows, columns and grouping it came from. */
@@ -3810,6 +3890,7 @@ export class GridEngine<T = Record<string, unknown>> {
         valueColumns: rest.valueColumns.map((v) => ({ ...v })),
       }))(this.#state.pivot),
       columnTotals: Object.fromEntries(this.#aggOverrides),
+      ...(this.#state.hiddenRowIds.size > 0 ? { hiddenRowIds: Array.from(this.#state.hiddenRowIds) } : {}),
     };
   }
 
@@ -3897,6 +3978,17 @@ export class GridEngine<T = Record<string, unknown>> {
     if (sized) this.#userSizedColumns = new Set(sized);
     const hidden = snapshot.hiddenColumns !== undefined ? keyList('hiddenColumns', snapshot.hiddenColumns) : undefined;
     if (hidden) this.#state.hiddenColumns = new Set(hidden);
+
+    if (snapshot.hiddenRowIds !== undefined) {
+      if (!Array.isArray(snapshot.hiddenRowIds)) drop('hiddenRowIds', 'not a list');
+      else {
+        const kept = [...new Set(snapshot.hiddenRowIds.filter((id): id is RowId => typeof id === 'string' || typeof id === 'number'))];
+        if (kept.length !== snapshot.hiddenRowIds.length) drop('hiddenRowIds', 'invalid or repeated row id');
+        this.#state.hiddenRowIds = new Set(kept);
+      }
+    } else if (whole) {
+      this.#state.hiddenRowIds = new Set();
+    }
 
     if (snapshot.pinnedColumns !== undefined) {
       if (!isRecord(snapshot.pinnedColumns)) drop('pinnedColumns', 'not an object');

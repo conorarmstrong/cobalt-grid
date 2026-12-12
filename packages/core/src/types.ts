@@ -1046,6 +1046,8 @@ export interface SerializedGridState {
   treeData?: Pick<TreeDataConfig, 'expandedIds' | 'defaultExpanded' | 'expandLevel'>;
   /** Totals chosen from the column menu, by column. `null` is no total. See `setColumnAggFunc`. */
   columnTotals?: Record<ColumnKey, AggregationFnName | null>;
+  /** Row ids hidden without a filter. Absent when none are hidden. */
+  hiddenRowIds?: RowId[];
 }
 
 export interface GridState<T = Record<string, unknown>> {
@@ -1059,6 +1061,8 @@ export interface GridState<T = Record<string, unknown>> {
   columnOrder: ColumnKey[];
   columnWidths: Record<ColumnKey, number>;
   hiddenColumns: Set<ColumnKey>;
+  /** Row ids hidden without touching filters. */
+  hiddenRowIds: Set<RowId>;
   pinnedColumns: Record<ColumnKey, PinPosition>;
   sortModel: SortModelItem[];
   filters: ColumnFilter[];
@@ -1244,6 +1248,11 @@ export interface GridOptions<T = Record<string, unknown>> {
   holdRowsWhileEditing?: boolean;
   pinnedTopRows?: Array<T | GridRow<T>>;
   pinnedBottomRows?: Array<T | GridRow<T>>;
+  /**
+   * Row ids to hide without modifying filters or active filter counts.
+   * Hidden rows are excluded from sorting, grouping, pagination, selection and visible counts.
+   */
+  hiddenRowIds?: Iterable<RowId>;
   /** Rows drawn beyond the visible ones, above and below. Defaults to 6. `'all'` draws every row, so keep it for small sets. Live through `engine.setRowOverscan`. */
   rowOverscan?: number | 'all';
   defaultRowHeight?: number;

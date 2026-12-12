@@ -94,6 +94,8 @@ export interface BodyInput<T> {
   /** Rows to draw instead of the visible rows: the pinned rows */
   rows?: GridRow<T>[];
   viewWidth?: number;
+  /** True when the header row is hidden, so `aria-rowindex` starts at 1. */
+  hideHeader?: boolean;
 }
 
 const MAX_POOL = 24;
@@ -259,7 +261,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     setStyle(rec.el, 'height', `${item.size}px`);
     setStyle(rec.el, 'width', `${input.rowWidth}px`);
     if (!pinned) {
-      setAttr(rec.el, 'aria-rowindex', item.index + 2);
+      setAttr(rec.el, 'aria-rowindex', item.index + (input.hideHeader ? 1 : 2));
       rec.el.dataset.ri = String(item.index);
     }
     setAttr(rec.el, 'aria-busy', loading ? 'true' : null);
