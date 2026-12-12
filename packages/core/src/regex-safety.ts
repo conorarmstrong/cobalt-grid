@@ -25,13 +25,15 @@ interface Frame {
   /** A quantifier sits inside this group */
   quant: boolean;
   hasAlt: boolean;
+  /** This group, or one nested in it, has alternatives that can overlap */
+  overlap: boolean;
   /** The next atom opens an alternative */
   altStart: boolean;
   /** First atom of each alternative: a lower-cased literal, or null when it is not a plain literal */
   firsts: Array<string | null>;
 }
 
-const frame = (): Frame => ({ quant: false, hasAlt: false, altStart: true, firsts: [] });
+const frame = (): Frame => ({ quant: false, hasAlt: false, overlap: false, altStart: true, firsts: [] });
 
 interface Quant {
   /** Length of the quantifier text, with a lazy `?` */
@@ -72,6 +74,10 @@ export function regexRefusal(pattern: string): RegexRefusal | null {
   const atom = (end: number, literal: string | null, group: Frame | null): number | null => {
     const top = stack[stack.length - 1];
     const q = readQuantifier(pattern, end);
+    if (group?.hasAlt) {
+      const keys = group.firsts;
+      if (keys.some((k) => k === null) || new Set(keys).size !== keys.length) group.overlap = true;
+    }
     if (top.altStart) {
       top.firsts.push(q || literal === null ? null : literal.toLowerCase());
       top.altStart = false;
@@ -79,14 +85,9 @@ export function regexRefusal(pattern: string): RegexRefusal | null {
     if (q) {
       top.quant = true;
       if (q.unbounded && ++unbounded > MAX_UNBOUNDED_QUANTIFIERS) return null;
-      if (group && q.repeats) {
-        if (group.quant) return null;
-        if (group.hasAlt) {
-          const keys = group.firsts;
-          if (keys.some((k) => k === null) || new Set(keys).size !== keys.length) return null;
-        }
-      }
+      if (group && q.repeats && (group.quant || group.overlap)) return null;
     }
+    if (group?.overlap) top.overlap = true;
     if (group?.quant) top.quant = true;
     return end + (q ? q.length : 0);
   };
