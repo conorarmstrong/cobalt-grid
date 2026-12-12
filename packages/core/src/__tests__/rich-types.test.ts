@@ -63,6 +63,14 @@ describe('datetime', () => {
     expect(text).toMatch(/<c r="A2" s="\d+"><v>46082\.5<\/v><\/c>/);
     expect(text).toContain('yyyy-mm-dd hh:mm:ss');
   });
+
+  it('writes January and February 1900 one serial earlier, as Excel counts them', () => {
+    const c = col('t', 'datetime');
+    const text = new TextDecoder().decode(exportToXlsxBytes(rows('t', ['1900-01-01T00:00', '1900-02-28T00:00', '1900-03-01T00:00']), [c]));
+    expect(text).toMatch(/<c r="A2" s="\d+"><v>1<\/v><\/c>/);
+    expect(text).toMatch(/<c r="A3" s="\d+"><v>59<\/v><\/c>/);
+    expect(text).toMatch(/<c r="A4" s="\d+"><v>61<\/v><\/c>/);
+  });
 });
 
 describe('time', () => {

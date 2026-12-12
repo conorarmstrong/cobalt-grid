@@ -708,8 +708,14 @@ const MAX_ROWS = 1048576;
 const ERROR_RE = /^#(?:DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!)$/;
 const PLAIN_NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
+// Excel counts a 29 February 1900 that never was, so days before it sit one earlier on export
+function msToSerial(ms: number): number {
+  const s = ms / DAY_MS + 25569;
+  return s < 61 ? s - 1 : s;
+}
+
 function dateToSerial(d: Date): number {
-  return (toWallClockMs(d) as number) / DAY_MS + 25569;
+  return msToSerial(toWallClockMs(d) as number);
 }
 
 function parseIsoDateString(s: string): Date | null {
@@ -754,7 +760,7 @@ function sheetCell<T>(
     let val = v;
     if (col.dataType === 'datetime') {
       const ms = readDateTime(val);
-      if (ms !== null) return { t: 'n', v: String(ms / DAY_MS + 25569), fmt: FMT_DATETIME };
+      if (ms !== null) return { t: 'n', v: String(msToSerial(ms)), fmt: FMT_DATETIME };
     } else if (col.dataType === 'time') {
       const sec = readTime(val);
       if (sec !== null) return { t: 'n', v: String(sec / 86400), fmt: FMT_TIME };
