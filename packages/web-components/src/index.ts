@@ -130,7 +130,15 @@ const ElementBase = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement
  */
 export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends ElementBase {
   public static get observedAttributes(): string[] {
-    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel'];
+    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel'];
+  }
+
+  public get hideHeader(): boolean {
+    return this.hasAttribute('hide-header');
+  }
+
+  public set hideHeader(value: boolean) {
+    this.toggleAttribute('hide-header', Boolean(value));
   }
 
   #shadow: ShadowRoot;
@@ -1138,8 +1146,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     grid.addEventListener('copy', (e) => this.#onCopy(e as ClipboardEvent));
     grid.addEventListener('keydown', (e) => {
-      if (!this.#editing && this.#headerNav?.onKeyDown(e)) return;
-      if (!this.#headerNav && !this.#editing && e.key === 'ArrowUp') this.#enterHeaderLate(e);
+      if (!this.#editing && !this.hideHeader && this.#headerNav?.onKeyDown(e)) return;
+      if (!this.#headerNav && !this.#editing && !this.hideHeader && e.key === 'ArrowUp') this.#enterHeaderLate(e);
       if (this.#editing || isFormField(e.target)) return;
       this.#selection.onKeyDown(e);
     });
@@ -1656,8 +1664,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const rects = state.selectionRanges.map(normalizeRect);
     // The header goes first so its real height, which a theme or the filter row changes, sizes the body
     if (!this.#chromeAsked && layout.cols.some((c) => bandName(c.col))) this.#loadChrome();
-    const focus = this.#headerNav?.target ?? null;
-    this.#header.update({ state, layout, centerVisible, rowWidth, floatingFilters: floating, menuEnabled: true, focus, collapsed: this.#collapsedBands });
+    const hideHeader = this.hideHeader;
+    this.#header.el.hidden = hideHeader;
+    if (hideHeader && this.#headerNav?.target) this.#headerNav.clear();
+    const focus = hideHeader ? null : (this.#headerNav?.target ?? null);
+    if (!hideHeader) {
+      this.#header.update({ state, layout, centerVisible, rowWidth, floatingFilters: floating, menuEnabled: true, focus, collapsed: this.#collapsedBands });
+    }
     const rowHeight = this.engine.getDefaultRowHeight();
     const pinnedInput = (rows: GridRow<T>[]) => ({
       state,
@@ -1676,7 +1689,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (state.pinnedTopRows.length > 0 || this.#pinnedTop.renderedRowCount > 0) this.#pinnedTop.update(pinnedInput(state.pinnedTopRows));
     if (state.pinnedBottomRows.length > 0 || this.#pinnedBottom.renderedRowCount > 0) this.#pinnedBottom.update(pinnedInput(state.pinnedBottomRows));
     const headerRows = floating ? 2 : 1;
-    const headerHeight = this.#topEl.offsetHeight || headerRows * FALLBACK_HEADER + state.pinnedTopRows.length * rowHeight;
+    const headerHeight = this.#topEl.offsetHeight || (hideHeader ? 0 : headerRows * FALLBACK_HEADER) + state.pinnedTopRows.length * rowHeight;
     const bottomHeight = this.#pinnedBottom.el.hidden ? 0 : this.#pinnedBottom.el.offsetHeight || state.pinnedBottomRows.length * rowHeight;
     const bodyHeight = Math.max(0, height - headerHeight - bottomHeight);
     this.#bodyHeight = bodyHeight;
@@ -1714,6 +1727,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       editing: this.#editing,
       spans,
       viewWidth: width,
+      hideHeader,
     });
 
     // An editor whose cell was recycled or scrolled away is gone, so leave edit mode or the keyboard stays dead
@@ -1743,7 +1757,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (this.#searchInputEl.value !== state.quickSearch) this.#searchInputEl.value = state.quickSearch;
 
     const rowCount = state.visibleRows.length;
-    this.#gridEl.setAttribute('aria-rowcount', state.serverSide.moreRows ? '-1' : String(rowCount + 1));
+    const hideHeader = this.hideHeader;
+    this.#gridEl.setAttribute('aria-rowcount', state.serverSide.moreRows ? '-1' : String(rowCount + (hideHeader ? 0 : 1)));
     this.#gridEl.setAttribute('aria-colcount', String(state.visibleColumns.length));
     this.#clearFiltersBtn.hidden = !(state.filters.length > 0 || state.compoundFilter || state.quickSearch);
     this.#pager.update(state);
@@ -1758,7 +1773,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const blockError = ss.enabled ? ss.error : null;
     const firstLoad = (ss.enabled && ss.initialLoad && blockError === null) || waiting;
     this.#overlayEl.hidden = !(empty || blockError !== null || firstLoad);
-    this.#overlayEl.style.top = `${this.#topEl.offsetHeight || FALLBACK_HEADER}px`;
+    this.#overlayEl.style.top = `${this.#topEl.offsetHeight || (hideHeader ? 0 : FALLBACK_HEADER)}px`;
     if (this.hasAttribute('group-panel')) this.#loadChrome();
     if (this.#groupPanel) {
       this.#groupPanel.el.hidden = !this.hasAttribute('group-panel');

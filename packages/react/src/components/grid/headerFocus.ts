@@ -46,6 +46,8 @@ export interface HeaderFocusOptions<T> {
   selectCell: (rowIndex: number, colIndex: number) => void;
   /** The app's own keys, so a remapped or switched off key is honoured in the header too */
   shortcuts?: ShortcutMatcher;
+  /** True when the header rows are hidden, disabling header keyboard focus. */
+  disabled?: boolean;
 }
 
 /** Column index where each band of a row of group headers starts. Bands never cross a pinned zone. */
@@ -67,11 +69,13 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
   const focusRef = useRef(focus);
   focusRef.current = focus;
 
-  const levels: HeaderLevel[] = [
-    ...Array.from({ length: opts.layout.bandRows }, (_, level) => bandLevelName(level)),
-    'header',
-    ...(opts.showFloatingFilters ? (['filter'] as const) : []),
-  ];
+  const levels: HeaderLevel[] = opts.disabled
+    ? []
+    : [
+        ...Array.from({ length: opts.layout.bandRows }, (_, level) => bandLevelName(level)),
+        'header',
+        ...(opts.showFloatingFilters ? (['filter'] as const) : []),
+      ];
   let ci = focus ? opts.layout.columns.findIndex((c) => c.key === focus.key) : -1;
   // The focused column may no longer start its band after a move, so use the band's start
   const focusBand = focus ? bandLevelOf(focus.level) : null;
@@ -106,8 +110,13 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target?.level, target?.ci]);
 
+  useEffect(() => {
+    if (opts.disabled) setFocus(null);
+  }, [opts.disabled]);
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>): boolean => {
     const o = optsRef.current;
+    if (o.disabled) return false;
     const s = o.stateRef.current;
     const f = focusRef.current;
     const key = e.key;

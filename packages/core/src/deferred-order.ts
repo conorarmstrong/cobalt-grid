@@ -13,6 +13,7 @@ export interface OrderHold<T> {
   compoundFilter: CompoundFilter | null;
   quickSearch: string;
   sortModel: SortModelItem[];
+  hiddenRowIds: Set<RowId>;
   /** Ids of the rows that passed the filter when the hold began, in display order */
   order: RowId[];
   /** Every id seen so far, including rows that were filtered out. Anything else is new. */
@@ -26,7 +27,7 @@ export interface OrderHold<T> {
 export function createHold<T>(
   sorted: GridRow<T>[],
   raw: GridRow<T>[],
-  inputs: Pick<OrderHold<T>, 'columns' | 'filters' | 'compoundFilter' | 'quickSearch' | 'sortModel'>
+  inputs: Pick<OrderHold<T>, 'columns' | 'filters' | 'compoundFilter' | 'quickSearch' | 'sortModel' | 'hiddenRowIds'>
 ): OrderHold<T> {
   const known = new Set<RowId>();
   for (const r of raw) known.add(r.id);
@@ -36,14 +37,15 @@ export function createHold<T>(
 /** True while the inputs the hold was built from are still the current ones. */
 export function holdIsCurrent<T>(
   hold: OrderHold<T>,
-  inputs: Pick<OrderHold<T>, 'columns' | 'filters' | 'compoundFilter' | 'quickSearch' | 'sortModel'>
+  inputs: Pick<OrderHold<T>, 'columns' | 'filters' | 'compoundFilter' | 'quickSearch' | 'sortModel' | 'hiddenRowIds'>
 ): boolean {
   return (
     hold.columns === inputs.columns &&
     hold.filters === inputs.filters &&
     hold.compoundFilter === inputs.compoundFilter &&
     hold.quickSearch === inputs.quickSearch &&
-    hold.sortModel === inputs.sortModel
+    hold.sortModel === inputs.sortModel &&
+    hold.hiddenRowIds === inputs.hiddenRowIds
   );
 }
 

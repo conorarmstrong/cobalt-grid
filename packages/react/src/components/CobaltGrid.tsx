@@ -564,6 +564,12 @@ export interface CobaltGridProps<T = Record<string, unknown>> {
    */
   selectColumnOnHeaderClick?: boolean;
   /**
+   * Hide the column header row(s) (including group header bands and floating filters).
+   * Row virtualization, scroll height, `aria-rowcount` / `aria-rowindex`, and keyboard navigation adjust automatically.
+   * Defaults to `false`.
+   */
+  hideHeader?: boolean;
+  /**
    * The height of the column name row in pixels. Without it the theme's `--cg-header-height`.
    * `'auto'` grows the row to fit columns with `wrapHeader` or a vertical `headerOrientation`, and never below the theme's height.
    */
@@ -761,6 +767,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     defaultCalculatedColumns,
     onCalculatedColumnsChange,
     selectColumnOnHeaderClick = false,
+    hideHeader = false,
     headerHeight,
     groupHeaderHeight,
     floatingFilterHeight,
@@ -872,7 +879,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const fallbackViewport = resolveInitialViewportSize(initialViewportSize);
   const [scroll, setScroll] = useState({ top: 0, left: 0 });
   const [viewport, setViewport] = useState(fallbackViewport);
-  const [chrome, setChrome] = useState({ header: 40, bottom: 0 });
+  const [chrome, setChrome] = useState(() => ({ header: hideHeader ? 0 : 40, bottom: 0 }));
   const [popover, setPopover] = useState<PopoverState<T>>(null);
   useEffect(() => {
     if (popover?.kind === 'export') textPart.request();
@@ -1012,7 +1019,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const width = Math.min(el.clientWidth || fallbackViewport.width, MAX_VIEWPORT_PX);
       const heightPx = Math.min(el.clientHeight || fallbackViewport.height, MAX_VIEWPORT_PX);
       setViewport((prev) => (prev.width === width && prev.height === heightPx ? prev : { width, height: heightPx }));
-      const header = headerRef.current?.offsetHeight ?? 40;
+      const header = headerRef.current ? headerRef.current.offsetHeight : (hideHeader ? 0 : 40);
       const bottom = bottomRef.current?.offsetHeight ?? 0;
       setChrome((prev) => (prev.header === header && prev.bottom === bottom ? prev : { header, bottom }));
     };
@@ -1025,7 +1032,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     return () => ro.disconnect();
     // The boolean is the intended trigger, so the expression stays inline.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.pinnedBottomRows.length > 0, hasFooters, fallbackViewport.width, fallbackViewport.height]);
+  }, [hideHeader, state.pinnedTopRows.length > 0, state.pinnedBottomRows.length > 0, hasFooters, fallbackViewport.width, fallbackViewport.height]);
 
   // ---------- Layout ----------
   const defaultColW = gridOptions.defaultColumnWidth ?? 150;
@@ -1171,7 +1178,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   scaleRef.current = { scaled, scaleRatio, bodyViewHeight, virtualTop };
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
-  const autoHeaderHeight = useAutoHeaderHeight(headerHeight === 'auto', headerRef, layout.columns as CobaltGridColumn<T>[], layout.widths);
+  const autoHeaderHeight = useAutoHeaderHeight(!hideHeader && headerHeight === 'auto', headerRef, layout.columns as CobaltGridColumn<T>[], layout.widths);
   const chromeRef = useRef(chrome);
   chromeRef.current = chrome;
 
@@ -2074,6 +2081,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     scrollToCell,
     selectCell,
     shortcuts,
+    disabled: hideHeader,
   });
 
   useGridEvents<T>({
@@ -2716,6 +2724,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         selectable={row && layout.selectsRows ? engine.isRowSelectable(row) : undefined}
         rowNumber={rowNums && row ? rowNums.at(item.index) : undefined}
         flashes={row ? flashRows.get(row.id) : undefined}
+        hideHeader={hideHeader}
       />
     );
   }
@@ -3002,7 +3011,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           className="cg-viewport"
           role={state.treeData.enabled || state.masterDetail.enabled || state.grouping.columns.length > 0 ? 'treegrid' : 'grid'}
           tabIndex={0}
-          aria-rowcount={state.serverSide.moreRows ? -1 : rowCount + 1 + layout.bandRows}
+          aria-rowcount={state.serverSide.moreRows ? -1 : rowCount + (hideHeader ? 0 : 1 + layout.bandRows)}
           aria-colcount={layout.columns.length}
           aria-multiselectable={gridOptions.selectionMode !== 'single'}
           aria-busy={showLoading || state.serverSide.showingPrevious || undefined}
@@ -3016,26 +3025,30 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           onCut={(e) => onCopy(e, true)}
           onPaste={onPaste}
         >
-          <div ref={headerRef} className="cg-header" role="rowgroup" style={{ width: layout.totalWidth, ...headerSizeStyle({ headerHeight, groupHeaderHeight, floatingFilterHeight }, autoHeaderHeight) }}>
-            <Header<T>
-              layout={layout}
-              colStart={colStart}
-              colEnd={colEnd}
-              state={state}
-              showFloatingFilters={showFloatingFilters}
-              enableColumnMenu={enableColumnMenu}
-              collapsedGroups={collapsedGroups}
-              ctx={headerCtx}
-              gridId={gridId}
-              headerFocus={headerNav.target}
-              selectableVersion={engine.getSelectableVersion()}
-            />
-            {state.pinnedTopRows.length > 0 && (
-              <div className="cg-pinned-rows cg-pinned-rows-top" onContextMenu={onPinnedContextMenu}>
-                {state.pinnedTopRows.map((row) => pinnedRow(row, 'top'))}
-              </div>
-            )}
-          </div>
+          {(!hideHeader || state.pinnedTopRows.length > 0) && (
+            <div ref={headerRef} className="cg-header" role="rowgroup" style={{ width: layout.totalWidth, ...(hideHeader ? null : headerSizeStyle({ headerHeight, groupHeaderHeight, floatingFilterHeight }, autoHeaderHeight)) }}>
+              {!hideHeader && (
+                <Header<T>
+                  layout={layout}
+                  colStart={colStart}
+                  colEnd={colEnd}
+                  state={state}
+                  showFloatingFilters={showFloatingFilters}
+                  enableColumnMenu={enableColumnMenu}
+                  collapsedGroups={collapsedGroups}
+                  ctx={headerCtx}
+                  gridId={gridId}
+                  headerFocus={headerNav.target}
+                  selectableVersion={engine.getSelectableVersion()}
+                />
+              )}
+              {state.pinnedTopRows.length > 0 && (
+                <div className="cg-pinned-rows cg-pinned-rows-top" onContextMenu={onPinnedContextMenu}>
+                  {state.pinnedTopRows.map((row) => pinnedRow(row, 'top'))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div
             className="cg-body"

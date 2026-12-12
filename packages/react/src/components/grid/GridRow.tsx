@@ -291,6 +291,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   rowNumber?: number;
   /** Flashes asked for by `api.flashCells` on this row's cells, by column key */
   flashes?: ReadonlyMap<string, CellFlash>;
+  /** True when header rows are hidden, so `aria-rowindex` starts at 1 for the first data row */
+  hideHeader?: boolean;
 }
 
 // ==================== CELL EDITOR ====================
@@ -650,7 +652,9 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     selectable,
     rowNumber,
     flashes,
+    hideHeader,
   } = props;
+  const ariaRowIndex = rowIndex + 1 + (hideHeader ? 0 : 1 + layout.bandRows);
 
   const segments = useMemo(() => parseRowRangeKey(rangeKey), [rangeKey]);
   const flashRef = useRef<Map<string, FlashEntry> | null>(null);
@@ -701,7 +705,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       );
     }
     return (
-      <div className="cg-row cg-row-loading" style={rowStyle} aria-rowindex={rowIndex + 2 + layout.bandRows} role="row" aria-busy="true">
+      <div className="cg-row cg-row-loading" style={rowStyle} aria-rowindex={ariaRowIndex} role="row" aria-busy="true">
         {layout.leading > 0 && <div className="cg-cell cg-pinned-left" style={{ width: layout.leading, insetInlineStart: 0 }} />}
         {cells}
         <div className="cg-center" style={{ width: layout.centerWidth }}>
@@ -733,7 +737,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         className={`cg-row cg-row-fullwidth${selected ? ' cg-row-selected' : ''}${extraClass ? ` ${extraClass}` : ''}`}
         style={extraStyle ? { ...extraStyle, ...rowStyle } : rowStyle}
         role="row"
-        aria-rowindex={rowIndex + 2 + layout.bandRows}
+        aria-rowindex={ariaRowIndex}
         aria-selected={layout.selectsRows ? selected : undefined}
         data-ri={rowIndex}
       >
@@ -1085,7 +1089,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       className={rowCls}
       style={extraStyle ? { ...extraStyle, ...(pinned ? { height, width: layout.totalWidth } : rowStyle) } : pinned ? { height, width: layout.totalWidth } : rowStyle}
       role="row"
-      aria-rowindex={pinned ? undefined : rowIndex + 2 + layout.bandRows}
+      aria-rowindex={pinned ? undefined : ariaRowIndex}
       aria-selected={layout.selectsRows && !pinned ? selected : undefined}
       aria-expanded={isGroup || row.hasChildren ? (row.isExpanded ?? true) : undefined}
       aria-level={row.depth !== undefined ? row.depth + 1 : undefined}
