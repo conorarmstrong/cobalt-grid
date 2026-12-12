@@ -18,7 +18,7 @@ const AG_HINTS: Record<string, string> = {
   rowModelType: 'the server-side row model uses the serverSide prop with a ServerDataSource',
   serverSideDatasource: 'the server-side row model uses the serverSide prop with a ServerDataSource',
   localeText: 'localeText keys are different: map them by hand',
-  getContextMenuItems: 'getContextMenuItems only adds entries and takes different parameters',
+  getContextMenuItems: 'use contextMenuItems(params, defaults): it gets the built-in entries and returns the whole list',
   statusBar: 'the status bar content is fixed: use showStatusBar',
   floatingFilter: 'use showFloatingFilters on CobaltGrid',
   gridOptions: 'a gridOptions object cannot be analysed',
@@ -34,11 +34,11 @@ const AG_HINTS: Record<string, string> = {
 const MUI_HINTS: Record<string, string> = {
   filterModel: 'filter operator names differ: use the filters prop by hand',
   sortModel: 'sortModel must be an array literal of { field, sort } with literal values to be converted',
-  onSortModelChange: 'the sort model is an initial value: read it from api.state.sortModel',
-  paginationModel: 'paginationModel must be an object literal of page and pageSize to be converted: the Cobalt Grid value is initial only',
-  onPaginationModelChange: 'the pagination value is initial only: read it from api.state.pagination',
-  rowSelectionModel: 'use onSelectionChanged(ids) to read it and engine.setSelectedRowIds(ids) to set it',
-  onRowSelectionModelChange: 'use onSelectionChanged(ids)',
+  onSortModelChange: 'use onSortModelChange(sortModel) with sortModel: Cobalt Grid passes { colKey, direction } items, not { field, sort }',
+  paginationModel: 'paginationModel must be an object literal of page and pageSize to be converted: the Cobalt Grid value is applied again when it changes',
+  onPaginationModelChange: 'use onPaginationChange(pagination): it gets pageIndex and pageSize, and controls pagination when paired with the pagination prop',
+  rowSelectionModel: 'use selectedRowIds and onSelectedRowIdsChange(ids)',
+  onRowSelectionModelChange: 'use selectedRowIds and onSelectedRowIdsChange(ids)',
   processRowUpdate: 'use onCellValueChanged(changes, source)',
   onCellEditStop: 'use onCellValueChanged(changes, source)',
   slots: 'slots have no equivalent: see showToolbar, toolbarExtras and renderCell',
@@ -290,7 +290,7 @@ function convertAgProps(ctx: Ctx, attrs: Map<string, ts.JsxAttribute>, handled: 
   const quick = take('quickFilterText');
   if (quick) {
     renameAttr(ctx, quick, 'quickSearch');
-    ctx.report(quick, 'quickFilterText', 'quickSearch is an initial value: change it later with engine.setQuickSearch', 'review');
+    ctx.report(quick, 'quickFilterText', 'quickSearch is applied again when it changes. Pair it with onQuickSearchChange to control it', 'review');
   }
   const getRowId = take('getRowId');
   if (getRowId) fnProp(ctx, getRowId, getRowIdSpec);
@@ -303,9 +303,8 @@ function convertAgProps(ctx: Ctx, attrs: Map<string, ts.JsxAttribute>, handled: 
   const sel = take('onSelectionChanged');
   if (sel) {
     const f = attrExpr(sel);
-    if (!(isFn(f) && f.parameters.length === 0)) {
-      commentOutAttr(ctx, sel, 'onSelectionChanged', 'the handler receives an event with api: Cobalt Grid passes the selected row ids');
-    }
+    if (isFn(f) && f.parameters.length === 0) renameAttr(ctx, sel, 'onSelectedRowIdsChange');
+    else commentOutAttr(ctx, sel, 'onSelectionChanged', 'the handler receives an event with api: onSelectedRowIdsChange passes the selected row ids');
   }
   const size = take('paginationPageSize');
   take('pagination');

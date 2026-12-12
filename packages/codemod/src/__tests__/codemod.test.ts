@@ -362,3 +362,20 @@ describe('runCodemod', () => {
     expect(readdirSync(dir)).toContain('src');
   });
 });
+
+describe('AG Grid onSelectionChanged', () => {
+  const grid = (attr: string) =>
+    `import { AgGridReact } from 'ag-grid-react';\nexport const A = () => <AgGridReact rowData={[]} columnDefs={[{ field: 'a' }]} ${attr} />;\n`;
+
+  it('renames a handler with no parameters to onSelectedRowIdsChange', () => {
+    const out = transformSource(grid('onSelectionChanged={() => refresh()}'), 'a.tsx').output;
+    expect(out).toContain('onSelectedRowIdsChange={() => refresh()}');
+    expect(out).not.toContain('onSelectionChanged');
+  });
+
+  it('comments out a handler that reads the event, and names the new prop', () => {
+    const out = transformSource(grid('onSelectionChanged={(e) => refresh(e.api)}'), 'a.tsx').output;
+    expect(out).toContain('TODO(cobalt-grid-codemod)');
+    expect(out).toContain('onSelectedRowIdsChange passes the selected row ids');
+  });
+});
