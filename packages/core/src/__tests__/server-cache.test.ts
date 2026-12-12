@@ -64,6 +64,22 @@ describe('cacheTtl', () => {
   });
 });
 
+describe('relative filters', () => {
+  it('refetch for the new day once midnight has passed', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2024, 2, 4, 23, 59));
+    const { ds, getRows } = source();
+    const m = new ServerSideRowModel<Rec>(ds);
+    const q = { ...query, filters: [{ colKey: 'd', operator: 'relative' as const, value: 'today' }] };
+    await m.ensureRangeLoaded(0, 5, q);
+    await m.ensureRangeLoaded(0, 5, q);
+    expect(getRows).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(new Date(2024, 2, 5, 0, 1));
+    await m.ensureRangeLoaded(0, 5, q);
+    expect(getRows).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('cache', () => {
   it('answers from the cache for a block seen before, across a query change', async () => {
     const { ds, getRows } = source({ cache: createServerCache<Rec>() });

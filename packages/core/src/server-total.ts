@@ -1,4 +1,5 @@
-import type { ServerBlockRequest, ServerBlockResponse, ServerDataSource } from './types.js';
+import { relativeFilterDay } from './data-pipeline.js';
+import type { ColumnFilter, CompoundFilter, ServerBlockRequest, ServerBlockResponse, ServerDataSource } from './types.js';
 
 /** What a block response says about the size of its level. */
 export interface TotalSource {
@@ -33,7 +34,11 @@ export function resolveLevelSize(res: TotalSource, blockStart: number, count: nu
 
 /** A query as text, to see whether it has changed. A filter value may be a bigint, which JSON cannot hold. */
 export function querySignature(query: unknown): string {
-  return JSON.stringify(query, (_k, v: unknown) => (typeof v === 'bigint' ? `${v}n` : v));
+  const json = JSON.stringify(query, (_k, v: unknown) => (typeof v === 'bigint' ? `${v}n` : v));
+  const q = query as { filters?: ColumnFilter[]; compoundFilter?: CompoundFilter | null } | null;
+  // A `relative` filter names different days after midnight, so the same query is not the same
+  const day = q && Array.isArray(q.filters) ? relativeFilterDay(q.filters, q.compoundFilter ?? null) : '';
+  return day ? `${json}@${day}` : json;
 }
 
 /**
