@@ -899,14 +899,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // Touch input has loaded by the time `touch` is true, and brings the handles with it
   const TouchHandles = touchPart.get()?.TouchHandles;
   const formulaStatus = hook.formulaStatus;
-  // Menus are fetched once the page is quiet, so the first one opens at once
+  // Menus are fetched once the page is quiet, so the first one opens at once. The hook has already asked for the fill part.
   useEffect(() => {
-    if (menusPart.status() !== 'idle' && fillPart.status() !== 'idle') return;
+    if (menusPart.status() !== 'idle') return;
     if (typeof requestIdleCallback === 'function') {
-      const id = requestIdleCallback(() => { menusPart.request(); fillPart.request(); }, { timeout: 3000 });
+      const id = requestIdleCallback(() => menusPart.request(), { timeout: 3000 });
       return () => cancelIdleCallback(id);
     }
-    const id = setTimeout(() => { menusPart.request(); fillPart.request(); }, 500);
+    const id = setTimeout(() => menusPart.request(), 500);
     return () => clearTimeout(id);
   }, []);
   const tRef = useRef(t);
@@ -2176,11 +2176,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     };
   };
 
-  /** Runs a fill now when the smart fill has loaded, else once it has. Nothing runs if it cannot load. */
+  /** Runs a fill now when the smart fill has loaded, else once it has, unless the grid has gone. Says so if it cannot load. */
+  const fillAlive = useRef(true);
+  useEffect(() => {
+    fillAlive.current = true;
+    return () => { fillAlive.current = false; };
+  }, []);
   const whenFillLoaded = useCallback((run: () => void) => {
     if (fillPart.get()) run();
-    else fillPart.load().then(run, () => undefined);
-  }, []);
+    else fillPart.load().then(
+      () => { if (fillAlive.current) run(); },
+      () => { if (fillAlive.current) showNotice(t('loadFailed')); }
+    );
+  }, [showNotice, t]);
 
   const endDrag = useCallback(() => {
     const mode = dragMode.current;

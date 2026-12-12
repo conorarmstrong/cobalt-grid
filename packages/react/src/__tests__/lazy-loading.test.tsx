@@ -290,6 +290,29 @@ describe('fill', () => {
     });
     expect(values(api)).toEqual([5, 5, 5]);
   });
+
+  it('says so when the part cannot load, and fills nothing', async () => {
+    const { React, parts, host, api } = await setup();
+    vi.spyOn(parts.fillPart, 'load').mockRejectedValue(new Error('offline'));
+    await React.act(async () => {
+      ctrlD(host);
+    });
+    expect(values(api)).toEqual([5, null, null]);
+    expect(host.textContent).toContain('could not be loaded');
+  });
+
+  it('does not fill a grid that has gone before the part arrives', async () => {
+    const { React, parts, host, api, root } = await setup();
+    const engine = api.current!.engine;
+    await React.act(async () => {
+      ctrlD(host);
+    });
+    await React.act(async () => root.unmount());
+    await React.act(async () => {
+      await parts.fillPart.load();
+    });
+    expect(engine.getState().visibleRows.map((r) => (r.data as { a: unknown }).a)).toEqual([5, null, null]);
+  });
 });
 
 describe('remote cursors', () => {
