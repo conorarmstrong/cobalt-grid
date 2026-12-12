@@ -229,7 +229,7 @@ Custom functions receive evaluated arguments. An optional second argument carrie
 | `SQRT` | `SQRT(number)` | Square root |
 | `SQRTPI` | `SQRTPI(number)` | Square root of number times pi |
 | `SUM` | `SUM(n1, [n2], ...)` | Add numbers |
-| `SUMIF` | `SUMIF(range, criteria, [sum_range])` | Add cells that meet a condition |
+| `SUMIF` | `SUMIF(range, criteria, [sum_range])` | Add cells that meet a condition. `sum_range` is read from its top-left cell in the shape of `range` |
 | `SUMIFS` | `SUMIFS(sum_range, range1, criteria1, ...)` | Add cells that meet several conditions |
 | `SUMPRODUCT` | `SUMPRODUCT(array1, [array2], ...)` | Sum of products of matching elements |
 | `SUMSQ` | `SUMSQ(n1, [n2], ...)` | Sum of squares |
@@ -262,7 +262,7 @@ Custom functions receive evaluated arguments. An optional second argument carrie
 | `GEOMEAN` | `GEOMEAN(n1, [n2], ...)` | Geometric mean |
 | `HARMEAN` | `HARMEAN(n1, [n2], ...)` | Harmonic mean |
 | `INTERCEPT` | `INTERCEPT(known_ys, known_xs)` | Regression line intercept |
-| `LARGE` | `LARGE(array, k)` | k-th largest value |
+| `LARGE` | `LARGE(array, k)` | k-th largest value. `k` is truncated, and below 1 is `#NUM!` |
 | `MAX` | `MAX(n1, [n2], ...)` | Largest number |
 | `MAXA` | `MAXA(v1, [v2], ...)` | Largest value counting text as 0 and TRUE as 1 |
 | `MAXIFS` | `MAXIFS(max_range, range1, criteria1, ...)` | Largest value that meets conditions |
@@ -310,9 +310,9 @@ Custom functions receive evaluated arguments. An optional second argument carrie
 
 | Function | Signature | Description |
 | --- | --- | --- |
-| `CHAR` | `CHAR(number)` | Character for a code from 1 to 255 |
+| `CHAR` | `CHAR(number)` | Character for a code from 1 to 255. 128 to 159 follow Windows-1252 (128 is the euro sign), 160 to 255 follow Latin-1 |
 | `CLEAN` | `CLEAN(text)` | Remove control characters |
-| `CODE` | `CODE(text)` | Code of the first character |
+| `CODE` | `CODE(text)` | Code of the first character. The inverse of `CHAR`, so the euro sign is 128 |
 | `CONCAT` | `CONCAT(t1, [t2], ...)` | Join text, including ranges |
 | `CONCATENATE` | `CONCATENATE(t1, [t2], ...)` | Join text |
 | `DOLLAR` | `DOLLAR(number, [decimals])` | Format as currency text; negatives in parentheses |
@@ -354,8 +354,8 @@ Custom functions receive evaluated arguments. An optional second argument carrie
 | `DAY` | `DAY(date)` | Day of the month |
 | `DAYS` | `DAYS(end, start)` | Days between two dates |
 | `DAYS360` | `DAYS360(start, end, [european])` | Days on a 360-day year |
-| `EDATE` | `EDATE(start, months)` | Date a number of months away |
-| `EOMONTH` | `EOMONTH(start, months)` | Last day of a month |
+| `EDATE` | `EDATE(start, months)` | Date a number of months away. A result before serial 1 is `#NUM!` |
+| `EOMONTH` | `EOMONTH(start, months)` | Last day of a month. February 1900 has 29 days, as in Excel |
 | `HOUR` | `HOUR(time)` | Hour 0 to 23 |
 | `ISOWEEKNUM` | `ISOWEEKNUM(date)` | ISO 8601 week number |
 | `MINUTE` | `MINUTE(time)` | Minute 0 to 59 |
