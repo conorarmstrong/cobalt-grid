@@ -52,6 +52,7 @@ import type { DevCheckInput } from './dev-warnings.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
 import { groupMemberKey, sameMembersKey, type GroupMembers, type GroupMembersKey } from './group-member-key.js';
 import { normaliseSelectAllScope, selectAllQuery } from './select-all.js';
+import { expandTreeFilterMatches, getNestedChildren, hasNestedTreeSource } from './internal/tree-helpers.js';
 import {
   CellAddress,
   CellRange,
@@ -82,6 +83,8 @@ import {
   ServerDataSource,
   SortDirection,
   SortModelItem,
+  TreeDataConfig,
+  TreeFilterMode,
   ValidationResult,
   isGridRow,
 } from './types.js';
@@ -234,6 +237,13 @@ export class GridEngine<T = Record<string, unknown>> {
     fSearch?: string;
     fOptions?: FilterRowsOptions<T>;
     fDay?: string;
+    fTreeEnabled?: boolean;
+    fTreeFilterMode?: TreeFilterMode;
+    fTreeGetDataPath?: TreeDataConfig<T>['getDataPath'];
+    fTreeIdField?: TreeDataConfig<T>['idField'];
+    fTreeParentIdField?: TreeDataConfig<T>['parentIdField'];
+    fTreeChildrenField?: TreeDataConfig<T>['childrenField'];
+    fTreeGetSubRows?: TreeDataConfig<T>['getSubRows'];
     filtered?: GridRow<T>[];
     sIn?: GridRow<T>[];
     sModel?: SortModelItem[];
@@ -302,7 +312,21 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#deferReordering = options.deferReordering ?? false;
     this.#holdRowsWhileEditing = options.holdRowsWhileEditing ?? true;
 
-    const rawRows = this.#normalizeRows(options.rows ?? []);
+    const treeData: TreeDataConfig<T> = {
+      enabled: options.treeData?.enabled ?? false,
+      getDataPath: options.treeData?.getDataPath,
+      idField: options.treeData?.idField,
+      parentIdField: options.treeData?.parentIdField,
+      childrenField: options.treeData?.childrenField,
+      getSubRows: options.treeData?.getSubRows,
+      expandedIds: options.treeData?.expandedIds ?? {},
+      defaultExpanded: options.treeData?.defaultExpanded ?? true,
+      expandLevel: options.treeData?.expandLevel,
+      aggregate: options.treeData?.aggregate ?? false,
+      filterMode: options.treeData?.filterMode,
+    };
+
+    const rawRows = this.#normalizeRows(options.rows ?? [], undefined, 0, treeData);
     this.#assertUniqueKeys(rawRows);
     this.#autoRowIndex = rawRows.length;
     const pinnedTopRows = this.#normalizeRows(options.pinnedTopRows ?? [], 'pinned-top');
@@ -345,15 +369,7 @@ export class GridEngine<T = Record<string, unknown>> {
         expandedGroups: options.grouping?.expandedGroups ?? {},
         defaultExpanded: options.grouping?.defaultExpanded ?? true,
       },
-      treeData: {
-        enabled: options.treeData?.enabled ?? false,
-        getDataPath: options.treeData?.getDataPath,
-        idField: options.treeData?.idField,
-        parentIdField: options.treeData?.parentIdField,
-        expandedIds: options.treeData?.expandedIds ?? {},
-        defaultExpanded: options.treeData?.defaultExpanded ?? true,
-        aggregate: options.treeData?.aggregate ?? false,
-      },
+      treeData,
       pivot: {
         enabled: options.pivot?.enabled ?? false,
         rowGroupColumns: options.pivot?.rowGroupColumns ?? [],
@@ -567,11 +583,58 @@ export class GridEngine<T = Record<string, unknown>> {
   #normalizeRows(
     items: Array<T | GridRow<T>>,
     kindOverride?: GridRow<T>['kind'],
-    indexOffset = 0
+    indexOffset = 0,
+    treeConfig: TreeDataConfig<T> | undefined = this.#state?.treeData
   ): GridRow<T>[] {
+    const strict = this.#strictRowKeys && !kindOverride;
+    if (!kindOverride && treeConfig && hasNestedTreeSource(treeConfig)) {
+      const idField = treeConfig.idField;
+      const out: GridRow<T>[] = [];
+      const seenData = new WeakSet<object>();
+      let nextIndex = indexOffset;
+      const stack: Array<{ item: T | GridRow<T>; parentId: RowId | null }> = [];
+      for (let i = items.length - 1; i >= 0; i--) {
+        stack.push({ item: items[i], parentId: null });
+      }
+      while (stack.length > 0) {
+        const { item, parentId } = stack.pop()!;
+        const index = nextIndex++;
+        let row: GridRow<T>;
+        if (isGridRow<T>(item)) {
+          if (strict && isMissingKey(item.id)) throw this.#missingKeyError(index);
+          row = { ...item, parentId: item.parentId !== undefined ? item.parentId : parentId };
+        } else {
+          const record = item as Record<string, unknown>;
+          const rawKey = this.#getRowId
+            ? this.#getRowId(item, index)
+            : (((idField ? record[idField] : undefined) ?? record.id) as RowId | undefined);
+          if (strict && isMissingKey(rawKey)) throw this.#missingKeyError(index);
+          const id = this.#getRowId ? (rawKey as RowId) : (rawKey ?? `row-${index}`);
+          row = {
+            id,
+            data: item,
+            kind: 'data',
+            parentId,
+          };
+        }
+        const dataObj = row.data !== null && typeof row.data === 'object' ? (row.data as object) : null;
+        if (dataObj) {
+          if (seenData.has(dataObj)) continue;
+          seenData.add(dataObj);
+        }
+        out.push(row);
+        const kids = getNestedChildren(row.data, treeConfig);
+        if (kids) {
+          for (let i = kids.length - 1; i >= 0; i--) {
+            stack.push({ item: kids[i], parentId: row.id });
+          }
+        }
+      }
+      return out;
+    }
+
     return items.map((item, i) => {
       const index = i + indexOffset;
-      const strict = this.#strictRowKeys && !kindOverride;
       if (isGridRow<T>(item)) {
         if (strict && isMissingKey(item.id)) throw this.#missingKeyError(index);
         return kindOverride ? { ...item, kind: kindOverride } : { ...item };
@@ -586,6 +649,63 @@ export class GridEngine<T = Record<string, unknown>> {
         kind: kindOverride ?? 'data',
       };
     });
+  }
+
+  /**
+   * Expands any nested child rows inside `rows` when nested-list tree mode is turned on
+   * after rows were already loaded. Rows already present in `rows` are preserved without duplication.
+   */
+  #expandNestedRawRows(rows: GridRow<T>[], treeConfig: TreeDataConfig<T>): GridRow<T>[] {
+    const existingData = new Set<unknown>();
+    for (const r of rows) existingData.add(r.data);
+    const idField = treeConfig.idField;
+    const strict = this.#strictRowKeys;
+    const seenData = new WeakSet<object>();
+    let nextIndex = Math.max(this.#autoRowIndex, rows.length);
+    let changed = false;
+    const out: GridRow<T>[] = [];
+
+    for (const r of rows) {
+      const dataObj = r.data !== null && typeof r.data === 'object' ? (r.data as object) : null;
+      if (dataObj) seenData.add(dataObj);
+      const linked = r.parentId === undefined ? { ...r, parentId: null } : r;
+      if (linked !== r) changed = true;
+      out.push(linked);
+
+      const kids = getNestedChildren(linked.data, treeConfig);
+      if (!kids) continue;
+      const stack: Array<{ data: T; parentId: RowId }> = [];
+      for (let i = kids.length - 1; i >= 0; i--) {
+        if (!existingData.has(kids[i])) stack.push({ data: kids[i], parentId: linked.id });
+      }
+      while (stack.length > 0) {
+        const { data, parentId } = stack.pop()!;
+        const obj = data !== null && typeof data === 'object' ? (data as object) : null;
+        if (obj) {
+          if (seenData.has(obj)) continue;
+          seenData.add(obj);
+        }
+        const index = nextIndex++;
+        const record = data as Record<string, unknown>;
+        const rawKey = this.#getRowId
+          ? this.#getRowId(data, index)
+          : (((idField ? record[idField] : undefined) ?? record.id) as RowId | undefined);
+        if (strict && isMissingKey(rawKey)) throw this.#missingKeyError(index);
+        const id = this.#getRowId ? (rawKey as RowId) : (rawKey ?? `row-${index}`);
+        const childRow: GridRow<T> = { id, data, kind: 'data', parentId };
+        existingData.add(data);
+        out.push(childRow);
+        changed = true;
+        const grandKids = getNestedChildren(data, treeConfig);
+        if (grandKids) {
+          for (let i = grandKids.length - 1; i >= 0; i--) {
+            if (!existingData.has(grandKids[i])) stack.push({ data: grandKids[i], parentId: childRow.id });
+          }
+        }
+      }
+    }
+
+    return changed ? out : rows;
   }
 
   #missingKeyError(index: number): RowKeyError {
@@ -961,6 +1081,7 @@ export class GridEngine<T = Record<string, unknown>> {
     let filtered: GridRow<T>[];
     // A `relative` filter counts from today, so its result is good for one day only
     const day = relativeFilterDay(s.filters, s.compoundFilter, s.filterOptions);
+    const t = s.treeData;
     if (
       c.filtered &&
       c.fDay === day &&
@@ -969,7 +1090,14 @@ export class GridEngine<T = Record<string, unknown>> {
       c.fFilters === s.filters &&
       c.fCompound === s.compoundFilter &&
       c.fSearch === s.quickSearch &&
-      c.fOptions === s.filterOptions
+      c.fOptions === s.filterOptions &&
+      c.fTreeEnabled === t.enabled &&
+      c.fTreeFilterMode === t.filterMode &&
+      c.fTreeGetDataPath === t.getDataPath &&
+      c.fTreeIdField === t.idField &&
+      c.fTreeParentIdField === t.parentIdField &&
+      c.fTreeChildrenField === t.childrenField &&
+      c.fTreeGetSubRows === t.getSubRows
     ) {
       filtered = c.filtered;
     } else {
@@ -983,6 +1111,9 @@ export class GridEngine<T = Record<string, unknown>> {
         this.#searchCache,
         s.filterOptions
       );
+      if (t.enabled && t.filterMode && t.filterMode !== 'strict') {
+        filtered = expandTreeFilterMatches(s.rawRows, filtered, t);
+      }
       c.fRaw = s.rawRows;
       c.fCols = s.columns;
       c.fFilters = s.filters;
@@ -990,6 +1121,13 @@ export class GridEngine<T = Record<string, unknown>> {
       c.fSearch = s.quickSearch;
       c.fOptions = s.filterOptions;
       c.fDay = day;
+      c.fTreeEnabled = t.enabled;
+      c.fTreeFilterMode = t.filterMode;
+      c.fTreeGetDataPath = t.getDataPath;
+      c.fTreeIdField = t.idField;
+      c.fTreeParentIdField = t.parentIdField;
+      c.fTreeChildrenField = t.childrenField;
+      c.fTreeGetSubRows = t.getSubRows;
       c.filtered = filtered;
     }
 
@@ -1667,25 +1805,26 @@ export class GridEngine<T = Record<string, unknown>> {
       return this.#serverEdits.add([isGridRow<T>(row) ? row.data : row], index);
     }
     // Offset so a row without an id never collides with an existing `row-N`
-    const [normalized] = this.#normalizeRows([row], undefined, this.#autoRowIndex);
-    this.#assertUniqueKeys([normalized], this.#getRowIndexMap());
-    this.#autoRowIndex++;
+    const normalizedList = this.#normalizeRows([row], undefined, this.#autoRowIndex);
+    const normalized = normalizedList[0];
+    this.#assertUniqueKeys(normalizedList, this.#getRowIndexMap());
+    this.#autoRowIndex += normalizedList.length;
     this.#noteOrderChange([]);
     const next = this.#state.rawRows.slice();
     let at: number;
     if (index === undefined || index < 0 || index >= next.length) {
       at = next.length;
-      next.push(normalized);
+      next.push(...normalizedList);
     } else {
       at = index;
-      next.splice(index, 0, normalized);
+      next.splice(index, 0, ...normalizedList);
     }
     this.#state.rawRows = next;
     this.#touchData();
     this.recompute(true, 'rows');
     this.#emitRowsChanged({
       source,
-      added: [{ row: normalized, index: at }],
+      added: normalizedList.map((r, i) => ({ row: r, index: at + i })),
       removed: [],
       moved: [],
       replaced: [],
@@ -3145,7 +3284,25 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public setTreeData(treeData: Partial<GridState<T>['treeData']>): void {
     const wasServerTree = this.#isServerTree();
+    const prevNested = hasNestedTreeSource(this.#state.treeData);
+    const prevChildrenField = this.#state.treeData.childrenField;
+    const prevGetSubRows = this.#state.treeData.getSubRows;
     this.#state.treeData = { ...this.#state.treeData, ...treeData };
+    const nextNested = hasNestedTreeSource(this.#state.treeData);
+    if (
+      nextNested &&
+      (!prevNested ||
+        prevChildrenField !== this.#state.treeData.childrenField ||
+        prevGetSubRows !== this.#state.treeData.getSubRows)
+    ) {
+      const expanded = this.#expandNestedRawRows(this.#state.rawRows, this.#state.treeData);
+      if (expanded !== this.#state.rawRows) {
+        this.#assertUniqueKeys(expanded);
+        this.#state.rawRows = expanded;
+        this.#autoRowIndex = Math.max(this.#autoRowIndex, expanded.length);
+        this.#touchData();
+      }
+    }
     this.#devCheck(['tree']);
     // Turning a server-side tree on or off changes what is asked for, though the query is the same
     if (wasServerTree !== this.#isServerTree()) {

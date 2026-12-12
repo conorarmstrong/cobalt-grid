@@ -55,8 +55,8 @@ export function checkDevelopment<T>({ state, hasGetRowId, parts }: DevCheckInput
       else if (part === 'rows') rowProblems(state.rawRows, hasGetRowId);
       else if (part === 'tree') {
         const t = state.treeData;
-        if (t.enabled && !t.getDataPath && !t.parentIdField) {
-          warnOnce('tree-config', '`treeData` is on, but neither `getDataPath` nor `parentIdField` is set, so every row is a top-level row.');
+        if (t.enabled && !t.getDataPath && !t.parentIdField && !t.childrenField && !t.getSubRows) {
+          warnOnce('tree-config', '`treeData` is on, but none of `getDataPath`, `parentIdField`, `childrenField`, or `getSubRows` is set, so every row is a top-level row.');
         }
       } else if (part === 'grouping') {
         for (const k of state.grouping.columns) {

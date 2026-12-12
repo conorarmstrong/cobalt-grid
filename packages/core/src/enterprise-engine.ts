@@ -19,6 +19,7 @@ import { extremeDate, isBlank, toAggNumber } from './aggregation-helpers.js';
 import { ServerGroupTree } from './server-groups.js';
 import { fetchBlock, nextCacheGeneration, querySignature, resolveLevelSize } from './server-total.js';
 import { relativeFilterDay } from './relative-day.js';
+import { getNestedChildren } from './internal/tree-helpers.js';
 import type {
   AggregationFnName,
   CellDataType,
@@ -459,23 +460,18 @@ export function buildTreeRows<T = Record<string, unknown>>(
     return out;
   }
 
-  // Mode B: idField / parentIdField adjacency list
-  if (treeConfig.parentIdField) {
-    const idField = treeConfig.idField;
-    const parentField = treeConfig.parentIdField;
-    const keyOf = (row: GridRow<T>): string =>
-      String(idField ? (row.data as Record<string, unknown>)[idField] : row.id);
-    const parentKeyOf = (row: GridRow<T>): string | null => {
-      const parentVal = (row.data as Record<string, unknown>)[parentField];
-      return parentVal === null || parentVal === undefined || parentVal === '' ? null : String(parentVal);
-    };
-
+  // Shared adjacency-list builder used by Mode B (parentIdField) and Mode C (nested children)
+  const buildAdjacencyTree = (
+    sourceRows: GridRow<T>[],
+    keyOf: (row: GridRow<T>) => string,
+    parentKeyOf: (row: GridRow<T>) => string | null
+  ): GridRow<T>[] => {
     const byId = new Map<string, GridRow<T>>();
-    for (const row of rows) byId.set(keyOf(row), row);
+    for (const row of sourceRows) byId.set(keyOf(row), row);
 
     const childrenMap = new Map<string, GridRow<T>[]>();
     const roots: GridRow<T>[] = [];
-    for (const row of rows) {
+    for (const row of sourceRows) {
       const parentKey = parentKeyOf(row);
       // Orphans (unknown parent) and self-parented rows become roots.
       if (parentKey === null || parentKey === keyOf(row) || !byId.has(parentKey)) {
@@ -587,7 +583,7 @@ export function buildTreeRows<T = Record<string, unknown>>(
     for (const r of out) {
       if (r.hasChildren && r.isExpanded === false) markHidden(r);
     }
-    for (const row of rows) {
+    for (const row of sourceRows) {
       if (visited.has(row) || hidden.has(row)) continue;
       // Walk up the parent chain until it repeats; the repeated node is on the cycle.
       const seen = new Set<GridRow<T>>();
@@ -604,6 +600,65 @@ export function buildTreeRows<T = Record<string, unknown>>(
 
     if (aggregating) rollUp();
     return out;
+  };
+
+  // Mode B: idField / parentIdField adjacency list
+  if (treeConfig.parentIdField) {
+    const idField = treeConfig.idField;
+    const parentField = treeConfig.parentIdField;
+    const keyOf = (row: GridRow<T>): string =>
+      String(idField ? (row.data as Record<string, unknown>)[idField] : row.id);
+    const parentKeyOf = (row: GridRow<T>): string | null => {
+      const parentVal = (row.data as Record<string, unknown>)[parentField];
+      return parentVal === null || parentVal === undefined || parentVal === '' ? null : String(parentVal);
+    };
+    return buildAdjacencyTree(rows, keyOf, parentKeyOf);
+  }
+
+  // Mode C: Nested children list (getSubRows / childrenField)
+  if (treeConfig.getSubRows || treeConfig.childrenField) {
+    let flatRows = rows;
+    if (!rows.some((r) => r.parentId !== undefined)) {
+      // Unflattened rows passed directly to buildTreeRows: expand nested children iteratively.
+      const idField = treeConfig.idField;
+      const seenData = new WeakSet<object>();
+      let autoIdx = rows.length;
+      const expanded: GridRow<T>[] = [];
+      const stack: Array<{ row: GridRow<T>; parentId: RowId | null }> = [];
+      for (let i = rows.length - 1; i >= 0; i--) {
+        stack.push({ row: rows[i], parentId: null });
+      }
+      while (stack.length > 0) {
+        const { row, parentId } = stack.pop()!;
+        const dataObj = row.data !== null && typeof row.data === 'object' ? (row.data as object) : null;
+        if (dataObj) {
+          if (seenData.has(dataObj)) continue;
+          seenData.add(dataObj);
+        }
+        const linked: GridRow<T> = { ...row, parentId };
+        expanded.push(linked);
+        const kids = getNestedChildren(row.data, treeConfig);
+        if (kids) {
+          for (let i = kids.length - 1; i >= 0; i--) {
+            const childData = kids[i];
+            const childObj = childData !== null && typeof childData === 'object' ? (childData as Record<string, unknown>) : null;
+            const rawKey = childObj
+              ? ((idField ? childObj[idField] : undefined) ?? childObj.id)
+              : undefined;
+            const childId: RowId =
+              rawKey !== undefined && rawKey !== null && rawKey !== ''
+                ? (rawKey as RowId)
+                : `row-${autoIdx++}`;
+            stack.push({ row: { id: childId, data: childData, kind: 'data' }, parentId: linked.id });
+          }
+        }
+      }
+      flatRows = expanded;
+    }
+    const keyOf = (row: GridRow<T>): string => String(row.id);
+    const parentKeyOf = (row: GridRow<T>): string | null =>
+      row.parentId === null || row.parentId === undefined ? null : String(row.parentId);
+    return buildAdjacencyTree(flatRows, keyOf, parentKeyOf);
   }
 
   return rows;

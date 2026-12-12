@@ -27,7 +27,9 @@ export function sameMembersKey<T>(a: GroupMembersKey<T>, b: GroupMembersKey<T>):
     a.tree.enabled === b.tree.enabled &&
     a.tree.getDataPath === b.tree.getDataPath &&
     a.tree.idField === b.tree.idField &&
-    a.tree.parentIdField === b.tree.parentIdField
+    a.tree.parentIdField === b.tree.parentIdField &&
+    a.tree.childrenField === b.tree.childrenField &&
+    a.tree.getSubRows === b.tree.getSubRows
   );
 }
 
