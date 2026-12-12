@@ -228,7 +228,8 @@ function exportNow<T>(host: ExportHost<T>, format: ExportFormat, options: Export
     const bytes = writers().exportToXlsxBytes(sheetRows, cols, xlsxOptions);
     downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: xlsxType }), `${base}.xlsx`);
   } else {
-    const bytes = writers().exportToPdfBytes(sheetRows, cols, t('exportTitle'), {
+    const bytes = writers().exportToPdfBytes(sheetRows, cols, {
+      title: t('exportTitle'),
       pageSize: writers().pdfPageSizeForLocale(engine.getFormat().locale),
       pageLabel: (page, pages) => t('pdfPage', { page, pages }),
       truncatedLabel: (shown, total) => t('pdfTruncated', { shown, total }),

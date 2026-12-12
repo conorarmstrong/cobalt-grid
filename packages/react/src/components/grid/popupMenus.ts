@@ -156,8 +156,7 @@ export function exportItems<T>(host: PopupHost<T>): MenuEntry[] {
   const copyMarkdown = (rows: ExportOptions['rows']) => {
     const chosen = chooseExport(host.latest(), rows ? { rows } : undefined);
     const { onBeforeExport, onBeforeCopy } = host.props;
-    // Markdown is plain text like CSV, so `onBeforeExport` hears it as a csv
-    const event = { format: 'csv' as const, filename: 'grid-export', options: rows ? { rows } : {}, rowCount: chosen.rows.length, columnCount: chosen.columns.length };
+    const event = { format: 'markdown' as const, filename: 'grid-export', options: rows ? { rows } : {}, rowCount: chosen.rows.length, columnCount: chosen.columns.length };
     if (onBeforeExport?.(event) === false) return;
     const range: CellRange = {
       start: { rowIndex: 0, colIndex: 0 },

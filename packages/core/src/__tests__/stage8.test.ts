@@ -94,7 +94,7 @@ describe('Stage 8 — RevoGrid-Parity Features (Plugins, Transpose, Auto-Merge, 
 
   it('generates a valid zero-dependency PDF 1.4 binary document', () => {
     const engine = new GridEngine<Task>({ rows: tasks, columns: cols });
-    const pdfBytes = exportToPdfBytes(engine.getState().rawRows, cols, 'Cobalt Grid Report');
+    const pdfBytes = exportToPdfBytes(engine.getState().rawRows, cols, { title: 'Cobalt Grid Report' });
     const header = new TextDecoder().decode(pdfBytes.slice(0, 8));
     const trailer = new TextDecoder().decode(pdfBytes.slice(-10));
     expect(header).toBe('%PDF-1.4');

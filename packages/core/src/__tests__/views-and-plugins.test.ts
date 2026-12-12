@@ -584,7 +584,7 @@ function parsePdf(bytes: Uint8Array) {
 
 describe('exportToPdfBytes', () => {
   it('produces a structurally valid PDF with correct xref offsets and stream lengths', () => {
-    const pdf = parsePdf(exportToPdfBytes(make().getState().rawRows, cols, 'Deals Report'));
+    const pdf = parsePdf(exportToPdfBytes(make().getState().rawRows, cols, { title: 'Deals Report' }));
     expect(pdf.pageCount).toBe(1);
     expect(pdf.streams[0]).toContain('(Deals Report) Tj');
     expect(pdf.streams[0]).toContain('(Alpha Cloud) Tj');
@@ -593,7 +593,7 @@ describe('exportToPdfBytes', () => {
 
   it('escapes parentheses and backslashes in titles and cells', () => {
     const rows: GridRow<Deal>[] = [{ id: '1', data: { ...deals[0], name: 'A (b) \\ c)' }, kind: 'data' }];
-    const pdf = parsePdf(exportToPdfBytes(rows, cols, 'Q1 (draft) \\ final'));
+    const pdf = parsePdf(exportToPdfBytes(rows, cols, { title: 'Q1 (draft) \\ final' }));
     expect(pdf.streams[0]).toContain('(Q1 \\(draft\\) \\\\ final) Tj');
     expect(pdf.streams[0]).toContain('(A \\(b\\) \\\\ c\\)) Tj');
     // no unescaped paren can unbalance the string: strip escapes, then parens must pair up
@@ -608,7 +608,7 @@ describe('exportToPdfBytes', () => {
       { id: '1', data: { ...deals[0], name: 'Café €5 “quoted”' }, kind: 'data' },
       { id: '2', data: { ...deals[0], name: '日本語 😀 tab\there' }, kind: 'data' },
     ];
-    const bytes = exportToPdfBytes(rows, [cols[0]], 'Tëst —');
+    const bytes = exportToPdfBytes(rows, [cols[0]], { title: 'Tëst —' });
     expect(bytes.every((b) => b < 0x80)).toBe(true);
     const pdf = parsePdf(bytes);
     expect(pdf.streams[0]).toContain('(Caf\\351 \\2005 \\223quoted\\224) Tj');
@@ -639,7 +639,7 @@ describe('exportToPdfBytes', () => {
 
   it('caps rows via maxRows and says so', () => {
     const rows: GridRow<Deal>[] = Array.from({ length: 50 }, (_, i) => ({ id: String(i), data: { ...deals[0], name: `R${i}` }, kind: 'data' }));
-    const pdf = parsePdf(exportToPdfBytes(rows, cols.slice(0, 2), 't', { maxRows: 10 }));
+    const pdf = parsePdf(exportToPdfBytes(rows, cols.slice(0, 2), { title: 't', maxRows: 10 }));
     expect(pdf.streams.join('\n')).toContain('(Showing first 10 of 50 rows) Tj');
     expect(pdf.streams.join('\n')).not.toContain('(R10) Tj');
   });
@@ -649,7 +649,7 @@ describe('exportToPdfBytes', () => {
       { id: '1', data: { ...deals[0], name: 'An extraordinarily long customer name that cannot fit' }, kind: 'data' },
       { id: 'd', data: { ...deals[0], name: 'DETAIL' }, kind: 'detail' },
     ];
-    const pdf = parsePdf(exportToPdfBytes(rows, cols, 'Wide'));
+    const pdf = parsePdf(exportToPdfBytes(rows, cols, { title: 'Wide' }));
     const stream = pdf.streams[0];
     expect(stream).not.toContain('DETAIL');
     expect(stream).toContain('...) Tj');

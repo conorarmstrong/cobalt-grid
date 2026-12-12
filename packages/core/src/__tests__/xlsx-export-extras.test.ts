@@ -97,6 +97,44 @@ describe('XLSX export extras', () => {
     expect(sheet).not.toContain('hidden');
   });
 
+  describe('merges by hand', () => {
+    const cols: ColumnDef<Rec>[] = [
+      { key: 'a', title: 'A' },
+      { key: 'b', title: 'B' },
+      { key: 'c', title: 'C' },
+    ];
+    const rows = ['1', '2', '3', '4'].map((id) => row(id, { a: `a${id}`, b: `b${id}`, c: `c${id}` }));
+    const found = (r: GridRow<Rec>[], c: ColumnDef<Rec>[], merges: Array<{ rowId: string; colKey: string; rowSpan: number; colSpan: number }>, extra = {}) =>
+      [...(unzip(exportToXlsxBytes(r, c, { merges, ...extra })).get('xl/worksheets/sheet1.xml') ?? '').matchAll(/<mergeCell ref="([^"]+)"/g)].map((m) => m[1]);
+
+    it('writes a merge without mergeCells, and blanks the covered cells', () => {
+      const files = unzip(exportToXlsxBytes(rows, cols, { merges: [{ rowId: '2', colKey: 'a', rowSpan: 2, colSpan: 2 }] }));
+      expect(files.get('xl/worksheets/sheet1.xml')).toContain('<mergeCell ref="A3:B4"/>');
+      const text = [...files.values()].join('');
+      expect(text).toContain('a2');
+      expect(text).toContain('c3');
+      for (const covered of ['b2', 'a3', 'b3']) expect(text).not.toContain(covered);
+    });
+    it('counts rows after a row that is not written, and drops the merges of that row', () => {
+      const loading = { id: 'l', kind: 'loading', data: {} } as unknown as GridRow<Rec>;
+      const list = [loading, ...rows];
+      expect(found(list, cols, [{ rowId: '3', colKey: 'a', rowSpan: 2, colSpan: 1 }])).toEqual(['A4:A5']);
+      expect(found(list, cols, [{ rowId: 'l', colKey: 'a', rowSpan: 2, colSpan: 1 }])).toEqual([]);
+    });
+    it('is cut at a group row', () => {
+      const group = { id: 'g', kind: 'group', data: {}, depth: 0, groupValue: 'G' } as unknown as GridRow<Rec>;
+      const list = [rows[0], rows[1], group, rows[2]];
+      expect(found(list, cols, [{ rowId: '1', colKey: 'a', rowSpan: 3, colSpan: 1 }])).toEqual(['A2:A3']);
+    });
+    it('is left out when it touches a colSpan', () => {
+      const spanCols: ColumnDef<Rec>[] = [{ ...cols[0], colSpan: (r) => (r.id === '1' ? 2 : 1) }, cols[1], cols[2]];
+      expect(found(rows, spanCols, [{ rowId: '1', colKey: 'b', rowSpan: 2, colSpan: 1 }], { mergeCells: true })).toEqual(['A2:B2']);
+    });
+    it('ignores an unknown row id', () => {
+      expect(found(rows, cols, [{ rowId: 'nope', colKey: 'a', rowSpan: 2, colSpan: 1 }])).toEqual([]);
+    });
+  });
+
   it('writes links for http, https and mailto only', () => {
     const cols: ColumnDef<Rec>[] = [{ key: 'u', title: 'U' }];
     const rows = [

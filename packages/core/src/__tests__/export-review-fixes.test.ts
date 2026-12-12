@@ -272,7 +272,7 @@ describe('__proto__ keys', () => {
   });
 
   it('writes a __proto__ column to JSON', () => {
-    const json = exportToJSON([row('1', { ['__proto__']: 'x' })], [{ key: '__proto__', title: 'P' }], false);
+    const json = exportToJSON([row('1', { ['__proto__']: 'x' })], [{ key: '__proto__', title: 'P' }], { pretty: false });
     expect(json).toContain('"__proto__":"x"');
   });
 });

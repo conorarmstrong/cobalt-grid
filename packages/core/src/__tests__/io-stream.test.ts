@@ -126,7 +126,7 @@ describe('streaming XLSX export', () => {
     async function* gen(): AsyncGenerator<GridRow<Rec>> {
       for (const r of sampleRows(50)) yield r;
     }
-    const out = await importFromXlsx(await collect(exportToXlsxStream(gen(), COLS, 'Live')));
+    const out = await importFromXlsx(await collect(exportToXlsxStream(gen(), COLS, { sheetName: 'Live' })));
     expect(out.sheets[0].name).toBe('Live');
     expect(out.sheets[0].rows).toHaveLength(50);
   });

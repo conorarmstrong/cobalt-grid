@@ -6,6 +6,8 @@ import { colIndexToLetter, shiftFormulaReferences } from './formula-refs.js';
 import { ISO_DATE_RE, isAlign, parseIsoText, uniqueHeaders, type ImportWarning } from './text-io.js';
 import { groupLabel, isSkippedRow, safeCellValue, setOwn } from './text-writers.js';
 import type { ColumnDef, GridRow } from './types.js';
+import { resolveCellSpans, type CellSpanInfo } from './cell-spans.js';
+import { applyCellMerges, type CellMerge } from './sheet-tools.js';
 import { groupBands, groupDepth } from './column-groups.js';
 import { isLiteralColumn, type ExportExtraCell } from './export-shaping.js';
 import { ZipStreamWriter, crc32Update } from './zip-writer.js';
@@ -347,6 +349,13 @@ export interface XlsxSheetOptions<T = Record<string, unknown>> {
    * written. Default false.
    */
   mergeCells?: boolean;
+  /**
+   * Merges you made by hand, as `CellMerge` (`rowId`, `colKey`, `rowSpan`, `colSpan`). A merge is found by its
+   * row id among the rows written, so a row `skipRow` leaves out takes its merges with it. It is cut at a group or
+   * detail row and at the edge of the sheet, and left out when it touches a cell a `colSpan` or `rowSpan` covers.
+   * Written whatever `mergeCells` is. Not available to the streaming writer.
+   */
+  merges?: readonly CellMerge[];
   /**
    * Freeze this many columns at the left, beside the frozen header. Default 0. A number above the
    * column count is cut to it.
@@ -965,16 +974,34 @@ function buildSheetXml<T>(
   // Merged cells, links and pictures are looked for only when asked for
   const links: Array<{ ref: string; url: string }> = [];
   const pictures: Array<{ ci: number; row: number; target: string }> = [];
-  const wantSpans = sheet.mergeCells === true && columns.some((c) => c.colSpan || c.rowSpan);
+  const handMerges = sheet.merges ?? [];
+  const wantSpans = (sheet.mergeCells === true && columns.some((c) => c.colSpan || c.rowSpan)) || handMerges.length > 0;
   const wantLinks = !!sheet.hyperlinks;
   const wantImages = !!sheet.images;
   const rowShape = { ...sheet, firstDataRow };
-  const below = new Array<number>(columns.length).fill(0);
-  // Rows a span starting at each row can cover: the data rows up to the next group row
-  const run: number[] = [];
+  // One map of every span and merge, by position among the rows written. Spans are not made at a group row
+  // and a callback that fails leaves its cell unmerged.
+  let spans = new Map<string, CellSpanInfo>();
   if (wantSpans) {
     const kept = rows.filter((r) => !isSkippedRow(r));
-    for (let i = kept.length - 1; i >= 0; i--) run[i] = kept[i].kind === 'group' ? 0 : (run[i + 1] ?? 0) + 1;
+    if (sheet.mergeCells === true) {
+      const guard = (fn: ((row: GridRow<T>, i: number) => number) | undefined) =>
+        fn
+          ? (row: GridRow<T>, i: number) => {
+              if (row.kind === 'group') return 1;
+              try {
+                return fn(row, i);
+              } catch {
+                return 1;
+              }
+            }
+          : undefined;
+      spans = resolveCellSpans(
+        kept,
+        columns.map((c) => (c.colSpan || c.rowSpan ? { ...c, colSpan: guard(c.colSpan), rowSpan: guard(c.rowSpan) } : c))
+      );
+    }
+    applyCellMerges(spans, handMerges, kept, columns);
   }
   let current: GridRow<T> | null = null;
   let blank = new Set<number>();
@@ -1031,37 +1058,17 @@ function buildSheetXml<T>(
     }
     current = row;
     blank = new Set<number>();
-    if (wantSpans && row.kind !== 'group') {
+    if (wantSpans) {
       for (let ci = 0; ci < columns.length; ci++) {
-        if (below[ci] > 0) {
-          below[ci]--;
+        const span = spans.get(`${dataIndex}:${ci}`);
+        if (!span) continue;
+        if (span.covered) {
           blank.add(ci);
           continue;
         }
-        const col = columns[ci];
-        if (!col.colSpan && !col.rowSpan) continue;
-        let across = 1;
-        let down = 1;
-        try {
-          across = col.colSpan ? Math.floor(col.colSpan(row, dataIndex)) : 1;
-          down = col.rowSpan ? Math.floor(col.rowSpan(row, dataIndex)) : 1;
-        } catch {
-          // A span that fails on one row leaves it unmerged
-        }
-        across = Number.isFinite(across) ? Math.max(1, Math.min(across, columns.length - ci)) : 1;
-        // A merge never runs into a column that an earlier rowSpan already covers
-        for (let k = 1; k < across; k++) {
-          if (below[ci + k] > 0) {
-            across = k;
-            break;
-          }
-        }
-        down = Number.isFinite(down) ? Math.max(1, Math.min(down, run[dataIndex] ?? 1, MAX_ROWS - rowNum + 1)) : 1;
-        if (across === 1 && down === 1) continue;
-        merges.push(`${colIndexToLetter(ci)}${rowNum}:${colIndexToLetter(ci + across - 1)}${rowNum + down - 1}`);
-        for (let k = 1; k < across; k++) blank.add(ci + k);
-        if (down > 1) for (let k = 0; k < across; k++) below[ci + k] = down - 1;
-        ci += across - 1;
+        const down = Math.min(span.rowSpan, MAX_ROWS - rowNum + 1);
+        if (span.colSpan === 1 && down === 1) continue;
+        merges.push(`${colIndexToLetter(ci)}${rowNum}:${colIndexToLetter(ci + span.colSpan - 1)}${rowNum + down - 1}`);
       }
     }
     const built = buildRowXml(row, rowNum, rowShape, ctx, 7, extras);
@@ -1338,15 +1345,13 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
 
 /**
  * Generates a native Excel `.xlsx` (OOXML) file with zero dependencies.
- * The third argument is either the sheet name (legacy) or an options object.
+ * `options.sheetName` names the sheet, `CobaltGrid` by default.
  */
 export function exportToXlsxBytes<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
-  sheetNameOrOptions: string | XlsxExportOptions<T> = 'CobaltGrid'
+  opts: XlsxExportOptions<T> = {}
 ): Uint8Array {
-  const opts: XlsxExportOptions<T> =
-    typeof sheetNameOrOptions === 'string' ? { sheetName: sheetNameOrOptions } : sheetNameOrOptions;
   return exportWorkbookToXlsxBytes(
     [{ ...opts, name: opts.sheetName ?? 'CobaltGrid', rows, columns }],
     opts
@@ -1355,7 +1360,16 @@ export function exportToXlsxBytes<T = Record<string, unknown>>(
 
 // ==================== XLSX STREAMING WRITER ====================
 
-export interface XlsxStreamSheet<T = Record<string, unknown>> extends XlsxSheetOptions<T> {
+/**
+ * The sheet options the streaming writer honours. It is a list of what it reads, so a new sheet
+ * option is not streamable until it is added here.
+ */
+export type XlsxStreamSheetOptions<T = Record<string, unknown>> = Pick<
+  XlsxSheetOptions<T>,
+  'formulas' | 'headerStyle' | 'freezeHeader' | 'autoFilter' | 'columnWidths' | 'groupOutline' | 'formulaValue' | 'styles'
+>;
+
+export interface XlsxStreamSheet<T = Record<string, unknown>> extends XlsxStreamSheetOptions<T> {
   name: string;
   columns: ColumnDef<T>[];
   /** Rows are read once, in order. Any iterable or async iterable works. */
@@ -1519,18 +1533,13 @@ export async function* exportWorkbookToXlsxStream<T = Record<string, unknown>>(
 }
 
 /**
- * Streaming export of one sheet. The third argument is the sheet name or an options object,
- * as for `exportToXlsxBytes`. `rows` is read once.
+ * Streaming export of one sheet. `options.sheetName` names the sheet. `rows` is read once.
  */
 export function exportToXlsxStream<T = Record<string, unknown>>(
   rows: Iterable<GridRow<T>> | AsyncIterable<GridRow<T>>,
   columns: ColumnDef<T>[],
-  sheetNameOrOptions:
-    | string
-    | (XlsxExportOptions<T> & XlsxStreamOptions & { maxOutlineLevel?: number }) = 'CobaltGrid'
+  opts: XlsxStreamSheetOptions<T> & XlsxStreamOptions & { sheetName?: string; maxOutlineLevel?: number } = {}
 ): AsyncGenerator<Uint8Array, void, undefined> {
-  const opts =
-    typeof sheetNameOrOptions === 'string' ? { sheetName: sheetNameOrOptions } : sheetNameOrOptions;
   return exportWorkbookToXlsxStream([{ ...opts, name: opts.sheetName ?? 'CobaltGrid', rows, columns }], opts);
 }
 

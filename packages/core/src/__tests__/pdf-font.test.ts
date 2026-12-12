@@ -202,7 +202,7 @@ describe('exportToPdfBytes with an embedded TrueType font', () => {
   });
 
   it('embeds a Type0 / CIDFontType2 font with Identity-H and a ToUnicode map', () => {
-    const pdf = readPdf(exportToPdfBytes(mkRows(GREEK, CYRILLIC, CJK), col, 'Mixed', { font: font.bytes }));
+    const pdf = readPdf(exportToPdfBytes(mkRows(GREEK, CYRILLIC, CJK), col, { title: 'Mixed', font: font.bytes }));
     const type0 = pdf.objs.get(3)!;
     expect(type0).toContain('/Subtype /Type0');
     expect(type0).toContain('/Encoding /Identity-H');
@@ -234,7 +234,7 @@ describe('exportToPdfBytes with an embedded TrueType font', () => {
   });
 
   it('subsets the font and keeps glyph indexes', () => {
-    const pdf = readPdf(exportToPdfBytes(mkRows('αβ'), col, 'T', { font: font.bytes }));
+    const pdf = readPdf(exportToPdfBytes(mkRows('αβ'), col, { title: 'T', font: font.bytes }));
     const cid = pdf.objs.get(4)!;
     const desc = pdf.objs.get(Number(/\/FontDescriptor (\d+) 0 R/.exec(cid)![1]))!;
     const file = pdf.stream(Number(/\/FontFile2 (\d+) 0 R/.exec(desc)![1]));
@@ -262,27 +262,27 @@ describe('exportToPdfBytes with an embedded TrueType font', () => {
     const f = buildFont('A\u{20BB7}', { format12: true });
     const parsed = parseTrueType(f.bytes);
     expect(parsed.glyphFor(0x20bb7)).toBe(f.glyphOf('\u{20BB7}'));
-    const pdf = readPdf(exportToPdfBytes(mkRows('\u{20BB7}'), col, 'A', { font: f.bytes }));
+    const pdf = readPdf(exportToPdfBytes(mkRows('\u{20BB7}'), col, { title: 'A', font: f.bytes }));
     const toUni = pdf.stream(Number(/\/ToUnicode (\d+) 0 R/.exec(pdf.objs.get(3)!)![1]));
     expect(toUni).toContain('D842DFB7');
   });
 
   it('prints characters the font lacks as its question mark glyph', () => {
-    const pdf = readPdf(exportToPdfBytes(mkRows('\u{1F600}'), col, 'T', { font: font.bytes }));
+    const pdf = readPdf(exportToPdfBytes(mkRows('\u{1F600}'), col, { title: 'T', font: font.bytes }));
     const q = font.glyphOf('?').toString(16).padStart(4, '0');
     expect(pdf.stream(7)).toContain(`<${q}> Tj`);
   });
 
   it('falls back to the missing glyph when the font has no question mark', () => {
     const f = buildFont('AB');
-    const pdf = readPdf(exportToPdfBytes(mkRows('\u{1F600}'), col, 'AB', { font: f.bytes }));
+    const pdf = readPdf(exportToPdfBytes(mkRows('\u{1F600}'), col, { title: 'AB', font: f.bytes }));
     expect(pdf.stream(7)).toContain('<0000> Tj');
   });
 
   it('fits and ellipsises using the font widths', () => {
     const wide: ColumnDef<Row>[] = [{ key: 'name', title: 'N', width: 40 } as ColumnDef<Row>];
     const long = '日本語'.repeat(60);
-    const pdf = readPdf(exportToPdfBytes(mkRows(long), wide, 'T', { font: font.bytes }));
+    const pdf = readPdf(exportToPdfBytes(mkRows(long), wide, { title: 'T', font: font.bytes }));
     const shown = [...pdf.stream(7).matchAll(/<([0-9a-f]+)> Tj/g)].map((m) => m[1].length / 4);
     const row = shown[shown.length - 2];
     expect(row).toBeLessThan([...long].length + 3);
@@ -291,15 +291,15 @@ describe('exportToPdfBytes with an embedded TrueType font', () => {
   });
 
   it('rejects data that is not a TrueType font', () => {
-    expect(() => exportToPdfBytes(mkRows('a'), col, 'T', { font: new Uint8Array(40) })).toThrow(/invalid font/);
+    expect(() => exportToPdfBytes(mkRows('a'), col, { title: 'T', font: new Uint8Array(40) })).toThrow(/invalid font/);
     const otto = new Uint8Array(40);
     otto.set([0x4f, 0x54, 0x54, 0x4f]);
-    expect(() => exportToPdfBytes(mkRows('a'), col, 'T', { font: otto })).toThrow(/CFF/);
+    expect(() => exportToPdfBytes(mkRows('a'), col, { title: 'T', font: otto })).toThrow(/CFF/);
   });
 
   it('is unchanged without a font', () => {
-    const a = exportToPdfBytes(mkRows('abc'), col, 'T');
-    const b = exportToPdfBytes(mkRows('abc'), col, 'T', { font: undefined });
+    const a = exportToPdfBytes(mkRows('abc'), col, { title: 'T' });
+    const b = exportToPdfBytes(mkRows('abc'), col, { title: 'T', font: undefined });
     expect(Array.from(b)).toEqual(Array.from(a));
     const text = new TextDecoder().decode(a);
     expect(text).toContain('/BaseFont /Helvetica ');

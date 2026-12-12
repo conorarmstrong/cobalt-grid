@@ -1,23 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import {
-  coercePastedValue,
-  compileColumnFilter,
-  dataColumns,
-  exportToCSV,
-  exportToJSON,
-  exportToXlsxBytes,
-  filterRows,
-  formatBigInt,
-  formatCellValue,
-  isCellEditable,
-  isUnreadableEntry,
-  objectText,
-  readBigInt,
-  readDateTime,
-  readTime,
-  sortRows,
-} from '../index.js';
+import { coercePastedValue, dataColumns, exportToCSV, exportToJSON, exportToXlsxBytes, filterRows, formatBigInt, formatCellValue, isCellEditable, isUnreadableEntry, objectText, readBigInt, readDateTime, readTime, sortRows } from '../index.js';
+import { compileColumnFilter } from '../internal.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
 type Rec = Record<string, unknown>;
@@ -54,7 +38,7 @@ describe('datetime', () => {
   it('filters by instant, and by day when the filter names only a day', () => {
     const c = col('t', 'datetime');
     const data = rows('t', ['2026-03-01T07:00', '2026-03-01T20:00', '2026-03-02T00:00']);
-    const run = (op: string, value: string, valueTo?: string) => ids(filterRows(data, [c], [{ colKey: 't', operator: op as never, value, valueTo }], null, ''));
+    const run = (op: string, value: string, valueTo?: string) => ids(filterRows(data, [c], { filters: [{ colKey: 't', operator: op as never, value, valueTo }] }));
     expect(run('gt', '2026-03-01T08:00')).toEqual([1, 2]);
     expect(run('equals', '2026-03-01')).toEqual([0, 1]);
     expect(run('between', '2026-03-01T06:00', '2026-03-01T21:00')).toEqual([0, 1]);
@@ -98,7 +82,7 @@ describe('time', () => {
     expect(formatCellValue('9:05 pm', {} as never, c)).toBe('21:05');
     const data = rows('t', ['10:00', '09:30:15', '9:30', '23:59']);
     expect(ids(sortRows(data, [c], [{ colKey: 't', direction: 'asc' }]))).toEqual([2, 1, 0, 3]);
-    expect(ids(filterRows(data, [c], [{ colKey: 't', operator: 'gte', value: '10:00' }], null, ''))).toEqual([0, 3]);
+    expect(ids(filterRows(data, [c], { filters: [{ colKey: 't', operator: 'gte', value: '10:00' }] }))).toEqual([0, 3]);
     expect(coercePastedValue('9:05 PM', c)).toBe('21:05');
     expect(coercePastedValue('x', c)).toBe('x');
     expect(isUnreadableEntry('x', c)).toBe(true);
@@ -188,7 +172,7 @@ describe('object', () => {
     const c = col('o', 'object');
     const data = rows('o', [{ a: 'x' }, { a: 'y' }]);
     expect(exportToCSV(data, [c])).toBe('o\r\n"{""a"":""x""}"\r\n"{""a"":""y""}"');
-    expect(ids(filterRows(data, [c], [], null, '"y"'))).toEqual([1]);
+    expect(ids(filterRows(data, [c], { quickSearch: '"y"' }))).toEqual([1]);
     expect(ids(sortRows(rows('o', [{ a: 'y' }, { a: 'x' }]), [c], [{ colKey: 'o', direction: 'asc' }]))).toEqual([1, 0]);
   });
 });

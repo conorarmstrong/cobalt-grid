@@ -109,7 +109,7 @@ describe('parseCellStyle', () => {
 
 describe('XLSX cell styles', () => {
   it('writes fonts, fills, borders and cell formats in order, and keeps the number format', () => {
-    const parts = unzip(exportToXlsxBytes(rows(5), cols, 'S'));
+    const parts = unzip(exportToXlsxBytes(rows(5), cols, { sheetName: 'S' }));
     const styles = parts.get('xl/styles.xml') as string;
     const order = ['<numFmts', '<fonts', '<fills', '<borders', '<cellStyleXfs', '<cellXfs', '<cellStyles'].map((t) => styles.indexOf(t));
     expect(order.every((n) => n >= 0)).toBe(true);
@@ -128,7 +128,7 @@ describe('XLSX cell styles', () => {
   });
 
   it('shares one cell format between cells with the same style', () => {
-    const parts = unzip(exportToXlsxBytes(rows(10), cols, 'S'));
+    const parts = unzip(exportToXlsxBytes(rows(10), cols, { sheetName: 'S' }));
     const sheet = parts.get('xl/worksheets/sheet1.xml') as string;
     const used = new Set([...sheet.matchAll(/<c r="B(?:[2-9]|\d\d)" s="(\d+)"/g)].map((m) => m[1]));
     // negative values share one format, the others have a style that cannot be read and so use the plain number one
@@ -136,7 +136,7 @@ describe('XLSX cell styles', () => {
   });
 
   it('writes the plain file when styles is false, the same as a column with no cellStyle', () => {
-    const plain = unzip(exportToXlsxBytes(rows(5), cols.map(({ cellStyle: _c, ...c }) => c), 'S'));
+    const plain = unzip(exportToXlsxBytes(rows(5), cols.map(({ cellStyle: _c, ...c }) => c), { sheetName: 'S' }));
     const off = unzip(exportToXlsxBytes(rows(5), cols, { sheetName: 'S', styles: false }));
     expect(off.get('xl/styles.xml')).toBe(plain.get('xl/styles.xml'));
     expect(off.get('xl/worksheets/sheet1.xml')).toBe(plain.get('xl/worksheets/sheet1.xml'));
@@ -144,14 +144,14 @@ describe('XLSX cell styles', () => {
 
   it('writes a styled empty cell so a fill shows', () => {
     const c: ColumnDef<Rec>[] = [{ key: 'a', title: 'A', cellStyle: () => ({ backgroundColor: '#ff0' }) }];
-    const sheet = unzip(exportToXlsxBytes([{ id: '1', data: { a: null } }], c, 'S')).get('xl/worksheets/sheet1.xml') as string;
+    const sheet = unzip(exportToXlsxBytes([{ id: '1', data: { a: null } }], c, { sheetName: 'S' })).get('xl/worksheets/sheet1.xml') as string;
     expect(sheet).toMatch(/<c r="A2" s="\d+"\/>/);
   });
 
   it('gives the streaming writer the same styles, and both files read back', async () => {
     const data = rows(6);
-    const bytes = exportToXlsxBytes(data, cols, 'S');
-    const streamed = await collect(exportToXlsxStream(data, cols, 'S'));
+    const bytes = exportToXlsxBytes(data, cols, { sheetName: 'S' });
+    const streamed = await collect(exportToXlsxStream(data, cols, { sheetName: 'S' }));
     const a = unzip(bytes).get('xl/styles.xml') as string;
     const b = unzip(streamed).get('xl/styles.xml') as string;
     expect(b).toBe(a);
@@ -164,7 +164,7 @@ describe('XLSX cell styles', () => {
   it('keeps a bold group row bold with a style', () => {
     const c: ColumnDef<Rec>[] = [{ key: 'a', title: 'A', cellStyle: () => ({ color: '#00f' }) }];
     const group: GridRow<Rec> = { id: 'g', data: {}, kind: 'group', groupValue: 'G' } as GridRow<Rec>;
-    const styles = unzip(exportToXlsxBytes([group, { id: '1', data: { a: 'x' } }], c, 'S')).get('xl/styles.xml') as string;
+    const styles = unzip(exportToXlsxBytes([group, { id: '1', data: { a: 'x' } }], c, { sheetName: 'S' })).get('xl/styles.xml') as string;
     expect(styles).toContain('<font><sz val="11"/><color rgb="FF0000FF"/><name val="Calibri"/><family val="2"/></font>');
   });
 });

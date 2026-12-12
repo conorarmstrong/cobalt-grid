@@ -100,6 +100,8 @@ function fitBytes(
 }
 
 export interface PdfExportOptions {
+  /** The heading of the first page and the document title. Default `Cobalt Grid Export`. */
+  title?: string;
   /** Maximum number of data rows written (default 10000). A note is added to the last page when rows are cut. */
   maxRows?: number;
   /**
@@ -182,9 +184,9 @@ const RIGHT_ALIGNED_TYPES = new Set(['number', 'currency', 'percent', 'progress'
 export function exportToPdfBytes<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
-  title = 'Cobalt Grid Export',
   options: PdfExportOptions = {}
 ): Uint8Array {
+  const title = options.title ?? 'Cobalt Grid Export';
   columns = dataColumns(columns);
   const maxRows = Math.max(0, options.maxRows ?? 10000);
   const allRows = rows.filter((r) => r.kind !== 'detail');

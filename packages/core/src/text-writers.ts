@@ -40,7 +40,7 @@ function escapeCsvCell(value: string, delimiter: string): string {
   return value;
 }
 
-export interface ExportOptions {
+export interface CsvExportOptions {
   includeHeaders?: boolean;
   formatted?: boolean;
   delimiter?: string;
@@ -61,7 +61,7 @@ export interface ExportOptions {
 export function exportToCSV<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
-  options: ExportOptions = {}
+  options: CsvExportOptions = {}
 ): string {
   columns = dataColumns(columns);
   const includeHeaders = options.includeHeaders ?? true;
@@ -99,7 +99,7 @@ export function exportToCSV<T = Record<string, unknown>>(
 export function exportToTSV<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
-  options: Omit<ExportOptions, 'delimiter'> = {}
+  options: Omit<CsvExportOptions, 'delimiter'> = {}
 ): string {
   return exportToCSV(rows, columns, { ...options, delimiter: '\t' });
 }
@@ -109,11 +109,17 @@ export function setOwn(obj: Record<string, unknown>, key: string, value: unknown
   Object.defineProperty(obj, key, { value, writable: true, enumerable: true, configurable: true });
 }
 
+export interface JsonExportOptions {
+  /** Indent with two spaces. Default true. */
+  pretty?: boolean;
+}
+
 export function exportToJSON<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
-  pretty = true
+  options: JsonExportOptions = {}
 ): string {
+  const pretty = options.pretty ?? true;
   columns = dataColumns(columns);
   const records = rows
     .filter((r) => !isSkippedRow(r))

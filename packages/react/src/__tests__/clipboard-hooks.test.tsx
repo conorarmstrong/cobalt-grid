@@ -406,6 +406,7 @@ describe('export menu', () => {
     await openMenu(a);
     await copy();
     expect(onBeforeExport).toHaveBeenCalledTimes(1);
+    expect(onBeforeExport).toHaveBeenCalledWith(expect.objectContaining({ format: 'markdown' }));
     const onBeforeCopy = vi.fn(() => false);
     const b = mount({ onBeforeCopy });
     await openMenu(b);

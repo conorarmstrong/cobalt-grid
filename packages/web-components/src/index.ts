@@ -626,13 +626,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** Loads the Excel writer first if it has not loaded. Rejects if it cannot. */
   public async exportXLSX(): Promise<Uint8Array> {
     const { exportToXlsxBytes } = await exportPart.load();
-    return exportToXlsxBytes(this.#exportRows(), this.#exportColumns(), 'CobaltGrid');
+    return exportToXlsxBytes(this.#exportRows(), this.#exportColumns(), { sheetName: 'CobaltGrid' });
   }
 
   /** Loads the PDF writer first if it has not loaded. Rejects if it cannot. */
   public async exportPDF(): Promise<Uint8Array> {
     const { exportToPdfBytes, pdfPageSizeForLocale } = await exportPart.load();
-    return exportToPdfBytes(this.#exportRows(), this.#exportColumns(), 'Cobalt Grid Report', {
+    return exportToPdfBytes(this.#exportRows(), this.#exportColumns(), {
+      title: 'Cobalt Grid Report',
       pageSize: pdfPageSizeForLocale(this.engine.getFormat().locale),
     });
   }

@@ -102,7 +102,7 @@ describe('XLSX writer structure', () => {
   ];
 
   it('produces a well formed stored ZIP with all required parts and correct CRCs', () => {
-    const bytes = exportToXlsxBytes(rows, cols, 'Data');
+    const bytes = exportToXlsxBytes(rows, cols, { sheetName: 'Data' });
     expect([...bytes.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
     const zip = parseZip(bytes);
     for (const part of [
@@ -158,7 +158,7 @@ describe('XLSX writer structure', () => {
   });
 
   it('keeps the legacy positional sheetName and truncates to 31 chars', () => {
-    const zip = parseZip(exportToXlsxBytes(rows, cols, 'x'.repeat(40)));
+    const zip = parseZip(exportToXlsxBytes(rows, cols, { sheetName: 'x'.repeat(40) }));
     expect(text(zip.get('xl/workbook.xml'))).toContain(`name="${'x'.repeat(31)}"`);
   });
 
