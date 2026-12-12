@@ -3,17 +3,8 @@ import { toWallClockMs } from './dates.js';
 import { cellText, dataColumns, isSafeBigInt, objectText, readBigInt, readDateTime, readTime } from './rich-types.js';
 import { isSelfContainedFormula } from './formula-engine.js';
 import { colIndexToLetter, shiftFormulaReferences } from './formula-refs.js';
-import {
-  ISO_DATE_RE,
-  groupLabel,
-  isAlign,
-  isSkippedRow,
-  parseIsoText,
-  safeCellValue,
-  setOwn,
-  uniqueHeaders,
-  type ImportWarning,
-} from './text-io.js';
+import { ISO_DATE_RE, isAlign, parseIsoText, uniqueHeaders, type ImportWarning } from './text-io.js';
+import { groupLabel, isSkippedRow, safeCellValue, setOwn } from './text-writers.js';
 import type { ColumnDef, GridRow } from './types.js';
 import { groupBands, groupDepth } from './column-groups.js';
 import { isLiteralColumn, type ExportExtraCell } from './export-shaping.js';

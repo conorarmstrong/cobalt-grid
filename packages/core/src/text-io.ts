@@ -1,123 +1,15 @@
-import { formatCellValue, getCellValue } from './data-pipeline.js';
+import { formatCellValue } from './data-pipeline.js';
 import { markWrittenAsUtc } from './dates.js';
 import { cellText, dataColumns } from './rich-types.js';
 import type { ColumnDef, GridRow } from './types.js';
 
-// CSV, JSON, Markdown and HTML. These are small, so the grid holds them from the start.
+import { NUMBER_RE, groupLabel, isSkippedRow, safeCellValue, setOwn } from './text-writers.js';
 
-// ==================== SHARED HELPERS ====================
-
-/** Rows that never carry exportable data. */
-export function isSkippedRow<T>(row: GridRow<T>): boolean {
-  return row.kind === 'detail' || row.kind === 'loading';
-}
-
-export function safeCellValue<T>(row: GridRow<T>, col: ColumnDef<T>): unknown {
-  return row.data == null && !col.valueGetter ? undefined : getCellValue(row, col);
-}
-
-export function groupLabel<T>(row: GridRow<T>): string {
-  const base = String(row.groupValue ?? row.groupKey ?? '');
-  return row.groupChildCount !== undefined ? `${base} (${row.groupChildCount})` : base;
-}
-
-// ==================== CSV / TSV / JSON EXPORT & IMPORT ====================
-
-const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
-
-function escapeCsvCell(value: string, delimiter: string): string {
-  if (
-    value.includes(delimiter) ||
-    value.includes('"') ||
-    value.includes('\n') ||
-    value.includes('\r')
-  ) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
-
-export interface ExportOptions {
-  includeHeaders?: boolean;
-  formatted?: boolean;
-  delimiter?: string;
-  /**
-   * Prefix a single quote to text cells starting with = + - @, so a spreadsheet program does not
-   * run them as formulas. Numbers are left alone. Default true.
-   */
-  sanitizeFormulas?: boolean;
-  /** Prepend a UTF-8 byte order mark so Excel detects the encoding. Default false. */
-  bom?: boolean;
-}
+// CSV import, Markdown and HTML. The CSV and JSON writers are in `text-writers.ts`.
 
 /** Column definitions can come from a server, so an alignment is checked before it goes into markup. */
 export function isAlign(a: unknown): boolean {
   return a === 'left' || a === 'center' || a === 'right';
-}
-
-export function exportToCSV<T = Record<string, unknown>>(
-  rows: GridRow<T>[],
-  columns: ColumnDef<T>[],
-  options: ExportOptions = {}
-): string {
-  columns = dataColumns(columns);
-  const includeHeaders = options.includeHeaders ?? true;
-  const formatted = options.formatted ?? false;
-  const delimiter = options.delimiter ?? ',';
-  const sanitize = options.sanitizeFormulas ?? true;
-  const guard = (s: string, numeric: boolean): string =>
-    sanitize && !numeric && FORMULA_TRIGGER.test(s) ? `'${s}` : s;
-  const lines: string[] = [];
-
-  if (includeHeaders) {
-    lines.push(columns.map((c) => escapeCsvCell(guard(c.title, false), delimiter)).join(delimiter));
-  }
-
-  for (const row of rows) {
-    if (isSkippedRow(row)) continue;
-    const cells = columns.map((col) => {
-      const raw = getCellValue(row, col);
-      const str = formatted ? formatCellValue(raw, row, col) : raw == null ? '' : cellText(raw, col);
-      const numeric = typeof raw === 'number' || (str.startsWith('-') && NUMBER_RE.test(str));
-      return escapeCsvCell(guard(str, numeric), delimiter);
-    });
-    lines.push(cells.join(delimiter));
-  }
-
-  return (options.bom ? '﻿' : '') + lines.join('\r\n');
-}
-
-export function exportToTSV<T = Record<string, unknown>>(
-  rows: GridRow<T>[],
-  columns: ColumnDef<T>[],
-  options: Omit<ExportOptions, 'delimiter'> = {}
-): string {
-  return exportToCSV(rows, columns, { ...options, delimiter: '\t' });
-}
-
-/** Sets an own property, so a key such as `__proto__` is data and does not change the prototype. */
-export function setOwn(obj: Record<string, unknown>, key: string, value: unknown): void {
-  Object.defineProperty(obj, key, { value, writable: true, enumerable: true, configurable: true });
-}
-
-export function exportToJSON<T = Record<string, unknown>>(
-  rows: GridRow<T>[],
-  columns: ColumnDef<T>[],
-  pretty = true
-): string {
-  columns = dataColumns(columns);
-  const records = rows
-    .filter((r) => !isSkippedRow(r))
-    .map((row) => {
-      const obj: Record<string, unknown> = {};
-      for (const col of columns) {
-        // A masked value is never written out, whatever the file
-        setOwn(obj, col.key, col.dataType === 'masked' ? cellText(getCellValue(row, col), col) : getCellValue(row, col));
-      }
-      return obj;
-    });
-  // A bigint is written as text, since JSON numbers are read back as doubles and would round it
-  return JSON.stringify(records, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v), pretty ? 2 : undefined);
 }
 
 const CSV_DELIMITER_CANDIDATES = [',', ';', '\t', '|'];
@@ -186,7 +78,6 @@ export function parseIsoText(t: string): Date {
   return markWrittenAsUtc(new Date(`${iso}Z`));
 }
 
-const NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 const DECIMAL_COMMA_RE = /^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/;
 export const ISO_DATE_RE =
   /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
