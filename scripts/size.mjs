@@ -60,6 +60,7 @@ for (const [name, { entry, code, firstLoad: split }] of Object.entries(packages)
     target: 'es2022',
     legalComments: 'none',
     external: ['react', 'react-dom', 'react/jsx-runtime', 'vue', '@cobalt-grid/web-components'],
+    define: { 'process.env.NODE_ENV': '"production"', __COBALT_DEV__: 'false' },
     loader: { '.css': 'empty' },
     logLevel: 'error',
   });

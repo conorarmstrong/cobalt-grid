@@ -20,6 +20,7 @@ const shared = {
   platform: 'browser',
   target: 'es2022',
   legalComments: 'none',
+  define: { 'process.env.NODE_ENV': '"production"', __COBALT_DEV__: 'false' },
   logLevel: 'warning',
 };
 
