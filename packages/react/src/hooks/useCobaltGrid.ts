@@ -58,6 +58,7 @@ import {
 } from '../components/grid/clipboardHooks.js';
 import type { FillOperationParams } from '../components/grid/fillRules.js';
 import { fillPart } from '../components/lazyParts.js';
+import { normalizeRect } from '../components/grid/layout.js';
 import {
   applyChangeGate,
   parseEntryText,
@@ -1046,10 +1047,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const pending: PendingCellEdit<T>[] = [];
       const seen = new Set<string>();
       for (const range of ranges) {
-        const r0 = Math.min(range.start.rowIndex, range.end.rowIndex);
-        const r1 = Math.max(range.start.rowIndex, range.end.rowIndex);
-        const c0 = Math.min(range.start.colIndex, range.end.colIndex);
-        const c1 = Math.max(range.start.colIndex, range.end.colIndex);
+        const { r0, r1, c0, c1 } = normalizeRect(range);
         for (let r = r0; r <= r1; r++) {
           const row = s.visibleRows[r];
           if (!row || row.kind === 'group' || row.kind === 'detail') continue;
