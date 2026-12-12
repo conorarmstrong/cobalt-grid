@@ -47,8 +47,9 @@ export type CobaltGroupingChange = Pick<GroupingState, 'columns'> & { defaultExp
 
 /**
  * Props that make grid state controlled. A piece of state is controlled when its value
- * prop and its change callback are both given. With only the value, it stays an initial
- * value, as before. With only the callback, the grid owns the state and still reports it.
+ * prop and its change callback are both given. With only the value, it is applied on mount
+ * and again whenever it changes by value. With only the callback, the grid owns the state
+ * and still reports it.
  */
 export interface CobaltGridControlledProps {
   /** Controlled with `sortModel` */
@@ -66,9 +67,9 @@ export interface CobaltGridControlledProps {
   /** Column order, widths, pinning and visibility. Fields you leave out are not controlled. */
   columnState?: Partial<CobaltColumnState>;
   onColumnStateChange?: (columnState: CobaltColumnState) => void;
-  /** Selected row ids. Controlled with `onSelectionChanged`. */
+  /** Selected row ids. Controlled with `onSelectedRowIdsChange`. */
   selectedRowIds?: RowId[];
-  onSelectionChanged?: (selectedRowIds: RowId[]) => void;
+  onSelectedRowIdsChange?: (selectedRowIds: RowId[]) => void;
   /** Expanded state per group key. Controlled with `onExpandedGroupsChange`. */
   expandedGroups?: Record<string, boolean>;
   onExpandedGroupsChange?: (expandedGroups: Record<string, boolean>) => void;
@@ -314,7 +315,7 @@ function buildSlices<T>(props: ControlledProps<T>): Slice<T>[] {
     }),
     slice<T, Set<RowId>, RowId[]>({
       prop: props.selectedRowIds,
-      onChange: props.onSelectionChanged,
+      onChange: props.onSelectedRowIdsChange,
       deps: (s) => [s.selectedRowIds],
       read: (s) => s.selectedRowIds,
       complete: (p) => new Set(p),
@@ -333,6 +334,8 @@ interface Track {
   writtenTarget: unknown[];
   writtenResult: unknown[];
   propSeen: unknown[];
+  /** The last value prop of a slice with no callback, to tell a real change from a new literal */
+  valueSeen: unknown[];
   busy: boolean;
 }
 
@@ -365,6 +368,7 @@ export function useControlledGridState<T>(engine: GridEngine<T>, props: Controll
         writtenTarget: [],
         writtenResult: [],
         propSeen: [],
+        valueSeen: [],
         busy: false,
       };
     }
@@ -410,14 +414,32 @@ export function useControlledGridState<T>(engine: GridEngine<T>, props: Controll
     const track = getTrack();
     const current = slicesRef.current;
     let changed = false;
+    const apply: Array<{ s: Slice<T>; target: unknown }> = [];
     current.forEach((s, i) => {
-      if (!isControlled(s) || track.propSeen[i] === s.prop) return;
-      track.propSeen[i] = s.prop;
-      changed = true;
+      if (isControlled(s)) {
+        if (track.propSeen[i] === s.prop) return;
+        track.propSeen[i] = s.prop;
+        changed = true;
+        return;
+      }
+      // A value with no callback: applied on mount, and again when it changes by value
+      const prev = track.valueSeen[i];
+      track.valueSeen[i] = s.prop;
+      if (s.prop === undefined || prev === s.prop) return;
+      const cur = s.read(engine.getState());
+      const target = s.complete(s.prop, cur);
+      const before = prev === undefined ? cur : s.complete(prev, cur);
+      if (s.equal(target, before)) return;
+      apply.push({ s, target });
     });
-    if (!changed) return;
+    if (!changed && apply.length === 0) return;
     track.busy = true;
     try {
+      if (apply.length > 0) {
+        engine.batch(() => {
+          for (const a of apply) a.s.write(engine, a.target);
+        });
+      }
       reconcile(track);
       refresh(track);
     } finally {

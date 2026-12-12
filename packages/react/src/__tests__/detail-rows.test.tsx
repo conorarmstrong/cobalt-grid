@@ -63,13 +63,15 @@ describe('detail rows', () => {
     expect(probes(m.container)).toBe('detail r2');
   });
 
-  it('starts open from defaultExpandedDetailRows and reports changes', () => {
-    const onExpandedDetailRowsChange = vi.fn();
-    const m = mount({ defaultExpandedDetailRows: ['r2'], onExpandedDetailRowsChange });
+  it('applies expandedDetailRows on mount and again when it changes, and leaves the user free between', () => {
+    const m = mount({ expandedDetailRows: ['r2'] });
     expect(probes(m.container)).toBe('detail r2');
     toggle(m.container, 0);
     expect(probes(m.container)).toBe('detail r1,detail r2');
-    expect(onExpandedDetailRowsChange).toHaveBeenLastCalledWith(['r2', 'r1']);
+    m.rerender({ expandedDetailRows: ['r2'] });
+    expect(probes(m.container)).toBe('detail r1,detail r2');
+    m.rerender({ expandedDetailRows: ['r3'] });
+    expect(probes(m.container)).toBe('detail r3');
   });
 
   it('waits for the parent when controlled', () => {
@@ -90,7 +92,7 @@ describe('detail rows', () => {
       const h = this.classList.contains('cg-detail-measure') ? 180 : 0;
       return { height: h, width: 0, top: 0, left: 0, right: 0, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
     });
-    const m = mount({ masterDetail: { enabled: true, detailHeight: 100, autoDetailHeight: true }, defaultExpandedDetailRows: ['r1'] });
+    const m = mount({ masterDetail: { enabled: true, detailHeight: 100, autoDetailHeight: true }, expandedDetailRows: ['r1'] });
     const detail = m.api().engine.getState().visibleRows[1];
     expect(detail.kind).toBe('detail');
     expect(detail.height).toBeGreaterThanOrEqual(180);

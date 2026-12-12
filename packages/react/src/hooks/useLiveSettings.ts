@@ -64,7 +64,7 @@ function filterKey(f: unknown): string | null {
 }
 
 /**
- * Passes `treeData`, `masterDetail`, `compoundFilter` and `serverSide` on to an engine you do not
+ * Passes `treeData`, `masterDetail`, `compoundFilter`, `context` and `serverSide` on to an engine you do not
  * own when they change after mount. The first value is read by the engine itself. A setting you
  * take away goes back to its default. `serverSide` follows the prop only when it is turned on or
  * off. A new source object while one is on is ignored, since an inline one is new every render and
@@ -73,9 +73,9 @@ function filterKey(f: unknown): string | null {
 export function useLiveSettings<T>(
   engine: GridEngine<T>,
   ownsEngine: boolean,
-  options: Pick<GridOptions<T>, 'treeData' | 'masterDetail' | 'compoundFilter' | 'serverSide'>
+  options: Pick<GridOptions<T>, 'treeData' | 'masterDetail' | 'compoundFilter' | 'serverSide' | 'context'>
 ): void {
-  const { treeData, masterDetail, compoundFilter, serverSide } = options;
+  const { treeData, masterDetail, compoundFilter, serverSide, context } = options;
 
   const latest = useRef(options);
   latest.current = options;
@@ -111,4 +111,8 @@ export function useLiveSettings<T>(
     sourceOn.current = Boolean(serverSide);
     engine.setServerSide(serverSide ?? null);
   }, [engine, ownsEngine, serverSide]);
+
+  useEffect(() => {
+    if (ownsEngine) engine.setContext(context);
+  }, [engine, ownsEngine, context]);
 }

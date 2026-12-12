@@ -4,33 +4,30 @@ import type { GridEngine, GridRow, RowId } from '@cobalt-grid/core';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
 
 export interface CobaltGridDetailRowProps {
-  /** The open detail rows, by master row id. Controlled when set: answer `onExpandedDetailRowsChange` by passing the new list. */
+  /**
+   * The open detail rows, by master row id. Applied on mount and again when the list changes.
+   * With `onExpandedDetailRowsChange` too, it is controlled: answer it by passing the new list.
+   */
   expandedDetailRows?: RowId[];
-  /** The detail rows open at first, when `expandedDetailRows` is not set */
-  defaultExpandedDetailRows?: RowId[];
   /** A user opened or closed a detail row. Gets every row that is open after the change. */
   onExpandedDetailRowsChange?: (rowIds: RowId[]) => void;
 }
 
 /**
- * Opening and closing detail rows. Uncontrolled, the engine holds the set. Controlled, a user's
- * choice goes to `onExpandedDetailRowsChange` and the grid waits for the new `expandedDetailRows`.
+ * Opening and closing detail rows. Uncontrolled, the engine holds the set. Controlled (the list and
+ * `onExpandedDetailRowsChange` both given), a user's choice goes to the callback and the grid waits
+ * for the new `expandedDetailRows`.
  */
 export function useDetailRows<T>(engine: GridEngine<T>, props: CobaltGridDetailRowProps) {
-  const controlled = props.expandedDetailRows !== undefined;
-  const key = controlled ? props.expandedDetailRows!.map(String).join('\u0001') : '';
-  const started = useRef(false);
+  const hasList = props.expandedDetailRows !== undefined;
+  const controlled = hasList && props.onExpandedDetailRowsChange !== undefined;
+  const key = hasList ? props.expandedDetailRows!.map(String).join('\u0001') : '';
 
   useIsomorphicLayoutEffect(() => {
-    if (props.expandedDetailRows) {
-      engine.setExpandedMasterRows(props.expandedDetailRows);
-    } else if (!started.current && props.defaultExpandedDetailRows) {
-      engine.setExpandedMasterRows(props.defaultExpandedDetailRows);
-    }
-    started.current = true;
+    if (props.expandedDetailRows) engine.setExpandedMasterRows(props.expandedDetailRows);
     // The list is compared by content through `key`
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, key, controlled]);
+  }, [engine, key, hasList]);
 
   const live = useRef(props);
   live.current = props;
@@ -39,13 +36,13 @@ export function useDetailRows<T>(engine: GridEngine<T>, props: CobaltGridDetailR
       const p = live.current;
       const open = engine.getState().expandedMasterRows;
       const opening = !open.has(row.id);
-      const base = p.expandedDetailRows ?? Array.from(open);
+      const base = controlled ? p.expandedDetailRows! : Array.from(open);
       const next = opening
         ? engine.getState().masterDetail.singleOpen
           ? [row.id]
           : [...base, row.id]
         : base.filter((id) => id !== row.id);
-      if (p.expandedDetailRows === undefined) engine.toggleMasterRowExpanded(row.id);
+      if (!controlled) engine.toggleMasterRowExpanded(row.id);
       p.onExpandedDetailRowsChange?.(next);
     },
   };

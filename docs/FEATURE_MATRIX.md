@@ -127,7 +127,7 @@ Known limits of this check:
 | --- | --- | --- | --- | --- |
 | Pagination | Community | Partial | Page size selector and first, previous, next and last buttons. Client-side only. Custom pagination components are not supported. | Not planned: custom pager components are not worth the API. The built-in pager and `localeText` cover most needs. Server paging is the block loader. |
 | Pinned top and bottom rows | Community | Supported | `pinnedTopRows`, `pinnedBottomRows`. They ignore sort, filter and paging. | - |
-| Pin a row from the context menu | Enterprise | Missing | Pass pinned rows as props. | Not planned: pass `pinnedTopRows` from your own state and add a menu entry with `getContextMenuItems`. |
+| Pin a row from the context menu | Enterprise | Missing | Pass pinned rows as props. | Not planned: pass `pinnedTopRows` from your own state and add a menu entry with `contextMenuItems`. |
 | Row dragging | Community (inferred) | Partial | One row per drag, by a handle column, and it reorders the stored order. The visible order does not change while a sort is on. No multi-row drag, drag between grids or external drop zones. | Proposed: multi-row drag and a managed order that works while a sort is on. Size: medium. |
 | Row spanning | Community (inferred) | Supported | `rowSpan`, and `autoMergeColumns` for equal neighbours. AG Grid needs `CellSpanModule`. | - |
 | Variable row height by callback | Community | Partial | Fixed height, or `GridRow.height` per row. There is no callback. | Proposed: add `getRowHeight(row)`, built with 4.5. Size: small. |
@@ -242,7 +242,7 @@ Known limits of this check:
 | Feature | AG Grid edition | Cobalt Grid | Note | Plan |
 | --- | --- | --- | --- | --- |
 | Column menu | Enterprise | Partial | Sort, pin, autosize, group by, hide, and filter and column tabs. No item customisation. It opens from the keyboard. | Proposed: same item as column menu customisation. Size: small. |
-| Context menu | Enterprise | Partial | Copy, copy with headers, cut, paste, clear, chart and exports. `getContextMenuItems` only adds entries. The Menu key and Shift + F10 open it. | Proposed: `getContextMenuItems` can remove and replace defaults. Size: small. |
+| Context menu | Enterprise | Partial | Copy, copy with headers, cut, paste, clear, chart and exports. `contextMenuItems` gets the built-in entries and returns the whole list, so it can also remove and replace them. The Menu key and Shift + F10 open it. | Done: `contextMenuItems(params, defaults)`. |
 | Side bar and tool panels | Enterprise | Missing | The toolbar has a columns panel. There are no panels for grouping, pivot, values or filters, and no custom panels. | Proposed: a side bar with columns, filters and grouping panels, and custom panels. Size: large. |
 | Status bar | Enterprise | Partial | Row counts, selection statistics and paging. The content is fixed. | Proposed: `statusPanels` option with custom content. Size: small. |
 | Find | Enterprise | Missing | Quick search filters rows. It does not highlight matches or step between them. | Proposed: highlight matches of quick search and step between them. Size: medium. |

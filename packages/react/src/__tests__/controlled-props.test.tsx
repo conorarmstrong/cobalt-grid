@@ -202,7 +202,7 @@ const cases: Case[] = [
     name: 'selectedRowIds',
     controlled: { selectedRowIds: [] },
     other: { selectedRowIds: [3, 4] },
-    cb: 'onSelectionChanged',
+    cb: 'onSelectedRowIdsChange',
     act: (e) => e.setSelectedRowIds([1, 2]),
     read: (e) => Array.from(e.getState().selectedRowIds),
     asked: [1, 2],
@@ -269,10 +269,24 @@ describe('controlled grid props', () => {
         expect(m.engine.getState().version).toBe(before);
       });
 
-      it('a value without a callback stays initial-only', () => {
+      it('a value without a callback is applied on mount', () => {
+        const m = mount({ ...c.other });
+        expect(c.read(m.engine)).toEqual(c.otherRead);
+      });
+
+      it('a value without a callback is applied again when it changes by value', () => {
+        const m = mount({ ...c.other });
+        m.rerender({ ...c.controlled });
+        expect(c.read(m.engine)).toEqual(c.initial);
+      });
+
+      it('a value without a callback: a new equal literal leaves the user change alone', () => {
         const m = mount({ ...c.other });
         act(() => c.act(m.engine));
-        expect(c.read(m.engine)).toEqual(c.applied);
+        const changed = c.read(m.engine);
+        expect(changed).not.toEqual(c.otherRead);
+        m.rerender(structuredClone(c.other));
+        expect(c.read(m.engine)).toEqual(changed);
       });
     });
   }
@@ -355,5 +369,20 @@ describe('controlled quickSearch and the toolbar box', () => {
     });
     expect(writes).not.toContain('');
     expect(input.value).toBe('abc');
+  });
+});
+
+describe('context prop', () => {
+  it('reaches the column callbacks, and a new value is applied live', () => {
+    const cols: CobaltGridColumn<Rec>[] = [
+      { key: 'name', title: 'Name', width: 120 },
+      { key: 'qty', title: 'Qty', width: 100, valueFormatter: (v, _row, _col, ctx) => `${String(v)}x${String((ctx as { f: number } | undefined)?.f)}` },
+    ];
+    const m = mount({ columns: cols, context: { f: 2 } });
+    const cell = () => m.container.querySelectorAll('[role="gridcell"]')[1]?.textContent;
+    expect(cell()).toBe('0x2');
+    m.rerender({ context: { f: 3 } });
+    expect(cell()).toBe('0x3');
+    expect(m.engine.getContext()).toEqual({ f: 3 });
   });
 });

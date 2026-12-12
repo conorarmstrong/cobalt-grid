@@ -323,8 +323,8 @@ describe('menus', () => {
     expect(labels()[0]).toContain('Copy with headers');
   });
 
-  it('still appends getContextMenuItems', () => {
-    const m = mount({ getContextMenuItems: () => [{ label: 'Mine', onSelect: () => undefined }] });
+  it('appends an entry returned after the defaults', () => {
+    const m = mount({ contextMenuItems: (_p, defaults) => [...defaults, { label: 'Mine', onSelect: () => undefined }] });
     openContext(m);
     expect(labels()[labels().length - 1]).toBe('Mine');
   });
@@ -411,9 +411,9 @@ describe('overlays and loading cells', () => {
     const kinds: string[] = [];
     const m = mount({
       rows: [],
-      renderOverlay: (kind, def) => {
+      renderOverlay: ({ kind, defaultNode }) => {
         kinds.push(kind);
-        return kind === 'empty' ? <b className="mine">Nothing here</b> : def;
+        return kind === 'empty' ? <b className="mine">Nothing here</b> : defaultNode;
       },
     });
     expect(kinds).toContain('empty');
@@ -429,12 +429,12 @@ describe('overlays and loading cells', () => {
 
   it('gives noMatches to renderOverlay when filters hide every row', () => {
     const kinds: string[] = [];
-    mount({ quickSearch: 'zzzz-nothing', renderOverlay: (k, d) => (kinds.push(k), d) });
+    mount({ quickSearch: 'zzzz-nothing', renderOverlay: ({ kind, defaultNode }) => (kinds.push(kind), defaultNode) });
     expect(kinds).toContain('noMatches');
   });
 
   it('shows loading in the same slot, and null shows nothing', () => {
-    const m = mount({ loading: true, renderOverlay: (k, d) => (k === 'loading' ? <i className="mine">Wait</i> : d) });
+    const m = mount({ loading: true, renderOverlay: ({ kind, defaultNode }) => (kind === 'loading' ? <i className="mine">Wait</i> : defaultNode) });
     expect(q(m.container, '.cg-overlay-loading .mine')).not.toBeNull();
     m.rerender({ renderOverlay: () => null });
     expect(q(m.container, '.cg-overlay-loading')).toBeNull();
@@ -585,7 +585,7 @@ describe('filter and group events', () => {
   it('reports the side bar filters panel opening and closing', () => {
     const onFilterOpened = vi.fn();
     const onFilterClosed = vi.fn();
-    const m = mount({ onFilterOpened, onFilterClosed, sideBar: { defaultOpen: 'filters' } });
+    const m = mount({ onFilterOpened, onFilterClosed, sideBar: { open: 'filters' } });
     expect(onFilterOpened).toHaveBeenCalledWith({ ui: 'sideBar' });
     act(() => (m.api as unknown as { closeSideBar: () => void }).closeSideBar());
     expect(onFilterClosed).toHaveBeenCalledWith({ ui: 'sideBar' });

@@ -121,8 +121,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `stripedRows` | `boolean` | theme | `true` shades every other row, even in a theme with no stripe. `false` takes the stripes away. Unset keeps the theme's own. |
 | `showRowLines` | `boolean` | `true` | `false` hides the line under each row. |
 | `showColumnLines` | `boolean` | `true` | `false` hides the lines between columns, in the header, the filter row and the body. |
-| `density` | `GridDensity` | none | `'compact'`, `'standard'` or `'comfortable'`: row height at 75%, 100% or 125% of `rowHeight` (never under 16 px). Controlled when set, so change it from `onDensityChange`. See [Row density](#row-density). |
-| `defaultDensity` | `GridDensity` | `'standard'` | The density to start at when `density` is not set. |
+| `density` | `GridDensity` | none | `'compact'`, `'standard'` or `'comfortable'`: row height at 75%, 100% or 125% of `rowHeight` (never under 16 px). Applied on mount and again when it changes. With `onDensityChange` too, it is controlled. See [Row density](#row-density). |
 | `onDensityChange` | `(density: GridDensity) => void` | none | After a user steps to another density with the toolbar button. |
 | `showDensityToggle` | `boolean` | `false` | Adds a toolbar button that shows the density and steps standard, compact, comfortable. The change is announced. |
 | `columnOverscan` | `number \| 'all'` | `2` | Columns drawn left and right of the visible ones. `'all'` draws every column, so keep it for few columns. The React grid only. |
@@ -131,16 +130,14 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onRowsPinned` | `(params: { rowIds: RowId[]; position: 'top' \| 'bottom' \| null }) => void` | none | After a user pins or unpins rows with the menu. `null` means unpinned. |
 | `isFullWidthRow` | `(row: GridRow<T>) => boolean` | none | Rows this returns `true` for are drawn by `renderFullWidthRow` as one panel across the grid, in place of their cells. Group, detail and totals rows are never full width. |
 | `renderFullWidthRow` | `(params: { row: GridRow<T>; rowIndex: number }) => React.ReactNode` | none | Draws a full-width row. Needs `isFullWidthRow`. The row stays in the data: it sorts, filters, selects and exports as any row. No cell is drawn, so there is no active cell or editor on it. The panel is `aria-colspan` the width of the columns. |
-| `expandedDetailRows` | `RowId[]` | none | The open detail rows, by master row id. Controlled when set: a click calls `onExpandedDetailRowsChange` and the grid waits for the new list. See [Detail rows](#detail-rows). |
-| `defaultExpandedDetailRows` | `RowId[]` | none | The detail rows open at first, when `expandedDetailRows` is not set. |
+| `expandedDetailRows` | `RowId[]` | none | The open detail rows, by master row id. Applied on mount and again when the list changes. With `onExpandedDetailRowsChange` too, it is controlled: a click calls the callback and the grid waits for the new list. See [Detail rows](#detail-rows). |
 | `onExpandedDetailRowsChange` | `(rowIds: RowId[]) => void` | none | A user opened or closed a detail row. Gets every row that is open after the change. |
 | `onRowsDragEnd` | `(params: RowsDragEndParams<T>) => void` | none | A drag of rows ended and no grid took the rows. Gets `rows`, `dropEffect` and the `target` element under the pointer. Use it to take rows dropped on your own target. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
 | `enableFind` | `boolean` | `false` | Ctrl or Cmd+F over the grid opens a find bar, and `api.find` works. See [Find](#find). |
 | `highlightHoveredColumn` | `boolean` | `false` | Tint the header and cells of the column under the pointer. It adds the class `cg-col-hover` in the DOM and draws no row again, so it costs nothing on a pointer move. The colour is `--cg-col-hover`. A cell drawn while the pointer rests takes the tint on the next move. |
 | `rowHeight` | `number` | theme default | Row height in px. Falls back to `defaultRowHeight`, then 28 for `compact-terminal`, then 36. Applied live. With an automatic theme, the theme in effect decides. |
-| `zoom` | `number` | none | How large the sheet is drawn, from `0.5` to `2`. `1` is full size. Toolbars, the status bar and menus keep their size. Set it to control the zoom yourself. |
-| `defaultZoom` | `number` | `1` | The zoom to start with, when `zoom` is not set. |
+| `zoom` | `number` | none | How large the sheet is drawn, from `0.5` to `2`. `1` is full size. Toolbars, the status bar and menus keep their size. Applied on mount and again when it changes. With `onZoomChange` too, it is controlled. Default `1`. |
 | `enableZoom` | `boolean` | `false` | Lets the user zoom, with Ctrl and the mouse wheel over the sheet, and with a slider in the status bar. While it is on, Ctrl and the wheel no longer zoom the page there. |
 | `onZoomChange` | `(zoom: number) => void` | none | Fired when the user or `setZoom` asks for another zoom. |
 | `measureRow` | `RowMeasurer<T>` | DOM measurer | Replaces the function that measures a rendered row for [automatic row height](#automatic-row-height). For tests, where there is no layout. |
@@ -160,22 +157,20 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `groupRowRenderer` | `(params: GroupRowRendererParams<T>) => React.ReactNode` | none | Draws the label of a group row, in place of the field name, value and count. The chevron stays. Called once for the row. A click inside it still opens or closes the group unless you stop it, or call `toggle` yourself. For the aggregate cells use a column's `groupCellRenderer`. |
 | `renderCell` | `(params: CellRendererParams<T>) => React.ReactNode` | none | Grid-wide cell renderer. A column's own `cellRenderer` wins. Not called for group rows. |
 | `renderDetailRow` | `(row: GridRow<T>) => React.ReactNode` | none | Content of an expanded master-detail row. Without it the row's data is shown as JSON. |
-| `getContextMenuItems` | `(params: ContextMenuParams<T>) => MenuEntry[]` | none | Entries appended to the cell context menu after a separator. |
 | `onGridReady` | `(api: CobaltGridApi<T>) => void` | none | Called once after mount. |
 | `onBodyScroll` | `(params: BodyScrollParams) => void` | none | The sheet scrolled, from the user or the API. At most one call a frame. `params` is `{ top, left, direction }`. `top` and `left` are pixels of the sheet, so they match `api.scrollTo` and are not the scroll bar's own position in a scaled grid. `direction` is `{ vertical: 'up' \| 'down' \| null, horizontal: 'start' \| 'end' \| null }`. |
 | `onViewportChanged` | `(params: ViewportChangedParams) => void` | none | The rows or columns in view changed. `params` is `{ firstRow, lastRow, firstColumn, lastColumn }`, indexes into `visibleRows` and `visibleColumns`. A row or column only partly in view counts. Columns pinned to an edge are always in view. Not called while there are no rows. |
 | `onFirstDataRendered` | `(params: { rowCount: number }) => void` | none | Called once, when rows are first drawn. With `serverSide` it waits for the first block. |
 | `apiRef` | `React.MutableRefObject<CobaltGridApi<T> \| null>` | none | Receives the API object. |
-| `onCellValueChanged` | `(changes: CellMutation[], source: string) => void` | none | After an edit, paste, fill, clear, undo or redo. `source` is `'edit'`, `'paste'`, `'fill'`, `'clear'`, `'undo'` or `'redo'`. |
-| `onSelectionChanged` | `(selectedRowIds: RowId[]) => void` | none | When the checkbox row selection changes. Not called on mount. |
+| `onCellValueChanged` | `(changes: CellMutation[], source: CellChangeSource) => void` | none | After an edit, paste, fill, clear, undo or redo. `source` is a `CellChangeSource`: `'edit'`, `'formulaBar'`, `'toggle'`, `'paste'`, `'cut'`, `'clear'`, `'fill'`, `'undo'`, `'redo'`, `'rowEdit'`, `'revert'` or `'drag'`. It is the same value `onBeforeCellChange` was given. |
+| `onSelectedRowIdsChange` | `(selectedRowIds: RowId[]) => void` | none | When the checkbox row selection changes. Not called on mount. Controlled with `selectedRowIds`. |
 | `onRowClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | On mouse down with the primary button on a body cell. |
 | `onRowDoubleClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | On double click of a body cell. |
-| `onRowMoved` | `(movedRowId: RowId, targetRowId: RowId) => void` | none | After a row is dropped on another row with `enableRowDrag`, once `engine.moveRow` has moved it. |
 | `onRowsChanged` | `(event: RowsChangedEvent<T>) => void` | none | After rows are added, removed, moved or re-keyed, whatever the cause: the engine API, a transaction, or a row drag (source `'drag'`). Cell edits are not reported here. See [Row keys and row events](#row-keys-and-row-events). |
 | `onPasteResult` | `(result: PasteResult) => void` | none | After a paste, with `{ applied, skipped, unparsed }` counts of cells, `rowsAdded` when `pasteAddsRows` added rows and `refused` when it could not. See [Paste, notices and lost data](#paste-notices-and-lost-data). |
 | `onBeforeCopy` | `(params: CopyBeforeParams) => boolean \| void` | none | Before a copy reaches the clipboard, from Ctrl or Cmd+C, the context menu or a clipboard event. `params` is `{ text, range }`. Return `false` to stop it. See [Clipboard hooks](#clipboard-hooks). |
 | `onBeforeCut` | `(params: CopyBeforeParams) => boolean \| void` | none | As `onBeforeCopy`, for a cut. `false` stops the copy and the clearing. |
-| `onBeforePaste` | `(params: PasteBeforeParams) => boolean \| string[][] \| void` | none | Before a paste is applied. `params` is `{ text, rows, startRow, startColumn }`. Return `false` to stop it, or a matrix of text to paste instead of `rows`. |
+| `onBeforePaste` | `(params: PasteBeforeParams) => boolean \| string[][] \| void` | none | Before a paste is applied. `params` is `{ text, rows, rowIndex, colIndex }`. Return `false` to stop it, or a matrix of text to paste instead of `rows`. |
 | `onBeforeDelete` | `(params: DeleteBeforeParams) => boolean \| void` | none | Before the Delete or Backspace key, or Clear cells in the context menu, blanks cells. `params` is `{ ranges }`. Return `false` to stop it. |
 | `onBeforeAction` | `(params: BeforeActionParams) => boolean \| void` | none | Before the user sorts, filters, moves, resizes, pins or hides a column, or drags a row. Return `false` to stop it. See [Stopping an action](#stopping-an-action). |
 | `processCopyValue` | `(params: ProcessCopyParams<T>) => unknown` | none | Changes each cell as it is copied or cut, in the text and the HTML. `params` is `{ value, row, column, rowIndex, colIndex }`. Return the value to copy. The formula guard runs after it. |
@@ -184,9 +179,9 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `pasteAddsRows` | `boolean \| NewPasteRow<T>` | `false` | A paste that runs past the last row adds rows. `true` adds `{}` and gives the key through `getRowId` or an `id` field. A function `({ index, rowIndex }) => T` makes each new record. See [Paste that adds rows](#paste-that-adds-rows). |
 | `clipboardJson` | `boolean` | `false` | Copy and cut put a JSON array of records on the clipboard, one per row of the range, keyed by column key. Paste reads a JSON array of records the same way. It fills the run of visible columns from the active cell whose keys the records have, and a missing key pastes as blank. Text that is not a JSON array of records pastes as a table. The HTML copy is as before. |
 | `onPasteResult` | `(result: PasteResult) => void` | none | After a paste, with `{ applied, skipped, unparsed }` counts of cells. See [Paste, notices and lost data](#paste-notices-and-lost-data). |
-| `contextMenuItems` | `(params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]` | none | Gets the cell menu, with a `key` on each built-in entry, and returns the whole list. Runs after `getContextMenuItems` has added its entries. See [Menus](#menus). |
+| `contextMenuItems` | `(params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]` | none | Gets the cell menu, with a `key` on each built-in entry, and returns the whole list. See [Menus](#menus). |
 | `columnMenuItems` | `(params: ColumnMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]` | none | The same for the general tab of the column menu. See [Menus](#menus). |
-| `renderOverlay` | `(kind: OverlayKind, defaultNode: React.ReactNode) => React.ReactNode` | none | Replaces what shows over the rows. See [Overlays and loading cells](#overlays-and-loading-cells). |
+| `renderOverlay` | `(params: OverlayParams<T>) => React.ReactNode` | none | Replaces what shows over the rows. See [Overlays and loading cells](#overlays-and-loading-cells). |
 | `renderLoadingCell` | `(params: LoadingCellParams<T>) => React.ReactNode` | none | Replaces the grey bar in a cell of a row that the server has not sent yet. |
 | `pageSizes` | `Array<number \| 'all'>` | `[25, 50, 100, 250, 500]` | The page sizes in the list. `'all'` puts every row on one page and follows the row count as filters change. See [Pager](#pager). |
 | `autoPageSize` | `boolean` | `false` | Sets the page size to the rows that fit, and again when the grid is resized. Hides the size list. See [Pager](#pager). |
@@ -229,16 +224,16 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `data-*` | `string \| number \| boolean` | none | Any `data-` attribute, such as `data-testid`. Goes on the outer element. |
 | `rootProps` | `React.HTMLAttributes<HTMLDivElement>` | none | Other attributes and event handlers for the outer element, such as `title`, `onFocus` or `role`. Its `className` is added to the grid's classes and its `style` is merged after `style`. The grid's own `ref`, `dir` and `data-theme` win. Any other `aria-*` attribute goes on the grid element. |
 | `namedRanges` | `Record<string, string>` | none | Names for ranges, such as `{ Sales: 'B2:B10' }`, so a formula can say `=SUM(Sales)`. Each range is `A1` text read against the grid as it is when the prop changes, and is bound to row and column keys then, so a name keeps its cells through sorting and filtering. A name reads in any case. A name that is not valid, or a range that is not a cell, a range of cells, whole columns or whole rows, is left out. The names also appear in the formula suggestions. Exports write the range a name stands for. See [Sheet tools](#sheet-tools). |
-| `cellNotes` | `CellNote[]` | none | Notes on cells, each `{ rowId, colKey, text }`. A cell with a note has a coloured corner, a tooltip and an `aria-description`. Controlled with `onCellNotesChange`. With only `cellNotes` it is the first value. |
-| `onCellNotesChange` | `(params: { notes: CellNote[]; rowId: RowId; colKey: ColumnKey; text: string \| null }) => void` | none | A note is added, changed or removed. `notes` is the whole list. `text` is `null` for a removed note. |
+| `cellNotes` | `CellNote[]` | none | Notes on cells, each `{ rowId, colKey, text }`. A cell with a note has a coloured corner, a tooltip and an `aria-description`. Controlled with `onCellNotesChange`. With only `cellNotes` it is applied again when it changes by value. |
+| `onCellNotesChange` | `(notes: CellNote[], change: { rowId: RowId; colKey: ColumnKey; text: string \| null }) => void` | none | A note is added, changed or removed. `notes` is the whole list. `change` names the note that moved, and its `text` is `null` for a removed note. |
 | `enableCellNotes` | `boolean` | `false` | Adds Add note, Edit note and Delete note to the cell menu, and opens the note editor with Shift+F2 on the active cell. Notes in `cellNotes` are drawn whatever this is set to. |
-| `mergedCells` | `CellMerge[]` | none | Cells drawn as one. Each is `{ rowId, colKey, rowSpan, colSpan }`, with the top left cell named and the block running over the rows and columns that follow it in the current view. Covered cells keep their data and are not drawn. Controlled with `onMergedCellsChange`. A grid with merges draws every centre column, as one with `colSpan` does. Not used in server-side mode. |
-| `onMergedCellsChange` | `(params: { merges: CellMerge[] }) => void` | none | The user merged or unmerged cells. `merges` is the whole list. |
+| `mergedCells` | `CellMerge[]` | none | Cells drawn as one. Each is `{ rowId, colKey, rowSpan, colSpan }`, with the top left cell named and the block running over the rows and columns that follow it in the current view. Covered cells keep their data and are not drawn. Controlled with `onMergedCellsChange`. With only `mergedCells` it is applied again when it changes by value. An XLSX export with `mergeCells` on writes them as merged cells. A grid with merges draws every centre column, as one with `colSpan` does. Not used in server-side mode. |
+| `onMergedCellsChange` | `(merges: CellMerge[]) => void` | none | The user merged or unmerged cells. `merges` is the whole list. |
 | `enableMergeCells` | `boolean` | `false` | Adds Merge cells and Unmerge cells to the cell menu, for the selected range. |
-| `conditionalFormats` | `ConditionalFormat[]` | none | Rules that style cells by their value. Controlled with `onConditionalFormatsChange`. |
+| `conditionalFormats` | `ConditionalFormat[]` | none | Rules that style cells by their value. Controlled with `onConditionalFormatsChange`. With only `conditionalFormats` it is applied again when it changes by value. |
 | `onConditionalFormatsChange` | `(params: { formats: ConditionalFormat[] }) => void` | none | The user added or removed a rule. `formats` is the whole list. |
 | `enableConditionalFormatting` | `boolean` | `false` | Adds Conditional formatting to the cell menu. It opens a panel to list, add and remove rules. |
-| `context` | `unknown` | none | Your own data. It comes back as `context` in the params of `cellRenderer`, `renderCell`, `cellEditor`, `renderLoadingCell` and `footerRenderer`, and from `api.getContext()` for callbacks that get `api`. The grid never reads it. A new value does not draw rows again, so a renderer sees it the next time its row draws. |
+| `context` | `unknown` | none | Your own data. It comes back as `context` in the params of `cellRenderer`, `renderCell`, `cellEditor`, `renderLoadingCell` and `footerRenderer`, and from `api.getContext()` for callbacks that get `api`. The column callbacks that read cells get it as their last argument, see [Props inherited from GridOptions](#props-inherited-from-gridoptions). The grid never reads it. A new value (by identity) goes to the engine with `setContext`, which works the rows out again, so keep it stable and do not build it inline in a render that repeats often. Ignored when you pass your own `engine`: call `engine.setContext`. |
 | `inferColumnTypes` | `boolean \| InferTypesOptions<T>` | `false` | Gives a data type to each column that has none, read from the first 200 rows. See [Column types from the data](#column-types-from-the-data). |
 | `enableCalculatedColumns` | `boolean` | `false` | A toolbar button that opens a form to add a column from an expression. Needs `showToolbar`. See [Calculated columns](#calculated-columns). |
 | `defaultCalculatedColumns` | `CalculatedColumn[]` | none | The calculated columns to start with. Read once. |
@@ -290,7 +285,7 @@ While a selection, the fill handle, a row or a column is dragged, the sheet scro
 
 `onCellEditStart` gets `CellEditStartParams`: `row`, `column`, `rowIndex`, `colIndex`, `value` (the raw value, or the formula text) and `initialText` (the character typed to start the edit, or `null`). Return `false` and no editor opens. `onCellEditStop` gets `CellEditStopParams`: the same position fields, `value` (what the cell holds now), `cancelled` (Escape, or the row or column went away) and `changed`. A blocked save, see `invalidEdits`, does not close the editor, so it fires no stop.
 
-`onBeforeCellChange` gets `BeforeCellChangeParams`: `row`, `column`, `oldValue` (a formula shows as `A1` text), `newValue` (after `valueParser` and the built-in parsing) and `source`, a `CellChangeSource`:
+`onBeforeCellChange` gets `BeforeCellChangeParams`: `row`, `column`, `before` (a formula shows as `A1` text), `after` (after `valueParser` and the built-in parsing) and `source`, a `CellChangeSource`:
 
 | `source` | Change |
 | --- | --- |
@@ -304,10 +299,11 @@ While a selection, the fill handle, a row or a column is dragged, the sheet scro
 | `'undo'`, `'redo'` | Undo and redo. |
 | `'rowEdit'` | Saving a row edit or a record form. |
 | `'revert'` | `revertEdits`. Like undo, it can be refused but not changed, and `invalidEdits` does not apply. |
+| `'drag'` | A row dropped into a group, which writes the grouped column. |
 
 Return `false` to refuse the cell. Return `{ value }` to store that value instead, which is then checked by `invalidEdits`. Anything else lets the change through. The callback must answer at once: a promise is not awaited and counts as no answer. A callback that throws refuses the cell. It is not called for a value that is the same as the cell's.
 
-Each cell is asked on its own. A refused cell is left out and the others go ahead. A whole paste, fill, cut, clear or row edit is still one undo step and one `onCellValueChanged`. A refused paste or fill cell is counted in `skipped`. Undo and redo ask for each cell of the step with `oldValue` as what the cell holds and `newValue` as what it would go back to. They can refuse only, since `{ value }` is ignored. A refused cell is dropped from the step, as one changed by someone else is, and the rest of the step runs. The dropped cell is not undone later.
+Each cell is asked on its own. A refused cell is left out and the others go ahead. A whole paste, fill, cut, clear or row edit is still one undo step and one `onCellValueChanged`. A refused paste or fill cell is counted in `skipped`. Undo and redo ask for each cell of the step with `before` as what the cell holds and `after` as what it would go back to. They can refuse only, since `{ value }` is ignored. A refused cell is dropped from the step, as one changed by someone else is, and the rest of the step runs. The dropped cell is not undone later.
 
 `invalidEdits` uses the column `validators` and the unreadable-entry check (text a number or date column cannot read). A validator with severity `'warning'` never counts as invalid. The mode applies to the editor, the formula bar, paste, fill and row edit. It does not apply to the toggle, cut, clear, undo or redo, which write values the user did not type.
 
@@ -325,9 +321,9 @@ Paste and fill in `'block'` or `'revert'` skip a bad cell. It counts in `skipped
 
 Four props, typed as `EditFlowOptions<T>`, let an edit wait for your app, a person or a server. None changes anything until you set it.
 
-**Request mode.** With `onCellEditRequest` the grid never writes a user's change. After `onBeforeCellChange` and `invalidEdits` have run, it calls `onCellEditRequest({ changes, source })` once for the whole action, an edit, paste, fill, clear or row edit. Each change is `EditChange`: `row`, `column`, `oldValue` and `newValue`. You change the rows you pass in, and the grid shows them. The grid keeps no undo history for changes it did not make, so Ctrl + Z does nothing in this mode. A paste does not add rows. A new record from the record form is not added either: `onCellEditRequest` is called with `source: 'add'`, a `row` that has no key and an `oldValue` of `undefined` in each change, and you add the record to the rows you pass in. When a row edit or a selection edit is refused as a whole, for example because one cell is invalid, nothing is requested. An `oldValue` that is a formula shows as A1 text, as `newValue` does.
+**Request mode.** With `onCellEditRequest` the grid never writes a user's change. After `onBeforeCellChange` and `invalidEdits` have run, it calls `onCellEditRequest({ changes, source })` once for the whole action, an edit, paste, fill, clear or row edit. Each change is `EditChange`: `row`, `column`, `before` and `after`. You change the rows you pass in, and the grid shows them. The grid keeps no undo history for changes it did not make, so Ctrl + Z does nothing in this mode. A paste does not add rows. A new record from the record form is not added either: `onCellEditRequest` is called with `source: 'add'`, a `row` that has no key and an `before` of `undefined` in each change, and you add the record to the rows you pass in. When a row edit or a selection edit is refused as a whole, for example because one cell is invalid, nothing is requested. An `before` that is a formula shows as A1 text, as `after` does.
 
-**Held edits.** With `holdEdits` an edit is written and shown as before, and is one undo step as before. The cell is marked, with an outline, upright text and the hidden text `changeUnsaved` for screen readers. A bar at the bottom shows how many cells are unsaved, with Save changes and Revert changes buttons. `api.saveEdits()` passes every held cell to `onSaveEdits` as `{ changes }`, each a `HeldEdit` with `rowId`, `colKey`, `row`, `column`, `oldValue` (what the cell held before its first held change) and `newValue`. It resolves `true` when the save went through. `false`, or a rejection, keeps the cells held and shows `heldFailed`. A cell edited while the save runs stays held, with the saved value as its new starting point. Without `onSaveEdits` a save only clears the marks. `api.revertEdits()` puts every cell back as one undo step. Each cell passes `onBeforeCellChange` with source `'revert'`, and a refused cell stays held. A cell edited back to its old value, or undone, is no longer held. Server-side rows write to the server at once, so with `holdEdits` they refuse edits. `getHeldEdits()` lists the held cells and `heldEdits` gives `{ count, saving, failed }`.
+**Held edits.** With `holdEdits` an edit is written and shown as before, and is one undo step as before. The cell is marked, with an outline, upright text and the hidden text `changeUnsaved` for screen readers. A bar at the bottom shows how many cells are unsaved, with Save changes and Revert changes buttons. `api.saveEdits()` passes every held cell to `onSaveEdits` as `{ changes }`, each a `HeldEdit` with `rowId`, `colKey`, `row`, `column`, `before` (what the cell held before its first held change) and `after`. It resolves `true` when the save went through. `false`, or a rejection, keeps the cells held and shows `heldFailed`. A cell edited while the save runs stays held, with the saved value as its new starting point. Without `onSaveEdits` a save only clears the marks. `api.revertEdits()` puts every cell back as one undo step. Each cell passes `onBeforeCellChange` with source `'revert'`, and a refused cell stays held. A cell edited back to its old value, or undone, is no longer held. Server-side rows write to the server at once, so with `holdEdits` they refuse edits. `getHeldEdits()` lists the held cells and `heldEdits` gives `{ count, saving, failed }`.
 
 **Checks that wait.** `checkEdits` gets `{ changes, source }` where `source` is `'edit'` (the cell editor, the formula bar, a row edit and Ctrl or Cmd with Enter), `'record'` or `'add'`. Return nothing or `true` to pass. Return a string, `{ message }` or `false` to refuse. A thrown error or rejection refuses, with its message. In the cell editor the editor stays open while the check runs and the cell shows it is waiting. A refusal keeps it open with the message, as `invalidEdits="block"` does. Escape, or a click on another cell, drops the answer. Unchanged values are not checked. The check runs before `onBeforeCellChange` and `invalidEdits`. A row edit, the formula bar and Ctrl or Cmd with Enter are checked once with all their changes. In a row edit the editors stay open while it runs. It does not run for paste, fill or the toggle.
 
@@ -462,8 +458,8 @@ These state slices can be controlled. Each has a value prop and a change callbac
 | `onPaginationChange` | `(pagination: PaginationState) => void` | The page or page size changed. |
 | `columnState` | `Partial<CobaltColumnState>` | Column order, widths, pinning and visibility. Fields you leave out are not controlled. Controlled with `onColumnStateChange`. |
 | `onColumnStateChange` | `(columnState: CobaltColumnState) => void` | The column layout changed. |
-| `selectedRowIds` | `RowId[]` | Selected row ids. Controlled with `onSelectionChanged`. |
-| `onSelectionChanged` | `(selectedRowIds: RowId[]) => void` | The checkbox selection changed. |
+| `selectedRowIds` | `RowId[]` | Selected row ids. Controlled with `onSelectedRowIdsChange`. |
+| `onSelectedRowIdsChange` | `(selectedRowIds: RowId[]) => void` | The checkbox selection changed. |
 | `activeCell` | `CobaltCellAddress \| null` | The active cell, by row id and column key. `null` means none. Controlled with `onActiveCellChange`. |
 | `onActiveCellChange` | `(activeCell: CobaltCellAddress \| null) => void` | The active cell changed. |
 | `cellSelection` | `CobaltCellRange[]` | The selected blocks of cells, by row id and column key. Controlled with `onCellSelectionChange`. |
@@ -473,7 +469,15 @@ A slice is controlled when its value prop and its callback are both given.
 
 - **Controlled.** The grid shows the prop. When the user, or code calling the engine, asks for a change, the grid calls the callback with the requested value and keeps showing the prop. Update the prop to accept the change. Leave it alone to refuse.
 - **Uncontrolled.** Without a value prop the grid owns the state and still calls the callback after each change.
-- **Value without callback.** The prop is an initial value, as before. This keeps existing code working.
+- **Value without callback.** The prop is applied on mount, and applied again whenever it changes by value. Between changes the user and the engine API can change the state, and the grid still calls the callback. So `quickSearch={text}` from a search box outside the grid works, with no `default*` twin. A new array or object with the same content is not a change.
+
+| Given | Behaviour |
+| --- | --- |
+| Neither | The grid owns it and still calls `onXChange`. |
+| `X` only | Applied on mount, and applied again when the prop changes by value. Between changes the user and the API can change it. |
+| `X` and `onXChange` | Controlled. The grid reports the request and shows the prop. |
+
+The same rule holds for `zoom`, `density`, `expandedDetailRows`, `sideBar.open`, `CobaltWorkbook`'s `activeSheetId`, `cellNotes`, `mergedCells` and `conditionalFormats`. None of them has a `default` twin. `defaultCalculatedColumns`, `defaultColumn` and `defaultSheets` stay, because they are not state with a controlled mode.
 - A new array or object that equals the current state by value does nothing, so inline literals are safe. The comparison is by value, not by identity.
 - A callback fires only when the value changes. It is not called on mount.
 - Programmatic engine calls are reported and, for controlled state, undone in the same way as user actions.
@@ -618,7 +622,7 @@ interface RowsDragEndParams<T> { rows: GridRow<T>[]; dropEffect: 'none' | 'copy'
 - `getDetailHeight(row)`: a height for one master row, used before `detailHeight`. A measured height wins over both.
 - `singleOpen`: opening one detail row closes the others.
 
-`expandedDetailRows` controls which rows are open. Without it the grid keeps the list itself, and `defaultExpandedDetailRows` sets where it starts. `CobaltGridDetailRowProps` holds these props.
+`expandedDetailRows` sets which rows are open. Without it the grid keeps the list itself. With only the list, it is applied on mount and again when it changes. With `onExpandedDetailRowsChange` too, the list is controlled. `CobaltGridDetailRowProps` holds these props.
 
 ### Pinning rows
 
@@ -636,7 +640,7 @@ Three props decide how rows are selected. They combine freely.
 - `selectRowOnClick` selects a row when you click it. Use it alone for selection with no checkbox column.
 - `selectionMode: 'single'` keeps one row. Selecting another replaces it. Shift has no range, and the select-all box is left out. Ctrl or Cmd with a click on the selected row clears it.
 
-In multiple mode a click selects that row alone, Shift with a click selects the range from the last row clicked or toggled, and Ctrl or Cmd with a click toggles one row. Space toggles the active row, and Shift with Space adds the range, as with the checkbox. Selected rows carry `aria-selected`, and `onSelectionChanged` and `selectedRowIds` follow.
+In multiple mode a click selects that row alone, Shift with a click selects the range from the last row clicked or toggled, and Ctrl or Cmd with a click toggles one row. Space toggles the active row, and Shift with Space adds the range, as with the checkbox. Selected rows carry `aria-selected`, and `onSelectedRowIdsChange` and `selectedRowIds` follow.
 
 `groupSelectsChildren` puts a checkbox on group rows and tree parents. It selects the rows under the group, found from the filtered rows, so a collapsed group counts too. A group with no selectable row reads as none.
 
@@ -1124,7 +1128,7 @@ A time of day already has an editor: use `dataType: 'time'`, which opens the bro
 
 ### MenuEntry
 
-`MenuEntry` is a union of an item and a separator. The built-in cell menu holds Copy, Copy with headers, Cut, Paste, Clear cells, Chart selection (when `enableCharts`), and the Excel and CSV exports. Your entries from `getContextMenuItems` come after those.
+`MenuEntry` is a union of an item and a separator. The built-in cell menu holds Copy, Copy with headers, Cut, Paste, Clear cells, Chart selection (when `enableCharts`), and the Excel and CSV exports. Use `contextMenuItems` to add, remove or replace entries.
 
 | Variant | Field | Type | Description |
 | --- | --- | --- | --- |
@@ -1145,8 +1149,8 @@ A time of day already has an editor: use `dataType: 'time'`, which opens the bro
 
 `contextMenuItems(params, defaults)` and `columnMenuItems(params, defaults)` get the built-in entries and return the whole list, so you can remove, reorder, change or add entries. A separator that ends up first, last or next to another separator is left out.
 
-Keys of the cell menu: `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `pivotShowRecords`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorPivot`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries from `getContextMenuItems` are in `defaults` too. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
-Keys of the cell menu: `copy`, `copyWithHeaders`, `copyRows`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries from `getContextMenuItems` are in `defaults` too. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
+Keys of the cell menu: `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `pivotShowRecords`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorPivot`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
+Keys of the cell menu: `copy`, `copyWithHeaders`, `copyRows`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
 
 Keys of the column menu: `sortAsc`, `sortDesc`, `clearSort`, `pinLeft`, `pinRight`, `unpin`, `autosizeColumn`, `autosizeAll`, `groupBy`, `ungroup`, `hideColumn`, and the separators `separatorSort`, `separatorSize`, `separatorGroup` and `separatorHide`.
 
@@ -1250,9 +1254,9 @@ Pass `localeText` to change the wording. The text of one cell as it becomes the 
 
 ### Overlays and loading cells
 
-`renderOverlay(kind, defaultNode)` is called for each message over the rows. `kind` is `'loading'`, `'empty'` (no rows), `'noMatches'` (filters or search hide every row) or `'error'` (a server-side load failed). `defaultNode` is the built-in content, so you can return it unchanged. The grid keeps the overlay element and its `role`, so the message is still announced. Return `null` to show nothing. The built-in `noMatches` message already has a Clear filters button.
+`renderOverlay({ kind, api, defaultNode })` is called for each message over the rows. `kind` is `'loading'`, `'empty'` (no rows), `'noMatches'` (filters or search hide every row) or `'error'` (a server-side load failed). `defaultNode` is the built-in content, so you can return it unchanged. The grid keeps the overlay element and its `role`, so the message is still announced. Return `null` to show nothing. The built-in `noMatches` message already has a Clear filters button.
 
-`renderLoadingCell({ rowIndex, colIndex, column, context })` replaces the grey bar in a cell of a server-side row that has not arrived. `LoadingCellParams<T>` is that object, and `OverlayKind` is the union of the four kinds.
+`renderLoadingCell({ rowIndex, colIndex, column, context })` replaces the grey bar in a cell of a server-side row that has not arrived. `LoadingCellParams<T>` is that object, `OverlayParams<T>` is `GridPartParams<T>` (`api` and `defaultNode`) plus `kind`, and `OverlayKind` is the union of the four kinds.
 
 ### Pager
 
@@ -1368,8 +1372,7 @@ Tooltips are for the pointer. Keyboard users read a cut-off cell in the formula 
 | `SideBarOptions` member | Type | Default | Description |
 | --- | --- | --- | --- |
 | `panels` | `Array<string \| SideBarPanel<T>>` | every panel the grid provides | A name picks a panel the grid provides. An object is a panel of your own. A name the grid does not provide is left out. |
-| `defaultOpen` | `string \| null` | `null` | The key of the panel open at the start. |
-| `open` | `string \| null` | none | The key of the open panel. Set it to control the side bar, with `onOpenChange`. |
+| `open` | `string \| null` | `null` | The key of the open panel, or `null` for none. Applied on mount and again when it changes. With `onOpenChange` too, it is controlled. |
 | `onOpenChange` | `(key: string \| null) => void` | none | Fired when a panel opens or closes. |
 | `position` | `'start' \| 'end'` | `'end'` | The edge it sits on. It follows the layout direction. |
 | `width` | `number` | `280` | Width of the open panel in pixels. |
@@ -1491,7 +1494,7 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `audit` | `AuditGovernanceManager` | Audit log and proposals. |
 | `getEvaluatedValue` | `(rowIndex: number, colIndex: number) => unknown` | Display value. Formula results are computed, and read `'…'` while formulas load. Errors come back as their code, such as `'#DIV/0!'`. |
 | `getRawFormulaOrValue` | `(rowIndex: number, colIndex: number) => unknown` | The stored value, or the formula text. |
-| `commitCellEdit` | `(rowId: RowId, colKey: ColumnKey, nextValue: unknown, label?: string, source?: CellChangeSource) => EditOutcome` | Writes one cell, records history and an audit entry, runs validation and fires `onCellValueChanged` with source `'edit'`. Asks `onBeforeCellChange` with `source`, default `'edit'`, and applies `invalidEdits` for sources that are typed. Does nothing when the value is unchanged or the row is not in the client-side row array. Returns `{ status }`: `'applied'`, `'unchanged'`, `'refused'`, or `'blocked'` or `'reverted'` with a `message`. |
+| `commitCellEdit` | `(rowId: RowId, colKey: ColumnKey, nextValue: unknown, label?: string, source?: CellChangeSource) => EditOutcome` | Writes one cell, records history and an audit entry, runs validation and fires `onCellValueChanged` with the same `source`. Asks `onBeforeCellChange` with `source`, default `'edit'`, and applies `invalidEdits` for sources that are typed. Does nothing when the value is unchanged or the row is not in the client-side row array. Returns `{ status }`: `'applied'`, `'unchanged'`, `'refused'`, or `'blocked'` or `'reverted'` with a `message`. |
 | `commitCellEdits` | `(edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[], label: string, confirm?: (mutations: CellMutation[]) => boolean, source?: 'rowEdit' \| 'revert') => CellEditsResult` | Writes several cells as one undo step and one `onCellValueChanged`, with source `'rowEdit'` for `onBeforeCellChange`. `confirm` sees the cells that will be written and can stop the write by returning `false`. Returns `{ ok, mutations, invalid, refused }`. With `invalidEdits="block"` nothing is written when a cell is invalid. The row editor uses it. |
 | `heldEdits` | `HeldEditsState` | `{ count, saving, failed }` for `holdEdits`. |
 | `getHeldEdits` | `() => HeldEdit<T>[]` | The cells changed and not saved, each with what it held before its first change. |
@@ -1504,7 +1507,7 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `pasteMatrixAt` | `(startRowIndex: number, startColIndex: number, matrix: string[][]) => PasteResult` | As `pasteTSVAt`, for text already read into rows and cells. Applies `processPasteValue` and `pasteAddsRows`. |
 | `pasteTSVAt` | `(startRowIndex: number, startColIndex: number, tsvText: string) => PasteResult` | Pastes a matrix at a position. Skips non-editable cells, group rows, detail rows and cells past the last row or column. Values are coerced by column type. Removes one leading `'` from a cell that starts with `'` and then `=`, `+`, `-` or `@`, which undoes `guardFormulas`. Returns counts of cells. |
 | `valuesForExport` | `(rows: GridRow<T>[], columns: ColumnDef<T>[]) => GridRow<T>[]` | Rows with each formula cell holding its computed value. The CSV download uses it. In positional mode a row that is not on the current page keeps its formula text. |
-| `clearRanges` | `(ranges: CellRange[], label?: string, source?: 'clear' \| 'cut') => void` | Blanks editable cells as one undoable step. `false` for boolean columns, `null` otherwise. `source` is what `onBeforeCellChange` sees, default `'clear'`. |
+| `clearRanges` | `(ranges: CellRange[], label?: string, source?: 'clear' \| 'cut') => void` | Blanks editable cells as one undoable step. `false` for boolean columns, `null` otherwise. `source` is what `onBeforeCellChange` and `onCellValueChanged` see, default `'clear'`. |
 | `insertRow` | `(index?: number) => RowId \| null` | Adds a blank row at a position in `rawRows`, at the end when omitted, with source `'ui'`. One undoable step. Returns the new key, or `null` if the engine refused it. |
 | `deleteRows` | `(rowIds: RowId[]) => void` | Removes rows with source `'ui'`. One undoable step. |
 | `undo` | `() => void` | Undoes the last history entry, including row adds, removes and moves. See [Undoing row changes](#undoing-row-changes). Cells that someone else has changed since are left out and marked with an `undo_dropped` rejection. |
@@ -2761,8 +2764,7 @@ Formulas in the file count the header row, as in [XLSX](#xlsx). Sheet prefixes a
 | --- | --- | --- | --- |
 | `workbook` | `Workbook` | none | A workbook you own. Without it the component makes one from `defaultSheets`. |
 | `defaultSheets` | `WorkbookSheetInit[]` | one sheet | Sheets for the component's own workbook. |
-| `activeSheetId` | `string` | none | Controlled active sheet. Pair it with `onActiveSheetChange`. |
-| `defaultActiveSheetId` | `string` | first sheet | Initial sheet when uncontrolled. |
+| `activeSheetId` | `string` | first sheet | The active sheet. Applied on mount and again when it changes. With `onActiveSheetChange` too, it is controlled. |
 | `onActiveSheetChange` | `(sheetId: string) => void` | none | A click, a key, an add, a delete or an import changed the active sheet. |
 | `onWorkbookChange` | `(event: WorkbookEvent, workbook: Workbook) => void` | none | Fired for every structure change, whoever caused it. |
 | `onImport` | `(workbook: Workbook) => void` | none | A file was read. With your own `workbook`, you decide what to do with the result. |
@@ -3008,7 +3010,6 @@ The element does not have these React grid features:
 - Clear buttons in the search and filter boxes. The browser may show its own on a search box.
 - The column options `headerCheckAll` and `copyButton`, and the grid option `highlightHoveredColumn`.
 - From the editing tools, the audit log. Text that a number or date column cannot read is kept as text and counted in `cobalt-paste`, but the cell gets no warning mark.
-- `getContextMenuItems`. Use `contextMenuItems`, which gets the default entries and returns the whole list.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
 - Charts (`enableCharts`) and the multi views.
 - `PivotPanel`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
@@ -3032,7 +3033,7 @@ The element does not have these React grid features:
 | --- | --- | --- |
 | `onBeforeCopy` | `{ text: string; range: CellRange }`. `text` is what will go on the clipboard. | `false` stops it |
 | `onBeforeCut` | As `onBeforeCopy` | `false` stops the copy and the clearing |
-| `onBeforePaste` | `{ text: string; rows: string[][]; startRow: number; startColumn: number }`. `rows` is the clipboard text read into cells. `startRow` and `startColumn` are positions in the rows and columns on show. | `false` stops it. A `string[][]` is pasted in place of `rows`. A single value in the matrix still fills a larger selection. |
+| `onBeforePaste` | `{ text: string; rows: string[][]; rowIndex: number; colIndex: number }`. `rows` is the clipboard text read into cells. `rowIndex` and `colIndex` are positions in the rows and columns on show. | `false` stops it. A `string[][]` is pasted in place of `rows`. A single value in the matrix still fills a larger selection. |
 | `onBeforeDelete` | `{ ranges: CellRange[] }` | `false` stops it |
 
 `onBeforeDelete` covers the Delete and Backspace keys and Clear cells in the context menu. A cut does not call it, since it calls `onBeforeCut`.
@@ -3072,7 +3073,7 @@ The element does not have these React grid features:
 | `prependRows` | `ExportExtraCell[][]` | none | XLSX: lines of text above the header, one array per row. Text stays text. |
 | `appendRows` | `ExportExtraCell[][]` | none | XLSX: lines below the data. |
 | `groupHeaders` | `boolean` | `false` | CSV and XLSX: one header row for each level of `groupHeader`. In XLSX the cells of a group are merged. In CSV the name is in the first column of the group. |
-| `mergeCells` | `boolean` | `false` | XLSX: merge the cells that `colSpan` and `rowSpan` cover. Covered cells are not written. |
+| `mergeCells` | `boolean` | `false` | XLSX: merge the cells that `colSpan` and `rowSpan` cover. Covered cells are not written. In the grid, the `mergedCells` the user made by hand are written too, through `merges`. |
 | `merges` | `readonly CellMerge[]` | none | XLSX: merges you made by hand. A merge is found by `rowId` and `colKey` among the rows written, so rows `skipRow` leaves out are not counted. It is cut at a group or detail row and at the edge of the sheet, and left out when it touches a cell that a `colSpan` or `rowSpan` covers. Written whatever `mergeCells` is. Not in the streaming writer. |
 | `notes` | `readonly CellNote[]` | none | XLSX: cell notes, written as legacy Excel notes. A note is found by `rowId` and `colKey` among the rows written, so rows `skipRow` leaves out take their notes with them. A note on a group row, an unknown row or an unknown column is left out, a later note on the same cell wins, and empty text writes none. Text is cut to 32,767 characters. Not in the streaming writer. Import does not read notes back. |
 | `freezeColumns` | `number` | `0` | XLSX: freeze this many columns at the left, beside the header. |

@@ -188,9 +188,24 @@ describe('switching', () => {
     expect(wb.activeSheetId).toBe(wb.sheets[2].id);
   });
 
-  it('starts on defaultActiveSheetId', () => {
-    const { container } = mount({ defaultSheets: [{ id: 'x', name: 'X' }, { id: 'y', name: 'Y' }], defaultActiveSheetId: 'y' });
+  it('starts on activeSheetId', () => {
+    const { container } = mount({ defaultSheets: [{ id: 'x', name: 'X' }, { id: 'y', name: 'Y' }], activeSheetId: 'y' });
     expect(selectedName(container)).toBe('Y');
+  });
+});
+
+describe('activeSheetId without a callback', () => {
+  const defaultSheets = [{ id: 'x', name: 'X' }, { id: 'y', name: 'Y' }, { id: 'z', name: 'Z' }];
+
+  it('is applied again when it changes, and the user is free between', () => {
+    const { container, rerender } = mount({ defaultSheets, activeSheetId: 'y' });
+    expect(selectedName(container)).toBe('Y');
+    click(tabs(container)[0]);
+    expect(selectedName(container)).toBe('X');
+    rerender({ defaultSheets, activeSheetId: 'y' });
+    expect(selectedName(container)).toBe('X');
+    rerender({ defaultSheets, activeSheetId: 'z' });
+    expect(selectedName(container)).toBe('Z');
   });
 });
 

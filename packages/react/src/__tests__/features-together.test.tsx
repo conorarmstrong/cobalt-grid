@@ -66,7 +66,7 @@ describe('features together', () => {
     await mount({
       invalidEdits: 'revert',
       pasteAddsRows: ({ index }) => ({ id: 100 + index }),
-      onBeforeCellChange: ({ newValue }) => (newValue === 'No' ? false : newValue === 'low' ? { value: 'HIGH' } : undefined),
+      onBeforeCellChange: ({ after }) => (after === 'No' ? false : after === 'low' ? { value: 'HIGH' } : undefined),
       onCellValueChanged: seen,
     });
     pick(2, 0);

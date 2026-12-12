@@ -31,9 +31,10 @@ export interface SideBarPanel<T = Record<string, unknown>> {
 export interface SideBarOptions<T = Record<string, unknown>> {
   /** The panels, in order. A name picks one the grid provides, such as `'columns'`. Default is every one the grid provides. */
   panels?: Array<string | SideBarPanel<T>>;
-  /** The key of the panel open at the start, or `null` for none. Default `null`. */
-  defaultOpen?: string | null;
-  /** The key of the open panel, or `null`, to control it. Pair it with `onOpenChange`. */
+  /**
+   * The key of the open panel, or `null` for none. Applied on mount and again when it changes.
+   * With `onOpenChange` too, it is controlled. Default `null`.
+   */
   open?: string | null;
   /** Fired when the user or `api.openSideBar` opens or closes a panel */
   onOpenChange?: (key: string | null) => void;

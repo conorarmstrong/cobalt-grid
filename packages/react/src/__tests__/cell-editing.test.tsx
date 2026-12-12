@@ -125,10 +125,10 @@ describe('onBeforeCellChange', () => {
   it('can refuse and replace an editor change, and names the source', () => {
     const calls: Array<{ old: unknown; next: unknown; source: string }> = [];
     const m = mount({
-      onBeforeCellChange: ({ oldValue, newValue, source }) => {
-        calls.push({ old: oldValue, next: newValue, source });
-        if (newValue === 'no') return false;
-        if (newValue === 'fix') return { value: 'fixed' };
+      onBeforeCellChange: ({ before, after, source }) => {
+        calls.push({ old: before, next: after, source });
+        if (after === 'no') return false;
+        if (after === 'fix') return { value: 'fixed' };
         return undefined;
       },
     });
@@ -173,7 +173,7 @@ describe('onBeforeCellChange', () => {
   it('a refused paste cell is skipped and counted, the rest of the paste is one undo step', () => {
     const results: PasteResult[] = [];
     const m = mount({
-      onBeforeCellChange: ({ newValue }) => (newValue === 'x' ? false : undefined),
+      onBeforeCellChange: ({ after }) => (after === 'x' ? false : undefined),
       onPasteResult: (r) => results.push(r),
     });
     clickCell(m, 0, 0);
@@ -292,6 +292,16 @@ describe('invalidEdits', () => {
     press(bar, 'Enter');
     expect(data(m, 1).name).toBe('fine');
   });
+
+  it('a formula bar edit reports the formulaBar source', () => {
+    const onCellValueChanged = vi.fn();
+    const m = mount({ columns, showFormulaBar: true, onCellValueChanged });
+    clickCell(m, 0, 0);
+    const bar = q(m.container, '.cg-formula-input') as HTMLInputElement;
+    setValue(bar, 'fine');
+    press(bar, 'Enter');
+    expect(onCellValueChanged).toHaveBeenCalledWith(expect.any(Array), 'formulaBar');
+  });
 });
 
 describe('valueParser', () => {
@@ -407,7 +417,7 @@ describe('row editing', () => {
     press(editors(m)[1], 'Enter');
     expect(editors(m)).toHaveLength(0);
     expect([data(m, 1).name, data(m, 1).qty]).toEqual(['Zed', 99]);
-    expect(changed).toEqual([{ n: 2, source: 'edit' }]);
+    expect(changed).toEqual([{ n: 2, source: 'rowEdit' }]);
     expect(stops).toEqual([{ n: 2, cancelled: false }]);
     act(() => m.api.undo());
     expect([data(m, 1).name, data(m, 1).qty]).toEqual(['Alice', 10]);

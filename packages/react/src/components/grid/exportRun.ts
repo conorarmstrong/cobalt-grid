@@ -1,4 +1,4 @@
-import { getCellValue, labelTotalRows, type ServerFetchResult, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
+import { getCellValue, labelTotalRows, type CellMerge, type ServerFetchResult, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
 import { exportPart, formulasPart, textPart } from '@cobalt-grid/core/internal';
 import { chooseExport, type ExportEventParams, type ExportOptions } from './exportSelection.js';
 import type { NoticeAction } from './notice.js';
@@ -25,6 +25,8 @@ export interface ExportHost<T> {
   formulas: boolean;
   /** True once the formula engine is there */
   formulaEngine: boolean;
+  /** The hand-made merges, which an XLSX export writes when it asks for `mergeCells` */
+  mergedCells: readonly CellMerge[];
   exportAllFromServer: boolean | undefined;
   /** A chunked file is being written */
   streaming: { current: boolean };
@@ -196,6 +198,7 @@ function exportNow<T>(host: ExportHost<T>, format: ExportFormat, options: Export
       sheetName: t('exportSheetName'),
       formulas: host.formulas ? ('safe' as const) : ('none' as const),
       ...options,
+      ...(options.mergeCells && host.mergedCells.length > 0 ? { merges: host.mergedCells } : {}),
       onTruncate: (info: { rowsDropped: number; cellsTruncated: number }) => {
         if (info.rowsDropped > 0) cut.push(t('exportCutRows', { n: info.rowsDropped.toLocaleString() }));
         if (info.cellsTruncated > 0) cut.push(t('exportCutCells', { n: info.cellsTruncated.toLocaleString() }));

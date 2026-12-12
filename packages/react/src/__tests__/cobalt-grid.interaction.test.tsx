@@ -877,7 +877,7 @@ describe('CobaltGrid editing', () => {
     act(() => box.click());
     expect(data(m, 1).done).toBe(true);
     expect(q<HTMLInputElement>(cell(m, 0, 3), 'input')?.checked).toBe(true);
-    expect(onChanged).toHaveBeenCalledWith([{ rowId: 1, colKey: 'done', before: false, after: true }], 'edit');
+    expect(onChanged).toHaveBeenCalledWith([{ rowId: 1, colKey: 'done', before: false, after: true }], 'toggle');
     act(() => (q<HTMLInputElement>(cell(m, 0, 3), 'input') as HTMLInputElement).click());
     expect(data(m, 1).done).toBe(false);
     clickCell(m, 0, 0);
@@ -1252,9 +1252,9 @@ describe('CobaltGrid header interactions', () => {
 });
 
 describe('CobaltGrid row selection checkboxes', () => {
-  it('select-all checkbox selects and clears every row and fires onSelectionChanged', () => {
+  it('select-all checkbox selects and clears every row and fires onSelectedRowIdsChange', () => {
     const onSel = vi.fn();
-    const m = mount({ enableRowSelection: true, onSelectionChanged: onSel });
+    const m = mount({ enableRowSelection: true, onSelectedRowIdsChange: onSel });
     expect(onSel).not.toHaveBeenCalled();
     const all = q<HTMLInputElement>(m.container, 'input[aria-label="Select all rows"]') as HTMLInputElement;
     expect(all.checked).toBe(false);
@@ -1285,7 +1285,7 @@ describe('CobaltGrid row selection checkboxes', () => {
 
   it('row checkbox click toggles one row and Shift+click selects the range from the last click', () => {
     const onSel = vi.fn();
-    const m = mount({ enableRowSelection: true, rows: makeRows(8), onSelectionChanged: onSel });
+    const m = mount({ enableRowSelection: true, rows: makeRows(8), onSelectedRowIdsChange: onSel });
     const boxes = () => qa<HTMLInputElement>(m.container, '.cg-body input[aria-label="Select row"]');
     const byRow = (ri: number) => q<HTMLInputElement>(m.container, `.cg-body [data-ri="${ri}"] input[aria-label="Select row"]`) as HTMLInputElement;
     expect(boxes()).toHaveLength(8);

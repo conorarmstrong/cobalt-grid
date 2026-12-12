@@ -24,6 +24,7 @@ import {
   validationCellKey,
   validateGridRows,
   revalidateGridRows,
+  type CellChangeSource,
   type CellMutation,
   type CobaltGridPlugin,
   type CellRange,
@@ -65,7 +66,6 @@ import {
   parseEntryText,
   type BeforeCellChangeParams,
   type BeforeCellChangeResult,
-  type CellChangeSource,
   type InvalidEdits,
   type PendingCellEdit,
 } from './cellEditGate.js';
@@ -213,7 +213,7 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
    */
   labels?: EnterpriseLabels;
   /** Fired after any committed edit, paste, fill, clear, undo or redo */
-  onCellValueChanged?: (changes: CellMutation[], source: string) => void;
+  onCellValueChanged?: (changes: CellMutation[], source: CellChangeSource) => void;
   /**
    * Asked before each cell a user changes is written, whatever the way: editor, formula bar, toggle,
    * paste, cut, clear, fill, undo, redo or row edit. Return `false` to refuse, or `{ value }` to
@@ -454,7 +454,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const flow = useEditFlow<T>(engine, options);
   const flowNote = flow.note;
   const flowPrune = flow.prune;
-  const notifyChanged = useCallback((changes: CellMutation[], source: string) => {
+  const notifyChanged = useCallback((changes: CellMutation[], source: CellChangeSource) => {
     flowNote(changes, source);
     onChangedRef.current?.(changes, source);
   }, [flowNote]);
@@ -749,7 +749,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         changes: [mutation],
       });
       runValidation([rowId]);
-      notifyChanged([mutation], 'edit');
+      notifyChanged([mutation], source);
       return { status: 'applied' };
     },
     [audit, bindEntry, engine, gateCellChanges, notifyChanged, recordHistory, runValidation, sheet, stable, trackUnreadable]
@@ -808,7 +808,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         changes: result.mutations,
       });
       runValidation(result.mutations.map((m) => m.rowId));
-      notifyChanged(result.mutations, 'edit');
+      notifyChanged(result.mutations, source);
       return result;
     },
     [audit, bindEntry, engine, gateCellChanges, notifyChanged, recordHistory, runValidation, trackUnreadable]
@@ -1078,7 +1078,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         changes: mutations,
       });
       runValidation(mutations.map((m) => m.rowId));
-      notifyChanged(mutations, 'clear');
+      notifyChanged(mutations, source);
     },
     [audit, engine, gateCellChanges, notifyChanged, recordHistory, runValidation]
   );

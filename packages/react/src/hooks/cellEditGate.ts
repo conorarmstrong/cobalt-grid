@@ -1,26 +1,12 @@
-import { isUnreadableEntry, validateCellValue, type ColumnDef, type GridRow } from '@cobalt-grid/core';
-
-/** Where a cell change came from. Every one of these passes through `onBeforeCellChange`. */
-export type CellChangeSource =
-  | 'edit'
-  | 'formulaBar'
-  | 'toggle'
-  | 'paste'
-  | 'cut'
-  | 'clear'
-  | 'fill'
-  | 'undo'
-  | 'redo'
-  | 'rowEdit'
-  | 'revert';
+import { isUnreadableEntry, validateCellValue, type CellChangeSource, type ColumnDef, type GridRow } from '@cobalt-grid/core';
 
 export interface BeforeCellChangeParams<T = Record<string, unknown>> {
   row: GridRow<T>;
   column: ColumnDef<T>;
   /** What the cell holds now. A formula shows as A1 text. */
-  oldValue: unknown;
+  before: unknown;
   /** What it is about to hold, after `valueParser` and the built-in parsing. */
-  newValue: unknown;
+  after: unknown;
   source: CellChangeSource;
 }
 
@@ -111,8 +97,8 @@ export function applyChangeGate<T, E extends PendingCellEdit<T>>(
         res = opts.before({
           row: e.row,
           column: e.col,
-          oldValue: opts.shown(e.row, e.col, e.before),
-          newValue: e.value,
+          before: opts.shown(e.row, e.col, e.before),
+          after: e.value,
           source,
         });
       } catch {

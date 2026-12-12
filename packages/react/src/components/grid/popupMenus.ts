@@ -32,13 +32,12 @@ export interface PopupHost<T> {
   openChart: (() => void) | null;
   exportAs: (format: ExportFormat, options?: ExportOptions) => Promise<void>;
   sheetItems: (rowIndex: number, colIndex: number) => MenuEntry[];
-  getContextMenuItems: CobaltGridProps<T>['getContextMenuItems'];
   contextMenuItems: CobaltGridProps<T>['contextMenuItems'];
   onPivotDrillDown: CobaltGridProps<T>['onPivotDrillDown'];
   prepareRowsForExport: UseCobaltGridResult<T>['prepareRowsForExport'];
 }
 
-/** The menu of a cell, with what `getContextMenuItems` and `contextMenuItems` make of it. */
+/** The menu of a cell, with what `contextMenuItems` makes of it. */
 export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: number): MenuEntry[] {
   const { engine, props, api, t, copyText, clipboardText } = host;
   const s = host.latest();
@@ -117,7 +116,7 @@ export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: 
     if (pins.length > 0) items.push({ kind: 'separator', key: 'separatorPins' }, ...pins);
   }
   const pivotColumn = s.visibleColumns[colIndex];
-  const { onPivotDrillDown, getContextMenuItems, contextMenuItems } = host;
+  const { onPivotDrillDown, contextMenuItems } = host;
   if (onPivotDrillDown && s.pivot.enabled && menuRow && pivotColumn) {
     const records = enterprisePart.get()?.getPivotRecords(menuRow, pivotColumn) ?? [];
     if (records.length > 0) {
@@ -137,10 +136,6 @@ export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: 
   );
   items.push(...host.sheetItems(rowIndex, colIndex));
   const params = (): ContextMenuParams<T> => ({ row: s.visibleRows[rowIndex], column: s.visibleColumns[colIndex], rowIndex, colIndex, api });
-  if (getContextMenuItems) {
-    const extra = getContextMenuItems(params());
-    if (extra.length > 0) items.push({ kind: 'separator', key: 'separatorCustom' }, ...extra);
-  }
   if (contextMenuItems) return contextMenuItems(params(), items);
   return items;
 }

@@ -136,7 +136,7 @@ describe('request mode', () => {
     await act(async () => q<HTMLFormElement>(document.body, '.cg-item-editor form')!.requestSubmit());
     expect(onCellEditRequest).toHaveBeenCalledTimes(1);
     expect(onCellEditRequest.mock.calls[0][0].source).toBe('add');
-    expect(onCellEditRequest.mock.calls[0][0].changes[0]).toMatchObject({ oldValue: undefined, newValue: 'Newt' });
+    expect(onCellEditRequest.mock.calls[0][0].changes[0]).toMatchObject({ before: undefined, after: 'Newt' });
     expect(m.api.engine.getRowById(9)).toBeUndefined();
   });
 });

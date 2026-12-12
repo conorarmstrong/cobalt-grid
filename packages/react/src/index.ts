@@ -72,7 +72,6 @@ export type {
 export type {
   BeforeCellChangeParams,
   BeforeCellChangeResult,
-  CellChangeSource,
   CellEditStartParams,
   CellEditStopParams,
   CobaltGridEditingProps,

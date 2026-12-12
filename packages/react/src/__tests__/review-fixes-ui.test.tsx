@@ -49,7 +49,7 @@ function mount(props: Partial<CobaltGridProps<Rec>> = {}) {
 const click = (el: Element | null) => act(() => void (el as HTMLElement).click());
 
 describe('columns panel honours the column locks', () => {
-  const open = (props: Partial<CobaltGridProps<Rec>> = {}) => mount({ sideBar: { defaultOpen: 'columns' }, ...props });
+  const open = (props: Partial<CobaltGridProps<Rec>> = {}) => mount({ sideBar: { open: 'columns' }, ...props });
 
   it('disables hide, group and move where the column is locked', () => {
     const m = open();

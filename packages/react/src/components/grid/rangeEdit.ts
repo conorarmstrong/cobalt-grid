@@ -18,7 +18,7 @@ export interface RangeEditHost<T> {
   /** Called when only the open cell is selected */
   single: () => void;
   /** What a cell holds now, as the editor shows it. The indices skip a search for the row and column when the caller has them. */
-  oldValue: (row: GridRow<T>, col: ColumnDef<T>, rowIndex?: number, colIndex?: number) => unknown;
+  shownValue: (row: GridRow<T>, col: ColumnDef<T>, rowIndex?: number, colIndex?: number) => unknown;
   /** Asks `checkEdits` about every change at once, then calls `go` if it passes. Absent without `checkEdits`. */
   check?: (changes: EditChange<T>[], go: () => void) => void;
 }
@@ -69,8 +69,8 @@ export function commitToRange<T>(host: RangeEditHost<T>, value: unknown): void {
     return;
   }
   const changes: EditChange<T>[] = items.flatMap((i) => {
-    const oldValue = host.oldValue(i.row, i.col, i.ri, i.ci);
-    return Object.is(oldValue, i.value) ? [] : [{ row: i.row, column: i.col, oldValue, newValue: i.value }];
+    const before = host.shownValue(i.row, i.col, i.ri, i.ci);
+    return Object.is(before, i.value) ? [] : [{ row: i.row, column: i.col, before, after: i.value }];
   });
   if (changes.length > 0) host.check(changes, go);
   else go();

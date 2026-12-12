@@ -327,7 +327,8 @@ describe('dropping into groups and tree parents', () => {
 
   it('sets the grouped column when rows are dropped on another group, as one undo step', () => {
     const onBeforeCellChange = vi.fn(() => true as const);
-    const m = mountGrouped({ rowDragMultiple: true, onBeforeCellChange });
+    const onCellValueChanged = vi.fn();
+    const m = mountGrouped({ rowDragMultiple: true, onBeforeCellChange, onCellValueChanged });
     act(() => m.api().engine.setSelectedRowIds(['p1', 'p2']));
     const dt = newDt();
     fire(dataHandle(m.container, 'p1'), 'dragstart', dt);
@@ -337,6 +338,8 @@ describe('dropping into groups and tree parents', () => {
     expect(teamOf(m, 'p1')).toBe('b');
     expect(teamOf(m, 'p2')).toBe('b');
     expect(onBeforeCellChange).toHaveBeenCalledTimes(2);
+    expect(onBeforeCellChange).toHaveBeenCalledWith(expect.objectContaining({ source: 'drag' }));
+    expect(onCellValueChanged).toHaveBeenCalledWith(expect.any(Array), 'drag');
     act(() => m.api().undo());
     expect(teamOf(m, 'p1')).toBe('a');
     expect(teamOf(m, 'p2')).toBe('a');

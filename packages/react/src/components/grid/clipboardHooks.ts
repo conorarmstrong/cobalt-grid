@@ -30,9 +30,9 @@ export interface PasteBeforeParams {
   /** The text read into rows and cells */
   rows: string[][];
   /** Position in the rows on show where the paste starts */
-  startRow: number;
+  rowIndex: number;
   /** Position in the visible columns where the paste starts */
-  startColumn: number;
+  colIndex: number;
 }
 
 export interface CopyBeforeParams {
