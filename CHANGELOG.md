@@ -4,42 +4,9 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
-### Changed
+## [1.4.0] - 2026-12-12
 
-- Node 22 is the lowest supported version. See [docs/SUPPORT.md](docs/SUPPORT.md) for React, Node and browser support.
-- XLSX import returns the cached result of a formula again, as it did before 1.3. Pass `formulas: 'text'` for the formula text.
-
-### Added
-
-- `engine.forEachRow`, `forEachFilteredRow` and `forEachVisibleRow` walk all rows, the filtered and sorted rows, or the page that shows. Return `false` to stop.
-- A column's `sortByAbs` sorts numbers by absolute value, so `-5` comes after `3`.
-- `readOnly` makes the whole grid read-only. It blocks typing, the formula bar, checkboxes, paste, cut, Delete, fill, row edits, record forms, row drags, and adding or removing rows. Copy, sort and filter still work.
-- `clipboardJson` copies the selected rows as a JSON array of records and pastes a JSON array of records into the columns they name.
-- `onColumnFilterChanged` reports one column's filter when it is set, changed or cleared. `onFilterOpened` and `onFilterClosed` report the column menu's filter tab and the side bar's filters panel. `<cobalt-grid>` raises `cobalt-column-filter-change`.
-- `onGroupOpened` and `onGroupClosed` report a group or tree node opening or closing, including through `expandToLevel` and server-side groups, with its `groupKey` and `level`. `<cobalt-grid>` raises `cobalt-group-open` and `cobalt-group-close`.
-- `api.getCellAtPoint` finds the cell under a point on the screen. `api.getCellRect` gives the box of a cell, for rows that are drawn and rows that are not.
-- Clear buttons in the quick search, the toolbar search, floating filters, the filter menu, the filters panel, the filter builder and the columns search. The button empties the box through the normal change path and takes its name from the new `clearInput` text.
-- `headerCheckAll` on a `boolean` column puts a check-all box in the header. It sets every editable cell of the filtered rows as one undo step, asks `onBeforeAction` with the new `checkAll` action, goes through `onBeforeCellChange`, and shows a mixed state.
-- `highlightHoveredColumn` tints the header and cells of the column under the pointer, with the new `--cg-col-hover` variable.
-- `copyButton` on a column shows a small button in each cell that copies it through the normal copy path.
-- `formulas: 'text'` on XLSX import returns formula text instead of the cached result. `workbookFromXlsx` uses it.
-
-### Fixed
-
-- XLSX export: merged cells no longer overlap when a `colSpan` meets a column that a `rowSpan` covers. A `rowSpan` no longer runs across a group row or drops a cell.
-- `skipRow` now removes rows before formula references are written, so formulas still point at the right rows.
-- `processCell` is given what a formula computes. A formula cell it leaves alone stays a formula in XLSX. Only cells it changes become text.
-- The grid writes XLSX files of more than 50,000 rows in chunks, using about half the memory. Exports with merged cells, links, pictures, frozen columns, group headers, extra rows or column outlines keep the one-piece writer. A second export cannot start while one streams.
-- XLSX import caps one part at 256 MiB and all parts together at 512 MiB.
-- XLSX export caps pictures at 1,000 and 32 MiB per file, and stops decoding pictures once a cap is reached.
-- The streaming XLSX writer opens the sheet part with ZIP64, so a sheet past 4 GiB no longer fails part way.
-- Masked columns no longer export their raw value as a link or a picture.
-- A `__proto__` column in CSV or XLSX import, or in JSON export, stays a normal column.
-- An invalid `created` date no longer throws, and control characters are stripped from sheet names.
-
-## [1.4.0] - 2026-12-11
-
-The 124 "Next" items of the roadmap. Almost all are React only: the custom element gets what comes from core. See [Not in the element](docs/API.md#not-in-the-element).
+The 124 "Next" items of the roadmap, eleven small "Later" items, and fixes from a review of export and import. Almost all are React only: the custom element gets what comes from core. See [Not in the element](docs/API.md#not-in-the-element).
 
 ### Changed
 
@@ -51,6 +18,8 @@ The 124 "Next" items of the roadmap. Almost all are React only: the custom eleme
 - A new `serverSide` object passed on each render no longer reloads the rows. To change the source, call `engine.setServerSide` or give the grid a new `key`.
 - Types are wider: `FilterOperator` has `relative`, `ServerAggregate.fn` and the aggregation names have the new statistics, and `CellDataType` has the new cell types. Code that covers every case must allow for them.
 - `@cobalt-grid/sync` sends a relative date filter as the dates it covers.
+- Node 22 is the lowest supported version. See [docs/SUPPORT.md](docs/SUPPORT.md) for React, Node and browser support.
+- XLSX import returns the cached result of a formula again, as it did before 1.3. Pass `formulas: 'text'` for the formula text.
 
 ### Added
 
@@ -67,12 +36,34 @@ The 124 "Next" items of the roadmap. Almost all are React only: the custom eleme
 - **Keyboard and access.** Scroll, viewport and first-draw events, reading and restoring the scroll position, changing or turning off shortcuts, a callback that decides where the keyboard moves, actions that can be stopped before they happen, and reaching controls inside cells.
 - **Developer experience.** Settings that follow props after mount, queued transactions, test ids and helpers, development warnings, plugins, and replaceable toolbar, formula bar and status bar.
 - **Languages and tools.** Twelve more language packs, not yet checked by native speakers: Italian, Portuguese, Dutch, Polish, Russian, Turkish, Japanese, Korean, Simplified Chinese, Arabic, Hebrew and Swedish. A JSON Schema of the grid state for a model to fill in, a skill file and a private docs server for coding assistants, and an accessibility report in `docs/ACCESSIBILITY.md`.
+- `engine.forEachRow`, `forEachFilteredRow` and `forEachVisibleRow` walk all rows, the filtered and sorted rows, or the page that shows. Return `false` to stop.
+- A column's `sortByAbs` sorts numbers by absolute value, so `-5` comes after `3`.
+- `readOnly` makes the whole grid read-only. It blocks typing, the formula bar, checkboxes, paste, cut, Delete, fill, row edits, record forms, row drags, and adding or removing rows. Copy, sort and filter still work.
+- `clipboardJson` copies the selected rows as a JSON array of records and pastes a JSON array of records into the columns they name.
+- `onColumnFilterChanged` reports one column's filter when it is set, changed or cleared. `onFilterOpened` and `onFilterClosed` report the column menu's filter tab and the side bar's filters panel. `<cobalt-grid>` raises `cobalt-column-filter-change`.
+- `onGroupOpened` and `onGroupClosed` report a group or tree node opening or closing, including through `expandToLevel` and server-side groups, with its `groupKey` and `level`. `<cobalt-grid>` raises `cobalt-group-open` and `cobalt-group-close`.
+- `api.getCellAtPoint` finds the cell under a point on the screen. `api.getCellRect` gives the box of a cell, for rows that are drawn and rows that are not.
+- Clear buttons in the quick search, the toolbar search, floating filters, the filter menu, the filters panel, the filter builder and the columns search. The button empties the box through the normal change path and takes its name from the new `clearInput` text.
+- `headerCheckAll` on a `boolean` column puts a check-all box in the header. It sets every editable cell of the filtered rows as one undo step, asks `onBeforeAction` with the new `checkAll` action, goes through `onBeforeCellChange`, and shows a mixed state.
+- `highlightHoveredColumn` tints the header and cells of the column under the pointer, with the new `--cg-col-hover` variable.
+- `copyButton` on a column shows a small button in each cell that copies it through the normal copy path.
+- `formulas: 'text'` on XLSX import returns formula text instead of the cached result. `workbookFromXlsx` uses it.
 
 ### Fixed
 
 - The side bar's columns panel, drags to pin or hide, and the toolbar's Clear filters are asked through `onBeforeAction` like the rest.
 - Striped rows no longer hide the colour of selected, group and total rows.
 - Masked values no longer show in group labels, value counts or announcements.
+- XLSX export: merged cells no longer overlap when a `colSpan` meets a column that a `rowSpan` covers. A `rowSpan` no longer runs across a group row or drops a cell.
+- `skipRow` now removes rows before formula references are written, so formulas still point at the right rows.
+- `processCell` is given what a formula computes. A formula cell it leaves alone stays a formula in XLSX. Only cells it changes become text.
+- The grid writes XLSX files of more than 50,000 rows in chunks, using about half the memory. Exports with merged cells, links, pictures, frozen columns, group headers, extra rows or column outlines keep the one-piece writer. A second export cannot start while one streams.
+- XLSX import caps one part at 256 MiB and all parts together at 512 MiB.
+- XLSX export caps pictures at 1,000 and 32 MiB per file, and stops decoding pictures once a cap is reached.
+- The streaming XLSX writer opens the sheet part with ZIP64, so a sheet past 4 GiB no longer fails part way.
+- Masked columns no longer export their raw value as a link or a picture.
+- A `__proto__` column in CSV or XLSX import, or in JSON export, stays a normal column.
+- An invalid `created` date no longer throws, and control characters are stripped from sheet names.
 
 ## [1.3.1] - 2026-12-11
 
