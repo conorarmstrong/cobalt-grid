@@ -83,6 +83,30 @@ export interface CellRange {
   end: CellAddress;
 }
 
+/** Options for reading a rectangular range of cell values via `getRangeValues`. */
+export interface RangeValuesOptions<T = Record<string, unknown>> {
+  /**
+   * Return formatted display strings (via `formatCellValue`) instead of raw/evaluated values.
+   * Default `false`.
+   */
+  formatted?: boolean;
+  /**
+   * Include column titles as the first row of the returned 2D array.
+   * Default `false`.
+   */
+  includeHeaders?: boolean;
+  /**
+   * Return raw stored values (including unevaluated formula text) instead of evaluated formula results.
+   * Default `false`.
+   */
+  raw?: boolean;
+  /**
+   * Custom cell value resolver (for example, a formula evaluator). When provided, called for each
+   * cell in the range instead of `getCellValue(row, col)`.
+   */
+  getValue?: (row: GridRow<T>, column: ColumnDef<T>, rowIndex: number, colIndex: number) => unknown;
+}
+
 export interface ValidationResult {
   valid: boolean;
   message?: string;
@@ -301,6 +325,12 @@ export interface ColumnDef<T = Record<string, unknown>> {
   pasteable?: boolean;
   /** Set false to skip this column when filling with the fill handle. Default true. */
   fillable?: boolean;
+  /**
+   * Whether cells in this column evaluate `=...` text as formulas when formulas are enabled on the
+   * grid. Set `false` to treat `=...` as literal text. Default `true`. With
+   * `defaultColumn: { formulas: false }`, individual columns can opt in with `formulas: true`.
+   */
+  formulas?: boolean;
   /** Inline style for a cell, computed from its value */
   cellStyle?: (value: unknown, row: GridRow<T>, context?: unknown) => Record<string, string | number> | undefined;
   /** Cell tooltip text */

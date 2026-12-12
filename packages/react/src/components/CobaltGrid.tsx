@@ -14,6 +14,7 @@ import {
   inferColumnsFromRows,
   parseClipboardMatrix,
   isCellEditable,
+  isColumnFormulaEnabled,
   resolveCellSpans,
   normalizeNumberText,
   toISODate,
@@ -1335,7 +1336,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const coerceInput = useCallback((col: ColumnDef<T>, value: unknown): unknown => {
     if (typeof value !== 'string') return value;
     const text = value;
-    if (text.startsWith('=')) return text;
+    if (isColumnFormulaEnabled(col, props.enableFormulas !== false) && text.startsWith('=')) return text;
     if (isNumericColumn(col) || col.dataType === 'rating' || col.dataType === 'progress') {
       const trimmed = text.trim();
       if (trimmed === '') return null;
@@ -1348,7 +1349,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (col.dataType === 'boolean') return /^(true|1|yes|y)$/i.test(text.trim());
     if (isRichType(col.dataType)) return coercePastedValue(text, col);
     return text;
-  }, []);
+  }, [props.enableFormulas]);
 
   const moveAfterEdit = useCallback(
     (rowIndex: number, colIndex: number, move: EditMove) => {

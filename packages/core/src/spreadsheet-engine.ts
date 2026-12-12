@@ -115,7 +115,7 @@ export function coercePastedValue<T = Record<string, unknown>>(
   raw: string,
   column: ColumnDef<T>
 ): unknown {
-  if (raw.startsWith('=')) return raw;
+  if (column.formulas !== false && raw.startsWith('=')) return raw;
   switch (column.dataType) {
     case 'number':
     case 'currency':
@@ -170,7 +170,7 @@ export function coercePastedValue<T = Record<string, unknown>>(
  * A formula, an empty string and a value that is not text are never unreadable.
  */
 export function isUnreadableEntry<T = Record<string, unknown>>(value: unknown, column: ColumnDef<T>): boolean {
-  if (typeof value !== 'string' || value.trim() === '' || value.startsWith('=')) return false;
+  if (typeof value !== 'string' || value.trim() === '' || (column.formulas !== false && value.startsWith('='))) return false;
   switch (column.dataType) {
     case 'number':
     case 'currency':

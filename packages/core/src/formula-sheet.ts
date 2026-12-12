@@ -5,6 +5,17 @@ import { madeHere, type SheetEvaluator, sheetEvaluator } from './formula-sheet-s
 import type { ColumnDef, ColumnKey, GridRow, RowId } from './types.js';
 
 /**
+ * True when cells in `column` may contain and evaluate formulas.
+ * Respects both the grid-level `gridFormulas` switch (default `true`) and `column.formulas` (default `true`).
+ */
+export function isColumnFormulaEnabled<T = Record<string, unknown>>(
+  column: Pick<ColumnDef<T>, 'formulas'> | undefined,
+  gridFormulas = true
+): boolean {
+  return gridFormulas && column?.formulas !== false;
+}
+
+/**
  * How formula references are resolved.
  * `stable` binds a reference to a row key and a column key when the formula is entered.
  * `positional` reads `A1` as the first visible row and column at the moment of evaluation.
@@ -485,6 +496,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
   }
 
   #rawFormulaText(row: GridRow<T>, col: ColumnDef<T>): string | undefined {
+    if (col.formulas === false) return undefined;
     const mapped = row.formulas?.[col.key];
     const raw = mapped ?? getCellValue(row, col);
     return typeof raw === 'string' && raw.charCodeAt(0) === 61 ? raw : undefined;
@@ -635,6 +647,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
           const bound = this.boundFormula(row, col);
           return bound === undefined ? undefined : this.#dataText(bound);
         },
+        isFormulaAllowed: (_r, c) => cols[c]?.formulas !== false,
         getUsedRange: () => ({ rows: rows.length, cols: cols.length }),
       };
     }

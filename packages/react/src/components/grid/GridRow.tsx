@@ -873,7 +873,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         column: rowColumn(col, row),
         commit: (v, move) => ctx.commitEdit(rowIndex, ci, v, move ?? null),
         cancel: ctx.cancelEdit,
-        assist: ctx.formulaAssist,
+        assist: col.formulas === false ? undefined : ctx.formulaAssist,
         context: ctx.context,
         ...ctx.editorExtras?.(row, col),
       };

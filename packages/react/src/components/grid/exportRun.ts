@@ -79,6 +79,7 @@ function holdsFormula<T>(state: GridState<T>): boolean {
     (row) =>
       row?.data != null &&
       state.visibleColumns.some((col) => {
+        if (col.formulas === false) return false;
         const v = row.formulas?.[col.key] ?? getCellValue(row, col);
         return typeof v === 'string' && v.startsWith('=');
       })

@@ -1,5 +1,5 @@
 import React from 'react';
-import { coercePastedValue, getCellValue, isCellEditable } from '@cobalt-grid/core';
+import { coercePastedValue, getCellValue, isCellEditable, isColumnFormulaEnabled } from '@cobalt-grid/core';
 import type { ColumnDef, GridRow } from '@cobalt-grid/core';
 import { applyChangeGate, candidateRow, invalidEntryMessage, parseEntryText, type PendingCellEdit } from '../../hooks/cellEditGate.js';
 import type { CheckEditsParams } from '../../hooks/editFlow.js';
@@ -69,7 +69,7 @@ export function RecordForm<T>({ target, hook, coerce, enableFormulas, beforeChan
     if (c.dataType === 'boolean') return text === 'true';
     if (text === '') return null;
     if (c.dataType === 'date') return coercePastedValue(text, c);
-    return limitColumnNumber(c as ColumnDef<unknown>, parseEntryText(text, draft, c, enableFormulas, (x) => coerce(c, x)));
+    return limitColumnNumber(c as ColumnDef<unknown>, parseEntryText(text, draft, c, isColumnFormulaEnabled(c, enableFormulas), (x) => coerce(c, x)));
   };
 
   const save = (values: Record<string, string>): string | Promise<string | void> | void => {
@@ -107,7 +107,7 @@ export function RecordForm<T>({ target, hook, coerce, enableFormulas, beforeChan
           return;
         }
         try {
-          const bound = gated.accepted.map((e) => ({ ...e, value: hook.bindEntry(e.value) }));
+          const bound = gated.accepted.map((e) => ({ ...e, value: hook.bindEntry(e.value, e.col) }));
           engine.addRow(candidateRow(draft, bound).data, undefined, 'ui');
         } catch (err) {
           return err instanceof Error ? err.message : t('recordRefused');

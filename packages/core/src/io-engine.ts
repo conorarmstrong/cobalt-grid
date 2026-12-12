@@ -851,13 +851,14 @@ function buildRowXml<T>(
     if (!isGroup && extras?.see(ref, ci, raw)) return;
     const mapped = row.formulas?.[col.key];
     // Text from `processCell` is text, never a formula
-    const held = isLiteralColumn(col, row)
-      ? undefined
-      : typeof mapped === 'string' && mapped.length > 0
-        ? mapped
-        : typeof raw === 'string' && raw.length > 1 && raw.startsWith('=')
-          ? raw
-          : undefined;
+    const held =
+      isLiteralColumn(col, row) || col.formulas === false
+        ? undefined
+        : typeof mapped === 'string' && mapped.length > 0
+          ? mapped
+          : typeof raw === 'string' && raw.length > 1 && raw.startsWith('=')
+            ? raw
+            : undefined;
     const mode = sheet.formulas ?? 'safe';
     const formula =
       held !== undefined && (mode === 'all' || (mode === 'safe' && isSelfContainedFormula(held))) ? held : undefined;
