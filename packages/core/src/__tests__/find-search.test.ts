@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FIND_MATCH_CAP, createFindSearch, findCellText, findPattern } from '../find-search.js';
+import { findCellText } from '../find-search.js';
+import { FIND_MATCH_CAP, createFindSearch, findPattern } from '../find-search-run.js';
 import { formatCellValue } from '../data-pipeline.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
