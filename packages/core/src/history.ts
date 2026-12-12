@@ -1,4 +1,4 @@
-import type { ColumnKey, GridRow, RowId } from './types.js';
+import type { ColumnKey, GridRow, RowId, RowsChangedEvent } from './types.js';
 
 // ==================== UNDO / REDO HISTORY MANAGER ====================
 
@@ -12,14 +12,23 @@ export interface CellMutation {
 /**
  * One row lifecycle change inside a history step. `index` is a position in
  * `rawRows`: for adds it is after the change, for removes it is before it.
+ * `prev` and `next` are the keys of the nearest rows beside it that were not part of the same
+ * change, when it was made. `null` means it was at that edge. Undo and redo put the row back
+ * beside whichever of them is still there, and use `index` when neither is.
  */
 export type RowChange =
   // Rows keep the grid's own row type; history does not know it
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  | { kind: 'add'; row: GridRow<any>; index: number }
+  | { kind: 'add'; row: GridRow<any>; index: number; prev?: RowId | null; next?: RowId | null }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  | { kind: 'remove'; row: GridRow<any>; index: number }
+  | { kind: 'remove'; row: GridRow<any>; index: number; prev?: RowId | null; next?: RowId | null }
   | { kind: 'move'; rowId: RowId; fromIndex: number; toIndex: number };
+
+/** The two halves of a step that changes something other than cells and rows. */
+export interface HistoryAction {
+  undo: () => void;
+  redo: () => void;
+}
 
 export interface HistoryEntry {
   id: string;
@@ -28,6 +37,8 @@ export interface HistoryEntry {
   mutations: CellMutation[];
   /** Row adds, removes and moves in this step. Absent for a plain cell edit. */
   rowChanges?: RowChange[];
+  /** A step made by code outside the engine, such as merging cells. Undo runs `undo`, redo runs `redo`. */
+  action?: HistoryAction;
   /** Taken from `GridEngine.trackExternalChanges` when the step was recorded or last run. */
   stamp?: number;
   /** Set by `undo` and `redo` on the mutations they left out because a cell was stale. */
@@ -41,6 +52,75 @@ export interface HistoryEntry {
  */
 export function isRemoteRowSource(source: string): boolean {
   return source === 'cobalt-sync' || source === 'remote' || source.startsWith('remote:');
+}
+
+/**
+ * The row changes of an event, with the keys of the rows beside each add and remove. Call it from
+ * `onRowsChanged`, while `rawRows` is the state after the change.
+ */
+export function rowChangesFromEvent<T>(event: RowsChangedEvent<T>, rawRows: ReadonlyArray<GridRow<T>>): RowChange[] {
+  const addedIds = new Set(event.added.map((a) => a.row.id));
+  const removedIds = new Set(event.removed.map((r) => r.row.id));
+  const around = (order: ReadonlyArray<RowId>, batch: Set<RowId>, index: number) => {
+    let prev: RowId | null = null;
+    for (let i = Math.min(index, order.length) - 1; i >= 0; i--) {
+      if (!batch.has(order[i])) {
+        prev = order[i];
+        break;
+      }
+    }
+    let next: RowId | null = null;
+    for (let i = index + 1; i < order.length; i++) {
+      if (!batch.has(order[i])) {
+        next = order[i];
+        break;
+      }
+    }
+    return { prev, next };
+  };
+  const out: RowChange[] = [];
+  if (event.removed.length > 0) {
+    // Rebuild the order from before the change: the rows now there, minus any just added, plus the removed
+    const before = rawRows.filter((r) => !addedIds.has(r.id)).map((r) => r.id);
+    for (const r of event.removed.slice().sort((a, b) => a.index - b.index)) before.splice(Math.min(r.index, before.length), 0, r.row.id);
+    for (const r of event.removed) out.push({ kind: 'remove', row: r.row, index: r.index, ...around(before, removedIds, r.index) });
+  }
+  if (event.added.length > 0) {
+    const now = rawRows.map((r) => r.id);
+    for (const a of event.added) out.push({ kind: 'add', row: a.row, index: a.index, ...around(now, addedIds, a.index) });
+  }
+  return [...out, ...event.moved.map((m) => ({ kind: 'move' as const, ...m }))];
+}
+
+/**
+ * Where to put the rows of an undo or redo back. Each goes beside the row it had before, or the row
+ * it had after, whichever is still in `rawRows`, and at its old index when neither is. Rows that
+ * shared a place keep their order. The `index` of each result is a position after every row is in,
+ * which is what `GridEngine.insertRows` takes.
+ */
+export function placeRows<T>(
+  rawRows: ReadonlyArray<GridRow<T>>,
+  changes: ReadonlyArray<Extract<RowChange, { kind: 'add' | 'remove' }>>
+): Array<{ row: GridRow<T>; index: number }> {
+  const order: RowId[] = rawRows.map((r) => r.id);
+  const sorted = changes.slice().sort((a, b) => a.index - b.index);
+  let last: (typeof sorted)[number] | null = null;
+  for (const c of sorted) {
+    let at: number;
+    if (last && c.prev !== undefined && last.prev === c.prev && last.next === c.next) {
+      at = order.indexOf(last.row.id) + 1;
+    } else {
+      const p = c.prev == null ? -1 : order.indexOf(c.prev);
+      const n = c.next == null ? -1 : order.indexOf(c.next);
+      if (p >= 0) at = p + 1;
+      else if (n >= 0) at = n;
+      else at = c.index < 0 || c.index > order.length ? order.length : c.index;
+    }
+    order.splice(at, 0, c.row.id);
+    last = c;
+  }
+  const final = new Map(order.map((id, i) => [id, i]));
+  return sorted.map((c) => ({ row: c.row as GridRow<T>, index: final.get(c.row.id) as number }));
 }
 
 /** Says whether a step's cell was changed by someone else since the step was recorded. */
@@ -96,6 +176,23 @@ export class HistoryManager {
     return entry;
   }
 
+  /** Push a step that is not about cells or rows. Undo calls `action.undo`, redo calls `action.redo`. */
+  public pushAction(label: string, action: HistoryAction): HistoryEntry {
+    const entry: HistoryEntry = {
+      id: `hist-${Date.now()}-${++this.#seq}-${Math.random().toString(36).slice(2, 7)}`,
+      label,
+      timestamp: Date.now(),
+      mutations: [],
+      action,
+    };
+    this.#undoStack.push(entry);
+    if (this.#undoStack.length > this.#maxDepth) {
+      this.#undoStack.shift();
+    }
+    this.#redoStack = [];
+    return entry;
+  }
+
   public canUndo(): boolean {
     return this.#undoStack.length > 0;
   }
@@ -133,7 +230,7 @@ export class HistoryManager {
     if (dropped.length === 0) return false;
     entry.dropped = dropped;
     entry.mutations = entry.mutations.filter((m) => !dropped.includes(m));
-    return entry.mutations.length === 0 && !entry.rowChanges?.length;
+    return entry.mutations.length === 0 && !entry.rowChanges?.length && !entry.action;
   }
 
   /**
@@ -150,6 +247,10 @@ export class HistoryManager {
         }
       }
       for (const c of entry.rowChanges ?? []) {
+        if (c.kind !== 'move') {
+          if (c.prev === oldId) c.prev = newId;
+          if (c.next === oldId) c.next = newId;
+        }
         if (c.kind === 'move') {
           if (c.rowId === oldId) {
             c.rowId = newId;

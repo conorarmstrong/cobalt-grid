@@ -56,6 +56,22 @@ describe('row undo and redo', () => {
     expect(events).toEqual(['ui', 'undo', 'redo']);
   });
 
+  it('puts a deleted row back beside its neighbours after other rows moved', () => {
+    const r = mount();
+    act(() => r.current.deleteRows(['b']));
+    act(() => {
+      r.current.engine.addRow({ id: 'x', b: 7 }, 0, 'remote');
+      r.current.engine.addRow({ id: 'y', b: 8 }, 0, 'remote');
+    });
+    act(() => r.current.undo());
+    expect(ids(r)).toEqual(['y', 'x', 'a', 'b', 'c']);
+    act(() => r.current.redo());
+    expect(ids(r)).toEqual(['y', 'x', 'a', 'c']);
+    act(() => r.current.engine.removeRows(['a'], 'remote'));
+    act(() => r.current.undo());
+    expect(ids(r)).toEqual(['y', 'x', 'b', 'c']);
+  });
+
   it('undoes an add and a move', () => {
     const r = mount();
     act(() => {

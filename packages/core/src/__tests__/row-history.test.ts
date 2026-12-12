@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
-import { HistoryManager, isRemoteRowSource } from '../history.js';
+import { HistoryManager, isRemoteRowSource, placeRows, rowChangesFromEvent } from '../history.js';
 import type { ColumnDef, GridRow, RowsChangedEvent } from '../types.js';
 
 type Rec = Record<string, unknown>;
@@ -71,5 +71,89 @@ describe('GridEngine.insertRows', () => {
     expect(events).toHaveLength(2);
     expect(events[1].source).toBe('undo');
     expect(events[1].added.map((a) => a.index)).toEqual([0, 2]);
+  });
+});
+
+describe('placing rows beside their old neighbours', () => {
+  const five = () =>
+    new GridEngine<Rec>({
+      columns: cols,
+      rows: ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, name: id })),
+    });
+  const record = (e: GridEngine<Rec>, act: () => void) => {
+    let changes: ReturnType<typeof rowChangesFromEvent<Rec>> = [];
+    e.onRowsChanged((ev) => {
+      if (ev.source === 'ui') changes = rowChangesFromEvent(ev, e.getState().rawRows);
+    });
+    act();
+    return changes;
+  };
+  const undoRemove = (e: GridEngine<Rec>, changes: ReturnType<typeof rowChangesFromEvent<Rec>>) =>
+    e.insertRows(placeRows(e.getState().rawRows, changes.filter((c) => c.kind === 'remove') as never), 'undo');
+
+  it('records the neighbours at delete time', () => {
+    const e = five();
+    const changes = record(e, () => e.removeRows(['c'], 'ui'));
+    expect(changes[0]).toMatchObject({ kind: 'remove', index: 2, prev: 'b', next: 'd' });
+  });
+  it('puts a deleted row back after rows were added in front', () => {
+    const e = five();
+    const changes = record(e, () => e.removeRows(['c'], 'ui'));
+    e.addRow({ name: 'x' }, 0, 'remote');
+    e.addRow({ name: 'y' }, 0, 'remote');
+    undoRemove(e, changes);
+    const order = ids(e);
+    expect(order.indexOf('c')).toBe(order.indexOf('b') + 1);
+    expect(order.indexOf('d')).toBe(order.indexOf('c') + 1);
+  });
+  it('uses the next row when the previous one is gone, and the index when both are', () => {
+    const e = five();
+    const changes = record(e, () => e.removeRows(['c'], 'ui'));
+    e.removeRows(['b'], 'remote');
+    undoRemove(e, changes);
+    expect(ids(e)).toEqual(['a', 'c', 'd', 'e']);
+    const e2 = five();
+    const c2 = record(e2, () => e2.removeRows(['c'], 'ui'));
+    e2.removeRows(['b', 'd'], 'remote');
+    undoRemove(e2, c2);
+    expect(ids(e2)).toEqual(['a', 'e', 'c']);
+  });
+  it('keeps several deleted rows in order beside their neighbours', () => {
+    const e = five();
+    const changes = record(e, () => e.removeRows(['b', 'c'], 'ui'));
+    e.moveRow('e', 'a', 'remote');
+    undoRemove(e, changes);
+    expect(ids(e)).toEqual(['e', 'a', 'b', 'c', 'd']);
+  });
+  it('places a redone add beside its neighbours', () => {
+    const e = five();
+    const changes = record(e, () => e.addRow({ name: 'n' }, 2, 'ui'));
+    const added = changes.filter((c) => c.kind === 'add');
+    const id = (added[0] as { row: GridRow<Rec> }).row.id;
+    e.removeRows([id], 'undo');
+    e.addRow({ name: 'z' }, 0, 'remote');
+    e.insertRows(placeRows(e.getState().rawRows, added as never), 'redo');
+    const order = ids(e);
+    expect(order.indexOf(id)).toBe(order.indexOf('b') + 1);
+  });
+  it('replaceRowId rewrites neighbour keys', () => {
+    const h = new HistoryManager();
+    h.pushRows('d', [{ kind: 'remove', row: { id: 'x', data: {} }, index: 1, prev: 'tmp', next: 'tmp' }]);
+    h.replaceRowId('tmp', 'real');
+    expect(h.undo()?.rowChanges?.[0]).toMatchObject({ prev: 'real', next: 'real' });
+  });
+});
+
+describe('HistoryManager.pushAction', () => {
+  it('runs through undo and redo and is not dropped as empty', () => {
+    const h = new HistoryManager();
+    const calls: string[] = [];
+    h.pushAction('Merge Cells', { undo: () => calls.push('u'), redo: () => calls.push('r') });
+    const e = h.undo(() => true);
+    expect(e?.label).toBe('Merge Cells');
+    e?.action?.undo();
+    expect(h.canRedo()).toBe(true);
+    h.redo()?.action?.redo();
+    expect(calls).toEqual(['u', 'r']);
   });
 });
