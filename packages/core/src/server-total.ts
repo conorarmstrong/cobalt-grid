@@ -1,4 +1,4 @@
-import { relativeFilterDay } from './data-pipeline.js';
+import { relativeFilterDay } from './relative-day.js';
 import type { ColumnFilter, CompoundFilter, ServerBlockRequest, ServerBlockResponse, ServerDataSource } from './types.js';
 
 /** What a block response says about the size of its level. */

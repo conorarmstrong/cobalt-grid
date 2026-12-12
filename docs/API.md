@@ -419,6 +419,7 @@ interface RemoteCursor {
 | `pinnedBottomRows` | `Array<T \| GridRow<T>>` | none | Live. A new array identity calls `engine.setPinnedBottomRows`. |
 | `defaultRowHeight` | `number` | `36` | Live through `rowHeight`. Minimum 12 in the engine. |
 | `locale` | `string` | none | Live. BCP 47 locale for numbers and dates, such as `'en-IE'`. Without it numbers use en-US and dates are `yyyy-mm-dd`. A column's own `locale` wins. It also drives text sort order, case folding in search and text filters (Turkish `İ`), numeric dates in formulas and filters, numbers in natural-language queries, and the PDF page size. |
+| `context` | `unknown` | none | Your own data. The engine gives it as the last argument of the column callbacks that read cells: `editable`, `valueGetter`, `valueSetter`, `valueFormatter`, `valueParser`, `comparator`, `groupBy`, `colSpan`, `rowSpan`, `cellClass`, `cellStyle`, `tooltip` and `filterTest`. A callback that ignores it works as before. `getContext()` returns it and `setContext(value)` changes it, which works the rows out again. The grid never reads it. `columns` from `getState()` are then copies whose callbacks add the context, so compare columns by `key`. |
 | `currency` | `string` | `'USD'` | Live. Currency code for currency columns that set none. |
 | `autoHeight` | `boolean` | `false` | Size rows to fit every column that sets `wrapText: true`. A column's own `autoHeight` overrides it. See [automatic row height](#automatic-row-height). |
 | `getRowHeight` | `(row: GridRow<T>) => number \| undefined` | none | Live. The height of a row in pixels, or `undefined` for the default. See [Row height and spacing](#row-height-and-spacing). |
@@ -542,10 +543,10 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `type` | `string \| string[]` | none | Names of the grid's `columnTypes` that this column starts from. |
 | `sortCycle` | `Array<SortDirection \| null>` | grid's `sortCycle` | The sort order of this column's header click, as for the grid prop. |
 | `actions` | `(row: GridRow<T>) => RowAction<T>[]` | none | For `dataType: 'actions'`. The buttons and menu entries of one row. See [Row actions](#row-actions). |
-| `valueGetter` | `(row: GridRow<T>) => unknown` | none | Computed value. Used for display, sorting, filtering, search, grouping and export. |
-| `valueSetter` | `(row: GridRow<T>, value: unknown) => T` | writes `field ?? key` | Returns the new row data after an edit. |
-| `valueFormatter` | `(value: unknown, row: GridRow<T>, column: ColumnDef<T>) => string` | by `dataType` | Display text. Also used by formatted CSV, Markdown, HTML and PDF export. |
-| `comparator` | `(a, b, rowA, rowB) => number` | built-in | Custom sort. Blank values are placed before the comparator is called. |
+| `valueGetter` | `(row: GridRow<T>, context?) => unknown` | none | Computed value. Used for display, sorting, filtering, search, grouping and export. |
+| `valueSetter` | `(row: GridRow<T>, value: unknown, context?) => T` | writes `field ?? key` | Returns the new row data after an edit. |
+| `valueFormatter` | `(value: unknown, row: GridRow<T>, column: ColumnDef<T>, context?) => string` | by `dataType` | Display text. Also used by formatted CSV, Markdown, HTML and PDF export. |
+| `comparator` | `(a, b, rowA, rowB, context?) => number` | built-in | Custom sort. Blank values are placed before the comparator is called. |
 | `sortByAbs` | `boolean` | `false` | Sorts numbers by absolute value, so `-5` comes after `3`. The sign does not break ties between equal sizes, so row order decides. Ignored when `comparator` is set. Blank values are placed as usual. |
 | `aggFunc` | `AggregationFnName \| CustomAggregationFn<T>` | none | Aggregate shown on group rows. Pivot value columns carry their own `aggFunc`. |
 | `groupBy` | `'year' \| 'quarter' \| 'month' \| ((value: unknown, row: GridRow<T>) => unknown)` | none | What rows are grouped by when this column is a grouping column, in place of the cell value. The three names read a date cell and group by `2024`, `2024 Q1` or `2024-03`. A function gets the cell value and the row and returns the value to group by. `null` and `undefined`, and a cell that is not a date for the three names, fall in the blank group. The group key is built from the value returned, as `when=2024-03`. Groups appear in the order the rows hold, so sort the column for time order. Not used by pivot or server-side groups. |
@@ -556,7 +557,7 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `decimals` | `number` | `2` currency, `1` percent, none for number | Fraction digits. |
 | `sparkline` | `SparklineConfig` | line chart | Options for `sparkline`. |
 | `validators` | `CellValidator<T>[]` | none | Checked after each committed edit. See below. |
-| `valueParser` | `(text: string, row: GridRow<T>, column: ColumnDef<T>) => unknown` | none | Turns typed, formula bar and pasted text into a value, before the built-in parsing. See [Editing events and checks](#editing-events-and-checks). |
+| `valueParser` | `(text: string, row: GridRow<T>, column: ColumnDef<T>, context?) => unknown` | none | Turns typed, formula bar and pasted text into a value, before the built-in parsing. See [Editing events and checks](#editing-events-and-checks). |
 | `searchable` | `boolean` | `false` | With `options`, the editor is a drop-down you can type in to narrow the list. See [Searchable drop-down](#searchable-drop-down). |
 | `loadOptions` | `(query: string, row: GridRow<T>) => Promise<SelectOption[]>` | none | Fetches the options of a searchable drop-down as the user types. Replaces the list from `options`. |
 | `colSpan` | `(row: GridRow<T>, rowIndex: number) => number` | none | Columns this cell spans. Clipped at the grid edge and never over a group or detail row. |
@@ -584,7 +585,7 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `filterType` | `'text' \| 'number' \| 'date' \| 'set'` | from `dataType` | Which filter UI to offer. |
 | `filterOperators` | `Array<FilterOperator \| CustomFilterOperator>` | the usual list for the type | The conditions the filter menu offers. A built-in name keeps that condition, in this order. An object `{ key, label, test(value, filterValue, row), valueless? }` adds your own. `label` is not translated. See [Own conditions and filter components](#own-conditions-and-filter-components). |
 | `filterComponent` | `(params: FilterComponentParams) => ReactNode` | none | React only. Your own filter tab for the column. It gets `{ column, value, onChange, close }`. `onChange(undefined)`, `null` or `''` clears the filter. It stores its value under the operator `custom`, and `filterTest` decides which rows pass. |
-| `filterTest` | `(value, filterValue, row) => boolean` | none | The test for a `filterComponent` filter. Without it, that filter matches every row and `getFilterProblems` reports an unknown operator. |
+| `filterTest` | `(value, filterValue, row, context?) => boolean` | none | The test for a `filterComponent` filter. Without it, that filter matches every row and `getFilterProblems` reports an unknown operator. |
 | `filterParams` | `FilterParams` | none | Settings for this column's filter: match rules, allowed characters, date limits, buttons, named date ranges, another control, your own value list and counts. See [Filter settings and search](#filter-settings-and-search). |
 | `suppressMenu` | `boolean` | `false` | Hides the menu button and the header right-click menu. |
 | `footer` | `string \| ColumnFooter<T>` | none | A cell under the column in a band that stays at the bottom. A string is a fixed label. See [Column footers](#column-footers). |
@@ -1863,6 +1864,8 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | --- | --- | --- |
 | `setColumns` | `(columns: ColumnDef<T>[]) => void` | Replaces definitions. Keeps user order and user-set widths for keys that still exist. |
 | `getFormat` | `() => { locale?, currency? }` | The locale and currency set for the whole grid with the options or `setFormat`. |
+| `getContext` | `() => unknown` | The `context` option, as it is now. |
+| `setContext` | `(context: unknown) => void` | Changes the `context` the column callbacks are given, and works the rows out again. |
 | `setColumnWidth` | `(colKey: ColumnKey, width: number) => void` | Clamps to `minWidth` (default 48) and `maxWidth` (default 1200). Marks the column as user-sized, so it leaves flex distribution. |
 | `setColumnPinned` | `(colKey: ColumnKey, pin: PinPosition) => void` | `'left'`, `'right'` or `null`. |
 | `setColumnHidden` | `(colKey: ColumnKey, hidden: boolean) => void` | Shows or hides one column. |

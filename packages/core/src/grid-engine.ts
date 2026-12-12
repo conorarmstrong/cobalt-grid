@@ -8,11 +8,12 @@ import {
   getCellValue,
   naturalCollator,
   paginateRows,
-  relativeFilterDay,
   sortRows,
   type FilterRowsOptions,
   type QuickSearchCache,
 } from './data-pipeline.js';
+import { relativeFilterDay } from './relative-day.js';
+import { withContext } from './column-context.js';
 import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
 import { columnLayoutOf, COLUMN_RESET_PARTS } from './internal/column-reset.js';
 import { canMoveColumnTo, movedColumnOrder } from './internal/column-locks.js';
@@ -233,6 +234,9 @@ export class GridEngine<T = Record<string, unknown>> {
   #ssrmBlocks = new Set<number>();
   #ssrmPending = new Set<number>();
   #format: { locale?: string; currency?: string } = {};
+  #context: unknown;
+  /** Set once a context is given, so the column callbacks are wrapped to receive it */
+  #bindContext = false;
   #baseColumns: ColumnDef<T>[] = [];
   #ssrmInflight = 0;
   #ssrmLastRange: [number, number] = [0, 0];
@@ -253,6 +257,8 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#selectAllScope = normaliseSelectAllScope(options.selectAllScope);
     this.#groupSelectsChildren = options.groupSelectsChildren === true;
     this.#format = { locale: options.locale, currency: options.currency };
+    this.#context = options.context;
+    this.#bindContext = options.context !== undefined;
     this.#baseColumns = options.columns;
     this.#sortCycle = options.sortCycle;
     this.#multiSortKey = options.multiSortKey;
@@ -2425,8 +2431,23 @@ export class GridEngine<T = Record<string, unknown>> {
         return fn ? { ...rest, aggFunc: fn } : rest;
       });
     }
+    if (this.#bindContext) formatted = formatted.map((c) => withContext(c, () => this.#context));
     // An actions column holds no data, so it cannot be sorted or filtered
     return formatted.map((c) => (c.dataType === 'actions' && (c.sortable !== false || c.filterable !== false) ? { ...c, sortable: false, filterable: false } : c));
+  }
+
+  /** The `context` option, as it is now. */
+  public getContext(): unknown {
+    return this.#context;
+  }
+
+  /** Change the `context` the column callbacks are given. Rows are worked out again. */
+  public setContext(context: unknown): void {
+    if (Object.is(context, this.#context)) return;
+    this.#context = context;
+    if (context !== undefined) this.#bindContext = true;
+    // New columns, so the sorted and filtered rows are not taken from a memo made with the old context
+    if (this.#bindContext) this.setColumns(this.#baseColumns);
   }
 
   /** The locale and currency set for the whole grid. */

@@ -167,7 +167,7 @@ export interface ColumnDef<T = Record<string, unknown>> {
   hidden?: boolean;
   sortable?: boolean;
   filterable?: boolean;
-  editable?: boolean | ((row: GridRow<T>) => boolean);
+  editable?: boolean | ((row: GridRow<T>, context?: unknown) => boolean);
   resizable?: boolean;
   reorderable?: boolean;
   align?: 'left' | 'center' | 'right';
@@ -189,22 +189,22 @@ export interface ColumnDef<T = Record<string, unknown>> {
   /** For `dataType: 'actions'`: the actions of one row. Not called for group or detail rows. */
   actions?: (row: GridRow<T>) => RowAction<T>[];
   /** Value getter for computed or nested fields */
-  valueGetter?: (row: GridRow<T>) => unknown;
+  valueGetter?: (row: GridRow<T>, context?: unknown) => unknown;
   /**
    * What rows are grouped by when this column is a grouping column, in place of the cell value.
    * `'year'`, `'quarter'` and `'month'` read a date cell and group by `2024`, `2024 Q1` or `2024-03`.
    * A function gets the cell value and the row and returns the value to group by, where `null` or
    * `undefined` is the blank group. Not used by pivot or server-side groups.
    */
-  groupBy?: 'year' | 'quarter' | 'month' | ((value: unknown, row: GridRow<T>) => unknown);
+  groupBy?: 'year' | 'quarter' | 'month' | ((value: unknown, row: GridRow<T>, context?: unknown) => unknown);
   /** Value setter for custom write-back */
-  valueSetter?: (row: GridRow<T>, value: unknown) => T;
+  valueSetter?: (row: GridRow<T>, value: unknown, context?: unknown) => T;
   /** Display formatter */
-  valueFormatter?: (value: unknown, row: GridRow<T>, column: ColumnDef<T>) => string;
+  valueFormatter?: (value: unknown, row: GridRow<T>, column: ColumnDef<T>, context?: unknown) => string;
   /** Sort numbers by their absolute value, so -5 comes after 3. Ignored when `comparator` is set. */
   sortByAbs?: boolean;
   /** Custom sort comparator */
-  comparator?: (a: unknown, b: unknown, rowA: GridRow<T>, rowB: GridRow<T>) => number;
+  comparator?: (a: unknown, b: unknown, rowA: GridRow<T>, rowB: GridRow<T>, context?: unknown) => number;
   /** Aggregation function for grouping / pivot / summary */
   aggFunc?: AggregationFnName | CustomAggregationFn<T>;
   /**
@@ -231,7 +231,7 @@ export interface ColumnDef<T = Record<string, unknown>> {
    * parsing. A value that is not text is stored as it is. Text, or `undefined`, goes on to the
    * built-in parsing. Not called for text that starts with `=` when formulas are on.
    */
-  valueParser?: (text: string, row: GridRow<T>, column: ColumnDef<T>) => unknown;
+  valueParser?: (text: string, row: GridRow<T>, column: ColumnDef<T>, context?: unknown) => unknown;
   /** With `options`, the editor is a drop-down you can type in to narrow the list */
   searchable?: boolean;
   /**
@@ -240,10 +240,10 @@ export interface ColumnDef<T = Record<string, unknown>> {
    */
   loadOptions?: (query: string, row: GridRow<T>) => Promise<SelectOption[]>;
   /** Dynamic cell spanning */
-  colSpan?: (row: GridRow<T>, rowIndex: number) => number;
-  rowSpan?: (row: GridRow<T>, rowIndex: number) => number;
+  colSpan?: (row: GridRow<T>, rowIndex: number, context?: unknown) => number;
+  rowSpan?: (row: GridRow<T>, rowIndex: number, context?: unknown) => number;
   /** Conditional CSS class or style token */
-  cellClass?: string | ((value: unknown, row: GridRow<T>) => string);
+  cellClass?: string | ((value: unknown, row: GridRow<T>, context?: unknown) => string);
   /** Header tooltip / description */
   description?: string;
   /** Set false to leave the column out of every export and copy as Markdown. Default true. */
@@ -275,9 +275,9 @@ export interface ColumnDef<T = Record<string, unknown>> {
   /** Set false to skip this column when filling with the fill handle. Default true. */
   fillable?: boolean;
   /** Inline style for a cell, computed from its value */
-  cellStyle?: (value: unknown, row: GridRow<T>) => Record<string, string | number> | undefined;
+  cellStyle?: (value: unknown, row: GridRow<T>, context?: unknown) => Record<string, string | number> | undefined;
   /** Cell tooltip text */
-  tooltip?: (value: unknown, row: GridRow<T>) => string | undefined;
+  tooltip?: (value: unknown, row: GridRow<T>, context?: unknown) => string | undefined;
   /** Extra CSS class for the header cell */
   headerClass?: string;
   /** Flash the cell green/red when its numeric value changes (live data) */
@@ -307,7 +307,7 @@ export interface ColumnDef<T = Record<string, unknown>> {
    * The test for a filter made by a React `filterComponent`. True when the row passes. A filter
    * with no test here matches every row. `filterValue` is what the component passed to `onChange`.
    */
-  filterTest?: (value: unknown, filterValue: unknown, row: GridRow<T>) => boolean;
+  filterTest?: (value: unknown, filterValue: unknown, row: GridRow<T>, context?: unknown) => boolean;
   /** Settings for this column's filter: match rules, allowed characters, date limits, buttons and value lists. */
   filterParams?: FilterParams<T>;
   /** Hide the column menu button for this column */
@@ -1190,6 +1190,12 @@ export interface GridOptions<T = Record<string, unknown>> {
   locale?: string;
   /** Currency code for currency columns that do not set their own. Default `'USD'`. */
   currency?: string;
+  /**
+   * Your own data. It is given as the last argument of the column callbacks that read cells:
+   * `editable`, `valueGetter`, `valueSetter`, `valueFormatter`, `valueParser`, `comparator`, `groupBy`,
+   * `colSpan`, `rowSpan`, `cellClass`, `cellStyle`, `tooltip` and `filterTest`. The grid never reads it.
+   */
+  context?: unknown;
   pagination?: Partial<PaginationState>;
   grouping?: Partial<GroupingState>;
   treeData?: Partial<TreeDataConfig<T>>;
