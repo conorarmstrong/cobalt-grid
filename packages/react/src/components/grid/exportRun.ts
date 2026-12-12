@@ -107,6 +107,9 @@ export async function exportAs<T>(host: { current: ExportHost<T> }, format: Expo
   if (host.current.state().serverSide.enabled && (options.rows ?? 'all') === 'all' && (options.allFromServer ?? host.current.exportAllFromServer)) {
     const fetching = host.current.fetching;
     if (fetching.current) return;
+    // The fetch can be big, so the app is asked before it, with the rows loaded so far
+    const chosen = chooseExport(host.current.state(), options);
+    if (host.current.props.onBeforeExport?.({ format, filename: options.filename ?? 'grid-export', options, rowCount: chosen.rows.length, columnCount: chosen.columns.length }) === false) return;
     fetching.current = true;
     showNotice(t('exportFetching'));
     let failed = false;
