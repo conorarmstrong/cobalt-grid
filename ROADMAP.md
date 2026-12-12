@@ -12,7 +12,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 
 | Area | State |
 | --- | --- |
-| Release | 1.6.3. Not on npm. |
+| Release | 1.6.4. Not on npm. |
 | Tests | About 4,600 unit and component tests in jsdom, about 820 Playwright tests across three browsers, 92 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes nothing until an npm token is set. |
 | Packages | Six, ESM only: core, react, web-components, vue, sync and codemod. The custom element also ships as one bundled file. |

@@ -4,6 +4,19 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.6.4] - 2026-12-13
+
+Closes the two gaps left open in 1.6.3.
+
+### Fixed
+
+- A row put back by undo or redo during a deferred reorder hold goes to its sorted place among the held rows, even when it was deleted before the hold began. Rows edited during the hold are left out of the comparison, since they sit in their old places. New rows still go after the row before them in raw order.
+
+### Changed
+
+- The `core` size budget has the same headroom as the other packages, since CI runners gzip about 0.5% larger than macOS.
+- A test covers smart fill when rows move in the same turn as the fill. The rendered state is updated in place before React renders, so the fill already read the live order. The test keeps it that way.
+
 ## [1.6.3] - 2026-12-13
 
 Fixes for 18 bugs from an outside review, and a smaller first load.
