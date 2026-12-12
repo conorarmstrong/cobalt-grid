@@ -94,6 +94,24 @@ describe('percent values', () => {
   });
 });
 
+describe('numeric editor text', () => {
+  const num: ColumnDef<Row> = { key: 'n', title: 'N', dataType: 'number' };
+  const cur: ColumnDef<Row> = { key: 'n', title: 'N', dataType: 'currency' };
+  const pct: ColumnDef<Row> = { key: 'n', title: 'N', dataType: 'percent' };
+  it('reads grouping, currency, accounting negatives and spaces as paste does', () => {
+    expect(coerceEditValue(num, '1,234.5')).toBe(1234.5);
+    expect(coerceEditValue(cur, '$12.50')).toBe(12.5);
+    expect(coerceEditValue(cur, '\u20ac 1,000')).toBe(1000);
+    expect(coerceEditValue(cur, '(1,234.50)')).toBe(-1234.5);
+    expect(coerceEditValue(num, '12 345')).toBe(12345);
+    expect(coerceEditValue(num, 'abc')).toBe('abc');
+  });
+  it('reads percent text with grouping', () => {
+    expect(coerceEditValue(pct, '1,250%')).toBe(12.5);
+    expect(coerceEditValue(pct, '12.5 %')).toBe(0.125);
+  });
+});
+
 describe('editors by column type', () => {
   it('uses a select for columns with options and stores the option value', () => {
     const el = mount();

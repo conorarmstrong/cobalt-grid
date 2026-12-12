@@ -1,4 +1,4 @@
-import { coercePastedValue, normalizeNumberText, numberToEditText, toISODate, type ColumnDef } from '@cobalt-grid/core';
+import { coercePastedValue, numberToEditText, toISODate, type ColumnDef } from '@cobalt-grid/core';
 import { el } from './dom.js';
 
 export type EditExit = 'enter' | 'tab' | 'blur' | 'change';
@@ -30,8 +30,9 @@ export function coerceEditValue<T>(col: ColumnDef<T>, text: string): unknown {
   const bool = text.trim().toLowerCase();
   if (numeric && text.trim() !== '') {
     const percent = col.dataType === 'percent' && !text.startsWith('=');
-    const n = Number(normalizeNumberText(percent ? text.trim().replace(/%$/, '') : text.trim(), col.locale));
-    if (Number.isNaN(n)) return text;
+    // The same reading as paste: currency marks, spaces, accounting parentheses and grouping commas
+    const n = coercePastedValue(percent ? text.trim().replace(/\s*%$/, '') : text, percent ? { ...col, dataType: 'number' } : col);
+    if (typeof n !== 'number') return text;
     if (!percent) return n;
     // As in Excel, below 1 is the fraction and anything else a percentage: 0.125, 12.5 and 12.5% are the same
     return !text.trim().endsWith('%') && Math.abs(n) < 1 ? n : Math.round(n * 1e10) / 1e12;
