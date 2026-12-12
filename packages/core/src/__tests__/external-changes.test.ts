@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
-import { HistoryManager } from '../spreadsheet-engine.js';
+import { HistoryManager } from '../history.js';
 
 type Rec = Record<string, unknown>;
 
