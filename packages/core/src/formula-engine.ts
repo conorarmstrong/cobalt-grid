@@ -17,6 +17,7 @@ import { createSheetEvaluator } from './formula-sheet-eval.js';
 import { provideSheetEvaluator } from './formula-sheet-slot.js';
 
 export * from './formula-refs.js';
+export * from './formula-ref-shift.js';
 
 // ==================== TOKENIZER ====================
 

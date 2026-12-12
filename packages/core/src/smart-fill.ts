@@ -1,5 +1,5 @@
 import { toWallClockMs } from './dates.js';
-import { shiftFormulaReferences } from './formula-refs.js';
+import { shiftFormulaReferences } from './formula-ref-shift.js';
 import { roundFloat } from './internal/round.js';
 import { normalizeRange } from './spreadsheet-engine.js';
 import type { CellRange } from './types.js';

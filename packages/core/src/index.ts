@@ -1,6 +1,7 @@
 // Only `export *` here. esbuild puts every module this file names with `export { x } from` into the
 // same chunk as anything that uses one of them, which would load formulas and export with the grid.
 export * from './formula-refs.js';
+export * from './formula-ref-shift.js';
 export * from './formula-sheet.js';
 export * from './public-names.js';
 export * from './public-enterprise.js';
@@ -17,11 +18,13 @@ export * from './grid-engine.js';
 export * from './formula-engine.js';
 export * from './stable-refs.js';
 export * from './spreadsheet-engine.js';
+export * from './spreadsheet-coerce.js';
 export * from './history.js';
 export * from './history-rows.js';
 export * from './selection-stats.js';
 export * from './smart-fill.js';
 export * from './clipboard-matrix.js';
+export * from './clipboard-parse.js';
 export * from './range-values.js';
 export * from './move-address.js';
 export * from './aggregation.js';
@@ -35,6 +38,7 @@ export * from './state-schema.js';
 export * from './views-and-plugins.js';
 export * from './cell-editability.js';
 export * from './totals.js';
+export * from './totals-labels.js';
 export * from './column-footer.js';
 export * from './cell-content.js';
 export * from './markdown-inline.js';
@@ -43,6 +47,7 @@ export * from './expression.js';
 export * from './workbook-provider.js';
 export * from './row-heights.js';
 export * from './find-search.js';
+export * from './find-search-run.js';
 export * from './column-defaults.js';
 export * from './column-groups.js';
 export * from './export-shaping.js';
