@@ -198,3 +198,23 @@ describe('drag select', () => {
     expect(range.end).toEqual(range.start);
   });
 });
+
+describe('aria-activedescendant', () => {
+  it('only points at a cell that is drawn', () => {
+    const rows = Array.from({ length: 500 }, (_, i) => ({ id: i + 1, a: `a${i}`, b: `b${i}`, c: `c${i}`, d: `d${i}` }));
+    const m = mount({ rows });
+    const vp = m.container.querySelector('.cg-viewport') as HTMLElement;
+    act(() => m.api().engine.setActiveCell({ rowIndex: 0, colIndex: 0 }));
+    const id = vp.getAttribute('aria-activedescendant');
+    expect(id).toBeTruthy();
+    expect(document.getElementById(id as string)).not.toBeNull();
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
+    act(() => {
+      vp.scrollTop = 12000;
+      vp.dispatchEvent(new Event('scroll', { bubbles: true }));
+    });
+    vi.unstubAllGlobals();
+    expect(m.container.querySelector('.cg-body [data-ri="0"]')).toBeNull();
+    expect(vp.hasAttribute('aria-activedescendant')).toBe(false);
+  });
+});

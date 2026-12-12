@@ -2929,7 +2929,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           aria-busy={showLoading || state.serverSide.showingPrevious || undefined}
           data-cg-previous={state.serverSide.showingPrevious || undefined}
           {...gridAttrs}
-          aria-activedescendant={headerNav.activeId ?? (state.activeCell ? `${gridId}-active` : undefined)}
+          aria-activedescendant={headerNav.activeId ?? (state.activeCell && rowRange.items.some((item) => item.index === state.activeCell!.rowIndex) ? `${gridId}-active` : undefined)}
           style={{ '--cg-viewport-width': `${viewport.width}px`, ...(zoom !== 1 ? { zoom } : null) } as React.CSSProperties}
           onScroll={onScroll}
           onKeyDown={onKeyDown}
