@@ -950,7 +950,14 @@ export interface SerializedGridState {
   quickSearch: string;
   pagination: PaginationState;
   grouping: GroupingState;
-  pivot: PivotConfig;
+  /** The pivot setup without `processColumn`, which is a function and is not saved. */
+  pivot: Omit<PivotConfig, 'processColumn'>;
+  /** The filter built from several conditions. `null` or missing for none. */
+  compoundFilter?: CompoundFilter | null;
+  /** The open and closed state of the tree. The tree itself is set in the options. */
+  treeData?: Pick<TreeDataConfig, 'expandedIds' | 'defaultExpanded' | 'expandLevel'>;
+  /** Totals chosen from the column menu, by column. `null` is no total. See `setColumnAggFunc`. */
+  columnTotals?: Record<ColumnKey, AggregationFnName | null>;
 }
 
 export interface GridState<T = Record<string, unknown>> {

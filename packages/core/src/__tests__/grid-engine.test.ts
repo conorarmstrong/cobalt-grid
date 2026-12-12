@@ -868,7 +868,7 @@ describe('GridEngine state persistence', () => {
     a.setGrouping({ columns: ['a'], defaultExpanded: false });
 
     const snap = JSON.parse(JSON.stringify(a.serializeState()));
-    expect(snap.version).toBe(1);
+    expect(snap.version).toBe(2);
     expect(snap.hiddenColumns).toEqual(['c']);
     expect(snap.pinnedColumns.b).toBe('right');
 

@@ -1701,7 +1701,7 @@ These never enter the undo stack:
 
 ### SerializedGridState
 
-Returned by `serializeState`. Fields: `version` (currently `1`), `columnOrder`, `columnWidths`, `hiddenColumns`, `pinnedColumns`, `sortModel`, `filters`, `quickSearch`, `pagination`, `grouping`, `pivot`. It does not include `compoundFilter`, selection, expanded master rows, tree expansion or the rows.
+Returned by `serializeState`. Fields: `version` (currently `2`), `columnOrder`, `columnWidths`, `hiddenColumns`, `pinnedColumns`, `sortModel`, `filters`, `compoundFilter`, `quickSearch`, `pagination`, `grouping`, `treeData` (`expandedIds`, `defaultExpanded`, `expandLevel`), `columnTotals` and `pivot`. `pivot` has every setting except `processColumn`, so the snapshot survives `structuredClone` and JSON. It does not include selection, expanded master rows or the rows. `restoreState` accepts older versions and reports a newer one in `dropped`, applying the parts it knows.
 
 ## GridState
 
@@ -1855,7 +1855,7 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `clearFilters` | `() => void` | Clears column filters, the compound filter and quick search. |
 | `setPagination` | `(partial: Partial<PaginationState>) => void` | Merges paging settings. |
 | `setPageIndex` | `(pageIndex: number) => void` | Zero based. Clamped during recompute. |
-| `setPageSize` | `(pageSize: number) => void` | Minimum 1. Returns to page 1. |
+| `setPageSize` | `(pageSize: number) => void` | Held to 1 to 10000, the range `restoreState` accepts. A number that is not finite is ignored. Returns to page 1. |
 
 ### Columns
 
@@ -1961,7 +1961,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | `setGrouping` | `(grouping: Partial<GroupingState>) => void` | Merges grouping settings. |
 | `toggleGroupExpanded` | `(groupKey: string) => void` | Flips one group. A key that starts `pivot-group::` flips a pivot row group. |
 | `toggleGroupExpanded` | `(groupKey: string) => void` | Flips one group. |
-| `setColumnAggFunc` | `(colKey: ColumnKey, aggFunc: AggregationFnName \| null \| undefined) => void` | Sets the total a column shows on group rows, totals rows and the grand total, over the column's own `aggFunc`. `null` shows none, `undefined` goes back to the column's own. The choice is kept when the columns are set again, and is not part of `serializeState`. |
+| `setColumnAggFunc` | `(colKey: ColumnKey, aggFunc: AggregationFnName \| null \| undefined) => void` | Sets the total a column shows on group rows, totals rows and the grand total, over the column's own `aggFunc`. `null` shows none, `undefined` goes back to the column's own. The choice is kept when the columns are set again, and is saved by `serializeState` as `columnTotals`. |
 | `expandAll` | `() => void` | Opens every group, or every tree node when tree data is on. Forgets what the user opened or closed before. Does nothing for server-side groups, whose keys are not all known. |
 | `collapseAll` | `() => void` | Closes every group or tree node. |
 | `expandToLevel` | `(level: number) => void` | Opens the groups or tree nodes nested less than `level` deep and closes the rest. `1` opens the top level, so its children show. Sets `expandLevel` on the grouping state or tree config. Server-side groups only close. |
@@ -2020,7 +2020,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | Method | Signature | Description |
 | --- | --- | --- |
 | `serializeState` | `() => SerializedGridState` | Snapshot of column and query state. |
-| `restoreState` | `(snapshot: Partial<SerializedGridState>, options?: { only?: Array<keyof SerializedGridState> }) => RestoreReport` | Applies the fields that are present, after checking them. Columns must exist, filter operators and sort directions must be known, `pageSize` must be a whole number from 1 to 10000 and widths must be finite and above zero. Anything else is left out and listed in `dropped` as `{ path, reason }`. A regex filter that is refused is kept and shows in `getFilterProblems`. Widths restored for a `flex` column are ignored until the user resizes that column. | `only` applies just the named fields of the snapshot, so a saved view can restore its columns and leave the sort and filters as they are.
+| `restoreState` | `(snapshot: Partial<SerializedGridState>, options?: { only?: Array<keyof SerializedGridState> }) => RestoreReport` | Applies the fields that are present, after checking them. Columns must exist, filter operators and sort directions must be known, `pageSize` must be a whole number from 1 to 10000 and widths must be finite and above zero. Anything else is left out and listed in `dropped` as `{ path, reason }`. A regex filter that is refused is kept and shows in `getFilterProblems`. Widths restored for a `flex` column are ignored until the user resizes that column. Restoring `filters` also clears the compound filter unless the snapshot has one. A column the saved `columnOrder` leaves out goes last. | `only` applies just the named fields of the snapshot, so a saved view can restore its columns and leave the sort and filters as they are.
 
 ## Server-side row model
 

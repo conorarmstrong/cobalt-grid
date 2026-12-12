@@ -59,6 +59,7 @@ import {
   ColumnKey,
   ColumnResetPart,
   CompoundFilter,
+  PivotFilter,
   FilterOperator,
   GridOptions,
   GridRow,
@@ -104,7 +105,24 @@ export interface RowPipelineHook<T = Record<string, unknown>> {
   pending?: (state: GridState<T>) => boolean;
 }
 
-const STATE_SCHEMA_VERSION = 1;
+/** 2 added the compound filter, the tree state, column totals and every pivot setting. Older saved states still restore. */
+const STATE_SCHEMA_VERSION = 2;
+
+const AGG_FN_NAMES: ReadonlySet<string> = new Set([
+  'sum', 'avg', 'min', 'max', 'count', 'first', 'last', 'distinctCount', 'median', 'stdDev', 'variance', 'range', 'uniqueValues',
+]);
+
+/** A copy that shares no arrays, dates or objects with the original. Functions are kept as they are. */
+function cloneValue<V>(v: V): V {
+  if (Array.isArray(v)) return v.map(cloneValue) as unknown as V;
+  if (v instanceof Date) return new Date(v.getTime()) as unknown as V;
+  if (isRecord(v)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) setOwn(out, k, cloneValue(x));
+    return out as V;
+  }
+  return v;
+}
 
 // Set by bundlers and Node. Not there in a plain browser page, where nothing is logged.
 
@@ -119,6 +137,10 @@ function own<V>(map: Record<string, V> | undefined, key: string): V | undefined 
 }
 function setOwn<V>(map: Record<string, V>, key: string, value: V): void {
   Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });
+}
+
+function validPageSize(n: unknown): n is number {
+  return Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 10000;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -472,7 +494,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   #attachServer(source: ServerDataSource<T>, mod: NonNullable<ReturnType<typeof enterprisePart.get>>): void {
     this.#ssrm = this.#makeServerModel(source, mod);
-    this.#ssrmBlockSize = source.blockSize ?? 100;
+    this.#ssrmBlockSize = this.#ssrm.getBlockSize();
     this.#ssrmUnsub = this.#ssrm.subscribe(() => this.recompute(true, 'rows'));
   }
 
@@ -1667,6 +1689,7 @@ export class GridEngine<T = Record<string, unknown>> {
       if (idSet.has(r.id)) removed.push({ row: r, index });
       else kept.push(r);
     });
+    if (removed.length === 0) return;
     this.#state.rawRows = kept;
     this.#unselect(rowIds);
     for (const id of rowIds) {
@@ -1959,6 +1982,17 @@ export class GridEngine<T = Record<string, unknown>> {
       next.delete(oldId);
       next.add(newId);
       s.expandedMasterRows = next;
+    }
+
+    const pin = this.#userPins.get(oldId);
+    if (pin !== undefined) {
+      this.#userPins.delete(oldId);
+      this.#userPins.set(newId, pin);
+    }
+    const userHeight = this.#userRowHeights.get(oldId);
+    if (userHeight !== undefined) {
+      this.#userRowHeights.delete(oldId);
+      this.#userRowHeights.set(newId, userHeight);
     }
 
     const swap = (a: CellAddress): CellAddress => (a.rowId === oldId ? { ...a, rowId: newId } : a);
@@ -2391,7 +2425,13 @@ export class GridEngine<T = Record<string, unknown>> {
   // ==================== PAGINATION ====================
 
   public setPagination(partial: Partial<GridState<T>['pagination']>): void {
-    this.#state.pagination = { ...this.#state.pagination, ...partial };
+    const next = { ...partial };
+    if (next.pageSize !== undefined) {
+      // The same limit `restoreState` holds a saved page size to. A number that is not finite is ignored.
+      if (typeof next.pageSize !== 'number' || !Number.isFinite(next.pageSize)) delete next.pageSize;
+      else if (!validPageSize(next.pageSize)) next.pageSize = Math.min(10000, Math.max(1, Math.floor(next.pageSize)));
+    }
+    this.#state.pagination = { ...this.#state.pagination, ...next };
     this.recompute(true);
   }
 
@@ -2400,7 +2440,8 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public setPageSize(pageSize: number): void {
-    this.setPagination({ pageSize: Math.max(1, pageSize), pageIndex: 0 });
+    if (typeof pageSize !== 'number' || !Number.isFinite(pageSize)) return;
+    this.setPagination({ pageSize, pageIndex: 0 });
   }
 
   // ==================== COLUMNS ====================
@@ -2588,7 +2629,8 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Without `isRowSelectable` every id is allowed. A row the engine does not hold, such as an unloaded server row, is too. */
   #idSelectable(rowId: RowId): boolean {
     if (!this.#rowSelectableFn) return true;
-    const row = this.getRowById(rowId) ?? this.#state.visibleRows.find((r) => r?.id === rowId);
+    // A lookup by id. The visible rows of a server grid are sparse, and a scan would visit every hole.
+    const row = this.getRowById(rowId) ?? this.#ssrm?.findRow(rowId);
     return row ? this.isRowSelectable(row) : true;
   }
 
@@ -2601,10 +2643,10 @@ export class GridEngine<T = Record<string, unknown>> {
     return this.#selectAllScope;
   }
 
-  /** The rows select-all covers: the filtered rows, the rows of the page, or all rows whatever the filters. */
+  /** The rows select-all covers: the filtered rows before grouping, tree and pivot (the loaded rows with a server source), the rows of the page, or all rows whatever the filters. */
   public getSelectAllRows(): GridRow<T>[] {
     const s = this.#state;
-    return this.#selectAllScope === 'page' ? s.visibleRows : this.#selectAllScope === 'all' ? s.rawRows : s.processedRows;
+    return this.#selectAllScope === 'page' ? s.visibleRows : this.#selectAllScope === 'all' ? s.rawRows : this.#ssrm ? s.processedRows : this.#sortedRows;
   }
 
   /** The rows under a group or tree parent, built once for the rows, columns and grouping it came from. */
@@ -2922,7 +2964,8 @@ export class GridEngine<T = Record<string, unknown>> {
   ): boolean {
     if (!this.getRowById(rowId)) return false;
     const editing = this.#state.editingCell;
-    const write: Record<string, unknown> = {};
+    let draft: GridRow<T> | undefined;
+    let written = 0;
     let held = false;
     for (const [colKey, value] of Object.entries(fields)) {
       const key = changeKey(rowId, colKey);
@@ -2938,14 +2981,17 @@ export class GridEngine<T = Record<string, unknown>> {
         });
         held = true;
       } else {
-        write[colKey] = value;
+        // Written through the column's field, so a `field` that differs from the key or a dot path lands where the cell reads it
+        const col = this.#state.columns.find((c) => c.key === colKey);
+        const base = this.getRowById(rowId) as GridRow<T>;
+        draft = col ? this.#writeCell(draft ?? base, col, value) : { ...(draft ?? base), data: { ...(draft ?? base).data, [colKey]: value } as T };
+        written++;
       }
     }
     if (held) this.#emit();
-    if (Object.keys(write).length === 0) return true;
+    if (written === 0 || !draft) return true;
     const res = this.applyTransaction({
-      update: [{ id: rowId, data: write, kind: 'data' } as unknown as GridRow<T>],
-      merge: true,
+      update: [{ id: rowId, data: draft.data, kind: 'data' } as unknown as GridRow<T>],
       source: options.source,
     });
     return res.unmatchedUpdates.length === 0;
@@ -3159,8 +3205,9 @@ export class GridEngine<T = Record<string, unknown>> {
       userSizedColumns: Array.from(this.#userSizedColumns),
       hiddenColumns: Array.from(this.#state.hiddenColumns),
       pinnedColumns: { ...this.#state.pinnedColumns },
-      sortModel: [...this.#state.sortModel],
-      filters: [...this.#state.filters],
+      sortModel: this.#state.sortModel.map((m) => ({ ...m })),
+      filters: this.#state.filters.map(cloneValue),
+      compoundFilter: cloneValue(this.#state.compoundFilter),
       quickSearch: this.#state.quickSearch,
       pagination: { ...this.#state.pagination },
       grouping: {
@@ -3169,13 +3216,41 @@ export class GridEngine<T = Record<string, unknown>> {
         defaultExpanded: this.#state.grouping.defaultExpanded,
         expandLevel: this.#state.grouping.expandLevel,
       },
-      pivot: {
-        ...this.#state.pivot,
-        rowGroupColumns: [...this.#state.pivot.rowGroupColumns],
-        pivotColumns: [...this.#state.pivot.pivotColumns],
-        valueColumns: [...this.#state.pivot.valueColumns],
-      },
+      treeData: cloneValue({
+        expandedIds: this.#state.treeData.expandedIds,
+        defaultExpanded: this.#state.treeData.defaultExpanded,
+        expandLevel: this.#state.treeData.expandLevel,
+      }),
+      pivot: (({ processColumn: _fn, ...rest }) => ({
+        ...cloneValue(rest),
+        rowGroupColumns: [...rest.rowGroupColumns],
+        pivotColumns: [...rest.pivotColumns],
+        valueColumns: rest.valueColumns.map((v) => ({ ...v })),
+      }))(this.#state.pivot),
+      columnTotals: Object.fromEntries(this.#aggOverrides),
     };
+  }
+
+  /** A compound filter with the conditions that are not valid left out, or null when none is left. */
+  #cleanCompound(c: unknown, path: string, drop: (path: string, reason: string) => void): CompoundFilter | null {
+    if (!isRecord(c) || (c.logic !== 'AND' && c.logic !== 'OR') || !Array.isArray(c.conditions)) {
+      drop(path, 'not a compound filter');
+      return null;
+    }
+    const conditions: CompoundFilter['conditions'] = [];
+    c.conditions.forEach((item: unknown, i) => {
+      const at = `${path}.conditions[${i}]`;
+      if (isRecord(item) && 'conditions' in item) {
+        const inner = this.#cleanCompound(item, at, drop);
+        if (inner) conditions.push(inner);
+      } else if (!isRecord(item)) drop(at, 'not an object');
+      else {
+        const problem = validateFilter(item as unknown as ColumnFilter, this.#state.columns);
+        if (problem === 'unknownColumn' || problem === 'unknownOperator') drop(at, problem);
+        else conditions.push(cloneValue(item as unknown as ColumnFilter));
+      }
+    });
+    return { logic: c.logic, conditions };
   }
 
   /**
@@ -3185,6 +3260,8 @@ export class GridEngine<T = Record<string, unknown>> {
    * out, the rest is applied, and what was left out is returned.
    */
   public restoreState(snapshot: Partial<SerializedGridState>, options?: { only?: Array<keyof SerializedGridState> }): RestoreReport {
+    // A state written by serializeState names every setting, so a setting it leaves out was unset. A hand-made one may leave out any.
+    const whole = isRecord(snapshot) && typeof snapshot.version === 'number';
     // Only the named parts of a saved layout are applied
     if (options?.only && isRecord(snapshot)) {
       const part: Record<string, unknown> = {};
@@ -3196,6 +3273,10 @@ export class GridEngine<T = Record<string, unknown>> {
     if (!isRecord(snapshot)) {
       drop('state', 'not an object');
       return { dropped };
+    }
+    if (snapshot.version !== undefined) {
+      if (typeof snapshot.version !== 'number') drop('version', 'not a number');
+      else if (snapshot.version > STATE_SCHEMA_VERSION) drop('version', 'saved by a newer version, so only the parts this version knows were applied');
     }
     const known = new Set(this.#state.columns.map((c) => c.key));
     const keyList = (path: string, v: unknown): ColumnKey[] | undefined => {
@@ -3210,7 +3291,11 @@ export class GridEngine<T = Record<string, unknown>> {
     const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 
     const order = snapshot.columnOrder !== undefined ? keyList('columnOrder', snapshot.columnOrder) : undefined;
-    if (order) this.#state.columnOrder = order;
+    // A column the saved order does not name, such as one added since, goes last so it can still be moved
+    if (order) {
+      const named = new Set(order);
+      this.#state.columnOrder = [...order, ...this.#state.columnOrder.filter((k) => !named.has(k))];
+    }
 
     if (snapshot.columnWidths !== undefined) {
       if (!isRecord(snapshot.columnWidths)) drop('columnWidths', 'not an object');
@@ -3268,9 +3353,19 @@ export class GridEngine<T = Record<string, unknown>> {
           const problem = validateFilter(f as unknown as ColumnFilter, this.#state.columns);
           // A regex that is refused stays, and is reported by getFilterProblems. It matches nothing.
           if (problem === 'unknownColumn' || problem === 'unknownOperator') drop(`filters[${i}]`, problem);
-          else kept.push(f as unknown as ColumnFilter);
+          else kept.push(cloneValue(f as unknown as ColumnFilter));
         });
         this.#state.filters = kept;
+        // Filters are a whole set, so a saved set with no compound filter has none
+        if (snapshot.compoundFilter === undefined) this.#state.compoundFilter = null;
+      }
+    }
+
+    if (snapshot.compoundFilter !== undefined) {
+      if (snapshot.compoundFilter === null) this.#state.compoundFilter = null;
+      else {
+        const clean = this.#cleanCompound(snapshot.compoundFilter, 'compoundFilter', drop);
+        this.#state.compoundFilter = clean;
       }
     }
 
@@ -3293,7 +3388,7 @@ export class GridEngine<T = Record<string, unknown>> {
           else drop('pagination.pageIndex', 'must be a whole number from 0');
         }
         if (pg.pageSize !== undefined) {
-          if (Number.isInteger(pg.pageSize) && (pg.pageSize as number) >= 1 && (pg.pageSize as number) <= 10000) next.pageSize = pg.pageSize as number;
+          if (validPageSize(pg.pageSize)) next.pageSize = pg.pageSize;
           else drop('pagination.pageSize', 'must be a whole number from 1 to 10000');
         }
         this.#state.pagination = next;
@@ -3322,11 +3417,55 @@ export class GridEngine<T = Record<string, unknown>> {
           if (isFlag(g.defaultExpanded)) next.defaultExpanded = g.defaultExpanded;
           else drop('grouping.defaultExpanded', 'not true or false');
         }
-        if (g.expandLevel !== undefined) {
+        if (g.expandLevel === null || (g.expandLevel === undefined && whole)) delete next.expandLevel;
+        else if (g.expandLevel !== undefined) {
           if (Number.isInteger(g.expandLevel) && (g.expandLevel as number) >= 0) next.expandLevel = g.expandLevel as number;
           else drop('grouping.expandLevel', 'not a whole number of 0 or more');
         }
         this.#state.grouping = next;
+      }
+    }
+
+    if (snapshot.treeData !== undefined) {
+      const t = snapshot.treeData as unknown;
+      if (!isRecord(t)) drop('treeData', 'not an object');
+      else {
+        const next = { ...this.#state.treeData };
+        if (t.expandedIds !== undefined) {
+          if (!isRecord(t.expandedIds)) drop('treeData.expandedIds', 'not an object');
+          else {
+            const open: Record<string, boolean> = {};
+            for (const [k, v] of Object.entries(t.expandedIds)) {
+              if (isFlag(v)) setOwn(open, k, v);
+              else drop(`treeData.expandedIds.${k}`, 'not true or false');
+            }
+            next.expandedIds = open;
+          }
+        } else if (whole) delete next.expandedIds;
+        if (t.defaultExpanded !== undefined) {
+          if (isFlag(t.defaultExpanded)) next.defaultExpanded = t.defaultExpanded;
+          else drop('treeData.defaultExpanded', 'not true or false');
+        } else if (whole) delete next.defaultExpanded;
+        if (t.expandLevel === null || (t.expandLevel === undefined && whole)) delete next.expandLevel;
+        else if (t.expandLevel !== undefined) {
+          if (Number.isInteger(t.expandLevel) && (t.expandLevel as number) >= 0) next.expandLevel = t.expandLevel as number;
+          else drop('treeData.expandLevel', 'not a whole number of 0 or more');
+        }
+        this.#state.treeData = next;
+      }
+    }
+
+    if (snapshot.columnTotals !== undefined) {
+      if (!isRecord(snapshot.columnTotals)) drop('columnTotals', 'not an object');
+      else {
+        const totals = new Map<ColumnKey, AggregationFnName | null>();
+        for (const [k, fn] of Object.entries(snapshot.columnTotals)) {
+          if (!known.has(k)) drop(`columnTotals.${k}`, 'unknown column');
+          else if (fn !== null && !(typeof fn === 'string' && AGG_FN_NAMES.has(fn))) drop(`columnTotals.${k}`, 'unknown aggregation');
+          else totals.set(k, fn as AggregationFnName | null);
+        }
+        this.#aggOverrides = totals;
+        this.setColumns(this.#baseColumns);
       }
     }
 
@@ -3351,11 +3490,47 @@ export class GridEngine<T = Record<string, unknown>> {
             pv.valueColumns.forEach((v: unknown, i) => {
               if (!isRecord(v) || typeof v.colKey !== 'string' || !known.has(v.colKey) || typeof v.aggFunc !== 'string') {
                 drop(`pivot.valueColumns[${i}]`, 'unknown column or aggregation');
-              } else values.push(v as unknown as PivotConfig['valueColumns'][number]);
+              } else values.push(cloneValue(v) as unknown as PivotConfig['valueColumns'][number]);
             });
             next.valueColumns = values;
           }
         }
+        const choice = <K extends 'sortColumns' | 'rowSubtotals' | 'columnSubtotals'>(key: K, allowed: ReadonlyArray<NonNullable<PivotConfig[K]>>) => {
+          const v = pv[key];
+          if (v === undefined || v === null) {
+            if (whole || v === null) delete next[key];
+          } else if (allowed.includes(v as NonNullable<PivotConfig[K]>)) next[key] = v as PivotConfig[K];
+          else drop(`pivot.${key}`, `not ${allowed.map((a) => `'${String(a)}'`).join(' or ')}`);
+        };
+        choice('sortColumns', ['asc', 'desc']);
+        choice('rowSubtotals', ['top', 'bottom']);
+        choice('columnSubtotals', ['start', 'end']);
+        if (pv.defaultRowsExpanded !== undefined) {
+          if (isFlag(pv.defaultRowsExpanded)) next.defaultRowsExpanded = pv.defaultRowsExpanded;
+          else drop('pivot.defaultRowsExpanded', 'not true or false');
+        } else if (whole) delete next.defaultRowsExpanded;
+        if (pv.expandedRows !== undefined) {
+          if (!isRecord(pv.expandedRows)) drop('pivot.expandedRows', 'not an object');
+          else {
+            const open: Record<string, boolean> = {};
+            for (const [k, v] of Object.entries(pv.expandedRows)) {
+              if (isFlag(v)) setOwn(open, k, v);
+              else drop(`pivot.expandedRows.${k}`, 'not true or false');
+            }
+            next.expandedRows = open;
+          }
+        } else if (whole) delete next.expandedRows;
+        if (pv.filters !== undefined) {
+          if (!Array.isArray(pv.filters)) drop('pivot.filters', 'not a list');
+          else {
+            const kept: PivotFilter[] = [];
+            pv.filters.forEach((f: unknown, i) => {
+              if (!isRecord(f) || typeof f.colKey !== 'string' || !known.has(f.colKey)) drop(`pivot.filters[${i}]`, 'unknown column');
+              else kept.push(cloneValue(f) as unknown as PivotFilter);
+            });
+            next.filters = kept;
+          }
+        } else if (whole) delete next.filters;
         this.#state.pivot = next;
       }
     }
