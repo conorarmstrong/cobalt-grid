@@ -56,7 +56,7 @@ export function getCellValue<T = Record<string, unknown>>(
   }
   const field = column.field ?? column.key;
   const data = row.data as Record<string, unknown>;
-  if (field in data) {
+  if (Object.hasOwn(data, field)) {
     return data[field];
   }
   return getFieldValue(data, field);
