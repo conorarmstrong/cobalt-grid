@@ -7,7 +7,7 @@ import type { LocaleText } from '../components/grid/locale.js';
 export const he: LocaleText = {
   searchPlaceholder: 'חיפוש בכל העמודות',
   clearFilters: 'ניקוי מסננים',
-  clearInput: 'נקה',
+  clearInput: 'נקה טקסט',
   checkAll: 'סמן הכול',
   copyCell: 'העתק תא',
   undo: 'ביטול',

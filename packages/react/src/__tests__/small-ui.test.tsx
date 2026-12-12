@@ -68,7 +68,7 @@ describe('clear buttons', () => {
     typeInto(input, 'bo');
     expect(m.api().engine.getState().quickSearch).toBe('bo');
     const btn = m.container.querySelector('.cg-search .cg-clear-btn') as HTMLButtonElement;
-    expect(btn.getAttribute('aria-label')).toBe('Clear');
+    expect(btn.getAttribute('aria-label')).toBe('Clear text');
     click(btn);
     expect(m.api().engine.getState().quickSearch).toBe('');
     expect(input.value).toBe('');

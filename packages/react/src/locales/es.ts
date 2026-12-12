@@ -4,7 +4,7 @@ import type { LocaleText } from '../components/grid/locale.js';
 export const es: LocaleText = {
   searchPlaceholder: 'Buscar en todas las columnas',
   clearFilters: 'Borrar filtros',
-  clearInput: 'Borrar',
+  clearInput: 'Borrar texto',
   checkAll: 'Marcar todo',
   copyCell: 'Copiar celda',
   undo: 'Deshacer',

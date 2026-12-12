@@ -7,7 +7,7 @@ import type { LocaleText } from '../components/grid/locale.js';
 export const ru: LocaleText = {
   searchPlaceholder: 'Поиск по всем столбцам',
   clearFilters: 'Сбросить фильтры',
-  clearInput: 'Очистить',
+  clearInput: 'Очистить текст',
   checkAll: 'Отметить все',
   copyCell: 'Копировать ячейку',
   undo: 'Отменить',

@@ -3188,7 +3188,7 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | --- | --- |
 | `searchPlaceholder` | Search all columns |
 | `clearFilters` | Clear filters |
-| `clearInput` | Clear |
+| `clearInput` | Clear text |
 | `checkAll` | Check all |
 | `copyCell` | Copy cell |
 | `undo` | Undo |

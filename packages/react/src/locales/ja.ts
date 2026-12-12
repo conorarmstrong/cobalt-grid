@@ -7,7 +7,7 @@ import type { LocaleText } from '../components/grid/locale.js';
 export const ja: LocaleText = {
   searchPlaceholder: 'すべての列を検索',
   clearFilters: 'フィルターをクリア',
-  clearInput: 'クリア',
+  clearInput: 'テキストをクリア',
   checkAll: 'すべてチェック',
   copyCell: 'セルをコピー',
   undo: '元に戻す',
