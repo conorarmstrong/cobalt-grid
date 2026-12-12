@@ -98,3 +98,11 @@ describe('<cobalt-grid> loading themes', () => {
     expect(error).toHaveBeenCalled();
   });
 });
+
+describe('the list of themes that load later', () => {
+  it('names exactly the themes in the late part', async () => {
+    const { LATE_THEMES } = await import('../styles');
+    const { LATE_THEME_VARS } = await import('../theme-vars-late');
+    expect([...LATE_THEMES].sort()).toEqual(Object.keys(LATE_THEME_VARS).sort());
+  });
+});
