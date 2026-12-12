@@ -484,9 +484,8 @@ function HeaderInner<T>({
     </>
   );
 
-  const selectedCount = state.selectedRowIds.size;
   // Mirrors the rows selectAllRows picks, so ids selected before a filter do not count.
-  const { allSelected } = selectionSummary(engine, state);
+  const { allSelected, anySelected } = selectionSummary(engine, state);
   const single = engine.getSelectionMode() === 'single';
 
   return (
@@ -514,7 +513,7 @@ function HeaderInner<T>({
               aria-label={t('selectAllRows')}
               checked={allSelected}
               ref={(el) => {
-                if (el) el.indeterminate = selectedCount > 0 && !allSelected;
+                if (el) el.indeterminate = anySelected && !allSelected;
               }}
               onChange={(e) => engine.selectAllRows(e.target.checked)}
             />

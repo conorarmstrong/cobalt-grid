@@ -11,7 +11,7 @@ const summaries = new WeakMap<object, Summary>();
  * How many rows the select-all checkbox covers, and whether they are all selected. The count is
  * kept per rows array until `isRowSelectable` is replaced, so the header does not recount on every render.
  */
-export function selectionSummary<T>(engine: GridEngine<T>, state: GridState<T>): { selectableCount: number; allSelected: boolean } {
+export function selectionSummary<T>(engine: GridEngine<T>, state: GridState<T>): { selectableCount: number; allSelected: boolean; anySelected: boolean } {
   const rows = engine.getSelectAllRows();
   const version = engine.getSelectableVersion();
   let cached = summaries.get(rows);
@@ -48,7 +48,17 @@ export function selectionSummary<T>(engine: GridEngine<T>, state: GridState<T>):
       }
     }
   }
-  return { selectableCount: targetCount, allSelected };
+  // Only ids inside the select-all scope count, so ids a filter or page hides do not make the box mixed
+  let anySelected = allSelected;
+  if (!anySelected && selected.size > 0) {
+    for (const r of rows) {
+      if (selected.has(r.id)) {
+        anySelected = true;
+        break;
+      }
+    }
+  }
+  return { selectableCount: targetCount, allSelected, anySelected };
 }
 
 export interface RowSelection<T> {
@@ -60,8 +70,15 @@ export interface RowSelection<T> {
 
 /** Row selection by checkbox, click and keyboard. Rows `isRowSelectable` refuses are skipped everywhere. */
 export function useRowSelection<T>(engine: GridEngine<T>, stateRef: React.MutableRefObject<GridState<T>>): RowSelection<T> {
-  const last = useRef<number | null>(null);
+  // The anchor is a row id, so a sort or filter does not move it to another row
+  const last = useRef<RowId | null>(null);
   return useMemo(() => {
+    /** Where the anchor row is now, or -1 when it is not in the visible rows */
+    const anchorIndex = (): number => {
+      if (last.current === null) return -1;
+      const id = last.current;
+      return stateRef.current.visibleRows.findIndex((r) => r.id === id);
+    };
     const selectableBetween = (a: number, b: number): RowId[] => {
       const rows = stateRef.current.visibleRows;
       const ids: RowId[] = [];
@@ -76,25 +93,28 @@ export function useRowSelection<T>(engine: GridEngine<T>, stateRef: React.Mutabl
       toggle(row, rowIndex, shiftKey) {
         if (engine.toggleGroupSelection(row)) return;
         if (!engine.isRowSelectable(row)) return;
-        if (shiftKey && multiple() && last.current !== null) {
+        const from = shiftKey && multiple() && rowIndex >= 0 ? anchorIndex() : -1;
+        if (from >= 0) {
           const next = new Set(stateRef.current.selectedRowIds);
-          for (const id of selectableBetween(last.current, rowIndex)) next.add(id);
+          for (const id of selectableBetween(from, rowIndex)) next.add(id);
           engine.setSelectedRowIds(next);
         } else {
           engine.toggleRowSelection(row.id);
         }
-        last.current = rowIndex;
+        // Pinned rows are drawn with index -1 and never become the anchor
+        if (rowIndex >= 0) last.current = row.id;
       },
       click(row, rowIndex, mods) {
         if (!engine.isRowSelectable(row)) return;
         const selected = stateRef.current.selectedRowIds;
         const toggling = mods.ctrlKey || mods.metaKey;
-        if (mods.shiftKey && multiple() && last.current !== null) {
-          const ids = selectableBetween(last.current, rowIndex);
+        const from = mods.shiftKey && multiple() && rowIndex >= 0 ? anchorIndex() : -1;
+        if (from >= 0) {
+          const ids = selectableBetween(from, rowIndex);
           engine.setSelectedRowIds(toggling ? [...selected, ...ids] : ids);
           return;
         }
-        last.current = rowIndex;
+        if (rowIndex >= 0) last.current = row.id;
         if (toggling) engine.toggleRowSelection(row.id);
         else if (!(selected.size === 1 && selected.has(row.id))) engine.setSelectedRowIds([row.id]);
       },

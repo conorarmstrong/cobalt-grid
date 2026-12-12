@@ -129,3 +129,10 @@ describe('auto-inferred columns when columns prop is omitted', () => {
     ]);
   });
 });
+
+it('keeps a typeless first sample, so later numbers do not change it', () => {
+  const { draw, api } = mount([{ id: 1, n: 'abc', d: 'x', t: 1 }], true);
+  expect(types(api())).toEqual([undefined, undefined, 'text']);
+  draw([{ id: 1, n: 5, d: '2024-01-01', t: 1 }]);
+  expect(types(api())).toEqual([undefined, undefined, 'text']);
+});
