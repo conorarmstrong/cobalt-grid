@@ -31,6 +31,7 @@ export function createWorkbookFormulaProvider(
           getRawCellValue: (row, col) =>
             circular(row, col) ? new FormulaError('#CIRC!') : sheetValueAt(target, row, col),
           getFormula: (row, col) => (circular(row, col) ? undefined : sheetFormulaAt(target, row, col)),
+          isFormulaAllowed: (_row, col) => target.engine.getState().columns[col]?.formulas !== false,
           getUsedRange: () => {
             const state = target.engine.getState();
             return { rows: state.rawRows.length, cols: state.columns.length };

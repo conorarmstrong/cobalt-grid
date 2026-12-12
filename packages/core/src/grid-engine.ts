@@ -49,6 +49,7 @@ import { TransactionQueue } from './transaction-queue.js';
 import { isDevelopment } from './internal/dev.js';
 import type { DevCheckInput } from './dev-warnings.js';
 
+import { extractRangeValues } from './clipboard-matrix.js';
 import { fillAddress, fillRanges, reanchorSelection } from './selection-anchor.js';
 import { groupMemberKey, sameMembersKey, type GroupMembers, type GroupMembersKey } from './group-member-key.js';
 import { normaliseSelectAllScope, selectAllQuery } from './select-all.js';
@@ -69,6 +70,7 @@ import {
   PinPosition,
   PivotConfig,
   QuickSearchOptions,
+  RangeValuesOptions,
   RowDropPosition,
   RowId,
   RowKeyError,
@@ -1588,6 +1590,35 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public getColumn(colKey: ColumnKey): ColumnDef<T> | undefined {
     return this.#state.columns.find((c) => c.key === colKey);
+  }
+
+  /**
+   * Reads a rectangular range of cell values from the current visible rows and columns as a 2D
+   * array (`rows x cols`). Reversed ranges are normalized and indices are clamped to the visible
+   * grid bounds (returning `[]` when completely out of bounds or empty).
+   */
+  public getRangeValues(range: CellRange, options: RangeValuesOptions<T> = {}): unknown[][] {
+    const rows = this.#state.visibleRows;
+    const cols = this.#state.visibleColumns;
+    const headers = options.includeHeaders ? cols.map((c) => c.title) : undefined;
+    const resolve = options.getValue;
+    const formatted = options.formatted === true;
+    const raw = options.raw === true;
+    return extractRangeValues(
+      range,
+      (r, c) => {
+        const row = rows[r];
+        const col = cols[c];
+        if (!row || !col) return undefined;
+        const val = resolve
+          ? resolve(row, col, r, c)
+          : raw
+            ? (row.formulas?.[col.key] ?? getCellValue(row, col))
+            : getCellValue(row, col);
+        return formatted ? formatCellValue(val, row, col) : val;
+      },
+      { headers, rowCount: rows.length, colCount: cols.length }
+    );
   }
 
   /**

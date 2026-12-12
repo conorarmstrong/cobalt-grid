@@ -2891,6 +2891,11 @@ export interface FormulaCellProvider {
   getRawCellValue: (row: number, col: number) => unknown;
   getFormula?: (row: number, col: number) => string | undefined;
   /**
+   * Optional per-cell/column guard. When it returns `false`, a string starting with `=` from
+   * `getRawCellValue` is returned as literal text instead of being evaluated as a formula.
+   */
+  isFormulaAllowed?: (row: number, col: number) => boolean;
+  /**
    * Size of the used area, counted from A1: the number of rows and columns that can hold data.
    * Whole column and whole row references (A:A, 1:1) are cut to this area. Without it they
    * evaluate to #REF!, because the engine will not scan a million empty cells.
@@ -3434,7 +3439,9 @@ export class FormulaEngine {
     let formula = provider.getFormula?.(row, col);
     if (!formula || formula.charCodeAt(0) !== 61) {
       const raw = provider.getRawCellValue(row, col);
-      if (typeof raw !== 'string' || raw.charCodeAt(0) !== 61) return raw;
+      if (provider.isFormulaAllowed?.(row, col) === false || typeof raw !== 'string' || raw.charCodeAt(0) !== 61) {
+        return raw;
+      }
       formula = raw;
     }
     const memoKey = row * MEMO_COL_SPAN + col;

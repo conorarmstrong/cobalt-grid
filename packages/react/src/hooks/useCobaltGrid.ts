@@ -20,6 +20,7 @@ import {
   numberToEditText,
   serializeRangeToTSV,
   isCellEditable,
+  isColumnFormulaEnabled,
   isUnreadableEntry,
   validationCellKey,
   validateGridRows,
@@ -38,6 +39,7 @@ import {
   type GridOptions,
   type GridRow,
   type GridState,
+  type RangeValuesOptions,
   type RowChange,
   type RowId,
   type RowsChangedEvent,
@@ -153,7 +155,7 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   /** Asks `onCellEditRequest` to add a record, with `source: 'add'`. True when it did, and the record must not be added here. */
   requestAdd: (changes: EditChange<T>[]) => boolean;
   /** Turns typed A1 text into the text a formula cell stores. Other values pass through. */
-  bindEntry: (value: unknown) => unknown;
+  bindEntry: (value: unknown, column?: ColumnDef<T>) => unknown;
   /** Runs `checkEdits`. Resolves to the message of a refusal, or `null`. Absent without `checkEdits`. */
   runCheck?: (params: CheckEditsParams<T>, fallback: string) => Promise<string | null>;
   /**
@@ -169,6 +171,12 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   ) => CellEditsResult;
   /** Fills a range. The result counts cells left out by `onBeforeCellChange` or `invalidEdits` as `skipped`. */
   applySmartFill: (sourceRange: CellRange, targetRange: CellRange) => PasteResult;
+  /**
+   * Reads a rectangular range of cell values from the visible rows and columns as a 2D array.
+   * Evaluates formulas by default; pass `{ raw: true }` for stored/formula text or
+   * `{ formatted: true }` for display strings.
+   */
+  getRangeValues: (range: CellRange, options?: RangeValuesOptions<T>) => unknown[][];
   /**
    * Tab separated text for a range. With `guardFormulas`, text cells that are not formulas and start
    * with `=`, `+`, `-` or `@` get a leading quote, so a spreadsheet reads them as text. `pasteTSVAt` removes it.
@@ -348,8 +356,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   sheet.wrapProvider(stable ? options.extendFormulaProvider : undefined);
   /** Turns typed A1 text into the bound text that is stored */
   const bindEntry = useCallback(
-    (value: unknown): unknown => {
-      if (!stable || typeof value !== 'string' || !value.startsWith('=')) return value;
+    (value: unknown, column?: ColumnDef<T>): unknown => {
+      if (!stable || column?.formulas === false || typeof value !== 'string' || !value.startsWith('=')) return value;
       const s = engine.getState();
       sheet.setData(s.rawRows, s.columns);
       sheet.setView(s.visibleRows, s.visibleColumns);
@@ -542,12 +550,13 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       getFormula: (r: number, c: number) => {
         const row = state.visibleRows[r];
         const col = state.visibleColumns[c];
-        if (!row || !col) return undefined;
+        if (!row || !col || col.formulas === false) return undefined;
         const f = row.formulas?.[col.key];
         if (f) return f;
         const raw = getCellValue(row, col);
         return typeof raw === 'string' && raw.startsWith('=') ? raw : undefined;
       },
+      isFormulaAllowed: (_r: number, c: number) => state.visibleColumns[c]?.formulas !== false,
       getUsedRange: () => ({ rows: state.visibleRows.length, cols: state.visibleColumns.length }),
     }),
     [state.visibleRows, state.visibleColumns, extendProvider]
@@ -586,8 +595,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         if (!formulaSeenRef.current && sheet.boundFormula(row, col) !== undefined) formulaSeenRef.current = true;
         return isFormulaError(out) ? out.code : out;
       }
+      const col = state.visibleColumns[colIndex];
       const raw = getRawFormulaOrValue(rowIndex, colIndex);
-      if (options.enableFormulas !== false && typeof raw === 'string' && raw.startsWith('=')) {
+      if (isColumnFormulaEnabled(col, options.enableFormulas !== false) && typeof raw === 'string' && raw.startsWith('=')) {
         if (!formulaEngine) return pendingValue();
         formulaSeenRef.current = true;
         const result = formulaEngine.evaluate(raw, provider, { row: rowIndex, col: colIndex });
@@ -716,11 +726,11 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const col = s.columns.find((c) => c.key === colKey);
       if (!row || !col) return { status: 'unchanged' };
 
-      let nextValue = bindEntry(typedValue);
+      let nextValue = bindEntry(typedValue, col);
       const before = row.formulas?.[col.key] ?? getCellValue(row, col);
       if (before === nextValue) return { status: 'unchanged' };
       // An unchanged formula shown as A1 text binds to what is already stored
-      if (stable && typeof nextValue === 'string' && nextValue.startsWith('=')) {
+      if (stable && col.formulas !== false && typeof nextValue === 'string' && nextValue.startsWith('=')) {
         sheet.setData(s.rawRows, s.columns);
         if (sheet.stored(row, col) === nextValue) return { status: 'unchanged' };
       }
@@ -733,7 +743,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       // Request mode: the app was told, and nothing is written here
       if (gated.accepted.length === 0) return { status: 'unchanged' };
       if (gated.accepted[0].value !== typedValue) {
-        nextValue = bindEntry(gated.accepted[0].value);
+        nextValue = bindEntry(gated.accepted[0].value, col);
         if (before === nextValue) return { status: 'unchanged' };
       }
 
@@ -744,7 +754,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       recordHistory(label, [mutation]);
       audit.record({
         actor: 'user',
-        action: typeof nextValue === 'string' && nextValue.startsWith('=') ? 'formula-edit' : 'cell-edit',
+        action: isColumnFormulaEnabled(col, options.enableFormulas !== false) && typeof nextValue === 'string' && nextValue.startsWith('=') ? 'formula-edit' : 'cell-edit',
         summary: `${label} (${String(rowId)}.${colKey})`,
         changes: [mutation],
       });
@@ -752,7 +762,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       notifyChanged([mutation], source);
       return { status: 'applied' };
     },
-    [audit, bindEntry, engine, gateCellChanges, notifyChanged, recordHistory, runValidation, sheet, stable, trackUnreadable]
+    [audit, bindEntry, engine, gateCellChanges, notifyChanged, options.enableFormulas, recordHistory, runValidation, sheet, stable, trackUnreadable]
   );
 
   const commitCellEdits = useCallback(
@@ -769,7 +779,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         const col = s.columns.find((c) => c.key === e.colKey);
         if (!row || !col) continue;
         const before = row.formulas?.[col.key] ?? getCellValue(row, col);
-        if (before === bindEntry(e.value)) continue;
+        if (before === bindEntry(e.value, col)) continue;
         pending.push({ row, col, before, value: e.value });
       }
       // In request mode the app is asked only once the whole edit is known to go ahead
@@ -784,7 +794,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const updates: CellUpdate[] = [];
       const wanted: CellMutation[] = [];
       for (const e of gated.requested ?? gated.accepted) {
-        const value = bindEntry(e.value);
+        const value = bindEntry(e.value, e.col);
         if (e.before === value) continue;
         updates.push({ rowId: e.row.id, colKey: e.col.key, value });
         wanted.push({ rowId: e.row.id, colKey: e.col.key, before: e.before, after: value });
@@ -847,7 +857,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       result.skipped = gated.refused.length + gated.invalid.length;
       const updates: CellUpdate[] = [];
       for (const e of gated.accepted) {
-        const value = bindEntry(e.value);
+        const value = bindEntry(e.value, e.col);
         updates.push({ rowId: e.row.id, colKey: e.col.key, value });
         mutations.push({ rowId: e.row.id, colKey: e.col.key, before: e.before, after: value });
       }
@@ -885,6 +895,26 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   // Start the load when the grid is made, so a call from code rarely arrives before the part
   useEffect(() => fillPart.request(), []);
 
+  const getRangeValues = useCallback(
+    (range: CellRange, rangeOptions: RangeValuesOptions<T> = {}): unknown[][] => {
+      const resolve = rangeOptions.getValue
+        ? rangeOptions.getValue
+        : rangeOptions.raw
+          ? (_row: GridRow<T>, _col: ColumnDef<T>, r: number, c: number) => getRawFormulaOrValue(r, c)
+          : (_row: GridRow<T>, _col: ColumnDef<T>, r: number, c: number) => {
+              const v = getEvaluatedValue(r, c);
+              return v === FORMULA_LOADING && !formulaEngine ? getRawFormulaOrValue(r, c) : v;
+            };
+      return engine.getRangeValues(range, {
+        formatted: rangeOptions.formatted,
+        includeHeaders: rangeOptions.includeHeaders,
+        raw: rangeOptions.raw,
+        getValue: resolve,
+      });
+    },
+    [engine, formulaEngine, getEvaluatedValue, getRawFormulaOrValue]
+  );
+
   const copyRangeToTSV = useCallback(
     (range: CellRange, includeHeaders = false, guardFormulas = false): string => {
       const headers = includeHeaders ? state.visibleColumns.map((c) => c.title) : undefined;
@@ -904,7 +934,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         if (guardFormulas && typeof v === 'string' && FORMULA_LOOKALIKE.test(v)) {
           const type = cols[c]?.dataType;
           const raw = getRawFormulaOrValue(r, c);
-          if ((type === undefined || type === 'text' || type === 'object') && !(options.enableFormulas !== false && typeof raw === 'string' && raw.startsWith('='))) return `'${v}`;
+          if ((type === undefined || type === 'text' || type === 'object') && !(isColumnFormulaEnabled(cols[c], options.enableFormulas !== false) && typeof raw === 'string' && raw.startsWith('='))) return `'${v}`;
         }
         const asText = cols[c] ? cellCopyText(v, cols[c]) : undefined;
         if (asText !== undefined) return asText;
@@ -936,7 +966,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         const out = process ? process({ value: rawStr, row, column: col, rowIndex, colIndex }) : rawStr;
         const value = out === undefined ? rawStr : out;
         if (typeof value !== 'string') return value;
-        return parseEntryText(value, row, col, options.enableFormulas !== false, (x) => coercePastedValue(x, col));
+        return parseEntryText(value, row, col, isColumnFormulaEnabled(col, options.enableFormulas !== false), (x) => coercePastedValue(x, col));
       };
 
       matrix.forEach((rowCells, dr) => {
@@ -961,7 +991,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           }
           const typed = read(pasted, target, col, at, startColIndex + dc);
           const before = draft === undefined ? (target.formulas?.[col.key] ?? getCellValue(target, col)) : undefined;
-          const coerced = bindEntry(typed);
+          const coerced = bindEntry(typed, col);
           if (draft === undefined && before === coerced) {
             result.applied++;
             if (isUnreadableEntry(coerced, col)) result.unparsed++;
@@ -974,7 +1004,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       result.skipped += gated.refused.length + gated.invalid.length;
       const filled = new Set<number>();
       for (const e of gated.accepted) {
-        const coerced = bindEntry(e.value);
+        const coerced = bindEntry(e.value, e.col);
         result.applied++;
         if (isUnreadableEntry(coerced, e.col)) result.unparsed++;
         if (e.draft !== undefined) {
@@ -997,7 +1027,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           for (const r of done.added) addedIds.push(r.id);
           const keys = [...filled].sort((x, y) => x - y);
           trackUnreadable(
-            gated.accepted.flatMap((e) => (e.draft === undefined ? [] : [{ rowId: addedIds[keys.indexOf(e.draft)], colKey: e.col.key, before: undefined, after: bindEntry(e.value) }])),
+            gated.accepted.flatMap((e) => (e.draft === undefined ? [] : [{ rowId: addedIds[keys.indexOf(e.draft)], colKey: e.col.key, before: undefined, after: bindEntry(e.value, e.col) }])),
             'after'
           );
           result.rowsAdded = done.added.length;
@@ -1218,7 +1248,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         const own = row.data as Record<string, unknown>;
         let data: Record<string, unknown> | undefined;
         for (const col of columns) {
-          if (col.valueGetter) continue;
+          if (col.valueGetter || col.formulas === false) continue;
           const field = col.field ?? col.key;
           const held = row.formulas?.[col.key];
           const inData = own[field];
@@ -1319,6 +1349,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     requestAdd: flow.requestAdd,
     bindEntry,
     applySmartFill,
+    getRangeValues,
     copyRangeToTSV,
     pasteTSVAt,
     pasteMatrixAt,

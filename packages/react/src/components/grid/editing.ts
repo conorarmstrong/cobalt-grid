@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CellMutation, ColumnDef, GridEngine, GridRow, GridState, RowId } from '@cobalt-grid/core';
-import { getCellValue, isCellEditable } from '@cobalt-grid/core';
+import { getCellValue, isCellEditable, isColumnFormulaEnabled } from '@cobalt-grid/core';
 import type { BeforeCellChangeParams, BeforeCellChangeResult, InvalidEdits } from '../../hooks/cellEditGate.js';
 import type { EditChange } from '../../hooks/editFlow.js';
 import type { PasteResult, UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
@@ -177,7 +177,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
     // An option picked from a list is a value already
     const limit = (v: unknown) => limitColumnNumber(col as ColumnDef<unknown>, v);
     if (typeof value !== 'string' || col.searchable || col.loadOptions || col.dataType === 'select') return limit(coerce(col, value));
-    return limit(parseEntryText(value, row, col, enableFormulas, (text) => coerce(col, text)));
+    return limit(parseEntryText(value, row, col, isColumnFormulaEnabled(col, enableFormulas), (text) => coerce(col, text)));
   }, []);
 
   /** What a cell holds now, as the editor shows it: a formula as A1 text */
