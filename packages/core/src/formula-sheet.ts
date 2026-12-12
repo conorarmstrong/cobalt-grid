@@ -1,7 +1,7 @@
 import type { FormulaCellProvider, FormulaEngine } from './formula-engine.js';
 import { colIndexToLetter, colLetterToIndex } from './formula-refs.js';
 import { getCellValue } from './data-pipeline.js';
-import { CELL_SPAN, RecalcCache, diffCells } from './recalc-cache.js';
+import { type SheetEvaluator, sheetEvaluator } from './formula-sheet-slot.js';
 import type { ColumnDef, ColumnKey, GridRow, RowId } from './types.js';
 
 /**
@@ -312,9 +312,10 @@ export class FormulaSheet<T = Record<string, unknown>> {
   private loaded = new Map<string, { source: string; bound: string }>();
   private plain = new Map<string, boolean>();
   private aliases = new Map<string, RowId>();
-  private cache = new RecalcCache();
+  // Results and their cache arrive with the engine
+  private evaluator: SheetEvaluator<T> | null = null;
+  private resets = 0;
   private readonly incremental: boolean;
-  private functionsVersion = 0;
   private extend: ((base: FormulaCellProvider) => FormulaCellProvider) | undefined;
   private extended: FormulaCellProvider | null = null;
   private positional = false;
@@ -330,9 +331,26 @@ export class FormulaSheet<T = Record<string, unknown>> {
   /** Gives the sheet its evaluator, and reports every row as changed. */
   attachEngine(engine: FormulaEngine): void {
     this.engine = engine;
-    this.functionsVersion = engine.stats.functionsVersion;
     if (this.locale !== undefined) engine.setLocale(this.locale);
-    this.cache.reset();
+    // Making an engine leaves the evaluator in the slot
+    this.evaluator ??= sheetEvaluator()!<T>(
+      {
+        rows: () => this.rows,
+        cols: () => this.cols,
+        bound: (row, col) => this.boundFormula(row, col),
+        text: (bound) => this.dataText(bound),
+        frame: () => this.getFrame(),
+        provider: () => this.getProvider(),
+      },
+      this.incremental
+    );
+    this.evaluator.attach(engine);
+  }
+
+  /** Drops every cached result, and every row reads as changed. */
+  private reset(): void {
+    this.resets++;
+    this.evaluator?.reset();
   }
 
   /**
@@ -354,7 +372,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
     if (this.positional === on) return;
     this.positional = on;
     this.loaded.clear();
-    this.cache.reset();
+    this.reset();
   }
 
   private locale: string | undefined;
@@ -364,12 +382,12 @@ export class FormulaSheet<T = Record<string, unknown>> {
     if (this.locale === locale) return;
     this.locale = locale;
     this.engine?.setLocale(locale);
-    this.cache.reset();
+    this.reset();
   }
 
   /** A number for a row that changes when a formula result in it may have changed. */
   rowVersion(rowId: RowId): number {
-    return this.cache.rowVersion(rowId);
+    return this.resets + (this.evaluator?.rowVersion(rowId) ?? 0);
   }
 
   /** Sets the underlying data. Cheap when nothing changed. */
@@ -381,14 +399,8 @@ export class FormulaSheet<T = Record<string, unknown>> {
     this.cols = columns;
     this.provider = null;
     this.extended = null;
-    const changed = this.incremental && sameColumns ? diffCells(prevRows, rows, columns) : null;
-    if (changed === null) {
-      this.frame = null;
-      this.cache.reset();
-    } else {
-      // Same rows in the same places, so the index maps and bound text still hold
-      this.cache.invalidate(changed, (i) => rows[i]?.id);
-    }
+    // Without an evaluator nothing is cached, so only the index maps go
+    if (!this.evaluator?.dataChanged(prevRows, rows, columns, sameColumns)) this.frame = null;
   }
 
   /** Sets what the user sees: the visible rows in order and the visible columns in order. */
@@ -410,7 +422,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
     this.viewMaps = null;
     this.provider = null;
     this.extended = null;
-    this.cache.reset();
+    this.reset();
   }
 
   /**
@@ -420,7 +432,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
   setEpoch(version: number): void {
     if (version === this.epoch) return;
     this.epoch = version;
-    this.cache.reset();
+    this.reset();
   }
 
   /**
@@ -428,7 +440,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
    * cannot see has changed, such as another sheet or a value getter that reads outside the rows.
    */
   invalidateAll(): void {
-    this.cache.reset();
+    this.reset();
   }
 
   /** Lets a replaced row key find the row that now holds it */
@@ -556,7 +568,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
     this.frame = null;
     this.provider = null;
     this.extended = null;
-    this.cache.reset();
+    this.reset();
   }
 
   /**
@@ -590,7 +602,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
       const cols = this.cols;
       this.provider = {
         getRawCellValue: (r, c) => {
-          if (this.incremental && this.cache.servable(r * CELL_SPAN + c)) return this.cache.values.get(r * CELL_SPAN + c);
+          if (this.evaluator?.servable(r, c)) return this.evaluator.value(r, c);
           const row = rows[r];
           const col = cols[c];
           return row && col ? getCellValue(row, col) : undefined;
@@ -600,7 +612,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
           const col = cols[c];
           if (!row || !col) return undefined;
           // A cached result stands in for the formula, so a dependent reads it as a plain value
-          if (this.incremental && this.cache.servable(r * CELL_SPAN + c)) return undefined;
+          if (this.evaluator?.servable(r, c)) return undefined;
           const bound = this.boundFormula(row, col);
           return bound === undefined ? undefined : this.dataText(bound);
         },
@@ -614,62 +626,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
   evaluate(row: GridRow<T>, col: ColumnDef<T>): unknown {
     const bound = this.boundFormula(row, col);
     if (bound === undefined) return row.formulas?.[col.key] ?? getCellValue(row, col);
-    const engine = this.engine;
-    if (!engine) return FORMULA_PENDING;
-    if (engine.stats.functionsVersion !== this.functionsVersion) {
-      this.functionsVersion = engine.stats.functionsVersion;
-      this.cache.reset();
-    }
-    const frame = this.getFrame();
-    const origin = {
-      row: frame.rowIndex.get(String(row.id)) ?? -1,
-      col: frame.colIndex.get(col.key) ?? -1,
-    };
-    // A view can hold copies of the data rows, as tree data does. Read the data row they stand for,
-    // so the result is cached and its precedents are known.
-    const rawRow = origin.row >= 0 ? this.rows[origin.row] : undefined;
-    if (!this.incremental || origin.col < 0 || !rawRow || rawRow.id !== row.id) {
-      return engine.evaluate(this.dataText(bound), this.getProvider(), origin);
-    }
-    if (rawRow !== row && this.boundFormula(rawRow, col) !== bound) {
-      return engine.evaluate(this.dataText(bound), this.getProvider(), origin);
-    }
-    const key = origin.row * CELL_SPAN + origin.col;
-    if (this.cache.values.has(key)) return this.cache.values.get(key);
-    const stats = engine.stats;
-    const volatile = stats.volatile;
-    const unsafe = stats.unsafe;
-    const results = new Map<number, unknown>();
-    const value = engine.evaluate(this.dataText(bound), this.getProvider(), origin, new Set(), results);
-    // A cell that returned an array was collected as its first element only. Do not keep that
-    // as its value, since reading the cell directly gives the whole array.
-    const arrays = engine.arrayCells;
-    if (Array.isArray(value)) results.set(key, value);
-    const sawVolatile = stats.volatile !== volatile;
-    const sawUnsafe = stats.unsafe !== unsafe;
-    if (!sawVolatile && !sawUnsafe) this.recordPrecedents(engine, results.keys());
-    for (const k of arrays) if (k !== key) results.delete(k);
-    this.cache.store(results, sawVolatile, sawUnsafe);
-    return value;
-  }
-
-  /** Tells the graph what each newly evaluated formula reads. */
-  private recordPrecedents(engine: FormulaEngine, keys: Iterable<number>): void {
-    for (const k of keys) {
-      const r = Math.floor(k / CELL_SPAN);
-      const c = k - r * CELL_SPAN;
-      const row = this.rows[r];
-      const col = this.cols[c];
-      const bound = row && col ? this.boundFormula(row, col) : undefined;
-      if (bound === undefined) continue;
-      try {
-        const refs = engine.extractReferences(this.dataText(bound));
-        this.cache.setPrecedents(k, refs.cells, refs.ranges);
-      } catch {
-        // A formula that does not parse has no cells to read
-        this.cache.setPrecedents(k, [], []);
-      }
-    }
+    return this.evaluator ? this.evaluator.evaluate(row, col, bound) : FORMULA_PENDING;
   }
 
   /**

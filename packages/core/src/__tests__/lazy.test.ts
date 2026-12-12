@@ -80,3 +80,44 @@ describe('FormulaSheet with no engine', () => {
     expect(sheet.evaluate(rows[1]!, cols[1]!)).toBe(5);
   });
 });
+
+describe('FormulaSheet before the formulas part', () => {
+  it('waits for the part, then works results out and keeps them up to date', async () => {
+    vi.resetModules();
+    // The sheet alone, so nothing has made an engine yet
+    const { FormulaSheet: Sheet, FORMULA_PENDING: pending } = await import('../formula-sheet.js');
+    const { formulasPart: part } = await import('../internal/lazy-parts.js');
+    const cols = [{ key: 'a', title: 'A' }, { key: 'b', title: 'B' }];
+    let rows = [
+      { id: 'x', data: { a: 2, b: '=A1*10' } },
+      { id: 'y', data: { a: 3, b: '=SUM(A1:A2)' } },
+    ];
+    const sheet = new Sheet();
+    sheet.setData(rows, cols);
+    sheet.setView([rows[1]!, rows[0]!], cols);
+    expect(part.status()).toBe('idle');
+    expect(sheet.evaluate(rows[0]!, cols[1]!)).toBe(pending);
+    expect(sheet.evaluate(rows[1]!, cols[1]!)).toBe(pending);
+    expect(sheet.evaluate(rows[1]!, cols[0]!)).toBe(3);
+    // Typed against the sorted view, so A1 is row y
+    const typed = sheet.bind('=A1+1');
+    expect(typed).toBe('=[y|a]+1');
+    rows = [rows[0]!, { id: 'y', data: { a: 3, b: typed } }];
+    sheet.setData(rows, cols);
+    expect(sheet.display(rows[1]!, cols[1]!)).toBe('=A1+1');
+    const before = rows.map((r) => sheet.rowVersion(r.id));
+    const mod = await part.load();
+    sheet.attachEngine(new mod.FormulaEngine());
+    expect(rows.every((r, i) => sheet.rowVersion(r.id) !== before[i])).toBe(true);
+    expect(sheet.evaluate(rows[0]!, cols[1]!)).toBe(20);
+    expect(sheet.evaluate(rows[1]!, cols[1]!)).toBe(4);
+    // An edit reaches the cells that read it
+    const version = sheet.rowVersion('x');
+    rows = [{ id: 'x', data: { a: 5, b: '=A1*10' } }, rows[1]!];
+    sheet.setData(rows, cols);
+    expect(sheet.rowVersion('x')).not.toBe(version);
+    expect(sheet.evaluate(rows[0]!, cols[1]!)).toBe(50);
+    expect(sheet.evaluate(rows[1]!, cols[1]!)).toBe(4);
+    expect(sheet.dataProvider().getRawCellValue(0, 1)).toBe(50);
+  });
+});

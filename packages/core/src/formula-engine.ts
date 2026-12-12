@@ -13,6 +13,8 @@
  */
 import { isDayFirst, toWallClockMs } from './dates.js';
 import { FormulaError, isFormulaError, colLetterToIndex, parseCellRef, formatCellRef, cellKey, type FormulaErrorCode, type CellCoord } from './formula-refs.js';
+import { createSheetEvaluator } from './formula-sheet-eval.js';
+import { provideSheetEvaluator } from './formula-sheet-slot.js';
 
 export * from './formula-refs.js';
 
@@ -3039,6 +3041,11 @@ export class FormulaEngine {
    */
   public arrayCells: Set<number> = new Set();
   private collecting: Map<number, unknown> | null = null;
+
+  constructor() {
+    // A formula sheet finds its evaluator here, so the grid does not load it before formulas
+    provideSheetEvaluator(createSheetEvaluator);
+  }
 
   /** Pass `volatile: true` for a function whose result can change between calls with the same arguments. */
   public registerFunction(name: string, fn: FormulaFunction, options?: { volatile?: boolean }): void {
