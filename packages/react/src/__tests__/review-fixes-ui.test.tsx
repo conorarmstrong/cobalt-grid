@@ -80,6 +80,17 @@ describe('columns panel honours the column locks', () => {
     click(stopped.container.querySelector('.cg-sidebar-panel input[aria-label="Delta"]'));
     expect(stopped.api().state.hiddenColumns.has('d')).toBe(false);
   });
+
+  it('asks per column for Hide all and leaves out the ones refused', () => {
+    const calls: Array<{ colKey?: string }> = [];
+    const m = open({ onBeforeAction: (p) => { calls.push(p as { colKey?: string }); return (p as { colKey?: string }).colKey === 'a' ? false : undefined; } });
+    const hideAll = Array.from(m.container.querySelectorAll('.cg-columns-actions button')).find((b) => /hide all/i.test(b.textContent ?? ''));
+    click(hideAll ?? null);
+    expect(calls.map((c) => c.colKey)).toContain('d');
+    const hidden = m.api().state.hiddenColumns;
+    expect(hidden.has('a')).toBe(false);
+    expect(hidden.has('d')).toBe(true);
+  });
 });
 
 describe('Clear filters', () => {
@@ -171,5 +182,39 @@ describe('header component', () => {
     expect(m.api().state.sortModel).toHaveLength(0);
     click(m.container.querySelector('.cg-header-cell[data-col-key="b"]'));
     expect(m.api().state.sortModel).toHaveLength(1);
+  });
+});
+
+describe('drag select', () => {
+  it('still ends on mouseup after the rows change in the middle of the drag', () => {
+    const m = mount();
+    const cell = (ri: number, ci: number) => m.container.querySelector(`.cg-body [data-ri="${ri}"] [data-ci="${ci}"]`) as Element;
+    act(() => void cell(0, 0).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })));
+    // A live feed or a sort replaces the rows while the button is down
+    act(() => m.api().engine.setSortModel([{ colKey: 'a', direction: 'desc' }]));
+    act(() => void window.dispatchEvent(new MouseEvent('mouseup')));
+    act(() => void cell(3, 2).dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+    const range = m.api().state.selectionRanges[0];
+    expect(range.end).toEqual(range.start);
+  });
+});
+
+describe('aria-activedescendant', () => {
+  it('only points at a cell that is drawn', () => {
+    const rows = Array.from({ length: 500 }, (_, i) => ({ id: i + 1, a: `a${i}`, b: `b${i}`, c: `c${i}`, d: `d${i}` }));
+    const m = mount({ rows });
+    const vp = m.container.querySelector('.cg-viewport') as HTMLElement;
+    act(() => m.api().engine.setActiveCell({ rowIndex: 0, colIndex: 0 }));
+    const id = vp.getAttribute('aria-activedescendant');
+    expect(id).toBeTruthy();
+    expect(document.getElementById(id as string)).not.toBeNull();
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
+    act(() => {
+      vp.scrollTop = 12000;
+      vp.dispatchEvent(new Event('scroll', { bubbles: true }));
+    });
+    vi.unstubAllGlobals();
+    expect(m.container.querySelector('.cg-body [data-ri="0"]')).toBeNull();
+    expect(vp.hasAttribute('aria-activedescendant')).toBe(false);
   });
 });

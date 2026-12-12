@@ -391,6 +391,28 @@ describe('export menu', () => {
     expect(text).not.toContain('Alice');
     expect(text).not.toContain('Secret');
   });
+
+  it('asks onBeforeExport and onBeforeCopy before Copy as Markdown, and a no leaves the clipboard alone', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const copy = () => {
+      const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((e) => e.textContent === 'Copy as Markdown table')!;
+      return act(async () => {
+        item.click();
+      });
+    };
+    const onBeforeExport = vi.fn(() => false);
+    const a = mount({ onBeforeExport });
+    await openMenu(a);
+    await copy();
+    expect(onBeforeExport).toHaveBeenCalledTimes(1);
+    const onBeforeCopy = vi.fn(() => false);
+    const b = mount({ onBeforeCopy });
+    await openMenu(b);
+    await copy();
+    expect(onBeforeCopy).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining('Alice') }));
+    expect(writeText).not.toHaveBeenCalled();
+  });
 });
 
 describe('clipboardJson', () => {

@@ -11,25 +11,6 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 3. [Column definitions](#column-definitions)
 4. [Renderer, editor and menu types](#renderer-editor-and-menu-types)
 5. [CobaltGridApi and useCobaltGrid](#cobaltgridapi-and-usecobaltgrid)
-6. [Core data types](#core-data-types)
-7. [GridState](#gridstate)
-8. [GridEngine](#gridengine)
-9. [Server-side row model](#server-side-row-model)
-10. [Row transactions](#row-transactions)
-11. [Data pipeline helpers](#data-pipeline-helpers)
-12. [Input and output](#input-and-output)
-13. [HistoryManager](#historymanager)
-14. [AuditGovernanceManager](#auditgovernancemanager)
-15. [FormulaEngine](#formulaengine)
-16. [Spreadsheet helpers](#spreadsheet-helpers), [Sheet tools](#sheet-tools)
-17. [Views, plugins and AI helpers](#views-plugins-and-ai-helpers)
-18. [Migration converters](#migration-converters)
-19. [Standalone React components](#standalone-react-components)
-20. [Workbook](#workbook)
-21. [The custom element](#the-custom-element)
-22. [localeText keys](#localetext-keys)
-23. [Supporting core types](#supporting-core-types)
-24. [The sync package](#the-sync-package)
 6. [Panels, toolbar and tooltips](#panels-toolbar-and-tooltips)
 7. [Core data types](#core-data-types)
 8. [GridState](#gridstate)
@@ -41,7 +22,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 14. [HistoryManager](#historymanager)
 15. [AuditGovernanceManager](#auditgovernancemanager)
 16. [FormulaEngine](#formulaengine)
-17. [Spreadsheet helpers](#spreadsheet-helpers)
+17. [Spreadsheet helpers](#spreadsheet-helpers), [Sheet tools](#sheet-tools)
 18. [Views, plugins and AI helpers](#views-plugins-and-ai-helpers)
 19. [Migration converters](#migration-converters)
 20. [Standalone React components](#standalone-react-components)
@@ -1230,8 +1211,8 @@ A group is reported when it is on show both before and after the change, so a gr
 | `'columnMove'` | `colKey`, `targetKey`, `position` (`'before'` or `'after'`). | Dragging a header, the move keys. |
 | `'columnResize'` | `colKey`, and `width` for a key press. | A resize drag asks once, when it starts, without `width`. The resize keys ask for each step. Autosize from a handle double click or the column menu asks once for each column, without `width`. |
 | `'columnPin'` | `colKey`, `pinned`. | Column menu. |
-| `'columnVisibility'` | `colKey`, `visible`. | Column menu, columns panel. |
-| `'rowMove'` | `rowId`, `targetRowId`. | Dragging a row, with a mouse or a finger. |
+| `'columnVisibility'` | `colKey`, `visible`. | Column menu, columns panel including Show all and Hide all (asked once for each column), the group band collapse (asked for each column it hides or shows). A column you refuse stays as it is. |
+| `'rowMove'` | `rowId`, `targetRowId`. | Dragging a row, with a mouse or a finger, and Alt + Shift + Up or Down. Asked for each row that moves. Also asked for a drop on a group or a tree parent. |
 | `'checkAll'` | `colKey`, `checked`. | The check-all box of a column with `headerCheckAll`. The cell changes still go through `onBeforeCellChange`. |
 
 The toolbar and empty-grid Clear filters buttons ask as `'filter'`. Grouping by dragging to the panel and column group buttons do not ask.
@@ -3172,10 +3153,7 @@ The CSV download writes the computed value of a formula cell. `exportToCSV` itse
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `exportCutRows`, `exportCutCells` and `exportCutServer` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows`, `exportCutCells` and `exportCutServer` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pivotAreaFor`, `pivotMoveUp`, `pivotMoveDown` and `pivotFunctionFor` take `{field}`, `announcePivotMoved` takes `{field}` and `{area}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows` and `exportCutCells` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pivotAreaFor`, `pivotMoveUp`, `pivotMoveDown` and `pivotFunctionFor` take `{field}`, `announcePivotMoved` takes `{field}` and `{area}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows`, `exportCutCells` and `exportCutServer` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pivotAreaFor`, `pivotMoveUp`, `pivotMoveDown` and `pivotFunctionFor` take `{field}`, `announcePivotMoved` takes `{field}` and `{area}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
 
 `clearInput` names the clear button in the quick search, the floating filters (and their condition picker), the filter menu, the filters panel, the filter builder and the search boxes of the columns panels. It also shows in a replaced toolbar when the `search` item is used. It shows only while the box has text, and it empties the box through the same path as typing. A `localeText` object that leaves out `clearInput`, `checkAll` or `copyCell` falls back to the English text, as with any missing key.
 

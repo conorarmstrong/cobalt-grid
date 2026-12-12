@@ -89,6 +89,36 @@ describe('server-side rendering', () => {
     await act(async () => root.unmount());
   });
 
+  it('does not leave the grid hidden when persistState hydrates with the panels part already loaded', async () => {
+    const { panelsPart } = await import('../components/lazyParts');
+    // The server has not loaded the part, so its markup is hidden
+    const get = vi.spyOn(panelsPart, 'get').mockReturnValue(undefined);
+    const html = renderToString(<CobaltGrid<Row> rows={ROWS} columns={COLUMNS} persistState="ssr-test" />);
+    get.mockRestore();
+    expect(html).toContain('visibility:hidden');
+    const dom = new JSDOM(`<!doctype html><body><div id="root">${html}</div></body>`, { pretendToBeVisual: true });
+    const g = globalThis as Record<string, unknown>;
+    g.window = dom.window;
+    g.document = dom.window.document;
+    g.HTMLElement = dom.window.HTMLElement;
+    g.Node = dom.window.Node;
+    g.Element = dom.window.Element;
+    g.MutationObserver = dom.window.MutationObserver;
+    Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
+    g.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
+    g.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
+    g.IS_REACT_ACT_ENVIRONMENT = true;
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const container = dom.window.document.getElementById('root')!;
+    const root = await act(async () => hydrateRoot(container, <CobaltGrid<Row> rows={ROWS} columns={COLUMNS} persistState="ssr-test" />));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    spy.mockRestore();
+    expect((container.firstElementChild as HTMLElement).style.visibility).not.toBe('hidden');
+    await act(async () => root.unmount());
+  });
+
   it('renders the same markup and ids on every server render', () => {
     const a = renderToString(<CobaltGrid<Row> rows={ROWS} columns={COLUMNS} />);
     const b = renderToString(<CobaltGrid<Row> rows={ROWS} columns={COLUMNS} />);

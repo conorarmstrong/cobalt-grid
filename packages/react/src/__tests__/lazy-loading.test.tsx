@@ -83,6 +83,20 @@ describe('formulas', () => {
     expect(formulaCell(host).textContent).toBe('5');
   });
 
+  it('copy event puts the formula, not the loading mark, in the html flavor too', async () => {
+    const { React, core, lib, host, root } = await fresh();
+    vi.spyOn(core.formulasPart, 'request').mockImplementation(() => undefined);
+    const api = { current: null as import('../index').CobaltGridApi | null };
+    await React.act(async () => root.render(<lib.CobaltGrid rows={rows} columns={columns} apiRef={api as never} />));
+    await React.act(async () => api.current!.engine.setSelectionRanges([{ start: { rowIndex: 1, colIndex: 1 }, end: { rowIndex: 1, colIndex: 1 } }]));
+    const store: Record<string, string> = {};
+    const ev = new Event('copy', { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'clipboardData', { value: { setData: (t: string, v: string) => (store[t] = v), getData: () => '' } });
+    await React.act(async () => void host.querySelector('.cg-viewport')!.dispatchEvent(ev));
+    expect(store['text/html']).toContain('=A1+A2');
+    expect(store['text/html']).not.toContain('\u2026');
+  });
+
   it('copy as formulas while loading, and loadFormulas gives the engine', async () => {
     const { React, core, lib, root } = await fresh();
     vi.spyOn(core.formulasPart, 'request').mockImplementation(() => undefined);

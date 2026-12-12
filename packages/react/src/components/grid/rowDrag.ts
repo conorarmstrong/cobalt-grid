@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { GridEngine, GridRow, GridState, RowDropPosition, RowId } from '@cobalt-grid/core';
 import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import type { Translate } from './locale.js';
+import type { BeforeActionHandler } from './beforeAction.js';
 import { rowDragPart } from '../lazyParts.js';
 
 /** What `canRowDrop` is asked about a drop. */
@@ -80,6 +81,8 @@ export interface RowDragInput<T> {
   t: Translate;
   /** Puts the active cell on the row and scrolls to it */
   focusRow: (rowId: RowId) => void;
+  /** Asked for each row before it moves. `false` refuses the move. */
+  beforeAction?: BeforeActionHandler;
   /** Writes cells as one undo step, through the edit gate */
   commitEdits: UseCobaltGridResult<T>['commitCellEdits'];
 }

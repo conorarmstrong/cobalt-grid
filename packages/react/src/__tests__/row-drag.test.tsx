@@ -82,6 +82,24 @@ describe('row drag', () => {
     expect(order(m)).toBe('r2,r3,r4,r1,r5,r6,r7,r8');
   });
 
+  it('asks onBeforeAction for a row move by drag and by key, and a no stops it', () => {
+    const onBeforeAction = vi.fn(() => false);
+    const m = mount({ onBeforeAction });
+    const dt = newDt();
+    fire(handle(m.container, 0), 'dragstart', dt);
+    fire(row(m.container, 3), 'drop', dt, BEFORE);
+    expect(onBeforeAction).toHaveBeenCalledWith({ action: 'rowMove', rowId: 'r1', targetRowId: 'r4' });
+    expect(order(m)).toBe('r1,r2,r3,r4,r5,r6,r7,r8');
+    onBeforeAction.mockClear();
+    act(() => m.api().engine.setActiveCell({ rowIndex: 1, colIndex: 0 }));
+    const vp = m.container.querySelector('.cg-viewport') as HTMLElement;
+    act(() => {
+      vp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true, altKey: true, shiftKey: true }));
+    });
+    expect(onBeforeAction).toHaveBeenCalledWith({ action: 'rowMove', rowId: 'r2', targetRowId: 'r3' });
+    expect(order(m)).toBe('r1,r2,r3,r4,r5,r6,r7,r8');
+  });
+
   it('drags every selected row together and lands them after the target', () => {
     const onRowsMoved = vi.fn();
     const m = mount({ rowDragMultiple: true, onRowsMoved });

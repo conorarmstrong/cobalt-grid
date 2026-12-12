@@ -72,6 +72,24 @@ export function guardEngine<T>(engine: GridEngine<T>, getHandler: () => BeforeAc
       if (cached) return cached;
       const describe = typeof prop === 'string' ? guards[prop] : undefined;
       const wrapper = (...args: unknown[]) => {
+        // Bulk calls are asked once per column, and a column the app refuses is left out
+        if (prop === 'setColumnsHidden') {
+          const [keys, hidden] = args as [ColumnKey[], boolean];
+          const allowed = keys.filter((colKey) => ask({ action: 'columnVisibility', colKey, visible: !hidden }));
+          if (keys.length > 0 && allowed.length === 0) return undefined;
+          return (value as (...a: unknown[]) => unknown).apply(target, [allowed, hidden]);
+        }
+        // A whole new filter list is asked for each column whose filter it changes. One no refuses it all.
+        if (prop === 'setFilters') {
+          const [next] = args as [ColumnFilter[]];
+          const now = target.getState().filters;
+          const same = (a?: ColumnFilter, b?: ColumnFilter) => JSON.stringify(a) === JSON.stringify(b);
+          const keys = new Set([...now, ...next].map((f) => f.colKey));
+          for (const colKey of keys) {
+            const filter = next.find((f) => f.colKey === colKey);
+            if (!same(now.find((f) => f.colKey === colKey), filter) && !ask({ action: 'filter', colKey, filter: filter ?? null })) return undefined;
+          }
+        }
         // A read-only grid does not let its own controls move rows
         if (prop === 'moveRow' && target.getState().readOnly) return false;
         if (describe && !ask((describe as (...a: unknown[]) => BeforeActionParams)(...args))) return prop === 'moveRow' ? false : undefined;

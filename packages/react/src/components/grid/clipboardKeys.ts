@@ -62,7 +62,7 @@ export function useClipboardKeys(handlers: ClipboardKeyHandlers) {
           ? clip.write([
               new Item({
                 'text/plain': new Blob([data.text], { type: 'text/plain' }),
-                'text/html': new Blob([data.html], { type: 'text/html' }),
+                'text/html': new Blob([data.html ?? ''], { type: 'text/html' }),
               }),
             ])
           : plain();

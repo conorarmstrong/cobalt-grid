@@ -333,4 +333,27 @@ describe('controlled quickSearch and the toolbar box', () => {
     expect(g.engine.getState().quickSearch).toBe('');
     expect(input.value).toBe('');
   });
+
+  it('never writes the old text back into the box while the parent accepts a typed change', () => {
+    function Parent() {
+      const [q, setQ] = React.useState('');
+      return <CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} quickSearch={q} onQuickSearchChange={setQ} />;
+    }
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    live.push({ root, container });
+    act(() => root.render(<Parent />));
+    const input = container.querySelector('.cg-search-input') as HTMLInputElement;
+    const proto = HTMLInputElement.prototype;
+    const real = Object.getOwnPropertyDescriptor(proto, 'value')!;
+    const writes: string[] = [];
+    Object.defineProperty(input, 'value', { configurable: true, get: () => real.get!.call(input), set: (v: string) => (writes.push(v), real.set!.call(input, v)) });
+    act(() => {
+      real.set!.call(input, 'abc');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(writes).not.toContain('');
+    expect(input.value).toBe('abc');
+  });
 });

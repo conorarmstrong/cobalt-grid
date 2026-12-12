@@ -55,6 +55,22 @@ const choose = (label: string) =>
   });
 
 describe('pinning rows', () => {
+  it('takes the right click on a pinned row and opens the menu once the menus part has loaded', async () => {
+    const m = mount({ enableRowPinning: true });
+    act(() => void m.api().engine.pinRows(['r2'], 'top'));
+    const { menusPart } = await import('../components/lazyParts.js');
+    const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 });
+    // The setup preloads the parts, so hide the menus part for the click, as if it had not arrived
+    const hidden = vi.spyOn(menusPart, 'get').mockReturnValue(undefined);
+    act(() => void (m.container.querySelector('.cg-pinned-rows-top .cg-row') as Element).dispatchEvent(ev));
+    hidden.mockRestore();
+    expect(ev.defaultPrevented).toBe(true);
+    await act(async () => {
+      await menusPart.load();
+    });
+    expect(menuLabels()).toContain('Unpin row');
+  });
+
   it('offers no pin entries without enableRowPinning', () => {
     const m = mount();
     contextMenu(m.container.querySelector('.cg-body [data-ri="1"] [data-ci]') as Element);
