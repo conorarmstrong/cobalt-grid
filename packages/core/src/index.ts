@@ -24,6 +24,7 @@ export * from './history-rows.js';
 export * from './selection-stats.js';
 export * from './smart-fill.js';
 export * from './clipboard-matrix.js';
+export * from './clipboard-parse.js';
 export * from './range-values.js';
 export * from './move-address.js';
 export * from './aggregation.js';
