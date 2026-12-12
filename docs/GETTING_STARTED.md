@@ -323,7 +323,7 @@ Sorting, filtering and grouping use the stored value. A formula cell is sorted b
 
 ### Operators
 
-The engine has sixteen filter operators. A `ColumnFilter` is `{ colKey, operator, value?, valueTo?, caseSensitive? }`.
+The engine has seventeen filter operators. A `ColumnFilter` is `{ colKey, operator, value?, valueTo?, caseSensitive? }`.
 
 | Operator | Meaning | Offered in the column menu |
 | --- | --- | --- |

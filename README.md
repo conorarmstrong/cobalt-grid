@@ -95,7 +95,7 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte and HTMX
 
 - Pin left or right, resize, autosize to content, reorder by drag, flex sizing, column groups that collapse.
 - Multi-column sorting with natural text ordering.
-- Sixteen filter operators, set filters with search, floating filters that accept `>100`, `10..20` and `=exact`, compound AND and OR filters, and quick search across every column.
+- Seventeen filter operators, set filters with search, floating filters that accept `>100`, `10..20` and `=exact`, compound AND and OR filters, and quick search across every column.
 - Row selection with checkboxes and Shift ranges, row drag to reorder, pinned top and bottom rows, pagination.
 
 **Spreadsheet**
@@ -284,7 +284,7 @@ The packages run on Node 22 or later. The [support policy](docs/SUPPORT.md) list
 - The packages are not published to npm yet.
 - The `<cobalt-grid>` custom element has its own renderer. It has virtualisation, menus, filters, paging, range selection and every theme, but it lacks charts, row drag and some newer React options.
 - A reference to another sheet counts rows in that sheet's stored order. References within a sheet follow their records.
-- `INDIRECT` reads `A1` text only. There are no named ranges.
+- `INDIRECT` reads `A1` text only, not named ranges.
 - PDF export needs a TrueType font from you for text beyond Western European. It does not shape right-to-left or complex scripts.
 - Live data, workbooks and the custom element's new renderer have not been used in production.
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.

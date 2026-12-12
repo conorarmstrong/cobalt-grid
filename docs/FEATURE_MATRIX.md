@@ -154,7 +154,7 @@ Known limits of this check:
 
 | Feature | AG Grid edition | Cobalt Grid | Note | Plan |
 | --- | --- | --- | --- | --- |
-| Text, number and date column filters | Community | Partial | Sixteen operators. The built-in UI sets one condition per column. Two conditions joined by AND or OR need the engine. AG Grid allows two in the UI by default. | Proposed: filter menu UI for two conditions joined by AND or OR. Size: medium. |
+| Text, number and date column filters | Community | Partial | Seventeen operators. The built-in UI sets one condition per column. Two conditions joined by AND or OR need the engine. AG Grid allows two in the UI by default. | Proposed: filter menu UI for two conditions joined by AND or OR. Size: medium. |
 | Set filter | Enterprise | Partial | Value list with search and select all. It reads at most 5,000 distinct values and shows 400. No tree list. In server-side mode it lists only `options`. | Proposed: `getFilterValues` callback so the server-side set filter lists real distinct values. Size: medium. |
 | Multi filter | Enterprise | Missing |  | Not planned: one filter kind per column is enough. The compound filter joins conditions. |
 | Floating filters | Not confirmed | Supported | One input per column with a short syntax such as `>100` and `10..20`. | - |
