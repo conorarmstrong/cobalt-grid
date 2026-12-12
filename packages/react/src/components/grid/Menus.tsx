@@ -12,6 +12,7 @@ import { querySignature } from '@cobalt-grid/core/internal';
 import { totalMenuEntries } from './totalMenu.js';
 import { Icon, type IconName } from './icons.js';
 import { ClearButton } from './ClearButton.js';
+import { SearchBox, ShowHideAll, useColumnSearch } from './columnPanelParts.js';
 import { resolveFilterType } from './layout.js';
 import { ConditionEditor, type ConditionApi } from './ConditionEditor.js';
 import { FilterControl } from './FilterControls.js';
@@ -492,49 +493,11 @@ export interface ColumnsPanelProps<T> {
 }
 
 export function ColumnsPanel<T>({ engine, state, t }: ColumnsPanelProps<T>) {
-  const [search, setSearch] = useState('');
-  const ordered = useMemo(() => {
-    const byKey = new Map(state.columns.map((c) => [c.key, c] as const));
-    const out: ColumnDef<T>[] = [];
-    for (const key of state.columnOrder) {
-      const col = byKey.get(key);
-      if (col) {
-        out.push(col);
-        byKey.delete(key);
-      }
-    }
-    for (const col of byKey.values()) out.push(col);
-    return out;
-  }, [state.columns, state.columnOrder]);
-
-  const needle = search.trim().toLowerCase();
-  const shown = needle ? ordered.filter((c) => c.title.toLowerCase().includes(needle)) : ordered;
-
+  const { search, setSearch, shown } = useColumnSearch(state);
   return (
     <div className="cg-columns-panel">
-      <span className="cg-clearable">
-        <input
-          className="cg-input"
-          type="search"
-          value={search}
-          placeholder={t('searchColumns')}
-          aria-label={t('searchColumns')}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <ClearButton show={search !== ''} t={t} onClear={() => setSearch('')} />
-      </span>
-      <div className="cg-columns-actions">
-        <button type="button" className="cg-btn cg-btn-ghost" onClick={() => engine.setColumnsHidden(shown.filter(canHideColumn).map((c) => c.key), false)}>
-          {t('showAll')}
-        </button>
-        <button
-          type="button"
-          className="cg-btn cg-btn-ghost"
-          onClick={() => engine.setColumnsHidden(shown.slice(1).filter(canHideColumn).map((c) => c.key), true)}
-        >
-          {t('hideAll')}
-        </button>
-      </div>
+      <SearchBox value={search} onChange={setSearch} label="searchColumns" t={t} />
+      <ShowHideAll engine={engine} shown={shown} t={t} />
       <div className="cg-check-list">
         {shown.map((col) => {
           const explicit = state.pinnedColumns[col.key];

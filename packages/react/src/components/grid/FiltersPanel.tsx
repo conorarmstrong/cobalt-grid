@@ -3,7 +3,7 @@ import { filterConditions, type ColumnDef, type ColumnFilter, type GridEngine } 
 import { filterToText } from '@cobalt-grid/core/internal';
 import { useEngineState } from '../../hooks/useEngineState.js';
 import { FilterPanel } from './Menus.js';
-import { ClearButton } from './ClearButton.js';
+import { SearchBox } from './columnPanelParts.js';
 import { createTranslator, type LocaleText } from './locale.js';
 
 export interface FiltersPanelProps<T> {
@@ -47,28 +47,8 @@ export function FiltersPanel<T>({ engine, localeText, locale, className }: Filte
 
   return (
     <div className={`cg-filters-panel${className ? ` ${className}` : ''}`} role="region" aria-label={t('filter')}>
-      <span className="cg-clearable">
-        <input
-          className="cg-input"
-          type="search"
-          value={state.quickSearch}
-          placeholder={t('searchPlaceholder')}
-          aria-label={t('searchPlaceholder')}
-          onChange={(e) => engine.setQuickSearch(e.target.value)}
-        />
-        <ClearButton show={state.quickSearch !== ''} t={t} onClear={() => engine.setQuickSearch('')} />
-      </span>
-      <span className="cg-clearable">
-        <input
-          className="cg-input"
-          type="search"
-          value={search}
-          placeholder={t('searchColumns')}
-          aria-label={t('searchColumns')}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <ClearButton show={search !== ''} t={t} onClear={() => setSearch('')} />
-      </span>
+      <SearchBox value={state.quickSearch} onChange={(v) => engine.setQuickSearch(v)} label="searchPlaceholder" t={t} />
+      <SearchBox value={search} onChange={setSearch} label="searchColumns" t={t} />
       <div className="cg-filters-list">
         {columns.map((col) => {
           const mine = state.filters.filter((f) => f.colKey === col.key);
