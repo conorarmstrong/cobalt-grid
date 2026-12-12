@@ -181,6 +181,99 @@ describe('menus, charts and export', () => {
     expect(files[1]!.size).toBeGreaterThan(400);
   });
 
+  const catchFiles = () => {
+    const files: Blob[] = [];
+    URL.createObjectURL = vi.fn((b: Blob) => (files.push(b), 'blob:x')) as never;
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    return files;
+  };
+  const textOf = (blob: Blob) =>
+    new Promise<string>((done) => {
+      const r = new FileReader();
+      r.onload = () => done(String(r.result));
+      r.readAsText(blob);
+    });
+
+  it('an export before its part loads waits for it and writes the same file', async () => {
+    const { React, core, lib, parts, root } = await fresh();
+    await core.preload('formulas', 'export');
+    const files = catchFiles();
+    const api = { current: null as import('../index').CobaltGridApi | null };
+    await React.act(async () => root.render(<lib.CobaltGrid rows={rows} columns={columns} apiRef={api as never} />));
+    expect(parts.exportRunPart.get()).toBeUndefined();
+    let done: Promise<void> | undefined;
+    React.act(() => {
+      done = api.current!.exportAs('csv', 'first');
+    });
+    expect(files.length).toBe(0);
+    await React.act(() => done!);
+    expect(parts.exportRunPart.status()).toBe('ready');
+    // Once loaded, an export writes its file at once
+    React.act(() => void api.current!.exportAs('csv', 'second'));
+    expect(files.length).toBe(2);
+    expect(await textOf(files[0]!)).toBe(await textOf(files[1]!));
+    expect(await textOf(files[0]!)).toContain('3,5');
+  });
+
+  it('an export whose part cannot load says so and writes nothing', async () => {
+    const { React, lib, parts, host, root } = await fresh();
+    vi.spyOn(parts.exportRunPart, 'load').mockRejectedValue(new Error('offline'));
+    const files = catchFiles();
+    const api = { current: null as import('../index').CobaltGridApi | null };
+    await React.act(async () => root.render(<lib.CobaltGrid rows={rows} columns={columns} apiRef={api as never} />));
+    await React.act(() => api.current!.exportAs('csv'));
+    expect(files.length).toBe(0);
+    expect(host.querySelector('.cg-notice')?.textContent).toContain('could not be loaded');
+  });
+
+  it('an export does not run for a grid that has gone before its part arrives', async () => {
+    const { React, lib, parts, root } = await fresh();
+    const files = catchFiles();
+    const api = { current: null as import('../index').CobaltGridApi | null };
+    await React.act(async () => root.render(<lib.CobaltGrid rows={rows} columns={columns} apiRef={api as never} />));
+    const done = api.current!.exportAs('json');
+    await React.act(async () => root.unmount());
+    await done;
+    expect(parts.exportRunPart.status()).toBe('ready');
+    expect(files.length).toBe(0);
+  });
+
+  it('a cell menu opened before the menus load shows its items, the custom ones too, once they have', async () => {
+    const { React, lib, parts, host, root } = await fresh();
+    vi.spyOn(parts.menusPart, 'request').mockImplementation(() => undefined);
+    const getContextMenuItems = vi.fn(() => [{ key: 'mine', label: 'Mine', onSelect: () => undefined }]);
+    await React.act(async () => root.render(<lib.CobaltGrid rows={rows} columns={columns} getContextMenuItems={getContextMenuItems} />));
+    expect(parts.menusPart.get()).toBeUndefined();
+    await React.act(async () => {
+      host.querySelector('.cg-body [role="gridcell"]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    });
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await React.act(async () => {
+      await parts.menusPart.load();
+    });
+    const labels = [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent);
+    expect(labels.some((l) => l?.startsWith('Copy'))).toBe(true);
+    expect(labels.some((l) => l?.includes('CSV'))).toBe(true);
+    expect(labels).toContain('Mine');
+    expect(getContextMenuItems).toHaveBeenCalledWith(expect.objectContaining({ rowIndex: 0, colIndex: 0 }));
+  });
+
+  it('a cell menu that cannot load says so and opens nothing', async () => {
+    vi.doMock('../components/grid/Menus', () => {
+      throw new Error('offline');
+    });
+    const { React, lib, parts, host, root } = await fresh();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await React.act(async () => root.render(<lib.CobaltGrid rows={rows} columns={columns} />));
+    await React.act(async () => {
+      host.querySelector('.cg-body [role="gridcell"]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      await parts.menusPart.load().catch(() => undefined);
+    });
+    expect(host.querySelector('.cg-notice')?.textContent).toContain('could not be loaded');
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+
   it('a chart loads when it is opened', async () => {
     const { React, lib, parts, host, root } = await fresh();
     await React.act(async () => root.render(<lib.CobaltGrid rows={rows} columns={columns} />));

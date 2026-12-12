@@ -9,12 +9,10 @@ import {
   cellCopyText,
   coercePastedValue,
   isRichType,
-  type ServerFetchResult,
   formatCellValue,
   getCellValue,
   parseClipboardMatrix,
   isCellEditable,
-  labelTotalRows,
   resolveCellSpans,
   normalizeNumberText,
   toISODate,
@@ -49,7 +47,9 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
+import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
+import type { ExportHost } from './grid/exportRun.js';
+import type { PopupHost } from './grid/popupMenus.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
 import { heldBarPart } from './grid/heldBarPart.js';
 import { useRecordForm } from './grid/useRecordForm.js';
@@ -69,12 +69,12 @@ import { unreadableKey } from './grid/richColumns.js';
 import { columnsToToggle } from './grid/groupCollapse.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
 import { useHeaderFocus } from './grid/headerFocus.js';
-import { enterprisePart, exportPart, formulaBarText, formulasPart, percentToRatio, textPart } from '@cobalt-grid/core/internal';
+import { formulaBarText, formulasPart, percentToRatio, textPart } from '@cobalt-grid/core/internal';
 import { useSheetTools, type SheetToolProps } from '../hooks/useSheetTools.js';
 import { SheetDialogHost } from './grid/sheetDialogHost.js';
 import { FormulaRefsHost, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
-import { selectedRowRanges, selectedRowsText } from './grid/copyRows.js';
+import { selectedRowsText } from './grid/copyRows.js';
 import { fillDownExtent, fillFromEdge } from './grid/fillRules.js';
 import { writeClipboardText } from '@cobalt-grid/core/internal';
 import type {
@@ -82,7 +82,7 @@ import type {
   DeleteBeforeParams,
   PasteBeforeParams,
 } from './grid/clipboardHooks.js';
-import { chooseExport, type ExportEventParams, type ExportOptions } from './grid/exportSelection.js';
+import type { ExportEventParams, ExportOptions } from './grid/exportSelection.js';
 import { Notice, useNotice, type NoticeAction } from './grid/notice.js';
 import type { MenuEntry } from './grid/Menus.js';
 import { Icon } from './grid/icons.js';
@@ -583,52 +583,10 @@ const THEME_ROW_HEIGHT: Partial<Record<CobaltGridTheme, number>> = { 'compact-te
 const MAX_STATS_CELLS = 250_000;
 const MAX_VIEWPORT_PX = 8192;
 
-/** An XLSX export with more rows than this is written in chunks, when it asks for nothing the chunked writer leaves out. */
-const STREAM_XLSX_ROWS = 50_000;
-/** True when `options` asks for something that only the one-piece XLSX writer honours. */
-function needsOnePieceXlsx(options: ExportOptions): boolean {
-  const on = (v: unknown) => v === true || typeof v === 'function';
-  const some = (v: unknown) => Array.isArray(v) && v.length > 0;
-  return (
-    on(options.mergeCells) ||
-    on(options.hyperlinks) ||
-    on(options.images) ||
-    on(options.groupHeaders) ||
-    on(options.columnOutline) ||
-    (typeof options.freezeColumns === 'number' && options.freezeColumns > 0) ||
-    some(options.prependRows) ||
-    some(options.appendRows)
-  );
-}
-
-function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function isFormField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON' || target.isContentEditable;
-}
-
-/** A table as Markdown. The writer loads with the text part, which the export menu asks for when it opens. */
-function markdownOf<T>(rows: GridRow<T>[], columns: ColumnDef<T>[]): Promise<string> {
-  return textPart.load().then((m) => m.exportToMarkdown(rows, columns));
-}
-
-/** The CSV and JSON writers, once `textPart` has loaded */
-function texts() {
-  return textPart.get() as NonNullable<ReturnType<typeof textPart.get>>;
-}
-
-/** The Excel and PDF writers, once `exportPart` has loaded */
-function writers() {
-  return exportPart.get() as NonNullable<ReturnType<typeof exportPart.get>>;
 }
 
 /** Root classes for the stripe and line switches. Nothing is added while a prop is unset. */
@@ -638,17 +596,6 @@ function lineClasses(p: { stripedRows?: boolean; showRowLines?: boolean; showCol
 
 const densityKey = (d: 'compact' | 'standard' | 'comfortable') =>
   d === 'compact' ? 'densityCompact' : d === 'comfortable' ? 'densityComfortable' : 'densityStandard';
-
-function holdsFormula<T>(state: GridState<T>): boolean {
-  return state.processedRows.some(
-    (row) =>
-      row?.data != null &&
-      state.visibleColumns.some((col) => {
-        const v = row.formulas?.[col.key] ?? getCellValue(row, col);
-        return typeof v === 'string' && v.startsWith('=');
-      })
-  );
-}
 
 const loadStatus = (): LazyStatus => 'idle';
 
@@ -849,6 +796,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [popover, setPopover] = useState<PopoverState<T>>(null);
   useEffect(() => {
     if (popover?.kind === 'export') textPart.request();
+    if (popover?.kind === 'export' || popover?.kind === 'context') exportRunPart.request();
   }, [popover?.kind]);
   const [chartState, setChartState] = useState<{ open: boolean; type: ChartType }>({ open: false, type: 'bar' });
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -891,7 +839,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   useSyncExternalStore(menusPart.subscribe, menusPart.status, loadStatus);
   useSyncExternalStore(chartPart.subscribe, chartPart.status, loadStatus);
   const menus = menusPart.get();
-  const IntegratedChart = chartPart.get()?.IntegratedChart;
+  const chartRuntime = chartPart.get();
+  const IntegratedChart = chartRuntime?.IntegratedChart;
   // Touch input has loaded by the time `touch` is true, and brings the handles with it
   const TouchHandles = touchPart.get()?.TouchHandles;
   const formulaStatus = hook.formulaStatus;
@@ -1510,167 +1459,43 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [fitContent, haveRows, autoSizeColumns]);
 
   // ---------- Export ----------
-  const formulasRef = useRef(true);
-  formulasRef.current = props.enableFormulas !== false;
   const exportStreamingRef = useRef(false);
-  const exportNow = useCallback((format: ExportFormat, options: ExportOptions = {}, fetched?: ServerFetchResult<T>) => {
-    // A chunked file is still being written, so a second export waits for the user to ask again
-    if (exportStreamingRef.current) return;
-    const s = stateRef.current;
-    const chosen = chooseExport(s, options);
-    const rows = fetched ? fetched.rows : chosen.rows;
-    let cols = chosen.columns;
-    const base = options.filename ?? 'grid-export';
-    const cut: string[] = [];
-    // The pinned grand total is part of a CSV or XLSX file that holds every row, as the first or last row
-    const grand = (options.rows ?? 'all') === 'all' ? s.pinnedTopRows.concat(s.pinnedBottomRows).find((r) => r.total === 'grand') : undefined;
-    const grandRow = grand && (format === 'csv' || format === 'xlsx') ? { ...grand, kind: 'group' as const } : undefined;
-    // skipRow runs first, so the A1 references in formulas are worked out for the rows that are in the file
-    let input = rows;
-    let keepGrand = true;
-    if (options.skipRow) {
-      const all = grandRow ? (grand!.kind === 'pinned-top' ? [grandRow, ...rows] : [...rows, grandRow]) : rows;
-      const kept = (exportPart.get() ?? textPart.get())!.shapeExport(all, cols, { skipRow: options.skipRow }, format).rows;
-      keepGrand = !grandRow || kept.includes(grandRow);
-      input = grandRow ? kept.filter((r) => r !== grandRow) : kept;
-    }
-    // A CSV holds values, so formulas go out as what they compute. They are read before they become A1 text.
-    const body = format === 'csv' ? valuesForExport(input, cols) : prepareRowsForExport(input, cols);
-    const withGrand =
-      grandRow && keepGrand
-        ? grand!.kind === 'pinned-top'
-          ? [grandRow, ...body]
-          : [...body, grandRow]
-        : body;
-    let sheetRows = labelTotalRows(withGrand, cols);
-    // processCell is given what a formula computes. A cell it leaves as it is stays a formula in XLSX.
-    const userCell = options.processCell;
-    let shape: { processCell?: ExportOptions['processCell'] } | undefined;
-    if (userCell || options.skipRow) {
-      const computed = userCell && format !== 'csv' ? new Map(valuesForExport(input, cols).map((r) => [r.id, r])) : undefined;
-      shape = {
-        processCell: userCell
-          ? (p) => {
-              const evaluated = computed?.get(p.row.id);
-              const shown = evaluated ? getCellValue(evaluated, p.column) : p.value;
-              const out = userCell({ ...p, value: shown });
-              return Object.is(out, shown) ? p.value : out;
-            }
-          : undefined,
-      };
-    }
-    const started = (exportPart.get() ?? textPart.get())!.startExport(format, options, sheetRows, cols, base, props, shape);
-    if (!started) return;
-    sheetRows = started.rows;
-    cols = started.columns;
-    // Server rows that are not loaded are not in the file
-    if (fetched) {
-      if (!fetched.complete) cut.push(t('exportCutServer', { n: rows.length.toLocaleString() }));
-    } else if (s.serverSide.enabled && (options.rows ?? 'all') === 'all' && (rows.length < s.filteredRowCount || s.serverSide.moreRows)) {
-      cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() + (s.serverSide.moreRows ? '+' : '') }));
-    }
-    if (format === 'csv') {
-      downloadBlob(new Blob([texts().exportToCSV(sheetRows, cols, { formatted: true, bom: true })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
-    } else if (format === 'json') {
-      downloadBlob(new Blob([texts().exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
-    } else if (format === 'xlsx') {
-      const xlsxOptions = {
-        sheetName: t('exportSheetName'),
-        formulas: formulasRef.current ? ('safe' as const) : ('none' as const),
-        ...options,
-        onTruncate: (info: { rowsDropped: number; cellsTruncated: number }) => {
-          if (info.rowsDropped > 0) cut.push(t('exportCutRows', { n: info.rowsDropped.toLocaleString() }));
-          if (info.cellsTruncated > 0) cut.push(t('exportCutCells', { n: info.cellsTruncated.toLocaleString() }));
-        },
-      };
-      const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      if (sheetRows.length > STREAM_XLSX_ROWS && !needsOnePieceXlsx(options)) {
-        // Past this size the sheet is written in chunks, so it never exists as one string
-        let outline = 0;
-        for (const r of sheetRows) outline = Math.max(outline, Math.min(7, r.depth ?? 0));
-        const chunks: Uint8Array[] = [];
-        exportStreamingRef.current = true;
-        void (async () => {
-          let n = 0;
-          for await (const chunk of writers().exportToXlsxStream(sheetRows, cols, { ...xlsxOptions, maxOutlineLevel: outline })) {
-            chunks.push(chunk);
-            // Let the page draw now and then
-            if (++n % 16 === 0) await new Promise((done) => setTimeout(done));
-          }
-          downloadBlob(new Blob(chunks as BlobPart[], { type: xlsxType }), `${base}.xlsx`);
-          started.finish();
-          if (cut.length > 0) showNotice(cut.join(' '));
-        })()
-          .catch((e: unknown) => showNotice(e instanceof Error ? e.message : String(e)))
-          .finally(() => {
-            exportStreamingRef.current = false;
-          });
-        return;
-      }
-      const bytes = writers().exportToXlsxBytes(sheetRows, cols, xlsxOptions);
-      downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: xlsxType }), `${base}.xlsx`);
-    } else {
-      const bytes = writers().exportToPdfBytes(sheetRows, cols, t('exportTitle'), {
-        pageSize: writers().pdfPageSizeForLocale(engine.getFormat().locale),
-        pageLabel: (page, pages) => t('pdfPage', { page, pages }),
-        truncatedLabel: (shown, total) => t('pdfTruncated', { shown, total }),
-      });
-      downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${base}.pdf`);
-    }
-    started.finish();
-    if (cut.length > 0) showNotice(cut.join(' '));
-  }, [engine, prepareRowsForExport, props, showNotice, t, valuesForExport]);
-
-  const exportAllRef = useRef(exportAllFromServer);
-  exportAllRef.current = exportAllFromServer;
-  const exportNowRef = useRef(exportNow);
-  exportNowRef.current = exportNow;
   const exportFetchingRef = useRef(false);
-  const exportAs = useCallback(async (format: ExportFormat, filenameOrOptions?: string | ExportOptions) => {
+  const exportHost = useRef<ExportHost<T>>(null as unknown as ExportHost<T>);
+  exportHost.current = {
+    engine,
+    state: () => stateRef.current,
+    props,
+    t,
+    showNotice,
+    dismissNotice,
+    prepareRowsForExport,
+    valuesForExport,
+    formulas: props.enableFormulas !== false,
+    formulaEngine: Boolean(hook.formulaEngine),
+    exportAllFromServer,
+    streaming: exportStreamingRef,
+    fetching: exportFetchingRef,
+  };
+  const exportAlive = useRef(true);
+  useEffect(() => {
+    exportAlive.current = true;
+    return () => { exportAlive.current = false; };
+  }, []);
+  // The writing of files is a part that loads on the first export, unless the grid has gone by then
+  const exportAs = useCallback((format: ExportFormat, filenameOrOptions?: string | ExportOptions): Promise<void> => {
     const options: ExportOptions = typeof filenameOrOptions === 'string' ? { filename: filenameOrOptions } : filenameOrOptions ?? {};
     if (options.rows === 'selected' && stateRef.current.selectedRowIds.size === 0) {
       showNotice(t('exportNoneSelected'));
-      return;
+      return Promise.resolve();
     }
-    const loads: Promise<unknown>[] = [];
-    if ((format === 'xlsx' || format === 'pdf') && !exportPart.get()) loads.push(exportPart.load());
-    if ((format === 'csv' || format === 'json') && !textPart.get()) loads.push(textPart.load());
-    // A CSV holds the results of formulas, so it needs them worked out. So does a processCell, which is given them.
-    if ((format === 'csv' || options.processCell) && formulasRef.current && !hookRef.current.formulaEngine && holdsFormula(stateRef.current)) {
-      loads.push(formulasPart.load());
-    }
-    if (loads.length > 0) {
-      try {
-        await Promise.all(loads);
-        // The grid has drawn again by now, with its formulas worked out
-        await new Promise((done) => setTimeout(done));
-      } catch {
-        showNotice(t('loadFailed'));
-        return;
-      }
-    }
-    let fetched: ServerFetchResult<T> | undefined;
-    if (stateRef.current.serverSide.enabled && (options.rows ?? 'all') === 'all' && (options.allFromServer ?? exportAllRef.current)) {
-      if (exportFetchingRef.current) return;
-      exportFetchingRef.current = true;
-      showNotice(t('exportFetching'));
-      let failed = false;
-      try {
-        fetched = await engine.fetchServerRows({ maxRows: options.maxRows, signal: options.signal, onProgress: options.onProgress });
-      } catch (err) {
-        if (!(err instanceof Error && err.name === 'AbortError')) {
-          failed = true;
-          showNotice(`${t('loadError')}: ${err instanceof Error ? err.message : String(err)}`);
-        }
-        return;
-      } finally {
-        exportFetchingRef.current = false;
-        // The fetching notice goes on success and on abort, and an error notice stays
-        if (!failed) dismissNotice();
-      }
-    }
-    exportNowRef.current(format, options, fetched);
-  }, [engine, showNotice, dismissNotice, t]);
+    const run = exportRunPart.get();
+    if (run) return run.exportAs(exportHost, format, options);
+    return exportRunPart.load().then(
+      (m) => (exportAlive.current ? m.exportAs(exportHost, format, options) : undefined),
+      () => { if (exportAlive.current) showNotice(t('loadFailed')); }
+    );
+  }, [showNotice, t]);
 
   // ---------- Panels: full screen, side bar, tooltips, saved layout ----------
   const fullScreen = useFullScreen(rootRef, enableFullScreen);
@@ -2692,52 +2517,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rects, ranges, getEvaluatedValue, state.dataVersion]);
 
-  const chartModel = useMemo<{ data: ChartDatum[]; series: ChartSeries[]; format?: ChartFormat }>(() => {
+  const chartModel = useMemo<{ data: ChartDatum[]; series: ChartSeries[]; format?: (value: number, series: number, index?: number) => string }>(() => {
     const empty = { data: [], series: [] };
-    if (!chartState.open) return empty;
-    const cols = state.visibleColumns;
-    let rowFrom = 0;
-    let rowTo = Math.min(state.visibleRows.length, 24) - 1;
-    let labelIdx = cols.findIndex((c) => !c.dataType || c.dataType === 'text' || c.dataType === 'badge' || c.dataType === 'select');
-    let valueIdx = cols.findIndex((c) => isNumericColumn(c));
-    let valueIdxs = valueIdx === -1 ? [] : [valueIdx];
-    if (currentRect && (currentRect.r1 > currentRect.r0 || currentRect.c1 > currentRect.c0)) {
-      rowFrom = currentRect.r0;
-      rowTo = Math.min(currentRect.r1, currentRect.r0 + 23);
-      valueIdxs = [];
-      for (let c = currentRect.c0; c <= currentRect.c1; c++) {
-        if (isNumericColumn(cols[c])) valueIdxs.push(c);
-      }
-      valueIdxs = valueIdxs.slice(0, 8);
-      valueIdx = valueIdxs.length ? valueIdxs[0] : -1;
-      for (let c = currentRect.c0; c <= currentRect.c1; c++) {
-        if (!isNumericColumn(cols[c]) && cols[c].dataType !== 'sparkline') {
-          labelIdx = c;
-          break;
-        }
-      }
-    }
-    if (valueIdx === -1) return empty;
-    if (labelIdx === -1) labelIdx = 0;
-    const out: ChartDatum[] = [];
-    const rowsAt: GridRow<T>[] = [];
-    const extra: number[][] = valueIdxs.map(() => []);
-    for (let r = rowFrom; r <= rowTo; r++) {
-      const row = state.visibleRows[r];
-      if (!row || row.kind === 'detail') continue;
-      const val = Number(getEvaluatedValue(r, valueIdx));
-      const label = row.kind === 'group' ? row.groupValue : getEvaluatedValue(r, labelIdx);
-      out.push({ label: String(label ?? t('rowLabel', { n: r + 1 })), value: Number.isNaN(val) ? 0 : val });
-      rowsAt.push(row);
-      valueIdxs.forEach((vi, k) => {
-        const n = Number(getEvaluatedValue(r, vi));
-        extra[k].push(Number.isNaN(n) ? 0 : n);
-      });
-    }
-    const series = valueIdxs.length > 1 ? valueIdxs.map((vi, k) => ({ name: cols[vi].title, values: extra[k] })) : [];
-    const valueCols = (valueIdxs.length ? valueIdxs : [valueIdx]).map((i) => cols[i]);
-    return { data: out, series, format: chartFormat(valueCols, rowsAt) };
-  }, [chartState.open, state.visibleRows, state.visibleColumns, getEvaluatedValue, currentRect, t]);
+    if (!chartState.open || !chartRuntime) return empty;
+    return chartRuntime.chartModel(state.visibleRows, state.visibleColumns, currentRect, getEvaluatedValue, t) ?? empty;
+  }, [chartState.open, chartRuntime, state.visibleRows, state.visibleColumns, getEvaluatedValue, currentRect, t]);
 
   // ---------- Render rows ----------
   const slotCount = Math.max(8, Math.ceil((rowRange.items.length + 2) / 8) * 8);
@@ -2840,118 +2624,30 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     return ok;
   };
 
-  const buildContextItems = (rowIndex: number, colIndex: number): MenuEntry[] => {
-    const s = stateRef.current;
-    const range: CellRange =
-      s.selectionRanges[s.selectionRanges.length - 1] ?? {
-        start: { rowIndex, colIndex },
-        end: { rowIndex, colIndex },
-      };
-    const write = (text: string) => {
-      void copyText(text);
-    };
-    const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
-    const k = (letter: string) => (isMac ? `⌘${letter}` : `Ctrl+${letter}`);
-    const items: MenuEntry[] = [
-      {
-        key: 'copy',
-        label: t('copy'),
-        icon: 'copy',
-        shortcut: k('C'),
-        onSelect: () => {
-          const text = clipboardText(range, 'copy');
-          if (text !== null) write(text);
-        },
-      },
-      {
-        key: 'copyWithHeaders',
-        label: t('copyWithHeaders'),
-        onSelect: () => {
-          const text = clipboardText(range, 'copy', true);
-          if (text !== null) write(text);
-        },
-      },
-      ...(selectedRowRanges(s).length > 0
-        ? [{ key: 'copyRows', label: t('copyRows'), onSelect: () => void copySelectedRowsRef.current(false) }]
-        : []),
-      {
-        key: 'cut',
-        label: t('cut'),
-        icon: 'cut',
-        shortcut: k('X'),
-        onSelect: () => {
-          const text = clipboardText(range, 'cut');
-          if (text === null) return;
-          // Only clear once the clipboard holds the data
-          void copyText(text).then((ok) => {
-            if (ok) clearRanges([range], 'Cut', 'cut');
-          });
-        },
-      },
-      {
-        key: 'paste',
-        label: t('paste'),
-        icon: 'paste',
-        shortcut: k('V'),
-        onSelect: () => {
-          void withClipboard((c) => c.readText().then((text) => pasteText(text)));
-        },
-      },
-      { key: 'clearCells', label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => deleteCells(s.selectionRanges) },
-    ];
-    const menuRow = s.visibleRows[rowIndex];
-    const sse = s.serverSide.enabled ? engine.serverEditing() : null;
-    if (!s.readOnly && menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && (!sse || sse.add || sse.remove)) {
-      // A flat server-side grid passes the row's place in the result. Grouped, the server decides.
-      const rawAt = sse ? (s.grouping.columns.length > 0 ? -1 : rowIndex) : s.rawRows.findIndex((r) => r.id === menuRow.id);
-      const doomed = s.selectedRowIds.has(menuRow.id) ? Array.from(s.selectedRowIds) : [menuRow.id];
-      items.push({ kind: 'separator', key: 'separatorRows' });
-      if (!sse || sse.add) {
-        items.push(
-          { key: 'insertRowAbove', label: t('insertRowAbove'), onSelect: () => insertRow(rawAt) },
-          { key: 'insertRowBelow', label: t('insertRowBelow'), onSelect: () => insertRow(rawAt < 0 ? rawAt : rawAt + 1) }
-        );
-      }
-      if (!sse || sse.remove) items.push({ key: 'deleteRows', label: t('deleteRows'), icon: 'trash', onSelect: () => deleteRows(doomed) });
-      const pins = menusPart.get()?.pinMenuItems({ engine, props, t }, menuRow, s.selectedRowIds) ?? [];
-      if (pins.length > 0) items.push({ kind: 'separator', key: 'separatorPins' }, ...pins);
-    }
-    const pivotColumn = s.visibleColumns[colIndex];
-    if (onPivotDrillDown && s.pivot.enabled && menuRow && pivotColumn) {
-      const records = enterprisePart.get()?.getPivotRecords(menuRow, pivotColumn) ?? [];
-      if (records.length > 0) {
-        items.push(
-          { kind: 'separator', key: 'separatorPivot' },
-          { key: 'pivotShowRecords', label: t('pivotShowRecords'), onSelect: () => onPivotDrillDown({ row: menuRow, column: pivotColumn, records, api }) }
-        );
-      }
-    }
-    if (enableCharts) {
-      items.push({ kind: 'separator', key: 'separatorChart' }, { key: 'chartRange', label: t('chartRange'), icon: 'chart', onSelect: () => setChartState({ open: true, type: 'bar' }) });
-    }
-    items.push(
-      { kind: 'separator', key: 'separatorExport' },
-      { key: 'exportXlsx', label: `${t('export')} ${t('exportXlsx')}`, icon: 'download', onSelect: () => exportAs('xlsx') },
-      { key: 'exportCsv', label: `${t('export')} ${t('exportCsv')}`, onSelect: () => exportAs('csv') }
-    );
-    items.push(...sheet.contextItems(rowIndex, colIndex));
-    if (getContextMenuItems) {
-      const extra = getContextMenuItems({
-        row: s.visibleRows[rowIndex],
-        column: s.visibleColumns[colIndex],
-        rowIndex,
-        colIndex,
-        api,
-      });
-      if (extra.length > 0) items.push({ kind: 'separator', key: 'separatorCustom' }, ...extra);
-    }
-    if (contextMenuItems) {
-      return contextMenuItems(
-        { row: s.visibleRows[rowIndex], column: s.visibleColumns[colIndex], rowIndex, colIndex, api },
-        items
-      );
-    }
-    return items;
+  // What the cell menu and the export menu act on. Their entries load with the menus.
+  const popupHost: PopupHost<T> = {
+    engine,
+    state,
+    latest: () => stateRef.current,
+    props,
+    api,
+    t,
+    copyText,
+    clipboardText,
+    copySelectedRows: (headers) => copySelectedRowsRef.current(headers),
+    clearRanges,
+    withClipboard,
+    pasteText,
+    deleteCells,
+    insertRow,
+    deleteRows,
+    openChart: enableCharts ? () => setChartState({ open: true, type: 'bar' }) : null,
+    exportAs,
+    sheetItems: sheet.contextItems,
+    getContextMenuItems,
+    contextMenuItems,
+    onPivotDrillDown,
+    prepareRowsForExport,
   };
 
   // The hovered column is marked in the DOM, so a pointer move draws no row again
@@ -3348,7 +3044,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {menus && popover?.kind === 'context' && (
         <menus.Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} returnFocus={focusGrid}>
           <menus.MenuList
-            items={buildContextItems(popover.rowIndex, popover.colIndex)}
+            items={menus.contextItems(popupHost, popover.rowIndex, popover.colIndex)}
             onDone={() => {
               closePopover();
               focusGrid();
@@ -3364,38 +3060,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {menus && popover?.kind === 'export' && (
         <menus.Popover dir={direction} x={popover.x} y={popover.y} alignRight onClose={closePopover} themeClass={themeClass} themeStyle={style} label={t('export')} returnFocus={() => (popover.opener?.isConnected ? popover.opener.focus() : focusGrid())}>
           <menus.MenuList
-            items={[
-              { label: t('exportXlsx'), icon: 'download', onSelect: () => exportAs('xlsx') },
-              { label: t('exportCsv'), onSelect: () => exportAs('csv') },
-              { label: t('exportJson'), onSelect: () => exportAs('json') },
-              { label: t('exportPdf'), onSelect: () => exportAs('pdf') },
-              { kind: 'separator' },
-              {
-                label: t('copyMarkdown'),
-                icon: 'copy',
-                onSelect: () => {
-                  const chosen = chooseExport(stateRef.current);
-                  void markdownOf(prepareRowsForExport(chosen.rows, chosen.columns), chosen.columns).then(copyText);
-                },
-              },
-              ...(state.selectedRowIds.size > 0
-                ? [
-                    { kind: 'separator' as const },
-                    { label: `${t('exportSelectedRows')}: ${t('exportXlsx')}`, icon: 'download' as const, onSelect: () => exportAs('xlsx', { rows: 'selected' }) },
-                    { label: `${t('exportSelectedRows')}: ${t('exportCsv')}`, onSelect: () => exportAs('csv', { rows: 'selected' }) },
-                    { label: `${t('exportSelectedRows')}: ${t('exportJson')}`, onSelect: () => exportAs('json', { rows: 'selected' }) },
-                    { label: `${t('exportSelectedRows')}: ${t('exportPdf')}`, onSelect: () => exportAs('pdf', { rows: 'selected' }) },
-                    {
-                      label: t('copySelectedMarkdown'),
-                      icon: 'copy' as const,
-                      onSelect: () => {
-                        const chosen = chooseExport(stateRef.current, { rows: 'selected' });
-                        void markdownOf(prepareRowsForExport(chosen.rows, chosen.columns), chosen.columns).then(copyText);
-                      },
-                    },
-                  ]
-                : []),
-            ]}
+            items={menus.exportItems(popupHost)}
             onDone={closePopover}
           />
         </menus.Popover>
@@ -3431,28 +3096,6 @@ function Overlay({
   const content = render ? render(kind, children) : children;
   if (content === null || content === undefined || content === false) return null;
   return <div {...rest}>{content}</div>;
-}
-
-// ==================== CHART FORMAT ====================
-
-type ChartFormat = (value: number, series: number, index?: number) => string;
-
-/**
- * Chart text in the format of the column each series comes from. Currency and
- * percent columns, and columns with decimals or a valueFormatter, show as the
- * grid shows them. Other columns return undefined so the chart uses the locale.
- */
-function chartFormat<T>(cols: ColumnDef<T>[], rows: GridRow<T>[]): ChartFormat | undefined {
-  const own = (c: ColumnDef<T>) =>
-    c.valueFormatter || c.dataType === 'currency' || c.dataType === 'percent' || c.decimals !== undefined;
-  if (!cols.some(own)) return undefined;
-  return (value, series, index) => {
-    const col = cols[Math.min(series, cols.length - 1)];
-    if (!own(col)) return value.toLocaleString(col.locale);
-    // An axis tick belongs to no row, so a valueFormatter is not run for it
-    const useFormatter = index !== undefined;
-    return formatCellValue(value, rows[index ?? 0], useFormatter ? col : { ...col, valueFormatter: undefined });
-  };
 }
 
 // ==================== STATUS BAR ====================
