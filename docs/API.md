@@ -2363,7 +2363,7 @@ Undo and redo stacks of cell mutations. It records and returns entries. It does 
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| `constructor` | `(maxDepth?: number)` | Default 100. Minimum 1. |
+| `constructor` | `(maxDepth?: number, onChange?: () => void)` | `maxDepth` defaults to 100, minimum 1. `onChange` runs when undo or redo changes the stacks without returning a step to apply, or when a step is put back. `GridEngine` uses it to notify subscribers. |
 | `push` | `(label: string, mutations: CellMutation[]) => HistoryEntry \| null` | Adds an entry and clears the redo stack. Returns `null` for an empty list. The oldest entry is dropped past `maxDepth`. |
 | `undo` | `(isStale?: StaleCheck) => HistoryEntry \| null` | Pops the latest entry and moves it to the redo stack. With `isStale`, mutations it flags are left out of the entry and listed in `entry.dropped`. An entry left with no mutations is not offered for redo. |
 | `redo` | `(isStale?: StaleCheck) => HistoryEntry \| null` | The reverse. |
@@ -2374,7 +2374,8 @@ Undo and redo stacks of cell mutations. It records and returns entries. It does 
 
 | `pushRows` | `(label: string, rowChanges: RowChange[], mutations?: CellMutation[]) => HistoryEntry \| null` | Adds a step made of row adds, removes or moves, with any cell edits that go with it. Returns `null` for an empty list. |
 | `pushAction` | `(label: string, action: HistoryAction) => HistoryEntry` | Adds a step that is not about cells or rows, such as merging cells. `HistoryAction` is `{ undo: () => void; redo: () => void }`. The caller runs `entry.action.undo()` or `.redo()` after `undo()` or `redo()` returns the entry. The React grid does this for merges and notes. |
-| `onUndo`, `onRedo` | `(listener: HistoryEventListener) => () => void` | Subscribe to undo or redo events. `HistoryEventListener` is `(event: HistoryEvent) => void`, where `HistoryEvent` is `{ direction: 'undo' \| 'redo'; entry: HistoryEntry; isAction: boolean; undoCount: number; redoCount: number }`. |
+| `cancelUndo`, `cancelRedo` | `(entry: HistoryEntry) => void` | Puts a step back where it was before `undo()` or `redo()` returned it. Call it when applying the step fails. The grids do this when a custom action throws, then rethrow. |
+| `onUndo`, `onRedo` | `(listener: HistoryEventListener) => () => void` | Subscribe to undo or redo events. A listener that throws does not stop the others, and its error is rethrown in a microtask. `HistoryEventListener` is `(event: HistoryEvent) => void`, where `HistoryEvent` is `{ direction: 'undo' \| 'redo'; entry: HistoryEntry; isAction: boolean; undoCount: number; redoCount: number }`. |
 
 `HistoryEntry` is `{ id, label, timestamp, mutations: CellMutation[], rowChanges?: RowChange[], stamp?, dropped? }`. `stamp` is a value from `engine.trackExternalChanges`. `StaleCheck` is `(mutation: CellMutation, entry: HistoryEntry) => boolean`. `RowChange` is `{ kind: 'add' \| 'remove', row: GridRow, index: number, prev?: RowId \| null, next?: RowId \| null }` or `{ kind: 'move', rowId, fromIndex, toIndex }`. Indexes are positions in `rawRows`: after the change for adds, before it for removes. `prev` and `next` are the keys of the nearest rows beside the change that were not part of it, `null` at an edge. `replaceRowId` also rewrites rows and neighbour keys held in `rowChanges`.
 

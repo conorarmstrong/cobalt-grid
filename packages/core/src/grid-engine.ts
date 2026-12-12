@@ -1396,12 +1396,13 @@ export class GridEngine<T = Record<string, unknown>> {
     const source = s.hiddenRowIds.size > 0 ? rows.filter((r) => !s.hiddenRowIds.has(r.id)) : rows;
     const filtered = applyFilters(source, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
     const t = s.treeData;
-    if (!t.enabled || !t.filterMode || t.filterMode === 'strict') return filtered;
+    const treeFilter = t.enabled && t.filterMode && t.filterMode !== 'strict' ? this.#pipelineHooks.find((h) => h.treeFilter)?.treeFilter : undefined;
+    if (!treeFilter) return filtered;
     // Tree filter modes need the whole tree, so match every row, then keep those asked about
     const all = s.hiddenRowIds.size > 0 ? s.rawRows.filter((r) => !s.hiddenRowIds.has(r.id)) : s.rawRows;
     const matched = applyFilters(all, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
     const keep = new Set<RowId>();
-    for (const r of expandTreeFilterMatches(all, matched, t)) keep.add(r.id);
+    for (const r of treeFilter(all, matched, t)) keep.add(r.id);
     return source.filter((r) => keep.has(r.id));
   }
 
