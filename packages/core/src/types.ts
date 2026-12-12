@@ -285,6 +285,13 @@ export interface ColumnDef<T = Record<string, unknown>> {
   /** Wrap long text onto several lines instead of cutting it with an ellipsis */
   wrapText?: boolean;
   /**
+   * Show a check-all box in the header of a `boolean` column. It sets every editable cell of the
+   * filtered rows, as one undo step. It shows a mixed state when some are checked.
+   */
+  headerCheckAll?: boolean;
+  /** Show a small button in each cell that copies the cell to the clipboard */
+  copyButton?: boolean;
+  /**
    * Size each row to fit this column's content. Implies `wrapText` unless `wrapText` is
    * `false`. The grid option `autoHeight` does the same for every wrapping column.
    */

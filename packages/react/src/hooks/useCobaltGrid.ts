@@ -157,6 +157,7 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   /**
    * Writes several cells, possibly of one row, as one undoable step and one `onCellValueChanged`.
    * `confirm` sees what will be written and can refuse the whole step by returning false.
+   * `source` is what `onBeforeCellChange` is told. It is `rowEdit` unless given.
    */
   commitCellEdits: (
     edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[],

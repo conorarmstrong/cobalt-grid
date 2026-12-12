@@ -362,6 +362,11 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   enableFillHandle?: boolean;
   /** Ctrl or Cmd+F opens a find bar over the grid, and `api.find` works. It highlights matches and hides no rows. */
   enableFind?: boolean;
+  /**
+   * Tint the cells and header of the column under the pointer, with `--cg-col-hover`. It adds a
+   * class to the DOM and does not draw any row again.
+   */
+  highlightHoveredColumn?: boolean;
   /** Row height in px. Defaults follow the theme (28 for compact-terminal, 36 otherwise). */
   rowHeight?: number;
   /** How large the sheet is drawn, from `0.5` to `2`. `1` is full size. Toolbars and menus keep their size. */
@@ -685,6 +690,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     enableFillHandle = true,
     clipboardJson,
     enableFind = false,
+    highlightHoveredColumn = false,
     rowHeight,
     zoom: zoomProp,
     defaultZoom = 1,
@@ -808,6 +814,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     prepareRowsForExport,
     valuesForExport,
     commitCellEdit,
+    commitCellEdits,
     applySmartFill,
     copyRangeToTSV,
     pasteMatrixAt,
@@ -2006,6 +2013,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.renderFullWidthRow = props.renderFullWidthRow;
   rowCtx.measureDetail = state.masterDetail.autoDetailHeight ? (id, h) => engine.setDetailHeight(id, h) : undefined;
   rowCtx.toggleRowSelected = rowSelect.toggle;
+  rowCtx.copyCell = (rowIndex, colIndex) => {
+    const cell = { rowIndex, colIndex };
+    const text = clipboardText({ start: cell, end: cell }, 'copy');
+    if (text !== null) void copyText(text);
+  };
   rowCtx.setCellValue = (row, col, value) => void commitCellEdit(row.id, col.key, value, 'Cell Edit', 'toggle');
   rowCtx.onRowDragStart = rowDrag.start;
   rowCtx.rowDraggable = rowDrag.canDrag;
@@ -2037,6 +2049,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.rtl = rtl;
   headerCtx.selectAllCells = rowNumbersApi.selectAllCells;
   headerCtx.selectColumn = selectColumnOnHeaderClick ? columnSelectApi.selectColumn : undefined;
+  headerCtx.checkAll = (col, checked) => {
+    const s = stateRef.current;
+    if (beforeActionRef.current?.({ action: 'checkAll', colKey: col.key, checked }) === false) return;
+    // A server-side grid takes edits only when its source can
+    if (s.serverSide.enabled && !s.serverSide.editable) return;
+    const edits = s.processedRows
+      .filter((r) => (r.kind ?? 'data') === 'data' && !r.total && isCellEditable(col, r, s.treeData) && Boolean(getCellValue(r, col)) !== checked)
+      .map((r) => ({ rowId: r.id, colKey: col.key, value: checked }));
+    if (edits.length > 0) commitCellEdits(edits, 'Cell Edit', undefined, 'toggle');
+  };
   headerCtx.autoSize = (key) => autoSizeAsked([key]);
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
@@ -2914,6 +2936,34 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     return items;
   };
+
+  // The hovered column is marked in the DOM, so a pointer move draws no row again
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!highlightHoveredColumn || !root) return;
+    let col = '';
+    const mark = (next: string) => {
+      if (next === col) return;
+      for (const el of Array.from(root.querySelectorAll('.cg-col-hover'))) el.classList.remove('cg-col-hover');
+      col = next;
+      if (!col) return;
+      for (const el of Array.from(root.querySelectorAll(`.cg-header-cell[data-col-key][aria-colindex="${col}"], .cg-cell[data-ci][aria-colindex="${col}"]`))) {
+        el.classList.add('cg-col-hover');
+      }
+    };
+    const over = (e: MouseEvent) => {
+      const cell = (e.target as Element).closest?.('.cg-header-cell[data-col-key], .cg-cell[data-ci]');
+      mark(cell?.getAttribute('aria-colindex') ?? '');
+    };
+    const out = () => mark('');
+    root.addEventListener('mouseover', over);
+    root.addEventListener('mouseleave', out);
+    return () => {
+      root.removeEventListener('mouseover', over);
+      root.removeEventListener('mouseleave', out);
+      mark('');
+    };
+  }, [highlightHoveredColumn]);
 
   const activeAddressLabel = state.activeCell
     ? `${colIndexToLetter(state.activeCell.colIndex)}${state.activeCell.rowIndex + 1}`

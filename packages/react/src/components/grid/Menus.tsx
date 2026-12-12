@@ -11,6 +11,7 @@ import {
 import { querySignature } from '@cobalt-grid/core/internal';
 import { totalMenuEntries } from './totalMenu.js';
 import { Icon, type IconName } from './icons.js';
+import { ClearButton } from './ClearButton.js';
 import { resolveFilterType } from './layout.js';
 import { ConditionEditor, type ConditionApi } from './ConditionEditor.js';
 import { FilterControl } from './FilterControls.js';
@@ -362,15 +363,18 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
         )
       ) : (
         <div className="cg-filter-values">
-          <input
-            className="cg-input"
-            type="search"
-            value={search}
-            autoFocus
-            placeholder={t('filterSearchValues')}
-            aria-label={t('filterSearchValues')}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          <span className="cg-clearable">
+            <input
+              className="cg-input"
+              type="search"
+              value={search}
+              autoFocus
+              placeholder={t('filterSearchValues')}
+              aria-label={t('filterSearchValues')}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <ClearButton show={search !== ''} t={t} onClear={() => setSearch('')} />
+          </span>
           <label className="cg-check-row cg-check-row-all">
             <input
               type="checkbox"
@@ -508,14 +512,17 @@ export function ColumnsPanel<T>({ engine, state, t }: ColumnsPanelProps<T>) {
 
   return (
     <div className="cg-columns-panel">
-      <input
-        className="cg-input"
-        type="search"
-        value={search}
-        placeholder={t('searchColumns')}
-        aria-label={t('searchColumns')}
-        onChange={(e) => setSearch(e.target.value)}
-      />
+      <span className="cg-clearable">
+        <input
+          className="cg-input"
+          type="search"
+          value={search}
+          placeholder={t('searchColumns')}
+          aria-label={t('searchColumns')}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <ClearButton show={search !== ''} t={t} onClear={() => setSearch('')} />
+      </span>
       <div className="cg-columns-actions">
         <button type="button" className="cg-btn cg-btn-ghost" onClick={() => engine.setColumnsHidden(shown.filter(canHideColumn).map((c) => c.key), false)}>
           {t('showAll')}

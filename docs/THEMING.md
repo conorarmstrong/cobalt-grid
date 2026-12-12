@@ -84,6 +84,7 @@ All variables are declared on `.cg-vars`. The "Default" column shows the obsidia
 | `--cg-group-bg` | `#121620` | Group rows. |
 | `--cg-row-stripe` | `#0d1016` | Background of odd rows. |
 | `--cg-row-hover` | `#151923` | Row, button and header hover. |
+| `--cg-col-hover` | `var(--cg-row-hover)` | The header and cells of the column under the pointer, with the grid option `highlightHoveredColumn`. Set it to give the column its own tint. |
 | `--cg-row-selected` | `#171d33` | Rows selected with the checkbox. |
 | `--cg-backdrop` | `none` | A `backdrop-filter` value for the root. `liquid-glass` sets `blur(22px) saturate(160%)`. |
 | `--cg-shadow` | `0 14px 40px rgba(0,0,0,0.5), ...` | Shadow of popovers. |

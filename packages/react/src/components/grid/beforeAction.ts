@@ -30,7 +30,9 @@ export type BeforeActionParams =
     }
   | { action: 'columnPin'; colKey: ColumnKey; pinned: PinPosition }
   | { action: 'columnVisibility'; colKey: ColumnKey; visible: boolean }
-  | { action: 'rowMove'; rowId: RowId; targetRowId: RowId };
+  | { action: 'rowMove'; rowId: RowId; targetRowId: RowId }
+  /** The check-all box in a boolean column's header, from `headerCheckAll`. `checked` is what it will set. */
+  | { action: 'checkAll'; colKey: ColumnKey; checked: boolean };
 
 export type BeforeActionHandler = (params: BeforeActionParams) => boolean | void;
 

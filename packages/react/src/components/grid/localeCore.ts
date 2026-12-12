@@ -6,6 +6,9 @@
 export const CORE_LOCALE_TEXT = {
   searchPlaceholder: 'Search all columns',
   clearFilters: 'Clear filters',
+  clearInput: 'Clear',
+  checkAll: 'Check all',
+  copyCell: 'Copy cell',
   undo: 'Undo',
   redo: 'Redo',
   chart: 'Chart',

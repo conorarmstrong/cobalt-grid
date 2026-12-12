@@ -7,6 +7,9 @@ import type { LocaleText } from '../components/grid/locale.js';
 export const tr: LocaleText = {
   searchPlaceholder: 'Tüm sütunlarda ara',
   clearFilters: 'Filtreleri temizle',
+  clearInput: 'Temizle',
+  checkAll: 'Tümünü işaretle',
+  copyCell: 'Hücreyi kopyala',
   undo: 'Geri al',
   redo: 'Yinele',
   chart: 'Grafik',

@@ -7,6 +7,9 @@ import type { LocaleText } from '../components/grid/locale.js';
 export const ko: LocaleText = {
   searchPlaceholder: '모든 열에서 검색',
   clearFilters: '필터 지우기',
+  clearInput: '지우기',
+  checkAll: '모두 선택',
+  copyCell: '셀 복사',
   undo: '실행 취소',
   redo: '다시 실행',
   chart: '차트',
