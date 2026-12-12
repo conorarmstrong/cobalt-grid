@@ -457,11 +457,12 @@ export class GridEngine<T = Record<string, unknown>> {
       },
       totals: { groupTotals: options.groupTotals ?? null, grandTotal: options.grandTotal ?? null },
     };
-    if (options.ignoreAccents || options.searchOptions || options.externalFilter) {
+    if (options.ignoreAccents || options.searchOptions || options.externalFilter || options.isBlank) {
       this.#state.filterOptions = {
         ignoreAccents: options.ignoreAccents,
         search: options.searchOptions,
         external: options.externalFilter,
+        isBlank: options.isBlank,
       };
     }
 
@@ -2738,18 +2739,28 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   /** Changes how filters and quick search match, then filters again. Leave a setting out to go back to its default. */
-  public setFilterOptions(options: { ignoreAccents?: boolean; searchOptions?: QuickSearchOptions; externalFilter?: ((row: GridRow<T>) => boolean) | null }): void {
+  public setFilterOptions(options: {
+    ignoreAccents?: boolean;
+    searchOptions?: QuickSearchOptions;
+    externalFilter?: ((row: GridRow<T>) => boolean) | null;
+    isBlank?: ((value: unknown) => boolean) | null;
+  }): void {
     const prev = this.#state.filterOptions;
     const next: FilterRowsOptions<T> = {
       ignoreAccents: options.ignoreAccents,
       search: options.searchOptions,
       external: options.externalFilter,
+      isBlank: options.isBlank ?? undefined,
     };
     const same = prev
-      ? prev.ignoreAccents === next.ignoreAccents && prev.search === next.search && prev.external === next.external
-      : !next.ignoreAccents && !next.search && !next.external;
+      ? prev.ignoreAccents === next.ignoreAccents &&
+        prev.search === next.search &&
+        prev.external === next.external &&
+        prev.isBlank === next.isBlank
+      : !next.ignoreAccents && !next.search && !next.external && !next.isBlank;
     if (same) return;
-    this.#state.filterOptions = next.ignoreAccents || next.search || next.external ? next : undefined;
+    this.#state.filterOptions =
+      next.ignoreAccents || next.search || next.external || next.isBlank ? next : undefined;
     this.#state.pagination = { ...this.#state.pagination, pageIndex: 0 };
     this.recompute(true);
   }
@@ -2758,6 +2769,14 @@ export class GridEngine<T = Record<string, unknown>> {
   public refreshExternalFilter(): void {
     const prev = this.#state.filterOptions;
     if (!prev?.external) return;
+    this.#state.filterOptions = { ...prev };
+    this.recompute(true);
+  }
+
+  /** Re-runs filters and facets with the current filter options without resetting pagination. */
+  public refreshFilters(): void {
+    const prev = this.#state.filterOptions;
+    if (!prev) return;
     this.#state.filterOptions = { ...prev };
     this.recompute(true);
   }

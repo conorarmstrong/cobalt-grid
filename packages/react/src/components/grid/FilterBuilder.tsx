@@ -45,7 +45,7 @@ export function FilterBuilder<T>({ engine, localeText, className }: FilterBuilde
 
   const choicesFor = (col: ColumnDef<T>): OperatorChoice[] => {
     const type = resolveFilterType(col);
-    return operatorChoices(col, type === 'number' ? NUMBER_OPS : type === 'date' ? DATE_OPS : TEXT_OPS, t);
+    return operatorChoices(col, type === 'number' || type === 'bigint' ? NUMBER_OPS : type === 'date' ? DATE_OPS : TEXT_OPS, t);
   };
   const isPercentCol = (col: ColumnDef<T> | undefined) => col?.dataType === 'percent' && resolveFilterType(col) === 'number';
   const textOf = (colKey: string, v: unknown) => (isPercentCol(byKey.get(colKey)) && typeof v === 'number' ? percentBoxText(v) : String(v));
@@ -121,7 +121,7 @@ export function FilterBuilder<T>({ engine, localeText, className }: FilterBuilde
   const renderValue = (c: BuilderCondition, col: ColumnDef<T> | undefined, choice: OperatorChoice | undefined) => {
     if (choice?.valueless) return null;
     const type = col ? resolveFilterType(col) : 'text';
-    const inputType = col?.dataType === 'time' ? 'time' : col?.dataType === 'bigint' ? 'text' : type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
+    const inputType = col?.dataType === 'time' ? 'time' : type === 'bigint' ? 'text' : type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
     const label = col ? `${t('filter')} ${col.title}` : t('filter');
     if (choice?.relative) {
       return (

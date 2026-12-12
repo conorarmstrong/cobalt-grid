@@ -100,7 +100,7 @@ export function ConditionEditor<T>({ column, engine, state, t, choices, inputTyp
   const [logic, setLogic] = useState<'AND' | 'OR'>(() => (existing?.extraLogic === 'OR' ? 'OR' : 'AND'));
   const dirty = useRef(false);
   const isDateTime = column.dataType === 'datetime';
-  const inputMode = column.dataType === 'bigint' ? ('numeric' as const) : undefined;
+  const inputMode = column.dataType === 'bigint' || column.filterType === 'bigint' ? ('numeric' as const) : undefined;
 
   useEffect(() => {
     if (!dirty.current || manual) return;

@@ -16,7 +16,19 @@ import {
 import { maskText, tagsText } from './cell-content.js';
 import { assertOptionsObject } from './internal/options-guard.js';
 import { MAX_REGEX_TEXT, regexRefusal, type RegexRefusal } from './regex-safety.js';
-import { foldAccents, isRelativeDate, matchesTerms, parseSearchTerms, relativeDateRange, type FilterEnv } from './filter-match.js';
+import {
+  compareBigIntToNumber,
+  compareNumericValues,
+  foldAccents,
+  isRelativeDate,
+  isSafeIntegerBigInt,
+  matchesTerms,
+  parseExactBigInt,
+  parseSearchTerms,
+  relativeDateRange,
+  resolveIsBlank,
+  type FilterEnv,
+} from './filter-match.js';
 import { getFieldValue } from './field-path.js';
 import type {
   ColumnDef,
@@ -195,6 +207,7 @@ export function filterValueKey<T>(v: unknown, column: ColumnDef<T>): unknown {
     default:
       break;
   }
+  if (column.filterType === 'bigint') return readBigInt(v, column.locale)?.toString() ?? v;
   return v instanceof Date ? `\u0000d${v.getTime()}` : v;
 }
 
@@ -218,8 +231,8 @@ export function foldCase(text: string, locale?: string): string {
 
 export type RowPredicate<T = Record<string, unknown>> = (row: GridRow<T>) => boolean;
 
-function isEmptyValue(raw: unknown): boolean {
-  return raw === null || raw === undefined || raw === '';
+function isBigIntFilterColumn<T>(column: ColumnDef<T>): boolean {
+  return column.dataType === 'bigint' || column.filterType === 'bigint';
 }
 
 /** How a filter reads a value as a number. A date column compares calendar days, so a Date at local midnight equals its ISO text. */
@@ -320,8 +333,15 @@ function validateCondition<T>(filter: ColumnFilter, columns: ReadonlyArray<Colum
   }
   if (filter.operator === 'relative' && !isRelativeDate(filter.value)) return 'unknownRelativeDate';
   if (filter.operator === 'between') {
-    const comparable = filterComparable(filter, column);
-    if (comparable(filter.value) === null || comparable(filter.valueTo) === null) return 'unreadableBetween';
+    if (isBigIntFilterColumn(column)) {
+      if (readBigInt(filter.value, column.locale) === null || readBigInt(filter.valueTo, column.locale) === null) {
+        return 'unreadableBetween';
+      }
+    } else {
+      const comparable = filterComparable(filter, column);
+      const validBound = (v: unknown) => typeof v === 'bigint' || comparable(v) !== null;
+      if (!validBound(filter.value) || !validBound(filter.valueTo)) return 'unreadableBetween';
+    }
   }
   return null;
 }
@@ -387,24 +407,41 @@ export function compileColumnFilter<T = Record<string, unknown>>(
     };
   }
 
-  if (op === 'isEmpty') return (row) => isEmptyValue(getCellValue(row, column));
-  if (op === 'isNotEmpty') return (row) => !isEmptyValue(getCellValue(row, column));
+  const isBlank = resolveIsBlank(column, env);
+
+  if (op === 'isEmpty') return (row) => isBlank(getCellValue(row, column));
+  if (op === 'isNotEmpty') return (row) => !isBlank(getCellValue(row, column));
 
   if (op === 'in' || op === 'notIn') {
     const list = Array.isArray(filter.value) ? filter.value : [filter.value];
     const keyOf = (v: unknown) => filterValueKey(v, column);
     const set = new Set<unknown>(list.map(keyOf));
-    const matchesEmpty = set.has(null) || set.has(undefined) || set.has('');
+    const matchesEmpty = list.some((v) => isBlank(v)) || set.has(null) || set.has(undefined) || set.has('');
+    const bigCol = isBigIntFilterColumn(column);
+    const hasBigIntInSet = !bigCol && list.some((v) => typeof v === 'bigint');
     const negate = op === 'notIn';
     return (row) => {
       const raw = getCellValue(row, column);
-      const hit = isEmptyValue(raw) ? matchesEmpty : set.has(keyOf(raw));
+      let hit: boolean;
+      if (isBlank(raw)) {
+        hit = matchesEmpty;
+      } else {
+        hit = set.has(keyOf(raw));
+        if (!hit && !bigCol) {
+          if (typeof raw === 'bigint') {
+            hit = set.has(raw.toString()) || (isSafeIntegerBigInt(raw) && set.has(Number(raw)));
+          } else if (hasBigIntInSet) {
+            const b = parseExactBigInt(raw);
+            if (b !== null) hit = set.has(b);
+          }
+        }
+      }
       return negate ? !hit : hit;
     };
   }
 
-  if (column.dataType === 'bigint') {
-    const exact = compileBigIntFilter(filter, column);
+  if (isBigIntFilterColumn(column)) {
+    const exact = compileBigIntFilter(filter, column, isBlank);
     if (exact) return exact;
   }
 
@@ -419,14 +456,32 @@ export function compileColumnFilter<T = Record<string, unknown>>(
   const str = (raw: unknown) => fold(cellText(raw, column));
   const comparable = filterComparable(filter, column);
   const numTarget = comparable(filter.value);
+  const isTemporal = column.dataType === 'date' || column.dataType === 'datetime' || column.dataType === 'time';
+  const exactBigTarget = isTemporal ? null : parseExactBigInt(filter.value);
+  const preferBigInt =
+    typeof filter.value === 'bigint' || (exactBigTarget !== null && !isSafeIntegerBigInt(exactBigTarget));
 
   const numeric = (
     cmpNum: (a: number, b: number) => boolean,
-    cmpStr: (a: string, b: string) => boolean
+    cmpStr: (a: string, b: string) => boolean,
+    cmpOrd: (ord: -1 | 0 | 1) => boolean
   ): RowPredicate<T> => {
     return (row) => {
       const raw = getCellValue(row, column);
-      if (isEmptyValue(raw)) return false;
+      if (isBlank(raw)) return false;
+      if (typeof raw === 'bigint' || preferBigInt) {
+        const lhs: bigint | number | null =
+          typeof raw === 'bigint'
+            ? raw
+            : typeof raw === 'number'
+              ? Number.isNaN(raw) ? null : raw
+              : parseExactBigInt(raw) ?? comparable(raw);
+        const rhs: bigint | number | null = preferBigInt ? exactBigTarget : exactBigTarget ?? numTarget;
+        if (lhs !== null && rhs !== null) {
+          const ord = compareNumericValues(lhs, rhs);
+          if (ord !== null) return cmpOrd(ord);
+        }
+      }
       if (numTarget !== null) {
         const n = comparable(raw);
         if (n !== null) return cmpNum(n, numTarget);
@@ -439,61 +494,104 @@ export function compileColumnFilter<T = Record<string, unknown>>(
     case 'contains':
       return (row) => {
         const raw = getCellValue(row, column);
-        return !isEmptyValue(raw) && str(raw).includes(target);
+        return !isBlank(raw) && str(raw).includes(target);
       };
     case 'notContains':
       return (row) => {
         const raw = getCellValue(row, column);
-        return !isEmptyValue(raw) && !str(raw).includes(target);
+        return !isBlank(raw) && !str(raw).includes(target);
       };
     case 'startsWith':
       return (row) => {
         const raw = getCellValue(row, column);
-        return !isEmptyValue(raw) && str(raw).startsWith(target);
+        return !isBlank(raw) && str(raw).startsWith(target);
       };
     case 'endsWith':
       return (row) => {
         const raw = getCellValue(row, column);
-        return !isEmptyValue(raw) && str(raw).endsWith(target);
+        return !isBlank(raw) && str(raw).endsWith(target);
       };
     case 'equals':
       return numeric(
         (a, b) => a === b,
-        (a, b) => a === b
+        (a, b) => a === b,
+        (ord) => ord === 0
       );
     case 'notEquals':
       return numeric(
         (a, b) => a !== b,
-        (a, b) => a !== b
+        (a, b) => a !== b,
+        (ord) => ord !== 0
       );
     case 'gt':
       return numeric(
         (a, b) => a > b,
-        (a, b) => a > b
+        (a, b) => a > b,
+        (ord) => ord > 0
       );
     case 'gte':
       return numeric(
         (a, b) => a >= b,
-        (a, b) => a >= b
+        (a, b) => a >= b,
+        (ord) => ord >= 0
       );
     case 'lt':
       return numeric(
         (a, b) => a < b,
-        (a, b) => a < b
+        (a, b) => a < b,
+        (ord) => ord < 0
       );
     case 'lte':
       return numeric(
         (a, b) => a <= b,
-        (a, b) => a <= b
+        (a, b) => a <= b,
+        (ord) => ord <= 0
       );
     case 'between': {
+      const fromBig = isTemporal ? null : parseExactBigInt(filter.value);
+      const toBig = isTemporal ? null : parseExactBigInt(filter.valueTo);
+      const useBigBounds =
+        typeof filter.value === 'bigint' ||
+        typeof filter.valueTo === 'bigint' ||
+        (fromBig !== null && !isSafeIntegerBigInt(fromBig)) ||
+        (toBig !== null && !isSafeIntegerBigInt(toBig));
+      if (useBigBounds) {
+        const fromVal: bigint | number | null = fromBig ?? comparable(filter.value);
+        const toVal: bigint | number | null = toBig ?? comparable(filter.valueTo);
+        if (fromVal === null || toVal === null) return () => false;
+        const ord = compareNumericValues(fromVal, toVal);
+        if (ord === null) return () => false;
+        const lo = ord <= 0 ? fromVal : toVal;
+        const hi = ord <= 0 ? toVal : fromVal;
+        return (row) => {
+          const raw = getCellValue(row, column);
+          if (isBlank(raw)) return false;
+          const n: bigint | number | null =
+            typeof raw === 'bigint'
+              ? raw
+              : typeof raw === 'number'
+                ? Number.isNaN(raw) ? null : raw
+                : parseExactBigInt(raw) ?? comparable(raw);
+          if (n === null) return false;
+          const cLo = compareNumericValues(n, lo);
+          const cHi = compareNumericValues(n, hi);
+          return cLo !== null && cHi !== null && cLo >= 0 && cHi <= 0;
+        };
+      }
       const from = comparable(filter.value);
       const to = comparable(filter.valueTo);
       if (from === null || to === null) return () => false;
       const lo = Math.min(from, to);
       const hi = Math.max(from, to);
       return (row) => {
-        const n = comparable(getCellValue(row, column));
+        const raw = getCellValue(row, column);
+        if (isBlank(raw)) return false;
+        if (typeof raw === 'bigint') {
+          const cLo = compareBigIntToNumber(raw, lo);
+          const cHi = compareBigIntToNumber(raw, hi);
+          return cLo !== null && cHi !== null && cLo >= 0 && cHi <= 0;
+        }
+        const n = comparable(raw);
         return n !== null && n >= lo && n <= hi;
       };
     }
@@ -509,7 +607,7 @@ export function compileColumnFilter<T = Record<string, unknown>>(
       }
       return (row) => {
         const raw = getCellValue(row, column);
-        if (isEmptyValue(raw)) return false;
+        if (isBlank(raw)) return false;
         const text =
           column.dataType === 'object'
             ? objectText(raw)
@@ -526,16 +624,21 @@ export function compileColumnFilter<T = Record<string, unknown>>(
 
 /**
  * Filters on a bigint column compare exact values, since a number would round them. Null for an
- * operator that is not a comparison, or a value that is not a whole number, which then match as text.
+ * operator that is not a comparison (e.g. `contains`), which then matches as text. An unreadable
+ * comparison value (such as `'abc'` or `'1.5'`) matches no rows.
  */
-function compileBigIntFilter<T>(filter: ColumnFilter, column: ColumnDef<T>): RowPredicate<T> | null {
+function compileBigIntFilter<T>(
+  filter: ColumnFilter,
+  column: ColumnDef<T>,
+  isBlank: (value: unknown) => boolean
+): RowPredicate<T> | null {
   const op = filter.operator;
-  const target = readBigInt(filter.value, column.locale);
   const read = (row: GridRow<T>): bigint | null => {
     const raw = getCellValue(row, column);
-    return isEmptyValue(raw) ? null : readBigInt(raw, column.locale);
+    return isBlank(raw) ? null : readBigInt(raw, column.locale);
   };
   if (op === 'between') {
+    const target = readBigInt(filter.value, column.locale);
     const to = readBigInt(filter.valueTo, column.locale);
     if (target === null || to === null) return () => false;
     const lo = target < to ? target : to;
@@ -545,7 +648,6 @@ function compileBigIntFilter<T>(filter: ColumnFilter, column: ColumnDef<T>): Row
       return n !== null && n >= lo && n <= hi;
     };
   }
-  if (target === null) return null;
   const compare: Record<string, (a: bigint, b: bigint) => boolean> = {
     equals: (a, b) => a === b,
     notEquals: (a, b) => a !== b,
@@ -556,6 +658,8 @@ function compileBigIntFilter<T>(filter: ColumnFilter, column: ColumnDef<T>): Row
   };
   const cmp = compare[op];
   if (!cmp) return null;
+  const target = readBigInt(filter.value, column.locale);
+  if (target === null) return () => false;
   return (row) => {
     const n = read(row);
     return n !== null && cmp(n, target);
@@ -565,9 +669,10 @@ function compileBigIntFilter<T>(filter: ColumnFilter, column: ColumnDef<T>): Row
 export function evaluateColumnFilter<T = Record<string, unknown>>(
   row: GridRow<T>,
   filter: ColumnFilter,
-  columnMap: Map<string, ColumnDef<T>>
+  columnMap: Map<string, ColumnDef<T>>,
+  env?: FilterEnv
 ): boolean {
-  return compileColumnFilter(filter, columnMap.get(filter.colKey))(row);
+  return compileColumnFilter(filter, columnMap.get(filter.colKey), env)(row);
 }
 
 function compileCompoundFilter<T>(
@@ -596,20 +701,21 @@ function compileCompoundFilter<T>(
 export function evaluateCompoundFilter<T = Record<string, unknown>>(
   row: GridRow<T>,
   compound: CompoundFilter,
-  columnMap: Map<string, ColumnDef<T>>
+  columnMap: Map<string, ColumnDef<T>>,
+  env?: FilterEnv
 ): boolean {
   if (compound.conditions.length === 0) return true;
   if (compound.logic === 'AND') {
     return compound.conditions.every((cond) =>
       'logic' in cond
-        ? evaluateCompoundFilter(row, cond, columnMap)
-        : evaluateColumnFilter(row, cond, columnMap)
+        ? evaluateCompoundFilter(row, cond, columnMap, env)
+        : evaluateColumnFilter(row, cond, columnMap, env)
     );
   }
   return compound.conditions.some((cond) =>
     'logic' in cond
-      ? evaluateCompoundFilter(row, cond, columnMap)
-      : evaluateColumnFilter(row, cond, columnMap)
+      ? evaluateCompoundFilter(row, cond, columnMap, env)
+      : evaluateColumnFilter(row, cond, columnMap, env)
   );
 }
 
@@ -900,6 +1006,7 @@ export function sortRows<T = Record<string, unknown>>(
     for (let i = 0; i < n; i++) {
       let v = rich ? richSortValue(col, getCellValue(rows[i], col)) : getCellValue(rows[i], col);
       if (abs && typeof v === 'number') v = Math.abs(v);
+      else if (abs && typeof v === 'bigint') v = v < 0n ? -v : v;
       vals[i] = v;
       if (v === null || v === undefined || v === '') continue;
       const t = typeof v;
@@ -967,11 +1074,22 @@ export function sortRows<T = Record<string, unknown>>(
       }
       const order = reps.map((_, i) => i);
       const rankOfSlot = new Float64Array(reps.length);
-      const asciiKeys = isDefaultCollation(col.sortCollation)
-        ? buildAsciiNaturalKeys(reps, col.locale)
-        : null;
+      const allBigOrNum =
+        reps.length > 0 &&
+        reps.every((v) => typeof v === 'bigint' || typeof v === 'number') &&
+        reps.some((v) => typeof v === 'bigint');
+      const asciiKeys =
+        !allBigOrNum && isDefaultCollation(col.sortCollation)
+          ? buildAsciiNaturalKeys(reps, col.locale)
+          : null;
       let rank = 0;
-      if (asciiKeys) {
+      if (allBigOrNum) {
+        order.sort((a, b) => compareNumericValues(reps[a] as bigint | number, reps[b] as bigint | number) ?? 0);
+        for (let i = 0; i < order.length; i++) {
+          if (i > 0 && compareNumericValues(reps[order[i - 1]] as bigint | number, reps[order[i]] as bigint | number) !== 0) rank++;
+          rankOfSlot[order[i]] = rank;
+        }
+      } else if (asciiKeys) {
         // Plain string comparison on precomputed natural keys: far cheaper than a collator
         order.sort((a, b) => (asciiKeys[a] < asciiKeys[b] ? -1 : asciiKeys[a] > asciiKeys[b] ? 1 : 0));
         for (let i = 0; i < order.length; i++) {

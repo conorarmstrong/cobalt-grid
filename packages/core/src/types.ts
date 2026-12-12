@@ -354,7 +354,12 @@ export interface ColumnDef<T = Record<string, unknown>> {
    */
   autoHeight?: boolean;
   /** Which filter UI to offer. Defaults from dataType. */
-  filterType?: 'text' | 'number' | 'date' | 'set';
+  filterType?: 'text' | 'number' | 'date' | 'set' | 'bigint';
+  /**
+   * Decides whether a cell value counts as blank for filtering and filter facets.
+   * Overrides `filterParams.isBlank` and the grid's `isBlank`. Default treats `null`, `undefined` and `''` as blank.
+   */
+  isBlank?: IsBlankFn;
   /**
    * Which conditions the filter menu offers. A built-in name keeps that condition, in this
    * order. An object adds your own. Without it the menu offers the usual ones for the column type.
@@ -516,12 +521,17 @@ export interface FilterValuesParams<T = Record<string, unknown>> {
 /** The kind of control a column's filter menu draws for its condition tab. */
 export type FilterControl = 'slider' | 'dateRange' | 'autocomplete' | 'checkbox';
 
+/** Decides whether a cell value counts as blank for filtering and filter facets. */
+export type IsBlankFn = (value: unknown) => boolean;
+
 /** Settings for one column's filter. See `ColumnDef.filterParams`. */
 export interface FilterParams<T = Record<string, unknown>> {
   /** Text conditions tell capitals apart. Default false. */
   caseSensitive?: boolean;
   /** Text conditions treat `e` and `é` as the same letter. Default is the grid's `ignoreAccents`. */
   ignoreAccents?: boolean;
+  /** Decides whether a cell value counts as blank for filtering and filter facets. Overrides the grid's `isBlank`. */
+  isBlank?: IsBlankFn;
   /** Remove spaces from the start and end of what is typed. Default false. */
   trimInput?: boolean;
   /** A regular expression that one typed character must match, such as `'[0-9.,]'`. Others are dropped as typed. */
@@ -1328,6 +1338,11 @@ export interface GridOptions<T = Record<string, unknown>> {
   asyncTransactionWaitMillis?: number;
   /** Treat `e` and `é` as the same letter in quick search and text conditions. Default false. */
   ignoreAccents?: boolean;
+  /**
+   * Decides whether a cell value counts as blank for filtering and filter facets, for columns that
+   * do not set their own `isBlank`. Default treats `null`, `undefined` and `''` as blank.
+   */
+  isBlank?: IsBlankFn;
   /** How quick search reads its text: any word, quoted phrases, exclusions and chosen columns. */
   searchOptions?: QuickSearchOptions;
   /**

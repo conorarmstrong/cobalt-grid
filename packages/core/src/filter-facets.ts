@@ -33,9 +33,12 @@ export function computeFacets<T>(
   const date = column.dataType === 'date';
   let min: number | string | null = null;
   let max: number | string | null = null;
+  const customBlank = column.isBlank ?? column.filterParams?.isBlank ?? options?.isBlank;
   for (let i = 0; i < rows.length; i++) {
     const v = getCellValue(rows[i], column);
-    const blank = v === null || v === undefined || v === '' || v !== v;
+    const blank = customBlank
+      ? customBlank(v)
+      : v === null || v === undefined || v === '' || v !== v;
     const key = blank ? null : filterValueKey(v, column);
     counts.set(key, (counts.get(key) ?? 0) + 1);
     if (blank) continue;

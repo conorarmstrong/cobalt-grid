@@ -1,4 +1,5 @@
 import { normalizeNumberText } from '../number-format.js';
+import { readBigInt } from '../rich-types.js';
 import type { ColumnDef, ColumnFilter, FilterOperator } from '../types.js';
 import { percentBoxText, percentFilterValue } from './percent.js';
 
@@ -6,13 +7,13 @@ export function isNumericColumn<T>(col: ColumnDef<T>): boolean {
   return col.dataType === 'number' || col.dataType === 'currency' || col.dataType === 'percent';
 }
 
-export function resolveFilterType<T>(col: ColumnDef<T>): 'text' | 'number' | 'date' | 'set' {
+export function resolveFilterType<T>(col: ColumnDef<T>): 'text' | 'number' | 'date' | 'set' | 'bigint' {
   if (col.filterType) return col.filterType;
   if (isNumericColumn(col) || col.dataType === 'rating' || col.dataType === 'progress') {
     return 'number';
   }
   if (col.dataType === 'date' || col.dataType === 'datetime' || col.dataType === 'time') return 'date';
-  if (col.dataType === 'bigint') return 'number';
+  if (col.dataType === 'bigint') return 'bigint';
   if (col.dataType === 'badge' || col.dataType === 'select' || col.dataType === 'boolean') {
     return 'set';
   }
@@ -69,8 +70,9 @@ export const DATE_OPS: Array<[FilterOperator, FilterOperatorKey]> = [
   ['isNotEmpty', 'opIsNotEmpty'],
 ];
 
-/** Reads the number or date text of a floating filter. A percent filter stores a ratio: 10 and 10% both mean 0.1. */
-export function floatingReader<T>(col: ColumnDef<T>, type: 'number' | 'date'): (x: string) => unknown {
+/** Reads the number, bigint or date text of a floating filter. A percent filter stores a ratio: 10 and 10% both mean 0.1. */
+export function floatingReader<T>(col: ColumnDef<T>, type: 'number' | 'date' | 'bigint'): (x: string) => unknown {
+  if (type === 'bigint') return (x) => x.trim();
   const percent = col.dataType === 'percent' && type === 'number';
   return (x) => (percent ? percentFilterValue(x, col.locale) : type === 'number' ? normalizeNumberText(x.trim(), col.locale) : x);
 }
@@ -85,7 +87,7 @@ export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnF
   const type = resolveFilterType(col);
   const colKey = col.key;
 
-  if (type === 'number' || type === 'date') {
+  if (type === 'number' || type === 'date' || type === 'bigint') {
     const num = floatingReader(col, type);
     if (/^[<>=!]+$/.test(raw)) return null;
     const between = raw.match(/^(.+?)\s*\.\.\s*(.+)$/);
@@ -96,6 +98,7 @@ export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnF
         m[1] === '>=' ? 'gte' : m[1] === '<=' ? 'lte' : m[1] === '>' ? 'gt' : m[1] === '<' ? 'lt' : m[1] === '=' ? 'equals' : 'notEquals';
       return { colKey, operator: op, value: num(m[2]) };
     }
+    if (type === 'bigint' && readBigInt(raw, col.locale) !== null) return { colKey, operator: 'equals', value: raw };
     if (type === 'number' && !Number.isNaN(Number(num(raw)))) return { colKey, operator: 'equals', value: num(raw) };
     return { colKey, operator: 'contains', value: raw };
   }

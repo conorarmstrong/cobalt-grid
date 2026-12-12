@@ -12,7 +12,7 @@ export function floatingFilterWithOperator<T>(text: string, operator: FilterOper
   const raw = text.trim();
   if (!raw) return null;
   const type = resolveFilterType(col);
-  const num = type === 'number' || type === 'date' ? floatingReader(col, type) : (x: string) => x;
+  const num = type === 'number' || type === 'date' || type === 'bigint' ? floatingReader(col, type) : (x: string) => x;
   if (operator === 'between') {
     const m = raw.match(/^(.+?)\s*\.\.\s*(.+)$/);
     return m ? { colKey, operator, value: num(m[1]), valueTo: num(m[2]) } : null;
