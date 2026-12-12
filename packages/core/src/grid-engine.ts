@@ -364,7 +364,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
     const rawRows = this.#normalizeRows(options.rows ?? [], undefined, 0, treeData);
     this.#assertUniqueKeys(rawRows);
-    this.#autoRowIndex = rawRows.length;
+    this.#autoRowIndex = this.#nextAutoIndex;
     const pinnedTopRows = this.#normalizeRows(options.pinnedTopRows ?? [], 'pinned-top');
     const pinnedBottomRows = this.#normalizeRows(options.pinnedBottomRows ?? [], 'pinned-bottom');
 
@@ -628,12 +628,31 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** Next index used to derive ids for rows that carry none (`row-N`) */
   #autoRowIndex = 0;
+  /** Where auto ids should resume after the last `#normalizeRows` pass */
+  #nextAutoIndex = 0;
+
+  /**
+   * `row-N` for a keyless row, moved past any id already taken. `taken` holds the ids
+   * seen so far in this pass; `existing` the ids of rows already in the grid.
+   */
+  #autoId(index: number, taken: Set<RowId>, existing: Map<RowId, number> | undefined, floor: { next: number }): RowId {
+    let n = index;
+    let id: RowId = `row-${n}`;
+    while (taken.has(id) || existing?.has(id)) {
+      n = Math.max(n + 1, floor.next);
+      id = `row-${n}`;
+    }
+    floor.next = Math.max(floor.next, n + 1);
+    taken.add(id);
+    return id;
+  }
 
   #normalizeRows(
     items: Array<T | GridRow<T>>,
     kindOverride?: GridRow<T>['kind'],
     indexOffset = 0,
-    treeConfig: TreeDataConfig<T> | undefined = this.#state?.treeData
+    treeConfig: TreeDataConfig<T> | undefined = this.#state?.treeData,
+    existing?: Map<RowId, number>
   ): GridRow<T>[] {
     const strict = this.#strictRowKeys && !kindOverride;
     if (!kindOverride && treeConfig && hasNestedTreeSource(treeConfig)) {
@@ -641,6 +660,8 @@ export class GridEngine<T = Record<string, unknown>> {
       const out: GridRow<T>[] = [];
       const seenData = new WeakSet<object>();
       let nextIndex = indexOffset;
+      const taken = new Set<RowId>();
+      const floor = { next: indexOffset };
       const stack: Array<{ item: T | GridRow<T>; parentId: RowId | null }> = [];
       for (let i = items.length - 1; i >= 0; i--) {
         stack.push({ item: items[i], parentId: null });
@@ -658,7 +679,7 @@ export class GridEngine<T = Record<string, unknown>> {
             ? this.#getRowId(item, index)
             : (((idField ? record[idField] : undefined) ?? record.id) as RowId | undefined);
           if (strict && isMissingKey(rawKey)) throw this.#missingKeyError(index);
-          const id = this.#getRowId ? (rawKey as RowId) : (rawKey ?? `row-${index}`);
+          const id = this.#getRowId || (rawKey !== undefined && rawKey !== null) ? (rawKey as RowId) : this.#autoId(index, taken, existing, floor);
           row = {
             id,
             data: item,
@@ -671,6 +692,7 @@ export class GridEngine<T = Record<string, unknown>> {
           if (seenData.has(dataObj)) continue;
           seenData.add(dataObj);
         }
+        taken.add(row.id);
         out.push(row);
         const kids = getNestedChildren(row.data, treeConfig);
         if (kids) {
@@ -679,25 +701,32 @@ export class GridEngine<T = Record<string, unknown>> {
           }
         }
       }
+      this.#nextAutoIndex = Math.max(nextIndex, floor.next);
       return out;
     }
 
-    return items.map((item, i) => {
+    const taken = new Set<RowId>();
+    const floor = { next: indexOffset + items.length };
+    const mapped = items.map((item, i) => {
       const index = i + indexOffset;
       if (isGridRow<T>(item)) {
         if (strict && isMissingKey(item.id)) throw this.#missingKeyError(index);
+        taken.add(item.id);
         return kindOverride ? { ...item, kind: kindOverride } : { ...item };
       }
       const record = item as Record<string, unknown>;
       const key = this.#getRowId ? this.#getRowId(item, index) : (record.id as RowId | undefined);
       if (strict && isMissingKey(key)) throw this.#missingKeyError(index);
-      const id = this.#getRowId ? key as RowId : key ?? `row-${index}`;
+      const id = this.#getRowId ? key as RowId : key ?? this.#autoId(index, taken, existing, floor);
+      taken.add(id);
       return {
         id,
         data: item,
         kind: kindOverride ?? 'data',
       };
     });
+    this.#nextAutoIndex = floor.next;
+    return mapped;
   }
 
   /**
@@ -711,6 +740,9 @@ export class GridEngine<T = Record<string, unknown>> {
     const strict = this.#strictRowKeys;
     const seenData = new WeakSet<object>();
     let nextIndex = Math.max(this.#autoRowIndex, rows.length);
+    const taken = new Set<RowId>();
+    for (const r of rows) taken.add(r.id);
+    const floor = { next: nextIndex };
     let changed = false;
     const out: GridRow<T>[] = [];
 
@@ -740,7 +772,8 @@ export class GridEngine<T = Record<string, unknown>> {
           ? this.#getRowId(data, index)
           : (((idField ? record[idField] : undefined) ?? record.id) as RowId | undefined);
         if (strict && isMissingKey(rawKey)) throw this.#missingKeyError(index);
-        const id = this.#getRowId ? (rawKey as RowId) : (rawKey ?? `row-${index}`);
+        const id = this.#getRowId || (rawKey !== undefined && rawKey !== null) ? (rawKey as RowId) : this.#autoId(index, taken, undefined, floor);
+        taken.add(id);
         const childRow: GridRow<T> = { id, data, kind: 'data', parentId };
         existingData.add(data);
         out.push(childRow);
@@ -754,7 +787,7 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
 
-    this.#autoRowIndex = Math.max(this.#autoRowIndex, nextIndex);
+    this.#autoRowIndex = Math.max(this.#autoRowIndex, nextIndex, floor.next);
     return changed ? out : rows;
   }
 
@@ -2075,9 +2108,17 @@ export class GridEngine<T = Record<string, unknown>> {
   public setRows(rows: Array<T | GridRow<T>>): void {
     const normalized = this.#normalizeRows(rows);
     this.#assertUniqueKeys(normalized);
+    const keep = new Set<RowId>();
+    for (const r of normalized) keep.add(r.id);
     this.#held = null;
     this.#state.rawRows = normalized;
-    this.#autoRowIndex = normalized.length;
+    this.#autoRowIndex = this.#nextAutoIndex;
+    const pinned = new Set<RowId>();
+    for (const r of this.#state.pinnedTopRows) pinned.add(r.id);
+    for (const r of this.#state.pinnedBottomRows) pinned.add(r.id);
+    const gone = [...this.#state.selectedRowIds].filter((id) => !keep.has(id) && !pinned.has(id));
+    this.#unselect(gone);
+    for (const id of this.#state.expandedMasterRows) if (!keep.has(id)) this.#state.expandedMasterRows.delete(id);
     const colsUpdated = this.#autoColumns && normalized.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(normalized));
     this.#devCheck(['rows']);
     // Row data objects are shared with the caller, not copied. A caller that mutated
@@ -2092,10 +2133,10 @@ export class GridEngine<T = Record<string, unknown>> {
       return this.#serverEdits.add([isGridRow<T>(row) ? row.data : row], index);
     }
     // Offset so a row without an id never collides with an existing `row-N`
-    const normalizedList = this.#normalizeRows([row], undefined, this.#autoRowIndex);
+    const normalizedList = this.#normalizeRows([row], undefined, this.#autoRowIndex, undefined, this.#getRowIndexMap());
     const normalized = normalizedList[0];
     this.#assertUniqueKeys(normalizedList, this.#getRowIndexMap());
-    this.#autoRowIndex += normalizedList.length;
+    this.#autoRowIndex = Math.max(this.#autoRowIndex, this.#nextAutoIndex);
     this.#noteOrderChange([]);
     const next = this.#state.rawRows.slice();
     let at: number;
@@ -2272,7 +2313,10 @@ export class GridEngine<T = Record<string, unknown>> {
 
     // Normalise first so a bad key throws before any state moves
     let addRows =
-      tx.add && tx.add.length > 0 ? this.#normalizeRows(tx.add, undefined, this.#autoRowIndex) : [];
+      tx.add && tx.add.length > 0
+        ? this.#normalizeRows(tx.add, undefined, this.#autoRowIndex, undefined, this.#getRowIndexMap())
+        : [];
+    const nextAuto = addRows.length > 0 ? this.#nextAutoIndex : this.#autoRowIndex;
     const updateRows = tx.update && tx.update.length > 0 ? this.#normalizeRows(tx.update) : [];
     const addCount = addRows.length;
 
@@ -2354,7 +2398,7 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
 
-    if (addCount > 0) this.#autoRowIndex += addCount;
+    if (addCount > 0) this.#autoRowIndex = Math.max(this.#autoRowIndex, nextAuto);
     if (addRows.length > 0) {
       ensureCopy();
       let start: number;
@@ -3795,6 +3839,9 @@ export class GridEngine<T = Record<string, unknown>> {
     const prevNested = hasNestedTreeSource(this.#state.treeData);
     const prevChildrenField = this.#state.treeData.childrenField;
     const prevGetSubRows = this.#state.treeData.getSubRows;
+    const prevTreeData = this.#state.treeData;
+    const prevRawRows = this.#state.rawRows;
+    const prevAutoIndex = this.#autoRowIndex;
     this.#state.treeData = { ...this.#state.treeData, ...treeData };
     const nextNested = hasNestedTreeSource(this.#state.treeData);
     if (
@@ -3803,11 +3850,18 @@ export class GridEngine<T = Record<string, unknown>> {
         prevChildrenField !== this.#state.treeData.childrenField ||
         prevGetSubRows !== this.#state.treeData.getSubRows)
     ) {
-      const expanded = this.#expandNestedRawRows(this.#state.rawRows, this.#state.treeData);
-      if (expanded !== this.#state.rawRows) {
-        this.#assertUniqueKeys(expanded);
-        this.#state.rawRows = expanded;
-        this.#touchData();
+      try {
+        const expanded = this.#expandNestedRawRows(this.#state.rawRows, this.#state.treeData);
+        if (expanded !== this.#state.rawRows) {
+          this.#assertUniqueKeys(expanded);
+          this.#state.rawRows = expanded;
+          this.#touchData();
+        }
+      } catch (e) {
+        this.#state.treeData = prevTreeData;
+        this.#state.rawRows = prevRawRows;
+        this.#autoRowIndex = prevAutoIndex;
+        throw e;
       }
     }
     this.#devCheck(['tree']);

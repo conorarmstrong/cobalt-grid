@@ -244,3 +244,32 @@ describe('deferred reordering properties', () => {
     });
   }
 });
+
+describe('rows re-inserted during a hold', () => {
+  it('returns to its held position', () => {
+    const e = make(5, { deferReordering: true });
+    // Start the hold with an edit that would move row 0
+    e.updateCell(0, 'n', 99);
+    const before = ids(e);
+    const row = e.getState().rawRows.find((r) => r.id === before[1])!;
+    const at = e.getState().rawRows.indexOf(row);
+    e.removeRows([before[1]]);
+    expect(ids(e)).toEqual(before.filter((id) => id !== before[1]));
+    e.addRow(row, at);
+    expect(ids(e)).toEqual(before);
+  });
+
+  it('is not hidden by the filter when it was visible in the hold', () => {
+    const e = make(6, { deferReordering: true, filters: onlyA });
+    const target = ids(e)[0];
+    e.updateCell(target, 'g', 'b');
+    const before = ids(e);
+    expect(before).toContain(target);
+    const row = e.getState().rawRows.find((r) => r.id === target)!;
+    const at = e.getState().rawRows.indexOf(row);
+    e.removeRows([target]);
+    expect(ids(e)).not.toContain(target);
+    e.addRow(row, at);
+    expect(ids(e)).toEqual(before);
+  });
+});
