@@ -101,10 +101,13 @@ export class HistoryManager {
   #undoListeners = new Set<HistoryEventListener>();
   #redoListeners = new Set<HistoryEventListener>();
   #maxDepth: number;
+  #onChange?: () => void;
 
   #seq = 0;
 
-  constructor(maxDepth = 100) {
+  /** `onChange` runs when undo or redo changes the stacks without a step to apply, or a step is put back. */
+  constructor(maxDepth = 100, onChange?: () => void) {
+    this.#onChange = onChange;
     this.#maxDepth = Number.isFinite(maxDepth) ? Math.max(1, Math.floor(maxDepth)) : 100;
   }
 
@@ -195,7 +198,10 @@ export class HistoryManager {
   public undo(isStale?: StaleCheck): HistoryEntry | null {
     const entry = this.#undoStack.pop();
     if (!entry) return null;
-    if (this.#dropStale(entry, isStale)) return entry;
+    if (this.#dropStale(entry, isStale)) {
+      this.#onChange?.();
+      return entry;
+    }
     this.#redoStack.push(entry);
     this.#emit('undo', entry);
     return entry;
@@ -205,10 +211,29 @@ export class HistoryManager {
   public redo(isStale?: StaleCheck): HistoryEntry | null {
     const entry = this.#redoStack.pop();
     if (!entry) return null;
-    if (this.#dropStale(entry, isStale)) return entry;
+    if (this.#dropStale(entry, isStale)) {
+      this.#onChange?.();
+      return entry;
+    }
     this.#undoStack.push(entry);
     this.#emit('redo', entry);
     return entry;
+  }
+
+  /** Put an undone step back on the undo stack, for when applying it failed. */
+  public cancelUndo(entry: HistoryEntry): void {
+    const i = this.#redoStack.lastIndexOf(entry);
+    if (i >= 0) this.#redoStack.splice(i, 1);
+    this.#undoStack.push(entry);
+    this.#onChange?.();
+  }
+
+  /** Put a redone step back on the redo stack, for when applying it failed. */
+  public cancelRedo(entry: HistoryEntry): void {
+    const i = this.#undoStack.lastIndexOf(entry);
+    if (i >= 0) this.#undoStack.splice(i, 1);
+    this.#redoStack.push(entry);
+    this.#onChange?.();
   }
 
   #emit(direction: 'undo' | 'redo', entry: HistoryEntry): void {
@@ -221,8 +246,20 @@ export class HistoryManager {
       undoCount: this.#undoStack.length,
       redoCount: this.#redoStack.length,
     };
+    let failure: unknown;
+    let failed = false;
     for (const listener of Array.from(listeners)) {
-      listener(event);
+      try {
+        listener(event);
+      } catch (err) {
+        if (!failed) failure = err;
+        failed = true;
+      }
+    }
+    if (failed) {
+      queueMicrotask(() => {
+        throw failure;
+      });
     }
   }
 

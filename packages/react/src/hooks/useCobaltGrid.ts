@@ -420,12 +420,16 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const pasteAddsRef = useRef(options.pasteAddsRows);
   pasteAddsRef.current = options.pasteAddsRows;
 
+  // True while a custom action's undo or redo runs, so its own changes are not recorded as new steps.
+  const inHistoryAction = useRef(false);
+
   // Row adds, removes and moves made locally become undo steps. Undo and redo themselves,
   // remote changes (see isRemoteRowSource) and streaming transactions are never recorded.
   const recordRowChanges = useCallback(
     (event: RowsChangedEvent<T>) => {
       const { source } = event;
       if (source === 'undo' || source === 'redo' || source === 'transaction') return;
+      if (inHistoryAction.current) return;
       if (isRemoteRowSource(source)) return;
       const changes = rowChangesFromEvent(event, engine.getState().rawRows);
       if (changes.length === 0) return;
@@ -708,6 +712,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   // Record a step and note its cells, so undo can tell if someone else changed one since.
   const recordHistory = useCallback(
     (label: string, mutations: CellMutation[]) => {
+      if (inHistoryAction.current) return;
       const entry = history.push(label, mutations);
       if (entry) entry.stamp = engine.trackExternalChanges(mutations);
     },
@@ -1310,7 +1315,17 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     if (!entry) return;
     reportDropped(entry.dropped?.filter((m) => !refused.has(m)));
     if (entry.mutations.length === 0 && !entry.rowChanges && !entry.action) return;
-    entry.action?.undo();
+    if (entry.action) {
+      inHistoryAction.current = true;
+      try {
+        entry.action.undo();
+      } catch (err) {
+        history.cancelUndo(entry);
+        throw err;
+      } finally {
+        inHistoryAction.current = false;
+      }
+    }
     if (entry.rowChanges) applyRowChanges(entry.rowChanges, false, 'undo');
     const updates: CellUpdate[] = [];
     for (let i = entry.mutations.length - 1; i >= 0; i--) {
@@ -1337,7 +1352,17 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     if (!entry) return;
     reportDropped(entry.dropped?.filter((m) => !refused.has(m)));
     if (entry.mutations.length === 0 && !entry.rowChanges && !entry.action) return;
-    entry.action?.redo();
+    if (entry.action) {
+      inHistoryAction.current = true;
+      try {
+        entry.action.redo();
+      } catch (err) {
+        history.cancelRedo(entry);
+        throw err;
+      } finally {
+        inHistoryAction.current = false;
+      }
+    }
     if (entry.rowChanges) applyRowChanges(entry.rowChanges, true, 'redo');
     engine.updateCells(
       entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after }))

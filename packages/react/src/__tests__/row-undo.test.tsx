@@ -135,3 +135,41 @@ describe('row undo and redo', () => {
     expect(r.current.engine.getState().activeCell).toMatchObject({ rowIndex: 1, colIndex: 0, rowId: 'b' });
   });
 });
+
+describe('custom action history', () => {
+  it('rows changed by a custom undo are not recorded and redo survives', () => {
+    const r = mount();
+    const row: GridRow<Rec> = { id: 'z', data: { b: 9 } };
+    act(() => r.current.engine.addRow(row));
+    act(() => {
+      r.current.pushUndoAction('Dup', {
+        undo: () => r.current.engine.removeRows(['z']),
+        redo: () => r.current.engine.addRow(row),
+      });
+    });
+    const h = r.current.engine.getHistory();
+    const before = h.getUndoCount();
+    act(() => r.current.undo());
+    expect(ids(r)).not.toContain('z');
+    expect(h.getUndoCount()).toBe(before - 1);
+    expect(h.canRedo()).toBe(true);
+    act(() => r.current.redo());
+    expect(ids(r)).toContain('z');
+    expect(h.getUndoCount()).toBe(before);
+  });
+
+  it('a throwing action is put back and rethrown', () => {
+    const r = mount();
+    act(() => {
+      r.current.pushUndoAction('Bad', {
+        undo: () => {
+          throw new Error('nope');
+        },
+        redo: () => {},
+      });
+    });
+    expect(() => act(() => r.current.undo())).toThrow('nope');
+    expect(r.current.engine.canUndo()).toBe(true);
+    expect(r.current.engine.canRedo()).toBe(false);
+  });
+});

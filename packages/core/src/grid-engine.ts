@@ -320,7 +320,7 @@ export class GridEngine<T = Record<string, unknown>> {
   #redoListeners = new Set<HistoryEventListener>();
 
   constructor(options: GridOptions<T>) {
-    this.#history = new HistoryManager(options.maxUndoHistory ?? 100);
+    this.#history = new HistoryManager(options.maxUndoHistory ?? 100, () => this.#emit());
     this.#txWait = options.asyncTransactionWaitMillis ?? 50;
     this.#defaultRowHeight = options.defaultRowHeight ?? 36;
     if (options.rowOverscan !== undefined) this.#rowOverscan = options.rowOverscan === 'all' ? Infinity : Math.max(0, Math.floor(Number(options.rowOverscan)) || 0);
@@ -502,6 +502,8 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#ssrmUnsub = null;
     this.#listeners.clear();
     this.#rowListeners.clear();
+    this.#undoListeners.clear();
+    this.#redoListeners.clear();
   }
 
   /**
@@ -907,7 +909,12 @@ export class GridEngine<T = Record<string, unknown>> {
     const entry = this.#history.undo(isStale);
     if (!entry) return null;
     if (entry.mutations.length === 0 && !entry.rowChanges?.length && !entry.action) return entry;
-    entry.action?.undo();
+    try {
+      entry.action?.undo();
+    } catch (err) {
+      this.#history.cancelUndo(entry);
+      throw err;
+    }
     if (entry.rowChanges?.length) {
       this.#applyHistoryRowChanges(entry.rowChanges, false, 'undo');
     }
@@ -934,7 +941,12 @@ export class GridEngine<T = Record<string, unknown>> {
     const entry = this.#history.redo(isStale);
     if (!entry) return null;
     if (entry.mutations.length === 0 && !entry.rowChanges?.length && !entry.action) return entry;
-    entry.action?.redo();
+    try {
+      entry.action?.redo();
+    } catch (err) {
+      this.#history.cancelRedo(entry);
+      throw err;
+    }
     if (entry.rowChanges?.length) {
       this.#applyHistoryRowChanges(entry.rowChanges, true, 'redo');
     }
