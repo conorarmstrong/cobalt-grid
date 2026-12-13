@@ -142,6 +142,18 @@ describe('user columns', () => {
     expect(m.api().engine.serializeState().columnEdits?.added.map((s) => s.key)).toEqual([key, copy]);
   });
 
+  it('still reports an edit made through the engine before the columns part has loaded', async () => {
+    const onColumnsEdited = vi.fn();
+    const m = mount({ columns: cols, rows: data, onColumnsEdited });
+    const get = vi.spyOn(columnsPart, 'get').mockReturnValue(undefined);
+    act(() => m.api().engine.setColumnEdits({ added: [], removed: ["a"] } as never));
+    get.mockRestore();
+    await act(async () => {
+      await columnsPart.load();
+    });
+    expect(onColumnsEdited).toHaveBeenCalledWith({ kind: 'removed', colKey: 'a' });
+  });
+
   it('the column menu has the entries only with userColumns', async () => {
     const open = async (m: ReturnType<typeof mount>) => {
       const h = m.container.querySelector('.cg-header-cell[data-col-key="a"]') as HTMLElement;

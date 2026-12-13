@@ -124,8 +124,13 @@ export function useColumnEvents<T>(engine: GridEngine<T>, handlers: ColumnEventH
       if (nowEdits !== edits) {
         const was = edits;
         edits = nowEdits;
-        // The part that works out the events has loaded, since a change made it load
-        if (h.onColumnsEdited) columnsPart.get()?.columnEditEvents(was, nowEdits).forEach(h.onColumnsEdited);
+        // A change through the engine itself can come before the part that works out the events has loaded
+        const report = h.onColumnsEdited;
+        if (report) {
+          const loaded = columnsPart.get();
+          if (loaded) loaded.columnEditEvents(was, nowEdits).forEach((e) => report(e));
+          else void columnsPart.load().then((m) => m.columnEditEvents(was, nowEdits).forEach((e) => report(e)));
+        }
       }
       const prev = last;
       const next = snapshot(s);
