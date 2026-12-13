@@ -30,10 +30,10 @@ export function slotRuns(rec: { slotHosts: Map<string, HTMLElement> }, doc: Docu
   let host: HTMLElement | null = null;
   return {
     used,
-    /** The host for a framework cell that goes into the list `list`. It is pushed on the list when the run starts. */
-    slot(list: HTMLElement[]): HTMLElement {
+    /** The host for the framework cell `cellKey` that goes into the list `list`. It is pushed on the list when the run starts, and is kept by the first cell of the run, so it survives while that cell does. */
+    slot(list: HTMLElement[], cellKey: string): HTMLElement {
       if (host && into === list) return host;
-      const key = `r${used.size}`;
+      const key = `r:${cellKey}`;
       let h = rec.slotHosts.get(key);
       if (!h) {
         h = make(doc, 'div', 'cg-row-slots');

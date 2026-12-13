@@ -224,11 +224,11 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
     const key = utility ? `u${m.utility}` : `c${m.ci}`;
     const into = m.zone === 'left' ? (utility ? lead : left) : m.zone === 'right' ? (utility ? trail : right) : centre;
     if (m.content.kind === 'slot') {
-      wanted.set(key, { model: m, kind: 'cell', host: runs.slot(into) });
+      wanted.set(key, { model: m, kind: 'cell', host: runs.slot(into, key) });
       return;
     }
     if (m.content.kind === 'editor' && cx.editorSlot(m.ci)) {
-      wanted.set(`editor:${m.colKey}`, { model: m, kind: 'editor', host: runs.slot(into) });
+      wanted.set(`editor:${m.colKey}`, { model: m, kind: 'editor', host: runs.slot(into, `editor:${m.colKey}`) });
       return;
     }
     runs.plain();

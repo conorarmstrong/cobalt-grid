@@ -53,11 +53,11 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
     const key = utility ? `u${c.utility}` : `c${c.ci}`;
     const into = c.zone === 'left' ? (utility ? lead : left) : c.zone === 'right' ? (utility ? trail : right) : centre;
     if (c.content.kind === 'slot') {
-      wanted.set(key, { model: c, kind: c.content.slotKind === 'groupCell' ? 'groupCell' : c.content.slotKind === 'loadingCell' ? 'loadingCell' : 'cell', host: runs.slot(into) });
+      wanted.set(key, { model: c, kind: c.content.slotKind === 'groupCell' ? 'groupCell' : c.content.slotKind === 'loadingCell' ? 'loadingCell' : 'cell', host: runs.slot(into, key) });
       return;
     }
     if (c.content.kind === 'editor' && cx.editorSlot(c.ci)) {
-      wanted.set(`editor:${c.colKey}`, { model: c, kind: 'editor', host: runs.slot(into) });
+      wanted.set(`editor:${c.colKey}`, { model: c, kind: 'editor', host: runs.slot(into, `editor:${c.colKey}`) });
       return;
     }
     runs.plain();

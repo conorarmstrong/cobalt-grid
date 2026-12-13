@@ -298,8 +298,7 @@ describe('pinned rows with framework cells', () => {
 });
 
 describe('framework cells keep their state when a neighbour stops being drawn by the app', () => {
-  // Needs the view to keep a host by the first cell it holds (packages/dom, slotRuns), as it keys hosts by their place in the row today. Enable it once that lands.
-  it.skip('does not mount the cell of a later run again', () => {
+  it('does not mount the cell of a later run again', () => {
     const mounts: string[] = [];
     function Probe({ id }: { id: string }) {
       React.useEffect(() => {
