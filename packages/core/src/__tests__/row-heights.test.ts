@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
-import {
-  RowHeightCache,
-  isAutoHeightColumn,
-  isWrapColumn,
-  rowValueSignature,
-  scrollTopToVirtual,
-  virtualToScrollTop,
-} from '../row-heights.js';
+import { isAutoHeightColumn, isWrapColumn } from '../row-heights.js';
+import { RowHeightCache, rowValueSignature, scrollTopToVirtual, virtualToScrollTop } from '../row-heights-measure.js';
 import type { ColumnDef } from '../types.js';
 
 type Rec = Record<string, unknown>;
