@@ -437,7 +437,10 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       // Rows held by the active cell, an editor or `keepAlive` stay drawn outside the window. A part does it, which a grid that needs no holds never loads.
       const keepers = late.keepAlive && opts.keepRows !== false ? late.keepAlive.keepers(state, rowCount, held) : null;
       let extra = false;
-      if (keepers) for (const ri of keepers) {
+      // A cell that spans rows is drawn by its first row, so that row stays while any of the cell is in view
+      const origins = !drawShell && items.length > 0 && late.features && hooks.some((h) => h.span) ? late.features.spanOrigins(hooks, items[0].index, layout.columns.length) : null;
+      const kept = origins ? (keepers ? [...keepers, ...origins] : origins) : keepers;
+      if (kept) for (const ri of kept) {
         if (ri < frozenCount || order.some((r) => r.ri === ri)) continue;
         const row = state.visibleRows[ri];
         if (!row) continue;
@@ -486,6 +489,11 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       for (const [key, rec] of pool) {
         if (used.has(rec)) continue;
         rec.bound = false;
+        // The panel of a detail row, a group label or a full-width row the app drew goes back when its row leaves the window, and is made again with the row
+        if (rec.slotRow?.row) {
+          late.slow?.releaseSlots(rec, slots);
+          rec.written = false;
+        }
         const slot = key.startsWith('keep:') || key.startsWith('fz:') || key.startsWith('st:') || key.startsWith('sb:') ? Infinity : Number(key.slice(key.indexOf(':') + 1));
         if (slot >= count) {
           pool.delete(key);

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BODY_KEYS, ELEMENT_MARKUP, HEADER_KEYS, REACT_MARKUP, S } from '../../../../e2e/element-selectors';
+import { S } from '../../../../e2e/element-selectors';
 
 const root = path.resolve(__dirname, '../../../..');
 
@@ -23,39 +23,18 @@ const domSrc = sourceOf(path.join(root, 'packages/dom/src'));
 const drawn = (src: string, sel: string) => new RegExp(`(?<![\\w-])${sel.slice(1)}(?![\\w])`).test(src);
 
 describe('selector map', () => {
-  it('has the same keys for both markups', () => {
-    expect(Object.keys(REACT_MARKUP).sort()).toEqual(Object.keys(ELEMENT_MARKUP).sort());
-  });
-
   it('holds empty or single class selectors', () => {
-    for (const markup of [ELEMENT_MARKUP, REACT_MARKUP]) {
-      for (const v of Object.values(markup)) expect(v).toMatch(/^(\.[a-z][a-z0-9-]*)?$/);
-    }
+    for (const v of Object.values(S)) expect(v).toMatch(/^(\.[a-z][a-z0-9-]*)?$/);
   });
 
-  it('targets the shared renderer for the header and for plain rows, and the element markup for the rest of the body', () => {
-    const shared = [...HEADER_KEYS, ...BODY_KEYS] as readonly string[];
-    for (const k of Object.keys(ELEMENT_MARKUP) as Array<keyof typeof S>) {
-      expect(S[k], k).toBe(shared.includes(k) ? REACT_MARKUP[k] : ELEMENT_MARKUP[k]);
-    }
-  });
-
-  it('names classes that the element source draws', () => {
-    const shared = new Set<string>([...HEADER_KEYS, ...BODY_KEYS]);
-    for (const [k, v] of Object.entries(ELEMENT_MARKUP)) if (v && !shared.has(k)) expect(drawn(elementSrc, v), v).toBe(true);
-  });
-
-  it('names header classes that the shared renderer draws', () => {
-    // The pinned cells, the viewport and the fill handle are classes the shared renderer's CSS and models write
-    for (const k of [...HEADER_KEYS, ...BODY_KEYS]) {
-      const v = S[k];
-      if (v) expect(drawn(domSrc, v), v).toBe(true);
-    }
+  it('names classes that the shared renderer or the element draws', () => {
+    // The check box and the cell editor are the nearest class, and the editor's is the element's own
+    const exempt = new Set(['.cg-cell-util']);
+    for (const v of Object.values(S)) if (v && !exempt.has(v)) expect(drawn(domSrc, v) || drawn(elementSrc, v), v).toBe(true);
   });
 
   it('names classes that the React source draws', () => {
-    // Entries marked "check" in the map are the nearest class and are exempt.
     const exempt = new Set(['.cg-cell-util', '.cg-cell-editor']);
-    for (const v of Object.values(REACT_MARKUP)) if (v && !exempt.has(v)) expect(drawn(reactSrc, v), v).toBe(true);
+    for (const v of Object.values(S)) if (v && !exempt.has(v)) expect(drawn(reactSrc, v), v).toBe(true);
   });
 });

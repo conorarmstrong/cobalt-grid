@@ -29,6 +29,7 @@ export default defineConfig({
       '@cobalt-grid/dom/selection-marks': path.resolve(__dirname, 'packages/dom/src/features/selection-marks.ts'),
       '@cobalt-grid/dom/internal': path.resolve(__dirname, 'packages/dom/src/internal.ts'),
       '@cobalt-grid/dom/body-css': path.resolve(__dirname, 'packages/dom/src/body-css.ts'),
+      '@cobalt-grid/dom/feature-css': path.resolve(__dirname, 'packages/dom/src/feature-css.ts'),
       '@cobalt-grid/dom/header-css': path.resolve(__dirname, 'packages/dom/src/header-css.ts'),
       '@cobalt-grid/dom/header': path.resolve(__dirname, 'packages/dom/src/header.ts'),
       '@cobalt-grid/dom/select-summary': path.resolve(__dirname, 'packages/dom/src/select-summary.ts'),
