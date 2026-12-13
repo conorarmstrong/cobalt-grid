@@ -220,6 +220,23 @@ export class ServerGroupTree<T = Record<string, unknown>> {
   }
 
   /**
+   * Mark one branch stale: the levels under the group at `path`, its own rows included, and the
+   * levels on the way down to it, because its count and totals can change. Levels beside it are
+   * left alone. The tree's own `path` is group values, or row ids for tree data.
+   */
+  public markBranchStale(path: unknown[]): void {
+    const prefix = pathId(path).slice(0, -1);
+    const ancestors = new Set<string>();
+    for (let n = 0; n <= path.length; n++) ancestors.add(pathId(path.slice(0, n)));
+    for (const [id, lv] of this.#levels) {
+      const inside = lv.path.length >= path.length && (path.length === 0 || id === pathId(path) || id.startsWith(`${prefix},`) || id.startsWith(`${prefix}]`));
+      if (!inside && !ancestors.has(id)) continue;
+      for (const b of lv.blocks.keys()) lv.stale.add(b);
+      for (const b of lv.inflight.keys()) lv.staleInFlight.add(b);
+    }
+  }
+
+  /**
    * Where each cached leaf row is, by key. Built when first asked for and dropped whenever a
    * block comes or goes, so a run of edits finds its rows without reading every block each time.
    * The first row of a key in level and block order wins, as a scan would give.

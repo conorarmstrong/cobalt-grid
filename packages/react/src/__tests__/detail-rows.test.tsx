@@ -99,3 +99,28 @@ describe('detail rows', () => {
     expect(m.api().engine.getVirtualizer().getRowHeight(1)).toBe(detail.height! );
   });
 });
+
+describe('detail rows with server-side rows', () => {
+  it('draws a detail panel under an open master row and pinned copies of pinned rows', async () => {
+    const m = mount({
+      rows: undefined,
+      serverSide: {
+        blockSize: 10,
+        getRows: async (req) => ({
+          rows: ROWS.slice(req.startRow, req.endRow),
+          totalRows: ROWS.length,
+        }),
+      },
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    toggle(m.container, 1);
+    expect(probes(m.container)).toBe('detail r2');
+    expect(m.container.querySelector('.cg-body [data-ri="3"]')?.textContent).toContain('n3');
+    act(() => {
+      m.api().engine.pinRows(['r4'], 'top');
+    });
+    expect(m.api().engine.getState().pinnedTopRows.map((r) => r.id)).toEqual(['r4']);
+  });
+});

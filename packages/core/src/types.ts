@@ -961,6 +961,22 @@ export interface ServerDataSource<T = Record<string, unknown>> {
    */
   customAggregates?: boolean;
   /**
+   * Blocks to fetch past the rows in view, in the direction the user is scrolling, so rows are there
+   * before they are reached. Flat grids without `paging`. Off (0) by default.
+   */
+  loadAhead?: number;
+  /**
+   * The most blocks asked for at once. Blocks over the limit wait for one to finish, those in view
+   * before those ahead. Flat grids without `paging`. Without it there is no limit.
+   */
+  maxConcurrentRequests?: number;
+  /**
+   * Milliseconds to wait after the viewport moves before asking for blocks it has not asked for yet,
+   * so a fast scroll sends one request at the end and not one for every stop on the way. The first
+   * blocks of a sort, filter or search are not held back. Flat grids without `paging`. Off (0) by default.
+   */
+  requestDelay?: number;
+  /**
    * How long, in milliseconds, a loaded block is trusted. An older block keeps showing and is
    * fetched again when it is next in view. Without it a block stays until evicted or marked stale.
    */

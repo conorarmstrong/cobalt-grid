@@ -212,6 +212,8 @@ export class GridEngine<T = Record<string, unknown>> {
   #rowOverscan = 6;
   /** Rows a person pinned. They stay in the data and leave the scrolling rows. */
   #userPins = new Map<RowId, 'top' | 'bottom'>();
+  /** Server-side grids: the row as it was when pinned, kept for when its block leaves the cache. */
+  #serverPinned = new Map<RowId, GridRow<T>>();
   /** Where rows stay pinned while they are selected, or null */
   #pinSelected: 'top' | 'bottom' | null = null;
   /** The rows now in the pinned zones because of `userPins` or `pinSelected` */
@@ -1540,6 +1542,8 @@ export class GridEngine<T = Record<string, unknown>> {
       this.#state.reorderHeldCount = 0;
       this.#recomputeServerRows();
       this.#applyServerGrandTotal();
+      // A pinned row is a copy in the pinned zone. The row stays in its place in the result.
+      if (this.#userPins.size > 0 || this.#appliedPins.size > 0) this.#applyPins(this.#pinnedNow());
       return;
     }
     const s = this.#state;
@@ -1640,7 +1644,6 @@ export class GridEngine<T = Record<string, unknown>> {
   public setRowHeightFn(fn: ((row: GridRow<T>) => number | undefined) | null): void {
     if (fn === this.#rowHeightFn) return;
     this.#rowHeightFn = fn;
-    if (this.#ssrm) return;
     const rows = this.#state.visibleRows;
     if (this.#applyRowHeights(rows, rows.some((r) => r.height !== undefined))) this.#emit();
   }
@@ -1711,12 +1714,11 @@ export class GridEngine<T = Record<string, unknown>> {
   public setRowHeightResolver(resolver: ((row: GridRow<T>, index: number) => number | undefined) | null): void {
     if (resolver === this.#rowHeightResolver) return;
     this.#rowHeightResolver = resolver;
-    if (!this.#ssrm) this.refreshRowHeights();
+    this.refreshRowHeights();
   }
 
   /** Rebuild the row offsets from the resolver and notify listeners. No filter or sort work. */
   public refreshRowHeights(): void {
-    if (this.#ssrm) return;
     const rows = this.#state.visibleRows;
     this.#applyRowHeights(rows, rows.some((r) => r.height !== undefined));
     this.#emit();
@@ -1765,6 +1767,9 @@ export class GridEngine<T = Record<string, unknown>> {
       set defaultRowHeight(v) { e.#defaultRowHeight = v; },
       get rowSpacing() { return e.#rowSpacing; },
       set rowSpacing(v) { e.#rowSpacing = v; },
+      applyRowHeights: (rows) => {
+        e.#applyRowHeights(rows, rows.some((r) => r.height !== undefined));
+      },
       emit: () => e.#emit(),
       recompute: (notify, scope) => e.recompute(notify, scope),
       isServerGrouped: () => e.#isServerGrouped(),
@@ -1831,7 +1836,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * de-duplicated and cached.
    */
   public ensureRowsLoaded(startRow: number, endRow: number): void {
-    if (this.#ssrm) this.#serverApi().ensureRowsLoaded(this.#serverHost(), startRow, endRow);
+    if (this.#ssrm) this.#serverApi().ensureViewRowsLoaded(this.#serverHost(), startRow, endRow);
   }
 
 
@@ -1882,6 +1887,15 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public markServerGroupsStale(paths?: unknown[][]): void {
     if (this.#ssrm) this.#serverApi().markServerGroupsStale(this.#serverHost(), paths);
+  }
+
+  /**
+   * Server-side grouping or tree data: refetch one branch. `path` is the group values, or the row
+   * ids for tree data, down to the group or row. Its levels and the levels above it are marked
+   * stale. Other branches keep their rows. An empty path is every level.
+   */
+  public refreshServerBranch(path: unknown[]): void {
+    if (this.#ssrm) this.#serverApi().refreshServerBranch(this.#serverHost(), path);
   }
 
   /** Server-side mode: correct the total row count, for example after a pushed add or remove. */
@@ -3658,15 +3672,17 @@ export class GridEngine<T = Record<string, unknown>> {
    * Pins rows to the top or bottom, or with `null` unpins them. A pinned row stays in the data, in
    * `rawRows`, `processedRows`, exports and selection, and leaves `visibleRows` for the pinned zone,
    * where it is read-only and ignores sort and filter. Rows keep the order they were pinned in.
-   * Returns how many rows changed. Server rows cannot be pinned.
+   * Returns how many rows changed. With server-side rows only a row that has loaded can be pinned. The pinned
+   * row is a copy in the zone, and the row stays in its place in the result.
    */
   public pinRows(rowIds: RowId[], position: 'top' | 'bottom' | null): number {
-    if (this.#ssrm) return 0;
     let changed = 0;
     for (const id of rowIds) {
       if (position === null) {
+        this.#serverPinned.delete(id);
         if (this.#userPins.delete(id)) changed++;
-      } else if (this.#userPins.get(id) !== position && this.getRowById(id)) {
+      } else if (this.#userPins.get(id) !== position && (this.#ssrm ? this.#ssrm.findRow(id) : this.getRowById(id))) {
+        if (this.#ssrm) this.#serverPinned.set(id, this.#ssrm.findRow(id) as GridRow<T>);
         this.#userPins.delete(id);
         this.#userPins.set(id, position);
         changed++;
@@ -3705,7 +3721,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const bottom: GridRow<T>[] = [];
     const ids = new Set<RowId>();
     const add = (id: RowId, where: 'top' | 'bottom') => {
-      const row = this.getRowById(id);
+      const row = this.#ssrm ? (this.#ssrm.findRow(id) ?? this.#serverPinned.get(id)) : this.getRowById(id);
       if (!row || ids.has(id)) return;
       ids.add(id);
       (where === 'top' ? top : bottom).push(row);

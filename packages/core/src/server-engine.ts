@@ -6,6 +6,7 @@ import type {
   CompoundFilter,
   GridRow,
   GridState,
+  RowId,
   ServerAggregate,
   ServerBlockRequest,
   ServerDataSource,
@@ -31,6 +32,8 @@ export interface ServerHost<T> {
   virtualizer: GridVirtualizer<T>;
   defaultRowHeight: number;
   rowSpacing: number;
+  /** Gives the rows their heights: a chosen height, `row.height`, `getRowHeight`, a measured height, or the default. */
+  applyRowHeights(rows: GridRow<T>[]): void;
   emit(): void;
   recompute(notify?: boolean, scope?: 'all' | 'rows' | 'columns'): void;
   isServerGrouped(): boolean;
@@ -93,7 +96,7 @@ export function recomputeServerGroups<T>(h: ServerHost<T>): void {
   s.filteredRowCount = rows.length - loading;
   s.pageCount = 1;
   h.setServerMore(loading > 0);
-  h.virtualizer.updateRows(rows.length, h.defaultRowHeight + h.rowSpacing, undefined);
+  h.applyRowHeights(rows);
   if (queryChanged) {
     const [a, b] = h.ssrmLastRange;
     const span = Math.max(h.ssrmBlockSize - 1, b - a);
@@ -189,11 +192,85 @@ export function layoutServerPage<T>(h: ServerHost<T>, ssrm: ServerSideRowModel<T
   s.filteredRowCount = total;
   s.pageCount = pageCount;
   h.setServerMore(more);
-  h.virtualizer.updateRows(len, h.defaultRowHeight + h.rowSpacing, undefined);
+  h.applyRowHeights(rows);
   if (queryChanged || page !== h.ssrmPage) {
     h.ssrmPage = page;
     ensureRowsLoaded(h, start, start + size - 1);
   }
+}
+
+/** Open detail rows of a flat server-side grid: where each master row sits in the result, as far as it has been seen. */
+interface DetailStore {
+  open: Map<RowId, { index: number; row: GridRow<unknown> }>;
+  /** The result index of each open master row that is in range, ascending. */
+  order: number[];
+}
+const detailStores = new WeakMap<object, DetailStore>();
+
+/**
+ * Put a detail row under each open master row. Master rows are found as their blocks arrive and
+ * remembered, so a detail row stays open when its block leaves the cache. They shift the rows
+ * after them down, so `viewToResultRow` turns a position on screen back into a row of the result.
+ */
+function withDetailRows<T>(h: ServerHost<T>, rows: GridRow<T>[], shown: number, reset: boolean): GridRow<T>[] {
+  const s = h.state;
+  let store = detailStores.get(h);
+  if (!store) detailStores.set(h, (store = { open: new Map(), order: [] }));
+  if (reset) store.open.clear();
+  const expanded = s.expandedMasterRows;
+  const md = s.masterDetail;
+  if (!md.enabled || expanded.size === 0) {
+    store.open.clear();
+    store.order = [];
+    return rows;
+  }
+  for (const id of store.open.keys()) if (!expanded.has(id)) store.open.delete(id);
+  rows.forEach((row, i) => {
+    if (row && expanded.has(row.id) && (row.kind === undefined || row.kind === 'data') && (!md.isRowMaster || md.isRowMaster(row))) {
+      store!.open.set(row.id, { index: i, row: row as GridRow<unknown> });
+    }
+  });
+  const open = [...store.open.values()].filter((d) => d.index < shown).sort((a, b) => a.index - b.index);
+  store.order = open.map((d) => d.index);
+  if (open.length === 0) return rows;
+  const out: GridRow<T>[] = new Array(shown + open.length);
+  let before = 0;
+  rows.forEach((row, i) => {
+    while (before < open.length && open[before].index < i) before++;
+    if (row) out[i + before] = row;
+  });
+  open.forEach((d, j) => {
+    const master = d.row as GridRow<T>;
+    out[d.index + j + 1] = {
+      id: `detail::${String(master.id)}`,
+      data: master.data,
+      kind: 'detail',
+      masterRowId: master.id,
+      height: md.measuredHeights?.get(master.id) ?? md.getDetailHeight?.(master) ?? md.detailHeight ?? 220,
+    };
+  });
+  return out;
+}
+
+/** The row of the result that a position in the list on screen shows, which differs once detail rows are open. */
+export function viewToResultRow<T>(h: ServerHost<T>, position: number): number {
+  const order = detailStores.get(h)?.order;
+  if (!order || order.length === 0) return position;
+  let skipped = 0;
+  for (let j = 0; j < order.length; j++) {
+    if (order[j] + j + 1 <= position) skipped++;
+    else break;
+  }
+  return position - skipped;
+}
+
+/** `ensureRowsLoaded` for rows as the list on screen counts them. */
+export function ensureViewRowsLoaded<T>(h: ServerHost<T>, startRow: number, endRow: number): void {
+  if (h.isServerGrouped()) {
+    ensureRowsLoaded(h, startRow, endRow);
+    return;
+  }
+  ensureRowsLoaded(h, viewToResultRow(h, startRow), viewToResultRow(h, endRow));
 }
 
 export function recomputeServerRows<T>(h: ServerHost<T>): void {
@@ -256,13 +333,14 @@ export function recomputeServerRows<T>(h: ServerHost<T>): void {
   }
   h.setServerPrevious(ssrm.isShowingPrevious());
 
-  s.processedRows = rows;
-  s.visibleRows = rows;
+  const shownRows = withDetailRows(h, rows, shown, queryChanged);
+  s.processedRows = shownRows;
+  s.visibleRows = shownRows;
   s.totalRowCount = total;
   s.filteredRowCount = total;
   s.pageCount = 1;
   h.setServerMore(more);
-  h.virtualizer.updateRows(shown, h.defaultRowHeight + h.rowSpacing, undefined);
+  h.applyRowHeights(shownRows);
 
   if (queryChanged) {
     const [a, b] = h.ssrmLastRange;
@@ -274,6 +352,20 @@ export function recomputeServerRows<T>(h: ServerHost<T>): void {
     ensureRowsLoaded(h, from, from + span);
   }
 }
+
+/** What the load-ahead and request limits remember between calls. Kept by host, so a data source swap starts clean. */
+interface Throttle {
+  /** 1 while the viewport moves down, -1 while it moves up. Blocks ahead are the ones in that direction. */
+  dir: 1 | -1;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+const throttles = new WeakMap<object, Throttle>();
+const throttleOf = (h: object): Throttle => {
+  let t = throttles.get(h);
+  if (!t) throttles.set(h, (t = { dir: 1, timer: null }));
+  return t;
+};
+const whole = (n: unknown, min: number): number => (typeof n === 'number' && Number.isFinite(n) && n >= min ? Math.floor(n) : 0);
 
 /**
  * Server-side mode: make sure the blocks covering [startRow, endRow] are
@@ -287,27 +379,83 @@ export function ensureRowsLoaded<T>(h: ServerHost<T>, startRow: number, endRow: 
     ensureServerGroupsLoaded(h, startRow, endRow);
     return;
   }
+  let paged = false;
   if (syncServerPaging(h)) {
     // The viewport is in the page. The page is the request.
+    paged = true;
     const size = h.ssrmBlockSize;
     const page = Math.min(h.state.pagination.pageIndex, h.serverSource?.paging === 'cursor' ? ssrm.lastReachableBlock() : Infinity);
     startRow = page * size;
     endRow = startRow + size - 1;
   }
+  const t = throttleOf(h);
+  if (startRow !== h.ssrmLastRange[0]) t.dir = startRow < h.ssrmLastRange[0] ? -1 : 1;
   h.ssrmLastRange = [startRow, endRow];
-  const first = Math.max(0, Math.floor(startRow / h.ssrmBlockSize));
-  const last = Math.max(first, Math.floor(endRow / h.ssrmBlockSize));
-  const requested: number[] = [];
-  for (let b = first; b <= last; b++) {
-    const refetch = ssrm.isBlockStale(b) && !h.ssrmPending.has(b);
-    if (!h.ssrmBlocks.has(b) || refetch) {
-      h.ssrmBlocks.add(b);
-      h.ssrmPending.add(b);
-      requested.push(b);
+  const delay = whole(h.serverSource?.requestDelay, 1);
+  // The first blocks of a query are not held back: only a move to rows nobody has asked for waits
+  if (delay > 0 && !paged && h.ssrmBlocks.size > 0) {
+    if (t.timer !== null) clearTimeout(t.timer);
+    t.timer = setTimeout(() => {
+      t.timer = null;
+      if (h.ssrm === ssrm) loadServerRange(h, ...h.ssrmLastRange, false);
+    }, delay);
+    return;
+  }
+  if (t.timer !== null) {
+    clearTimeout(t.timer);
+    t.timer = null;
+  }
+  loadServerRange(h, startRow, endRow, paged);
+}
+
+function loadServerRange<T>(h: ServerHost<T>, startRow: number, endRow: number, paged: boolean): void {
+  const ssrm = h.ssrm as ServerSideRowModel<T>;
+  const bs = h.ssrmBlockSize;
+  const viewFirst = Math.max(0, Math.floor(startRow / bs));
+  const viewLast = Math.max(viewFirst, Math.floor(endRow / bs));
+  let first = viewFirst;
+  let last = viewLast;
+  const ahead = paged ? 0 : whole(h.serverSource?.loadAhead, 1);
+  if (ahead > 0) {
+    if (throttleOf(h).dir < 0) first = Math.max(0, first - ahead);
+    else {
+      last += ahead;
+      // Past the end there is nothing to load, once the end is known
+      if (ssrm.isSized() && !ssrm.hasMoreRows()) last = Math.max(viewLast, Math.min(last, Math.ceil(ssrm.getTotalRows() / bs) - 1));
     }
   }
+  // Rows in view first, then the blocks ahead, nearest first
+  const order: number[] = [];
+  for (let b = viewFirst; b <= viewLast; b++) order.push(b);
+  for (let i = 1; i <= ahead; i++) {
+    if (viewLast + i <= last) order.push(viewLast + i);
+    if (viewFirst - i >= first) order.push(viewFirst - i);
+  }
+  const limit = paged ? 0 : whole(h.serverSource?.maxConcurrentRequests, 1);
+  let room = limit > 0 ? Math.max(0, limit - h.ssrmPending.size) : Infinity;
+  const requested: number[] = [];
+  for (const b of order) {
+    const refetch = ssrm.isBlockStale(b) && !h.ssrmPending.has(b);
+    if (h.ssrmBlocks.has(b) && !refetch) continue;
+    // Over the limit: left for a request that has finished to pick up
+    if (room <= 0) break;
+    room--;
+    h.ssrmBlocks.add(b);
+    h.ssrmPending.add(b);
+    requested.push(b);
+  }
   if (requested.length === 0) return;
+  const limited = limit > 0;
+  // Under a limit each block finishes, and frees its place, on its own
+  for (const group of limited ? requested.map((b) => [b]) : [requested]) {
+    launchServerBlocks(h, group, startRow, endRow, limited);
+  }
+}
 
+function launchServerBlocks<T>(h: ServerHost<T>, requested: number[], startRow: number, endRow: number, limited: boolean): void {
+  const ssrm = h.ssrm as ServerSideRowModel<T>;
+  const loadFrom = Math.min(...requested) * h.ssrmBlockSize;
+  const loadTo = (Math.max(...requested) + 1) * h.ssrmBlockSize - 1;
   const epoch = h.ssrmEpoch;
   h.ssrmInflight++;
   if (!h.state.serverSide.loading) {
@@ -341,8 +489,10 @@ export function ensureRowsLoaded<T>(h: ServerHost<T>, startRow: number, endRow: 
     if (error) reportServerLoadError(h, cause, error, epoch, startRow, endRow);
     // A block marked stale while in flight arrives stale: fetch it again if it is in view
     if (!error && ssrm.getStaleBlockCount() > 0) ensureRowsLoaded(h, ...h.ssrmLastRange);
+    // A request has finished, so one held back by the limit can go
+    else if (!error && limited) loadServerRange(h, ...h.ssrmLastRange, false);
   };
-  ssrm.ensureRangeLoaded(startRow, endRow, serverQuery(h)).then(
+  ssrm.ensureRangeLoaded(loadFrom, loadTo, serverQuery(h)).then(
     () => done(null),
     (err: unknown) => done(err instanceof Error ? err.message : String(err), err)
   );
@@ -393,6 +543,22 @@ export function markServerGroupsStale<T>(h: ServerHost<T>, paths?: unknown[][]):
   const ssrm = h.ssrm;
   if (!ssrm || !h.isServerGrouped()) return;
   ssrm.groups.markStale(paths);
+  if (ssrm.groups.getStaleBlockCount() === 0) return;
+  const [a, b] = h.ssrmLastRange;
+  ensureRowsLoaded(h, a, b);
+}
+
+/**
+ * Server-side grouping or tree data: refetch one branch. The levels under the group at `path`,
+ * and those on the way down to it, are marked stale. Branches beside it keep their rows. Stale
+ * levels in view fetch again at once, with their old rows on show until the new ones arrive.
+ */
+export function refreshServerBranch<T>(h: ServerHost<T>, path: unknown[]): void {
+  const ssrm = h.ssrm;
+  if (!ssrm || !h.isServerGrouped()) return;
+  // A cached answer for the branch would bring its old rows back
+  h.serverSource?.cache?.clear?.();
+  ssrm.groups.markBranchStale(path);
   if (ssrm.groups.getStaleBlockCount() === 0) return;
   const [a, b] = h.ssrmLastRange;
   ensureRowsLoaded(h, a, b);
