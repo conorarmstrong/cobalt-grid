@@ -42,19 +42,16 @@ afterEach(() => {
 
 const VOID = new Set(['input', 'br', 'img', 'hr']);
 
-// With the shared body (`CG_RENDERER_BODY=dom`) the output is held to the same files apart from the reviewed list in
-// `__snapshots__/dom-contract/ALLOWED.md`: the marks `data-cg-part` and `data-cg-slot`, the `order` of a row's flex children, and
-// framework cells sitting after the plain ones in the centre. The first two are dropped here, and the centre is read in column order.
-const BODY_DOM = process.env.CG_RENDERER_BODY === 'dom';
-const ALLOWED_ATTRS = new Set(['data-cg-part', 'data-cg-slot', 'data-cg-action']);
+// The snapshots are what the grid draws. Every difference from the 1.x markup is in the list in `__snapshots__/dom-contract/ALLOWED.md`,
+// the markup changes of 2.0.0. The centre is read in column order, because framework cells sit in a host after the plain ones.
 
 function attrsOf(el: Element): string {
   return Array.from(el.attributes)
-    .filter((a) => a.name !== 'data-cg-cell' && !(BODY_DOM && ALLOWED_ATTRS.has(a.name)))
+    .filter((a) => a.name !== 'data-cg-cell')
     .map((a): [string, string] => {
       let v = a.value.replace(/_r_[0-9a-z]+_|:r[0-9a-z]+:/g, 'GID');
       if (a.name === 'class') v = v.split(/\s+/).filter(Boolean).sort().join(' ');
-      else if (a.name === 'style') v = v.split(';').map((s) => s.trim()).filter((x) => x && !(BODY_DOM && x.startsWith('order:'))).sort().join('; ');
+      else if (a.name === 'style') v = v.split(';').map((s) => s.trim()).filter((x) => x).sort().join('; ');
       return [a.name, v];
     })
     .sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
@@ -77,7 +74,7 @@ function dump(node: Node, depth: number, out: string[]): void {
     return;
   }
   let kids = Array.from(el.childNodes).filter((n) => n.nodeType === Node.ELEMENT_NODE || (n.textContent ?? '').trim() !== '');
-  if (BODY_DOM && el.classList.contains('cg-center') && !el.closest('.cg-header')) {
+  if (el.classList.contains('cg-center') && !el.closest('.cg-header')) {
     const flat = (n: Node): Node[] =>
       n instanceof Element && (n.classList.contains('cg-row-slots') || n.classList.contains('cg-row-slots-pinned')) ? Array.from(n.childNodes).flatMap(flat) : [n];
     const col = (n: Node) => Number((n as Element).getAttribute?.('aria-colindex') ?? 0);

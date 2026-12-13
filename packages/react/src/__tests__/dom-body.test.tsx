@@ -4,8 +4,6 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
-import { domBodyPart } from '../components/lazyParts.js';
-import { probe } from '../components/grid/DomBody.js';
 
 type Rec = Record<string, unknown>;
 
@@ -19,7 +17,6 @@ afterEach(() => {
     act(() => root.unmount());
     container.remove();
   }
-  probe.report = undefined;
 });
 
 const ROWS: Rec[] = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, name: `Name ${i}`, qty: i * 10 }));
@@ -34,7 +31,7 @@ function mount(props: Partial<CobaltGridProps<Rec>> = {}, strict = false, wrap: 
   const root = createRoot(container);
   let api: CobaltGridApi<Rec> | null = null;
   const grid = (
-    <CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} height={300} __renderer={{ body: 'dom' }} onGridReady={(a) => (api = a)} {...props} />
+    <CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} height={300} onGridReady={(a) => (api = a)} {...props} />
   );
   act(() => root.render(wrap(strict ? <StrictMode>{grid}</StrictMode> : grid)));
   live.push({ root, container });
@@ -82,15 +79,6 @@ describe('the body drawn by the shared renderer', () => {
     expect(first).toBeGreaterThan(80);
   });
 
-  it('keeps the React body for a grid with a feature it does not draw, and says why', () => {
-    const reasons: Array<string | null> = [];
-    probe.report = (r) => reasons.push(r);
-    const m = mount({ stripedRows: true, enableRowSelection: true, rowSelectColumn: { render: () => null } as never });
-    expect(reasons.at(-1)).toContain('rowSelect');
-    expect(m.container.querySelector('[data-cg-header-slot]')).toBeNull();
-    expect(rowEls(m.container).length).toBeGreaterThan(0);
-  });
-
   it('draws a custom cell in the row, runs hooks and reads the app context', () => {
     const Ctx = createContext('none');
     const cols: CobaltGridColumn<Rec>[] = [
@@ -128,8 +116,7 @@ describe('the body drawn by the shared renderer', () => {
 
   it('writes the same rows on a server, then swaps after hydration without a warning', async () => {
     const cols: CobaltGridColumn<Rec>[] = [{ key: 'name', title: 'Name', width: 140, cellRenderer: ({ value }) => <i>{String(value)}</i> }, COLUMNS[1]];
-    await domBodyPart.load();
-    const html = renderToString(<CobaltGrid<Rec> rows={ROWS} columns={cols} getRowId={(d) => d.id as number} height={300} __renderer={{ body: 'dom' }} />);
+    const html = renderToString(<CobaltGrid<Rec> rows={ROWS} columns={cols} getRowId={(d) => d.id as number} height={300} />);
     expect(html).toContain('<i>Name 0</i>');
     expect(html).toContain('data-ri="0"');
     const container = document.createElement('div');
@@ -138,7 +125,7 @@ describe('the body drawn by the shared renderer', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     let root!: Root;
     await act(async () => {
-      root = hydrateRoot(container, <CobaltGrid<Rec> rows={ROWS} columns={cols} getRowId={(d) => d.id as number} height={300} __renderer={{ body: 'dom' }} />);
+      root = hydrateRoot(container, <CobaltGrid<Rec> rows={ROWS} columns={cols} getRowId={(d) => d.id as number} height={300} />);
     });
     live.push({ root, container });
     expect(err).not.toHaveBeenCalled();

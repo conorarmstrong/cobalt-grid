@@ -44,7 +44,7 @@ export function attrProps(attrs: Readonly<Record<string, string | number | boole
 }
 
 /** A `VNode` as React elements. Keys are the node's own, or its position. */
-export function VNodeView({ node, svg }: { node: VNode; svg?: boolean }): React.ReactElement {
+export function VNodeView({ node, svg, icon }: { node: VNode; svg?: boolean; icon?: React.ReactNode }): React.ReactElement {
   if (node.tag === '#text') return <>{node.text}</>;
   const inSvg = svg || node.ns === 'svg';
   const props: Record<string, unknown> = { ...attrProps(node.attrs) };
@@ -53,17 +53,19 @@ export function VNodeView({ node, svg }: { node: VNode; svg?: boolean }): React.
   if (style) props.style = style;
   const kids: React.ReactNode[] = [];
   if (node.text !== undefined) kids.push(node.text);
-  if (node.children) node.children.forEach((c, i) => kids.push(<VNodeView key={c.key ?? i} node={c} svg={inSvg} />));
+  if (node.children) node.children.forEach((c, i) => kids.push(<VNodeView key={c.key ?? i} node={c} svg={inSvg} icon={icon} />));
+  // The mark the app draws goes in the expand button, which the model leaves empty for it
+  else if (icon !== undefined && node.attrs?.['data-cg-part'] === 'expand') kids.push(icon);
   return React.createElement(node.tag, props, ...kids);
 }
 
-export function renderWrap(node: VNode, path: ReadonlyArray<number>, inner: React.ReactNode, key: number): React.ReactElement {
+export function renderWrap(node: VNode, path: ReadonlyArray<number>, inner: React.ReactNode, key: number, icon?: React.ReactNode): React.ReactElement {
   if (path.length === 0) {
     const props: Record<string, unknown> = { key, ...attrProps(node.attrs) };
     if (node.cls) props.className = node.cls;
     const style = styleProps(node.style);
     if (style) props.style = style;
-    const kids = (node.children ?? []).map((c, i) => <VNodeView key={c.key ?? i} node={c} svg={node.ns === 'svg'} />);
+    const kids = (node.children ?? []).map((c, i) => <VNodeView key={c.key ?? i} node={c} svg={node.ns === 'svg'} icon={icon} />);
     return React.createElement(node.tag, props, ...kids, inner);
   }
   const [i, ...rest] = path;
@@ -71,7 +73,7 @@ export function renderWrap(node: VNode, path: ReadonlyArray<number>, inner: Reac
   if (node.cls) props.className = node.cls;
   const style = styleProps(node.style);
   if (style) props.style = style;
-  const kids = (node.children ?? []).map((c, j) => (j === i ? renderWrap(c, rest, inner, j) : <VNodeView key={c.key ?? j} node={c} svg={node.ns === 'svg'} />));
+  const kids = (node.children ?? []).map((c, j) => (j === i ? renderWrap(c, rest, inner, j, icon) : <VNodeView key={c.key ?? j} node={c} svg={node.ns === 'svg'} icon={icon} />));
   return React.createElement(node.tag, props, ...kids);
 }
 
@@ -79,6 +81,8 @@ export interface CellShellProps {
   model: CellModel;
   /** The content a framework draws: the output of a user's renderer or editor. The shell draws every other kind of content itself. */
   children?: React.ReactNode;
+  /** The mark the app draws in the expand button of the cell's wrap, in place of the default mark */
+  icon?: React.ReactNode;
 }
 
 /** The nodes of a cell's own content, which the shell draws when the framework has none */
@@ -90,9 +94,9 @@ function contentOf(m: CellModel): React.ReactNode {
   return null;
 }
 
-export function CellShell({ model, children }: CellShellProps): React.ReactElement {
+export function CellShell({ model, children, icon }: CellShellProps): React.ReactElement {
   const own = model.content.kind === 'slot' || model.content.kind === 'editor' || model.content.kind === 'dom' ? children : contentOf(model);
-  const inner = model.wrap ? renderWrap(model.wrap.node, model.wrap.contentAt, own, 0) : own;
+  const inner = model.wrap ? renderWrap(model.wrap.node, model.wrap.contentAt, own, 0, icon) : own;
   const props: Record<string, unknown> = { role: model.role, className: model.cls.join(' '), ...attrProps(model.attrs as Record<string, string | undefined>) };
   const style = styleProps(model.style);
   if (style) props.style = style;

@@ -4,8 +4,6 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
-import { domBodyPart } from '../components/lazyParts.js';
-import { probe } from '../components/grid/DomBody.js';
 
 // The row features of the shared body: groups and totals, trees, detail rows, full-width rows, row numbers, frozen rows, column
 // footers, loading rows and captions, drawn by the view and the features and not by React.
@@ -17,13 +15,11 @@ beforeAll(() => {
 });
 
 const live: Array<{ root: Root; container: HTMLElement }> = [];
-let reasons: Array<string | null> = [];
 afterEach(() => {
   for (const { root, container } of live.splice(0)) {
     act(() => root.unmount());
     container.remove();
   }
-  probe.report = undefined;
 });
 
 const ROWS: Rec[] = [
@@ -39,15 +35,13 @@ const COLUMNS: CobaltGridColumn<Rec>[] = [
 ];
 
 function mount(props: Partial<CobaltGridProps<Rec>> = {}) {
-  reasons = [];
-  probe.report = (r) => reasons.push(r);
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   let api: CobaltGridApi<Rec> | null = null;
-  act(() => root.render(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} height={300} __renderer={{ body: 'dom' }} onGridReady={(a) => (api = a)} {...props} />));
+  act(() => root.render(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} height={300} onGridReady={(a) => (api = a)} {...props} />));
   live.push({ root, container });
-  return { container, api: () => api as CobaltGridApi<Rec>, drawn: () => reasons.at(-1) === null };
+  return { container, api: () => api as CobaltGridApi<Rec>, drawn: () => container.querySelector('.cg-body-rows .cg-row') !== null };
 }
 const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
 const q = (c: ParentNode, s: string) => c.querySelector<HTMLElement>(s);
@@ -89,11 +83,9 @@ describe('group rows and totals', () => {
   });
 
   it('writes the group rows on a server too', () => {
-    return domBodyPart.load().then(() => {
-      const html = renderToString(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} height={300} grouping={{ columns: ['team'] }} __renderer={{ body: 'dom' }} />);
-      expect(html).toContain('cg-group-overlay');
-      expect(html).toContain('cg-group-count');
-    });
+    const html = renderToString(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} height={300} grouping={{ columns: ['team'] }} />);
+    expect(html).toContain('cg-group-overlay');
+    expect(html).toContain('cg-group-count');
   });
 });
 

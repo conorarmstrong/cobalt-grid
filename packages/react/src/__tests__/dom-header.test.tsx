@@ -4,7 +4,6 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
-import { domHeaderPart } from '../components/lazyParts.js';
 
 type Rec = Record<string, unknown>;
 
@@ -41,7 +40,6 @@ function mount(props: Partial<CobaltGridProps<Rec>> = {}, strict = false, wrap: 
       columns={COLUMNS}
       getRowId={(d) => d.id as number}
       height={300}
-      __renderer={{ header: 'dom' }}
       onGridReady={(a) => (api = a)}
       {...props}
     />
@@ -63,19 +61,6 @@ describe('the header drawn by the shared renderer', () => {
     click(hdr(m.container, 'qty'));
     expect(m.api().engine.getState().sortModel).toEqual([{ colKey: 'qty', direction: 'asc' }]);
     expect(hdr(m.container, 'qty').getAttribute('aria-sort')).toBe('ascending');
-  });
-
-  it('writes the React header on a server that did not preload the shared one, and swaps after hydration', async () => {
-    const html = renderToString(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} height={300} __renderer={{ header: 'dom' }} />);
-    // The part has loaded here, but a server counts it only when it was preloaded
-    expect(html).toContain('data-col-key="qty"');
-    expect(html).not.toContain('data-cg-header-host');
-  });
-
-  it('uses the React header when the option is off', () => {
-    const m = mount({ __renderer: { header: 'react' } });
-    expect(m.container.querySelector('[data-cg-header-host]')).toBeNull();
-    expect(hdr(m.container, 'qty')).not.toBeNull();
   });
 
   it('survives StrictMode: one header, one sort per click, and nothing left after unmount', () => {
@@ -175,7 +160,7 @@ describe('the header drawn by the shared renderer', () => {
 });
 
 describe('server render and hydration of the header', () => {
-  const props = { rows: ROWS, columns: COLUMNS, getRowId: (d: Rec) => d.id as number, height: 300, showFloatingFilters: true, __renderer: { header: 'dom' as const } };
+  const props = { rows: ROWS, columns: COLUMNS, getRowId: (d: Rec) => d.id as number, height: 300, showFloatingFilters: true };
   const norm = (html: string) =>
     html
       .replace(/ style="[^"]*"/g, '')
@@ -185,7 +170,6 @@ describe('server render and hydration of the header', () => {
   const headerOf = (html: string) => /<div class="cg-header"[\s\S]*?<div class="cg-body"/.exec(html)![0];
 
   it('writes the header as static markup, and the live view draws the same markup after hydration', async () => {
-    await domHeaderPart.preload();
     const html = renderToString(<CobaltGrid<Rec> {...props} />);
     expect(html).toContain('data-cg-header-host');
     expect(html).toContain('data-col-key="qty"');

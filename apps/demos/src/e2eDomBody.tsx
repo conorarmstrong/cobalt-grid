@@ -4,7 +4,6 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import '@cobalt-grid/react/styles.css';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridColumn } from '@cobalt-grid/react';
-import { domBodyPart } from '../../../packages/react/src/components/lazyParts';
 
 type Row = Record<string, unknown> & { id: number };
 const q = new URLSearchParams(location.search);
@@ -33,11 +32,10 @@ function Page() {
         showStatusBar={false}
         dir={q.get('dir') === 'rtl' ? 'rtl' : 'ltr'}
         zoom={q.get('zoom') ? Number(q.get('zoom')) : undefined}
-        __renderer={{ body: 'dom' }}
       />
     </div>
   );
 }
 
 // An app that draws with the shared body loads its part first, so the first draw is the shared body's
-void domBodyPart.load().then(() => createRoot(document.getElementById('root')!).render(<Page />));
+createRoot(document.getElementById('root')!).render(<Page />);

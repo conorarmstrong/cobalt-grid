@@ -23,6 +23,7 @@ export function RatingEdit({ stars, label, onSet }: { stars: number; label: stri
     <span
       className="cg-rating cg-rating-edit"
       role="slider"
+      data-cg-no-gesture=""
       aria-label={label}
       aria-valuemax={5}
       aria-valuenow={stars}
@@ -79,7 +80,7 @@ export function ProgressEdit({ pct, label, onSet }: { pct: number; label: string
     window.addEventListener('mouseup', up);
   };
   return (
-    <span className="cg-progress cg-progress-edit" role="slider" aria-label={label} aria-valuenow={pct} onMouseDown={start}>
+    <span className="cg-progress cg-progress-edit" role="slider" data-cg-no-gesture="" aria-label={label} aria-valuenow={pct} onMouseDown={start}>
       <span className="cg-progress-track">
         <span className="cg-progress-fill" style={{ width: `${pct}%` }} />
       </span>

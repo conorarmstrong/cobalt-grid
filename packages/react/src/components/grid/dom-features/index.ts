@@ -2,11 +2,12 @@ import type { GridEngine } from '@cobalt-grid/core';
 import type { FeatureHooks, RenderFeature, ViewOptions } from '@cobalt-grid/dom/internal';
 import { cellButtons, cellDecor, findHighlight, flash, remoteCursors, richContent, rowSpacing, rowStyling, spans, wrapText } from '@cobalt-grid/dom/models';
 import type { ColumnLayout } from '@cobalt-grid/dom/layout';
+import { formulaLoading } from './formulaLoading.js';
 
 // The feature modules the React adapter gives the shared body. They load with the body part, so a grid that does not use the shared
 // body never carries them. Each module installs when a grid needs it, so a plain grid keeps the view's quick path.
 
-export const bodyFeatures: ReadonlyArray<RenderFeature<never>> = [richContent, cellButtons, spans, cellDecor, wrapText, rowStyling, rowSpacing, flash, findHighlight, remoteCursors];
+export const bodyFeatures: ReadonlyArray<RenderFeature<never>> = [richContent, cellButtons, spans, cellDecor, wrapText, rowStyling, rowSpacing, flash, findHighlight, remoteCursors, formulaLoading as RenderFeature<never>];
 
 /**
  * The hooks of the features a grid needs, for the static body, which has no view. A feature that installs here must not read the
@@ -37,5 +38,8 @@ export function staticHooks<T>(engine: GridEngine<T>, options: ViewOptions<T>, l
 /** The data types of cells whose content runs code in the cell, so the framework draws them from the same code the React body has */
 const FRAMEWORK_TYPES: ReadonlySet<string> = new Set(['markdown', 'link', 'button', 'actions', 'sparkline']);
 
-/** Whether the framework draws the built-in content of this column: link, button, actions, sparkline and markdown cells */
-export const frameworkContent = (col: { dataType?: string }): boolean => col.dataType !== undefined && FRAMEWORK_TYPES.has(col.dataType);
+/** Whether a column's cells are rating or progress cells that edit in place, which the framework draws */
+export const isInPlaceColumn = (col: { dataType?: string; editInPlace?: boolean }): boolean => col.editInPlace === true && (col.dataType === 'rating' || col.dataType === 'progress');
+
+/** Whether the framework draws the built-in content of this column: link, button, actions, sparkline and markdown cells, and cells that edit in place */
+export const frameworkContent = (col: { dataType?: string; editInPlace?: boolean }): boolean => (col.dataType !== undefined && FRAMEWORK_TYPES.has(col.dataType)) || isInPlaceColumn(col);

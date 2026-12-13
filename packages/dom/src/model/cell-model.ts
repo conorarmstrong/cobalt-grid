@@ -182,6 +182,8 @@ export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: numb
   const box = total || (row.kind === 'group' && !groupSel) || (pinned && env.engine.getRowPin(row.id) === undefined) ? null : selectBox(env, row, groupSel, pinned);
   const draggable = layout.hasRowDrag && rowDraggable(env, row, pinned);
   const wholeRow = draggable && env.options.dragWholeRow === true && env.state.editingCell?.rowIndex !== ri;
+  // The app draws the box or the handle: the cell holds a mark the adapter finds and draws into, and the mark names the row
+  const mark = (util: 'drag' | 'select'): VNode => ({ tag: 'span', cls: 'cg-util-slot', attrs: { 'data-cg-util': util, 'data-cg-row': String(row.id), 'data-cg-pin': pinned ? '' : undefined }, style: { display: 'contents' }, key: 'util' });
   const add = (util: 'drag' | 'select' | 'rowNumber', right: boolean, width: number, inset: number, node: VNode | null) => {
     const m: CellModel = {
       ci: -1,
@@ -198,15 +200,15 @@ export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: numb
       key: '',
     };
     if (util === 'drag' && draggable) m.cls.push('cg-drag-handle');
-    m.key = keyOf(m, [util === 'select' ? String(env.selectedRowIds.has(row.id)) : '', util === 'select' ? `${groupSel ?? ''}${box ? 'b' : ''}` : '', util === 'rowNumber' ? String(number ?? '') : '']);
+    m.key = keyOf(m, [util === 'select' ? String(env.selectedRowIds.has(row.id)) : '', util === 'select' ? `${groupSel ?? ''}${box ? 'b' : ''}` : '', util === 'rowNumber' ? String(number ?? '') : '', node?.key === 'util' ? String(row.id) : '']);
     out.push(m);
   };
   const leadingSelect = layout.hasRowSelect && !layout.selectRight;
-  if (layout.hasRowDrag && !layout.dragRight) add('drag', false, layout.dragWidth, 0, draggable ? GRIP : null);
-  if (leadingSelect) add('select', false, layout.selectWidth, layout.hasRowDrag && !layout.dragRight ? layout.dragWidth : 0, box);
+  if (layout.hasRowDrag && !layout.dragRight) add('drag', false, layout.dragWidth, 0, options.rowDragSlot ? mark('drag') : draggable ? GRIP : null);
+  if (leadingSelect) add('select', false, layout.selectWidth, layout.hasRowDrag && !layout.dragRight ? layout.dragWidth : 0, box && options.rowSelectSlot ? mark('select') : box);
   if (layout.rowNumberWidth > 0) add('rowNumber', false, layout.rowNumberWidth, layout.rowNumberStart, null);
-  if (layout.hasRowSelect && layout.selectRight) add('select', true, layout.selectWidth, layout.hasRowDrag && layout.dragRight ? layout.dragWidth : 0, box);
-  if (layout.hasRowDrag && layout.dragRight) add('drag', true, layout.dragWidth, 0, draggable ? GRIP : null);
+  if (layout.hasRowSelect && layout.selectRight) add('select', true, layout.selectWidth, layout.hasRowDrag && layout.dragRight ? layout.dragWidth : 0, box && options.rowSelectSlot ? mark('select') : box);
+  if (layout.hasRowDrag && layout.dragRight) add('drag', true, layout.dragWidth, 0, options.rowDragSlot ? mark('drag') : draggable ? GRIP : null);
   return out;
 }
 

@@ -34,59 +34,15 @@ import { ContentCell } from './ContentCell.js';
 import type { FindHighlight } from './findHighlight.js';
 import type { RemoteCursor } from './remoteCursors.js';
 import { rowColumn } from './editOptions.js';
-import { bodyFeatures, frameworkContent, staticHooks } from './dom-features/index.js';
+import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
+import { bodyFeatures, frameworkContent, isInPlaceColumn, staticHooks } from './dom-features/index.js';
+import { InPlaceCell } from './InPlaceCell.js';
+import { UtilContent, UtilLayer, utilMarkOf } from './UtilSlots.js';
 
 // The body of the grid drawn by the shared renderer, while it is opt-in through the internal `__renderer` option. It loads as its own
 // part when a grid asks for it. Rows are drawn by the view in the viewport. React draws only what the app brings: custom cells, editors.
 
 const noopSubscribe = () => () => undefined;
-
-/**
- * Whether the page has a layout engine. The grid measures itself right after the view is made, and a layout forced then would cover every
- * row the view had drawn, so with a layout the rows are drawn in the next frame, before the browser paints. jsdom has none, and tests read
- * the rows at once.
- */
-const hasLayout = typeof navigator === 'undefined' || !/jsdom/i.test(navigator.userAgent);
-
-// ==================== what the shared body draws ====================
-
-export interface SupportInput<T> {
-  engine: GridEngine<T>;
-  state: GridState<T>;
-  layout: ColumnLayout<T>;
-  rowCtx: RowContext<T>;
-  /** Features the grid has loaded or switched on, as the names the old body knows them by */
-  facts: Partial<Record<string, unknown>>;
-}
-
-/**
- * Why the shared body cannot draw this grid yet, or null when it can. Each answer names the step of the renderer plan that ports the
- * feature. The grid falls back to the React body for those, so the option is safe to switch on for any grid.
- */
-export function unsupportedBy<T>(i: SupportInput<T>): string | null {
-  const reason = unsupported(i);
-  probe.report?.(reason);
-  return reason;
-}
-
-/** A test run sets `report` to learn why grids keep the React body. It is how the list of what the shared body still lacks is made. */
-export const probe: { report?: (reason: string | null) => void } = {};
-
-function unsupported<T>(i: SupportInput<T>): string | null {
-  const { engine, layout, rowCtx } = i;
-  const f = i.facts;
-  // The app's mark goes in the button of the first column's cell, which the app's own cell renderer would draw over
-  if (rowCtx.renderExpandIcon && (rowCtx.renderCell || (layout.columns[0] as CobaltGridColumn<T> | undefined)?.cellRenderer)) return 'grouping: renderExpandIcon in a cell the app draws (step 5)';
-  if (f.customSelect) return 'rowSelect: custom checkbox cells (step 5)';
-  if (f.selectable) return 'rowSelect: isRowSelectable (step 5)';
-  for (const col of layout.columns) {
-    const c = col as CobaltGridColumn<T>;
-    if (c.editInPlace) return 'inPlaceEdit: rating and progress edits (step 7)';
-  }
-  void engine;
-  return null;
-}
-
 
 // ==================== the plan: whether the shared body draws a grid, and with which options ====================
 
@@ -175,25 +131,13 @@ function findOption<T>(memo: DomMemo, highlight: FindHighlight | undefined): Vie
   return memo.find.value as ViewOptions<T>['find'];
 }
 
-/**
- * Decides whether the shared body draws this grid, and makes the options it draws with. `reason` is null when it can. The options
- * are only worth reading then.
- */
-export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | null; options: ViewOptions<T> } {
+/** Makes the options the shared body draws the grid with */
+export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { options: ViewOptions<T> } {
   const { props, engine, state, layout, rowCtx, hook } = i;
-  const reason = unsupportedBy<T>({
-    engine,
-    state,
-    layout,
-    rowCtx,
-    facts: {
-      customSelect: Boolean(props.rowSelectColumn?.render || props.rowDragColumn?.render),
-    },
-  });
   // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
   const pc = state.pendingChanges;
   const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
-  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; rowDraggable?: NonNullable<ViewOptions<T>['rowDraggable']>; cellButtons?: NonNullable<ViewOptions<T>['cellButtons']>; spans?: DomMemo['spans']; sheetCells?: DomMemo['sheetCells']; rowEdit?: NonNullable<ViewOptions<T>['rowEdit']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']>; toggleDetail?: NonNullable<ViewOptions<T>['toggleDetail']>; stickyOf?: ViewOptions<T>['stickyOf']; sticky?: { props: unknown; engine: unknown; extras: unknown }; caption?: ViewOptions<T>['caption']; isFullWidthRow?: NonNullable<ViewOptions<T>['isFullWidthRow']> };
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; rowDraggable?: NonNullable<ViewOptions<T>['rowDraggable']>; cellButtons?: NonNullable<ViewOptions<T>['cellButtons']>; spans?: DomMemo['spans']; sheetCells?: DomMemo['sheetCells']; rowEdit?: NonNullable<ViewOptions<T>['rowEdit']>; formulaLoading?: NonNullable<ViewOptions<T>['formulaLoading']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']>; toggleDetail?: NonNullable<ViewOptions<T>['toggleDetail']>; stickyOf?: ViewOptions<T>['stickyOf']; sticky?: { props: unknown; engine: unknown; extras: unknown }; caption?: ViewOptions<T>['caption']; isFullWidthRow?: NonNullable<ViewOptions<T>['isFullWidthRow']> };
   m.hook = hook;
   m.rowCtx = rowCtx;
   // These keep their identity for the life of the grid and read the latest hook and context when asked
@@ -215,6 +159,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   // A formula result can change with no change of the engine, such as a new name for a range. The rows the view keeps are asked.
   m.rowEdit ??= (row, col) => m.rowCtx.rowEditCell?.(row, col) === true;
   m.rowVersion ??= (row) => (m.hook.formulaSeen.current ? m.hook.rowDataTick(row) : 0);
+  m.formulaLoading ??= (ri, ci, value) => m.rowCtx.formulasLoading === true && value === FORMULA_LOADING && String(m.rowCtx.getEditValue(ri, ci)).startsWith('=');
   m.cellButtons ??= { copy: (ri, ci) => m.rowCtx.copyCell?.(ri, ci), read: (ri, ci, anchor) => m.rowCtx.openReader?.(ri, ci, anchor) };
   // The spans change with the rows, and the wrapper changes with them so the view draws again
   const spanMap = i.spans as Map<string, { colSpan: number; rowSpan: number; covered: boolean }> | null;
@@ -243,7 +188,6 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   if (state.serverSide.showingPrevious) attrs['data-cg-previous'] = 'true';
   const hideHeader = Boolean(props.hideHeader);
   return {
-    reason,
     options: {
       gridId: rowCtx.gridId,
       rowHeight: i.rowHeight,
@@ -259,6 +203,8 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       rowDragRight: layout.dragRight,
       rowSelect: layout.hasRowSelect,
       rowSelectRight: layout.selectRight,
+      rowSelectSlot: Boolean(props.rowSelectColumn?.render),
+      rowDragSlot: Boolean(props.rowDragColumn?.render),
       pinCaps: i.pinCaps,
       readOnly: state.readOnly,
       context: rowCtx.context,
@@ -269,6 +215,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       headerStyle: hideHeader ? undefined : (headerSizeStyle(props, i.headerMeasured) as Record<string, string> | undefined),
       fillHandle: props.rangeHandle ? 'range' : props.enableFillHandle !== false && !state.readOnly ? 'fill' : false,
       cellValue: rowCtx.getValue,
+      formulaLoading: rowCtx.formulasLoading ? m.formulaLoading : undefined,
       change: hasChanges ? m.change : undefined,
       rowVersion: m.rowVersion,
       locale: rowCtx.locale,
@@ -361,6 +308,8 @@ type Listener = () => void;
 /** What the portals draw framework content from. The adapter keeps it up to date on every render. */
 export interface BodyBridge<T> {
   rowCtx: RowContext<T>;
+  /** The engine, for the app's checkbox cells in the static markup */
+  engine?: GridEngine<T>;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
   /** Counts up when a renderer the cells run changed identity, so they run again */
   rev: number;
@@ -454,19 +403,20 @@ export class BodySlotStore<T> implements BodySlotHost<T> {
 }
 
 /** What a column's cell draws when the framework owns it: the column's own renderer, or the grid's `renderCell` */
-function userContent<T>(params: CellParams<T>, renderCell: BodyBridge<T>['renderCell'], rowCtx?: RowContext<T>, group = false): React.ReactNode {
+function userContent<T>(params: CellParams<T>, renderCell: BodyBridge<T>['renderCell'], rowCtx?: RowContext<T>, group = false, interactive = true): React.ReactNode {
   const col = params.column as CobaltGridColumn<T>;
   const p = params as CellRendererParams<T>;
   if (group) return col.groupCellRenderer?.(p);
   if (col.cellRenderer) return col.cellRenderer(p);
   if (renderCell) return renderCell(p);
-  return rowCtx ? builtinContent(params, rowCtx) : null;
+  return rowCtx ? builtinContent(params, rowCtx, interactive) : null;
 }
 
 /** The built-in content the framework draws: link, button, actions, sparkline and markdown cells, from the code the React body has */
-function builtinContent<T>(params: CellParams<T>, rowCtx: RowContext<T>): React.ReactNode {
+function builtinContent<T>(params: CellParams<T>, rowCtx: RowContext<T>, interactive = true): React.ReactNode {
   const col = rowColumn(params.column, params.row);
   const type = col.dataType;
+  if (isInPlaceColumn(col)) return <InPlaceCell params={params} rowCtx={rowCtx} interactive={interactive} />;
   return <ContentCell col={col} value={params.value} formatted={type === 'sparkline' || type === 'actions' ? '' : params.formattedValue} row={params.row} t={rowCtx.t} openMenu={rowCtx.openActionMenu} />;
 }
 
@@ -497,6 +447,8 @@ interface CellViewProps<T> {
   prev: number;
   bridgeRev: number;
   tick: number;
+  /** The app's mark for the expand button in this cell's wrap */
+  icon?: React.ReactNode;
 }
 
 /** What a cell of a row still loading draws: what `renderLoadingCell` gives, or the grey bar */
@@ -506,7 +458,7 @@ function loadingContent<T>(params: CellParams<T>, rowCtx: RowContext<T>): React.
 }
 
 /** One cell the framework draws: its element from the model, and its content from the user's renderer or editor. */
-const CellSlotView = memo(function CellSlotView<T>({ slot, rowCtx, renderCell, bridgeRev, tick }: CellViewProps<T>) {
+const CellSlotView = memo(function CellSlotView<T>({ slot, rowCtx, renderCell, bridgeRev, tick, icon }: CellViewProps<T>) {
   const builtin = slot.kind === 'cell' && !(slot.params.column as CobaltGridColumn<T>).cellRenderer && !renderCell;
   const content =
     slot.kind === 'editor' ? (
@@ -514,11 +466,15 @@ const CellSlotView = memo(function CellSlotView<T>({ slot, rowCtx, renderCell, b
     ) : slot.kind === 'loadingCell' ? (
       loadingContent(slot.params, rowCtx)
     ) : builtin ? (
-      builtinContent(slot.params, rowCtx)
+      builtinContent(slot.params, rowCtx, slot.model.attrs['data-ci'] !== undefined)
     ) : (
       <UserCell params={slot.params} renderCell={renderCell} rev={slot.paramsRev} bridgeRev={bridgeRev} group={slot.kind === 'groupCell'} />
     );
-  return <CellShell model={slot.model}>{content}</CellShell>;
+  return (
+    <CellShell model={slot.model} icon={icon}>
+      {content}
+    </CellShell>
+  );
 }) as <T>(p: CellViewProps<T>) => React.ReactElement;
 
 /** One portal target pair: draws the framework cells of a recycled row, and draws again when its version changes. */
@@ -533,9 +489,21 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
   if (!sr || !bridge) return null;
   const centre: React.ReactNode[] = [];
   const pinned: React.ReactNode[] = [];
+  // A tree or detail mark goes in the button of the first cell. When the app draws that cell, React draws the button too, so the mark goes in it here, where the app's renderer cannot overwrite it.
+  const inCell = sr.icon !== undefined && (sr.icon.params as { kind: string }).kind !== 'group' && [...sr.cells.values()].some((c) => c.model.ci === 0 && c.model.wrap !== undefined);
   for (const s of sr.cells.values()) {
     const node = (
-      <CellSlotView<Record<string, unknown>> key={s.key} slot={s} rowCtx={bridge.rowCtx} renderCell={bridge.renderCell} mrev={s.modelRev} prev={s.paramsRev} bridgeRev={bridge.rev} tick={s.kind === 'editor' ? bridge.editTick : 0} />
+      <CellSlotView<Record<string, unknown>>
+        key={s.key}
+        slot={s}
+        rowCtx={bridge.rowCtx}
+        renderCell={bridge.renderCell}
+        mrev={s.modelRev}
+        prev={s.paramsRev}
+        bridgeRev={bridge.rev}
+        tick={s.kind === 'editor' ? bridge.editTick : 0}
+        icon={inCell && s.model.ci === 0 && sr.icon ? <ExpandIcon icon={sr.icon} rowCtx={bridge.rowCtx} /> : undefined}
+      />
     );
     (s.model.zone === 'center' ? centre : pinned).push(node);
   }
@@ -543,7 +511,7 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
     <>
       {createPortal(centre, sr.host)}
       {sr.pinnedHost ? createPortal(pinned, sr.pinnedHost) : null}
-      {sr.icon && sr.iconHost ? createPortal(<ExpandIcon icon={sr.icon} rowCtx={bridge.rowCtx} />, sr.iconHost) : null}
+      {sr.icon && sr.iconHost && !inCell ? createPortal(<ExpandIcon icon={sr.icon} rowCtx={bridge.rowCtx} />, sr.iconHost) : null}
       {sr.row && sr.rowHost ? createPortal(<RowContent row={sr.row} rowCtx={bridge.rowCtx} />, sr.rowHost) : null}
     </>
   );
@@ -631,6 +599,8 @@ function SlotLayer<T>({ store, bridge }: { store: BodySlotStore<T>; bridge: Body
 
 export interface DomViewportProps<T> {
   engine: GridEngine<T>;
+  /** A page with no layout engine (a test in jsdom) draws the first rows at once. A page with one draws them in the next frame, before the browser paints. */
+  syncFirstPaint?: boolean;
   options: ViewOptions<T>;
   /** The header, drawn into the container the view makes for it */
   header: React.ReactNode;
@@ -715,7 +685,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       options: cur.options,
       slots: store,
       listen: false,
-      deferFirstPaint: hasLayout,
+      deferFirstPaint: !p.syncFirstPaint,
       callbacks: {
         editDeps: () => ({}) as never,
         clipboard: () => ({}) as never,
@@ -742,7 +712,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
     cur.bottomRef.current = v.dom.bottom as HTMLDivElement;
     const off = v.subscribeViewport((snap: ViewportSnapshot) => latest.current.onFrame(snap));
     // A view that drew its rows reports them now. One that defers them reports them when it draws, through the subscription.
-    if (!hasLayout) cur.onFrame(v.viewport());
+    if (cur.syncFirstPaint) cur.onFrame(v.viewport());
     cur.onView(v);
     setView(v);
     return () => {
@@ -856,6 +826,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       onContextMenu={fwd('contextmenu', (e) => (inPinned(e) ? h.onPinnedContextMenu?.(e as React.MouseEvent) : body(h.onContextMenu)(e)))}
     >
       <SlotLayer store={store} bridge={bridge} />
+      {view && (p.options.rowSelectSlot || p.options.rowDragSlot) ? <UtilLayer<T> view={view} engine={p.engine} rowCtx={p.rowCtx} /> : null}
       {view && p.header ? createPortal(p.header, view.dom.headerHost) : null}
       {view && p.bodyExtras ? createPortal(p.bodyExtras, view.dom.body) : null}
       {view && p.pieces?.bottom ? createPortal(p.pieces.bottom, view.dom.bottomHost) : null}
@@ -873,10 +844,23 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
 /** The model of a row as React elements, in the order the DOM writer writes it */
 function StaticRow<T>({ m, row, bridge, paramsOf }: { m: RowModel; row: GridRow<T>; bridge: BodyBridge<T>; paramsOf: (ci: number) => CellParams<T> }) {
   const cell = (c: CellModel, key: string) => {
+    // The app's checkbox or handle cell: the mark holds the app's content, as the live view draws it
+    const util = c.utility ? utilMarkOf(c) : null;
+    if (util) {
+      const mark = c.content.kind === 'nodes' ? c.content.nodes[0] : undefined;
+      const ri = Number(m.attrs['data-ri'] ?? -1);
+      return (
+        <CellShell key={key} model={{ ...c, content: { kind: 'dom', render: () => null } }}>
+          <span className="cg-util-slot" style={{ display: 'contents' }} {...attrProps(mark?.attrs)}>
+            <UtilContent<T> kind={util.kind} row={row} rowIndex={util.pinned ? -1 : ri} pinned={util.pinned} engine={bridge.engine!} rowCtx={bridge.rowCtx} />
+          </span>
+        </CellShell>
+      );
+    }
     const framework = c.content.kind === 'slot';
     return (
       <CellShell key={key} model={c}>
-        {framework ? userContent(paramsOf(c.ci), bridge.renderCell, bridge.rowCtx, c.content.kind === 'slot' && c.content.slotKind === 'groupCell') : null}
+        {framework ? userContent(paramsOf(c.ci), bridge.renderCell, bridge.rowCtx, c.content.kind === 'slot' && c.content.slotKind === 'groupCell', c.attrs['data-ci'] !== undefined) : null}
       </CellShell>
     );
   };
@@ -921,7 +905,7 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
   const state = engine.getState();
   const layout = options.layout as ColumnLayout<T>;
   const renderCell = p.rowCtx.renderCell;
-  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: 0, editTick: 0 };
+  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: 0, editTick: 0, engine };
   // The first draw is the one the React body makes before it has measured: the starting size, at the top, with the header's starting height
   const width = options.initialSize?.width ?? 960;
   const body = Math.max(0, (options.initialSize?.height ?? 420) - (options.hideHeader ? 0 : 40));

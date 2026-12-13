@@ -2,8 +2,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
-import { domBodyPart, fillPart, selectionToolsPart } from '../components/lazyParts.js';
-import { probe } from '../components/grid/DomBody.js';
+import { fillPart, selectionToolsPart } from '../components/lazyParts.js';
 
 // The gestures of the shared body, with the body switched on for the grid. Pointer events are what a browser sends first.
 
@@ -20,19 +19,14 @@ afterEach(() => {
     act(() => root.unmount());
     container.remove();
   }
-  probe.report = undefined;
 });
 
 const ROWS = (): Rec[] => Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: `n${i + 1}`, qty: (i + 1) * 10 }));
 
 async function mount(props: Partial<Props> = {}) {
   await act(async () => {
-    await Promise.all([domBodyPart.load(), fillPart.load(), selectionToolsPart.load()]);
+    await Promise.all([fillPart.load(), selectionToolsPart.load()]);
   });
-  let reason: string | null | undefined;
-  probe.report = (r) => {
-    reason = r;
-  };
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -48,14 +42,13 @@ async function mount(props: Partial<Props> = {}) {
         getRowId={(d) => d.id as number}
         rowHeight={30}
         height={400}
-        __renderer={{ body: 'dom' }}
         {...props}
         onGridReady={(a) => (api = a)}
       />
     )
   );
   live.push({ root, container });
-  return { container, api: () => api as CobaltGridApi<Rec>, reason: () => reason };
+  return { container, api: () => api as CobaltGridApi<Rec> };
 }
 type M = Awaited<ReturnType<typeof mount>>;
 
@@ -76,7 +69,6 @@ function pointer(el: Element, type: string, x: number, y: number, init: Record<s
 describe('the gestures of the shared body', () => {
   it('draws the grids that use them, with no fall back to the React body', async () => {
     const m = await mount({ enableRowDrag: true, enableRowResize: true, rangeHighlights: [{ id: 'a', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 1, colIndex: 1 } }, color: '#f00' }] });
-    expect(m.reason()).toBeNull();
   });
 
   describe('row resize', () => {

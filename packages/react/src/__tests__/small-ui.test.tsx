@@ -410,15 +410,10 @@ describe('panels, keys, tooltips and drag select', () => {
       });
       vi.unstubAllGlobals();
       const after = vp.getAttribute('aria-activedescendant');
-      if (process.env.CG_RENDERER_BODY === 'dom') {
-        // The shared body keeps the active row drawn, off screen, so the id stays and points at a cell that is there
-        expect(m.container.querySelector('.cg-body [data-ri="0"]')).not.toBeNull();
-        expect(after).toBe(id);
-        expect(document.getElementById(after as string)).not.toBeNull();
-      } else {
-        expect(m.container.querySelector('.cg-body [data-ri="0"]')).toBeNull();
-        expect(after).toBeNull();
-      }
+      // The body keeps the active row drawn, off screen, so the id stays and points at a cell that is there
+      expect(m.container.querySelector('.cg-body [data-ri="0"]')).not.toBeNull();
+      expect(after).toBe(id);
+      expect(document.getElementById(after as string)).not.toBeNull();
     });
   });
 });

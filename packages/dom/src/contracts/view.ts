@@ -57,6 +57,9 @@ export interface CoreViewOptions {
   rowDragRight: boolean;
   rowSelect: boolean;
   rowSelectRight: boolean;
+  /** The app draws the checkbox cell and the handle cell of each row (`rowSelectColumn.render`, `rowDragColumn.render`). The cell holds a `span[data-cg-util]` mark naming the row, which the adapter draws into. Added in step 8. */
+  rowSelectSlot?: boolean;
+  rowDragSlot?: boolean;
   pinCaps?: { left?: number; right?: number };
   readOnly: boolean;
   context?: unknown;
@@ -144,6 +147,8 @@ export interface HostViewOptions<T> {
   activeDescendant?: string | null;
   /** The value a cell shows, when the adapter evaluates more than the row holds (formulas). It gets the row and column index. */
   cellValue?: (ri: number, ci: number) => unknown;
+  /** Whether the cell holds a formula whose engine has not loaded yet. The cell shows a mark and is busy, and no renderer runs for it. Added in step 8. */
+  formulaLoading?: (ri: number, ci: number, value: unknown) => boolean;
   /** A number that changes when something the adapter evaluates in the row may have, such as a formula result. The view asks on every update, and draws again the rows whose number changed. */
   rowVersion?: (row: GridRow<T>) => number;
   /** Optimistic changes not yet accepted by a server, and the reasons for rejected ones. Given a row only, it answers for the row. */
