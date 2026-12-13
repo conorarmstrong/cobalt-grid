@@ -38,8 +38,8 @@ import type { EditUi } from './edit-ui.js';
 import type { EditController } from './edit.js';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
 import type { Extras } from './extras.js';
-import { editingPart, extrasPart, headerPart, menuPart, pagerPart, selectionPart, themesPart } from './parts.js';
-import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
+import { editingPart, extrasPart, headerPart, menuPart, pagerPart, selectionPart, themesPart, toolsPart } from './parts.js';
+import { buildEditor, coerceEditValueWith, editText, needsReader, toBoolean, type EditExit, type ReadText } from './editor.js';
 import { columnsInGroup } from '@cobalt-grid/core';
 import type { HeaderHooks, HeaderTranslate, HeaderView } from '@cobalt-grid/dom/header';
 import { drawStaticHeader } from '@cobalt-grid/dom/header-static';
@@ -105,7 +105,6 @@ const FALLBACK_HEIGHT = 380;
 const FALLBACK_HEADER = 38;
 /** The header reads the pinned shadows and the drop marks in the direction of the grid. */
 const HEADER_DIR_CSS = '.wrap[dir=rtl]{--cg-dir-sign:-1}';
-const MAX_STATS_CELLS = 10_000;
 let nextUid = 0;
 
 interface Snapshot {
@@ -262,7 +261,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #colAxisKey: unknown[] = [];
   #prev: Snapshot | null = null;
   #appliedRowHeight = 0;
-  #measureCanvas: HTMLCanvasElement | null = null;
+  readonly #measure: { canvas: HTMLCanvasElement | null } = { canvas: null };
 
   readonly #ctx: GridContext<T>;
 
@@ -1282,6 +1281,19 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#emit('cobalt-cells-changed', { changes: [{ rowId: row.id, colKey: col.key, before, after: value }], source: 'edit' });
   }
 
+  /** Stores text from an editor. A number or a date is read with core's paste reader, which comes with the editing code. */
+  #commitText(row: GridRow<T>, col: ColumnDef<T>, text: string): void {
+    const reader = editingPart.get()?.coercePastedValue;
+    if (reader || !needsReader(col, text)) {
+      this.#commitValue(row, col, coerceEditValueWith(col, text, reader as ReadText));
+      return;
+    }
+    // Typed before the editing code arrived, so it is stored when it has
+    void editingPart.load().then((m) => {
+      if (m) this.#commitValue(row, col, coerceEditValueWith(col, text, m.coercePastedValue));
+    });
+  }
+
   /** A cell as the formula bar and a fill see it: a formula as A1 text */
   #rawAt(rowIndex: number, colIndex: number): unknown {
     const s = this.engine.getState();
@@ -1321,7 +1333,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         if (text === rawText) {
           this.#paint();
         } else {
-          this.#commitValue(row, col, coerceEditValue(col, text));
+          this.#commitText(row, col, text);
         }
         if (exit === 'enter') this.#selection?.select(currentIndex() + 1, colIndex);
         else if (exit === 'tab') this.#selection?.select(currentIndex(), colIndex + 1);
@@ -1706,41 +1718,16 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   // ==================== COLUMN SIZING ====================
 
   #autosize(colKeys?: string[]): void {
-    const s = this.engine.getState();
-    const cs = getComputedStyle(this.#gridEl);
-    const family = cs.fontFamily || 'sans-serif';
-    const size = cs.fontSize || '13px';
-    let ctx2d: CanvasRenderingContext2D | null = null;
-    try {
-      const canvas = this.#measureCanvas ?? (this.#measureCanvas = document.createElement('canvas'));
-      ctx2d = canvas.getContext('2d');
-    } catch {
-      ctx2d = null;
-    }
-    const fontPx = parseFloat(size) || 13;
-    const measure = (text: string, bold: boolean): number => {
-      if (!ctx2d) return text.length * fontPx * 0.58;
-      ctx2d.font = `${bold ? '600 ' : ''}${size} ${family}`;
-      return ctx2d.measureText(text).width;
-    };
-    const sample: GridRow<T>[] = [];
-    for (let i = 0; i < s.visibleRows.length && sample.length < 300; i++) {
-      const row = s.visibleRows[i];
-      if (row && row.kind !== 'detail' && row.kind !== 'loading') sample.push(row);
-    }
-    const keys = colKeys ?? s.visibleColumns.map((c) => c.key);
-    this.engine.batch(() => {
-      for (const key of keys) {
-        const ci = s.visibleColumns.findIndex((c) => c.key === key);
-        const col = s.visibleColumns[ci];
-        if (!col) continue;
-        let max = measure(col.title, true) + 56;
-        for (const row of sample) {
-          const text = row.kind === 'group' ? '' : this.engine.formatCellValue(row, col.key);
-          max = Math.max(max, measure(text, false) + 24);
-        }
-        this.engine.setColumnWidth(col.key, Math.min(Math.max(max, col.minWidth ?? 60), col.maxWidth ?? 600));
-      }
+    this.#withTools((tools) => tools.autosizeColumns(this.engine, this.#gridEl, colKeys, this.#measure));
+  }
+
+  /** Runs `fn` with the module for the rarely used methods, which loads the first time one is called. */
+  #withTools(fn: (tools: typeof import('./tools.js')) => void): void {
+    const ready = toolsPart.get();
+    if (ready) return fn(ready);
+    void toolsPart.load().then((m) => {
+      if (m) fn(m);
+      else this.#notify(this.#ctx.t('loadFailed'));
     });
   }
 
@@ -1988,49 +1975,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const strong = el('strong');
     strong.textContent = this.#ctx.num(state.filteredRowCount) + (state.serverSide.moreRows ? '+' : '');
     this.#statusRows.append(`${t('rows')}: `, strong, ` / ${this.#ctx.num(state.totalRowCount)}${state.serverSide.moreRows ? '+' : ''}`);
-    this.#statusSelection.textContent = this.#selectionSummary(state);
+    this.#statusSelection.textContent = this.#selection?.summary(state) ?? '';
 
     this.#paint();
     this.#syncExtras(state);
     this.#afterRender(state);
-  }
-
-  #selectionSummary(state: GridState<T>): string {
-    const t = this.#ctx.t;
-    let cells = 0;
-    for (const range of state.selectionRanges) {
-      const n = normalizeRect(range);
-      cells += (n.r1 - n.r0 + 1) * (n.c1 - n.c0 + 1);
-    }
-    if (cells <= 1) return '';
-    let text = `${t('selected')}: ${this.#ctx.num(cells)}`;
-    if (cells <= MAX_STATS_CELLS) {
-      let sum = 0;
-      let numeric = 0;
-      let min = Infinity;
-      let max = -Infinity;
-      for (const range of state.selectionRanges) {
-        const n = normalizeRect(range);
-        for (let r = n.r0; r <= n.r1; r++) {
-          // It carries the data of the row above it
-          if (state.visibleRows[r]?.kind === 'detail') continue;
-          for (let c = n.c0; c <= n.c1; c++) {
-            const v = this.#evaluateCell(r, c);
-            if (typeof v === 'number' && Number.isFinite(v)) {
-              sum += v;
-              numeric++;
-              if (v < min) min = v;
-              if (v > max) max = v;
-            }
-          }
-        }
-      }
-      if (numeric > 1) {
-        text += `  ${t('sum')}: ${this.#ctx.num(sum)}  ${t('avg')}: ${this.#ctx.num(sum / numeric, { maximumFractionDigits: 2 })}`;
-        text += `  ${t('min')}: ${this.#ctx.num(min, { maximumFractionDigits: 2 })}  ${t('max')}: ${this.#ctx.num(max, { maximumFractionDigits: 2 })}`;
-      }
-    }
-    return text;
   }
 
   /** Compares with the last render and raises an event for each kind of change a host may care about. */

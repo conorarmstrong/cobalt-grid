@@ -18,6 +18,9 @@ export const pagerPart = lazyPart(() => import('./pager-part.js'));
 /** Range selection, keyboard navigation and copy for the body. Loads as the grid is drawn. */
 export const selectionPart = lazyPart(() => import('./selection.js'));
 
+/** Sizing columns to their content. Loads the first time it is asked for. */
+export const toolsPart = lazyPart(() => import('./tools.js'));
+
 /** The themes other than obsidian, alpine and auto. Loads the first time a grid uses one. */
 export const themesPart = createLazyPart('themes', () => import('./themes.js'));
 

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
-import { coerceEditValue, editText } from '../editor';
+import { coerceEditValue } from '../editor-coerce';
+import { editText } from '../editor';
 import { S } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();

@@ -1,4 +1,4 @@
-import type { CellAddress, CellRange } from '@cobalt-grid/core';
+import type { CellAddress, CellRange, GridState } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import { columnStepForKey } from './column-rules.js';
 import type { Rect } from './layout.js';
@@ -17,6 +17,8 @@ export interface SelectionHooks {
   /** Takes a key before the grid's own handling. Returns true when it was handled. */
   onKey?(e: KeyboardEvent): boolean;
 }
+
+const MAX_STATS_CELLS = 10_000;
 
 /** Range selection, keyboard navigation and copy for the body. */
 export class SelectionController<T extends Record<string, unknown>> {
@@ -207,6 +209,47 @@ export class SelectionController<T extends Record<string, unknown>> {
       }
     }
     return false;
+  }
+
+  // ---------- Status ----------
+
+  /** The status line for the selected range: how many cells, and for numbers their sum, average, least and greatest. */
+  public summary(state: GridState<T>): string {
+    const t = this.#ctx.t;
+    let cells = 0;
+    for (const range of state.selectionRanges) {
+      const n = normalizeRect(range);
+      cells += (n.r1 - n.r0 + 1) * (n.c1 - n.c0 + 1);
+    }
+    if (cells <= 1) return '';
+    let text = `${t('selected')}: ${this.#ctx.num(cells)}`;
+    if (cells <= MAX_STATS_CELLS) {
+      let sum = 0;
+      let numeric = 0;
+      let min = Infinity;
+      let max = -Infinity;
+      for (const range of state.selectionRanges) {
+        const n = normalizeRect(range);
+        for (let r = n.r0; r <= n.r1; r++) {
+          // It carries the data of the row above it
+          if (state.visibleRows[r]?.kind === 'detail') continue;
+          for (let c = n.c0; c <= n.c1; c++) {
+            const v = this.#ctx.evaluateCell(r, c);
+            if (typeof v === 'number' && Number.isFinite(v)) {
+              sum += v;
+              numeric++;
+              if (v < min) min = v;
+              if (v > max) max = v;
+            }
+          }
+        }
+      }
+      if (numeric > 1) {
+        text += `  ${t('sum')}: ${this.#ctx.num(sum)}  ${t('avg')}: ${this.#ctx.num(sum / numeric, { maximumFractionDigits: 2 })}`;
+        text += `  ${t('min')}: ${this.#ctx.num(min, { maximumFractionDigits: 2 })}  ${t('max')}: ${this.#ctx.num(max, { maximumFractionDigits: 2 })}`;
+      }
+    }
+    return text;
   }
 
   // ---------- Copy ----------

@@ -94,6 +94,26 @@ describe('the menus, the pagination bar and the selection load when needed', () 
   });
 });
 
+describe('sizing columns and the selection status load when needed', () => {
+  it('loads the sizing code on the first autosize and sets widths', async () => {
+    const { el, parts } = await fresh();
+    expect(parts.toolsPart.get()).toBeFalsy();
+    el.autosizeColumns(['b']);
+    await vi.waitFor(() => expect(parts.toolsPart.get()).toBeTruthy());
+    await vi.waitFor(() => expect(el.gridEngine.getState().columnWidths.b).toBeGreaterThan(0));
+    // The next call runs at once
+    el.autosizeColumns(['a']);
+    expect(el.gridEngine.getState().columnWidths.a).toBeGreaterThan(0);
+  });
+
+  it('shows the status of a selected range once the selection module is in', async () => {
+    const { el } = await fresh();
+    el.gridEngine.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 3, colIndex: 0 } }]);
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.status')!.textContent).toContain('Selected: 4'));
+    expect(el.shadowRoot!.querySelector('.status')!.textContent).toContain('Sum: 6');
+  });
+});
+
 describe('the element keeps its own copy of small rules that core has', () => {
   const cols: Array<Partial<ColumnDef<Row>>> = [
     {},
