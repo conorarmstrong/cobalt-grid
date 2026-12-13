@@ -10,6 +10,7 @@ It needs Angular 17 or later. The package is built in Ivy partial mode, so it wo
 
 ```ts
 import { Component } from '@angular/core';
+import type { ColumnDef, GridRow } from '@cobalt-grid/core';
 import { CobaltGridComponent } from '@cobalt-grid/angular';
 
 @Component({
@@ -30,11 +31,11 @@ import { CobaltGridComponent } from '@cobalt-grid/angular';
   `,
 })
 export class OrdersComponent {
-  columns = [
+  columns: ColumnDef<Record<string, unknown>>[] = [
     { key: 'name', title: 'Name' },
-    { key: 'qty', title: 'Qty', dataType: 'number' as const },
+    { key: 'qty', title: 'Qty', dataType: 'number' },
   ];
-  rows: unknown[] = [
+  rows: Array<Record<string, unknown> | GridRow<Record<string, unknown>>> = [
     { id: 1, name: 'Widgets', qty: 4 },
     { id: 2, name: 'Gadgets', qty: 9 },
   ];
@@ -47,7 +48,7 @@ export class OrdersComponent {
 
 ## Inputs
 
-`rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `rowHeight`, `locale`, `currency`, `dir`, `localeText`, `autoMergeColumns`, `serverSide`, `masterDetail` and `contextMenuItems`. They map to the element's attributes and properties, as described for [the element](../../docs/API.md#the-custom-element). Boolean inputs are flags and take the plain attribute form: `editable` and `[editable]="true"` both work. `pageSize`, `rowHeight` and `zoom` take numbers or numeric strings. `contextMenuItems` is a function that gets the cell and the default entries and returns the whole list.
+`rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `hideHeader`, `rowHeight`, `locale`, `currency`, `dir`, `nonce`, `localeText`, `autoMergeColumns`, `serverSide`, `masterDetail` and `contextMenuItems`. They map to the element's attributes and properties, as described for [the element](../../docs/API.md#the-custom-element). Boolean inputs are flags and take the plain attribute form: `editable` and `[editable]="true"` both work. `pageSize`, `rowHeight` and `zoom` take numbers or numeric strings. `contextMenuItems` is a function that gets the cell and the default entries and returns the whole list.
 
 ## Outputs
 
