@@ -42,9 +42,6 @@ export interface ColumnLayout<T = Record<string, unknown>> {
   /** The width the right pinned area takes. Less than its columns come to when `pinCaps` held it back. */
   rightWidth: number;
   totalWidth: number;
-  /** How far the left pinned columns reach past `leftWidth`. They scroll inside it. 0 without a cap. */
-  leftOverflow: number;
-  rightOverflow: number;
   hasRowDrag: boolean;
   /** Width of the row drag column */
   dragWidth: number;
@@ -143,8 +140,6 @@ export function computeColumnLayout<T>(
   }
 
   // A pinned area wider than its cap takes the cap, and its columns scroll inside it
-  const leftWidthAll = leftWidth;
-  const rightWidthAll = rightWidth;
   if (pinCaps?.left !== undefined) leftWidth = Math.min(leftWidth, pinCaps.left);
   if (pinCaps?.right !== undefined) rightWidth = Math.min(rightWidth, pinCaps.right);
 
@@ -162,8 +157,6 @@ export function computeColumnLayout<T>(
     centerWidth,
     rightWidth,
     totalWidth: leading + leftWidth + centerWidth + rightWidth,
-    leftOverflow: leftWidthAll - leftWidth,
-    rightOverflow: rightWidthAll - rightWidth,
     hasRowDrag,
     dragWidth,
     selectWidth,

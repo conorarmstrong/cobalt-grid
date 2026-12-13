@@ -12,6 +12,12 @@ export interface PinnedAreaState {
 
 export type PinnedSide = 'left' | 'right';
 
+/** How far each pinned area's columns reach past the width the area takes. They scroll inside it. 0 without a cap. */
+export function pinnedOverflow<T>(layout: ColumnLayout<T>): { left: number; right: number } {
+  const sum = (from: number, to: number) => layout.widths.slice(from, to).reduce((a, b) => a + b, 0);
+  return { left: sum(0, layout.leftCount) - layout.leftWidth, right: sum(layout.centerEnd, layout.columns.length) - layout.rightWidth };
+}
+
 const quote = (v: string) => `"${v.replace(/["\\]/g, '\\$&')}"`;
 
 /**
@@ -20,7 +26,8 @@ const quote = (v: string) => `"${v.replace(/["\\]/g, '\\$&')}"`;
  * CSS, so scrolling the area changes one variable on the grid and nothing is drawn again.
  */
 function pinnedAreaCss<T>(scope: string, layout: ColumnLayout<T>): string {
-  const { leading, leftWidth, rightWidth, leftOverflow, rightOverflow, columns } = layout;
+  const { leading, leftWidth, rightWidth, columns } = layout;
+  const { left: leftOverflow, right: rightOverflow } = pinnedOverflow(layout);
   const root = `[data-cg-pin=${quote(scope)}]`;
   let css = '';
   const cell = (ci: number, rule: string) => {
@@ -92,9 +99,10 @@ export function usePinnedAreas<T>({
   const capOf = (side: PinnedSide) => areas[side]?.collapsed ? 0 : (areas[side]?.width ?? (typeof max === 'number' ? max : max?.[side]));
   const caps = { left: capOf('left'), right: capOf('right') };
 
+  const over = pinnedOverflow(layout);
   const at = useRef({ l: 0, r: 0 });
   const set = (side: 'l' | 'r', value: number) => {
-    const most = side === 'l' ? layout.leftOverflow : layout.rightOverflow;
+    const most = side === 'l' ? over.left : over.right;
     at.current[side] = Math.max(0, Math.min(most, value));
     rootRef.current?.style.setProperty(`--cg-pin-${side}`, String(at.current[side]));
   };
@@ -110,7 +118,7 @@ export function usePinnedAreas<T>({
     set('l', at.current.l);
     set('r', at.current.r);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout.leftOverflow, layout.rightOverflow]);
+  }, [over.left, over.right]);
 
   useEffect(() => {
     const el = rootRef.current;
@@ -118,7 +126,7 @@ export function usePinnedAreas<T>({
     const wheel = (e: WheelEvent) => {
       const target = e.target as Element | null;
       const side = target?.closest('.cg-pinned-left') ? 'l' : target?.closest('.cg-pinned-right') ? 'r' : null;
-      if (!side || !(side === 'l' ? layout.leftOverflow : layout.rightOverflow)) return;
+      if (!side || !(side === 'l' ? over.left : over.right)) return;
       const dx = e.deltaX || (e.shiftKey ? e.deltaY : 0);
       if (!dx) return;
       const before = at.current[side];
@@ -133,11 +141,11 @@ export function usePinnedAreas<T>({
   // Bring the active cell into the window of its area
   const col = state.activeCell?.colIndex ?? -1;
   useEffect(() => {
-    if (col >= 0 && col < layout.leftCount && layout.leftOverflow > 0) {
+    if (col >= 0 && col < layout.leftCount && over.left > 0) {
       const from = layout.stickyLeft[col] - layout.leading;
       if (from < at.current.l) set('l', from);
       else if (from + layout.widths[col] > at.current.l + layout.leftWidth) set('l', from + layout.widths[col] - layout.leftWidth);
-    } else if (col >= layout.centerEnd && layout.rightOverflow > 0) {
+    } else if (col >= layout.centerEnd && over.right > 0) {
       const near = layout.stickyRight[col];
       if (near < at.current.r) set('r', near);
       else if (near + layout.widths[col] > at.current.r + layout.rightWidth) set('r', near + layout.widths[col] - layout.rightWidth);

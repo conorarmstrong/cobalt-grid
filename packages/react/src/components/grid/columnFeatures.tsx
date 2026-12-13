@@ -4,7 +4,7 @@ import type { GridEngine, GridRow, GridState } from '@cobalt-grid/core';
 import type { CobaltGridProps } from '../CobaltGrid.js';
 import type { ColumnLayout } from './layout.js';
 import type { Translate } from './locale.js';
-import { PinnedSplitter, usePinnedAreas, type PinnedSide } from './pinnedAreas.js';
+import { PinnedSplitter, pinnedOverflow, usePinnedAreas, type PinnedSide } from './pinnedAreas.js';
 import { useResponsiveColumns } from './responsiveDetail.js';
 
 /** What the lazy column features hand back to the grid they run in. */
@@ -56,6 +56,7 @@ export function ColumnFeatures<T>({
   const capped = caps.left !== undefined || caps.right !== undefined;
   // The header the handles are drawn into. It is there once the grid has drawn.
   const host = rootRef.current?.querySelector<HTMLElement>('.cg-header') ?? null;
+  const over = pinnedOverflow(layout);
   const splitter = (side: PinnedSide) => {
     const left = side === 'left';
     return (
@@ -63,7 +64,7 @@ export function ColumnFeatures<T>({
         side={side}
         size={left ? layout.leftWidth : layout.rightWidth}
         offset={left ? layout.leading : 0}
-        total={left ? layout.leftWidth + layout.leftOverflow : layout.rightWidth + layout.rightOverflow}
+        total={left ? layout.leftWidth + over.left : layout.rightWidth + over.right}
         height={host?.offsetHeight ?? 0}
         collapsed={Boolean(pinned.areas[side]?.collapsed)}
         t={t}

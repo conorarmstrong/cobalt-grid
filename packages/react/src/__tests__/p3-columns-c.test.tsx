@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import { columnsPart } from '../components/lazyParts.js';
 import { GridEngine } from '@cobalt-grid/core';
+import { pinnedOverflow } from '../components/grid/pinnedAreas.js';
 import { computeColumnLayout, spanAwareStart } from '../components/grid/layout.js';
 
 type Rec = Record<string, unknown>;
@@ -232,12 +233,11 @@ describe('pinned areas', () => {
     const e = new GridEngine<Rec>({ rows: data, columns: pinnedCols, getRowId: (r) => r.id as number });
     const plain = computeColumnLayout(e.getState(), 150, false, false);
     expect(plain.leftWidth).toBe(300);
-    expect(plain.leftOverflow).toBe(0);
+    expect(pinnedOverflow(plain)).toEqual({ left: 0, right: 0 });
     const capped = computeColumnLayout(e.getState(), 150, false, false, 0, false, 30, 38, { left: 150, right: 500 });
     expect(capped.leftWidth).toBe(150);
-    expect(capped.leftOverflow).toBe(150);
+    expect(pinnedOverflow(capped)).toEqual({ left: 150, right: 0 });
     expect(capped.rightWidth).toBe(160);
-    expect(capped.rightOverflow).toBe(0);
     expect(capped.totalWidth).toBe(150 + 100 + 160);
     expect(capped.stickyLeft[2]).toBe(200);
   });
