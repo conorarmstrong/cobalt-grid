@@ -457,7 +457,7 @@ How the answer is made:
 - There is one column for each combination of values of `pivotColumns`, and each `valueColumns` item. Combinations are ordered by their values, each compared as in [Sorting](#sorting) with `null` last, and reversed for `"desc"`, with `null` still last. Within a combination the columns follow `valueColumns`. With no `pivotColumns` there is one combination, the empty one. With `rowTotals`, the total columns come last, in `valueColumns` order.
 - A cell is the function over the value column's cells of the rows that have that row combination and that pivot combination. It is `null` when no row has both. A total is the function over every row with that row combination.
 - Rows are ordered by the sort items in turn, then by the values of `rowColumns` in order, ascending, with `null` last. A sort item names a row column or a key of a column the pivot made. Any other column is `400 bad_request`.
-- A server MAY answer `413 too_large` when the pivot would make too many columns. It MUST say how many it allows in the message.
+- A server MAY answer `413 too_large` when the pivot would make too many columns or too many rows. It MUST say how many it allows in the message. It SHOULD decide this from the distinct combinations, before it reads the cells.
 
 The reply is a `blockResponse` with `rows: []`, `totalRows` the number of pivoted rows, and:
 
