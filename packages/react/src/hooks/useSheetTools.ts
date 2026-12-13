@@ -6,6 +6,7 @@ import type {
   CellMerge,
   CellNote,
   CellSpanInfo,
+  ColourScale,
   ColumnDef,
   ColumnKey,
   ConditionalFormat,
@@ -46,6 +47,11 @@ export interface SheetToolProps<_T = unknown> {
   onConditionalFormatsChange?: (params: { formats: ConditionalFormat[] }) => void;
   /** Offers Conditional formatting in the cell menu, where users add and remove rules. */
   enableConditionalFormatting?: boolean;
+  /**
+   * Colour scales: cells shaded between two or three colours by where their number falls in the column.
+   * A conditional format that matches a cell wins over a scale. Draw a key with `ColourScaleLegend`.
+   */
+  colourScales?: ColourScale[];
   /** Names for ranges, such as `{ Sales: 'B2:B10' }`, so a formula can say `=SUM(Sales)`. See `UseCobaltGridOptions`. */
   namedRanges?: UseCobaltGridOptions['namedRanges'];
 }
@@ -53,6 +59,7 @@ export interface SheetToolProps<_T = unknown> {
 const NO_NOTES: CellNote[] = [];
 const NO_MERGES: CellMerge[] = [];
 const NO_FORMATS: ConditionalFormat[] = [];
+const NO_SCALES: ColourScale[] = [];
 
 // The note of a cell is found by its row id and column key
 const noteKey = (rowId: RowId, colKey: ColumnKey): string => `${String(rowId)}\u0001${colKey}`;
@@ -109,8 +116,9 @@ export function useSheetTools<T>({ props, stateRef, t, gridId, rtl, fallbackAnch
   const [formats, setFormatsOwn] = useOwned(props.conditionalFormats, NO_FORMATS, props.onConditionalFormatsChange !== undefined);
   const [dialog, setDialog] = useState<SheetDialog | null>(null);
 
+  const scales = props.colourScales ?? NO_SCALES;
   const wanted =
-    merges.length > 0 || formats.length > 0 || !!(props.enableCellNotes || props.enableMergeCells || props.enableConditionalFormatting);
+    merges.length > 0 || formats.length > 0 || scales.length > 0 || !!(props.enableCellNotes || props.enableMergeCells || props.enableConditionalFormatting);
   const status = useSyncExternalStore(sheetDialogsPart.subscribe, sheetDialogsPart.status, serverStatus);
   useEffect(() => {
     if (wanted) sheetDialogsPart.request();
@@ -127,13 +135,19 @@ export function useSheetTools<T>({ props, stateRef, t, gridId, rtl, fallbackAnch
     () => (lib && formats.length > 0 ? lib.compileConditionalFormats(formats, columns) : null),
     [lib, formats, columns]
   );
+  // A scale reads every row of its columns, so it is built again when the rows change
+  const rawRows = stateRef.current.rawRows;
+  const scaleFormat = useMemo(
+    () => (lib && scales.length > 0 ? lib.compileColourScales(scales, columns, rawRows) : null),
+    [lib, scales, columns, rawRows]
+  );
   const applyMerges = useCallback<SheetTools<T>['applyMerges']>(
     (spans, rows, cols) => {
       if (lib && merges.length > 0) lib.applyCellMerges(spans, merges, rows, cols);
     },
     [lib, merges]
   );
-  const tick = useMemo(() => ({ notes, formats }), [notes, formats]);
+  const tick = useMemo(() => ({ notes, formats, scaleFormat }), [notes, formats, scaleFormat]);
 
   const ctx = useRef<SheetCtx<T>>({} as SheetCtx<T>).current;
   ctx.props = props;
@@ -197,7 +211,14 @@ export function useSheetTools<T>({ props, stateRef, t, gridId, rtl, fallbackAnch
     notes,
     applyMerges,
     getNote: useCallback((row, col) => (notesByCell.size > 0 ? notesByCell.get(noteKey(row.id, col.key)) : undefined), [notesByCell]),
-    getCellFormat: useCallback((row, col) => (format ? (format(row, col) as React.CSSProperties | undefined) : undefined), [format]),
+    getCellFormat: useCallback(
+      (row, col) => {
+        const rule = format ? format(row, col) : undefined;
+        const scale = scaleFormat ? scaleFormat(row, col) : undefined;
+        return (rule && scale ? { ...scale, ...rule } : (rule ?? scale)) as React.CSSProperties | undefined;
+      },
+      [format, scaleFormat]
+    ),
     contextItems: (rowIndex, colIndex) => (lib ? lib.contextItems(ctx, rowIndex, colIndex) : []),
     onKeyDown: (e) => {
       if (lib) return lib.onKeyDown(ctx, e);

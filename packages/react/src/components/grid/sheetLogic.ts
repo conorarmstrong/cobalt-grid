@@ -1,6 +1,7 @@
 import type React from 'react';
 import {
   applyCellMerges,
+  compileColourScales,
   compileConditionalFormats,
   mergeBlock,
   unmergeBlock,
@@ -20,7 +21,7 @@ import { normalizeRect } from './layout.js';
 // What notes, merged cells and conditional formats do, for `useSheetTools`. It loads only when a grid
 // uses one of them, so it is kept out of the first load.
 
-export { applyCellMerges, compileConditionalFormats };
+export { applyCellMerges, compileColourScales, compileConditionalFormats };
 
 /** What the logic needs from the grid, kept current by the hook */
 export interface SheetCtx<T> {
