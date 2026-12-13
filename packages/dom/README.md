@@ -62,6 +62,20 @@ The view keeps the active row and the editing row drawn when they leave the wind
 
 `@cobalt-grid/dom/selection-marks` holds `selectionMarks`, the feature that draws the boxes of the `marks` option over cells (range highlights, the copy outline and paste previews), and `marksOfCell`, the pure part that works out the boxes of one cell. The feature loads only for a grid that has marks.
 
+`@cobalt-grid/dom/models` also exports the feature modules of the shared body. An adapter passes the ones it wants in `features`, and each installs only when a grid needs it.
+
+| Export | What it is |
+| --- | --- |
+| `richContent`, `RICH_TYPES`, `safeSrc` | Badge, select, progress, rating, tags, image and avatar cells as nodes. `RICH_TYPES` names the data types it draws, and `safeSrc` is the check on an image address. |
+| `cellButtons` | The copy button and the read-more button of a cell. |
+| `cellDecor` | The `cellClass`, `cellStyle` and `tooltip` of a column, and the notes and conditional formats of the sheet tools. |
+| `spans` | Cells that span columns or rows. |
+| `wrapText` | Cells of columns that wrap. |
+| `rowStyling`, `rowSpacing` | The class and style of `getRowClass` and `getRowStyle`, and the gap between rows. |
+| `flash` | Flashes asked for by code, and flashes of columns with `flashOnChange`. |
+| `findHighlight` | The tint and marks of a find. |
+| `remoteCursors` | The outline and name labels of other users. |
+
 `@cobalt-grid/dom/internal` holds the contracts of the shared body renderer: the view, the row and cell models, the slots, the feature, editor and gesture interfaces, and the `VNode` type. Nothing in it is public API yet.
 
 The stylesheet source of the grid lives in `src/css`. `@cobalt-grid/react/styles.css` is built from it.

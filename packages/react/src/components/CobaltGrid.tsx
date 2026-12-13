@@ -1276,6 +1276,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   domViewRef.current = domView;
   // The centre columns the shared body draws, which the header follows. Null while the React body draws.
   const [domCols, setDomCols] = useState<[number, number] | null>(null);
+  // The rows the shared body drew, for what measures them (anchored overlays)
+  const [domRows, setDomRows] = useState<[number, number] | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -1590,7 +1592,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowResize.version, rowGap, rowHeightFn, overscan]
   );
-  autoRowHeight.windowKeyRef.current = `${rowRange.startIndex}-${rowRange.endIndex}-${rebase}`;
+  autoRowHeight.windowKeyRef.current = domView ? `dom-${domRows?.[0]}-${domRows?.[1]}-${rebase}` : `${rowRange.startIndex}-${rowRange.endIndex}-${rebase}`;
   // The first rows stay under the header, in their own sticky block inside the body
   const frozen = extras?.frozenRows(props.frozenRows, rowCount, virtualizer as never, rowRange, rebase);
   const frozenCount = frozen?.count ?? 0;
@@ -3337,6 +3339,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     setViewport((prev) => (prev.width === v.width && prev.height === v.height ? prev : { width: v.width, height: v.height }));
     setChrome((prev) => (prev.header === v.headerHeight && prev.bottom === v.bottomHeight ? prev : { header: v.headerHeight, bottom: v.bottomHeight }));
     setDomCols((prev) => (prev && prev[0] === v.colStart && prev[1] === v.colEnd ? prev : [v.colStart, v.colEnd]));
+    if (propsRef.current.overlays?.length || autoRowHeight.enabled) setDomRows((prev) => (prev && prev[0] === v.rowStart && prev[1] === v.rowEnd ? prev : [v.rowStart, v.rowEnd]));
     DomBodyImpl?.scrollEvents(domMemo, v, { virtualizer, layout: layoutRef.current, rowCount: stateRef.current.visibleRows.length, handlers: { onBodyScroll, onViewportChanged } });
   };
 
@@ -3739,6 +3742,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             options={domOptions}
             header={headerNode}
             bodyExtras={state.editingCell ? <FormulaRefsHost draft={assistCtx.draft} /> : null}
+            viewportExtras={sheet.lib && props.overlays?.length ? <sheet.lib.AnchoredOverlays<T> overlays={props.overlays} rows={state.visibleRows} columns={state.visibleColumns} layout={layout} rowRange={domRows} /> : null}
             rowCtx={rowCtx}
             editTick={cellEditing.tick}
             viewportRef={viewportRef}

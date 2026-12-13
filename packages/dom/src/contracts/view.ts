@@ -83,7 +83,8 @@ export interface FeatureViewOptions<T> {
   isFullWidthRow?: (row: GridRow<T>) => boolean;
   autoMergeColumns?: ColumnKey[] | boolean;
   tooltips?: boolean;
-  find?: { query: string; current?: { rowId: RowId; colKey: ColumnKey } } | null;
+  /** The find in progress. `re` is global and case-blind, and is what marks the hits in text the grid draws. */
+  find?: { query?: string; re?: RegExp; current?: { rowId: RowId; colKey: ColumnKey } | null } | null;
   remoteCursors?: ReadonlyArray<{ id: string; name: string; color: string; cell?: { rowId: RowId; colKey: ColumnKey } }>;
   cardView?: boolean | Record<string, unknown>;
   /** The handle at the corner of the last range: 'fill' drags a fill, 'range' grows the range. False for none. Drawn by the view, worked by the gestures. */
@@ -98,6 +99,19 @@ export interface FeatureViewOptions<T> {
   rowResize?: boolean;
   /** Boxes drawn over cells: range highlights, the copy outline and paste preview cells. Indexes into the rows and columns on show. */
   marks?: ReadonlyArray<SelectionMark>;
+  /** The notes and conditional formats of the sheet tools. `format` gives the style a rule puts on a cell. Absent: none. */
+  sheetCells?: {
+    note(row: GridRow<T>, col: ColumnDef<T>): string | undefined;
+    format(row: GridRow<T>, col: ColumnDef<T>): Record<string, string | number> | undefined;
+  };
+  /** Flashes asked for by code, by row id and column key. `seq` changes to start a flash again. */
+  flash?: ReadonlyMap<RowId, ReadonlyMap<ColumnKey, { seq: number; duration: number; tone: 'up' | 'down' | 'neutral' }>>;
+  /** The gap between rows in pixels. Each row is drawn this much shorter than the space it takes. */
+  rowGap?: number;
+  /** The spans of the cells as the adapter resolves them (column rules, auto merge, sheet merges), by body row and column index. Absent: no spans. */
+  spans?: { get(ri: number, ci: number): { colSpan: number; rowSpan: number; covered: boolean } | undefined; maxColSpan: number };
+  /** What the copy and read-more buttons of a cell do. Absent: the grid draws no such buttons. */
+  cellButtons?: { copy(ri: number, ci: number): void; read(ri: number, ci: number, anchor: HTMLElement): void };
   /** Anything a feature needs that has no typed key yet. Not for adapters to rely on. */
   extra?: Readonly<Record<string, unknown>>;
 }
@@ -206,7 +220,7 @@ export interface ViewportSnapshot {
 
 export type HitPart =
   | 'cell' | 'fillHandle' | 'expand' | 'rowDragHandle' | 'rowResizeEdge' | 'rowSelect' | 'rowNumber'
-  | 'copyButton' | 'editor' | 'slotContent' | 'detail' | 'fullWidth' | 'empty' | 'cellCheckbox';
+  | 'copyButton' | 'readMoreButton' | 'editor' | 'slotContent' | 'detail' | 'fullWidth' | 'empty' | 'cellCheckbox';
 
 export interface CellHit {
   zone: 'body' | 'pinnedTop' | 'pinnedBottom' | 'band';

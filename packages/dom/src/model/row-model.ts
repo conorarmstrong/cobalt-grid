@@ -1,6 +1,7 @@
 import type { GridRow } from '@cobalt-grid/core';
 import type { RowKindWriter } from '../contracts/feature.js';
 import type { CellModel, RowKind, RowModel } from '../contracts/model.js';
+import { spanAwareStart } from '../layout.js';
 import { buildCellModel, buildUtilityCells, rowDraggable, type ModelEnv } from './cell-model.js';
 
 const SEP = '\u0001';
@@ -15,6 +16,15 @@ function kindOf<T>(row: GridRow<T>, zone: RowZone): RowKind {
   return row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading' ? row.kind : 'data';
 }
 
+/** What the feature hooks say of the span of one cell */
+function spanOf<T>(env: ModelEnv<T>, ri: number, ci: number): { colSpan: number; rowSpan: number; covered: boolean } | undefined {
+  for (const h of env.hooks) {
+    const span = h.span?.(ri, ci);
+    if (span) return span;
+  }
+  return undefined;
+}
+
 /**
  * The cells of a row, in DOM order: leading utility cells, pinned left, the centre columns in range, pinned right, trailing utility cells.
  * The columns the span hooks cover are left out, and a span origin outside the range is drawn when it reaches into it.
@@ -24,11 +34,7 @@ function cellsOf<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, kind: 'data' 
   const n = layout.columns.length;
   const out: CellModel[] = [];
   const add = (ci: number) => {
-    let span: { colSpan: number; rowSpan: number; covered: boolean } | undefined;
-    for (const h of env.hooks) {
-      span = h.span?.(ri, ci);
-      if (span) break;
-    }
+    const span = pinned ? undefined : spanOf(env, ri, ci);
     if (span?.covered) return;
     const m = buildCellModel(env, row, ri, ci, kind, pinned);
     if (span && (span.colSpan > 1 || span.rowSpan > 1)) {
@@ -45,7 +51,14 @@ function cellsOf<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, kind: 'data' 
     out.push(m);
   };
   for (let ci = 0; ci < layout.leftCount; ci++) add(ci);
-  for (let ci = env.colStart; ci < env.colEnd; ci++) add(ci);
+  // A span that starts before the range and reaches into it is drawn too
+  let first = env.colStart;
+  if (!pinned) {
+    let widest = 1;
+    for (const h of env.hooks) widest = Math.max(widest, h.maxColSpan?.() ?? 1);
+    if (widest > 1) first = spanAwareStart(env.colStart, layout.leftCount, ri, widest, (r, c) => spanOf(env, r, c));
+  }
+  for (let ci = first; ci < env.colEnd; ci++) add(ci);
   for (let ci = layout.centerEnd; ci < n; ci++) add(ci);
   return out;
 }
