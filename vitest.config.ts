@@ -1,8 +1,13 @@
 import { defineConfig } from 'vitest/config';
 import path from 'node:path';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 export default defineConfig({
+  // Compiles the .svelte files of @cobalt-grid/svelte. Nothing else uses it.
+  plugins: [svelte({ hot: false })],
   resolve: {
+    // Svelte and Solid resolve their browser builds under jsdom
+    conditions: ['browser'],
     alias: {
       '@cobalt-grid/react/styles.css': path.resolve(__dirname, 'packages/react/src/styles/cobalt-grid.css'),
       '@cobalt-grid/core/internal/lazy': path.resolve(__dirname, 'packages/core/src/internal/lazy.ts'),

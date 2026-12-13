@@ -1,0 +1,187 @@
+import path from 'node:path';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { flushSync, mount, unmount } from 'svelte';
+import CobaltGrid from '../CobaltGrid.svelte';
+import { reactive } from './state.svelte.js';
+import Harness from './Harness.svelte';
+import Cells from './Cells.svelte';
+import type { CobaltGridMethods } from '../CobaltGrid.svelte.js';
+import type { CobaltGridProps } from '../props.js';
+
+const columns = [
+  { key: 'name', title: 'Name' },
+  { key: 'qty', title: 'Qty', dataType: 'number' as const },
+];
+const rows = [
+  { id: 1, name: 'Widgets', qty: 4 },
+  { id: 2, name: 'Gadgets', qty: 9 },
+];
+
+type GridEl = HTMLElement & { rows: Array<{ id: unknown; data: Record<string, unknown> }>; columns: unknown[] };
+
+const live: Array<Record<string, unknown>> = [];
+function put<C extends typeof CobaltGrid | typeof Harness | typeof Cells>(Component: C, props: CobaltGridProps) {
+  const target = document.createElement('div');
+  document.body.append(target);
+  const app = mount(Component as typeof CobaltGrid, { target, props }) as Record<string, unknown> & CobaltGridMethods;
+  live.push(app);
+  return { app, target, el: () => target.querySelector('cobalt-grid') as GridEl };
+}
+async function ready() {
+  await customElements.whenDefined('cobalt-grid');
+  await vi.waitFor(() => expect(document.querySelector('cobalt-grid')).not.toBeNull());
+  await new Promise((r) => setTimeout(r, 20));
+  flushSync();
+}
+
+afterEach(() => {
+  while (live.length) void unmount(live.pop()!);
+  document.body.innerHTML = '';
+});
+
+describe('@cobalt-grid/svelte', () => {
+  it('maps props to attributes and element properties', async () => {
+    const { el } = put(CobaltGrid, { columns, rows, theme: 'alpine', height: '300px', editable: true, pagination: true, pageSize: 10, zoom: 1.5 });
+    await ready();
+    expect(el().tagName.toLowerCase()).toBe('cobalt-grid');
+    expect(el().getAttribute('theme')).toBe('alpine');
+    expect(el().getAttribute('height')).toBe('300px');
+    expect(el().hasAttribute('editable')).toBe(true);
+    expect(el().hasAttribute('pagination')).toBe(true);
+    expect(el().getAttribute('page-size')).toBe('10');
+    expect(el().getAttribute('zoom')).toBe('1.5');
+    expect(el().columns).toHaveLength(2);
+    expect(el().rows).toHaveLength(2);
+    expect(el().shadowRoot?.textContent).toContain('Widgets');
+  });
+
+  it('updates the element when props change', async () => {
+    const props = reactive<CobaltGridProps>({ columns, rows, theme: 'alpine', editable: true });
+    const { el } = put(CobaltGrid, props);
+    await ready();
+    props.rows = [...rows, { id: 3, name: 'Gizmos', qty: 1 }];
+    props.theme = 'obsidian';
+    props.editable = false;
+    flushSync();
+    await vi.waitFor(() => expect(el().rows).toHaveLength(3));
+    expect(el().getAttribute('theme')).toBe('obsidian');
+    expect(el().hasAttribute('editable')).toBe(false);
+  });
+
+  it('calls the callback props with the event detail', async () => {
+    const onSort = vi.fn();
+    const onRow = vi.fn();
+    const { el } = put(CobaltGrid, { columns, rows, onCobaltSortChange: onSort, onCobaltRowClick: onRow });
+    await ready();
+    (el().shadowRoot!.querySelector('[role="columnheader"]') as HTMLElement).click();
+    expect(onSort).toHaveBeenCalledTimes(1);
+    expect(onSort.mock.calls[0][0].sortModel).toHaveLength(1);
+    (el().shadowRoot!.querySelector('.body [role="gridcell"]') as HTMLElement).click();
+    expect(onRow.mock.calls[0][0].rowId).toBe(2);
+  });
+
+  it('passes other attributes through to the element', async () => {
+    const { el } = put(CobaltGrid, { columns, rows, 'data-testid': 'grid', class: 'mine' });
+    await ready();
+    expect(el().getAttribute('data-testid')).toBe('grid');
+    expect(el().classList.contains('mine')).toBe(true);
+  });
+
+  it('re-emits every event the element fires', async () => {
+    const names = [
+      'CellEdit', 'SortChange', 'RowClick', 'FilterChange', 'RowsChanged', 'Export', 'ZoomChange', 'Paste', 'CellsChanged',
+      'RowSelectionChange', 'SelectionChange', 'PageChange', 'ColumnChange', 'ColumnFilterChange', 'GroupOpen', 'GroupClose',
+      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose',
+    ];
+    const spies = Object.fromEntries(names.map((n) => ['onCobalt' + n, vi.fn()]));
+    const { el } = put(CobaltGrid, { columns, rows, ...spies });
+    await ready();
+    for (const n of names) {
+      const event = 'cobalt-' + n.replace(/(?<=.)([A-Z])/g, '-$1').toLowerCase();
+      el().dispatchEvent(new CustomEvent(event, { detail: { n } }));
+      expect(spies['onCobalt' + n], n).toHaveBeenCalledWith({ n });
+    }
+  });
+
+  it('binds rows after a cell edit without resetting the grid', async () => {
+    let bound: unknown[] = rows;
+    const { el } = put(Harness, {
+      columns,
+      get rows() {
+        return bound as never;
+      },
+      set rows(v) {
+        bound = v as never;
+      },
+      editable: true,
+    } as CobaltGridProps);
+    await ready();
+    const cells = el().shadowRoot!.querySelectorAll('.body [role="gridcell"]');
+    cells[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const input = el().shadowRoot!.querySelector('.cell-input') as HTMLInputElement;
+    input.value = 'Sprockets';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    flushSync();
+    await new Promise((r) => setTimeout(r, 20));
+    expect((bound as Array<{ data: { name: string } }>)[0].data.name).toBe('Sprockets');
+    expect(el().rows[0].data.name).toBe('Sprockets');
+    // The published rows are not pushed back into the element
+    const kept = el().rows;
+    el().dispatchEvent(new CustomEvent('cobalt-cells-changed', { detail: { changes: [], source: 'edit' } }));
+    flushSync();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(el().rows).toBe(kept);
+  });
+
+  it('gives bind:this the element methods', async () => {
+    const { app, el } = put(CobaltGrid, { columns, rows, rowSelection: true });
+    await ready();
+    expect(app.getElement()).toBe(el());
+    expect(app.exportCSV()).toContain('Name,Qty');
+    expect(JSON.parse(app.exportJSON())).toHaveLength(2);
+    app.setQuickSearch('Gadgets');
+    expect(app.exportCSV()).not.toContain('Widgets');
+    app.setQuickSearch('');
+    expect(app.exportCSV({ delimiter: ';' })).toContain('Name;Qty');
+    app.setSelectedRowIds(new Set([2]));
+    expect([...app.getSelectedRowIds()]).toEqual([2]);
+    expect(() => {
+      app.undo();
+      app.redo();
+    }).not.toThrow();
+  });
+
+  it('draws cell and detail snippets into the element', async () => {
+    const { el } = put(Cells, { columns, rows, height: '300px', masterDetail: { enabled: true } });
+    await ready();
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('Widgets'));
+    (el().shadowRoot?.querySelector('.body .row .tog') as HTMLElement).click();
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.row.detail i.more')?.textContent).toBe('Widgets'));
+    expect(el().shadowRoot?.querySelector('.cell[data-ci="1"]')?.textContent).toBe('4');
+  });
+
+  it('passes autoMergeColumns and groupPanel to the element', async () => {
+    const { el } = put(CobaltGrid, { columns, rows: [{ id: 1, name: 'A', qty: 1 }, { id: 2, name: 'A', qty: 2 }], autoMergeColumns: ['name'], groupPanel: true });
+    await ready();
+    expect((el() as GridEl & { autoMergeColumns: string[] }).autoMergeColumns).toEqual(['name']);
+    expect(el().hasAttribute('group-panel')).toBe(true);
+  });
+
+  it('throws from a method before the element exists', () => {
+    const { app } = put(CobaltGrid, { columns, rows });
+    expect(() => app.undo()).toThrow(/not mounted/);
+    expect([...app.getSelectedRowIds()]).toEqual([]);
+  });
+
+  it('compiles for the server without touching the element module', async () => {
+    const { compile } = await import('svelte/compiler');
+    const { readFileSync } = await import('node:fs');
+    const source = readFileSync(path.resolve(__dirname, '../CobaltGrid.svelte'), 'utf8').replace(' lang="ts"', '');
+    // Types are stripped by Svelte itself, so compile the real source
+    const server = compile(readFileSync(path.resolve(__dirname, '../CobaltGrid.svelte'), 'utf8'), { generate: 'server', filename: 'CobaltGrid.svelte' }).js.code;
+    expect(server).toContain('<cobalt-grid');
+    expect(server).not.toMatch(/^import\s+['"]@cobalt-grid\/web-components['"]/m);
+    expect(source).not.toMatch(/^\s*import\s+['"]@cobalt-grid\/web-components['"]/m);
+    expect(source).toMatch(/import\('@cobalt-grid\/web-components'\)/);
+  });
+});

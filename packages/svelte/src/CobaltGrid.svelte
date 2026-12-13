@@ -1,0 +1,159 @@
+<script lang="ts">
+  import { mount, onMount, unmount } from 'svelte';
+  import type { ColumnDef, GridRow, RowId } from '@cobalt-grid/core';
+  import Slot from './Slot.svelte';
+  import { EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
+  import type { CobaltGridElement, Data } from './events.js';
+  import type { CobaltGridProps } from './props.js';
+
+  let {
+    rows = $bindable(),
+    columns,
+    autoMergeColumns,
+    serverSide,
+    masterDetail,
+    contextMenuItems,
+    localeText,
+    cells,
+    detail,
+    ...rest
+  }: CobaltGridProps = $props();
+
+  let el = $state<CobaltGridElement<Data> | null>(null);
+  // True once the element module has loaded and the tag is upgraded. Properties
+  // set before that would shadow the element's accessors, so we wait.
+  let ready = $state(false);
+  let lastPublished: unknown = null;
+  let setSources: { merge?: unknown; server?: unknown; detail?: unknown } = {};
+
+  onMount(() => {
+    let disposed = false;
+    // The element module extends HTMLElement at load, so it can only run in a browser.
+    import('@cobalt-grid/web-components')
+      .then(() => customElements.whenDefined(TAG))
+      .then(() => {
+        if (!disposed) ready = true;
+      });
+    return () => {
+      disposed = true;
+    };
+  });
+
+  const isHandler = (key: string) => key.startsWith('onCobalt');
+  const attrNames = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS]);
+  const passthrough = $derived(Object.fromEntries(Object.entries(rest).filter(([k]) => !attrNames.has(k) && !isHandler(k))));
+
+  // Attributes
+  $effect(() => {
+    const grid = el;
+    if (!grid) return;
+    for (const name of VALUE_ATTRS) {
+      const value = rest[name];
+      if (value === undefined) grid.removeAttribute(kebab(name));
+      else grid.setAttribute(kebab(name), String(value));
+    }
+    for (const name of FLAG_ATTRS) {
+      if (rest[name]) grid.setAttribute(kebab(name), '');
+      else grid.removeAttribute(kebab(name));
+    }
+  });
+
+  // The `cells` and `detail` snippets are drawn into the cells the element hands over, with Svelte's mount
+  const hosts = new Map<HTMLElement, { slot: string; box: { snippet: never; arg: unknown }; component: Record<string, unknown> }>();
+  const own = (slot: string, snippet: unknown) => (host: HTMLElement, arg: unknown) => {
+    const had = hosts.get(host);
+    if (had && had.slot === slot) {
+      had.box.arg = arg;
+      return;
+    }
+    if (had) disown(host);
+    const box = $state({ snippet: snippet as never, arg });
+    hosts.set(host, { slot, box, component: mount(Slot, { target: host, props: { box } }) });
+  };
+  const disown = (host: HTMLElement) => {
+    const had = hosts.get(host);
+    if (!had) return;
+    hosts.delete(host);
+    void unmount(had.component);
+  };
+
+  $effect(() => {
+    if (!ready || !el || !columns) return;
+    el.columns = columns.map((c) =>
+      cells?.[c.key] ? { ...c, mountCell: own(`cell-${c.key}`, cells[c.key]), unmountCell: disown } : c,
+    ) as ColumnDef<Data>[];
+  });
+
+  $effect(() => {
+    const grid = el;
+    if (!ready || !grid) return;
+    // Only what differs is set: a source set again loads again, and a prop taken away is undone
+    if (autoMergeColumns !== setSources.merge) grid.autoMergeColumns = autoMergeColumns ?? [];
+    if (serverSide !== setSources.server) grid.serverSide = serverSide ?? null;
+    if (masterDetail !== setSources.detail) grid.masterDetail = masterDetail;
+    setSources = { merge: autoMergeColumns, server: serverSide, detail: masterDetail };
+    if (detail) {
+      grid.renderDetailRow = (row, host) => {
+        own('detail', detail)(host, { row });
+        return () => disown(host);
+      };
+    }
+  });
+
+  $effect(() => {
+    if (!ready || !el) return;
+    el.contextMenuItems = contextMenuItems as never;
+    el.localeText = localeText;
+  });
+
+  $effect(() => {
+    const grid = el;
+    if (!ready || !grid || !rows) return;
+    // Skip the array we just published through bind:rows. It is already in the grid.
+    if (rows === lastPublished) return;
+    grid.rows = rows;
+  });
+
+  const publishRows = () => {
+    if (!el) return;
+    const next = el.rows;
+    lastPublished = next;
+    rows = next;
+  };
+
+  // Events: each `cobalt-*` event calls its `onCobalt*` prop with the event detail
+  $effect(() => {
+    const grid = el;
+    if (!grid) return;
+    const offs = EVENTS.map((name) => {
+      const listener = (event: Event) => {
+        const handler = rest[handlerName(name)];
+        if (typeof handler === 'function') handler((event as CustomEvent).detail);
+        if (name === 'cell-edit' || name === 'rows-changed' || name === 'cells-changed') publishRows();
+      };
+      grid.addEventListener('cobalt-' + name, listener);
+      return () => grid.removeEventListener('cobalt-' + name, listener);
+    });
+    return () => offs.forEach((off) => off());
+  });
+
+  const need = (): CobaltGridElement<Data> => {
+    if (!el) throw new Error('<CobaltGrid> is not mounted in a browser yet.');
+    return el;
+  };
+  /** The raw `<cobalt-grid>` element, or null before the client has mounted it. */
+  export const getElement = () => el;
+  export const getSelectedRowIds = (): Set<RowId> => (el ? el.selectedRowIds : new Set<RowId>());
+  export const setSelectedRowIds = (ids: Set<RowId>) => void (need().selectedRowIds = ids);
+  export const setQuickSearch = (q: string) => need().setQuickSearch(q);
+  export const exportCSV = (o?: Parameters<CobaltGridElement<Data>['exportCSV']>[0]) => need().exportCSV(o);
+  export const exportJSON = (o?: Parameters<CobaltGridElement<Data>['exportJSON']>[0]) => need().exportJSON(o);
+  export const exportXLSX = (o?: Parameters<CobaltGridElement<Data>['exportXLSX']>[0]) => need().exportXLSX(o);
+  export const exportPDF = (o?: Parameters<CobaltGridElement<Data>['exportPDF']>[0]) => need().exportPDF(o);
+  export const loadFromUrl = (url: string) => need().loadFromUrl(url);
+  export const hydrateFromHtmlTable = (t: HTMLTableElement) => need().hydrateFromHtmlTable(t);
+  export const undo = () => need().undo();
+  export const redo = () => need().redo();
+</script>
+
+<cobalt-grid bind:this={el} {...passthrough}></cobalt-grid>

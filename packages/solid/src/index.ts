@@ -1,0 +1,208 @@
+import { createEffect, createSignal, on, onCleanup, onMount, untrack, type JSX } from 'solid-js';
+import { isServer, render } from 'solid-js/web';
+import type { ColumnDef, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
+import { EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
+import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, LocaleText, MenuEntry, WebComponentTheme } from './events.js';
+
+export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from './events.js';
+export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle } from './events.js';
+
+type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
+/** `cobalt-cell-edit` becomes the callback prop `onCobaltCellEdit`. */
+type Handlers = { [K in keyof EventDetails as `on${Capitalize<Camel<K & string>>}`]?: (detail: EventDetails[K]) => void };
+
+/** Draws the cells of one column. It runs inside its own Solid root, and `params` is reactive. */
+export type CellComponent = (params: () => CellRendererParams) => JSX.Element;
+/** Draws the panel of an expanded master-detail row. */
+export type DetailComponent = (row: () => GridRow<Data>) => JSX.Element;
+
+export interface CobaltGridProps extends Handlers {
+  /** Rows. Keep them in a signal and set it from `onRowsChange` to receive edits and row changes. */
+  rows?: Array<Data | GridRow<Data>>;
+  /** Called with the grid's rows after a cell edit, a paste, a clear, a fill, an undo or a row change. */
+  onRowsChange?: (rows: GridRow<Data>[]) => void;
+  columns?: ColumnDef<Data>[];
+  theme?: WebComponentTheme;
+  /** A CSS length such as `420px`. */
+  height?: string;
+  quickSearch?: string;
+  pagination?: boolean;
+  pageSize?: number;
+  editable?: boolean;
+  /** How large the sheet is drawn, from `0.5` to `2`. */
+  zoom?: number;
+  zoomControl?: boolean;
+  /** URL the element loads rows from. */
+  src?: string;
+  rowSelection?: boolean;
+  contextMenu?: boolean;
+  contextMenuItems?: (params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[];
+  formulaBar?: boolean;
+  exportMenu?: boolean;
+  undoButtons?: boolean;
+  noFillHandle?: boolean;
+  groupPanel?: boolean;
+  autoMergeColumns?: string[];
+  locale?: string;
+  currency?: string;
+  dir?: 'ltr' | 'rtl' | 'auto';
+  floatingFilters?: boolean;
+  rowHeight?: number;
+  localeText?: Partial<LocaleText>;
+  serverSide?: ServerDataSource<Data>;
+  masterDetail?: Partial<MasterDetailConfig<Data>>;
+  /** A component per column key. It draws that column's cells. */
+  cells?: Record<string, CellComponent>;
+  /** Draws the panel of an expanded master-detail row. It turns master-detail on. */
+  detail?: DetailComponent;
+  /** Gets the handle once the element exists. */
+  ref?: (handle: CobaltGridHandle) => void;
+  /** Class of the element. */
+  class?: string;
+  /** Style of the element. */
+  style?: string;
+}
+
+/**
+ * Draws `<cobalt-grid>` in the browser. On the server it draws nothing, because the element needs a DOM: render it
+ * on the client, or behind `clientOnly` in SolidStart.
+ */
+export function CobaltGrid(props: CobaltGridProps): JSX.Element {
+  if (isServer) return undefined;
+  const grid = document.createElement(TAG) as CobaltGridElement<Data>;
+  // True once the element module has loaded and the tag is upgraded. Properties
+  // set before that would shadow the element's accessors, so we wait.
+  const [ready, setReady] = createSignal(false);
+  let lastPublished: unknown = null;
+  let setSources: { merge?: unknown; server?: unknown; detail?: unknown } = {};
+
+  onMount(() => {
+    let disposed = false;
+    // The element module extends HTMLElement at load, so it can only run in a browser.
+    void import('@cobalt-grid/web-components')
+      .then(() => customElements.whenDefined(TAG))
+      .then(() => {
+        if (!disposed) setReady(true);
+      });
+    onCleanup(() => {
+      disposed = true;
+    });
+  });
+
+  // Attributes
+  createEffect(() => {
+    for (const name of VALUE_ATTRS) {
+      const value = props[name];
+      if (value === undefined) grid.removeAttribute(kebab(name));
+      else grid.setAttribute(kebab(name), String(value));
+    }
+    for (const name of FLAG_ATTRS) {
+      if (props[name]) grid.setAttribute(kebab(name), '');
+      else grid.removeAttribute(kebab(name));
+    }
+    if (props.class !== undefined) grid.className = props.class;
+    if (props.style !== undefined) grid.setAttribute('style', props.style);
+  });
+
+  // The `cells` and `detail` components are drawn into the cells the element hands over, with Solid's render
+  const hosts = new Map<HTMLElement, { slot: string; set: (arg: never) => void; dispose: () => void }>();
+  const disown = (host: HTMLElement) => {
+    hosts.get(host)?.dispose();
+    hosts.delete(host);
+  };
+  const own = (slot: string, draw: (arg: () => never) => JSX.Element) => (host: HTMLElement, arg: unknown) => {
+    const had = hosts.get(host);
+    if (had && had.slot === slot) {
+      had.set(arg as never);
+      return;
+    }
+    if (had) disown(host);
+    const [value, set] = createSignal(arg as never);
+    hosts.set(host, { slot, set: (a) => set(() => a), dispose: render(() => draw(value), host) });
+  };
+  onCleanup(() => [...hosts.keys()].forEach(disown));
+
+  createEffect(() => {
+    if (!ready() || !props.columns) return;
+    const cells = props.cells;
+    grid.columns = props.columns.map((c) =>
+      cells?.[c.key] ? { ...c, mountCell: own('cell-' + c.key, cells[c.key] as never), unmountCell: disown } : c,
+    ) as ColumnDef<Data>[];
+  });
+
+  createEffect(() => {
+    if (!ready()) return;
+    const merge = props.autoMergeColumns;
+    const server = props.serverSide;
+    const detail = props.masterDetail;
+    // Only what differs is set: a source set again loads again, and a prop taken away is undone
+    if (merge !== setSources.merge) grid.autoMergeColumns = merge ?? [];
+    if (server !== setSources.server) grid.serverSide = server ?? null;
+    if (detail !== setSources.detail) grid.masterDetail = detail;
+    setSources = { merge, server, detail };
+    const draw = props.detail;
+    if (draw) {
+      grid.renderDetailRow = (row, host) => {
+        own('detail', draw as never)(host, row);
+        return () => disown(host);
+      };
+    }
+  });
+
+  createEffect(() => {
+    if (!ready()) return;
+    grid.contextMenuItems = props.contextMenuItems as never;
+    grid.localeText = props.localeText;
+  });
+
+  createEffect(
+    on(
+      () => [ready(), props.rows] as const,
+      ([isReady, rows]) => {
+        if (!isReady || !rows) return;
+        // Skip the array we just published through onRowsChange. It is already in the grid.
+        if (rows === lastPublished) return;
+        grid.rows = rows;
+      },
+    ),
+  );
+
+  // Events: each `cobalt-*` event calls its `onCobalt*` prop with the event detail
+  for (const name of EVENTS) {
+    const listener = (event: Event) => {
+      const handler = (props as Record<string, unknown>)[handlerName(name)];
+      if (typeof handler === 'function') handler((event as CustomEvent).detail);
+      if (name === 'cell-edit' || name === 'rows-changed' || name === 'cells-changed') {
+        lastPublished = grid.rows;
+        props.onRowsChange?.(grid.rows);
+      }
+    };
+    grid.addEventListener('cobalt-' + name, listener);
+    onCleanup(() => grid.removeEventListener('cobalt-' + name, listener));
+  }
+
+  const handle: CobaltGridHandle = {
+    get element() {
+      return grid;
+    },
+    get selectedRowIds() {
+      return grid.selectedRowIds ?? new Set<RowId>();
+    },
+    set selectedRowIds(ids: Set<RowId>) {
+      grid.selectedRowIds = ids;
+    },
+    setQuickSearch: (q) => grid.setQuickSearch(q),
+    exportCSV: (o) => grid.exportCSV(o),
+    exportJSON: (o) => grid.exportJSON(o),
+    exportXLSX: (o) => grid.exportXLSX(o),
+    exportPDF: (o) => grid.exportPDF(o),
+    loadFromUrl: (url) => grid.loadFromUrl(url),
+    hydrateFromHtmlTable: (t) => grid.hydrateFromHtmlTable(t),
+    undo: () => grid.undo(),
+    redo: () => grid.redo(),
+  };
+  untrack(() => props.ref)?.(handle);
+  return grid;
+}
+
+export default CobaltGrid;
