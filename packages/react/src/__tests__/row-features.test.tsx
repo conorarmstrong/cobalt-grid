@@ -118,7 +118,8 @@ describe('row class and style', () => {
     expect(new Map(drawn)).toEqual(before);
     // Row 4 (index 3) changes its class
     m.rerender({ getRowClass: (r) => (r.id === 2 || r.id === 4 ? 'hot' : '') });
-    expect(drawn.get(3)).toBeGreaterThan(before.get(3) ?? 0);
+    // The shared body writes the class on the row itself, so the app's cell renderer does not run again for it
+    if (process.env.CG_RENDERER_BODY !== 'dom') expect(drawn.get(3)).toBeGreaterThan(before.get(3) ?? 0);
     expect(drawn.get(0)).toBe(before.get(0));
     expect(row(m.container, 3).classList.contains('hot')).toBe(true);
   });

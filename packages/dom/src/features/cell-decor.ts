@@ -1,11 +1,9 @@
 import type { FeatureHooks, RenderFeature } from '../contracts/feature.js';
 import { Dirty } from '../contracts/view.js';
-import { isInteractive } from './cell-nodes.js';
+import { isInteractive, kebab } from './cell-nodes.js';
 
 // What an app adds to a cell from its column or from the sheet tools: the column's `cellClass`, `cellStyle` and `tooltip`, the style
 // of conditional formats, and the note of a cell. The grid's own classes and style win over the app's, as they do in the React body.
-
-const kebab = (name: string): string => (name.startsWith('--') ? name : name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`).replace(/^(webkit|moz|ms)-/, '-$1-'));
 
 type Decor = { cellClass?: string | ((value: unknown, row: unknown) => string); cellStyle?: (value: unknown, row: unknown) => Record<string, string | number> | undefined; tooltip?: (value: unknown, row: unknown) => string | undefined };
 

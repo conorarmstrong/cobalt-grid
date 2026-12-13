@@ -20,3 +20,6 @@ export function iconNode(name: keyof typeof ICON_PATHS, size: number): VNode {
 
 /** The data cells of the grid have an index. Pinned rows draw none, and the grid draws no buttons or marks in them. */
 export const isInteractive = (attrs: Readonly<Record<string, string | undefined>>): boolean => attrs['data-ci'] !== undefined;
+
+/** A style property as CSS spells it: `backgroundColor` is `background-color`. Custom properties are left alone. */
+export const kebab = (name: string): string => (name.startsWith('--') ? name : name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`).replace(/^(webkit|moz|ms)-/, '-$1-'));

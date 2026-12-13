@@ -76,7 +76,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.footers) return 'footerRow: column footers (step 5)';
   if (f.extras) return 'rowParts: the pieces around the rows (step 5)';
   if (f.flash) return 'flash: cell flash (step 5)';
-  if (f.rowStyling) return 'rowStyling: getRowClass and getRowStyle (step 5)';
   if (f.caption) return 'captions: row captions (step 5)';
   if (f.find) return 'findHighlight: find marks (step 5)';
   if (f.remote) return 'remoteCursors: remote cursor marks (step 5)';
@@ -87,7 +86,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.fill) return 'fillHandle: the fill and range handle (step 7)';
   if (f.touch) return 'touch: touch handles (step 7)';
   if (f.pinChoosable) return 'rowPinning: the pinned row menu (step 5)';
-  if (f.rowSpacing) return 'rowSpacing: gaps between rows (step 5)';
   if (f.draft) return 'draftRow: the draft row (step 5)';
   if (rowCtx.renderFullWidthRow || rowCtx.isFullWidthRow || rowCtx.renderGroupRowFull || rowCtx.renderDetailRow) return 'fullWidth: full-width rows and detail panels (step 5)';
   if (f.pinnedSelect) return 'pinnedSelect: checkboxes in pinned rows (step 5)';
@@ -167,11 +165,9 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       columnFeatures: state.columns.some((c) => c.responsive) || props.pinnedMaxWidth !== undefined || Boolean(props.resizablePinnedAreas),
       viewModes: Boolean(props.pageScroll || props.cardView || props.alignedGrids?.length),
       touch: i.touch,
-      rowSpacing: engine.getRowSpacing() > 0,
       frozen: Boolean(props.frozenRows),
       sticky: Boolean(props.stickyGroupRows || props.stickyGroupTotals),
       extras: wantsRowPart(props as never),
-      rowStyling: Boolean(props.getRowClass || props.getRowStyle),
       caption: Boolean(props.rowCaption),
       rowDrag: layout.hasRowDrag,
       rowResize: Boolean(props.enableRowResize),
@@ -249,6 +245,9 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       change: hasChanges ? m.change : undefined,
       rowVersion: m.rowVersion,
       cellButtons: rowCtx.copyCell || rowCtx.openReader ? m.cellButtons : undefined,
+      getRowClass: props.getRowClass as ViewOptions<T>['getRowClass'],
+      getRowStyle: props.getRowStyle as ViewOptions<T>['getRowStyle'],
+      rowGap: engine.getRowSpacing(),
       sheetCells: hasSheetCells ? (m.sheetCells!.value as ViewOptions<T>['sheetCells']) : undefined,
       spans: spanMap ? (m.spans!.value as ViewOptions<T>['spans']) : undefined,
     },

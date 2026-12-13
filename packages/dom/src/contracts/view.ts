@@ -93,6 +93,8 @@ export interface FeatureViewOptions<T> {
     note(row: GridRow<T>, col: ColumnDef<T>): string | undefined;
     format(row: GridRow<T>, col: ColumnDef<T>): Record<string, string | number> | undefined;
   };
+  /** The gap between rows in pixels. Each row is drawn this much shorter than the space it takes. */
+  rowGap?: number;
   /** The spans of the cells as the adapter resolves them (column rules, auto merge, sheet merges), by body row and column index. Absent: no spans. */
   spans?: { get(ri: number, ci: number): { colSpan: number; rowSpan: number; covered: boolean } | undefined; maxColSpan: number };
   /** What the copy and read-more buttons of a cell do. Absent: the grid draws no such buttons. */

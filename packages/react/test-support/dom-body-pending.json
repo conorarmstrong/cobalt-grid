@@ -214,29 +214,12 @@
         "dom-contract.test.tsx": 1
       }
     },
-    "rowStyling": {
-      "step": 5,
-      "needs": "getRowClass and getRowStyle",
-      "tests": 3,
-      "files": {
-        "row-features.test.tsx": 2,
-        "dom-contract.test.tsx": 1
-      }
-    },
     "flash": {
       "step": 5,
       "needs": "cell flash",
       "tests": 3,
       "files": {
         "flash-cells.test.tsx": 3
-      }
-    },
-    "rowSpacing": {
-      "step": 5,
-      "needs": "gaps between rows",
-      "tests": 2,
-      "files": {
-        "row-features.test.tsx": 2
       }
     },
     "rowPinning": {
