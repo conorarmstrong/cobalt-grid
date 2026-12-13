@@ -40,6 +40,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 | `@cobalt-grid/react` | `index.ts` | `CobaltGrid`, `CobaltWorkbook`, `Sparkline`, `IntegratedChart`, `KanbanView`, `GanttView`, `CalendarView`, `useCobaltGrid`, `DEFAULT_LOCALE_TEXT`, `Icon`, and their types. |
 | `@cobalt-grid/react/styles.css` | CSS | Required. All grid styling and the `--cg-*` variables. |
 | `@cobalt-grid/web-components` | `index.ts` | `CobaltGridElement`, `defineCobaltGridElement`, `WebComponentTheme`, `LocaleText`. Importing the package registers `<cobalt-grid>`. |
+| `@cobalt-grid/core/legacy-excel` | `legacy-excel.ts` | `importFromXls`, `importFromXlsb` and `importFromExcelFile`, the readers of the older Excel files. Its own entry, so a page that does not read those files never downloads them. See [Older Excel files](#older-excel-files). |
 
 | `@cobalt-grid/web-components/standalone` | `cobalt-grid.js` | The element and core for a page with no bundler. It fetches other parts from the `chunks` folder beside it. |
 | `@cobalt-grid/web-components/bundle` | `cobalt-grid.bundle.js` | The element and core in one file. |
@@ -193,6 +194,8 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `renderStatusBar` | `(params: GridPartParams<T>) => React.ReactNode` | none | As `renderToolbar`, for the status bar. Shows only while `showStatusBar` is on. Use `renderPager` to change only the pager. |
 | `onBeforeExport` | `(params: ExportEventParams) => boolean \| void` | none | Called before an export writes its file or opens the print dialog. Return `false` to cancel it. |
 | `onAfterExport` | `(params: ExportEventParams) => void` | none | Called after an export has written its file. |
+| `fileImport` | `boolean \| GridImportOptions<T>` | `false` | Import a file dropped on the grid. `true` uses the default options. A notice says how many rows were added and how many were left out, and `onImport` is called. The grid shows a dashed outline while a file is over it. Nothing happens for a read-only grid or one fed by a server. See [Importing a file](#importing-a-file). |
+| `onImport` | `(result: GridImportResult<T>) => void` | none | An import ended, from `api.importFile` or a dropped file. Gets what was added and left out. |
 | `exportAllFromServer` | `boolean` | `false` | Server-side grids: every export fetches all the rows from the server first. See [Exporting every row from the server](#exporting-every-row-from-the-server). |
 | `enablePivotSwitch` | `boolean` | `false` | Shows a Pivot button in the toolbar that switches between the pivot and the normal view. It shows once `pivot.valueColumns` has an entry, and keeps the pivot settings while it is off. See [Pivot tables](#pivot-tables). |
 | `onPivotDrillDown` | `(params: PivotDrillParams<T>) => void` | none | Adds Show records to the menu of a pivot cell. Called with the records the cell was made from. See [Pivot tables](#pivot-tables). |
@@ -1281,7 +1284,7 @@ With `pagination.enabled`, the status bar shows a pager.
 
 ### Other exported types
 
-`RemoteCursor`, `CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'json' \| 'pdf'`), `ExportOptions`, `CopyBeforeParams`, `PasteBeforeParams`, `DeleteBeforeParams`, `ProcessCopyParams`, `ProcessPasteParams`, `NewPasteRow`, `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
+`RemoteCursor`, `CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'xml2003' \| 'json' \| 'pdf'`), `ExportOptions`, `GridImportOptions`, `GridImportResult`, `ImportFormat`, `ImportedWorkbook`, `CopyBeforeParams`, `PasteBeforeParams`, `DeleteBeforeParams`, `ProcessCopyParams`, `ProcessPasteParams`, `NewPasteRow`, `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
 
 Each standalone component also exports its props type: `SparklineProps`, `IntegratedChartProps`, `KanbanViewProps`, `GanttViewProps` and `CalendarViewProps`. Their props are listed under [Standalone React components](#standalone-react-components).
 
@@ -1474,8 +1477,8 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `autoSizeColumns` | `(colKeys?: string[]) => void` | Fits columns to content. Omit the argument to fit every visible column. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
 | `autoSizeColumns` | `(colKeys?: string[], options?: AutoSizeOptions) => void` | Fits columns to content. Omit `colKeys` to fit every visible column. `options` overrides the grid's `autoSizeOptions` for this call. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline` and `progress`. Capped at 640 px. |
 | `resetColumns` | `(parts?: ColumnResetPart[]) => void` | As the engine's `resetColumns`. Resetting visibility also opens every collapsed group header and hides `columnGroupShow: 'closed'` columns again. |
-| `exportAs` | `(format: ExportFormat, filenameOrOptions?: string \| ExportOptions) => Promise<void>` | Downloads a file. A string is the filename without extension, default `grid-export`. With no options it exports all processed rows, not only the current page, and the visible columns. Pass `ExportOptions` to choose rows and columns. See [Choosing what to export](#choosing-what-to-export). CSV uses formatted values. The XLSX sheet is named `Data`. |
-| `autoSizeColumns` | `(colKeys?: string[], options?: AutoSizeOptions) => void` | Fits columns to content. Omit `colKeys` to fit every visible column. `options` overrides the grid's `autoSizeOptions` for this call. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline`, `progress` and `actions`. Capped at 640 px. |
+| `exportAs` | `(format: ExportFormat, filenameOrOptions?: string \| ExportOptions) => Promise<void>` | Downloads a file. A string is the filename without extension, default `grid-export`. With no options it exports all processed rows, not only the current page, and the visible columns. Pass `ExportOptions` to choose rows and columns. See [Choosing what to export](#choosing-what-to-export). CSV uses formatted values. The XLSX sheet is named `Data`. | The format `'xml2003'` writes the older Excel XML, as `.xml`, from values: a formula is written as what it computes.
+| `importFile` | `(file: Blob, options?: GridImportOptions<T>) => Promise<GridImportResult<T>>` | Reads a CSV, TSV, JSON or XLSX file, or an `.xls` or `.xlsb` file with `options.readers`, into the grid's rows. The `fileImport` options are the defaults. Rejects when the file cannot be read, no header matches a column, or the grid is read only or fed by a server. See [Importing a file](#importing-a-file). || `autoSizeColumns` | `(colKeys?: string[], options?: AutoSizeOptions) => void` | Fits columns to content. Omit `colKeys` to fit every visible column. `options` overrides the grid's `autoSizeOptions` for this call. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline`, `progress` and `actions`. Capped at 640 px. |
 | `fitColumns` | `(mode?: 'width' \| 'content') => void` | Fits the columns once. `'width'` scales the columns that can be resized to fill the grid, and `'content'` fits them to what they hold. Without `mode` it uses the grid's `fitColumns`, else `'width'`. Columns the user resized, columns with `flex` and, for `'width'`, columns with `resizable: false` are left alone. The widths are not counted as the user's own. |
 | `exportAs` | `(format: ExportFormat, filename?: string) => Promise<void>` | Downloads a file. Filename without extension, default `grid-export`. Exports all processed rows, not only the current page, and the visible columns. CSV uses formatted values. The XLSX sheet is named `Data`. |
 | `startEditing` | `(rowIndex: number, colIndex: number) => void` | Opens the editor if the cell is editable. Boolean and sparkline cells never open an editor. |
@@ -2286,8 +2289,8 @@ All functions are pure and run in the browser or Node. None need a third-party l
 
 | Function | Signature | Notes |
 | --- | --- | --- |
-| `exportToCSV` | `(rows, columns, options?: CsvExportOptions) => string` | Lines end in `\r\n`. Detail and loading rows are skipped. |
-| `exportToTSV` | `(rows, columns, options?: Omit<CsvExportOptions, 'delimiter'>) => string` | CSV with a tab delimiter. |
+| `exportToCSV` | `(rows, columns, options?: CsvExportOptions<T>) => string` | Lines end in `\r\n`. Detail and loading rows are skipped. `options.detailRows` writes lines under a row, as the XLSX option of that name does. |
+| `exportToTSV` | `(rows, columns, options?: Omit<CsvExportOptions<T>, 'delimiter'>) => string` | CSV with a tab delimiter. |
 | `exportToJSON` | `(rows, columns, options?: JsonExportOptions) => string` | Records keyed by column `key`, raw values. `JsonExportOptions.pretty` defaults to `true`. |
 | `exportToMarkdown` | `(rows, columns, options?: TableTextOptions) => string` | GitHub table. Pipes and line breaks are escaped. |
 | `exportToHTML` | `(rows, columns, options?: TableTextOptions) => string` | `thead` and `tbody`, escaped. |
@@ -3020,6 +3023,7 @@ The grid is built from `div` elements with ARIA roles, not a `<table>`. Code tha
 The element does not have these React grid features:
 
 - Row drag (`enableRowDrag`).
+- Importing a file: `api.importFile`, `fileImport` and `onImport`. The element has no `xml2003` export either. The core writers take the `table`, `pageSetup`, `protect` and `detailRows` options.
 - Export options that pick what is written: `rows`, `columns`, `onBeforeExport`, `onAfterExport` and print. The element writes the processed rows and visible columns. `skipRow` and `processCell` shape the file, and the writer options of each format are passed through.
 - `readOnly`. Use `editable: false` on the columns. The engine accepts the option, but the element's own edit code does not read it.
 - `clipboardJson`.
@@ -3096,7 +3100,10 @@ The element does not have these React grid features:
 | `columnOutline` | `boolean` | `false` | XLSX: give each column an outline level from the depth of its `groupHeader`, so Excel can fold the group. |
 | `hyperlinks` | `boolean \| (params) => string \| null \| undefined` | `false` | XLSX: link text that starts with `http://`, `https://` or `mailto:`, or the address the function returns. Other schemes are never written. At most 65,530 links. A masked column never gives a link. |
 | `images` | `boolean \| (params) => string \| null \| undefined` | `false` | XLSX: put a picture in a cell that holds a `data:image/png`, `jpeg` or `gif` base64 URL, or the URL the function returns. The picture fills the cell and the cell holds no text. Pictures over 2 MB are left out. A file holds at most 1,000 pictures and 32 MiB of picture data, and later pictures are left out. A masked column never gives a picture or a link. |
-
+| `table` | `boolean \| XlsxTableOptions` | `false` | XLSX: write the header and rows as an Excel table, with filter buttons and banded rows. `true` uses the defaults. A table needs unique header names, so titles that repeat get ` (2)`, ` (3)` and so on, in the header cells too. The table is left out when there are no rows, merged cells below the header or `detailRows`. With a table there is no `autoFilter`, since the table has its own. Not in the streaming writer. |
+| `pageSetup` | `XlsxPageSetup` | none | XLSX: how the sheet prints. See [Page setup](#page-setup-headers-and-footers). |
+| `protect` | `boolean \| XlsxProtection` | `false` | XLSX: protect the sheet. See [Sheet protection](#sheet-protection). Not in the streaming writer. |
+| `detailRows` | `(row: GridRow<T>) => ExportExtraCell[][] \| null \| undefined` | none | CSV and XLSX: lines to write under a row, one array per line, in the columns from the second. Called for data rows, and a call that throws leaves its row without lines. In XLSX the lines are grouped under their row at one outline level deeper, so Excel can fold them. With `detailRows`, formulas are written as the text they hold and merged cells and tables are left out. In the grid, rows are written from what formulas compute. Not in the streaming writer. |
 `printGrid(api, options?: PrintOptions): Promise<void>` opens the browser's print dialog for the rows and columns of a grid, as a plain table from a hidden frame. It writes no file. Pass `apiRef.current`. `PrintOptions` takes `rows`, `columns`, `processCell`, `skipRow`, `onBeforeExport`, `onAfterExport`, a `title` (default the `exportTitle` text) and `localeText`. The table holds the values stored in the rows, and takes its direction from the page. It is not part of the grid's first load.
 
 The XLSX options above work with `exportToXlsxBytes` and `exportWorkbookToXlsxBytes` under the same names, and `shapeExport(rows, columns, shape, format)` applies `processCell` and `skipRow` to the rows and columns of any writer. The streaming XLSX writer ignores the XLSX options other than the existing ones. The grid's XLSX export switches to it above 50,000 rows, unless the export sets `mergeCells`, `notes`, `hyperlinks`, `images`, `freezeColumns`, `groupHeaders`, `prependRows`, `appendRows` or `columnOutline`.
@@ -3125,6 +3132,88 @@ A server-side grid holds only the rows it has loaded, so an export holds those a
 - Edits still waiting for the server are not in the file. The rows are what the server says now.
 
 `fetchAllServerRows(source, query, getRowId, options?)` is the function behind `engine.fetchServerRows`, for a data source and a query you hold yourself. `ServerFetchOptions`: `maxRows?`, `blockSize?`, `signal?` and `onProgress?`. `ServerFetchResult<T>`: `rows: GridRow<T>[]`, `complete: boolean` (false when `maxRows` stopped it) and `total?: number`.
+
+## Excel tables, page setup and protection
+
+These options of the XLSX writer work with `exportToXlsxBytes`, `exportWorkbookToXlsxBytes` and the grid's `exportAs('xlsx', options)`. Each sheet of a workbook has its own. None is in the streaming writer, and a grid asks for the one-piece writer when it sees one.
+
+### Excel tables
+
+`table: true` writes the header and rows as an Excel table. It has filter buttons, banded rows and a name that formulas in Excel can use. `XlsxTableOptions` is `{ name?: string; style?: string \| null; stripes?: boolean }`.
+
+- `name` starts with a letter or underscore and holds letters, digits, underscores and dots. Other characters become `_`. A name that is a cell reference, such as `A1`, is not used. The default is Table1, Table2 and so on. A name another table has is made unique with `_2`, `_3`.
+- `style` is the name of an Excel table style, TableStyleMedium2 by default. `null` draws none.
+- `stripes` shades every second row. Default `true`.
+- The header cells are text, and a name that repeats or is empty is changed in the header and the table together, to Name (2) or Column3.
+
+### Page setup, headers and footers
+
+`pageSetup` is an `XlsxPageSetup`. Each setting is optional.
+
+| Setting | Type | Notes |
+| --- | --- | --- |
+| `orientation` | `'portrait' \| 'landscape'` | The printer's own when left out. |
+| `paperSize` | `'letter' \| 'legal' \| 'tabloid' \| 'a3' \| 'a4' \| 'a5' \| number` | A number is an Excel paper size code. |
+| `scale` | `number` | Percent, 10 to 400. Not used when a fit is set. |
+| `fitToWidth` | `boolean \| number` | Fit to that many pages wide, or one with `true`. Rows run over as many pages as they need. |
+| `fitToHeight` | `number` | With `fitToWidth`: fit to that many pages tall. Default 0, as many as needed. |
+| `margins` | `XlsxMargins` | `{ left, right, top, bottom, header, footer }` in inches. The defaults are Excel's: 0.7, 0.7, 0.75, 0.75, 0.3 and 0.3. |
+| `header`, `footer` | `XlsxHeaderFooter` | A string is the centre. An object is `{ left?, center?, right? }`. `{page}`, `{pages}`, `{date}`, `{time}`, `{sheet}` and `{file}` stand for what Excel fills in. Other text is kept as it is, `&` included. Each is cut to the 255 characters Excel allows. |
+| `printTitles` | `boolean` | Repeat the header row at the top of each printed page. |
+| `gridLines` | `boolean` | Print the grid lines. |
+| `centerHorizontally`, `centerVertically` | `boolean` | Centre the sheet on the page. |
+
+### Sheet protection
+
+`protect: true` locks the sheet, with no password, so anyone can unprotect it in Excel. `protect` can also be an `XlsxProtection`: `{ password?: string; allow?: string[]; unlockEditable?: boolean }`.
+
+- `password` is stored as the 16 bit hash older Excel files use. It stops accidental edits. It does not keep out someone who wants in, and it is not encryption.
+- `allow` lists what people may still do on the protected sheet: `'formatCells'`, `'formatColumns'`, `'formatRows'`, `'insertColumns'`, `'insertRows'`, `'insertHyperlinks'`, `'deleteColumns'`, `'deleteRows'`, `'sort'`, `'autoFilter'` and `'pivotTables'`. Selecting cells is always allowed.
+- `unlockEditable`, default `true`, leaves the cells of columns with `editable` unlocked, blank ones too. With `false` every cell is locked.
+
+## Importing a file
+
+`api.importFile(file, options?)` reads a file into the grid. With `fileImport` on, a file dropped on the grid is read the same way, using the prop's options. `GridImportOptions<T>` holds the settings, and `GridImportResult<T>` says what happened.
+
+The file is read as CSV, TSV, JSON (an array of records) or XLSX. The format comes from `options.format`, then the file name, then the first bytes. For `.xls` and `.xlsb`, pass readers from `@cobalt-grid/core/legacy-excel`: `readers: { xls: importFromXls, xlsb: importFromXlsb }`. A file with no reader is refused with a message that says so.
+
+| Option | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `name` | `string` | the file's name | For a `Blob` that has none. The extension picks the format. |
+| `format` | `ImportFormat` | from name and bytes | `'csv' \| 'tsv' \| 'json' \| 'xlsx' \| 'xls' \| 'xlsb'`. |
+| `mode` | `'append' \| 'replace'` | `'append'` | `'replace'` removes the grid's rows first, in the same undo step. A record whose row id is already in the grid updates that row. |
+| `sheet` | `string \| number` | the first | The sheet of a spreadsheet file, by name or index. |
+| `headerRow` | `boolean` | `true` | The first row names the columns. Names are matched to a column's `key` or `title`, ignoring case, and a name that matches none is left out with a warning. With `false`, the shown columns are filled in order. |
+| `delimiter` | `string` | `'auto'` | CSV delimiter. |
+| `readers` | `{ xls?, xlsb? }` | none | Functions `(bytes: Uint8Array) => Promise<ImportedWorkbook>`. |
+| `mapRecord` | `(record, { index, fileName }) => record \| null \| undefined` | none | Change a record before it is checked. It gets the values by column key, read as the column's type. Return `null` to leave the record out. A function that throws leaves its record out with a warning. |
+| `validate` | `(data: T, { index, fileName }) => string \| null \| undefined \| void` | none | Runs after the column `validators`. Return text to refuse the record. |
+| `invalid` | `'skip' \| 'keep' \| 'cancel'` | `'skip'` | What to do with a record that a validator, a number or date column that cannot read its text, or `validate` refused. `'keep'` adds it and only warns. `'cancel'` adds nothing. A validator that returns a `severity: 'warning'` only warns. |
+| `onBeforeImport` | `({ fileName, rows, skipped, warnings }) => boolean \| void` | none | Called with the rows about to be added. Return `false` to add nothing. |
+
+Text in a cell is read as the column's type, as a paste does, including the column's `valueParser`. A blank cell leaves the field out.
+
+`GridImportResult<T>` is `{ fileName, sheet?, imported, skipped, warnings, rows, cancelled }`. `rows` holds the data added. `warnings` is a list of `ImportWarning`, with `row` counting lines of data from 1, the header being row 1. `cancelled` is `true` when `invalid: 'cancel'` or `onBeforeImport` stopped the import, and then `rows` is empty.
+
+The rows are added with one `applyTransaction` of source `'import'`, so one undo takes them back. The import is refused for a read-only grid and for a grid fed by a server. `ImportedWorkbook` is `{ sheets: Array<{ name, headers, rows }>, warnings }`, which `importFromXlsx`, `importFromXls` and `importFromXlsb` all give.
+
+### Older Excel files
+
+`@cobalt-grid/core/legacy-excel` reads the two older Excel formats. It is its own entry so the readers load only for a page that imports them.
+
+| Function | Signature | Notes |
+| --- | --- | --- |
+| `importFromXls` | `(input: Uint8Array \| ArrayBuffer, options?: LegacyExcelOptions) => Promise<LegacyExcelResult>` | Reads a `.xls` file, the Excel 97 to 2003 binary format (BIFF8) inside an OLE compound file. Rejects a file that is not one, one from Excel 5 or 95, and one that is password protected. |
+| `importFromXlsb` | `(input: Uint8Array \| ArrayBuffer, options?: LegacyExcelOptions) => Promise<LegacyExcelResult>` | Reads an `.xlsb` file, the Excel binary format (BIFF12) in a ZIP. Needs `DecompressionStream` for deflated entries. |
+| `importFromExcelFile` | `(input, options?) => Promise<LegacyExcelResult>` | Looks at the bytes and reads an `.xls`, an `.xlsb` or an `.xlsx` file with the right reader. |
+
+`LegacyExcelOptions` is `{ headerRow?: boolean; sheet?: string \| number }`, as for `importFromXlsx`. `LegacyExcelResult` is `{ sheets: XlsxImportSheet[]; warnings: ImportWarning[] }`.
+
+What they read: sheet names and order, text, numbers, booleans, error values, and dates and times, told by their number format as in an `.xlsx` file. A formula cell gives the result stored in the file. Chart sheets are left out of `.xls` files. What they do not read: formulas as text, styles, merged cells, notes, pictures, charts, hidden state, and a rich text run, which is read as plain text. The `.xls` reader follows the BIFF8 record layout and was checked against a file written by another program. The `.xlsb` reader was checked against files built from the format specification only.
+
+### Excel 2003 XML
+
+`exportToExcelXml(rows, columns, options?)` and `exportWorkbookToExcelXml(sheets)` write the older Excel XML, "XML Spreadsheet 2003", as a string. Excel 2003 and later open it. A formula is written as the text it holds, so pass rows whose formulas are worked out. The grid does this for `exportAs('xml2003')`. Dates, numbers and booleans are typed cells. `ExcelXmlOptions` is `ExcelXmlSheetOptions` plus `sheetName?: string` (default `CobaltGrid`). `ExcelXmlSheetOptions` is `{ headerStyle?: boolean; freezeHeader?: boolean; columnWidths?: boolean; prependRows?: ExportExtraCell[][]; appendRows?: ExportExtraCell[][] }`. `ExcelXmlSheet<T>` adds `name`, `rows` and `columns`. It writes no styles from `cellStyle` and no merges, links or pictures.
 
 ## XLSX cell styles
 
@@ -3374,6 +3463,10 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `importWorkbook` | Import workbook |
 | `exportWorkbook` | Export workbook |
 | `importWorkbookFailed` | Could not read that workbook |
+| `importDone` | Imported {n} rows. |
+| `importSkipped` | {n} left out. |
+| `importFailed` | Could not import the file |
+| `importCancelled` | Nothing was imported |
 | `remoteCursorOn` | {name} is on this cell |
 | `remoteCursorsJoined` | {names} joined |
 | `remoteCursorsLeft` | {names} left |
