@@ -109,6 +109,18 @@ describe('sortWorker filtering', () => {
   });
 });
 
+describe('sortWorker with trackDataMutations', () => {
+  it('sends plain row data to the worker, not proxies', async () => {
+    const { e, w } = make({}, { trackDataMutations: true });
+    e.setSortModel([{ colKey: 'n', direction: 'desc' }]);
+    await settle();
+    expect(w.log.some((m) => m.type === 'sort')).toBe(true);
+    const ref = plain({ trackDataMutations: true });
+    ref.setSortModel([{ colKey: 'n', direction: 'desc' }]);
+    expect(ids(e)).toEqual(ids(ref));
+  });
+});
+
 describe('sortWorker with setSortOptions', () => {
   it('keeps using the worker when the sort types are set', async () => {
     const { e, w } = make();
