@@ -61,7 +61,7 @@ import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartModel, ChartType } from './IntegratedChart.js';
 import { useChartModels, type ChartModelsChange } from '../hooks/useChartModels.js';
-import { aiPart, chartPart, exportRunPart, importRunPart, fillPart, keysPart, findPart, remoteCursorsPart, extrasPart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, viewModesPart } from './lazyParts.js';
+import { aiPart, chartPart, exportRunPart, importRunPart, fillPart, inputPart, findPart, remoteCursorsPart, extrasPart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, viewModesPart } from './lazyParts.js';
 import { FilterPills } from './FilterPanels.js';
 import type { BulkAction, BulkActionName, PasteMode, RangeHighlight } from './grid/selectionExtras.js';
 import type { SelectionStore } from './grid/selectionTools.js';
@@ -95,7 +95,6 @@ import { SheetDialogHost } from './grid/sheetDialogHost.js';
 import { FormulaRefsHost, LazyFormulaPreview, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
 import { selectedRowsText } from './grid/copyRows.js';
-import { fillDownExtent } from './grid/fillRules.js';
 import { writeClipboardText } from '@cobalt-grid/core/internal';
 import type {
   CopyBeforeParams,
@@ -162,6 +161,7 @@ import type { NaturalLanguageFilterHook } from '@cobalt-grid/core';
 import type { AiLayerProps } from './grid/aiPart.js';
 import { guardEngine, type BeforeActionHandler, type BeforeActionParams } from './grid/beforeAction.js';
 import type { KeyContext } from './grid/keyHandler.js';
+import type { MouseContext } from './grid/mouseHandler.js';
 import { type NavigateParams, type NavigateResult } from './grid/navigateCallback.js';
 import { createShortcutMatcher, type KeyboardShortcuts } from './grid/shortcuts.js';
 import { useAnnounceChanges } from './grid/announceChanges.js';
@@ -2665,7 +2665,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     fillAlive.current = true;
     return () => { fillAlive.current = false; };
   }, []);
-  useEffect(() => { keysPart.request(); }, []);
+  useEffect(() => { inputPart.request(); }, []);
   const whenFillLoaded = useCallback((run: () => void) => {
     if (fillPart.get()) run();
     else fillPart.load().then(
@@ -2705,162 +2705,43 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   };
   useEffect(() => () => window.removeEventListener('mouseup', endDrag), [endDrag]);
 
+  // The pointer handling of the body is in the input part, which loads when the grid mounts. A press before it has arrived is replayed once it has.
+  const mouseContext = (): MouseContext<T> => ({ assistCtx, cellEditing, cellFromEvent, clickEdits, dragMode, enableCellTextSelection, enableContextMenu, enableFillHandle, endDrag, engine, fillSource, focusGrid, hasCellTextSelection, isFormField, onRowClicked, onRowDoubleClicked, props, rangeHandle, rowCtx, rowNumbersApi, rowSelect, runFill, selectCell, selectRowOnClick, setPopover, startEditing, stateRef, whenFillLoaded });
+  /** Runs a handler of the input part now, or once the part has loaded unless the grid has gone. Says so if it cannot load. */
+  const whenInputLoaded = (e: React.MouseEvent, run: (part: NonNullable<ReturnType<typeof inputPart.get>>, e: React.MouseEvent) => void) => {
+    const part = inputPart.get();
+    if (part) return run(part, e);
+    const replayed = Object.create(e, { currentTarget: { value: e.currentTarget } }) as React.MouseEvent;
+    inputPart.load().then(
+      (loaded) => { if (fillAlive.current) run(loaded, replayed); },
+      () => { if (fillAlive.current) showNotice(t('loadFailed')); }
+    );
+  };
   const onBodyMouseDown = (e: React.MouseEvent) => {
-    if (isFormField(e.target)) return;
-    if (rowNumbersApi.onMouseDown(e)) return;
-    const hit = cellFromEvent(e.target);
-    if (!hit) return;
-    const s = stateRef.current;
-
-    if (e.button === 2) {
-      const inside = s.selectionRanges.some((r) => {
-        const n = normalizeRect(r);
-        return hit.ri >= n.r0 && hit.ri <= n.r1 && hit.ci >= n.c0 && hit.ci <= n.c1;
-      });
-      if (!inside) selectCell(hit.ri, hit.ci);
-      return;
-    }
-    if (e.button !== 0) return;
-
-    if (hit.fill && rangeHandle && s.activeCell) {
-      // The handle grows the selection from the active cell, as a drag over cells does
-      e.preventDefault();
-      dragMode.current = 'select';
-      window.addEventListener('mouseup', endDrag);
-      return;
-    }
-    if (hit.fill && enableFillHandle && !stateRef.current.readOnly) {
-      e.preventDefault();
-      const cur = s.selectionRanges[s.selectionRanges.length - 1];
-      if (!cur) return;
-      const n = normalizeRect(cur);
-      fillPart.request();
-      fillSource.current = {
-        start: { rowIndex: n.r0, colIndex: n.c0 },
-        end: { rowIndex: n.r1, colIndex: n.c1 },
-      };
-      dragMode.current = 'fill';
-      window.addEventListener('mouseup', endDrag);
-      return;
-    }
-
-    // While a formula is typed, a click where a cell may go puts the cell in the formula
-    if (s.editingCell && assistCtx.point.current?.start(hit.ri, hit.ci)) {
-      e.preventDefault();
-      return;
-    }
-    if (s.editingCell) {
-      // A blocked entry, or a row that will not save, keeps the editor and the click goes nowhere
-      if (cellEditing.settle(hit.ri) === 'stay') {
-        e.preventDefault();
-        return;
-      }
-      engine.setEditingCell(null);
-    }
-    const trigger = props.editTrigger;
-    if (trigger === 'click' || trigger === 'secondClick') {
-      const only = s.selectionRanges.length <= 1 && s.activeCell?.rowIndex === hit.ri && s.activeCell.colIndex === hit.ci;
-      const single = !s.selectionRanges[0] || (s.selectionRanges[0].start.rowIndex === s.selectionRanges[0].end.rowIndex && s.selectionRanges[0].start.colIndex === s.selectionRanges[0].end.colIndex);
-      clickEdits.current = trigger === 'click' || (only && single) ? { ri: hit.ri, ci: hit.ci } : null;
-    }
-    selectCell(hit.ri, hit.ci, e.shiftKey ? 'extend' : e.metaKey || e.ctrlKey ? 'add' : 'replace');
-    if (!enableCellTextSelection) {
-      dragMode.current = 'select';
-      window.addEventListener('mouseup', endDrag);
-    }
-    focusGrid();
-    const row = s.visibleRows[hit.ri];
-    if (row && selectRowOnClick) rowSelect.click(row, hit.ri, e);
-    if (row && onRowClicked) onRowClicked(row, hit.ri);
+    // A button let go before the part has loaded still ends the drag the replayed press starts
+    let released = false;
+    const up = () => { released = true; };
+    if (!inputPart.get()) window.addEventListener('mouseup', up, { once: true });
+    whenInputLoaded(e, (part, press) => {
+      window.removeEventListener('mouseup', up);
+      part.handleMouseDown(mouseContext(), press);
+      if (released && dragMode.current) endDrag();
+    });
   };
-
   const onBodyMouseOver = (e: React.MouseEvent) => {
-    if (rowNumbersApi.onMouseOver(e)) return;
-    const mode = dragMode.current;
-    if (!mode) return;
-    const hit = cellFromEvent(e.target);
-    if (!hit) return;
-    const s = stateRef.current;
-    if (mode === 'select') {
-      if (!s.activeCell) return;
-      const prior = s.selectionRanges.slice(0, -1);
-      const last = s.selectionRanges[s.selectionRanges.length - 1];
-      if (last && last.end.rowIndex === hit.ri && last.end.colIndex === hit.ci) return;
-      engine.setSelectionRanges([...prior, { start: s.activeCell, end: { rowIndex: hit.ri, colIndex: hit.ci } }]);
-      return;
-    }
-    const src = fillSource.current;
-    if (!src) return;
-    const n = normalizeRect(src);
-    // Extend along the dominant axis only, like a spreadsheet fill
-    const dRow = hit.ri < n.r0 ? n.r0 - hit.ri : hit.ri > n.r1 ? hit.ri - n.r1 : 0;
-    const dCol = hit.ci < n.c0 ? n.c0 - hit.ci : hit.ci > n.c1 ? hit.ci - n.c1 : 0;
-    let r0 = n.r0;
-    let r1 = n.r1;
-    let c0 = n.c0;
-    let c1 = n.c1;
-    if (dRow >= dCol) {
-      r0 = Math.min(n.r0, hit.ri);
-      r1 = Math.max(n.r1, hit.ri);
-    } else {
-      c0 = Math.min(n.c0, hit.ci);
-      c1 = Math.max(n.c1, hit.ci);
-    }
-    engine.setSelectionRanges([{ start: { rowIndex: r0, colIndex: c0 }, end: { rowIndex: r1, colIndex: c1 } }]);
+    if (rowNumbersApi.onMouseOver(e) || !dragMode.current) return;
+    inputPart.get()?.handleMouseOver(mouseContext(), e);
   };
-
-  const onBodyDoubleClick = (e: React.MouseEvent) => {
-    if (isFormField(e.target)) return;
-    const hit = cellFromEvent(e.target);
-    if (!hit) return;
-    if (hit.fill && rangeHandle) return;
-    if (hit.fill && enableFillHandle) {
-      // Double-clicking the fill handle fills down as far as the data beside the block goes
-      const s = stateRef.current;
-      const cur = s.selectionRanges[s.selectionRanges.length - 1];
-      const fill = cur && fillDownExtent(normalizeRect(cur), s.visibleColumns.length, (r, c) => {
-        const at = s.visibleRows[r];
-        const col = s.visibleColumns[c];
-        return at && col && at.kind !== 'group' && at.kind !== 'detail' ? getCellValue(at, col) : undefined;
-      });
-      if (fill) {
-        whenFillLoaded(() => runFill(fill.source, fill.target));
-        engine.setSelectionRanges([fill.target]);
-      }
-      return;
-    }
-    const row = stateRef.current.visibleRows[hit.ri];
-    if (row && onRowDoubleClicked) onRowDoubleClicked(row, hit.ri);
-    // A group total that spreads opens an editor in place of toggling the group
-    if (row?.kind === 'group' && (props.editTrigger ?? 'doubleClick') === 'doubleClick' && startEditing(hit.ri, hit.ci)) return;
-    if (row && !row.total && (row.kind === 'group' || (row.hasChildren && hit.ci === 0))) {
-      rowCtx.toggleExpand(row);
-      return;
-    }
-    if ((props.editTrigger ?? 'doubleClick') === 'doubleClick') startEditing(hit.ri, hit.ci);
+  const onBodyDoubleClick = (e: React.MouseEvent) => whenInputLoaded(e, (part, click) => part.handleDoubleClick(mouseContext(), click));
+  const onBodyClick = (e: React.MouseEvent) => inputPart.get()?.handleClick(mouseContext(), e);
+  const onBodyContextMenu = (e: React.MouseEvent) => {
+    // The browser's own menu would open while the part loads, and the replayed event is too late to stop it
+    if (enableContextMenu && !inputPart.get() && !isFormField(e.target)) e.preventDefault();
+    whenInputLoaded(e, (part, press) => part.handleContextMenu(mouseContext(), press));
   };
 
   // `editTrigger="click"` and `"secondClick"`: the click that follows a press on a single cell opens its editor
   const clickEdits = useRef<{ ri: number; ci: number } | null>(null);
-  const onBodyClick = (e: React.MouseEvent) => {
-    const pending = clickEdits.current;
-    clickEdits.current = null;
-    if (!pending || e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (isFormField(e.target) || (e.target instanceof HTMLElement && e.target.closest('a'))) return;
-    const hit = cellFromEvent(e.target);
-    // A drag that ended on another cell or highlighted text is a selection, not a click
-    if (!hit || hit.ri !== pending.ri || hit.ci !== pending.ci || stateRef.current.editingCell || hasCellTextSelection()) return;
-    startEditing(hit.ri, hit.ci);
-  };
-
-  const onBodyContextMenu = (e: React.MouseEvent) => {
-    if (!enableContextMenu || isFormField(e.target)) return;
-    const hit = cellFromEvent(e.target);
-    if (!hit) return;
-    e.preventDefault();
-    setPopover({ kind: 'context', x: e.clientX, y: e.clientY, rowIndex: hit.ri, colIndex: hit.ci });
-  };
-
   const onPinnedContextMenu = (e: React.MouseEvent) => {
     if (!props.enableRowPinning || !(e.target instanceof Element)) return;
     const el = e.target.closest<HTMLElement>('[data-pid]');
@@ -2928,13 +2809,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // The key handling is a part that loads when the grid mounts. A key pressed before it has arrived is replayed once it has.
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const ctx: KeyContext<T> = { props, shortcuts, headerNav, focusCellControls, stateRef, focusGrid, isFormField, hasCellTextSelection, clipboardKeys, find, redo, undo, rowResize, enableRowDrag, rowDrag, gridId, setPopover, rtl, enableColumnMenu, enableContextMenu, sheet, engine, selectCell, domView, virtualizer, rowRange, bodyViewHeight, effectiveRowHeight, rowGap, navigateToNextCell, api, columnSelectApi, selectsRows, rowNumbersApi, openReader, startEditing, rowCtx, deleteCells, toolsStore, commitCellEdit, whenFillLoaded, runFill };
-    const part = keysPart.get();
+    const part = inputPart.get();
     if (part) return part.handleKeyDown(ctx, e);
     // The keys that move the cell would scroll the page while the part loads, and the replayed key is too late to stop that
     if (/^(Arrow|Page|Home$|End$)/.test(e.key)) e.preventDefault();
     const target = e.currentTarget;
     const key = Object.create(e, { currentTarget: { value: target } }) as React.KeyboardEvent<HTMLDivElement>;
-    keysPart.load().then(
+    inputPart.load().then(
       (loaded) => { if (fillAlive.current) loaded.handleKeyDown(ctx, key); },
       () => { if (fillAlive.current) showNotice(t('loadFailed')); }
     );

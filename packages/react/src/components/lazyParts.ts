@@ -36,8 +36,8 @@ export const columnsPart = createLazyPart('columns', withLocaleText(() => import
 /** The smart fill. Loads on idle, and when a fill handle or a fill key is used first. Not a `GridPart` name. */
 export const fillPart = createLazyPart('fill', () => import('./grid/fillPart.js'));
 
-/** The keyboard handling of the grid body. Loads when a grid mounts, and a key pressed before then is replayed once it has. Not a `GridPart` name. */
-export const keysPart = createLazyPart('keys', () => import('./grid/keyHandler.js'));
+/** The keyboard and pointer handling of the grid body. Loads when a grid mounts, and a key or press before then is replayed once it has. Not a `GridPart` name. */
+export const inputPart = createLazyPart('input', () => import('./grid/inputHandlers.js'));
 
 /** Range highlights, the copy outline, the paste preview, the bulk bar and the paste modes. Loads when a grid first uses one. Not a `GridPart` name. */
 export const selectionToolsPart = createLazyPart('selectionTools', withLocaleText(() => import('./grid/selectionTools.js')));
@@ -59,13 +59,13 @@ export const viewModesPart = createLazyPart('viewModes', withLocaleText(() => im
 /** The title bar, pop-ups, the menu on empty space and the one-direction wheel. Loads when a grid asks for one. Not a `GridPart` name. */
 export const extrasPart = createLazyPart('extras', withLocaleText(() => import('./grid/extras.js')));
 
-const loaders: Record<GridPart | 'fill' | 'keys' | 'remoteCursors' | 'extras' | 'ai' | 'selectionTools' | 'importRun', () => Promise<unknown>> = {
+const loaders: Record<GridPart | 'fill' | 'input' | 'remoteCursors' | 'extras' | 'ai' | 'selectionTools' | 'importRun', () => Promise<unknown>> = {
   ai: () => aiPart.preload(),
   selectionTools: () => selectionToolsPart.preload(),
   importRun: () => importRunPart.preload(),
   extras: () => extrasPart.preload(),
   fill: () => fillPart.preload(),
-  keys: () => keysPart.preload(),
+  input: () => inputPart.preload(),
   remoteCursors: () => remoteCursorsPart.preload(),
   formulas: () => preloadCore('formulas'),
   export: () => Promise.all([preloadCore('export'), exportRunPart.preload()]),
