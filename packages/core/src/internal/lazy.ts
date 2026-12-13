@@ -12,3 +12,8 @@ export { columnEditEvents } from '../user-columns.js';
 export * from '../controller/fill.js';
 export * from '../controller/row-drag.js';
 export * from '../controller/row-resize.js';
+// The keys of the grid body: what a typed key starts. Only the keyboard part, which loads lazily, uses them.
+export { editStartFor } from '../controller/edit-start.js';
+export { isImeKey } from '../controller/edit-rules.js';
+// The key chain of the shared view's event layer, which loads lazily
+export { runKeyChain, toKeyDesc } from '../controller/keys.js';

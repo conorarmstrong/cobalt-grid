@@ -1,6 +1,7 @@
 import './locale-late.js';
 import type { CellAddress, CellRange, GridState } from '@cobalt-grid/core';
-import { editStartFor, isImeKey } from '@cobalt-grid/core/internal';
+import { isImeKey } from '@cobalt-grid/core/internal';
+import { editStartFor } from '@cobalt-grid/core/internal/lazy';
 import type { GridContext } from './context.js';
 import { columnStepForKey } from './column-rules.js';
 import type { Rect } from './layout.js';

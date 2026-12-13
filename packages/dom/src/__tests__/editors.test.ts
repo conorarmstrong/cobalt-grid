@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
-import { applyChangeGate, DEFAULT_EDIT_RULES, toKeyDesc, type EditRules, type InvalidEdits, type KeyContext, type KeyDesc } from '@cobalt-grid/core/internal';
+import { applyChangeGate, DEFAULT_EDIT_RULES, type EditRules, type InvalidEdits, type KeyContext, type KeyDesc } from '@cobalt-grid/core/internal';
+import { toKeyDesc } from '@cobalt-grid/core/internal/lazy';
 import { createGridView } from '../view.js';
 import type { EditorRef, EditorSpec } from '../contracts/editor.js';
 import type { GridView } from '../contracts/view.js';

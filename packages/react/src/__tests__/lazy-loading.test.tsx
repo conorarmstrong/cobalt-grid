@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // Each test starts with nothing loaded. `vitest.setup.ts` loads everything for the other files.
-async function fresh(liveViews = true) {
+async function fresh(liveViews = true, keys = liveViews) {
   vi.resetModules();
   const React = await import('react');
   const { createRoot } = await import('react-dom/client');
@@ -15,6 +15,8 @@ async function fresh(liveViews = true) {
     await parts.domLivePart.load();
     await parts.domHeaderLivePart.load();
   }
+  // The keys come with the live views, so a key in a test reaches the grid in the same turn
+  if (keys) await parts.keysPart.load();
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -616,5 +618,78 @@ describe('cell notes', () => {
     });
     expect(document.querySelector('textarea.cg-note-text')).toBeTruthy();
     expect(host.querySelector('.cg-cell-editor')).toBeNull();
+  });
+});
+
+describe('keys', () => {
+  const keyRows = [{ id: 1, a: 1 }, { id: 2, a: 2 }, { id: 3, a: 3 }];
+  const keyColumns = [{ key: 'a', title: 'A', dataType: 'number' as const, editable: true }];
+  async function setup() {
+    const f = await fresh(true, false);
+    // Hold the part back until a key has been pressed
+    vi.spyOn(f.parts.keysPart, 'request').mockImplementation(() => undefined);
+    const api = { current: null as import('../index').CobaltGridApi | null };
+    await f.React.act(async () =>
+      f.root.render(<f.lib.CobaltGrid rows={keyRows} columns={keyColumns} getRowId={(d: { id: number }) => d.id} apiRef={api as never} />)
+    );
+    await f.React.act(async () => api.current!.engine.setActiveCell({ rowIndex: 0, colIndex: 0 }));
+    return { ...f, api };
+  }
+  const press = (host: HTMLElement, init: KeyboardEventInit) =>
+    host.querySelector('.cg-viewport')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+
+  it('is requested when a grid mounts', async () => {
+    const f = await fresh(true, false);
+    await f.React.act(async () => f.root.render(<f.lib.CobaltGrid rows={keyRows} columns={keyColumns} getRowId={(d: { id: number }) => d.id} />));
+    await f.React.act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(f.parts.keysPart.status()).toBe('ready');
+  });
+
+  it('a key pressed before the part has loaded is replayed once it has, and the page does not scroll meanwhile', async () => {
+    const { React, parts, host, api } = await setup();
+    expect(parts.keysPart.get()).toBeUndefined();
+    let prevented = false;
+    await React.act(async () => {
+      prevented = !press(host, { key: 'ArrowDown' });
+      expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 0, colIndex: 0 });
+    });
+    expect(prevented).toBe(true);
+    await React.act(async () => {
+      await parts.keysPart.load();
+    });
+    expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 1, colIndex: 0 });
+  });
+
+  it('keys pressed before the part has loaded are replayed in order', async () => {
+    const { React, parts, host, api } = await setup();
+    await React.act(async () => {
+      press(host, { key: 'ArrowDown' });
+      press(host, { key: 'ArrowDown' });
+      await parts.keysPart.load();
+    });
+    expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 2, colIndex: 0 });
+  });
+
+  it('says so when the part cannot load, and the key does nothing', async () => {
+    const { React, parts, host, api } = await setup();
+    vi.spyOn(parts.keysPart, 'load').mockRejectedValue(new Error('offline'));
+    await React.act(async () => {
+      press(host, { key: 'ArrowDown' });
+    });
+    expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 0, colIndex: 0 });
+    expect(host.textContent).toContain('could not be loaded');
+  });
+
+  it('does not act on a grid that has gone before the part arrives', async () => {
+    const { React, parts, host, api, root } = await setup();
+    const engine = api.current!.engine;
+    await React.act(async () => {
+      press(host, { key: 'ArrowDown' });
+      root.unmount();
+      await parts.keysPart.load();
+    });
+    expect(engine.getState().activeCell).toMatchObject({ rowIndex: 0, colIndex: 0 });
   });
 });

@@ -1,13 +1,9 @@
 import type { CellAddress } from '../types.js';
-import type { KeyDesc } from './keys.js';
 
 /** True for a key press an input method editor has taken, such as the first key of Chinese, Japanese or Korean text */
 export function isImeKey(e: { key: string; keyCode?: number; isComposing?: boolean }): boolean {
   return e.key === 'Process' || e.keyCode === 229 || e.isComposing === true;
 }
-
-/** The fields of a key that decide whether it starts an edit */
-export type EditKey = Pick<KeyDesc, 'key' | 'ctrl' | 'meta' | 'alt' | 'ime'>;
 
 // ==================== how an edit starts, moves and ends ====================
 
@@ -30,19 +26,6 @@ export interface EditRules {
 
 /** The rules of a grid that sets none of the props */
 export const DEFAULT_EDIT_RULES: EditRules = { editTrigger: 'doubleClick', editEnterMoves: 'down', editTabMoves: 'right', editBlur: 'commit', rowMode: false };
-
-/** The key that opened an editor. An input method that has the key opens it empty, so the composition goes on in it. */
-export type EditStart = { kind: 'key'; text: string } | { kind: 'f2' } | { kind: 'enter' };
-
-/** Does this key, on this active cell, start an edit? Typing, F2 and Enter do, in every mode, when the cell can be edited. */
-export function editStartFor(key: EditKey, editable: boolean): EditStart | null {
-  if (!editable || key.ctrl || key.meta || key.alt) return null;
-  if (key.key === 'F2') return { kind: 'f2' };
-  if (key.key === 'Enter') return { kind: 'enter' };
-  // One character, counted by code point, so an emoji or a rare CJK character starts an edit too
-  if ([...key.key].length === 1) return { kind: 'key', text: key.key };
-  return key.ime ? { kind: 'key', text: '' } : null;
-}
 
 /**
  * Does this pointer event start an edit? `onlySelected` is true when the click lands on the one cell that is already the only
