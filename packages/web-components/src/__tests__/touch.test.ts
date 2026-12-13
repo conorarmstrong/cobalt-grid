@@ -15,6 +15,9 @@ beforeAll(() => {
   } as typeof MouseEvent;
 });
 
+/** A part downloads on its own schedule, which is slower while other tests run */
+const until = (fn: () => void) => vi.waitFor(fn, { timeout: 8000 });
+
 const rect = (left: number, top: number, width: number, height: number): DOMRect =>
   ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON() {} }) as DOMRect;
 
@@ -65,7 +68,7 @@ describe('when the touch code loads', () => {
 
   it('loads on a device with a touch screen', async () => {
     const { wrap } = await fresh({}, true);
-    await vi.waitFor(() => expect(loaded(wrap)).toBe(true));
+    await until(() => expect(loaded(wrap)).toBe(true));
   });
 
   it('loads with the first finger or pen, and not with the mouse', async () => {
@@ -74,26 +77,26 @@ describe('when the touch code loads', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(loaded(wrap)).toBe(false);
     pointer(vp, 'pointerdown', 20, 40, 'pen');
-    await vi.waitFor(() => expect(loaded(wrap)).toBe(true));
+    await until(() => expect(loaded(wrap)).toBe(true));
   });
 
   it('loads when swipeActions or onRefresh is set, or the pull-to-refresh attribute is on', async () => {
     const a = await fresh();
     a.el.swipeActions = { left: [{ key: 'x', label: 'X' }] };
-    await vi.waitFor(() => expect(a.wrap.classList.contains('cg-swipe-on')).toBe(true));
+    await until(() => expect(a.wrap.classList.contains('cg-swipe-on')).toBe(true));
     a.el.swipeActions = undefined;
     expect(a.el.swipeActions).toBeUndefined();
-    await vi.waitFor(() => expect(a.wrap.classList.contains('cg-swipe-on')).toBe(false));
+    await until(() => expect(a.wrap.classList.contains('cg-swipe-on')).toBe(false));
     const b = await fresh();
     b.el.onRefresh = () => undefined;
-    await vi.waitFor(() => expect(loaded(b.wrap)).toBe(true));
+    await until(() => expect(loaded(b.wrap)).toBe(true));
     const c = await fresh({ 'pull-to-refresh': '' });
-    await vi.waitFor(() => expect(loaded(c.wrap)).toBe(true));
+    await until(() => expect(loaded(c.wrap)).toBe(true));
   });
 
   it('takes the gestures away when the element leaves the page', async () => {
     const { el, wrap } = await fresh({}, true);
-    await vi.waitFor(() => expect(loaded(wrap)).toBe(true));
+    await until(() => expect(loaded(wrap)).toBe(true));
     el.remove();
     expect(loaded(wrap)).toBe(false);
   });
@@ -104,7 +107,7 @@ describe('swipe actions', () => {
     const onAction = vi.fn();
     const { el, wrap } = await fresh();
     el.swipeActions = { left: [{ key: 'del', label: 'Delete', tone: 'danger', onAction }, { key: 'no', label: 'No', visible: () => false }], right: [{ key: 'star', label: 'Star' }] };
-    await vi.waitFor(() => expect(wrap.classList.contains('cg-swipe-on')).toBe(true));
+    await until(() => expect(wrap.classList.contains('cg-swipe-on')).toBe(true));
     const seen: Array<Record<string, unknown>> = [];
     el.addEventListener('cobalt-swipe-action', (e) => seen.push((e as CustomEvent).detail));
     pointer(cellOf(el, 2), 'pointerdown', 300, 80);
@@ -129,7 +132,7 @@ describe('swipe actions', () => {
   it('uses the right list for a swipe to the right, and closes on a press elsewhere', async () => {
     const { el, wrap } = await fresh();
     el.swipeActions = { right: [{ key: 's', label: 'Star' }] };
-    await vi.waitFor(() => expect(wrap.classList.contains('cg-swipe-on')).toBe(true));
+    await until(() => expect(wrap.classList.contains('cg-swipe-on')).toBe(true));
     pointer(cellOf(el, 0), 'pointerdown', 100, 20);
     pointer(window, 'pointermove', 200, 20);
     pointer(window, 'pointerup', 260, 20);
@@ -141,7 +144,7 @@ describe('swipe actions', () => {
   it('closes a short swipe', async () => {
     const { el, wrap } = await fresh();
     el.swipeActions = { left: [{ key: 'a', label: 'A' }] };
-    await vi.waitFor(() => expect(wrap.classList.contains('cg-swipe-on')).toBe(true));
+    await until(() => expect(wrap.classList.contains('cg-swipe-on')).toBe(true));
     pointer(cellOf(el, 1), 'pointerdown', 300, 50);
     pointer(window, 'pointermove', 285, 50);
     pointer(window, 'pointerup', 285, 50);
@@ -165,7 +168,7 @@ describe('pull to refresh', () => {
     expect(el.onRefresh).toBe(onRefresh);
     let wait!: () => void;
     el.addEventListener('cobalt-refresh', (e) => (e as CustomEvent).detail.waitUntil(new Promise<void>((r) => (wait = r))));
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.wrap')!.classList.contains('cg-root')).toBe(true));
+    await until(() => expect(el.shadowRoot!.querySelector('.wrap')!.classList.contains('cg-root')).toBe(true));
     touch(vp, 'touchstart', 10);
     expect(touch(vp, 'touchmove', 40).defaultPrevented).toBe(true);
     expect(el.shadowRoot!.querySelector('.cg-pull-refresh')!.textContent).toBe('Pull to refresh');
@@ -178,14 +181,14 @@ describe('pull to refresh', () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(el.shadowRoot!.querySelector('.cg-pull-refresh')).not.toBeNull();
     wait();
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.cg-pull-refresh')).toBeNull());
+    await until(() => expect(el.shadowRoot!.querySelector('.cg-pull-refresh')).toBeNull());
   });
 
   it('works from the attribute alone, and not on a short pull', async () => {
     const { el, vp } = await fresh({ 'pull-to-refresh': '' });
     const fired = vi.fn();
     el.addEventListener('cobalt-refresh', fired);
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.wrap')!.classList.contains('cg-root')).toBe(true));
+    await until(() => expect(el.shadowRoot!.querySelector('.wrap')!.classList.contains('cg-root')).toBe(true));
     touch(vp, 'touchstart', 10);
     touch(vp, 'touchmove', 50);
     touch(vp, 'touchend', 50);
@@ -198,7 +201,7 @@ describe('pull to refresh', () => {
 
   it('does nothing without the option', async () => {
     const { el, vp } = await fresh({}, true);
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.wrap')!.classList.contains('cg-root')).toBe(true));
+    await until(() => expect(el.shadowRoot!.querySelector('.wrap')!.classList.contains('cg-root')).toBe(true));
     touch(vp, 'touchstart', 10);
     expect(touch(vp, 'touchmove', 300).defaultPrevented).toBe(false);
     expect(el.shadowRoot!.querySelector('.cg-pull-refresh')).toBeNull();
@@ -208,7 +211,7 @@ describe('pull to refresh', () => {
 describe('long press and the selection handles', () => {
   it('a long press on a cell sends the context menu event for it', async () => {
     const { el, wrap } = await fresh({}, true);
-    await vi.waitFor(() => expect(loaded(wrap)).toBe(true));
+    await until(() => expect(loaded(wrap)).toBe(true));
     vi.useFakeTimers();
     const cell = cellOf(el, 1);
     const menu = vi.fn();
@@ -221,7 +224,7 @@ describe('long press and the selection handles', () => {
 
   it('a short press does not', async () => {
     const { el, wrap } = await fresh({}, true);
-    await vi.waitFor(() => expect(loaded(wrap)).toBe(true));
+    await until(() => expect(loaded(wrap)).toBe(true));
     vi.useFakeTimers();
     const cell = cellOf(el, 1);
     const menu = vi.fn();
@@ -235,7 +238,7 @@ describe('long press and the selection handles', () => {
 
   it('shows two handles on the selection after a touch, and takes them away for the mouse', async () => {
     const { el, wrap } = await fresh({}, true);
-    await vi.waitFor(() => expect(loaded(wrap)).toBe(true));
+    await until(() => expect(loaded(wrap)).toBe(true));
     const handles = () => el.shadowRoot!.querySelectorAll('.cg-touch-handle');
     pointer(cellOf(el, 1), 'pointerdown', 50, 45);
     pointer(window, 'pointerup', 50, 45);
@@ -250,7 +253,7 @@ describe('long press and the selection handles', () => {
 
   it('dragging the end handle grows the selection', async () => {
     const { el, wrap } = await fresh({}, true);
-    await vi.waitFor(() => expect(loaded(wrap)).toBe(true));
+    await until(() => expect(loaded(wrap)).toBe(true));
     pointer(cellOf(el, 1), 'pointerdown', 50, 45);
     pointer(window, 'pointerup', 50, 45);
     el.gridEngine.setSelectionRanges([{ start: { rowIndex: 1, colIndex: 0 }, end: { rowIndex: 1, colIndex: 0 } }]);
