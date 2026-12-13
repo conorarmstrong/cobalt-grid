@@ -106,6 +106,7 @@ import {
   type StaleCheck,
 } from './history.js';
 import { ListenerSet } from './internal/listener-set.js';
+import { cleanColumnEdits, NO_COLUMN_EDITS, withColumnEdits, type ColumnEdits } from './internal/column-edits.js';
 
 // This repo's own bundles set `__COBALT_DEV__` through `define`, so esbuild drops the development code at build time.
 // Anywhere else it is not declared and `isDevelopment()` decides.
@@ -321,6 +322,8 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Set once a context is given, so the column callbacks are wrapped to receive it */
   #bindContext = false;
   #baseColumns: ColumnDef<T>[] = [];
+  #propColumns: ColumnDef<T>[] = [];
+  #columnEdits: ColumnEdits = NO_COLUMN_EDITS;
   /** True when columns were omitted or empty, so they are inferred from incoming rows */
   #autoColumns = false;
   #ssrmInflight = 0;
@@ -389,6 +392,7 @@ export class GridEngine<T = Record<string, unknown>> {
         ? inferColumnsFromRows<T>(rawRows)
         : [];
     this.#baseColumns = initialColumns;
+    this.#propColumns = initialColumns;
 
     const columnOrder = initialColumns.map((c) => c.key);
     const columnWidths: Record<ColumnKey, number> = {};
@@ -3205,13 +3209,30 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#refreshColumns();
   }
 
-  #refreshColumns(): void {
-    this.#applyColumnsInternal(this.#baseColumns);
+  /** The columns users added, duplicated and removed. The same object until they change. */
+  public getColumnEdits(): ColumnEdits {
+    return this.#columnEdits;
+  }
+
+  /**
+   * Sets the columns users added and removed over the columns of the app, and keeps them when the columns are set
+   * again. `addColumn`, `duplicateColumn` and `removeColumn` use it, with undo.
+   */
+  public setColumnEdits(edits: ColumnEdits): void {
+    this.#columnEdits = edits.added.length === 0 && edits.removed.length === 0 ? NO_COLUMN_EDITS : edits;
+    this.#applyColumnsInternal(this.#propColumns);
     this.recompute(true);
   }
 
-  #applyColumnsInternal(columns: ColumnDef<T>[]): boolean {
+  #refreshColumns(): void {
+    this.#applyColumnsInternal(this.#baseColumns, false);
+    this.recompute(true);
+  }
+
+  #applyColumnsInternal(given: ColumnDef<T>[], fromProps = true): boolean {
     const s = this.#state;
+    if (fromProps) this.#propColumns = given;
+    const columns = fromProps ? withColumnEdits(given, this.#columnEdits) : given;
     this.#baseColumns = columns;
     s.columns = this.#withFormat(columns);
     // Keep the user's ordering for columns that still exist; append new ones
@@ -4209,6 +4230,7 @@ export class GridEngine<T = Record<string, unknown>> {
       }))(this.#state.pivot),
       columnTotals: Object.fromEntries(this.#aggOverrides),
       columnTitles: Object.fromEntries(this.#titles),
+      ...(this.#columnEdits !== NO_COLUMN_EDITS ? { columnEdits: cloneValue(this.#columnEdits) } : {}),
       ...(this.#state.hiddenRowIds.size > 0 ? { hiddenRowIds: Array.from(this.#state.hiddenRowIds) } : {}),
     };
   }
@@ -4262,6 +4284,7 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     // What a throw while recomputing puts back. Every part of the state is replaced, not changed, so a shallow copy is enough.
     const backup = { state: { ...this.#state }, userSized: this.#userSizedColumns, aggOverrides: this.#aggOverrides };
+    if (snapshot.columnEdits !== undefined || (whole && !options?.only && this.#columnEdits !== NO_COLUMN_EDITS)) this.setColumnEdits(snapshot.columnEdits === undefined ? NO_COLUMN_EDITS : cleanColumnEdits(snapshot.columnEdits, drop));
     const known = new Set(this.#state.columns.map((c) => c.key));
     const keyList = (path: string, v: unknown): ColumnKey[] | undefined => {
       if (!Array.isArray(v)) {
@@ -4462,7 +4485,7 @@ export class GridEngine<T = Record<string, unknown>> {
         }
         this.#aggOverrides = totals;
         const auto = this.#autoColumns;
-        this.setColumns(this.#baseColumns);
+        this.setColumns(this.#propColumns);
         this.#autoColumns = auto;
       }
     }

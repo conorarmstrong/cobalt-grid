@@ -5,6 +5,7 @@
  */
 
 import type { PendingChangesState } from './pending-changes.js';
+import type { ColumnEdits } from './internal/column-edits.js';
 
 export type RowId = string | number;
 export type ColumnKey = string;
@@ -1206,6 +1207,8 @@ export interface SerializedGridState {
   columnTotals?: Record<ColumnKey, AggregationFnName | null>;
   /** Titles the user typed for `renameable` columns, by column. See `setColumnTitle`. */
   columnTitles?: Record<ColumnKey, string>;
+  /** Columns users added, duplicated and removed. Absent when there are none. See `addColumn`. */
+  columnEdits?: ColumnEdits;
   /** Row ids hidden without a filter. Absent when none are hidden. */
   hiddenRowIds?: RowId[];
 }

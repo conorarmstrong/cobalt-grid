@@ -3,6 +3,7 @@
 export * from './formula-refs.js';
 export * from './header-props.js';
 export * from './column-history.js';
+export * from './user-columns.js';
 export * from './formula-cells.js';
 export * from './formula-error.js';
 export * from './formula-ref-shift.js';
