@@ -499,10 +499,11 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
         if (stateRef.current.visibleRows[rowIndex]?.id === r.rowId) return 'stay';
         return saveRow() ? 'close' : 'stay';
       }
-      if (props.invalidEdits !== 'block') return 'close';
-      // The editor commits when it loses focus. If it stays open, the entry was refused.
+      // The editor commits when it loses focus. A browser that takes an editor out of the page does not send that, so it is sent here,
+      // before the click moves on. If the editor stays open, the entry was refused.
       const el = document.activeElement;
       if (el instanceof HTMLElement && el.closest('.cg-cell-editing, .cg-editor-pop')) el.blur();
+      if (props.invalidEdits !== 'block') return 'close';
       return engine.getState().editingCell ? 'stay' : 'close';
     },
     [saveRow, rowSession]

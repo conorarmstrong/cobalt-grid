@@ -139,7 +139,8 @@ function scrollBy<T>(c: GeoCtx<T>, dx: number, dy: number): void {
   if (!g) return;
   const { host } = c;
   if (dy) host.scrollTop += dy / (g.scale.scaled ? g.scale.ratio : 1);
-  if (dx) host.scrollLeft = toNativeScrollLeft(Math.max(0, toLogicalScrollLeft(host.scrollLeft, c.rtl, host) + dx), c.rtl, host);
+  // The steps are towards the screen's left and right. Right to left, the end of the sheet is on the left.
+  if (dx) host.scrollLeft = toNativeScrollLeft(Math.max(0, toLogicalScrollLeft(host.scrollLeft, c.rtl, host) + (c.rtl ? -dx : dx)), c.rtl, host);
 }
 
 /** Hit testing by point, the rect of a cell, and the scroll calls: the parts of the view's API that take a cell or a point */

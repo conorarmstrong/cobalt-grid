@@ -73,4 +73,15 @@ describe('the parts of the view that load when a grid needs them', () => {
     await vi.waitFor(() => expect(late.slow).not.toBeNull());
     expect(host.querySelectorAll('.cg-row').length).toBeGreaterThan(0);
   });
+
+  it('puts the rows back after a zoom made before the zoom part was in', async () => {
+    const { view, late, host } = await fresh([{ key: 'a', title: 'A', width: 100 }]);
+    expect(late.zoom).toBeNull();
+    const kit = await import('../testing/index.js');
+    const part = await import('../late/zoom.js');
+    const restore = vi.spyOn(part.zoom, 'restore');
+    view.update({ options: kit.defaultViewOptions<Rec>({ initialSize: { width: 400, height: 108 }, zoom: 2 }) });
+    await vi.waitFor(() => expect(restore).toHaveBeenCalledTimes(1));
+    expect(host.style.zoom).toBe('2');
+  });
 });

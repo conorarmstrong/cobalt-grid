@@ -165,13 +165,19 @@ export function syncSlotRow<T>(rec: RowRec<T>, wanted: Map<string, { model: Cell
   }
   for (const [key, { model, kind, host }] of wanted) {
     const params = cx.paramsOf(row, rec.ri, model.ci);
-    const have = sr.cells.get(key);
+    let have = sr.cells.get(key);
     if (!have) {
       sr.cells.set(key, { key, kind, model, params, host, paramsRev: 1, modelRev: 1 });
       changed.add(key);
       continue;
     }
     let touched = false;
+    // A cell moves to another host when the cells before it were drawn or left out, as the run it is in changes
+    if (have.host !== host) {
+      have = { ...have, host, modelRev: have.modelRev + 1 };
+      sr.cells.set(key, have);
+      touched = true;
+    }
     if (have.model.key !== model.key) {
       have.model = model;
       have.modelRev++;
