@@ -69,7 +69,7 @@ export const probe: { report?: (reason: string | null) => void } = {};
 function unsupported<T>(i: SupportInput<T>): string | null {
   const { engine, state, layout, rowCtx } = i;
   const f = i.facts;
-  if (rowCtx.renderGroupRow || rowCtx.renderExpandIcon) return 'grouping: groupRowRenderer and renderExpandIcon (step 5)';
+  if (rowCtx.renderExpandIcon) return 'grouping: renderExpandIcon (step 5)';
   if (f.spans) return 'spans: cell spans and merges (step 5)';
   if (f.frozen || f.sticky) return 'frozenRows: frozen rows and sticky group blocks (step 5)';
   if (f.autoHeight) return 'autoHeight: auto row height and the scroll anchor (step 5)';
@@ -80,7 +80,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.remote) return 'remoteCursors: remote cursor marks (step 5)';
   if (f.cellMarks) return 'selectionTools: range tools marks (step 7)';
   if (f.overlays) return 'overlays: anchored overlays (step 5)';
-  if (f.viewModes) return 'cardView: page scroll, cards and aligned grids (step 5)';
   if (f.rowDrag || layout.hasRowDrag) return 'rowDrag: row drag handles (step 7)';
   if (f.rowResize) return 'rowResize: row resize handles (step 7)';
   if (f.fill) return 'fillHandle: the fill and range handle (step 7)';
@@ -100,7 +99,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
     if (c.wrapText ?? c.autoHeight) return 'wrapText: wrapped cells (step 5)';
     if (c.dataType && RICH.has(c.dataType)) return `richContent: ${c.dataType} cells (step 5)`;
     if (c.editorPlacement === 'popup' || c.editorPlacement === 'dialog') return 'editorPlacement: pop-up and dialog editors (step 6)';
-    if (c.groupCellRenderer) return 'groupCells: groupCellRenderer (step 5)';
     if (c.editInPlace) return 'inPlaceEdit: rating and progress edits (step 7)';
   }
   void engine;
@@ -349,7 +347,7 @@ export class BodySlotStore<T> implements BodySlotHost<T> {
   /** What the cells draw, set by the adapter */
   public wantCell: (col: ColumnDef<T>) => boolean = () => false;
 
-  wantsCell = (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>): boolean => (kind === 'cell' ? this.wantCell(col) : false);
+  wantsCell = (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>): boolean => (kind === 'cell' ? this.wantCell(col) : kind === 'groupCell' ? Boolean((col as CobaltGridColumn<T>).groupCellRenderer) : false);
   /** Which whole-row content the grid draws itself, set by the adapter */
   wantRow: (kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption') => boolean = () => false;
   wantsRow = (kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption'): boolean => this.wantRow(kind);
@@ -403,9 +401,10 @@ export class BodySlotStore<T> implements BodySlotHost<T> {
 }
 
 /** What a column's cell draws when the framework owns it: the column's own renderer, or the grid's `renderCell` */
-function userContent<T>(params: CellParams<T>, renderCell: BodyBridge<T>['renderCell']): React.ReactNode {
+function userContent<T>(params: CellParams<T>, renderCell: BodyBridge<T>['renderCell'], group = false): React.ReactNode {
   const col = params.column as CobaltGridColumn<T>;
   const p = params as CellRendererParams<T>;
+  if (group) return col.groupCellRenderer?.(p);
   if (col.cellRenderer) return col.cellRenderer(p);
   return renderCell ? renderCell(p) : null;
 }
@@ -416,11 +415,13 @@ interface UserCellProps<T> {
   /** Counts up when the params changed. Only these props make the renderer run again, so a selection change does not. */
   rev: number;
   bridgeRev: number;
+  /** The cell of a group row, which `groupCellRenderer` draws */
+  group?: boolean;
 }
 
 /** The user's renderer, run in this component's own render so hooks in it work. It draws again only when its params or renderer change. */
-const UserCell = memo(function UserCell<T>({ params, renderCell }: UserCellProps<T>) {
-  return <>{userContent(params, renderCell)}</>;
+const UserCell = memo(function UserCell<T>({ params, renderCell, group }: UserCellProps<T>) {
+  return <>{userContent(params, renderCell, group)}</>;
 }) as <T>(p: UserCellProps<T>) => React.ReactElement;
 
 function EditorBody<T>({ params, rowCtx }: { params: CellParams<T>; rowCtx: RowContext<T>; tick: number }) {
@@ -439,7 +440,7 @@ interface CellViewProps<T> {
 
 /** One cell the framework draws: its element from the model, and its content from the user's renderer or editor. */
 const CellSlotView = memo(function CellSlotView<T>({ slot, rowCtx, renderCell, bridgeRev, tick }: CellViewProps<T>) {
-  const content = slot.kind === 'editor' ? <EditorBody params={slot.params} rowCtx={rowCtx} tick={tick} /> : <UserCell params={slot.params} renderCell={renderCell} rev={slot.paramsRev} bridgeRev={bridgeRev} />;
+  const content = slot.kind === 'editor' ? <EditorBody params={slot.params} rowCtx={rowCtx} tick={tick} /> : <UserCell params={slot.params} renderCell={renderCell} rev={slot.paramsRev} bridgeRev={bridgeRev} group={slot.kind === 'groupCell'} />;
   return <CellShell model={slot.model}>{content}</CellShell>;
 }) as <T>(p: CellViewProps<T>) => React.ReactElement;
 
@@ -699,7 +700,7 @@ function StaticRow<T>({ m, row, bridge, paramsOf }: { m: RowModel; row: GridRow<
     const framework = c.content.kind === 'slot';
     return (
       <CellShell key={key} model={c}>
-        {framework ? userContent(paramsOf(c.ci), bridge.renderCell) : null}
+        {framework ? userContent(paramsOf(c.ci), bridge.renderCell, c.content.kind === 'slot' && c.content.slotKind === 'groupCell') : null}
       </CellShell>
     );
   };

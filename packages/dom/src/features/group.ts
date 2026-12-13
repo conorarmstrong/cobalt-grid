@@ -80,6 +80,7 @@ export const groupFeature = <T>(): RenderFeature<T> => ({
         }
         if (!total && (p.colIndex === 0 || p.column.key === row.groupField)) {
           m.content = { kind: 'empty' };
+          delete m.attrs['data-cg-slot'];
           return 'g0';
         }
         return '';

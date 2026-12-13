@@ -117,7 +117,7 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
   const place = (c: CellModel, utility: boolean) => {
     const key = utility ? `u${c.utility}` : `c${c.ci}`;
     if (c.content.kind === 'slot') {
-      wanted.set(key, { model: c, kind: 'cell' });
+      wanted.set(key, { model: c, kind: c.content.slotKind === 'groupCell' ? 'groupCell' : 'cell' });
       return;
     }
     if (c.content.kind === 'editor' && cx.editorSlot(c.ci)) {
