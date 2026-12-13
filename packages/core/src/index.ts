@@ -1,6 +1,8 @@
 // Only `export *` here. esbuild puts every module this file names with `export { x } from` into the
 // same chunk as anything that uses one of them, which would load formulas and export with the grid.
 export * from './formula-refs.js';
+export * from './header-props.js';
+export * from './column-history.js';
 export * from './formula-cells.js';
 export * from './formula-error.js';
 export * from './formula-ref-shift.js';

@@ -30,6 +30,8 @@ export type BeforeActionParams =
     }
   | { action: 'columnPin'; colKey: ColumnKey; pinned: PinPosition }
   | { action: 'columnVisibility'; colKey: ColumnKey; visible: boolean }
+  /** A column renamed from its header or menu. `title` is `null` when the name is cleared. */
+  | { action: 'columnRename'; colKey: ColumnKey; title: string | null }
   | { action: 'rowMove'; rowId: RowId; targetRowId: RowId }
   /** The check-all box in a boolean column's header, from `headerCheckAll`. `checked` is what it will set. */
   | { action: 'checkAll'; colKey: ColumnKey; checked: boolean };
@@ -60,6 +62,7 @@ export function guardEngine<T>(engine: GridEngine<T>, getHandler: () => BeforeAc
     setColumnWidth: (colKey: ColumnKey, width: number) => ({ action: 'columnResize', colKey, width }),
     setColumnPinned: (colKey: ColumnKey, pinned: PinPosition) => ({ action: 'columnPin', colKey, pinned }),
     setColumnHidden: (colKey: ColumnKey, hidden: boolean) => ({ action: 'columnVisibility', colKey, visible: !hidden }),
+    setColumnTitle: (colKey: ColumnKey, title: string | null) => ({ action: 'columnRename', colKey, title }),
     moveRow: (rowId: RowId, targetRowId: RowId) => ({ action: 'rowMove', rowId, targetRowId }),
   };
   const wrapped = new Map<string | symbol, unknown>();

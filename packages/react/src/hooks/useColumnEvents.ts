@@ -27,7 +27,16 @@ export interface ColumnVisibilityEvent {
   visible: boolean;
 }
 
+/** A column's title changed: the user renamed it, `setColumnTitle` was called, or new columns came with another title. */
+export interface ColumnRenamedEvent {
+  colKey: ColumnKey;
+  /** The new title. It is the column's own title when a name was cleared. */
+  title: string;
+  previousTitle: string;
+}
+
 export interface ColumnEventHandlers {
+  onColumnRenamed?: (event: ColumnRenamedEvent) => void;
   onColumnMoved?: (event: ColumnMovedEvent) => void;
   onColumnResized?: (event: ColumnResizedEvent) => void;
   onColumnPinned?: (event: ColumnPinnedEvent) => void;
@@ -110,6 +119,12 @@ export function useColumnEvents<T>(engine: GridEngine<T>, handlers: ColumnEventH
       last = next;
       // A new set of columns is a new grid, not a change the user made
       if (prev.columns !== next.columns && !sameKeys(prev.order, next.order)) return;
+      if (next.columns !== prev.columns && h.onColumnRenamed) {
+        for (const c of s.columns) {
+          const was = (prev.columns as GridState<T>['columns']).find((p) => p.key === c.key);
+          if (was && was.title !== c.title) h.onColumnRenamed({ colKey: c.key, title: c.title, previousTitle: was.title });
+        }
+      }
       if (next.order !== prev.order && h.onColumnMoved) {
         for (const move of movesBetween(prev.order, next.order)) h.onColumnMoved(move);
       }

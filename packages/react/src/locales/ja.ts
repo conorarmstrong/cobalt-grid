@@ -169,6 +169,7 @@ export const ja: LocaleText = {
   unpin: '固定を解除',
   autosizeColumn: 'この列の幅を自動調整',
   autosizeAll: 'すべての列の幅を自動調整',
+  renameColumn: '列の名前を変更',
   groupBy: 'グループ化',
   hideColumn: '列を非表示',
   showAll: 'すべて表示',

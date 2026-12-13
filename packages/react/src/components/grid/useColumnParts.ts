@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { ColumnDef, GridEngine, GridState } from '@cobalt-grid/core';
 import { columnsPart } from '../lazyParts.js';
 import type { ClickMods, ColumnSelectOptions } from './columnSelect.js';
+import type { DragHooks } from './columnDragActions.js';
 
 // The small part of the column features that is always loaded. The rest loads with `columnsPart`
 // the first time a grid asks for it.
@@ -12,18 +13,22 @@ interface DragOptions<T> {
   dragToPin: boolean;
   dragToHide: boolean;
   rtl: boolean;
+  /** `columnDragImage` and `onColumnDragOutside`, read when a drag starts and ends */
+  hooks: React.MutableRefObject<DragHooks>;
+  /** True when either of those is set */
+  hooked: boolean;
 }
 
-/** Header drags that pin and hide, with `dragToPin` and `dragToHide`. */
-export function useColumnDragActions<T>({ rootRef, engine, dragToPin, dragToHide, rtl }: DragOptions<T>): void {
+/** Header drags that pin and hide, with `dragToPin` and `dragToHide`, and the picture and outside event of a drag. */
+export function useColumnDragActions<T>({ rootRef, engine, dragToPin, dragToHide, rtl, hooks, hooked }: DragOptions<T>): void {
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || (!dragToPin && !dragToHide)) return;
+    if (!root || (!dragToPin && !dragToHide && !hooked)) return;
     let live = true;
     let stop: (() => void) | undefined;
     void columnsPart.load().then(
       (m) => {
-        if (live) stop = m.attachColumnDragActions({ root, engine, dragToPin, dragToHide, rtl });
+        if (live) stop = m.attachColumnDragActions({ root, engine, dragToPin, dragToHide, rtl, hooks });
       },
       () => undefined
     );
@@ -31,7 +36,26 @@ export function useColumnDragActions<T>({ rootRef, engine, dragToPin, dragToHide
       live = false;
       stop?.();
     };
-  }, [rootRef, engine, dragToPin, dragToHide, rtl]);
+  }, [rootRef, engine, dragToPin, dragToHide, rtl, hooks, hooked]);
+}
+
+/** Records column resizing, moving, pinning and hiding as undo steps, with `undoColumnChanges`. */
+export function useColumnUndo<T>(engine: GridEngine<T>, enabled: boolean): void {
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    let stop: (() => void) | undefined;
+    void columnsPart.load().then(
+      (m) => {
+        if (live) stop = m.trackColumnHistory(engine).dispose;
+      },
+      () => undefined
+    );
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, [engine, enabled]);
 }
 
 interface SelectOptions<T> extends ColumnSelectOptions<T> {

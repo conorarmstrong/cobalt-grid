@@ -4,6 +4,14 @@ import type { GridEngine } from '@cobalt-grid/core';
 /** How close to the start or end edge of the grid a header must be dragged to pin, in pixels */
 export const PIN_EDGE_ZONE = 40;
 
+/** What a header drag can do for the app. Read when a drag starts and ends, so they may change between renders. */
+export interface DragHooks {
+  /** A picture to show under the pointer in place of the browser's. Text or an element. Nothing keeps the browser's. */
+  columnDragImage?: (params: { column: never }) => HTMLElement | string | null | undefined;
+  /** Called when a header is dropped outside the grid. */
+  onColumnDragOutside?: (event: { colKey: string; clientX: number; clientY: number }) => void;
+}
+
 interface Options<T> {
   root: HTMLElement;
   engine: GridEngine<T>;
@@ -12,6 +20,7 @@ interface Options<T> {
   /** Dropping a dragged header outside the grid hides it */
   dragToHide: boolean;
   rtl: boolean;
+  hooks?: { current: DragHooks };
 }
 
 /**
@@ -19,7 +28,7 @@ interface Options<T> {
  * browser's own drag of a header, so it needs no part of the header. A pinned column dropped on an
  * unpinned one already takes that zone, which unpins it.
  */
-export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide, rtl }: Options<T>): () => void {
+export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide, rtl, hooks }: Options<T>): () => void {
   let key: string | null = null;
   let last: { x: number; y: number } | null = null;
   let outside = false;
@@ -49,6 +58,27 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
   const onStart = (e: Event) => {
     const cell = e.target instanceof Element ? e.target.closest<HTMLElement>('.cg-header-cell[data-col-key]') : null;
     key = cell && root.contains(cell) ? (cell.dataset.colKey ?? null) : null;
+    const col = key ? engine.getState().columns.find((c) => c.key === key) : undefined;
+    const picture = col ? hooks?.current.columnDragImage?.({ column: col as never }) : undefined;
+    const dt = (e as DragEvent).dataTransfer;
+    if (picture && dt?.setDragImage) {
+      let node: HTMLElement;
+      if (typeof picture === 'string') {
+        node = doc.createElement('div');
+        node.style.cssText = 'padding:4px 10px;border:1px solid #888;border-radius:4px;background:#fff;color:#222;font:600 12px system-ui,sans-serif;white-space:nowrap';
+        node.textContent = picture;
+      } else node = picture;
+      // The browser takes the picture when the drag starts, so it only has to be in the page until then
+      const placed = !node.isConnected;
+      if (placed) {
+        node.style.position = 'fixed';
+        node.style.insetBlockStart = '-1000px';
+        node.style.insetInlineStart = '0';
+        doc.body.appendChild(node);
+      }
+      dt.setDragImage(node, 12, 12);
+      if (placed) setTimeout(() => node.remove(), 0);
+    }
   };
   const onOver = (e: Event) => {
     const d = e as DragEvent;
@@ -93,7 +123,9 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
     const at = typeof d.clientX === 'number' && d.clientX !== 0 && d.clientY !== 0 ? { x: d.clientX, y: d.clientY } : last;
     const away = outside || !at || at.x < r.left || at.x > r.right || at.y < r.top || at.y > r.bottom;
     reset();
-    if (!wasKey || !dragToHide || !nowhere || !away) return;
+    if (!wasKey || !nowhere || !away) return;
+    hooks?.current.onColumnDragOutside?.({ colKey: wasKey, clientX: at?.x ?? 0, clientY: at?.y ?? 0 });
+    if (!dragToHide) return;
     const s = engine.getState();
     const col = s.columns.find((c) => c.key === wasKey);
     if (col && canHideColumn(col) && s.visibleColumns.length > 1 && !s.hiddenColumns.has(wasKey)) engine.setColumnHidden(wasKey, true);

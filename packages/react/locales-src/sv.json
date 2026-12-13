@@ -163,6 +163,7 @@
   "unpin": "Lossa",
   "autosizeColumn": "Anpassa den här kolumnen",
   "autosizeAll": "Anpassa alla kolumner",
+  "renameColumn": "Byt namn på kolumn",
   "groupBy": "Gruppera efter",
   "hideColumn": "Dölj kolumn",
   "showAll": "Visa alla",

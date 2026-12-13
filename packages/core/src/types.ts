@@ -350,8 +350,33 @@ export interface ColumnDef<T = Record<string, unknown>> {
   cellStyle?: (value: unknown, row: GridRow<T>, context?: unknown) => Record<string, string | number> | undefined;
   /** Cell tooltip text */
   tooltip?: (value: unknown, row: GridRow<T>, context?: unknown) => string | undefined;
-  /** Extra CSS class for the header cell */
-  headerClass?: string;
+  /** Extra CSS class for the header cell. A function is called with the column and the grid's `context`. */
+  headerClass?: string | ((params: HeaderParams<T>) => string | undefined);
+  /** Inline style for the header cell. A function is called with the column and the grid's `context`. */
+  headerStyle?: Record<string, string | number> | ((params: HeaderParams<T>) => Record<string, string | number> | undefined);
+  /**
+   * Works out the header text, in place of `title`. The result is the column's title everywhere:
+   * header, menus, aria labels and exports. It runs again when the `context` or the columns change.
+   * A title the user typed with `renameable` wins over it.
+   */
+  headerValueGetter?: (params: HeaderParams<T>) => string;
+  /** The tooltip of the header cell, in place of `description`. A function is called with the column and the `context`. */
+  headerTooltip?: string | ((params: HeaderParams<T>) => string | undefined);
+  /** Lets the user rename the column: a double click on its header, or Rename in its menu. Default false. */
+  renameable?: boolean;
+  /**
+   * A value worked out over the rows that pass the filters, shown under the title in the header and
+   * kept up to date as filters and edits change. Takes the same settings as `footer`.
+   */
+  headerSummary?: ColumnFooter<T>;
+  /**
+   * Names for the codes in this column, as a map from code to label or a function. A cell, the
+   * set filter, copy, find and exports show the label. A code with no label shows as it is.
+   * Sorting and filtering still work on the codes.
+   */
+  valueLabels?: Record<string, string> | ((value: unknown) => string | undefined);
+  /** With `valueLabels`: set false to write the codes, not the labels, in exports. Default true. */
+  exportLabels?: boolean;
   /** Flash the cell green/red when its numeric value changes (live data) */
   flashOnChange?: boolean;
   /** Wrap long text onto several lines instead of cutting it with an ellipsis */
@@ -443,6 +468,12 @@ export interface CellContent<T = Record<string, unknown>> {
   keep?: number;
   /** `masked`: the character that hides the rest. Default a dot. */
   maskChar?: string;
+}
+
+/** What the header functions of a column are given. */
+export interface HeaderParams<T = Record<string, unknown>> {
+  column: ColumnDef<T>;
+  context?: unknown;
 }
 
 /** What `ColumnFooter.format` is given. */
@@ -1173,6 +1204,8 @@ export interface SerializedGridState {
   treeData?: Pick<TreeDataConfig, 'expandedIds' | 'defaultExpanded' | 'expandLevel'>;
   /** Totals chosen from the column menu, by column. `null` is no total. See `setColumnAggFunc`. */
   columnTotals?: Record<ColumnKey, AggregationFnName | null>;
+  /** Titles the user typed for `renameable` columns, by column. See `setColumnTitle`. */
+  columnTitles?: Record<ColumnKey, string>;
   /** Row ids hidden without a filter. Absent when none are hidden. */
   hiddenRowIds?: RowId[];
 }

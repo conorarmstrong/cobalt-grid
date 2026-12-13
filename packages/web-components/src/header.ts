@@ -1,4 +1,4 @@
-import type { ColumnDef, GridState } from '@cobalt-grid/core';
+import { headerClassOf, headerTooltipOf, type ColumnDef, type GridState } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import { el, setAttr, setClass, setStyle, syncChildren } from './dom.js';
 import { filterToText, isLockedFilter, isOpaqueFilter, parseFloatingFilter } from './filters.js';
@@ -200,10 +200,11 @@ export class HeaderRenderer<T extends Record<string, unknown>> {
     const hasFilter = state.filters.some((f) => f.colKey === col.key);
     const node = cell.el;
 
-    setClass(node, `hc${isNumericColumn(col) || col.align === 'right' ? ' right' : ''}${sortItem ? ' sorted' : ''}${col.headerClass ? ` ${col.headerClass}` : ''}${input.focus?.level === 'header' && input.focus.ci === info.ci ? ' focused' : ''}`);
+    const extra = headerClassOf(col, this.#ctx.engine.getContext());
+    setClass(node, `hc${isNumericColumn(col) || col.align === 'right' ? ' right' : ''}${sortItem ? ' sorted' : ''}${extra ? ` ${extra}` : ''}${input.focus?.level === 'header' && input.focus.ci === info.ci ? ' focused' : ''}`);
     setAttr(node, 'aria-colindex', info.ci + 1);
     setAttr(node, 'aria-sort', sortItem ? (sortItem.direction === 'asc' ? 'ascending' : 'descending') : sortable ? 'none' : null);
-    setAttr(node, 'title', col.description ?? col.title);
+    setAttr(node, 'title', headerTooltipOf(col, this.#ctx.engine.getContext()) ?? col.title);
     setAttr(node, 'data-col-key', col.key);
     node.id = `${this.#ctx.uid}-h-${info.ci}`;
     if (cell.label.textContent !== col.title) cell.label.textContent = col.title;

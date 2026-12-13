@@ -127,7 +127,8 @@ import { useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning
 import { useRowResize, type CobaltGridRowResizeProps } from './grid/rowResize.js';
 import { useRowSelection } from './grid/rowSelection.js';
 import { headerSizeStyle, useAutoHeaderHeight } from './grid/headerSizing.js';
-import { resetGroupShow, toggleGroupShow, useColumnDragActions, useColumnSelect, useGroupShowStart } from './grid/useColumnParts.js';
+import { resetGroupShow, toggleGroupShow, useColumnDragActions, useColumnSelect, useColumnUndo, useGroupShowStart } from './grid/useColumnParts.js';
+import type { DragHooks } from './grid/columnDragActions.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
 import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
 import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
@@ -640,6 +641,25 @@ export interface CobaltGridProps<T = Record<string, unknown>> {
   columnResizeMode?: 'live' | 'onRelease';
   /** The look and behaviour of the headers above the column names that `groupHeader` makes: your own component, icons, events and renaming */
   groupHeaders?: GroupHeaderOptions;
+  /**
+   * A picture to show under the pointer while a header is dragged, in place of the browser's. Return text,
+   * which is drawn in a small label, an element, or `null` to keep the browser's. Mouse and pen only.
+   */
+  columnDragImage?: (params: { column: ColumnDef<T> }) => HTMLElement | string | null | undefined;
+  /** Called when a header is dropped outside the grid, with the column and where the pointer was. Works with or without `dragToHide`. */
+  onColumnDragOutside?: (event: ColumnDragOutsideEvent) => void;
+  /**
+   * Records resizing, moving, pinning, hiding and showing columns as undo steps, so Ctrl+Z and `undo`
+   * put the layout back. One drag of a resize handle is one step. Default false.
+   */
+  undoColumnChanges?: boolean;
+}
+
+/** What `onColumnDragOutside` is given. */
+export interface ColumnDragOutsideEvent {
+  colKey: string;
+  clientX: number;
+  clientY: number;
 }
 
 // Row drag and row resize props are declared in `grid/rowDrag.ts` and `grid/rowResize.ts`
@@ -2080,7 +2100,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // The engine as the grid's own controls use it, so `onBeforeAction` can stop what the user does
   const controlEngine = useMemo(() => guardEngine(engine, () => beforeActionRef.current), [engine]);
-  useColumnDragActions({ rootRef, engine: controlEngine, dragToPin, dragToHide, rtl });
+  const dragHooks = useRef<DragHooks>(props);
+  dragHooks.current = props;
+  useColumnDragActions({ rootRef, engine: controlEngine, dragToPin, dragToHide, rtl, hooks: dragHooks, hooked: Boolean(props.columnDragImage || props.onColumnDragOutside) });
+  useColumnUndo(engine, Boolean(props.undoColumnChanges));
+  const [renamingKey, setRenamingKey] = useState<string | null>(null);
   // Autosize from a handle or the menu is a resize by the user, so each column is asked first
   const autoSizeAsked = (keys?: string[]) => {
     const all = keys ?? stateRef.current.visibleColumns.map((c) => c.key);
@@ -2106,6 +2130,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   };
   headerCtx.renameGroup = (key, name) => setGroupNames((prev) => ({ ...prev, [key]: name }));
   headerCtx.autoSize = (key) => autoSizeAsked([key]);
+  headerCtx.context = context;
+  headerCtx.startRename = setRenamingKey;
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
   headerCtx.groupKeys = (key, level) => {
@@ -3187,6 +3213,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                   gridId={gridId}
                   headerFocus={headerNav.target}
                   selectableVersion={engine.getSelectableVersion()}
+                  renamingKey={renamingKey}
                 />
               )}
               {state.pinnedTopRows.length > 0 && (
@@ -3318,7 +3345,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       )}
       {panelsRuntime && persistState && <panelsRuntime.PersistState engine={engine} option={persistState} />}
       {panelsRuntime && enableFullScreen && <panelsRuntime.FullScreenRuntime rootRef={rootRef} control={fullScreen} onChange={onFullScreenChange} />}
-      {panelsRuntime && tooltips && <panelsRuntime.Tooltips options={tooltips} host={{ rootRef, themeClass, themeStyle: style, dir: direction }} />}
+      {panelsRuntime && tooltips && (
+        <panelsRuntime.Tooltips
+          options={tooltips}
+          host={{
+            rootRef,
+            themeClass,
+            themeStyle: style,
+            dir: direction,
+            columns: () => stateRef.current.visibleColumns as CobaltGridColumn<T>[],
+            context,
+          }}
+        />
+      )}
 
       {menus && popover?.kind === 'column' && (
         <menus.Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title} returnFocus={focusGrid}>
@@ -3331,6 +3370,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             initialTab={popover.tab}
             onAutoSize={(key) => autoSizeAsked([key])}
             onAutoSizeAll={() => autoSizeAsked()}
+            onRename={setRenamingKey}
             onFilterShown={(shown) => filterGroupEvents.current[shown ? 'onFilterOpened' : 'onFilterClosed']?.({ ui: 'columnMenu', colKey: popover.column.key })}
             onClose={closePopover}
             chooseTotal={enableColumnTotals}

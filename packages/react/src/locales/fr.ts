@@ -169,6 +169,7 @@ export const fr: LocaleText = {
   unpin: 'Désépingler',
   autosizeColumn: 'Ajuster automatiquement cette colonne',
   autosizeAll: 'Ajuster automatiquement toutes les colonnes',
+  renameColumn: 'Renommer la colonne',
   groupBy: 'Grouper par',
   hideColumn: 'Masquer la colonne',
   showAll: 'Tout afficher',

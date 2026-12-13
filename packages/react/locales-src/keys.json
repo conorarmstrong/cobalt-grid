@@ -165,6 +165,7 @@
     "unpin",
     "autosizeColumn",
     "autosizeAll",
+    "renameColumn",
     "groupBy",
     "hideColumn",
     "showAll",

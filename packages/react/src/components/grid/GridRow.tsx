@@ -209,6 +209,12 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
    * the operator `custom`, and `filterTest` decides which rows pass.
    */
   filterComponent?: (params: FilterComponentParams<T>) => React.ReactNode;
+  /**
+   * Draws the tooltip of this column's header, in place of its plain text. Gets the text the tooltip
+   * would hold (`headerTooltip`, `description` or the title). The grid draws its own tooltips for it,
+   * as with the `tooltips` prop.
+   */
+  headerTooltipRenderer?: (params: { column: ColumnDef<T>; text: string; context?: unknown }) => React.ReactNode;
   /** What the column's footer cell shows, in place of its text. Gets the text the grid would show as `text`. */
   footerRenderer?: (params: { column: ColumnDef<T>; value: unknown; text: string; context?: unknown }) => React.ReactNode;
 };

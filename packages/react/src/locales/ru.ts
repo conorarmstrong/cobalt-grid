@@ -169,6 +169,7 @@ export const ru: LocaleText = {
   unpin: 'Открепить',
   autosizeColumn: 'Подогнать ширину этого столбца',
   autosizeAll: 'Подогнать ширину всех столбцов',
+  renameColumn: 'Переименовать столбец',
   groupBy: 'Группировать по',
   hideColumn: 'Скрыть столбец',
   showAll: 'Показать все',

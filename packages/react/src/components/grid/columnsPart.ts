@@ -8,3 +8,5 @@ export { hideClosedGroupColumns, startGroupShow, toggleGroupShow } from './group
 export { createRowNumbers } from './rowNumbersLogic.js';
 export { createResizeGuide } from './resizeGuide.js';
 export { groupBandProps } from './groupBandProps.js';
+export { HeaderSummary, RenameBox } from './headerExtras.js';
+export { trackColumnHistory } from '@cobalt-grid/core';

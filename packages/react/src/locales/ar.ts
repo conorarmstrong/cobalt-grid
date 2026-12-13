@@ -169,6 +169,7 @@ export const ar: LocaleText = {
   unpin: 'إلغاء التثبيت',
   autosizeColumn: 'ضبط عرض هذا العمود تلقائيًا',
   autosizeAll: 'ضبط عرض كل الأعمدة تلقائيًا',
+  renameColumn: 'إعادة تسمية العمود',
   groupBy: 'التجميع حسب',
   hideColumn: 'إخفاء العمود',
   showAll: 'إظهار الكل',

@@ -31,6 +31,7 @@ interface Shown {
   kind: 'cell' | 'header';
   element: HTMLElement;
   rect: DOMRect;
+  custom?: React.ReactNode;
 }
 
 const TARGET = '.cg-cell, .cg-header-cell';
@@ -54,6 +55,9 @@ export interface TooltipHost {
   themeClass: string;
   themeStyle?: React.CSSProperties;
   dir: 'ltr' | 'rtl';
+  /** The columns that show, to find a `headerTooltipRenderer` */
+  columns?: () => ReadonlyArray<{ key: string; headerTooltipRenderer?: (params: { column: never; text: string; context?: unknown }) => React.ReactNode }>;
+  context?: unknown;
 }
 
 /**
@@ -63,6 +67,8 @@ export interface TooltipHost {
 export function Tooltips({ options, host }: { options: boolean | TooltipOptions; host: TooltipHost }): React.ReactNode {
   const opts: TooltipOptions | null = options ? (options === true ? {} : options) : null;
   const optsRef = useRef(opts);
+  const hostRef = useRef(host);
+  hostRef.current = host;
   optsRef.current = opts;
   const active = opts !== null;
   const [shown, setShown] = useState<Shown | null>(null);
@@ -114,8 +120,12 @@ export function Tooltips({ options, host }: { options: boolean | TooltipOptions;
       target = el;
       const text = o.onlyWhenTruncated ? (cut ? title || textOf(el) : '') : title || (cut ? textOf(el) : '');
       if (!text) return;
+      const key = kind === 'header' ? el.getAttribute('data-col-key') : null;
       showTimer = setTimeout(() => {
-        setShown({ text, kind, element: el, rect: el.getBoundingClientRect() });
+        const h = hostRef.current;
+        const col = key !== null ? h.columns?.().find((c) => c.key === key) : undefined;
+        const custom = col?.headerTooltipRenderer?.({ column: col as never, text, context: h.context });
+        setShown({ text, kind, element: el, rect: el.getBoundingClientRect(), custom });
         describedBy = el.getAttribute('aria-describedby');
         el.setAttribute('aria-describedby', describedBy ? `${describedBy} ${id}` : id);
         if (o.hideDelay) hideTimer = setTimeout(hide, o.hideDelay);
@@ -175,7 +185,7 @@ export function Tooltips({ options, host }: { options: boolean | TooltipOptions;
         style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
         onMouseLeave={() => hideNow.current()}
       >
-        {o.render ? o.render({ text: shown.text, kind: shown.kind, element: shown.element }) : shown.text}
+        {shown.custom !== undefined ? shown.custom : o.render ? o.render({ text: shown.text, kind: shown.kind, element: shown.element }) : shown.text}
       </div>
     </div>,
     portalHost()

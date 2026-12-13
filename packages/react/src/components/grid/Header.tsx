@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ColumnDef, ColumnFilter, GridEngine, GridState, SortDirection } from '@cobalt-grid/core';
-import { getCellValue, isCellEditable } from '@cobalt-grid/core';
+import { getCellValue, headerClassOf, headerStyleOf, headerTooltipOf, isCellEditable } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import { ClearButton } from './ClearButton.js';
 import { isStartHalf, utilityCellStyle, type ColumnLayout } from './layout.js';
@@ -40,6 +40,10 @@ export interface HeaderContext<T> {
   beginGroupRename?: (key: string) => void;
   /** Sets every editable cell of a boolean column in the filtered rows, from its check-all box */
   checkAll?: (col: ColumnDef<T>, checked: boolean) => void;
+  /** The grid's `context`, for `headerClass`, `headerStyle` and `headerTooltip` functions */
+  context?: unknown;
+  /** Turns a header title into a box, for a `renameable` column, or with `null` takes it back. Called by a double click, the menu and the box. */
+  startRename?: (colKey: string | null) => void;
 }
 
 export interface HeaderProps<T> {
@@ -59,6 +63,8 @@ export interface HeaderProps<T> {
   groupNames?: Record<string, string>;
   /** Changes when `isRowSelectable` is replaced, so the select-all checkbox is worked out again */
   selectableVersion?: number;
+  /** The column whose title is being renamed */
+  renamingKey?: string | null;
 }
 
 /**
@@ -223,6 +229,7 @@ function HeaderInner<T>({
   headerFocus,
   groupHeaders,
   groupNames,
+  renamingKey,
 }: HeaderProps<T>) {
   const { engine, t } = ctx;
   const [dropTarget, setDropTarget] = useState<{ key: string; side: 'before' | 'after' } | null>(null);
@@ -249,6 +256,8 @@ function HeaderInner<T>({
 
   // A header component builds its controls with code that loads on first use. The title shows until then.
   useSyncExternalStore(columnsPart.subscribe, columnsPart.status, () => 'idle' as const);
+  const extras = columnsPart.get();
+  if (renamingKey && !extras) columnsPart.request();
   const customHeader = (col: CobaltGridColumn<T>, sort: { direction: SortDirection; order: number } | null, filtered: boolean) => {
     const loaded = columnsPart.get();
     if (!loaded || !col.headerComponent) {
@@ -279,6 +288,9 @@ function HeaderInner<T>({
       col.align === 'right' ||
       (!col.align && (col.dataType === 'number' || col.dataType === 'currency' || col.dataType === 'percent' || col.dataType === 'bigint'));
     const isDrop = dropTarget?.key === col.key;
+    const userClass = headerClassOf(col, ctx.context);
+    const userStyle = headerStyleOf(col, ctx.context);
+    const renaming = renamingKey === col.key ? extras : undefined;
 
     return (
       <div
@@ -287,11 +299,12 @@ function HeaderInner<T>({
         role="columnheader"
         aria-colindex={ci + 1}
         aria-sort={sortItem ? (sortItem.direction === 'asc' ? 'ascending' : 'descending') : sortable ? 'none' : undefined}
-        className={`cg-header-cell${cls}${numeric ? ' cg-header-right' : ''}${sortItem ? ' cg-header-sorted' : ''}${isDrop ? ` cg-drop-${dropTarget?.side}` : ''}${col.headerClass ? ` ${col.headerClass}` : ''}${col.headerOrientation === 'vertical' ? ' cg-header-vertical' : ''}${headerFocus?.level === 'header' && headerFocus.ci === ci ? ' cg-header-focused' : ''}`}
-        style={style}
-        title={col.description ?? col.title}
+        className={`cg-header-cell${cls}${numeric ? ' cg-header-right' : ''}${sortItem ? ' cg-header-sorted' : ''}${isDrop ? ` cg-drop-${dropTarget?.side}` : ''}${userClass ? ` ${userClass}` : ''}${col.headerOrientation === 'vertical' ? ' cg-header-vertical' : ''}${headerFocus?.level === 'header' && headerFocus.ci === ci ? ' cg-header-focused' : ''}`}
+        style={userStyle ? { ...userStyle, ...style } : style}
+        title={headerTooltipOf(col, ctx.context) ?? col.title}
         data-col-key={col.key}
-        draggable={col.reorderable !== false && !col.lockPosition}
+        draggable={col.reorderable !== false && !col.lockPosition && !renaming}
+        onDoubleClick={col.renameable ? () => ctx.startRename?.(col.key) : undefined}
         onDragStart={(e) => {
           ctx.draggingColumn.current = col.key;
           e.dataTransfer.effectAllowed = 'move';
@@ -362,7 +375,9 @@ function HeaderInner<T>({
           </span>
         )}
         <span className={`cg-header-label${col.wrapHeader ? ' cg-header-wrap' : ''}`}>
-          {col.headerComponent
+          {renaming ? (
+            <renaming.RenameBox col={col} ctx={ctx} />
+          ) : col.headerComponent
             ? customHeader(col, sortItem ? { direction: sortItem.direction, order: sortIdx + 1 } : null, hasFilter)
             : col.headerRenderer
               ? col.headerRenderer(col)
@@ -389,6 +404,7 @@ function HeaderInner<T>({
                 </button>
               )
           )}
+        {col.headerSummary && (extras ? <extras.HeaderSummary col={col} state={state} columns={layout.columns} /> : (columnsPart.request(), null))}
         {!col.headerComponent && sortItem && (
           <span className="cg-sort-indicator">
             <Icon name={sortItem.direction === 'asc' ? 'sortAsc' : 'sortDesc'} size={12} />

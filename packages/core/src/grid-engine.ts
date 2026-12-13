@@ -230,6 +230,8 @@ export class GridEngine<T = Record<string, unknown>> {
   #groupSelectsChildren = false;
   /** Totals the user chose for a column, over the column's own `aggFunc`. Null is no total. */
   #aggOverrides = new Map<ColumnKey, AggregationFnName | null>();
+  /** Titles the user typed, by column. Replaced, never changed, so a reader can compare it by identity. */
+  #titles: ReadonlyMap<ColumnKey, string> = new Map();
   /** Rows after filter and sort, before grouping, and what the group runs were built from */
   #sortedRows: GridRow<T>[] = [];
   #groupMembers: { key: GroupMembersKey<T>; members: GroupMembers<T> } | null = null;
@@ -3140,6 +3142,10 @@ export class GridEngine<T = Record<string, unknown>> {
       });
     }
     if (this.#bindContext) formatted = formatted.map((c) => withContext(c, () => this.#context));
+    formatted = formatted.map((c) => {
+      const title = this.#titles.get(c.key) ?? c.headerValueGetter?.({ column: c, context: this.#context });
+      return typeof title === 'string' ? { ...c, title } : c;
+    });
     // An actions column holds no data, so it cannot be sorted or filtered
     return formatted.map((c) => (c.dataType === 'actions' && (c.sortable !== false || c.filterable !== false) ? { ...c, sortable: false, filterable: false } : c));
   }
@@ -3178,6 +3184,24 @@ export class GridEngine<T = Record<string, unknown>> {
     if (!this.#baseColumns.some((c) => c.key === colKey)) return;
     if (aggFunc === undefined) this.#aggOverrides.delete(colKey);
     else this.#aggOverrides.set(colKey, aggFunc);
+    this.#refreshColumns();
+  }
+
+  /** The titles users typed for columns, by column. The same map until one changes. */
+  public getColumnTitles(): ReadonlyMap<ColumnKey, string> {
+    return this.#titles;
+  }
+
+  /**
+   * Gives a column the title a user typed, over `title` and `headerValueGetter`. `null` or an empty
+   * text goes back to them. Kept when the columns are set again, and saved by `serializeState` as `columnTitles`.
+   */
+  public setColumnTitle(colKey: ColumnKey, title: string | null): void {
+    if (!this.#baseColumns.some((c) => c.key === colKey)) return;
+    const next = new Map(this.#titles);
+    if (title?.trim()) next.set(colKey, title.trim());
+    else next.delete(colKey);
+    this.#titles = next;
     this.#refreshColumns();
   }
 
@@ -4184,6 +4208,7 @@ export class GridEngine<T = Record<string, unknown>> {
         valueColumns: rest.valueColumns.map((v) => ({ ...v })),
       }))(this.#state.pivot),
       columnTotals: Object.fromEntries(this.#aggOverrides),
+      columnTitles: Object.fromEntries(this.#titles),
       ...(this.#state.hiddenRowIds.size > 0 ? { hiddenRowIds: Array.from(this.#state.hiddenRowIds) } : {}),
     };
   }
@@ -4440,6 +4465,11 @@ export class GridEngine<T = Record<string, unknown>> {
         this.setColumns(this.#baseColumns);
         this.#autoColumns = auto;
       }
+    }
+
+    if (snapshot.columnTitles !== undefined) {
+      this.#titles = new Map(Object.entries(snapshot.columnTitles).filter(([k, v]) => known.has(k) && typeof v === 'string' && v));
+      this.#applyColumnsInternal(this.#baseColumns);
     }
 
     if (snapshot.pivot !== undefined) {

@@ -7,6 +7,7 @@ export const LAZY_LOCALE_TEXT = {
   unpin: 'Unpin',
   autosizeColumn: 'Autosize this column',
   autosizeAll: 'Autosize all columns',
+  renameColumn: 'Rename column',
   groupBy: 'Group by',
   hideColumn: 'Hide column',
   showAll: 'Show all',
