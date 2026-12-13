@@ -323,6 +323,7 @@ export class GridEngine<T = Record<string, unknown>> {
   #bindContext = false;
   #baseColumns: ColumnDef<T>[] = [];
   #propColumns: ColumnDef<T>[] = [];
+  #responsiveHidden: ReadonlySet<ColumnKey> = new Set();
   #columnEdits: ColumnEdits = NO_COLUMN_EDITS;
   /** True when columns were omitted or empty, so they are inferred from incoming rows */
   #autoColumns = false;
@@ -1345,7 +1346,7 @@ export class GridEngine<T = Record<string, unknown>> {
       if (!seen.has(col.key) && !s.hiddenColumns.has(col.key)) ordered.push(col);
     }
 
-    let visibleColumns = ordered;
+    let visibleColumns = this.#responsiveHidden.size > 0 ? ordered.filter((c) => !this.#responsiveHidden.has(c.key)) : ordered;
     if (this.#isServerPivot()) {
       visibleColumns = this.#serverPivotColumns();
     } else {
@@ -3860,6 +3861,23 @@ export class GridEngine<T = Record<string, unknown>> {
     s.pinnedTopRows = [...topGrand, ...topBase.filter((r) => r.total !== 'grand'), ...(pins?.top ?? [])];
     s.pinnedBottomRows = [...bottomBase.filter((r) => r.total !== 'grand'), ...(pins?.bottom ?? []), ...bottomGrand];
     this.#appliedPins = pins ? pins.ids : new Set();
+  }
+
+  /** The columns left out for now because the grid is narrow. See `setResponsiveHidden`. The same set until it changes. */
+  public getResponsiveHidden(): ReadonlySet<ColumnKey> {
+    return this.#responsiveHidden;
+  }
+
+  /**
+   * Leaves columns out of the grid, as hiding does, without touching what the user chose to hide or what
+   * `serializeState` saves. The React grid sets it from the columns' `responsive` rules. Pass none to show them all.
+   */
+  public setResponsiveHidden(colKeys: Iterable<ColumnKey>): void {
+    const next = new Set(colKeys);
+    const now = this.#responsiveHidden;
+    if (next.size === now.size && [...next].every((k) => now.has(k))) return;
+    this.#responsiveHidden = next;
+    this.recompute(true, 'columns');
   }
 
   /** Show or hide several columns with one layout pass. */

@@ -200,9 +200,24 @@ export interface SortCollationOptions {
   numeric?: boolean;
 }
 
+/** What a column does when the grid is narrow. See `ColumnDef.responsive`. */
+export interface ColumnResponsive {
+  /** The column leaves the grid while the grid is narrower than this many pixels. */
+  minWidth?: number;
+  /** Hides the column for good while it is left out. Otherwise its value shows in the row's detail, behind a toggle. */
+  hide?: boolean;
+  /**
+   * Leaves columns out, highest number first, until the rest fit the grid. 0 or missing: never left out for lack of room.
+   * When numbers repeat, the column further along goes first.
+   */
+  priority?: number;
+}
+
 export interface ColumnDef<T = Record<string, unknown>> {
   key: ColumnKey;
   title: string;
+  /** How the column gives way when the grid is narrow, by a width it needs or by priority. React grid only. */
+  responsive?: ColumnResponsive;
   field?: (keyof T & string) | (string & {});
   dataType?: CellDataType;
   width?: number;

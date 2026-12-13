@@ -123,6 +123,7 @@ import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { useValueState } from '../hooks/useValueState.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
+import { useResponsiveColumns } from './grid/responsiveColumns.js';
 import { useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
 import { useRowOverscan } from './grid/rowOverscan.js';
 import { useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning.js';
@@ -1149,6 +1150,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   useEffect(() => {
     engine.setViewportWidth(viewport.width - layout.leading);
   }, [engine, viewport.width, layout.leading]);
+  const responsive = useResponsiveColumns(engine, state, viewport.width, layout.leading, defaultColW);
 
   const { applyMerges: applySheetMerges, merges: sheetMerges } = sheet;
   const spanMap = useMemo(() => {
@@ -2057,7 +2059,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getColumnTitle = (key) => state.columns.find((c) => c.key === key)?.title ?? key;
   rowCtx.renderCell = renderCell;
   rowCtx.renderGroupRow = groupRowRenderer;
-  rowCtx.renderDetailRow = renderDetailRow;
+  const responsivePart = responsive.collapsed.length > 0 ? columnsPart.get() : undefined;
+  rowCtx.renderDetailRow = responsivePart
+    ? (row) => (
+        <responsivePart.ResponsiveDetail engine={engine} row={row} keys={responsive.collapsed}>
+          {renderDetailRow ? renderDetailRow(row) : responsive.ownsDetail ? null : <pre className="cg-detail-json">{JSON.stringify(row.data, null, 2)}</pre>}
+        </responsivePart.ResponsiveDetail>
+      )
+    : renderDetailRow;
   rowCtx.renderLoadingCell = renderLoadingCell;
   rowCtx.context = context;
   rowCtx.treeEnabled = state.treeData.enabled;

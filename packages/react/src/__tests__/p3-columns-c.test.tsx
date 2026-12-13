@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
+import { columnsPart } from '../components/lazyParts.js';
 import { spanAwareStart } from '../components/grid/layout.js';
 
 type Rec = Record<string, unknown>;
@@ -159,5 +160,54 @@ describe('user columns', () => {
     act(() => dup.click());
     await tick();
     expect(colKeys(on.container)).toEqual(['a', 'a_copy1', 'b']);
+  });
+});
+
+// ---------- 7.211 responsive columns ----------
+
+describe('responsive columns', () => {
+  const cols = [
+    { key: 'a', title: 'A', width: 100 },
+    { key: 'b', title: 'B', width: 100, responsive: { minWidth: 100000 } },
+    { key: 'c', title: 'C', width: 100, responsive: { minWidth: 100000, hide: true } },
+  ];
+  const data = [{ id: 1, a: 'x', b: 'bee', c: 'sea' }];
+  const load = () => act(async () => { await columnsPart.load(); });
+
+  it('leaves out columns below their minWidth and collapses them into the row detail', async () => {
+    const m = mount({ columns: cols, rows: data });
+    await load();
+    await tick();
+    expect(colKeys(m.container)).toEqual(['a']);
+    expect(m.api().engine.getState().hiddenColumns.size).toBe(0);
+    // the hidden column is not shown anywhere, the collapsed one is behind a toggle
+    const toggle = m.container.querySelector('.cg-body [data-ri="0"] .cg-expand-btn') as HTMLElement;
+    expect(toggle).not.toBeNull();
+    act(() => toggle.click());
+    await tick();
+    const items = Array.from(m.container.querySelectorAll('.cg-responsive-item')).map((e) => e.textContent);
+    expect(items).toEqual(['Bbee']);
+  });
+
+  it('shows the columns again when they fit, and turns the detail rows off again', async () => {
+    const m = mount({ columns: cols, rows: data });
+    await load();
+    await tick();
+    m.rerender({ columns: cols.map((c) => ({ ...c, responsive: undefined })) });
+    await tick();
+    expect(colKeys(m.container)).toEqual(['a', 'b', 'c']);
+    expect(m.api().engine.getState().masterDetail.enabled).toBe(false);
+  });
+
+  it('drops by priority until the rest fit the grid', async () => {
+    const wide = Array.from({ length: 12 }, (_, i) => ({ key: `k${i}`, title: `K${i}`, width: 200, responsive: i > 0 ? { priority: i, hide: true } : undefined }));
+    const m = mount({ columns: wide, rows: [{ id: 1 }] });
+    await load();
+    await tick();
+    const shown = colKeys(m.container);
+    expect(shown[0]).toBe('k0');
+    expect(shown.length).toBeLessThan(12);
+    // the lowest priorities are the ones kept
+    expect(shown).toEqual(shown.slice().sort((x, y) => Number(x!.slice(1)) - Number(y!.slice(1))));
   });
 });
