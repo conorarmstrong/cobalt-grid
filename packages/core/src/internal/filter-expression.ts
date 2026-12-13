@@ -3,7 +3,7 @@
 // It reads the line into a compound filter, prints a compound filter back as a line, and says what could
 // come next at a caret. Nothing here throws on text a user typed.
 
-import type { ColumnDef, ColumnFilter, CompoundFilter } from '../types.js';
+import type { ColumnDef, ColumnFilter, CompoundFilter, RelativeDate } from '../types.js';
 
 /** What a piece of the line is, for colouring it. */
 export type ExpressionTokenKind = 'column' | 'operator' | 'keyword' | 'value' | 'punctuation' | 'error';
@@ -105,6 +105,37 @@ function scan(text: string): Raw[] {
 
 const WORD_OPERATORS = new Set(['contains', 'starts', 'ends', 'matches', 'in', 'between', 'is', 'not']);
 
+/** The words of each named range of days, as the line says them: `this week`, `last 7 days`. */
+const RELATIVE_WORDS: Record<string, string> = {
+  today: 'today',
+  yesterday: 'yesterday',
+  tomorrow: 'tomorrow',
+  last7Days: 'last 7 days',
+  last30Days: 'last 30 days',
+  next7Days: 'next 7 days',
+  next30Days: 'next 30 days',
+};
+for (const when of ['this', 'last', 'next']) for (const unit of ['week', 'month', 'quarter', 'year']) RELATIVE_WORDS[`${when}${unit[0].toUpperCase()}${unit.slice(1)}`] = `${when} ${unit}`;
+const RELATIVE_OF = new Map(Object.entries(RELATIVE_WORDS).map(([k, v]) => [v, k as RelativeDate]));
+const RELATIVE_STARTS = new Set(['today', 'yesterday', 'tomorrow', 'this', 'last', 'next']);
+
+const NEGATED: Record<string, string> = {
+  equals: 'notEquals',
+  notEquals: 'equals',
+  gt: 'lte',
+  lte: 'gt',
+  gte: 'lt',
+  lt: 'gte',
+  contains: 'notContains',
+  notContains: 'contains',
+  in: 'notIn',
+  notIn: 'in',
+  isEmpty: 'isNotEmpty',
+  isNotEmpty: 'isEmpty',
+};
+
+const isDateColumn = (col: ColumnDef<never>) => col.dataType === 'date' || col.dataType === 'datetime' || col.filterType === 'date';
+
 interface Condition {
   col: ColumnDef<never>;
   cond: ColumnFilter;
@@ -193,6 +224,39 @@ export function parseFilterExpression<T>(text: string, columns: ReadonlyArray<Co
     if (atEnd()) return fail('Expected a condition');
     const o = take();
     const base = { colKey: col.key } as const;
+    // A named range of days: `[Date] is today`, `[Date] = last 7 days`
+    const relative = (first: Raw): ColumnFilter => {
+      if (!isDateColumn(col!)) return fail(`${col!.title} is not a date column`, first);
+      const words = [first];
+      const next = () => (raw[p] && (raw[p].type === 'word' || raw[p].type === 'number') ? raw[p] : undefined);
+      let name = first.value.toLowerCase();
+      if (!['today', 'yesterday', 'tomorrow'].includes(name)) {
+        const second = next();
+        if (!second) return fail('Expected week, month, quarter, year or a number of days');
+        words.push(take());
+        name += ` ${second.value.toLowerCase()}`;
+        if (second.type === 'number') {
+          const unit = next();
+          if (!unit || word(unit) !== 'days') return fail('Expected days', unit ?? second);
+          words.push(take());
+          name += ' days';
+        }
+      }
+      const value = RELATIVE_OF.get(name);
+      if (!value) return fail(`Unknown date range "${name}"`, words[words.length - 1]);
+      for (const w of words) mark(w, 'value');
+      return { colKey: col!.key, operator: 'relative', value };
+    };
+    if (o.type === 'word' && word(o) === 'is' && RELATIVE_STARTS.has(word(raw[p]))) {
+      mark(o, 'keyword');
+      expecting = 'value';
+      return { col, cond: relative(take()) };
+    }
+    if (o.type === 'op' && (o.value === '=' || o.value === '==') && RELATIVE_STARTS.has(word(raw[p])) && isDateColumn(col)) {
+      mark(o, 'operator');
+      expecting = 'value';
+      return { col, cond: relative(take()) };
+    }
     if (o.type === 'op') {
       mark(o, 'operator');
       const op = { '=': 'equals', '==': 'equals', '!=': 'notEquals', '<>': 'notEquals', '>': 'gt', '>=': 'gte', '<': 'lt', '<=': 'lte' }[o.value]!;
@@ -272,8 +336,38 @@ export function parseFilterExpression<T>(text: string, columns: ReadonlyArray<Co
     return { col, cond: { ...base, operator: negate ? 'notIn' : 'in', value: list } };
   };
 
+  // Turns a condition or group around: AND and OR swap, and each condition takes its opposite
+  const negate = (n: Node, at: Raw): Node => {
+    if (isGroup(n)) return { logic: n.logic === 'AND' ? 'OR' : 'AND', items: n.items.map((i) => negate(i, at)) };
+    const c = n.cond;
+    if (c.operator === 'between') {
+      return {
+        logic: 'OR',
+        items: [
+          { col: n.col, cond: { colKey: c.colKey, operator: 'lt', value: c.value } },
+          { col: n.col, cond: { colKey: c.colKey, operator: 'gt', value: c.valueTo } },
+        ],
+      };
+    }
+    const opposite = NEGATED[c.operator];
+    if (!opposite) return fail(`NOT cannot turn around ${c.operator === 'relative' ? 'a date range' : `"${c.operator}"`}`, at);
+    return { col: n.col, cond: { ...c, operator: opposite as ColumnFilter['operator'] } };
+  };
+
   const primary = (): Node => {
     const t = raw[p];
+    // NOT, or !, in front of a condition or a bracket. A column called Not still works when an operator follows.
+    const after = raw[p + 1];
+    const isNot = t && ((word(t) === 'not' && !(after && (after.type === 'op' || (WORD_OPERATORS.has(word(after)) && word(after) !== 'not')))) || (t.type === 'bad' && t.text === '!'));
+    if (isNot) {
+      p++;
+      mark(t, 'keyword');
+      expecting = 'operand';
+      if (atEnd()) return fail('Expected a condition');
+      const inner = primary();
+      expecting = 'join';
+      return negate(inner, t);
+    }
     if (t && t.text === '(') {
       p++;
       mark(t, 'punctuation');
@@ -364,6 +458,8 @@ function conditionText(f: ColumnFilter, col: ColumnDef<never> | undefined): stri
       return `${name} ends with ${v(f.value)}`;
     case 'regex':
       return `${name} matches ${v(f.value)}`;
+    case 'relative':
+      return typeof f.value === 'string' && RELATIVE_WORDS[f.value] ? `${name} is ${RELATIVE_WORDS[f.value]}` : null;
     case 'isEmpty':
       return `${name} is empty`;
     case 'isNotEmpty':
@@ -451,6 +547,7 @@ export function suggestFilterExpression<T>(
   }
   if (need === 'operator') {
     const col = parsed.column as unknown as ColumnDef<T> | undefined;
+    if (col && isDateColumn(col as unknown as ColumnDef<never>)) return fit(kw([...ORDERED_OPERATORS, 'is today', 'is yesterday', 'is this week', 'is last week', 'is this month', 'is last month', 'is this year'], 'operator'));
     return fit(kw(col && col.dataType !== 'number' && col.dataType !== 'date' && col.dataType !== 'datetime' && col.dataType !== 'percent' && col.dataType !== 'currency' ? TEXT_OPERATORS : ORDERED_OPERATORS, 'operator'));
   }
   if (need === 'value') {
