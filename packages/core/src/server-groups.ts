@@ -200,37 +200,18 @@ export class ServerGroupTree<T = Record<string, unknown>> {
    * group, is marked, because counts and members change along the whole path. With no
    * `paths`, every level is marked.
    */
-  public markStale(paths?: unknown[][]): void {
+  public markStale(paths?: unknown[][], branch = false): void {
     let targets: Level<T>[];
     if (!paths) {
       targets = [...this.#levels.values()];
     } else {
       const ids = new Set<string>();
       for (const p of paths) for (let n = 0; n <= p.length; n++) ids.add(pathId(p.slice(0, n)));
-      targets = [];
-      for (const id of ids) {
-        const lv = this.#levels.get(id);
-        if (lv) targets.push(lv);
-      }
+      // A branch is the levels under each path as well
+      const under = paths.map((p) => pathId(p).slice(0, -1));
+      targets = [...this.#levels].filter(([id]) => ids.has(id) || (branch && under.some((u) => u === '[' || id === `${u}]` || id.startsWith(`${u},`)))).map(([, lv]) => lv);
     }
     for (const lv of targets) {
-      for (const b of lv.blocks.keys()) lv.stale.add(b);
-      for (const b of lv.inflight.keys()) lv.staleInFlight.add(b);
-    }
-  }
-
-  /**
-   * Mark one branch stale: the levels under the group at `path`, its own rows included, and the
-   * levels on the way down to it, because its count and totals can change. Levels beside it are
-   * left alone. The tree's own `path` is group values, or row ids for tree data.
-   */
-  public markBranchStale(path: unknown[]): void {
-    const prefix = pathId(path).slice(0, -1);
-    const ancestors = new Set<string>();
-    for (let n = 0; n <= path.length; n++) ancestors.add(pathId(path.slice(0, n)));
-    for (const [id, lv] of this.#levels) {
-      const inside = lv.path.length >= path.length && (path.length === 0 || id === pathId(path) || id.startsWith(`${prefix},`) || id.startsWith(`${prefix}]`));
-      if (!inside && !ancestors.has(id)) continue;
       for (const b of lv.blocks.keys()) lv.stale.add(b);
       for (const b of lv.inflight.keys()) lv.staleInFlight.add(b);
     }

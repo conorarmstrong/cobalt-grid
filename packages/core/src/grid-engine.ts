@@ -1275,31 +1275,10 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   /** The columns of a pivot the server made: the row columns, then what the server said it made. */
-  #serverPivotColumns(ordered: ColumnDef<T>[]): ColumnDef<T>[] {
-    const p = this.#state.pivot;
-    const own = new Map(this.#state.columns.map((c) => [c.key, c]));
-    const out: ColumnDef<T>[] = p.rowGroupColumns.map((key) => {
-      const src = own.get(key);
-      return { key, title: src?.title ?? key, width: src?.width ?? 160, pinned: 'left' as const, sortable: true };
-    });
-    const made = this.#ssrm?.getPivotColumns() ?? [];
-    for (const c of made) {
-      const src = own.get(c.valueColumn);
-      const value = p.valueColumns.find((v) => v.colKey === c.valueColumn);
-      out.push({
-        key: c.key,
-        title: c.title,
-        ...(c.groupHeader !== undefined ? { groupHeader: c.groupHeader } : {}),
-        dataType: value?.aggFunc === 'count' || value?.aggFunc === 'distinctCount' || src?.dataType === undefined ? 'number' : src.dataType,
-        currency: src?.currency,
-        locale: src?.locale,
-        width: c.kind === 'total' ? 140 : 130,
-        align: 'right',
-        ...(c.kind === 'total' ? { pinned: 'right' as const } : {}),
-        sortable: true,
-      });
-    }
-    return ordered.length === 0 && out.length === 0 ? ordered : out;
+  #serverPivotColumns(): ColumnDef<T>[] {
+    const rows = this.#state.pivot.rowGroupColumns.map((key) => ({ key, title: this.getColumn(key)?.title ?? key, width: 160, pinned: 'left' as const, sortable: true }));
+    const made = (this.#ssrm?.getPivotColumns() ?? []).map(({ valueColumn: _v, pivotValues: _p, kind, ...c }) => ({ ...c, width: 130, align: 'right' as const, sortable: true, ...(kind === 'total' ? { pinned: 'right' as const } : {}) }));
+    return [...rows, ...made];
   }
 
   #recomputeColumns(): void {
@@ -1323,7 +1302,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
     let visibleColumns = ordered;
     if (this.#isServerPivot()) {
-      visibleColumns = this.#serverPivotColumns(ordered);
+      visibleColumns = this.#serverPivotColumns();
     } else {
       for (const hook of this.#pipelineHooks) {
         if (hook.transformColumns) {
