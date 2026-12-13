@@ -253,6 +253,15 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
     if (p.rowTotals !== undefined && typeof p.rowTotals !== 'boolean') throw bad('rowTotals must be a boolean');
     if (p.sortColumns !== undefined && p.sortColumns !== 'asc' && p.sortColumns !== 'desc') throw bad('sortColumns must be asc or desc');
     const cellOf = (r, c) => (isEmpty(r.values[c.key]) ? null : r.values[c.key]);
+    if (p.grandTotal !== undefined && typeof p.grandTotal !== 'boolean') throw bad('grandTotal must be a boolean');
+    if (p.filters !== undefined && !Array.isArray(p.filters)) throw bad('filters must be an array');
+    for (const f of p.filters ?? []) {
+      const c = isObj(f) && typeof f.colKey === 'string' ? COL.get(f.colKey) : undefined;
+      if (!c) throw bad('filters names an unknown column');
+      if (c.type !== 'text') throw bad('a pivot filter needs a text column');
+      if (!Array.isArray(f.values) || f.values.length > 1000 || f.values.some((v) => typeof v !== 'string')) throw bad('a pivot filter needs values, a list of up to 1000 texts');
+      rows = rows.filter((r) => f.values.includes(label(cellOf(r, c))));
+    }
     const aggs = (list) => values.map((v) => aggregate(list, { colKey: v.col.key, fn: v.fn }));
     const byRow = new Map();
     for (const r of rows) {
@@ -313,7 +322,19 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
     });
     const total = out.length;
     out = out.slice(body.startRow, body.endRow);
-    return { type: 'blockResponse', table, startRow: body.startRow, endRow: body.endRow, totalRows: total, seq: state.seq, rows: [], pivotRows: out.map((r) => r.values), pivotColumns };
+    let grandTotal;
+    if (p.grandTotal === true && total > 0) {
+      grandTotal = Object.fromEntries(pivotColumns.map((c) => [c.key, null]));
+      const byTuple = new Map();
+      for (const r of rows) {
+        const id = tupleKey(pivotCols.map((c) => cellOf(r, c)));
+        if (!byTuple.has(id)) byTuple.set(id, []);
+        byTuple.get(id).push(r);
+      }
+      for (const [id, list] of byTuple) aggs(list).forEach((v, vi) => (grandTotal[keyOf.get(`${id}\0${vi}`)] = v));
+      if (p.rowTotals) aggs(rows).forEach((v, vi) => (grandTotal[keyOf.get(`total\0${vi}`)] = v));
+    }
+    return { type: 'blockResponse', table, startRow: body.startRow, endRow: body.endRow, totalRows: total, seq: state.seq, rows: [], pivotRows: out.map((r) => r.values), pivotColumns, ...(grandTotal ? { pivotGrandTotal: grandTotal } : {}) };
   }
 
   function readBlock(body, table) {

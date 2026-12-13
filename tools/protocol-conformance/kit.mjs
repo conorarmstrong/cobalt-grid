@@ -1,5 +1,5 @@
 // Conformance checklist from docs/PROTOCOL.md, "Checklist". One test per number.
-// Only the baseline HTTP polling binding is used. Tests 84 to 92 are optional presence checks. Tests 93 to 102 are optional viewport checks. Tests 103 to 112 are optional pivot checks.
+// Only the baseline HTTP polling binding is used. Tests 84 to 92 are optional presence checks. Tests 93 to 102 are optional viewport checks. Tests 103 to 115 are optional pivot checks.
 
 import { isDeepStrictEqual } from 'node:util';
 import { TABLE, COLUMNS, COLUMN_KEYS, seedValues, range, where } from './fixture.mjs';
@@ -1273,7 +1273,7 @@ test(102, 'optional viewport: a malformed message or client id is 400 bad_reques
   if (failures.length) fail(failures.join(' | '));
 }));
 
-// Optional pivot checks, numbers 103 to 112. They need `features.pivot: true`. Test 112 runs only without it.
+// Optional pivot checks, numbers 103 to 115. They need `features.pivot: true`. Test 112 runs only without it.
 
 const SKIP_PIVOT = 'skipped, features.pivot is not true';
 const pivotOn = async (c) => (await c.info()).features.pivot === true;
@@ -1408,6 +1408,44 @@ test(111, 'optional pivot: a malformed pivot is 400 bad_request', pivotTest(asyn
   ]) {
     try {
       expectError(await c.block(0, 10, extra), 400, 'bad_request', label);
+    } catch (e) {
+      failures.push(e.message);
+    }
+  }
+  if (failures.length) fail(failures.join(' | '));
+}));
+
+test(113, 'optional pivot: grandTotal adds the total row in pivotGrandTotal, by column key', pivotTest(async (c) => {
+  const without = await pivotOk(c);
+  eq(without.pivotGrandTotal, undefined, 'no grand total unless asked');
+  const b = await pivotOk(c, { grandTotal: true, rowTotals: true });
+  const g = b.pivotGrandTotal;
+  ok(g && typeof g === 'object', `pivotGrandTotal is an object, got ${show(g)}`);
+  eq(g[colFor(b, [false]).key], 650, 'false');
+  eq(g[colFor(b, [true]).key], 625, 'true');
+  eq(g[colFor(b, [], 'qty', 'sum', 'total').key], 1275, 'total');
+  eq(Object.keys(g).sort(), b.pivotColumns.map((x) => x.key).sort(), 'a value for every column');
+}));
+
+test(114, 'optional pivot: a filter keeps the rows whose label is listed, and the total follows', pivotTest(async (c) => {
+  const b = await pivotOk(c, { grandTotal: true, filters: [{ colKey: 'status', values: ['closed', '(Blank)'] }] });
+  eq(b.totalRows, 2, 'totalRows');
+  eq(statusOf(b), ['closed', null], 'rows');
+  eq(b.pivotGrandTotal[colFor(b, [false]).key], 300, 'false');
+  eq(b.pivotGrandTotal[colFor(b, [true]).key], 225, 'true');
+}));
+
+test(115, 'optional pivot: a malformed grandTotal or filters is 400 bad_request', pivotTest(async (c) => {
+  const failures = [];
+  for (const [label, extra] of [
+    ['grandTotal not a boolean', { grandTotal: 'yes' }],
+    ['filters not an array', { filters: 'status' }],
+    ['filter on an unknown column', { filters: [{ colKey: 'nope', values: ['a'] }] }],
+    ['filter values not texts', { filters: [{ colKey: 'status', values: [1] }] }],
+    ['filter on a number column', { filters: [{ colKey: 'qty', values: ['1'] }] }],
+  ]) {
+    try {
+      expectError(await c.block(0, 10, { pivot: pivotOf(extra) }), 400, 'bad_request', label);
     } catch (e) {
       failures.push(e.message);
     }

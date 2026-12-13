@@ -35,14 +35,14 @@ function runCli(args) {
   });
 }
 
-test('the kit covers every checklist number from 1 to 112', () => {
-  assert.deepEqual(tests.map((t) => t.n).sort((a, b) => a - b), Array.from({ length: 112 }, (_, i) => i + 1));
+test('the kit covers every checklist number from 1 to 115', () => {
+  assert.deepEqual(tests.map((t) => t.n).sort((a, b) => a - b), Array.from({ length: 115 }, (_, i) => i + 1));
 });
 
 test('the correct reference server passes every test', async () => {
   await withServer({}, async (url) => {
     const results = await runKit({ url });
-    assert.equal(results.length, 112);
+    assert.equal(results.length, 115);
     const failed = results.filter((r) => r.status === 'fail');
     assert.deepEqual(failed, []);
     // Presence is off, so only the optional presence checks skip, and the two checks for a server without a feature.
@@ -77,7 +77,7 @@ test('a reference server without viewport or pivot passes and skips those tests'
     const results = await runKit({ url });
     assert.deepEqual(results.filter((r) => r.status === 'fail'), []);
     const skipped = results.filter((r) => r.status === 'skip').map((r) => r.n);
-    for (const n of [93, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111]) assert.ok(skipped.includes(n), `test ${n} should skip`);
+    for (const n of [93, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 113, 114, 115]) assert.ok(skipped.includes(n), `test ${n} should skip`);
     assert.ok(!skipped.includes(94) && !skipped.includes(112), 'the refusal checks run');
   });
 });

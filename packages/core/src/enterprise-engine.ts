@@ -1534,11 +1534,17 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       return row;
     },
     serverGrandTotal(values, state) {
-      const at = state.totals?.grandTotal;
+      // A server pivot's total row is where the pivot says, with a value for each column it made
+      const serverPivot = state.pivot.enabled && state.serverSide.enabled && state.pivot.valueColumns.length > 0;
+      const at = serverPivot ? (state.pivot.showGrandTotal === false ? null : (state.pivot.grandTotalRow ?? 'bottom')) : state.totals?.grandTotal;
       if (!at) return null;
       if (serverGrandMemo && serverGrandMemo.values === values && serverGrandMemo.columns === state.columns && serverGrandMemo.at === at) return serverGrandMemo.row;
       const data: Record<string, unknown> = {};
-      for (const col of state.columns) if (col.key in values) data[col.field ?? col.key] = values[col.key];
+      if (serverPivot) {
+        Object.assign(data, values);
+        const first = state.pivot.rowGroupColumns[0];
+        if (first) data[first] = labels?.grandTotal ?? 'Grand Total';
+      } else for (const col of state.columns) if (col.key in values) data[col.field ?? col.key] = values[col.key];
       const row: GridRow<T> = {
         id: 'total::grand',
         data: data as T,

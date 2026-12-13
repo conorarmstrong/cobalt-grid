@@ -1123,6 +1123,17 @@ export interface ServerPivotRequest {
   rowTotals?: boolean;
   /** The order of the pivot's columns by their labels. From `pivot.sortColumns`, `'asc'` by default. */
   sortColumns: 'asc' | 'desc';
+  /**
+   * Ask for the grand total row. The answer's `grandTotal` has a value for each column the pivot made, by its
+   * key. Set when the pivot's `showGrandTotal` is not `false`. The grid pins the row where `grandTotalRow` says.
+   */
+  grandTotal?: boolean;
+  /**
+   * Keep the rows whose label in a text column is one of `values`, where `(Blank)` is an empty cell. From the
+   * `values` of `pivot.filters`. A filter by label test, total or top N is not sent, because a server pivot
+   * leaves those out.
+   */
+  filters?: Array<{ colKey: ColumnKey; values: string[] }>;
 }
 
 /** One column the server made for a pivot, sent with a block of pivoted rows. */
@@ -1182,7 +1193,8 @@ export interface ServerBlockResponse<T = Record<string, unknown>> {
   groups?: ServerGroup[];
   /**
    * The grand totals row, by column key, over every row that passes the filters and search.
-   * Used when the grid's `grandTotal` is on. The request's `aggregates` says which columns. A
+   * Used when the grid's `grandTotal` is on. The request's `aggregates` says which columns. For a
+   * server-side pivot it is the grand total row, with a value for each column the pivot made, by its key. A
    * response without it leaves the last value as it was. Grouped grids read it from the response
    * for the outermost level.
    */

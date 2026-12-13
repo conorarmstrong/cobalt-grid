@@ -2930,7 +2930,7 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Pin the grand totals row the server gave, or take it out. Server-side grids only. */
   #applyServerGrandTotal(): void {
     const s = this.#state;
-    const values = s.totals.grandTotal && this.#ssrm ? this.#ssrm.getGrandTotal() : null;
+    const values = (s.totals.grandTotal || s.pivot.enabled) && this.#ssrm ? this.#ssrm.getGrandTotal() : null;
     let grand: GridRow<T> | null = null;
     if (values) for (const hook of this.#pipelineHooks) if (hook.serverGrandTotal) grand = hook.serverGrandTotal(values, s) ?? grand;
     if (grand === this.#grandRow) return;

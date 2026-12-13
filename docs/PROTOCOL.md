@@ -445,6 +445,8 @@ Request fields. `pivot` is an object:
 | `valueColumns` | array of items | yes | At least one `{ "colKey": "qty", "fn": "sum" }`. The functions and the column types they take are those of [aggregates](#request-fields), and the same pair may appear once. |
 | `rowTotals` | boolean | no | Add a column for each value that totals it across the pivot columns. Default `false`. |
 | `sortColumns` | `"asc"` or `"desc"` | no | The order of the columns the pivot makes. Default `"asc"`. |
+| `grandTotal` | boolean | no | Ask for the grand total row, in `pivotGrandTotal` of the reply. Default `false`. |
+| `filters` | array of items | no | Each `{ "colKey": "status", "values": ["closed", "(Blank)"] }`. Keeps the rows whose label in that text column is listed, where `(Blank)` is an empty cell. At most 1000 values, and a column that is not text is `400 bad_request`. The rows are filtered before they are pivoted, so totals follow. |
 
 A pivot request has `groupColumns: []` and no `groupKeys` or `aggregates`, else `400 bad_request`. Every column named MUST be visible, and none is named twice in one list. A bad `fn`, a function on a column type that does not take it, or an empty `valueColumns` is `400 bad_request`. Filters and quick search apply to the rows before they are pivoted, and `startRow` and `endRow` page the pivoted rows.
 
@@ -462,6 +464,7 @@ The reply is a `blockResponse` with `rows: []`, `totalRows` the number of pivote
 | --- | --- |
 | `pivotRows` | At most `endRow - startRow` objects. Each has one entry for each of `rowColumns`, by column key, and one for each column of `pivotColumns` below, by its `key`. |
 | `pivotColumns` | Every column the pivot made, in the order to show them, in every reply, even when `pivotRows` is empty. |
+| `pivotGrandTotal` | Only when the request had `grandTotal: true` and some row passes. An object with one entry for each column of `pivotColumns`, by its `key`: the function over every row that passes, for the column's pivot values, and for a total column over every row. `null` where no row has the pivot values. It is not paged: every reply of the pivot carries it. |
 
 A column object has `key` (string, unique in the reply, otherwise for the server to choose), `title` (string), `groupHeader` (string or array of strings, optional, a header over it), `valueColumn` (column key), `fn` (string), `kind` (`"value"` or `"total"`) and `pivotValues` (array of scalars or `null`, one for each of `pivotColumns`, and `[]` for a total).
 
@@ -1431,7 +1434,7 @@ Every request below has `groupKeys: []` unless it says otherwise. A group is wri
 101. A `set` made before the window was set is not narrowed. A `viewport` with `window: null` is acknowledged with `window: null`, and a `set` after it is not narrowed.
 102. A window with `endRow` of `0`, with a `startRow` of `-1`, with a sort on an unknown column, with a `clientId` of `"bad id!"`, or that is not an object, a body with the wrong `table` or `type`, and `changes?since=0&clientId=bad%20id!` each return `400 bad_request`.
 
-**Pivot** (tests 103 to 112 run only when `features.pivot` is `true`, and the kit reports them as skipped otherwise. Test 112 runs only when it is not.)
+**Pivot** (tests 103 to 115 run only when `features.pivot` is `true`, and the kit reports them as skipped otherwise. Test 112 runs only when it is not.)
 
 A pivot request below has `rowColumns: ["status"]`, `pivotColumns: ["active"]`, `valueColumns: [{ "colKey": "qty", "fn": "sum" }]` and `sortColumns: "asc"` unless it says otherwise, with `startRow: 0`, `endRow: 50` and `groupColumns: []`. A cell is written `false, true` for the cells of the columns with `pivotValues` `[false]` and `[true]`.
 
@@ -1445,6 +1448,9 @@ A pivot request below has `rowColumns: ["status"]`, `pivotColumns: ["active"]`, 
 110. With `pivotColumns: []` and `valueColumns` of `due min`, `due max`, `name count` and `amount avg`, the `closed` cells are `"2026-03-01"`, `"2026-03-28"`, `15` and `62.5`.
 111. Each of these returns `400 bad_request`: an unknown row column, `pivotColumns` that is not an array, a row column named twice, an empty `valueColumns`, `sum` on `name`, the function `median`, the same value twice, `sortColumns: "up"`, `rowTotals: "yes"`, a `groupColumns` that is not empty, a sort on `qty`, and a `pivot` that is not an object.
 112. Without the feature, a pivot request returns `400 bad_request`.
+113. With `grandTotal: true` and `rowTotals: true`, `pivotGrandTotal` has an entry for every column key: `650` for `[false]`, `625` for `[true]` and `1275` for the `qty` total. Without `grandTotal` the reply has no `pivotGrandTotal`.
+114. With `filters` of `status` with values `closed` and `(Blank)`, `totalRows` is `2`, the rows are `closed` and `null`, and the grand total of `[false]` is `300` and of `[true]` is `225`.
+115. Each of these returns `400 bad_request`: a `grandTotal` that is not a boolean, `filters` that is not an array, a filter on an unknown column, a filter with a value that is not text, and a filter on `qty`.
 
 ## Decisions
 

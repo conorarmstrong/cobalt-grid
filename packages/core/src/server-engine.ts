@@ -64,7 +64,11 @@ export function serverQuery<T>(h: ServerHost<T>): Omit<ServerBlockRequest, 'star
   };
   if (h.isServerPivot()) {
     // The server pivots, so there are no groups to open, and the grid's columns are the pivot's
-    const { rowGroupColumns: rowColumns, pivotColumns, valueColumns, showRowTotals, sortColumns } = s.pivot;
+    const { rowGroupColumns: rowColumns, pivotColumns, valueColumns, showRowTotals, sortColumns, showGrandTotal, filters: pivotFilters } = s.pivot;
+    // Only filters by a list of labels go to the server, and only on text columns
+    const byLabel = (pivotFilters ?? [])
+      .filter((f) => f.values && !f.label && !f.top && !f.total && (s.columns.find((c) => c.key === f.colKey)?.dataType ?? 'text') === 'text')
+      .map((f) => ({ colKey: f.colKey, values: f.values as string[] }));
     query.groupColumns = [];
     query.pivot = {
       rowColumns,
@@ -72,6 +76,8 @@ export function serverQuery<T>(h: ServerHost<T>): Omit<ServerBlockRequest, 'star
       valueColumns: valueColumns.map((v) => ({ colKey: v.colKey, fn: typeof v.aggFunc === 'function' ? ('custom' as const) : v.aggFunc })),
       ...(showRowTotals ? { rowTotals: true } : {}),
       sortColumns: sortColumns === 'desc' ? 'desc' : 'asc',
+      ...(showGrandTotal !== false ? { grandTotal: true } : {}),
+      ...(byLabel.length > 0 ? { filters: byLabel } : {}),
     };
     return query;
   }
