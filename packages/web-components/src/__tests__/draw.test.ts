@@ -132,7 +132,8 @@ describe('custom renderers', () => {
     el.columns = cols;
     el.rows = [{ id: 1, a: 'x', b: 'y', c: 'z' }];
     await flush();
-    expect(cell(el, 0, 0).textContent).toBe('<x>');
+    // The renderers module loads when a grid first has a custom cell
+    await vi.waitFor(() => expect(cell(el, 0, 0).textContent).toBe('<x>'));
     expect(cell(el, 0, 0).querySelector('x')).toBeNull();
     expect(cell(el, 0, 1).querySelector('b')?.textContent).toBe('y');
     expect(cell(el, 0, 2).textContent).toBe('');

@@ -706,7 +706,8 @@
       "announceColumnMoved",
       "announceColumnResized",
       "announceGroupCollapsed",
-      "announceGroupExpanded"
+      "announceGroupExpanded",
+      "rowActionsMore"
     ],
     "overrides": {
       "exportCsv": "CSV",
