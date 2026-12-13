@@ -39,7 +39,7 @@ import type { EditController } from './edit.js';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
 import type { Extras } from './extras.js';
 import { editingPart, extrasPart, headerPart, menuPart, pagerPart, selectionPart, themesPart, toolsPart } from './parts.js';
-import { buildEditor, coerceEditValueWith, editText, needsReader, toBoolean, type EditExit, type ReadText } from './editor.js';
+import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { columnsInGroup } from '@cobalt-grid/core';
 import type { HeaderHooks, HeaderTranslate, HeaderView } from '@cobalt-grid/dom/header';
 import { drawStaticHeader } from '@cobalt-grid/dom/header-static';
@@ -1281,19 +1281,6 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#emit('cobalt-cells-changed', { changes: [{ rowId: row.id, colKey: col.key, before, after: value }], source: 'edit' });
   }
 
-  /** Stores text from an editor. A number or a date is read with core's paste reader, which comes with the editing code. */
-  #commitText(row: GridRow<T>, col: ColumnDef<T>, text: string): void {
-    const reader = editingPart.get()?.coercePastedValue;
-    if (reader || !needsReader(col, text)) {
-      this.#commitValue(row, col, coerceEditValueWith(col, text, reader as ReadText));
-      return;
-    }
-    // Typed before the editing code arrived, so it is stored when it has
-    void editingPart.load().then((m) => {
-      if (m) this.#commitValue(row, col, coerceEditValueWith(col, text, m.coercePastedValue));
-    });
-  }
-
   /** A cell as the formula bar and a fill see it: a formula as A1 text */
   #rawAt(rowIndex: number, colIndex: number): unknown {
     const s = this.engine.getState();
@@ -1333,7 +1320,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         if (text === rawText) {
           this.#paint();
         } else {
-          this.#commitText(row, col, text);
+          this.#commitValue(row, col, coerceEditValue(col, text));
         }
         if (exit === 'enter') this.#selection?.select(currentIndex() + 1, colIndex);
         else if (exit === 'tab') this.#selection?.select(currentIndex(), colIndex + 1);

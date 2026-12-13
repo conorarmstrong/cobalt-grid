@@ -14,8 +14,8 @@ async function fresh() {
     const el = document.createElement(name) as CobaltGridElement;
     for (const a of attrs) el.setAttribute(a, '');
     document.body.appendChild(el);
-    el.columns = [{ key: 'a', title: 'A', editable: true }, { key: 'n', title: 'N', dataType: 'number', editable: true }];
-    el.rows = [{ id: 1, a: 'x', n: 1 }, { id: 2, a: 'y', n: 2 }];
+    el.columns = [{ key: 'a', title: 'A', editable: true }];
+    el.rows = [{ id: 1, a: 'x' }, { id: 2, a: 'y' }];
     return el;
   };
   return { parts, mount };
@@ -74,17 +74,5 @@ describe('<cobalt-grid> loading the editing code', () => {
     input.value = 'z';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(changed).toEqual([{ changes: [{ rowId: 1, colKey: 'a', before: 'x', after: 'z' }], source: 'edit' }]);
-  });
-
-  it('stores a number typed before the code has arrived once the code that reads numbers is in', async () => {
-    const { mount, parts } = await fresh();
-    const el = mount();
-    expect(parts.editingPart.get()).toBeFalsy();
-    const cell = el.shadowRoot!.querySelector<HTMLElement>(`${S.row}[data-ri="0"] ${S.cell}[data-ci="1"]`)!;
-    cell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    const input = cell.querySelector('input')!;
-    input.value = '$1,234.50';
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    await vi.waitFor(() => expect(el.gridEngine.getState().rawRows[0].data.n).toBe(1234.5));
   });
 });

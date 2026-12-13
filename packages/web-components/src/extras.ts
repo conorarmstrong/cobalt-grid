@@ -3,7 +3,7 @@
 import './locale-late.js';
 import { colIndexToLetter, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
 import { writeClipboardText } from '@cobalt-grid/core/internal';
-import { coerceEditValue } from './editor-coerce.js';
+import { coerceEditValue } from './editor.js';
 import { el } from './dom.js';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
 import { formulaBarText } from '@cobalt-grid/core/internal';

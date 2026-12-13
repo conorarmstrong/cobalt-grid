@@ -1,4 +1,4 @@
-import { numberToEditText, toISODate, type ColumnDef } from '@cobalt-grid/core';
+import { coercePastedValue, numberToEditText, toISODate, type ColumnDef } from '@cobalt-grid/core';
 import { el } from './dom.js';
 
 export type EditExit = 'enter' | 'tab' | 'blur' | 'change';
@@ -24,17 +24,8 @@ export function editText<T>(value: unknown, col: ColumnDef<T>): string {
   return String(value);
 }
 
-/** Reads the text of a cell the way a paste does. Core's `coercePastedValue`, which is not in the first load. */
-export type ReadText = (text: string, col: ColumnDef<any>) => unknown;
-
-/** Whether turning this text into a value needs the paste reader: a number or date column that has something in it. */
-export function needsReader<T>(col: ColumnDef<T>, text: string): boolean {
-  if (col.dataType === 'date') return true;
-  return NUMERIC_TYPES.includes(col.dataType ?? '') && text.trim() !== '';
-}
-
 /** Turns editor text into the value to store. Numbers and booleans are parsed, anything else stays text. */
-export function coerceEditValueWith<T>(col: ColumnDef<T>, text: string, read: ReadText): unknown {
+export function coerceEditValue<T>(col: ColumnDef<T>, text: string): unknown {
   const numeric = NUMERIC_TYPES.includes(col.dataType ?? '');
   const bool = text.trim().toLowerCase();
   // An emptied number cell holds nothing, as in the React grid
@@ -42,13 +33,13 @@ export function coerceEditValueWith<T>(col: ColumnDef<T>, text: string, read: Re
   if (numeric) {
     const percent = col.dataType === 'percent' && !text.startsWith('=');
     // The same reading as paste: currency marks, spaces, accounting parentheses and grouping commas
-    const n = read(percent ? text.trim().replace(/\s*%$/, '') : text, percent ? { ...col, dataType: 'number' } : col);
+    const n = coercePastedValue(percent ? text.trim().replace(/\s*%$/, '') : text, percent ? { ...col, dataType: 'number' } : col);
     if (typeof n !== 'number') return text;
     if (!percent) return n;
     // As in Excel, below 1 is the fraction and anything else a percentage: 0.125, 12.5 and 12.5% are the same
     return !text.trim().endsWith('%') && Math.abs(n) < 1 ? n : Math.round(n * 1e10) / 1e12;
   }
-  if (col.dataType === 'date') return read(text, col);
+  if (col.dataType === 'date') return coercePastedValue(text, col);
   if (col.dataType === 'boolean' && (bool === 'true' || bool === 'false')) return bool === 'true';
   if (col.options && (col.dataType === 'select' || col.dataType === 'badge')) {
     const opt = col.options.find((o) => String(o.value) === text);

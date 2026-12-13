@@ -14,15 +14,13 @@ if (/packages\/(react|web-components|vue)\//.test(file)) {
 }
 if (/packages\/(web-components|dom|react|vue|lit|svelte|solid|preact|angular)\//.test(file)) {
   // The interactive header of the element is its own download. The names draw without it, but the tests click and drag, so it is in first.
-  const { editingPart, headerPart, menuPart, pagerPart, selectionPart, toolsPart } = await import('./packages/web-components/src/parts');
+  const { headerPart, menuPart, pagerPart, selectionPart, toolsPart } = await import('./packages/web-components/src/parts');
   await headerPart.load();
   // The menus and the pagination bar are downloads too, loaded at first use. The tests open them in the same turn.
   await menuPart.load();
   await pagerPart.load();
   await selectionPart.load();
   await toolsPart.load();
-  // The editing code too, which reads typed numbers and dates. `editing-lazy.test.ts` tests an edit that comes before it.
-  await editingPart.load();
 }
 if (/packages\/react\//.test(file)) {
   const { preload, domHeaderPart, domBodyPart } = await import('./packages/react/src/components/lazyParts');
