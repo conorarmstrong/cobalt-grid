@@ -29,15 +29,6 @@ export function slotHost(rec: { slotHosts: Map<string, HTMLElement> }, key: stri
   return h;
 }
 
-/** Takes away the hosts of the cells a framework no longer draws */
-export function dropSlotHosts(rec: { slotHosts: Map<string, HTMLElement> }, keep: ReadonlyMap<string, unknown>): void {
-  for (const [key, h] of rec.slotHosts) {
-    if (keep.has(key)) continue;
-    h.remove();
-    rec.slotHosts.delete(key);
-  }
-}
-
 /** Most idle cell elements a row keeps for reuse */
 export const MAX_FREE_CELLS = 24;
 

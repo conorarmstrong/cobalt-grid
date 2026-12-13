@@ -4,7 +4,7 @@ import type { BodySlotHost, CellSlot } from '../contracts/slots.js';
 import { cssValue } from '../model/css-value.js';
 import { createCellRec, patchCell } from './cell-patch.js';
 import { make, syncAttrs, syncOrdered, syncStyle } from './dom-util.js';
-import { dropSlotHosts, MAX_FREE_CELLS, RowRec, slotHost } from './row-rec.js';
+import { MAX_FREE_CELLS, RowRec, slotHost } from './row-rec.js';
 import { SlotRowImpl } from './slot-row.js';
 
 // The row record and its framework slots live in row-rec.ts, which the first load holds. This file is the slow path.
@@ -139,6 +139,15 @@ function writeShell<T>(rec: RowRec<T>, m: RowModel, cx: PatchContext<T>): void {
   if (rec.centerWidth !== w) {
     rec.center.style.width = w;
     rec.centerWidth = w;
+  }
+}
+
+/** Takes away the hosts of the cells a framework no longer draws */
+export function dropSlotHosts(rec: { slotHosts: Map<string, HTMLElement> }, keep: ReadonlyMap<string, unknown>): void {
+  for (const [key, h] of rec.slotHosts) {
+    if (keep.has(key)) continue;
+    h.remove();
+    rec.slotHosts.delete(key);
   }
 }
 
