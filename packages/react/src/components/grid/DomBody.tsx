@@ -105,7 +105,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
     const c = col as CobaltGridColumn<T>;
     if (c.cellClass || c.cellStyle) return 'cellDecor: cellClass and cellStyle (step 5)';
     if (c.tooltip) return 'tooltips: cell tooltips (step 5)';
-    if (c.copyButton || c.longText) return 'cellButtons: copy and read-more buttons (step 5)';
     if (c.flashOnChange) return 'flash: flashOnChange (step 5)';
     if (c.wrapText ?? c.autoHeight) return 'wrapText: wrapped cells (step 5)';
     if (c.editorPlacement === 'popup' || c.editorPlacement === 'dialog') return 'editorPlacement: pop-up and dialog editors (step 6)';
@@ -123,6 +122,7 @@ function unsupported<T>(i: SupportInput<T>): string | null {
 export interface DomMemo {
   change?: unknown;
   rowVersion?: unknown;
+  cellButtons?: unknown;
   hook?: unknown;
   rowCtx?: unknown;
   scroll?: (v: ViewportSnapshot, o: ScrollArgs<never>) => void;
@@ -195,13 +195,14 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
   const pc = state.pendingChanges;
   const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
-  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']> };
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; cellButtons?: NonNullable<ViewOptions<T>['cellButtons']> };
   m.hook = hook;
   m.rowCtx = rowCtx;
   // These keep their identity for the life of the grid and read the latest hook and context when asked
   m.change ??= (row, col) => m.rowCtx.getChange(row, col);
   // A formula result can change with no change of the engine, such as a new name for a range. The rows the view keeps are asked.
   m.rowVersion ??= (row) => (m.hook.formulaSeen.current ? m.hook.rowDataTick(row) : 0);
+  m.cellButtons ??= { copy: (ri, ci) => m.rowCtx.copyCell?.(ri, ci), read: (ri, ci, anchor) => m.rowCtx.openReader?.(ri, ci, anchor) };
   const attrs: Record<string, string | undefined> = {};
   for (const k of Object.keys(i.gridAttrs)) {
     const v = i.gridAttrs[k];
@@ -240,6 +241,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       cellValue: rowCtx.getValue,
       change: hasChanges ? m.change : undefined,
       rowVersion: m.rowVersion,
+      cellButtons: rowCtx.copyCell || rowCtx.openReader ? m.cellButtons : undefined,
     },
   };
 }
@@ -575,11 +577,15 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
   };
   const onMouseDown = (e: React.MouseEvent) => {
     // A box the grid drew in a cell works on its own, and starts no selection
-    if (markOf(e)?.getAttribute('data-cg-part') === 'rowSelect' && inBody(e)) return;
+    const part = markOf(e)?.getAttribute('data-cg-part');
+    if ((part === 'rowSelect' || part === 'copyButton' || part === 'readMoreButton') && inBody(e)) return;
     body(h.onMouseDown)(e);
   };
   const onClick = (e: React.MouseEvent) => {
     const mark = markOf(e);
+    // The view runs the buttons of a cell, and a click on one is not a click on the cell
+    const markPart = mark?.getAttribute('data-cg-part');
+    if ((markPart === 'copyButton' || markPart === 'readMoreButton') && inBody(e)) return;
     if (mark?.getAttribute('data-cg-part') === 'rowSelect' && inBody(e)) {
       const rowEl = mark.closest<HTMLElement>('[data-ri]');
       const ri = rowEl ? Number(rowEl.dataset.ri) : -1;

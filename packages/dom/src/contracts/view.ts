@@ -88,6 +88,8 @@ export interface FeatureViewOptions<T> {
   cardView?: boolean | Record<string, unknown>;
   /** The handle at the corner of the last range: 'fill' drags a fill, 'range' grows the range. False for none. Drawn by the view, worked by the gestures. */
   fillHandle?: 'fill' | 'range' | false;
+  /** What the copy and read-more buttons of a cell do. Absent: the grid draws no such buttons. */
+  cellButtons?: { copy(ri: number, ci: number): void; read(ri: number, ci: number, anchor: HTMLElement): void };
   /** Anything a feature needs that has no typed key yet. Not for adapters to rely on. */
   extra?: Readonly<Record<string, unknown>>;
 }
@@ -185,7 +187,7 @@ export interface ViewportSnapshot {
 
 export type HitPart =
   | 'cell' | 'fillHandle' | 'expand' | 'rowDragHandle' | 'rowResizeEdge' | 'rowSelect' | 'rowNumber'
-  | 'copyButton' | 'editor' | 'slotContent' | 'detail' | 'fullWidth' | 'empty' | 'cellCheckbox';
+  | 'copyButton' | 'readMoreButton' | 'editor' | 'slotContent' | 'detail' | 'fullWidth' | 'empty' | 'cellCheckbox';
 
 export interface CellHit {
   zone: 'body' | 'pinnedTop' | 'pinnedBottom' | 'band';

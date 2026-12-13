@@ -75,15 +75,6 @@
         "ssr.test.tsx": 1
       }
     },
-    "cellButtons": {
-      "step": 5,
-      "needs": "copy and read-more buttons",
-      "tests": 18,
-      "files": {
-        "small-ui.test.tsx": 14,
-        "p7-columns-a.test.tsx": 4
-      }
-    },
     "tree": {
       "step": 5,
       "needs": "tree cells",
