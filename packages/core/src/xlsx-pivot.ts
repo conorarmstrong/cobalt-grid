@@ -1,10 +1,8 @@
-import { colIndexToLetter } from './formula-refs.js';
 import { getCellValue } from './data-pipeline.js';
 import { toWallClockMs, plainText } from './dates.js';
 import { computeAggregation } from './aggregation.js';
 import { withPivotDateColumns } from './pivot-dates.js';
 import { filterPivotRows, type PivotAggregate } from './pivot-view.js';
-import { buildPivotTable, type EnterpriseLabels } from './enterprise-engine.js';
 import { ZipStreamWriter } from './zip-writer.js';
 import type { AggregationFnName, ColumnDef, GridRow, PivotConfig } from './types.js';
 
@@ -19,8 +17,12 @@ export interface XlsxPivotOptions {
   pivotSheetName?: string;
   /** Name of the pivot table. Default `PivotTable1`. */
   pivotName?: string;
-  /** The words of the pivot sheet's values, as for the grid. */
-  labels?: EnterpriseLabels;
+  /**
+   * The pivot as the grid shows it, for the values on the Pivot sheet: `engine.getPivotColumns()` and
+   * the pivot rows of `engine.getState().processedRows`. Without it the Pivot sheet holds only the
+   * report filters until Excel refreshes the pivot.
+   */
+  table?: { columns: ColumnDef<never>[]; rows: GridRow<never>[] };
   /** When the workbook was made. Default now. */
   created?: Date;
 }
@@ -29,6 +31,13 @@ export interface XlsxPivotExport {
   bytes: Uint8Array;
   /** What the file does not carry over from the pivot, in plain words */
   warnings: string[];
+}
+
+/** Column letters: 0 is A, 26 is AA */
+function colIndexToLetter(n: number): string {
+  let out = '';
+  for (let i = n + 1; i > 0; i = Math.floor((i - 1) / 26)) out = String.fromCharCode(65 + ((i - 1) % 26)) + out;
+  return out;
 }
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -254,7 +263,7 @@ export function exportPivotToXlsx<T = Record<string, unknown>>(
   const cacheRecords = `${XML}<pivotCacheRecords xmlns="${MAIN}" xmlns:r="${REL}" count="${n}">${recs.join('')}</pivotCacheRecords>`;
 
   // ----- what the pivot shows, written to the pivot sheet -----
-  const table = buildPivotTable(rows, columns, { ...pivot, enabled: true, layout: undefined, rowSubtotals: undefined, columnSubtotals: undefined, heatMap: undefined, grandTotalRow: undefined, grandTotalColumn: undefined, processColumn: undefined }, options.labels);
+  const table = (options.table ?? { columns: [], rows: [] }) as unknown as { columns: ColumnDef<T>[]; rows: GridRow<T>[] };
   const tcols = table.columns;
   const pageRows = pageFields.length > 0 ? pageFields.length + 1 : 0;
   const top = pageRows + 1;
@@ -262,7 +271,7 @@ export function exportPivotToXlsx<T = Record<string, unknown>>(
   const text = (ref: string, v: string) => `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
   pageFields.forEach((fi, i) => sheetRows.push(`<row r="${i + 1}">${text(`A${i + 1}`, fields[fi].name)}${text(`B${i + 1}`, '(All)')}</row>`));
   const headRow = top;
-  sheetRows.push(`<row r="${headRow}">${tcols.map((c, i) => text(`${colIndexToLetter(i)}${headRow}`, c.title)).join('')}</row>`);
+  if (tcols.length > 0) sheetRows.push(`<row r="${headRow}">${tcols.map((c, i) => text(`${colIndexToLetter(i)}${headRow}`, c.title)).join('')}</row>`);
   table.rows.forEach((row, r) => {
     const rn = headRow + 1 + r;
     const cells = tcols

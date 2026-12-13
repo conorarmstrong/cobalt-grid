@@ -4200,18 +4200,18 @@ export class GridEngine<T = Record<string, unknown>> {
     // What a throw while recomputing puts back. Every part of the state is replaced, not changed, so a shallow copy is enough.
     const backup = { state: { ...this.#state }, userSized: this.#userSizedColumns, aggOverrides: this.#aggOverrides };
     const known = new Set(this.#state.columns.map((c) => c.key));
-    const keyList = (path: string, v: unknown, columns: { has(k: string): boolean } = known): ColumnKey[] | undefined => {
+    const keyList = (path: string, v: unknown, ok: (k: string) => boolean = (k) => known.has(k)): ColumnKey[] | undefined => {
       if (!Array.isArray(v)) {
         drop(path, 'not a list');
         return undefined;
       }
-      const kept = [...new Set(v.filter((k): k is string => typeof k === 'string' && columns.has(k)))];
+      const kept = [...new Set(v.filter((k): k is string => typeof k === 'string' && ok(k)))];
       if (kept.length !== v.length) drop(path, 'unknown or repeated column');
       return kept;
     };
     const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
     // A field of a pivot is a column, or a part of a date column
-    const pivotFields = { has: (k: string): boolean => known.has(k) || known.has(k.split('::')[0]) };
+    const field = (k: string): boolean => known.has(k) || known.has(k.split('::')[0]);
 
     const order = snapshot.columnOrder !== undefined ? keyList('columnOrder', snapshot.columnOrder) : undefined;
     // A column the saved order does not name, such as one added since, goes last so it can still be moved
@@ -4417,7 +4417,7 @@ export class GridEngine<T = Record<string, unknown>> {
           else drop(`pivot.${flag}`, 'not true or false');
         }
         for (const list of ['rowGroupColumns', 'pivotColumns'] as const) {
-          const kept = pv[list] !== undefined ? keyList(`pivot.${list}`, pv[list], pivotFields) : undefined;
+          const kept = pv[list] !== undefined ? keyList(`pivot.${list}`, pv[list], field) : undefined;
           if (kept) next[list] = kept;
         }
         if (pv.valueColumns !== undefined) {
@@ -4425,7 +4425,7 @@ export class GridEngine<T = Record<string, unknown>> {
           else {
             const values: PivotConfig['valueColumns'] = [];
             pv.valueColumns.forEach((v: unknown, i) => {
-              if (!isRecord(v) || typeof v.colKey !== 'string' || !pivotFields.has(v.colKey) || typeof v.aggFunc !== 'string' || !AGG_FN_NAMES.has(v.aggFunc)) {
+              if (!isRecord(v) || typeof v.colKey !== 'string' || !field(v.colKey) || typeof v.aggFunc !== 'string' || !AGG_FN_NAMES.has(v.aggFunc)) {
                 drop(`pivot.valueColumns[${i}]`, 'unknown column or aggregation');
               } else values.push(cloneValue(v) as unknown as PivotConfig['valueColumns'][number]);
             });
@@ -4467,7 +4467,7 @@ export class GridEngine<T = Record<string, unknown>> {
           else {
             const kept: PivotFilter[] = [];
             pv.filters.forEach((f: unknown, i) => {
-              if (!isRecord(f) || typeof f.colKey !== 'string' || !pivotFields.has(f.colKey)) drop(`pivot.filters[${i}]`, 'unknown column');
+              if (!isRecord(f) || typeof f.colKey !== 'string' || !field(f.colKey)) drop(`pivot.filters[${i}]`, 'unknown column');
               else if (f.values !== undefined && !(Array.isArray(f.values) && f.values.every((v) => typeof v === 'string'))) drop(`pivot.filters[${i}].values`, 'not a list of text');
               else if (f.label !== undefined && !(isRecord(f.label) && typeof f.label.operator === 'string' && typeof f.label.value === 'string')) drop(`pivot.filters[${i}].label`, 'needs an operator and a text value');
               else if (f.top !== undefined && !(isRecord(f.top) && typeof f.top.n === 'number' && Number.isFinite(f.top.n) && (f.top.by === undefined || typeof f.top.by === 'number') && (f.top.bottom === undefined || isFlag(f.top.bottom)))) drop(`pivot.filters[${i}].top`, 'needs a finite n');

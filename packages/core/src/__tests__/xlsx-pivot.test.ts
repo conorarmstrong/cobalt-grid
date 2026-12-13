@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { exportPivotToXlsx, importFromXlsx, type ColumnDef, type GridRow, type PivotConfig } from '../index';
+import { buildPivotTable } from '../enterprise-engine.js';
 import { readZipDirectory, readZipEntry } from '../xlsx-read-kit.js';
 
 interface Sale {
@@ -243,7 +244,7 @@ describe('7.314 native Excel pivot table', () => {
   });
 
   it('writes the values the pivot shows, and a data sheet that reads back', async () => {
-    const out = exportPivotToXlsx(rows, cols, cfg());
+    const out = exportPivotToXlsx(rows, cols, cfg(), { table: buildPivotTable(rows, cols, cfg()) as never });
     const files = await unzip(out.bytes);
     const sheet = parse(files.get('xl/worksheets/sheet1.xml')!, 'pivot sheet');
     const text = Array.from(sheet.getElementsByTagNameNS(NS, 't')).map((t) => t.textContent);
@@ -254,6 +255,13 @@ describe('7.314 native Excel pivot table', () => {
     expect(first.rows).toHaveLength(5);
     expect(first.rows[1]).toMatchObject({ Region: 'EMEA', Revenue: 40.5 });
     expect(first.rows[0].Note).toBe('a & b');
+  });
+
+  it('leaves the pivot sheet to Excel when it is given no table', async () => {
+    const files = await unzip(exportPivotToXlsx(rows, cols, cfg({ filterColumns: ['note'] })).bytes);
+    const sheet = parse(files.get('xl/worksheets/sheet1.xml')!, 'pivot sheet');
+    const text = Array.from(sheet.getElementsByTagNameNS(NS, 't')).map((t) => t.textContent);
+    expect(text).toEqual(['Note', '(All)']);
   });
 
   it('escapes names and warns that Excel puts totals at the bottom and right', () => {

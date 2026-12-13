@@ -217,7 +217,12 @@ export function PivotExportButton<T>({ engine, t, onMessage }: { engine: GridEng
         try {
           const part = exportPart.get() ?? (await exportPart.load());
           const s = engine.getState();
-          const { bytes } = part.exportPivotToXlsx(engine.getSelectAllRows() as never, s.columns as never, s.pivot, {});
+          const { bytes } = part.exportPivotToXlsx(
+            engine.getSelectAllRows() as never,
+            s.columns as never,
+            s.pivot,
+            s.pivot.enabled ? { table: { columns: engine.getPivotColumns() as never, rows: s.processedRows as never } } : {}
+          );
           downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'pivot.xlsx');
         } catch (e) {
           onMessage(e instanceof Error ? e.message : String(e));
