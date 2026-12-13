@@ -1064,11 +1064,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     actions.append(this.#clearFiltersBtn, this.#columnsBtn);
 
     const csvBtn = el('button', 'btn', { type: 'button' });
-    csvBtn.addEventListener('click', () => {
-      const csv = this.exportCSV();
-      this.#emit('cobalt-export', { format: 'csv', content: csv });
-      this.#download(csv, 'text/csv', 'cobalt-grid.csv');
-    });
+    csvBtn.addEventListener('click', () => this.#runExport('csv'));
     const xlsxBtn = el('button', 'btn', { type: 'button' });
     xlsxBtn.addEventListener('click', () => void this.#exportFile('xlsx'));
     const pdfBtn = el('button', 'btn', { type: 'button' });
