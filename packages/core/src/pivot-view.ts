@@ -167,6 +167,7 @@ export interface PivotFilterCache {
     filters: PivotFilter[];
     rowGroupColumns: ColumnKey[];
     pivotColumns: ColumnKey[];
+    filterColumns: ColumnKey[] | undefined;
     valueColumns: PivotConfig['valueColumns'];
     result: GridRow<never>[];
   } | null;
@@ -193,6 +194,7 @@ export function filterPivotRows<T>(
     m.filters === filters &&
     m.rowGroupColumns === pivot.rowGroupColumns &&
     m.pivotColumns === pivot.pivotColumns &&
+    m.filterColumns === pivot.filterColumns &&
     m.valueColumns === pivot.valueColumns
   ) {
     return m.result as unknown as GridRow<T>[];
@@ -207,6 +209,11 @@ export function filterPivotRows<T>(
       dims = pivot.pivotColumns;
       level = dims.indexOf(f.colKey);
     }
+    // A report filter field is neither a row nor a column, and holds its own labels
+    if (level < 0 && pivot.filterColumns?.includes(f.colKey)) {
+      dims = [f.colKey];
+      level = 0;
+    }
     if (level < 0) continue;
     cur = applyFilter(cur, colMap, dims, level, f, pivot, aggregate);
   }
@@ -217,6 +224,7 @@ export function filterPivotRows<T>(
       filters,
       rowGroupColumns: pivot.rowGroupColumns,
       pivotColumns: pivot.pivotColumns,
+      filterColumns: pivot.filterColumns,
       valueColumns: pivot.valueColumns,
       result: cur as never,
     };
