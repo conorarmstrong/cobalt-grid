@@ -69,7 +69,6 @@ Core:
 - The ZIP64 fuzz test has a 30 second timeout, so it does not time out in a loaded full run.
 - The DOM contract test normalises the ids React 18 writes, so it passes on React 18.
 - The conformance tests are passed to `node --test` by glob, which Node 24 needs.
-- The theme designer's active tab uses `Canvas` and `CanvasText`, so it keeps its contrast in Firefox.
 - The element's number typed before its editing code arrives is stored when the code has loaded.
 - The test that checks the small UI accepts the active row staying drawn off screen.
 
@@ -288,6 +287,7 @@ Packages:
 
 ### Fixed
 
+- The theme designer's active tab uses `Canvas` and `CanvasText`, so it keeps its contrast in Firefox.
 Core:
 
 - Filter queries bind at most a capped number of values.
