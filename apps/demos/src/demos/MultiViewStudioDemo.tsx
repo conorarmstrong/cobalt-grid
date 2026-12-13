@@ -342,6 +342,7 @@ export const MultiViewStudioDemo: React.FC = () => {
       )}
 
       {view === 'gantt' && (
+        // snippet:start
         <GanttView
           rows={normalizedRows}
           titleField="title"
@@ -356,6 +357,7 @@ export const MultiViewStudioDemo: React.FC = () => {
           onShiftTask={handleShiftTask}
           {...editProps}
         />
+        // snippet:end
       )}
 
       {view === 'grid' && (
@@ -375,6 +377,7 @@ export const MultiViewStudioDemo: React.FC = () => {
       )}
 
       {view === 'kanban' && (
+        // snippet:start
         <KanbanView
           rows={normalizedRows}
           laneField="stage"
@@ -386,6 +389,7 @@ export const MultiViewStudioDemo: React.FC = () => {
           onMoveCard={handleMoveCard}
           {...editProps}
         />
+        // snippet:end
       )}
 
       {view === 'calendar' && (

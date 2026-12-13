@@ -109,6 +109,7 @@ const WC_EVENTS = [
   'cobalt-export',
 ] as const;
 
+// snippet:start
 function wcMarkup(theme: WcTheme): string {
   return `<cobalt-grid theme="${theme}" editable height="280px">
   <table>
@@ -129,13 +130,16 @@ function wcMarkup(theme: WcTheme): string {
   </table>
 </cobalt-grid>`;
 }
+// snippet:end
 
+// snippet:start
 const WC_LISTEN_SNIPPET = `const grid = document.querySelector('cobalt-grid');
 grid.addEventListener('cobalt-cell-edit', (e) => {
   const { rowId, colKey, value } = e.detail;
 });
 // Also emitted: cobalt-sort-change, cobalt-row-click,
 // cobalt-filter-change, cobalt-export`;
+// snippet:end
 
 function hexToRgb(hex: string): [number, number, number] {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);

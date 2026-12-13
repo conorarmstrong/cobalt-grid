@@ -130,6 +130,7 @@ export const MillionRowsDemo: React.FC = () => {
     setRunning(key);
     later(() => {
       const engine = api.engine;
+      // snippet:start
       if (key !== 'clear') {
         engine.batch(() => {
           engine.setSortModel([]);
@@ -163,6 +164,7 @@ export const MillionRowsDemo: React.FC = () => {
           break;
       }
       const engineMs = performance.now() - t0;
+      // snippet:end
       // Wait for React to render and the browser to paint the result
       requestAnimationFrame(() =>
         later(() => {

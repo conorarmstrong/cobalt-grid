@@ -56,10 +56,12 @@ const OrgTreeTab: React.FC = () => {
 
   const [engine, setEngine] = useState<GridEngine<OrgNode> | null>(null);
   const [level, setLevel] = useState(3);
+  // snippet:start
   const initialTree = useMemo(
     () => ({ enabled: true, idField: 'id' as const, parentIdField: 'parentId' as const, defaultExpanded: false, expandedIds: expandedFor(3) }),
     [expandedFor]
   );
+  // snippet:end
   const onReady = useCallback((api: CobaltGridApi<OrgNode>) => setEngine(api.engine), []);
   const visibleCount = useEngineSelect(engine, (s) => s.visibleRows.length, 0);
 
@@ -276,8 +278,10 @@ const AccountsTab: React.FC = () => {
         rows={accounts}
         columns={columns}
         sortModel={[{ colKey: 'arr', direction: 'desc' }]}
+        // snippet:start
         masterDetail={{ enabled: true, detailHeight: DETAIL_HEIGHT }}
         renderDetailRow={(row) => <AccountDetail account={row.data} />}
+        // snippet:end
         enableCharts={false}
         onGridReady={onReady}
         height={640}

@@ -111,6 +111,7 @@ const INITIAL_FORM: PivotForm = {
   grandTotal: true,
 };
 
+// snippet:start
 function pivotConfig(f: PivotForm): Partial<PivotConfig> {
   const valueColumns: PivotConfig['valueColumns'] = [{ colKey: f.m1, aggFunc: f.a1 }];
   if (f.m2) valueColumns.push({ colKey: f.m2, aggFunc: f.a2 });
@@ -123,6 +124,7 @@ function pivotConfig(f: PivotForm): Partial<PivotConfig> {
     showGrandTotal: f.grandTotal,
   };
 }
+// snippet:end
 
 function describePivot(f: PivotForm): string {
   const agg = (a: Agg, m: Measure | ''): string => (m ? `${AGGS.find((x) => x.key === a)?.title.toLowerCase()} of ${titleOf(m).toLowerCase()}` : '');

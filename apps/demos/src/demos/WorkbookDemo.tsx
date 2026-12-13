@@ -28,6 +28,7 @@ function buildSheets(): WorkbookSheetInit[] {
     q2: 4300 - i * 650,
     total: `=B${i + 1}+C${i + 1}`,
   }));
+  // snippet:start
   return [
     {
       name: 'Orders',
@@ -72,6 +73,7 @@ function buildSheets(): WorkbookSheetInit[] {
       ],
     },
   ];
+  // snippet:end
 }
 
 export const WorkbookDemo: React.FC = () => {
