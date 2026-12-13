@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { S } from './element-selectors';
 
 /**
  * The element's split build: one script tag, and files it fetches for itself from the folder beside
@@ -35,7 +36,7 @@ async function serve(page: Page, opts: { blockChunks?: () => boolean } = {}): Pr
   return { chunks };
 }
 
-const cell = (page: Page) => page.locator('cobalt-grid .row[data-ri="0"] .cell[data-ci="1"]');
+const cell = (page: Page) => page.locator(`cobalt-grid ${S.row}[data-ri="0"] ${S.cell}[data-ci="1"]`);
 
 test.describe('standalone element', () => {
   test('loads nothing more for a plain grid', async ({ page }) => {

@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 import { coerceEditValue, editText } from '../editor';
+import { S } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();
 
 type Row = Record<string, unknown>;
 
 const q = (el: CobaltGridElement, sel: string) => el.shadowRoot!.querySelector(sel) as HTMLElement;
-const cell = (el: CobaltGridElement, ri: number, ci: number) => q(el, `.row[data-ri="${ri}"] .cell[data-ci="${ci}"]`);
+const cell = (el: CobaltGridElement, ri: number, ci: number) => q(el, `${S.row}[data-ri="${ri}"] ${S.cell}[data-ci="${ci}"]`);
 const press = (el: CobaltGridElement, key: string) =>
   q(el, '.grid').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 
@@ -38,7 +39,7 @@ function mount(rows: Row[] = [{ id: 1, rate: 0.125, done: false, stage: 1, due: 
 
 function open(el: CobaltGridElement, ri: number, ci: number): HTMLElement {
   cell(el, ri, ci).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-  return cell(el, ri, ci).querySelector('.cell-input') as HTMLElement;
+  return cell(el, ri, ci).querySelector(`${S.cellInput}`) as HTMLElement;
 }
 
 const enter = (target: HTMLElement) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -164,14 +165,14 @@ describe('editors by column type', () => {
     expect(el.rows[0].data.done).toBe(true);
     press(el, ' ');
     expect(el.rows[0].data.done).toBe(false);
-    expect(q(el, '.cell-input')).toBeNull();
+    expect(q(el, `${S.cellInput}`)).toBeNull();
   });
 
   it('does not start a text edit when space is pressed on another cell', () => {
     const el = mount();
     cell(el, 0, 0).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
     press(el, ' ');
-    expect(q(el, '.cell-input')).toBeTruthy();
+    expect(q(el, `${S.cellInput}`)).toBeTruthy();
   });
 });
 
@@ -201,7 +202,7 @@ describe('editor review fixes', () => {
     el.engine.addRow({ id: 0, rate: 0, done: false, stage: 1, due: '2000-01-01' }, 0);
     const rows = el.engine.getState().visibleRows;
     const at = rows.findIndex((r) => r.id === 2);
-    const now = cell(el, at, 3).querySelector('.cell-input') as HTMLInputElement;
+    const now = cell(el, at, 3).querySelector(`${S.cellInput}`) as HTMLInputElement;
     expect(now).toBeTruthy();
     now.value = '2026-04-01';
     now.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -220,7 +221,7 @@ describe('review fixes', () => {
     ]);
     expect(open(el, 0, 0)).toBeTruthy();
     el.gridEngine.removeRows([1]);
-    expect(q(el, '.cell-input')).toBeNull();
+    expect(q(el, `${S.cellInput}`)).toBeNull();
   });
 
   it('commits a chosen empty option when the stored value was not an option', () => {

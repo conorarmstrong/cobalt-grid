@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import type { ColumnDef, ServerDataSource } from '@cobalt-grid/core';
 import { CobaltGridElement, defineCobaltGridElement, type ElementColumn } from '../index';
+import { S } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();
 
@@ -15,7 +16,7 @@ function mount(attrs: Record<string, string> = {}): CobaltGridElement<Row> {
 
 const q = (el: CobaltGridElement, sel: string) => el.shadowRoot!.querySelector(sel) as HTMLElement;
 const qa = (el: CobaltGridElement, sel: string) => Array.from(el.shadowRoot!.querySelectorAll(sel)) as HTMLElement[];
-const cell = (el: CobaltGridElement, ri: number, ci: number) => q(el, `.body .row[data-ri="${ri}"] .cell[data-ci="${ci}"]`);
+const cell = (el: CobaltGridElement, ri: number, ci: number) => q(el, `${S.body} ${S.row}[data-ri="${ri}"] ${S.cell}[data-ci="${ci}"]`);
 const press = (el: CobaltGridElement, key: string, init: KeyboardEventInit = {}) =>
   q(el, '.grid').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -56,8 +57,8 @@ describe('built-in renderers', () => {
     el.columns = columns;
     el.rows = [{ id: 1, status: '<img src=x onerror=alert(1)>', done: 1, stars: 1, trend: [1], kind: '<b>x</b>' }];
     await loaded(el, 1);
-    expect(el.shadowRoot!.querySelector('.body img')).toBeNull();
-    expect(el.shadowRoot!.querySelector('.body b')).toBeNull();
+    expect(el.shadowRoot!.querySelector(`${S.body} img`)).toBeNull();
+    expect(el.shadowRoot!.querySelector(`${S.body} b`)).toBeNull();
     expect(cell(el, 0, 0).querySelector('.badge')?.textContent).toBe('<img src=x onerror=alert(1)>');
   });
 
@@ -165,7 +166,7 @@ describe('custom renderers', () => {
     el.rows = [{ id: 1, a: 'x' }];
     el.gridEngine.setMasterDetail({ enabled: true });
     await loaded(el, 1);
-    expect(cell(el, 0, 0).querySelector('.tog')).not.toBeNull();
+    expect(cell(el, 0, 0).querySelector(`${S.toggle}`)).not.toBeNull();
     expect(cell(el, 0, 0).textContent).toContain('r:x');
   });
 });
@@ -180,7 +181,7 @@ describe('cell spans', () => {
     ];
     el.rows = [{ id: 1, a: 'wide', b: 'hidden', c: 'c' }];
     expect(cell(el, 0, 0).style.width).toBe('200px');
-    expect(q(el, '.body .row[data-ri="0"] .cell[data-ci="1"]')).toBeNull();
+    expect(q(el, `${S.body} ${S.row}[data-ri="0"] ${S.cell}[data-ci="1"]`)).toBeNull();
     expect(cell(el, 0, 2).textContent).toBe('c');
   });
 
@@ -199,9 +200,9 @@ describe('cell spans', () => {
     const first = cell(el, 0, 0);
     expect(first.style.height).toBe(`${el.gridEngine.getDefaultRowHeight() * 2}px`);
     expect(first.classList.contains('spanned')).toBe(true);
-    expect(q(el, '.body .row[data-ri="1"] .cell[data-ci="0"]')).toBeNull();
+    expect(q(el, `${S.body} ${S.row}[data-ri="1"] ${S.cell}[data-ci="0"]`)).toBeNull();
     el.autoMergeColumns = [];
-    expect(q(el, '.body .row[data-ri="1"] .cell[data-ci="0"]')).not.toBeNull();
+    expect(q(el, `${S.body} ${S.row}[data-ri="1"] ${S.cell}[data-ci="0"]`)).not.toBeNull();
     expect(cell(el, 0, 0).style.height).toBe('');
   });
 });
@@ -213,12 +214,12 @@ describe('pinned rows and master-detail', () => {
     el.rows = [{ id: 1, a: 1 }];
     el.gridEngine.setPinnedTopRows([{ id: 't', a: 100 }]);
     el.gridEngine.setPinnedBottomRows([{ id: 'b', a: 200 }]);
-    expect(q(el, '.pbody.top .row .cell')?.textContent).toBe('100');
-    expect(q(el, '.pbody.bottom .row .cell')?.textContent).toBe('200');
-    expect(q(el, '.body .row[data-ri="0"]')).not.toBeNull();
+    expect(q(el, `${S.pinnedBody}${S.top} ${S.row} ${S.cell}`)?.textContent).toBe('100');
+    expect(q(el, `${S.pinnedBody}${S.bottom} ${S.row} ${S.cell}`)?.textContent).toBe('200');
+    expect(q(el, `${S.body} ${S.row}[data-ri="0"]`)).not.toBeNull();
     expect(qa(el, '[role="rowgroup"]').length).toBe(4);
     el.gridEngine.setPinnedTopRows([]);
-    expect(q(el, '.pbody.top')?.hidden).toBe(true);
+    expect(q(el, `${S.pinnedBody}${S.top}`)?.hidden).toBe(true);
   });
 
   it('expands a master row and draws the panel with renderDetailRow', () => {
@@ -230,12 +231,12 @@ describe('pinned rows and master-detail', () => {
       host.textContent = `detail ${String(row.data.a)}`;
       return cleanup;
     };
-    expect(q(el, '.body .row .tog')).not.toBeNull();
-    (q(el, '.body .row .tog') as HTMLElement).click();
-    const panel = q(el, '.body .row.detail .di');
+    expect(q(el, `${S.body} ${S.row} ${S.toggle}`)).not.toBeNull();
+    (q(el, `${S.body} ${S.row} ${S.toggle}`) as HTMLElement).click();
+    const panel = q(el, `${S.body} ${S.row}${S.detail} ${S.detailInner}`);
     expect(panel.textContent).toBe('detail one');
-    (q(el, '.body .row .tog') as HTMLElement).click();
-    expect(q(el, '.body .row.detail')).toBeNull();
+    (q(el, `${S.body} ${S.row} ${S.toggle}`) as HTMLElement).click();
+    expect(q(el, `${S.body} ${S.row}${S.detail}`)).toBeNull();
     expect(cleanup).toHaveBeenCalled();
   });
 
@@ -244,8 +245,8 @@ describe('pinned rows and master-detail', () => {
     el.columns = [{ key: 'a', title: 'A' }];
     el.rows = [{ id: 1, a: 'one' }];
     el.masterDetail = { enabled: true };
-    (q(el, '.body .row .tog') as HTMLElement).click();
-    expect(q(el, '.body .row.detail pre')?.textContent).toContain('"a": "one"');
+    (q(el, `${S.body} ${S.row} ${S.toggle}`) as HTMLElement).click();
+    expect(q(el, `${S.body} ${S.row}${S.detail} pre`)?.textContent).toContain('"a": "one"');
   });
 });
 
@@ -261,28 +262,28 @@ describe('group bands and column drag', () => {
     el.columns = cols();
     el.rows = [{ id: 1, a: 1, b: 2, c: 3 }];
     await loaded(el, 1);
-    const band = q(el, '.hc.band');
+    const band = q(el, `${S.headerCell}${S.band}`);
     expect(band.textContent).toContain('Left');
     expect(band.style.width).toBe('200px');
     expect(band.getAttribute('aria-expanded')).toBe('true');
     band.click();
     expect(el.gridEngine.getState().visibleColumns.map((c) => c.key)).toEqual(['a', 'c']);
-    expect(q(el, '.hc.band').getAttribute('aria-expanded')).toBe('false');
-    q(el, '.hc.band').click();
+    expect(q(el, `${S.headerCell}${S.band}`).getAttribute('aria-expanded')).toBe('false');
+    q(el, `${S.headerCell}${S.band}`).click();
     expect(el.gridEngine.getState().visibleColumns.map((c) => c.key)).toEqual(['a', 'b', 'c']);
   });
 
   it('draws no band row when no column has a groupHeader', () => {
     const el = mount();
     el.columns = [{ key: 'a', title: 'A' }];
-    expect(q(el, '.brow')).toBeNull();
+    expect(q(el, `${S.bandRow}`)).toBeNull();
   });
 
   it('moves a column when its header is dragged onto another', () => {
     const el = mount();
     el.columns = cols();
     el.rows = [{ id: 1, a: 1, b: 2, c: 3 }];
-    const heads = qa(el, '.header .hrow:not(.brow) .hc[data-col-key]');
+    const heads = qa(el, `${S.header} ${S.headerRow}:not(${S.bandRow}) ${S.headerCell}[data-col-key]`);
     const from = heads.find((h) => h.dataset.colKey === 'a')!;
     const to = heads.find((h) => h.dataset.colKey === 'c')!;
     expect(from.draggable).toBe(true);
@@ -301,7 +302,7 @@ describe('group bands and column drag', () => {
   it('does not make a column draggable when reorderable is false', () => {
     const el = mount();
     el.columns = [{ key: 'a', title: 'A', reorderable: false }];
-    expect(q(el, '.hc[data-col-key="a"]').draggable).toBe(false);
+    expect(q(el, `${S.headerCell}[data-col-key="a"]`).draggable).toBe(false);
   });
 });
 
@@ -322,14 +323,14 @@ describe('group panel', () => {
     const panel = q(el, '.gpanel');
     expect(panel.hidden).toBe(false);
     expect(panel.textContent).toContain('Drag a column header here');
-    const head = q(el, '.hc[data-col-key="a"]');
+    const head = q(el, `${S.headerCell}[data-col-key="a"]`);
     head.dispatchEvent(new Event('dragstart', { bubbles: true }));
     panel.dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true }));
     panel.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
     expect(el.gridEngine.getState().grouping.columns).toEqual(['a']);
     expect(q(el, '.gpanel .chip')?.textContent).toContain('A');
     // The group label is drawn once, in the overlay
-    const label = q(el, '.row.group .gov');
+    const label = q(el, `${S.row}${S.groupRow} ${S.groupOverlay}`);
     expect(label.textContent).toContain('x');
     expect(label.textContent).toContain('2');
     (q(el, '.gpanel .chipx') as HTMLElement).click();
@@ -342,7 +343,7 @@ describe('group panel', () => {
     el.rows = [{ id: 1, a: 'x' }];
     el.gridEngine.setGrouping({ columns: ['a'] });
     const before = el.gridEngine.getState().visibleRows.length;
-    (q(el, '.row.group .gov .tog') as HTMLElement).click();
+    (q(el, `${S.row}${S.groupRow} ${S.groupOverlay} ${S.toggle}`) as HTMLElement).click();
     expect(el.gridEngine.getState().visibleRows.length).not.toBe(before);
   });
 });
@@ -368,15 +369,15 @@ describe('header keyboard', () => {
     el.gridEngine.setActiveCell({ rowIndex: 0, colIndex: 1 });
     press(el, 'ArrowUp');
     const grid = q(el, '.grid');
-    const header = q(el, '.hc[data-col-key="b"]');
+    const header = q(el, `${S.headerCell}[data-col-key="b"]`);
     expect(grid.getAttribute('aria-activedescendant')).toBe(header.id);
     expect(header.classList.contains('focused')).toBe(true);
     press(el, 'ArrowRight');
-    expect(grid.getAttribute('aria-activedescendant')).toBe(q(el, '.hc[data-col-key="c"]').id);
+    expect(grid.getAttribute('aria-activedescendant')).toBe(q(el, `${S.headerCell}[data-col-key="c"]`).id);
     press(el, 'Home');
-    expect(grid.getAttribute('aria-activedescendant')).toBe(q(el, '.hc[data-col-key="a"]').id);
+    expect(grid.getAttribute('aria-activedescendant')).toBe(q(el, `${S.headerCell}[data-col-key="a"]`).id);
     press(el, 'ArrowUp');
-    const band = q(el, '.hc.band');
+    const band = q(el, `${S.headerCell}${S.band}`);
     expect(grid.getAttribute('aria-activedescendant')).toBe(band.id);
     press(el, 'ArrowDown');
     press(el, 'ArrowDown');
@@ -396,7 +397,7 @@ describe('header keyboard', () => {
     press(el, 'ArrowRight', { ctrlKey: true, shiftKey: true });
     expect(el.gridEngine.getState().visibleColumns.map((c) => c.key)).toEqual(['b', 'a', 'c']);
     press(el, 'ArrowRight');
-    expect(q(el, '.grid').getAttribute('aria-activedescendant')).toBe(q(el, '.hc[data-col-key="c"]').id);
+    expect(q(el, '.grid').getAttribute('aria-activedescendant')).toBe(q(el, `${S.headerCell}[data-col-key="c"]`).id);
   });
 
   it('collapses a band with Enter and announces it', async () => {
@@ -434,7 +435,7 @@ describe('header keyboard', () => {
     press(el, 'x');
     press(el, 'F2');
     expect(spy).not.toHaveBeenCalled();
-    expect(q(el, '.cell-input')).toBeNull();
+    expect(q(el, `${S.cellInput}`)).toBeNull();
   });
 
   it('goes to the filter row and into its input', async () => {
@@ -442,7 +443,7 @@ describe('header keyboard', () => {
     await loaded(el, 1);
     el.gridEngine.setActiveCell({ rowIndex: 0, colIndex: 2 });
     press(el, 'ArrowUp');
-    expect(q(el, '.fc.focused')).not.toBeNull();
+    expect(q(el, `${S.filterCell}${S.focused}`)).not.toBeNull();
     press(el, 'Enter');
     expect(el.shadowRoot!.activeElement?.tagName).toBe('INPUT');
   });
@@ -471,13 +472,13 @@ describe('server-side data', () => {
     expect(el.serverSide).toBe(ds);
     await flush();
     expect(cell(el, 0, 0).textContent).toBe('r0');
-    expect(q(el, '.body .row.loading')).toBeNull();
+    expect(q(el, `${S.body} ${S.row}${S.loading}`)).toBeNull();
     // Rows whose block has not arrived are skeleton bars
     el.scrollToRow(200);
-    expect(qa(el, '.body .row.loading .sk').length).toBeGreaterThan(0);
-    expect(q(el, '.body .row.loading')?.getAttribute('aria-busy')).toBe('true');
+    expect(qa(el, `${S.body} ${S.row}${S.loading} ${S.skeleton}`).length).toBeGreaterThan(0);
+    expect(q(el, `${S.body} ${S.row}${S.loading}`)?.getAttribute('aria-busy')).toBe('true');
     await flush();
-    expect(q(el, '.body .row.loading')).toBeNull();
+    expect(q(el, `${S.body} ${S.row}${S.loading}`)).toBeNull();
     expect(cell(el, 200, 0).textContent).toBe('r200');
   });
 

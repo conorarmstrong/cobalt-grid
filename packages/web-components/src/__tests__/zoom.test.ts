@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { defineCobaltGridElement, type CobaltGridElement } from '../index';
+import { S } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();
 afterEach(() => (document.body.innerHTML = ''));
@@ -28,7 +29,7 @@ it('zoom-control lets the user zoom, and reports it', () => {
   el.addEventListener('cobalt-zoom-change', (e) => seen((e as CustomEvent).detail.zoom));
   expect(box(el).hidden).toBe(false);
   const e = new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, cancelable: true });
-  el.shadowRoot!.querySelector('.viewport')!.dispatchEvent(e);
+  el.shadowRoot!.querySelector(`${S.viewport}`)!.dispatchEvent(e);
   expect(e.defaultPrevented).toBe(true);
   expect(el.zoom).toBe(1.11);
   // Another attribute changing does not undo it

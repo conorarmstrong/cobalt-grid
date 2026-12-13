@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CobaltGridElement } from '../index';
+import { S } from '../../../../e2e/element-selectors';
 
 let tag = 0;
 
@@ -15,13 +16,13 @@ async function fresh() {
     document.body.appendChild(el);
     el.columns = [{ key: 'a', title: 'A', dataType: 'number' }, { key: 'b', title: 'B', dataType: 'boolean' }, { key: 'c', title: 'C', dataType: 'number' }];
     el.rows = [{ id: 1, a: 2 }, { id: 2, a: 3, b: '=A1>1', c: '=A1+A2' }];
-    const vp = el.shadowRoot!.querySelector('.viewport') as HTMLElement;
+    const vp = el.shadowRoot!.querySelector(`${S.viewport}`) as HTMLElement;
     Object.defineProperty(vp, 'clientWidth', { configurable: true, get: () => 800 });
     Object.defineProperty(vp, 'clientHeight', { configurable: true, get: () => 300 });
     vp.dispatchEvent(new Event('scroll'));
     return el;
   };
-  const cell = (el: CobaltGridElement, ci: number) => el.shadowRoot!.querySelector(`.row[data-ri="1"] .cell[data-ci="${ci}"]`) as HTMLElement;
+  const cell = (el: CobaltGridElement, ci: number) => el.shadowRoot!.querySelector(`${S.row}[data-ri="1"] ${S.cell}[data-ci="${ci}"]`) as HTMLElement;
   return { core, lib, mount, cell };
 }
 

@@ -1,0 +1,26 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import path from 'node:path';
+
+const pkg = (p: string) => path.resolve(__dirname, '../../packages', p);
+
+// The same aliases as apps/demos, so the spike measures the grid from source.
+export default defineConfig({
+  base: './',
+  plugins: [react()],
+  resolve: {
+    alias: {
+      '@cobalt-grid/core/internal/lazy': pkg('core/src/internal/lazy.ts'),
+      '@cobalt-grid/core/internal/filter-compound': pkg('core/src/internal/filter-compound.ts'),
+      '@cobalt-grid/core/internal/filter-expression': pkg('core/src/internal/filter-expression.ts'),
+      '@cobalt-grid/core/internal/formula-edit': pkg('core/src/internal/formula-edit.ts'),
+      '@cobalt-grid/core/internal': pkg('core/src/internal.ts'),
+      '@cobalt-grid/core/legacy-excel': pkg('core/src/legacy-excel.ts'),
+      '@cobalt-grid/core/link': pkg('core/src/grid-link.ts'),
+      '@cobalt-grid/core': pkg('core/src/index.ts'),
+      '@cobalt-grid/react/styles.css': pkg('react/src/styles/cobalt-grid.css'),
+      '@cobalt-grid/react/theme': pkg('react/src/theme.ts'),
+      '@cobalt-grid/react': pkg('react/src/index.ts'),
+    },
+  },
+});

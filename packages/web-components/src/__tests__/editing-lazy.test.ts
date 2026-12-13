@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CobaltGridElement } from '../index';
+import { S } from '../../../../e2e/element-selectors';
 
 let tag = 0;
 
@@ -40,7 +41,7 @@ describe('<cobalt-grid> loading the editing code', () => {
     const el = mount();
     await vi.waitFor(() => expect(parts.editingPart.status()).toBe('ready'));
     expect(parts.extrasPart.status()).toBe('idle');
-    el.shadowRoot!.querySelector<HTMLElement>('.cell')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    el.shadowRoot!.querySelector<HTMLElement>(`${S.cell}`)!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.fill')).not.toBeNull());
     el.setAttribute('formula-bar', '');
@@ -53,7 +54,7 @@ describe('<cobalt-grid> loading the editing code', () => {
     const el = mount();
     const seen: unknown[] = [];
     el.addEventListener('cobalt-cell-edit', (e) => seen.push((e as CustomEvent).detail));
-    const cell = el.shadowRoot!.querySelector<HTMLElement>('.row[data-ri="0"] .cell')!;
+    const cell = el.shadowRoot!.querySelector<HTMLElement>(`${S.row}[data-ri="0"] ${S.cell}`)!;
     cell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     const input = cell.querySelector('input')!;
     input.value = 'z';
@@ -67,7 +68,7 @@ describe('<cobalt-grid> loading the editing code', () => {
     const el = mount();
     const changed: unknown[] = [];
     el.addEventListener('cobalt-cells-changed', (e) => changed.push((e as CustomEvent).detail));
-    const cell = el.shadowRoot!.querySelector<HTMLElement>('.row[data-ri="0"] .cell')!;
+    const cell = el.shadowRoot!.querySelector<HTMLElement>(`${S.row}[data-ri="0"] ${S.cell}`)!;
     cell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     const input = cell.querySelector('input')!;
     input.value = 'z';

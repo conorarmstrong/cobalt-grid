@@ -1,6 +1,6 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, vi } from 'vitest';
 import type { CellMutation, GridRow } from '@cobalt-grid/core';
 import { GridEngine } from '@cobalt-grid/core';
 import { FilterPanel } from '../components/grid/Menus.js';
@@ -8,6 +8,7 @@ import { createTranslator } from '../components/grid/locale.js';
 import { de } from '../locales/de.js';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
+import { describe, isElementMode, isStrictMode, it, mountElement, scope, translate } from '../../test-support/interaction-mount';
 
 type Rec = Record<string, unknown>;
 type Props = CobaltGridProps<Rec>;
@@ -55,13 +56,14 @@ const makeRows = (n = 5): Rec[] =>
   }));
 
 function mount(props: Partial<Props> = {}): Mounted {
+  if (isElementMode()) return mountElement(props, { rows: makeRows(), columns: COLUMNS }) as unknown as Mounted;
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   let api: CobaltGridApi<Rec> | null = null;
   let current: Partial<Props> = props;
-  const render = () =>
-    root.render(
+  const render = () => {
+    const grid = (
       <CobaltGrid<Rec>
         rows={makeRows()}
         columns={COLUMNS}
@@ -73,6 +75,8 @@ function mount(props: Partial<Props> = {}): Mounted {
         }}
       />
     );
+    root.render(isStrictMode() ? <React.StrictMode>{grid}</React.StrictMode> : grid);
+  };
   act(render);
   const entry: { root: Root; container: HTMLDivElement; done?: boolean } = { root, container };
   live.push(entry);
@@ -92,8 +96,8 @@ function mount(props: Partial<Props> = {}): Mounted {
   };
 }
 
-const q = <E extends Element = HTMLElement>(root: ParentNode, sel: string): E | null => root.querySelector<E>(sel);
-const qa = <E extends Element = HTMLElement>(root: ParentNode, sel: string): E[] => Array.from(root.querySelectorAll<E>(sel));
+const q = <E extends Element = HTMLElement>(root: ParentNode, sel: string): E | null => scope(root).querySelector<E>(translate(sel));
+const qa = <E extends Element = HTMLElement>(root: ParentNode, sel: string): E[] => Array.from(scope(root).querySelectorAll<E>(translate(sel)));
 
 const viewport = (m: Mounted): HTMLElement => q(m.container, '.cg-viewport') as HTMLElement;
 const cell = (m: Mounted, ri: number, ci: number): HTMLElement => {

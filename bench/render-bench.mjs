@@ -3,6 +3,8 @@
 //   node bench/render-bench.mjs --quick  fewer samples and shorter runs, for a smoke test
 //   node bench/render-bench.mjs --json   JSON on stdout instead of a Markdown table
 //   node bench/render-bench.mjs --headed run with a visible window
+//   node bench/render-bench.mjs --wide   the renderer spike gate instead of the scenarios below: bench/wide-bench.mjs.
+//                                        Add --browsers=chromium,firefox,webkit and --runs=N.
 // Not part of the normal e2e run. See bench/README.md for what each number means and its limits.
 import os from 'node:os';
 import path from 'node:path';
@@ -336,6 +338,21 @@ function report(env) {
   console.log(`\n${env.cpu}, ${env.memoryGb} GB, ${env.platform}. ${env.browser}, Node ${env.node}.`);
   console.log(`Load average at the start: ${env.loadAverage.map((n) => n.toFixed(2)).join(', ')}.`);
   console.log('A dropped frame is a gap of more than 25 ms between animation frames (60 Hz display assumed).');
+}
+
+if (args.includes('--wide')) {
+  const { runWide, reportWide } = await import('./wide-bench.mjs');
+  const browsersArg = args.find((a) => a.startsWith('--browsers='));
+  const runsArg = args.find((a) => a.startsWith('--runs='));
+  const results = await runWide({
+    browsers: browsersArg ? browsersArg.slice('--browsers='.length).split(',') : ['chromium'],
+    quick: QUICK,
+    ...(runsArg ? { runs: Number(runsArg.slice('--runs='.length)) } : {}),
+    json: JSON_OUT,
+  });
+  if (JSON_OUT) console.log(JSON.stringify({ env: { cpu: os.cpus()[0].model, platform: `${os.platform()} ${os.arch()}`, node: process.version }, results }, null, 2));
+  else reportWide(results);
+  process.exit(0);
 }
 
 const server = await preview({ root: demoRoot, preview: { port: PORT, strictPort: true, host: 'localhost' }, logLevel: 'error' });

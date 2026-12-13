@@ -1,12 +1,13 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
+import { S } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();
 
 type Row = Record<string, unknown>;
 
 function sizeViewport(el: CobaltGridElement, width: number, height: number) {
-  const vp = el.shadowRoot!.querySelector('.viewport') as HTMLElement;
+  const vp = el.shadowRoot!.querySelector(`${S.viewport}`) as HTMLElement;
   Object.defineProperty(vp, 'clientWidth', { configurable: true, get: () => width });
   Object.defineProperty(vp, 'clientHeight', { configurable: true, get: () => height });
   const header = el.shadowRoot!.querySelector('.header') as HTMLElement;
@@ -38,7 +39,7 @@ function mount(): CobaltGridElement<Row> {
 const q = (el: CobaltGridElement, sel: string) => el.shadowRoot!.querySelector(sel) as HTMLElement;
 const cellFor = (el: CobaltGridElement, rowId: string, ci: number) => {
   const ri = el.gridEngine.getState().visibleRows.findIndex((r) => r.id === rowId);
-  return q(el, `.row[data-ri="${ri}"] .cell[data-ci="${ci}"]`);
+  return q(el, `${S.row}[data-ri="${ri}"] ${S.cell}[data-ci="${ci}"]`);
 };
 const mouseDown = (target: HTMLElement) =>
   target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
@@ -86,13 +87,13 @@ describe('custom element stable references', () => {
     const at = (id: string) => order.indexOf(id) + 1;
     mouseDown(cellFor(el, 'tot', 2));
     press(el, 'Enter');
-    let input = q(el, 'input.cell-input') as HTMLInputElement;
+    let input = q(el, `input${S.cellInput}`) as HTMLInputElement;
     expect(input.value).toBe(`=A${at('r1')}+A${at('r2')}`);
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 
     mouseDown(cellFor(el, 'r1', 1));
     press(el, 'Enter');
-    input = q(el, 'input.cell-input') as HTMLInputElement;
+    input = q(el, `input${S.cellInput}`) as HTMLInputElement;
     input.value = '=A1*10';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     // A1 in the sorted view is r4, whose value is 1
@@ -103,7 +104,7 @@ describe('custom element stable references', () => {
     expect(cellFor(el, 'r1', 1).textContent).toContain('10');
     mouseDown(cellFor(el, 'r1', 1));
     press(el, 'Enter');
-    input = q(el, 'input.cell-input') as HTMLInputElement;
+    input = q(el, `input${S.cellInput}`) as HTMLInputElement;
     const desc = el.gridEngine.getState().visibleRows.map((r) => String(r.id));
     expect(input.value).toBe(`=A${desc.indexOf('r4') + 1}*10`);
   });
@@ -113,7 +114,7 @@ describe('custom element stable references', () => {
     el.gridEngine.setSortModel([{ colKey: 'a', direction: 'asc' }]);
     mouseDown(cellFor(el, 'r2', 1));
     press(el, 'Enter');
-    const input = q(el, 'input.cell-input') as HTMLInputElement;
+    const input = q(el, `input${S.cellInput}`) as HTMLInputElement;
     input.value = '=SUM(A:A)';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(String(el.gridEngine.getRowById('r2')?.data.b)).toBe('=SUM([*|a]:[*|a])');
