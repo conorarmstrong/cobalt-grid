@@ -142,6 +142,8 @@ export const zh: LocalePack = {
   announceEdited: '{col} 已设为 {value}',
   announceEmptyValue: '空',
   announceCellsChanged: '已更改 {n} 个单元格',
+  announcePasted: '已粘贴 {n} 个单元格',
+  announceFilled: '已填充 {n} 个单元格',
   announceUndone: '已撤销',
   announceRedone: '已重做',
   announceSelection: '已选择 {n} 个单元格，{rows} 行 × {cols} 列',

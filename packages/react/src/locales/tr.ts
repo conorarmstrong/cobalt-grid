@@ -142,6 +142,8 @@ export const tr: LocalePack = {
   announceEdited: '{col} değeri {value} olarak ayarlandı',
   announceEmptyValue: 'boş',
   announceCellsChanged: '{n} hücre değiştirildi',
+  announcePasted: '{n} hücre yapıştırıldı',
+  announceFilled: '{n} hücre dolduruldu',
   announceUndone: 'Geri alındı',
   announceRedone: 'Yinelendi',
   announceSelection: '{n} hücre seçildi, {rows} x {cols}',

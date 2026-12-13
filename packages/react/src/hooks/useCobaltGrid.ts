@@ -125,6 +125,8 @@ export interface PasteOptions {
   addRows?: boolean;
   /** Called with the cells that would change. Nothing is written. */
   preview?: (changes: PreviewChange[]) => void;
+  /** A blank pasted cell leaves the cell under it as it is, instead of clearing it */
+  skipBlanks?: boolean;
 }
 
 const previewOf = <T>(e: PendingCellEdit<T> & { rowIndex: number; colIndex: number }): PreviewChange => ({
@@ -229,7 +231,7 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
    */
   applyEdits: (changes: { rowId: RowId; colKey: ColumnKey; value: unknown }[], options?: ApplyEditsOptions) => CellEditsResult;
   /** Fills a range. The result counts cells left out by `onBeforeCellChange` or `invalidEdits` as `skipped`. */
-  applySmartFill: (sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void) => PasteResult;
+  applySmartFill: (sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void, copy?: boolean) => PasteResult;
   /**
    * Reads a rectangular range of cell values from the visible rows and columns as a 2D array.
    * Evaluates formulas by default; pass `{ raw: true }` for stored/formula text or
@@ -933,16 +935,23 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   }, [commitCellEdits, flowRevert]);
 
   const fillNow = useCallback(
-    (computeSmartFill: NonNullable<ReturnType<typeof fillPart.get>>['computeSmartFill'], sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void): PasteResult => {
+    (computeSmartFill: NonNullable<ReturnType<typeof fillPart.get>>['computeSmartFill'], sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void, copy?: boolean): PasteResult => {
       const s = engine.getState();
       const operation = fillOperationRef.current;
-      const rule: FillRule | undefined = operation
+      // Copy mode repeats the source cells without a series. A formula is left to the built-in fill, which shifts its references.
+      const copyRule: FillRule | undefined = copy
+        ? (c) => {
+            const v = c.values[((c.index % c.values.length) + c.values.length) % c.values.length];
+            return typeof v === 'string' && v.startsWith('=') ? undefined : v;
+          }
+        : undefined;
+      const rule: FillRule | undefined = copyRule ?? (operation
         ? (c) => {
             const row = s.visibleRows[c.rowIndex];
             const column = s.visibleColumns[c.colIndex];
             return row && column ? operation({ ...c, row, column }) : undefined;
           }
-        : undefined;
+        : undefined);
       // Source values and targets come from the same live snapshot
       const readRaw = (rowIndex: number, colIndex: number): unknown => {
         const row = s.visibleRows[rowIndex];
@@ -1002,10 +1011,10 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   // The smart fill is a part that loads on its own. Called before it has arrived, this waits for it
   // and then fills once, and returns nothing applied. The grid's own fills wait for the part first.
   const applySmartFill = useCallback(
-    (sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void): PasteResult => {
+    (sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void, copy?: boolean): PasteResult => {
       const part = fillPart.get();
-      if (part) return fillNow(part.computeSmartFill, sourceRange, targetRange, preview);
-      fillPart.load().then((p) => fillNow(p.computeSmartFill, sourceRange, targetRange, preview), () => undefined);
+      if (part) return fillNow(part.computeSmartFill, sourceRange, targetRange, preview, copy);
+      fillPart.load().then((p) => fillNow(p.computeSmartFill, sourceRange, targetRange, preview, copy), () => undefined);
       return { applied: 0, skipped: 0, unparsed: 0 };
     },
     [fillNow]
@@ -1111,6 +1120,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         const draft = drafts[newIndex] === row ? newIndex : undefined;
         const target: GridRow<T> = row;
         rowCells.forEach((pasted, dc) => {
+          if (paste.skipBlanks && pasted === '') return;
           const col = s.visibleColumns[startColIndex + dc];
           if (!col || col.pasteable === false || !isEditable(col, target, s)) {
             result.skipped++;

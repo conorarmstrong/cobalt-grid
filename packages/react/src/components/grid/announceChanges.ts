@@ -47,6 +47,8 @@ export function useAnnounceChanges<T>({ say, t, columns, ranges }: Options<T>) {
       const tt = tRef.current;
       if (source === 'undo') speak(tt('announceUndone'));
       else if (source === 'redo') speak(tt('announceRedone'));
+      else if (source === 'paste') speak(tt('announcePasted', { n: changes.length }));
+      else if (source === 'fill') speak(tt('announceFilled', { n: changes.length }));
       else if (changes.length === 1) {
         const c = changes[0];
         const col = columnsRef.current().find((x) => x.key === c.colKey);

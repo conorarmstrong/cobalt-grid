@@ -142,6 +142,8 @@ export const ru: LocalePack = {
   announceEdited: 'В столбце {col} установлено значение {value}',
   announceEmptyValue: 'пусто',
   announceCellsChanged: 'Изменено ячеек: {n}',
+  announcePasted: 'Вставлено ячеек: {n}',
+  announceFilled: 'Заполнено ячеек: {n}',
   announceUndone: 'Отменено',
   announceRedone: 'Повторено',
   announceSelection: 'Выбрано ячеек: {n}, {rows} на {cols}',
