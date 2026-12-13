@@ -14,6 +14,9 @@ const probe = q.get('probe') === '1';
 const strict = q.get('strict') === '1';
 const bridge = q.get('bridge') === 'cell' ? 'cell' : 'row';
 
+// An app that draws with the shared body asks for its part before it builds its data, so the download overlaps that work
+const partLoad = impl === 'dom' ? import('../../packages/react/src/components/lazyParts').then((m) => m.domBodyPart.load()) : null;
+
 const rows: Rec[] = makeRows();
 const columns = makeColumns(variant);
 
@@ -37,5 +40,5 @@ const grid =
 (window as unknown as { __ready: number }).__ready = performance.now();
 const mount = () => createRoot(document.getElementById('root')!).render(strict ? <React.StrictMode>{grid}</React.StrictMode> : grid);
 // An app that draws with the shared body loads its part first, as one that renders on a server must, so the first draw is the shared body's
-if (impl === 'dom') void import('../../packages/react/src/components/lazyParts').then((m) => m.domBodyPart.load()).then(mount);
+if (partLoad) void partLoad.then(mount);
 else mount();

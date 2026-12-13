@@ -1,7 +1,7 @@
 import { formatCellValue, getCellValue, type GridRow, type RowId } from '@cobalt-grid/core';
 import { drawnScale, toLogicalScrollLeft, toNativeScrollLeft } from '@cobalt-grid/core/internal';
 import type { FeatureContext, FeatureHooks, FeatureRef, RenderFeature } from './contracts/feature.js';
-import type { CellParams } from './contracts/model.js';
+import type { CellModel, CellParams } from './contracts/model.js';
 import {
   Dirty,
   type CellHit,
@@ -144,6 +144,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   // ---------- state ----------
   let dirty: DirtyMask = Dirty.DATA | Dirty.ROWS | Dirty.COLUMNS | Dirty.SELECTION | Dirty.EDIT | Dirty.SIZE | Dirty.OPTIONS | Dirty.SCROLL;
   let painting = false;
+  /** When the adapter asked to defer the first paint: 1 until the containers are drawn, 2 until the rows are, then 0. The rows come in the next frame. */
+  let shell = input.deferFirstPaint ? 1 : 0;
   let rafId = 0;
   let sortTimer: ReturnType<typeof setTimeout> | 0 = 0;
   /** The rows are in the DOM, but not in the order of their index: a fast scroll left them */
@@ -261,6 +263,10 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   };
   /** Paints now, unless a dispatch is running, which flushes once at the end */
   const paintSoon = () => {
+    if (shell > 0) {
+      schedule();
+      return;
+    }
     if (depth > 0 || painting) return;
     paint();
   };
@@ -371,7 +377,11 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
 
       // ----- write
       const toggled = writeContainers(layout, scale, state);
-      const items = range.items;
+      const drawShell = shell === 1;
+      // The containers were drawn and read before the rows, so the first frame of rows does not force a layout after them
+      const afterShell = shell === 2;
+      shell = drawShell ? 2 : 0;
+      const items = drawShell ? [] : range.items;
       const count = slotCountFor(items.length);
       const pcx = patchContext(false);
       const fast = fastFrame(menv, layout, state, colStart, colEnd);
@@ -426,7 +436,12 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       bindPinned(menv, state, 'pinnedTop', state.pinnedTopRows, pinnedTopEl);
       bindPinned(menv, state, 'pinnedBottom', state.pinnedBottomRows, bottomEl);
       writeHost(geo);
-      if ((toggled || frame === 0) && readChrome()) mark(Dirty.SIZE);
+      if ((toggled || (frame === 0 && !afterShell)) && readChrome()) mark(Dirty.SIZE);
+      if (drawShell) {
+        // Only the containers are drawn. The rows come in the next frame, so a layout the adapter forces now does not cover them.
+        dirty |= wasDirty;
+        return;
+      }
 
       // ----- after
       slots?.flush();
@@ -500,6 +515,10 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       fastCols[ci] = !wantsSlot && col.dataType !== 'boolean' && !(col as { rowHeader?: boolean }).rowHeader;
     }
     const last = menv.rects[menv.rects.length - 1];
+    const shared = new Map<number, CellModel>();
+    const activeRow = state.activeCell ? state.activeCell.rowIndex : -1;
+    const editRow = state.editingCell ? state.editingCell.rowIndex : -1;
+    const fillRow = opts.fillHandle && last ? last.r1 : -1;
     return {
       layout,
       options: opts,
@@ -513,7 +532,18 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       fast: fastCols,
       fillRow: opts.fillHandle && last ? last.r1 : -1,
       fillCol: last ? last.c1 : -1,
-      modelCell: (row, ri, ci) => buildCellModel(menv, row, ri, ci),
+      modelCell: (row, ri, ci) => {
+        // The model of a framework cell does not depend on its row, unless the cell is active, edited, in a range or holds the fill handle.
+        // The frame has no hooks and no change marks, so one model is shared by every row of the frame.
+        const shareable = menv.rects.length === 0 && ri !== activeRow && ri !== editRow && ri !== fillRow;
+        if (shareable) {
+          const hit = shared.get(ci);
+          if (hit) return hit;
+        }
+        const m = buildCellModel(menv, row, ri, ci);
+        if (shareable && m.content.kind === 'slot') shared.set(ci, m);
+        return m;
+      },
       utility: (row, ri) => buildUtilityCells(menv, row, ri),
     };
   }
@@ -969,6 +999,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
 
   rebuildHooks();
   // The first paint reads the chrome after it has been attached, so a second one may follow at once
-  for (let i = 0; i < 3 && dirty && !destroyed; i++) paint();
+  if (shell === 1) paint();
+  else for (let i = 0; i < 3 && dirty && !destroyed; i++) paint();
   return view;
 }

@@ -135,6 +135,8 @@ export interface GridViewInput<T> {
   overlayRoot?: Node;
   /** true: the view adds native listeners (element). false: the adapter calls `dispatch` (React). */
   listen: boolean;
+  /** true: the first paint runs in the next animation frame, before the browser paints, not before `createGridView` returns. An adapter that measures its host right after creating the view uses it, so the measure does not force a layout of the drawn rows. */
+  deferFirstPaint?: boolean;
   callbacks: GridViewCallbacks<T>;
   /** Eager modules or lazy references. The order in the array is the hook order. */
   features: ReadonlyArray<RenderFeature<T> | FeatureRef<T>>;
