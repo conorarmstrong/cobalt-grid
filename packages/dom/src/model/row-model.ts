@@ -19,7 +19,7 @@ function kindOf<T>(row: GridRow<T>, zone: RowZone): RowKind {
  * The cells of a row, in DOM order: leading utility cells, pinned left, the centre columns in range, pinned right, trailing utility cells.
  * The columns the span hooks cover are left out, and a span origin outside the range is drawn when it reaches into it.
  */
-function cellsOf<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, kind: 'data' | 'loading' | 'group' | 'total'): CellModel[] {
+function cellsOf<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, kind: 'data' | 'loading' | 'group' | 'total', pinned: boolean): CellModel[] {
   const { layout } = env;
   const n = layout.columns.length;
   const out: CellModel[] = [];
@@ -30,7 +30,7 @@ function cellsOf<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, kind: 'data' 
       if (span) break;
     }
     if (span?.covered) return;
-    const m = buildCellModel(env, row, ri, ci, kind);
+    const m = buildCellModel(env, row, ri, ci, kind, pinned);
     if (span && (span.colSpan > 1 || span.rowSpan > 1)) {
       m.span = { colSpan: span.colSpan, rowSpan: span.rowSpan };
       let width = layout.widths[ci];
@@ -78,7 +78,8 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
   if (kind === 'group') cls.push('cg-row-group');
   if (kind === 'total') cls.push('cg-row-total', `cg-row-total-${row.total}`);
 
-  const aria = env.ariaBase + ri + (zone === 'pinnedBottom' ? env.state.visibleRows.length + env.state.pinnedTopRows.length : zone === 'body' ? env.state.pinnedTopRows.length : 0);
+  // As the React grid numbers them: the body rows follow the header, and the pinned rows have no number of their own
+  const aria = env.ariaBase + ri;
   const written = writer?.model(row, ri) ?? null;
   const keepCells = written ? written.keepCells : true;
   const cellKind = kind === 'loading' ? 'loading' : kind === 'group' ? 'group' : kind === 'total' ? 'total' : 'data';
@@ -99,7 +100,7 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
     height,
     centerWidth: layout.centerWidth,
     body: written?.body ?? null,
-    cells: keepCells ? cellsOf(env, row, ri, cellKind) : [],
+    cells: keepCells ? cellsOf(env, row, ri, cellKind, pinnedZone) : [],
     utility: keepCells ? buildUtilityCells(env, row, ri) : [],
     key: '',
   };

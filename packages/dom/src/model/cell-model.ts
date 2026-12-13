@@ -120,7 +120,7 @@ function checkbox(col: ColumnDef<unknown>, value: unknown): VNode {
  * The model of one data cell. Feature hooks run in feature order after the core model is built: `cellContent` picks the content,
  * then every `cellModel` hook decorates the cell and returns a key part.
  */
-export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, ci: number, rowKind: 'data' | 'loading' | 'group' | 'total' = 'data'): CellModel {
+export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, ci: number, rowKind: 'data' | 'loading' | 'group' | 'total' = 'data', pinned = false): CellModel {
   const { layout, state, options } = env;
   const col = layout.columns[ci];
   const zone = zoneName(layout, ci);
@@ -145,7 +145,8 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
   if (align === 'right') cls.push('cg-cell-right');
   else if (align === 'center') cls.push('cg-cell-center');
 
-  const value = options.cellValue ? options.cellValue(ri, ci) : getCellValue(row, col);
+  // A pinned row is not in the visible rows, so the adapter's evaluated value does not apply to it
+  const value = options.cellValue && !pinned ? options.cellValue(ri, ci) : getCellValue(row, col);
   const formatted = formatCellValue(value, row, col);
   const params: CellParams<T> = { value, formattedValue: formatted, row, column: col, rowIndex: ri, colIndex: ci, context: options.context };
 
@@ -153,7 +154,7 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
     'aria-colindex': String(ci + 1),
     id: isActive ? `${options.gridId}-active` : undefined,
     'aria-selected': isActive ? 'true' : undefined,
-    'data-ci': String(ci),
+    'data-ci': pinned ? undefined : String(ci),
     'data-col-key': options.testIds ? col.key : undefined,
   };
   const style: CellModel['style'] = { width: layout.widths[ci] };
@@ -175,7 +176,7 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
       env.contentBuilders.set(col.key, builder);
     }
     if (builder) content = builder.build(params, true);
-    else if (col.dataType === 'boolean') content = { kind: 'nodes', nodes: [checkbox(col as ColumnDef<unknown>, value)] };
+    else if (col.dataType === 'boolean') content = pinned ? { kind: 'text', text: value ? '\u2713' : '' } : { kind: 'nodes', nodes: [checkbox(col as ColumnDef<unknown>, value)] };
     else content = { kind: 'text', text: formatted };
   }
 

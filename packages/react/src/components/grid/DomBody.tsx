@@ -81,6 +81,7 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.pinChoosable) return 'rowPinning: the pinned row menu (step 5)';
   if (f.rowSpacing) return 'rowSpacing: gaps between rows (step 5)';
   if (f.draft) return 'draftRow: the draft row (step 5)';
+  if (rowCtx.renderFullWidthRow || rowCtx.isFullWidthRow || rowCtx.renderGroupRowFull || rowCtx.renderDetailRow) return 'fullWidth: full-width rows and detail panels (step 5)';
   if (f.customSelect) return 'rowSelect: custom checkbox cells (step 5)';
   if (f.selectable) return 'rowSelect: isRowSelectable (step 5)';
   const pc = state.pendingChanges;

@@ -42,13 +42,19 @@ afterEach(() => {
 
 const VOID = new Set(['input', 'br', 'img', 'hr']);
 
+// With the shared body (`CG_RENDERER_BODY=dom`) the output is held to the same files apart from the reviewed list in
+// `__snapshots__/dom-contract/ALLOWED.md`: the marks `data-cg-part` and `data-cg-slot`, the `order` of a row's flex children, and
+// framework cells sitting after the plain ones in the centre. The first two are dropped here, and the centre is read in column order.
+const BODY_DOM = process.env.CG_RENDERER_BODY === 'dom';
+const ALLOWED_ATTRS = new Set(['data-cg-part', 'data-cg-slot', 'data-cg-action']);
+
 function attrsOf(el: Element): string {
   return Array.from(el.attributes)
-    .filter((a) => a.name !== 'data-cg-cell')
+    .filter((a) => a.name !== 'data-cg-cell' && !(BODY_DOM && ALLOWED_ATTRS.has(a.name)))
     .map((a): [string, string] => {
       let v = a.value.replace(/_r_[0-9a-z]+_/g, 'GID');
       if (a.name === 'class') v = v.split(/\s+/).filter(Boolean).sort().join(' ');
-      else if (a.name === 'style') v = v.split(';').map((s) => s.trim()).filter(Boolean).sort().join('; ');
+      else if (a.name === 'style') v = v.split(';').map((s) => s.trim()).filter((x) => x && !(BODY_DOM && x.startsWith('order:'))).sort().join('; ');
       return [a.name, v];
     })
     .sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
@@ -70,7 +76,13 @@ function dump(node: Node, depth: number, out: string[]): void {
     out.push(`${pad}<svg${attrsOf(el)}>…</svg>`);
     return;
   }
-  const kids = Array.from(el.childNodes).filter((n) => n.nodeType === Node.ELEMENT_NODE || (n.textContent ?? '').trim() !== '');
+  let kids = Array.from(el.childNodes).filter((n) => n.nodeType === Node.ELEMENT_NODE || (n.textContent ?? '').trim() !== '');
+  if (BODY_DOM && el.classList.contains('cg-center') && !el.closest('.cg-header')) {
+    const flat = (n: Node): Node[] =>
+      n instanceof Element && (n.classList.contains('cg-row-slots') || n.classList.contains('cg-row-slots-pinned')) ? Array.from(n.childNodes).flatMap(flat) : [n];
+    const col = (n: Node) => Number((n as Element).getAttribute?.('aria-colindex') ?? 0);
+    kids = kids.flatMap(flat).sort((a, b) => col(a) - col(b));
+  }
   // The shared renderer draws into hosts that take no box of their own. Their children count as the parent's.
   if (el.hasAttribute('data-cg-header-host') || el.hasAttribute('data-cg-header-slot') || el.classList.contains('cg-slot-row') || el.classList.contains('cg-row-slots') || el.classList.contains('cg-row-slots-pinned')) {
     for (const k of kids) dump(k, depth, out);

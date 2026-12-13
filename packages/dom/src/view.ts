@@ -337,7 +337,6 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       const ariaBase = opts.hideHeader ? 1 : layout.bandRows + 2;
       if (wasDirty & Dirty.COLUMNS || wasDirty & Dirty.OPTIONS || wasDirty & Dirty.FEATURES) contentBuilders = new Map();
       const menv = createModelEnv({ engine, options: opts, layout, scale, colStart, colEnd, hooks, slots, renderCell, ariaBase, contentBuilders });
-      const pinnedSlots = slots !== undefined && columnsWithSlots(layout, slots);
       const stamp = `${epoch}${SEP}${colStart}${SEP}${colEnd}${SEP}${scale.rebase}${SEP}${layout.totalWidth}`;
 
       // ----- write
@@ -351,7 +350,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         const row = state.visibleRows[item.index];
         if (!row) continue;
         const rec = acquire(`${kindKey(row)}:${item.index % count}`, kindKey(row));
-        bindRow(rec, menv, row, item.index, stamp, pinnedSlots, pcx);
+        bindRow(rec, menv, row, item.index, stamp, pcx);
         order.push(rec);
         used.add(rec);
       }
@@ -367,7 +366,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         if (!row) continue;
         const rec = acquire(`keep:${ri}`, kindKey(row));
         rec.keep = true;
-        bindRow(rec, menv, row, ri, stamp, pinnedSlots, pcx);
+        bindRow(rec, menv, row, ri, stamp, pcx);
         order.push(rec);
         used.add(rec);
         extra = true;
@@ -386,8 +385,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       }
       bound = order;
       syncChildren(rowsEl, order.map((r) => r.el));
-      bindPinned(menv, state, 'pinnedTop', state.pinnedTopRows, pinnedTopEl, pinnedSlots);
-      bindPinned(menv, state, 'pinnedBottom', state.pinnedBottomRows, bottomEl, pinnedSlots);
+      bindPinned(menv, state, 'pinnedTop', state.pinnedTopRows, pinnedTopEl);
+      bindPinned(menv, state, 'pinnedBottom', state.pinnedBottomRows, bottomEl);
       writeHost(geo);
       if ((toggled || frame === 0) && readChrome()) mark(Dirty.SIZE);
 
@@ -441,12 +440,6 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     };
   }
 
-  function columnsWithSlots(layout: ColumnLayout<T>, host: NonNullable<typeof slots>): boolean {
-    for (let ci = 0; ci < layout.leftCount; ci++) if (host.wantsCell('cell', layout.columns[ci]) || host.wantsEditor(layout.columns[ci])) return true;
-    for (let ci = layout.centerEnd; ci < layout.columns.length; ci++) if (host.wantsCell('cell', layout.columns[ci]) || host.wantsEditor(layout.columns[ci])) return true;
-    return false;
-  }
-
   function indexOfRow(rows: GridRow<T>[], id: RowId): number {
     for (let i = 0; i < rows.length; i++) if (rows[i].id === id) return i;
     return -1;
@@ -466,9 +459,19 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     return rec;
   }
 
-  function bindRow(rec: RowRec<T>, menv: ModelEnv<T>, row: GridRow<T>, ri: number, stamp: string, ordered: boolean, pcx: PatchContext<T>): void {
+  /** A pinned cell the framework draws sits in the row's second host, so the row's flex children are ordered by column */
+  function needsOrder(m: ReturnType<typeof buildRowModel>, pcx: PatchContext<T>): boolean {
+    for (const c of m.cells) {
+      if (c.zone === 'center') continue;
+      if (c.content.kind === 'slot' || (c.content.kind === 'editor' && pcx.editorSlot(c.ci))) return true;
+    }
+    return false;
+  }
+
+  function bindRow(rec: RowRec<T>, menv: ModelEnv<T>, row: GridRow<T>, ri: number, stamp: string, pcx: PatchContext<T>): void {
     if (rec.ri === ri && rec.row === row && rec.stamp === stamp && rec.model !== null) return;
     const m = buildRowModel(menv, row, ri);
+    const ordered = needsOrder(m, pcx);
     if (ordered) applyOrder(m, rec, geo!.layout);
     else if (rec.centerOrder) {
       rec.center.style.removeProperty('order');
@@ -501,7 +504,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     m.key += `${SEP}ordered${layout.leftCount}`;
   }
 
-  function bindPinned(menv: ModelEnv<T>, state: ReturnType<typeof engine.getState>, zone: RowZone, rows: GridRow<T>[], container: HTMLElement, ordered: boolean): void {
+  function bindPinned(menv: ModelEnv<T>, state: ReturnType<typeof engine.getState>, zone: RowZone, rows: GridRow<T>[], container: HTMLElement): void {
     const list: Array<RowRec<T>> = [];
     const keep = new Set<string>();
     const pcx = patchContext(true);
@@ -516,7 +519,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       const stamp = `${epoch}${SEP}${menv.colStart}${SEP}${menv.colEnd}${SEP}${menv.layout.totalWidth}${SEP}${i}`;
       if (rec.row !== row || rec.stamp !== stamp || rec.model === null) {
         const m = buildRowModel(menv, row, i, zone);
-        if (ordered) applyOrder(m, rec, menv.layout);
+        if (needsOrder(m, pcx)) applyOrder(m, rec, menv.layout);
         rec.ri = i;
         rec.row = row;
         rec.stamp = stamp;
