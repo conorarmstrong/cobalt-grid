@@ -23,23 +23,6 @@ export type ShortcutKeys = string | string[] | false;
 
 export type KeyboardShortcuts = Partial<Record<ShortcutAction, ShortcutKeys>>;
 
-/** What each action uses when it is not in `keyboardShortcuts`. Listed for the docs; the grid's own handling does not read this. */
-export const DEFAULT_SHORTCUTS: Record<ShortcutAction, string[]> = {
-  undo: ['Mod+Z'],
-  redo: ['Mod+Shift+Z', 'Mod+Y'],
-  selectAll: ['Mod+A'],
-  find: ['Mod+F'],
-  fillDown: ['Mod+D'],
-  // Off until the app sets a key, so the browser keeps Ctrl+R
-  fillRight: [],
-  fillLeft: [],
-  fillUp: [],
-  startEdit: ['Enter', 'F2'],
-  clearCells: ['Delete', 'Backspace'],
-  contextMenu: ['ContextMenu', 'Shift+F10'],
-  columnMenu: ['Alt+ArrowDown'],
-};
-
 interface Combo {
   mod: boolean;
   shift: boolean;

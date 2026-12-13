@@ -47,10 +47,6 @@ export function measureRowFromDom<T>(rowEl: HTMLElement, ctx: RowMeasureContext<
   return out.size > 0 ? out : null;
 }
 
-export interface AutoRowHeightScale {
-  bodyViewHeight: number;
-}
-
 export interface UseAutoRowHeightOptions<T> {
   engine: GridEngine<T>;
   rows: GridRow<T>[];
