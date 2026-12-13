@@ -1,6 +1,6 @@
 {
   "name": "cobalt_grid_dash",
-  "version": "1.6.5",
+  "version": "1.7.0",
   "description": "Cobalt Grid as a Dash component",
   "main": "build/index.js",
   "license": "MIT"

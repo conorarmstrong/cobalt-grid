@@ -13,7 +13,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Area | State |
 | --- | --- |
 | Release | 1.7.0. Not on npm. |
-| Tests | About 6,600 unit and component tests in jsdom, run in three time zones in CI, about 820 Playwright tests across three browsers, 119 protocol conformance checks and the reference servers' own tests. |
+| Tests | About 6,680 unit and component tests in jsdom, run in three time zones in CI, 855 Playwright tests across three browsers, 119 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes nothing until an npm token is set. |
 | Packages | Thirteen, ESM only: core, dom, react, web-components, vue, svelte, solid, preact, lit, angular, sync, codemod and mcp. The custom element also ships as one bundled file. |
 | Renderers | The React grid is complete. The custom element has its own virtualised body and lacks some React features, listed in [Not in the element](docs/API.md#not-in-the-element). Both draw the header with the shared renderer in `@cobalt-grid/dom`. The shared body is item 3.9. |

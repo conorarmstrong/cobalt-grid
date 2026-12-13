@@ -197,7 +197,7 @@ Scheduling views:
 
 Packages:
 
-- `@cobalt-grid/dom`: the framework-free renderer package. It has the stylesheet parts, shared column layout and row scale maths, and the shared header renderer (model, DOM writer, gestures, slots and lazy features). It joins the lockstep release.
+- `@cobalt-grid/dom`: the framework-free renderer package. It has the stylesheet parts, shared column layout and row scale maths, the shared header renderer (model, DOM writer, gestures, slots and lazy features), a small static header writer, and the internal body renderer contracts. It joins the lockstep release.
 
 ### Changed
 
@@ -208,7 +208,7 @@ Packages:
 - First-load sizes are held by budgets in `scripts/size-budget.json`. Feature code loads on demand, and the size pass trimmed first-load code for the new features.
 - Shared controllers in core. The edit gate, edit commit, clipboard keys and header navigation moved out of `useCobaltGrid` and the element into framework-free controllers. `useCobaltGrid` and the element's edit code are thin adapters.
 - Merge walking, listener sets, pinned cell styles, `columnStepForKey` and `escapeHtml` are each written once. The starter configs have one master copy, and `check-starters` fails on drift.
-- The element draws its header with the shared renderer, as its own lazy part. It gains multi-level group headers, check-all, header summaries and floating filter clear buttons, and its edit commit gate matches the React grid.
+- The element draws its header with the shared renderer. Column titles, sort marks and widths draw with the first rows. Resizing, reordering, menus and floating filters load just after. It gains multi-level group headers, check-all, header summaries and floating filter clear buttons, and its edit commit gate matches the React grid.
 - An internal `__renderer` option mounts the shared header in the React grid. It is not public and not the default. The shared body and the default switch are planned for 2.0.0.
 - One-off test files (`review-*`, `*fixes*`, `grok-*`, `audit-*`, `stage*`) are folded into the feature test files, and every assertion is kept.
 - The demo code regions the website shows are marked.
