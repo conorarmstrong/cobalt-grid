@@ -1,4 +1,5 @@
 // The column menu, the columns panel and the filter panel, with their rules. This is its own download, which loads when the grid is first used.
+import './locale-late.js';
 export { MenuController } from './menu.js';
 
 export const MENU_CSS = `

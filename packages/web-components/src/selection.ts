@@ -1,3 +1,4 @@
+import './locale-late.js';
 import type { CellAddress, CellRange, GridState } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import { columnStepForKey } from './column-rules.js';

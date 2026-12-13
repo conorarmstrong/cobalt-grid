@@ -1,3 +1,4 @@
+import './locale-late.js';
 import type { ColumnDef, GridRow } from '@cobalt-grid/core';
 import { el } from './dom.js';
 import type { Translate } from './locale.js';

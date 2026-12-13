@@ -1,5 +1,6 @@
 // The menus and the formula bar. This module loads the first time one is wanted, so a grid that
 // shows neither does not pay for it.
+import './locale-late.js';
 import { colIndexToLetter, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
 import { writeClipboardText } from '@cobalt-grid/core/internal';
 import { coerceEditValue } from './editor-coerce.js';

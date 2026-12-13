@@ -1,4 +1,5 @@
 // The pagination bar, with its rules. It loads the first time a grid turns pagination on.
+import './locale-late.js';
 export { Pager } from './pager.js';
 
 export const PAGER_CSS = `

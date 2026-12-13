@@ -1,3 +1,4 @@
+import './locale-late.js';
 export { HeaderNav, type HeaderNavHooks } from './header-nav.js';
 export { GroupPanel } from './group-panel.js';
 
