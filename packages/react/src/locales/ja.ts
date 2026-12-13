@@ -142,6 +142,8 @@ export const ja: LocalePack = {
   announceEdited: '{col} を {value} に設定しました',
   announceEmptyValue: '空',
   announceCellsChanged: '{n} 個のセルを変更しました',
+  announcePasted: '{n} 個のセルを貼り付けました',
+  announceFilled: '{n} 個のセルを塗りつぶしました',
   announceUndone: '元に戻しました',
   announceRedone: 'やり直しました',
   announceSelection: '{n} 個のセルを選択中、{rows} 行 × {cols} 列',

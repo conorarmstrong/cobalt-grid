@@ -142,6 +142,8 @@ export const pl: LocalePack = {
   announceEdited: '{col} ustawiono na {value}',
   announceEmptyValue: 'puste',
   announceCellsChanged: 'Zmieniono komórek: {n}',
+  announcePasted: 'Wklejono {n} komórek',
+  announceFilled: 'Wypełniono {n} komórek',
   announceUndone: 'Cofnięto',
   announceRedone: 'Ponowiono',
   announceSelection: 'Zaznaczono komórek: {n}, {rows} na {cols}',

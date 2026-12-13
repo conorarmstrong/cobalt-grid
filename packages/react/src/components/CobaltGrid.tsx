@@ -63,7 +63,7 @@ import type { ChartModel, ChartType } from './IntegratedChart.js';
 import { useChartModels, type ChartModelsChange } from '../hooks/useChartModels.js';
 import { aiPart, chartPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, extrasPart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, editorsPart, viewModesPart } from './lazyParts.js';
 import { FilterPills } from './FilterPanels.js';
-import type { BulkAction, BulkActionName, PasteMode, RangeHighlight } from './grid/selectionExtras.js';
+import type { BulkAction, BulkActionName, PasteMode, PasteSpecial, RangeHighlight } from './grid/selectionExtras.js';
 import type { SelectionStore } from './grid/selectionTools.js';
 import type { ExportHost } from './grid/exportRun.js';
 import type { GridImportOptions, GridImportResult, ImportHost } from './grid/importRun.js';
@@ -574,6 +574,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   pasteMode?: PasteMode;
   /** The column that `pasteMode="update"` matches on, by `key`. Default: the column the paste starts in. */
   pasteKey?: string;
+  /** A blank cell in what is pasted leaves the cell under it as it is, as Skip blanks does in Excel. Default `false`. */
+  pasteSkipBlanks?: boolean;
   /**
    * A bar that shows while rows are selected. `true` gives Export and Delete. Or list the built-in
    * `'export'` and `'delete'` actions and your own `BulkAction` objects. A Clear selection button is always there.
@@ -1061,6 +1063,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     copyOutline,
     pasteMode,
     pasteKey,
+    pasteSkipBlanks,
     bulkActions,
     previewChanges,
     clipboardJson,
@@ -1843,16 +1846,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const tools = selectionToolsPart.get();
   /** Runs with the store once the part is here. The part makes the store, which the first use of it keeps. */
   const withTools = (run: (s: SelectionStore<T>) => void) => {
-    const go = (m: NonNullable<typeof tools>) => run((toolsStore.current ??= m.createStore<T>(redraw)));
+    const go = (m: NonNullable<typeof tools>) => run((toolsStore.current ??= m.createStore<T>(redraw, setAnnouncement, () => tRef.current)));
     if (selectionToolsPart.get()) go(selectionToolsPart.get()!);
     else selectionToolsPart.load().then(go, () => showNotice(tRef.current('loadFailed')));
   };
-  const store = tools && (toolsStore.current ??= tools.createStore<T>(redraw));
+  const store = tools && (toolsStore.current ??= tools.createStore<T>(redraw, setAnnouncement, () => tRef.current));
   // Works out the boxes for this draw. The rows ask the store for theirs.
   const toolMarks = store?.marks(state, rangeHighlights);
   // Read when a paste runs, so a new function each render does not remake the callback
-  const toolsRef = useRef({ withTools, pasteMode, pasteKey, previewChanges });
-  toolsRef.current = { withTools, pasteMode, pasteKey, previewChanges };
+  const toolsRef = useRef({ withTools, pasteMode, pasteKey, pasteSkipBlanks, previewChanges });
+  toolsRef.current = { withTools, pasteMode, pasteKey, pasteSkipBlanks, previewChanges };
 
   // ---------- Clipboard ----------
   // The clipboard hooks are read when they run, so a new function each render does not remake the callbacks
@@ -1898,7 +1901,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   );
 
   const pasteText = useCallback(
-    (text: string, mode?: PasteMode, at?: CellAddress) => {
+    (text: string, special?: PasteMode | PasteSpecial, at?: CellAddress) => {
       const s = stateRef.current;
       const target = at ? { start: at, end: at } : s.selectionRanges[s.selectionRanges.length - 1];
       if (!text || !target || s.readOnly) return;
@@ -1919,9 +1922,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         else if (result.skipped > 0 || result.unparsed > 0) showNotice(t('pasteNotice', result as unknown as Record<string, number>));
       };
       const { withTools: load, pasteKey, previewChanges: preview } = toolsRef.current;
-      mode ??= toolsRef.current.pasteMode;
-      // A mode or a preview is the selection tools' work
-      if ((mode && mode !== 'overwrite') || preview) load((st) => st.paste({ pasteMatrixAt, state: () => stateRef.current, pasteKey, preview: !!preview, report }, rect, matrix, mode));
+      const given: PasteSpecial = typeof special === 'string' ? { mode: special } : (special ?? {});
+      const mode = given.mode ?? toolsRef.current.pasteMode;
+      const skipBlanks = given.skipBlanks ?? toolsRef.current.pasteSkipBlanks;
+      // A mode, a transpose, skipped blanks or a preview is the selection tools' work
+      if ((mode && mode !== 'overwrite') || given.transpose || skipBlanks || preview) load((st) => st.paste({ pasteMatrixAt, state: () => stateRef.current, pasteKey, preview: !!preview, report }, rect, matrix, { mode, transpose: given.transpose, skipBlanks }));
       else report(pasteMatrixAt(rect.r0, rect.c0, matrix));
     },
     [clipboardJson, onPasteResult, pasteMatrixAt, showNotice, t]
@@ -2656,9 +2661,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   };
 
   /** Fills, after `previewChanges` has shown what would change and the user has agreed. `revert` runs if they decline. */
-  const runFill = (source: CellRange, target: CellRange, revert?: () => void) => {
-    const go = () => reportFill(applySmartFill(source, target));
-    if (previewChanges) withTools((st) => st.fill(true, (preview) => applySmartFill(source, target, preview), go, revert));
+  const runFill = (source: CellRange, target: CellRange, revert?: () => void, copy?: boolean) => {
+    const go = () => reportFill(applySmartFill(source, target, undefined, copy));
+    if (previewChanges) withTools((st) => st.fill(true, (preview) => applySmartFill(source, target, preview, copy), go, revert));
     else go();
   };
 
@@ -2677,7 +2682,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [showNotice, t]);
 
   // One listener for the life of the grid. It runs the latest closure, so a data change in mid drag cannot leave the old listener behind.
-  const endDragLatest = useRef<() => void>(() => undefined);
+  const endDragLatest = useRef<(up?: MouseEvent) => void>(() => undefined);
   const hasCellTextSelection = (): boolean => {
     if (!enableCellTextSelection || typeof window === 'undefined') return false;
     const sel = window.getSelection?.();
@@ -2686,8 +2691,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     return Boolean(vp && sel.anchorNode && vp.contains(sel.anchorNode));
   };
 
-  const endDrag = useCallback(() => endDragLatest.current(), []);
-  endDragLatest.current = () => {
+  const endDrag = useCallback((e?: Event) => endDragLatest.current(e as MouseEvent | undefined), []);
+  endDragLatest.current = (up) => {
     const mode = dragMode.current;
     dragMode.current = null;
     window.removeEventListener('mouseup', endDrag);
@@ -2699,7 +2704,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         const dst = normalizeRect(target);
         if (dst.r0 !== src.r0 || dst.r1 !== src.r1 || dst.c0 !== src.c0 || dst.c1 !== src.c1) {
           const source = fillSource.current;
-          whenFillLoaded(() => runFill(source, target, () => engine.setSelectionRanges([source])));
+          // Ctrl or Cmd held as the drag ends copies the source cells without a series
+          const copy = !!(up && (up.ctrlKey || up.metaKey));
+          whenFillLoaded(() => runFill(source, target, () => engine.setSelectionRanges([source]), copy));
         }
       }
     }
@@ -2996,6 +3003,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return;
     }
     if (sheet.onKeyDown(e)) return;
+    if (act('focusBulkBar', e.key === 'F6' && !e.shiftKey && !mod && !e.altKey)) {
+      const bar = rootRef.current?.querySelector<HTMLElement>('.cg-bulk-bar button');
+      if (bar) {
+        e.preventDefault();
+        bar.focus();
+        return;
+      }
+    }
     if (act('selectAll', mod && lower === 'a')) {
       if (rCount === 0 || cCount === 0) return;
       e.preventDefault();

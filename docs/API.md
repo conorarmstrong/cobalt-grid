@@ -199,6 +199,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `copyOutline` | `boolean` | `false` | Draws a moving outline round the cells of the last copy or cut, until Escape, a paste, an edit or a change of the rows. |
 | `pasteMode` | `PasteMode` | `'overwrite'` | What a paste does with its rows: `'overwrite'`, `'update'` or `'insert'`. See [Selection tools](#selection-tools). |
 | `pasteKey` | `string` | none | The column key that `pasteMode="update"` matches rows on. Default: the column the paste starts in. |
+| `pasteSkipBlanks` | `boolean` | `false` | A blank cell in what is pasted leaves the cell under it as it is. See [Selection tools](#selection-tools). |
 | `bulkActions` | `boolean \| (BulkActionName \| BulkAction<T>)[]` | none | A bar that shows while rows are selected. `true` gives Export and Delete. See [Selection tools](#selection-tools). |
 | `previewChanges` | `boolean` | `false` | Shows the cells a paste or fill would change, and waits for Enter or Escape before writing. |
 | `enableFind` | `boolean` | `false` | Ctrl or Cmd+F over the grid opens a find bar, and `api.find` works. See [Find](#find). |
@@ -1950,6 +1951,7 @@ The toolbar and empty-grid Clear filters buttons ask as `'filter'`. Grouping by 
 | `clearCells` | Delete, Backspace | Blank the selected cells. |
 | `contextMenu` | The Menu key, Shift + F10 | Open the cell menu. |
 | `columnMenu` | Alt + Down | Open the column menu. |
+| `focusBulkBar` | F6 | Move focus from the grid to the bulk actions bar, while the bar shows. |
 
 Write a key as modifiers and a key joined by `+`. The modifiers are Ctrl, Cmd, Meta and Mod, which all mean Ctrl or Cmd as everywhere else in the grid, then `Shift` and `Alt`. The key is a `KeyboardEvent.key` value, or a letter, not case sensitive. Space, Esc, Del, Up, Down, Left and Right are accepted as names for those keys. Modifiers must match exactly, so `'Ctrl+K'` does not fire for Ctrl + Shift + K. A set action replaces its default keys. To keep one and add another, list both. A key that has no action does nothing. Copy, cut and paste follow the browser's own clipboard events and cannot be changed here. Arrow keys, Home, End, Page Up, Page Down and Tab are steered with `navigateToNextCell`. Keys in an editor, the find bar and menus are not changed.
 
@@ -1993,7 +1995,7 @@ It is a variant of the stylesheet, not a ninth theme, so it works with all seven
 The grid has one polite live region. It says:
 
 - A sort, a filter, a rejected change and a change made by someone else, as before.
-- A cell edit: `announceEdited` names the column and the new value, cut to 60 characters. A batch, such as a paste or a fill, says `announceCellsChanged` with the count. Undo and redo say `announceUndone` and `announceRedone`.
+- A cell edit: `announceEdited` names the column and the new value, cut to 60 characters. A paste says `announcePasted` and a fill says `announceFilled`, each with the count. Other batches say `announceCellsChanged`. Undo and redo say `announceUndone` and `announceRedone`.
 - The size of a selection of more than one cell, `announceSelection`, a quarter of a second after it stops changing, so a drag does not read out every size.
 - Anything the grid shows as a notice, such as a value a validator refused or a paste that skipped cells.
 
@@ -2311,9 +2313,9 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `saveEdits` | `() => Promise<boolean>` | Passes the held cells to `onSaveEdits`. `true` when saved. `false` when the save failed or one is already running. |
 | `revertEdits` | `() => void` | Puts every held cell back as one undo step. |
 | `runCheck` | `(params: CheckEditsParams<T>, fallback: string) => Promise<string \| null>` | Runs `checkEdits`. Resolves to the refusal message or `null`. Absent without `checkEdits`. |
-| `applySmartFill` | `(sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void) => PasteResult` | Fills the target from the source. Skips non-editable cells. The fill code loads on its own when the grid is made. A call that comes before it arrives fills once it has loaded and returns all zeros. Cells refused by `onBeforeCellChange` or held back by `invalidEdits` count as `skipped`. Pass `preview` to get the cells that would change, and write none. |
+| `applySmartFill` | `(sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void, copy?: boolean) => PasteResult` | Fills the target from the source. Skips non-editable cells. The fill code loads on its own when the grid is made. A call that comes before it arrives fills once it has loaded and returns all zeros. Cells refused by `onBeforeCellChange` or held back by `invalidEdits` count as `skipped`. Pass `preview` to get the cells that would change, and write none. With `copy`, the source cells are repeated and no series is continued. A formula still has its references shifted. |
 | `copyRangeToTSV` | `(range: CellRange, includeHeaders?: boolean, guardFormulas?: boolean) => string` | Evaluated values as tab-separated text. With `guardFormulas`, a text cell that is not a formula and starts with `=` gets a leading `'`, so Excel reads it as text. Text that already starts with `'` before such a character gets one more. The grid uses this for its clipboard copy. |
-| `pasteMatrixAt` | `(startRowIndex: number, startColIndex: number, matrix: string[][], options?: PasteOptions) => PasteResult` | As `pasteTSVAt`, for text already read into rows and cells. Applies `processPasteValue` and `pasteAddsRows`. `options` is a `PasteOptions`: `rowIndexes` places each pasted row on a row on show, with -1 to skip one. `addRows` adds rows for the pasted rows that run past the last row on show, as `pasteAddsRows` does, even when that is off. `preview` is called with the `PreviewChange` list and nothing is written. |
+| `pasteMatrixAt` | `(startRowIndex: number, startColIndex: number, matrix: string[][], options?: PasteOptions) => PasteResult` | As `pasteTSVAt`, for text already read into rows and cells. Applies `processPasteValue` and `pasteAddsRows`. `options` is a `PasteOptions`: `rowIndexes` places each pasted row on a row on show, with -1 to skip one. `addRows` adds rows for the pasted rows that run past the last row on show, as `pasteAddsRows` does, even when that is off. `preview` is called with the `PreviewChange` list and nothing is written. `skipBlanks` leaves the cell under a blank pasted cell as it is. |
 | `pasteTSVAt` | `(startRowIndex: number, startColIndex: number, tsvText: string) => PasteResult` | Pastes a matrix at a position. Skips non-editable cells, group rows, detail rows and cells past the last row or column. Values are coerced by column type. Removes one leading `'` from a cell that starts with `'` and then `=`, `+`, `-` or `@`, which undoes `guardFormulas`. Returns counts of cells. |
 | `valuesForExport` | `(rows: GridRow<T>[], columns: ColumnDef<T>[]) => GridRow<T>[]` | Rows with each formula cell holding its computed value. The CSV download uses it. In positional mode a row that is not on the current page keeps its formula text. |
 | `clearRanges` | `(ranges: CellRange[], label?: string, source?: 'clear' \| 'cut') => void` | Blanks editable cells as one undoable step. `false` for boolean columns, `null` otherwise. `source` is what `onBeforeCellChange` and `onCellValueChanged` see, default `'clear'`. |
@@ -4783,11 +4785,13 @@ These are off until a prop turns them on. Their code loads the first time a grid
 
 ### Range handle
 
-`rangeHandle` puts a handle at the bottom-right corner of the selection. Dragging it over cells grows or shrinks the selection, from the active cell. It takes the place of the fill handle, so Fill stays on the keyboard keys, and it works when `readOnly` is set.
+`rangeHandle` puts a handle at the bottom-right corner of the selection. Dragging it over cells grows or shrinks the selection, from the active cell. It takes the place of the fill handle, so Fill stays on the keyboard keys, and it works when `readOnly` is set. With the keyboard, Shift with the arrow keys, Page Up and Page Down, Home and End, or Ctrl and an arrow key grows the selection the same way. A finger drags the handle as it drags the fill handle, and the handle takes its place at the end of the line in a right to left grid.
+
+The fill handle, which `enableFillHandle` shows, continues a series by default. Holding Ctrl or Cmd as the drag ends repeats the source cells without a series, as in Excel. Ctrl + D fills down, and the keys for the other three ways are set in `keyboardShortcuts`, see [Changing keys](#changing-keys). `previewChanges` holds a fill like a paste.
 
 ### Range highlights
 
-`rangeHighlights` and `api.addRangeHighlight` draw ranges in a colour, like the selection. A `RangeHighlight` is `{ id, range, color, label? }`. `range` is a `CellRange`. When an end has `rowId` or `colKey` it wins over the index, so the highlight follows the row or column through a sort or filter, and is left out while that row or column is not on show. `color` is any CSS colour. A value that could load a file, such as `url()`, is dropped. `label` is read to screen readers at the first cell. `api.addRangeHighlight` with an `id` that is already there replaces it. `api.removeRangeHighlight(id)` and `api.clearRangeHighlights()` take off those that were added by the API, and leave the prop alone.
+`rangeHighlights` and `api.addRangeHighlight` draw ranges in a colour, like the selection. A `RangeHighlight` is `{ id, range, color, label? }`. `range` is a `CellRange`. When an end has `rowId` or `colKey` it wins over the index, so the highlight follows the row or column through a sort or filter, and is left out while that row or column is not on show. `color` is any CSS colour. A value that could load a file, such as `url()`, is dropped. `label` is read to screen readers at the first cell, and does not draw. Draw your own caption from `cellStyle` or a cell renderer if you want it seen. `api.addRangeHighlight` with an `id` that is already there replaces it. `api.removeRangeHighlight(id)` and `api.clearRangeHighlights()` take off those that were added by the API, and leave the prop alone.
 
 ```tsx
 <CobaltGrid rangeHighlights={[{ id: 'late', range, color: '#e11d48', label: 'Late orders' }]} />
@@ -4806,11 +4810,18 @@ api.addRangeHighlight({ id: 'review', range, color: 'rgb(34 197 94)' });
 - `'update'` writes each pasted row into the row on show whose key column holds the same text. The key column is `pasteKey`, or the column the paste starts in. A pasted row with no match is skipped and counted in `skipped`. When the paste does not reach the key column, every row is skipped. The first row wins when two have the same key.
 - `'insert'` adds every pasted row as a new row at the end of the data, whatever is selected. `pasteAddsRows` makes the records, and without it each record is `{}`. Where `pasteAddsRows` does not work, which is server-side, grouped, tree and pivot views, the rows are skipped and counted in `skipped`.
 
-The cell menu has Paste special, with one entry for each mode, for a single paste. The same placing is open to code through `pasteMatrixAt` with `PasteOptions`.
+Two more choices change what is placed, whatever the mode:
+
+- Transpose turns the pasted rows into columns, so a copied row pastes down a column. The cell menu has it, as Paste transposed, and `pasteText` takes it as `transpose` in a `PasteSpecial`.
+- `pasteSkipBlanks` leaves the cell under a blank pasted cell as it is, so an empty cell does not clear data. The cell menu has it for a single paste as Paste, skipping blanks.
+
+The grid pastes text, so there is no choice of values or formats as in Excel. A pasted value is always written as a value.
+
+The cell menu has Paste special, with one entry for each mode and the two choices above, for a single paste. The same placing is open to code through `pasteMatrixAt` with `PasteOptions`.
 
 ### Preview before a paste or fill
 
-`previewChanges` holds a paste or fill back. A panel lists the cells that would change, with what they hold now and what they would hold, and the cells are marked in the grid. Enter applies the change and Escape cancels it. Escape after a fill drag puts the selection back as it was. A paste or fill that changes nothing is not held. The list is made before `onBeforeCellChange` and the validators run, so a cell they refuse can be shown and then skipped when the change is applied. `PreviewChange` is `{ rowIndex, colIndex, colKey, before, after }`. `after` is the value before the column reads it. A row that a paste would add has a `rowIndex` past the last row on show.
+`previewChanges` holds a paste or fill back. A panel lists the cells that would change, with what they hold now and what they would hold, and the cells are marked in the grid. Enter applies the change and Escape cancels it. Escape after a fill drag puts the selection back as it was. Tab stays inside the panel, and a cancel is read out. A paste or fill that changes nothing is not held. The list is made before `onBeforeCellChange` and the validators run, so a cell they refuse can be shown and then skipped when the change is applied. `PreviewChange` is `{ rowIndex, colIndex, colKey, before, after }`. `after` is the value before the column reads it. A row that a paste would add has a `rowIndex` past the last row on show.
 
 ### Bulk actions
 
@@ -4820,9 +4831,17 @@ The cell menu has Paste special, with one entry for each mode, for a single past
 - `'delete'` runs `api.deleteRows` on the selected ids. It is left out of a read-only grid.
 - A `BulkAction` is `{ key, label, onSelect, danger? }`. `onSelect` gets a `BulkActionParams`, `{ rows, rowIds, api }`. `rows` leaves out a row that is no longer in the grid.
 
+The bar is a toolbar. F6 in the grid moves focus to it, and the `focusBulkBar` shortcut can change the key. Left and Right move between the buttons, in the reading direction, Home and End go to the first and last, and Escape or F6 gives focus back to the grid. The buttons are at least 44 pixels square on a touch screen.
+
 ```tsx
 <CobaltGrid enableRowSelection bulkActions={['export', { key: 'archive', label: 'Archive', onSelect: ({ rowIds }) => archive(rowIds) }]} />
 ```
+
+### Screen readers, undo and direction
+
+A paste says "Pasted 3 cells" and a fill says "Filled 3 cells" through the grid's live region, and the notice for cells that were skipped is read as well. A cancelled preview is read out. Every paste and every fill is one undo step, with or without a preview, and so is a paste that adds rows. The marks, the preview and the bar follow `dir`. All the text is in `localeText` and the 15 languages of the catalogue.
+
+The props take their value as given: `rangeHighlights`, `pasteMode`, `pasteKey`, `pasteSkipBlanks`, `bulkActions`, `previewChanges`, `copyOutline` and `rangeHandle` apply on mount and when they change. None holds state the user can change, so none has a callback. `onPasteResult` reports what a paste did, and `onCellValueChanged` reports the cells of a paste or fill with the source `'paste'` or `'fill'`.
 
 ### Part-ticked tree parents
 
@@ -5256,6 +5275,9 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `pasteOverwrite` | Overwrite cells |
 | `pasteUpdate` | Update matching rows |
 | `pasteInsert` | Insert as new rows |
+| `pasteTranspose` | Paste transposed |
+| `pasteSkipBlanks` | Paste, skipping blanks |
+| `announcePreviewCancelled` | Change cancelled |
 | `previewTitle` | {count} cells will change |
 | `previewHint` | Enter to apply, Escape to cancel |
 | `previewRow` | Row |
@@ -5410,6 +5432,8 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `announceEdited` | {col} set to {value} |
 | `announceEmptyValue` | empty |
 | `announceCellsChanged` | {n} cells changed |
+| `announcePasted` | Pasted {n} cells |
+| `announceFilled` | Filled {n} cells |
 | `announceUndone` | Undone |
 | `announceRedone` | Redone |
 | `announceSelection` | {n} cells selected, {rows} by {cols} |

@@ -142,6 +142,8 @@ export const ko: LocalePack = {
   announceEdited: '{col}을(를) {value}(으)로 설정함',
   announceEmptyValue: '비어 있음',
   announceCellsChanged: '셀 {n}개 변경됨',
+  announcePasted: '셀 {n}개를 붙여넣었습니다',
+  announceFilled: '셀 {n}개를 채웠습니다',
   announceUndone: '실행 취소됨',
   announceRedone: '다시 실행됨',
   announceSelection: '셀 {n}개 선택됨, {rows}행 × {cols}열',

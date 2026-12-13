@@ -17,6 +17,16 @@ export interface RangeHighlight {
 /** How a paste places what it reads: over cells, into the rows with the same key, or as new rows. */
 export type PasteMode = 'overwrite' | 'update' | 'insert';
 
+/** One paste with its own placing. `mode` is how it places the rows, the others change what is placed. */
+export interface PasteSpecial {
+  /** Default: the grid's `pasteMode` */
+  mode?: PasteMode;
+  /** Turns the pasted rows into columns and the columns into rows */
+  transpose?: boolean;
+  /** A blank pasted cell leaves the cell under it as it is. Default: the grid's `pasteSkipBlanks`. */
+  skipBlanks?: boolean;
+}
+
 /** What a bulk action is given. */
 export interface BulkActionParams<T = Record<string, unknown>> {
   /** The selected rows. A row that is no longer in the grid is left out. */
