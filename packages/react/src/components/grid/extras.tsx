@@ -30,6 +30,8 @@ export interface ExtrasProps<T> {
 }
 
 const LINE = 16;
+/** How long a hover pop-up stays after the pointer leaves the grid, for the pointer to reach it */
+const HOVER_GRACE = 150;
 
 /** Keeps a wheel or trackpad gesture on the axis it started on. The axis frees itself 160 ms after the last event. */
 export function lockWheelAxis(el: HTMLElement): () => void {
@@ -116,10 +118,15 @@ export function GridExtras<T>(props: ExtrasProps<T>) {
   const live = useRef({ popups, emptyAreaMenu, api, t, dir });
   live.current = { popups, emptyAreaMenu, api, t, dir };
   const closeMenu = useCallback(() => setMenu(null), []);
-  const closePopup = useCallback(() => {
-    setShown(null);
-    onRequestDone();
-  }, [onRequestDone]);
+  // A pop-up the pointer opened and one `api.showPopup` asked for close on their own
+  const closeShown = useCallback(() => setShown(null), []);
+  // The pointer leaves the grid on its way to a pop-up, so a hover pop-up goes after a moment unless the pointer is on it
+  const hoverGone = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const dropHoverSoon = () => {
+    clearTimeout(hoverGone.current);
+    hoverGone.current = setTimeout(() => setShown((cur) => (cur?.hover ? null : cur)), HOVER_GRACE);
+  };
+  useEffect(() => () => clearTimeout(hoverGone.current), []);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -200,6 +207,7 @@ export function GridExtras<T>(props: ExtrasProps<T>) {
       if (unit === over) return;
       over = unit;
       clearTimeout(timer);
+      clearTimeout(hoverGone.current);
       setShown((cur) => (cur?.hover ? null : cur));
       if (unit) timer = setTimeout(() => open(unit, true), delay);
     };
@@ -208,17 +216,22 @@ export function GridExtras<T>(props: ExtrasProps<T>) {
       clearTimeout(timer);
       setShown((cur) => (cur?.hover ? null : cur));
     };
+    const onExit = () => {
+      over = null;
+      clearTimeout(timer);
+      dropHoverSoon();
+    };
     const onClick = (e: MouseEvent) => {
       if (trigger === 'click' && e.target instanceof Element) open(e.target, false);
     };
     el.addEventListener('mouseover', onOver);
-    el.addEventListener('mouseleave', onLeave);
+    el.addEventListener('mouseleave', onExit);
     el.addEventListener('scroll', onLeave, { passive: true });
     el.addEventListener('click', onClick);
     return () => {
       clearTimeout(timer);
       el.removeEventListener('mouseover', onOver);
-      el.removeEventListener('mouseleave', onLeave);
+      el.removeEventListener('mouseleave', onExit);
       el.removeEventListener('scroll', onLeave);
       el.removeEventListener('click', onClick);
     };
@@ -244,12 +257,21 @@ export function GridExtras<T>(props: ExtrasProps<T>) {
         </Popover>
       )}
       {shown && (
-        <Popover {...common} x={shown.x} y={shown.y} className="cg-popup" label={shown.label} onClose={closePopup}>
+        <Popover
+          {...common}
+          x={shown.x}
+          y={shown.y}
+          className="cg-popup"
+          label={shown.label}
+          onClose={closeShown}
+          keepFocus={shown.hover}
+          onPointerOver={shown.hover ? (inside) => (inside ? clearTimeout(hoverGone.current) : dropHoverSoon()) : undefined}
+        >
           {shown.content}
         </Popover>
       )}
       {asked && askedAt && (
-        <Popover {...common} x={askedAt.x} y={askedAt.y} className="cg-popup" label={asked.options?.label} onClose={closePopup}>
+        <Popover {...common} x={askedAt.x} y={askedAt.y} className="cg-popup" label={asked.options?.label} onClose={onRequestDone}>
           {asked.content}
         </Popover>
       )}

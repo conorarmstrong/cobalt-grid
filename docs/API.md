@@ -1625,7 +1625,7 @@ A `TitleBarAction` is `{ key, label, icon?, iconOnly?, onClick(api), disabled? }
 | `row` | `(params: { row, rowIndex, api }) => ReactNode` | Content for a row, shown over any cell that `cell` gave nothing for. |
 | `header` | `(params: HeaderPopupParams<T>) => ReactNode` | Content for a column header: `{ column, colIndex, api }`. |
 
-A pop-up sits under its target, stays inside the window, and closes on a press outside it and on Escape. Use the `click` trigger for a pop-up with buttons or links, because a hover pop-up closes when the pointer leaves the grid. For your own trigger, call `api.showPopup(target, content, { label })`. `target` is an element, or `{ x, y }` in window coordinates, and `label` names the pop-up for screen readers. `api.hidePopup()` closes it.
+A pop-up sits under its target, stays inside the window, and closes on a press outside it and on Escape. Use the `click` trigger for a pop-up with buttons or links, because a hover pop-up closes a moment after the pointer leaves the grid, unless the pointer is on the pop-up. A hover pop-up does not take focus. For your own trigger, call `api.showPopup(target, content, { label })`. `target` is an element, or `{ x, y }` in window coordinates, and `label` names the pop-up for screen readers. `api.hidePopup()` closes it.
 
 ### Menus on group rows, group headers and empty space
 
