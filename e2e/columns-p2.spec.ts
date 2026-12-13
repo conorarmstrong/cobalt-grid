@@ -11,7 +11,6 @@ test.describe('column header sizing', () => {
     await open(page);
     // The measuring code loads on demand, so the header grows once it has arrived
     await expect.poll(async () => (await header(page, 'name').boundingBox())!.height).toBeGreaterThan(50);
-    const box = (await header(page, 'name').boundingBox())!;
     // The wrapped title shows in full, on more than one line
     const label = page.locator('.cg-header-cell[data-col-key="team"] .cg-header-label');
     const lh = await label.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, width: el.scrollWidth <= el.clientWidth }));
