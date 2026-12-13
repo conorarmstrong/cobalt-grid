@@ -2084,7 +2084,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const persistRef = useRef(persistState);
   persistRef.current = persistState;
   const clearSavedState = () => panelsPart.get()?.clearSaved(persistRef.current);
-    const toolbarItemList = toolbarItems ?? defaultToolbarItems(enableFullScreen);
+  const toolbarItemList = toolbarItems ?? defaultToolbarItems(enableFullScreen);
   const statusItemList: StatusBarItem<T>[] = statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS;
   const live = useRef({ fullScreen, sideBar: sideBarControl, clearSavedState });
   live.current = { fullScreen, sideBar: sideBarControl, clearSavedState };
@@ -2372,7 +2372,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const col = stateRef.current.activeCell?.colIndex ?? 0;
       if (idx >= 0) selectCell(idx, col);
     },
-   }, extras);
+  }, extras);
   const draggingColumn = useRef<string | null>(null);
 
   const rowCtx = useRef<RowContext<T>>({} as RowContext<T>).current;
