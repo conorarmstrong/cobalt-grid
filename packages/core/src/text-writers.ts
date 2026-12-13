@@ -117,15 +117,10 @@ export interface JsonExportOptions {
   pretty?: boolean;
 }
 
-export function exportToJSON<T = Record<string, unknown>>(
-  rows: GridRow<T>[],
-  columns: ColumnDef<T>[],
-  options: JsonExportOptions = {}
-): string {
-  assertOptionsObject(options, 'exportToJSON(rows, columns, { pretty })');
-  const pretty = options.pretty ?? true;
+/** One object per exported row, keyed by column key. */
+function jsonRecords<T>(rows: GridRow<T>[], columns: ColumnDef<T>[]): Record<string, unknown>[] {
   columns = dataColumns(columns);
-  const records = rows
+  return rows
     .filter((r) => !isSkippedRow(r))
     .map((row) => {
       const obj: Record<string, unknown> = {};
@@ -135,6 +130,27 @@ export function exportToJSON<T = Record<string, unknown>>(
       }
       return obj;
     });
-  // A bigint is written as text, since JSON numbers are read back as doubles and would round it
-  return JSON.stringify(records, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v), pretty ? 2 : undefined);
+}
+
+// A bigint is written as text, since JSON numbers are read back as doubles and would round it
+const jsonValue = (_k: string, v: unknown) => (typeof v === 'bigint' ? v.toString() : v);
+
+export function exportToJSON<T = Record<string, unknown>>(
+  rows: GridRow<T>[],
+  columns: ColumnDef<T>[],
+  options: JsonExportOptions = {}
+): string {
+  assertOptionsObject(options, 'exportToJSON(rows, columns, { pretty })');
+  const pretty = options.pretty ?? true;
+  return JSON.stringify(jsonRecords(rows, columns), jsonValue, pretty ? 2 : undefined);
+}
+
+/**
+ * JSON Lines: one JSON object per line, with a line feed after each, and an empty string for no rows.
+ * The objects are the same as those of `exportToJSON`.
+ */
+export function exportToJSONL<T = Record<string, unknown>>(rows: GridRow<T>[], columns: ColumnDef<T>[]): string {
+  return jsonRecords(rows, columns)
+    .map((r) => `${JSON.stringify(r, jsonValue)}\n`)
+    .join('');
 }

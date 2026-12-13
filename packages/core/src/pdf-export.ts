@@ -209,6 +209,8 @@ export interface PdfExportOptions<T = Record<string, unknown>> {
   imageHeight?: number;
   /** Text across every page. */
   watermark?: string | PdfWatermark;
+  /** Called after each page of the table with the rows laid out and the total. */
+  onProgress?: (done: number, total: number) => void;
   /** Lay the table out right to left: the first column on the right, and text aligned to the right unless the column says otherwise. Default false. */
   rtl?: boolean;
 }
@@ -721,6 +723,7 @@ export function exportToPdfBytes<T = Record<string, unknown>>(
       draw.text.push(`BT /F1 8 Tf 1 0 0 1 ${fmt(mLeft)} ${fmt(bottom - 4)} Tm ${codec.show(note)} Tj ET`);
     }
     pages.push(draw);
+    options.onProgress?.(idx, dataRows.length);
   } while (idx < dataRows.length);
 
   if (cover) {
