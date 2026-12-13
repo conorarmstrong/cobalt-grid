@@ -92,15 +92,6 @@ export function utilityCellStyle<T>(kind: 'drag' | 'select' | 'number', layout: 
   return { width: layout.rowNumberWidth, insetInlineStart: layout.rowNumberStart };
 }
 
-/** The pinned class of a utility cell: at the start edge, or at the end edge after the right pinned columns. */
-export function utilityCellClass<T>(kind: 'drag' | 'select', layout: ColumnLayout<T>): string {
-  const right = kind === 'drag' ? layout.dragRight : layout.selectRight;
-  if (!right) return ' cg-pinned-left';
-  // The first cell of the end edge, which is the checkbox when it is there, takes the room before it when the row is wider
-  const first = layout.centerEnd === layout.columns.length && (kind === 'select' || !layout.selectRight);
-  return ` cg-pinned-right${first ? ' cg-pinned-right-first' : ''}`;
-}
-
 export function computeColumnLayout<T>(
   state: GridState<T>,
   defaultWidth: number,

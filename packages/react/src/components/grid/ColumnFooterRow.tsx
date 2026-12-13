@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { isNumericColumn, pinnedCellStyle, utilityCellClass, utilityCellStyle, type ColumnLayout } from './layout.js';
+import { isNumericColumn, pinnedCellStyle, utilityCellStyle, type ColumnLayout } from './layout.js';
 import { computeColumnFooters, type GridRow } from '@cobalt-grid/core';
 import type { CobaltGridColumn } from './GridRow.js';
 import type { Translate } from './locale.js';
@@ -82,8 +82,8 @@ export function ColumnFooterRow<T>({ layout, colStart, colEnd, rows, dataVersion
         {center}
       </div>
       {right}
-      {layout.selectRight && <div role="gridcell" className={`cg-cell cg-cell-util${utilityCellClass('select', layout)}`} style={utilityCellStyle('select', layout)} />}
-      {layout.dragRight && <div role="gridcell" className={`cg-cell cg-cell-util${utilityCellClass('drag', layout)}`} style={utilityCellStyle('drag', layout)} />}
+      {layout.selectRight && <div role="gridcell" className={`cg-cell cg-cell-util${layout.selectRight ? ' cg-pinned-right' : ' cg-pinned-left'}`} style={utilityCellStyle('select', layout)} />}
+      {layout.dragRight && <div role="gridcell" className={`cg-cell cg-cell-util${layout.dragRight ? ' cg-pinned-right' : ' cg-pinned-left'}`} style={utilityCellStyle('drag', layout)} />}
     </div>
   );
 }

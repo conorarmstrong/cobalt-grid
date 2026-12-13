@@ -4,7 +4,7 @@ import type { ColumnDef, ColumnFilter, GridEngine, GridState, SortDirection, Sor
 import { getCellValue, headerClassOf, headerStyleOf, headerTooltipOf, isCellEditable } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import { ClearButton } from './ClearButton.js';
-import { isStartHalf, utilityCellClass, utilityCellStyle, type ColumnLayout } from './layout.js';
+import { isStartHalf, utilityCellStyle, type ColumnLayout } from './layout.js';
 import type { GroupHeaderOptions } from './groupHeaders.js';
 import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
@@ -572,7 +572,7 @@ function HeaderInner<T>({
     <>
       {layout.hasRowSelect && layout.selectRight && (
         <div
-          className={`${cellClass} cg-cell-util${utilityCellClass('select', layout)}`}
+          className={`${cellClass} cg-cell-util${layout.selectRight ? ' cg-pinned-right' : ' cg-pinned-left'}`}
           role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'}
           style={utilityCellStyle('select', layout)}
         >
@@ -580,7 +580,7 @@ function HeaderInner<T>({
         </div>
       )}
       {layout.hasRowDrag && layout.dragRight && (
-        <div className={`${cellClass} cg-cell-util${utilityCellClass('drag', layout)}`} role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'} style={utilityCellStyle('drag', layout)} />
+        <div className={`${cellClass} cg-cell-util${layout.dragRight ? ' cg-pinned-right' : ' cg-pinned-left'}`} role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'} style={utilityCellStyle('drag', layout)} />
       )}
     </>
   );

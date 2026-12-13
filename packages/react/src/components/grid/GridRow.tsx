@@ -41,7 +41,6 @@ import {
   parseRowRangeKey,
   pinnedCellStyle,
   spanAwareStart,
-  utilityCellClass,
   utilityCellStyle,
   type ColumnLayout,
 } from './layout.js';
@@ -1249,10 +1248,10 @@ function GridRowInner<T>(props: GridRowProps<T>) {
   const draggableRow = layout.hasRowDrag && !isGroup && !isTotal && !pinned && (ctx.rowDraggable?.(row) ?? true);
   const dragWhole = draggableRow && ctx.dragWholeRow === true && editingCol < 0;
 
-  const dragCell = (
+  const dragCell = layout.hasRowDrag && (
     <div
       role="gridcell"
-      className={`cg-cell cg-cell-util${utilityCellClass('drag', layout)}${draggableRow ? ' cg-drag-handle' : ''}`}
+      className={`cg-cell cg-cell-util${layout.dragRight ? ' cg-pinned-right' : ' cg-pinned-left'}${draggableRow ? ' cg-drag-handle' : ''}`}
       style={utilityCellStyle('drag', layout)}
       draggable={draggableRow && !dragWhole}
       onDragStart={draggableRow && !dragWhole ? (e) => ctx.onRowDragStart(row, e) : undefined}
@@ -1264,10 +1263,10 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         : draggableRow && <Icon name="grip" size={14} />}
     </div>
   );
-  const selectCell = (
+  const selectCell = layout.hasRowSelect && (
     <div
       role="gridcell"
-      className={`cg-cell cg-cell-util${utilityCellClass('select', layout)}`}
+      className={`cg-cell cg-cell-util${layout.selectRight ? ' cg-pinned-right' : ' cg-pinned-left'}`}
       style={utilityCellStyle('select', layout)}
     >
       {(!isGroup || partial !== undefined) && !isTotal && (!pinned || ctx.pinnedChoosable?.(row)) && (() => {
@@ -1358,8 +1357,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           </span>
         </div>
       )}
-      {layout.hasRowDrag && !layout.dragRight && dragCell}
-      {layout.hasRowSelect && !layout.selectRight && selectCell}
+      {!layout.dragRight && dragCell}
+      {!layout.selectRight && selectCell}
       {layout.rowNumberWidth > 0 && (
         <div
           role="rowheader"
@@ -1391,8 +1390,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         {center}
       </div>
       {right}
-      {layout.hasRowSelect && layout.selectRight && selectCell}
-      {layout.hasRowDrag && layout.dragRight && dragCell}
+      {layout.selectRight && selectCell}
+      {layout.dragRight && dragCell}
     </div>
   );
 }

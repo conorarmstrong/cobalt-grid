@@ -10,7 +10,7 @@ import {
   type SortModelItem,
 } from '@cobalt-grid/core';
 import { setFieldValue } from '@cobalt-grid/core/internal';
-import { pinnedCellStyle, utilityCellClass, utilityCellStyle, type ColumnLayout } from './layout.js';
+import { pinnedCellStyle, utilityCellStyle, type ColumnLayout } from './layout.js';
 import type { Translate } from './locale.js';
 import type { CobaltGridRowExtrasProps } from './rowExtrasProps.js';
 
@@ -215,8 +215,8 @@ export function DraftRow<T>({ tools, engine, layout, colStart, colEnd, height, p
         {center}
       </div>
       {right}
-      {layout.selectRight && <div role="gridcell" className={`cg-cell cg-cell-util${utilityCellClass('select', layout)}`} style={utilityCellStyle('select', layout)} />}
-      {layout.dragRight && <div role="gridcell" className={`cg-cell cg-cell-util${utilityCellClass('drag', layout)}`} style={utilityCellStyle('drag', layout)} />}
+      {layout.selectRight && <div role="gridcell" className={`cg-cell cg-cell-util${layout.selectRight ? ' cg-pinned-right' : ' cg-pinned-left'}`} style={utilityCellStyle('select', layout)} />}
+      {layout.dragRight && <div role="gridcell" className={`cg-cell cg-cell-util${layout.dragRight ? ' cg-pinned-right' : ' cg-pinned-left'}`} style={utilityCellStyle('drag', layout)} />}
       {error && (
         <div className="cg-draft-error" role="alert">
           {error.message}

@@ -96,7 +96,6 @@ import {
   ValidationResult,
   isGridRow,
   type PinnedAreas,
-  type PinnedAreaSetting,
 } from './types.js';
 import { GridVirtualizer } from './virtualizer.js';
 import {
@@ -3267,12 +3266,9 @@ export class GridEngine<T = Record<string, unknown>> {
     const clean: PinnedAreas = {};
     for (const side of ['left', 'right'] as const) {
       const a = areas[side];
-      if (a && (a.collapsed || (typeof a.width === 'number' && Number.isFinite(a.width) && a.width >= 0))) {
-        clean[side] = { width: typeof a.width === 'number' && Number.isFinite(a.width) && a.width >= 0 ? a.width : null, collapsed: Boolean(a.collapsed) };
-      }
+      if (a && (a.collapsed || a.width !== null)) clean[side] = { width: a.width, collapsed: Boolean(a.collapsed) };
     }
-    const same = (x?: PinnedAreaSetting, y?: PinnedAreaSetting) => x === y || (x !== undefined && y !== undefined && x.width === y.width && x.collapsed === y.collapsed);
-    if (same(clean.left, this.#pinnedAreas.left) && same(clean.right, this.#pinnedAreas.right)) return;
+    if (JSON.stringify(clean) === JSON.stringify(this.#pinnedAreas)) return;
     this.#pinnedAreas = clean;
     this.#emit();
   }
@@ -4638,19 +4634,15 @@ export class GridEngine<T = Record<string, unknown>> {
     }
 
     if (snapshot.pinnedAreas !== undefined || (whole && !options?.only && (this.#pinnedAreas.left || this.#pinnedAreas.right))) {
-      const saved = snapshot.pinnedAreas as unknown;
       const next: PinnedAreas = {};
-      if (saved !== undefined && !isRecord(saved)) drop('pinnedAreas', 'not an object');
-      else {
-        for (const side of ['left', 'right'] as const) {
-          const a = isRecord(saved) ? saved[side] : undefined;
-          if (a === undefined) continue;
-          if (!isRecord(a) || (a.width !== null && a.width !== undefined && !(typeof a.width === 'number' && Number.isFinite(a.width) && a.width >= 0)) || (a.collapsed !== undefined && typeof a.collapsed !== 'boolean')) {
-            drop(`pinnedAreas.${side}`, 'not a width and a collapsed flag');
-          } else next[side] = { width: (a.width as number | null | undefined) ?? null, collapsed: a.collapsed === true };
-        }
-        this.setPinnedAreas(next);
+      for (const side of ['left', 'right'] as const) {
+        const a = (snapshot.pinnedAreas as Record<string, unknown> | undefined)?.[side] as { width?: unknown; collapsed?: unknown } | undefined;
+        if (a === undefined) continue;
+        const w = a?.width ?? null;
+        if (isRecord(a) && (w === null || (typeof w === 'number' && w >= 0)) && (a.collapsed === undefined || typeof a.collapsed === 'boolean')) next[side] = { width: w, collapsed: a.collapsed === true };
+        else drop(`pinnedAreas.${side}`, 'not a width and a collapsed flag');
       }
+      this.setPinnedAreas(next);
     }
 
     if (snapshot.pivot !== undefined) {

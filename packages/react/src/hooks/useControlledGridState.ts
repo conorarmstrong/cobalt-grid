@@ -129,21 +129,13 @@ function slice<T, V, P = V>(spec: SliceSpec<T, V, P>): Slice<T> {
 
 /** The grouping fields besides `columns` and `defaultExpanded` that the `grouping` prop sets. The callback does not report them. */
 const GROUPING_EXTRAS = ['groupOrder', 'groupComparator', 'groupFilter', 'groupFilterFn', 'hideSingleRowGroups', 'allowUnbalancedGroups'] as const;
-type GroupingExtras = Pick<GroupingState, (typeof GROUPING_EXTRAS)[number]>;
-type GroupingValue = CobaltGroupingChange & GroupingExtras;
+type GroupingValue = CobaltGroupingChange & Pick<GroupingState, (typeof GROUPING_EXTRAS)[number]>;
 
 /** A function in both is equal whichever it is, since the engine calls the latest one the app passed */
 function groupingEqual(a: GroupingValue, b: GroupingValue): boolean {
-  if (a.columns !== b.columns && !valueEqual(a.columns, b.columns)) return false;
-  if (a.defaultExpanded !== b.defaultExpanded) return false;
-  for (const k of GROUPING_EXTRAS) {
-    const x = a[k];
-    const y = b[k];
-    if (typeof x === 'function' || typeof y === 'function') {
-      if (typeof x !== typeof y) return false;
-    } else if (!valueEqual(x, y)) return false;
-  }
-  return true;
+  const x = a as unknown as Record<string, unknown>;
+  const y = b as unknown as Record<string, unknown>;
+  return ['columns', 'defaultExpanded', ...GROUPING_EXTRAS].every((k) => (typeof x[k] === 'function' ? typeof y[k] === 'function' : valueEqual(x[k], y[k])));
 }
 
 /** Structural equality for the plain data the grid state is made of. */
@@ -223,6 +215,11 @@ function locate<T>(state: GridState<T>, a: CobaltCellAddress): CellAddress | nul
   return rowIndex < 0 || colIndex < 0 ? null : { rowIndex, colIndex, rowId: a.rowId, colKey: a.colKey };
 }
 
+function pick(o: object, keys: readonly string[], present = false): Record<string, unknown> {
+  const r = o as Record<string, unknown>;
+  return Object.fromEntries(keys.filter((k) => !present || k in r).map((k) => [k, r[k]]));
+}
+
 function buildSlices<T>(props: ControlledProps<T>, latest: () => ControlledProps<T>): Slice<T>[] {
   return [
     slice<T, SortModelItem[]>({
@@ -250,31 +247,13 @@ function buildSlices<T>(props: ControlledProps<T>, latest: () => ControlledProps
       prop: props.grouping,
       onChange: props.onGroupingChange,
       deps: (s) => [s.grouping.columns, s.grouping.defaultExpanded, ...GROUPING_EXTRAS.map((k) => s.grouping[k])],
-      read: (s) => ({
-        columns: s.grouping.columns,
-        defaultExpanded: s.grouping.defaultExpanded ?? true,
-        ...Object.fromEntries(GROUPING_EXTRAS.map((k) => [k, s.grouping[k]])),
-      }),
+      read: (s) => ({ ...pick(s.grouping, GROUPING_EXTRAS), columns: s.grouping.columns, defaultExpanded: s.grouping.defaultExpanded ?? true }),
       // A field the prop leaves out is not controlled. One set to `undefined` is cleared.
-      complete: (p, cur) => ({
-        columns: p.columns ?? cur.columns,
-        defaultExpanded: p.defaultExpanded ?? cur.defaultExpanded,
-        ...Object.fromEntries(GROUPING_EXTRAS.map((k) => [k, k in p ? p[k] : cur[k]])),
-      }),
+      complete: (p, cur) => ({ ...cur, ...pick(p, GROUPING_EXTRAS, true), columns: p.columns ?? cur.columns, defaultExpanded: p.defaultExpanded ?? cur.defaultExpanded }),
       write: (e, v) => {
-        const extras: Record<string, unknown> = {};
-        for (const k of GROUPING_EXTRAS) {
-          const val = v[k];
-          // The engine calls the latest function, so an inline one is not stale
-          extras[k] =
-            typeof val === 'function'
-              ? (...args: unknown[]) => {
-                  const fn = latest().grouping?.[k];
-                  return typeof fn === 'function' ? (fn as (...a: unknown[]) => unknown)(...args) : undefined;
-                }
-              : val;
-        }
-        e.setGrouping({ columns: v.columns, defaultExpanded: v.defaultExpanded, ...extras });
+        // The engine calls the latest function, so an inline one is not stale
+        const live = (k: (typeof GROUPING_EXTRAS)[number]) => (...args: unknown[]) => (latest().grouping?.[k] as ((...a: unknown[]) => unknown) | undefined)?.(...args);
+        e.setGrouping({ ...v, ...Object.fromEntries(GROUPING_EXTRAS.filter((k) => typeof v[k] === 'function').map((k) => [k, live(k)])) });
       },
       equal: groupingEqual,
       out: (v) => ({ columns: v.columns, defaultExpanded: v.defaultExpanded }),
