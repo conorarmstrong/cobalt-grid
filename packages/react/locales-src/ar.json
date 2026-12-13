@@ -420,5 +420,6 @@
   "unpinAllRows": "إلغاء تثبيت كل الصفوف",
   "addColumn": "Add column",
   "duplicateColumn": "Duplicate column",
-  "removeColumn": "Remove column"
+  "removeColumn": "Remove column",
+  "pinnedAreaSplitter": "Resize pinned columns"
 }

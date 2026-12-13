@@ -123,6 +123,7 @@ import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { useValueState } from '../hooks/useValueState.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
+import type { ColumnHints } from './grid/columnFeatures.js';
 import { useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
 import { useRowOverscan } from './grid/rowOverscan.js';
 import { useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning.js';
@@ -193,6 +194,11 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   duplicateColumn: (colKey: ColumnKey, options?: DuplicateColumnOptions) => Promise<ColumnKey | null>;
   /** Removes a column, as a user would. One undo step brings it back. False when the column is not there. */
   removeColumn: (colKey: ColumnKey) => Promise<boolean>;
+  /**
+   * Sets the width of a pinned area, in pixels or `null` for none, and collapses or opens it. Leave out what stays as
+   * it is. See `resizablePinnedAreas`. A width below the area's columns makes it scroll.
+   */
+  setPinnedArea: (side: 'left' | 'right', change: { width?: number | null; collapsed?: boolean }) => void;
   /**
    * Fits the columns once. `'width'` scales the columns that can be resized to fill the grid.
    * `'content'` fits them to what they hold. Without `mode`, the grid's `fitColumns`, else `'width'`.
@@ -343,6 +349,13 @@ export interface ViewportSize {
   height?: number;
 }
 
+/** What `onPinnedAreaChange` is given. */
+export interface PinnedAreaChangeEvent {
+  side: 'left' | 'right';
+  width: number | null;
+  collapsed: boolean;
+}
+
 export interface CobaltGridProps<T = Record<string, unknown>>
   extends Omit<GridOptions<T>, 'columns'>,
     CobaltGridControlledProps,
@@ -403,6 +416,18 @@ export interface CobaltGridProps<T = Record<string, unknown>>
    * The same is done from code with `api.addColumn`, `api.duplicateColumn` and `api.removeColumn`.
    */
   userColumns?: boolean;
+  /**
+   * The most width, in pixels, a pinned area takes. A pinned area with columns wider than this scrolls on its own: with
+   * the wheel sideways or with Shift, and to the active cell. One number is for both areas. Not in right-to-left grids.
+   */
+  pinnedMaxWidth?: number | { left?: number; right?: number };
+  /**
+   * Draws a handle on the inner edge of each pinned area in the header. Drag it to set the width of the area, double
+   * click to collapse it or open it again. Not in right-to-left grids.
+   */
+  resizablePinnedAreas?: boolean;
+  /** A pinned area was resized or collapsed, by its handle or by `api.setPinnedArea`. `width` is null when it is not set. */
+  onPinnedAreaChange?: (event: PinnedAreaChangeEvent) => void;
   /** Adds a Total entry to the column menu, to choose the total a column shows on group rows and in totals rows */
   enableColumnTotals?: boolean;
   enableCharts?: boolean;
@@ -781,6 +806,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     enableContextMenu = true,
     enableColumnMenu = true,
     userColumns = false,
+    pinnedMaxWidth,
+    resizablePinnedAreas = false,
     enableColumnTotals = false,
     enableCharts = true,
     enableRowSelection = false,
@@ -1028,9 +1055,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const menus = menusPart.get();
   // Columns with a `responsive` rule give way to the grid's own width. The rules are in a part that loads for them.
   useSyncExternalStore(columnsPart.subscribe, columnsPart.status, loadStatus);
-  const usesResponsive = state.columns.some((c) => c.responsive);
-  const responsivePart = usesResponsive ? columnsPart.get() : undefined;
-  if (usesResponsive && !responsivePart) columnsPart.request();
+  const usesFeatures = state.columns.some((c) => c.responsive) || pinnedMaxWidth !== undefined || resizablePinnedAreas;
+  const featuresPart = usesFeatures ? columnsPart.get() : undefined;
+  if (usesFeatures && !featuresPart) columnsPart.request();
   const chartRuntime = chartPart.get();
   const IntegratedChart = chartRuntime?.IntegratedChart;
   // Touch input has loaded by the time `touch` is true, and brings the handles with it
@@ -1145,10 +1172,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   );
   const rowNumberWidth = rowNumberColumnWidth(rowNumbers, rowNums?.last ?? 0);
   const selectsRows = enableRowSelection || selectRowOnClick;
+  // Pinned areas can be held to a width, by `pinnedMaxWidth` or, once the part for it has loaded, by the user
+  const [hints, setHints] = useState<ColumnHints<T> | null>(null);
+  const pinCaps = rtl ? undefined : (hints?.caps ?? (typeof pinnedMaxWidth === 'number' ? { left: pinnedMaxWidth, right: pinnedMaxWidth } : pinnedMaxWidth));
   const layout = useMemo(
-    () => computeColumnLayout(state, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows, rowDragColumn?.width, rowSelectColumn?.width),
+    () => computeColumnLayout(state, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows, rowDragColumn?.width, rowSelectColumn?.width, pinCaps),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows, rowDragColumn?.width, rowSelectColumn?.width]
+    [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows, rowDragColumn?.width, rowSelectColumn?.width, pinCaps?.left, pinCaps?.right]
   );
 
   useEffect(() => {
@@ -1863,6 +1893,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       addColumn: (options?: AddColumnOptions) => columnsPart.load().then((m) => m.addColumn(engine, options)),
       duplicateColumn: (colKey: ColumnKey, options?: DuplicateColumnOptions) => columnsPart.load().then((m) => m.duplicateColumn(engine, colKey, options)),
       removeColumn: (colKey: ColumnKey) => columnsPart.load().then((m) => m.removeColumn(engine, colKey)),
+      setPinnedArea: (side: 'left' | 'right', change: { width?: number | null; collapsed?: boolean }) => columnsPart.get()?.setPinnedArea(engine, side, change),
       fitColumns: (mode?: 'width' | 'content') => {
         if ((mode ?? engine.getFitColumns() ?? 'width') === 'width') engine.fitColumnsToWidth();
         else autoSizeColumns(undefined, true);
@@ -2062,7 +2093,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getColumnTitle = (key) => state.columns.find((c) => c.key === key)?.title ?? key;
   rowCtx.renderCell = renderCell;
   rowCtx.renderGroupRow = groupRowRenderer;
-  rowCtx.renderDetailRow = (responsivePart && responsivePart.responsiveDetail(engine, state.columns, renderDetailRow, Boolean(gridOptions.masterDetail?.enabled))) || renderDetailRow;
+  rowCtx.renderDetailRow = hints?.detail ?? renderDetailRow;
   rowCtx.renderLoadingCell = renderLoadingCell;
   rowCtx.context = context;
   rowCtx.treeEnabled = state.treeData.enabled;
@@ -3205,7 +3236,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </div>
       )}
 
-      {responsivePart && <responsivePart.ResponsiveColumns engine={engine} state={state} gridWidth={viewport.width} leading={layout.leading} defaultWidth={defaultColW} />}
+      {featuresPart && (
+        <featuresPart.ColumnFeatures engine={engine} state={state} layout={layout} rootRef={rootRef} gridWidth={viewport.width} rtl={rtl} t={t} props={props} setHints={setHints} />
+      )}
       <div className="cg-main" style={autoHeightStyle}>
         {sideBarStart}
         <div

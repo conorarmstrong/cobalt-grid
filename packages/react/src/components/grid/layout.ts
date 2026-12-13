@@ -36,10 +36,15 @@ export interface ColumnLayout<T = Record<string, unknown>> {
   /** Offset inside the center container for center columns */
   centerOffsets: number[];
   leading: number;
+  /** The width the left pinned area takes. Less than its columns come to when `pinCaps` held it back. */
   leftWidth: number;
   centerWidth: number;
+  /** The width the right pinned area takes. Less than its columns come to when `pinCaps` held it back. */
   rightWidth: number;
   totalWidth: number;
+  /** How far the left pinned columns reach past `leftWidth`. They scroll inside it. 0 without a cap. */
+  leftOverflow: number;
+  rightOverflow: number;
   hasRowDrag: boolean;
   /** Width of the row drag column */
   dragWidth: number;
@@ -91,7 +96,8 @@ export function computeColumnLayout<T>(
   rowNumberWidth = 0,
   selectsRows = hasRowSelect,
   dragWidth = ROW_DRAG_WIDTH,
-  selectWidth = ROW_SELECT_WIDTH
+  selectWidth = ROW_SELECT_WIDTH,
+  pinCaps?: { left?: number; right?: number }
 ): ColumnLayout<T> {
   const columns = state.visibleColumns;
   const n = columns.length;
@@ -136,6 +142,12 @@ export function computeColumnLayout<T>(
     acc += widths[i];
   }
 
+  // A pinned area wider than its cap takes the cap, and its columns scroll inside it
+  const leftWidthAll = leftWidth;
+  const rightWidthAll = rightWidth;
+  if (pinCaps?.left !== undefined) leftWidth = Math.min(leftWidth, pinCaps.left);
+  if (pinCaps?.right !== undefined) rightWidth = Math.min(rightWidth, pinCaps.right);
+
   return {
     columns,
     widths,
@@ -150,6 +162,8 @@ export function computeColumnLayout<T>(
     centerWidth,
     rightWidth,
     totalWidth: leading + leftWidth + centerWidth + rightWidth,
+    leftOverflow: leftWidthAll - leftWidth,
+    rightOverflow: rightWidthAll - rightWidth,
     hasRowDrag,
     dragWidth,
     selectWidth,

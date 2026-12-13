@@ -2201,6 +2201,35 @@
   font-size: 12px;
 }
 
+.cg-pin-splitter-anchor {
+  position: sticky;
+  z-index: 30;
+  width: 0;
+  height: 0;
+}
+
+.cg-pin-splitter {
+  position: absolute;
+  top: 0;
+  width: 7px;
+  margin-inline-start: -3px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.cg-pin-splitter::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 3px;
+  background: transparent;
+}
+
+.cg-pin-splitter:hover::after,
+.cg-pin-splitter:focus-visible::after {
+  background: var(--cg-accent);
+}
+
 .cg-responsive-detail {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));

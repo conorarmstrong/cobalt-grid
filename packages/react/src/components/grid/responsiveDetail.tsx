@@ -1,43 +1,60 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { responsiveColumns, type ColumnDef, type ColumnKey, type GridEngine, type GridRow, type GridState } from '@cobalt-grid/core';
+import { responsiveColumns, type ColumnKey, type GridEngine, type GridRow, type GridState } from '@cobalt-grid/core';
 
-/** The columns each grid has left out for now, so the detail row can list them. */
-const leftOut = new WeakMap<object, ReadonlySet<ColumnKey>>();
 const NONE: ReadonlySet<ColumnKey> = new Set();
 
 /**
- * Applies the columns' `responsive` rules to the grid's own width. Columns that give way are left out with
- * `setResponsiveHidden`. While some of them are to be shown in the row detail, the grid turns its detail rows on,
- * unless the app has them on. Draws nothing. This runs in a lazy part, so a grid without a `responsive` column
- * loads none of it.
+ * Applies the columns' `responsive` rules to the grid's own width. Columns that give way are left out by a pipeline
+ * hook. While some of them are to be shown in the row detail, the grid turns its detail rows on, unless the app has
+ * them on. Returns the detail renderer to use, or undefined while no column is collapsed.
  */
-export function ResponsiveColumns<T>({ engine, state, gridWidth, leading, defaultWidth }: { engine: GridEngine<T>; state: GridState<T>; gridWidth: number; leading: number; defaultWidth: number }) {
+export function useResponsiveColumns<T>({
+  engine,
+  state,
+  gridWidth,
+  leading,
+  defaultWidth,
+  render,
+  appDetail,
+}: {
+  engine: GridEngine<T>;
+  state: GridState<T>;
+  gridWidth: number;
+  leading: number;
+  defaultWidth: number;
+  /** The app's `renderDetailRow`, which the detail row draws below the collapsed columns */
+  render: ((row: GridRow<T>) => React.ReactNode) | undefined;
+  /** The app turned detail rows on itself */
+  appDetail: boolean;
+}): ((row: GridRow<T>) => React.ReactNode) | undefined {
+  const uses = state.columns.some((c) => c.responsive);
   const found = useMemo(
     () =>
-      gridWidth > 0
+      uses && gridWidth > 0
         ? responsiveColumns(state.columns, gridWidth, gridWidth - leading, (c) => state.columnWidths[c.key] ?? c.width ?? defaultWidth, state.hiddenColumns)
         : null,
-    [state.columns, state.columnWidths, state.hiddenColumns, gridWidth, leading, defaultWidth]
+    [uses, state.columns, state.columnWidths, state.hiddenColumns, gridWidth, leading, defaultWidth]
   );
   // The columns are left out by a pipeline hook, so the grid's own state (hidden columns, saved layout) is not touched
   const hook = useRef<{ left: ReadonlySet<ColumnKey>; notify: () => void }>({ left: NONE, notify: () => undefined });
   useEffect(
     () =>
-      engine.registerPipelineHook({
-        transformColumns: (columns) => (hook.current.left.size > 0 ? columns.filter((c) => !hook.current.left.has(c.key)) : columns),
-        onReady: (notify) => {
-          hook.current.notify = notify;
-          return () => undefined;
-        },
-      }),
-    [engine]
+      uses
+        ? engine.registerPipelineHook({
+            transformColumns: (columns) => (hook.current.left.size > 0 ? columns.filter((c) => !hook.current.left.has(c.key)) : columns),
+            onReady: (notify) => {
+              hook.current.notify = notify;
+              return () => undefined;
+            },
+          })
+        : undefined,
+    [engine, uses]
   );
   useEffect(() => {
     const left = found?.left ?? NONE;
     const now = hook.current.left;
     if (left.size === now.size && [...left].every((k) => now.has(k))) return;
     hook.current.left = left;
-    leftOut.set(engine, left);
     hook.current.notify();
   }, [engine, found]);
 
@@ -53,7 +70,28 @@ export function ResponsiveColumns<T>({ engine, state, gridWidth, leading, defaul
       engine.setMasterDetail({ enabled: false, autoDetailHeight: false });
     }
   }, [engine, want, state.masterDetail.enabled]);
-  return null;
+  // Turning the detail rows off again when the grid stops using the rules
+  useEffect(
+    () => () => {
+      if (owned.current) engine.setMasterDetail({ enabled: false, autoDetailHeight: false });
+      owned.current = false;
+    },
+    [engine]
+  );
+
+  const latest = useRef({ render, appDetail });
+  latest.current = { render, appDetail };
+  // The collapsed columns, in the order of the columns, as one text so the renderer keeps its identity while they stay
+  const keysText = found ? state.columns.filter((c) => found.collapsed.includes(c.key)).map((c) => c.key).join('\u0000') : '';
+  return useMemo(() => {
+    if (!keysText) return undefined;
+    const keys = keysText.split('\u0000');
+    return (row: GridRow<T>) => (
+      <ResponsiveDetail engine={engine} row={row} keys={keys}>
+        {latest.current.render ? latest.current.render(row) : latest.current.appDetail ? <pre className="cg-detail-json">{JSON.stringify(row.data, null, 2)}</pre> : null}
+      </ResponsiveDetail>
+    );
+  }, [engine, keysText]);
 }
 
 /** The values of the columns that gave way to a narrow grid, in the detail row under their row. */
@@ -71,25 +109,5 @@ function ResponsiveDetail<T>({ engine, row, keys, children }: { engine: GridEngi
       </dl>
       {children}
     </>
-  );
-}
-
-/**
- * The detail row of a grid with columns left out, or undefined while none are. It lists them, then draws what
- * the app's `renderDetailRow` draws. `appDetail` is true when the app turned detail rows on itself.
- */
-export function responsiveDetail<T>(
-  engine: GridEngine<T>,
-  columns: ColumnDef<T>[],
-  render: ((row: GridRow<T>) => React.ReactNode) | undefined,
-  appDetail: boolean
-): ((row: GridRow<T>) => React.ReactNode) | undefined {
-  const left = leftOut.get(engine) ?? NONE;
-  const keys = columns.filter((c) => left.has(c.key) && c.responsive?.hide !== true).map((c) => c.key);
-  if (keys.length === 0) return undefined;
-  return (row) => (
-    <ResponsiveDetail engine={engine} row={row} keys={keys}>
-      {render ? render(row) : appDetail ? <pre className="cg-detail-json">{JSON.stringify(row.data, null, 2)}</pre> : null}
-    </ResponsiveDetail>
   );
 }

@@ -3,7 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import { columnsPart } from '../components/lazyParts.js';
-import { spanAwareStart } from '../components/grid/layout.js';
+import { GridEngine } from '@cobalt-grid/core';
+import { computeColumnLayout, spanAwareStart } from '../components/grid/layout.js';
 
 type Rec = Record<string, unknown>;
 type Props = CobaltGridProps<Rec>;
@@ -209,5 +210,98 @@ describe('responsive columns', () => {
     expect(shown.length).toBeLessThan(12);
     // the lowest priorities are the ones kept
     expect(shown).toEqual(shown.slice().sort((x, y) => Number(x!.slice(1)) - Number(y!.slice(1))));
+  });
+});
+
+// ---------- 7.252 pinned areas ----------
+
+describe('pinned areas', () => {
+  const pinnedCols = [
+    { key: 'p1', title: 'P1', width: 100, pinned: 'left' as const },
+    { key: 'p2', title: 'P2', width: 100, pinned: 'left' as const },
+    { key: 'p3', title: 'P3', width: 100, pinned: 'left' as const },
+    { key: 'c1', title: 'C1', width: 100 },
+    { key: 'r1', title: 'R1', width: 80, pinned: 'right' as const },
+    { key: 'r2', title: 'R2', width: 80, pinned: 'right' as const },
+  ];
+  const data = [{ id: 1, p1: 1, p2: 2, p3: 3, c1: 4, r1: 5, r2: 6 }];
+  const load = () => act(async () => { await columnsPart.load(); });
+  const css = () => Array.from(document.querySelectorAll('style')).map((s) => s.textContent).join('');
+
+  it('holds an area to its cap in the layout, and keeps the rest scrollable', () => {
+    const e = new GridEngine<Rec>({ rows: data, columns: pinnedCols, getRowId: (r) => r.id as number });
+    const plain = computeColumnLayout(e.getState(), 150, false, false);
+    expect(plain.leftWidth).toBe(300);
+    expect(plain.leftOverflow).toBe(0);
+    const capped = computeColumnLayout(e.getState(), 150, false, false, 0, false, 30, 38, { left: 150, right: 500 });
+    expect(capped.leftWidth).toBe(150);
+    expect(capped.leftOverflow).toBe(150);
+    expect(capped.rightWidth).toBe(160);
+    expect(capped.rightOverflow).toBe(0);
+    expect(capped.totalWidth).toBe(150 + 100 + 160);
+    expect(capped.stickyLeft[2]).toBe(200);
+  });
+
+  it('pinnedMaxWidth makes the area scroll: rules are added and the wheel moves it', async () => {
+    const m = mount({ columns: pinnedCols, rows: data, pinnedMaxWidth: { left: 150 } });
+    await load();
+    await tick();
+    expect(css()).toContain('.cg-center{margin-inline-start:-150px');
+    expect(css()).toContain('[data-ci="2"]');
+    const root = m.container.querySelector('.cg-root') as HTMLElement;
+    const cell = m.container.querySelector('.cg-body [data-ri="0"] [data-ci="0"]') as HTMLElement;
+    act(() => {
+      cell.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 60 }));
+    });
+    expect(root.style.getPropertyValue('--cg-pin-l')).toBe('60');
+    act(() => {
+      cell.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 500 }));
+    });
+    expect(root.style.getPropertyValue('--cg-pin-l')).toBe('150');
+  });
+
+  it('draws no rules without a cap, and leaves a wheel alone', async () => {
+    const m = mount({ columns: pinnedCols, rows: data, pinnedMaxWidth: 1000 });
+    await load();
+    await tick();
+    expect(css()).not.toContain('--cg-pin-l');
+    expect(m.container.querySelector('.cg-pin-splitter')).toBeNull();
+  });
+
+  it('a handle resizes and collapses an area, and the app is told', async () => {
+    const onPinnedAreaChange = vi.fn();
+    const m = mount({ columns: pinnedCols, rows: data, resizablePinnedAreas: true, onPinnedAreaChange });
+    await load();
+    await tick();
+    const handles = m.container.querySelectorAll<HTMLElement>('.cg-pin-splitter');
+    expect(handles).toHaveLength(2);
+    const left = handles[0];
+    expect(left.getAttribute('role')).toBe('separator');
+    act(() => {
+      left.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    });
+    await tick();
+    expect(onPinnedAreaChange).toHaveBeenLastCalledWith({ side: 'left', width: 284, collapsed: false });
+    expect(css()).toContain('.cg-center{margin-inline-start:-16px');
+    act(() => {
+      m.container.querySelector<HTMLElement>('.cg-pin-splitter')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    await tick();
+    expect(onPinnedAreaChange).toHaveBeenLastCalledWith({ side: 'left', width: 284, collapsed: true });
+    expect(css()).toContain('.cg-center{margin-inline-start:-300px');
+  });
+
+  it('api.setPinnedArea sets a width and collapses', async () => {
+    const onPinnedAreaChange = vi.fn();
+    const m = mount({ columns: pinnedCols, rows: data, pinnedMaxWidth: 5000, onPinnedAreaChange });
+    await load();
+    await tick();
+    act(() => m.api().setPinnedArea('right', { width: 100 }));
+    await tick();
+    expect(onPinnedAreaChange).toHaveBeenCalledWith({ side: 'right', width: 100, collapsed: false });
+    expect(css()).toContain('margin-inline-end:-60px');
+    act(() => m.api().setPinnedArea('right', { width: null }));
+    await tick();
+    expect(css()).not.toContain('margin-inline-end:-60px');
   });
 });

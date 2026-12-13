@@ -428,4 +428,5 @@ export const pt: LocaleText = {
   addColumn: 'Add column',
   duplicateColumn: 'Duplicate column',
   removeColumn: 'Remove column',
+  pinnedAreaSplitter: 'Resize pinned columns',
 };

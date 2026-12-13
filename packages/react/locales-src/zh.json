@@ -420,5 +420,6 @@
   "unpinAllRows": "取消固定所有行",
   "addColumn": "Add column",
   "duplicateColumn": "Duplicate column",
-  "removeColumn": "Remove column"
+  "removeColumn": "Remove column",
+  "pinnedAreaSplitter": "Resize pinned columns"
 }

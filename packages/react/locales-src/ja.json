@@ -420,5 +420,6 @@
   "unpinAllRows": "すべての行の固定を解除",
   "addColumn": "Add column",
   "duplicateColumn": "Duplicate column",
-  "removeColumn": "Remove column"
+  "removeColumn": "Remove column",
+  "pinnedAreaSplitter": "Resize pinned columns"
 }

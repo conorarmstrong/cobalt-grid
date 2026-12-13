@@ -420,5 +420,6 @@
   "unpinAllRows": "Détacher toutes les lignes",
   "addColumn": "Add column",
   "duplicateColumn": "Duplicate column",
-  "removeColumn": "Remove column"
+  "removeColumn": "Remove column",
+  "pinnedAreaSplitter": "Resize pinned columns"
 }

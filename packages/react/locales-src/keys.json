@@ -423,7 +423,8 @@
     "unpinAllRows",
     "addColumn",
     "duplicateColumn",
-    "removeColumn"
+    "removeColumn",
+    "pinnedAreaSplitter"
   ],
   "element": {
     "keys": [

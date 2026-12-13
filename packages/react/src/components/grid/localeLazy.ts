@@ -266,4 +266,5 @@ export const LAZY_LOCALE_TEXT = {
   addColumn: 'Add column',
   duplicateColumn: 'Duplicate column',
   removeColumn: 'Remove column',
+  pinnedAreaSplitter: 'Resize pinned columns',
 } as const;

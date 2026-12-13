@@ -12,4 +12,5 @@ export { HeaderSummary, RenameBox } from './headerExtras.js';
 export { trackColumnHistory } from '@cobalt-grid/core';
 export { addColumn, duplicateColumn, removeColumn } from '@cobalt-grid/core';
 export { columnEditEvents } from '@cobalt-grid/core/internal/lazy';
-export { ResponsiveColumns, responsiveDetail } from './responsiveDetail.js';
+export { ColumnFeatures } from './columnFeatures.js';
+export { setPinnedArea } from './pinnedAreas.js';
