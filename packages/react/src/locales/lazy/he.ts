@@ -439,4 +439,7 @@ export const heLazy: Readonly<Record<string, string>> = {
   chatError: 'העוזר לא הצליח לענות: {message}',
   chatYou: 'אתם',
   chatAssistant: 'עוזר',
+  propertyName: 'מאפיין',
+  propertyValue: 'ערך',
+  chartAuto: 'אוטומטי',
 };

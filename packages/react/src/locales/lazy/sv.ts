@@ -439,4 +439,7 @@ export const svLazy: Readonly<Record<string, string>> = {
   chatError: 'Assistenten kunde inte svara: {message}',
   chatYou: 'Du',
   chatAssistant: 'Assistent',
+  propertyName: 'Egenskap',
+  propertyValue: 'Värde',
+  chartAuto: 'auto',
 };

@@ -439,4 +439,7 @@ export const ruLazy: Readonly<Record<string, string>> = {
   chatError: 'Ассистент не смог ответить: {message}',
   chatYou: 'Вы',
   chatAssistant: 'Ассистент',
+  propertyName: 'Свойство',
+  propertyValue: 'Значение',
+  chartAuto: 'авто',
 };

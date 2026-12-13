@@ -439,4 +439,7 @@ export const nlLazy: Readonly<Record<string, string>> = {
   chatError: 'De assistent kon niet antwoorden: {message}',
   chatYou: 'U',
   chatAssistant: 'Assistent',
+  propertyName: 'Eigenschap',
+  propertyValue: 'Waarde',
+  chartAuto: 'auto',
 };

@@ -439,4 +439,7 @@ export const esLazy: Readonly<Record<string, string>> = {
   chatError: 'El asistente no pudo responder: {message}',
   chatYou: 'Usted',
   chatAssistant: 'Asistente',
+  propertyName: 'Propiedad',
+  propertyValue: 'Valor',
+  chartAuto: 'auto',
 };

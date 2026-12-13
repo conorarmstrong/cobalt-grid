@@ -439,4 +439,7 @@ export const deLazy: Readonly<Record<string, string>> = {
   chatError: 'Der Assistent konnte nicht antworten: {message}',
   chatYou: 'Sie',
   chatAssistant: 'Assistent',
+  propertyName: 'Eigenschaft',
+  propertyValue: 'Wert',
+  chartAuto: 'automatisch',
 };

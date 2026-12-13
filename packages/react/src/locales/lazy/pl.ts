@@ -439,4 +439,7 @@ export const plLazy: Readonly<Record<string, string>> = {
   chatError: 'Asystent nie mógł odpowiedzieć: {message}',
   chatYou: 'Ty',
   chatAssistant: 'Asystent',
+  propertyName: 'Właściwość',
+  propertyValue: 'Wartość',
+  chartAuto: 'auto',
 };

@@ -241,7 +241,7 @@ function ChartBuilder<T>({ p, existing }: { p: Host<T>; existing: ChartModel | u
               max={200}
               step={1}
               value={draft.bins ?? ''}
-              placeholder="auto"
+              placeholder={t('chartAuto')}
               onChange={(e) => set({ bins: e.target.value === '' || !(Number(e.target.value) >= 1) ? undefined : Math.min(200, Math.floor(Number(e.target.value))) })}
             />
           ))}

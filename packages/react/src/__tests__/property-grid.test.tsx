@@ -97,6 +97,30 @@ describe('PropertyGrid', () => {
     expect(names(container)).toContain('Color');
   });
 
+  it('follows a new collapsedCategories value on a later render', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    live.push({ root, container });
+    const draw = async (collapsed: string[]) => {
+      await act(async () => root.render(<PropertyGrid object={{ ...OBJECT, id: 7 }} schema={SCHEMA} collapsedCategories={collapsed} />));
+      await act(async () => new Promise((r) => setTimeout(r, 0)));
+    };
+    await draw(['Look']);
+    expect(names(container)).not.toContain('Color');
+    await draw(['General']);
+    expect(names(container)).toContain('Color');
+    expect(names(container)).not.toContain('Title');
+  });
+
+  it('names the column heads in the language of localeText, and the checkbox by its property', async () => {
+    const { container } = await mount({ localeText: { propertyName: 'Eigenschaft', propertyValue: 'Wert' } as never });
+    const heads = [...container.querySelectorAll('.cg-header-cell')].map((h) => h.textContent);
+    expect(heads.join('|')).toContain('Eigenschaft');
+    expect(heads.join('|')).toContain('Wert');
+    expect(valueCell(container, 'Public').querySelector('[role="checkbox"]')?.getAttribute('aria-label')).toBe('Public');
+  });
+
   it('edits text and number values with a click, and says what changed', async () => {
     const { container, changes } = await mount();
     await click(valueCell(container, 'Title'));

@@ -439,4 +439,7 @@ export const arLazy: Readonly<Record<string, string>> = {
   chatError: 'تعذر على المساعد الرد: {message}',
   chatYou: 'أنت',
   chatAssistant: 'المساعد',
+  propertyName: 'الخاصية',
+  propertyValue: 'القيمة',
+  chartAuto: 'تلقائي',
 };

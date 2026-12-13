@@ -439,4 +439,7 @@ export const koLazy: Readonly<Record<string, string>> = {
   chatError: '어시스턴트가 답하지 못했습니다: {message}',
   chatYou: '나',
   chatAssistant: '어시스턴트',
+  propertyName: '속성',
+  propertyValue: '값',
+  chartAuto: '자동',
 };

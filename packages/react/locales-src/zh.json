@@ -595,5 +595,8 @@
   "chatError": "助手无法回答: {message}",
   "chatYou": "你",
   "chatAssistant": "助手",
-  "chartBins": "分箱"
+  "chartBins": "分箱",
+  "propertyName": "属性",
+  "propertyValue": "值",
+  "chartAuto": "自动"
 }

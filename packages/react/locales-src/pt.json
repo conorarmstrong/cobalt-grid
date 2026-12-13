@@ -595,5 +595,8 @@
   "chatError": "O assistente não conseguiu responder: {message}",
   "chatYou": "Você",
   "chatAssistant": "Assistente",
-  "chartBins": "Intervalos"
+  "chartBins": "Intervalos",
+  "propertyName": "Propriedade",
+  "propertyValue": "Valor",
+  "chartAuto": "auto"
 }

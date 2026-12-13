@@ -439,4 +439,7 @@ export const trLazy: Readonly<Record<string, string>> = {
   chatError: 'Asistan yanıt veremedi: {message}',
   chatYou: 'Siz',
   chatAssistant: 'Asistan',
+  propertyName: 'Özellik',
+  propertyValue: 'Değer',
+  chartAuto: 'otomatik',
 };

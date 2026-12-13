@@ -439,4 +439,7 @@ export const zhLazy: Readonly<Record<string, string>> = {
   chatError: '助手无法回答: {message}',
   chatYou: '你',
   chatAssistant: '助手',
+  propertyName: '属性',
+  propertyValue: '值',
+  chartAuto: '自动',
 };

@@ -2520,9 +2520,9 @@ A click on a value opens its editor. Enter saves and moves down, Escape leaves, 
 | `schema` | `PropertySchema` | every key | The properties to show, by key, in row order. A key with dots, as `size.width`, reaches into a nested object. |
 | `onChange` | `(next, change: PropertyChange) => void` | none | An edit was saved. `next` is a copy of the object. `change` is `{ key, value, previous }`. |
 | `readOnly` | `boolean` | `false` | Nothing can be edited. |
-| `nameTitle`, `valueTitle` | `string` | Property and Value | The heads of the two columns. |
+| `nameTitle`, `valueTitle` | `string` | Property and Value | The heads of the two columns. Without them the heads are words of the `localeText` language. |
 | `hideHeader` | `boolean` | `false` | Leaves out the row of heads. |
-| `collapsedCategories` | `string[]` | none | Categories that start closed. |
+| `collapsedCategories` | `string[]` | none | Categories that are closed. It is set on mount and again when the list changes, and a click on a heading opens or closes it between. |
 | `nameWidth` | `number` | `220` | The width of the name column. |
 | `theme`, `height`, `minHeight`, `maxHeight`, `className`, `style`, `dir`, `locale`, `localeText` | as the grid | as the grid | Passed to the grid. |
 

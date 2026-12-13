@@ -595,5 +595,8 @@
   "chatError": "העוזר לא הצליח לענות: {message}",
   "chatYou": "אתם",
   "chatAssistant": "עוזר",
-  "chartBins": "טווחים"
+  "chartBins": "טווחים",
+  "propertyName": "מאפיין",
+  "propertyValue": "ערך",
+  "chartAuto": "אוטומטי"
 }

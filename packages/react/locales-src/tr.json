@@ -595,5 +595,8 @@
   "chatError": "Asistan yanıt veremedi: {message}",
   "chatYou": "Siz",
   "chatAssistant": "Asistan",
-  "chartBins": "Aralıklar"
+  "chartBins": "Aralıklar",
+  "propertyName": "Özellik",
+  "propertyValue": "Değer",
+  "chartAuto": "otomatik"
 }
