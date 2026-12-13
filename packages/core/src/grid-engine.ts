@@ -643,33 +643,19 @@ export class GridEngine<T = Record<string, unknown>> {
   public refreshRows(rowIds: Iterable<RowId>): number {
     const s = this.#state;
     const ids = new Set(rowIds);
-    const found = new Set<RowId>();
-    const swap = (list: GridRow<T>[]): GridRow<T>[] | null => {
-      let next: GridRow<T>[] | null = null;
-      list.forEach((r, i) => {
-        if (!ids.has(r.id)) return;
-        found.add(r.id);
-        next ??= list.slice();
-        next[i] = { ...r };
-      });
-      return next;
-    };
-    const raw = swap(s.rawRows);
-    const top = swap(s.pinnedTopRows);
-    const bottom = swap(s.pinnedBottomRows);
-    if (found.size === 0) return 0;
-    if (raw) {
-      s.rawRows = raw;
-      this.#rowIndexMap = null;
-    }
-    if (top) s.pinnedTopRows = top;
-    if (bottom) s.pinnedBottomRows = bottom;
+    let n = 0;
+    const swap = (list: GridRow<T>[]) => (list.some((r) => ids.has(r.id)) ? list.map((r) => (ids.has(r.id) ? (n++, { ...r }) : r)) : list);
+    s.rawRows = swap(s.rawRows);
+    s.pinnedTopRows = swap(s.pinnedTopRows);
+    s.pinnedBottomRows = swap(s.pinnedBottomRows);
+    if (n === 0) return 0;
+    this.#rowIndexMap = null;
     this.#cacheEpoch++;
     this.#stageCache = {};
     this.#searchCache = new WeakMap();
     this.#touchData();
     this.recompute(true, 'rows');
-    return found.size;
+    return n;
   }
 
   /** Next index used to derive ids for rows that carry none (`row-N`) */
@@ -731,9 +717,7 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   #tracked(row: GridRow<T>): GridRow<T> {
-    if (!this.#trackData) return row;
-    const data = trackData(row.data, this.#onTouched);
-    return data === row.data ? row : { ...row, data };
+    return this.#trackData ? { ...row, data: trackData(row.data, this.#onTouched) } : row;
   }
 
   #onTouched = (root: object): void => {
@@ -741,15 +725,11 @@ export class GridEngine<T = Record<string, unknown>> {
     if (this.#touchQueued) return;
     this.#touchQueued = true;
     queueMicrotask(() => {
-      this.#touchQueued = false;
-      const roots = this.#touchedRoots;
-      this.#touchedRoots = new Set();
       const s = this.#state;
-      const ids: RowId[] = [];
-      for (const list of [s.rawRows, s.pinnedTopRows, s.pinnedBottomRows]) {
-        for (const r of list) if (roots.has(r.data as object)) ids.push(r.id);
-      }
-      if (ids.length > 0) this.refreshRows(ids);
+      const roots = this.#touchedRoots;
+      this.#touchQueued = false;
+      this.#touchedRoots = new Set();
+      this.refreshRows([...s.rawRows, ...s.pinnedTopRows, ...s.pinnedBottomRows].filter((r) => roots.has(r.data as object)).map((r) => r.id));
     });
   };
 
@@ -2711,9 +2691,8 @@ export class GridEngine<T = Record<string, unknown>> {
       const { [col.key]: _dropped, ...rest } = row.formulas;
       row = { ...row, formulas: rest };
     }
-    if (col.valueSetter && !raw) return this.#tracked({ ...row, data: col.valueSetter(row, value) });
-    const field: string = col.field ?? col.key;
-    return this.#tracked({ ...row, data: setFieldValue(row.data, field, value) });
+    const data = col.valueSetter && !raw ? col.valueSetter(row, value) : setFieldValue(row.data, col.field ?? col.key, value);
+    return this.#tracked({ ...row, data });
   }
 
   /**

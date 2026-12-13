@@ -17,7 +17,6 @@ export * from './public-workbook.js';
 export * from './types.js';
 export * from './virtualizer.js';
 export * from './grid-engine.js';
-export * from './grid-link.js';
 export * from './formula-engine.js';
 export * from './stable-refs.js';
 export * from './spreadsheet-engine.js';

@@ -25,7 +25,7 @@ const columns = [
 ];
 const rows = (n: number): Rec[] => Array.from({ length: n }, (_, i) => ({ id: i, name: `n${n - i}`, qty: i }));
 
-let engineRef: { current: ReturnType<typeof useCobaltGrid<Rec>> | null } = { current: null };
+const engineRef: { current: ReturnType<typeof useCobaltGrid<Rec>> | null } = { current: null };
 
 function Basic({ data, custom }: { data: Rec[]; custom?: boolean }) {
   const api = useCobaltGrid<Rec>({ rows: data, columns });

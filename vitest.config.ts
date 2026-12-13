@@ -8,6 +8,7 @@ export default defineConfig({
       '@cobalt-grid/core/internal/lazy': path.resolve(__dirname, 'packages/core/src/internal/lazy.ts'),
       '@cobalt-grid/core/internal/formula-edit': path.resolve(__dirname, 'packages/core/src/internal/formula-edit.ts'),
       '@cobalt-grid/core/internal': path.resolve(__dirname, 'packages/core/src/internal.ts'),
+      '@cobalt-grid/core/link': path.resolve(__dirname, 'packages/core/src/grid-link.ts'),
       '@cobalt-grid/core': path.resolve(__dirname, 'packages/core/src/index.ts'),
       '@cobalt-grid/react/parts': path.resolve(__dirname, 'packages/react/src/parts.ts'),
       '@cobalt-grid/react/devtools': path.resolve(__dirname, 'packages/react/src/devtools.ts'),

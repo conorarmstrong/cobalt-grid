@@ -120,10 +120,7 @@ export function GridPartsRoot<T = Record<string, unknown>>({
     return () => observer.disconnect();
   }, []);
 
-  const width = useMemo(
-    () => state.visibleColumns.reduce((sum, c) => sum + engine.getColumnWidth(c.key), 0),
-    [engine, state.visibleColumns, state.columnWidths]
-  );
+  const width = state.visibleColumns.reduce((sum, c) => sum + engine.getColumnWidth(c.key), 0);
 
   const handleScroll = useCallback(
     (e: UIEvent<HTMLDivElement>) => {

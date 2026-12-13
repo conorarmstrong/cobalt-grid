@@ -38,6 +38,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 | Package | Entry | What it exports |
 | --- | --- | --- |
 | `@cobalt-grid/core` | `index.ts` | Everything in sections 6 to 19: types, `GridEngine`, pipeline functions, `FormulaEngine`, I/O, history, audit, migrations, virtualisers. No runtime dependencies. |
+| `@cobalt-grid/core/link` | `grid-link.ts` | `linkGrids` and `createGridChannel`, with their types. See [Linking grids](#linking-grids). Not in the main entry. |
 | `@cobalt-grid/react` | `index.ts` | `CobaltGrid`, `CobaltWorkbook`, `Sparkline`, `IntegratedChart`, `KanbanView`, `GanttView`, `CalendarView`, `useCobaltGrid`, `DEFAULT_LOCALE_TEXT`, `Icon`, and their types. |
 | `@cobalt-grid/react/parts` | `parts.ts` | Headless pieces for building your own grid on `useCobaltGrid`. See [Building a grid from parts](#building-a-grid-from-parts). Not loaded by the main entry. |
 | `@cobalt-grid/react/devtools` | `devtools.ts` | `CobaltGridDevtools`, a panel for development. See [Developer tools](#developer-tools). Not loaded by the main entry. |
@@ -2068,10 +2069,10 @@ For anything the engine cannot see, such as a `valueGetter` that reads an outsid
 
 ## Linking grids
 
-`linkGrids` makes what is selected in one grid drive another, for master and detail across two grids on a page. It works on engines, so it is the same for `useCobaltGrid`, the `CobaltGrid` `engine` prop and the custom element. `createGridChannel` is a small message bus for the cases that need more than two grids.
+`linkGrids` is in its own entry, `@cobalt-grid/core/link`, so a page that does not link grids does not load it. It makes what is selected in one grid drive another, for master and detail across two grids on a page. It works on engines, so it is the same for `useCobaltGrid`, the `CobaltGrid` `engine` prop and the custom element. `createGridChannel` is a small message bus for the cases that need more than two grids.
 
 ```tsx
-import { linkGrids } from '@cobalt-grid/core';
+import { linkGrids } from '@cobalt-grid/core/link';
 
 const customers = useCobaltGrid<Customer>({ rows: customerRows, columns: customerColumns, enableRowSelection: true });
 const orders = useCobaltGrid<Order>({ rows: orderRows, columns: orderColumns });
