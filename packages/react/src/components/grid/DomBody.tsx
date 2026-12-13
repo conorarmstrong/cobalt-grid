@@ -415,6 +415,13 @@ export function RowContent<T>({ row: slot, rowCtx }: { row: NonNullable<SlotRow<
 
 // ==================== the viewport ====================
 
+/** What the live viewport takes over from the static one */
+export interface TakeoverState {
+  top: number;
+  left: number;
+  focused: boolean;
+}
+
 export interface DomViewportProps<T> {
   engine: GridEngine<T>;
   /** A page with no layout engine (a test in jsdom) draws the first rows at once. A page with one draws them in the next frame, before the browser paints. */
@@ -433,6 +440,8 @@ export interface DomViewportProps<T> {
   rowCtx: RowContext<T>;
   editTick: number;
   viewportRef: React.MutableRefObject<HTMLDivElement | null>;
+  /** What the static viewport had when the live one replaced it: where it was scrolled to, and whether it had the focus */
+  carry?: React.MutableRefObject<TakeoverState | null>;
   headerRef: React.MutableRefObject<HTMLDivElement | null>;
   bottomRef: React.MutableRefObject<HTMLDivElement | null>;
   /** Tells the grid about the live view, so it can scroll and read it */
@@ -474,7 +483,8 @@ export function DomViewport<T>(props: DomViewportProps<T>) {
   useSyncExternalStore(domLivePart.subscribe, domLivePart.status, idle);
   if (fresh) domLivePart.request();
   const live = fresh ? domLivePart.get() : undefined;
-  return live ? <live.LiveViewport<T> key="live" {...props} /> : <StaticViewport key="static" {...props} />;
+  const carry = useRef<TakeoverState | null>(null);
+  return live ? <live.LiveViewport<T> key="live" {...props} carry={carry} /> : <StaticViewport key="static" {...props} carry={carry} />;
 }
 
 // ==================== static markup, for the server and the first client render ====================
@@ -540,6 +550,16 @@ function StaticRow<T>({ m, row, bridge, paramsOf }: { m: RowModel; row: GridRow<
 
 function StaticViewport<T>(p: DomViewportProps<T>) {
   const { engine, options } = p;
+  // Before the live viewport replaces this one, note where the user had scrolled to and whether it had the focus
+  const el = useRef<HTMLDivElement | null>(null);
+  useIsomorphicLayoutEffect(
+    () => () => {
+      const v = el.current;
+      if (v && p.carry) p.carry.current = { top: v.scrollTop, left: v.scrollLeft, focused: v.ownerDocument.activeElement === v };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
   const state = engine.getState();
   const layout = options.layout as ColumnLayout<T>;
   const renderCell = p.rowCtx.renderCell;
@@ -589,6 +609,7 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
   const attrs = { ...(options.hostAttrs ?? {}) };
   return (
     <div
+      ref={el}
       className="cg-viewport"
       role={state.treeData.enabled || state.masterDetail.enabled || state.grouping.columns.length > 0 ? 'treegrid' : 'grid'}
       tabIndex={0}

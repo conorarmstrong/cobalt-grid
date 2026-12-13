@@ -258,6 +258,8 @@ export function LiveViewport<T>(p: DomViewportProps<T>) {
     const host = hostRef.current;
     if (!host) return;
     const cur = latest.current;
+    // The static viewport this one replaces had been scrolled, and may have had the focus
+    const carried = cur.carry?.current ?? null;
     const v = createGridView<T>(host, {
       engine: cur.engine,
       options: cur.options,
@@ -285,10 +287,28 @@ export function LiveViewport<T>(p: DomViewportProps<T>) {
       adoptCss: () => undefined,
     });
     viewRef.current = v;
+    // The rows may not be drawn yet, and a viewport with no content cannot scroll, so the position is set again at the first frame
+    let restore = carried;
+    const scrollBack = () => {
+      if (!restore) return;
+      host.scrollTop = restore.top;
+      host.scrollLeft = restore.left;
+    };
+    if (carried) {
+      scrollBack();
+      if (carried.focused) host.focus({ preventScroll: true });
+      cur.carry!.current = null;
+    }
     cur.viewportRef.current = host;
     cur.headerRef.current = v.dom.header as HTMLDivElement;
     cur.bottomRef.current = v.dom.bottom as HTMLDivElement;
-    const off = v.subscribeViewport((snap: ViewportSnapshot) => latest.current.onFrame(snap));
+    const off = v.subscribeViewport((snap: ViewportSnapshot) => {
+      if (restore) {
+        scrollBack();
+        restore = null;
+      }
+      latest.current.onFrame(snap);
+    });
     // A view that drew its rows reports them now. One that defers them reports them when it draws, through the subscription.
     if (cur.syncFirstPaint) cur.onFrame(v.viewport());
     cur.onView(v);
