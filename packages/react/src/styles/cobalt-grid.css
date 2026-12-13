@@ -4386,3 +4386,38 @@
   outline: 2px dashed var(--cg-accent);
   outline-offset: -2px;
 }
+
+/* ==================== FILTER VALUE TREE ==================== */
+
+.cg-value-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cg-tree-row {
+  gap: 2px;
+}
+
+.cg-tree-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cg-tree-label {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}

@@ -621,6 +621,17 @@ export interface FilterParams<T = Record<string, unknown>> {
   values?: Array<unknown | FilterValueOption> | ((params: FilterValuesParams<T>) => Promise<Array<unknown | FilterValueOption>>);
   /** Show how many rows hold each value, among rows the column's own filter is not hiding. */
   valueCounts?: boolean;
+  /**
+   * List only values that some row passing the other filters and quick search still holds. Values the
+   * column's own filter names stay listed. Default false. Not for server-side grids or a list from a function.
+   */
+  valuesFollowFilters?: boolean;
+  /**
+   * Show the value list as a tree. `true` groups a date column as year, month and day. A function gives the
+   * path of a value, from the top down, such as `['Europe', 'Ireland']`. Ticking a node ticks every value under it.
+   * The filter is the same set filter. Not for a list from a function.
+   */
+  valueTree?: boolean | ((value: unknown) => string[] | null);
 }
 
 /** How quick search reads its text. See `GridOptions.searchOptions`. */
@@ -633,6 +644,13 @@ export interface QuickSearchOptions {
   exclude?: boolean;
   /** Search only these columns. Default every column that has text. */
   columns?: ColumnKey[];
+  /**
+   * `'fuzzy'` finds a word even when it holds typos: letters wrong, missing or added. Default `'exact'`.
+   * The code for it loads on first use, and until it has the search is exact.
+   */
+  mode?: 'exact' | 'fuzzy';
+  /** With `mode: 'fuzzy'`, the most typos one word may hold. Default 0 for under 4 letters, 1 for under 8, else 2. Words of over 30 letters match exactly. */
+  typos?: number;
 }
 
 /** A condition of a column filter. The operator is a built-in one, or the key of a column's own `filterOperators` entry. */

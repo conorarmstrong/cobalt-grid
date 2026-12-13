@@ -82,7 +82,7 @@ export const formulasPart = createLazyPart('formulas', () => import('../formula-
 /** The Excel and PDF writers. */
 export const exportPart = createLazyPart('export', () => import('../export-part.js'));
 
-/** Grouping, tree data, pivot, master-detail and server-side rows. */
+/** Grouping, tree data, pivot, master-detail, server-side rows and fuzzy quick search. */
 export const enterprisePart = createLazyPart('enterprise', () => import('../enterprise-part.js'));
 
 /** The CSV, JSON and Markdown writers. */

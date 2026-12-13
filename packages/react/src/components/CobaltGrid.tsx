@@ -3688,7 +3688,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
   );
 }
 
-export type { CellRendererParams, GroupRowRendererParams, ExpandIconParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams, HeaderButton } from './grid/GridRow.js';
+export type { CellRendererParams, GroupRowRendererParams, ExpandIconParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams, FloatingFilterComponentParams, HeaderButton } from './grid/GridRow.js';
 export type { GridFeatures } from './grid/features.js';
 export type { RowDragCellParams, RowDragColumnOptions, RowSelectCellParams, RowSelectColumnOptions } from './grid/utilityColumns.js';
 export type { GroupHeaderOptions, GroupHeaderParams, GroupHeaderRenderParams } from './grid/groupHeaders.js';

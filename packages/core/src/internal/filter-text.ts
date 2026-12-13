@@ -1,6 +1,6 @@
 import { normalizeNumberText } from '../number-format.js';
 import { readBigInt } from '../rich-types.js';
-import type { ColumnDef, ColumnFilter, FilterOperator } from '../types.js';
+import type { ColumnDef, ColumnFilter, FilterCondition, FilterOperator } from '../types.js';
 import { percentBoxText, percentFilterValue } from './percent.js';
 
 export function isNumericColumn<T>(col: ColumnDef<T>): boolean {
@@ -91,6 +91,19 @@ export function floatingReader<T>(col: ColumnDef<T>, type: 'number' | 'date' | '
  * `<=5`, `=5`, `!=5` and `5..10`. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`.
  */
 export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnFilter | null {
+  return compoundText.parse?.(text.trim(), (one) => parseOne(one, col)) || parseOne(text, col);
+}
+
+/**
+ * Reading and writing several conditions in one box, such as `>10 AND <20`. The code is in
+ * `filter-compound.ts` and is put here when the menus load, so the first load does not carry it.
+ */
+export const compoundText: {
+  parse?: (raw: string, one: (text: string) => ColumnFilter | null) => ColumnFilter | null | undefined;
+  write?: (filter: ColumnFilter, one: (c: FilterCondition) => string) => string;
+} = {};
+
+function parseOne<T>(text: string, col: ColumnDef<T>): ColumnFilter | null {
   const raw = text.trim();
   if (!raw) return null;
   const type = resolveFilterType(col);
@@ -119,8 +132,13 @@ export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnF
   return { colKey, operator: 'contains', value: raw };
 }
 
+/** The filter as the floating box writes it. Several conditions give '' unless the box can say them all. */
 export function filterToText<T>(filter: ColumnFilter | undefined, col?: ColumnDef<T>): string {
   if (!filter) return '';
+  return filter.extraConditions?.length ? compoundText.write?.(filter, (c) => conditionText(c, col)) ?? '' : conditionText(filter, col);
+}
+
+function conditionText<T>(filter: FilterCondition, col?: ColumnDef<T>): string {
   // A percent filter stores a ratio and is shown as a percentage
   const show = (x: unknown) => (x == null ? '' : col?.dataType === 'percent' && typeof x === 'number' ? percentBoxText(x, col.locale) : String(x));
   const v = show(filter.value);

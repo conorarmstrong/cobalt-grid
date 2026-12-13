@@ -15,6 +15,7 @@ import {
 } from './rich-types.js';
 import { maskText, tagsText } from './cell-content.js';
 import { assertOptionsObject } from './internal/options-guard.js';
+import { enterprisePart } from './internal/lazy-parts.js';
 import { MAX_REGEX_TEXT, regexRefusal, type RegexRefusal } from './regex-safety.js';
 import {
   compareBigIntToNumber,
@@ -784,6 +785,7 @@ export function applyFilters<T = Record<string, unknown>>(
 
   const terms = parseSearchTerms(trimmedSearch, options?.search);
   const searchTokens = [...terms.include, ...terms.exclude];
+  const fuzzy = options?.search?.mode === 'fuzzy' ? enterprisePart.get()?.fuzzyMatcher(terms, options.search.typos) : undefined;
   const chosen = options?.search?.columns;
   const searchable = columns.filter(
     (c) => c.dataType !== 'sparkline' && c.dataType !== 'actions' && (!chosen || chosen.includes(c.key))
@@ -814,7 +816,7 @@ export function applyFilters<T = Record<string, unknown>>(
           searchCache.set(cacheKey, combined);
         }
       }
-      if (!matchesTerms(combined, terms)) continue rowLoop;
+      if (!(fuzzy ? fuzzy(combined) : matchesTerms(combined, terms))) continue rowLoop;
     }
 
     out.push(row);

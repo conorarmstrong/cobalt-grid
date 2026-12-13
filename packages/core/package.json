@@ -45,9 +45,17 @@
       "types": "./dist/internal/lazy.d.ts",
       "import": "./dist/internal/lazy.js"
     },
+    "./filter-sql": {
+      "types": "./dist/filter-sql.d.ts",
+      "import": "./dist/filter-sql.js"
+    },
     "./legacy-excel": {
       "types": "./dist/legacy-excel.d.ts",
       "import": "./dist/legacy-excel.js"
+    },
+    "./internal/filter-compound": {
+      "types": "./dist/internal/filter-compound.d.ts",
+      "import": "./dist/internal/filter-compound.js"
     },
     "./internal/formula-edit": {
       "types": "./dist/internal/formula-edit.d.ts",

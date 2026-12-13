@@ -16,6 +16,7 @@ import {
   type CellSpanInfo,
   type ChangeRejection,
   type ColumnDef,
+  type ColumnFilter,
   type GridRow as GridRowModel,
   type SelectOption,
   type RowId,
@@ -152,6 +153,17 @@ export interface FilterComponentParams<T = Record<string, unknown>> {
   close: () => void;
 }
 
+/** What a column's `floatingFilterComponent` is given. */
+export interface FloatingFilterComponentParams<T = Record<string, unknown>> {
+  column: ColumnDef<T>;
+  /** The first filter on this column, or undefined when there is none */
+  filter: ColumnFilter | undefined;
+  /** Every filter on this column */
+  filters: ColumnFilter[];
+  /** Replace the column's filter. `null` clears it. `colKey` is filled in for you. */
+  setFilter: (filter: Omit<ColumnFilter, 'colKey'> | null) => void;
+}
+
 /** Column definition with React-specific renderer and editor hooks. */
 export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
   cellRenderer?: (params: CellRendererParams<T>) => React.ReactNode;
@@ -230,6 +242,11 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
    * as with the `tooltips` prop.
    */
   headerTooltipRenderer?: (params: { column: ColumnDef<T>; text: string; context?: unknown }) => React.ReactNode;
+  /**
+   * Your own control for this column's cell in the floating filter row, in place of the built-in
+   * box. It is rendered as a component, so hooks work in it.
+   */
+  floatingFilterComponent?: React.ComponentType<FloatingFilterComponentParams<T>>;
   /** What the column's footer cell shows, in place of its text. Gets the text the grid would show as `text`. */
   footerRenderer?: (params: { column: ColumnDef<T>; value: unknown; text: string; context?: unknown }) => React.ReactNode;
 };
