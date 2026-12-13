@@ -4389,12 +4389,16 @@
 
 /* ==================== PAGE SCROLL, CARDS AND PROPERTY GRID ==================== */
 
-/* `pageScroll`: the grid is as tall as its rows and the page scrolls it. The header is moved by script. */
-.cg-page .cg-main {
+/* `pageScroll`: the grid is as tall as its rows and the page scrolls it. Script adds `cg-paged` and moves the header. */
+.cg-root:has(.cg-paged) {
+  height: auto !important;
+}
+
+.cg-main:has(.cg-paged) {
   flex: none;
 }
 
-.cg-page .cg-viewport {
+.cg-viewport.cg-paged {
   flex: none;
   overflow-y: hidden;
 }

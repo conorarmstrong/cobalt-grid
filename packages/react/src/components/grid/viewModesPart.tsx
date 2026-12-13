@@ -1,5 +1,5 @@
 import React from 'react';
-import { alignGrids } from '@cobalt-grid/core/link';
+import { alignGrids } from '@cobalt-grid/core/internal/lazy';
 import type { ColumnDef, GridEngine, GridRow, GridState, RowId } from '@cobalt-grid/core';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import type { Translate } from './locale.js';
@@ -67,6 +67,8 @@ export interface ViewModesHandle {
  */
 function attachPageScroll({ viewport: el, header, bottom }: ViewModesInput): () => void {
   if (!el || typeof window === 'undefined') return () => undefined;
+  // These classes are never set by React, so they stay. The style sheet makes the grid as tall as its rows.
+  el.classList.add('cg-paged');
   const top = () => Math.max(0, -Math.round(el.getBoundingClientRect().top));
   Object.defineProperty(el, 'scrollTop', {
     configurable: true,
@@ -93,6 +95,7 @@ function attachPageScroll({ viewport: el, header, bottom }: ViewModesInput): () 
   return () => {
     window.removeEventListener('scroll', update);
     window.removeEventListener('resize', update);
+    el.classList.remove('cg-paged');
     delete (el as unknown as Record<string, unknown>).scrollTop;
     delete (el as unknown as Record<string, unknown>).clientHeight;
     const h = header();
@@ -304,4 +307,45 @@ export function CardList<T>({ engine, state, options, selectable, t }: CardListP
       </div>
     </div>
   );
+}
+
+export interface ViewModesProps<T> {
+  engine: GridEngine<T>;
+  state: GridState<T>;
+  options: ViewModesOptions;
+  selectable: boolean;
+  t: Translate;
+  root: React.RefObject<HTMLElement | null>;
+  viewport: React.RefObject<HTMLElement | null>;
+  header: React.RefObject<HTMLElement | null>;
+  bottom: React.RefObject<HTMLElement | null>;
+}
+
+/**
+ * Runs the page scroll, the card view and the aligned grids of a grid, and draws the cards when the grid is
+ * narrow. The grid draws it while one of `pageScroll`, `cardView` and `alignedGrids` is set.
+ */
+export function ViewModes<T>({ engine, state, options, selectable, t, root, viewport, header, bottom }: ViewModesProps<T>): React.ReactElement | null {
+  const [cards, setCards] = React.useState(false);
+  const handle = React.useRef<ViewModesHandle | null>(null);
+  React.useEffect(() => {
+    handle.current = attachViewModes({ root: root.current, viewport: viewport.current, header: () => header.current, bottom: () => bottom.current, engine, setCards }, options);
+    return () => {
+      handle.current?.dispose();
+      handle.current = null;
+    };
+    // The options are given to `update` after each render, so only the engine starts it again
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine]);
+  React.useEffect(() => handle.current?.update(options));
+  // The table is hidden, not removed, so the grid keeps its place and its state. React never sets this style.
+  React.useLayoutEffect(() => {
+    const main = root.current?.querySelector<HTMLElement>('.cg-main');
+    if (!main || !cards) return;
+    main.style.display = 'none';
+    return () => {
+      main.style.display = '';
+    };
+  }, [cards, root]);
+  return cards ? <CardList<T> engine={engine} state={state} options={(options.cardView ?? true) as boolean | CobaltGridCardView<T>} selectable={selectable} t={t} /> : null;
 }

@@ -137,7 +137,6 @@ import { resetGroupShow, toggleGroupShow, useColumnDragActions, useColumnSelect,
 import type { DragHooks } from './grid/columnDragActions.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
 import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
-import { useViewModes } from './grid/viewModes.js';
 import type { AlignedGrid, CobaltGridCardView } from './grid/viewModesPart.js';
 import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
 import { cellBox, cellIndexAt, type CellFrame, type CellLocation } from './grid/cellGeometry.js';
@@ -1181,8 +1180,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // The pieces around the rows are a part that loads when a prop asks for one
   const extras = useRowPart(props);
-  const cardsOn = useViewModes<T>(engine, { pageScroll: props.pageScroll, cardView: props.cardView as CobaltGridCardView<never> | boolean | undefined, alignedGrids: props.alignedGrids }, { root: rootRef, viewport: viewportRef, header: headerRef, bottom: bottomRef });
-  const CardList = cardsOn ? viewModesPart.get()?.CardList : undefined;
+  // Page scroll, cards and aligned grids are one part, which loads when a prop asks for one
+  const wantsModes = Boolean(props.pageScroll || props.cardView || props.alignedGrids?.length);
+  useSyncExternalStore(viewModesPart.subscribe, viewModesPart.status, loadStatus);
+  if (wantsModes) viewModesPart.request();
+  const ViewModes = wantsModes ? viewModesPart.get()?.ViewModes : undefined;
 
   // ---------- Measure viewport and sticky chrome ----------
   useIsomorphicLayoutEffect(() => {
@@ -3157,7 +3159,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const sideBarEnd = sideBarAtStart ? null : sideBarNode;
 
   // Hidden until the saved layout is applied, so the default one never shows
-  const rootStyle: React.CSSProperties = { ...(persistState && !panelsRuntime && panelsStatus !== 'failed' && { visibility: 'hidden' as const }), height: props.pageScroll ? 'auto' : height, ...(minHeight !== undefined && { minHeight }), ...(maxHeight !== undefined && { maxHeight }), ...style, ...rootProps?.style };
+  const rootStyle: React.CSSProperties = { ...(persistState && !panelsRuntime && panelsStatus !== 'failed' && { visibility: 'hidden' as const }), height, ...(minHeight !== undefined && { minHeight }), ...(maxHeight !== undefined && { maxHeight }), ...style, ...rootProps?.style };
 
   return (
     <IconOverridesContext.Provider value={icons}>
@@ -3165,7 +3167,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {...rootProps}
       {...rootAttrs}
       ref={rootRef}
-      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${enableCellTextSelection ? ' cg-cell-text-selection' : ''}${fullScreen.className}${lineClasses(props)}${state.treeData.guideLines ? ' cg-tree-guided' : ''}${props.pageScroll ? ' cg-page' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
+      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${enableCellTextSelection ? ' cg-cell-text-selection' : ''}${fullScreen.className}${lineClasses(props)}${state.treeData.guideLines ? ' cg-tree-guided' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
       style={rootStyle}
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
@@ -3295,8 +3297,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </div>
       )}
 
-      {CardList && <CardList<T> engine={engine} state={state} options={props.cardView ?? true} selectable={Boolean(enableRowSelection)} t={t} />}
-      <div className="cg-main" style={CardList ? { ...autoHeightStyle, display: 'none' } : autoHeightStyle}>
+      {ViewModes && <ViewModes<T> engine={engine} state={state} options={{ pageScroll: props.pageScroll, cardView: props.cardView as CobaltGridCardView<never> | boolean | undefined, alignedGrids: props.alignedGrids }} selectable={Boolean(enableRowSelection)} t={t} root={rootRef} viewport={viewportRef} header={headerRef} bottom={bottomRef} />}
+      <div className="cg-main" style={autoHeightStyle}>
         {sideBarStart}
         <div
           ref={viewportRef}

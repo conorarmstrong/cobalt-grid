@@ -134,8 +134,8 @@ describe('pageScroll', () => {
     windowAt(0);
     const m = await mount({ pageScroll: true, height: 200 });
     const root = m.container.querySelector<HTMLElement>('.cg-root')!;
-    expect(root.classList.contains('cg-page')).toBe(true);
-    expect(root.style.height).toBe('auto');
+    expect(root).not.toBeNull();
+    expect(m.container.querySelector('.cg-viewport')!.classList.contains('cg-paged')).toBe(true);
     expect((m.container.querySelector('.cg-body') as HTMLElement).style.height).toBe('3600px');
     const rows = visible(m.container);
     expect(rows[0]).toBe(0);
@@ -173,7 +173,7 @@ describe('pageScroll', () => {
     expect(Object.getOwnPropertyDescriptor(view, 'scrollTop')).toBeDefined();
     await m.rerender({ pageScroll: false });
     expect(Object.getOwnPropertyDescriptor(view, 'scrollTop')).toBeUndefined();
-    expect(m.container.querySelector('.cg-root')!.classList.contains('cg-page')).toBe(false);
+    expect(view.classList.contains('cg-paged')).toBe(false);
   });
 });
 
