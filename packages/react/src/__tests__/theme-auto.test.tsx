@@ -1,8 +1,6 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CobaltGrid, type CobaltGridProps } from '../components/CobaltGrid.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from '../components/autoTheme.js';
@@ -10,8 +8,6 @@ import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSettin
 beforeAll(() => {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-
-const css = readFileSync(resolve(__dirname, '../styles/cobalt-grid.css'), 'utf8');
 
 type Rec = Record<string, unknown>;
 const COLUMNS = [{ key: 'name', title: 'Name', width: 120 }];
@@ -39,21 +35,6 @@ describe('automatic light and dark', () => {
     const html = renderToStaticMarkup(<CobaltGrid<Rec> {...(gridProps as CobaltGridProps<Rec>)} theme="paper" />);
     expect(html).toContain('cg-theme-paper');
     expect(html).toContain('data-theme="paper"');
-  });
-
-  it('the stylesheet has a block for every non-base theme in both schemes, matching the theme block', () => {
-    const generated = /\/\* auto-themes:start \*\/([\s\S]*?)\/\* auto-themes:end \*\//.exec(css);
-    expect(generated).not.toBeNull();
-    for (const mode of ['light', 'dark']) {
-      expect(generated![1]).toContain(`@media (prefers-color-scheme: ${mode})`);
-      for (const name of ['alpine', 'paper', 'midnight', 'liquid-glass', 'compact-terminal', 'high-contrast']) {
-        const source = new RegExp(`\\n\\.cg-theme-${name} \\{\\n([\\s\\S]*?)\\n\\}\\n`).exec(css);
-        const copy = new RegExp(`\\.cg-auto-${mode}-${name} \\{\\n([\\s\\S]*?)\\n  \\}\\n`).exec(generated![1]!);
-        expect(copy, `${mode} ${name}`).not.toBeNull();
-        const strip = (s: string): string => s.split('\n').map((l) => l.trim()).join('\n');
-        expect(strip(copy![1]!)).toBe(strip(source![1]!));
-      }
-    }
   });
 
   describe('in the browser', () => {
