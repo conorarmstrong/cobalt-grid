@@ -12,7 +12,7 @@ export interface CellDndHost {
   latest: () => GridState<any>;
   props: { enableCellDragOut?: boolean; enableCellDrop?: boolean; fileImport?: unknown; animateRows?: boolean; animateColumns?: boolean; animationDuration?: number };
   clipboardText: (range: CellRange, kind: 'copy') => string | null;
-  pasteText: (text: string, at: { rowIndex: number; colIndex: number }) => unknown;
+  pasteText: (text: string, mode: undefined, at: { rowIndex: number; colIndex: number }) => unknown;
 }
 
 /** The largest file a drop reads as text */
