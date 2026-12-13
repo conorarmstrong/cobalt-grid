@@ -92,6 +92,8 @@ export interface FeatureViewOptions<T> {
   rowNumberAt?: (ri: number) => number | undefined;
   /** The caption of a row: the classes and style the row gets, or null for none. The line itself is the framework's. Added in step 5. */
   caption?: (row: GridRow<T>) => { cls: string; style: Record<string, string> } | null;
+  /** The sticky group rows and totals for the view: the rows to hold at the top and at the foot, with their offsets from the start of each block. The adapter works them out, because the rule is its own. Added in step 5. */
+  stickyOf?: (top: number, bodyHeight: number, frozenHeight: number) => { top: ReadonlyArray<{ index: number; offset: number; size: number }>; topHeight: number; bottom: ReadonlyArray<{ index: number; offset: number; size: number }>; bottomHeight: number } | null | undefined;
   /** The grid's locale, for the counts a row shows. Without it the browser's is used. Added in step 5. */
   locale?: string;
   /** The app draws the whole of a group row, so the row is a full-width row. Added in step 5. */

@@ -106,6 +106,11 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   const rowsEl = make(doc, 'div', 'cg-body-rows');
   bodyEl.appendChild(rowsEl);
   const bottomEl = make(doc, 'div', 'cg-pinned-rows cg-pinned-rows-bottom');
+  // The first rows the body keeps in view, and the group rows and totals it holds at its top and foot
+  const frozenEl = make(doc, 'div', 'cg-frozen-rows');
+  const stickyTopEl = make(doc, 'div', 'cg-sticky-groups', { 'aria-hidden': 'true' });
+  const stickySpacer = make(doc, 'div', undefined, { 'aria-hidden': 'true' });
+  const stickyBottomEl = make(doc, 'div', 'cg-sticky-totals', { 'aria-hidden': 'true' });
   // A host after the pinned bottom rows that takes no box, for what the adapter draws there: the column footers
   const bottomHost = make(doc, 'div');
   bottomHost.style.display = 'contents';
@@ -183,6 +188,10 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   const pool = new Map<string, RowRec<T>>();
   const pinnedPool = new Map<string, RowRec<T>>();
   let bound: Array<RowRec<T>> = [];
+  let boundFrozen: Array<RowRec<T>> = [];
+  /** How many rows are frozen, and how tall they are together, as of the last frame */
+  let frozenCount = 0;
+  let frozenHeight = 0;
   const held = new Map<RowId, Set<string>>();
   const subscribers = new Set<(v: ViewportSnapshot) => void>();
   const hostPrev = { attrs: {} as Record<string, string | null>, style: {} as Record<string, string> };
@@ -331,6 +340,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   /** Whether the row at `ri` is among the rows drawn, or kept */
   const geoRowDrawn = (ri: number): boolean => {
     for (const r of bound) if (r.ri === ri && r.kind !== 'pinnedTop' && r.kind !== 'pinnedBottom') return true;
+    for (const r of boundFrozen) if (r.ri === ri) return true;
     return false;
   };
 
@@ -410,7 +420,10 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       const fast = fastFrame(menv, layout, state, colStart, colEnd);
       const order: Array<RowRec<T>> = [];
       const used = new Set<RowRec<T>>();
+      frozenCount = Math.max(0, Math.min(Math.floor(opts.frozenRows ?? 0), rowCount));
+      frozenHeight = frozenCount > 0 ? virt.getRowOffset(frozenCount - 1) + virt.getRowHeight(frozenCount - 1) : 0;
       for (const item of items) {
+        if (item.index < frozenCount) continue;
         const row = state.visibleRows[item.index] ?? waiting(item.index, state.serverSide.enabled);
         if (!row) continue;
         const rec = acquire(`${kindKey(row)}:${item.index % count}`, kindKey(row));
@@ -425,7 +438,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       if (held.size > 0) for (const id of held.keys()) { const i = indexOfRow(state.visibleRows, id); if (i >= 0) keepers.add(i); }
       let extra = false;
       for (const ri of keepers) {
-        if (order.some((r) => r.ri === ri)) continue;
+        if (ri < frozenCount || order.some((r) => r.ri === ri)) continue;
         const row = state.visibleRows[ri];
         if (!row) continue;
         const rec = acquire(`keep:${ri}`, kindKey(row));
@@ -436,11 +449,39 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         extra = true;
       }
       if (extra) order.sort((a, b) => a.ri - b.ri);
+      // The frozen rows and the sticky copies are drawn from the top of their own blocks
+      const frozen: Array<RowRec<T>> = [];
+      const stickyTop: Array<RowRec<T>> = [];
+      const stickyBottom: Array<RowRec<T>> = [];
+      if (!drawShell) {
+        const own = (key: string, ri: number, top: number, list: Array<RowRec<T>>) => {
+          const row = state.visibleRows[ri];
+          if (!row) return;
+          const rec = acquire(key, kindKey(row));
+          const env = { ...menv, scale: { ...menv.scale, rebase: virt.getRowOffset(ri) - top } };
+          bindRow(rec, env, row, ri, `${stamp}${SEP}${top}`, pcx, null);
+          list.push(rec);
+          used.add(rec);
+        };
+        for (let ri = 0; ri < frozenCount; ri++) own(`fz:${ri}`, ri, virt.getRowOffset(ri), frozen);
+        const sticky = opts.stickyOf?.(scale.virtualTop, bodyHeight, frozenHeight);
+        if (sticky) {
+          for (const e of sticky.top) own(`st:${e.index}`, e.index, e.offset, stickyTop);
+          for (const e of sticky.bottom) own(`sb:${e.index}`, e.index, e.offset - sticky.bottomHeight, stickyBottom);
+          writeSticky(sticky, layout, scale, frozen.length > 0, stickyTop, stickyBottom);
+        } else writeSticky(null, layout, scale, false, stickyTop, stickyBottom);
+        boundFrozen = frozen;
+        syncChildren(frozenEl, frozen.map((r) => r.el));
+        if (frozen.length > 0) {
+          frozenEl.style.top = `${headerHeight}px`;
+          if (frozenEl.parentNode !== bodyEl) bodyEl.insertBefore(frozenEl, rowsEl.nextSibling);
+        } else if (frozenEl.parentNode) frozenEl.remove();
+      }
       // Elements that left the window leave the DOM. Spares and stale holds are destroyed.
       for (const [key, rec] of pool) {
         if (used.has(rec)) continue;
         rec.bound = false;
-        const slot = key.startsWith('keep:') ? Infinity : Number(key.slice(key.indexOf(':') + 1));
+        const slot = key.startsWith('keep:') || key.startsWith('fz:') || key.startsWith('st:') || key.startsWith('sb:') ? Infinity : Number(key.slice(key.indexOf(':') + 1));
         if (slot >= count) {
           pool.delete(key);
           releaseSlots(rec, slots);
@@ -569,6 +610,30 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       },
       utility: (row, ri) => buildUtilityCells(menv, row, ri),
     };
+  }
+
+  /** The blocks of sticky group rows and totals, after the frozen rows and in the order the React body keeps them */
+  function writeSticky(sticky: ReturnType<NonNullable<ViewOptions<T>['stickyOf']>> | undefined, layout: ColumnLayout<T>, scale: RowScale, afterFrozen: boolean, top: Array<RowRec<T>>, bottom: Array<RowRec<T>>): void {
+    const at = (el: HTMLElement, after: Node | null) => {
+      if (el.parentNode !== bodyEl || el.previousSibling !== after) bodyEl.insertBefore(el, after ? after.nextSibling : bodyEl.firstChild);
+    };
+    if (sticky && sticky.top.length > 0) {
+      stickyTopEl.style.top = `${headerHeight + frozenHeight}px`;
+      syncChildren(stickyTopEl, top.map((r) => r.el));
+      at(stickyTopEl, afterFrozen ? frozenEl : rowsEl);
+    } else if (stickyTopEl.parentNode) stickyTopEl.remove();
+    if (sticky && sticky.bottom.length > 0) {
+      stickySpacer.style.height = `${scale.canvasHeight}px`;
+      stickyBottomEl.style.bottom = `${bottomHeight}px`;
+      syncChildren(stickyBottomEl, bottom.map((r) => r.el));
+      const prev = stickyTopEl.parentNode ? stickyTopEl : afterFrozen ? frozenEl : rowsEl;
+      at(stickySpacer, prev);
+      at(stickyBottomEl, stickySpacer);
+    } else {
+      stickySpacer.remove();
+      stickyBottomEl.remove();
+    }
+    void layout;
   }
 
   function patchContext(pinnedZone: boolean): PatchContext<T> {
@@ -832,7 +897,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   function hitAt(ri: number, ci: number, zone: CellHit['zone']): CellHit | null {
     const row = engine.getState().visibleRows[ri];
     if (!row) return null;
-    const rec = bound.find((r) => r.ri === ri);
+    const rec = bound.find((r) => r.ri === ri) ?? boundFrozen.find((r) => r.ri === ri);
     const cellEl = rec ? cellElOf(rec, ci) : null;
     return { zone, ri, ci, rowId: row.id, colKey: engine.getState().visibleColumns[ci]?.key ?? null, part: 'cell', cellEl, rowEl: rec?.el ?? bodyEl };
   }
@@ -913,7 +978,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       const inside = x0 >= 0 && x0 < g.width && y0 >= 0 && y0 < g.bodyHeight;
       if (!o.clamp && !inside) return null;
       const y = Math.min(Math.max(y0, 0), Math.max(0, g.bodyHeight - 1));
-      const ri = Math.min(rowCount - 1, Math.max(0, engine.getVirtualizer().getRowIndexAtOffset(g.scale.virtualTop + y)));
+      const ri = Math.min(rowCount - 1, Math.max(0, engine.getVirtualizer().getRowIndexAtOffset(y < frozenHeight ? y : g.scale.virtualTop + y)));
       const x = Math.min(Math.max(x0, 0), g.width - 1);
       const ci = columnAt(g, x, Boolean(o.clamp));
       if (ci < 0) return null;
@@ -928,15 +993,15 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       const z = scaleOf();
       const { start, width } = columnSpan(g, ci);
       const x = rtl() ? rect.right - (start + width) * z : rect.left + start * z;
-      const y = rect.top + (g.headerHeight + virt.getRowOffset(ri) - g.scale.virtualTop) * z;
+      const y = rect.top + (g.headerHeight + virt.getRowOffset(ri) - (ri < frozenCount ? 0 : g.scale.virtualTop)) * z;
       return new DOMRect(x, y, width * z, virt.getRowHeight(ri) * z);
     },
     getCellEl(ri, ci) {
-      const rec = bound.find((r) => r.ri === ri && r.kind !== 'pinnedTop' && r.kind !== 'pinnedBottom');
+      const rec = bound.find((r) => r.ri === ri && r.kind !== 'pinnedTop' && r.kind !== 'pinnedBottom') ?? boundFrozen.find((r) => r.ri === ri);
       return rec ? cellElOf(rec, ci) : null;
     },
     getRowEl(ri) {
-      return bound.find((r) => r.ri === ri)?.el ?? null;
+      return (bound.find((r) => r.ri === ri) ?? boundFrozen.find((r) => r.ri === ri))?.el ?? null;
     },
 
     scrollToCell(ri, ci, align = 'nearest') {
@@ -944,15 +1009,16 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       if (!g || destroyed) return;
       const virt = engine.getVirtualizer();
       const count = engine.getState().visibleRows.length;
-      if (ri >= 0 && ri < count) {
+      // A frozen row is always in view, and the rows below it start under the frozen block
+      if (ri >= frozenCount && ri < count) {
         const offset = virt.getRowOffset(ri);
         const sz = virt.getRowHeight(ri);
         const cur = g.scale.scaled ? g.scale.virtualTop : host.scrollTop;
         let target: number | null = null;
-        if (align === 'start') target = offset;
+        if (align === 'start') target = offset - frozenHeight;
         else if (align === 'end') target = offset + sz - g.bodyHeight;
-        else if (align === 'center') target = offset + sz / 2 - g.bodyHeight / 2;
-        else if (offset < cur) target = offset;
+        else if (align === 'center') target = offset + sz / 2 - frozenHeight - (g.bodyHeight - frozenHeight) / 2;
+        else if (offset - frozenHeight < cur) target = offset - frozenHeight;
         else if (offset + sz > cur + g.bodyHeight) target = offset + sz - g.bodyHeight;
         if (target !== null) host.scrollTop = g.scale.scaled ? Math.max(0, target) / g.scale.ratio : Math.max(0, target);
       }
@@ -1021,7 +1087,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       pool.clear();
       pinnedPool.clear();
       subscribers.clear();
-      for (const el of [headerEl, bodyEl, afterHost, bottomEl, bodyLayer, viewportLayer, popupLayer]) el?.remove();
+      for (const el of [headerEl, bodyEl, frozenEl, stickyTopEl, stickySpacer, stickyBottomEl, afterHost, bottomEl, bodyLayer, viewportLayer, popupLayer]) el?.remove();
     },
   };
 

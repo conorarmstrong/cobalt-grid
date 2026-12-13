@@ -1622,7 +1622,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // The shared body keeps the scroll position, so what the grid reads of it comes from the view and not from state
   if (domView) {
     const v = domView.viewport();
-    scaleRef.current = { scaled: v.scale.scaled, scaleRatio: v.scale.ratio, bodyViewHeight: v.bodyHeight, virtualTop: v.scale.virtualTop, frozenCount: 0, frozenHeight: 0, stickyBottom: 0 };
+    scaleRef.current = { scaled: v.scale.scaled, scaleRatio: v.scale.ratio, bodyViewHeight: v.bodyHeight, virtualTop: v.scale.virtualTop, frozenCount, frozenHeight, stickyBottom: 0 };
   }
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -3307,6 +3307,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     remote: remoteByRow,
     marks: toolMarks,
     touch: Boolean(touch),
+    extras: extras as never,
   });
   const domBody = domPlan !== undefined && domPlan.reason === null;
   const domOptions = domPlan?.options as ViewOptions<T>;

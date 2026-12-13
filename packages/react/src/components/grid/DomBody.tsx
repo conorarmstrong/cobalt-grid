@@ -71,7 +71,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   const f = i.facts;
   if (rowCtx.renderExpandIcon) return 'grouping: renderExpandIcon (step 5)';
   if (f.spans) return 'spans: cell spans and merges (step 5)';
-  if (f.frozen || f.sticky) return 'frozenRows: frozen rows and sticky group blocks (step 5)';
   if (f.autoHeight) return 'autoHeight: auto row height and the scroll anchor (step 5)';
   if (f.flash) return 'flash: cell flash (step 5)';
   if (f.rowStyling) return 'rowStyling: getRowClass and getRowStyle (step 5)';
@@ -115,6 +114,8 @@ export interface DomMemo {
   toggleExpand?: unknown;
   toggleDetail?: unknown;
   caption?: unknown;
+  sticky?: { props: unknown; engine: unknown; extras: unknown };
+  stickyOf?: unknown;
   rowNums?: { rows: unknown; processed: unknown; pagination: unknown; at: (ri: number) => number | undefined };
   isFullWidthRow?: unknown;
   hook?: unknown;
@@ -145,6 +146,8 @@ export interface DomPlanInput<T> {
   remote: ReadonlyMap<unknown, unknown>;
   marks?: readonly unknown[];
   touch: boolean;
+  /** The extras part, once it has loaded: it works out the sticky group rows */
+  extras?: { stickyOf: (...args: never[]) => unknown } | null;
 }
 
 /**
@@ -204,13 +207,19 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
   const pc = state.pendingChanges;
   const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
-  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']>; toggleDetail?: NonNullable<ViewOptions<T>['toggleDetail']>; rowNums?: DomMemo['rowNums']; caption?: ViewOptions<T>['caption']; isFullWidthRow?: NonNullable<ViewOptions<T>['isFullWidthRow']> };
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']>; toggleDetail?: NonNullable<ViewOptions<T>['toggleDetail']>; stickyOf?: ViewOptions<T>['stickyOf']; sticky?: { props: unknown; engine: unknown; extras: unknown }; rowNums?: DomMemo['rowNums']; caption?: ViewOptions<T>['caption']; isFullWidthRow?: NonNullable<ViewOptions<T>['isFullWidthRow']> };
   m.hook = hook;
   m.rowCtx = rowCtx;
   // These keep their identity for the life of the grid and read the latest hook and context when asked
   m.change ??= (row, col) => m.rowCtx.getChange(row, col);
   m.toggleExpand ??= (row) => m.rowCtx.toggleExpand(row);
   m.toggleDetail ??= (row) => m.rowCtx.toggleMaster(row);
+  // The sticky rows read the latest props and state when the view asks, so the function keeps its identity
+  m.sticky = { props, engine, extras: i.extras };
+  m.stickyOf ??= (top: number, bodyHeight: number, frozenHeight: number) => {
+    const s = m.sticky as { props: CobaltGridProps<T>; engine: GridEngine<T>; extras: { stickyOf: (...a: unknown[]) => unknown } | null };
+    return s.extras?.stickyOf(s.props, s.engine.getState(), s.engine.getVirtualizer(), top, bodyHeight, frozenHeight) as ReturnType<NonNullable<ViewOptions<T>['stickyOf']>>;
+  };
   m.caption ??= (row) => {
     const c = m.rowCtx.caption?.(row);
     return c ? { cls: c.cls.trim(), style: c.style as Record<string, string> } : null;
@@ -265,6 +274,8 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       rowNumberAt: layout.rowNumberWidth > 0 ? m.rowNums?.at : undefined,
       toggleExpand: m.toggleExpand,
       toggleDetail: m.toggleDetail,
+      frozenRows: props.frozenRows,
+      stickyOf: (props.stickyGroupRows || props.stickyGroupTotals) && state.grouping.columns.length > 0 && i.extras ? m.stickyOf : undefined,
       caption: rowCtx.caption ? m.caption : undefined,
       isFullWidthRow: rowCtx.renderFullWidthRow ? m.isFullWidthRow : undefined,
       groupRowFull: Boolean(rowCtx.renderGroupRowFull),
