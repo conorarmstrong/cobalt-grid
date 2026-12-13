@@ -285,8 +285,8 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `naturalLanguageFilter` | `NaturalLanguageFilterHook \| true` | none | Adds a box to the end of the toolbar for filters written in plain words. Your own model turns the words into filters, the grid checks them against the columns, and the built-in English parser answers when the model fails. `true` uses the parser alone. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). React only. |
 | `chat` | `ChatOptions` | none | Adds a Chat panel to the side bar, in which your own model drives the grid with tools. The side bar opens with just the chat when `sideBar` is not set. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). React only. |
 | `aiSampleRows` | `number` | `5` | How many rows of sample values go to your model in the schema, 0 to 5. Use `0` to send no data values. |
-| `swipeActions` | `SwipeActions<T>` | none | Buttons a row shows when a finger or pen swipes it sideways. `left` shows at the right edge after a swipe to the left, and `right` at the left edge after a swipe to the right. Touch and pen only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). React only. |
-| `onRefresh` | `() => void \| Promise<unknown>` | none | Called when a finger pulls the grid down at the top and lets go past a short distance. A busy mark shows until the promise settles. Touch only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). React only. |
+| `swipeActions` | `SwipeActions<T>` | none | Buttons a row shows when a finger or pen swipes it sideways. `left` shows at the right edge after a swipe to the left, and `right` at the left edge after a swipe to the right. Touch and pen only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). The element has the same property. |
+| `onRefresh` | `() => void \| Promise<unknown>` | none | Called when a finger pulls the grid down at the top and lets go past a short distance. A busy mark shows until the promise settles. Touch only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). The element has the same property and a `cobalt-refresh` event. |
 | `focusCellControls` | `boolean` | `false` | Enter on a cell that holds a link, button or input drawn by `renderCell` or `cellRenderer` moves focus to the first one, and Escape returns focus to the grid with the cell still active. Tab and Shift + Tab then move between the cell's controls and on. A cell you can edit still opens its editor, and group rows still toggle. Controls with `tabindex="-1"` are skipped. |
 | `onCellMouseEnter` | `(params: CellEventParams<T>) => void` | none | The pointer moves onto a cell. |
 | `onCellMouseLeave` | `(params: CellEventParams<T>) => void` | none | The pointer leaves a cell, for another cell, other parts of the grid, or outside it. |
@@ -470,7 +470,23 @@ While `swipeActions` is set the rows take horizontal drags and let the browser s
 
 `onRefresh` needs the sheet scrolled to the top. Pulling down shows a bar with "Pull to refresh", then "Release to refresh" past 64 px, and "Refreshing" with a spinner from release until the promise settles. A refresh that throws or rejects ends the same way. It does not run again while one is busy. The bar's text is the `pullToRefresh`, `releaseToRefresh` and `refreshing` locale strings.
 
-Both live in the touch part, which loads when a grid sets either prop, with the first finger, or when the page is idle. They are React only.
+Both live in the touch part, which loads when a grid sets either prop, with the first finger, or when the page is idle. The element has both: see [Touch and pen in the element](#touch-and-pen-in-the-element).
+
+### Touch and pen in the element
+
+`<cobalt-grid>` takes touch and pen input from the same code as the React grid. The gestures are the ones in [Touch and pen](#touch-and-pen) that the element has: tap, double tap to edit, press and hold for the cell menu (with the `context-menu` attribute), the two corner handles that extend the selection, the fill handle, resizing and moving a column by its header, and edge scrolling while a drag is held at the edge. Right-to-left grids mirror the handles, the swipe and the edges. The element has no row drag, so the row handle and press and hold to lift a row do nothing, and a header drag does not pin, hide or group.
+
+The code is its own download. It loads when the device reports a touch screen (`any-pointer: coarse`), when the app sets `swipeActions` or `onRefresh` or turns on `pull-to-refresh`, or with the first finger or pen to touch the grid. A grid used with a mouse never loads it. While it is in, the root of the grid has the class `cg-root`, and `cg-touch` once the last press was a finger or a pen.
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `swipeActions` | `SwipeActions<T>` | Property. Buttons a row shows when a finger or pen swipes it sideways, as in React. `onAction` is optional here. Setting it loads the touch code. |
+| `onRefresh` | `() => void \| Promise<unknown>` | Property. Called when a finger pulls the grid down at the top and lets go. The busy mark shows until the promise settles. Setting it loads the touch code. |
+| `pull-to-refresh` | boolean attribute | Turns pull to refresh on with no function. Listen for `cobalt-refresh`. |
+| `cobalt-refresh` | `{ waitUntil(promise) }` | Event. A pull is released past the distance. Pass a promise to `waitUntil` to keep the busy mark until it settles. It fires in addition to `onRefresh`. |
+| `cobalt-swipe-action` | `{ key, rowId, row, rowIndex }` | Event. A swipe action button is pressed. It fires in addition to the action's `onAction`. |
+
+The strings of the buttons and the bar are the `swipeActionsLabel`, `pullToRefresh`, `releaseToRefresh` and `refreshing` entries of `localeText`. The Vue, Svelte, Solid, Preact and Angular wrappers take `swipeActions`, `onRefresh` and `pullToRefresh`, and re-emit both events. In Lit, set the properties on the element and listen for the events.
 
 ### Voice, plain-language filters and chat
 
@@ -4540,6 +4556,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `export-menu` | boolean attribute | Replaces the CSV, XLSX and PDF buttons with one Export menu: XLSX, CSV, JSON, PDF and Copy as Markdown table. |
 | `undo-buttons` | boolean attribute | Adds Undo and Redo buttons to the toolbar. Undo and redo work from the keyboard and from `undo()` and `redo()` without it. |
 | `no-fill-handle` | boolean attribute | Turns off the fill handle and Ctrl+D. Both are drawn only for a grid that can be edited. |
+| `pull-to-refresh` | boolean attribute | Turns on pull to refresh by touch, with no function: `cobalt-refresh` fires. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
 | `src` | URL | Fetches JSON and loads it. Either an array of objects or `{ columns, rows }`. For an array, columns are created from the first object's keys with capitalised titles. A failure raises `cobalt-load-error` and shows a message. |
 | `hide-header` | boolean attribute | Omits the header row (and floating filter row) while keeping layout height, ARIA row counts and keyboard navigation accurate. |
 
@@ -4557,6 +4574,8 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `gridEngine` | `GridEngine<T>` | Read-only access to the engine, for anything the element does not expose. |
 | `selectedRowIds` | `Set<RowId>` | Get or set the keys of the rows ticked with `row-selection`. Set it from any iterable of keys. |
 | `contextMenuItems` | `(params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]` | Replaces the cell context menu. It gets the cell (`row`, `column`, `rowIndex`, `colIndex` and the `element`) and the default entries, and returns the whole list. An entry is `{ label, onSelect, shortcut?, checked?, disabled?, items? }` or `{ kind: 'separator' }`. Entries with `items` show those as an indented group under the label. |
+| `swipeActions` | `SwipeActions<T>` | Buttons a row shows when a finger or pen swipes it sideways. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
+| `onRefresh` | `() => void \| Promise<unknown>` | Called when a finger pulls the grid down at the top and lets go. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
 | `canUndo`, `canRedo` | `boolean` | Whether there is a step to undo or redo. |
 | `hideHeader` | `boolean` | Get or set whether the header row is hidden (mirrors the `hide-header` attribute). |
 | `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. A pack's lazy half is loaded when it is assigned and put under the pack's own strings, so the element shows all of the pack once it arrives. The element does not take a language code. Import the pack and assign it. Keys the element does not use are ignored. It uses the search, filter, column menu, pager, announcement, `loading`, `retry`, `loadError` and export keys, and the keys of the editing tools: `undo`, `redo`, `export`, `exportJson`, `copyMarkdown`, `min`, `max`, `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `selectAllRows`, `selectRow`, `formulaPlaceholder`, `formulaLabel`, `clipboardFailed`, `noticeDismiss`, `pasteNotice` and `undoDropped`. `exportJson` reads `JSON` in the element. The export buttons read `exportCsv`, `exportXlsx` and `exportPdf`, which default to `CSV`, `XLSX` and `PDF` in the element, not the longer text the React grid shows. A column made from an untitled table header reads `defaultColumnTitle`, which is `Col {n}` and is used by the element only. See [localeText keys](#localetext-keys). |
@@ -4610,6 +4629,8 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-group-close` | `{ groupKey, level }` | A group is closed. |
 | `cobalt-menu-open` | `{ menu, colKey? }` | The column menu (`menu: 'column'`), the columns panel (`'columns'`), the cell context menu (`'context'`, with `rowIndex` and `colIndex`) or the export menu (`'export'`) opens. |
 | `cobalt-menu-close` | `{}` | A menu closes. |
+| `cobalt-refresh` | `{ waitUntil(promise) }` | A pull to refresh is released. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
+| `cobalt-swipe-action` | `{ key, rowId, row, rowIndex }` | A swipe action button is pressed. |
 | `cobalt-rows-changed` | `{ source, added, removed, moved, replaced }` | Rows are added, removed, moved or re-keyed through the engine, for example `el.gridEngine.addRow(...)`. The detail has the shape of `RowsChangedEvent`. See [Row keys and row events](#row-keys-and-row-events). |
 | `cobalt-export` | `{ format, content }` for CSV and JSON, `{ format, byteLength }` for XLSX and PDF | An export button or an entry of the export menu is used. |
 | `cobalt-load` | `{ url, rowCount }` | Rows from `src` or `loadFromUrl` are in the grid. |
@@ -4707,7 +4728,7 @@ The grid is built from `div` elements with ARIA roles, not a `<table>`. Code tha
 The element does not have these React grid features:
 
 - `createTheme`, the icon sets, the design token files and `ThemeDesigner`, from `@cobalt-grid/react/theme` and `@cobalt-grid/react/designer`. A theme's `css()` text styles the element too, because the element reads the same `--cg-` variables.
-- Touch swipe actions and pull to refresh (`swipeActions`, `onRefresh`), `tabBehavior`, `hideFocusOutline`, `renderFocusOutline`, `stateMarks`, voice input (`enableVoiceInput`), the plain-language filter box (`naturalLanguageFilter`) and the chat panel (`chat`, `aiSampleRows`). The core functions behind the last two work with its engine: `applyNaturalLanguageFilter`, `validateFilterModel` and `createGridTools`.
+- `tabBehavior`, `hideFocusOutline`, `renderFocusOutline`, `stateMarks`, voice input (`enableVoiceInput`), the plain-language filter box (`naturalLanguageFilter`) and the chat panel (`chat`, `aiSampleRows`). The core functions behind the last two work with its engine: `applyNaturalLanguageFilter`, `validateFilterModel` and `createGridTools`.
 
 - Renaming from the header or menu (`renameable`, `onColumnRenamed`), `headerStyle`, `headerSummary`, `headerTooltipRenderer`, `columnDragImage`, `onColumnDragOutside` and `undoColumnChanges`. The engine side works: `setColumnTitle`, `headerValueGetter`, `headerClass` and `headerTooltip` as functions, `valueLabels` and `trackColumnHistory`.
 - `filterPills`, the filter expression box, saved filters and `sideBar.savedFilters`. The engine side works: `setCompoundFilter`, `serializeState` and `restoreState`.
@@ -5808,7 +5829,7 @@ These describe the messages in the [protocol](PROTOCOL.md). Row keys are always 
 
 Each of these wraps the `<cobalt-grid>` element, so it has the element's features and none of the React grid's extras. Each one has its own README with a full example. Their runtime dependencies are `@cobalt-grid/core` and `@cobalt-grid/web-components`, pinned to the same version, and the framework as a peer. None of them imports the element module at load. They import it after mount, so server rendering gives an empty `<cobalt-grid>` tag.
 
-All of them take the same props, named as on the element in camel case: `rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `contextMenuItems`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `rowHeight`, `locale`, `currency`, `dir`, `localeText`, `autoMergeColumns`, `serverSide` and `masterDetail`. They all pass on every `cobalt-*` event with its `detail`, and they give the element's methods: `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `loadFromUrl`, `hydrateFromHtmlTable`, `undo`, `redo` and the `selectedRowIds` set.
+All of them take the same props, named as on the element in camel case: `rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `contextMenuItems`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `rowHeight`, `locale`, `currency`, `dir`, `localeText`, `autoMergeColumns`, `serverSide`, `masterDetail`, `swipeActions`, `onRefresh` and `pullToRefresh`. They all pass on every `cobalt-*` event with its `detail`, and they give the element's methods: `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `loadFromUrl`, `hydrateFromHtmlTable`, `undo`, `redo` and the `selectedRowIds` set.
 
 | Package | Component | Rows | Events | Cells and detail |
 | --- | --- | --- | --- | --- |
@@ -5823,7 +5844,7 @@ A callback prop name is `on` plus the event name in camel case without a dash, s
 
 ### Exports
 
-Every package exports the detail types of the events: `CellEditDetail`, `SortChangeDetail`, `RowClickDetail`, `FilterChangeDetail`, `ZoomChangeDetail`, `CellsChangedDetail`, `RowSelectionChangeDetail`, `ExportDetail`, `CellClickDetail`, `RowDblClickDetail`, `SelectionChangeDetail`, `PageChangeDetail`, `ColumnChangeDetail`, `ColumnFilterChangeDetail`, `GroupToggleDetail`, `ClipboardDetail`, `ScrollDetail`, `LoadDetail`, `LoadErrorDetail` and `MenuOpenDetail`. They also re-export `CellRendererParams`, `ContextMenuParams`, `LocaleText`, `MenuEntry`, `PasteResult` and `WebComponentTheme`. The Vue, Svelte, Solid and Preact packages export `CobaltGridHandle`, the element methods above plus `element`.
+Every package exports the detail types of the events: `CellEditDetail`, `SortChangeDetail`, `RowClickDetail`, `FilterChangeDetail`, `ZoomChangeDetail`, `CellsChangedDetail`, `RowSelectionChangeDetail`, `ExportDetail`, `CellClickDetail`, `RowDblClickDetail`, `SelectionChangeDetail`, `PageChangeDetail`, `ColumnChangeDetail`, `ColumnFilterChangeDetail`, `GroupToggleDetail`, `ClipboardDetail`, `ScrollDetail`, `LoadDetail`, `LoadErrorDetail`, `MenuOpenDetail`, `RefreshDetail` and `SwipeActionDetail`. They also re-export `CellRendererParams`, `ContextMenuParams`, `LocaleText`, `MenuEntry`, `PasteResult`, `SwipeActions` and `WebComponentTheme`. The Vue, Svelte, Solid and Preact packages export `CobaltGridHandle`, the element methods above plus `element`.
 
 | Name | Package | Description |
 | --- | --- | --- |
