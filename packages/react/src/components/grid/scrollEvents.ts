@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import type { GridVirtualizer } from '@cobalt-grid/core';
-import type { ViewportSnapshot } from '@cobalt-grid/dom/internal';
 import type { ColumnLayout } from './layout.js';
 
 /** Where the sheet is scrolled to, in pixels of the sheet. In a scaled grid of very many rows this is not the scroll bar's own position. */
@@ -116,39 +115,4 @@ export function useScrollEvents<T>(o: Options<T>) {
     drawn.current = true;
     ref.current.onFirstDataRendered?.({ rowCount: o.rowCount });
   }, [o.rowCount, o.loading]);
-}
-
-/**
- * The same three events, for the shared body, which keeps the scroll position in the view and not in state. The returned function
- * takes the view's snapshot after each frame. The first frame only sets the baseline, as `useScrollEvents` reports the first
- * viewport and the first draw itself.
- */
-export function createDomScrollEvents<T>() {
-  let last: ScrollPosition | null = null;
-  let lastView = '';
-  return (v: ViewportSnapshot, o: { virtualizer: GridVirtualizer<T>; layout: ColumnLayout<T>; rowCount: number; handlers: ScrollEventHandlers }): void => {
-    const top = v.scale.virtualTop;
-    const left = v.scrollLeft;
-    const prev = last;
-    last = { top, left };
-    if (prev && (prev.top !== top || prev.left !== left)) {
-      o.handlers.onBodyScroll?.({
-        top,
-        left,
-        direction: {
-          vertical: top === prev.top ? null : top > prev.top ? 'down' : 'up',
-          horizontal: left === prev.left ? null : left > prev.left ? 'end' : 'start',
-        },
-      });
-    }
-    if (o.rowCount === 0) return;
-    const firstRow = o.virtualizer.getRowIndexAtOffset(top);
-    const lastRow = Math.max(firstRow, o.virtualizer.getRowIndexAtOffset(top + Math.max(1, v.bodyHeight) - 1));
-    const [firstColumn, lastColumn] = visibleColumnRange(o.layout, left, v.width);
-    const key = `${firstRow}:${lastRow}:${firstColumn}:${lastColumn}`;
-    const first = lastView === '';
-    if (key === lastView) return;
-    lastView = key;
-    if (!first) o.handlers.onViewportChanged?.({ firstRow, lastRow, firstColumn, lastColumn });
-  };
 }

@@ -132,7 +132,7 @@ import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, 
 import { useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import type { GridOverlay } from './grid/overlayTypes.js';
 import { useRowStyling } from './grid/rowStyling.js';
-import { useRowDrag, useRowPart, wantsRowPart, type CobaltGridRowDragProps } from './grid/rowDrag.js';
+import { useRowDrag, useRowPart, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { useValueState } from '../hooks/useValueState.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
 import type { ColumnHints } from './grid/columnFeatures.js';
@@ -170,7 +170,7 @@ import { guardEngine, type BeforeActionHandler, type BeforeActionParams } from '
 import { askNavigate, type NavigateParams, type NavigateResult } from './grid/navigateCallback.js';
 import { createShortcutMatcher, type KeyboardShortcuts, type ShortcutAction } from './grid/shortcuts.js';
 import { useAnnounceChanges } from './grid/announceChanges.js';
-import { createDomScrollEvents, useScrollEvents, type ScrollEventHandlers, type ScrollPosition } from './grid/scrollEvents.js';
+import { useScrollEvents, type ScrollEventHandlers, type ScrollPosition } from './grid/scrollEvents.js';
 import { Toolbar, defaultToolbarItems, DEFAULT_STATUS_BAR_ITEMS, type StatusBarItem, type StatusBarKey } from './grid/Toolbar.js';
 import { useFullScreen } from './grid/fullScreen.js';
 import { useSideBar } from './grid/useSideBar.js';
@@ -3279,43 +3279,53 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- The shared body ----------
   // `__renderer: { body: 'dom' }` draws the rows with the shared renderer, for the grids it can draw. The others keep the React body.
-  const domReason = DomBodyImpl
-    ? DomBodyImpl.unsupportedBy<T>({
-        engine,
-        state,
-        layout,
-        rowCtx,
-        facts: {
-          spans: Boolean(spanMap),
-          frozen: Boolean(props.frozenRows),
-          sticky: Boolean(props.stickyGroupRows || props.stickyGroupTotals),
-          autoHeight: Boolean(gridOptions.autoHeight),
-          footers: hasFooters,
-          extras: wantsRowPart(props),
-          flash: flashRows.size > 0,
-          rowStyling: Boolean(getRowClass || getRowStyle),
-          caption: Boolean(props.rowCaption),
-          notes: sheet.notes.length > 0 || sheet.formats.length > 0 || Boolean(props.colourScales?.length),
-          find: Boolean(find.highlight),
-          remote: remoteByRow.size > 0,
-          cellMarks: (toolMarks?.length ?? 0) > 0,
-          columnFeatures: usesFeatures,
-          pinnedSelect: layout.hasRowSelect && (state.pinnedTopRows.length > 0 || state.pinnedBottomRows.length > 0),
-          overlays: Boolean(props.overlays?.length),
-          viewModes: wantsModes,
-          rowDrag: enableRowDrag,
-          rowResize: Boolean(props.enableRowResize),
-          touch: Boolean(touch),
-          pinChoosable: Boolean(props.enableRowPinning),
-          rowSpacing: rowGap > 0,
-          draft: Boolean(props.draftRow),
-          customSelect: Boolean(rowSelectColumn?.render || rowDragColumn?.render),
-          selectable: false,
-          rowEditing: props.editMode === 'row',
-        },
-      })
-    : 'loading';
-  const domBody = DomBodyImpl !== undefined && domReason === null;
+  // What decides it, and the options it is drawn with, are in the part that loads for it.
+  const domMemo = useRef<DomMemo>({} as DomMemo).current;
+  const domPlan = DomBodyImpl?.plan<T>(domMemo, {
+    props,
+    engine,
+    state,
+    layout,
+    rowCtx,
+    hook,
+    gridId,
+    gridAttrs: gridAttrs as Record<string, unknown>,
+    rowHeight: effectiveRowHeight,
+    overscan,
+    defaultColumnWidth: defaultColW,
+    zoom,
+    dir: direction,
+    hideHeader,
+    t,
+    pinCaps,
+    context,
+    initialSize: fallbackViewport,
+    activeDescendant: headerNav.activeId,
+    headerSize: { headerHeight, groupHeaderHeight, floatingFilterHeight, measured: autoHeaderHeight },
+    busy: loading || (serverSide && state.serverSide.initialLoad) || partsLoading,
+    facts: {
+      spans: Boolean(spanMap),
+      autoHeight: Boolean(gridOptions.autoHeight),
+      footers: hasFooters,
+      flash: flashRows.size > 0,
+      notes: sheet.notes.length > 0 || sheet.formats.length > 0,
+      find: Boolean(find.highlight),
+      remote: remoteByRow.size > 0,
+      cellMarks: (toolMarks?.length ?? 0) > 0,
+      columnFeatures: usesFeatures,
+      viewModes: wantsModes,
+      touch: Boolean(touch),
+      rowSpacing: rowGap > 0,
+    },
+    getEvaluatedValue,
+    enableRowSelection,
+    enableRowDrag,
+    rangeHandle,
+    enableFillHandle,
+    testIds,
+  });
+  const domBody = domPlan !== undefined && domPlan.reason === null;
+  const domOptions = domPlan?.options as ViewOptions<T>;
   const headerNode = hideHeader ? null : (
     <HeaderImpl<T>
       layout={layout}
@@ -3335,8 +3345,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     />
   );
 
-  const domScrollEvents = useRef<ReturnType<typeof createDomScrollEvents<T>> | null>(null);
-  domScrollEvents.current ??= createDomScrollEvents<T>();
   const onDomView = useCallback((v: GridView<T> | null) => {
     setDomView(v);
     if (!v) setDomCols(null);
@@ -3345,56 +3353,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     setViewport((prev) => (prev.width === v.width && prev.height === v.height ? prev : { width: v.width, height: v.height }));
     setChrome((prev) => (prev.header === v.headerHeight && prev.bottom === v.bottomHeight ? prev : { header: v.headerHeight, bottom: v.bottomHeight }));
     setDomCols((prev) => (prev && prev[0] === v.colStart && prev[1] === v.colEnd ? prev : [v.colStart, v.colEnd]));
-    domScrollEvents.current!(v, { virtualizer, layout: layoutRef.current, rowCount: stateRef.current.visibleRows.length, handlers: { onBodyScroll, onViewportChanged } });
-  };
-  const hostAttrs: Record<string, string | undefined> = {};
-  for (const k of Object.keys(gridAttrs)) {
-    const v = (gridAttrs as Record<string, unknown>)[k];
-    if (v !== undefined && v !== null && v !== false && typeof v !== 'function' && typeof v !== 'object') hostAttrs[k] = String(v);
-  }
-  if (loading || (serverSide && state.serverSide.initialLoad) || partsLoading || state.serverSide.showingPrevious) hostAttrs['aria-busy'] = 'true';
-  if (state.serverSide.showingPrevious) hostAttrs['data-cg-previous'] = 'true';
-  const headerStyle = hideHeader ? undefined : headerSizeStyle({ headerHeight, groupHeaderHeight, floatingFilterHeight }, autoHeaderHeight);
-  // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
-  const pendingNow = state.pendingChanges;
-  const hasChanges = Object.keys(pendingNow.cells).length > 0 || Object.keys(pendingNow.rows).length > 0 || Object.keys(pendingNow.rejections).length > 0 || Object.keys(pendingNow.elsewhere).length > 0;
-  const changeFn = useMemo(
-    () => (hasChanges ? (row: GridRow<T>, col?: ColumnDef<T>) => rowCtx.getChange(row, col) : undefined),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pendingNow, hook.heldEdits, hasChanges]
-  );
-  // A formula result can change with no change of the engine, such as a new name for a range. The rows the shared body keeps are asked.
-  const rowTickRef = useRef(hook.rowDataTick);
-  rowTickRef.current = hook.rowDataTick;
-  const rowVersion = useCallback((row: GridRow<T>) => (formulaSeen.current ? rowTickRef.current(row) : 0), [formulaSeen]);
-  const fillHandle = rangeHandle ? 'range' : enableFillHandle && !state.readOnly ? 'fill' : false;
-  const domOptions: ViewOptions<T> = {
-    gridId,
-    rowHeight: effectiveRowHeight,
-    rowOverscan: overscan,
-    columnOverscan: props.columnOverscan === 'all' ? Infinity : (props.columnOverscan ?? 2),
-    defaultColumnWidth: defaultColW,
-    zoom,
-    dir: direction,
-    hideHeader,
-    testIds: Boolean(testIds),
-    t: t as never,
-    rowDrag: enableRowDrag,
-    rowDragRight: rowDragColumn?.position === 'right',
-    rowSelect: enableRowSelection,
-    rowSelectRight: rowSelectColumn?.position === 'right',
-    pinCaps,
-    readOnly: state.readOnly,
-    context,
-    layout,
-    initialSize: fallbackViewport,
-    hostAttrs,
-    activeDescendant: headerNav.activeId ?? null,
-    headerStyle: headerStyle as Record<string, string> | undefined,
-    fillHandle,
-    cellValue: getEvaluatedValue,
-    change: changeFn,
-    rowVersion,
+    DomBodyImpl?.scrollEvents(domMemo, v, { virtualizer, layout: layoutRef.current, rowCount: stateRef.current.visibleRows.length, handlers: { onBodyScroll, onViewportChanged } });
   };
 
   // ---------- Render rows ----------
