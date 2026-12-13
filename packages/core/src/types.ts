@@ -269,6 +269,11 @@ export interface ColumnDef<T = Record<string, unknown>> {
    * Ignored when `comparator` is set.
    */
   sortCollation?: SortCollationOptions;
+  /**
+   * A named way to sort this column: `'natural'` (the default), `'caseInsensitive'`, `'alphanumeric'`, or
+   * a name from the grid's `sortTypes`. An unknown name sorts as `'natural'`. Ignored when `comparator` is set.
+   */
+  sortType?: SortTypeName;
   /** Custom sort comparator */
   comparator?: (a: unknown, b: unknown, rowA: GridRow<T>, rowB: GridRow<T>, context?: unknown) => number;
   /** Aggregation function for grouping / pivot / summary */
@@ -588,8 +593,24 @@ export interface FilterParams<T = Record<string, unknown>> {
   valueCounts?: boolean;
 }
 
+/** A built-in sort type, or the name of one you registered in `GridOptions.sortTypes`. */
+export type SortTypeName = 'natural' | 'caseInsensitive' | 'alphanumeric' | (string & {});
+
+/** What `GridOptions.postSort` is told. */
+export interface PostSortContext<T = Record<string, unknown>> {
+  sortModel: SortModelItem[];
+  columns: ColumnDef<T>[];
+  quickSearch: string;
+}
+
 /** How quick search reads its text. See `GridOptions.searchOptions`. */
 export interface QuickSearchOptions {
+  /**
+   * Order the rows that match by how well they match, best first. A word that is the whole cell text
+   * beats one that starts the text, which beats one found inside it. More matching columns breaks a tie.
+   * The column sort breaks the rest. Default false. Needs a search, and does nothing on a server-side grid.
+   */
+  rank?: boolean;
   /** `'all'` (default): every word must match. `'any'`: one word is enough. */
   match?: 'all' | 'any';
   /** Read `"two words"` as one term. Default false. */
@@ -1487,6 +1508,17 @@ export interface GridOptions<T = Record<string, unknown>> {
    * do not set their own `isBlank`. Default treats `null`, `undefined` and `''` as blank.
    */
   isBlank?: IsBlankFn;
+  /**
+   * Your own sort types, by name. A column picks one with `sortType`. Each is a comparator like
+   * `ColumnDef.comparator`. Live, with `engine.setSortOptions`.
+   */
+  sortTypes?: Record<string, (a: unknown, b: unknown, rowA: GridRow<T>, rowB: GridRow<T>) => number>;
+  /**
+   * Runs after sorting and gives back the rows in the order to show, for example to keep totals last.
+   * Return the same rows. It runs on the filtered rows, before grouping and paging, even with no sort.
+   * Call `engine.setSortOptions` again after what it reads changes.
+   */
+  postSort?: ((rows: GridRow<T>[], context: PostSortContext<T>) => GridRow<T>[]) | null;
   /** How quick search reads its text: any word, quoted phrases, exclusions and chosen columns. */
   searchOptions?: QuickSearchOptions;
   /**

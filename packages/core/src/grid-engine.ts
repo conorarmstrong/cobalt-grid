@@ -126,6 +126,8 @@ export interface RowPipelineHook<T = Record<string, unknown>> {
   grandTotal?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T> | null;
   /** The pinned grand totals row for values the server worked out, by column key, or null for none. */
   serverGrandTotal?: (values: Record<ColumnKey, unknown>, state: GridState<T>) => GridRow<T> | null;
+  /** Sorts with named sort types and orders by search match when `rank` is set. Absent while its code loads. */
+  sortExt?: (rows: GridRow<T>[], state: GridState<T>, types: GridOptions<T>['sortTypes'], rank: boolean) => GridRow<T>[];
   /** For a hook that loads its code later: calls `notify` when it has, and returns a way to stop. */
   onReady?: (notify: () => void) => () => void;
   /** True while the hook is waiting for its code, so the rows are not yet the ones to show */
@@ -284,10 +286,11 @@ export class GridEngine<T = Record<string, unknown>> {
     fTreeGetSubRows?: TreeDataConfig<T>['getSubRows'];
     filtered?: GridRow<T>[];
     sIn?: GridRow<T>[];
-    sModel?: SortModelItem[];
-    sCols?: ColumnDef<T>[];
+    sKey?: unknown[];
     sorted?: GridRow<T>[];
   } = {};
+  #sortTypes: GridOptions<T>['sortTypes'];
+  #postSort: GridOptions<T>['postSort'];
   #searchCache: QuickSearchCache = new WeakMap();
   #facetMemo: {
     rawRows: GridRow<T>[];
@@ -357,6 +360,8 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#strictRowKeys = options.strictRowKeys ?? false;
     this.#trackData = options.trackDataMutations === true;
     this.#deferReordering = options.deferReordering ?? false;
+    this.#sortTypes = options.sortTypes;
+    this.#postSort = options.postSort;
     this.#holdRowsWhileEditing = options.holdRowsWhileEditing ?? true;
 
     const treeData: TreeDataConfig<T> = {
@@ -1505,13 +1510,19 @@ export class GridEngine<T = Record<string, unknown>> {
 
     // Stage 2: sort (memoized)
     let sorted: GridRow<T>[];
-    if (c.sorted && c.sIn === filtered && c.sModel === s.sortModel && c.sCols === s.columns) {
+    const rank = s.filterOptions?.search?.rank === true && !!s.quickSearch.trim();
+    const ext = rank || s.columns.some((x) => x.sortType) ? this.#pipelineHooks.find((h) => h.sortExt)?.sortExt : undefined;
+    const key = [s.sortModel, s.columns, ext, this.#sortTypes, this.#postSort, rank && s.quickSearch, rank && s.filterOptions];
+    if (c.sorted && c.sIn === filtered && c.sKey?.every((v, i) => v === key[i])) {
       sorted = c.sorted;
     } else {
-      sorted = sortRows(filtered, s.columns, s.sortModel);
+      sorted = ext ? ext(filtered, s, this.#sortTypes, rank) : sortRows(filtered, s.columns, s.sortModel);
+      if (this.#postSort) {
+        const out = this.#postSort(sorted, { sortModel: s.sortModel, columns: s.columns, quickSearch: s.quickSearch });
+        if (Array.isArray(out)) sorted = out;
+      }
       c.sIn = filtered;
-      c.sModel = s.sortModel;
-      c.sCols = s.columns;
+      c.sKey = key;
       c.sorted = sorted;
     }
     return { filtered, sorted };
@@ -2800,6 +2811,7 @@ export class GridEngine<T = Record<string, unknown>> {
       c.sIn === c.filtered &&
       !derivedCols &&
       !s.quickSearch.trim() &&
+      !this.#postSort &&
       !s.filterOptions?.external &&
       !(s.compoundFilter && s.compoundFilter.conditions.length > 0) &&
       !s.filters.some((f) => f.colKey === colKey) &&
@@ -3014,6 +3026,16 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#state.filterOptions =
       next.ignoreAccents || next.search || next.external || next.isBlank ? next : undefined;
     this.#state.pagination = { ...this.#state.pagination, pageIndex: 0 };
+    this.recompute(true);
+  }
+
+  /**
+   * Changes the named sort types and the step after sorting, then sorts again. A setting left out
+   * goes back to none. Call it again after something `postSort` reads has changed.
+   */
+  public setSortOptions(options: { sortTypes?: GridOptions<T>['sortTypes']; postSort?: GridOptions<T>['postSort'] }): void {
+    this.#sortTypes = options.sortTypes;
+    this.#postSort = options.postSort ?? undefined;
     this.recompute(true);
   }
 
