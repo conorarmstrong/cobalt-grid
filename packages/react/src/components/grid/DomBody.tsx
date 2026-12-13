@@ -75,7 +75,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (layout.rowNumberWidth > 0) return 'rowNumbers: the row numbers column (step 5)';
   if (f.footers) return 'footerRow: column footers (step 5)';
   if (f.extras) return 'rowParts: the pieces around the rows (step 5)';
-  if (f.flash) return 'flash: cell flash (step 5)';
   if (f.caption) return 'captions: row captions (step 5)';
   if (f.find) return 'findHighlight: find marks (step 5)';
   if (f.remote) return 'remoteCursors: remote cursor marks (step 5)';
@@ -96,7 +95,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (state.editingCell && f.rowEditing) return 'rowEditing: row edit mode (step 6)';
   for (const col of layout.columns) {
     const c = col as CobaltGridColumn<T>;
-    if (c.flashOnChange) return 'flash: flashOnChange (step 5)';
     if (c.editorPlacement === 'popup' || c.editorPlacement === 'dialog') return 'editorPlacement: pop-up and dialog editors (step 6)';
     if (c.groupCellRenderer) return 'groupCells: groupCellRenderer (step 5)';
     if (c.editInPlace) return 'inPlaceEdit: rating and progress edits (step 7)';
@@ -158,7 +156,6 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
     rowCtx,
     facts: {
       footers: state.visibleColumns.some((c) => c.footer !== undefined && c.footer !== null),
-      flash: i.flash.size > 0,
       find: Boolean(i.find.highlight),
       remote: i.remote.size > 0,
       cellMarks: (i.marks?.length ?? 0) > 0,
@@ -248,6 +245,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       getRowClass: props.getRowClass as ViewOptions<T>['getRowClass'],
       getRowStyle: props.getRowStyle as ViewOptions<T>['getRowStyle'],
       rowGap: engine.getRowSpacing(),
+      flash: i.flash as ViewOptions<T>['flash'],
       sheetCells: hasSheetCells ? (m.sheetCells!.value as ViewOptions<T>['sheetCells']) : undefined,
       spans: spanMap ? (m.spans!.value as ViewOptions<T>['spans']) : undefined,
     },

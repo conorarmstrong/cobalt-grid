@@ -5,3 +5,4 @@ export { spans } from './spans.js';
 export { cellDecor } from './cell-decor.js';
 export { wrapText } from './wrap-text.js';
 export { rowStyling, rowSpacing } from './row-styling.js';
+export { flash } from './flash.js';

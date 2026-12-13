@@ -214,14 +214,6 @@
         "dom-contract.test.tsx": 1
       }
     },
-    "flash": {
-      "step": 5,
-      "needs": "cell flash",
-      "tests": 3,
-      "files": {
-        "flash-cells.test.tsx": 3
-      }
-    },
     "rowPinning": {
       "step": 5,
       "needs": "the pinned row menu",

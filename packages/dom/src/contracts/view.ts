@@ -93,6 +93,8 @@ export interface FeatureViewOptions<T> {
     note(row: GridRow<T>, col: ColumnDef<T>): string | undefined;
     format(row: GridRow<T>, col: ColumnDef<T>): Record<string, string | number> | undefined;
   };
+  /** Flashes asked for by code, by row id and column key. `seq` changes to start a flash again. */
+  flash?: ReadonlyMap<RowId, ReadonlyMap<ColumnKey, { seq: number; duration: number; tone: 'up' | 'down' | 'neutral' }>>;
   /** The gap between rows in pixels. Each row is drawn this much shorter than the space it takes. */
   rowGap?: number;
   /** The spans of the cells as the adapter resolves them (column rules, auto merge, sheet merges), by body row and column index. Absent: no spans. */
