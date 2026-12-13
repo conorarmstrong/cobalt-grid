@@ -226,6 +226,25 @@ describe('createGridView', () => {
     }
   });
 
+  it('gives a framework cell the new host when the run it is in changes, as a column scrolls out', () => {
+    const cols: ColumnDef<Rec>[] = [{ ...COLS[0], pinned: 'left' }, COLS[1], ...Array.from({ length: 10 }, (_, i): ColumnDef<Rec> => ({ key: `k${i}`, title: `K${i}`, width: 100 })), { key: 'x', title: 'X', width: 60, pinned: 'right' }];
+    const base = recordingSlots<Rec>({ cell: (c) => c.key === 'qty' || c.key === 'x' });
+    const attached: Array<SlotRow<Rec>> = [];
+    const slots = { ...base, attachRow: (r: SlotRow<Rec>) => void attached.push(r) };
+    const m = mount({ columns: cols, input: { slots: slots as never } });
+    const rec = attached[0];
+    const rowOf = (el: HTMLElement) => el.closest('.cg-row');
+    expect(rowOf(rec.cells.get('c12')!.host)).not.toBeNull();
+    // The centre cell is out of range, so the run that held the right cell's host is gone
+    m.host.scrollLeft = 600;
+    m.view.dispatch('scroll', new Event('scroll'));
+    m.env.tick();
+    m.view.flush();
+    const x = rec.cells.get('c12')!;
+    expect(x.host.isConnected).toBe(true);
+    expect(rowOf(x.host)).not.toBeNull();
+  });
+
   it('installs a feature added with update, and not before', () => {
     const wrap: RenderFeature<Rec> = { id: 'tagAll', part: 'tagAll', cssParts: [], needed: () => true, deps: Dirty.DATA, install: () => ({ cellModel: (m) => (m.cls.push('late-tag'), 'x') }) };
     const { host, view } = mount();

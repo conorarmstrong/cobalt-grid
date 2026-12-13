@@ -199,6 +199,17 @@ describe('Enter, Tab and clicking away', () => {
       expect(editor(m)).toBeNull();
     }
   });
+
+  it('a press on another cell saves what is typed, before the editor leaves the page, as a browser that sends no blur then needs', () => {
+    const m = mount();
+    click(m, 0, 0);
+    press(viewport(m), 'F2');
+    const input = editor(m) as HTMLInputElement;
+    input.focus();
+    setValue(input, 'Zed');
+    down(m, 2, 0);
+    expect(data(m, 1).name).toBe('Zed');
+  });
 });
 
 describe('startEditing and stopEditing', () => {
