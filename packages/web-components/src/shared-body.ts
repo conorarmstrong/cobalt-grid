@@ -13,23 +13,24 @@ const RICH = new Set(['badge', 'progress', 'rating', 'sparkline', 'select']);
 
 export interface PlainInput<T> {
   state: GridState<T>;
-  /** The merged and spanned cells of the grid, or null when there are none */
-  spans: unknown;
+  /** The grid merges cells of equal values */
+  merged: boolean;
 }
 
 /**
  * Why the shared view cannot draw this grid yet, or null when it can. A grid for which this says why keeps the element's own body, so the
  * view is safe to use for any grid.
  */
-export function whyNot<T>({ state, spans }: PlainInput<T>): string | null {
+export function whyNot<T>({ state, merged }: PlainInput<T>): string | null {
   if (state.serverSide.enabled) return 'serverSide';
   if (state.grouping.columns.length > 0 || state.pivot.enabled) return 'grouping';
   if (state.treeData.enabled) return 'tree';
   if (state.masterDetail.enabled) return 'masterDetail';
   if (state.totals.groupTotals || state.totals.grandTotal) return 'totals';
-  if (spans) return 'spans';
+  if (merged) return 'spans';
   for (const col of state.visibleColumns) {
     const c = col as ElementColumn<T>;
+    if (c.colSpan || c.rowSpan) return 'spans';
     if (c.cellClass || c.cellStyle || c.tooltip || c.flashOnChange) return 'cellDecor';
     if (typeof c.renderCell === 'function' || typeof c.mountCell === 'function') return 'cellRenderers';
     if (c.dataType && RICH.has(c.dataType)) return 'richContent';

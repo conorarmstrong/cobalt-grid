@@ -1,6 +1,7 @@
 import { formatCellValue, getCellValue, validationCellKey, type CellAddress, type CellSpanInfo, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
-import { el, setAttr, setClass, setStyle, syncChildren } from './dom.js';
+import { el } from './dom.js';
+import { setAttr, setClass, setStyle, syncChildren } from './dom-write.js';
 import { toBoolean } from './editor.js';
 import { isNumericColumn, type ColInfo, type GridLayout, type Rect, type RowScale } from './layout.js';
 import type { Part } from './parts.js';
@@ -23,8 +24,8 @@ function skeletonWidth(rowIndex: number, colIndex: number): number {
   return 35 + ((rowIndex * 7 + colIndex * 13) % 50);
 }
 
-/** What a formula cell shows while formulas are loading */
-export const FORMULA_LOADING = '\u2026';
+export { FORMULA_LOADING } from './loading.js';
+import { FORMULA_LOADING } from './loading.js';
 
 interface CellRec<T> {
   el: HTMLElement;

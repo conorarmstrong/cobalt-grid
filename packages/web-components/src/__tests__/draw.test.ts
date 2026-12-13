@@ -40,7 +40,7 @@ describe('built-in renderers', () => {
     const el = mount();
     el.columns = columns;
     el.rows = [{ id: 1, status: 'open', done: 40, stars: 3, trend: [1, 3, 2], kind: 'a' }];
-    await loaded(el, 1);
+    await loaded(el, 2);
     const badge = cell(el, 0, 0).querySelector('.badge') as HTMLElement;
     expect(badge.textContent).toBe('Open');
     expect(badge.style.getPropertyValue('--cg-badge-color')).toBe('#3366ff');
@@ -56,7 +56,7 @@ describe('built-in renderers', () => {
     const el = mount();
     el.columns = columns;
     el.rows = [{ id: 1, status: '<img src=x onerror=alert(1)>', done: 1, stars: 1, trend: [1], kind: '<b>x</b>' }];
-    await loaded(el, 1);
+    await loaded(el, 2);
     expect(el.shadowRoot!.querySelector(`${O.body} img`)).toBeNull();
     expect(el.shadowRoot!.querySelector(`${O.body} b`)).toBeNull();
     expect(cell(el, 0, 0).querySelector('.badge')?.textContent).toBe('<img src=x onerror=alert(1)>');
@@ -88,7 +88,7 @@ describe('cellStyle, tooltip and flashOnChange', () => {
       },
     ];
     el.rows = [{ id: 1, n: -5 }];
-    await loaded(el, 1);
+    await loaded(el, 2);
     const c = cell(el, 0, 0);
     expect(c.style.color).toBe('red');
     expect(c.style.backgroundColor).toBe('pink');
@@ -103,7 +103,7 @@ describe('cellStyle, tooltip and flashOnChange', () => {
     const el = mount();
     el.columns = [{ key: 'n', title: 'N', dataType: 'number', flashOnChange: true }];
     el.rows = [{ id: 1, n: 5 }];
-    await loaded(el, 1);
+    await loaded(el, 2);
     expect(q(el, '.flash')).toBeNull();
     el.gridEngine.updateCell(1, 'n', 9);
     expect(q(el, '.flash.fu')).not.toBeNull();
@@ -130,7 +130,7 @@ describe('custom renderers', () => {
     ];
     el.columns = cols;
     el.rows = [{ id: 1, a: 'x', b: 'y', c: 'z' }];
-    await loaded(el, 1);
+    await loaded(el, 2);
     expect(cell(el, 0, 0).textContent).toBe('<x>');
     expect(cell(el, 0, 0).querySelector('x')).toBeNull();
     expect(cell(el, 0, 1).querySelector('b')?.textContent).toBe('y');
@@ -152,7 +152,7 @@ describe('custom renderers', () => {
     };
     el.columns = [col, { key: 'b', title: 'B' }];
     el.rows = [{ id: 1, a: 'one', b: '2' }];
-    await loaded(el, 1);
+    await loaded(el, 2);
     expect(cell(el, 0, 0).textContent).toBe('m:one');
     el.gridEngine.updateCell(1, 'a', 'two');
     expect(cell(el, 0, 0).textContent).toBe('m:two');
@@ -169,7 +169,7 @@ describe('custom renderers', () => {
     el.columns = [{ key: 'a', title: 'A', renderCell: (p) => `r:${String(p.value)}` } as ElementColumn<Row>];
     el.rows = [{ id: 1, a: 'x' }];
     el.gridEngine.setMasterDetail({ enabled: true });
-    await loaded(el, 1);
+    await loaded(el, 2);
     expect(cell(el, 0, 0).querySelector(`${S.toggle}`)).not.toBeNull();
     expect(cell(el, 0, 0).textContent).toContain('r:x');
   });

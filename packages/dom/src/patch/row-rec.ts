@@ -5,21 +5,11 @@ import type { CellRec } from './cell-patch.js';
 import type { FastCell } from './fast-row.js';
 import { make } from './make.js';
 
+/** A row's framework content as the writer keeps it: the slot row of the contract, with the parts the writer changes */
+export type SlotRowState<T> = Omit<SlotRow<T>, 'cells' | 'pinnedHost' | 'version'> & { readonly cells: Map<string, CellSlot<T>>; pinnedHost: HTMLElement | null; version: number; epoch: number };
+
 /** Most idle cell elements a row keeps for reuse */
 export const MAX_FREE_CELLS = 24;
-
-/** The framework content of one pool row. The host elements are the portal targets. */
-export class SlotRowImpl<T> implements SlotRow<T> {
-  readonly cells = new Map<string, CellSlot<T>>();
-  pinnedHost: HTMLElement | null = null;
-  version = 0;
-  epoch = -1;
-  constructor(
-    readonly id: string,
-    readonly rowKind: RowKind,
-    readonly host: HTMLElement
-  ) {}
-}
 
 /**
  * One recycled row element and what the writer remembers of it. It is what the pool, the feature hooks and the slot host see
@@ -45,7 +35,7 @@ export class RowRec<T> implements PoolRow {
   h = -1;
   t = Number.NaN;
   w = -1;
-  slotRow: SlotRowImpl<T> | null = null;
+  slotRow: SlotRowState<T> | null = null;
   /** The index and row this element shows, and the frame stamp it was written at. `bound` is false while it is out of the window. */
   ri = -1;
   row: GridRow<T> | null = null;

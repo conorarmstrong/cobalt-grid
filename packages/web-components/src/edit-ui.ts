@@ -37,7 +37,7 @@ export interface UiHost<T extends Record<string, unknown>> {
   header: HTMLElement;
   body: HTMLElement;
   /** The pinned rows above and below the body */
-  pinned: HTMLElement[];
+  pinned(): HTMLElement[];
   /** True while the shared view draws the grid, which draws the row boxes and the fill handle itself */
   shared(): boolean;
   /** The toolbar group that holds the buttons */
@@ -247,7 +247,7 @@ export class EditUi<T extends Record<string, unknown>> {
       else rowEl.removeAttribute('aria-selected');
     }
     // Pinned rows have nothing to tick, but their columns start where the others do
-    for (const part of this.#h.pinned) {
+    for (const part of this.#h.pinned()) {
       for (const rowEl of Array.from(part.querySelectorAll('.row'))) lead(rowEl, () => el('div', 'rs', { role: 'presentation' }));
     }
     this.#syncSelected(state, on);

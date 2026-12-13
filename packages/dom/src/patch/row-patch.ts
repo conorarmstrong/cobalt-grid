@@ -4,7 +4,8 @@ import type { BodySlotHost, CellSlot } from '../contracts/slots.js';
 import { cssValue } from '../model/css-value.js';
 import { createCellRec, patchCell } from './cell-patch.js';
 import { make, syncAttrs, syncOrdered, syncStyle } from './dom-util.js';
-import { MAX_FREE_CELLS, RowRec, SlotRowImpl } from './row-rec.js';
+import { MAX_FREE_CELLS, RowRec } from './row-rec.js';
+import { SlotRowImpl } from './slot-row.js';
 
 // The row record and its framework slots live in row-rec.ts, which the first load holds. This file is the slow path.
 export { MAX_FREE_CELLS, RowRec };

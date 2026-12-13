@@ -1,4 +1,4 @@
-export { computeRowScale, computeZoneLayout as computeLayout, type ColInfo, type GridLayout, type RowScale } from '@cobalt-grid/dom/layout';
+export { computeRowScale, type ColInfo, type GridLayout, type RowScale } from '@cobalt-grid/dom/layout';
 
 export {
   detectRtlScrollType,

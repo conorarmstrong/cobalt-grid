@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GridEngine, type ColumnDef } from '@cobalt-grid/core';
 import { MAX_CANVAS_HEIGHT, SCALE_REBASE_STEP, maxCanvasHeight } from '@cobalt-grid/core/internal';
-import { computeColumnLayout, computeRowScale, computeZoneLayout } from '../layout.js';
+import { computeColumnLayout, computeRowScale } from '../layout.js';
+import { computeZoneLayout } from '../layout-zones.js';
 
 type Rec = Record<string, unknown>;
 const col = (key: string, extra: Partial<ColumnDef<Rec>> = {}): ColumnDef<Rec> => ({ key, title: key, ...extra });

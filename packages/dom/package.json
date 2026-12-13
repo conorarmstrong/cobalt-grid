@@ -29,6 +29,10 @@
       "types": "./dist/layout.d.ts",
       "import": "./dist/layout.js"
     },
+    "./layout-zones": {
+      "types": "./dist/layout-zones.d.ts",
+      "import": "./dist/layout-zones.js"
+    },
     "./classes": {
       "types": "./dist/classes.d.ts",
       "import": "./dist/classes.js"
