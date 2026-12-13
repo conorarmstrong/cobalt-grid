@@ -3600,12 +3600,16 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /**
    * The data rows under a group row, however deep and whether the group is open or closed, in the
-   * order they sort in and after the filter. Empty for any other row and for server-side groups.
+   * order they sort in and after the filter. Under a tree parent, its leaf descendants. Empty for any
+   * other row and for server-side groups.
    */
   public getGroupRows(row: GridRow<T>): GridRow<T>[] {
-    if (row.kind !== 'group' || row.total || this.#ssrm || this.#state.treeData.enabled || row.groupKey === undefined) return [];
-    const run = this.#membersFor().runs.get(row.groupKey);
-    return run ? this.#membersFor().rows.slice(run[0], run[1]) : [];
+    const tree = this.#state.treeData.enabled;
+    const key = this.#ssrm ? null : groupMemberKey(row, tree);
+    const run = key === null ? undefined : this.#membersFor().runs.get(key);
+    const rows = run ? this.#membersFor().rows.slice(run[0], run[1]) : [];
+    // Under a tree parent these are its leaf descendants, the rows an aggregate is made from
+    return tree ? rows.filter((r) => !r.hasChildren) : rows;
   }
 
   /**

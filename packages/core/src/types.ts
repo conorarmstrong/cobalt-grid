@@ -293,7 +293,10 @@ export interface ColumnDef<T = Record<string, unknown>> {
   /**
    * Lets a user edit this column's total on a group row, and spreads the new total over the rows in
    * the group. `'proportional'` keeps each row's share of the old total, or splits evenly when the old
-   * total is zero. `'even'` gives each row the same amount. Needs `aggFunc: 'sum'` and `editable`.
+   * total is zero. `'even'` gives each row the same amount. Needs `aggFunc: 'sum'` or `'avg'`, and `editable`.
+   * With `'avg'` the rows are spread so that their average becomes the new value, and rows with a blank
+   * cell are left out. A `'count'` total cannot be edited. A tree parent can be edited too, when the tree
+   * has `aggregate` on: its leaf descendants take the spread. Totals rows cannot be edited.
    * Rows that cannot be edited keep their value and the rest take what is left.
    */
   spreadGroupEdit?: 'proportional' | 'even';

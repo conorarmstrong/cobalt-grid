@@ -380,6 +380,44 @@ describe('edit a group total and spread it (7.297)', () => {
     expect(m.api.getEditingCell()).not.toBeNull();
   });
 
+  it('spreads an average so that the average becomes the new value, and leaves blank cells alone', async () => {
+    const rows: Rec[] = [
+      { id: 1, name: 'Alice', qty: 10, team: 'a' },
+      { id: 2, name: 'Bob', qty: 20, team: 'a' },
+      { id: 3, name: 'Dan', qty: null, team: 'a' },
+    ];
+    const m = grouped('proportional', { rows }, { aggFunc: 'avg' });
+    // Group a averages 15 over two rows. Make it 30: the two rows add to 60.
+    await edit(m, 0, '30');
+    expect(data(m, 1).qty).toBe(20);
+    expect(data(m, 2).qty).toBe(40);
+    expect(data(m, 3).qty).toBeNull();
+    expect(m.api.history.getUndoCount()).toBe(1);
+  });
+
+  it('does not edit a count total', () => {
+    const m = grouped('even', {}, { aggFunc: 'count' });
+    expect(m.api.startEditing(0, 2)).toBe(false);
+  });
+
+  it('spreads the total of a tree parent over its leaf descendants', async () => {
+    const rows: Rec[] = [
+      { id: 1, name: 'Root', qty: 0, parent: null },
+      { id: 2, name: 'A', qty: 10, parent: 1 },
+      { id: 3, name: 'B', qty: 30, parent: 1 },
+    ];
+    const m = mount({
+      columns: columns('proportional', { aggFunc: 'sum' }),
+      rows,
+      treeData: { enabled: true, idField: 'id', parentIdField: 'parent', aggregate: true, defaultExpanded: true },
+    });
+    const parentIndex = m.api.engine.getState().visibleRows.findIndex((r) => r.id === 1);
+    expect(m.api.engine.getGroupRows(m.api.engine.getState().visibleRows[parentIndex]).map((r) => r.id)).toEqual([2, 3]);
+    await edit(m, parentIndex, '80');
+    expect(data(m, 2).qty).toBe(20);
+    expect(data(m, 3).qty).toBe(60);
+  });
+
   it('does not open an editor on a column without spreadGroupEdit, or on a read-only grid', () => {
     const plain = mount({ columns: [columns('even')[0], columns('even')[1], { ...columns('even')[2], spreadGroupEdit: undefined }], grouping: { columns: ['team'], expandedGroups: {}, defaultExpanded: false } });
     expect(plain.api.startEditing(0, 2)).toBe(false);

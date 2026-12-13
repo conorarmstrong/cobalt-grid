@@ -87,16 +87,16 @@ export function stepEditText(text: string, direction: 1 | -1, col: ColumnDef<unk
 }
 
 /**
- * True when a total on this group row can be edited and spread over its rows. Row editing and
+ * True when a total on this group row or tree parent can be edited and spread over its rows. Row editing and
  * totals rows have no such edit. Whether each row can take its share is decided when the edit is made.
  */
-export function canSpreadGroup<T>(col: ColumnDef<T>, row: { kind?: string; total?: unknown; groupField?: string }, readOnly: boolean): boolean {
+export function canSpreadGroup<T>(col: ColumnDef<T>, row: { kind?: string; total?: unknown; groupField?: string; hasChildren?: boolean }, readOnly: boolean, treeAggregate = false): boolean {
   return (
     !readOnly &&
-    row.kind === 'group' &&
+    (row.kind === 'group' || (treeAggregate && row.hasChildren === true)) &&
     !row.total &&
     col.spreadGroupEdit !== undefined &&
-    col.aggFunc === 'sum' &&
+    (col.aggFunc === 'sum' || col.aggFunc === 'avg') &&
     col.key !== row.groupField &&
     Boolean(col.editable)
   );

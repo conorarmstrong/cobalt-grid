@@ -1689,7 +1689,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const row = s.visibleRows[rowIndex];
       const col = s.visibleColumns[colIndex];
       // A group row's total is edited only where the column spreads it over the rows
-      const spreads = !!row && !!col && props.editMode !== 'row' && canSpreadGroup(col, row, s.readOnly);
+      const spreads = !!row && !!col && props.editMode !== 'row' && canSpreadGroup(col, row, s.readOnly, s.treeData.enabled && s.treeData.aggregate === true);
       if (!row || !col || (row.kind === 'group' && !spreads) || row.kind === 'detail') return false;
       if (col.dataType === 'boolean' || col.dataType === 'sparkline') return false;
       // Server-side rows are owned by the server; only a data source with updateRows takes edits
