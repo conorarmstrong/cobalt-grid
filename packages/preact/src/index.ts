@@ -1,0 +1,220 @@
+import { h, render, type ComponentChildren, type Ref, type VNode } from 'preact';
+import { forwardRef } from 'preact/compat';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { ColumnDef, GridRow, MasterDetailConfig, ServerDataSource } from '@cobalt-grid/core';
+import { EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
+import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, LocaleText, MenuEntry, WebComponentTheme } from './events.js';
+
+export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from './events.js';
+export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle } from './events.js';
+
+type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
+/** `cobalt-cell-edit` becomes the callback prop `onCobaltCellEdit`. */
+type Handlers = { [K in keyof EventDetails as `on${Capitalize<Camel<K & string>>}`]?: (detail: EventDetails[K]) => void };
+
+/** Draws the cells of one column. */
+export type CellComponent = (params: CellRendererParams) => ComponentChildren;
+/** Draws the panel of an expanded master-detail row. */
+export type DetailComponent = (props: { row: GridRow<Data> }) => ComponentChildren;
+
+export interface CobaltGridProps extends Handlers {
+  /** Rows. Keep them in state and set it from `onRowsChange` to receive edits and row changes. */
+  rows?: Array<Data | GridRow<Data>>;
+  /** Called with the grid's rows after a cell edit, a paste, a clear, a fill, an undo or a row change. */
+  onRowsChange?: (rows: GridRow<Data>[]) => void;
+  columns?: ColumnDef<Data>[];
+  theme?: WebComponentTheme;
+  /** A CSS length such as `420px`. */
+  height?: string;
+  quickSearch?: string;
+  pagination?: boolean;
+  pageSize?: number;
+  editable?: boolean;
+  /** How large the sheet is drawn, from `0.5` to `2`. */
+  zoom?: number;
+  zoomControl?: boolean;
+  /** URL the element loads rows from. */
+  src?: string;
+  rowSelection?: boolean;
+  contextMenu?: boolean;
+  contextMenuItems?: (params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[];
+  formulaBar?: boolean;
+  exportMenu?: boolean;
+  undoButtons?: boolean;
+  noFillHandle?: boolean;
+  groupPanel?: boolean;
+  autoMergeColumns?: string[];
+  locale?: string;
+  currency?: string;
+  dir?: 'ltr' | 'rtl' | 'auto';
+  floatingFilters?: boolean;
+  rowHeight?: number;
+  localeText?: Partial<LocaleText>;
+  serverSide?: ServerDataSource<Data>;
+  masterDetail?: Partial<MasterDetailConfig<Data>>;
+  /** A component per column key. It draws that column's cells. */
+  cells?: Record<string, CellComponent>;
+  /** Draws the panel of an expanded master-detail row. It turns master-detail on. */
+  detail?: DetailComponent;
+  /** Class of the element. */
+  class?: string;
+  /** Any other attribute, such as `id` or `style`, goes to the element. */
+  [attribute: string]: unknown;
+}
+
+type Hosted = { slot: string; Draw: (p: { arg: never }) => ComponentChildren };
+
+function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNode {
+  const el = useRef<CobaltGridElement<Data> | null>(null);
+  // True once the element module has loaded and the tag is upgraded. Properties
+  // set before that would shadow the element's accessors, so we wait.
+  const [ready, setReady] = useState(false);
+  const latest = useRef(props);
+  latest.current = props;
+  const lastPublished = useRef<unknown>(null);
+  const setSources = useRef<{ merge?: unknown; server?: unknown; detail?: unknown }>({});
+
+  useEffect(() => {
+    let disposed = false;
+    // The element module extends HTMLElement at load, so it can only run in a browser.
+    void import('@cobalt-grid/web-components')
+      .then(() => customElements.whenDefined(TAG))
+      .then(() => {
+        if (!disposed) setReady(true);
+      });
+    return () => {
+      disposed = true;
+    };
+  }, []);
+
+  // The `cells` and `detail` components are drawn into the cells the element hands over, with Preact's render
+  const hosts = useRef(new Map<HTMLElement, Hosted>());
+  const disown = (host: HTMLElement) => {
+    if (!hosts.current.delete(host)) return;
+    render(null, host);
+  };
+  const own = (slot: string, draw: (arg: never) => ComponentChildren) => (host: HTMLElement, arg: unknown) => {
+    const had = hosts.current.get(host);
+    if (had && had.slot !== slot) disown(host);
+    // The same slot in the same cell keeps its component, so what is inside is updated and not made again
+    const Draw = hosts.current.get(host)?.Draw ?? (({ arg: a }: { arg: never }) => draw(a) as VNode);
+    hosts.current.set(host, { slot, Draw });
+    render(h(Draw, { arg: arg as never }), host);
+  };
+  useEffect(() => () => [...hosts.current.keys()].forEach(disown), []);
+
+  useLayoutEffect(() => {
+    const grid = el.current;
+    if (!grid) return;
+    for (const name of VALUE_ATTRS) {
+      const value = props[name];
+      if (value === undefined) grid.removeAttribute(kebab(name));
+      else grid.setAttribute(kebab(name), String(value));
+    }
+    for (const name of FLAG_ATTRS) {
+      if (props[name]) grid.setAttribute(kebab(name), '');
+      else grid.removeAttribute(kebab(name));
+    }
+  });
+
+  useEffect(() => {
+    if (!ready || !el.current || !props.columns) return;
+    const cells = props.cells;
+    el.current.columns = props.columns.map((c) =>
+      cells?.[c.key] ? { ...c, mountCell: own('cell-' + c.key, (p) => cells[c.key](p as CellRendererParams)), unmountCell: disown } : c,
+    ) as ColumnDef<Data>[];
+  }, [ready, props.columns, props.cells]);
+
+  useEffect(() => {
+    const grid = el.current;
+    if (!ready || !grid) return;
+    // Only what differs is set: a source set again loads again, and a prop taken away is undone
+    const was = setSources.current;
+    if (props.autoMergeColumns !== was.merge) grid.autoMergeColumns = props.autoMergeColumns ?? [];
+    if (props.serverSide !== was.server) grid.serverSide = props.serverSide ?? null;
+    if (props.masterDetail !== was.detail) grid.masterDetail = props.masterDetail;
+    setSources.current = { merge: props.autoMergeColumns, server: props.serverSide, detail: props.masterDetail };
+    const Detail = props.detail;
+    if (Detail) {
+      grid.renderDetailRow = (row, host) => {
+        own('detail', (r: GridRow<Data>) => h(Detail, { row: r }))(host, row);
+        return () => disown(host);
+      };
+    }
+  }, [ready, props.autoMergeColumns, props.serverSide, props.masterDetail, props.detail]);
+
+  useEffect(() => {
+    if (!ready || !el.current) return;
+    el.current.contextMenuItems = props.contextMenuItems as never;
+    el.current.localeText = props.localeText;
+  }, [ready, props.contextMenuItems, props.localeText]);
+
+  useEffect(() => {
+    if (!ready || !el.current || !props.rows) return;
+    // Skip the array we just published through onRowsChange. It is already in the grid.
+    if (props.rows === lastPublished.current) return;
+    el.current.rows = props.rows;
+  }, [ready, props.rows]);
+
+  // Events: each `cobalt-*` event calls its `onCobalt*` prop with the event detail
+  useEffect(() => {
+    const grid = el.current;
+    if (!grid) return;
+    const offs = EVENTS.map((name) => {
+      const listener = (event: Event) => {
+        const current = latest.current;
+        const handler = current[handlerName(name)];
+        if (typeof handler === 'function') handler((event as CustomEvent).detail);
+        if (name === 'cell-edit' || name === 'rows-changed' || name === 'cells-changed') {
+          lastPublished.current = grid.rows;
+          current.onRowsChange?.(grid.rows);
+        }
+      };
+      grid.addEventListener('cobalt-' + name, listener);
+      return () => grid.removeEventListener('cobalt-' + name, listener);
+    });
+    return () => offs.forEach((off) => off());
+  }, []);
+
+  const need = (): CobaltGridElement<Data> => {
+    if (!el.current) throw new Error('<CobaltGrid> is not mounted in a browser yet.');
+    return el.current;
+  };
+  useImperativeHandle(
+    ref,
+    (): CobaltGridHandle => ({
+      get element() {
+        return el.current;
+      },
+      get selectedRowIds() {
+        return el.current?.selectedRowIds ?? new Set();
+      },
+      set selectedRowIds(ids) {
+        need().selectedRowIds = ids;
+      },
+      setQuickSearch: (q) => need().setQuickSearch(q),
+      exportCSV: (o) => need().exportCSV(o),
+      exportJSON: (o) => need().exportJSON(o),
+      exportXLSX: (o) => need().exportXLSX(o),
+      exportPDF: (o) => need().exportPDF(o),
+      loadFromUrl: (url) => need().loadFromUrl(url),
+      hydrateFromHtmlTable: (t) => need().hydrateFromHtmlTable(t),
+      undo: () => need().undo(),
+      redo: () => need().redo(),
+    }),
+    [],
+  );
+
+  // Anything that is not a grid prop, such as `id`, `style` or `data-*`, falls through to the element
+  const ownProps = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS, 'rows', 'columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'contextMenuItems', 'localeText', 'cells', 'detail', 'onRowsChange']);
+  const attrs: Record<string, unknown> = { ref: el };
+  for (const [key, value] of Object.entries(props)) {
+    if (!ownProps.has(key) && !key.startsWith('onCobalt')) attrs[key] = value;
+  }
+  return h(TAG as never, attrs);
+}
+
+/** A ref to it gives the element's methods: `const grid = useRef<CobaltGridHandle>(null)`. */
+export const CobaltGrid = forwardRef<CobaltGridHandle, CobaltGridProps>(CobaltGridImpl as never) as (props: CobaltGridProps & { ref?: Ref<CobaltGridHandle> }) => VNode;
+
+export default CobaltGrid;

@@ -1,6 +1,6 @@
 # Angular
 
-Cobalt Grid has no Angular package. A package would need the Angular toolchain to build. Copy the component below into your app instead. It wraps `<cobalt-grid>` with typed inputs, typed outputs and a safe server-side render.
+The [`@cobalt-grid/angular`](../../packages/angular/README.md) package is a standalone component over `<cobalt-grid>` with typed inputs, an output for every event, `[(rows)]`, cell templates and a safe server-side render. Use it unless you need to change the component. This page keeps a smaller version you can copy into your app instead. It wraps `<cobalt-grid>` with typed inputs, typed outputs and a safe server-side render.
 
 The component is standalone. It uses decorators, so it works with every Angular version that supports standalone components.
 

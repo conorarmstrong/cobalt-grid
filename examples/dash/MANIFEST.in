@@ -1,0 +1,6 @@
+include cobalt_grid_dash/cobalt_grid_dash.min.js
+include cobalt_grid_dash/cobalt_grid_dash.min.js.map
+include cobalt_grid_dash/metadata.json
+include cobalt_grid_dash/package-info.json
+include README.md
+include LICENSE

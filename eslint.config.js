@@ -14,6 +14,8 @@ export default tseslint.config(
       'website/**',
       'playwright-report/**',
       'test-results/**',
+      // A CommonJS webpack config, which the Dash build tool reads
+      'examples/dash/webpack.config.js',
     ],
   },
   js.configs.recommended,

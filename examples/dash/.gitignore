@@ -1,0 +1,13 @@
+node_modules/
+build/
+*.egg-info/
+dist/
+__pycache__/
+# Build outputs. `npm run build` writes them.
+cobalt_grid_dash/cobalt_grid_dash.min.js
+cobalt_grid_dash/cobalt_grid_dash.min.js.map
+cobalt_grid_dash/CobaltGrid.py
+cobalt_grid_dash/_imports_.py
+cobalt_grid_dash/metadata.json
+cobalt_grid_dash/package-info.json
+package-lock.json

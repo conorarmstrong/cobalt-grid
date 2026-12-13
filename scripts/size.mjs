@@ -6,6 +6,7 @@
 // first-load code imports one name from a file, because the bundler chunks by file and everything else lazy parts use from that
 // file comes along. The fix is to split the file. The React stylesheet is reported, with no budget.
 import { build } from 'esbuild';
+import { compile } from 'svelte/compiler';
 import { gzipSync } from 'node:zlib';
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -22,6 +23,12 @@ const packages = {
   react: { entry: 'packages/react/src/index.ts' },
   'web-components': { entry: 'packages/web-components/src/index.ts' },
   vue: { entry: 'packages/vue/src/index.ts' },
+  svelte: { entry: 'packages/svelte/src/index.ts', svelte: true },
+  solid: { entry: 'packages/solid/src/index.ts' },
+  preact: { entry: 'packages/preact/src/index.ts' },
+  lit: { entry: 'packages/lit/src/index.ts' },
+  // The partial Ivy build, as a consumer installs it: the source needs the Angular compiler
+  angular: { entry: 'packages/angular/dist/index.js' },
 };
 
 const rows = [];
@@ -79,7 +86,7 @@ async function eagerInputs(options) {
   return Object.values(metafile.outputs)[0].inputs;
 }
 
-for (const [name, { entry, code, firstLoad: split }] of Object.entries(packages)) {
+for (const [name, { entry, code, firstLoad: split, svelte }] of Object.entries(packages)) {
   const options = {
     ...(code
       ? { stdin: { contents: code, resolveDir: root } }
@@ -96,10 +103,24 @@ for (const [name, { entry, code, firstLoad: split }] of Object.entries(packages)
     platform: 'browser',
     target: 'es2022',
     legalComments: 'none',
-    external: ['react', 'react-dom', 'react/jsx-runtime', 'vue', '@cobalt-grid/web-components'],
+    external: ['react', 'react-dom', 'react/jsx-runtime', 'vue', 'svelte', 'svelte/*', 'solid-js', 'solid-js/*', 'preact', 'preact/*', 'lit', 'lit/*', '@angular/*', 'rxjs', '@cobalt-grid/web-components'],
     define: { 'process.env.NODE_ENV': '"production"', __COBALT_DEV__: 'false' },
     loader: { '.css': 'empty' },
     logLevel: 'error',
+    // A Svelte component is compiled the way the consumer's build compiles it
+    plugins: svelte
+      ? [
+          {
+            name: 'svelte',
+            setup(b) {
+              b.onLoad({ filter: /\.svelte$/ }, (a) => ({
+                contents: compile(readFileSync(a.path, 'utf8'), { filename: a.path, generate: 'client' }).js.code,
+                loader: 'js',
+              }));
+            },
+          },
+        ]
+      : [],
   };
   const result = await build(options);
   let min;

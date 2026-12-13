@@ -1,0 +1,74 @@
+import { nothing, render, type TemplateResult } from 'lit';
+import type { GridRow } from '@cobalt-grid/core';
+import type { ElementColumn } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, Data, EventDetails } from './events.js';
+
+export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CobaltGridElement } from './events.js';
+export type { ElementColumn } from '@cobalt-grid/web-components';
+export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail } from './events.js';
+export type { EventDetails as CobaltGridEventDetails } from './events.js';
+
+/** What a Lit `@cobalt-*` listener gets: `@cobalt-cell-edit=${(e: CobaltGridEvent<'cobalt-cell-edit'>) => ...}`. */
+export type CobaltGridEvent<K extends keyof EventDetails> = CustomEvent<EventDetails[K]>;
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'cobalt-grid': CobaltGridElement<Data>;
+  }
+  interface HTMLElementEventMap {
+    'cobalt-cell-edit': CobaltGridEvent<'cobalt-cell-edit'>;
+    'cobalt-sort-change': CobaltGridEvent<'cobalt-sort-change'>;
+    'cobalt-row-click': CobaltGridEvent<'cobalt-row-click'>;
+    'cobalt-filter-change': CobaltGridEvent<'cobalt-filter-change'>;
+    'cobalt-rows-changed': CobaltGridEvent<'cobalt-rows-changed'>;
+    'cobalt-export': CobaltGridEvent<'cobalt-export'>;
+    'cobalt-zoom-change': CobaltGridEvent<'cobalt-zoom-change'>;
+    'cobalt-paste': CobaltGridEvent<'cobalt-paste'>;
+    'cobalt-cells-changed': CobaltGridEvent<'cobalt-cells-changed'>;
+    'cobalt-row-selection-change': CobaltGridEvent<'cobalt-row-selection-change'>;
+    'cobalt-selection-change': CobaltGridEvent<'cobalt-selection-change'>;
+    'cobalt-page-change': CobaltGridEvent<'cobalt-page-change'>;
+    'cobalt-column-change': CobaltGridEvent<'cobalt-column-change'>;
+    'cobalt-column-filter-change': CobaltGridEvent<'cobalt-column-filter-change'>;
+    'cobalt-group-open': CobaltGridEvent<'cobalt-group-open'>;
+    'cobalt-group-close': CobaltGridEvent<'cobalt-group-close'>;
+    'cobalt-cell-click': CobaltGridEvent<'cobalt-cell-click'>;
+    'cobalt-row-dblclick': CobaltGridEvent<'cobalt-row-dblclick'>;
+    'cobalt-copy': CobaltGridEvent<'cobalt-copy'>;
+    'cobalt-cut': CobaltGridEvent<'cobalt-cut'>;
+    'cobalt-scroll': CobaltGridEvent<'cobalt-scroll'>;
+    'cobalt-load': CobaltGridEvent<'cobalt-load'>;
+    'cobalt-load-error': CobaltGridEvent<'cobalt-load-error'>;
+    'cobalt-menu-open': CobaltGridEvent<'cobalt-menu-open'>;
+    'cobalt-menu-close': CobaltGridEvent<'cobalt-menu-close'>;
+  }
+}
+
+/**
+ * Loads and registers `<cobalt-grid>`. The element module extends `HTMLElement` when it loads, so a Lit app that
+ * renders on the server calls this from `connectedCallback` or `firstUpdated`, which only run in a browser.
+ */
+export async function defineCobaltGrid(): Promise<void> {
+  await import('@cobalt-grid/web-components');
+  await customElements.whenDefined('cobalt-grid');
+}
+
+/**
+ * Draws a column's cells with a Lit template. Spread it into the column:
+ * `{ key: 'status', title: 'Status', ...litCell(({ value }) => html\`<b>\${value}</b>\`) }`.
+ * The cell is drawn again when it shows new data, and cleared when it stops showing this column.
+ */
+export function litCell(draw: (params: CellRendererParams) => TemplateResult): Pick<ElementColumn, 'mountCell' | 'unmountCell'> {
+  return {
+    mountCell: (host, params) => render(draw(params), host),
+    unmountCell: (host) => render(nothing, host),
+  };
+}
+
+/** Draws the panel of an expanded master-detail row with a Lit template. Assign it to `grid.renderDetailRow`. */
+export function litDetail(draw: (row: GridRow<Data>) => TemplateResult): (row: GridRow<Data>, host: HTMLElement) => () => void {
+  return (row, host) => {
+    render(draw(row), host);
+    return () => render(nothing, host);
+  };
+}

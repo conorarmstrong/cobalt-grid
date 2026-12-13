@@ -1038,7 +1038,7 @@ Grid objects such as `GridEngine` use native private fields, which a Proxy break
 
 ### Angular
 
-There is no Angular package. The [Angular guide](guides/angular.md) has a typed standalone component to copy. To use the element directly, allow custom elements in the component and bind properties directly.
+The [`@cobalt-grid/angular`](../packages/angular/README.md) package is a typed standalone component over the element, with `[(rows)]`, an output for every event and templates for cells. The [Angular guide](guides/angular.md) has a smaller component to copy if you cannot take a package. To use the element directly, allow custom elements in the component and bind properties directly.
 
 ```ts
 import { CUSTOM_ELEMENTS_SCHEMA, Component } from '@angular/core';
@@ -1077,7 +1077,26 @@ export class OrdersComponent {
 
 ### Svelte
 
-Set the properties from `onMount`, which works the same in Svelte 4 and 5.
+The [`@cobalt-grid/svelte`](../packages/svelte/README.md) package is a Svelte 5 component over the element, with `bind:rows`, a callback prop for every event and snippets for cells.
+
+```svelte
+<script lang="ts">
+  import { CobaltGrid } from '@cobalt-grid/svelte';
+
+  const columns = [
+    { key: 'name', title: 'Name' },
+    { key: 'qty', title: 'Qty', dataType: 'number' as const },
+  ];
+  let rows = $state.raw([
+    { id: 1, name: 'Widgets', qty: 4 },
+    { id: 2, name: 'Gadgets', qty: 9 },
+  ]);
+</script>
+
+<CobaltGrid bind:rows {columns} theme="alpine" height="420px" editable onCobaltCellEdit={(d) => console.log(d)} />
+```
+
+To use the element directly, set the properties from `onMount`, which works the same in Svelte 4 and 5.
 
 ```svelte
 <script lang="ts">
@@ -1103,6 +1122,56 @@ Set the properties from `onMount`, which works the same in Svelte 4 and 5.
 
 <cobalt-grid bind:this={grid} theme="alpine" height="420px" editable></cobalt-grid>
 ```
+
+### Solid
+
+The [`@cobalt-grid/solid`](../packages/solid/README.md) package is a Solid component over the element, with `onRowsChange`, a callback prop for every event and functions for cells.
+
+```tsx
+import { createSignal } from 'solid-js';
+import { CobaltGrid } from '@cobalt-grid/solid';
+
+const columns = [
+  { key: 'name', title: 'Name' },
+  { key: 'qty', title: 'Qty', dataType: 'number' as const },
+];
+
+export function Orders() {
+  const [rows, setRows] = createSignal<unknown[]>([{ id: 1, name: 'Widgets', qty: 4 }]);
+  return <CobaltGrid rows={rows() as never} onRowsChange={setRows} columns={columns} editable height="420px" />;
+}
+```
+
+### Preact
+
+The [`@cobalt-grid/preact`](../packages/preact/README.md) package is a Preact component over the element, with `onRowsChange`, a callback prop for every event and components for cells. It is about 2 KB gzipped.
+
+```tsx
+import { useState } from 'preact/hooks';
+import { CobaltGrid } from '@cobalt-grid/preact';
+
+export function Orders() {
+  const [rows, setRows] = useState<unknown[]>([{ id: 1, name: 'Widgets', qty: 4 }]);
+  return <CobaltGrid rows={rows as never} onRowsChange={setRows} columns={[{ key: 'name', title: 'Name' }]} editable height="420px" />;
+}
+```
+
+### Lit
+
+A Lit template can use the element as it is. The [`@cobalt-grid/lit`](../packages/lit/README.md) package adds typed events, a safe loader for server rendering and Lit templates for cells.
+
+```ts
+import { html } from 'lit';
+import { defineCobaltGrid, litCell } from '@cobalt-grid/lit';
+
+await defineCobaltGrid();
+const columns = [{ key: 'name', title: 'Name', ...litCell(({ value }) => html`<b>${value}</b>`) }];
+const template = html`<cobalt-grid .columns=${columns} .rows=${[{ id: 1, name: 'Widgets' }]} height="420px"></cobalt-grid>`;
+```
+
+### Dash
+
+[`examples/dash`](../examples/dash/README.md) is a Dash component for Python apps. It wraps the element in a small React component and builds with `dash-generate-components`. It is a source example, not a published package.
 
 ### HTMX
 

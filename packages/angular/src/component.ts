@@ -1,0 +1,340 @@
+import {
+  AfterViewInit,
+  booleanAttribute,
+  Component,
+  CUSTOM_ELEMENTS_SCHEMA,
+  ElementRef,
+  EventEmitter,
+  inject,
+  Input,
+  numberAttribute,
+  OnChanges,
+  OnDestroy,
+  Output,
+  PLATFORM_ID,
+  SimpleChanges,
+  TemplateRef,
+  ViewChild,
+  ViewContainerRef,
+  EmbeddedViewRef,
+} from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import type { ElementColumn } from '@cobalt-grid/web-components';
+import type { ColumnDef, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
+import { FLAG_ATTRS, TAG, VALUE_ATTRS, kebab } from './events.js';
+import type {
+  CellRendererParams,
+  CobaltGridElement,
+  ContextMenuParams,
+  Data,
+  EventDetails,
+  LocaleText,
+  MenuEntry,
+  WebComponentTheme,
+} from './events.js';
+
+/** What a cell template receives: `let-value` is the cell value, `let-row="row"` is the row's data, and `params` has the rest. */
+export interface CellContext {
+  $implicit: unknown;
+  row: Data;
+  params: CellRendererParams;
+}
+
+/** What the detail template receives: `let-row` is the row's data, and `gridRow` is the whole `GridRow`. */
+export interface DetailContext {
+  $implicit: Data;
+  gridRow: GridRow<Data>;
+}
+
+/** The event name and the output that carries it. `cobalt-cell-edit` is the output `cobaltCellEdit`. */
+const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
+  ['cobalt-cell-edit', 'cobaltCellEdit'],
+  ['cobalt-sort-change', 'cobaltSortChange'],
+  ['cobalt-row-click', 'cobaltRowClick'],
+  ['cobalt-filter-change', 'cobaltFilterChange'],
+  ['cobalt-rows-changed', 'cobaltRowsChanged'],
+  ['cobalt-export', 'cobaltExport'],
+  ['cobalt-zoom-change', 'cobaltZoomChange'],
+  ['cobalt-paste', 'cobaltPaste'],
+  ['cobalt-cells-changed', 'cobaltCellsChanged'],
+  ['cobalt-row-selection-change', 'cobaltRowSelectionChange'],
+  ['cobalt-selection-change', 'cobaltSelectionChange'],
+  ['cobalt-page-change', 'cobaltPageChange'],
+  ['cobalt-column-change', 'cobaltColumnChange'],
+  ['cobalt-column-filter-change', 'cobaltColumnFilterChange'],
+  ['cobalt-group-open', 'cobaltGroupOpen'],
+  ['cobalt-group-close', 'cobaltGroupClose'],
+  ['cobalt-cell-click', 'cobaltCellClick'],
+  ['cobalt-row-dblclick', 'cobaltRowDblclick'],
+  ['cobalt-copy', 'cobaltCopy'],
+  ['cobalt-cut', 'cobaltCut'],
+  ['cobalt-scroll', 'cobaltScroll'],
+  ['cobalt-load', 'cobaltLoad'],
+  ['cobalt-load-error', 'cobaltLoadError'],
+  ['cobalt-menu-open', 'cobaltMenuOpen'],
+];
+
+@Component({
+  selector: 'cobalt-grid-ng',
+  standalone: true,
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  template: '<cobalt-grid #grid></cobalt-grid>',
+  styles: [':host { display: block; }'],
+})
+export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy {
+  @Input() columns: ColumnDef<Data>[] | undefined;
+  /** Rows. Use `[(rows)]` to receive edits and row changes. */
+  @Input() rows: Array<Data | GridRow<Data>> | undefined;
+  @Input() theme: WebComponentTheme | undefined;
+  /** A CSS length such as `420px`. */
+  @Input() height: string | undefined;
+  @Input() quickSearch: string | undefined;
+  @Input({ transform: numberAttribute }) pageSize: number | undefined;
+  /** URL the element loads rows from. */
+  @Input() src: string | undefined;
+  @Input({ transform: numberAttribute }) rowHeight: number | undefined;
+  @Input() locale: string | undefined;
+  @Input() currency: string | undefined;
+  @Input() dir: 'ltr' | 'rtl' | 'auto' | undefined;
+  /** How large the sheet is drawn, from `0.5` to `2`. */
+  @Input({ transform: numberAttribute }) zoom: number | undefined;
+  @Input({ transform: booleanAttribute }) pagination = false;
+  @Input({ transform: booleanAttribute }) editable = false;
+  @Input({ transform: booleanAttribute }) zoomControl = false;
+  @Input({ transform: booleanAttribute }) rowSelection = false;
+  @Input({ transform: booleanAttribute }) contextMenu = false;
+  @Input({ transform: booleanAttribute }) formulaBar = false;
+  @Input({ transform: booleanAttribute }) exportMenu = false;
+  @Input({ transform: booleanAttribute }) undoButtons = false;
+  @Input({ transform: booleanAttribute }) noFillHandle = false;
+  @Input({ transform: booleanAttribute }) groupPanel = false;
+  @Input({ transform: booleanAttribute }) floatingFilters = false;
+  /** Columns, by key, whose equal neighbouring cells are merged. */
+  @Input() autoMergeColumns: string[] | undefined;
+  /** Replaces the context menu. It gets the cell and the default entries, and returns the whole list. */
+  @Input() contextMenuItems: ((params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]) | undefined;
+  @Input() localeText: Partial<LocaleText> | undefined;
+  @Input() serverSide: ServerDataSource<Data> | undefined;
+  @Input() masterDetail: Partial<MasterDetailConfig<Data>> | undefined;
+  /** Angular templates for cells, by column key. A column with a template draws it in every cell. */
+  @Input() cellTemplates: Record<string, TemplateRef<CellContext>> = {};
+  /** Template for the panel of an expanded master-detail row. It turns master-detail on. */
+  @Input() detailTemplate: TemplateRef<DetailContext> | null = null;
+
+  /** Two-way binding: use `[(rows)]="rows"`. */
+  @Output() rowsChange = new EventEmitter<GridRow<Data>[]>();
+  @Output() cobaltCellEdit = new EventEmitter<EventDetails['cobalt-cell-edit']>();
+  @Output() cobaltSortChange = new EventEmitter<EventDetails['cobalt-sort-change']>();
+  @Output() cobaltRowClick = new EventEmitter<EventDetails['cobalt-row-click']>();
+  @Output() cobaltFilterChange = new EventEmitter<EventDetails['cobalt-filter-change']>();
+  @Output() cobaltRowsChanged = new EventEmitter<EventDetails['cobalt-rows-changed']>();
+  @Output() cobaltExport = new EventEmitter<EventDetails['cobalt-export']>();
+  @Output() cobaltZoomChange = new EventEmitter<EventDetails['cobalt-zoom-change']>();
+  @Output() cobaltPaste = new EventEmitter<EventDetails['cobalt-paste']>();
+  @Output() cobaltCellsChanged = new EventEmitter<EventDetails['cobalt-cells-changed']>();
+  @Output() cobaltRowSelectionChange = new EventEmitter<EventDetails['cobalt-row-selection-change']>();
+  @Output() cobaltSelectionChange = new EventEmitter<EventDetails['cobalt-selection-change']>();
+  @Output() cobaltPageChange = new EventEmitter<EventDetails['cobalt-page-change']>();
+  @Output() cobaltColumnChange = new EventEmitter<EventDetails['cobalt-column-change']>();
+  @Output() cobaltColumnFilterChange = new EventEmitter<EventDetails['cobalt-column-filter-change']>();
+  @Output() cobaltGroupOpen = new EventEmitter<EventDetails['cobalt-group-open']>();
+  @Output() cobaltGroupClose = new EventEmitter<EventDetails['cobalt-group-close']>();
+  @Output() cobaltCellClick = new EventEmitter<EventDetails['cobalt-cell-click']>();
+  @Output() cobaltRowDblclick = new EventEmitter<EventDetails['cobalt-row-dblclick']>();
+  @Output() cobaltCopy = new EventEmitter<EventDetails['cobalt-copy']>();
+  @Output() cobaltCut = new EventEmitter<EventDetails['cobalt-cut']>();
+  @Output() cobaltScroll = new EventEmitter<EventDetails['cobalt-scroll']>();
+  @Output() cobaltLoad = new EventEmitter<EventDetails['cobalt-load']>();
+  @Output() cobaltLoadError = new EventEmitter<EventDetails['cobalt-load-error']>();
+  @Output() cobaltMenuOpen = new EventEmitter<EventDetails['cobalt-menu-open']>();
+
+  @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;
+
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly views = inject(ViewContainerRef);
+  private ready = false;
+  private destroyed = false;
+  private lastEmitted: unknown = null;
+  private settingRows = false;
+  private setSources: { merge?: unknown; server?: unknown; detail?: unknown } = {};
+  private readonly cellViews = new Map<HTMLElement, EmbeddedViewRef<unknown>>();
+  private readonly listeners: Array<() => void> = [];
+
+  /** The underlying element. Null on the server and before the view is ready. */
+  get element(): CobaltGridElement<Data> | null {
+    return this.ready ? this.gridRef.nativeElement : null;
+  }
+
+  /** Keys of the rows ticked in the checkbox column. Assign to tick rows from code. */
+  get selectedRowIds(): Set<RowId> {
+    return this.element ? this.element.selectedRowIds : new Set<RowId>();
+  }
+  set selectedRowIds(ids: Set<RowId>) {
+    this.need().selectedRowIds = ids;
+  }
+
+  async ngAfterViewInit(): Promise<void> {
+    // The element module extends HTMLElement when it loads, so it must not run on the server.
+    if (!isPlatformBrowser(this.platformId)) return;
+    this.applyAttributes();
+    await import('@cobalt-grid/web-components');
+    await customElements.whenDefined(TAG);
+    if (this.destroyed) return;
+    this.ready = true;
+    this.listen();
+    this.apply();
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!isPlatformBrowser(this.platformId) || !this.gridRef) return;
+    this.applyAttributes();
+    if (this.ready) this.apply(changes);
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    this.listeners.forEach((off) => off());
+    for (const view of this.cellViews.values()) view.destroy();
+    this.cellViews.clear();
+  }
+
+  setQuickSearch(query: string): void {
+    this.need().setQuickSearch(query);
+  }
+  exportCSV(options?: Parameters<CobaltGridElement<Data>['exportCSV']>[0]): string {
+    return this.need().exportCSV(options);
+  }
+  exportJSON(options?: Parameters<CobaltGridElement<Data>['exportJSON']>[0]): string {
+    return this.need().exportJSON(options);
+  }
+  exportXLSX(options?: Parameters<CobaltGridElement<Data>['exportXLSX']>[0]): Promise<Uint8Array> {
+    return this.need().exportXLSX(options);
+  }
+  exportPDF(options?: Parameters<CobaltGridElement<Data>['exportPDF']>[0]): Promise<Uint8Array> {
+    return this.need().exportPDF(options);
+  }
+  loadFromUrl(url: string): Promise<boolean> {
+    return this.need().loadFromUrl(url);
+  }
+  hydrateFromHtmlTable(table: HTMLTableElement): void {
+    this.need().hydrateFromHtmlTable(table);
+  }
+  undo(): void {
+    this.need().undo();
+  }
+  redo(): void {
+    this.need().redo();
+  }
+
+  /** Attributes can be set before the element is upgraded. */
+  private applyAttributes(): void {
+    const grid = this.gridRef.nativeElement;
+    const self = this as unknown as Record<string, unknown>;
+    for (const name of VALUE_ATTRS) {
+      const value = self[name];
+      if (value === undefined || value === null) grid.removeAttribute(kebab(name));
+      else grid.setAttribute(kebab(name), String(value));
+    }
+    for (const name of FLAG_ATTRS) {
+      if (self[name]) grid.setAttribute(kebab(name), '');
+      else grid.removeAttribute(kebab(name));
+    }
+  }
+
+  private listen(): void {
+    const grid = this.gridRef.nativeElement;
+    const self = this as unknown as Record<string, EventEmitter<unknown>>;
+    for (const [event, output] of OUTPUTS) {
+      const listener = (e: Event) => {
+        self[output].emit((e as CustomEvent).detail);
+        // Rows the app just passed in are not sent back: that would change a bound value during change detection
+        if (!this.settingRows && (event === 'cobalt-cell-edit' || event === 'cobalt-rows-changed' || event === 'cobalt-cells-changed')) this.publishRows();
+      };
+      grid.addEventListener(event, listener);
+      this.listeners.push(() => grid.removeEventListener(event, listener));
+    }
+  }
+
+  private publishRows(): void {
+    const el = this.element;
+    if (!el) return;
+    this.lastEmitted = el.rows;
+    this.rowsChange.emit(el.rows);
+  }
+
+  /** Sets the properties that changed. Without `changes`, every one is set. */
+  private apply(changes?: SimpleChanges): void {
+    const el = this.element;
+    if (!el) return;
+    const changed = (...names: string[]) => !changes || names.some((n) => n in changes);
+    if (changed('columns', 'cellTemplates') && this.columns) el.columns = this.withTemplates(this.columns);
+    // Skip the array that was just emitted through rowsChange. It is already in the grid.
+    if (changed('rows') && this.rows && this.rows !== this.lastEmitted) {
+      this.settingRows = true;
+      try {
+        el.rows = this.rows;
+      } finally {
+        this.settingRows = false;
+      }
+    }
+    // Only what differs is set: a source set again loads again, and a prop taken away is undone
+    const was = this.setSources;
+    if (this.autoMergeColumns !== was.merge) el.autoMergeColumns = this.autoMergeColumns ?? [];
+    if (this.serverSide !== was.server) el.serverSide = this.serverSide ?? null;
+    if (this.masterDetail !== was.detail) el.masterDetail = this.masterDetail;
+    this.setSources = { merge: this.autoMergeColumns, server: this.serverSide, detail: this.masterDetail };
+    if (changed('contextMenuItems')) el.contextMenuItems = this.contextMenuItems as never;
+    if (changed('localeText')) el.localeText = this.localeText;
+    if (changed('detailTemplate')) this.applyDetail(el);
+  }
+
+  /** Columns with a template get `mountCell` and `unmountCell`, so Angular owns what is inside the cell. */
+  private withTemplates(columns: ColumnDef<Data>[]): ColumnDef<Data>[] {
+    return columns.map((col) => {
+      const template = this.cellTemplates[col.key];
+      if (!template) return col;
+      const owned: ElementColumn<Data> = {
+        ...col,
+        mountCell: (host, params) => {
+          const context: CellContext = { $implicit: params.value, row: params.row.data, params };
+          const view = this.cellViews.get(host);
+          if (view) {
+            // The cell shows new data: the same view is updated
+            Object.assign(view.context as object, context);
+            view.detectChanges();
+            return;
+          }
+          const created = this.views.createEmbeddedView(template, context);
+          created.detectChanges();
+          host.replaceChildren(...created.rootNodes);
+          this.cellViews.set(host, created);
+        },
+        unmountCell: (host) => {
+          this.cellViews.get(host)?.destroy();
+          this.cellViews.delete(host);
+        },
+      };
+      return owned;
+    });
+  }
+
+  private applyDetail(el: CobaltGridElement<Data>): void {
+    const template = this.detailTemplate;
+    el.renderDetailRow = template
+      ? (row, host) => {
+          const view = this.views.createEmbeddedView(template, { $implicit: row.data, gridRow: row });
+          view.detectChanges();
+          host.replaceChildren(...view.rootNodes);
+          return () => view.destroy();
+        }
+      : null;
+  }
+
+  private need(): CobaltGridElement<Data> {
+    const el = this.element;
+    if (!el) throw new Error('The grid is not ready. It only exists in the browser after the view loads.');
+    return el;
+  }
+}
+
+export default CobaltGridComponent;

@@ -1,0 +1,65 @@
+{
+  "name": "@cobalt-grid/angular",
+  "version": "1.6.5",
+  "description": "Angular standalone component for the <cobalt-grid> custom element: typed inputs, typed outputs, [(rows)], cell templates and SSR-safe loading.",
+  "keywords": [
+    "data-grid",
+    "datagrid",
+    "grid",
+    "table",
+    "web-components",
+    "typescript",
+    "angular"
+  ],
+  "author": "Conor Armstrong",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "dist"
+  ],
+  "scripts": {
+    "build": "ngc -p tsconfig.build.json",
+    "typecheck": "ngc -p tsconfig.build.json --noEmit"
+  },
+  "dependencies": {
+    "@cobalt-grid/core": "1.6.5",
+    "@cobalt-grid/web-components": "1.6.5"
+  },
+  "peerDependencies": {
+    "@angular/core": ">=17.0.0",
+    "@angular/common": ">=17.0.0"
+  },
+  "devDependencies": {
+    "@angular/core": "^20.3.36",
+    "@angular/common": "^20.3.36",
+    "@angular/compiler": "^20.3.36",
+    "@angular/compiler-cli": "^20.3.36"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/conorarmstrong/cobalt-grid.git",
+    "directory": "packages/angular"
+  },
+  "homepage": "https://github.com/conorarmstrong/cobalt-grid#readme",
+  "bugs": {
+    "url": "https://github.com/conorarmstrong/cobalt-grid/issues"
+  }
+}
