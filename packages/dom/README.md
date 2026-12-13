@@ -49,6 +49,14 @@ The view keeps the active row and the editing row drawn when they leave the wind
 | `buildRowModel`, `buildRowModels`, `RowZone` | The model of one row, or of a run of rows, of the body or of a pinned zone. |
 | `buildCellModel`, `buildUtilityCells` | The model of one data cell, and the models of the drag, checkbox and row number cells of a row. |
 
+`@cobalt-grid/dom/editors` holds the editors of the body and the code that opens them.
+
+| Export | What it is |
+| --- | --- |
+| `createEditorHost`, `EditorHost`, `EditorHostOptions`, `EditorHostSession` | The editor feature. It opens an editor in the cell the engine is editing, in the cell, in a pop-up under it or in a dialog, as the column's `editorPlacement` says. Every exit goes through `commitCellEdit`. `begin` opens an editor, and `keys` is the key handler that starts an edit on typing, F2 and Enter. |
+| `inlineEditors` | The editors in match order: select, boolean, date, number and text. A text box that was not touched gives back what the cell held. Enter and Tab commit with a move, Escape cancels, and an input method keeps its Enter. |
+| `editText`, `coerceEditValue`, `toBoolean` | What an editor opens with for a stored value, how typed text is read back for a column, and what counts as true. The element and the shared body use the same ones. |
+
 `@cobalt-grid/dom/internal` holds the contracts of the shared body renderer: the view, the row and cell models, the slots, the feature, editor and gesture interfaces, and the `VNode` type. Nothing in it is public API yet.
 
 The stylesheet source of the grid lives in `src/css`. `@cobalt-grid/react/styles.css` is built from it.
