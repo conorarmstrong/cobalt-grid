@@ -50,6 +50,7 @@ import type { ServerEdits, ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
 import { TransactionQueue } from './transaction-queue.js';
 import { isDevelopment } from './internal/dev.js';
+import { trackData } from './row-tracking.js';
 import type { DevCheckInput } from './dev-warnings.js';
 
 import { extractRangeValues } from './range-values.js';
@@ -235,6 +236,9 @@ export class GridEngine<T = Record<string, unknown>> {
   #defaultColumnWidth: number;
   #getRowId?: (data: T, index: number) => RowId;
   #strictRowKeys: boolean;
+  #trackData: boolean;
+  #touchedRoots = new Set<object>();
+  #touchQueued = false;
   #deferReordering: boolean;
   /** Rows put back by undo or redo during a hold, waiting to be placed by the sort */
   #returning = new Set<RowId>();
@@ -348,6 +352,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#defaultColumnWidth = options.defaultColumnWidth ?? 150;
     this.#getRowId = options.getRowId;
     this.#strictRowKeys = options.strictRowKeys ?? false;
+    this.#trackData = options.trackDataMutations === true;
     this.#deferReordering = options.deferReordering ?? false;
     this.#holdRowsWhileEditing = options.holdRowsWhileEditing ?? true;
 
@@ -629,6 +634,44 @@ export class GridEngine<T = Record<string, unknown>> {
     this.recompute(true);
   }
 
+  /**
+   * Tell the engine that the data of these rows was changed in place. The rows are re-read, and
+   * filter, sort, search, totals and formulas run again, which costs a pass over all rows. Rows
+   * that are not in the grid are ignored. Returns how many rows were refreshed. With
+   * `trackDataMutations` the engine calls this itself after a write to a row's data.
+   */
+  public refreshRows(rowIds: Iterable<RowId>): number {
+    const s = this.#state;
+    const ids = new Set(rowIds);
+    const found = new Set<RowId>();
+    const swap = (list: GridRow<T>[]): GridRow<T>[] | null => {
+      let next: GridRow<T>[] | null = null;
+      list.forEach((r, i) => {
+        if (!ids.has(r.id)) return;
+        found.add(r.id);
+        next ??= list.slice();
+        next[i] = { ...r };
+      });
+      return next;
+    };
+    const raw = swap(s.rawRows);
+    const top = swap(s.pinnedTopRows);
+    const bottom = swap(s.pinnedBottomRows);
+    if (found.size === 0) return 0;
+    if (raw) {
+      s.rawRows = raw;
+      this.#rowIndexMap = null;
+    }
+    if (top) s.pinnedTopRows = top;
+    if (bottom) s.pinnedBottomRows = bottom;
+    this.#cacheEpoch++;
+    this.#stageCache = {};
+    this.#searchCache = new WeakMap();
+    this.#touchData();
+    this.recompute(true, 'rows');
+    return found.size;
+  }
+
   /** Next index used to derive ids for rows that carry none (`row-N`) */
   #autoRowIndex = 0;
   /** Where auto ids should resume after the last `#normalizeRows` pass */
@@ -675,7 +718,42 @@ export class GridEngine<T = Record<string, unknown>> {
     }
   }
 
+  /** `#normalizeRowsPlain`, then each row's data wrapped to report writes when `trackDataMutations` is on */
   #normalizeRows(
+    items: Array<T | GridRow<T>>,
+    kindOverride?: GridRow<T>['kind'],
+    indexOffset = 0,
+    treeConfig: TreeDataConfig<T> | undefined = this.#state?.treeData,
+    existing?: Map<RowId, number>
+  ): GridRow<T>[] {
+    const rows = this.#normalizeRowsPlain(items, kindOverride, indexOffset, treeConfig, existing);
+    return this.#trackData ? rows.map((r) => this.#tracked(r)) : rows;
+  }
+
+  #tracked(row: GridRow<T>): GridRow<T> {
+    if (!this.#trackData) return row;
+    const data = trackData(row.data, this.#onTouched);
+    return data === row.data ? row : { ...row, data };
+  }
+
+  #onTouched = (root: object): void => {
+    this.#touchedRoots.add(root);
+    if (this.#touchQueued) return;
+    this.#touchQueued = true;
+    queueMicrotask(() => {
+      this.#touchQueued = false;
+      const roots = this.#touchedRoots;
+      this.#touchedRoots = new Set();
+      const s = this.#state;
+      const ids: RowId[] = [];
+      for (const list of [s.rawRows, s.pinnedTopRows, s.pinnedBottomRows]) {
+        for (const r of list) if (roots.has(r.data as object)) ids.push(r.id);
+      }
+      if (ids.length > 0) this.refreshRows(ids);
+    });
+  };
+
+  #normalizeRowsPlain(
     items: Array<T | GridRow<T>>,
     kindOverride?: GridRow<T>['kind'],
     indexOffset = 0,
@@ -2633,9 +2711,9 @@ export class GridEngine<T = Record<string, unknown>> {
       const { [col.key]: _dropped, ...rest } = row.formulas;
       row = { ...row, formulas: rest };
     }
-    if (col.valueSetter && !raw) return { ...row, data: col.valueSetter(row, value) };
+    if (col.valueSetter && !raw) return this.#tracked({ ...row, data: col.valueSetter(row, value) });
     const field: string = col.field ?? col.key;
-    return { ...row, data: setFieldValue(row.data, field, value) };
+    return this.#tracked({ ...row, data: setFieldValue(row.data, field, value) });
   }
 
   /**

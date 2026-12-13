@@ -1234,6 +1234,14 @@ export interface GridOptions<T = Record<string, unknown>> {
    */
   strictRowKeys?: boolean;
   /**
+   * Make the grid react to a change made in place to a row's data. Each row's `data` is handed
+   * out as a Proxy, and a write through it, such as `row.data.price = 5` or `row.data.tags.push('a')`,
+   * refreshes the row on the next microtask. Reads cost a little more, and the rows are no longer the
+   * objects that were passed in: change the data the grid gives back, not the original objects.
+   * Off by default. Read once at creation. See `engine.refreshRows`.
+   */
+  trackDataMutations?: boolean;
+  /**
    * Hold the position of every changed row until `engine.refreshOrder()` is called.
    * Edits, `updateCells` and `applyTransaction` still write the new values, but a row
    * does not move under the sort, leave the filter or join it. A new row that passes
