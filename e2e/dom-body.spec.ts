@@ -27,15 +27,15 @@ for (const dir of ['', 'rtl'] as const) {
     const q = dir ? `?dir=${dir}` : '';
     const sign = dir === 'rtl' ? -1 : 1;
 
-    test('the pinned cells draw in a second host, ordered with the centre, and sit at their edges', async ({ page }) => {
+    test('the pinned cells the app draws sit in column order, and at their edges', async ({ page }) => {
       await open(page, q);
       const row = row0(page);
-      await expect(row.locator(':scope > .cg-row-slots-pinned')).toHaveCount(1);
-      // The pinned cells the app draws are in that host. The centre cells it draws are in the host inside the centre.
-      await expect(row.locator(':scope > .cg-row-slots-pinned > .cg-cell')).toHaveCount(2);
+      // Each cell the app draws has a host of its own, placed among the row's cells in column order, so a screen reader reads the columns in order
+      await expect(row.locator(':scope > .cg-row-slots-pinned')).toHaveCount(0);
+      await expect(row.locator(':scope > .cg-row-slots > .cg-cell')).toHaveCount(2);
       await expect(row.locator(':scope > .cg-center > .cg-row-slots > .cg-cell')).toHaveCount(1);
-      const orders = await row.evaluate((el) => Array.from(el.children).map((c) => (c as HTMLElement).style.order));
-      expect(orders.filter(Boolean).length).toBeGreaterThan(0);
+      const order = await row.evaluate((el) => Array.from(el.querySelectorAll('[data-ci]')).map((c) => Number((c as HTMLElement).dataset.ci)));
+      expect(order).toEqual([...order].sort((x, y) => x - y));
       const vp = (await page.locator('.cg-viewport').boundingBox())!;
       const left = (await cell(page, 0).boundingBox())!;
       const right = (await cell(page, 31).boundingBox())!;
