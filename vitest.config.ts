@@ -20,6 +20,7 @@ export default defineConfig({
       '@cobalt-grid/core': path.resolve(__dirname, 'packages/core/src/index.ts'),
       '@cobalt-grid/dom/header-features': path.resolve(__dirname, 'packages/dom/src/header-features.ts'),
       '@cobalt-grid/dom/header-static': path.resolve(__dirname, 'packages/dom/src/header-static.ts'),
+      '@cobalt-grid/dom/late-all': path.resolve(__dirname, 'packages/dom/src/late-all.ts'),
       '@cobalt-grid/dom/view': path.resolve(__dirname, 'packages/dom/src/view.ts'),
       '@cobalt-grid/dom/models': path.resolve(__dirname, 'packages/dom/src/models.ts'),
       '@cobalt-grid/dom/internal': path.resolve(__dirname, 'packages/dom/src/internal.ts'),

@@ -13,7 +13,10 @@
   "author": "Conor Armstrong",
   "license": "MIT",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/late-all.js",
+    "./dist/late/*.js"
+  ],
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -49,6 +52,10 @@
     "./header-static": {
       "types": "./dist/header-static.d.ts",
       "import": "./dist/header-static.js"
+    },
+    "./late-all": {
+      "types": "./dist/late-all.d.ts",
+      "import": "./dist/late-all.js"
     },
     "./view": {
       "types": "./dist/view.d.ts",

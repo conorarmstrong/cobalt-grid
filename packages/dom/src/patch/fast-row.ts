@@ -5,8 +5,9 @@ import type { ViewOptions } from '../contracts/view.js';
 import type { ColumnLayout } from '../layout.js';
 import { px } from '../model/header-zone.js';
 import { make, syncOrdered } from './dom-util.js';
-import { createCellRec, patchCell } from './cell-patch.js';
-import { MAX_FREE_CELLS, syncSlotRow, type PatchContext, type RowRec } from './row-patch.js';
+import { late } from '../late.js';
+import type { PatchContext } from './row-patch.js';
+import { MAX_FREE_CELLS, type RowRec } from './row-rec.js';
 
 /**
  * A text cell written without a model. A grid that scrolls draws a window of rows again on every frame, and for a plain cell
@@ -58,6 +59,8 @@ export interface FastFrame<T> {
   modelCell(row: GridRow<T>, ri: number, ci: number): CellModel;
   /** The model of the utility cells of a row */
   utility(row: GridRow<T>, ri: number): CellModel[];
+  /** Set when a cell was left out because the model path has not loaded, so the view asks for it */
+  slowWanted?: boolean;
 }
 
 const templates = new WeakMap<Document, HTMLElement>();
@@ -213,12 +216,12 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
     }
     let cr = rec.cells.get(key);
     if (!cr) {
-      cr = rec.free.pop() ?? createCellRec(cx.doc);
+      cr = rec.free.pop() ?? late.slow!.createCellRec(cx.doc);
       cr.model = null;
       rec.cells.set(key, cr);
     }
     cr.gen = gen;
-    patchCell(cr, m);
+    late.slow!.patchCell(cr, m);
     (m.zone === 'left' ? (utility ? lead : left) : m.zone === 'right' ? (utility ? trail : right) : centre).push(cr.el);
   };
 
@@ -241,7 +244,9 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
         rec.fast.delete(ci);
         if (rec.freeFast.length < MAX_FREE_CELLS) rec.freeFast.push(was);
       }
-      model(f.modelCell(row, ri, ci), false);
+      // The model path is a part that loads when a grid needs it. The cell is drawn when it is in.
+      if (late.slow) model(f.modelCell(row, ri, ci), false);
+      else f.slowWanted = true;
       return;
     }
     let c = rec.fast.get(ci);
@@ -297,7 +302,10 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
     (ci < layout.leftCount ? left : ci >= layout.centerEnd ? right : centre).push(c.el);
   };
 
-  if (layout.leading + layout.trailing > 0) for (const m of f.utility(row, ri)) model(m, true);
+  if (layout.leading + layout.trailing > 0) {
+    if (late.slow) for (const m of f.utility(row, ri)) model(m, true);
+    else f.slowWanted = true;
+  }
   for (let ci = 0; ci < layout.leftCount; ci++) cell(ci);
   for (let ci = f.colStart; ci < f.colEnd; ci++) cell(ci);
   for (let ci = layout.centerEnd; ci < layout.columns.length; ci++) cell(ci);
@@ -312,7 +320,7 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
     rec.fast.delete(ci);
     if (rec.freeFast.length < MAX_FREE_CELLS) rec.freeFast.push(c);
   }
-  syncSlotRow(rec, wanted, row, cx);
+  late.slow?.syncSlotRow(rec, wanted, row, cx);
   if (rec.slotRow) centre.push(rec.slotRow.host);
   const rowKids: HTMLElement[] = lead.length + trail.length + left.length + right.length === 0 ? [rec.center] : [...lead, ...left, rec.center, ...right, ...trail];
   if (rec.slotRow?.pinnedHost) rowKids.push(rec.slotRow.pinnedHost);

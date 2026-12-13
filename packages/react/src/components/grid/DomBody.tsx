@@ -14,6 +14,8 @@ import type {
   ViewportSnapshot,
 } from '@cobalt-grid/dom/internal';
 import { createGridView } from '@cobalt-grid/dom/view';
+// The body draws at once, so it holds every part of the view in its own part, and none of them loads later
+import '@cobalt-grid/dom/late-all';
 import { buildRowModel, createModelEnv } from '@cobalt-grid/dom/models';
 import { computeCenterColumnRange, computeRowScale, type ColumnLayout } from '@cobalt-grid/dom/layout';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
