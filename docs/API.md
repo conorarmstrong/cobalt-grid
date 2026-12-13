@@ -15,30 +15,34 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 7. [Core data types](#core-data-types)
 8. [GridState](#gridstate)
 9. [GridEngine](#gridengine)
-10. [Server-side row model](#server-side-row-model)
-11. [Row transactions](#row-transactions)
-12. [Data pipeline helpers](#data-pipeline-helpers)
-13. [Input and output](#input-and-output)
-14. [HistoryManager](#historymanager)
-15. [AuditGovernanceManager](#auditgovernancemanager)
-16. [FormulaEngine](#formulaengine)
-17. [Spreadsheet helpers](#spreadsheet-helpers), [Sheet tools](#sheet-tools)
-18. [Views, plugins and AI helpers](#views-plugins-and-ai-helpers)
-19. [Migration converters](#migration-converters)
-20. [Standalone React components](#standalone-react-components)
-21. [Workbook](#workbook)
-22. [The custom element](#the-custom-element)
-23. [localeText keys](#localetext-keys)
-24. [Supporting core types](#supporting-core-types)
-25. [The sync package](#the-sync-package)
-26. [Framework packages](#framework-packages)
+10. [Changing data in place](#changing-data-in-place), [Linking grids](#linking-grids), [Building a grid from parts](#building-a-grid-from-parts), [Developer tools](#developer-tools)
+11. [Server-side row model](#server-side-row-model)
+12. [Row transactions](#row-transactions)
+13. [Data pipeline helpers](#data-pipeline-helpers)
+14. [Input and output](#input-and-output)
+15. [HistoryManager](#historymanager)
+16. [AuditGovernanceManager](#auditgovernancemanager)
+17. [FormulaEngine](#formulaengine)
+18. [Spreadsheet helpers](#spreadsheet-helpers), [Sheet tools](#sheet-tools)
+19. [Views, plugins and AI helpers](#views-plugins-and-ai-helpers)
+20. [Migration converters](#migration-converters)
+21. [Standalone React components](#standalone-react-components)
+22. [Workbook](#workbook)
+23. [The custom element](#the-custom-element)
+24. [localeText keys](#localetext-keys)
+25. [Supporting core types](#supporting-core-types)
+26. [The sync package](#the-sync-package)
+27. [Framework packages](#framework-packages)
 
 ## Packages and imports
 
 | Package | Entry | What it exports |
 | --- | --- | --- |
-| `@cobalt-grid/core` | `index.ts` | Everything in sections 6 to 18: types, `GridEngine`, pipeline functions, `FormulaEngine`, I/O, history, audit, migrations, virtualisers. No runtime dependencies. |
+| `@cobalt-grid/core` | `index.ts` | Everything in sections 6 to 19: types, `GridEngine`, pipeline functions, `FormulaEngine`, I/O, history, audit, migrations, virtualisers. No runtime dependencies. |
+| `@cobalt-grid/core/link` | `grid-link.ts` | `linkGrids` and `createGridChannel`, with their types. See [Linking grids](#linking-grids). Not in the main entry. |
 | `@cobalt-grid/react` | `index.ts` | `CobaltGrid`, `CobaltWorkbook`, `Sparkline`, `IntegratedChart`, `KanbanView`, `GanttView`, `CalendarView`, `useCobaltGrid`, `DEFAULT_LOCALE_TEXT`, `Icon`, and their types. |
+| `@cobalt-grid/react/parts` | `parts.ts` | Headless pieces for building your own grid on `useCobaltGrid`. See [Building a grid from parts](#building-a-grid-from-parts). Not loaded by the main entry. |
+| `@cobalt-grid/react/devtools` | `devtools.ts` | `CobaltGridDevtools`, a panel for development. See [Developer tools](#developer-tools). Not loaded by the main entry. |
 | `@cobalt-grid/react/styles.css` | CSS | Required. All grid styling and the `--cg-*` variables. |
 | `@cobalt-grid/web-components` | `index.ts` | `CobaltGridElement`, `defineCobaltGridElement`, `WebComponentTheme`, `LocaleText`. Importing the package registers `<cobalt-grid>`. |
 
@@ -417,6 +421,7 @@ interface RemoteCursor {
 | `formulaReferences` | `FormulaReferenceMode` | `'stable'` | Read each render. `'stable'` binds a reference such as `A1` to a row key and a column key when the formula is entered, so it follows its record through sorting, filtering, paging, inserts and column changes. `'positional'` reads `A1` as the first visible row and column each time. See [Formula edits in onCellValueChanged](#formula-edits-in-oncellvaluechanged). |
 | `getRowId` | `(data: T, index: number) => RowId` | `data.id`, else `row-<index>` | Read once at creation. Used by both row models. |
 | `strictRowKeys` | `boolean` | `false` | Read once at creation. Throws `RowKeyError` for a row with no real key and for a repeated key. See [Row keys and row events](#row-keys-and-row-events). |
+| `trackDataMutations` | `boolean` | `false` | Read once at creation. Hands out each row's `data` as a Proxy, so a write to it refreshes the row. See [Changing data in place](#changing-data-in-place). |
 | `defaultColumnWidth` | `number` | `150` | Read once at creation. |
 | `sortCycle` | `Array<SortDirection \| null>` | `['asc', 'desc', null]` | Live. The order a header click, Enter on a header and `engine.toggleSort` go through, where `null` is unsorted. `['desc', 'asc', null]` starts with descending. A cycle without `null` never returns to unsorted from the header, and the column menu still has Clear sort. A column's own `sortCycle` wins. The column menu lists only the directions the cycle holds, in its order. |
 | `multiSortKey` | `'any' \| 'shift' \| 'ctrl' \| 'always' \| 'never'` | `'any'` | Live. Which gesture adds a column to a multi-column sort, for a header click and for Enter or Space on a header. `'any'` takes Shift, Ctrl or Cmd. `'shift'` takes Shift only. `'ctrl'` takes Ctrl or Cmd. `'always'` makes every plain click add to the sort. `'never'` keeps one sorted column, and `engine.toggleSort(key, true)` then sorts by that column alone. |
@@ -1792,6 +1797,7 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 | Method | Signature | Description |
 | --- | --- | --- |
 | `setRows` | `(rows: Array<T \| GridRow<T>>) => void` | Replaces all rows. Does not fire `onRowsChanged`. With `strictRowKeys` it throws before replacing anything. |
+| `refreshRows` | `(rowIds: Iterable<RowId>) => number` | Tells the engine that the data of these rows was changed in place. See [Changing data in place](#changing-data-in-place). Returns how many rows it refreshed. |
 | `addRow` | `(row: T \| GridRow<T>, index?: number, source?: string) => GridRow<T>` | Adds one row. Appends when `index` is omitted or out of range. `source` defaults to `'api'`. With `strictRowKeys` it throws on a missing or taken key. |
 | `removeRows` | `(rowIds: RowId[], source?: string) => void` | Removes rows and drops them from the selection. Unknown ids are ignored. |
 | `moveRow` | `(fromRowId: RowId, toRowId: RowId, source?: string) => boolean` | Moves a row in the stored order. Returns `false` if either id is unknown. While a sort is active the visible order does not change. |
@@ -2024,6 +2030,140 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | --- | --- | --- |
 | `serializeState` | `() => SerializedGridState` | Snapshot of column and query state. |
 | `restoreState` | `(snapshot: Partial<SerializedGridState>, options?: { only?: Array<keyof SerializedGridState> }) => RestoreReport` | Applies the fields that are present, after checking them. Columns must exist, filter operators and sort directions must be known, `pageSize` must be a whole number from 1 to 10000 and widths must be finite and above zero. Anything else is left out and listed in `dropped` as `{ path, reason }`. A regex filter that is refused is kept and shows in `getFilterProblems`. Widths restored for a `flex` column are ignored until the user resizes that column. Restoring `filters` also clears the compound filter unless the snapshot has one. A column the saved `columnOrder` leaves out goes last. | `only` applies just the named fields of the snapshot, so a saved view can restore its columns and leave the sort and filters as they are.
+
+## Changing data in place
+
+By design, the grid does not watch the objects you give it. Rows are plain objects that the engine shares with you. A write such as `row.price = 5` changes the object and nothing else, so sort, filter, totals and formulas still hold the old answer. The ways to change data are `updateCell`, `updateCells` and `applyTransaction`, or `setRows` with new rows. There are two more for code that changes the objects directly.
+
+### refreshRows
+
+`engine.refreshRows(rowIds)` says that these rows were changed in place. The engine reads them again and runs filter, sort, quick search, totals and formulas. It returns the number of rows it found, in the rows or the pinned rows. Unknown ids are ignored. It notifies once.
+
+```ts
+const row = engine.getRowById(7)!;
+row.data.price = 5;
+engine.refreshRows([7]);
+```
+
+The cost is a pass over all rows, as for a change of sort, whatever the number of ids. Cell edits through `updateCell` take a faster path where they can. Group several changes into one call, or put them in `engine.batch`.
+
+### trackDataMutations
+
+With `trackDataMutations: true` in the grid options or the `CobaltGrid` props, the engine does the call for you. It hands out each row's `data` as a Proxy. A write to it, at any depth, such as `row.data.price = 5`, `delete row.data.note` or `row.data.tags.push('a')`, marks the row. The rows marked in one tick are refreshed together in the next microtask, with one call of `refreshRows`.
+
+```tsx
+const api = useCobaltGrid<Order>({ rows, columns, trackDataMutations: true });
+api.engine.getRowById(7)!.data.price = 5; // the grid updates on its own
+```
+
+What this costs and changes:
+
+- Change the data the grid gives back, from `engine.getRowById`, `state.rawRows` or an event. A write to the original objects you passed in is not seen, because they are not the proxies.
+- The data is no longer the same object as the one you passed. `row.data === original` is false. The proxy leaves the original object changed too, so both show the same values.
+- Every read of a row goes through the proxy, and a nested object is wrapped when it is read. Expect reads to cost a few times more. Turn it on for grids of thousands of rows, not hundreds of thousands.
+- Only plain objects and arrays are tracked. A `Date`, a `Map` or an instance of your own class is returned as it is, and a change inside it is not seen.
+- Each refresh costs a pass over all rows. A loop that writes to a thousand rows is one refresh. A write every frame to one row is one pass every frame.
+- The refresh is asynchronous. The state is updated in the next microtask. Call `refreshRows` yourself to update at once.
+- The edits the grid makes itself, such as a typed cell, keep their tracking.
+- It is read once, when the engine is made. It is off by default and nothing changes for a grid without it.
+
+For anything the engine cannot see, such as a `valueGetter` that reads an outside value, use `invalidateCaches()`.
+
+## Linking grids
+
+`linkGrids` is in its own entry, `@cobalt-grid/core/link`, so a page that does not link grids does not load it. It makes what is selected in one grid drive another, for master and detail across two grids on a page. It works on engines, so it is the same for `useCobaltGrid`, the `CobaltGrid` `engine` prop and the custom element. `createGridChannel` is a small message bus for the cases that need more than two grids.
+
+```tsx
+import { linkGrids } from '@cobalt-grid/core/link';
+
+const customers = useCobaltGrid<Customer>({ rows: customerRows, columns: customerColumns, enableRowSelection: true });
+const orders = useCobaltGrid<Order>({ rows: orderRows, columns: orderColumns });
+
+useEffect(() => linkGrids(customers.engine, orders.engine, { match: { from: 'id', to: 'customerId' } }), [customers.engine, orders.engine]);
+```
+
+Tick a customer and the orders grid shows that customer's orders. Tick two and it shows both. Clear the ticks and it shows all orders again.
+
+| Name | Description |
+| --- | --- |
+| `linkGrids(source, target, options?)` | Starts the link and returns a function that ends it. The function also removes the filter that `match` set. The link runs once at once, so the target starts in step. |
+| `LinkGridsOptions.from` | What counts as the selection. `'selectedRows'` is the ticked rows, in the order they were ticked. It is the default. `'activeRow'` is the row of the active cell. |
+| `LinkGridsOptions.match` | `{ from, to }`. Keeps the target to rows whose `to` column holds the value of the `from` column in a selected source row. It sets one `in` filter on `to`, which replaces a filter the user set on that column. The source value is read as the grid shows it, so a `valueGetter` counts. |
+| `LinkGridsOptions.whenEmpty` | With `match`, what the target shows when nothing is selected. `'all'` clears the filter and shows every row. It is the default. `'none'` shows no rows. |
+| `LinkGridsOptions.apply` | `(rows, target) => void`. Called with the selected rows after each change, to do anything else to the target. It runs after `match`. |
+| `LinkGridsOptions.channel`, `topic` | Also publishes each change to a `GridChannel`. `topic` defaults to `'cobalt-grid:selection'`. |
+| `GridLinkMessage` | What is published: `{ rows, ids }`, the selected rows of the source and their keys. |
+| `createGridChannel()` | Makes a `GridChannel`. |
+| `GridChannel` | `publish(topic, payload)` and `subscribe(topic, listener)`, which returns an unsubscribe function. Topics are strings. Nothing is kept, so a subscriber hears only what is published after it joins. |
+
+A change is passed on only when the selected keys change. Editing a cell of a selected row does not run the link again. One source can have many links, and a target can have links from several sources if each uses its own column in `match`.
+
+## Building a grid from parts
+
+`@cobalt-grid/react/parts` has the pieces of a grid with no look of their own, for a page that needs its own markup. `useCobaltGrid` runs the engine, which sorts, filters and works out the rows in view. The parts draw them. A shared renderer that does not depend on React is planned. These parts are thin, so code written with them keeps working when it arrives.
+
+```tsx
+import { useCobaltGrid } from '@cobalt-grid/react';
+import { GridPartsBody, GridPartsHeader, GridPartsRoot } from '@cobalt-grid/react/parts';
+
+function Table({ rows }: { rows: Row[] }) {
+  const api = useCobaltGrid<Row>({ rows, columns });
+  return (
+    <GridPartsRoot api={api} height={360}>
+      <GridPartsHeader />
+      <GridPartsBody />
+    </GridPartsRoot>
+  );
+}
+```
+
+The parts have only the structure and the styles they need to work: positions, sizes and the sticky header. Colours, borders and fonts are yours. Every part passes other props, such as `className`, `style` and event handlers, to its element.
+
+| Name | Description |
+| --- | --- |
+| `GridPartsRoot` | The scrolling container, with `role="grid"`. Props: `api` (the result of `useCobaltGrid`), `rowHeight` in pixels (default 32), `height` (default 400) and the props of a `div`. It reads its size, tracks the scroll position and gives both to the parts inside it. It sets the engine's default row height. |
+| `GridPartsHeader` | The header row, sticky at the top. Its `children` is a function `(column) => node` that draws each header cell. The default draws a `GridPartsHeaderCell` for each visible column. |
+| `GridPartsHeaderCell` | One header cell. Props: `column` and optional `children`. A click sorts, and Shift, Ctrl or Cmd adds the column to the sort. It sets `aria-sort`. The default content is the title and a sort mark. A column with `sortable: false` does not sort. |
+| `GridPartsBody` | The rows. Only the rows in view and a few around them are drawn. Its `children` is a function `(row, index) => node`. The default draws a `GridPartsRow` for each. |
+| `GridPartsRow` | One row, placed by its offset. Props: `row`, `index` and optional `children`. It has `data-row` with the row key, and `data-selected` when the row is selected. The default content is a `GridPartsCell` for each visible column. |
+| `GridPartsCell` | One cell. Props: `row`, `column` and optional `children`. The default content is the formatted value. It has `data-col` with the column key. |
+| `useGridParts()` | The shared context: `api`, `scrollTop`, `viewportHeight`, `rowHeight` and `width`. Throws outside a `GridPartsRoot`. |
+| `useVirtualRows(api, scrollTop, viewportHeight)` | The rows in a scroll window, as `{ items, totalHeight }`. Each item has `row`, `index`, `top` and `height`. Use it to make a scroller of your own. |
+| `GridPartsRootProps`, `GridPartsHeaderProps`, `GridPartsHeaderCellProps`, `GridPartsBodyProps`, `GridPartsRowProps`, `GridPartsCellProps`, `VirtualRows` | The types of the above. |
+
+What this first version does not have: virtual columns, cell editing, keyboard movement, range selection, column resizing and moving, pinned columns and rows, and grouping rows. The engine does these, so they can be added with your own handlers, for example `api.engine.toggleRowSelection(row.id)` in a row's `onClick`. The `react-parts` starter shows a small grid made this way. It is React only. The custom element does not have the parts.
+
+## Developer tools
+
+`CobaltGridDevtools` is a panel for development that shows what the engine is doing. Import it from `@cobalt-grid/react/devtools`. The main entry does not load it, so an app that does not import it does not ship it.
+
+```tsx
+import { CobaltGridDevtools } from '@cobalt-grid/react/devtools';
+
+const api = useCobaltGrid<Row>({ rows, columns });
+return (
+  <>
+    <CobaltGrid engine={api.engine} columns={columns} />
+    <CobaltGridDevtools api={api} />
+  </>
+);
+```
+
+It starts as a small button. The panel is a separate file that loads the first time it is opened. It has three tabs.
+
+| Tab | Shows |
+| --- | --- |
+| State | Rows, rows after filter and sort, rows shown, columns, sort, filters, quick search, page, selected rows, the active cell, the state and data versions, `cacheVersion` and whether undo and redo are possible. |
+| Timings | How often `engine.recompute` ran, by scope, and the time of the last, the slowest and all of them. Also how many changes the engine announced. |
+| Events | A log of the last 200 changes: sort, filter, search, page, selection, active cell, editor, column layout, data, row events, undo and redo. |
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `api` | `{ engine: GridEngine<T> }` | required | The result of `useCobaltGrid`, or anything with the grid's `engine`. |
+| `defaultOpen` | `boolean` | `false` | Open the panel at first. |
+| `force` | `boolean` | `false` | Show it when `NODE_ENV` is `production`. Without it the component renders nothing in a production build and does not watch the engine. |
+
+To time `recompute`, the panel wraps that one method on the engine and takes the wrapper off when the component unmounts. Use one panel for each grid. The timings include the work of everything that ran inside the call. `CobaltGridDevtoolsProps` is the type of the props. It is React only.
 
 ## Server-side row model
 
@@ -3029,6 +3169,7 @@ The grid is built from `div` elements with ARIA roles, not a `<table>`. Code tha
 
 The element does not have these React grid features:
 
+- The headless parts (`@cobalt-grid/react/parts`) and the developer tools panel. `linkGrids` and `engine.refreshRows` work on its engine. Its option `trackDataMutations` is not read from an attribute.
 - Row drag (`enableRowDrag`).
 - Export options that pick what is written: `rows`, `columns`, `onBeforeExport`, `onAfterExport` and print. The element writes the processed rows and visible columns. `skipRow` and `processCell` shape the file, and the writer options of each format are passed through.
 - `readOnly`. Use `editable: false` on the columns. The engine accepts the option, but the element's own edit code does not read it.

@@ -437,6 +437,26 @@ shadcn/ui defines its tokens on `:root` and redefines them under `.dark`. Becaus
 }
 ```
 
+#### Install it with the shadcn CLI
+
+The block above is also a registry item, so the CLI can add it with a ready wrapper component. The item is `examples/shadcn/cobalt-grid.json`. Host that file on any static server, such as the raw file URL of the repository, then run:
+
+```bash
+npx shadcn@latest add https://<your-host>/cobalt-grid.json
+```
+
+The CLI installs `@cobalt-grid/react`, writes `components/ui/cobalt-grid.tsx` and adds the variables above to your global stylesheet. Use it like this:
+
+```tsx
+import { DataGrid } from '@/components/ui/cobalt-grid';
+
+export function Orders() {
+  return <DataGrid rows={rows} columns={columns} height={420} />;
+}
+```
+
+`DataGrid` takes every `CobaltGrid` prop. It sets `theme="alpine"`, `height={400}` and a `text-sm` class unless you pass your own. The theme only matters for the variables the recipe does not set. The component source is `examples/shadcn/cobalt-grid.tsx`. After you change it, run `node scripts/build-shadcn-registry.mjs` to rebuild the JSON. The script's `--check` option fails when the JSON is stale.
+
 shadcn/ui puts the `dark` class on `html`. Menus in the portal sit under `body`, so they see the same tokens. If you put `dark` on a wrapper element instead, menus will stay light.
 
 ## Following the system light or dark setting
