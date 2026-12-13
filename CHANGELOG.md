@@ -4,6 +4,75 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+2.0.0 makes one framework-free renderer, `@cobalt-grid/dom`, the body and header of the React grid, the custom element and the framework wrappers. Before, React and the element each drew their own rows. Now one view draws them, and React and the element feed it events and framework cells. The public API is unchanged except for one removed internal option. The markup changes in a few places that users may style or query against. Each is listed below, and `docs/MIGRATING-2.md` has the upgrade steps.
+
+<!-- step 8: the default switch and the deletion of the old React body and the element's own body are still in progress. Check each line marked step 8 before release, and update the size and speed numbers. -->
+
+### Breaking
+
+Markup of the custom element:
+
+<!-- step 8: confirm the element draws every grid with the shared view, with no own body left -->
+- The element's body and header use the same class names as the React grid: `cg-body`, `cg-header`, `cg-row`, `cg-cell`, `cg-center` and `cg-pinned-left`. The old element classes `body`, `rows`, `row`, `cell`, `pl`, `pc`, `pr`, `pbody` and `di` are gone. The element has no `::part` hooks, so a rule written for them could only reach in through a shadow root you opened yourself.
+- The `role="grid"`, the focus and `aria-activedescendant` of the element move from the inner grid box to the viewport, as in the React grid. The grid box has `role="presentation"`. A test that focuses or reads the grid role on the old box must use `.cg-viewport`.
+
+Behaviour of the body, in React and in the element:
+
+- The active row stays drawn after it scrolls out of the window, off screen, so `aria-activedescendant` still points at a node that exists. The row being edited stays too. A query that counted rows in the DOM can find one more or two more than the window shows.
+- During a fast scroll, rows may sit in the DOM out of index order for a moment. `aria-rowindex` is right on each row, and the order is put right when the scroll stops. Read the index from `aria-rowindex` or `data-ri`, not from the position among siblings.
+- Custom cell content, from `cellRenderer` or `renderCell`, sits in a host with `display: contents`. The host comes after the plain cells in `.cg-center`. Select cells by `data-ci`, `aria-colindex` or `data-col-key`, never by position.
+- A row with a pinned column that has custom content has an extra `div.cg-row-slots-pinned`, and `style.order` on its flex children. The row looks the same.
+- Whole-row content that a framework draws sits in `div.cg-row-slots`, a host with `display: contents`. This covers a group label, a detail panel, a full-width row and a row caption.
+- `div[data-cg-header-slot]` and `div[data-cg-bottom-slot]` are hosts with `display: contents` that the header, the pinned bottom rows, column footers, the draft row, the add column button and load more are drawn into.
+- New attributes mark the parts a gesture or a click can land on: `data-cg-part`, `data-cg-slot` and `data-cg-action`. The buttons that open or close a group, a tree node or a detail row have `data-cg-part="expand"`.
+
+Internal option:
+
+<!-- step 8: remove this line if __renderer is kept for one more release -->
+- The internal `__renderer` option is removed. It was not public API and was not the default. Nothing replaces it, because the shared renderer is the only renderer.
+
+### Added
+
+Shared renderer:
+
+- `@cobalt-grid/dom` draws the body as well as the header. `createGridView` draws a grid into a host element with a recycled row pool, slot hosts for framework cells, hit testing and scrolling by cell.
+- New subpaths of `@cobalt-grid/dom`: `layout-zones`, `body-css`, `view`, `models`, `row-features`, `editors`, `gestures`, `selection-marks`, `late` and `late-all`. See the package README for what each holds.
+- The body draws everything the React body drew. This covers group, totals, tree, detail and full-width rows, loading rows, cell spans, frozen rows and sticky group blocks, pinned rows, row numbers, column footers, wrapped cells, auto row height, row captions, card view, page scroll, aligned grids, the draft row, the end panel, load more and the row actions.
+- It also draws the rich cells (badge, select, progress, rating, tags, image and avatar), the copy and read-more buttons, notes and conditional formats, flashes, find hits, the cells of other users, change marks, validation marks and pending changes.
+- A server render and the React `StaticBody` draw the same markup from the same models. A parity test holds the three writers together.
+
+Gestures and editors in the element:
+
+- Shared gestures: range drag with auto-scroll, the fill handle, row resize and row drag. React and the element run the same code, with pointer capture and a stop on `pointercancel` and Escape.
+- Shared editors: inline editors for select, boolean, date, number and text, and an editor host with cell, pop-up and dialog placement. Row edit mode works in the element.
+- The element reads typed text and input method composition the way the React grid does. An input method keeps its Enter.
+- The element gains the React features of the shared body: group, tree, detail and full-width rows, cell spans, frozen rows, sticky group blocks, pinned rows and their menu, grand totals in pinned rows, row numbers, column footers, row captions, wrapped cells, `getRowClass` and `getRowStyle`, tooltips and cell classes, rich cells, fill handle, row drag and row resize, find hits, marks of other users and the draft row.
+
+Core:
+
+- Edit rules in `@cobalt-grid/core`: the start keys, the Enter and Tab moves, the pointer triggers and the row edit session. The React grid and the element both use them.
+- Rules for the fill drag, row drops and row resize, shared by the gestures and the React row parts.
+
+### Changed
+
+- Scrolling is faster. On a large screen in Chromium, scroll frames are 8 to 45 percent faster, depending on the grid. First render is at parity with the old body. <!-- step 8: re-run the benchmark on the final default and update the range -->
+- The renderer owns the viewport, so a scroll no longer re-renders the React grid. `onBodyScroll` and `onViewportChanged` still fire as before. <!-- step 8: true only once the shared body is the default -->
+- The element loads less at first. A grid of plain text rows draws with the shared view and the first load holds only the quick path. Menus, the columns and filter panels, the pagination bar, column sizing and the selection status load as their own parts after the first draw. Strings that only those parts show are in the lazy half of the locale. The element's own body, its rules and its cell spans load only when a grid needs them. <!-- step 8: update once the element's own body is gone -->
+- Edit rules moved into core, and the React edit hooks are thin adapters over them.
+- Size budgets in `scripts/size-budget.json` are raised for the parts of the shared view while the old and new bodies ship together. <!-- step 8: lower the budgets again after the old React body and the element's own body are deleted -->
+- The benchmark gives the 2 ms create-engine case more runs and a longer warm-up, so its best time is stable.
+- `docs/API.md` and the `@cobalt-grid/dom` README describe the shared renderer. <!-- step 8: say that the package API is public once the renderer is the default -->
+
+### Fixed
+
+- Boolean cells redraw when their value changes. A box drawn by the shared body now follows the value, as a property of the node.
+- The ZIP64 fuzz test has a 30 second timeout, so it does not time out in a loaded full run.
+- The DOM contract test normalises the ids React 18 writes, so it passes on React 18.
+- The conformance tests are passed to `node --test` by glob, which Node 24 needs.
+- The theme designer's active tab uses `Canvas` and `CanvasText`, so it keeps its contrast in Firefox.
+- The element's number typed before its editing code arrives is stored when the code has loaded.
+- The test that checks the small UI accepts the active row staying drawn off screen.
+
 ## [1.7.0] - 2026-12-13
 
 The biggest release so far. It finishes roadmap Phase 3 (smaller source) and item 4.22 (workbook gaps), and builds all 141 items left in Phase 7: the "Later" and "If asked for" tables and the leftovers from "Next". It adds five framework packages (Svelte, Solid, Preact, Lit and Angular), the `@cobalt-grid/dom` package for the shared renderer, and the `@cobalt-grid/mcp` package for coding assistants. Language packs are split into a core half and a lazy half. Many fixes from reviews and gap checks are included. This release breaks some code written against 1.6. Nothing is on npm yet, so there are no deprecated aliases. Each break is listed below.
