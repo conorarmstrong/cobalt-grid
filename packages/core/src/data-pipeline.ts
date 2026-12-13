@@ -63,6 +63,14 @@ export function getCellValue<T = Record<string, unknown>>(
   return getFieldValue(data, field);
 }
 
+/** The label `valueLabels` gives a code, or undefined when it names none. */
+export function valueLabelOf<T>(column: ColumnDef<T>, value: unknown): string | undefined {
+  const map = column.valueLabels;
+  if (typeof map === 'function') return map(value);
+  const k = String(value);
+  return map && Object.hasOwn(map, k) ? map[k] : undefined;
+}
+
 /**
  * Formats a cell value for display using valueFormatter or dataType defaults.
  */
@@ -76,6 +84,10 @@ export function formatCellValue<T = Record<string, unknown>>(
   }
   if (value === null || value === undefined) {
     return '';
+  }
+  if (column.valueLabels) {
+    const label = valueLabelOf(column, value);
+    if (label !== undefined) return label;
   }
   if (
     typeof value === 'string' &&

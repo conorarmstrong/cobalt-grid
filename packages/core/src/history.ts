@@ -168,6 +168,11 @@ export class HistoryManager {
     return entry;
   }
 
+  /** The step undo would take next, or undefined. */
+  public peekUndo(): HistoryEntry | undefined {
+    return this.#undoStack[this.#undoStack.length - 1];
+  }
+
   public canUndo(): boolean {
     return this.#undoStack.length > 0;
   }

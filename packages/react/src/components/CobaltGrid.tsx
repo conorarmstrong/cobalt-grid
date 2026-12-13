@@ -51,7 +51,7 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
+import { columnsPart, chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
 import type { ExportHost } from './grid/exportRun.js';
 import type { PopupHost } from './grid/popupMenus.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
@@ -121,7 +121,8 @@ import { useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning
 import { useRowResize, type CobaltGridRowResizeProps } from './grid/rowResize.js';
 import { useRowSelection } from './grid/rowSelection.js';
 import { headerSizeStyle, useAutoHeaderHeight } from './grid/headerSizing.js';
-import { resetGroupShow, toggleGroupShow, useColumnDragActions, useColumnSelect, useGroupShowStart } from './grid/useColumnParts.js';
+import { resetGroupShow, toggleGroupShow, useColumnDragActions, useColumnSelect, useColumnUndo, useGroupShowStart } from './grid/useColumnParts.js';
+import type { DragHooks } from './grid/columnDragActions.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
 import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
 import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
@@ -598,6 +599,25 @@ export interface CobaltGridProps<T = Record<string, unknown>> {
   dragToPin?: boolean;
   /** Drag a column header out of the grid and drop it to hide it. Mouse and pen only. The column menu does the same from the keyboard. */
   dragToHide?: boolean;
+  /**
+   * A picture to show under the pointer while a header is dragged, in place of the browser's. Return text,
+   * which is drawn in a small label, an element, or `null` to keep the browser's. Mouse and pen only.
+   */
+  columnDragImage?: (params: { column: ColumnDef<T> }) => HTMLElement | string | null | undefined;
+  /** Called when a header is dropped outside the grid, with the column and where the pointer was. Works with or without `dragToHide`. */
+  onColumnDragOutside?: (event: ColumnDragOutsideEvent) => void;
+  /**
+   * Records resizing, moving, pinning, hiding and showing columns as undo steps, so Ctrl+Z and `undo`
+   * put the layout back. One drag of a resize handle is one step. Default false.
+   */
+  undoColumnChanges?: boolean;
+}
+
+/** What `onColumnDragOutside` is given. */
+export interface ColumnDragOutsideEvent {
+  colKey: string;
+  clientX: number;
+  clientY: number;
 }
 
 // Row drag and row resize props are declared in `grid/rowDrag.ts` and `grid/rowResize.ts`
@@ -1623,7 +1643,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     return () => events.current.onFilterClosed?.({ ui: 'sideBar' });
   }, [filtersShown, filterGroupEvents]);
   // Tooltips, full screen and saved layouts run from one small part, loaded only when one is asked for
-  const wantsPanels = !!tooltips || enableFullScreen || !!persistState;
+  const hasHeaderTips = state.visibleColumns.some((c) => (c as CobaltGridColumn<T>).headerTooltipRenderer);
+  const wantsPanels = !!tooltips || hasHeaderTips || enableFullScreen || !!persistState;
   // The status is read from the store, so a server render and a hydration agree on it even when the part is already loaded
   const panelsStatus = useSyncExternalStore(panelsPart.subscribe, panelsPart.status, loadStatus);
   useEffect(() => {
@@ -1991,7 +2012,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // The engine as the grid's own controls use it, so `onBeforeAction` can stop what the user does
   const controlEngine = useMemo(() => guardEngine(engine, () => beforeActionRef.current), [engine]);
-  useColumnDragActions({ rootRef, engine: controlEngine, dragToPin, dragToHide, rtl });
+  const dragHooks = useRef<DragHooks>({});
+  dragHooks.current = { dragImage: props.columnDragImage as DragHooks['dragImage'], onOutside: props.onColumnDragOutside };
+  useColumnDragActions({ rootRef, engine: controlEngine, dragToPin, dragToHide, rtl, hooks: dragHooks, hooked: Boolean(props.columnDragImage || props.onColumnDragOutside) });
+  useColumnUndo(engine, Boolean(props.undoColumnChanges));
+  const [renamingKey, setRenamingKey] = useState<string | null>(null);
   // Autosize from a handle or the menu is a resize by the user, so each column is asked first
   const autoSizeAsked = (keys?: string[]) => {
     const all = keys ?? stateRef.current.visibleColumns.map((c) => c.key);
@@ -2016,6 +2041,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (edits.length > 0) commitCellEdits(edits, 'Cell Edit', undefined, 'toggle');
   };
   headerCtx.autoSize = (key) => autoSizeAsked([key]);
+  headerCtx.context = context;
+  headerCtx.startRename = (key) => {
+    // The box is drawn by code that loads on first use
+    void columnsPart.load().then(() => setRenamingKey(key), () => undefined);
+  };
+  headerCtx.endRename = (key, title) => {
+    setRenamingKey(null);
+    if (title !== undefined) controlEngine.setColumnTitle(key, title);
+    focusGrid();
+  };
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
   headerCtx.groupKeys = (key, level) => {
@@ -3063,6 +3098,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                   gridId={gridId}
                   headerFocus={headerNav.target}
                   selectableVersion={engine.getSelectableVersion()}
+                  renamingKey={renamingKey}
                 />
               )}
               {state.pinnedTopRows.length > 0 && (
@@ -3193,7 +3229,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       )}
       {panelsRuntime && persistState && <panelsRuntime.PersistState engine={engine} option={persistState} />}
       {panelsRuntime && enableFullScreen && <panelsRuntime.FullScreenRuntime rootRef={rootRef} control={fullScreen} onChange={onFullScreenChange} />}
-      {panelsRuntime && tooltips && <panelsRuntime.Tooltips options={tooltips} host={{ rootRef, themeClass, themeStyle: style, dir: direction }} />}
+      {panelsRuntime && (tooltips || hasHeaderTips) && (
+        <panelsRuntime.Tooltips
+          options={tooltips || true}
+          host={{
+            rootRef,
+            themeClass,
+            themeStyle: style,
+            dir: direction,
+            columns: () => stateRef.current.visibleColumns as CobaltGridColumn<T>[],
+            context,
+          }}
+        />
+      )}
 
       {menus && popover?.kind === 'column' && (
         <menus.Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} label={popover.column.title} returnFocus={focusGrid}>
@@ -3206,6 +3254,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             initialTab={popover.tab}
             onAutoSize={(key) => autoSizeAsked([key])}
             onAutoSizeAll={() => autoSizeAsked()}
+            onRename={(key) => headerCtx.startRename?.(key)}
             onFilterShown={(shown) => filterGroupEvents.current[shown ? 'onFilterOpened' : 'onFilterClosed']?.({ ui: 'columnMenu', colKey: popover.column.key })}
             onClose={closePopover}
             chooseTotal={enableColumnTotals}

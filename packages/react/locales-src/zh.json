@@ -160,6 +160,7 @@
   "unpin": "取消固定",
   "autosizeColumn": "自动调整此列宽度",
   "autosizeAll": "自动调整所有列宽度",
+  "renameColumn": "重命名列",
   "groupBy": "分组依据",
   "hideColumn": "隐藏列",
   "showAll": "全部显示",

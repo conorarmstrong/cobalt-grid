@@ -1418,6 +1418,44 @@
   text-align: end;
 }
 
+/* A value under the title, from a column's headerSummary */
+.cg-header-row-summary {
+  height: calc(var(--cg-header-height) + 18px);
+}
+
+.cg-header-row-summary .cg-header-cell {
+  padding-bottom: 18px;
+}
+
+.cg-header-summary {
+  position: absolute;
+  inset-inline: var(--cg-cell-padding) 6px;
+  bottom: 3px;
+  overflow: hidden;
+  font-size: 0.9em;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cg-text-muted);
+}
+
+.cg-header-right .cg-header-summary {
+  text-align: end;
+}
+
+.cg-header-rename {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 1px 4px;
+  font: inherit;
+  color: var(--cg-text);
+  background: var(--cg-bg);
+  border: 1px solid var(--cg-accent);
+  border-radius: 3px;
+  outline: none;
+}
+
 .cg-header-band {
   justify-content: center;
   font-size: 0.82em;

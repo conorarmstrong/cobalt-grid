@@ -167,6 +167,7 @@ export const nl: LocaleText = {
   unpin: 'Losmaken',
   autosizeColumn: 'Deze kolom aanpassen',
   autosizeAll: 'Alle kolommen aanpassen',
+  renameColumn: 'Kolom hernoemen',
   groupBy: 'Groeperen op',
   hideColumn: 'Kolom verbergen',
   showAll: 'Alles tonen',

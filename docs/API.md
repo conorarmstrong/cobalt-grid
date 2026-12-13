@@ -223,6 +223,10 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onColumnResized` | `(event: ColumnResizedEvent) => void` | none | A column changes width. |
 | `onColumnPinned` | `(event: ColumnPinnedEvent) => void` | none | A column is pinned or unpinned. |
 | `onColumnVisibilityChanged` | `(event: ColumnVisibilityEvent) => void` | none | A column is hidden or shown. |
+| `onColumnRenamed` | `(event: ColumnRenamedEvent) => void` | none | A column gets a new title from the user or `engine.setColumnTitle`. The event is `{ colKey, title, previousTitle }`. See [Renaming columns](#renaming-columns). |
+| `onColumnDragOutside` | `(event: ColumnDragOutsideEvent) => void` | none | A column header is dropped outside the grid. The event is `{ colKey, clientX, clientY }`. It is sent with or without `dragToHide`. Mouse and pen only. |
+| `columnDragImage` | `(params: { column: ColumnDef<T> }) => HTMLElement \| string \| null \| undefined` | none | The picture shown under the pointer while a header is dragged, in place of the browser's. Text is drawn in a small label. An element is used as it is, and does not need to be in the page. `null` keeps the browser's picture. Mouse and pen only. |
+| `undoColumnChanges` | `boolean` | `false` | Records resizing, moving, pinning, hiding and showing columns as undo steps. See [Undoing column changes](#undoing-column-changes). |
 | `aria-label` | `string` | none | The accessible name of the grid. It goes on the element with the `grid` role, the scrolling body, and not on the outer element. Without a name or `aria-labelledby`, screen readers announce an unnamed grid. |
 | `aria-labelledby` | `string` | none | The id of an element that names the grid. Goes on the grid element. |
 | `aria-describedby` | `string` | none | The id of an element that describes the grid. Goes on the grid element. |
@@ -574,8 +578,15 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `fillable` | `boolean` | `true` | Set `false` to skip the column when filling with the fill handle or the keyboard. |
 | `columnGroupShow` | `'open' \| 'closed'` | none | With `groupHeader`: show the column only while its innermost group is open, or only while it is collapsed. Columns of that group with neither setting always show. A group with any such column does not keep its first column when it collapses, so leave at least one column that always shows. A `'closed'` column starts hidden, as groups start open. It uses the same hidden state as the columns panel. React only. |
 | `tooltip` | `(value: unknown, row: GridRow<T>) => string \| undefined` | none | Native `title` text for the cell. A validation message takes priority. |
-| `headerClass` | `string` | none | Extra class on the header cell. |
+| `headerClass` | `string \| ((params: HeaderParams<T>) => string \| undefined)` | none | Extra class on the header cell. A function gets `{ column, context }`. One that throws gives no class. |
+| `headerStyle` | `Record<string, string \| number> \| ((params: HeaderParams<T>) => Record<string, string \| number> \| undefined)` | none | Inline style on the header cell. The grid's own width and position win over it. React only. |
+| `headerValueGetter` | `(params: HeaderParams<T>) => string` | none | Works out the header text in place of `title`. The result is the column's title in the header, menus, aria labels and exports. It runs again when `context` or the columns change. A title the user typed with `renameable` wins over it. |
+| `headerTooltip` | `string \| ((params: HeaderParams<T>) => string \| undefined)` | none | The tooltip of the header cell, in place of `description`. A function gets `{ column, context }`. |
 | `description` | `string` | none | Header `title` text. Falls back to `title`. |
+| `renameable` | `boolean` | `false` | Lets the user rename the column: double click its header, or choose Rename column in its menu. See [Renaming columns](#renaming-columns). React only. |
+| `headerSummary` | `ColumnFooter<T>` | none | A value worked out over the rows that pass the filters and shown under the title in the header. It takes the settings of `footer`. See [Column footers](#column-footers). React only. |
+| `valueLabels` | `Record<string, string> \| ((value: unknown) => string \| undefined)` | none | Names for the codes in the column. Cells, the set filter, copy, find and the grid's exports show the label, and a code with no label shows as it is. `valueFormatter` still wins. Sorting, filtering and the stored value keep using the codes. |
+| `exportLabels` | `boolean` | `true` | With `valueLabels`: set `false` to write the codes, not the labels, in exports. |
 | `flashOnChange` | `boolean` | `false` | Flash the cell when its value changes. Green when the number rises or stays level, red when it falls. 0.9 s. |
 | `wrapText` | `boolean` | `false` | Wrap long text onto several lines. The row keeps its height and clips the overflow, unless the column also takes part in automatic height. |
 | `headerCheckAll` | `boolean` | `false` | A check-all box in the header of a `boolean` column. It sets every editable cell of the filtered rows, on every page, and skips read-only cells. It asks `onBeforeAction` with `checkAll`, then goes through `onBeforeCellChange` with the source `toggle`, and is one undo step. With `holdEdits` the cells are held, and with `onCellEditRequest` the app gets one request and the data is left alone. It shows `aria-checked="mixed"` when some editable cells are checked. It is off when no cell can be edited. |
@@ -742,6 +753,7 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `cellRenderer` | `(params: CellRendererParams<T>) => React.ReactNode` | Replaces the built-in rendering for the column. Not called for group rows. |
 | `groupCellRenderer` | `(params: CellRendererParams<T>) => React.ReactNode` | Draws this column's cell on group rows, where `row` is the group row and `value` its aggregate. Not used for the cell that holds the group label, which `groupRowRenderer` draws, or for totals rows. |
 | `cellEditor` | `(params: CellEditorParams<T>) => React.ReactNode` | Replaces the built-in editor. You must call `commit` or `cancel`. |
+| `headerTooltipRenderer` | `(params: { column: ColumnDef<T>; text: string; context?: unknown }) => React.ReactNode` | Draws the tooltip of this column's header in place of its text. `text` is what the tooltip would say. The grid draws its own tooltips for the column, as `tooltips` does. A renderer that throws is not caught. |
 | `headerRenderer` | `(column: ColumnDef<T>) => React.ReactNode` | Replaces the header label. Sorting, menu and resize still work. |
 | `editor` | `'largeText' \| 'slider' \| 'stepper' \| 'color' \| 'mask' \| 'multiSelect'` | A ready-made editor in place of the plain box. See [Ready-made editors](#ready-made-editors). Ignored when `cellEditor` is set or the column is `searchable`. |
 | `optionsFor` | `(row: GridRow<T>) => SelectOption[]` | Options that depend on the row. Used in place of `options` for that row: in the cell label, the drop-down, the searchable drop-down and the `'multiSelect'` editor. Called for each drawn cell, so keep it quick. It does not check that a pasted value is one of the row's options. |
@@ -1171,7 +1183,7 @@ A time of day already has an editor: use `dataType: 'time'`, which opens the bro
 Keys of the cell menu: `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `pivotShowRecords`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorPivot`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
 Keys of the cell menu: `copy`, `copyWithHeaders`, `copyRows`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
 
-Keys of the column menu: `sortAsc`, `sortDesc`, `clearSort`, `pinLeft`, `pinRight`, `unpin`, `autosizeColumn`, `autosizeAll`, `groupBy`, `ungroup`, `hideColumn`, and the separators `separatorSort`, `separatorSize`, `separatorGroup` and `separatorHide`.
+Keys of the column menu: `sortAsc`, `sortDesc`, `clearSort`, `pinLeft`, `pinRight`, `unpin`, `autosizeColumn`, `autosizeAll`, `renameColumn` (only for a `renameable` column), `groupBy`, `ungroup`, `hideColumn`, and the separators `separatorSort`, `separatorSize`, `separatorGroup` and `separatorHide`.
 
 A submenu opens with a click, the pointer, Enter, Space or the arrow key that points away from the start edge: Right in a left-to-right grid and Left in a right-to-left grid. The other arrow, or Escape, closes it and puts focus back on its parent entry. A submenu opens beside its parent, switches sides and moves up or down to stay on screen. Menus use the ARIA menu pattern: `role="menu"`, `role="menuitem"`, and `aria-haspopup`, `aria-expanded` and `aria-controls` on entries with a submenu. See [Keyboard](./KEYBOARD.md).
 
@@ -1231,6 +1243,7 @@ A group is reported when it is on show both before and after the change, so a gr
 | `'columnMove'` | `colKey`, `targetKey`, `position` (`'before'` or `'after'`). | Dragging a header, the move keys. |
 | `'columnResize'` | `colKey`, and `width` for a key press. | A resize drag asks once, when it starts, without `width`. The resize keys ask for each step. Autosize from a handle double click or the column menu asks once for each column, without `width`. |
 | `'columnPin'` | `colKey`, `pinned`. | Column menu. |
+| `'columnRename'` | `colKey`, `title` (`null` when the name is cleared). | The rename box of a `renameable` column. |
 | `'columnVisibility'` | `colKey`, `visible`. | Column menu, columns panel including Show all and Hide all (asked once for each column), the group band collapse (asked for each column it hides or shows). A column you refuse stays as it is. |
 | `'rowMove'` | `rowId`, `targetRowId`. | Dragging a row, with a mouse or a finger, and Alt + Shift + Up or Down. Asked for each row that moves. Also asked for a drop on a group or a tree parent. |
 | `'checkAll'` | `colKey`, `checked`. | The check-all box of a column with `headerCheckAll`. The cell changes still go through `onBeforeCellChange`. |
@@ -1359,6 +1372,20 @@ expect(getGridCellText(container, 7, 'name')).toBe('Ada');
 | --- | --- |
 | `IconOverrides` | `Partial<Record<IconName, IconOverride>>`. |
 | `IconOverride` | `React.ReactNode` or `(params: { name: IconName; size: number }) => React.ReactNode`. |
+
+### Renaming columns
+
+A column with `renameable: true` turns its header title into a box on a double click, and its menu gets Rename column. Enter or leaving the box saves, Escape cancels, and empty text goes back to the column's own title. The name is the column's `title` everywhere, which includes the header, menus, aria labels and exports. It is kept when `columns` change and is saved by `serializeState` as `columnTitles`. `onColumnRenamed` reports it, whoever caused it. `onBeforeAction` is asked first, as `'columnRename'`. A double click also sorts twice, because it is two clicks, so give a renameable column `sortable: false` or use the menu where that matters. `engine.setColumnTitle` renames any column from code.
+
+### Undoing column changes
+
+`undoColumnChanges` records resizing, moving, pinning, hiding and showing columns as steps in the same history as cell edits, so Ctrl+Z, `undo` and the toolbar put the layout back. A drag of a resize handle is one step, as width changes of one column less than a second apart are merged. A move that also changes the zone of a column is one step. Changes made while `columns` are replaced, and the changes undo and redo make, are not recorded. The history is shared, so a column change ends any redo of earlier cell edits. Outside React, call `trackColumnHistory(engine)`. It returns a `ColumnHistoryTracker`, which is `{ dispose }`. Width changes of one column less than a second apart make one step.
+
+### Header values
+
+`headerSummary` shows a value under the title of a column, over the rows that pass the filters, and keeps it up to date as filters and edits change. It takes the settings of `footer`: `aggFunc`, `label` and `format`. It is not worked out for server-side rows. Giving any column one makes the header row taller. Its code loads when first used.
+
+`headerClassOf(column, context)`, `headerStyleOf(column, context)` and `headerTooltipOf(column, context)` read `headerClass`, `headerStyle` and `headerTooltip` as the grid does, for code that draws its own header. `HeaderParams<T>` is `{ column, context? }`.
 
 ### Tooltips
 
@@ -1707,7 +1734,7 @@ These never enter the undo stack:
 
 ### SerializedGridState
 
-Returned by `serializeState`. Fields: `version` (currently `2`), `columnOrder`, `columnWidths`, `hiddenColumns`, `pinnedColumns`, `sortModel`, `filters`, `compoundFilter`, `quickSearch`, `pagination`, `grouping`, `treeData` (`expandedIds`, `defaultExpanded`, `expandLevel`), `columnTotals` and `pivot`. `pivot` is a `SerializedPivotConfig`, which is `PivotConfig` without `processColumn`, so the snapshot survives `structuredClone` and JSON. It does not include selection, expanded master rows or the rows. `restoreState` accepts older versions and reports a newer one in `dropped`, applying the parts it knows.
+Returned by `serializeState`. Fields: `version` (currently `2`), `columnOrder`, `columnWidths`, `hiddenColumns`, `pinnedColumns`, `sortModel`, `filters`, `compoundFilter`, `quickSearch`, `pagination`, `grouping`, `treeData` (`expandedIds`, `defaultExpanded`, `expandLevel`), `columnTotals`, `columnTitles` (only when a column was renamed) and `pivot`. `pivot` is a `SerializedPivotConfig`, which is `PivotConfig` without `processColumn`, so the snapshot survives `structuredClone` and JSON. It does not include selection, expanded master rows or the rows. `restoreState` accepts older versions and reports a newer one in `dropped`, applying the parts it knows.
 
 ## GridState
 
@@ -1970,6 +1997,8 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | `setGrouping` | `(grouping: Partial<GroupingState>) => void` | Merges grouping settings. |
 | `toggleGroupExpanded` | `(groupKey: string) => void` | Flips one group. A key that starts `pivot-group::` flips a pivot row group. |
 | `toggleGroupExpanded` | `(groupKey: string) => void` | Flips one group. |
+| `setColumnTitle` | `(colKey: ColumnKey, title: string \| null) => void` | Gives a column a title of the user's, over `title` and `headerValueGetter`. `null` or empty text goes back to them. Kept when the columns are set again, and saved by `serializeState` as `columnTitles`. |
+| `getColumnTitles` | `() => Record<ColumnKey, string>` | The titles set with `setColumnTitle`. The same object until one changes. |
 | `setColumnAggFunc` | `(colKey: ColumnKey, aggFunc: AggregationFnName \| null \| undefined) => void` | Sets the total a column shows on group rows, totals rows and the grand total, over the column's own `aggFunc`. `null` shows none, `undefined` goes back to the column's own. The choice is kept when the columns are set again, and is saved by `serializeState` as `columnTotals`. |
 | `expandAll` | `() => void` | Opens every group, or every tree node when tree data is on. Forgets what the user opened or closed before. Does nothing for server-side groups, whose keys are not all known. |
 | `collapseAll` | `() => void` | Closes every group or tree node. |
@@ -3169,6 +3198,8 @@ The grid is built from `div` elements with ARIA roles, not a `<table>`. Code tha
 
 The element does not have these React grid features:
 
+- Renaming from the header or menu (`renameable`, `onColumnRenamed`), `headerStyle`, `headerSummary`, `headerTooltipRenderer`, `columnDragImage`, `onColumnDragOutside` and `undoColumnChanges`. The engine side works: `setColumnTitle`, `headerValueGetter`, `headerClass` and `headerTooltip` as functions, `valueLabels` and `trackColumnHistory`.
+
 - The headless parts (`@cobalt-grid/react/parts`) and the developer tools panel. `linkGrids` and `engine.refreshRows` work on its engine. Its option `trackDataMutations` is not read from an attribute.
 - Row drag (`enableRowDrag`).
 - Export options that pick what is written: `rows`, `columns`, `onBeforeExport`, `onAfterExport` and print. The element writes the processed rows and visible columns. `skipRow` and `processCell` shape the file, and the writer options of each format are passed through.
@@ -3366,6 +3397,7 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `unpin` | Unpin |
 | `autosizeColumn` | Autosize this column |
 | `autosizeAll` | Autosize all columns |
+| `renameColumn` | Rename column |
 | `groupBy` | Group by |
 | `ungroup` | Remove grouping |
 | `hideColumn` | Hide column |

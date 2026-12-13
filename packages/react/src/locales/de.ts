@@ -167,6 +167,7 @@ export const de: LocaleText = {
   unpin: 'Fixierung aufheben',
   autosizeColumn: 'Spaltenbreite automatisch anpassen',
   autosizeAll: 'Alle Spaltenbreiten automatisch anpassen',
+  renameColumn: 'Spalte umbenennen',
   groupBy: 'Gruppieren nach',
   hideColumn: 'Spalte ausblenden',
   showAll: 'Alle anzeigen',

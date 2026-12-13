@@ -167,6 +167,7 @@ export const it: LocaleText = {
   unpin: 'Sblocca',
   autosizeColumn: 'Adatta questa colonna',
   autosizeAll: 'Adatta tutte le colonne',
+  renameColumn: 'Rinomina colonna',
   groupBy: 'Raggruppa per',
   hideColumn: 'Nascondi colonna',
   showAll: 'Mostra tutto',

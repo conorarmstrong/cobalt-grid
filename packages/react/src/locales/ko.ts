@@ -167,6 +167,7 @@ export const ko: LocaleText = {
   unpin: '고정 해제',
   autosizeColumn: '이 열 너비 자동 맞춤',
   autosizeAll: '모든 열 너비 자동 맞춤',
+  renameColumn: '열 이름 바꾸기',
   groupBy: '그룹 기준',
   hideColumn: '열 숨기기',
   showAll: '모두 표시',

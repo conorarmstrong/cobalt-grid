@@ -167,6 +167,7 @@ export const tr: LocaleText = {
   unpin: 'Sabitlemeyi kaldır',
   autosizeColumn: 'Bu sütunu otomatik boyutlandır',
   autosizeAll: 'Tüm sütunları otomatik boyutlandır',
+  renameColumn: 'Sütunu yeniden adlandır',
   groupBy: 'Şuna göre grupla',
   hideColumn: 'Sütunu gizle',
   showAll: 'Tümünü göster',

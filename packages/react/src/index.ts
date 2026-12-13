@@ -49,6 +49,7 @@ export type {
   ColumnEventHandlers,
   ColumnMovedEvent,
   ColumnPinnedEvent,
+  ColumnRenamedEvent,
   ColumnResizedEvent,
   ColumnVisibilityEvent,
 } from './hooks/useColumnEvents.js';

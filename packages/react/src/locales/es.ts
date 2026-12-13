@@ -167,6 +167,7 @@ export const es: LocaleText = {
   unpin: 'Dejar de fijar',
   autosizeColumn: 'Ajustar el ancho de esta columna',
   autosizeAll: 'Ajustar el ancho de todas las columnas',
+  renameColumn: 'Cambiar el nombre de la columna',
   groupBy: 'Agrupar por',
   hideColumn: 'Ocultar columna',
   showAll: 'Mostrar todo',

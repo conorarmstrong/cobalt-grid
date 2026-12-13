@@ -167,6 +167,7 @@ export const he: LocaleText = {
   unpin: 'ביטול נעיצה',
   autosizeColumn: 'התאמת רוחב העמודה אוטומטית',
   autosizeAll: 'התאמת רוחב כל העמודות אוטומטית',
+  renameColumn: 'שנה שם עמודה',
   groupBy: 'קיבוץ לפי',
   hideColumn: 'הסתרת עמודה',
   showAll: 'הצגת הכול',

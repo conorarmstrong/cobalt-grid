@@ -228,6 +228,8 @@ export class GridEngine<T = Record<string, unknown>> {
   #groupSelectsChildren = false;
   /** Totals the user chose for a column, over the column's own `aggFunc`. Null is no total. */
   #aggOverrides = new Map<ColumnKey, AggregationFnName | null>();
+  /** Titles the user typed, by column. Replaced, never changed, so a reader can compare it by identity. */
+  #titles: Record<ColumnKey, string> = {};
   /** Rows after filter and sort, before grouping, and what the group runs were built from */
   #sortedRows: GridRow<T>[] = [];
   #groupMembers: { key: GroupMembersKey<T>; members: GroupMembers<T> } | null = null;
@@ -3107,6 +3109,14 @@ export class GridEngine<T = Record<string, unknown>> {
       });
     }
     if (this.#bindContext) formatted = formatted.map((c) => withContext(c, () => this.#context));
+    if (formatted.some((c) => c.headerValueGetter || Object.hasOwn(this.#titles, c.key))) {
+      formatted = formatted.map((c) => {
+        const typed = Object.hasOwn(this.#titles, c.key) ? this.#titles[c.key] : undefined;
+        if (typed !== undefined) return { ...c, title: typed };
+        const made = c.headerValueGetter ? c.headerValueGetter({ column: c, context: this.#context }) : undefined;
+        return typeof made === 'string' ? { ...c, title: made } : c;
+      });
+    }
     // An actions column holds no data, so it cannot be sorted or filtered
     return formatted.map((c) => (c.dataType === 'actions' && (c.sortable !== false || c.filterable !== false) ? { ...c, sortable: false, filterable: false } : c));
   }
@@ -3145,6 +3155,26 @@ export class GridEngine<T = Record<string, unknown>> {
     if (!this.#baseColumns.some((c) => c.key === colKey)) return;
     if (aggFunc === undefined) this.#aggOverrides.delete(colKey);
     else this.#aggOverrides.set(colKey, aggFunc);
+    this.#refreshColumns();
+  }
+
+  /** The titles users typed for columns, by column. The same object until one changes. */
+  public getColumnTitles(): Record<ColumnKey, string> {
+    return this.#titles;
+  }
+
+  /**
+   * Gives a column the title a user typed, over `title` and `headerValueGetter`. `null` or an empty
+   * text goes back to them. Kept when the columns are set again, and saved by `serializeState` as `columnTitles`.
+   */
+  public setColumnTitle(colKey: ColumnKey, title: string | null): void {
+    if (!this.#baseColumns.some((c) => c.key === colKey)) return;
+    const text = title === null ? '' : title.trim();
+    if (text === (Object.hasOwn(this.#titles, colKey) ? this.#titles[colKey] : '')) return;
+    const next = { ...this.#titles };
+    if (text) setOwn(next, colKey, text);
+    else delete next[colKey];
+    this.#titles = next;
     this.#refreshColumns();
   }
 
@@ -4139,6 +4169,7 @@ export class GridEngine<T = Record<string, unknown>> {
         valueColumns: rest.valueColumns.map((v) => ({ ...v })),
       }))(this.#state.pivot),
       columnTotals: Object.fromEntries(this.#aggOverrides),
+      ...(Object.keys(this.#titles).length > 0 ? { columnTitles: { ...this.#titles } } : {}),
       ...(this.#state.hiddenRowIds.size > 0 ? { hiddenRowIds: Array.from(this.#state.hiddenRowIds) } : {}),
     };
   }
@@ -4191,7 +4222,7 @@ export class GridEngine<T = Record<string, unknown>> {
       else if (snapshot.version > STATE_SCHEMA_VERSION) drop('version', 'saved by a newer version, so only the parts this version knows were applied');
     }
     // What a throw while recomputing puts back. Every part of the state is replaced, not changed, so a shallow copy is enough.
-    const backup = { state: { ...this.#state }, userSized: this.#userSizedColumns, aggOverrides: this.#aggOverrides };
+    const backup = { state: { ...this.#state }, userSized: this.#userSizedColumns, aggOverrides: this.#aggOverrides, titles: this.#titles };
     const known = new Set(this.#state.columns.map((c) => c.key));
     const keyList = (path: string, v: unknown): ColumnKey[] | undefined => {
       if (!Array.isArray(v)) {
@@ -4397,6 +4428,23 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
 
+    if (snapshot.columnTitles !== undefined || (whole && Object.keys(this.#titles).length > 0)) {
+      const typed = snapshot.columnTitles ?? {};
+      const titles: Record<ColumnKey, string> = {};
+      if (!isRecord(typed)) drop('columnTitles', 'not an object');
+      else {
+        for (const [k, v] of Object.entries(typed)) {
+          if (!known.has(k)) drop(`columnTitles.${k}`, 'unknown column');
+          else if (typeof v !== 'string' || !v.trim()) drop(`columnTitles.${k}`, 'not a text');
+          else setOwn(titles, k, v.trim());
+        }
+        this.#titles = titles;
+        const auto = this.#autoColumns;
+        this.setColumns(this.#baseColumns);
+        this.#autoColumns = auto;
+      }
+    }
+
     if (snapshot.pivot !== undefined) {
       const pv = snapshot.pivot as unknown;
       if (!isRecord(pv)) drop('pivot', 'not an object');
@@ -4474,6 +4522,7 @@ export class GridEngine<T = Record<string, unknown>> {
       Object.assign(this.#state, backup.state);
       this.#userSizedColumns = backup.userSized;
       this.#aggOverrides = backup.aggOverrides;
+      this.#titles = backup.titles;
       this.recompute(true);
       drop('state', `could not be applied: ${err instanceof Error ? err.message : String(err)}`);
       return { dropped };

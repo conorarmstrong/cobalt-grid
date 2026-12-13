@@ -545,6 +545,8 @@ export interface ColumnMenuProps<T> {
   initialTab?: 'general' | 'filter' | 'columns';
   onAutoSize: (colKey: string) => void;
   onAutoSizeAll: () => void;
+  /** Adds Rename to the menu of a `renameable` column */
+  onRename?: (colKey: string) => void;
   onClose: () => void;
   /** Adds the Total entry, for the totals the user chooses for the column */
   chooseTotal?: boolean;
@@ -563,6 +565,7 @@ export function ColumnMenu<T>({
   initialTab = 'general',
   onAutoSize,
   onAutoSizeAll,
+  onRename,
   onClose,
   transformItems,
   chooseTotal,
@@ -620,6 +623,7 @@ export function ColumnMenu<T>({
     { key: 'autosizeColumn', label: t('autosizeColumn'), icon: 'autosize', onSelect: () => onAutoSize(column.key) },
     { key: 'autosizeAll', label: t('autosizeAll'), onSelect: onAutoSizeAll }
   );
+  if (onRename && column.renameable) items.push({ key: 'renameColumn', label: t('renameColumn'), onSelect: () => onRename(column.key) });
   if (canGroup && canGroupColumn(column)) {
     items.push(
       { kind: 'separator', key: 'separatorGroup' },

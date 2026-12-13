@@ -27,7 +27,15 @@ export interface ColumnVisibilityEvent {
   visible: boolean;
 }
 
+export interface ColumnRenamedEvent {
+  colKey: ColumnKey;
+  /** The new title. It is the column's own title when the name was cleared. */
+  title: string;
+  previousTitle: string;
+}
+
 export interface ColumnEventHandlers {
+  onColumnRenamed?: (event: ColumnRenamedEvent) => void;
   onColumnMoved?: (event: ColumnMovedEvent) => void;
   onColumnResized?: (event: ColumnResizedEvent) => void;
   onColumnPinned?: (event: ColumnPinnedEvent) => void;
@@ -41,6 +49,7 @@ interface Snapshot {
   hidden: ReadonlySet<ColumnKey>;
   pinnedRef: unknown;
   pins: Record<ColumnKey, PinPosition>;
+  typed: unknown;
 }
 
 function effectivePins<T>(s: GridState<T>): Record<ColumnKey, PinPosition> {
@@ -52,8 +61,9 @@ function effectivePins<T>(s: GridState<T>): Record<ColumnKey, PinPosition> {
   return out;
 }
 
-function snapshot<T>(s: GridState<T>): Snapshot {
+function snapshot<T>(s: GridState<T>, typed: unknown): Snapshot {
   return {
+    typed,
     columns: s.columns,
     order: s.columnOrder,
     widths: s.columnWidths,
@@ -102,14 +112,20 @@ export function useColumnEvents<T>(engine: GridEngine<T>, handlers: ColumnEventH
   const resizing = useRef<ColumnKey | null>(null);
 
   useEffect(() => {
-    let last = snapshot(engine.getState());
+    let last = snapshot(engine.getState(), engine.getColumnTitles());
     return engine.subscribe((s) => {
       const h = ref.current;
       const prev = last;
-      const next = snapshot(s);
+      const next = snapshot(s, engine.getColumnTitles());
       last = next;
       // A new set of columns is a new grid, not a change the user made
       if (prev.columns !== next.columns && !sameKeys(prev.order, next.order)) return;
+      if (next.typed !== prev.typed && h.onColumnRenamed) {
+        for (const c of s.columns) {
+          const was = (prev.columns as GridState<T>['columns']).find((p) => p.key === c.key);
+          if (was && was.title !== c.title) h.onColumnRenamed({ colKey: c.key, title: c.title, previousTitle: was.title });
+        }
+      }
       if (next.order !== prev.order && h.onColumnMoved) {
         for (const move of movesBetween(prev.order, next.order)) h.onColumnMoved(move);
       }
