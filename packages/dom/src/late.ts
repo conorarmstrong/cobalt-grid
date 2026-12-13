@@ -1,5 +1,6 @@
 import type { FeaturesPath } from './late/features.js';
 import type { GeometryPath } from './late/geometry.js';
+import type { BlocksPath } from './late/blocks.js';
 import type { EventsPath } from './late/events.js';
 import type { KeepAlivePath } from './late/keep-alive.js';
 import type { PinnedPath } from './late/pinned.js';
@@ -17,6 +18,7 @@ import type { ZoomPath } from './late/zoom.js';
  * - pinned: the pinned top and bottom rows
  * - geometry: hit testing by point, the rect of a cell and the scroll calls
  * - keepAlive: the active and edited rows, and rows a feature holds, kept drawn outside the window
+ * - blocks: the frozen rows and the sticky group rows and totals, in blocks of their own
  * - zoom: putting the rows back where they were when the zoom changes the scroll mapping
  */
 export interface Late {
@@ -27,10 +29,11 @@ export interface Late {
   geometry: GeometryPath | null;
   keepAlive: KeepAlivePath | null;
   zoom: ZoomPath | null;
+  blocks: BlocksPath | null;
 }
 export type LateName = keyof Late;
 
-export const late: Late = { slow: null, events: null, features: null, pinned: null, geometry: null, keepAlive: null, zoom: null };
+export const late: Late = { slow: null, events: null, features: null, pinned: null, geometry: null, keepAlive: null, zoom: null, blocks: null };
 
 const loaders: Record<LateName, () => Promise<unknown>> = {
   slow: () => import('./late/slow.js'),
@@ -40,6 +43,7 @@ const loaders: Record<LateName, () => Promise<unknown>> = {
   geometry: () => import('./late/geometry.js'),
   keepAlive: () => import('./late/keep-alive.js'),
   zoom: () => import('./late/zoom.js'),
+  blocks: () => import('./late/blocks.js'),
 };
 
 const pending = new Map<LateName, Promise<boolean>>();

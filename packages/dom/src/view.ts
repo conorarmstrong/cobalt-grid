@@ -19,6 +19,7 @@ import type { HitResolver } from './events.js';
 import { computeCenterColumnRange, computeColumnLayout, computeRowScale, type ColumnLayout, type RowScale } from './layout.js';
 import type { FeatureState } from './late/features.js';
 import type { GeoCtx } from './late/geometry.js';
+import type { Blocks } from './late/blocks.js';
 import { late, lateLoad, latePreload, type LateName } from './late.js';
 import { alignOf, createModelEnv, type ModelEnv } from './model/env.js';
 import type { RowZone } from './model/row-model.js';
@@ -110,11 +111,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   const rowsEl = make(doc, 'div', 'cg-body-rows');
   bodyEl.appendChild(rowsEl);
   const bottomEl = make(doc, 'div', 'cg-pinned-rows cg-pinned-rows-bottom');
-  // The first rows the body keeps in view, and the group rows and totals it holds at its top and foot
-  const frozenEl = make(doc, 'div', 'cg-frozen-rows');
-  const stickyTopEl = make(doc, 'div', 'cg-sticky-groups', { 'aria-hidden': 'true' });
-  const stickySpacer = make(doc, 'div', undefined, { 'aria-hidden': 'true' });
-  const stickyBottomEl = make(doc, 'div', 'cg-sticky-totals', { 'aria-hidden': 'true' });
+  // The frozen rows and the sticky blocks are made by the part that draws them
+  let blocks: Blocks | null = null;
   // A host after the pinned bottom rows that takes no box, for what the adapter draws there: the column footers
   const bottomHost = make(doc, 'div');
   bottomHost.style.display = 'contents';
@@ -282,7 +280,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     if (asked.has(name)) return;
     asked.add(name);
     void lateLoad(name).then((ok) => {
-      if (!ok || destroyed || (name !== 'slow' && name !== 'pinned' && name !== 'features')) return;
+      if (!ok || destroyed || (name !== 'slow' && name !== 'pinned' && name !== 'features' && name !== 'blocks')) return;
       mark(Dirty.DATA | Dirty.ROWS);
       paintSoon();
     });
@@ -453,33 +451,38 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         extra = true;
       }
       if (extra) order.sort((a, b) => a.ri - b.ri);
-      // The frozen rows and the sticky copies are drawn from the top of their own blocks
-      const frozen: Array<RowRec<T>> = [];
-      const stickyTop: Array<RowRec<T>> = [];
-      const stickyBottom: Array<RowRec<T>> = [];
-      if (!drawShell) {
-        const own = (key: string, ri: number, top: number, list: Array<RowRec<T>>) => {
-          const row = state.visibleRows[ri];
-          if (!row) return;
-          const rec = acquire(key, kindKey(row));
-          const env = { ...menv, scale: { ...menv.scale, rebase: virt.getRowOffset(ri) - top } };
-          bindRow(rec, env, row, ri, `${stamp}${SEP}${top}`, pcx, null);
-          list.push(rec);
-          used.add(rec);
-        };
-        for (let ri = 0; ri < frozenCount; ri++) own(`fz:${ri}`, ri, virt.getRowOffset(ri), frozen);
-        const sticky = opts.stickyOf?.(scale.virtualTop, bodyHeight, frozenHeight);
-        if (sticky) {
-          for (const e of sticky.top) own(`st:${e.index}`, e.index, e.offset, stickyTop);
-          for (const e of sticky.bottom) own(`sb:${e.index}`, e.index, e.offset - sticky.bottomHeight, stickyBottom);
-          writeSticky(sticky, layout, scale, frozen.length > 0, stickyTop, stickyBottom);
-        } else writeSticky(null, layout, scale, false, stickyTop, stickyBottom);
-        boundFrozen = frozen;
-        syncChildren(frozenEl, frozen.map((r) => r.el));
-        if (frozen.length > 0) {
-          frozenEl.style.top = `${headerHeight}px`;
-          if (frozenEl.parentNode !== bodyEl) bodyEl.insertBefore(frozenEl, rowsEl.nextSibling);
-        } else if (frozenEl.parentNode) frozenEl.remove();
+      // The frozen rows and the sticky copies are drawn from the top of their own blocks, by a part that loads when a grid has them
+      if (!drawShell && (frozenCount > 0 || opts.stickyOf || blocks)) {
+        const B = late.blocks;
+        if (!B) askLate('blocks');
+        else {
+          blocks ??= B.create(doc);
+          boundFrozen = B.draw({
+            blocks,
+            opts,
+            rows: state.visibleRows,
+            virt,
+            bodyEl,
+            rowsEl,
+            virtualTop: scale.virtualTop,
+            canvasHeight: scale.canvasHeight,
+            bodyHeight,
+            headerHeight,
+            bottomHeight,
+            frozenCount,
+            frozenHeight,
+            menv,
+            stamp,
+            pcx,
+            used,
+            bind: (key, ri, env, st) => {
+              const row = state.visibleRows[ri];
+              const rec = acquire(key, kindKey(row));
+              bindRow(rec, env, row, ri, st, pcx, null);
+              return rec;
+            },
+          });
+        }
       }
       // Elements that left the window leave the DOM. Spares and stale holds are destroyed.
       for (const [key, rec] of pool) {
@@ -610,30 +613,6 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       },
       utility: (row, ri) => late.slow!.buildUtilityCells(menv, row, ri),
     };
-  }
-
-  /** The blocks of sticky group rows and totals, after the frozen rows and in the order the React body keeps them */
-  function writeSticky(sticky: ReturnType<NonNullable<ViewOptions<T>['stickyOf']>> | undefined, layout: ColumnLayout<T>, scale: RowScale, afterFrozen: boolean, top: Array<RowRec<T>>, bottom: Array<RowRec<T>>): void {
-    const at = (el: HTMLElement, after: Node | null) => {
-      if (el.parentNode !== bodyEl || el.previousSibling !== after) bodyEl.insertBefore(el, after ? after.nextSibling : bodyEl.firstChild);
-    };
-    if (sticky && sticky.top.length > 0) {
-      stickyTopEl.style.top = `${headerHeight + frozenHeight}px`;
-      syncChildren(stickyTopEl, top.map((r) => r.el));
-      at(stickyTopEl, afterFrozen ? frozenEl : rowsEl);
-    } else if (stickyTopEl.parentNode) stickyTopEl.remove();
-    if (sticky && sticky.bottom.length > 0) {
-      stickySpacer.style.height = `${scale.canvasHeight}px`;
-      stickyBottomEl.style.bottom = `${bottomHeight}px`;
-      syncChildren(stickyBottomEl, bottom.map((r) => r.el));
-      const prev = stickyTopEl.parentNode ? stickyTopEl : afterFrozen ? frozenEl : rowsEl;
-      at(stickySpacer, prev);
-      at(stickyBottomEl, stickySpacer);
-    } else {
-      stickySpacer.remove();
-      stickyBottomEl.remove();
-    }
-    void layout;
   }
 
   function patchContext(pinnedZone: boolean): PatchContext<T> {
@@ -1027,7 +1006,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       pool.clear();
       pinnedPool.clear();
       subscribers.clear();
-      for (const el of [headerEl, bodyEl, frozenEl, stickyTopEl, stickySpacer, stickyBottomEl, afterHost, bottomEl, bodyLayer, viewportLayer, popupLayer]) el?.remove();
+      if (blocks) late.blocks?.remove(blocks);
+      for (const el of [headerEl, bodyEl, afterHost, bottomEl, bodyLayer, viewportLayer, popupLayer]) el?.remove();
     },
   };
 
