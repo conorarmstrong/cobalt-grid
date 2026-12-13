@@ -23,9 +23,7 @@ function cg_settings(): array
         $maxWait = $builtIn ? 25 : 0;
     }
     return [
-        'maxBlockSize' => 500,
-        'maxOperations' => 500,
-        'maxChanges' => 500,
+        ...cg_protocol_tables()['limits'],
         'maxWait' => $maxWait,
         'longPoll' => $maxWait > 0,
         'sse' => getenv('CG_SSE') === '1',

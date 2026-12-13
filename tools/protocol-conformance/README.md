@@ -104,3 +104,7 @@ This starts the reference server on a free port, and checks that the kit passes 
 | `fixture.mjs` | The fixture columns and seed rows, written from the protocol page. |
 | `reference-server.mjs` | The reference server and its broken modes. |
 | `selftest.test.mjs` | The self-test. |
+
+## Shared tables
+
+`protocol-tables.json` is the master list of operators, aggregates, limits and error codes. The reference server reads it. The Node and PHP examples keep a copy in their `src/` folders. Run `node --test tools/protocol-conformance/` to check that every copy and every server agree. After you edit the master, copy it over both example copies.

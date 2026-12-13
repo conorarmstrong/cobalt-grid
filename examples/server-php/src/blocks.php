@@ -3,13 +3,30 @@ declare(strict_types=1);
 
 /* tableInfo and block reads: sort, filter and quick search pushed down to SQL. */
 
-const CG_OPERATORS = [
-    'text' => ['contains', 'notContains', 'startsWith', 'endsWith', 'equals', 'notEquals', 'gt', 'gte', 'lt', 'lte',
-        'in', 'notIn', 'isEmpty', 'isNotEmpty', 'regex'],
-    'number' => ['equals', 'notEquals', 'gt', 'gte', 'lt', 'lte', 'between', 'in', 'notIn', 'isEmpty', 'isNotEmpty'],
-    'date' => ['equals', 'notEquals', 'gt', 'gte', 'lt', 'lte', 'between', 'in', 'notIn', 'isEmpty', 'isNotEmpty'],
-    'boolean' => ['equals', 'notEquals', 'in', 'notIn', 'isEmpty', 'isNotEmpty'],
-];
+/** Operators, aggregates and limits shared by every server. Read from protocol-tables.json beside this file. */
+function cg_protocol_tables(): array
+{
+    static $tables = null;
+    if ($tables === null) {
+        $tables = json_decode((string) file_get_contents(__DIR__ . '/protocol-tables.json'), true, 512, JSON_THROW_ON_ERROR);
+    }
+    return $tables;
+}
+
+/** The operators each column type accepts, built from the operator table. */
+function cg_operators(): array
+{
+    static $byType = null;
+    if ($byType === null) {
+        $byType = ['text' => [], 'number' => [], 'date' => [], 'boolean' => []];
+        foreach (cg_protocol_tables()['operators'] as $op => $types) {
+            foreach ($types as $type) {
+                $byType[$type][] = $op;
+            }
+        }
+    }
+    return $byType;
+}
 
 function cg_table_info(array $t): string
 {
@@ -101,7 +118,7 @@ function cg_filter_sql(array $t, mixed $f, array &$p): string
         throw cg_bad('Unknown or unfilterable column');
     }
     $op = $f->operator;
-    if (!in_array($op, CG_OPERATORS[$col['type']], true)) {
+    if (!in_array($op, cg_operators()[$col['type']], true)) {
         throw cg_bad("Operator '$op' is not allowed for column '{$col['key']}'");
     }
     $cs = false;
