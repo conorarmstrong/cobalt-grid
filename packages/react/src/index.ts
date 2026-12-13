@@ -39,6 +39,7 @@ export {
 } from './hooks/useAutoRowHeight.js';
 export type { SheetToolProps } from './hooks/useSheetTools.js';
 export type { RemoteCursor } from './components/grid/remoteCursors.js';
+export type { GridOverlay, OverlayAnchor, OverlayBox, OverlayCell } from './components/grid/overlayTypes.js';
 export type {
   CellEventParams,
   CellKeyEventParams,

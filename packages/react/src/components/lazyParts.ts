@@ -36,15 +36,19 @@ export const fillPart = createLazyPart('fill', () => import('./grid/fillPart.js'
 /** Outline and name labels of other users. Loads when a grid is first given cursors. Not a `GridPart` name. */
 export const remoteCursorsPart = createLazyPart('remoteCursors', () => import('./grid/remoteCursorMarks.js'));
 
+/** Content fixed to cells, ranges and headers. Loads when a grid is first given `overlays`. Not a `GridPart` name. */
+export const overlaysPart = createLazyPart('overlays', () => import('./grid/anchoredOverlays.js'));
+
 /** The writing of export files. Loads on the first export, and with the `export` name. Not a `GridPart` name. */
 export const exportRunPart = createLazyPart('exportRun', withLocaleText(() => import('./grid/exportRun.js')));
 
 export const rowDragPart = createLazyPart('rowDrag', withLocaleText(() => import('./grid/rowDragLogic.js')));
 
 
-const loaders: Record<GridPart | 'fill' | 'remoteCursors', () => Promise<unknown>> = {
+const loaders: Record<GridPart | 'fill' | 'remoteCursors' | 'overlays', () => Promise<unknown>> = {
   fill: () => fillPart.preload(),
   remoteCursors: () => remoteCursorsPart.preload(),
+  overlays: () => overlaysPart.preload(),
   formulas: () => preloadCore('formulas'),
   export: () => Promise.all([preloadCore('export'), exportRunPart.preload()]),
   menus: () => menusPart.preload(),
@@ -73,6 +77,6 @@ const loaders: Record<GridPart | 'fill' | 'remoteCursors', () => Promise<unknown
  * it loads them all. The promise rejects when a part cannot be loaded.
  */
 export async function preload(...parts: GridPart[]): Promise<void> {
-  const names = parts.length > 0 ? parts : (Object.keys(loaders) as (GridPart | 'fill' | 'remoteCursors')[]);
+  const names = parts.length > 0 ? parts : (Object.keys(loaders) as (GridPart | 'fill' | 'remoteCursors' | 'overlays')[]);
   await Promise.all(names.map((name) => loaders[name]()));
 }
