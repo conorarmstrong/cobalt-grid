@@ -137,6 +137,8 @@ import { useFilterGroupEvents, type FilterGroupEventHandlers } from '../hooks/us
 import { usePagerSize } from '../hooks/usePagerSize.js';
 import { useCellFlash, type FlashCellRef, type FlashOptions } from './grid/useCellFlash.js';
 import { FooterSlot } from './grid/FooterSlot.js';
+import { ExtrasSlot } from './grid/ExtrasSlot.js';
+import type { EmptyAreaMenu, GridPopupOptions, GridTitleBar, PopupRequest, PopupTarget, ShowPopupOptions } from './grid/extraTypes.js';
 import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
 import { useTouchInput } from './grid/useTouchInput.js';
@@ -170,6 +172,13 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   scrollToRow: (rowIndex: number, align?: 'start' | 'nearest') => void;
   /** Where the sheet is scrolled to, in pixels of the sheet. Works in a scaled grid of very many rows. */
   getScrollPosition: () => ScrollPosition;
+  /**
+   * Shows your content in a pop-up under an element, or at a point in the window (`{ x, y }`). It closes on a press
+   * outside it, on Escape and with `hidePopup`. One at a time: a new one replaces the last.
+   */
+  showPopup: (target: PopupTarget, content: React.ReactNode, options?: ShowPopupOptions) => void;
+  /** Closes the pop-up that `showPopup` opened. */
+  hidePopup: () => void;
   /** Scrolls to a pixel position of the sheet. Leave out `top` or `left` to keep that axis. Clamped to the sheet. */
   scrollTo: (position: Partial<ScrollPosition>) => void;
   /** Fit columns to their content. Omit `colKeys` to fit every visible column. */
@@ -648,6 +657,16 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends CobaltGrid
   isFullWidthRow?: (row: GridRow<T>) => boolean;
   /** Draws a full-width row. Needs `isFullWidthRow`. */
   renderFullWidthRow?: (params: { row: GridRow<T>; rowIndex: number }) => React.ReactNode;
+  /** Shows the scrollbars all the time, in place of the system's thin ones that fade out. Default false. */
+  alwaysShowScrollbars?: boolean;
+  /** A wheel or trackpad gesture scrolls one direction at a time: the one it starts in. Default false. */
+  scrollAxisLock?: boolean;
+  /** A bar above the grid with a title, your content and buttons. */
+  titleBar?: GridTitleBar<T>;
+  /** Pop-ups on body cells, rows and headers, on hover or click. */
+  popups?: GridPopupOptions<T>;
+  /** A menu for a right click on the empty space of the grid, such as below the last row. `true` shows the built-in entries. */
+  emptyAreaMenu?: EmptyAreaMenu<T>;
   /** Columns drawn beyond the visible ones, each side. Defaults to 2. `'all'` draws every column, so keep it for few columns. */
   columnOverscan?: number | 'all';
   /** `true` stripes every other row, even in a theme that has no stripe. `false` takes the stripes away. Unset keeps the theme's. */
@@ -939,6 +958,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [viewport, setViewport] = useState(fallbackViewport);
   const [chrome, setChrome] = useState(() => ({ header: hideHeader ? 0 : 40, bottom: 0 }));
   const [popover, setPopover] = useState<PopoverState<T>>(null);
+  const [popupRequest, setPopupRequest] = useState<PopupRequest | null>(null);
+  const popupIds = useRef(0);
   useEffect(() => {
     if (popover?.kind === 'export') textPart.request();
     if (popover?.kind === 'export' || popover?.kind === 'context') exportRunPart.request();
@@ -1793,6 +1814,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         if (top !== undefined && Number.isFinite(top)) el.scrollTop = Math.max(0, s.scaled ? top / s.scaleRatio : top);
         if (left !== undefined && Number.isFinite(left)) el.scrollLeft = toNativeScrollLeft(Math.max(0, left), rtlRef.current, el);
       },
+      showPopup: (popupTarget: PopupTarget, content: React.ReactNode, options?: ShowPopupOptions) =>
+        setPopupRequest({ id: ++popupIds.current, target: popupTarget, content, options }),
+      hidePopup: () => setPopupRequest(null),
       scrollToRow: (rowIndex: number, align: 'start' | 'nearest' = 'start') => {
         const el = viewportRef.current;
         const count = stateRef.current.visibleRows.length;
@@ -3025,6 +3049,22 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
     >
+      {(props.titleBar || props.popups || props.emptyAreaMenu || props.scrollAxisLock || popupRequest) && (
+        <ExtrasSlot<T>
+          api={api}
+          viewportRef={viewportRef}
+          titleBar={props.titleBar}
+          popups={props.popups}
+          emptyAreaMenu={props.emptyAreaMenu}
+          scrollAxisLock={props.scrollAxisLock}
+          request={popupRequest}
+          onRequestDone={() => setPopupRequest(null)}
+          themeClass={themeClass}
+          themeStyle={style}
+          dir={direction}
+          t={t}
+        />
+      )}
       {showToolbar && replacePart(renderToolbar, api, (
         <Toolbar<T>
           items={toolbarItemList}
@@ -3162,6 +3202,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           aria-multiselectable={gridOptions.selectionMode !== 'single'}
           aria-busy={showLoading || state.serverSide.showingPrevious || undefined}
           data-cg-previous={state.serverSide.showingPrevious || undefined}
+          data-cg-scrollbars={props.alwaysShowScrollbars ? 'always' : undefined}
           {...gridAttrs}
           aria-activedescendant={headerNav.activeId ?? (state.activeCell && rowRange.items.some((item) => item.index === state.activeCell!.rowIndex) ? `${gridId}-active` : undefined)}
           style={{ '--cg-viewport-width': `${viewport.width}px`, ...(zoom !== 1 ? { zoom } : null) } as React.CSSProperties}
@@ -3554,6 +3595,17 @@ export type { RowDragCellParams, RowDragColumnOptions, RowSelectCellParams, RowS
 export type { GroupHeaderOptions, GroupHeaderParams, GroupHeaderRenderParams } from './grid/groupHeaders.js';
 export type { HeaderComponentParams } from './grid/HeaderComponent.js';
 export type { MenuEntry } from './grid/Menus.js';
+export type {
+  CellPopupParams,
+  EmptyAreaMenu,
+  EmptyAreaMenuParams,
+  GridPopupOptions,
+  GridTitleBar,
+  HeaderPopupParams,
+  PopupTarget,
+  ShowPopupOptions,
+  TitleBarAction,
+} from './grid/extraTypes.js';
 export type { ExportEventParams, ExportOptions } from './grid/exportSelection.js';
 export type { GridImportOptions, GridImportResult, ImportFormat, ImportedWorkbook } from './grid/importRun.js';
 export type { FillOperationParams } from './grid/fillRules.js';

@@ -174,3 +174,174 @@ describe('group row menu', () => {
     expect(state(m).visibleRows.length).toBeLessThan(before);
   });
 });
+
+describe('title bar', () => {
+  it('draws the title, content and buttons, and runs a button with the api', async () => {
+    await act(async () => preload('extras' as never));
+    const onClick = vi.fn();
+    const m = mount({
+      titleBar: {
+        title: 'Sales',
+        subtitle: 'Q1',
+        children: (api) => <span className="mine">{api.engine.getState().visibleRows.length} rows</span>,
+        actions: [
+          { key: 'go', label: 'Go', onClick },
+          { key: 'off', label: 'Off', onClick, disabled: true },
+          { key: 'ic', label: 'Icon', icon: 'download', iconOnly: true, onClick },
+        ],
+      },
+    });
+    await act(async () => {});
+    const bar = q(m.container, '.cg-titlebar') as HTMLElement;
+    expect(q(bar, '.cg-titlebar-title')?.textContent).toBe('Sales');
+    expect(q(bar, '.cg-titlebar-subtitle')?.textContent).toBe('Q1');
+    expect(q(bar, '.mine')?.textContent).toBe('3 rows');
+    const buttons = qa<HTMLButtonElement>(bar, 'button');
+    expect(buttons.map((b) => b.disabled)).toEqual([false, true, false]);
+    expect(buttons[2].getAttribute('aria-label')).toBe('Icon');
+    click(buttons[0]);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onClick.mock.calls[0][0].engine).toBe(m.api.engine);
+    // above the toolbar
+    expect(bar.compareDocumentPosition(q(m.container, '.cg-toolbar') as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('draws none by default', () => {
+    const m = mount({});
+    expect(q(m.container, '.cg-titlebar')).toBeNull();
+  });
+});
+
+describe('scroll options', () => {
+  it('alwaysShowScrollbars marks the viewport', () => {
+    expect(q(mount({ alwaysShowScrollbars: true }).container, '.cg-viewport')?.getAttribute('data-cg-scrollbars')).toBe('always');
+    expect(q(mount({}).container, '.cg-viewport')?.hasAttribute('data-cg-scrollbars')).toBe(false);
+  });
+
+  it('scrollAxisLock keeps a gesture on its first axis', async () => {
+    await act(async () => preload('extras' as never));
+    const m = mount({ scrollAxisLock: true });
+    await act(async () => {});
+    const vp = q(m.container, '.cg-viewport') as HTMLElement;
+    const wheel = (dx: number, dy: number) => {
+      const e = new WheelEvent('wheel', { deltaX: dx, deltaY: dy, bubbles: true, cancelable: true });
+      act(() => void vp.dispatchEvent(e));
+      return e;
+    };
+    vp.scrollTop = 0;
+    vp.scrollLeft = 0;
+    // mostly vertical with a little sideways drift: the drift is dropped
+    const first = wheel(3, 20);
+    expect(first.defaultPrevented).toBe(true);
+    expect(vp.scrollTop).toBe(20);
+    expect(vp.scrollLeft).toBe(0);
+    // still the same gesture, even when sideways is now bigger
+    wheel(30, 5);
+    expect(vp.scrollTop).toBe(25);
+    expect(vp.scrollLeft).toBe(0);
+    // a pure vertical wheel is left to the browser
+    expect(wheel(0, 10).defaultPrevented).toBe(false);
+  });
+});
+
+describe('empty area menu', () => {
+  it('opens on a right click on the empty space and not on a cell', async () => {
+    await act(async () => preload('menus'));
+    await act(async () => preload('extras' as never));
+    const m = mount({ emptyAreaMenu: true });
+    await act(async () => {});
+    const vp = q(m.container, '.cg-viewport') as HTMLElement;
+    contextmenu(q(m.container, '.cg-body [data-ri="0"] [data-ci="0"]') as HTMLElement);
+    await act(async () => {});
+    // a cell keeps its own menu
+    expect(labels()[0]).toMatch(/^Copy/);
+    act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(menuItems()).toHaveLength(0);
+    contextmenu(vp);
+    await act(async () => {});
+    expect(labels()[0]).toBe('Autosize all columns');
+    expect(labels()).toHaveLength(3);
+  });
+
+  it('adds Clear filters when a filter is set, and hands the entries to a function', async () => {
+    await act(async () => preload('menus'));
+    await act(async () => preload('extras' as never));
+    const seen: string[] = [];
+    const m = mount({
+      emptyAreaMenu: (params, defaults) => {
+        seen.push(...defaults.map((d) => String((d as { key?: string }).key)));
+        return [...defaults.slice(0, 1), { label: 'Mine', onSelect: () => seen.push(`mine@${params.x}`) }];
+      },
+    });
+    act(() => m.api.engine.setQuickSearch('x'));
+    await act(async () => {});
+    contextmenu(q(m.container, '.cg-viewport') as HTMLElement);
+    await act(async () => {});
+    expect(seen[0]).toBe('clearFilters');
+    expect(labels()[0]).toBe('Clear filters');
+    click(menuItems()[1]);
+    expect(seen[seen.length - 1]).toBe('mine@40');
+  });
+});
+
+describe('pop-ups', () => {
+  const over = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+  const wait = (ms: number) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+  const popup = () => document.querySelector('.cg-popup') as HTMLElement | null;
+
+  it('opens a cell pop-up after the pointer rests, and closes when it leaves', async () => {
+    await act(async () => preload('extras' as never));
+    const m = mount({ popups: { delay: 10, cell: (p) => (p.column.key === 'a' ? <b className="tip">{String(p.value)}!</b> : null) } });
+    await act(async () => {});
+    over(q(m.container, '.cg-body [data-ri="1"] [data-ci="1"]') as HTMLElement);
+    await wait(30);
+    expect(popup()).toBeNull();
+    over(q(m.container, '.cg-body [data-ri="1"] [data-ci="0"]') as HTMLElement);
+    expect(popup()).toBeNull();
+    await wait(30);
+    expect(popup()?.textContent).toBe('y!');
+    act(() => void q(m.container, '.cg-viewport')!.dispatchEvent(new MouseEvent('mouseleave')));
+    expect(popup()).toBeNull();
+  });
+
+  it('a row function covers cells the cell function skips, and a header gets its own', async () => {
+    await act(async () => preload('extras' as never));
+    const m = mount({
+      popups: { delay: 10, row: (p) => <i>row {p.rowIndex}</i>, header: (p) => <i>head {p.column.key}</i> },
+    });
+    await act(async () => {});
+    over(q(m.container, '.cg-body [data-ri="2"] [data-ci="1"]') as HTMLElement);
+    await wait(30);
+    expect(popup()?.textContent).toBe('row 2');
+    over(header(m, 'n'));
+    await wait(30);
+    expect(popup()?.textContent).toBe('head n');
+  });
+
+  it('click trigger opens on a click and Escape closes it', async () => {
+    await act(async () => preload('extras' as never));
+    const m = mount({ popups: { trigger: 'click', cell: () => <span>hi</span> } });
+    await act(async () => {});
+    over(q(m.container, '.cg-body [data-ri="0"] [data-ci="0"]') as HTMLElement);
+    await wait(30);
+    expect(popup()).toBeNull();
+    click(q(m.container, '.cg-body [data-ri="0"] [data-ci="0"]') as HTMLElement);
+    expect(popup()?.textContent).toBe('hi');
+    key(document.body, 'Escape');
+    expect(popup()).toBeNull();
+  });
+
+  it('api.showPopup opens under an element or at a point, and hidePopup closes it', async () => {
+    await act(async () => preload('extras' as never));
+    const m = mount({});
+    act(() => m.api.showPopup(header(m, 'a'), <span>by element</span>, { label: 'Note' }));
+    await act(async () => {});
+    expect(popup()?.textContent).toBe('by element');
+    expect(popup()?.getAttribute('aria-label')).toBe('Note');
+    act(() => m.api.showPopup({ x: 20, y: 30 }, <span>at point</span>));
+    await act(async () => {});
+    expect(popup()?.textContent).toBe('at point');
+    act(() => m.api.hidePopup());
+    expect(popup()).toBeNull();
+  });
+});

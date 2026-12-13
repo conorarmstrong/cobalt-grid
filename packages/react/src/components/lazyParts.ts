@@ -45,7 +45,11 @@ export const importRunPart = createLazyPart('importRun', withLocaleText(() => im
 export const rowDragPart = createLazyPart('rowDrag', withLocaleText(() => import('./grid/rowDragLogic.js')));
 
 
-const loaders: Record<GridPart | 'fill' | 'remoteCursors', () => Promise<unknown>> = {
+/** The title bar, pop-ups, the menu on empty space and the one-direction wheel. Loads when a grid asks for one. Not a `GridPart` name. */
+export const extrasPart = createLazyPart('extras', withLocaleText(() => import('./grid/extras.js')));
+
+const loaders: Record<GridPart | 'fill' | 'remoteCursors' | 'extras', () => Promise<unknown>> = {
+  extras: () => extrasPart.preload(),
   fill: () => fillPart.preload(),
   remoteCursors: () => remoteCursorsPart.preload(),
   formulas: () => preloadCore('formulas'),
@@ -76,6 +80,6 @@ const loaders: Record<GridPart | 'fill' | 'remoteCursors', () => Promise<unknown
  * it loads them all. The promise rejects when a part cannot be loaded.
  */
 export async function preload(...parts: GridPart[]): Promise<void> {
-  const names = parts.length > 0 ? parts : (Object.keys(loaders) as (GridPart | 'fill' | 'remoteCursors')[]);
+  const names = parts.length > 0 ? parts : (Object.keys(loaders) as (GridPart | 'fill' | 'remoteCursors' | 'extras')[]);
   await Promise.all(names.map((name) => loaders[name]()));
 }
