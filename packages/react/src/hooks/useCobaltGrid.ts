@@ -616,11 +616,34 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   useFilterOptions(engine, ownsEngine, options);
   // The engine we made has them already. A change after that, or an engine of your own, gets them here.
   const { sortTypes, postSort } = options;
+  // Inline values are new on every render. The engine gets wrappers that never change, which call the latest.
+  const sortTypesRef = useRef(sortTypes);
+  sortTypesRef.current = sortTypes;
+  const sortTypeNames = sortTypes ? Object.keys(sortTypes).join('\u0000') : undefined;
+  const stableSortTypes = useMemo(() => {
+    if (sortTypeNames === undefined) return undefined;
+    const out: NonNullable<typeof sortTypes> = {};
+    for (const name of sortTypeNames === '' ? [] : sortTypeNames.split('\u0000')) {
+      out[name] = (a, b, rowA, rowB) => sortTypesRef.current?.[name]?.(a, b, rowA, rowB) ?? 0;
+    }
+    return out;
+  }, [sortTypeNames]);
+  const postSortRef = useRef(postSort);
+  postSortRef.current = postSort;
+  const hasPostSort = typeof postSort === 'function';
+  const stablePostSort = useMemo(
+    () => (rows: Parameters<NonNullable<typeof postSort>>[0], context: Parameters<NonNullable<typeof postSort>>[1]) => postSortRef.current?.(rows, context) ?? rows,
+    []
+  );
   const sortSeen = useRef(false);
   useEffect(() => {
-    if (sortSeen.current || (!ownsEngine && (sortTypes || postSort))) engine.setSortOptions({ sortTypes, postSort });
+    if (sortSeen.current || (!ownsEngine && (stableSortTypes || hasPostSort))) {
+      engine.setSortOptions({ sortTypes: stableSortTypes, postSort: hasPostSort ? stablePostSort : postSort });
+    }
     sortSeen.current = true;
-  }, [engine, ownsEngine, sortTypes, postSort]);
+    // `postSort` is read only for `null`, which the engine takes as none
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, ownsEngine, stableSortTypes, hasPostSort, stablePostSort]);
 
   useEffect(() => {
     if (options.columns !== prevColsRef.current) {

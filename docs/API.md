@@ -1535,7 +1535,7 @@ A column sorts text and numbers in natural order unless you say otherwise. `sort
 
 Add your own with the grid's `sortTypes`, a map from name to a comparator that takes `(a, b, rowA, rowB)`. A blank value is placed before the comparator is called, as with a column `comparator`, which wins over `sortType`. An unknown name sorts as `'natural'`. Keep the `sortTypes` object steady between renders, because a new one sorts again.
 
-`postSort(rows, { sortModel, columns, quickSearch })` runs after sorting, with or without a sort, on the filtered rows and before grouping and paging. Return the rows in the order to show, for example to keep a total row last. A result that is not an array is ignored. Call `engine.setSortOptions` again after something it reads has changed. In the React grid a new function does that.
+`postSort(rows, { sortModel, columns, quickSearch })` runs after sorting, with or without a sort, on the filtered rows and before grouping and paging. Return the rows in the order to show, for example to keep a total row last. A result that is not an array is ignored. Call `engine.setSortOptions` again after something it reads has changed. In the React grid the engine gets a function that never changes and calls your latest one. Adding or removing `postSort`, or the names in `sortTypes`, sorts again. A new inline function does not, so call `engine.setSortOptions` when what it reads has changed.
 
 ```tsx
 const sortTypes = { length: (a: unknown, b: unknown) => String(a).length - String(b).length };

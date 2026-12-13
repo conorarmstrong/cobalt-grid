@@ -92,4 +92,33 @@ describe('sort props', () => {
     render({});
     expect(shown()).toEqual([1, 2, 3, 4]);
   });
+
+  it('inline sortTypes and postSort do not set the engine again on every render', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    live.push({ root, container });
+    let api: CobaltGridApi<Rec> | null = null;
+    const render = (suffix: string) =>
+      act(() =>
+        root.render(
+          <CobaltGrid<Rec>
+            rows={ROWS}
+            columns={cols({ name: { sortType: 'last' } })}
+            getRowId={(d) => d.id as number}
+            sortTypes={{ last: (a, b) => String(a).slice(-1).localeCompare(String(b).slice(-1)) }}
+            postSort={(r) => (suffix ? [...r].reverse() : r)}
+            onGridReady={(a) => void (api = a)}
+          />
+        )
+      );
+    render('x');
+    const engine = (api as unknown as CobaltGridApi<Rec>).engine;
+    const spy = vi.spyOn(engine, 'setSortOptions');
+    render('x');
+    render('x');
+    expect(spy).not.toHaveBeenCalled();
+    act(() => engine.setSortModel([{ colKey: 'name', direction: 'asc' }]));
+    expect(engine.getState().visibleRows.map((r) => r.id)).toEqual([3, 1, 4, 2]);
+  });
 });
