@@ -10,7 +10,7 @@ import { computeColumnLayout, computeRowScale } from '../layout.js';
 import { createModelEnv, type ModelEnv } from '../model/cell-model.js';
 import { buildRowModels } from '../model/row-model.js';
 import { writeRow } from '../patch/row-write.js';
-import { serializeRow } from '../serialize.js';
+import { serializeRow } from '../serialize-cells.js';
 import { fakeView, type FakeView } from './fake-view.js';
 
 export { normalise } from './normalise.js';

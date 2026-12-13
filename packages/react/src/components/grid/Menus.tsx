@@ -29,7 +29,7 @@ import type { CobaltGridColumn } from './GridRow.js';
 import { columnFilterForMenu, multiFilterParts, operatorChoices, withMultiPart } from './filterOps.js';
 import { canGroupColumn, canHideColumn, canPinColumn, DATE_OPS, NUMBER_OPS, TEXT_OPS } from '@cobalt-grid/core/internal';
 import type { Translate } from './locale.js';
-import { portalHost } from './fullScreen.js';
+import { portalHost } from './portalHost.js';
 import { MenuList, type MenuEntry } from './menuTree.js';
 
 // The floating filter boxes read `>10 AND <20` once the menus are here

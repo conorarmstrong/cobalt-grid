@@ -9,6 +9,7 @@ export * from './internal/dev.js';
 export * from './internal/autosize.js';
 export * from './internal/clipboard-text.js';
 export * from './internal/column-locks.js';
+export * from './internal/column-flags.js';
 export * from './internal/column-reset.js';
 export * from './internal/filter-text.js';
 export * from './internal/floating-text.js';

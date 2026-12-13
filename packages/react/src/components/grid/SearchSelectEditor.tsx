@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { portalHost } from './fullScreen.js';
+import { portalHost } from './portalHost.js';
 import { placeBelowCell, useRepositionWhile, type Place } from './popupPlace.js';
 import type { SelectOption } from '@cobalt-grid/core';
 import type { CellEditorParams, EditMove } from './GridRow.js';

@@ -1,7 +1,17 @@
 import type { FeatureHooks, RenderFeature } from '../contracts/feature.js';
 import type { VNode } from '../contracts/vnode.js';
 import { Dirty } from '../contracts/view.js';
-import { addMarks, isInteractive } from './cell-nodes.js';
+import { isInteractive } from './cell-nodes.js';
+
+/**
+ * Puts marks in a cell's `after` list: after the copy and read-more buttons a feature put first, and before the marks the core draws
+ * for changes and the fill handle.
+ */
+function addMarks(after: VNode[], marks: VNode[]): void {
+  let at = 0;
+  while (at < after.length && (after[at].attrs?.['data-cg-part'] === 'copyButton' || after[at].attrs?.['data-cg-part'] === 'readMoreButton')) at++;
+  after.splice(at, 0, ...marks);
+}
 
 // The outline and name labels of the other users on a cell. One user in two tabs on the same cell shows once. The text for screen readers
 // says who is on the cell. Cursors come from `options.remoteCursors`, with `cell.rowId` and `cell.colKey` naming the cell.

@@ -25,7 +25,8 @@ import { percentEditText } from '@cobalt-grid/core/internal';
 import { LazyEditor } from './LazyEditor.js';
 import type { InPlaceSet } from './inPlaceEdit.js';
 import { editorsPart, searchPart } from '../lazyParts.js';
-import { rowColumn, stepEditText } from './editOptions.js';
+import { rowColumn } from './editOptions.js';
+import { stepEditText } from './editStep.js';
 import { isNumericColumn } from './layout.js';
 import type { Translate } from './locale.js';
 

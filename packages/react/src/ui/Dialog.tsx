@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { themeClassFor, type CobaltGridThemeSetting } from '../components/autoTheme.js';
-import { portalHost } from '../components/grid/fullScreen.js';
+import { portalHost } from '../components/grid/portalHost.js';
 
 export interface DialogProps {
   /** Shown or not. The dialog is not in the page while it is false. */

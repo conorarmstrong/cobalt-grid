@@ -5,7 +5,8 @@ import type { GridRow } from '@cobalt-grid/core';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
 import { applyMask } from '../components/grid/ExtraEditors.js';
-import { limitNumber, stepEditText } from '../components/grid/editOptions.js';
+import { limitNumber } from '../components/grid/editOptions.js';
+import { stepEditText } from '../components/grid/editStep.js';
 
 type Rec = Record<string, unknown>;
 type Props = CobaltGridProps<Rec>;

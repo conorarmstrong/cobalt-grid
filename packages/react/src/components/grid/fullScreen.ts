@@ -2,14 +2,6 @@
 
 import { useCallback, useRef, useState } from 'react';
 
-/**
- * Where menus and tooltips are drawn. In full screen the browser shows only the full screen element,
- * so they go inside it. Otherwise they go to the body.
- */
-export function portalHost(): HTMLElement {
-  return (typeof document !== 'undefined' && (document.fullscreenElement as HTMLElement | null)) || document.body;
-}
-
 export interface FullScreenControl {
   enabled: boolean;
   on: boolean;

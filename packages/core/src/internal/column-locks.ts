@@ -1,6 +1,6 @@
 import type { ColumnDef, ColumnKey, PinPosition } from '../types.js';
 
-type Locks = Pick<ColumnDef, 'lockPinned' | 'pinnable' | 'lockVisible' | 'hideable' | 'groupable'>;
+type Locks = Pick<ColumnDef, 'groupable'>;
 
 /** Where a column goes when it moves. The order after moving `from` next to `to`, as `moveColumn` does it. */
 export function movedColumnOrder(order: ReadonlyArray<ColumnKey>, from: ColumnKey, to: ColumnKey, position?: 'before' | 'after'): ColumnKey[] | null {
@@ -42,16 +42,6 @@ export function canMoveColumnTo<T>(
     if (c.lockPosition && next.indexOf(c.key) !== order.indexOf(c.key)) return false;
   }
   return true;
-}
-
-/** False when the column's pin may not be changed by a person: `lockPinned`, or `pinnable: false`. */
-export function canPinColumn(col: Locks): boolean {
-  return col.lockPinned !== true && col.pinnable !== false;
-}
-
-/** False when a person may not hide or show the column: `lockVisible`, or `hideable: false`. */
-export function canHideColumn(col: Locks): boolean {
-  return col.lockVisible !== true && col.hideable !== false;
 }
 
 /** False when a person may not group by the column: `groupable: false`. */

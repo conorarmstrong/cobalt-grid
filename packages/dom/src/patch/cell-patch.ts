@@ -1,7 +1,7 @@
 import type { CellModel } from '../contracts/model.js';
 import type { VNode } from '../contracts/vnode.js';
 import { cssValue } from '../model/css-value.js';
-import { contentNodes } from '../serialize.js';
+import { contentNodes } from '../serialize-cells.js';
 import { make, syncAttrs, syncStyle } from './dom-util.js';
 import { patchVNode } from './vnode-patch.js';
 

@@ -10,7 +10,8 @@ import {
   type SortModelItem,
 } from '@cobalt-grid/core';
 import { setFieldValue } from '@cobalt-grid/core/internal';
-import { pinnedCellStyle, utilityCellStyle, type ColumnLayout } from './layout.js';
+import type { ColumnLayout } from './layout.js';
+import { pinnedCellStyle, utilityCellStyle } from './layoutStyles.js';
 import type { Translate } from './locale.js';
 import type { CobaltGridRowExtrasProps } from './rowExtrasProps.js';
 

@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { isNumericColumn, pinnedCellStyle, utilityCellStyle, type ColumnLayout } from './layout.js';
+import { isNumericColumn, type ColumnLayout } from './layout.js';
+import { pinnedCellStyle, utilityCellStyle } from './layoutStyles.js';
 import { computeColumnFooters, type GridRow } from '@cobalt-grid/core';
 import type { CobaltGridColumn } from './GridRow.js';
 import type { Translate } from './locale.js';

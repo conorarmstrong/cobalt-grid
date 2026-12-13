@@ -3,7 +3,7 @@ import type { ColumnDef } from '@cobalt-grid/core';
 import type { RenderFeature } from '../contracts/feature.js';
 import type { CellModel } from '../contracts/model.js';
 import { createCellRec, patchCell } from '../patch/cell-patch.js';
-import { serializeCell } from '../serialize.js';
+import { serializeCell } from '../serialize-cells.js';
 import { buildModels, fakeEngine, normalise, writeDom, writeHtml } from '../testing/index.js';
 
 type Rec = Record<string, unknown>;

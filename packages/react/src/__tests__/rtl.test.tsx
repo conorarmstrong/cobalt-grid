@@ -8,12 +8,12 @@ import {
   columnStepForKey,
   computeCenterColumnRange,
   computeColumnLayout,
-  isStartHalf,
   resolveDirection,
   scrollOffsetToReveal,
   toLogicalScrollLeft,
   toNativeScrollLeft,
 } from '../components/grid/layout.js';
+import { isStartHalf } from '../components/grid/layoutStyles.js';
 
 type Rec = Record<string, unknown>;
 

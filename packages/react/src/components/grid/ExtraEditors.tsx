@@ -2,10 +2,10 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState
 import { createPortal } from 'react-dom';
 import { normalizeNumberText, numberToEditText, type ColumnDef, type SelectOption } from '@cobalt-grid/core';
 import type { CellEditorParams, CobaltGridColumn, EditMove } from './GridRow.js';
-import { portalHost } from './fullScreen.js';
+import { portalHost } from './portalHost.js';
 import { placeBelowCell, useRepositionWhile, type Place } from './popupPlace.js';
 import type { Translate } from './locale.js';
-import { stepEditText } from './editOptions.js';
+import { stepEditText } from './editStep.js';
 import { Icon } from './icons.js';
 
 export { commitToRange } from './rangeEdit.js';

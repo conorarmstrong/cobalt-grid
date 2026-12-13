@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './icons.js';
-import { portalHost } from './fullScreen.js';
+import { portalHost } from './portalHost.js';
 
 /**
  * One entry of a menu. An entry with `items` opens a submenu. `key` names the entry so a
