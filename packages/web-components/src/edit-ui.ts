@@ -202,10 +202,19 @@ export class EditUi<T extends Record<string, unknown>> {
   #onCheckClick(e: MouseEvent): void {
     const target = e.target instanceof Element ? e.target : null;
     const box = target?.closest('[data-cg-part="rowSelect"]');
-    const rowEl = box?.closest<HTMLElement>('.cg-row[data-ri]');
-    if (!box || !rowEl) return;
+    if (!box) return;
     const { engine } = this.#h.ctx;
     const s = engine.getState();
+    // A row of the data that was pinned has a box in its pinned row. It is not among the visible rows, so a range cannot run to it.
+    const pid = box.closest<HTMLElement>('.cg-row-pinned[data-pid]')?.dataset.pid;
+    if (pid !== undefined) {
+      const pinned = [...s.pinnedTopRows, ...s.pinnedBottomRows].find((r) => String(r.id) === pid);
+      if (pinned && isSelectable(pinned)) engine.toggleRowSelection(pinned.id);
+      this.#h.ctx.focusGrid();
+      return;
+    }
+    const rowEl = box.closest<HTMLElement>('.cg-row[data-ri]');
+    if (!rowEl) return;
     const index = Number(rowEl.dataset.ri);
     const row = s.visibleRows[index];
     if (!row) return;
