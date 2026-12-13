@@ -128,12 +128,16 @@ export interface ViewportMessage {
   table: string;
   clientId: string;
   window: ViewportWindow | null;
+  /** Over a WebSocket: a short id the server repeats in its reply, so the client matches replies to messages. */
+  requestId?: string;
 }
 
 export interface ViewportAck {
   type: 'viewportAck';
   table: string;
   clientId: string;
+  /** The `requestId` of the message, when it had one. */
+  requestId?: string;
   /** Changes with a `seq` up to this one are never filtered. */
   seq: number;
   window: ViewportWindow | null;
@@ -326,6 +330,8 @@ export interface ErrorMessage {
   code: ErrorCode;
   message: string;
   mutationId?: string;
+  /** The `requestId` of the `viewport` message this answers, when it had one. */
+  requestId?: string;
 }
 
 export const PROTOCOL_VERSION = 1;

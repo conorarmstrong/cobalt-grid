@@ -389,6 +389,30 @@ describe('WebSocketTransport', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('matches viewport replies by request id, and drops a late ack after a timeout', async () => {
+    const sim = new Sim();
+    const { t } = make({ timers: sim.timers, timeoutMs: 2000 });
+    t.subscribe(0, recorder().handlers, { clientId: 'c' });
+    const ws = FakeWebSocket.all[0];
+    ws.open();
+    const msg = (n: number) => ({ type: 'viewport' as const, table: 'orders', clientId: 'c', window: { startRow: n, endRow: n + 10, sortModel: [], filters: [], quickSearch: '' } });
+    const first = t.setViewport(msg(0)).catch((e: unknown) => e);
+    await sim.runFor(2500);
+    expect(((await first) as TransportError).code).toBe('timeout');
+    const second = t.setViewport(msg(10));
+    const ids = ws.sent.slice(1).map((m) => (m as { requestId?: string }).requestId);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).not.toBe(ids[1]);
+    // The late ack for the first must not settle the second
+    ws.receive({ type: 'viewportAck', table: 'orders', clientId: 'c', seq: 1, window: msg(0).window, requestId: ids[0] });
+    let settled = false;
+    void second.then(() => (settled = true));
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    ws.receive({ type: 'viewportAck', table: 'orders', clientId: 'c', seq: 2, window: msg(10).window, requestId: ids[1] });
+    expect((await second).seq).toBe(2);
+  });
+
   it('sends a viewport message over HTTP when no socket is open, and fails a waiting one when the socket closes', async () => {
     const seen: Seen[] = [];
     const { t } = make({
