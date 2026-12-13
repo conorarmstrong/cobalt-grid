@@ -9,9 +9,10 @@ import { createModelEnv, type ModelEnv } from '../model/cell-model.js';
 import { buildRowModels } from '../model/row-model.js';
 import { writeRow } from '../patch/row-write.js';
 import { serializeRow } from '../serialize.js';
-import { fakeView, type FakeLayout, type FakeView } from './fake-view.js';
+import { fakeView, type FakeView } from './fake-view.js';
 
 export { normalise } from './normalise.js';
+export { writeCell } from '../patch/cell-patch.js';
 export { fakeView, type FakeLayout, type FakeView } from './fake-view.js';
 
 /** A real engine over the rows and columns, with the options a test wants */

@@ -27,9 +27,12 @@ The header renderer is in `@cobalt-grid/dom/header`. It draws the rows above the
 | `HeaderSlotHost`, `HeaderRowSlot`, `HeaderSlotKind` | How a framework draws content in the header. A row gets one portal target, and the framework draws the whole element of each cell that needs it. |
 | `HeaderFeatures`, `FilterText` | Floating filters, check-all boxes, summaries and column drag and drop, which load after the first draw, and the filter text codec they are given. |
 | `headerFeatures` | The implementation of `HeaderFeatures`, in `@cobalt-grid/dom/header-features`. |
-| `HEADER_CSS`, `HEADER_FEATURE_CSS` | The rules the first draw of the header needs, in `@cobalt-grid/dom/header-css`, and the rules of the header features, which `@cobalt-grid/dom/header-features` carries. The element adopts both. |
+| `drawStaticHeader`, `StaticHeaderOptions` | The header as plain markup, in `@cobalt-grid/dom/header-static`: group headers, names, sort marks, widths and ARIA, with no listeners. It is small, so the element draws it with the first body, and the interactive header takes over the same markup when it has loaded. A test holds the two writers together. |
+| `HEADER_CSS`, `HEADER_FEATURE_CSS` | The rules that place and size the header, in `@cobalt-grid/dom/header-css`, and the rules of the header features and of hover, focus and touch, which `@cobalt-grid/dom/header-features` carries. The element adopts both. |
 | `startColumnResize`, `ResizeOptions` | A drag on a resize handle. |
 | `selectionSummary` | How many rows the select-all box covers and whether they are all selected, in `@cobalt-grid/dom/select-summary`. |
+
+`@cobalt-grid/dom/internal` holds the contracts of the shared body renderer: the view, the row and cell models, the slots, the feature, editor and gesture interfaces, and the `VNode` type. Nothing in it is public API yet.
 
 The stylesheet source of the grid lives in `src/css`. `@cobalt-grid/react/styles.css` is built from it.
 
