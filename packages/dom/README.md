@@ -41,7 +41,15 @@ The body renderer is in `@cobalt-grid/dom/view`. It draws the header container, 
 
 The view keeps the active row and the editing row drawn when they leave the window. Plain text cells are written without a model, which is what makes scrolling cheap. A hook of a feature, a framework cell, a validation mark or a pending change sends the row through its model.
 
-`@cobalt-grid/dom/models` holds the pure builders of the row and cell models, which a server render draws from. `@cobalt-grid/dom/internal` holds the contracts of the shared body renderer: the view, the row and cell models, the slots, the feature, editor and gesture interfaces, and the `VNode` type. Nothing in it is public API yet.
+`@cobalt-grid/dom/models` holds the pure builders of the row and cell models, which a server render draws from.
+
+| Export | What it is |
+| --- | --- |
+| `createModelEnv`, `ModelEnv`, `ModelEnvInput` | What the builders read, made once for a frame: the engine, the layout, the column range, the selection and the feature hooks. |
+| `buildRowModel`, `buildRowModels`, `RowZone` | The model of one row, or of a run of rows, of the body or of a pinned zone. |
+| `buildCellModel`, `buildUtilityCells` | The model of one data cell, and the models of the drag, checkbox and row number cells of a row. |
+
+`@cobalt-grid/dom/internal` holds the contracts of the shared body renderer: the view, the row and cell models, the slots, the feature, editor and gesture interfaces, and the `VNode` type. Nothing in it is public API yet.
 
 The stylesheet source of the grid lives in `src/css`. `@cobalt-grid/react/styles.css` is built from it.
 

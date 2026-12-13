@@ -60,12 +60,20 @@ export interface FastFrame<T> {
   utility(row: GridRow<T>, ri: number): CellModel[];
 }
 
+const templates = new WeakMap<Document, HTMLElement>();
+
+/** A cell with its text node, cloned from a prototype: cloning is quicker than making the nodes one by one, and a window has thousands of cells */
 function makeFast(doc: Document): FastCell {
-  const el = make(doc, 'div', undefined, { role: 'gridcell' });
-  const span = make(doc, 'span', 'cg-cell-text');
-  const node = doc.createTextNode('');
-  span.appendChild(node);
-  el.appendChild(span);
+  let proto = templates.get(doc);
+  if (!proto) {
+    proto = make(doc, 'div', undefined, { role: 'gridcell' });
+    const span = make(doc, 'span', 'cg-cell-text');
+    span.appendChild(doc.createTextNode(''));
+    proto.appendChild(span);
+    templates.set(doc, proto);
+  }
+  const el = proto.cloneNode(true) as HTMLElement;
+  const node = el.firstChild!.firstChild as Text;
   return { el, node, text: '', layout: null, ci: -1, base: '', cls: '', active: false, gen: 0 };
 }
 
@@ -112,7 +120,7 @@ function writeStatic<T>(c: FastCell, f: FastFrame<T>, ci: number, col: ColumnDef
   el.setAttribute('aria-colindex', String(ci + 1));
   el.setAttribute('data-ci', String(ci));
   if (options.testIds) el.setAttribute('data-col-key', col.key);
-  else el.removeAttribute('data-col-key');
+  else if (!fresh) el.removeAttribute('data-col-key');
 }
 
 /**
