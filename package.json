@@ -37,7 +37,8 @@
     "build:bundle": "npm run build --workspace=@cobalt-grid/core && npm run build --workspace=@cobalt-grid/dom && npm run build --workspace=@cobalt-grid/web-components",
     "size": "node scripts/size.mjs",
     "test:e2e": "playwright test",
-    "locales": "node scripts/locales.mjs"
+    "locales": "node scripts/locales.mjs",
+    "bump": "node scripts/bump-version.mjs"
   },
   "devDependencies": {
     "@angular/common": "^20.3.36",
