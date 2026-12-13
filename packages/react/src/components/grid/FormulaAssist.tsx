@@ -13,6 +13,8 @@ import {
   suggestNames,
 } from '@cobalt-grid/core/internal/formula-edit';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
+import type { CellAddress } from '@cobalt-grid/core';
+import type { FormulaPreview } from '../../hooks/useCobaltGrid.js';
 import type { FormulaAssistProps, FormulaPreviewProps } from './formulaPoint.js';
 
 // The lazy part of formula editing: suggestions while a name is typed, the arguments of the
@@ -48,6 +50,30 @@ export function FormulaPreviewText({ text, run, t }: FormulaPreviewProps) {
     <span className="cg-formula-preview" role="status" aria-label={t('formulaPreviewLabel')}>
       = {shown}
     </span>
+  );
+}
+
+/** Shows the preview next to the formula bar's input while the bar has focus. */
+export function FormulaBarPreview({ at, run, text, t }: Omit<FormulaPreviewProps, 'run'> & { at: CellAddress | null; run: (text: string, at: CellAddress | null) => FormulaPreview | null }) {
+  const mark = useRef<HTMLSpanElement>(null);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    const bar = mark.current?.parentElement;
+    if (!bar) return;
+    const set = () => setFocused(bar.contains(document.activeElement));
+    bar.addEventListener('focusin', set);
+    bar.addEventListener('focusout', set);
+    set();
+    return () => {
+      bar.removeEventListener('focusin', set);
+      bar.removeEventListener('focusout', set);
+    };
+  }, []);
+  return (
+    <>
+      <span ref={mark} hidden />
+      {focused && <FormulaPreviewText text={text} run={(x) => run(x, at)} t={t} />}
+    </>
   );
 }
 

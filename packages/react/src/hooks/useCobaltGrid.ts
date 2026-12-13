@@ -27,6 +27,7 @@ import {
   validateGridRows,
   revalidateGridRows,
   type CellChangeSource,
+  type CellAddress,
   type CellMutation,
   type CobaltGridPlugin,
   type CellRange,
@@ -140,7 +141,7 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   audit: AuditGovernanceManager;
   getEvaluatedValue: (rowIndex: number, colIndex: number) => unknown;
   /** Reads typed formula text and works it out as if the cell held it, storing nothing. Null until formulas have loaded or when the cell takes none. */
-  previewFormula: (text: string, rowIndex: number, colIndex: number) => FormulaPreview | null;
+  previewFormula: (text: string, at: CellAddress | null) => FormulaPreview | null;
   getRawFormulaOrValue: (rowIndex: number, colIndex: number) => unknown;
   /** Writes formulas as A1 text for the layout of an export. Rows pass through in positional mode. */
   prepareRowsForExport: (rows: GridRow<T>[], columns: ColumnDef<T>[]) => GridRow<T>[];
@@ -777,7 +778,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     [engine, formulaEngine, options.enableFormulas, provider, sheet, stable]
   );
   const previewFormula = useCallback(
-    (text: string, rowIndex: number, colIndex: number) => probeFormula(text, state.visibleRows[rowIndex], state.visibleColumns[colIndex], true),
+    (text: string, at: CellAddress | null) => (at ? probeFormula(text, state.visibleRows[at.rowIndex], state.visibleColumns[at.colIndex], true) : null),
     [probeFormula, state.visibleRows, state.visibleColumns]
   );
 

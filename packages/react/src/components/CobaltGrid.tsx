@@ -911,7 +911,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [dragOverRowId, setDragOverRowId] = useState<RowId | null>(null);
   const [groupPanelOver, setGroupPanelOver] = useState(false);
   const [formulaBarValue, setFormulaBarValue] = useState('');
-  const [formulaBarFocus, setFormulaBarFocus] = useState(false);
   const [searchText, setSearchText] = useState(state.quickSearch);
   const searchTyped = useRef(false);
   const [announcement, setAnnouncement] = useState('');
@@ -1967,10 +1966,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getCellFormat = sheet.getCellFormat;
   assistCtx.t = t;
   assistCtx.names = () => Object.keys(props.namedRanges ?? {});
-  assistCtx.preview = (text) => {
-    const at = stateRef.current.editingCell;
-    return at ? hook.previewFormula(text, at.rowIndex, at.colIndex) : null;
-  };
+  assistCtx.preview = (text) => hook.previewFormula(text, stateRef.current.editingCell);
   assistCtx.functions = () => {
     // Typing a formula is reason enough to load them
     formulasPart.request();
@@ -2971,8 +2967,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             placeholder={t('formulaPlaceholder')}
             aria-label={t('formulaLabel')}
             onChange={(e) => setFormulaBarValue(e.target.value)}
-            onFocus={() => setFormulaBarFocus(true)}
-            onBlur={() => setFormulaBarFocus(false)}
             onKeyDown={(e) => {
               e.stopPropagation();
               const active = stateRef.current.activeCell;
@@ -3000,15 +2994,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               }
             }}
           />
-          {formulaBarFocus && props.enableFormulas !== false && formulaBarValue.startsWith('=') && (
-            <LazyFormulaPreview
-              text={formulaBarValue}
-              run={(text) => {
-                const at = stateRef.current.activeCell;
-                return at ? hook.previewFormula(text, at.rowIndex, at.colIndex) : null;
-              }}
-              t={t}
-            />
+          {formulaBarValue.startsWith('=') && props.enableFormulas !== false && (
+            <LazyFormulaPreview text={formulaBarValue} at={state.activeCell} run={hook.previewFormula} t={t} />
           )}
         </div>
       ))}

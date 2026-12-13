@@ -1,5 +1,6 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { formulaAssistPart } from '../lazyParts.js';
+import type { CellAddress } from '@cobalt-grid/core';
 import type { FormulaPreview } from '../../hooks/useCobaltGrid.js';
 import type { Translate } from './locale.js';
 
@@ -86,12 +87,15 @@ export interface FormulaPreviewProps {
   t: Translate;
 }
 
-/** The result of the formula being typed, or why it cannot be read. Shown by the cell editor and the formula bar. */
-export function LazyFormulaPreview(props: FormulaPreviewProps) {
+/**
+ * The result of the formula being typed in the formula bar, or why it cannot be read. It shows only
+ * while something in the bar has focus. The cell editor shows the same in its help.
+ */
+export function LazyFormulaPreview({ at, run, ...rest }: Omit<FormulaPreviewProps, 'run'> & { at: CellAddress | null; run: (text: string, at: CellAddress | null) => FormulaPreview | null }) {
   useSyncExternalStore(formulaAssistPart.subscribe, formulaAssistPart.status, idle);
   useEffect(() => {
     formulaAssistPart.request();
   }, []);
   const part = formulaAssistPart.get();
-  return part ? <part.FormulaPreviewText {...props} /> : null;
+  return part ? <part.FormulaBarPreview {...rest} at={at} run={run} /> : null;
 }
