@@ -13,8 +13,8 @@ export const he: LocalePack = {
   clearInput: 'נקה טקסט',
   checkAll: 'סמן הכול',
   copyCell: 'העתק תא',
-  showFullText: 'Show all text',
-  renameGroup: 'Group name',
+  showFullText: 'הצגת כל הטקסט',
+  renameGroup: 'שם הקבוצה',
   undo: 'ביטול',
   redo: 'ביצוע חוזר',
   chart: 'תרשים',
@@ -165,8 +165,8 @@ export const he: LocalePack = {
   densityStandard: 'רגילה',
   densityComfortable: 'מרווחת',
   announceDensity: 'צפיפות שורות: {name}',
-  treeLoadFailed: 'Could not load. Select to try again.',
-  rangeHandle: 'Drag to change the selection',
+  treeLoadFailed: 'הטעינה נכשלה. בחרו כדי לנסות שוב.',
+  rangeHandle: 'גררו כדי לשנות את הבחירה',
   // The key is written out so this file imports nothing but a type. LAZY_PACK in locale.ts is the same symbol.
   [Symbol.for('cobalt-grid.lazy')]: () => import('./lazy/he.js').then((m) => m.heLazy),
 };

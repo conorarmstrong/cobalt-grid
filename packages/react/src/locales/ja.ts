@@ -13,8 +13,8 @@ export const ja: LocalePack = {
   clearInput: 'テキストをクリア',
   checkAll: 'すべてチェック',
   copyCell: 'セルをコピー',
-  showFullText: 'Show all text',
-  renameGroup: 'Group name',
+  showFullText: 'すべてのテキストを表示',
+  renameGroup: 'グループ名',
   undo: '元に戻す',
   redo: 'やり直し',
   chart: 'グラフ',
@@ -165,8 +165,8 @@ export const ja: LocalePack = {
   densityStandard: '標準',
   densityComfortable: 'ゆったり',
   announceDensity: '行の密度: {name}',
-  treeLoadFailed: 'Could not load. Select to try again.',
-  rangeHandle: 'Drag to change the selection',
+  treeLoadFailed: '読み込めませんでした。選択して再試行してください。',
+  rangeHandle: 'ドラッグして選択範囲を変更',
   // The key is written out so this file imports nothing but a type. LAZY_PACK in locale.ts is the same symbol.
   [Symbol.for('cobalt-grid.lazy')]: () => import('./lazy/ja.js').then((m) => m.jaLazy),
 };

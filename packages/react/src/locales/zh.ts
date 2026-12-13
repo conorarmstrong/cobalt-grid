@@ -13,8 +13,8 @@ export const zh: LocalePack = {
   clearInput: '清除文本',
   checkAll: '全选',
   copyCell: '复制单元格',
-  showFullText: 'Show all text',
-  renameGroup: 'Group name',
+  showFullText: '显示全部文字',
+  renameGroup: '分组名称',
   undo: '撤销',
   redo: '重做',
   chart: '图表',
@@ -165,8 +165,8 @@ export const zh: LocalePack = {
   densityStandard: '标准',
   densityComfortable: '宽松',
   announceDensity: '行密度：{name}',
-  treeLoadFailed: 'Could not load. Select to try again.',
-  rangeHandle: 'Drag to change the selection',
+  treeLoadFailed: '无法加载。选择以重试。',
+  rangeHandle: '拖动以更改选区',
   // The key is written out so this file imports nothing but a type. LAZY_PACK in locale.ts is the same symbol.
   [Symbol.for('cobalt-grid.lazy')]: () => import('./lazy/zh.js').then((m) => m.zhLazy),
 };

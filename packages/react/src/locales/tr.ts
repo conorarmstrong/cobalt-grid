@@ -13,8 +13,8 @@ export const tr: LocalePack = {
   clearInput: 'Metni temizle',
   checkAll: 'Tümünü işaretle',
   copyCell: 'Hücreyi kopyala',
-  showFullText: 'Show all text',
-  renameGroup: 'Group name',
+  showFullText: 'Tüm metni göster',
+  renameGroup: 'Grup adı',
   undo: 'Geri al',
   redo: 'Yinele',
   chart: 'Grafik',
@@ -165,8 +165,8 @@ export const tr: LocalePack = {
   densityStandard: 'Standart',
   densityComfortable: 'Rahat',
   announceDensity: 'Satır yoğunluğu: {name}',
-  treeLoadFailed: 'Could not load. Select to try again.',
-  rangeHandle: 'Drag to change the selection',
+  treeLoadFailed: 'Yüklenemedi. Yeniden denemek için seçin.',
+  rangeHandle: 'Seçimi değiştirmek için sürükleyin',
   // The key is written out so this file imports nothing but a type. LAZY_PACK in locale.ts is the same symbol.
   [Symbol.for('cobalt-grid.lazy')]: () => import('./lazy/tr.js').then((m) => m.trLazy),
 };

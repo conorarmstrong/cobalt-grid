@@ -13,8 +13,8 @@ export const ko: LocalePack = {
   clearInput: '텍스트 지우기',
   checkAll: '모두 선택',
   copyCell: '셀 복사',
-  showFullText: 'Show all text',
-  renameGroup: 'Group name',
+  showFullText: '전체 텍스트 표시',
+  renameGroup: '그룹 이름',
   undo: '실행 취소',
   redo: '다시 실행',
   chart: '차트',
@@ -165,8 +165,8 @@ export const ko: LocalePack = {
   densityStandard: '표준',
   densityComfortable: '여유 있게',
   announceDensity: '행 밀도: {name}',
-  treeLoadFailed: 'Could not load. Select to try again.',
-  rangeHandle: 'Drag to change the selection',
+  treeLoadFailed: '불러올 수 없습니다. 선택하여 다시 시도하세요.',
+  rangeHandle: '끌어서 선택 영역 변경',
   // The key is written out so this file imports nothing but a type. LAZY_PACK in locale.ts is the same symbol.
   [Symbol.for('cobalt-grid.lazy')]: () => import('./lazy/ko.js').then((m) => m.koLazy),
 };

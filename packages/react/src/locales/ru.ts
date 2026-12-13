@@ -13,8 +13,8 @@ export const ru: LocalePack = {
   clearInput: 'Очистить текст',
   checkAll: 'Отметить все',
   copyCell: 'Копировать ячейку',
-  showFullText: 'Show all text',
-  renameGroup: 'Group name',
+  showFullText: 'Показать весь текст',
+  renameGroup: 'Название группы',
   undo: 'Отменить',
   redo: 'Повторить',
   chart: 'Диаграмма',
@@ -165,8 +165,8 @@ export const ru: LocalePack = {
   densityStandard: 'Стандартная',
   densityComfortable: 'Свободная',
   announceDensity: 'Плотность строк: {name}',
-  treeLoadFailed: 'Could not load. Select to try again.',
-  rangeHandle: 'Drag to change the selection',
+  treeLoadFailed: 'Не удалось загрузить. Выберите, чтобы повторить.',
+  rangeHandle: 'Перетащите, чтобы изменить выделение',
   // The key is written out so this file imports nothing but a type. LAZY_PACK in locale.ts is the same symbol.
   [Symbol.for('cobalt-grid.lazy')]: () => import('./lazy/ru.js').then((m) => m.ruLazy),
 };

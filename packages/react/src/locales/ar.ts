@@ -13,8 +13,8 @@ export const ar: LocalePack = {
   clearInput: 'مسح النص',
   checkAll: 'تحديد الكل',
   copyCell: 'نسخ الخلية',
-  showFullText: 'Show all text',
-  renameGroup: 'Group name',
+  showFullText: 'عرض النص كاملًا',
+  renameGroup: 'اسم المجموعة',
   undo: 'تراجع',
   redo: 'إعادة',
   chart: 'مخطط',
@@ -165,8 +165,8 @@ export const ar: LocalePack = {
   densityStandard: 'قياسية',
   densityComfortable: 'مريحة',
   announceDensity: 'كثافة الصفوف: {name}',
-  treeLoadFailed: 'Could not load. Select to try again.',
-  rangeHandle: 'Drag to change the selection',
+  treeLoadFailed: 'تعذر التحميل. حدد للمحاولة مرة أخرى.',
+  rangeHandle: 'اسحب لتغيير التحديد',
   // The key is written out so this file imports nothing but a type. LAZY_PACK in locale.ts is the same symbol.
   [Symbol.for('cobalt-grid.lazy')]: () => import('./lazy/ar.js').then((m) => m.arLazy),
 };
