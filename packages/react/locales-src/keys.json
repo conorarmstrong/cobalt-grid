@@ -706,7 +706,17 @@
       "announceColumnMoved",
       "announceColumnResized",
       "announceGroupCollapsed",
-      "announceGroupExpanded"
+      "announceGroupExpanded",
+      "clearInput",
+      "checkAll",
+      "copyCell",
+      "showFullText",
+      "readerClose",
+      "readerEdit",
+      "renameColumn",
+      "addColumn",
+      "duplicateColumn",
+      "removeColumn"
     ],
     "overrides": {
       "exportCsv": "CSV",
