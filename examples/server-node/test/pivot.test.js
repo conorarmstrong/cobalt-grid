@@ -146,6 +146,40 @@ describe('pivot', () => {
     }
   });
 
+  test('rowSubtotals adds a subtotal row for each group, above or below it', async () => {
+    assert.equal((await s.info()).features.pivotSubtotals, true);
+    const two = { rowColumns: ['status', 'active'], pivotColumns: [] };
+    const top = await pivot({ ...two, rowSubtotals: 'top' });
+    assert.equal(top.status, 200);
+    assert.equal(top.body.totalRows, 11);
+    const key = top.body.pivotColumns[0].key;
+    const shape = (b) => b.pivotRows.map((r, i) => [b.pivotSubtotalLevels[i], r.status, r.active, r[key]]);
+    const qty = (status, active) => sum(seed.filter((x) => x.status === status && (active === undefined || x.active === active)), 'qty');
+    assert.deepEqual(shape(top.body), [
+      [1, 'closed', null, qty('closed')], [0, 'closed', false, qty('closed', false)], [0, 'closed', true, qty('closed', true)],
+      [1, 'held', null, qty('held')], [0, 'held', false, qty('held', false)], [0, 'held', true, qty('held', true)],
+      [1, 'open', null, qty('open')], [0, 'open', false, qty('open', false)], [0, 'open', true, qty('open', true)],
+      [1, null, null, qty(null)], [0, null, false, qty(null, false)],
+    ]);
+    const bottom = await pivot({ ...two, rowSubtotals: 'bottom' }, { startRow: 1, endRow: 4 });
+    assert.deepEqual(shape(bottom.body), [[0, 'closed', true, qty('closed', true)], [1, 'closed', null, qty('closed')], [0, 'held', false, qty('held', false)]]);
+    assert.equal(bottom.body.totalRows, 11);
+    const sorted = await pivot({ ...two, rowSubtotals: 'top' }, { sortModel: [{ colKey: key, direction: 'desc' }] });
+    assert.deepEqual(shape(sorted.body).slice(0, 3), [[1, 'open', null, qty('open')], [0, 'open', true, qty('open', true)], [0, 'open', false, qty('open', false)]]);
+  });
+
+  test('subtotals average over the rows, with pivot columns and row totals, and a bad value is refused', async () => {
+    const r = await pivot({ rowColumns: ['status', 'active'], pivotColumns: ['active'], valueColumns: [{ colKey: 'qty', fn: 'avg' }], rowTotals: true, rowSubtotals: 'top' });
+    const closed = r.body.pivotRows[0];
+    const mine = seed.filter((x) => x.status === 'closed');
+    const total = r.body.pivotColumns.find((c) => c.kind === 'total');
+    assert.equal(r.body.pivotSubtotalLevels[0], 1);
+    assert.equal(closed[total.key], sum(mine, 'qty') / mine.length);
+    assert.equal((await pivot({ rowSubtotals: 'top' })).body.totalRows, 4);
+    assert.deepEqual((await pivot({ rowSubtotals: 'top' })).body.pivotSubtotalLevels, [0, 0, 0, 0]);
+    for (const bad of [{ rowSubtotals: 'up' }, { rowSubtotals: true }]) assert.equal((await pivot(bad)).status, 400);
+  });
+
   test('a pivot with too many columns is refused as too large', async () => {
     const r = await pivot({ pivotColumns: ['code'], rowColumns: [] });
     assert.equal(r.status, 200);
@@ -191,6 +225,15 @@ describe('pivot under row and column rules', () => {
     assert.equal(a.body.pivotGrandTotal[key] - b.body.pivotGrandTotal[key], sum(held, 'qty'));
     const f = await ask('bob', { filters: [{ colKey: 'status', values: ['held', 'open'] }], grandTotal: true });
     assert.deepEqual(f.body.pivotRows.map((r) => r.status), ['open']);
+  });
+
+  test('subtotals use only the rows the caller may read', async () => {
+    await p.call('POST', '/conformance/reset', undefined, as('alice'));
+    const b = await ask('bob', { rowColumns: ['status', 'active'], rowSubtotals: 'top' });
+    const key = b.body.pivotColumns[0].key;
+    const subs = b.body.pivotRows.filter((_, i) => b.body.pivotSubtotalLevels[i] === 1);
+    assert.deepEqual(subs.map((r) => r.status), ['closed', 'open', null]);
+    assert.equal(subs[0][key], sum(seed.filter((x) => x.status === 'closed'), 'qty'));
   });
 
   test('a column the caller may not read cannot be pivoted', async () => {

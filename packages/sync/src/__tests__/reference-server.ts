@@ -59,6 +59,8 @@ export interface ReferenceServerOptions {
   pivot?: boolean;
   /** With `pivot`: also advertise `pivotGrandTotal` and `pivotFilters`. Default true. */
   pivotFields?: boolean;
+  /** With `pivot`: also advertise `pivotSubtotals`, and answer `rowSubtotals` for two row columns. Default false. */
+  pivotSubtotals?: boolean;
 }
 
 export class RequestError extends Error {
@@ -90,6 +92,7 @@ export class ReferenceServer {
   private readonly viewport: boolean;
   private readonly pivot: boolean;
   private readonly pivotFields: boolean;
+  private readonly pivotSubtotals: boolean;
   private viewports = new Map<string, { window: ViewportWindow; keys: string[]; total: number; seq: number }>();
   private readonly seedNote: (i: number) => string | null;
   /** Every block request received, so tests can see what the grid asked for. */
@@ -111,6 +114,7 @@ export class ReferenceServer {
     this.viewport = options.viewport ?? false;
     this.pivot = options.pivot ?? false;
     this.pivotFields = options.pivotFields ?? true;
+    this.pivotSubtotals = options.pivotSubtotals ?? false;
     this.seedNote = options.seedNote ?? (() => null);
     this.rows = this.seedRows();
   }
@@ -140,7 +144,7 @@ export class ReferenceServer {
         maxChanges: this.maxChanges,
         maxWait: 0,
       },
-      features: { longPoll: false, sse: true, websocket: true, presence: false, regex: false, ...(this.grouping ? { grouping: true } : {}), ...(this.viewport ? { viewport: true } : {}), ...(this.pivot ? { pivot: true, pivotGrandTotal: this.pivotFields, pivotFilters: this.pivotFields } : {}) },
+      features: { longPoll: false, sse: true, websocket: true, presence: false, regex: false, ...(this.grouping ? { grouping: true } : {}), ...(this.viewport ? { viewport: true } : {}), ...(this.pivot ? { pivot: true, pivotGrandTotal: this.pivotFields, pivotFilters: this.pivotFields, ...(this.pivotSubtotals ? { pivotSubtotals: true } : {}) } : {}) },
     };
   }
 
@@ -154,7 +158,32 @@ export class ReferenceServer {
       const field = req.pivot.rowColumns[0];
       const counts = new Map<WireScalar, number>();
       for (const r of this.rows) counts.set(r.values[field] ?? null, (counts.get(r.values[field] ?? null) ?? 0) + 1);
-      const all = [...counts.entries()].map(([k, n]) => ({ [field]: k, 'pv:all': n }));
+      let all: Array<Record<string, WireScalar>> = [...counts.entries()].map(([k, n]) => ({ [field]: k, 'pv:all': n }));
+      let levels: number[] | undefined;
+      if (req.pivot.rowSubtotals !== undefined) {
+        if (!this.pivotSubtotals) throw new RequestError('bad_request', 400, 'no pivot subtotals');
+        // Counts for two row columns: each group of the first is a subtotal row, above or below its rows
+        const second = req.pivot.rowColumns[1];
+        levels = second ? [] : all.map(() => 0);
+        if (second) {
+          const groups = new Map<WireScalar, Map<WireScalar, number>>();
+          for (const r of this.rows) {
+            const g = groups.get(r.values[field] ?? null) ?? new Map<WireScalar, number>();
+            g.set(r.values[second] ?? null, (g.get(r.values[second] ?? null) ?? 0) + 1);
+            groups.set(r.values[field] ?? null, g);
+          }
+          all = [];
+          for (const [k, g] of groups) {
+            const sub = { [field]: k, [second]: null, 'pv:all': [...g.values()].reduce((a, b) => a + b, 0) };
+            const leaves = [...g.entries()].map(([k2, n]) => ({ [field]: k, [second]: k2, 'pv:all': n }));
+            const group = req.pivot.rowSubtotals === 'top' ? [sub, ...leaves] : [...leaves, sub];
+            for (const row of group) {
+              all.push(row);
+              levels.push(row[second] === null && row === sub ? 1 : 0);
+            }
+          }
+        }
+      }
       return {
         type: 'blockResponse',
         table: this.table,
@@ -164,6 +193,7 @@ export class ReferenceServer {
         seq: this.seq,
         rows: [],
         pivotRows: all.slice(req.startRow, req.endRow),
+        ...(levels ? { pivotSubtotalLevels: levels.slice(req.startRow, req.endRow) } : {}),
         pivotColumns: [{ key: 'pv:all', title: 'All', valueColumn: req.pivot.valueColumns[0].colKey, fn: 'count', kind: 'value', pivotValues: [] }],
       };
     }

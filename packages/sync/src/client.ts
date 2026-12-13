@@ -662,6 +662,9 @@ export class SyncClient<T = Record<string, unknown>> {
       get pivot() {
         return client.#info?.features.pivot === true;
       },
+      get pivotSubtotals() {
+        return client.#info?.features.pivot === true && client.#info.features.pivotSubtotals === true;
+      },
       getRows: async (request: ServerBlockRequest): Promise<ServerBlockResponse<T>> => {
         // Group only when the server says it can. Otherwise ask for flat rows and let the grid cope.
         const grouped = request.groupColumns.length > 0 && this.#info?.features.grouping === true;
@@ -707,6 +710,7 @@ export class SyncClient<T = Record<string, unknown>> {
             rows: res.pivotRows as unknown as T[],
             totalRows: res.totalRows,
             ...(res.pivotGrandTotal ? { grandTotal: res.pivotGrandTotal } : {}),
+            ...(pivot.rowSubtotals && Array.isArray(res.pivotSubtotalLevels) ? { pivotSubtotalLevels: res.pivotSubtotalLevels } : {}),
             pivotColumns: res.pivotColumns.map((c) => ({
               key: c.key,
               title: c.title,
@@ -1678,6 +1682,7 @@ export class SyncClient<T = Record<string, unknown>> {
       // Sent only to a server that says it takes them, so an older strict server still answers
       ...(p.grandTotal && this.#info?.features.pivotGrandTotal === true ? { grandTotal: true } : {}),
       ...(p.filters && p.filters.length > 0 ? { filters: p.filters.map((f) => ({ colKey: String(f.colKey), values: f.values })) } : {}),
+      ...(p.rowSubtotals && this.#info?.features.pivotSubtotals === true ? { rowSubtotals: p.rowSubtotals } : {}),
     };
   }
 

@@ -1,5 +1,5 @@
 // Conformance checklist from docs/PROTOCOL.md, "Checklist". One test per number.
-// Only the baseline HTTP polling binding is used. Tests 84 to 92 are optional presence checks. Tests 93 to 102 are optional viewport checks. Tests 103 to 115 are optional pivot checks; 113 to 115 also need `features.pivotGrandTotal` and `features.pivotFilters`.
+// Only the baseline HTTP polling binding is used. Tests 84 to 92 are optional presence checks. Tests 93 to 102 are optional viewport checks. Tests 103 to 119 are optional pivot checks; 113 to 115 also need `features.pivotGrandTotal` and `features.pivotFilters`.
 
 import { isDeepStrictEqual } from 'node:util';
 import { TABLE, COLUMNS, COLUMN_KEYS, seedValues, range, where } from './fixture.mjs';
@@ -1273,7 +1273,7 @@ test(102, 'optional viewport: a malformed message or client id is 400 bad_reques
   if (failures.length) fail(failures.join(' | '));
 }));
 
-// Optional pivot checks, numbers 103 to 115. They need `features.pivot: true`. Test 112 runs only without it.
+// Optional pivot checks, numbers 103 to 119. They need `features.pivot: true`. Test 112 runs only without it. Tests 116 to 118 need `features.pivotSubtotals` too, and 119 runs only when that is not true.
 
 const SKIP_PIVOT = 'skipped, features.pivot is not true';
 const pivotOn = async (c) => (await c.info()).features.pivot === true;
@@ -1281,6 +1281,8 @@ const pivotTest = (fn) => async (c, run) => ((await pivotOn(c)) ? fn(c, run) : S
 // Tests of the optional pivot fields need the feature that names them too
 const pivotFieldsOn = async (c) => { const f = (await c.info()).features; return f.pivot === true && f.pivotGrandTotal === true && f.pivotFilters === true; };
 const pivotFieldsTest = (fn) => async (c, run) => ((await pivotFieldsOn(c)) ? fn(c, run) : SKIP_PIVOT);
+const pivotSubtotalsOn = async (c) => { const f = (await c.info()).features; return f.pivot === true && f.pivotSubtotals === true; };
+const pivotSubtotalsTest = (fn) => async (c, run) => ((await pivotSubtotalsOn(c)) ? fn(c, run) : SKIP_PIVOT);
 const QTY_SUM = { colKey: 'qty', fn: 'sum' };
 const pivotOf = (extra = {}) => ({ rowColumns: ['status'], pivotColumns: ['active'], valueColumns: [QTY_SUM], sortColumns: 'asc', ...extra });
 
@@ -1459,6 +1461,53 @@ test(115, 'optional pivot: a malformed grandTotal or filters is 400 bad_request'
 test(112, 'optional pivot: a server without it answers a pivot request with 400 bad_request', async (c) => {
   if (await pivotOn(c)) return 'skipped, features.pivot is true';
   expectError(await c.block(0, 10, { pivot: pivotOf() }), 400, 'bad_request', 'pivot');
+});
+
+// Two row columns, status then active, no pivot columns, so each row has the one column of qty sums
+const TWO_ROWS = { rowColumns: ['status', 'active'], pivotColumns: [] };
+const subtotalCells = (b) => {
+  const key = b.pivotColumns[0].key;
+  return b.pivotRows.map((r, i) => [b.pivotSubtotalLevels[i], r.status, r.active, r[key]]);
+};
+
+test(116, 'optional pivot: rowSubtotals top puts a subtotal row above the rows of its group', pivotSubtotalsTest(async (c) => {
+  const b = await pivotOk(c, { ...TWO_ROWS, rowSubtotals: 'top' });
+  eq(b.totalRows, 11, 'totalRows counts the subtotal rows');
+  eq(b.pivotRows.length, 11, 'pivotRows');
+  eq(b.pivotSubtotalLevels.length, 11, 'one level for each row');
+  eq(subtotalCells(b), [
+    [1, 'closed', null, 375], [0, 'closed', false, 150], [0, 'closed', true, 225],
+    [1, 'held', null, 372], [0, 'held', false, 164], [0, 'held', true, 208],
+    [1, 'open', null, 378], [0, 'open', false, 186], [0, 'open', true, 192],
+    [1, null, null, 150], [0, null, false, 150],
+  ], 'rows');
+}));
+
+test(117, 'optional pivot: rowSubtotals bottom, paging and sorting order the rows within each level', pivotSubtotalsTest(async (c) => {
+  const b = await pivotOk(c, { ...TWO_ROWS, rowSubtotals: 'bottom' });
+  eq(subtotalCells(b).slice(0, 4), [[0, 'closed', false, 150], [0, 'closed', true, 225], [1, 'closed', null, 375], [0, 'held', false, 164]], 'first rows');
+  const page = await pivotOk(c, { ...TWO_ROWS, rowSubtotals: 'bottom' }, { startRow: 1, endRow: 4 });
+  eq(page.totalRows, 11, 'totalRows of a page');
+  eq(subtotalCells(page), subtotalCells(b).slice(1, 4), 'a page of rows');
+  const key = b.pivotColumns[0].key;
+  const sorted = await pivotOk(c, { ...TWO_ROWS, rowSubtotals: 'top' }, { extra: { sortModel: [{ colKey: key, direction: 'desc' }] } });
+  eq(subtotalCells(sorted).slice(0, 3), [[1, 'open', null, 378], [0, 'open', true, 192], [0, 'open', false, 186]], 'sorted by the column the pivot made');
+  const byStatus = await pivotOk(c, { ...TWO_ROWS, rowSubtotals: 'top' }, { extra: { sortModel: [{ colKey: 'status', direction: 'desc' }] } });
+  eq(byStatus.pivotRows.filter((_, i) => byStatus.pivotSubtotalLevels[i] === 1).map((r) => r.status), ['open', 'held', 'closed', null], 'sorted by a row column');
+}));
+
+test(118, 'optional pivot: rowSubtotals with one row column adds none, and a bad value is 400 bad_request', pivotSubtotalsTest(async (c) => {
+  const b = await pivotOk(c, { rowSubtotals: 'top' });
+  eq(b.totalRows, 4, 'totalRows');
+  eq(b.pivotSubtotalLevels, [0, 0, 0, 0], 'no subtotal rows');
+  expectError(await c.block(0, 10, { pivot: pivotOf({ ...TWO_ROWS, rowSubtotals: 'up' }) }), 400, 'bad_request', 'rowSubtotals up');
+  expectError(await c.block(0, 10, { pivot: pivotOf({ ...TWO_ROWS, rowSubtotals: true }) }), 400, 'bad_request', 'rowSubtotals true');
+}));
+
+test(119, 'optional pivot: a server without pivotSubtotals answers rowSubtotals with 400 bad_request', async (c) => {
+  if (!(await pivotOn(c))) return SKIP_PIVOT;
+  if (await pivotSubtotalsOn(c)) return 'skipped, features.pivotSubtotals is true';
+  expectError(await c.block(0, 10, { pivot: pivotOf({ ...TWO_ROWS, rowSubtotals: 'top' }) }), 400, 'bad_request', 'rowSubtotals');
 });
 
 // ---------- runner ----------

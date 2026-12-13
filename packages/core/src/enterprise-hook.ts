@@ -53,11 +53,13 @@ export function createLazyEnterpriseHook<T = Record<string, unknown>>(options: {
       if (options.sortTypes || options.postSort || options.sortWorker || state.filterOptions?.search?.rank || state.columns.some((c) => c.sortType)) enterprisePart.request();
       return undefined;
     },
+    // Rows filter the plain way until the part arrives, which `sortRows` has asked for
+    filterRows: (rows, state, options, refresh) => enterprisePart.get()?.filterWithWorker(rows, state, options, refresh),
     pending: (state) => needed(state) && !enterprisePart.get(),
-    transformRows(rows, state) {
+    transformRows(rows, state, options, refresh) {
       if (!needed(state)) return rows;
       // Until the code has loaded the rows would be the raw records, which are not what was asked for
-      return take()?.transformRows?.(rows, state) ?? [];
+      return take()?.transformRows?.(rows, state, options, refresh) ?? [];
     },
     grandTotal(rows, state) {
       if (!state.totals?.grandTotal) return null;

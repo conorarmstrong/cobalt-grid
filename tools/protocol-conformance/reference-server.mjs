@@ -2,7 +2,7 @@
 // Minimal in-memory reference server for docs/PROTOCOL.md, HTTP polling binding only.
 // It serves the conformance fixture table and nothing else. It is a test aid, not production code.
 //
-//   node reference-server.mjs [--port 8080] [--mode <name>] [--regex] [--no-grouping] [--no-viewport] [--no-pivot] [--presence]
+//   node reference-server.mjs [--port 8080] [--mode <name>] [--regex] [--no-grouping] [--no-viewport] [--no-pivot] [--no-pivot-subtotals] [--presence]
 //
 // Broken modes, each one breaks a rule on purpose so the kit can be shown to catch it:
 //   ignore-versions   never rejects with version_conflict
@@ -115,7 +115,7 @@ const fullValues = (v) => Object.fromEntries(COLUMNS.map((c) => [c.key, v[c.key]
 
 // ---------- the server ----------
 
-export function createReferenceServer({ mode = null, regex = false, grouping = true, viewport = true, pivot = true, presence = false } = {}) {
+export function createReferenceServer({ mode = null, regex = false, grouping = true, viewport = true, pivot = true, pivotSubtotals = true, presence = false } = {}) {
   if (mode !== null && !MODES.includes(mode)) throw new Error(`Unknown mode ${mode}`);
 
   const state = {
@@ -130,7 +130,7 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
     presence: new Map(), // clientId -> { msg, expires }
     viewports: new Map(), // clientId -> { window, keys, total, seq }
   };
-  const features = { longPoll: true, sse: false, websocket: false, presence, regex, grouping, viewport, pivot, pivotGrandTotal: pivot, pivotFilters: pivot };
+  const features = { longPoll: true, sse: false, websocket: false, presence, regex, grouping, viewport, pivot, pivotGrandTotal: pivot, pivotFilters: pivot, pivotSubtotals: pivot && pivotSubtotals };
 
   // ----- reading -----
 
@@ -295,8 +295,11 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
         pivotColumns.push({ key, title: `Total ${v.col.key}`, valueColumn: v.col.key, fn: v.fn, kind: 'total', pivotValues: [] });
       });
     }
-    let out = [...byRow.values()].map(({ tuple, rows: inRow }) => {
-      const row = { tuple, values: Object.fromEntries(rowCols.map((c, i) => [c.key, tuple[i]])) };
+    if (p.rowSubtotals !== undefined && p.rowSubtotals !== 'top' && p.rowSubtotals !== 'bottom') throw bad('rowSubtotals must be top or bottom');
+    if (p.rowSubtotals !== undefined && !features.pivotSubtotals) throw bad('this server does not support pivot subtotals');
+    // A row for the rows that share a leading part of the row combination, `tuple`. The row columns after it are null.
+    const makeRow = (tuple, inRow) => {
+      const row = { tuple, level: tuple.length, values: Object.fromEntries(rowCols.map((c, i) => [c.key, i < tuple.length ? tuple[i] : null])) };
       for (const col of pivotColumns) row.values[col.key] = mode === 'pivot-zero-cells' ? 0 : null;
       const inCells = new Map();
       for (const r of inRow) {
@@ -307,19 +310,65 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
       for (const [id, list] of inCells) aggs(list).forEach((v, vi) => (row.values[keyOf.get(`${id}\0${vi}`)] = v));
       if (p.rowTotals) aggs(inRow).forEach((v, vi) => (row.values[keyOf.get(`total\0${vi}`)] = v));
       return row;
-    });
+    };
+    let out = [...byRow.values()].map(({ tuple, rows: inRow }) => makeRow(tuple, inRow));
     const generated = new Set(pivotColumns.map((c) => c.key));
     const rowKeys = new Set(rowCols.map((c) => c.key));
     for (const s of body.sortModel) {
       if (!rowKeys.has(s.colKey) && !generated.has(s.colKey)) throw bad('a pivot can be sorted by a row column or a column it makes');
     }
-    out.sort((x, y) => {
-      for (const s of body.sortModel) {
-        const c = cmpTuples([x.values[s.colKey] ?? null], [y.values[s.colKey] ?? null], s.direction === 'desc' ? -1 : 1);
-        if (c) return c;
+    if (p.rowSubtotals && rowCols.length >= 2) {
+      // A tree: the siblings of each level are ordered by the sort items, a row column only at its own level
+      const n = rowCols.length;
+      const nodes = [];
+      for (let k = 1; k < n; k++) {
+        const groups = new Map();
+        for (const { tuple, rows: inRow } of byRow.values()) {
+          const part = tuple.slice(0, k);
+          const id = tupleKey(part);
+          if (!groups.has(id)) groups.set(id, { tuple: part, rows: [] });
+          groups.get(id).rows.push(...inRow);
+        }
+        nodes.push(...[...groups.values()].map((g) => makeRow(g.tuple, g.rows)));
       }
-      return cmpTuples(x.tuple, y.tuple);
-    });
+      nodes.push(...out);
+      const children = new Map();
+      for (const node of nodes) {
+        const parent = tupleKey(node.tuple.slice(0, node.level - 1));
+        if (!children.has(parent)) children.set(parent, []);
+        children.get(parent).push(node);
+      }
+      const walk = (parentTuple, d, list) => {
+        const kids = (children.get(tupleKey(parentTuple)) ?? []).slice();
+        kids.sort((x, y) => {
+          for (const s of body.sortModel) {
+            const at = rowCols.findIndex((c) => c.key === s.colKey);
+            if (at >= 0 && at !== d) continue;
+            const c = cmpTuples([x.values[s.colKey] ?? null], [y.values[s.colKey] ?? null], s.direction === 'desc' ? -1 : 1);
+            if (c) return c;
+          }
+          return cmpTuples(x.tuple, y.tuple);
+        });
+        for (const node of kids) {
+          if (node.level === n) list.push(node);
+          else {
+            if (p.rowSubtotals === 'top') list.push(node);
+            walk(node.tuple, d + 1, list);
+            if (p.rowSubtotals === 'bottom') list.push(node);
+          }
+        }
+        return list;
+      };
+      out = walk([], 0, []);
+    } else {
+      out.sort((x, y) => {
+        for (const s of body.sortModel) {
+          const c = cmpTuples([x.values[s.colKey] ?? null], [y.values[s.colKey] ?? null], s.direction === 'desc' ? -1 : 1);
+          if (c) return c;
+        }
+        return cmpTuples(x.tuple, y.tuple);
+      });
+    }
     const total = out.length;
     out = out.slice(body.startRow, body.endRow);
     let grandTotal;
@@ -334,7 +383,7 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
       for (const [id, list] of byTuple) aggs(list).forEach((v, vi) => (grandTotal[keyOf.get(`${id}\0${vi}`)] = v));
       if (p.rowTotals) aggs(rows).forEach((v, vi) => (grandTotal[keyOf.get(`total\0${vi}`)] = v));
     }
-    return { type: 'blockResponse', table, startRow: body.startRow, endRow: body.endRow, totalRows: total, seq: state.seq, rows: [], pivotRows: out.map((r) => r.values), pivotColumns, ...(grandTotal ? { pivotGrandTotal: grandTotal } : {}) };
+    return { type: 'blockResponse', table, startRow: body.startRow, endRow: body.endRow, totalRows: total, seq: state.seq, rows: [], pivotRows: out.map((r) => r.values), pivotColumns, ...(grandTotal ? { pivotGrandTotal: grandTotal } : {}), ...(p.rowSubtotals ? { pivotSubtotalLevels: out.map((r) => (r.level < rowCols.length ? r.level : 0)) } : {}) };
   }
 
   function readBlock(body, table) {
@@ -879,7 +928,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
   const port = Number(arg('--port') ?? 8080);
   const mode = arg('--mode') ?? null;
-  const server = createReferenceServer({ mode, regex: argv.includes('--regex'), grouping: !argv.includes('--no-grouping'), viewport: !argv.includes('--no-viewport'), pivot: !argv.includes('--no-pivot'), presence: argv.includes('--presence') });
+  const server = createReferenceServer({ mode, regex: argv.includes('--regex'), grouping: !argv.includes('--no-grouping'), viewport: !argv.includes('--no-viewport'), pivot: !argv.includes('--no-pivot'), pivotSubtotals: !argv.includes('--no-pivot-subtotals'), presence: argv.includes('--presence') });
   server.listen(port, () => {
     console.log(`Reference server on http://localhost:${port}${mode ? ` (broken mode: ${mode})` : ''}`);
   });

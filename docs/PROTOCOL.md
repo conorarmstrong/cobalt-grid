@@ -180,7 +180,7 @@ Column object:
 | `maxChanges` | integer | yes | Most events in one `changes` reply. At least `100`. |
 | `maxWait` | integer | yes | Longest long-poll wait in seconds, `0` to `30`. `0` means no long polling. |
 
-`features`, every field a boolean. These five are required: `longPoll`, `sse`, `websocket`, `presence`, `regex`. `grouping`, `viewport`, `pivot`, `pivotGrandTotal` and `pivotFilters` are optional and mean `false` when absent, so a server written before them stays valid. `pivotGrandTotal` says the server takes the pivot `grandTotal` field, and `pivotFilters` the pivot `filters` field. A client sends those fields only to a server that sets them. See [Grouping (optional)](#grouping-optional), [Pivot (optional)](#pivot-optional) and [Viewport (optional)](#viewport-optional).
+`features`, every field a boolean. These five are required: `longPoll`, `sse`, `websocket`, `presence`, `regex`. `grouping`, `viewport`, `pivot`, `pivotGrandTotal`, `pivotFilters` and `pivotSubtotals` are optional and mean `false` when absent, so a server written before them stays valid. `pivotGrandTotal` says the server takes the pivot `grandTotal` field, `pivotFilters` the pivot `filters` field and `pivotSubtotals` the pivot `rowSubtotals` field. A client sends those fields only to a server that sets them. See [Grouping (optional)](#grouping-optional), [Pivot (optional)](#pivot-optional) and [Viewport (optional)](#viewport-optional).
 
 ```json
 {
@@ -447,6 +447,7 @@ Request fields. `pivot` is an object:
 | `sortColumns` | `"asc"` or `"desc"` | no | The order of the columns the pivot makes. Default `"asc"`. |
 | `grandTotal` | boolean | no | Ask for the grand total row, in `pivotGrandTotal` of the reply. Default `false`. |
 | `filters` | array of items | no | Each `{ "colKey": "status", "values": ["closed", "(Blank)"] }`. Keeps the rows whose label in that text column is listed, where `(Blank)` is an empty cell. At most 1000 values, and a column that is not text is `400 bad_request`. The rows are filtered before they are pivoted, so totals follow. |
+| `rowSubtotals` | `"top"` or `"bottom"` | no | Add a subtotal row for each group of rows, above (`"top"`) or below (`"bottom"`) the rows of the group. Only with `features.pivotSubtotals`, else `400 bad_request`. Any other value is `400 bad_request`. See [Subtotals](#subtotals). |
 
 A pivot request has `groupColumns: []` and no `groupKeys` or `aggregates`, else `400 bad_request`. Every column named MUST be visible, and none is named twice in one list. A bad `fn`, a function on a column type that does not take it, or an empty `valueColumns` is `400 bad_request`. Filters and quick search apply to the rows before they are pivoted, and `startRow` and `endRow` page the pivoted rows.
 
@@ -465,6 +466,7 @@ The reply is a `blockResponse` with `rows: []`, `totalRows` the number of pivote
 | `pivotRows` | At most `endRow - startRow` objects. Each has one entry for each of `rowColumns`, by column key, and one for each column of `pivotColumns` below, by its `key`. |
 | `pivotColumns` | Every column the pivot made, in the order to show them, in every reply, even when `pivotRows` is empty. |
 | `pivotGrandTotal` | Only when the request had `grandTotal: true` and some row passes. An object with one entry for each column of `pivotColumns`, by its `key`: the function over every row that passes, for the column's pivot values, and for a total column over every row. `null` where no row has the pivot values. It is not paged: every reply of the pivot carries it. |
+| `pivotSubtotalLevels` | Only when the request had `rowSubtotals`. An array of integers with one entry for each of `pivotRows`: `0` for a row of the pivot, and `k` for the subtotal of the rows that share the first `k` row columns. |
 
 A column object has `key` (string, unique in the reply, otherwise for the server to choose), `title` (string), `groupHeader` (string or array of strings, optional, a header over it), `valueColumn` (column key), `fn` (string), `kind` (`"value"` or `"total"`) and `pivotValues` (array of scalars or `null`, one for each of `pivotColumns`, and `[]` for a total).
 
@@ -487,6 +489,16 @@ A column object has `key` (string, unique in the reply, otherwise for the server
   ]
 }
 ```
+
+### Subtotals
+
+A server that sets `features.pivotSubtotals` takes `rowSubtotals` in the pivot. With fewer than two `rowColumns` it adds no rows, and the reply has `pivotSubtotalLevels` with every entry `0`.
+
+- For each leading part of the row columns, from one column up to all but the last, the server adds one subtotal row for each combination of values of that part among the rows that pass. A subtotal row has those values in its row columns and `null` in the others. Its other cells follow the rules above, taken over every row that has those values, so an `avg` is the average of the rows and not of the averages of the groups below it. Total columns work the same way.
+- The rows form a tree. A subtotal row comes before the rows of its group for `"top"` and after them for `"bottom"`.
+- Siblings, the groups and rows that share a parent, are ordered by the sort items in turn, then by the value of their row column, ascending, with `null` last. A sort item on a row column applies only to the siblings that differ in that column. A sort item on a column the pivot made compares the cells of the siblings, which for a group are its subtotal row's cells.
+- Subtotal rows count in `totalRows`, and `startRow` and `endRow` page the whole list.
+- The grand total is the same with or without subtotals.
 
 Pivoted rows have no key or version, because they are not rows of the table. They cannot be edited. Pushed changes are the same as ever, and any of them can change any cell, so a client with a pivot on show reads it again. The server needs no special handling.
 
@@ -1436,7 +1448,7 @@ Every request below has `groupKeys: []` unless it says otherwise. A group is wri
 101. A `set` made before the window was set is not narrowed. A `viewport` with `window: null` is acknowledged with `window: null`, and a `set` after it is not narrowed.
 102. A window with `endRow` of `0`, with a `startRow` of `-1`, with a sort on an unknown column, with a `clientId` of `"bad id!"`, or that is not an object, a body with the wrong `table` or `type`, and `changes?since=0&clientId=bad%20id!` each return `400 bad_request`.
 
-**Pivot** (tests 103 to 115 run only when `features.pivot` is `true`, and the kit reports them as skipped otherwise. Test 112 runs only when it is not.)
+**Pivot** (tests 103 to 119 run only when `features.pivot` is `true`, and the kit reports them as skipped otherwise. Test 112 runs only when it is not. Tests 116 to 118 also need `features.pivotSubtotals`, and test 119 runs only when that is not `true`.)
 
 A pivot request below has `rowColumns: ["status"]`, `pivotColumns: ["active"]`, `valueColumns: [{ "colKey": "qty", "fn": "sum" }]` and `sortColumns: "asc"` unless it says otherwise, with `startRow: 0`, `endRow: 50` and `groupColumns: []`. A cell is written `false, true` for the cells of the columns with `pivotValues` `[false]` and `[true]`.
 
@@ -1453,6 +1465,10 @@ A pivot request below has `rowColumns: ["status"]`, `pivotColumns: ["active"]`, 
 113. With `grandTotal: true` and `rowTotals: true`, `pivotGrandTotal` has an entry for every column key: `650` for `[false]`, `625` for `[true]` and `1275` for the `qty` total. Without `grandTotal` the reply has no `pivotGrandTotal`.
 114. With `filters` of `status` with values `closed` and `(Blank)`, `totalRows` is `2`, the rows are `closed` and `null`, and the grand total of `[false]` is `300` and of `[true]` is `225`.
 115. Each of these returns `400 bad_request`: a `grandTotal` that is not a boolean, `filters` that is not an array, a filter on an unknown column, a filter with a value that is not text, and a filter on `qty`.
+116. With `rowColumns: ["status", "active"]`, `pivotColumns: []` and `rowSubtotals: "top"`, `totalRows` is `11`. The rows are, by `pivotSubtotalLevels`, `status` and `active`: `1 closed null`, `0 closed false`, `0 closed true`, then the same for `held`, `open`, and `null`, where `null` has only `0 null false`. The `qty` sums are `375, 150, 225`, `372, 164, 208`, `378, 186, 192` and `150, 150`.
+117. With `rowSubtotals: "bottom"` each subtotal row follows its group. With `startRow: 1` and `endRow: 4` the rows are the second to fourth of the same list and `totalRows` is `11`. Sorted by the `qty` column descending with `"top"`, the first rows are the `open` subtotal, `open true` and `open false`. Sorted by `status` descending, the subtotal rows are `open`, `held`, `closed`, `null`.
+118. With one row column and `rowSubtotals: "top"`, `totalRows` is `4` and `pivotSubtotalLevels` is `[0, 0, 0, 0]`. A `rowSubtotals` of `"up"` or `true` returns `400 bad_request`.
+119. Without `features.pivotSubtotals`, a pivot request with `rowSubtotals` returns `400 bad_request`.
 
 ## Decisions
 

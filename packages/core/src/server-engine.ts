@@ -64,7 +64,7 @@ export function serverQuery<T>(h: ServerHost<T>): Omit<ServerBlockRequest, 'star
   };
   if (h.isServerPivot()) {
     // The server pivots, so there are no groups to open, and the grid's columns are the pivot's
-    const { rowGroupColumns: rowColumns, pivotColumns, valueColumns, showRowTotals, sortColumns, showGrandTotal, filters: pivotFilters } = s.pivot;
+    const { rowGroupColumns: rowColumns, pivotColumns, valueColumns, showRowTotals, sortColumns, showGrandTotal, filters: pivotFilters, rowSubtotals } = s.pivot;
     // Only filters by a list of labels go to the server, and only on text columns
     const byLabel = (pivotFilters ?? [])
       .filter((f) => f.values && !f.label && !f.top && !f.total && (s.columns.find((c) => c.key === f.colKey)?.dataType ?? 'text') === 'text')
@@ -78,6 +78,7 @@ export function serverQuery<T>(h: ServerHost<T>): Omit<ServerBlockRequest, 'star
       sortColumns: sortColumns === 'desc' ? 'desc' : 'asc',
       ...(showGrandTotal !== false ? { grandTotal: true } : {}),
       ...(byLabel.length > 0 ? { filters: byLabel } : {}),
+      ...(rowSubtotals && rowColumns.length >= 2 && h.serverSource?.pivotSubtotals === true ? { rowSubtotals } : {}),
     };
     return query;
   }
@@ -109,11 +110,12 @@ export function recomputeServerGroups<T>(h: ServerHost<T>): void {
     h.ssrmPending.clear();
     ssrm.groups.setQuery(query);
   }
-  const { rows, loading } = ssrm.groups.layout(h.isServerGroupOpen);
+  const { rows: layout, loading } = ssrm.groups.layout(h.isServerGroupOpen);
+  const rows = withDetailRows(h, layout, layout.length, queryChanged, true);
   s.processedRows = rows;
   s.visibleRows = rows;
-  s.totalRowCount = rows.length - loading;
-  s.filteredRowCount = rows.length - loading;
+  s.totalRowCount = layout.length - loading;
+  s.filteredRowCount = layout.length - loading;
   s.pageCount = 1;
   h.setServerMore(loading > 0);
   h.applyRowHeights(rows);
@@ -200,11 +202,12 @@ export function layoutServerPage<T>(h: ServerHost<T>, ssrm: ServerSideRowModel<T
   const start = page * size;
   // Once the rows are counted, an empty answer is an empty page and not one of rows to come
   const len = more || !ssrm.isSized() ? size : Math.max(0, Math.min(size, total - start));
-  const rows: GridRow<T>[] = new Array(len);
+  const pageRows: GridRow<T>[] = new Array(len);
   for (let i = 0; i < len; i++) {
     const row = ssrm.getRow(start + i) ?? ssrm.getPreviousRow(start + i);
-    if (row) rows[i] = row;
+    if (row) pageRows[i] = row;
   }
+  const rows = withDetailRows(h, pageRows, len, queryChanged, true);
   h.setServerPrevious(ssrm.isShowingPrevious());
   s.processedRows = rows;
   s.visibleRows = rows;
@@ -219,7 +222,7 @@ export function layoutServerPage<T>(h: ServerHost<T>, ssrm: ServerSideRowModel<T
   }
 }
 
-/** Open detail rows of a flat server-side grid: where each master row sits in the result, as far as it has been seen. */
+/** Open detail rows of a server-side grid: where each master row sits in the list, as far as it has been seen. */
 const details = new WeakMap<object, Map<RowId, { i: number; row: GridRow<unknown> }>>();
 const openAt = (h: object): Array<{ i: number; row: GridRow<unknown> }> => [...(details.get(h)?.values() ?? [])].sort((a, b) => a.i - b.i);
 
@@ -227,12 +230,14 @@ const openAt = (h: object): Array<{ i: number; row: GridRow<unknown> }> => [...(
  * Put a detail row under each open master row. Master rows are found as their blocks arrive and
  * remembered, so a detail row stays open when its block leaves the cache. They shift the rows
  * after them down, so `viewToResultRow` turns a position on screen back into a row of the result.
+ * In groups, trees and pages the list moves when a group opens or the page changes, so `volatile` has
+ * the detail rows found again in the rows now on show, and a master row out of its block loses its detail row.
  */
-function withDetailRows<T>(h: ServerHost<T>, rows: GridRow<T>[], shown: number, reset: boolean): GridRow<T>[] {
+function withDetailRows<T>(h: ServerHost<T>, rows: GridRow<T>[], shown: number, reset: boolean, volatile = false): GridRow<T>[] {
   const { expandedMasterRows: ex, masterDetail: md } = h.state;
   let open = details.get(h);
   if (!open) details.set(h, (open = new Map()));
-  if (reset || !md.enabled) open.clear();
+  if (reset || volatile || !md.enabled) open.clear();
   for (const [id, d] of open) if (!ex.has(id) || d.i >= shown) open.delete(id);
   if (!md.enabled || !ex.size) return rows;
   rows.forEach((row, i) => {
@@ -260,10 +265,6 @@ export function viewToResultRow<T>(h: ServerHost<T>, position: number): number {
 
 /** `ensureRowsLoaded` for rows as the list on screen counts them. */
 export function ensureViewRowsLoaded<T>(h: ServerHost<T>, startRow: number, endRow: number): void {
-  if (h.isServerGrouped()) {
-    ensureRowsLoaded(h, startRow, endRow);
-    return;
-  }
   ensureRowsLoaded(h, viewToResultRow(h, startRow), viewToResultRow(h, endRow));
 }
 
