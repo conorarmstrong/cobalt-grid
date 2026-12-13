@@ -2440,7 +2440,7 @@ A filter on a column that is not in `rowGroupColumns`, `pivotColumns` or `filter
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `engine` | `GridEngine<T>` | required | The engine of the grid. Get it from `onGridReady` or `apiRef.current.engine`. |
-| `localeText` | `Partial<LocaleText>` | none | The same overrides as the grid. |
+| `localeText` | `Partial<LocaleText> \| LocaleCode` | none | The same as the grid: overrides, a language pack, or a code such as `'de'`. |
 | `theme` | `CobaltGridThemeSetting` | `'obsidian'` | Match the grid's `theme`. |
 | `dir` | `'ltr' \| 'rtl'` | the page's | Text direction. |
 | `className`, `style` | `string`, `React.CSSProperties` | none | Added to the panel. |
@@ -4024,7 +4024,7 @@ Two components that sit beside the grid and are driven by its engine, so they fi
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `engine` | `GridEngine<T>` | required | The engine whose filters are shown and edited. |
-| `localeText` | `Partial<LocaleText>` | English | Words for the labels. Pass the grid's `localeText`. |
+| `localeText` | `Partial<LocaleText> \| LocaleCode` | English | Words for the labels. Pass the grid's `localeText`. |
 | `locale` | `string` | none | `FiltersPanel` only. BCP 47 locale for the numbers in value counts. |
 | `className` | `string` | none | Added to the root element. |
 | `savedFilters` | `boolean \| SavedFiltersOptions` | off | `FiltersPanel` only. Shows saved filters above the columns. |
@@ -4099,7 +4099,7 @@ The SVG has `role="img"`, an accessible name and a `<desc>` that lists every plo
 | `type` | `ChartType` | required | `'bar' \| 'line' \| 'area' \| 'pie' \| 'scatter' \| 'stacked' \| 'donut' \| 'histogram' \| 'bubble' \| 'radar' \| 'waterfall' \| 'treemap'`. See [the chart types](#the-chart-types). A chart has a Download picture button that saves a PNG. |
 | `title` | `string` | `chartTitle` text, `'Integrated Chart'` | Drawer title. |
 | `locale` | `string` | browser locale | BCP 47 locale for numbers. |
-| `localeText` | `Partial<LocaleText>` | none | Overrides for the chart's text. See [localeText keys](#localetext-keys). |
+| `localeText` | `Partial<LocaleText> \| LocaleCode` | none | Overrides for the chart's text. See [localeText keys](#localetext-keys). |
 | `formatValue` | `(value: number, series: number, index?: number) => string` | `value.toLocaleString(locale)` | Text for a value. `index` is left out for an axis tick. |
 | `height` | `number` | `220` | SVG height in px. |
 | `theme` | `ChartTheme` | none | Colours, fonts and gridlines. See [Chart themes](#chart-themes). |
@@ -4187,7 +4187,7 @@ Cards grouped into lanes by a field. The component does not change your data. Up
 | `progressField` | `ColumnKey` | none | Progress bar. |
 | `lanes` | `string[]` | in order of first appearance | Lane order. |
 | `onMoveCard` | `(rowId: RowId, nextLane: string) => void` | none | Called when a card is dropped on a lane. |
-| `localeText` | `Partial<LocaleText>` | none | Overrides for the view's text. The unassigned lane shows the `kanbanUnassigned` text. `onMoveCard` still receives `Unassigned`. |
+| `localeText` | `Partial<LocaleText> \| LocaleCode` | none | Overrides for the view's text. The unassigned lane shows the `kanbanUnassigned` text. `onMoveCard` still receives `Unassigned`. |
 
 ### GanttView
 
@@ -4214,7 +4214,7 @@ Cards grouped into lanes by a field. The component does not change your data. Up
 | `showResourceLoad` | `boolean` | `false` | Draws the hours of each resource, a day at a time, below the timeline. A day over the hours a working day holds is red. The panel loads when first used. |
 | `onSchedule` | `(changes: ScheduleChange[]) => void` | none | Called when the user presses the apply button, with the tasks whose planned dates differ from the rows. The button shows only when this is given and something differs. |
 | `locale` | `string` | none | BCP 47 locale for weekday names. Without it they are English. |
-| `localeText` | `Partial<LocaleText>` | none | Overrides for the view's text. |
+| `localeText` | `Partial<LocaleText> \| LocaleCode` | none | Overrides for the view's text. |
 | `weekStart` | `number` | from `locale`, else Monday | First day of the week, 0 (Sunday) to 6. It decides which day is labelled on the week and month scales. The default comes from `Intl.Locale` week info where the browser has it. |
 
 Zoom (`'day' \| 'week' \| 'month'`) and the critical path toggle are internal controls. Without `autoSchedule` the critical path is a heuristic: it highlights tasks that have dependencies or that end within a day of the latest end. With `autoSchedule` it is the computed one.
@@ -4244,7 +4244,7 @@ The same engine is in core, as pure functions with no DOM. See [Scheduling funct
 | `year` | `number` | Initial year. |
 | `month` | `number` | Initial month, zero based (0 is January). |
 | `locale` | `string` | BCP 47 locale for the month and weekday names. Without it they are English (en-US). |
-| `localeText` | `Partial<LocaleText>` | Overrides for the view's text. |
+| `localeText` | `Partial<LocaleText> \| LocaleCode` | Overrides for the view's text. |
 | `weekStart` | `number` | First day of the week, 0 (Sunday) to 6. The default comes from `locale` through `Intl.Locale` week info where the browser has it, else Sunday. |
 | `view` | `CalendarMode` | The view it opens in: `'month'` (default), `'week'` or `'day'`. |
 | `views` | `CalendarMode[]` | The views the user can switch between. Default only `view`, and then there is no switcher. With more than one, buttons for each and a Today button show. |

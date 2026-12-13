@@ -22,7 +22,7 @@ import type { CalendarTimeGridProps } from './CalendarTimeGrid.js';
 import { endMoment, planGantt, type ScheduleChange } from './ganttPlan.js';
 import { planOccurrenceChange, planOccurrenceDelete, ScopeDialog, type OccurrenceRef, type OccurrenceScope, type SeriesAction, type SeriesFields } from './recurringEdit.js';
 import { DAY_MS as CAL_DAY, formatLike, hasTime, occurrencesIn, wallToLocalText, type Occurrence } from './calendarTime.js';
-import { addLocaleText, createTranslator, type LocaleText, type Translate, useLocaleText } from './grid/locale.js';
+import { addLocaleText, createTranslator, type LocalePack, type LocaleCode, type Translate, useLocaleText } from './grid/locale.js';
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 import { ItemEditor, type EditorField } from './ItemEditor.js';
 
@@ -43,7 +43,7 @@ export interface ViewLocaleProps {
   /** BCP 47 locale for month and weekday names, such as `'de-DE'`. Without it the names are English. */
   locale?: string;
   /** Overrides for the view's own text. */
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
 }
 
 /**

@@ -128,7 +128,7 @@ export const Popover: React.FC<PopoverProps> = ({
       el.querySelector<HTMLElement>('input:not([type="checkbox"]):not(:disabled), select:not(:disabled)') ??
       el.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)');
     target?.focus({ preventScroll: true });
-  }, [pos.ready]);
+  }, [pos.ready, keepFocus]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {

@@ -2,7 +2,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import { downloadChartPng } from './chartDownload.js';
-import { addLocaleText, createTranslator, type LocaleText, useLocaleText } from './grid/locale.js';
+import { addLocaleText, createTranslator, type LocalePack, type LocaleCode, useLocaleText } from './grid/locale.js';
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 import {
   areaPath, barRects, baselineY, bubbleRadius, buildDomain, histogramBins, linePoints, pieShares, radarPoint, scaleY, stackedRects, stackExtent,
@@ -102,7 +102,7 @@ export interface IntegratedChartProps {
   /** BCP 47 locale for numbers. Without it the browser's locale is used. */
   locale?: string;
   /** Overrides for the chart's own text: legend, chart type names, text alternative. */
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
   /**
    * Text for a plotted value. `series` is the series index. `index` is the point
    * index, and is left out for an axis tick. Without it numbers use `locale`.

@@ -15,7 +15,7 @@ import { replace, revive, type StateStorage } from '../../hooks/usePersistedStat
 import { ClearButton } from './ClearButton.js';
 import { filterSummary } from './filterOps.js';
 import { Icon } from './icons.js';
-import { createTranslator, useLocaleText, type LocaleText, type Translate } from './locale.js';
+import { createTranslator, useLocaleText, type LocalePack, type LocaleCode, type Translate } from './locale.js';
 import { FilterPanel } from './Menus.js';
 
 // ==================== SAVED FILTERS ====================
@@ -90,7 +90,7 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 
 export interface SavedFiltersProps<T> extends SavedFiltersOptions {
   engine: GridEngine<T>;
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
   className?: string;
 }
 
@@ -245,7 +245,7 @@ export interface FilterExpressionBoxProps<T> {
   /** The engine whose compound filter is typed. */
   engine: GridEngine<T>;
   /** Words for the labels, as the grid's `localeText`. */
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
   className?: string;
 }
 
@@ -449,7 +449,7 @@ export interface FilterPillsProps<T> {
   /** The engine whose filters, grouping and columns are shown. */
   engine: GridEngine<T>;
   /** Words for the labels, as the grid's `localeText`. */
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
   /** BCP 47 locale for numbers and dates in the filter editor. */
   locale?: string;
   /** Which rows of pills to show, in order. Default all three. */

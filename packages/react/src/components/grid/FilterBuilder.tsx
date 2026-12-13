@@ -16,7 +16,7 @@ import {
   type BuilderNode,
 } from './filterTree.js';
 import { resolveFilterType } from './layout.js';
-import { createTranslator, type LocaleText, useLocaleText } from './locale.js';
+import { createTranslator, type LocalePack, type LocaleCode, useLocaleText } from './locale.js';
 import { filterToText } from '@cobalt-grid/core/internal';
 import { ClearButton } from './ClearButton.js';
 
@@ -24,7 +24,7 @@ export interface FilterBuilderProps<T> {
   /** The engine whose compound filter is edited. */
   engine: GridEngine<T>;
   /** Words for the labels, as the grid's `localeText`. */
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
   /** BCP 47 locale for numbers and dates. */
   locale?: string;
   className?: string;
