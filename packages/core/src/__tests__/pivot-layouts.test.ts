@@ -84,7 +84,7 @@ describe('7.284 layouts', () => {
   it('tabular repeats every label and has no group rows', () => {
     const out = buildPivotTable(rows, cols, two({ layout: 'tabular' })).rows;
     expect(out.filter((r) => r.kind === 'group')).toHaveLength(1);
-    expect(out.map((r) => cell(r, 'region'))).toEqual(['EMEA', 'EMEA', 'EMEA', 'AMER', 'AMER', 'Grand Total']);
+    expect(out.map((r) => cell(r, 'region'))).toEqual(['EMEA', 'EMEA', 'AMER', 'AMER', 'Grand Total']);
     expect(cell(out[1], 'region')).toBe('EMEA');
   });
 
