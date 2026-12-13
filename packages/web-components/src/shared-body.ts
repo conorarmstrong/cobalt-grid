@@ -263,6 +263,8 @@ export interface SharedInit<T> {
   options: ViewOptions<T>;
   slots: ElementSlots<T>;
   features: ReadonlyArray<RenderFeature<T> | FeatureRef<T>>;
+  /** Where the pop-ups and dialogs of editors go, inside the element's own markup so they take its theme */
+  overlayRoot?: Node;
   onFirstData?: () => void;
 }
 
@@ -272,6 +274,7 @@ export function createSharedView<T>(init: SharedInit<T>): GridView<T> {
     engine: init.engine,
     options: init.options,
     slots: init.slots,
+    overlayRoot: init.overlayRoot,
     listen: false,
     features: init.features,
     editors: [],

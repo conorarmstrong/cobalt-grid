@@ -78,8 +78,6 @@ export function mountElement(props: Rec, defaults: Rec): ElementMounted {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const el = document.createElement('cobalt-grid') as CobaltGridElement<Rec>;
-  // The React tests mount editable columns, so the element needs editing on
-  el.setAttribute('editable', '');
   const apply = (current: Rec): void => {
     for (const [key, value] of Object.entries(current)) {
       if (BOOLEAN_ATTRS[key]) el.toggleAttribute(BOOLEAN_ATTRS[key], Boolean(value));

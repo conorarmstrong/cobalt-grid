@@ -908,7 +908,8 @@ describe('audit fixes', () => {
     it('editing a boolean column stores a boolean', () => {
       const el = one('boolean', 'x');
       el.rows = [{ id: 'r', data: { v: true } } as never];
-      editCell(el, 'false');
+      // A boolean cell is a box that toggles, and never opens a text editor
+      el.shadowRoot!.querySelector<HTMLInputElement>('[role="gridcell"] input.cg-checkbox')!.click();
       expect((el.rows[0].data as Record<string, unknown>).v).toBe(false);
     });
 

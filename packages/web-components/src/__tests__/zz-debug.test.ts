@@ -1,0 +1,20 @@
+import { it, vi } from 'vitest';
+import '../index';
+import { editorHostPart } from '../parts';
+import '@cobalt-grid/dom/late-all';
+it('dbg', async () => {
+  const el = document.createElement('cobalt-grid') as any;
+  document.body.appendChild(el);
+  el.columns = [{ key: 'a', title: 'Name', editable: true, editorPlacement: 'popup' }];
+  el.rows = [{ id: 1, a: 'x' }];
+  await vi.waitFor(() => { if (!editorHostPart.get()) throw new Error('x'); });
+  await new Promise((r) => setTimeout(r, 20));
+  const cell = el.shadowRoot.querySelector('.cg-row [data-ci="0"]');
+  cell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  console.log(JSON.stringify(el.gridEngine.getState().editingCell));
+  console.log(el.shadowRoot.innerHTML.match(/cg-popup-layer.{0,300}/)?.[0]);
+  console.log(el.shadowRoot.querySelector('.cg-row').outerHTML.slice(0, 600));
+  await new Promise((r) => setTimeout(r, 50));
+  console.log(el.shadowRoot.querySelector('.cg-row').outerHTML.slice(0, 600));
+  console.log(el.shadowRoot.innerHTML.match(/cg-popup-layer.{0,300}/)?.[0]);
+});

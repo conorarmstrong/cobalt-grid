@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ColumnDef } from '@cobalt-grid/core';
+import type { ColumnDef, GridRow } from '@cobalt-grid/core';
 import { applyChangeGate, DEFAULT_EDIT_RULES, toKeyDesc, type EditRules, type InvalidEdits, type KeyContext, type KeyDesc } from '@cobalt-grid/core/internal';
 import { createGridView } from '../view.js';
 import type { EditorRef, EditorSpec } from '../contracts/editor.js';
@@ -31,6 +31,8 @@ interface Setup {
   rules?: Partial<EditRules>;
   mode?: InvalidEdits;
   editors?: ReadonlyArray<EditorSpec<Rec> | EditorRef<Rec>>;
+  canEdit?: (row: GridRow<Rec>, col: ColumnDef<Rec>) => boolean;
+  initialOf?: (row: GridRow<Rec>, col: ColumnDef<Rec>) => unknown;
 }
 
 function mount(o: Setup = {}) {
@@ -40,6 +42,8 @@ function mount(o: Setup = {}) {
   const wrote: Array<{ label: string; mutations: unknown[] }> = [];
   const editors: EditorHost<Rec> = createEditorHost<Rec>({
     editors: o.editors,
+    canEdit: o.canEdit,
+    initialOf: o.initialOf,
     session: () => ({
       bind: (v) => v,
       gate: (edits, source) =>
@@ -180,6 +184,13 @@ describe('inline editors', () => {
     expect(editorEl(m)!.value).toBe('');
   });
 
+  it('the text of the key that started the edit is stored when it is left as it is', () => {
+    const m = mount();
+    m.editors.begin(1, 1, { kind: 'key', text: '7' });
+    key(editorEl(m)!, 'Enter');
+    expect(value(m, 1, 'qty')).toBe(7);
+  });
+
   it('Enter that picks an input method candidate does not commit', () => {
     const m = mount();
     m.editors.begin(1, 0, { kind: 'key', text: '' });
@@ -301,6 +312,23 @@ describe('inline editors', () => {
     await vi.waitFor(() => expect(m.engine.getState().editingCell).toBeNull());
     expect(err).toHaveBeenCalled();
     err.mockRestore();
+  });
+});
+
+describe('the adapter says what can be edited and what an editor opens with', () => {
+  it('canEdit replaces the column test', () => {
+    const m = mount({ canEdit: (_row, col) => col.key === 'ro' });
+    expect(m.editors.begin(0, 0, { kind: 'api' })).toBe(false);
+    expect(m.editors.begin(0, 5, { kind: 'api' })).toBe(true);
+  });
+
+  it('initialOf gives the text the editor opens with', () => {
+    const m = mount({ initialOf: (_row, col) => (col.key === 'name' ? '=A1' : undefined) });
+    m.editors.begin(0, 0, { kind: 'f2' });
+    expect(editorEl(m)!.value).toBe('=A1');
+    m.engine.setEditingCell(null);
+    m.editors.begin(0, 1, { kind: 'f2' });
+    expect(editorEl(m)!.value).toBe('0');
   });
 });
 
