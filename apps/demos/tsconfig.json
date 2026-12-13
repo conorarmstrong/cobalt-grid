@@ -20,6 +20,7 @@
       "@cobalt-grid/dom/body-models": ["../../packages/dom/src/body-models.ts"],
       "@cobalt-grid/dom/row-features": ["../../packages/dom/src/features/rows.ts"],
       "@cobalt-grid/dom/gestures": ["../../packages/dom/src/gestures/index.ts"],
+      "@cobalt-grid/dom/touch": ["../../packages/dom/src/gestures/touch.ts"],
       "@cobalt-grid/dom/selection-marks": ["../../packages/dom/src/features/selection-marks.ts"],
       "@cobalt-grid/dom/internal": ["../../packages/dom/src/internal.ts"],
       "@cobalt-grid/dom/header-css": ["../../packages/dom/src/header-css.ts"],
