@@ -1059,6 +1059,12 @@ export class GridEngine<T = Record<string, unknown>> {
     });
   }
 
+  /**
+   * The engine whose undo history this one uses, or null when it has its own. `createTransposedView` sets it
+   * to its source, so the grid that shows the view undoes and redoes the source's steps.
+   */
+  public historySource: GridEngine<any> | null = null;
+
   /** Returns the engine's undo/redo `HistoryManager`. */
   public getHistory(): HistoryManager {
     return this.#history;

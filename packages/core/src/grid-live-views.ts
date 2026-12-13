@@ -117,6 +117,7 @@ export function createTransposedView<T = Record<string, unknown>>(source: GridEn
   view.canRedo = () => source.canRedo();
   view.undo = (isStale) => source.undo(isStale);
   view.redo = (isStale) => source.redo(isStale);
+  view.historySource = source;
   const shape = () => JSON.stringify([fieldsOf().map((c) => c.key), recordsOf().map((r, i) => [r.id, titleOf(r, i, fieldsOf())])]);
   let lastShape = shape();
   let lastRows = source.getState().rawRows;

@@ -213,4 +213,50 @@ describe('a live sideways grid', () => {
     expect(cell(1, 1).textContent).toBe('41');
     view.destroy();
   });
+
+  it('undoes and redoes an edit of the view as a step of the source, from the keyboard and the api', async () => {
+    const source = new GridEngine<Rec>({
+      columns: [
+        { key: 'name', title: 'Name', editable: true },
+        { key: 'qty', title: 'Qty', dataType: 'number', editable: true },
+      ],
+      rows: [
+        { id: 1, name: 'Ann', qty: 3 },
+        { id: 2, name: 'Bo', qty: 5 },
+      ],
+      getRowId: (d) => d.id as number,
+    });
+    const view = createTransposedView(source, { labelColumn: 'name' });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    let api: CobaltGridApi<Rec> | null = null;
+    await act(async () => root.render(<CobaltGrid<Rec> engine={view.engine} onGridReady={(a) => (api = a)} />));
+    live.push({ root, container });
+    const cell = (ri: number, ci: number) => container.querySelector<HTMLElement>(`.cg-body [data-ri="${ri}"] [data-ci="${ci}"]`)!;
+    const edit = async (text: string) => {
+      await act(async () => void (api as unknown as CobaltGridApi<Rec>).startEditing(1, 1));
+      const input = container.querySelector<HTMLInputElement>('.cg-cell-editor')!;
+      await setValue(input, text);
+      await key(input, 'Enter');
+    };
+    const press = (el: Element, init: KeyboardEventInit) => act(async () => void el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })));
+    await edit('41');
+    expect(source.getState().rawRows[0].data.qty).toBe(41);
+    expect((api as unknown as CobaltGridApi<Rec>).canUndo).toBe(true);
+
+    await press(cell(1, 1), { key: 'z', ctrlKey: true });
+    expect(source.getState().rawRows[0].data.qty).toBe(3);
+    expect(cell(1, 1).textContent).toBe('3');
+    expect((api as unknown as CobaltGridApi<Rec>).canRedo).toBe(true);
+
+    await press(cell(1, 1), { key: 'y', ctrlKey: true });
+    expect(source.getState().rawRows[0].data.qty).toBe(41);
+    expect(cell(1, 1).textContent).toBe('41');
+
+    await act(async () => void (api as unknown as CobaltGridApi<Rec>).undo());
+    expect(source.getState().rawRows[0].data.qty).toBe(3);
+    expect(view.engine.getHistory().canUndo()).toBe(false);
+    view.destroy();
+  });
 });

@@ -1528,7 +1528,14 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     [engine, getEvaluatedValue, options.enableFormulas, sheet, stable, takeEngine]
   );
 
+  // A transposed view has no steps of its own. Its edits are steps of its source, which it undoes and redoes.
+  const shared = engine.historySource;
+
   const undo = useCallback(() => {
+    if (shared) {
+      shared.undo((m, entry) => entry.stamp !== undefined && shared.changedExternallySince(m.rowId, m.colKey, entry.stamp));
+      return;
+    }
     const refused = new Set<CellMutation>();
     const entry = history.undo(leaveOutRefused('undo', refused), true);
     if (!entry) return;
@@ -1566,9 +1573,13 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     if (entry.mutations.length > 0) notifyChanged(entry.mutations, 'undo');
     history.emitApplied('undo', entry);
     engine.notifyHistoryEvent('undo', entry);
-  }, [applyRowChanges, audit, engine, history, leaveOutRefused, notifyChanged, reportDropped, runValidation, trackUnreadable]);
+  }, [applyRowChanges, audit, engine, history, leaveOutRefused, notifyChanged, reportDropped, runValidation, shared, trackUnreadable]);
 
   const redo = useCallback(() => {
+    if (shared) {
+      shared.redo((m, entry) => entry.stamp !== undefined && shared.changedExternallySince(m.rowId, m.colKey, entry.stamp));
+      return;
+    }
     const refused = new Set<CellMutation>();
     const entry = history.redo(leaveOutRefused('redo', refused), true);
     if (!entry) return;
@@ -1603,7 +1614,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     if (entry.mutations.length > 0) notifyChanged(entry.mutations, 'redo');
     history.emitApplied('redo', entry);
     engine.notifyHistoryEvent('redo', entry);
-  }, [applyRowChanges, audit, engine, history, leaveOutRefused, notifyChanged, reportDropped, runValidation, trackUnreadable]);
+  }, [applyRowChanges, audit, engine, history, leaveOutRefused, notifyChanged, reportDropped, runValidation, shared, trackUnreadable]);
 
   const pushUndoAction = useCallback(
     (label: string, action: HistoryAction): HistoryEntry => engine.pushUndoAction(label, action),
@@ -1645,8 +1656,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     undo,
     redo,
     pushUndoAction,
-    canUndo: history.canUndo(),
-    canRedo: history.canRedo(),
+    canUndo: (shared ?? engine).canUndo(),
+    canRedo: (shared ?? engine).canRedo(),
     formulaSeen: formulaSeenRef,
     rowDataTick: (row) => (stable ? sheet.rowVersion(row.id) : formulaEngine ? state.dataVersion : -1),
   };
