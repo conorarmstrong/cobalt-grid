@@ -235,7 +235,7 @@ describe('SseTransport', () => {
     const { log, handlers } = recorder();
     t.subscribe(5, handlers, { clientId: 'c' });
     const es = FakeEventSource.all[0];
-    expect(es.url).toBe('https://x.test/grid/tables/orders/events?since=5&token=a%20b');
+    expect(es.url).toBe('https://x.test/grid/tables/orders/events?since=5&token=a%20b&clientId=c');
     es.onopen?.({});
     es.emit('change', change(6));
     es.emit('heartbeat', { type: 'heartbeat', seq: 6 });

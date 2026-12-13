@@ -24,6 +24,8 @@ import type {
   ServerPresence,
   TableColumn,
   TableInfo,
+  ViewportWindow,
+  WirePivot,
   WireScalar,
   WireValues,
 } from './protocol.js';
@@ -133,6 +135,14 @@ interface Inflight {
 export interface ServerDataSourceOptions {
   blockSize?: number;
   maxCachedBlocks?: number;
+  /**
+   * Tell the server which rows are in view, when it has `features.viewport`, so it sends only the
+   * changes those rows need. Blocks that leave the window are marked stale, because no change
+   * reaches them, and fetch again when they are next in view. Ignored by a server without the feature.
+   */
+  viewport?: boolean;
+  /** Milliseconds to wait for more blocks before the window is sent, with `viewport`. Default 50. */
+  viewportDelayMs?: number;
 }
 
 let keyCounter = 0;
@@ -229,6 +239,19 @@ export class SyncClient<T = Record<string, unknown>> {
     group: [] as string[],
     /** Columns that group aggregates are computed from. */
     aggregated: new Set<string>(),
+    /** The rows on show are a pivot, which any change to the table can alter. */
+    pivot: false,
+  };
+  /** The window sent to the server with `viewport`, and what is waiting to be sent. */
+  #vp = {
+    on: false,
+    delay: 50,
+    blockSize: 100,
+    sig: '',
+    want: null as { start: number; end: number; query: Omit<ViewportWindow, 'startRow' | 'endRow'> } | null,
+    sent: null as { first: number; last: number } | null,
+    timer: null as unknown,
+    gen: 0,
   };
   /** Group paths that pushed changes made stale, until the batch ends. */
   #groupStale: unknown[][] = [];
@@ -627,9 +650,18 @@ export class SyncClient<T = Record<string, unknown>> {
   createServerDataSource(options: ServerDataSourceOptions = {}): ServerDataSource<T> {
     const limit = this.#info?.limits.maxBlockSize ?? 100;
     const blockSize = Math.min(options.blockSize ?? 100, limit);
+    this.#vp.on = options.viewport === true;
+    this.#vp.delay = options.viewportDelayMs ?? 50;
+    this.#vp.blockSize = blockSize;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const client = this;
     return {
       blockSize,
       maxCachedBlocks: options.maxCachedBlocks,
+      // Read when the grid asks, because the table information may arrive after the data source is made
+      get pivot() {
+        return client.#info?.features.pivot === true;
+      },
       getRows: async (request: ServerBlockRequest): Promise<ServerBlockResponse<T>> => {
         // Group only when the server says it can. Otherwise ask for flat rows and let the grid cope.
         const grouped = request.groupColumns.length > 0 && this.#info?.features.grouping === true;
@@ -642,7 +674,11 @@ export class SyncClient<T = Record<string, unknown>> {
           search: request.quickSearch.trim() !== '',
           group: grouped ? request.groupColumns.map(String) : [],
           aggregated: new Set(aggregates.map((a) => String(a.colKey))),
+          pivot: false,
         };
+        if (this.#vp.on) this.#watchWindow(request, filters);
+        this.#view.pivot = request.pivot !== undefined;
+        const pivot = request.pivot;
         const res = await this.transport.getBlock({
           type: 'blockRequest',
           table: this.table,
@@ -658,9 +694,27 @@ export class SyncClient<T = Record<string, unknown>> {
           groupColumns: grouped ? request.groupColumns : [],
           ...(grouped ? { groupKeys: (request.groupKeys ?? []) as WireScalar[] } : {}),
           ...(aggregates.length > 0 ? { aggregates: aggregates.map((a) => ({ colKey: String(a.colKey), fn: a.fn })) } : {}),
+          ...(pivot ? { pivot: this.#wirePivot(pivot) } : {}),
         });
         if (!validTotal(res.totalRows)) {
           throw new TransportError('bad_response', 'The server gave a row count that is not a whole number of 0 or more');
+        }
+        if (pivot) {
+          if (!Array.isArray(res.pivotRows) || !Array.isArray(res.pivotColumns)) {
+            throw new TransportError('bad_response', 'The server answered a pivot without pivotRows and pivotColumns');
+          }
+          return {
+            rows: res.pivotRows as unknown as T[],
+            totalRows: res.totalRows,
+            pivotColumns: res.pivotColumns.map((c) => ({
+              key: c.key,
+              title: c.title,
+              ...(c.groupHeader !== undefined ? { groupHeader: c.groupHeader } : {}),
+              valueColumn: c.valueColumn,
+              kind: c.kind,
+              pivotValues: c.pivotValues,
+            })),
+          };
         }
         if (res.groups) {
           return {
@@ -1138,7 +1192,7 @@ export class SyncClient<T = Record<string, unknown>> {
       const info = this.#info!;
       const wait = info.features.longPoll ? info.limits.maxWait : 0;
       try {
-        const reply = await this.transport.getChanges(this.#lastSeq, { wait });
+        const reply = await this.transport.getChanges(this.#lastSeq, this.#vp.on ? { wait, clientId: this.clientId } : { wait });
         if (gen !== this.#followGen) return;
         this.#followBackoff.success();
         this.#setStatus('live');
@@ -1419,6 +1473,8 @@ export class SyncClient<T = Record<string, unknown>> {
     leftover.sort((a, b) => order.get(a)! - order.get(b)!);
     for (const w of leftover) this.#applyEntry(w, own, touched);
     for (const key of touched) this.#refreshRow(key);
+    // The server held back changes outside the window and says what the window shows has moved
+    if (ev.shifted === true && this.mode === 'blocks') this.#invalidateQueued = true;
     if (!own && ev.entries.length > 0) this.#emit({ type: 'remote', event: ev });
   }
 
@@ -1495,6 +1551,7 @@ export class SyncClient<T = Record<string, unknown>> {
    * column. Adds and removes always matter. A move matters only with no sort.
    */
   #applyEntryToBlocks(entry: ChangeEntry, own: boolean): void {
+    if (this.#view.pivot) this.#invalidateQueued = true;
     const row = this.rows.get(entry.key);
     switch (entry.kind) {
       case 'update': {
@@ -1537,6 +1594,84 @@ export class SyncClient<T = Record<string, unknown>> {
         if (this.#view.group.length === 0) this.#invalidateQueued = true;
         break;
     }
+  }
+
+  /**
+   * Note the rows a block request asks for. A moment later, once the grid has asked for all it needs,
+   * the window that covers them goes to the server, which then sends changes for those rows only.
+   */
+  #watchWindow(request: ServerBlockRequest, filters: ReturnType<typeof wireFilters>): void {
+    if (this.#info?.features.viewport !== true || !this.transport.setViewport) return;
+    const vp = this.#vp;
+    const query = {
+      sortModel: request.sortModel.map((s) => ({ colKey: s.colKey, direction: s.direction, ...(s.nullsPosition ? { nullsPosition: s.nullsPosition } : {}) })),
+      filters,
+      quickSearch: request.quickSearch,
+    };
+    const sig = JSON.stringify(query);
+    if (sig !== vp.sig) {
+      // A new sort, filter or search: the grid drops its blocks itself
+      vp.sig = sig;
+      vp.sent = null;
+      vp.want = null;
+    }
+    if (request.groupColumns.length > 0 || request.treePath !== undefined) return;
+    vp.want = vp.want
+      ? { start: Math.min(vp.want.start, request.startRow), end: Math.max(vp.want.end, request.endRow), query }
+      : { start: request.startRow, end: request.endRow, query };
+    if (vp.timer !== null) return;
+    const gen = ++vp.gen;
+    vp.timer = this.#timers.setTimeout(() => {
+      vp.timer = null;
+      if (gen !== vp.gen) return;
+      void this.#sendWindow();
+    }, vp.delay);
+  }
+
+  async #sendWindow(): Promise<void> {
+    const vp = this.#vp;
+    const want = vp.want;
+    const max = this.#info?.limits.maxBlockSize ?? 100;
+    if (!want || !this.transport.setViewport) return;
+    vp.want = null;
+    // A window the server would refuse as too large keeps its last rows, the ones the user is moving to
+    const end = want.end;
+    const start = Math.max(want.start, end - max);
+    try {
+      await this.transport.setViewport({
+        type: 'viewport',
+        table: this.table,
+        clientId: this.clientId,
+        window: { startRow: start, endRow: end, ...want.query },
+      });
+    } catch {
+      // Without a viewport the server sends every change, which is always correct
+      return;
+    }
+    const first = Math.floor(start / vp.blockSize);
+    const last = Math.floor((end - 1) / vp.blockSize);
+    const old = vp.sent;
+    vp.sent = { first, last };
+    if (!old) return;
+    // Blocks the server no longer watches get no changes, so they refetch when next in view
+    const lost: number[] = [];
+    for (let b = old.first; b <= old.last; b++) if (b < first || b > last) lost.push(b);
+    if (lost.length > 0) this.#adapter?.markBlocksStale(lost);
+  }
+
+  /** A grid's pivot request as the wire has it. Only the functions the protocol knows are sent. */
+  #wirePivot(p: NonNullable<ServerBlockRequest['pivot']>): WirePivot {
+    const valueColumns = p.valueColumns.filter((v): v is typeof v & { fn: 'sum' | 'avg' | 'min' | 'max' | 'count' } => this.#canAggregate(String(v.colKey), v.fn));
+    if (valueColumns.length !== p.valueColumns.length) {
+      throw new TransportError('bad_request', 'A pivot over the wire can sum, average, count, and find the smallest and largest values');
+    }
+    return {
+      rowColumns: p.rowColumns.map(String),
+      pivotColumns: p.pivotColumns.map(String),
+      valueColumns: valueColumns.map((v) => ({ colKey: String(v.colKey), fn: v.fn })),
+      ...(p.rowTotals ? { rowTotals: true } : {}),
+      sortColumns: p.sortColumns,
+    };
   }
 
   /** Can the server compute `fn` over this column? Mirrors the aggregate rules in docs/PROTOCOL.md. */

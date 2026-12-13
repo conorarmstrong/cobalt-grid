@@ -102,6 +102,8 @@ curl -N 'localhost:3000/tables/orders/events?since=0'
 | WebSocket with the `cobalt-grid.v1` subprotocol | `src/server.js` |
 | Conformance fixture and reset endpoint | `src/tables.js`, `src/server.js` |
 | Server-side grouping with `GROUP BY` and aggregates (`features.grouping` is `true`) | `src/query.js`, `src/store.js` |
+| Server-side pivot, grouped and aggregated in SQL (`features.pivot` is `true`) | `src/pivot.js`, `src/store.js` |
+| Viewports, which narrow pushed changes to the rows a client has on show (`features.viewport` is `true`) | `src/store.js`, `src/server.js` |
 | Authentication, per table, row and column authorisation, per-caller events | `src/policy.js`, `src/store.js`, `src/server.js` |
 | Single-use stream tokens, rate limits | `src/limits.js`, `src/server.js` |
 | Presence over HTTP, SSE and WebSocket, 30 second expiry, filtered by row and column access | `src/presence.js`, `src/server.js` |

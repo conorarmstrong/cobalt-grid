@@ -2,7 +2,7 @@
 // Minimal in-memory reference server for docs/PROTOCOL.md, HTTP polling binding only.
 // It serves the conformance fixture table and nothing else. It is a test aid, not production code.
 //
-//   node reference-server.mjs [--port 8080] [--mode <name>] [--regex] [--no-grouping] [--presence]
+//   node reference-server.mjs [--port 8080] [--mode <name>] [--regex] [--no-grouping] [--no-viewport] [--no-pivot] [--presence]
 //
 // Broken modes, each one breaks a rule on purpose so the kit can be shown to catch it:
 //   ignore-versions   never rejects with version_conflict
@@ -13,12 +13,14 @@
 //   reuse-keys        a removed key can be added again
 //   stale-long-poll   a held long poll that a reset overtakes still answers changes
 //   groups-ignore-filters   group counts ignore the filters and search
+//   viewport-narrows-own    a client's own changes are narrowed to its window too
+//   pivot-zero-cells        a pivot cell with no rows holds 0 and not null
 
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export const MODES = ['ignore-versions', 'replay-twice', 'reject-bumps-seq', 'nulls-first', 'reset-keeps-seq', 'reuse-keys', 'stale-long-poll', 'groups-ignore-filters', 'presence-echoes-caller', 'presence-trusts-user'];
+export const MODES = ['ignore-versions', 'replay-twice', 'reject-bumps-seq', 'nulls-first', 'reset-keeps-seq', 'reuse-keys', 'stale-long-poll', 'groups-ignore-filters', 'presence-echoes-caller', 'presence-trusts-user', 'viewport-narrows-own', 'pivot-zero-cells'];
 
 const TABLE = 'cg_conformance';
 // Operators, aggregates and limits come from protocol-tables.json. The engine below stays separate from the example servers.
@@ -113,7 +115,7 @@ const fullValues = (v) => Object.fromEntries(COLUMNS.map((c) => [c.key, v[c.key]
 
 // ---------- the server ----------
 
-export function createReferenceServer({ mode = null, regex = false, grouping = true, presence = false } = {}) {
+export function createReferenceServer({ mode = null, regex = false, grouping = true, viewport = true, pivot = true, presence = false } = {}) {
   if (mode !== null && !MODES.includes(mode)) throw new Error(`Unknown mode ${mode}`);
 
   const state = {
@@ -126,8 +128,9 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
     nextKey: 9000,
     waiters: new Set(),
     presence: new Map(), // clientId -> { msg, expires }
+    viewports: new Map(), // clientId -> { window, keys, total, seq }
   };
-  const features = { longPoll: true, sse: false, websocket: false, presence, regex, grouping };
+  const features = { longPoll: true, sse: false, websocket: false, presence, regex, grouping, viewport, pivot };
 
   // ----- reading -----
 
@@ -198,6 +201,121 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
 
   const textForm = (v) => (isEmpty(v) ? null : fold(String(v)));
 
+  // ----- pivot -----
+
+  const MAX_PIVOT_COLUMNS = 500;
+  const tupleKey = (t) => JSON.stringify(t);
+  const label = (v) => (v === null ? '(Blank)' : String(v));
+  const cmpScalar = (a, b) => {
+    const x = typeof a === 'string' ? fold(a) : a;
+    const y = typeof b === 'string' ? fold(b) : b;
+    return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0;
+  };
+  function cmpTuples(a, b, dir = 1) {
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] === b[i]) continue;
+      if (a[i] === null) return 1;
+      if (b[i] === null) return -1;
+      const c = cmpScalar(a[i], b[i]);
+      if (c) return c * dir;
+    }
+    return 0;
+  }
+
+  function pivotBlock(body, table, rows) {
+    if (!features.pivot) throw bad('this server does not support pivots');
+    const p = body.pivot;
+    if (!isObj(p)) throw bad('pivot must be an object');
+    if (body.groupColumns.length || body.groupKeys !== undefined || body.aggregates !== undefined) throw bad('a pivot request has no groupColumns, groupKeys or aggregates');
+    const cols = (list, what) => {
+      if (!Array.isArray(list)) throw bad(`${what} must be an array`);
+      const seen = new Set();
+      return list.map((k) => {
+        const c = typeof k === 'string' ? COL.get(k) : undefined;
+        if (!c) throw bad(`${what} names an unknown column`);
+        if (seen.has(k)) throw bad(`${what} repeats a column`);
+        seen.add(k);
+        return c;
+      });
+    };
+    const rowCols = cols(p.rowColumns, 'rowColumns');
+    const pivotCols = cols(p.pivotColumns, 'pivotColumns');
+    if (!Array.isArray(p.valueColumns) || p.valueColumns.length === 0) throw bad('valueColumns must have at least one item');
+    const seenV = new Set();
+    const values = p.valueColumns.map((v) => {
+      const c = isObj(v) && typeof v.colKey === 'string' ? COL.get(v.colKey) : undefined;
+      const allowed = isObj(v) ? AGG_TYPES[v.fn] : undefined;
+      if (!c || !allowed || !allowed.includes(c.type)) throw bad('bad valueColumns item');
+      if (seenV.has(`${c.key}\0${v.fn}`)) throw bad('a column and function may appear once in valueColumns');
+      seenV.add(`${c.key}\0${v.fn}`);
+      return { col: c, fn: v.fn };
+    });
+    if (p.rowTotals !== undefined && typeof p.rowTotals !== 'boolean') throw bad('rowTotals must be a boolean');
+    if (p.sortColumns !== undefined && p.sortColumns !== 'asc' && p.sortColumns !== 'desc') throw bad('sortColumns must be asc or desc');
+    const cellOf = (r, c) => (isEmpty(r.values[c.key]) ? null : r.values[c.key]);
+    const aggs = (list) => values.map((v) => aggregate(list, { colKey: v.col.key, fn: v.fn }));
+    const byRow = new Map();
+    for (const r of rows) {
+      const tuple = rowCols.map((c) => cellOf(r, c));
+      const id = tupleKey(tuple);
+      if (!byRow.has(id)) byRow.set(id, { tuple, rows: [] });
+      byRow.get(id).rows.push(r);
+    }
+    const tuples = new Map();
+    for (const r of rows) {
+      const t = pivotCols.map((c) => cellOf(r, c));
+      tuples.set(tupleKey(t), t);
+    }
+    const ordered = [...tuples.values()].sort((a, b) => cmpTuples(a, b, p.sortColumns === 'desc' ? -1 : 1));
+    const extra = p.rowTotals ? values.length : 0;
+    if (ordered.length * values.length + extra > MAX_PIVOT_COLUMNS) throw new RequestError(413, 'too_large', 'the pivot would make too many columns');
+    const pivotColumns = [];
+    const keyOf = new Map();
+    for (const t of ordered) {
+      values.forEach((v, vi) => {
+        const key = `pv:${tupleKey(t)}:${v.col.key}:${v.fn}`;
+        keyOf.set(`${tupleKey(t)}\0${vi}`, key);
+        const shown = pivotCols.length === 0 ? 'All' : t.map(label).join(' / ');
+        pivotColumns.push({ key, title: values.length > 1 ? `${shown} (${v.col.key})` : shown, groupHeader: pivotCols.length === 0 ? 'All' : t.map(label), valueColumn: v.col.key, fn: v.fn, kind: 'value', pivotValues: t });
+      });
+    }
+    if (p.rowTotals) {
+      values.forEach((v, vi) => {
+        const key = `pv:total:${v.col.key}:${v.fn}`;
+        keyOf.set(`total\0${vi}`, key);
+        pivotColumns.push({ key, title: `Total ${v.col.key}`, valueColumn: v.col.key, fn: v.fn, kind: 'total', pivotValues: [] });
+      });
+    }
+    let out = [...byRow.values()].map(({ tuple, rows: inRow }) => {
+      const row = { tuple, values: Object.fromEntries(rowCols.map((c, i) => [c.key, tuple[i]])) };
+      for (const col of pivotColumns) row.values[col.key] = mode === 'pivot-zero-cells' ? 0 : null;
+      const inCells = new Map();
+      for (const r of inRow) {
+        const id = tupleKey(pivotCols.map((c) => cellOf(r, c)));
+        if (!inCells.has(id)) inCells.set(id, []);
+        inCells.get(id).push(r);
+      }
+      for (const [id, list] of inCells) aggs(list).forEach((v, vi) => (row.values[keyOf.get(`${id}\0${vi}`)] = v));
+      if (p.rowTotals) aggs(inRow).forEach((v, vi) => (row.values[keyOf.get(`total\0${vi}`)] = v));
+      return row;
+    });
+    const generated = new Set(pivotColumns.map((c) => c.key));
+    const rowKeys = new Set(rowCols.map((c) => c.key));
+    for (const s of body.sortModel) {
+      if (!rowKeys.has(s.colKey) && !generated.has(s.colKey)) throw bad('a pivot can be sorted by a row column or a column it makes');
+    }
+    out.sort((x, y) => {
+      for (const s of body.sortModel) {
+        const c = cmpTuples([x.values[s.colKey] ?? null], [y.values[s.colKey] ?? null], s.direction === 'desc' ? -1 : 1);
+        if (c) return c;
+      }
+      return cmpTuples(x.tuple, y.tuple);
+    });
+    const total = out.length;
+    out = out.slice(body.startRow, body.endRow);
+    return { type: 'blockResponse', table, startRow: body.startRow, endRow: body.endRow, totalRows: total, seq: state.seq, rows: [], pivotRows: out.map((r) => r.values), pivotColumns };
+  }
+
   function readBlock(body, table) {
     if (!isObj(body)) throw bad('body must be a JSON object');
     if (body.type !== 'blockRequest') throw bad('type must be blockRequest');
@@ -208,7 +326,8 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
       throw bad('sortModel, filters, quickSearch and groupColumns are required');
     }
     for (const s of body.sortModel) {
-      if (!isObj(s) || !COL.get(s.colKey)?.sortable) throw bad('unknown or unsortable column in sortModel');
+      // A pivot can also be sorted by the columns it makes, which it checks itself
+      if (!isObj(s) || (!COL.get(s.colKey)?.sortable && !(body.pivot !== undefined && typeof s.colKey === 'string'))) throw bad('unknown or unsortable column in sortModel');
       if (s.direction !== 'asc' && s.direction !== 'desc') throw bad('direction must be asc or desc');
       if (s.nullsPosition !== undefined && s.nullsPosition !== 'first' && s.nullsPosition !== 'last') throw bad('nullsPosition must be first or last');
     }
@@ -246,6 +365,7 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
       const texts = searchCols.map((k) => textForm(r.values[k])).filter((t) => t !== null);
       return tokens.every((t) => texts.some((x) => x.includes(t)));
     };
+    if (body.pivot !== undefined) return pivotBlock(body, table, list.filter(({ r }) => inScope(r)).map(({ r }) => r));
     const grouped = body.groupColumns.length > 0;
     if (!(grouped && mode === 'groups-ignore-filters')) list = list.filter(({ r }) => inScope(r));
     const groupVal = (r, col) => (isEmpty(r.values[col]) ? null : r.values[col]);
@@ -514,11 +634,44 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
     return Number(v);
   }
 
-  function changesReply(table, since, limit) {
+  // ----- viewport -----
+
+  const windowBlock = (window, table) => readBlock({ type: 'blockRequest', table, groupColumns: [], ...window }, table);
+
+  function setViewport(body, table) {
+    if (!features.viewport) throw bad('this server does not support viewports');
+    if (!isObj(body) || body.type !== 'viewport') throw bad('type must be viewport');
+    if (body.table !== table) throw bad('table in body does not match the path');
+    if (typeof body.clientId !== 'string' || !ID.test(body.clientId)) throw bad('clientId is not valid');
+    if (body.window === null) {
+      state.viewports.delete(body.clientId);
+      return { type: 'viewportAck', table, clientId: body.clientId, seq: state.seq, window: null };
+    }
+    if (!isObj(body.window)) throw bad('window must be an object or null');
+    const block = windowBlock(body.window, table);
+    state.viewports.set(body.clientId, { window: body.window, keys: block.rows.map((r) => r.key), total: block.totalRows, seq: block.seq });
+    return { type: 'viewportAck', table, clientId: body.clientId, seq: block.seq, window: body.window };
+  }
+
+  // Others' entries for rows outside the window go, the events stay, and `shifted` says the window moved.
+  function scopeEvents(events, clientId, table) {
+    const vp = clientId === undefined ? undefined : state.viewports.get(clientId);
+    if (!vp) return events;
+    const now = windowBlock(vp.window, table);
+    const keys = now.rows.map((r) => r.key);
+    const keep = new Set([...vp.keys, ...keys]);
+    const shifted = now.totalRows !== vp.total || keys.length !== vp.keys.length || keys.some((k, i) => k !== vp.keys[i]);
+    return events.map((e) => {
+      if (e.seq <= vp.seq || (e.clientId === clientId && mode !== 'viewport-narrows-own')) return e;
+      return { ...e, entries: e.entries.filter((en) => keep.has(en.key)), ...(shifted ? { shifted: true } : {}) };
+    });
+  }
+
+  function changesReply(table, since, limit, clientId) {
     if (since > state.seq) return { type: 'reset', table, seq: state.seq, reason: 'ahead' };
     if (since < state.retainedFrom) return { type: 'reset', table, seq: state.seq, reason: 'expired' };
     const after = state.history.filter((e) => e.seq > since);
-    const events = after.slice(0, limit);
+    const events = scopeEvents(after.slice(0, limit), clientId, table);
     return { type: 'changes', table, since, seq: events.length ? events[events.length - 1].seq : since, events, hasMore: after.length > events.length };
   }
 
@@ -627,6 +780,7 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
         state.removed = new Set();
         state.results = new Map();
         state.presence = new Map();
+        state.viewports = new Map();
         wake();
         return send(res, 200, { type: 'resetDone', table: TABLE, seq: state.seq });
       }
@@ -650,23 +804,29 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
         if (req.method !== 'POST') throw methodError('POST');
         return send(res, 200, mutate(await parseJsonBody(req), table));
       }
+      if (sub === 'viewport') {
+        if (req.method !== 'POST') throw methodError('POST');
+        return send(res, 200, setViewport(await parseJsonBody(req), table));
+      }
       if (sub === 'changes') {
         if (req.method !== 'GET') throw methodError('GET');
         const q = url.searchParams;
+        const clientId = q.get('clientId') ?? undefined;
+        if (clientId !== undefined && !ID.test(clientId)) throw bad('clientId is not valid');
         const since = intParam(q, 'since', 0);
         const wait = Math.min(intParam(q, 'wait', 0, 0), LIMITS.maxWait);
         const limit = Math.min(intParam(q, 'limit', 1, LIMITS.maxChanges), LIMITS.maxChanges);
-        const first = changesReply(table, since, limit);
+        const first = changesReply(table, since, limit, clientId);
         if (wait === 0 || first.type === 'reset' || first.events.length > 0) return send(res, 200, first);
         const finish = () => {
           clearTimeout(timer);
           state.waiters.delete(check);
           if (res.writableEnded) return;
           if (mode === 'stale-long-poll') send(res, 200, { type: 'changes', table, since, seq: since, events: [], hasMore: false });
-          else send(res, 200, changesReply(table, since, limit));
+          else send(res, 200, changesReply(table, since, limit, clientId));
         };
         const check = () => {
-          const r = changesReply(table, since, limit);
+          const r = changesReply(table, since, limit, clientId);
           if (r.type === 'reset' || r.events.length > 0) finish();
         };
         const timer = setTimeout(finish, wait * 1000);
@@ -698,7 +858,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
   const port = Number(arg('--port') ?? 8080);
   const mode = arg('--mode') ?? null;
-  const server = createReferenceServer({ mode, regex: argv.includes('--regex'), grouping: !argv.includes('--no-grouping'), presence: argv.includes('--presence') });
+  const server = createReferenceServer({ mode, regex: argv.includes('--regex'), grouping: !argv.includes('--no-grouping'), viewport: !argv.includes('--no-viewport'), pivot: !argv.includes('--no-pivot'), presence: argv.includes('--presence') });
   server.listen(port, () => {
     console.log(`Reference server on http://localhost:${port}${mode ? ` (broken mode: ${mode})` : ''}`);
   });

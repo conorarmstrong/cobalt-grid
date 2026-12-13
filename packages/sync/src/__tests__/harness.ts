@@ -10,6 +10,8 @@ import type {
   MutationResult,
   ResetReply,
   TableInfo,
+  ViewportAck,
+  ViewportMessage,
 } from '../protocol.js';
 import type { ChangesOptions, PushHandlers, PushSubscription, Transport } from '../transport.js';
 import { ReferenceServer, RequestError, type ReferenceServerOptions } from './reference-server.js';
@@ -30,6 +32,8 @@ export class FakeTransport implements Transport {
   mutations: Mutation[] = [];
   changeRequests: number[] = [];
   blockRequests: BlockRequest[] = [];
+  viewportMessages: ViewportMessage[] = [];
+  changeClientIds: Array<string | undefined> = [];
   subscribeCalls: number[] = [];
   /** Return an error to fail the next mutation call with it, or null to let it through. */
   mutationFault: (n: number, m: Mutation) => Error | null = () => null;
@@ -100,7 +104,17 @@ export class FakeTransport implements Transport {
     if (err) throw err;
     const override = this.changesOverride?.(since);
     if (override) return override;
-    return this.server.changes(since, options.limit);
+    this.changeClientIds.push(options.clientId);
+    return this.server.changes(since, options.limit, options.clientId);
+  }
+
+  async setViewport(message: ViewportMessage): Promise<ViewportAck> {
+    this.viewportMessages.push(structuredClone(message));
+    try {
+      return this.server.setViewport(message);
+    } catch (e) {
+      throw asTransportError(e);
+    }
   }
 
   /** Deliver an event over the push stream. */

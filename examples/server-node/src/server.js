@@ -175,11 +175,19 @@ export function createServer(options = {}) {
     return n;
   }
 
+  // The client id on a changes or events request. Without one, nothing is narrowed to a viewport.
+  function optionalClientId(url) {
+    const id = url.searchParams.get('clientId');
+    if (id === null) return undefined;
+    if (!ID_PATTERN.test(id)) throw badRequest('clientId is not valid');
+    return id;
+  }
+
   // Send every event after `last`, calling send for each. Returns the new last seq, or null after a reset.
-  async function drain(t, acc, last, sendEvent, sendReset) {
+  async function drain(t, acc, last, sendEvent, sendReset, clientId) {
     let cursor = last;
     for (;;) {
-      const r = await store.changesSince(t, cursor, store.limits.maxChanges, acc);
+      const r = await store.changesSince(t, cursor, store.limits.maxChanges, acc, clientId);
       if (r.type === 'reset') {
         sendReset(r);
         return null;
@@ -264,7 +272,8 @@ export function createServer(options = {}) {
     const since = intParam(url, 'since');
     const wait = Math.min(intParam(url, 'wait', { fallback: 0 }), store.limits.maxWait);
     const limit = Math.min(intParam(url, 'limit', { min: 1, fallback: store.limits.maxChanges }), store.limits.maxChanges);
-    const first = await store.changesSince(t, since, limit, acc);
+    const clientId = optionalClientId(url);
+    const first = await store.changesSince(t, since, limit, acc, clientId);
     if (first.type === 'reset' || first.events.length > 0 || wait === 0) {
       sendJson(res, 200, first);
       return;
@@ -284,14 +293,14 @@ export function createServer(options = {}) {
     };
     const check = oneAtATime(async () => {
       if (done) return;
-      const r = await store.changesSince(t, since, limit, acc);
+      const r = await store.changesSince(t, since, limit, acc, clientId);
       if (r.type === 'reset' || r.events.length > 0) finish(r);
     });
     const off = store.onChange((name) => name === t.name && check());
     closers.add(abort);
     timer = setTimeout(async () => {
       try {
-        if (!done) finish(await store.changesSince(t, since, limit, acc));
+        if (!done) finish(await store.changesSince(t, since, limit, acc, clientId));
       } catch (err) {
         if (!done) {
           abort();
@@ -313,6 +322,7 @@ export function createServer(options = {}) {
     } else {
       since = intParam(url, 'since');
     }
+    const clientId = optionalClientId(url);
     res.writeHead(200, {
       ...baseHeaders,
       'Content-Type': 'text/event-stream',
@@ -344,6 +354,7 @@ export function createServer(options = {}) {
           stop();
           res.end();
         },
+        clientId,
       );
     });
     const off = store.onChange((name) => name === t.name && pump());
@@ -413,6 +424,15 @@ export function createServer(options = {}) {
     } else if (action === 'events') {
       checkMethod(req, ['GET']);
       handleSse(req, res, url, t, acc);
+    } else if (action === 'viewport') {
+      checkMethod(req, ['POST']);
+      const body = await readJson(req);
+      if (body.type !== 'viewport') throw badRequest('type must be viewport');
+      if (body.table !== t.name) throw badRequest('table in the body does not match the path');
+      if (typeof body.clientId !== 'string' || !ID_PATTERN.test(body.clientId)) throw badRequest('clientId is required and must be a valid client id');
+      const w = body.window;
+      if (w !== null && !isObject(w)) throw badRequest('window must be an object or null');
+      sendJson(res, 200, await store.setViewport(t, body.clientId, w, acc));
     } else if (action === 'presence') {
       checkMethod(req, ['GET', 'POST']);
       if (req.method === 'GET') {
@@ -559,10 +579,11 @@ export function createServer(options = {}) {
 
   function handleSocket(ws, t, acc, address) {
     let last = null;
+    let clientId;
     const send = (msg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg));
     const pump = oneAtATime(async () => {
       if (last === null) return;
-      last = await drain(t, acc, last, send, send);
+      last = await drain(t, acc, last, send, send, clientId);
     });
     const off = store.onChange((name) => name === t.name && pump());
     let offPresence = () => {};
@@ -612,6 +633,7 @@ export function createServer(options = {}) {
           return;
         }
         last = msg.since;
+        clientId = msg.clientId;
         offPresence();
         offPresence = onPresence(t, acc, msg.clientId, send);
         pump();

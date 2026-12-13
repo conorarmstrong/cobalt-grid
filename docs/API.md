@@ -734,7 +734,7 @@ How it works:
 
 Limits:
 - Only rendered cells are measured. A taking-part column that is scrolled out horizontally counts once it has been on screen.
-- Server-side row model grids are not measured.
+- Server-side row model grids are measured too. Rows that have not arrived keep the row height, and a measured row keeps its height when its block leaves the cache and comes back. The scroll range is worked out from the heights known, so it can shift a little as rows are measured. Flat, grouped and paged server-side grids work. A grid with a very large row count does the sum over every row each time rows arrive, so keep it to a few hundred thousand rows.
 - Merged and spanned cells are not measured.
 - Cells with a custom renderer are measured by their first element, so the renderer should let that element size itself.
 
@@ -1945,7 +1945,7 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 | `setRowOverscan` | `(overscan: number \| 'all') => void` | Sets how many rows are drawn beyond the visible ones. The React grid calls it for `rowOverscan`. |
 | `getRowOverscan` | `() => number` | The rows drawn beyond the visible ones. Infinite when every row is drawn. |
 | `getRowHeightOverrides` | `() => ReadonlyMap<RowId, number>` | The heights set with `setRowHeight`. |
-| `pinRows` | `(rowIds: RowId[], position: 'top' \| 'bottom' \| null) => number` | Pins rows, or with `null` unpins them. Returns how many changed. Rows keep the order they were pinned in. Does nothing for rows from a server. |
+| `pinRows` | `(rowIds: RowId[], position: 'top' \| 'bottom' \| null) => number` | Pins rows, or with `null` unpins them. Returns how many changed. Rows keep the order they were pinned in. With server-side rows only a row that has loaded can be pinned, and the pinned row is a copy: the row stays in its place in the result. |
 | `getPinnedRowIds` | `() => ReadonlyMap<RowId, 'top' \| 'bottom'>` | The rows pinned with `pinRows`. |
 | `getRowPin` | `(rowId: RowId) => 'top' \| 'bottom' \| undefined` | Where a row is pinned by `pinRows` or by `setPinSelectedRows`. |
 | `setPinSelectedRows` | `(position: 'top' \| 'bottom' \| null) => void` | Keeps selected rows pinned while they are selected. Every selection change then works the rows out again, so on a very large grid it costs a pass over the rows each time. The React grid calls it for `pinSelectedRows`. |
@@ -2159,6 +2159,7 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | `updateServerRow` | `(rowId: RowId, patch: Partial<T>) => boolean` | Merges `patch` into a loaded row, found by key, without a refetch. Returns `false` when no cached block holds the row. |
 | `markServerBlocksStale` | `(blocks?: number[]) => void` | Marks cached blocks stale, all of them when `blocks` is omitted. Their old rows stay on screen. Stale blocks in view refetch at once and the rest when next in view. The scroll position is kept. A failed refetch keeps the old rows and the stale mark. |
 | `markServerGroupsStale` | `(paths?: unknown[][]) => void` | Server-side grouping. Marks the group levels on the path of each given row stale. A path is the row's group values, outermost group column first. Every level from the outermost to the rows of the innermost group is marked. With no paths, every level is marked. Stale levels keep their old rows and refetch when in view. |
+| `refreshServerBranch` | `(path: unknown[]) => void` | Server-side grouping or tree data. Refetches one branch. `path` is the group values, or the row ids for tree data, down to the group or row, outermost first. The levels under it, its own rows included, and the levels above it, whose count and totals can change, are marked stale. Branches beside it keep their rows. Stale levels in view refetch at once and keep their old rows on show until the new ones arrive. A closed branch refetches when it is next opened. An empty path marks every level. It also clears the data source's `cache`. |
 | `setServerTotalRows` | `(total: number) => void` | Corrects the total row count and drops blocks that start past it. Every block response also sets the total. |
 | `getServerSideInfo` | `() => { blockSize: number; cachedBlocks: number; pendingBlocks: number; staleBlocks: number }` | Cache statistics. |
 | `isServerSide` | `() => boolean` | Whether a data source was supplied. |
@@ -2311,9 +2312,9 @@ Pass a `ServerDataSource` as the `serverSide` option. The grid then keeps no cli
 
 | Type | Fields |
 | --- | --- |
-| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), `keepPreviousRows?: boolean`, `tree?: ServerTreeOptions<T>`, `paging?: 'page' \| 'cursor'`, `cacheTtl?: number`, `cache?: ServerBlockCache<T>`, `levels?: ServerLevelOptions[]`, `customAggregates?: boolean`, `onLoadError?: (error: ServerLoadError) => void`, and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). `getRowIds?: (query) => Promise<RowId[]>` lets select-all cover rows not loaded yet: it resolves with the id of every row that passes the query, which has the fields of `ServerBlockRequest` without `startRow` and `endRow`. With `selectAllScope: 'all'` its filters and search are empty. It is not called for server-side groups or when `selectAllScope` is `'page'`. If it fails, the rows loaded stay selected. |
-| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]` (one condition each), `compoundFilter?: CompoundFilter \| null`, `quickSearch: string`, `groupColumns: ColumnKey[]`, for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`, with `paging` the fields `page?: number`, `pageSize?: number` and `cursor?: unknown`, and with `tree` the field `treePath?: RowId[]`. |
-| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, `nextCursor?: unknown`, `grandTotal?: Record<ColumnKey, unknown>`, and for a group level `groups?: ServerGroup[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
+| `ServerDataSource<T>` | `getRows: (request: ServerBlockRequest) => Promise<ServerBlockResponse<T>>`, `blockSize?: number` (default 100), `maxCachedBlocks?: number` (default 20), `keepPreviousRows?: boolean`, `tree?: ServerTreeOptions<T>`, `paging?: 'page' \| 'cursor'`, `cacheTtl?: number`, `cache?: ServerBlockCache<T>`, `loadAhead?: number`, `maxConcurrentRequests?: number`, `requestDelay?: number`, `viewport?: ServerViewportSource<T>`, `pivot?: boolean`, `levels?: ServerLevelOptions[]`, `customAggregates?: boolean`, `onLoadError?: (error: ServerLoadError) => void`, and to allow edits `updateRows?`, `addRows?`, `removeRows?` and `onEditError?`. See [Editing server-side rows](#editing-server-side-rows). `getRowIds?: (query) => Promise<RowId[]>` lets select-all cover rows not loaded yet: it resolves with the id of every row that passes the query, which has the fields of `ServerBlockRequest` without `startRow` and `endRow`. With `selectAllScope: 'all'` its filters and search are empty. It is not called for server-side groups or when `selectAllScope` is `'page'`. If it fails, the rows loaded stay selected. |
+| `ServerBlockRequest` | `startRow: number` (inclusive), `endRow: number` (exclusive, `startRow + blockSize`), `sortModel: SortModelItem[]`, `filters: ColumnFilter[]` (one condition each), `compoundFilter?: CompoundFilter \| null`, `quickSearch: string`, `groupColumns: ColumnKey[]`, for server-side grouping `groupKeys?: unknown[]` and `aggregates?: ServerAggregate[]`, with `paging` the fields `page?: number`, `pageSize?: number` and `cursor?: unknown`, and with `tree` the field `treePath?: RowId[]`, and with `pivot` the field `pivot?: ServerPivotRequest`. |
+| `ServerBlockResponse<T>` | `rows: T[]`, `totalRows?: number`, `hasMore?: boolean`, `nextCursor?: unknown`, `grandTotal?: Record<ColumnKey, unknown>`, for a group level `groups?: ServerGroup[]`, and for a pivot `pivotColumns?: ServerPivotColumn[]`. Leave out `totalRows` when the server cannot count. See [Unknown total](#unknown-total). |
 | `ServerGroup` | `key: unknown` (`null` for empty cells), `count: number`, `aggregates?: Record<ColumnKey, unknown>`. |
 | `ServerAggregate` | `colKey: ColumnKey`, `fn: 'sum' \| 'avg' \| 'min' \| 'max' \| 'count'`, and with `customAggregates` also `'first' \| 'last' \| 'distinctCount' \| 'custom'`. |
 
@@ -2326,6 +2327,10 @@ Behaviour to know:
 - A rejected `getRows` shows the error overlay with a Retry button and leaves the cache unchanged.
 - `keepPreviousRows: true` on the data source keeps the rows of the last query on show while a new sort, filter, search or refresh loads, in place of loading rows. They are dropped when every block asked for first under the new query has arrived. A failed load keeps them, with the error overlay, and a retry works as usual. An answer to a query that was replaced is discarded as always. While they show, `state.serverSide.showingPrevious` is `true`, the viewport has `aria-busy` and the data attribute `data-cg-previous`, and the rows cannot be edited. Flat grids only: with group columns the loading rows show as before. The engine methods `setQuery(query)`, `getGrandTotal()`, `isShowingPrevious()`, `getPreviousRow(index)` and `getPreviousBlocks()` back it.
 - Cache. `cacheTtl` is the time in milliseconds a loaded block is trusted. An older block keeps showing and is fetched again when it is next in view, as a stale block is. `cache` is a `ServerBlockCache` that keeps responses outside the grid. It is asked first for each block, by a key made from the whole request, so a block seen under the same sort and filter is not asked for again, even after the query changed and came back. A block that is stale, or fetched after `refreshServerSide()`, skips the lookup, and the response is kept either way. `refreshServerSide()` also calls `cache.clear()` when it exists. `createServerCache({ ttl?, maxEntries? })` is a cache in memory, with a lifetime in milliseconds for each entry and a limit of 200 entries by default, the least recently used going first. A cache must not be shared between data sources that serve different data. An answer from the cache for a query that has since changed is discarded like any other.
+- Load ahead and request limits, for flat grids without `paging`. `loadAhead` is a number of blocks to fetch past the rows in view, in the direction of the scroll: down while the viewport moves down, up while it moves up. It stops at the last block once the total is known. `maxConcurrentRequests` is the most blocks asked for at once. Blocks over the limit wait, those in view going first, and go out as earlier requests finish. `requestDelay` is a number of milliseconds to wait after the viewport moves before asking for blocks it has not asked for yet. A fast scroll then sends one request at the end, for the rows it stops on. The first blocks of a sort, filter or search are never held back. All three are off by default.
+- Pinned rows. `pinnedTopRows` and `pinnedBottomRows` work as they do for client rows, and so does the grand total row. `pinRows` pins a row that has loaded. The pinned row is a copy in the pinned zone, taken when it was pinned, and the row stays in its place in the result. A pinned row is kept when its block leaves the cache.
+- Detail rows. With `masterDetail` a flat server-side grid puts a detail row under each open master row, and the rows after it move down. The row a position on screen shows is its position less the detail rows above it, and the grid works out which blocks to ask for from that. An open master row is remembered by id, so its detail row stays when its block leaves the cache. A new sort, filter or search keeps the ids that are open and shows their detail rows as the master rows arrive. Detail rows are not drawn under server-side groups, trees or pages.
+- Automatic row height works with server-side rows. See [automatic row height](#automatic-row-height). `getRowHeight` and a row's own `height` also apply to the rows that have arrived.
 - `levels` sets `blockSize` and `maxCachedBlocks` for each level of server-side groups. Index 0 is the outermost groups, and the index after the last group column is the rows. A level left out uses the data source's own values.
 - `onLoadError(params)` on the data source is called for each failed load of the query now in use. `params` is a `ServerLoadError`: `error` (what `getRows` rejected with), `message`, `startRow` and `endRow` (the rows in view that were being loaded), `query` (the sort, filter and search it was asked under) and `retry()`. `retry` asks for the same rows again, and does nothing once the query or the data source has changed. A failure that answers an old query or an old data source is not reported. A callback that throws is ignored.
 - Row ids come from `getRowId(data, index)` when it is set, where `index` is the position in the whole result set. Otherwise they come from the record's `id` property, or `ssrm-<index>` when it has none. With `strictRowKeys`, a block with a missing key, or a key repeated inside the block, fails to load and shows the error overlay.
@@ -2350,6 +2355,10 @@ Give the data source `updateRows`, `addRows` or `removeRows` and the grid sends 
 | `ServerRowChange<T>` | `id: RowId`, `changes: Record<ColumnKey, unknown>` (the new value of each edited cell, by column key), `row: T` (the row as shown, with the edit applied). |
 | `ServerEditResult` | `rejected?: ServerRefusal[]`, `totalRows?: number` (for `addRows` and `removeRows`, the new row count). |
 | `ServerRefusal` | `id: RowId`, `colKey?: ColumnKey` (leave out to refuse every edited cell of the row), `message: string`, `code?: string`, `value?: unknown` (what the cell goes back to). |
+| `ServerPivotRequest` | `rowColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, fn }>`, `rowTotals?: boolean` and `sortColumns: 'asc' \| 'desc'`. The pivot the grid asks the server for. See [Server-side pivot](#server-side-pivot). |
+| `ServerPivotColumn` | A column the server made: `key`, `title`, `groupHeader?`, `valueColumn`, `kind?: 'value' \| 'total'` and `pivotValues?`. Sent in `ServerBlockResponse.pivotColumns`. |
+| `ServerViewportSource<T>` | `setViewport(request: ServerBlockRequest): void` and `connect(receive: (push: ServerViewportPush<T>) => void): (() => void) \| void`. See [Viewport row model](#viewport-row-model). |
+| `ServerViewportPush<T>` | `startRow: number`, `rows: T[]`, `totalRows?: number` and `grandTotal?`. Rows the server sends for the window. |
 | `ServerBlockCache<T>` | `get(key: string)`, returning a `ServerBlockResponse<T>`, `undefined`, or a promise of either, `set(key: string, response)` and `clear?()`. |
 | `ServerTreeOptions<T>` | `hasChildren: (data: T) => boolean`. |
 | `ServerLevelOptions` | `blockSize?: number`, `maxCachedBlocks?: number`. |
@@ -2374,6 +2383,29 @@ Things to know:
 - Adding and removing rows is not recorded for undo.
 - Server-side groups edit too. A group row, and a totals row, never edit.
 - `@cobalt-grid/sync` is unchanged. It still pushes into the grid through `updateServerRow` and `markServerBlocksStale`.
+
+### Viewport row model
+
+Give the data source a `viewport` and the server sends the rows in view. The grid does not ask for each block. It tells the server which blocks are in view and draws what the server sends.
+
+1. When the grid starts, and again whenever the blocks in view change or go stale, it calls `viewport.setViewport(request)`. `request.startRow` and `request.endRow` are the first row of the first block in view and the last row of the last block, and the rest is the query: sort, filter, search. With `loadAhead` the window is wider.
+2. `viewport.connect(receive)` is called once, when the grid takes the data source. Call `receive({ startRow, rows, totalRows })` for each push. The first push of a window should hold all of its rows and the `totalRows`. A later push can be as small as one row, for a change.
+3. Rows outside the window are dropped from the grid as the window moves, and rows pushed for blocks outside it are ignored. The server should stop sending them. A new sort, filter or search sends the window again.
+4. `connect` can return a function that stops the pushes. The grid calls it when the data source is swapped with `setServerSide`.
+
+`getRows` is still required, because exports with `allFromServer` and `getRowIds` use it. It is not called to fill the grid. The viewport model is for flat grids. With group columns, tree data, `paging` or a pivot the grid asks with `getRows` as before. A stale block, from `markServerBlocksStale` or `cacheTtl`, sends the window again and waits for the server to push it. `@cobalt-grid/sync` does not set `viewport`: its `viewport` option on `createServerDataSource` is the protocol's [viewport](PROTOCOL.md#viewport-optional), which narrows pushed changes and still reads blocks with `getRows`.
+
+### Server-side pivot
+
+Set `pivot: true` on the data source, and turn on the grid's `pivot`, and the server pivots. Every request has `pivot` set, `groupColumns` is empty, and the answer is the pivoted rows, with the columns the pivot made.
+
+- `ServerBlockRequest.pivot` is `{ rowColumns, pivotColumns, valueColumns, rowTotals?, sortColumns }`, taken from `pivot.rowGroupColumns`, `pivot.pivotColumns`, `pivot.valueColumns` (each as `{ colKey, fn }`), `pivot.showRowTotals` and `pivot.sortColumns`. The request also carries the sort, filters and quick search, which apply to the rows before they are pivoted.
+- Answer with one row for each combination of values of `rowColumns`, in `rows`. Each row has the values of `rowColumns` by column key, and a field for each column in `pivotColumns`. `totalRows` is the number of pivoted rows, and blocks page them as usual.
+- Answer with `pivotColumns` in every response: the columns the pivot made, in the order to show them. A `ServerPivotColumn` has a `key`, which is also its field in each row, a `title`, an optional `groupHeader`, the `valueColumn` it works out and `kind: 'total'` for a column that totals across the pivot columns. The grid shows the row columns first, pinned to the left, then these columns, with total columns pinned to the right. It takes the latest `pivotColumns` it was given.
+- A sort on a column the pivot made goes to the server by its `key`. The grid names pivoted rows by their `rowColumns` values, not by `getRowId`.
+- Pivot is flat. Group columns are ignored while it is on. The grand total row, `rowSubtotals`, `columnSubtotals`, pivot `filters` and `processColumn` are not sent or applied. A column menu can still hide a pivot column.
+- Without `pivot: true` on the data source the grid's pivot is ignored for server-side rows, as before.
+- With `@cobalt-grid/sync`, the data source says it can pivot when the server's table information has `features.pivot`. The wire has `sum`, `avg`, `min`, `max` and `count`. A pivot with another function rejects with a `bad_request` error. See [the protocol](PROTOCOL.md#pivot-optional).
 
 ### Pages
 
@@ -3476,6 +3508,7 @@ The element does not have these React grid features:
 - The aggregate row of the status bar beyond count, sum, average, minimum and maximum.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. There is no grid-level `renderCell` for every column, and no `headerRenderer`.
 - Pinned rows and detail rows cannot be selected or edited, and detail rows cannot be reached with the keyboard.
+- Automatic row height, for client and server-side rows alike. The element measures no rows.
 - Skeleton rows draw for server-side blocks that have not arrived, but there is no `renderLoadingCell`. The first load and a failed block show a loading message and an error with a Retry button.
 
 ### Exports
@@ -4210,13 +4243,13 @@ Types exported from `@cobalt-grid/core` that appear in the signatures above.
 | `SyncEvent` | The events from `client.subscribe`: `status`, `remote`, `rejected`, `resync`, `invalidate`, `error`. |
 | `ConflictInfo` | `{ key, column, value, before, current }`, passed to `onConflict`. It returns `'discard'` or `'overwrite'`. |
 | `RejectedError` | `{ code, message, column? }`, carried by a `rejected` event. |
-| `ServerDataSourceOptions` | `{ blockSize?, maxCachedBlocks? }` for `client.createServerDataSource`. `blockSize` defaults to 100 and is capped by the server limit. `maxCachedBlocks` defaults to 20. |
+| `ServerDataSourceOptions` | `{ blockSize?, maxCachedBlocks?, viewport?, viewportDelayMs? }` for `client.createServerDataSource`. `blockSize` defaults to 100 and is capped by the server limit. `maxCachedBlocks` defaults to 20. `viewport: true` tells a server with `features.viewport` which rows are on show, so it sends only the changes they need. The window is sent `viewportDelayMs` (default 50) after the last block the grid asked for. Blocks that leave the window are marked stale, and read again when next in view. A `shifted` change marks every block stale. Without the server feature the option does nothing. The data source also has `pivot`, true when the server has `features.pivot`. |
 
 ### Transports
 
 | Name | Description |
 | --- | --- |
-| `Transport` | The interface a transport implements: `getTableInfo`, `getBlock`, `sendMutation`, `getChanges`, and optional `subscribe` and `close`. |
+| `Transport` | The interface a transport implements: `getTableInfo`, `getBlock`, `sendMutation`, `getChanges`, and optional `setViewport`, `subscribe` and `close`. |
 | `HttpTransport` | Polling over `fetch`. |
 | `SseTransport` | Server-Sent Events. |
 | `WebSocketTransport` | WebSocket, with mutations over the socket when it is open. |
@@ -4227,7 +4260,7 @@ Types exported from `@cobalt-grid/core` that appear in the signatures above.
 | `FetchLike` | `(input: string, init?: RequestInit) => Promise<Response>`. |
 | `EventSourceLike`, `EventSourceConstructor` | The part of `EventSource` that is used, and its constructor type. |
 | `WebSocketLike`, `WebSocketConstructor` | The part of `WebSocket` that is used, and its constructor type. |
-| `ChangesOptions` | `{ wait?, limit? }` for `getChanges`. `wait` is a long-poll time in seconds. |
+| `ChangesOptions` | `{ wait?, limit?, clientId? }` for `getChanges`. `wait` is a long-poll time in seconds. `clientId` names the client for a viewport. |
 | `PushHandlers` | `onChange`, `onReset`, `onHeartbeat`, `onClose` and optional `onOpen`. |
 | `PushSubscription` | `{ close() }`. |
 | `SubscribeContext` | `{ clientId }`. |
@@ -4258,13 +4291,18 @@ These describe the messages in the [protocol](PROTOCOL.md). Row keys are always 
 | `KeyMode` | `'client' \| 'server' \| 'both'`. Who may choose a row key. |
 | `TableColumn` | `{ key, type, nullable, editable, sortable, filterable, searchable }`. |
 | `TableLimits` | `{ maxBlockSize, maxOperations, maxChanges, maxWait }`. |
-| `TableFeatures` | `{ longPoll, sse, websocket, presence, regex }`. |
+| `TableFeatures` | `{ longPoll, sse, websocket, presence, regex }`, and optional `grouping`, `viewport` and `pivot`. |
 | `TableInfo` | The table description: `protocol`, `table`, `keyMode`, `seq`, `columns`, `limits`, `features`. |
 | `WireSortItem` | `{ colKey, direction, nullsPosition? }`. |
 | `WireFilter` | `{ colKey, operator, value?, valueTo?, caseSensitive? }`. |
 | `BlockRequest` | Asks for rows `startRow` to `endRow` with a sort, filters, quick search and group columns. |
 | `WireRow` | `{ key, version, values }`. |
-| `BlockResponse` | The rows, `totalRows` and the `seq` they were read at. |
+| `BlockResponse` | The rows, `totalRows` and the `seq` they were read at. For a pivot, `pivotRows` and `pivotColumns`. |
+| `WirePivot` | The `pivot` of a `BlockRequest`: `rowColumns`, `pivotColumns`, `valueColumns`, `rowTotals?` and `sortColumns?`. |
+| `WirePivotColumn` | A column the server made for a pivot: `key`, `title`, `groupHeader?`, `valueColumn`, `fn`, `kind` and `pivotValues`. |
+| `ViewportWindow` | The rows a client has on show: `startRow`, `endRow`, `sortModel`, `filters` and `quickSearch`. |
+| `ViewportMessage` | `{ type: 'viewport', table, clientId, window }`. `window` is `null` to clear. Sent with `transport.setViewport`. |
+| `ViewportAck` | The server's answer: `table`, `clientId`, `seq` and `window`. |
 | `Operation` | One of `set`, `add`, `remove` or `move`. |
 | `Mutation` | A batch of operations with `clientId` and `mutationId`. |
 | `OperationErrorCode` | `'version_conflict'`, `'unknown_row'`, `'validation_failed'`, `'forbidden'`, `'bad_request'` or `'duplicate_key'`. |

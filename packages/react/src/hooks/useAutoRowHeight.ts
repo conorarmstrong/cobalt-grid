@@ -91,7 +91,7 @@ export function useAutoRowHeight<T>(opts: UseAutoRowHeightOptions<T>): AutoRowHe
     () => columns.filter((c) => isAutoHeightColumn(c, gridAutoHeight)),
     [columns, gridAutoHeight]
   );
-  const enabled = autoColumns.length > 0 && !engine.getState().serverSide.enabled;
+  const enabled = autoColumns.length > 0;
 
   const cacheRef = useRef<RowHeightCache | null>(null);
   if (!cacheRef.current) cacheRef.current = new RowHeightCache();

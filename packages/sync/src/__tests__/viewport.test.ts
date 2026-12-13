@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { GridEngine } from '@cobalt-grid/core';
+import { SyncClient } from '../client.js';
+import { FakeTransport } from './harness.js';
+import { ReferenceServer } from './reference-server.js';
+import { Sim } from './sim.js';
+
+async function setup(opts: { viewport?: boolean; serverViewport?: boolean } = {}) {
+  const sim = new Sim();
+  const server = new ReferenceServer({ rows: 12, viewport: opts.serverViewport ?? true });
+  const transport = new FakeTransport(server);
+  const client = new SyncClient({ transport, table: 'items', mode: 'blocks', clientId: 'me', timers: sim.timers, random: () => 0.5, pollIntervalMs: 1000 });
+  const p = client.start();
+  await sim.runFor(50);
+  await p;
+  const engine = new GridEngine<Record<string, unknown>>({
+    columns: [
+      { key: 'name', title: 'Name' },
+      { key: 'qty', title: 'Qty' },
+      { key: 'note', title: 'Note' },
+    ],
+    serverSide: client.createServerDataSource({ blockSize: 3, viewport: opts.viewport ?? true }),
+    getRowId: (d) => String(d.id),
+  });
+  client.attachEngine(engine);
+  await sim.runFor(10);
+  const name = (i: number) => (engine.getState().visibleRows[i]?.data as Record<string, unknown> | undefined)?.name;
+  return { sim, server, transport, client, engine, name };
+}
+
+describe('viewport', () => {
+  it('sends the window the grid asked for, a moment after the last block', async () => {
+    const { sim, transport, engine } = await setup();
+    engine.ensureRowsLoaded(0, 5);
+    await sim.runFor(10);
+    expect(transport.viewportMessages).toHaveLength(0);
+    await sim.runFor(100);
+    expect(transport.viewportMessages).toHaveLength(1);
+    const w = transport.viewportMessages[0].window;
+    expect(w).toMatchObject({ startRow: 0, endRow: 6, sortModel: [], filters: [], quickSearch: '' });
+    expect(transport.viewportMessages[0].clientId).toBe('me');
+    engine.destroy();
+  });
+
+  it('names the client when it asks for changes', async () => {
+    const { sim, transport, engine } = await setup();
+    await sim.runFor(1100);
+    expect(transport.changeClientIds.length).toBeGreaterThan(0);
+    expect(transport.changeClientIds.at(-1)).toBe('me');
+    engine.destroy();
+  });
+
+  it('patches a row in the window, ignores one outside, and does not refetch for either', async () => {
+    const { sim, server, transport, engine, name } = await setup();
+    engine.ensureRowsLoaded(0, 5);
+    await sim.runFor(200);
+    const asked = transport.blockRequests.length;
+    server.external((api) => api.set('r010', 'name', 'far away'));
+    server.external((api) => api.set('r002', 'name', 'near'));
+    await sim.runFor(1100);
+    expect(name(1)).toBe('near');
+    expect(transport.blockRequests.length).toBe(asked);
+    engine.destroy();
+  });
+
+  it('marks blocks stale when the window shifts, and reads them again', async () => {
+    const { sim, server, transport, engine, name } = await setup();
+    engine.ensureRowsLoaded(0, 5);
+    await sim.runFor(200);
+    const asked = transport.blockRequests.length;
+    server.external((api) => api.add({ name: 'extra' }, null));
+    await sim.runFor(1100);
+    await sim.runFor(100);
+    expect(transport.blockRequests.length).toBeGreaterThan(asked);
+    expect(name(0)).toBe('extra');
+    engine.destroy();
+  });
+
+  it('marks the blocks that leave the window stale', async () => {
+    const { sim, engine } = await setup();
+    engine.ensureRowsLoaded(0, 5);
+    await sim.runFor(200);
+    const before = engine.getServerSideInfo().staleBlocks;
+    engine.ensureRowsLoaded(9, 11);
+    await sim.runFor(200);
+    expect(engine.getServerSideInfo().staleBlocks).toBeGreaterThan(before);
+    engine.destroy();
+  });
+
+  it('does nothing when the server has no viewport, or the option is off', async () => {
+    for (const o of [{ serverViewport: false }, { viewport: false }]) {
+      const { sim, transport, engine } = await setup(o);
+      engine.ensureRowsLoaded(0, 5);
+      await sim.runFor(300);
+      expect(transport.viewportMessages).toHaveLength(0);
+      engine.destroy();
+    }
+  });
+});

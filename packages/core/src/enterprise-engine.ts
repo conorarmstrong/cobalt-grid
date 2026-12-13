@@ -35,6 +35,8 @@ import type {
   SortModelItem,
   ServerBlockRequest,
   ServerBlockResponse,
+  ServerPivotColumn,
+  ServerViewportPush,
   ServerDataSource,
   TotalsPosition,
   TreeDataConfig,
@@ -1452,6 +1454,14 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   #grandTotal: Record<ColumnKey, unknown> | null = null;
   /** Bumped by a refresh: blocks are cached under it, so entries from before the refresh are never read. 0 until the first refresh. */
   #generation = 0;
+  /** With `viewport`: the blocks asked for now, and what the server was last told. */
+  #window: { first: number; last: number } | null = null;
+  #viewportWaiters: Array<() => void> = [];
+  #viewportStop: (() => void) | null = null;
+  /** With a server-side pivot: the columns the server made, from the last answer that had them. */
+  #pivotColumns: ServerPivotColumn[] = [];
+  /** With a server-side pivot: the columns the rows are grouped by, which make a row's key. */
+  #pivotRowColumns: ColumnKey[] | null = null;
   /** Lazy groups, used when the query has group columns. Each group has its own block cache. */
   public readonly groups: ServerGroupTree<T>;
 
@@ -1473,6 +1483,74 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       keyOptions.fieldFor
     );
     this.groups.subscribe(() => this.#notify());
+    const stop = dataSource.viewport?.connect((push) => this.#receivePush(push));
+    if (typeof stop === 'function') this.#viewportStop = stop;
+  }
+
+  /** Stop listening to a data source that pushes rows. */
+  public disconnect(): void {
+    this.#viewportStop?.();
+    this.#viewportStop = null;
+  }
+
+  /** Put pushed rows in the blocks they belong to, in the window the server was last told. */
+  #receivePush(push: ServerViewportPush<T>): void {
+    const win = this.#window;
+    if (!win) return;
+    if (push.grandTotal) this.#grandTotal = push.grandTotal;
+    if (typeof push.totalRows === 'number' && push.totalRows >= 0) {
+      this.#totalRows = Math.floor(push.totalRows);
+      this.#more = false;
+    }
+    this.#sized = true;
+    const bs = this.#blockSize;
+    this.#normalizeBlock(push.rows, push.startRow).forEach((row, i) => {
+      const index = push.startRow + i;
+      const b = Math.floor(index / bs);
+      // Rows outside the window are from before it moved
+      if (b < win.first || b > win.last) return;
+      let block = this.#cache.get(b);
+      if (!block) this.#cache.set(b, (block = { blockIndex: b, rows: [], lastAccessed: ++this.#tick, loadedAt: 0 }));
+      block.rows[index % bs] = row;
+      block.loadedAt = Date.now();
+      this.#stale.delete(b);
+    });
+    for (const k of Array.from(this.#cache.keys())) if (k * bs >= this.#totalRows) this.#cache.delete(k);
+    this.#places = null;
+    // Whoever waits is let go once every block of the window has some rows, so none is left out of the draw
+    let complete = true;
+    for (let b = win.first; b <= Math.min(win.last, Math.ceil(this.#totalRows / bs) - 1); b++) if (!this.#cache.has(b)) complete = false;
+    if (complete) this.#releaseWaiters();
+    this.#notify();
+  }
+
+  #releaseWaiters(): void {
+    for (const resolve of this.#viewportWaiters.splice(0)) resolve();
+  }
+
+  /**
+   * With a data source that pushes rows: tell it the window these blocks make, drop the blocks outside it,
+   * and wait for the server to send rows. Resolves when every block of the window has some.
+   */
+  #loadWindow(first: number, last: number, query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>): Promise<void> {
+    let missing = false;
+    for (let b = first; b <= last; b++) {
+      if (!this.#cache.has(b) || this.isBlockStale(b)) missing = true;
+      else this.#cache.get(b)!.lastAccessed = ++this.#tick;
+    }
+    for (const k of Array.from(this.#cache.keys())) {
+      if (k < first || k > last) {
+        this.#cache.delete(k);
+        this.#stale.delete(k);
+        this.#places = null;
+      }
+    }
+    const moved = this.#window?.first !== first || this.#window.last !== last;
+    this.#window = { first, last };
+    if (!missing && !moved) return Promise.resolve();
+    const wait = missing ? new Promise<void>((resolve) => this.#viewportWaiters.push(resolve)) : Promise.resolve();
+    this.#dataSource.viewport?.setViewport({ ...query, startRow: first * this.#blockSize, endRow: (last + 1) * this.#blockSize });
+    return wait;
   }
 
   public subscribe(listener: () => void): () => void {
@@ -1530,6 +1608,11 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     return this.#blockSize;
   }
 
+  /** With a server-side pivot: the columns the server made. */
+  public getPivotColumns(): ServerPivotColumn[] {
+    return this.#pivotColumns;
+  }
+
   /** Change the rows in a block, for pages. Everything cached is dropped. Does not notify: the caller recomputes. */
   public resize(blockSize: number): void {
     const next = Number.isFinite(blockSize) && blockSize >= 1 ? Math.floor(blockSize) : this.#blockSize;
@@ -1567,6 +1650,9 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
 
   #reset(): void {
     this.#epoch++;
+    // The server is told the window again with the first blocks of the new query
+    this.#window = null;
+    this.#releaseWaiters();
     if (this.#dataSource.keepPreviousRows) {
       // Rows of a query that has not finished loading are not worth showing in place of older, fuller ones
       if (this.#cache.size > 0 && (this.#awaiting === null || this.#awaiting.size === 0)) this.#previous = new Map(this.#cache);
@@ -1603,6 +1689,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
 
   /** Set the query the rows are for. A change drops the cache, keeping its rows on show when asked. */
   public setQuery(query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>): void {
+    this.#pivotRowColumns = query.pivot ? query.pivot.rowColumns : null;
+    if (!query.pivot) this.#pivotColumns = [];
     const sig = querySignature(query);
     if (sig === this.#querySignature) return;
     this.#querySignature = sig;
@@ -1695,6 +1783,12 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   ): Promise<void> {
     if (!Number.isFinite(startRow) || !Number.isFinite(endRow)) return;
     this.setQuery(query);
+    if (this.#dataSource.viewport && !this.#dataSource.paging && !query.pivot) {
+      const lo = Math.min(startRow, endRow);
+      const hi = Math.max(startRow, endRow);
+      const firstBlock = Math.max(0, Math.floor(lo / this.#blockSize));
+      return this.#loadWindow(firstBlock, Math.max(firstBlock, Math.floor(hi / this.#blockSize)), query);
+    }
 
     const first = this.#previous !== null && this.#awaiting === null;
     if (first) this.#awaiting = new Set();
@@ -1742,6 +1836,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         );
         if (epoch !== this.#epoch) return; // stale: invalidated or query changed while in flight
         if (res.grandTotal) this.#grandTotal = res.grandTotal;
+        if (res.pivotColumns && this.#pivotRowColumns) this.#pivotColumns = res.pivotColumns;
         const hasNext = cursorMode && res.nextCursor !== undefined && res.nextCursor !== null;
         if (cursorMode) this.#takeCursor(b, hasNext ? res.nextCursor : undefined);
         this.#sized = true;
@@ -1804,6 +1899,15 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
 
   /** Wrap a block of records as rows. Keys come from `getRowId`, then `id`, then `ssrm-N`. */
   #normalizeBlock(records: T[], blockStart: number): GridRow<T>[] {
+    const pivotRows = this.#pivotRowColumns;
+    if (pivotRows) {
+      // A pivoted row is a combination of values, so that is its key. The grid's own key function is for records.
+      return records.map((data) => {
+        const d = data as Record<string, unknown>;
+        const row: GridRow<T> = { id: `pivot-row::${JSON.stringify(pivotRows.map((k) => d[k] ?? null))}`, data, kind: 'data' };
+        return this.#keyOptions.decorate ? this.#keyOptions.decorate(row) : row;
+      });
+    }
     const { getRowId, strictRowKeys } = this.#keyOptions;
     const seen = strictRowKeys ? new Set<RowId>() : null;
     return records.map((data, i) => {

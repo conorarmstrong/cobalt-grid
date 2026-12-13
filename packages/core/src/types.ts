@@ -831,6 +831,70 @@ export interface ServerBlockRequest {
   treePath?: RowId[];
   /** With `paging: 'cursor'`: the `nextCursor` of the response for the page before. Absent for the first page. */
   cursor?: unknown;
+  /**
+   * Server-side pivot. Set when the grid's `pivot` is on and the data source has `pivot: true`. The
+   * rows asked for are the pivoted rows, and `groupColumns` is empty. See `ServerPivotRequest`.
+   */
+  pivot?: ServerPivotRequest;
+}
+
+/**
+ * A data source that pushes the rows in view, in place of answering a request for each block. See
+ * `ServerDataSource.viewport`.
+ */
+export interface ServerViewportSource<T = Record<string, unknown>> {
+  /**
+   * The rows in view changed, or the sort, filter or search did. `request` has the first and last rows
+   * of the window, as `startRow` and `endRow`, and the query. Start sending those rows, and stop sending
+   * rows outside them. It is called again with the same window when blocks have gone stale.
+   */
+  setViewport(request: ServerBlockRequest): void;
+  /**
+   * Called once, when the grid takes the data source. Call `receive` with each push, from the first
+   * rows of a window to a change to one row. Returns a function that stops the pushes.
+   */
+  connect(receive: (push: ServerViewportPush<T>) => void): (() => void) | void;
+}
+
+/** Rows the server sends for the window. They go in at `startRow`, and rows outside the window are dropped. */
+export interface ServerViewportPush<T = Record<string, unknown>> {
+  /** The index in the result of `rows[0]`. */
+  startRow: number;
+  rows: T[];
+  /** The number of rows in the result. Say it with the first push of a window, and whenever it moves. */
+  totalRows?: number;
+  /** As in `ServerBlockResponse`. */
+  grandTotal?: Record<ColumnKey, unknown>;
+}
+
+/** What a server-side pivot is made of. The server answers with one row for each combination of `rowColumns`. */
+export interface ServerPivotRequest {
+  /** The columns the rows are grouped by, outermost first. They are the grid's `pivot.rowGroupColumns`. */
+  rowColumns: ColumnKey[];
+  /** The columns whose values become columns of the answer. They are the grid's `pivot.pivotColumns`. */
+  pivotColumns: ColumnKey[];
+  /** What is worked out in each cell: a column and the function to apply to it. */
+  valueColumns: Array<{ colKey: ColumnKey; fn: ServerAggregate['fn'] }>;
+  /** Add a column for each value column that totals it across the pivot columns. From `pivot.showRowTotals`. */
+  rowTotals?: boolean;
+  /** The order of the pivot's columns by their labels. From `pivot.sortColumns`, `'asc'` by default. */
+  sortColumns: 'asc' | 'desc';
+}
+
+/** One column the server made for a pivot, sent with a block of pivoted rows. */
+export interface ServerPivotColumn {
+  /** The key of the column, and the field its cells are in on each row. Unique within the answer. */
+  key: ColumnKey;
+  /** The column's title. */
+  title: string;
+  /** A title for a header above it, or one for each level when there are several pivot columns. */
+  groupHeader?: string | string[];
+  /** The value column the cells work out. */
+  valueColumn: ColumnKey;
+  /** `'total'` is a column that totals the value column across the pivot columns. Default `'value'`. */
+  kind?: 'value' | 'total';
+  /** The values of the pivot columns the column is for, in order. Empty for a total. */
+  pivotValues?: unknown[];
 }
 
 export interface ServerAggregate {
@@ -879,6 +943,11 @@ export interface ServerBlockResponse<T = Record<string, unknown>> {
    * for the outermost level.
    */
   grandTotal?: Record<ColumnKey, unknown>;
+  /**
+   * Server-side pivot. The columns the pivot made, in the order to show them. Send them with every
+   * block of a pivot request. The grid takes the latest it was given.
+   */
+  pivotColumns?: ServerPivotColumn[];
 }
 
 /** One row's edit sent to `ServerDataSource.updateRows`. */
@@ -988,6 +1057,36 @@ export interface ServerDataSource<T = Record<string, unknown>> {
    * Off by default.
    */
   customAggregates?: boolean;
+  /**
+   * The server pushes the rows in view, in place of answering a request for each block. As the grid scrolls it
+   * calls `viewport.setViewport` with the blocks in view and drops the rows outside them. Rows arrive through
+   * the function `viewport.connect` is given. `getRows` is still needed, for exports with `allFromServer` and
+   * for `getRowIds`, and is not called to fill the grid. Flat grids only: with group columns, tree data,
+   * `paging` or a pivot the grid asks with `getRows` as before.
+   */
+  viewport?: ServerViewportSource<T>;
+  /**
+   * The server works out pivots. With the grid's `pivot` on, each request has `pivot` set and the
+   * answer is the pivoted rows, with `pivotColumns` describing the columns it made. Without it the
+   * grid's pivot is ignored for server-side rows. See `ServerPivotRequest`.
+   */
+  pivot?: boolean;
+  /**
+   * Blocks to fetch past the rows in view, in the direction the user is scrolling, so rows are there
+   * before they are reached. Flat grids without `paging`. Off (0) by default.
+   */
+  loadAhead?: number;
+  /**
+   * The most blocks asked for at once. Blocks over the limit wait for one to finish, those in view
+   * before those ahead. Flat grids without `paging`. Without it there is no limit.
+   */
+  maxConcurrentRequests?: number;
+  /**
+   * Milliseconds to wait after the viewport moves before asking for blocks it has not asked for yet,
+   * so a fast scroll sends one request at the end and not one for every stop on the way. The first
+   * blocks of a sort, filter or search are not held back. Flat grids without `paging`. Off (0) by default.
+   */
+  requestDelay?: number;
   /**
    * How long, in milliseconds, a loaded block is trusted. An older block keeps showing and is
    * fetched again when it is next in view. Without it a block stays until evicted or marked stale.

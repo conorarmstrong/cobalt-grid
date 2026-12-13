@@ -217,6 +217,35 @@ describe('server-side groups', () => {
     e.destroy();
   });
 
+  it('refreshServerBranch refetches one branch, its inner levels and its count, and leaves the rest', async () => {
+    const { e, s, rows, open } = await ready(['dept', 'team']);
+    await open('dept="a"');
+    await open('dept="a"::team="x"');
+    await open('dept="b"');
+    s.calls.length = 0;
+    s.data.push({ id: 'a9', dept: 'a', team: 'x', n: 9 });
+    e.refreshServerBranch(['a']);
+    await flush();
+    expect(s.calls.map((c) => c.groupKeys).sort()).toEqual([[], ['a'], ['a', 'x']]);
+    expect(rows()[0].groupChildCount).toBe(10);
+    expect(e.getServerSideInfo().staleBlocks).toBe(0);
+    expect(rows().filter((r) => r.kind === 'data').map((r) => r.id)).toContain('a9');
+    e.destroy();
+  });
+
+  it('refreshServerBranch on a closed branch waits until it is in view, and keeps its old rows', async () => {
+    const { e, s, rows, open } = await ready(['dept']);
+    await open('dept="b"');
+    e.ensureRowsLoaded(0, 1);
+    await flush();
+    s.calls.length = 0;
+    e.refreshServerBranch(['b']);
+    await flush();
+    expect(s.calls.map((c) => c.groupKeys)).toEqual([[]]);
+    expect(rows().filter((r) => r.kind === 'data')).toHaveLength(4);
+    e.destroy();
+  });
+
   it('a pushed change to a group count shows without moving the open groups', async () => {
     const { e, s, rows, open } = await ready(['dept']);
     await open('dept="a"');

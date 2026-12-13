@@ -119,6 +119,36 @@ describe('automatic row height', () => {
   });
 });
 
+describe('automatic row height with server-side rows', () => {
+  const flushAsync = async () => {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  };
+
+  it('measures the rows that have arrived and leaves the others at the row height', async () => {
+    const measure: RowMeasurer<Rec> = (_el, ctx) => new Map([['note', ctx.rowIndex === 2 ? 90 : 30]]);
+    const m = mount({
+      rows: undefined,
+      measureRow: measure,
+      serverSide: {
+        blockSize: 4,
+        getRows: async (req) => ({
+          rows: rows.slice(req.startRow, req.endRow),
+          totalRows: 40,
+        }),
+      },
+    });
+    await flushAsync();
+    const virt = m.api().engine.getVirtualizer();
+    expect(virt.getRowHeight(2)).toBe(90);
+    expect(virt.getRowHeight(1)).toBe(30);
+    expect(virt.getRowOffset(3)).toBe(150);
+    // Rows 4 and on are not loaded: they keep the row height
+    expect(virt.getRowHeight(10)).toBe(30);
+  });
+});
+
 describe('scroll anchoring', () => {
   it('moves scrollTop by what the rows above the first visible row gained', async () => {
     const many: Rec[] = Array.from({ length: 1000 }, (_, i) => ({ id: i, note: `n${i}`, name: `m${i}` }));

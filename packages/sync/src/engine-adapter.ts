@@ -227,6 +227,12 @@ export class EngineAdapter<T = Record<string, unknown>> {
     else this.#engine.refreshServerSide?.();
   }
 
+  /** Mark the given blocks stale. An engine that cannot name blocks marks every one. */
+  markBlocksStale(blocks: number[]): void {
+    if (this.#engine.markServerBlocksStale) this.#engine.markServerBlocksStale(blocks);
+    else this.#engine.refreshServerSide?.();
+  }
+
   /**
    * Mark the group levels on the path of each given row stale, or every level when no paths
    * are given. An engine without lazy groups falls back to marking every block stale.

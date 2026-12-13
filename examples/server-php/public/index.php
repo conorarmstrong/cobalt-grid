@@ -62,7 +62,7 @@ function cg_route(): void
         $table = $parts[1];
         $route = match (count($parts)) {
             2 => 'info',
-            3 => in_array($parts[2], ['blocks', 'mutations', 'changes', 'events'], true) ? $parts[2] : null,
+            3 => in_array($parts[2], ['blocks', 'mutations', 'changes', 'events', 'viewport'], true) ? $parts[2] : null,
             default => null,
         };
     }
@@ -70,7 +70,7 @@ function cg_route(): void
         throw new HttpError(404, 'not_found', 'Unknown path');
     }
 
-    $allowed = ['info' => 'GET', 'changes' => 'GET', 'events' => 'GET', 'blocks' => 'POST', 'mutations' => 'POST', 'reset' => 'POST'][$route];
+    $allowed = ['info' => 'GET', 'changes' => 'GET', 'events' => 'GET', 'blocks' => 'POST', 'mutations' => 'POST', 'viewport' => 'POST', 'reset' => 'POST'][$route];
     if ($method !== $allowed) {
         throw new HttpError(405, 'bad_request', "Use $allowed for this path", ['Allow' => $allowed . ', OPTIONS']);
     }
@@ -109,6 +109,10 @@ function cg_route(): void
             cg_require_json_content_type();
             cg_send(200, cg_mutation($t, cg_read_body()));
             break;
+        case 'viewport':
+            // An optional part of the protocol this server does not have. The protocol asks it to refuse.
+            cg_require_json_content_type();
+            throw cg_bad('This server does not support viewports');
         case 'changes':
             cg_send(200, cg_changes($t));
             break;

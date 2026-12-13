@@ -10,6 +10,8 @@ import {
   type PresenceList,
   type ResetReply,
   type TableInfo,
+  type ViewportAck,
+  type ViewportMessage,
 } from './protocol.js';
 import { defaultTimers, type Timers } from './timers.js';
 import type { ChangesOptions, Transport } from './transport.js';
@@ -110,7 +112,12 @@ export class HttpTransport implements Transport {
     const wait = Math.max(0, Math.floor(options.wait ?? 0));
     let url = `${this.tableUrl}/changes?since=${since}&wait=${wait}`;
     if (options.limit !== undefined) url += `&limit=${options.limit}`;
+    if (options.clientId !== undefined) url += `&clientId=${encodeURIComponent(options.clientId)}`;
     return this.request<ChangesReply | ResetReply>('GET', url, ['changes', 'reset'], undefined, wait * 1000);
+  }
+
+  setViewport(message: ViewportMessage): Promise<ViewportAck> {
+    return this.request<ViewportAck>('POST', `${this.tableUrl}/viewport`, 'viewportAck', message);
   }
 
   getPresence(clientId: string): Promise<PresenceList> {

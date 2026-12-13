@@ -200,18 +200,16 @@ export class ServerGroupTree<T = Record<string, unknown>> {
    * group, is marked, because counts and members change along the whole path. With no
    * `paths`, every level is marked.
    */
-  public markStale(paths?: unknown[][]): void {
+  public markStale(paths?: unknown[][], branch = false): void {
     let targets: Level<T>[];
     if (!paths) {
       targets = [...this.#levels.values()];
     } else {
       const ids = new Set<string>();
       for (const p of paths) for (let n = 0; n <= p.length; n++) ids.add(pathId(p.slice(0, n)));
-      targets = [];
-      for (const id of ids) {
-        const lv = this.#levels.get(id);
-        if (lv) targets.push(lv);
-      }
+      // A branch is the levels under each path as well
+      const under = paths.map((p) => pathId(p).slice(0, -1));
+      targets = [...this.#levels].filter(([id]) => ids.has(id) || (branch && under.some((u) => u === '[' || id === `${u}]` || id.startsWith(`${u},`)))).map(([, lv]) => lv);
     }
     for (const lv of targets) {
       for (const b of lv.blocks.keys()) lv.stale.add(b);
