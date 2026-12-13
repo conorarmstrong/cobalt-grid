@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ColumnKey, GridRow, RowId } from '@cobalt-grid/core';
 import type { Translate } from './grid/locale.js';
+import type { OccurrenceRef } from './recurringEdit.js';
 import { DAY_MS, MIN_MS, formatLike, layoutLanes, occurrencesIn, snapToSlot, type Occurrence } from './calendarTime.js';
 
 type Rec = Record<string, unknown>;
@@ -29,7 +30,9 @@ export interface CalendarTimeGridProps<T> {
   canEdit: boolean;
   canOpen: boolean;
   canCreate: boolean;
-  onOpen: (row: GridRow<T>) => void;
+  onOpen: (row: GridRow<T>, occ?: OccurrenceRef) => void;
+  /** A change to one occurrence of a repeating event. `all` is the change that moves the whole series. */
+  onChangeOccurrence: (row: GridRow<T>, occ: OccurrenceRef, next: { startMs: number; endMs: number }, all: Rec) => void;
   onCreate: (slot: { startMs: number; endMs: number; resource?: string }) => void;
   onChange: (rowId: RowId, changes: Rec) => void;
   refocus: (rowId: RowId) => void;
@@ -63,6 +66,8 @@ interface Drag {
   /** The column the event was in. */
   fromCol: number;
 }
+
+const refOf = (o: Occurrence<unknown>): OccurrenceRef => ({ startMs: o.startMs, allDay: o.allDay, rowStartMs: o.rowStartMs, rowEndMs: o.rowEndMs });
 
 const resourceOf = (rec: Rec, field: ColumnKey | undefined): string => {
   if (!field) return '';
@@ -184,7 +189,9 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
     const lengthChange = endMs - startMs - (o.endMs - o.startMs);
     if (endField && (shift !== 0 || lengthChange !== 0)) changes[endField] = formatLike(rec[endField] ?? rec[dateField], o.rowEndMs + shift + lengthChange);
     if (resourceField && resource !== undefined && resource !== resourceOf(rec, resourceField)) changes[resourceField] = resource === '' ? null : resource;
-    if (Object.keys(changes).length > 0) props.onChange(o.row.id, changes);
+    if (Object.keys(changes).length === 0) return;
+    if (o.recurring) props.onChangeOccurrence(o.row, refOf(o), { startMs, endMs }, changes);
+    else props.onChange(o.row.id, changes);
   };
 
   const columnAt = (clientX: number, fallback: number): number => {
@@ -229,7 +236,7 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
       setDrag(null);
       if (!d) return;
       if (!d.moved) {
-        if (props.canOpen) props.onOpen(o.row);
+        if (props.canOpen) props.onOpen(o.row, o.recurring ? refOf(o) : undefined);
         return;
       }
       props.refocus(o.row.id);
@@ -243,7 +250,7 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
   const onEventKey = (e: React.KeyboardEvent, o: Occurrence<T>, col: number) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      if (props.canOpen) props.onOpen(o.row);
+      if (props.canOpen) props.onOpen(o.row, o.recurring ? refOf(o) : undefined);
       return;
     }
     if (!e.altKey || !props.canEdit || !e.key.startsWith('Arrow')) return;
@@ -309,11 +316,11 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
                     role={props.canOpen ? 'button' : undefined}
                     tabIndex={props.canOpen ? 0 : undefined}
                     aria-label={label(o)}
-                    onClick={() => props.canOpen && props.onOpen(o.row)}
+                    onClick={() => props.canOpen && props.onOpen(o.row, o.recurring ? refOf(o) : undefined)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        if (props.canOpen) props.onOpen(o.row);
+                        if (props.canOpen) props.onOpen(o.row, o.recurring ? refOf(o) : undefined);
                       }
                     }}
                     style={{ fontSize: 10.5, padding: '1px 6px', borderRadius: 4, background: `${colorOf(o.row)}2b`, borderInlineStart: `3px solid ${colorOf(o.row)}`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: props.canOpen ? 'pointer' : undefined }}

@@ -265,6 +265,96 @@ describe('day view with resources', () => {
   });
 });
 
+describe('changing one occurrence of a repeating event', () => {
+  const weekly = [{ id: 'r', title: 'Sync', start: '2026-11-30T10:00', end: '2026-11-30T11:00', rule: 'FREQ=WEEKLY;BYDAY=MO,WE,FR', skip: [] as string[] }];
+  const rprops = { ...base, rows: weekly.map((d) => ({ id: d.id, data: d })), recurrenceField: 'rule', exceptionField: 'skip', view: 'week' as const };
+  const second = () => host.querySelectorAll<HTMLElement>('[data-time-grid] [data-recurring]')[1];
+  const dialog = () => host.querySelector('[data-scope-dialog]');
+  const pick = (scope: string) => act(() => void host.querySelector<HTMLElement>(`[data-scope="${scope}"]`)!.click());
+
+  it('asks which ones, and writes an exception and a detached event for this one', async () => {
+    const onEditItem = vi.fn();
+    const onCreateItem = vi.fn();
+    await mount(<CalendarView {...rprops} onEditItem={onEditItem} onCreateItem={onCreateItem} />);
+    key(second(), 'ArrowDown', { altKey: true });
+    expect(dialog()).not.toBeNull();
+    expect(onEditItem).not.toHaveBeenCalled();
+    pick('one');
+    expect(onEditItem).toHaveBeenCalledWith('r', { skip: ['2026-12-09T10:00'] });
+    expect(onCreateItem).toHaveBeenCalledWith(expect.objectContaining({ title: 'Sync', start: '2026-12-09T10:30', end: '2026-12-09T11:30' }));
+    expect(onCreateItem.mock.calls[0][0]).not.toHaveProperty('rule');
+    expect(dialog()).toBeNull();
+  });
+  it('moves the whole series when all is picked, and does nothing on cancel', async () => {
+    const onEditItem = vi.fn();
+    const onCreateItem = vi.fn();
+    await mount(<CalendarView {...rprops} onEditItem={onEditItem} onCreateItem={onCreateItem} />);
+    key(second(), 'ArrowDown', { altKey: true });
+    act(() => void host.querySelector<HTMLElement>('[data-scope-dialog] button:last-child')!.click());
+    expect(onEditItem).not.toHaveBeenCalled();
+    expect(dialog()).toBeNull();
+    key(second(), 'ArrowDown', { altKey: true });
+    pick('all');
+    expect(onEditItem).toHaveBeenCalledWith('r', { start: '2026-11-30T10:30', end: '2026-11-30T11:30' });
+    expect(onCreateItem).not.toHaveBeenCalled();
+  });
+  it('ends the series and starts a new one for this and following', async () => {
+    const onEditItem = vi.fn();
+    const onCreateItem = vi.fn();
+    await mount(<CalendarView {...rprops} onEditItem={onEditItem} onCreateItem={onCreateItem} />);
+    key(second(), 'ArrowDown', { altKey: true });
+    pick('following');
+    expect(onEditItem).toHaveBeenCalledWith('r', { rule: 'FREQ=WEEKLY;UNTIL=20261209T095959;BYDAY=MO,WE,FR', skip: [] });
+    expect(onCreateItem).toHaveBeenCalledWith(expect.objectContaining({ start: '2026-12-09T10:30', rule: 'FREQ=WEEKLY;BYDAY=MO,WE,FR' }));
+  });
+  it('follows occurrenceScope without asking', async () => {
+    const onEditItem = vi.fn();
+    const onCreateItem = vi.fn();
+    await mount(<CalendarView {...rprops} occurrenceScope="one" onEditItem={onEditItem} onCreateItem={onCreateItem} />);
+    key(second(), 'ArrowDown', { altKey: true });
+    expect(dialog()).toBeNull();
+    expect(onCreateItem).toHaveBeenCalledTimes(1);
+  });
+  it('moves the whole series without asking when it cannot write the other forms', async () => {
+    const onEditItem = vi.fn();
+    await mount(<CalendarView {...rprops} onEditItem={onEditItem} />);
+    key(second(), 'ArrowDown', { altKey: true });
+    expect(dialog()).toBeNull();
+    expect(onEditItem).toHaveBeenCalledWith('r', { start: '2026-11-30T10:30', end: '2026-11-30T11:30' });
+  });
+  it('deletes one occurrence as an exception and the series on all', async () => {
+    const onEditItem = vi.fn();
+    const onDeleteItem = vi.fn();
+    await mount(<CalendarView {...rprops} onEditItem={onEditItem} onDeleteItem={onDeleteItem} />);
+    const open = async () => {
+      mouse(second(), 'pointerdown', { clientX: 100, clientY: 100 });
+      mouse(window, 'pointerup', { clientX: 100, clientY: 100 });
+      await act(async () => new Promise((r) => setTimeout(r, 10)));
+      const del = () => [...host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === 'Delete' || b.textContent === 'Confirm delete')!;
+      act(() => void del().click());
+      act(() => void del().click());
+    };
+    await open();
+    pick('one');
+    expect(onEditItem).toHaveBeenCalledWith('r', { skip: ['2026-12-09T10:00'] });
+    expect(onDeleteItem).not.toHaveBeenCalled();
+    await open();
+    pick('all');
+    expect(onDeleteItem).toHaveBeenCalledWith('r');
+  });
+  it('moves one occurrence by a day in the month view', async () => {
+    const onEditItem = vi.fn();
+    const onCreateItem = vi.fn();
+    await mount(<CalendarView {...rprops} view="month" occurrenceScope="one" onEditItem={onEditItem} onCreateItem={onCreateItem} />);
+    const src = host.querySelector<HTMLElement>('[data-day="2026-12-09"] [data-item-id="r"]')!;
+    const target = host.querySelector<HTMLElement>('[data-day="2026-12-10"]')!;
+    act(() => void src.dispatchEvent(new Event('dragstart', { bubbles: true })));
+    act(() => void target.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true })));
+    expect(onEditItem).toHaveBeenCalledWith('r', { skip: ['2026-12-09T10:00'] });
+    expect(onCreateItem).toHaveBeenCalledWith(expect.objectContaining({ start: '2026-12-10T10:00', end: '2026-12-10T11:00' }));
+  });
+});
+
 describe('week view with resources', () => {
   const props = { ...base, view: 'week' as const, resourceField: 'who' };
   const rect = (i: number) => ({ left: i * 100, right: i * 100 + 100, width: 100, top: 0, bottom: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) });

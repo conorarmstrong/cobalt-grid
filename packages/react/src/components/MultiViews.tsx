@@ -20,7 +20,8 @@ import {
 } from '@cobalt-grid/core';
 import type { CalendarTimeGridProps } from './CalendarTimeGrid.js';
 import { endMoment, planGantt, type ScheduleChange } from './ganttPlan.js';
-import { DAY_MS as CAL_DAY, formatLike, hasTime, occurrencesIn, wallToLocalText } from './calendarTime.js';
+import { planOccurrenceChange, planOccurrenceDelete, ScopeDialog, type OccurrenceRef, type OccurrenceScope, type SeriesAction, type SeriesFields } from './recurringEdit.js';
+import { DAY_MS as CAL_DAY, formatLike, hasTime, occurrencesIn, wallToLocalText, type Occurrence } from './calendarTime.js';
 import { addLocaleText, createTranslator, type LocaleText, type Translate, useLocaleText } from './grid/locale.js';
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 import { ItemEditor, type EditorField } from './ItemEditor.js';
@@ -131,7 +132,7 @@ function editorChanges(fields: EditorField[], text: Record<string, string>, rec:
 }
 
 /** Which item the edit box is open on. No row means a new item, with the values it starts from. */
-type EditTarget<T> = { row: GridRow<T> } | { row?: undefined; values: Rec };
+type EditTarget<T> = { row: GridRow<T>; occ?: OccurrenceRef } | { row?: undefined; occ?: undefined; values: Rec };
 
 interface ViewEditorProps<T> extends ViewEditProps {
   target: EditTarget<T> | null;
@@ -139,9 +140,11 @@ interface ViewEditorProps<T> extends ViewEditProps {
   range?: [string, string];
   t: Translate;
   onClose: () => void;
+  /** Deletes a repeating event from an occurrence, which may ask which ones. */
+  onDeleteOccurrence?: (row: GridRow<T>, occ: OccurrenceRef) => void;
 }
 
-function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateItem, onDeleteItem, fieldLabels }: ViewEditorProps<T>) {
+function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateItem, onDeleteItem, onDeleteOccurrence, fieldLabels }: ViewEditorProps<T>) {
   if (!target) return null;
   const row = target.row;
   const rec = row ? (row.data as Rec) : target.values;
@@ -169,7 +172,8 @@ function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateI
         row && onDeleteItem
           ? () => {
               onClose();
-              onDeleteItem(row.id);
+              if (target.occ && onDeleteOccurrence) onDeleteOccurrence(row, target.occ);
+              else onDeleteItem(row.id);
             }
           : undefined
       }
@@ -592,6 +596,11 @@ export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleP
   showResourceLoad?: boolean;
   /** Called when the user applies the plan, with the tasks whose dates differ from the rows. Shows the button only when given. */
   onSchedule?: (changes: ScheduleChange[]) => void;
+}
+
+/** What a repeating event's occurrence is, for writing a change to part of its series. */
+function occRef<T>(o: Occurrence<T>): OccurrenceRef {
+  return { startMs: o.startMs, allDay: o.allDay, rowStartMs: o.rowStartMs, rowEndMs: o.rowEndMs };
 }
 
 function signed(n: number): string {
@@ -1604,6 +1613,11 @@ export interface CalendarViewProps<T = Record<string, unknown>> extends ViewLoca
   recurrenceField?: ColumnKey;
   /** Holds the occurrences of a repeating event to leave out, as an array or a comma separated string of dates. */
   exceptionField?: ColumnKey;
+  /**
+   * Which occurrences a move, a resize or a delete of one occurrence of a repeating event reaches:
+   * `'one'`, `'following'` or `'all'`, or `'ask'` to let the user choose. Default `'ask'`.
+   */
+  occurrenceScope?: 'ask' | OccurrenceScope;
 }
 
 export type CalendarMode = 'month' | 'week' | 'day';
@@ -1615,6 +1629,8 @@ interface CalEvent<T> {
   start: number;
   end: number;
   recurring?: boolean;
+  /** For one occurrence of a repeating event. */
+  occ?: OccurrenceRef;
 }
 
 export function CalendarView<T = Record<string, unknown>>({
@@ -1637,6 +1653,7 @@ export function CalendarView<T = Record<string, unknown>>({
   resources,
   recurrenceField,
   exceptionField,
+  occurrenceScope = 'ask',
   onEditItem,
   onCreateItem,
   onDeleteItem,
@@ -1652,7 +1669,8 @@ export function CalendarView<T = Record<string, unknown>>({
   const [curYear, setCurYear] = useState(year);
   const [curMonth, setCurMonth] = useState(month);
   const [editing, setEditing] = useState<EditTarget<T> | null>(null);
-  const [drag, setDrag] = useState<{ row: GridRow<T>; from: number | null } | null>(null);
+  const [drag, setDrag] = useState<{ row: GridRow<T>; from: number | null; occ?: OccurrenceRef } | null>(null);
+  const [scopeAsk, setScopeAsk] = useState<{ kind: 'edit' | 'delete'; canOne: boolean; canFollow: boolean; run: (scope: OccurrenceScope) => void } | null>(null);
   const [overDay, setOverDay] = useState<number | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const refocus = useRefocus(rootRef);
@@ -1690,7 +1708,7 @@ export function CalendarView<T = Record<string, unknown>>({
       const found = occurrencesIn([row], { dateField, endField, recurrenceField, exceptionField }, monthStart, monthEnd + CAL_DAY);
       for (const o of found) {
         const day = Math.floor(o.startMs / CAL_DAY) * CAL_DAY;
-        events.push({ ...event, start: day, end: day + length, recurring: o.recurring });
+        events.push({ ...event, start: day, end: day + length, recurring: o.recurring, occ: o.recurring ? occRef(o) : undefined });
       }
     } else events.push(event);
   });
@@ -1757,21 +1775,73 @@ export function CalendarView<T = Record<string, unknown>>({
         ? dateText(cursor)
         : `${dateText(weekFirstDay)} - ${dateText(weekFirstDay + 6 * DAY_MS)}`;
 
+  const series: SeriesFields | null = recurrenceField ? { dateField, endField, recurrenceField, exceptionField } : null;
+  /** Writes what a plan says, as the callbacks the user gave. */
+  const runAction = (row: GridRow<T>, action: SeriesAction) => {
+    if (action.remove) onDeleteItem?.(row.id);
+    if (action.edit) onEditItem?.(row.id, action.edit);
+    if (action.create) onCreateItem?.(action.create);
+  };
+  /** Takes the scope from the prop, or asks. A scope the callbacks cannot write becomes the whole series. */
+  const chooseScope = (kind: 'edit' | 'delete', run: (scope: OccurrenceScope) => void) => {
+    const canFollow = kind === 'edit' ? Boolean(onEditItem && onCreateItem) : Boolean(onEditItem || onDeleteItem);
+    const canOne = kind === 'edit' ? Boolean(onEditItem && onCreateItem && exceptionField) : Boolean(onEditItem && exceptionField);
+    if (!series || (!canOne && !canFollow)) return run('all');
+    if (occurrenceScope !== 'ask') return run(occurrenceScope === 'one' && !canOne ? 'all' : occurrenceScope === 'following' && !canFollow ? 'all' : occurrenceScope);
+    setScopeAsk({ kind, canOne, canFollow, run });
+  };
+  /** A change to one occurrence of a repeating event. `all` is what writing it to the series row looks like. */
+  const changeOccurrence = (row: GridRow<T>, occ: OccurrenceRef, next: { startMs: number; endMs: number }, all: Rec) => {
+    chooseScope('edit', (scope) => {
+      const plan =
+        scope !== 'all' && series
+          ? planOccurrenceChange(
+              row.data as Rec,
+              series,
+              occ,
+              { ...next, extra: Object.fromEntries(Object.entries(all).filter(([k]) => k !== dateField && k !== endField)) },
+              scope
+            )
+          : null;
+      if (plan) runAction(row, plan);
+      else onEditItem?.(row.id, all);
+    });
+  };
+  const deleteOccurrence = (row: GridRow<T>, occ: OccurrenceRef) => {
+    chooseScope('delete', (scope) => {
+      if (scope === 'all' || !series) onDeleteItem?.(row.id);
+      else runAction(row, planOccurrenceDelete(row.data as Rec, series, occ, scope));
+    });
+  };
+
   /** Moves an event by whole days. One with no date is put on `day`. */
-  const move = (row: GridRow<T>, days: number, day: number) => {
+  const move = (row: GridRow<T>, days: number, day: number, ev?: CalEvent<T>) => {
     const rec = row.data as Rec;
     if (dayOf(rec[dateField]) === null) {
       onEditItem?.(row.id, { [dateField]: isoDay(day) });
       return;
     }
     if (days === 0) return;
+    if (ev && ev.occ) return moveOccurrence(row, ev.occ, days);
     const changes: Rec = { [dateField]: moveDate(rec[dateField], days) };
     if (endField && dayOf(rec[endField]) !== null) changes[endField] = moveDate(rec[endField], days);
     onEditItem?.(row.id, changes);
   };
 
+  /** Moves one occurrence of a repeating event by whole days. */
+  const moveOccurrence = (row: GridRow<T>, occ: OccurrenceRef, days: number) => {
+    const rec = row.data as Rec;
+    const all: Rec = { [dateField]: moveDate(rec[dateField], days) };
+    if (endField && dayOf(rec[endField]) !== null) all[endField] = moveDate(rec[endField], days);
+    changeOccurrence(row, occ, { startMs: occ.startMs + days * DAY_MS, endMs: occ.startMs + (occ.rowEndMs - occ.rowStartMs) + days * DAY_MS }, all);
+  };
+
   const drop = (day: number) => {
-    if (drag) move(drag.row, drag.from === null ? 0 : Math.round((day - drag.from) / DAY_MS), day);
+    if (drag) {
+      const days = drag.from === null ? 0 : Math.round((day - drag.from) / DAY_MS);
+      if (drag.occ && days !== 0) moveOccurrence(drag.row, drag.occ, days);
+      else move(drag.row, days, day);
+    }
     setDrag(null);
     setOverDay(null);
   };
@@ -1779,7 +1849,7 @@ export function CalendarView<T = Record<string, unknown>>({
   const onEventKey = (e: React.KeyboardEvent, ev: CalEvent<T>, day: number | null) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      setEditing({ row: ev.row });
+      setEditing({ row: ev.row, occ: ev.occ });
       return;
     }
     if (!e.altKey || !onEditItem || day === null || !e.key.startsWith('Arrow')) return;
@@ -1789,7 +1859,7 @@ export function CalendarView<T = Record<string, unknown>>({
     // Where the day in hand ends up, as an event can begin in another month
     const to = day + days * DAY_MS;
     if (to < monthStart || to > monthEnd) showMonthOf(to);
-    move(ev.row, days, to);
+    move(ev.row, days, to, ev);
   };
 
   /** What makes an event one the user can open and drag. `day` is the day it is drawn on, if any. */
@@ -1805,7 +1875,7 @@ export function CalendarView<T = Record<string, unknown>>({
           'aria-label': day === null ? ev.title : `${ev.title}, ${dateText(ev.start)}`,
           onClick: (e: React.MouseEvent) => {
             e.stopPropagation();
-            setEditing({ row: ev.row });
+            setEditing({ row: ev.row, occ: ev.occ });
           },
           onKeyDown: (e: React.KeyboardEvent) => onEventKey(e, ev, day),
         }
@@ -1815,7 +1885,7 @@ export function CalendarView<T = Record<string, unknown>>({
           draggable: true,
           onDragStart: (e: React.DragEvent) => {
             e.dataTransfer?.setData('text/plain', ev.title);
-            setDrag({ row: ev.row, from: day });
+            setDrag({ row: ev.row, from: day, occ: ev.occ });
           },
           onDragEnd: () => {
             setDrag(null);
@@ -1892,7 +1962,8 @@ export function CalendarView<T = Record<string, unknown>>({
             canEdit={Boolean(onEditItem)}
             canOpen={canOpen}
             canCreate={Boolean(onCreateItem)}
-            onOpen={(row) => setEditing({ row })}
+            onOpen={(row, occ) => setEditing({ row, occ })}
+            onChangeOccurrence={changeOccurrence}
             onCreate={(slot) => setEditing({ values: newTimed(slot.startMs, slot.endMs, slot.resource) })}
             onChange={(id, changes) => onEditItem?.(id, changes)}
             refocus={refocus}
@@ -2050,8 +2121,23 @@ export function CalendarView<T = Record<string, unknown>>({
           { field: resourceField, type: 'text', options: resourceNames.map((r) => ({ value: r, label: r })) },
           { field: recurrenceField, type: 'text' },
         ]}
+        onDeleteOccurrence={deleteOccurrence}
         {...{ onEditItem, onCreateItem, onDeleteItem, fieldLabels }}
       />
+      {scopeAsk && (
+        <ScopeDialog
+          t={t}
+          kind={scopeAsk.kind}
+          canOne={scopeAsk.canOne}
+          canFollow={scopeAsk.canFollow}
+          onClose={() => setScopeAsk(null)}
+          onPick={(scope) => {
+            const run = scopeAsk.run;
+            setScopeAsk(null);
+            run(scope);
+          }}
+        />
+      )}
     </div>
   );
 
