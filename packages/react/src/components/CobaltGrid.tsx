@@ -158,6 +158,9 @@ import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
 import { useTouchInput } from './grid/useTouchInput.js';
 import type { SwipeActions } from './grid/touchInput.js';
+import { useAiPart } from './grid/useAiPart.js';
+import type { ChatOptions } from './grid/chatTypes.js';
+import type { NaturalLanguageFilterHook } from '@cobalt-grid/core';
 import { focusCellControl, inBodyCell } from './grid/cellControls.js';
 import { guardEngine, type BeforeActionHandler, type BeforeActionParams } from './grid/beforeAction.js';
 import { askNavigate, type NavigateParams, type NavigateResult } from './grid/navigateCallback.js';
@@ -638,6 +641,24 @@ export interface CobaltGridProps<T = Record<string, unknown>>
    * double border. Not in the custom element.
    */
   stateMarks?: boolean;
+  /**
+   * Adds a microphone to the search box and to cell editors that hold text, for dictation with the browser's
+   * speech recognition. Off by default, and the button is disabled in a browser without it. The grid sends
+   * nothing anywhere: the browser may send audio to its own speech service, so tell your users. `{ lang }` sets
+   * the language, such as `'en-IE'`. React only.
+   */
+  enableVoiceInput?: boolean | { lang?: string };
+  /**
+   * Adds a box to the toolbar for filters written in plain words. Give your own model as
+   * `(text, schema) => FilterModel`: the answer is checked against the columns and applied only if every filter
+   * passes, and the built-in English parser answers when it fails. `true` uses the parser alone. The grid ships no
+   * model and no key. React only.
+   */
+  naturalLanguageFilter?: NaturalLanguageFilterHook | true;
+  /** A side panel chat that drives the grid through your own model, with tools for filter, sort, group, select, summarise and charts. Adds a Chat panel to the side bar. React only. */
+  chat?: ChatOptions;
+  /** How many rows of sample values go to your model in the schema, 0 to 5. Default 5. Use 0 to send none. */
+  aiSampleRows?: number;
   /** Replaces the find bar. Gets the find's state and its controls. Shows while find is open. */
   renderFindBar?: (params: FindBarRenderParams<T>) => React.ReactNode;
   /** Replaces the filter box of a column in the floating filter row. */
@@ -2028,7 +2049,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- Panels: full screen, side bar, tooltips, saved layout ----------
   const fullScreen = useFullScreen(rootRef, enableFullScreen);
-  const sideBarControl = useSideBar<T>(sideBar, () => showNotice(t('loadFailed')));
+  const sideBarControl = useSideBar<T>(sideBar ?? (props.chat ? { panels: [] } : undefined), () => showNotice(t('loadFailed')));
   const filtersShown = sideBarControl.enabled && sideBarControl.open === 'filters';
   useEffect(() => {
     if (!filtersShown) return;
@@ -2048,7 +2069,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const persistRef = useRef(persistState);
   persistRef.current = persistState;
   const clearSavedState = () => panelsPart.get()?.clearSaved(persistRef.current);
-  const toolbarItemList = toolbarItems ?? defaultToolbarItems(enableFullScreen);
+  const voice = props.enableVoiceInput ? (typeof props.enableVoiceInput === 'object' ? props.enableVoiceInput : {}) : null;
+  const ai = useAiPart(Boolean(voice || props.naturalLanguageFilter));
+  const toolbarItemList = toolbarItems ?? defaultToolbarItems(enableFullScreen, Boolean(props.naturalLanguageFilter));
   const statusItemList: StatusBarItem<T>[] = statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS;
   const live = useRef({ fullScreen, sideBar: sideBarControl, clearSavedState });
   live.current = { fullScreen, sideBar: sideBarControl, clearSavedState };
@@ -3408,6 +3431,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           localeText={localeText}
           locale={gridOptions.locale}
           groupPanel={groupPanelPosition === 'sideBar' ? groupPanelMode : undefined}
+          chat={props.chat}
+          voice={voice}
+          sampleRows={props.aiSampleRows}
         />
       ) : (
         // Holds the strip's place while the part loads
@@ -3480,8 +3506,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           }}
           fullScreen={fullScreen.enabled ? { on: fullScreen.on, toggle: fullScreen.toggle } : null}
           extras={toolbarExtras}
+          ask={ai && props.naturalLanguageFilter ? <ai.AskBox<T> api={api} t={t} hook={props.naturalLanguageFilter} sampleRows={props.aiSampleRows} voice={voice} /> : null}
+          searchVoice={ai && voice ? <ai.SearchVoice t={t} lang={voice.lang} onText={(text) => { engine.setQuickSearch(text); searchTyped.current = true; setSearchText(text); }} /> : null}
         />
       ))}
+
+      {ai && voice && state.editingCell && rootRef.current && (
+        <ai.EditorVoice root={rootRef.current} gridId={gridId} t={t} lang={voice.lang} editKey={`${state.editingCell.rowIndex}:${state.editingCell.colIndex}`} />
+      )}
 
       {showFormulaBar && replacePart(renderFormulaBar, api, (
         <div className="cg-formula-bar">

@@ -42,6 +42,7 @@ export * from './excel-xml.js';
 export * from './lazy.js';
 export * from './migrations.js';
 export * from './ai-and-formatting.js';
+export * from './ai-tools.js';
 export * from './state-schema.js';
 export * from './views-and-plugins.js';
 export * from './cell-editability.js';
