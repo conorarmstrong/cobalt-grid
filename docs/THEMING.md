@@ -196,6 +196,12 @@ Menus will not pick this up, because `className` does not reach the portal. If m
 
 Pick the base that is closest in lightness: `alpine` or `paper` for light themes, `obsidian`, `midnight` or `compact-terminal` for dark ones. A theme only sets the variables that differ from obsidian, so a dark override on top of `alpine` needs the surfaces, borders, text and `color-scheme` set together. The theme blocks in `cobalt-grid.css` are the working examples.
 
+### Editing the built-in themes
+
+This is for contributors. The values of the seven built-in themes live in one table, `scripts/theme-tokens.json`. Edit the table, then run `npm run themes`. The script rewrites the theme blocks and the automatic light and dark blocks in `cobalt-grid.css`, the element's `theme-vars.ts` and `theme-vars-late.ts`, and the data the theme builder demo reads. Do not edit those by hand. `npm run check:themes` and the test suite fail when they are stale.
+
+A theme's optional `element` entry lists where the custom element differs from the stylesheet: `set` replaces a value and `omit` drops a variable.
+
 ## Mapping design-system tokens
 
 These recipes point the grid's variables at the tokens of a design system. Each is one block to paste into your own stylesheet. Only `--cg-*` variables that exist in `cobalt-grid.css` are set.
