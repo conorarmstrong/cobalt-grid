@@ -653,7 +653,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   /** Loads the PDF writer first if it has not loaded. Rejects if it cannot. */
-  public async exportPDF(options: PdfExportOptions & ExportShape<T> = {}): Promise<Uint8Array> {
+  public async exportPDF(options: PdfExportOptions<T> & ExportShape<T> = {}): Promise<Uint8Array> {
     const { exportToPdfBytes, pdfPageSizeForLocale } = await exportPart.load();
     const { rows, columns } = this.#shapedExport('pdf', options);
     return exportToPdfBytes(rows, columns, {
