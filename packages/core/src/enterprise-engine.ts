@@ -1923,7 +1923,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     const pivotRows = this.#pivotRowColumns;
     if (pivotRows) {
       // A pivoted row is a combination of values, so that is its key. The grid's own key function is for records.
-      return records.map((data, index) => {
+      return records.map((data) => {
         const d = data as Record<string, unknown>;
         const row: GridRow<T> = { id: `pivot-row::${JSON.stringify(pivotRows.map((k) => d[k] ?? null))}`, data, kind: 'data' };
         return this.#keyOptions.decorate ? this.#keyOptions.decorate(row) : row;
