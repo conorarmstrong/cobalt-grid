@@ -283,24 +283,47 @@ export interface AiLayerProps<T> {
 
 /**
  * A place of our own inside an element the grid draws, for a portal. It is added after the element's own children
- * and taken away again, so the grid never sees it.
+ * and taken away again, so the grid never sees it. The element can be rebuilt or recycled, as a toolbar or a row
+ * is, so the place is checked after every draw and when the grid's markup changes, and moved to the element that
+ * is there now.
  */
-function useHost(find: () => Element | null | undefined, deps: unknown[], className: string): HTMLElement | null {
+function useHost(root: HTMLElement | null, find: () => Element | null | undefined, className: string): HTMLElement | null {
   const [host, setHost] = useState<HTMLElement | null>(null);
+  const el = useRef<HTMLElement | null>(null);
+  const findRef = useRef(find);
+  findRef.current = find;
+  const sync = useRef(() => {});
+  sync.current = () => {
+    const parent = findRef.current();
+    if (!parent) {
+      el.current?.remove();
+      setHost((h) => (h ? null : h));
+      return;
+    }
+    if (!el.current) {
+      const made = parent.ownerDocument.createElement('span');
+      made.className = className;
+      if (className === 'cg-focus-draw') made.setAttribute('aria-hidden', 'true');
+      el.current = made;
+    }
+    if (el.current.parentElement !== parent) parent.appendChild(el.current);
+    setHost((h) => (h === el.current ? h : el.current));
+  };
+  // Every draw
+  useLayoutEffect(() => sync.current());
   useLayoutEffect(() => {
-    const parent = find();
-    if (!parent) return setHost(null);
-    const el = parent.ownerDocument.createElement('span');
-    el.className = className;
-    if (className === 'cg-focus-draw') el.setAttribute('aria-hidden', 'true');
-    parent.appendChild(el);
-    setHost(el);
-    return () => {
-      el.remove();
-      setHost(null);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+    if (!root || typeof MutationObserver === 'undefined') return;
+    const watch = new MutationObserver(() => sync.current());
+    watch.observe(root, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [root]);
+  useLayoutEffect(
+    () => () => {
+      el.current?.remove();
+      el.current = null;
+    },
+    []
+  );
   return host;
 }
 
@@ -313,14 +336,10 @@ export function AiLayer<T>(p: AiLayerProps<T>) {
   const { grid, t, state } = p;
   const root = p.rootRef.current;
   const voice = grid.enableVoiceInput ? (typeof grid.enableVoiceInput === 'object' ? grid.enableVoiceInput : {}) : null;
-  const toolbar = useHost(() => root?.querySelector('.cg-toolbar'), [root], 'cg-ask-host');
-  const search = useHost(() => root?.querySelector('.cg-search'), [root, toolbar], 'cg-search-voice-host');
+  const toolbar = useHost(root, () => root?.querySelector('.cg-toolbar'), 'cg-ask-host');
+  const search = useHost(root, () => root?.querySelector('.cg-search'), 'cg-search-voice-host');
   const at = state.activeCell;
-  const cell = useHost(
-    () => (grid.renderFocusOutline && at ? root?.querySelector('.cg-cell-active') : null),
-    [root, at?.rowIndex, at?.colIndex, !!grid.renderFocusOutline],
-    'cg-focus-draw'
-  );
+  const cell = useHost(root, () => (grid.renderFocusOutline && at ? root?.querySelector('.cg-cell-active') : null), 'cg-focus-draw');
   const row = at ? state.visibleRows[at.rowIndex] : undefined;
   const column = at ? state.visibleColumns[at.colIndex] : undefined;
   return (

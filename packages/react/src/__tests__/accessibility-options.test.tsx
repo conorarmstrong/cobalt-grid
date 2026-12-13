@@ -112,6 +112,21 @@ describe('focus outline', () => {
     expect(seen.at(-1)).toEqual({ rowIndex: 1, colIndex: 1, key: 'qty' });
   });
 
+  it('follows the active cell when its element is recycled', async () => {
+    const g = mount({ renderFocusOutline: () => <i data-mine="1" /> });
+    await act(async () => {
+      await aiPart.load();
+    });
+    const old = g.container.querySelector('.cg-cell-active')!;
+    const fresh = old.cloneNode(false) as HTMLElement;
+    old.replaceWith(fresh);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(g.container.querySelectorAll('.cg-focus-draw')).toHaveLength(1);
+    expect(fresh.querySelector('.cg-focus-draw [data-mine]')).not.toBeNull();
+  });
+
   it('the stylesheet reads the --cg-focus variables', () => {
     const css = readFileSync(resolve(__dirname, '../styles/cobalt-grid.css'), 'utf8');
     expect(css).toMatch(/\.cg-cell-active \{[^}]*var\(--cg-focus-color, var\(--cg-accent\)\)/);

@@ -36,7 +36,9 @@ async function mount(props: Partial<CobaltGridProps<Rec>> = {}) {
   await act(async () => {
     await aiPart.load();
   });
-  return { api: () => api as CobaltGridApi<Rec>, container };
+  const redraw = (next: Partial<CobaltGridProps<Rec>>) =>
+    act(() => root.render(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} rowHeight={30} showToolbar {...props} {...next} onGridReady={(a) => (api = a)} />));
+  return { api: () => api as CobaltGridApi<Rec>, container, redraw };
 }
 
 const type = (el: HTMLInputElement, value: string) => {
@@ -45,6 +47,26 @@ const type = (el: HTMLInputElement, value: string) => {
 };
 
 describe('plain-language filter box', () => {
+  it('survives a rebuild of the toolbar', async () => {
+    const g = await mount({ naturalLanguageFilter: true });
+    expect(g.container.querySelectorAll('.cg-toolbar .cg-ask')).toHaveLength(1);
+    g.redraw({ showToolbar: false });
+    expect(g.container.querySelector('.cg-ask')).toBeNull();
+    g.redraw({ showToolbar: true });
+    expect(g.container.querySelectorAll('.cg-toolbar .cg-ask')).toHaveLength(1);
+  });
+
+  it('moves the host to a new toolbar element without a state change', async () => {
+    const g = await mount({ naturalLanguageFilter: true });
+    const bar = g.container.querySelector('.cg-toolbar')!;
+    const fresh = bar.cloneNode(false) as HTMLElement;
+    bar.replaceWith(fresh);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(fresh.querySelectorAll('.cg-ask-host')).toHaveLength(1);
+  });
+
   it('is not there without the prop', async () => {
     const g = await mount();
     expect(g.container.querySelector('.cg-ask')).toBeNull();
