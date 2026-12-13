@@ -176,6 +176,36 @@ describe('editors by column type', () => {
   });
 });
 
+describe('keys that start an edit', () => {
+  const start = (key: string, init: KeyboardEventInit = {}) => {
+    const el = mount();
+    cell(el, 0, 3).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+    q(el, '.grid').dispatchEvent(e);
+    return { el, e, input: q(el, `${S.cellInput}`) as HTMLInputElement | null };
+  };
+
+  it('typing opens a text editor with the key', () => {
+    const { input, e } = start('7');
+    expect(input?.value).toBe('7');
+    expect(e.defaultPrevented).toBe(true);
+  });
+
+  it('a key an input method has opens the editor empty and leaves the key to the method', () => {
+    const { input, e } = start('Process');
+    expect(input).toBeTruthy();
+    expect(input?.value).toBe('');
+    expect(e.defaultPrevented).toBe(false);
+  });
+
+  it('a shortcut and a navigation key open nothing', () => {
+    expect(start('c', { ctrlKey: true }).input).toBeNull();
+    expect(start('c', { metaKey: true }).input).toBeNull();
+    expect(start('c', { altKey: true }).input).toBeNull();
+    expect(start('Shift').input).toBeNull();
+  });
+});
+
 describe('editor review fixes', () => {
   it('blur does not commit a select whose text was not an option', () => {
     const el = mount([{ id: 1, rate: 0.5, done: false, stage: 9, due: '2026-03-04' }]);

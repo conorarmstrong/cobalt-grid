@@ -53,6 +53,10 @@
       "types": "./dist/select-summary.d.ts",
       "import": "./dist/select-summary.js"
     },
+    "./editors": {
+      "types": "./dist/editors/index.d.ts",
+      "import": "./dist/editors/index.js"
+    },
     "./header-features": {
       "types": "./dist/header-features.d.ts",
       "import": "./dist/header-features.js"

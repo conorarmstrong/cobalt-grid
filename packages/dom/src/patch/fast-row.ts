@@ -237,7 +237,7 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
 
   const cell = (ci: number) => {
     const col = layout.columns[ci];
-    if (!f.fast[ci] || ci === editCol || ci === fillCol) {
+    if (!f.fast[ci] || ci === editCol || ci === fillCol || (editCol >= 0 && options.rowEdit?.(row, col) === true)) {
       // The model path keeps this column's cell, so a fast cell of the same column is given up
       const was = rec.fast.get(ci);
       if (was) {

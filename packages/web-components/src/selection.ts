@@ -1,5 +1,6 @@
 import './locale-late.js';
 import type { CellAddress, CellRange, GridState } from '@cobalt-grid/core';
+import { editStartFor, isImeKey } from '@cobalt-grid/core/internal';
 import type { GridContext } from './context.js';
 import { columnStepForKey } from './column-rules.js';
 import type { Rect } from './layout.js';
@@ -203,11 +204,11 @@ export class SelectionController<T extends Record<string, unknown>> {
       return true;
     }
     // Typing replaces the cell content, like a spreadsheet
-    if (key.length === 1 && !mod && !e.altKey) {
-      if (this.#hooks.startEdit(active.rowIndex, active.colIndex, key)) {
-        e.preventDefault();
-        return true;
-      }
+    // A key an input method has opens the editor empty, so the composition goes on in it
+    const start = editStartFor({ key, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey, ime: isImeKey(e) }, true);
+    if (start?.kind === 'key' && this.#hooks.startEdit(active.rowIndex, active.colIndex, start.text)) {
+      if (start.text !== '') e.preventDefault();
+      return true;
     }
     return false;
   }

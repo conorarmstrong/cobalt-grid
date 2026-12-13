@@ -125,9 +125,10 @@ import {
 } from './grid/layout.js';
 import { useScrollAnchor } from './grid/useScrollAnchor.js';
 import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from './grid/editing.js';
-import { canSpreadGroup, isImeKey, remapMove } from './grid/editOptions.js';
+import { canSpreadGroup } from './grid/editOptions.js';
 import { createTranslator, type LocaleCode, type LocalePack, useLocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
+import { editStartFor, isImeKey, remapEditMove } from '@cobalt-grid/core/internal';
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import type { GridOverlay } from './grid/overlayTypes.js';
@@ -1823,7 +1824,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   const moveAfterEdit = useCallback(
     (rowIndex: number, colIndex: number, move: EditMove) => {
-      move = remapMove(move, props.editEnterMoves, props.editTabMoves);
+      move = remapEditMove(move, { editEnterMoves: props.editEnterMoves, editTabMoves: props.editTabMoves });
       if (!move) return;
       const dr = move === 'down' ? 1 : move === 'up' ? -1 : 0;
       const dc = move === 'right' ? 1 : move === 'left' ? -1 : 0;
@@ -3226,12 +3227,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return;
     }
     // Typing replaces the cell content, like a spreadsheet
-    if (key.length === 1 && !mod && !e.altKey) {
-      if (startEditing(active.rowIndex, active.colIndex, key)) e.preventDefault();
-    } else if (!mod && !e.altKey && isImeKey({ key, keyCode: e.keyCode, isComposing: e.nativeEvent.isComposing })) {
-      // An input method has the key: open the editor empty, so the composition goes on in it
-      startEditing(active.rowIndex, active.colIndex, '');
-    }
+    // An input method that has the key opens the editor empty, so the composition goes on in it
+    const start = editStartFor({ key, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey, ime: isImeKey({ key, keyCode: e.keyCode, isComposing: e.nativeEvent.isComposing }) }, true);
+    if (start?.kind === 'key' && startEditing(active.rowIndex, active.colIndex, start.text) && start.text !== '') e.preventDefault();
   };
 
   const onCopy = (e: React.ClipboardEvent, cut = false) => {

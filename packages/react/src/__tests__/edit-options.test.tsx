@@ -5,7 +5,7 @@ import type { GridRow } from '@cobalt-grid/core';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
 import { applyMask } from '../components/grid/ExtraEditors.js';
-import { isImeKey, limitNumber, remapMove, stepEditText } from '../components/grid/editOptions.js';
+import { limitNumber, stepEditText } from '../components/grid/editOptions.js';
 
 type Rec = Record<string, unknown>;
 type Props = CobaltGridProps<Rec>;
@@ -356,23 +356,6 @@ describe('input method keys', () => {
     press(viewport(m), 'Process', { keyCode: 229 });
     expect(editor(m)).not.toBeNull();
     expect(editor(m)?.value).toBe('');
-  });
-
-  it('helpers', () => {
-    expect(isImeKey({ key: 'Process' })).toBe(true);
-    expect(isImeKey({ key: 'a', keyCode: 229 })).toBe(true);
-    expect(isImeKey({ key: 'a', keyCode: 65 })).toBe(false);
-  });
-});
-
-describe('remapMove', () => {
-  it('maps Enter and Tab separately', () => {
-    expect(remapMove('down', undefined, undefined)).toBe('down');
-    expect(remapMove('up', 'right', undefined)).toBe('left');
-    expect(remapMove('right', undefined, 'down')).toBe('down');
-    expect(remapMove('left', undefined, 'down')).toBe('up');
-    expect(remapMove('down', 'stay', undefined)).toBeNull();
-    expect(remapMove(null, 'right', 'down')).toBeNull();
   });
 });
 
