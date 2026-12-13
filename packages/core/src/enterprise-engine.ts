@@ -30,6 +30,7 @@ import type {
   GridRow,
   GridState,
   GroupingState,
+  GroupOrderEntry,
   PivotConfig,
   RowId,
   SortModelItem,
@@ -110,7 +111,56 @@ export function buildGroupedRows<T = Record<string, unknown>>(
     }
 
     const isLast = depth + 1 >= groupCols.length;
-    for (const [bucketId, bucket] of buckets) {
+    const aggregatesOf = (items: GridRow<T>[]): Record<string, unknown> => {
+      const data: Record<string, unknown> = {};
+      for (const aggCol of aggCols) {
+        const vals = new Array<unknown>(items.length);
+        for (let i = 0; i < items.length; i++) vals[i] = getCellValue(items[i], aggCol);
+        data[aggCol.field ?? aggCol.key] = computeAggregation(aggCol.aggFunc!, vals, items);
+      }
+      return data;
+    };
+    type Entry = { bucketId: string | symbol; bucket: { value: unknown; items: GridRow<T>[] }; summary?: Record<string, unknown> };
+    let entries: Entry[] = Array.from(buckets, ([bucketId, bucket]) => ({ bucketId, bucket }));
+    // Rows with no value here stop at this level, after the groups
+    const unbalanced: GridRow<T>[] = [];
+    if (grouping.allowUnbalancedGroups && buckets.has(BLANK_BUCKET)) {
+      unbalanced.push(...buckets.get(BLANK_BUCKET)!.items);
+      entries = entries.filter((e) => e.bucketId !== BLANK_BUCKET);
+    }
+    const manual = grouping.groupOrder?.[groupCol.key];
+    const compare = grouping.groupComparator;
+    if (manual || compare) {
+      const labelOf = (e: Entry): string => (e.bucketId === BLANK_BUCKET ? '(Blank)' : (e.bucketId as string));
+      const rank = new Map<string, number>();
+      manual?.forEach((l, i) => {
+        if (!rank.has(l)) rank.set(l, i);
+      });
+      const asEntry = (e: Entry): GroupOrderEntry => {
+        e.summary ??= aggregatesOf(e.bucket.items);
+        return {
+          column: groupCol.key,
+          label: labelOf(e),
+          value: e.bucketId === BLANK_BUCKET ? null : e.bucket.value,
+          count: e.bucket.items.length,
+          depth,
+          aggregates: e.summary,
+        };
+      };
+      // Array.sort is stable, so groups that tie keep the order the rows hold
+      entries.sort((a, b) => {
+        const ra = rank.get(labelOf(a));
+        const rb = rank.get(labelOf(b));
+        if (ra !== undefined || rb !== undefined) return ra === undefined ? 1 : rb === undefined ? -1 : ra - rb;
+        return compare ? compare(asEntry(a), asEntry(b)) : 0;
+      });
+    }
+
+    for (const { bucketId, bucket, summary } of entries) {
+      if (grouping.hideSingleRowGroups && bucket.items.length === 1) {
+        out.push({ ...bucket.items[0], depth });
+        continue;
+      }
       const label = bucketId === BLANK_BUCKET ? '(Blank)' : (bucketId as string);
       let groupKey = parentGroupKey ? `${parentGroupKey}::${label}` : `${groupCol.key}=${label}`;
       if (usedKeys.has(groupKey)) {
@@ -129,12 +179,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
             ? maskText(bucket.value, groupCol.content?.keep, groupCol.content?.maskChar)
             : bucket.value;
 
-      const summaryData: Record<string, unknown> = {};
-      for (const aggCol of aggCols) {
-        const vals = new Array<unknown>(bucket.items.length);
-        for (let i = 0; i < bucket.items.length; i++) vals[i] = getCellValue(bucket.items[i], aggCol);
-        summaryData[aggCol.field ?? aggCol.key] = computeAggregation(aggCol.aggFunc!, vals, bucket.items);
-      }
+      const summaryData: Record<string, unknown> = summary ? { ...summary } : aggregatesOf(bucket.items);
       // What the children compare themselves to, before any column turns its total into a percentage
       const ownAgg: Record<string, unknown> = {};
       for (const c of asPercent) {
@@ -183,6 +228,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
       }
       if (totalRow && options.totals === 'bottom') out.push(totalRow);
     }
+    for (const row of unbalanced) out.push({ ...row, depth });
   };
 
   const result: GridRow<T>[] = [];

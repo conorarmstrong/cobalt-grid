@@ -634,6 +634,35 @@ export interface GroupingState {
    * `expandedGroups` keeps its own setting. Set by `expandToLevel`.
    */
   expandLevel?: number;
+  /**
+   * Fixes the order of the groups of a grouping column, by group label, as it shows in the group
+   * key: `{ region: ['North', 'South'] }`. Listed groups come first in that order. Others follow in
+   * the order `groupComparator` gives, or the order the rows hold. It does not depend on the rows,
+   * so it holds when data changes. Saved and restored with the state.
+   */
+  groupOrder?: Record<ColumnKey, string[]>;
+  /** Orders the groups of every level that `groupOrder` does not list. Not saved. */
+  groupComparator?: (a: GroupOrderEntry, b: GroupOrderEntry) => number;
+  /** A group that holds one row is not drawn. Its row sits at the group's place. Off by default. */
+  hideSingleRowGroups?: boolean;
+  /** A row with no value for a grouping column stops at that level, instead of going in a blank group. Off by default. */
+  allowUnbalancedGroups?: boolean;
+}
+
+/** What `groupComparator` is given for each of the two groups. */
+export interface GroupOrderEntry {
+  /** The grouping column */
+  column: ColumnKey;
+  /** The label in the group key. `(Blank)` for the blank group. */
+  label: string;
+  /** The value the group is made of. `null` for the blank group. */
+  value: unknown;
+  /** How many rows are under it, at any depth */
+  count: number;
+  /** 0 for the outermost level */
+  depth: number;
+  /** The group's aggregates, by column field */
+  aggregates: Record<string, unknown>;
 }
 
 /**

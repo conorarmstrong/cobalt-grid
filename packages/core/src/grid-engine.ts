@@ -199,6 +199,12 @@ function normaliseSelectionLimit(value: number | undefined | null): number | nul
  * Cobalt Grid — Core Reactive Engine (100% framework-agnostic).
  * Works directly in Vanilla JS, HTMX, Angular, Vue, Svelte, Solid, and React.
  */
+const cloneGroupOrder = (order: Record<ColumnKey, string[]>): Record<ColumnKey, string[]> => {
+  const out: Record<ColumnKey, string[]> = {};
+  for (const [k, v] of Object.entries(order)) setOwn(out, k, [...v]);
+  return out;
+};
+
 export class GridEngine<T = Record<string, unknown>> {
   /** Tells Vue never to wrap the engine in a Proxy, which its private fields do not survive. */
   readonly __v_skip = true;
@@ -423,6 +429,11 @@ export class GridEngine<T = Record<string, unknown>> {
         columns: options.grouping?.columns ?? [],
         expandedGroups: options.grouping?.expandedGroups ?? {},
         defaultExpanded: options.grouping?.defaultExpanded ?? true,
+        ...(options.grouping?.expandLevel !== undefined ? { expandLevel: options.grouping.expandLevel } : null),
+        ...(options.grouping?.groupOrder ? { groupOrder: cloneGroupOrder(options.grouping.groupOrder) } : null),
+        ...(options.grouping?.groupComparator ? { groupComparator: options.grouping.groupComparator } : null),
+        ...(options.grouping?.hideSingleRowGroups ? { hideSingleRowGroups: true } : null),
+        ...(options.grouping?.allowUnbalancedGroups ? { allowUnbalancedGroups: true } : null),
       },
       treeData,
       pivot: {
@@ -3940,6 +3951,19 @@ export class GridEngine<T = Record<string, unknown>> {
     this.recompute(true);
   }
 
+  /**
+   * Fixes the order of the groups of a grouping column, by group label. `null` or an empty list
+   * goes back to the order the rows hold, or `groupComparator`.
+   */
+  public setGroupOrder(column: ColumnKey, labels: readonly string[] | null): void {
+    const next = { ...this.#state.grouping.groupOrder };
+    if (labels && labels.length > 0) setOwn(next, column, [...labels]);
+    else delete next[column];
+    const { groupOrder: _old, ...rest } = this.#state.grouping;
+    this.#state.grouping = Object.keys(next).length > 0 ? { ...rest, groupOrder: next } : rest;
+    this.recompute(true);
+  }
+
   public toggleGroupExpanded(groupKey: string): void {
     if (groupKey.startsWith(PIVOT_GROUP_PREFIX) && this.#state.pivot.enabled) {
       const open = this.#state.pivot.expandedGroups?.[groupKey] ?? this.#state.pivot.defaultExpanded ?? true;
@@ -4126,6 +4150,7 @@ export class GridEngine<T = Record<string, unknown>> {
         expandedGroups: { ...this.#state.grouping.expandedGroups },
         defaultExpanded: this.#state.grouping.defaultExpanded,
         expandLevel: this.#state.grouping.expandLevel,
+        ...(this.#state.grouping.groupOrder ? { groupOrder: cloneGroupOrder(this.#state.grouping.groupOrder) } : null),
       },
       treeData: cloneValue({
         expandedIds: this.#state.treeData.expandedIds,
@@ -4347,6 +4372,18 @@ export class GridEngine<T = Record<string, unknown>> {
         else if (g.expandLevel !== undefined) {
           if (Number.isInteger(g.expandLevel) && (g.expandLevel as number) >= 0) next.expandLevel = g.expandLevel as number;
           else drop('grouping.expandLevel', 'not a whole number of 0 or more');
+        }
+        if (g.groupOrder === null || (g.groupOrder === undefined && whole)) delete next.groupOrder;
+        else if (g.groupOrder !== undefined) {
+          if (!isRecord(g.groupOrder)) drop('grouping.groupOrder', 'not an object');
+          else {
+            const order: Record<string, string[]> = {};
+            for (const [k, v] of Object.entries(g.groupOrder)) {
+              if (Array.isArray(v) && v.every((x) => typeof x === 'string')) setOwn(order, k, [...(v as string[])]);
+              else drop(`grouping.groupOrder.${k}`, 'not a list of text');
+            }
+            next.groupOrder = order;
+          }
         }
         this.#state.grouping = next;
       }
