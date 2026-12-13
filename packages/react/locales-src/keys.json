@@ -552,7 +552,23 @@
     "pillSearch",
     "pillExpression",
     "pillClose",
-    "pillColumn"
+    "pillColumn",
+    "ganttApplySchedule",
+    "ganttCycle",
+    "ganttConflicts",
+    "ganttBaseline",
+    "ganttVariance",
+    "ganttResources",
+    "ganttOverloaded",
+    "ganttPeakHours",
+    "ganttLoadTitle",
+    "calViewMonth",
+    "calViewWeek",
+    "calViewDay",
+    "calToday",
+    "calAllDay",
+    "calRepeats",
+    "calUnassigned"
   ],
   "element": {
     "keys": [

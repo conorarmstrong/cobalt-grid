@@ -549,5 +549,21 @@
   "pillSearch": "Search: {text}",
   "pillExpression": "Expression",
   "pillClose": "Close",
-  "pillColumn": "Column"
+  "pillColumn": "Column",
+  "ganttApplySchedule": "Apply schedule ({n})",
+  "ganttCycle": "Circular dependency: {path}",
+  "ganttConflicts": "{n} tasks cannot meet their date constraint: {tasks}",
+  "ganttBaseline": "Baseline",
+  "ganttVariance": "Against baseline: start {start}d, finish {finish}d",
+  "ganttResources": "Resources",
+  "ganttOverloaded": "Overloaded",
+  "ganttPeakHours": "peak {n}h",
+  "ganttLoadTitle": "{resource}: {hours}h",
+  "calViewMonth": "Month",
+  "calViewWeek": "Week",
+  "calViewDay": "Day",
+  "calToday": "Today",
+  "calAllDay": "All day",
+  "calRepeats": "Repeats",
+  "calUnassigned": "Unassigned"
 }

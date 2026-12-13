@@ -1,7 +1,21 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { toWallClockMs, type ColumnKey, type GridRow, type RowId } from '@cobalt-grid/core';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  baselineVariance,
+  isWorkingDay,
+  parseLinks,
+  parseResources,
+  toWallClockMs,
+  type ColumnKey,
+  type GridRow,
+  type ResourceAssignment,
+  type RowId,
+  type WorkCalendar,
+} from '@cobalt-grid/core';
+import type { CalendarTimeGridProps } from './CalendarTimeGrid.js';
+import { planGantt, type ScheduleChange } from './ganttPlan.js';
+import { DAY_MS as CAL_DAY, formatLike, hasTime, occurrencesIn, wallToLocalText } from './calendarTime.js';
 import { addLocaleText, createTranslator, type LocaleText, type Translate, useLocaleText } from './grid/locale.js';
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 import { ItemEditor, type EditorField } from './ItemEditor.js';
@@ -10,6 +24,13 @@ import { ItemEditor, type EditorField } from './ItemEditor.js';
 addLocaleText(LAZY_LOCALE_TEXT);
 
 const DAY_MS = 86_400_000;
+
+export type { ScheduleChange } from './ganttPlan.js';
+
+// The resource load loads when a Gantt asks for it
+const GanttResources = lazy(() => import('./GanttResources.js'));
+// So does the day and week calendar
+const CalendarTimeGrid = lazy(() => import('./CalendarTimeGrid.js')) as unknown as <U>(props: CalendarTimeGridProps<U>) => React.ReactElement;
 
 /** Props the three views share for text and locale. */
 export interface ViewLocaleProps {
@@ -81,6 +102,9 @@ function editorFields(specs: FieldSpec[], rec: Rec, labels: Record<string, strin
     if (rest.type === 'date') {
       const day = dayOf(raw);
       value = day === null ? '' : isoDay(day);
+    } else if (rest.type === 'datetime-local') {
+      const ms = toWallClockMs(raw);
+      value = ms === null ? '' : wallToLocalText(ms);
     }
     return [{ key: field, label: labelFor(field, labels), value, ...rest }];
   });
@@ -94,6 +118,7 @@ function editorChanges(fields: EditorField[], text: Record<string, string>, rec:
     const now = f.type === 'text' ? text[f.key].trim() : text[f.key];
     if (now === '') out[f.key] = null;
     else if (f.type === 'number') out[f.key] = Math.max(0, Math.min(100, Number(now) || 0));
+    else if (f.type === 'datetime-local') out[f.key] = formatLike(rec[f.key] ?? now, Date.parse(`${now}Z`));
     else if (f.type === 'date' && f.value) out[f.key] = moveDate(rec[f.key], Math.round((Date.parse(now) - Date.parse(f.value)) / DAY_MS));
     else out[f.key] = now;
   }
@@ -541,6 +566,31 @@ export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleP
   /** First day of the week, 0 (Sunday) to 6. Default from `locale`, else Monday. */
   weekStart?: number;
   onShiftTask?: (rowId: RowId, nextStart: string, nextEnd: string) => void;
+  /** Which days are worked. Without it the weekends are only shaded, and no duration counts working days. */
+  calendar?: WorkCalendar;
+  /**
+   * Plan the dates from the links: a task with predecessors starts as soon as they allow, on a working
+   * day, and the critical path is worked out. The view draws the plan and does not change your rows.
+   */
+  autoSchedule?: boolean;
+  /** Holds the constraint of a task: `asap`, `snet`, `fnet`, `snlt`, `fnlt`, `mso` or `mfo`. Used with `autoSchedule`. */
+  constraintField?: ColumnKey;
+  /** Holds the date a constraint refers to. */
+  constraintDateField?: ColumnKey;
+  /** Holds the planned start the task had when the baseline was set. Drawn as a thin bar under the task. */
+  baselineStartField?: ColumnKey;
+  /** Holds the planned end the task had when the baseline was set. */
+  baselineEndField?: ColumnKey;
+  /** Holds the people or things a task needs: `Ann, Bob:50%`, or an array. Used by `showResourceLoad`. */
+  resourceField?: ColumnKey;
+  /** Draw the load of each resource, a day at a time, below the timeline. */
+  showResourceLoad?: boolean;
+  /** Called when the user applies the plan, with the tasks whose dates differ from the rows. Shows the button only when given. */
+  onSchedule?: (changes: ScheduleChange[]) => void;
+}
+
+function signed(n: number): string {
+  return n > 0 ? `+${n}` : String(n);
 }
 
 /** Midnight today on the user's calendar, as milliseconds whose UTC fields hold it. */
@@ -613,6 +663,15 @@ function GanttTimeline<T = Record<string, unknown>>({
   milestoneField,
   todayDate = new Date(localToday()).toISOString().slice(0, 10),
   onShiftTask,
+  calendar,
+  autoSchedule,
+  constraintField,
+  constraintDateField,
+  baselineStartField,
+  baselineEndField,
+  resourceField,
+  showResourceLoad,
+  onSchedule,
   locale,
   localeText,
   weekStart,
@@ -632,12 +691,24 @@ function GanttTimeline<T = Record<string, unknown>>({
 
   const dataRows = useMemo(() => rows.filter((r) => !r.kind || r.kind === 'data'), [rows]);
 
+  const plan = useMemo(
+    () =>
+      autoSchedule
+        ? planGantt(dataRows, { startField, endField, dependencyField, milestoneField, constraintField, constraintDateField }, calendar)
+        : null,
+    [autoSchedule, dataRows, startField, endField, dependencyField, milestoneField, constraintField, constraintDateField, calendar]
+  );
+  const planned = plan?.result ?? null;
+
   const parsed = useMemo(() => {
     const groupColorIdx = new Map<string, number>();
+    const known = new Set(dataRows.map((r) => String(r.id)));
     return dataRows.map((row, idx) => {
       const rec = row.data as Record<string, unknown>;
-      const startMs = toWallClockMs(rec[startField]);
-      const endMs = toWallClockMs(rec[endField]);
+      const sched = planned?.byId.get(String(row.id));
+      const startMs = sched ? sched.start * DAY_MS : toWallClockMs(rec[startField]);
+      // A planned task covers its last day, so its bar ends at the end of that day
+      const endMs = sched ? (sched.duration === 0 ? sched.start : sched.finish + 1) * DAY_MS : toWallClockMs(rec[endField]);
       // A row with no readable start has no place on the timeline, so it gets no bar
       const dated = startMs !== null;
       const sMs = startMs === null ? 0 : startMs;
@@ -647,13 +718,24 @@ function GanttTimeline<T = Record<string, unknown>>({
         groupColorIdx.set(groupName, groupColorIdx.size);
       }
       const palette = BAR_PALETTE[(groupColorIdx.get(groupName) ?? idx) % BAR_PALETTE.length];
-      const depsRaw = dependencyField ? rec[dependencyField] : undefined;
-      const deps: string[] = Array.isArray(depsRaw)
-        ? depsRaw.map(String)
-        : typeof depsRaw === 'string' && depsRaw
-          ? depsRaw.split(',').map((s) => s.trim())
-          : [];
-      const isMilestone = dated && (milestoneField ? Boolean(rec[milestoneField]) : sMs === eMs);
+      const links = dependencyField ? parseLinks(rec[dependencyField], known) : [];
+      const deps = links.map((l) => l.id);
+      const isMilestone = dated && (milestoneField ? Boolean(rec[milestoneField]) : sched ? false : sMs === eMs);
+      const lastMs = sched ? sched.finish * DAY_MS : eMs;
+      const bStart = baselineStartField ? toWallClockMs(rec[baselineStartField]) : null;
+      const bEnd = baselineEndField ? toWallClockMs(rec[baselineEndField]) : null;
+      const baseline =
+        dated && bStart !== null
+          ? { startMs: Math.floor(bStart / DAY_MS) * DAY_MS, endMs: (sched ? Math.floor((bEnd ?? bStart) / DAY_MS) + 1 : Math.floor((bEnd ?? bStart) / DAY_MS)) * DAY_MS }
+          : null;
+      const variance = baseline
+        ? baselineVariance(
+            { start: baseline.startMs / DAY_MS, finish: Math.max(baseline.startMs, baseline.endMs - (sched ? DAY_MS : 0)) / DAY_MS },
+            { start: sMs / DAY_MS, finish: Math.max(sMs, lastMs) / DAY_MS },
+            calendar
+          )
+        : null;
+      const resources = resourceField ? parseResources(rec[resourceField]) : [];
 
       return {
         row,
@@ -664,13 +746,20 @@ function GanttTimeline<T = Record<string, unknown>>({
         dated,
         startMs: sMs,
         endMs: eMs,
+        lastMs,
+        baseline,
+        variance,
+        resources,
+        critical: sched?.critical ?? false,
+        conflict: plan?.conflicts.some((c) => c.id === String(row.id)) ?? false,
         progress: progressField ? Math.max(0, Math.min(100, Number(rec[progressField]) || 0)) : 100,
         palette,
         deps,
+        links,
         isMilestone,
       };
     });
-  }, [dataRows, startField, endField, titleField, groupField, ownerField, progressField, dependencyField, milestoneField, t]);
+  }, [dataRows, planned, plan, startField, endField, titleField, groupField, ownerField, progressField, dependencyField, milestoneField, baselineStartField, baselineEndField, resourceField, calendar, t]);
 
   // Build display list with phase summary rows when groupField is provided
   const displayItems = useMemo(() => {
@@ -736,12 +825,12 @@ function GanttTimeline<T = Record<string, unknown>>({
       list.push({
         date: d,
         x: i * pxPerDay,
-        isWeekend: dow === 0 || dow === 6,
+        isWeekend: calendar ? !isWorkingDay(minMs / DAY_MS + i, calendar) : dow === 0 || dow === 6,
         label: String(d.getUTCDate()),
       });
     }
     return list;
-  }, [minMs, totalDays, pxPerDay]);
+  }, [minMs, totalDays, pxPerDay, calendar]);
 
   // Map visible task IDs to their (rowIndex, xStart, xEnd) for SVG dependency arrows
   const taskCoords = useMemo(() => {
@@ -759,6 +848,10 @@ function GanttTimeline<T = Record<string, unknown>>({
   const latestEnd = Math.max(...datedTasks.map((p) => p.endMs));
   const criticalIds = useMemo(() => {
     const set = new Set<string>();
+    if (planned) {
+      for (const task of datedTasks) if (task.critical) set.add(task.id);
+      return set;
+    }
     for (const task of datedTasks) {
       if (task.endMs >= latestEnd - DAY_MS || task.deps.length > 0) {
         set.add(task.id);
@@ -766,12 +859,27 @@ function GanttTimeline<T = Record<string, unknown>>({
       }
     }
     return set;
-  }, [datedTasks, latestEnd]);
+  }, [datedTasks, latestEnd, planned]);
+
+  const resourceAssignments = useMemo<ResourceAssignment[]>(
+    () =>
+      showResourceLoad
+        ? datedTasks.flatMap((task) =>
+            task.resources.map((r) => ({
+              resource: r.name,
+              start: Math.round(task.startMs / DAY_MS),
+              finish: Math.round(Math.max(task.startMs, task.lastMs) / DAY_MS),
+              units: r.units,
+            }))
+          )
+        : [],
+    [datedTasks, showResourceLoad]
+  );
 
   const shiftByDays = (task: (typeof parsed)[number], deltaDays: number) => {
     if (!onShiftTask || deltaDays === 0) return;
     const nextStart = new Date(task.startMs + deltaDays * DAY_MS).toISOString().slice(0, 10);
-    const nextEnd = new Date(task.endMs + deltaDays * DAY_MS).toISOString().slice(0, 10);
+    const nextEnd = new Date(task.lastMs + deltaDays * DAY_MS).toISOString().slice(0, 10);
     onShiftTask(task.row.id, nextStart, nextEnd);
   };
 
@@ -824,6 +932,11 @@ function GanttTimeline<T = Record<string, unknown>>({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11.5 }}>
           {addButton}
+          {onSchedule && plan && plan.changes.length > 0 && (
+            <button type="button" className="cg-btn" onClick={() => onSchedule(plan.changes)}>
+              {t('ganttApplySchedule', { n: plan.changes.length })}
+            </button>
+          )}
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
             <input
               type="checkbox"
@@ -835,6 +948,17 @@ function GanttTimeline<T = Record<string, unknown>>({
           <span style={{ color: 'var(--cg-danger, #f43f5e)', fontWeight: 600 }}>│ {t('ganttToday', { date: todayDate })}</span>
         </div>
       </div>
+
+      {plan?.cycle && (
+        <div role="alert" style={{ padding: '6px 12px', fontSize: 12, color: 'var(--cg-danger, #f43f5e)' }}>
+          {t('ganttCycle', { path: plan.cycle.map((id) => parsed.find((p) => p.id === id)?.title ?? id).join(' → ') })}
+        </div>
+      )}
+      {plan && plan.conflicts.length > 0 && (
+        <div role="status" style={{ padding: '6px 12px', fontSize: 12, color: 'var(--cg-warning, #f59e0b)' }}>
+          {t('ganttConflicts', { n: plan.conflicts.length, tasks: plan.conflicts.map((c) => parsed.find((p) => p.id === c.id)?.title ?? c.id).join(', ') })}
+        </div>
+      )}
 
       {/* Synchronized Split-Pane: Left Task Table + Right Virtualized Timeline */}
       <div style={{ display: 'flex', maxHeight: 460, overflow: 'hidden' }}>
@@ -1102,18 +1226,30 @@ function GanttTimeline<T = Record<string, unknown>>({
                   if (item.kind !== 'task') return null;
                   const to = taskCoords.get(item.task.id);
                   if (!to) return null;
-                  return item.task.deps.map((depId) => {
+                  return item.task.links.map((link) => {
+                    const depId = link.id;
                     const from = taskCoords.get(depId);
                     if (!from) return null;
-                    const midX = Math.max(from.x2 + 10, to.x1 - 10);
-                    const path = `M ${from.x2} ${from.y} L ${midX} ${from.y} L ${midX} ${to.y} L ${to.x1 - 2} ${to.y}`;
+                    const fromEnd = link.type === 'FS' || link.type === 'FF';
+                    const toEnd = link.type === 'FF' || link.type === 'SF';
+                    const fx = fromEnd ? from.x2 : from.x1;
+                    const tx = toEnd ? to.x2 : to.x1;
+                    const out = fromEnd ? 1 : -1;
+                    const into = toEnd ? 1 : -1;
+                    const p1 = fx + out * 10;
+                    const p2 = tx + into * 10;
+                    const vx = out > 0 ? Math.max(p1, p2) : Math.min(p1, p2);
+                    const path = `M ${fx} ${from.y} L ${vx} ${from.y} L ${vx} ${to.y} L ${tx + into * 2} ${to.y}`;
+                    const both = !planned || (criticalIds.has(depId) && item.task.critical);
                     return (
                       <path
                         key={`${depId}->${item.task.id}`}
+                        data-link={`${depId}>${item.task.id}`}
+                        data-link-type={link.type}
                         d={path}
                         fill="none"
-                        stroke={showCriticalPath ? '#f59e0b' : 'rgba(148,163,184,0.45)'}
-                        strokeWidth={showCriticalPath ? 1.8 : 1.2}
+                        stroke={showCriticalPath && both ? '#f59e0b' : 'rgba(148,163,184,0.45)'}
+                        strokeWidth={showCriticalPath && both ? 1.8 : 1.2}
                         markerEnd="url(#cg-arrow)"
                       />
                     );
@@ -1195,10 +1331,17 @@ function GanttTimeline<T = Record<string, unknown>>({
                 const width = Math.max(18, ((task.endMs - task.startMs) / DAY_MS) * pxPerDay);
                 const durationDays = Math.max(1, Math.round((task.endMs - task.startMs) / DAY_MS));
                 const isCritical = showCriticalPath && criticalIds.has(task.id);
+                const base = task.baseline;
+                const late = task.variance ? Math.max(task.variance.start, task.variance.finish) : 0;
+                const varianceText = task.variance
+                  ? t('ganttVariance', { start: signed(task.variance.start), finish: signed(task.variance.finish) })
+                  : '';
 
                 return (
                   <div
                     key={`bar-${task.id}`}
+                    data-task-bar={task.id}
+                    data-critical={criticalIds.has(task.id) ? 'true' : undefined}
                     style={{
                       position: 'absolute',
                       top,
@@ -1227,7 +1370,8 @@ function GanttTimeline<T = Record<string, unknown>>({
                       />
                     ) : (
                       <div
-                        title={t('ganttBarTitle', { title: task.title, days: t('ganttDays', { n: durationDays }), pct: task.progress })}
+                        data-conflict={task.conflict ? 'true' : undefined}
+                        title={t('ganttBarTitle', { title: task.title, days: t('ganttDays', { n: durationDays }), pct: task.progress }) + (varianceText ? `. ${varianceText}` : '')}
                         onMouseDown={(e) => handleBarDragStart(e, task)}
                         onDoubleClick={(e) => {
                           if ((e.target as HTMLElement).tagName !== 'BUTTON') onOpen?.(task.row);
@@ -1241,7 +1385,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                           borderRadius: 7,
                           cursor: onShiftTask ? 'grab' : 'default',
                           background: task.palette.soft,
-                          border: `1.5px solid ${isCritical ? '#f59e0b' : task.palette.solid}`,
+                          border: `1.5px solid ${task.conflict ? 'var(--cg-danger, #f43f5e)' : isCritical ? '#f59e0b' : task.palette.solid}`,
                           boxShadow: isCritical
                             ? '0 0 14px rgba(245, 158, 11, 0.4)'
                             : `0 4px 12px ${task.palette.glow}`,
@@ -1327,6 +1471,40 @@ function GanttTimeline<T = Record<string, unknown>>({
                         </div>
                       </div>
                     )}
+                    {base && (
+                      <div
+                        data-baseline={task.id}
+                        title={`${t('ganttBaseline')}${varianceText ? `: ${varianceText}` : ''}`}
+                        style={{
+                          position: 'absolute',
+                          left: ((base.startMs - minMs) / DAY_MS) * pxPerDay,
+                          width: Math.max(4, ((base.endMs - base.startMs) / DAY_MS) * pxPerDay),
+                          top: 34,
+                          height: 4,
+                          borderRadius: 2,
+                          background: 'var(--cg-text-muted, #94a3b8)',
+                          opacity: 0.7,
+                          pointerEvents: 'none',
+                        }}
+                      />
+                    )}
+                    {base && late !== 0 && (
+                      <span
+                        data-variance={task.id}
+                        style={{
+                          position: 'absolute',
+                          left: left + width + 6,
+                          top: 12,
+                          fontSize: 10.5,
+                          fontWeight: 600,
+                          whiteSpace: 'nowrap',
+                          color: late > 0 ? 'var(--cg-danger, #f43f5e)' : 'var(--cg-success, #22c55e)',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        {t('ganttDays', { n: signed(late) })}
+                      </span>
+                    )}
                   </div>
                 );
               })}
@@ -1334,6 +1512,18 @@ function GanttTimeline<T = Record<string, unknown>>({
           </div>
         </div>
       </div>
+      {showResourceLoad && resourceField && (
+        <Suspense fallback={null}>
+          <GanttResources
+            assignments={resourceAssignments}
+            calendar={calendar}
+            minMs={minMs}
+            totalDays={totalDays}
+            pxPerDay={pxPerDay}
+            t={t}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -1350,7 +1540,29 @@ export interface CalendarViewProps<T = Record<string, unknown>> extends ViewLoca
   month: number; // 0-indexed (0 = Jan)
   /** First day of the week, 0 (Sunday) to 6. Default from `locale`, else Sunday. */
   weekStart?: number;
+  /** The view it opens in. Default `'month'`. */
+  view?: CalendarMode;
+  /** The views the user can switch between. Default only `view`, with no switcher. */
+  views?: CalendarMode[];
+  /** The day the week and day views open on, as `YYYY-MM-DD`. Default the first of `month`. */
+  date?: string;
+  /** Minutes in one slot of the week and day views. Events snap to it. Default 30. */
+  slotMinutes?: number;
+  /** First hour shown in the week and day views, 0 to 23. Default 0. */
+  dayStartHour?: number;
+  /** Last hour shown in the week and day views, 1 to 24. Default 24. */
+  dayEndHour?: number;
+  /** Holds the resource of an event, such as a person or a room. The day view gets a column for each. */
+  resourceField?: ColumnKey;
+  /** The resources, in the order of their columns. Default those the events name, in the order met. */
+  resources?: string[];
+  /** Holds a repeat rule as RRULE text, as `FREQ=WEEKLY;BYDAY=MO,WE`. */
+  recurrenceField?: ColumnKey;
+  /** Holds the occurrences of a repeating event to leave out, as an array or a comma separated string of dates. */
+  exceptionField?: ColumnKey;
 }
+
+export type CalendarMode = 'month' | 'week' | 'day';
 
 interface CalEvent<T> {
   row: GridRow<T>;
@@ -1358,6 +1570,7 @@ interface CalEvent<T> {
   color: string;
   start: number;
   end: number;
+  recurring?: boolean;
 }
 
 export function CalendarView<T = Record<string, unknown>>({
@@ -1370,6 +1583,16 @@ export function CalendarView<T = Record<string, unknown>>({
   locale,
   localeText,
   weekStart,
+  view = 'month',
+  views,
+  date,
+  slotMinutes = 30,
+  dayStartHour = 0,
+  dayEndHour = 24,
+  resourceField,
+  resources,
+  recurrenceField,
+  exceptionField,
   onEditItem,
   onCreateItem,
   onDeleteItem,
@@ -1378,6 +1601,9 @@ export function CalendarView<T = Record<string, unknown>>({
   const pack = useLocaleText(localeText);
   const t = useMemo(() => createTranslator(pack), [pack]);
   const first = resolveWeekStart(locale, weekStart) ?? 0;
+  const modes = views && views.length > 0 ? views : [view];
+  const [mode, setMode] = useState<CalendarMode>(view);
+  const [cursor, setCursor] = useState(() => dayOf(date) ?? Date.UTC(year, month, 1));
   const names = weekdayNames(locale);
   const [curYear, setCurYear] = useState(year);
   const [curMonth, setCurMonth] = useState(month);
@@ -1387,6 +1613,12 @@ export function CalendarView<T = Record<string, unknown>>({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const refocus = useRefocus(rootRef);
   const canOpen = Boolean(onEditItem || onDeleteItem);
+  // Times are edited in the week and day views, for an event that has one
+  const editRec = editing ? (editing.row ? (editing.row.data as Rec) : editing.values) : null;
+  const timeEdit = mode !== 'month' && editRec !== null && (!editing?.row || hasTime(editRec[dateField]));
+  const resourceNames = resourceField
+    ? (resources ?? Array.from(new Set(rows.map((r) => String((r.data as Rec)?.[resourceField] ?? '').trim()).filter(Boolean))))
+    : [];
 
   const monthStart = Date.UTC(curYear, curMonth, 1);
   const daysInMonth = new Date(Date.UTC(curYear, curMonth + 1, 0)).getUTCDate();
@@ -1407,7 +1639,16 @@ export function CalendarView<T = Record<string, unknown>>({
       start: start ?? 0,
       end: Math.max(start ?? 0, end ?? 0),
     };
-    (start === null ? undated : events).push(event);
+    if (start === null) undated.push(event);
+    else if (recurrenceField && String(rec[recurrenceField] ?? '').trim()) {
+      // A repeating event is drawn on each day it falls on in this month
+      const length = event.end - event.start;
+      const found = occurrencesIn([row], { dateField, endField, recurrenceField, exceptionField }, monthStart, monthEnd + CAL_DAY);
+      for (const o of found) {
+        const day = Math.floor(o.startMs / CAL_DAY) * CAL_DAY;
+        events.push({ ...event, start: day, end: day + length, recurring: o.recurring });
+      }
+    } else events.push(event);
   });
   events.sort((a, b) => a.start - b.start);
 
@@ -1449,6 +1690,28 @@ export function CalendarView<T = Record<string, unknown>>({
     setCurMonth(d.getUTCMonth());
   };
   const stepMonth = (delta: number) => showMonthOf(Date.UTC(curYear, curMonth + delta, 1));
+  const step = (delta: number) => (mode === 'month' ? stepMonth(delta) : setCursor((c) => c + delta * (mode === 'week' ? 7 : 1) * DAY_MS));
+  const switchTo = (next: CalendarMode) => {
+    if (next === mode) return;
+    if (next === 'month') showMonthOf(cursor);
+    else if (mode === 'month') {
+      // A day of the month shown: today when it is in it, else the first
+      const today = localToday();
+      setCursor(today >= monthStart && today <= monthEnd ? today : monthStart);
+    }
+    setMode(next);
+  };
+  const goToday = () => {
+    setCursor(localToday());
+    showMonthOf(localToday());
+  };
+  const weekFirstDay = cursor - ((new Date(cursor).getUTCDay() - first + 7) % 7) * DAY_MS;
+  const heading =
+    mode === 'month'
+      ? monthName
+      : mode === 'day'
+        ? dateText(cursor)
+        : `${dateText(weekFirstDay)} - ${dateText(weekFirstDay + 6 * DAY_MS)}`;
 
   /** Moves an event by whole days. One with no date is put on `day`. */
   const move = (row: GridRow<T>, days: number, day: number) => {
@@ -1488,6 +1751,7 @@ export function CalendarView<T = Record<string, unknown>>({
   /** What makes an event one the user can open and drag. `day` is the day it is drawn on, if any. */
   const handles = (ev: CalEvent<T>, day: number | null, reach: boolean) => ({
     'data-item-id': String(ev.row.id),
+    'data-recurring': ev.recurring ? 'true' : undefined,
     // Or a click would reach the day behind, and add an event
     onClick: (e: React.MouseEvent) => e.stopPropagation(),
     ...(canOpen
@@ -1525,17 +1789,76 @@ export function CalendarView<T = Record<string, unknown>>({
   return (
     <div ref={rootRef} style={{ padding: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-        <strong style={{ fontSize: 15 }}>{monthName}</strong>
-        <div style={{ display: 'flex', gap: 6 }}>
-          <button type="button" className="cg-btn" onClick={() => stepMonth(-1)}>
+        <strong style={{ fontSize: 15 }}>{heading}</strong>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {modes.length > 1 && (
+            <>
+              <div role="group" style={{ display: 'inline-flex', gap: 2 }}>
+                {modes.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`cg-btn ${mode === m ? 'cg-btn-primary' : ''}`}
+                    aria-pressed={mode === m}
+                    data-view-mode={m}
+                    onClick={() => switchTo(m)}
+                  >
+                    {t(m === 'month' ? 'calViewMonth' : m === 'week' ? 'calViewWeek' : 'calViewDay')}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="cg-btn" onClick={goToday}>
+                {t('calToday')}
+              </button>
+            </>
+          )}
+          {mode !== 'month' && onCreateItem && (
+            <button type="button" className="cg-btn" onClick={() => setEditing({ values: newTimed(cursor + 9 * 60 * 60_000, cursor + (9 * 60 + slotMinutes) * 60_000) })}>
+              + {t('itemAdd')}
+            </button>
+          )}
+          <button type="button" className="cg-btn" onClick={() => step(-1)}>
             ‹ {t('calPrev')}
           </button>
-          <button type="button" className="cg-btn" onClick={() => stepMonth(1)}>
+          <button type="button" className="cg-btn" onClick={() => step(1)}>
             {t('calNext')} ›
           </button>
         </div>
       </div>
 
+      {mode !== 'month' && (
+        <Suspense fallback={null}>
+          <CalendarTimeGrid<T>
+            rows={rows}
+            mode={mode}
+            cursor={cursor}
+            weekStart={first}
+            titleField={titleField}
+            dateField={dateField}
+            endField={endField}
+            resourceField={resourceField}
+            resources={resources}
+            recurrenceField={recurrenceField}
+            exceptionField={exceptionField}
+            slotMinutes={slotMinutes}
+            dayStartHour={dayStartHour}
+            dayEndHour={dayEndHour}
+            locale={locale}
+            t={t}
+            canEdit={Boolean(onEditItem)}
+            canOpen={canOpen}
+            canCreate={Boolean(onCreateItem)}
+            onOpen={(row) => setEditing({ row })}
+            onCreate={(slot) => setEditing({ values: newTimed(slot.startMs, slot.endMs, slot.resource) })}
+            onChange={(id, changes) => onEditItem?.(id, changes)}
+            refocus={refocus}
+            colors={BAR_PALETTE.map((p) => p.solid)}
+          />
+        </Suspense>
+      )}
+
+      {mode === 'month' && (
+      <>
       <div
         style={{
           display: 'grid',
@@ -1653,6 +1976,8 @@ export function CalendarView<T = Record<string, unknown>>({
           );
         })}
       </div>
+      </>
+      )}
       {undated.length > 0 && (
         <div style={{ marginTop: 12 }}>
           <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--cg-text-muted, #94a3b8)', marginBottom: 4 }}>
@@ -1676,13 +2001,23 @@ export function CalendarView<T = Record<string, unknown>>({
         range={endField ? [dateField, endField] : undefined}
         specs={[
           { field: titleField, type: 'text', required: true },
-          { field: dateField, type: 'date' },
-          { field: endField, type: 'date' },
+          { field: dateField, type: timeEdit ? 'datetime-local' : 'date' },
+          { field: endField, type: timeEdit ? 'datetime-local' : 'date' },
+          { field: resourceField, type: 'text', options: resourceNames.map((r) => ({ value: r, label: r })) },
+          { field: recurrenceField, type: 'text' },
         ]}
         {...{ onEditItem, onCreateItem, onDeleteItem, fieldLabels }}
       />
     </div>
   );
+
+  function newTimed(startMs: number, endMs: number, resource?: string): Rec {
+    return {
+      [dateField]: wallToLocalText(startMs),
+      ...(endField ? { [endField]: wallToLocalText(endMs) } : null),
+      ...(resourceField && resource ? { [resourceField]: resource } : null),
+    };
+  }
 
   function newItem(ms: number): Rec {
     return { [dateField]: isoDay(ms), ...(endField ? { [endField]: isoDay(ms) } : null) };

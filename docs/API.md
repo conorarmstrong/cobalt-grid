@@ -4069,15 +4069,38 @@ Cards grouped into lanes by a field. The component does not change your data. Up
 | `progressField` | `ColumnKey` | none | Percent complete, 0 to 100. Without it bars show as complete. |
 | `groupField` | `ColumnKey` | none | Groups tasks into collapsible phase rows. |
 | `ownerField` | `ColumnKey` | none | Owner shown on the bar. |
-| `dependencyField` | `ColumnKey` | none | Row ids this task depends on, as an array or a comma-separated string. Drawn as arrows. |
+| `dependencyField` | `ColumnKey` | none | Row ids this task depends on, as an array or a comma-separated string. Drawn as arrows. An id can carry a link type and a lag, as `7SS+2`. See [Link types](#link-types-and-automatic-scheduling). |
 | `milestoneField` | `ColumnKey` | none | Truthy marks a milestone. Without it, a task whose start equals its end is a milestone. |
 | `todayDate` | `string` | today | Date of the "Today" marker, as `YYYY-MM-DD`. |
 | `onShiftTask` | `(rowId: RowId, nextStart: string, nextEnd: string) => void` | none | Called with `YYYY-MM-DD` dates when a bar is dragged or nudged by the day buttons. Without it bars are not draggable. |
+| `calendar` | `WorkCalendar` | none | The working week and the holidays. Days off are shaded, and with `autoSchedule` durations count working days only. |
+| `autoSchedule` | `boolean` | `false` | Plans the dates from the links. See [Link types](#link-types-and-automatic-scheduling). |
+| `constraintField` | `ColumnKey` | none | Holds a constraint: `asap`, `snet`, `fnet`, `snlt`, `fnlt`, `mso` or `mfo`. Used with `autoSchedule`. |
+| `constraintDateField` | `ColumnKey` | none | Holds the date the constraint refers to. A constraint with no date is ignored. |
+| `baselineStartField` | `ColumnKey` | none | Start the task had when the baseline was set. |
+| `baselineEndField` | `ColumnKey` | none | End the task had when the baseline was set. A thin bar under the task shows the baseline, and a figure beside it shows how many working days late (red, `+2d`) or early (`-1d`) the task is. |
+| `resourceField` | `ColumnKey` | none | The resources of a task: `Ann, Bob:50%`, an array of names, or an array of `{ name, units }`. |
+| `showResourceLoad` | `boolean` | `false` | Draws the hours of each resource, a day at a time, below the timeline. A day over the hours a working day holds is red. The panel loads when first used. |
+| `onSchedule` | `(changes: ScheduleChange[]) => void` | none | Called when the user presses the apply button, with the tasks whose planned dates differ from the rows. The button shows only when this is given and something differs. |
 | `locale` | `string` | none | BCP 47 locale for weekday names. Without it they are English. |
 | `localeText` | `Partial<LocaleText>` | none | Overrides for the view's text. |
 | `weekStart` | `number` | from `locale`, else Monday | First day of the week, 0 (Sunday) to 6. It decides which day is labelled on the week and month scales. The default comes from `Intl.Locale` week info where the browser has it. |
 
-Zoom (`'day' \| 'week' \| 'month'`) and the critical path toggle are internal controls. The critical path is a heuristic: it highlights tasks that have dependencies or that end within a day of the latest end. It is not a computed longest path.
+Zoom (`'day' \| 'week' \| 'month'`) and the critical path toggle are internal controls. Without `autoSchedule` the critical path is a heuristic: it highlights tasks that have dependencies or that end within a day of the latest end. With `autoSchedule` it is the computed one.
+
+`ScheduleChange` is `{ rowId: RowId; start: string; end: string }`, with `YYYY-MM-DD` dates.
+
+#### Link types and automatic scheduling
+
+A dependency can say how two tasks relate. Write it after the id, with an optional lag in working days: `7FS`, `7SS+2`, `7FF-1d`, `7SF`. The types are `FS` (finish to start, the default), `SS` (start to start), `FF` (finish to finish) and `SF` (start to finish). The field may also hold objects, `{ id, type, lag }`. A lag is only read after a type, so an id such as `task-1` stays whole. Arrows leave and enter the sides of the bars that the type names, without `autoSchedule` too.
+
+With `autoSchedule` the view plans the dates and draws the plan. It does not change your rows. A task with no predecessor starts on its own start. A task with predecessors starts as soon as they allow, on a working day, and its own stored dates are ignored, so a task that must not start before a date needs a constraint. The duration is the working days between the stored start and end, both included, with a least of one. A task with no end takes one day. A task that `milestoneField` marks takes none. A task with no start is planned only if it has predecessors. A task covers its last day, so a one day task starts and ends on the same day.
+
+When the plan differs from your rows, the toolbar shows an apply button if `onSchedule` is given. Write the dates it passes to your rows, and the button goes away.
+
+A task that cannot meet a constraint stays where the links put it, gets a red outline and is named in a status line. Circular links are shown as an alert that names the tasks around the loop, and the tasks are drawn from their stored dates.
+
+The same engine is in core, as pure functions with no DOM. See [Scheduling functions](#scheduling-functions).
 
 ### CalendarView
 
@@ -4092,8 +4115,30 @@ Zoom (`'day' \| 'week' \| 'month'`) and the critical path toggle are internal co
 | `locale` | `string` | BCP 47 locale for the month and weekday names. Without it they are English (en-US). |
 | `localeText` | `Partial<LocaleText>` | Overrides for the view's text. |
 | `weekStart` | `number` | First day of the week, 0 (Sunday) to 6. The default comes from `locale` through `Intl.Locale` week info where the browser has it, else Sunday. |
+| `view` | `CalendarMode` | The view it opens in: `'month'` (default), `'week'` or `'day'`. |
+| `views` | `CalendarMode[]` | The views the user can switch between. Default only `view`, and then there is no switcher. With more than one, buttons for each and a Today button show. |
+| `date` | `string` | The day the week and day views open on, as `YYYY-MM-DD`. Default the first of `month`. |
+| `slotMinutes` | `number` | Minutes in a slot of the week and day views. Default 30. Dragging snaps to it. |
+| `dayStartHour` | `number` | First hour shown, 0 to 23. Default 0. |
+| `dayEndHour` | `number` | Last hour shown, 1 to 24. Default 24. |
+| `resourceField` | `ColumnKey` | Holds the resource of an event, one name. The day view has a column for each resource, and one for events that have none. |
+| `resources` | `string[]` | The resources, in the order of their columns. Default those the events name, in the order met. |
+| `recurrenceField` | `ColumnKey` | Holds a repeat rule as RRULE text, such as `FREQ=WEEKLY;BYDAY=MO,WE`. See [Repeating events](#repeating-events). |
+| `exceptionField` | `ColumnKey` | Holds the occurrences to leave out, as an array or a comma separated string of dates and times. |
+
+`CalendarMode` is `'month' | 'week' | 'day'`.
 
 Previous and next buttons change the month inside the component. It is read-only unless you pass the [editing props](#editing-in-the-views). With `onEditItem`, dragging an event moves it, and so does Alt with an arrow key: a day, or a week for Up and Down. Both dates move, so it keeps its length. With `onCreateItem`, clicking a day adds an event. An event with a date that cannot be read is listed under the month, below the `calUndated` heading. Only the events of the month shown are drawn.
+
+#### Week and day views
+
+In the week and day views `dateField` holds the start with a time, as `2026-12-08T09:30`, and `endField` the end with a time. An event with a start and no end lasts an hour. An event whose start is a plain date is an all day event, drawn in a strip above the time slots, and `endField` is then its last day. Times are the wall clock, with no time zone arithmetic.
+
+Overlapping events sit side by side. With `onEditItem`, dragging an event moves it, snapped to a slot, and dragging its bottom edge changes its end. In the week view a drag to another column changes the day. In the day view with `resourceField` it changes the resource. From the keyboard, Alt with Up or Down moves an event a slot, Alt with Left or Right a day (or a resource column), and Alt and Shift with Up or Down resizes it. Moving keeps the form of the field: a `Date` stays a `Date`, and a string keeps its shape. With `onCreateItem`, clicking an empty slot opens the add box with that time and resource filled in, and the toolbar has an add button. The edit box takes a date and time for a timed event, and a field for the repeat rule and the resource when those fields are set. A click that does not drag opens the event. The week and day code loads when first used.
+
+#### Repeating events
+
+With `recurrenceField` an event repeats in all three views. A repeating event is the first occurrence plus a rule. Moving or resizing one occurrence changes the event itself, so the whole series moves, by the same amount. Changing one occurrence alone, and deleting one, are not done by the view: write the date to the `exceptionField` of the row yourself from `onEditItem` or `onDeleteItem`. A rule that cannot be read leaves the event as a single one. The rules are read by `expandRecurrence`. See [Repeating events in core](#repeating-events-in-core).
 
 ### Editing in the views
 
@@ -4122,7 +4167,66 @@ Previous and next buttons change the month inside the component. It is read-only
 
 Click a card or an event, or a task's name in the Gantt list, to open it. Double-clicking a Gantt bar works too. Dragging uses the mouse, so on a touch screen open the item and change its date or lane there.
 
-`KanbanView`, `GanttView` and `CalendarView` all take the shared `ViewLocaleProps` (`locale` and `localeText`). Text colours come from the theme variables `--cg-text`, `--cg-danger` and `--cg-warning`, and the bar label chips from `--cg-surface-elevated`. The old fixed colours are the fallbacks when a variable is not set.
+`KanbanView`, `GanttView` and `CalendarView` all take the shared `ViewLocaleProps` (`locale` and `localeText`). The new text is under the `localeText` keys `ganttApplySchedule`, `ganttCycle`, `ganttConflicts`, `ganttBaseline`, `ganttVariance`, `ganttResources`, `ganttOverloaded`, `ganttPeakHours`, `ganttLoadTitle`, `calViewMonth`, `calViewWeek`, `calViewDay`, `calToday`, `calAllDay`, `calRepeats` and `calUnassigned`. Text colours come from the theme variables `--cg-text`, `--cg-danger` and `--cg-warning`, and the bar label chips from `--cg-surface-elevated`. The old fixed colours are the fallbacks when a variable is not set.
+
+### Scheduling functions
+
+`@cobalt-grid/core` has the scheduling engine behind `GanttView`. It is pure functions. A day is a whole number of days since 1970-01-01 (`DayNumber`), on the calendar a person sees. Use `toDayNumber(value)` to read one from a date or text, and `dayNumberToISO(day)` to write one. A task covers its first and last day, both included.
+
+| Function | Description |
+| --- | --- |
+| `scheduleTasks(tasks, links, options?)` | Plans a project. `tasks` are `ScheduleTask` (`id`, `duration` in working days, optional `start`, optional `constraint`). `links` are `ScheduleLink` (`from`, `to`, `type`, `lag`). `options` is `ScheduleOptions` (`calendar`, `projectStart`). Returns a `ScheduleResult`: `tasks`, `byId`, `projectStart`, `projectFinish`, `criticalPath`, `conflicts` and `unknownLinks`. Each `ScheduledTask` has `start`, `finish`, `lateStart`, `lateFinish`, `totalFloat` in working days and `critical`. Throws `ScheduleCycleError` when the links loop. |
+| `findCycle(ids, links)` | One loop in the links, as the ids around it with the first repeated at the end, or `null`. |
+| `isWorkingDay(day, calendar?)`, `nextWorkingDay`, `previousWorkingDay` | Whether a day is worked, and the nearest working day on or after, or before, a day. |
+| `addWorkingDays(day, n, calendar?)` | The day `n` working days on, or back for a negative `n`. |
+| `workingDaysBetween(from, to, calendar?)` | Working days from `from` up to, not including, `to`. |
+| `finishFor(start, duration, calendar?)`, `startFor(finish, duration, calendar?)`, `durationBetween(start, finish, calendar?)` | The last day of a task, the first day of one, and the working days a task takes. |
+| `parseLinks(value, known?)`, `formatLink(link)` | Reads and writes dependency text such as `7SS+2`. `known` is a set of ids, so an id that matches one is taken whole. A `LinkSpec` is `{ id, type, lag }`. |
+| `baselineVariance(baseline, actual, calendar?)` | A `BaselineVariance`: `start`, `finish` and `duration` in working days. Positive is late. |
+| `parseResources(value)` | Reads `Ann, Bob:50%` into `ResourceUse` (`name`, `units`). |
+| `resourceLoad(assignments, calendar?)` | The hours each resource has on each working day, as `ResourceLoad` (`resource`, `days` of `ResourceDayLoad`, `peak`, `overloaded`). A `ResourceAssignment` is `{ resource, start, finish, units? }`. A day is overloaded when its hours pass `hoursPerDay`. |
+
+`WorkCalendar` is `{ workWeek?: number[]; holidays?: Array<string | Date | DayNumber>; hoursPerDay?: number }`. The default week is Monday to Friday, with 8 hours a day. `LinkType` is `'FS' | 'SS' | 'FF' | 'SF'`. A lag is in working days and may be negative. `ConstraintType` is `'asap' | 'snet' | 'fnet' | 'snlt' | 'fnlt' | 'mso' | 'mfo'`: start or finish no earlier or no later than a date, and must start or finish on a date. A start or finish no earlier than a date moves the task. A no later than constraint, and a must on constraint the links make impossible, are listed in `conflicts` as `ScheduleConflict` (`id`, `type`, `date`, `actual`) and the task is not moved. Floats and the critical path come from a backward pass that ignores constraints.
+
+```ts
+import { scheduleTasks, toDayNumber, dayNumberToISO } from '@cobalt-grid/core';
+
+const plan = scheduleTasks(
+  [
+    { id: 'design', duration: 5, start: toDayNumber('2026-12-07')! },
+    { id: 'build', duration: 10 },
+  ],
+  [{ from: 'design', to: 'build', type: 'FS', lag: 1 }],
+  { calendar: { holidays: ['2026-12-25'] } }
+);
+dayNumberToISO(plan.byId.get('build')!.start); // 2026-12-15
+plan.criticalPath; // ['design', 'build']
+```
+
+### Repeating events in core
+
+`expandRecurrence(options)` lists the start of each occurrence of a repeating event as wall clock milliseconds, in order. Times are the wall clock a person sees, with no time zone and no daylight saving shifts, so "every day at 09:00" is 09:00 on each day. A number given as a date is taken as wall clock milliseconds.
+
+| Option | Description |
+| --- | --- |
+| `start` | The first occurrence, a date and time. Its time of day repeats. |
+| `rule` | A `RecurrenceRule` or RRULE text. |
+| `exceptions` | Occurrences to leave out. A date with no time leaves out every occurrence on that day. An excluded occurrence still counts towards `COUNT`, as in RFC 5545. |
+| `from`, `to` | Only occurrences that overlap this stretch. `to` is not included. |
+| `durationMinutes` | How long an occurrence lasts. Counts for the overlap with `from`. |
+| `limit` | The most occurrences returned. Default 1000. |
+
+`ExpandRecurrenceOptions` is the type of the options. The supported rule is a subset of RFC 5545 RRULE: `FREQ` of `DAILY`, `WEEKLY`, `MONTHLY` or `YEARLY`, with `INTERVAL`, `COUNT`, `UNTIL`, `BYDAY` (with a leading number in monthly and yearly rules, as `2TU` or `-1FR`), `BYMONTHDAY` (negative counts from the month's end), `BYMONTH` and `WKST`. `BYSETPOS`, `BYWEEKNO`, `BYYEARDAY`, time frequencies and `RDATE` are not supported. `parseRecurrenceRule(text)` reads an RRULE, with or without the `RRULE:` lead, into a `RecurrenceRule` (`freq`, `interval`, `count`, `until`, `byDay`, `byMonthDay`, `byMonth`, `weekStart`) and throws on a rule with no known `FREQ`. `formatRecurrenceRule(rule)` writes one back. `RecurrenceFrequency` and `RecurrenceDay` are the types of `freq` and of a `byDay` entry. `UNTIL` is included, and a plain date takes in the whole day.
+
+```ts
+import { expandRecurrence } from '@cobalt-grid/core';
+
+expandRecurrence({
+  start: '2026-12-07T09:00',
+  rule: 'FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4',
+  exceptions: ['2026-12-09T09:00'],
+}); // Mon 7, Mon 14, Wed 16 December at 09:00, as wall clock milliseconds
+```
 
 ## Workbook
 
@@ -5079,6 +5183,15 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `ganttShiftLater` | Shift 1 day later |
 | `ganttGeneral` | General |
 | `ganttNoDates` | No dates |
+| `ganttApplySchedule` | Apply schedule ({n}) |
+| `ganttCycle` | Circular dependency: {path} |
+| `ganttConflicts` | {n} tasks cannot meet their date constraint: {tasks} |
+| `ganttBaseline` | Baseline |
+| `ganttVariance` | Against baseline: start {start}d, finish {finish}d |
+| `ganttResources` | Resources |
+| `ganttOverloaded` | Overloaded |
+| `ganttPeakHours` | peak {n}h |
+| `ganttLoadTitle` | {resource}: {hours}h |
 | `rowNumbersCorner` | Select all cells |
 | `pasteRowsRefused` | Nothing was pasted. The new rows could not be made: {reason} |
 | `exportSelectedRows` | Export selected rows |
@@ -5288,6 +5401,13 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `itemRequired` | {field} is needed |
 | `itemEndBeforeStart` | The end is before the start |
 | `calUndated` | Undated events |
+| `calViewMonth` | Month |
+| `calViewWeek` | Week |
+| `calViewDay` | Day |
+| `calToday` | Today |
+| `calAllDay` | All day |
+| `calRepeats` | Repeats |
+| `calUnassigned` | Unassigned |
 | `columnFooter` | Column totals |
 | `calcColumnAdd` | Add calculated column |
 | `calcColumnName` | Name |
