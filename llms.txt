@@ -1,0 +1,32 @@
+# Cobalt Grid
+
+> Cobalt Grid is an MIT-licensed data grid and spreadsheet engine for React and Web Components. It has sorting, filtering, grouping, pivoting, tree data, formulas, virtualisation, a server-side row model and CSV, XLSX and PDF input and output.
+
+The docs are Markdown files in the repository. The @cobalt-grid/mcp package serves them to coding assistants over the Model Context Protocol.
+
+## Docs
+
+- [Getting started](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/GETTING_STARTED.md): Install the packages, build a first grid, then add editing, filtering, grouping, formulas, streaming data and a server-side row model.
+- [API reference](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/API.md): Every public name, type and default of the core, React, custom element and sync packages, including grid props, engine methods and localeText keys.
+- [Editable examples](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/EXAMPLES.md): Starter projects you can run or open in StackBlitz.
+- [Using Cobalt Grid with coding assistants](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/AI.md): Giving a coding assistant the docs: the MCP server, the skill file and llms.txt.
+- [Formula Reference](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/FORMULA_REFERENCE.md): Operators, references, error codes and the built-in functions of the Excel-compatible formula engine, and how to add your own.
+- [Theming](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/THEMING.md): The themes, every --cg-* CSS variable, how to build a custom theme and the classes you can style.
+- [Keyboard and mouse](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/KEYBOARD.md): Every key and pointer action in the React grid, and the accessibility attributes it sets.
+- [Server-side rendering](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/SSR.md): Rendering the React grid on the server, hydration, and setup for the Next.js App Router.
+- [Live data protocol, version 1](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/PROTOCOL.md): The contract between a grid client and a server that holds the data: row blocks, edits, pushed changes, resync and presence.
+- [Migrating from AG Grid or MUI DataGrid](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/MIGRATION_GUIDE.md): Converting AG Grid and MUI DataGrid columns and source to Cobalt Grid, what maps and what has no equivalent.
+- [Architecture](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/ARCHITECTURE.md): How the packages layer, how the engine pipeline and the renderer work, and what the design costs.
+
+## Framework guides
+
+- [Angular](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/guides/angular.md): Using the typed Angular standalone component over the custom element.
+
+## Optional
+
+- [Accessibility report](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/ACCESSIBILITY.md): What the checks show against WCAG 2.2 level AA, and what they do not.
+- [Benchmarks](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/BENCHMARKS.md): The two benchmarks, how to run them and how to read the results.
+- [Decisions: Phase 6](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/DECISIONS.md): Open and accepted design decisions for the current phase of the roadmap.
+- [Feature matrix: Cobalt Grid against AG Grid](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/FEATURE_MATRIX.md): AG Grid features by area, with whether Cobalt Grid supports each one.
+- [Support policy](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/SUPPORT.md): Supported versions of React, Node, browsers, TypeScript and Vue, and how long a major version gets fixes.
+- [Working with Cobalt Grid](https://github.com/conorarmstrong/cobalt-grid/blob/main/skills/cobalt-grid/SKILL.md): Rules for coding assistants: look up names in the API reference before writing them.

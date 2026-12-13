@@ -5842,3 +5842,26 @@ Importing `@cobalt-grid/lit` also types the `cobalt-grid` tag and every `cobalt-
 ### Limits
 
 Cells and detail rows drawn by Svelte, Solid and Preact are mounted in their own roots, so they do not see the context of the component that holds the grid. Pass data in through the arguments. Solid draws nothing on the server. Solid and Preact target Solid 1 and Preact 10. A Python wrapper for Dash is a source example in `examples/dash`, and is not one of these packages.
+
+## The MCP package
+
+`@cobalt-grid/mcp` is a command-line server first. See the [package README](../packages/mcp/README.md) for the tools and for how to add it to an assistant. It also exports the pieces it is built from, so a test or another host can use them. It has no dependencies.
+
+| Name | Description |
+| --- | --- |
+| `DocStore` | `new DocStore(docsDir)`. Reads every Markdown file under the folder, and the skill file from `skills/cobalt-grid/SKILL.md` inside it or beside it. Has `docs`, `get(name)`, `search(query, limit?)` and `findApi(name, limit?)`. |
+| `splitSections(doc, text)` | Splits Markdown into `Section` values, one for each heading. A line inside a code fence is never a heading. |
+| `Doc` | `{ name, title, text, sections }`. |
+| `Section` | `{ doc, path, heading, level, text }`. |
+| `ApiHit` | `{ name, doc, section, line }`, a table row of `API.md` that names what `findApi` was asked for. |
+| `ExampleStore` | `new ExampleStore(root)`. Reads the starters under `examples/starters` and the demos under `apps/demos/src/demos` of `root`, which is a clone or a folder that mirrors it. Has `examples` and `search(query, limit?)`, which returns the best matches first. |
+| `Example` | `{ path, kind, title, code, trimmed }`. `path` is from the repository root. `kind` is `'starter'` or `'demo'`. `code` is the marked parts of the file, or the whole file trimmed. `trimmed` is true when `code` is shorter than the file. |
+| `extractSnippets(text)` | The parts of a source file between `snippet:start` and `snippet:end` lines, each part dedented. An empty array when there are none. |
+| `selectExampleFiles(root)` | The source files the build bundles, as paths from the repository root: every starter file except `main`, and each demo that has markers or is at most 8000 characters. |
+| `EXAMPLE_LIMIT` | 6000. The most characters of code returned for one file. |
+| `resolvePaths(argv, env, moduleDir)` | Finds the docs folder and the examples root. Order: `--docs`, `COBALT_GRID_DOCS`, the `docs` folder beside `cli.js`, then the `docs` folder of a clone. Returns a `Paths` value. |
+| `Paths` | `{ docsDir, examplesRoot, source }`. `source` is `'flag'`, `'env'`, `'bundled'` or `'clone'`. |
+| `handleMessage(store, message, examples?)` | Answers one JSON-RPC message, or returns nothing for a notification. Without `examples`, `get_example` reports that none are available. |
+| `JsonRpcRequest`, `JsonRpcResponse` | The message shapes `handleMessage` takes and returns. |
+| `PROTOCOL_VERSIONS` | The protocol versions the server speaks, newest first. |
+| `SERVER_INFO` | The `name` and `version` sent in the reply to `initialize`. |

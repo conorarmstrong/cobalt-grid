@@ -36,6 +36,7 @@ Cobalt Grid is one headless core with packages built on it:
 | [`@cobalt-grid/angular`](packages/angular) | A typed Angular standalone component over the custom element, with `[(rows)]` and cell templates. |
 | [`@cobalt-grid/lit`](packages/lit) | Typed events, a safe loader and Lit templates for cells, for using the custom element in Lit. |
 | [`@cobalt-grid/codemod`](packages/codemod) | A command-line tool that converts AG Grid and MUI DataGrid source, and reports what it could not convert. |
+| [`@cobalt-grid/mcp`](packages/mcp) | A Model Context Protocol server that gives coding assistants the docs, API names and starter code. See [using Cobalt Grid with coding assistants](docs/AI.md). |
 
 ## Quick start
 

@@ -27,6 +27,7 @@ jobs:
       - run: npm run build
       - run: npm run size
       - run: npm run check:docs
+      - run: npm run check:llms
       - run: npm run check:themes
       - run: npm run typecheck
       - run: npm run test:coverage
