@@ -33,6 +33,7 @@ export default defineConfig({
       '@cobalt-grid/dom/body-models': pkg('dom/src/body-models.ts'),
       '@cobalt-grid/dom/row-features': pkg('dom/src/features/rows.ts'),
       '@cobalt-grid/dom/gestures': pkg('dom/src/gestures/index.ts'),
+      '@cobalt-grid/dom/row-extras': pkg('dom/src/row-extras/index.ts'),
       '@cobalt-grid/dom/selection-marks': pkg('dom/src/features/selection-marks.ts'),
       '@cobalt-grid/dom/internal': pkg('dom/src/internal.ts'),
       '@cobalt-grid/dom/header-css': pkg('dom/src/header-css.ts'),

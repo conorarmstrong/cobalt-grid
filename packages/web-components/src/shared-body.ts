@@ -264,6 +264,8 @@ export interface SharedInit<T> {
   slots: ElementSlots<T>;
   features: ReadonlyArray<RenderFeature<T> | FeatureRef<T>>;
   onFirstData?: () => void;
+  /** The gestures of the view. Parts add to the list. */
+  gestures?: Array<never>;
 }
 
 /** Makes the view in the viewport. The element listens to the events itself, and tells the view of the scroll. */
@@ -275,7 +277,7 @@ export function createSharedView<T>(init: SharedInit<T>): GridView<T> {
     listen: false,
     features: init.features,
     editors: [],
-    gestures: [],
+    gestures: init.gestures ?? [],
     keyHandlers: [],
     adoptCss: () => undefined,
     callbacks: {

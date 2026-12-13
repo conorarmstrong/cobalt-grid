@@ -37,7 +37,9 @@ import type { EditUi } from './edit-ui.js';
 import type { EditController } from './edit.js';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
 import type { Extras } from './extras.js';
-import { cellFeaturesPart, editingPart, extrasPart, headerPart, menuPart, pagerPart, rowFeaturesPart, selectionPart, themesPart, toolsPart } from './parts.js';
+import { cellFeaturesPart, editingPart, extrasPart, headerPart, menuPart, pagerPart, rowExtrasPart, rowFeaturesPart, selectionPart, themesPart, toolsPart } from './parts.js';
+import type { RowExtras } from './row-extras.js';
+import type { RowExtrasHost, RowOptions } from './row-options.js';
 import { cellsNeeded, rowsNeeded } from './feature-needs.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { columnsInGroup } from '@cobalt-grid/core';
@@ -84,6 +86,7 @@ export type { PasteResult } from './edit.js';
 export type { CellRendererParams, ElementColumn } from './renderers.js';
 import type { DetailRenderer, EditingState } from './renderers.js';
 export type { DetailRenderer } from './renderers.js';
+export type { DetailGridConfig, ExpandIconParams, GroupRowParams, LoadingCellParams, RowOptions } from './row-options.js';
 export type { CorePart };
 
 /** A part of the element: those of core, and the themes other than obsidian, alpine and auto. */
@@ -225,6 +228,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #features: Array<RenderFeature<T>> = [];
   #featureCss = { rows: false, cells: false };
   #featuresFailed = { rows: false, cells: false };
+  #rowOpts: RowOptions<T> | null = null;
+  #rx: RowExtras<T> | null = null;
+  readonly #viewGestures: never[] = [];
   #groupPanel: GroupPanel<T> | null = null;
   #headerNav: HeaderNav<T> | null = null;
   readonly #parts = {
@@ -293,7 +299,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   public connectedCallback(): void {
     // A property set before the element was defined sits on the instance and hides the accessor
     let preset = false;
-    for (const name of ['columns', 'rows', 'localeText', 'zoom', 'serverSide', 'renderDetailRow', 'masterDetail', 'autoMergeColumns', 'contextMenuItems', 'selectedRowIds']) {
+    for (const name of ['columns', 'rows', 'localeText', 'zoom', 'serverSide', 'renderDetailRow', 'masterDetail', 'autoMergeColumns', 'contextMenuItems', 'selectedRowIds', 'rowOptions']) {
       if (Object.prototype.hasOwnProperty.call(this, name)) {
         const value = (this as Record<string, unknown>)[name];
         delete (this as Record<string, unknown>)[name];
@@ -634,6 +640,19 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   public get masterDetail(): Partial<MasterDetailConfig<T>> | undefined {
     return this.#detailConfig;
+  }
+
+  /**
+   * The row options: `frozenRows`, `stickyGroupRows`, `rowCaption`, `onLoadMore`, `draftRow`, `indexBar`, `enableRowDrag`,
+   * `renderGroupRow` and the rest of the row features. They have the names of the React grid's props. Their code loads on first use.
+   */
+  public set rowOptions(options: RowOptions<T> | undefined) {
+    this.#rowOpts = options ?? null;
+    if (this.#shellMounted) this.#paint();
+  }
+
+  public get rowOptions(): RowOptions<T> | null {
+    return this.#rowOpts;
   }
 
   /** Columns, by key, whose equal neighbouring cells are drawn as one tall cell. */
@@ -1523,10 +1542,26 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       notify: (text) => this.#notify(text),
       exportAs: (format) => this.#runExport(format),
       markdown: () => textPart.load().then((m) => m.exportToMarkdown(this.#exportRows(), this.#exportColumns())),
-      customItems: (params, defaults) => (this.#menuItems ? this.#menuItems(params, defaults) : defaults),
+      customItems: (params, defaults) => {
+        const own = this.#rx ? this.#rx.menuItems(params, defaults) : defaults;
+        return this.#menuItems ? this.#menuItems(params, own) : own;
+      },
       rawAt: (r, c) => this.#rawAt(r, c),
       isEditable: (col, row) => this.#isEditable(col, row),
       focusGrid: () => this.#focusGrid(),
+    };
+  }
+
+  /** What the row part reads from the element */
+  #rowHost(): RowExtrasHost<T> {
+    return {
+      ctx: this.#ctx,
+      view: () => this.#view,
+      options: () => this.#rowOpts ?? {},
+      addCss: (css) => this.#addCss(css),
+      paste: (text) => void this.edit?.pasteText(text),
+      gestures: this.#viewGestures,
+      toggle: this.#toggle,
     };
   }
 
@@ -1722,10 +1757,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   /** The columns as the header lays them out. Kept while the columns, their widths and pins stay the same. */
   #columnLayout(state: GridState<T>, lead: number): ColumnLayout<T> {
-    const key = [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, lead];
+    const key = [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, lead, this.#rowOpts?.enableRowDrag];
     if (!this.#colLayout || key.some((v, i) => v !== this.#colLayoutKey[i])) {
       this.#colLayoutKey = key;
-      this.#colLayout = computeColumnLayout(state, 150, false, lead > 0);
+      this.#colLayout = computeColumnLayout(state, 150, this.#rowOpts?.enableRowDrag === true, lead > 0);
     }
     return this.#colLayout;
   }
@@ -1876,6 +1911,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       toggleExpand: this.#toggle,
       toggleDetail: this.#toggle,
       spans: this.#autoMerge.length > 0 || state.visibleColumns.some((c) => c.colSpan || c.rowSpan) ? this.#spanOption(state) : undefined,
+      ...this.#rx?.viewOptions(state, layout, this.#slots),
     };
   }
 
@@ -1891,11 +1927,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
    * a part is on its way: the grid is drawn when it arrives, so a grouped grid is never drawn as plain rows.
    */
   #syncFeatures(state: GridState<T>): boolean {
-    const needRows = rowsNeeded(state);
+    const needRows = rowsNeeded(state) || Boolean(this.#rowOpts?.rowCaption);
+    const needExtras = !this.#rx && this.#rowOpts !== null;
     const needCells = cellsNeeded(state, this.#autoMerge.length > 0);
     const waiting: Array<Promise<unknown>> = [];
     if (needRows && !rowFeaturesPart.get() && !this.#featuresFailed.rows) waiting.push(rowFeaturesPart.load().then((m) => void (m ? undefined : (this.#featuresFailed.rows = true))));
     if (needCells && !cellFeaturesPart.get() && !this.#featuresFailed.cells) waiting.push(cellFeaturesPart.load().then((m) => void (m ? undefined : (this.#featuresFailed.cells = true))));
+    if (needExtras && !rowExtrasPart.get() && !this.#featuresFailed.rows) waiting.push(rowExtrasPart.load().then((m) => void (m ? undefined : (this.#featuresFailed.rows = true))));
     if (waiting.length > 0) {
       void Promise.all(waiting).then(() => {
         if (this.#featuresFailed.rows || this.#featuresFailed.cells) this.#notify(this.#ctx.t('loadFailed'));
@@ -1903,6 +1941,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       });
       return false;
     }
+    const extras = rowExtrasPart.get();
+    if (extras && needExtras) this.#rx = extras.createRowExtras(this.#rowHost(), this);
     // A grid keeps a feature it has used, so one that is not needed for a moment is not taken away and put back
     const rows = rowFeaturesPart.get();
     if (rows && needRows && !this.#featureCss.rows) {
@@ -1942,7 +1982,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     for (const name of ['role', 'tabindex', 'aria-multiselectable', 'aria-rowcount', 'aria-colcount', 'aria-activedescendant']) this.#gridEl.removeAttribute(name);
     this.#gridEl.setAttribute('role', 'presentation');
     vp.removeAttribute('role');
-    const view = createSharedView<T>({ host: vp, engine: this.engine, options: this.#viewOptions(state, layout, null), slots, features: this.#features });
+    const view = createSharedView<T>({ host: vp, engine: this.engine, options: this.#viewOptions(state, layout, null), slots, features: this.#features, gestures: this.#viewGestures });
     this.#view = view;
     // The header draws into the view's header host now
     this.#header?.destroy();
@@ -1957,6 +1997,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const view = this.#view;
     if (!view) return;
     this.#view = null;
+    this.#rx?.detach();
     view.destroy();
     this.#slots?.releaseAll();
     this.#slots = null;
@@ -2039,6 +2080,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (created) view.invalidate(Dirty.SIZE);
     view.update({ options: this.#viewOptions(state, layout, focus) });
     this.#slots?.sweep();
+    this.#rx?.paint(state, layout);
     this.#ui?.paint(state);
     // The view paints after the element on an engine change, so the editor is looked for once that is done
     if (this.#editing) queueMicrotask(() => this.#checkEditor());

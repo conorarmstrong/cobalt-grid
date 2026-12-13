@@ -32,7 +32,8 @@ export const ELEMENT_LATE = [
   'clearCells', 'insertRowAbove', 'insertRowBelow', 'deleteRows', 'formulaPlaceholder', 'formulaLabel',
   'clipboardFailed', 'noticeDismiss', 'pasteNotice', 'undoDropped', 'ratingLabel', 'sparklineLabel',
   'groupPanelHint', 'groupBy', 'ungroup', 'announceColumnMoved', 'announceColumnResized', 'announceGroupCollapsed',
-  'announceGroupExpanded'
+  'announceGroupExpanded',
+  'cutRows', 'pasteRowsAbove', 'pasteRowsBelow', 'moveRowUp', 'moveRowDown', 'loadMore', 'loadingMore', 'draftRowAdd', 'draftRowPlaceholder', 'draftRowUnreadable', 'indexBar', 'indexBarOther', 'addColumn', 'announceRowMoved', 'announceRowsMoved', 'announceRowsNotMoved'
 ];
 
 const q = (s) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;

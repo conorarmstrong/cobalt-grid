@@ -15,6 +15,9 @@ export const menuPart = lazyPart(() => import('./menu-part.js'));
 /** The row features of the shared view: group, totals, tree, detail and loading rows. Loads the first time a grid has one. */
 export const rowFeaturesPart = lazyPart(() => import('./row-features.js'));
 
+/** The row options: frozen and sticky rows, captions, row and cell drag, load more, the draft row and the index bar. Loads the first time a grid sets one. */
+export const rowExtrasPart = lazyPart(() => import('./row-extras.js'));
+
 /** The cell features of the shared view: the rich cell types, cell decoration, spans, wrapped text and flash. Loads the first time a grid uses one. */
 export const cellFeaturesPart = lazyPart(() => import('./cell-features.js'));
 
