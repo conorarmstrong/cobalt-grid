@@ -103,7 +103,7 @@ describe('visibleColumnRange', () => {
     leftCount: 0,
     centerEnd: 5,
     leading: 0,
-    leading: 0,
+    leftWidth: 0,
     trailing: 0,
     rightWidth: 0,
   } as never;
