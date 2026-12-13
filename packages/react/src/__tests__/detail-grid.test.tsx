@@ -2,7 +2,6 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CobaltGrid, type CobaltGridProps } from '../components/CobaltGrid.js';
-import { detailGridPart } from '../components/lazyParts.js';
 
 type Rec = Record<string, unknown>;
 
@@ -27,7 +26,7 @@ async function mount(props: Partial<CobaltGridProps<Rec>>) {
     root.render(<CobaltGrid<Rec> rows={[{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }]} columns={[{ key: 'name', title: 'Name', width: 120 }]} getRowId={(d) => d.id as string} rowHeight={30} {...props} />);
   });
   await act(async () => {
-    await detailGridPart.load();
+    await import('../components/grid/detailGrid.js');
     await new Promise((r) => setTimeout(r, 10));
   });
   return container;
@@ -38,7 +37,7 @@ const headers = (el: Element) => [...el.querySelectorAll('.cg-header-cell')].map
 describe('detailGrid', () => {
   it('draws a grid with its own columns under an open master row', async () => {
     const c = await mount({
-      detailGrid: { columns: [{ key: 'item', title: 'Item', width: 100 }], getRows: (m) => [{ id: 1, item: `of ${String(m.id)}` }], height: 150 },
+      detailGrid: { columns: [{ key: 'item', title: 'Item', width: 100 }], getRows: (m) => [{ id: 1, item: `of ${String(m.id)}` }] },
     });
     expect(c.querySelector('.cg-detail-grid')).toBeNull();
     open(c, '.cg-body', 0);

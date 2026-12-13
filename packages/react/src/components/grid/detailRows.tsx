@@ -1,9 +1,9 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { drawnScale, type LazyPart } from '@cobalt-grid/core/internal';
+/* eslint-disable @typescript-eslint/no-explicit-any -- the detail rows are not typed like the master rows */
+import { lazy, Suspense, useRef } from 'react';
+import { drawnScale } from '@cobalt-grid/core/internal';
 import type { GridEngine, GridRow, RowId } from '@cobalt-grid/core';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
 import type { CobaltGridProps } from '../CobaltGrid.js';
-import type { detailGridPart } from '../lazyParts.js';
 
 /**
  * A grid drawn in the detail panel of each master row, with its own columns. A detail grid can have a
@@ -14,24 +14,20 @@ export interface DetailGridConfig {
   columns: NonNullable<CobaltGridProps<any>['columns']>;
   /** The rows of the detail grid for a master row. May return a promise, and the grid shows its loading state until it settles. Called each time the panel is drawn. */
   getRows: (master: GridRow<any>) => any[] | Promise<any[]>;
-  /** The height of the panel in pixels. Sets `masterDetail.detailHeight` of the grid above, so it is the same for every row. */
-  height?: number;
   /** The grid below this one, for the rows of the detail grid. Every row of the detail grid then has an expand arrow, unless its `gridProps.masterDetail.isRowMaster` says otherwise. */
   detailGrid?: DetailGridConfig;
   /** Other props of the detail grid, such as `rowHeight`, `theme` or `enableRowSelection`. `columns`, `rows` and `detailGrid` are set from this object. */
   gridProps?: Partial<CobaltGridProps<any>>;
 }
 
+const DetailGridLazy = lazy(() => import('./detailGrid.js').then((m) => ({ default: m.DetailGrid })));
+
 /** The panel of a master row for a `detailGrid`. Its code loads with the first panel. */
-export function DetailGridHost({ part, config, row, grid }: { part: typeof detailGridPart; config: DetailGridConfig; row: GridRow<any>; grid: unknown }) {
-  const lazy = part as LazyPart<unknown>;
-  useSyncExternalStore(lazy.subscribe, lazy.status, () => 'idle');
-  useEffect(() => {
-    lazy.request();
-  }, [lazy]);
-  const loaded = part.get();
-  return loaded ? <loaded.DetailGrid config={config} row={row} grid={grid as never} /> : null;
-}
+export const detailGridPanel = (config: DetailGridConfig, row: GridRow<any>, grid: unknown) => (
+  <Suspense>
+    <DetailGridLazy config={config} row={row} grid={grid as never} />
+  </Suspense>
+);
 
 export interface CobaltGridDetailRowProps {
   /**

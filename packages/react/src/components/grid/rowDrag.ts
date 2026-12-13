@@ -109,7 +109,7 @@ const plain = (row: GridRow<unknown>): boolean => row.kind !== 'group' && row.ki
  * loads when a prop of one of them is set, so a grid that uses none never loads it.
  */
 export function useRowPart<T>(p: CobaltGridRowExtrasProps<T> & { enableRowDrag?: boolean }) {
-  const wanted = p.enableRowDrag || p.enableRowActions || p.frozenRows || p.stickyGroupRows || p.stickyGroupTotals || p.rowCaption || p.onLoadMore || p.draftRow || p.indexBar || p.onAddColumn || p.endPanel || p.overscrollX || p.overscrollY;
+  const wanted = p.enableRowDrag || p.enableRowActions || p.frozenRows || p.stickyGroupRows || p.stickyGroupTotals || p.enableCellDragOut || p.animateRows || p.animateColumns || p.enableCellDrop || p.rowCaption || p.onLoadMore || p.draftRow || p.indexBar || p.onAddColumn || p.endPanel || p.overscrollX || p.overscrollY;
   useEffect(() => {
     if (wanted) rowDragPart.request();
   }, [wanted]);

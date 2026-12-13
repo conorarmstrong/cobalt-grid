@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- the detail rows are not typed like the master rows */
 import React, { useEffect, useRef, useState } from 'react';
 import type { GridRow } from '@cobalt-grid/core';
 import type { CobaltGridProps } from '../CobaltGrid.js';

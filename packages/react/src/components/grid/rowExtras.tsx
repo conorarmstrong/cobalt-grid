@@ -464,22 +464,52 @@ export function stickyGroups<T>(o: {
   return { top, topHeight: sum(top), bottom, bottomHeight: sum(bottom) };
 }
 
-/** The block the sticky group rows are drawn in, under the header and the frozen rows. */
-export const stickyGroupBlock = (rows: React.ReactNode, top: number): React.ReactNode => (
-  <div className="cg-sticky-groups" style={{ top }} aria-hidden="true">
-    {rows}
-  </div>
-);
+type StickyView = ReturnType<typeof stickyGroups>;
 
-/** The block the sticky totals rows are drawn in, above the foot. A spacer puts it at the end of the rows, where it holds to the view. */
-export const stickyTotalsBlock = (rows: React.ReactNode, bottom: number, canvasHeight: number): React.ReactNode => (
-  <>
-    <div style={{ height: canvasHeight }} aria-hidden="true" />
-    <div className="cg-sticky-totals" style={{ bottom }} aria-hidden="true">
-      {rows}
-    </div>
-  </>
-);
+/** The sticky rows for a grouped grid that asks for them, or null. */
+export function stickyOf<T>(
+  props: CobaltGridRowExtrasProps<T>,
+  state: GridState<T>,
+  virtualizer: GridVirtualizer<unknown>,
+  top: number,
+  bodyHeight: number,
+  frozenHeight: number
+): StickyView | null {
+  return (props.stickyGroupRows || props.stickyGroupTotals) && state.grouping.columns.length > 0
+    ? stickyGroups({ rows: state.visibleRows, virtualizer, top, bodyHeight, frozenHeight, groups: !!props.stickyGroupRows, totals: !!props.stickyGroupTotals && state.totals.groupTotals === 'bottom' })
+    : null;
+}
+
+/**
+ * The blocks the sticky rows are drawn in. The group rows go under the header and the frozen rows. The totals
+ * go above the foot, and a spacer puts them at the end of the rows, where they hold to the view.
+ */
+export function stickyBlocks(
+  sticky: StickyView | null | undefined,
+  draw: (e: StickyEntry, key: string, top: number) => React.ReactNode,
+  headerHeight: number,
+  footHeight: number,
+  canvasHeight: number
+): React.ReactNode {
+  if (!sticky || (sticky.top.length === 0 && sticky.bottom.length === 0)) return null;
+  return (
+    <>
+      {sticky.top.length > 0 && (
+        <div className="cg-sticky-groups" style={{ top: headerHeight }} aria-hidden="true">
+          {sticky.top.map((e) => draw(e, `sg${e.index}`, e.offset))}
+        </div>
+      )}
+      {sticky.bottom.length > 0 && (
+        <>
+          <div style={{ height: canvasHeight }} aria-hidden="true" />
+          <div className="cg-sticky-totals" style={{ bottom: footHeight }} aria-hidden="true">
+            {sticky.bottom.map((e) => draw(e, `st${e.index}`, e.offset - sticky.bottomHeight))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
 
 const noCaption = (cap: React.ReactNode) => cap === null || cap === undefined || cap === false || cap === '';
 

@@ -26,7 +26,7 @@ export interface PopupHost<T> {
   copySelectedRows: (headers: boolean) => Promise<boolean>;
   clearRanges: UseCobaltGridResult<T>['clearRanges'];
   withClipboard: (action: (c: Clipboard) => Promise<unknown>) => Promise<void>;
-  pasteText: (text: string) => unknown;
+  pasteText: (text: string, at?: { rowIndex: number; colIndex: number }) => unknown;
   /** Splits clipboard text into rows and cells */
   parseMatrix: (text: string) => string[][];
   /** Reads pasted text for a column, as a paste does */
