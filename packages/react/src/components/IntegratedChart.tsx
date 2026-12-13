@@ -571,6 +571,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
               key={c}
               type="button"
               className={`cg-btn ${type === c ? 'cg-btn-primary' : ''}`}
+              aria-pressed={type === c}
               onClick={() => onTypeChange?.(c)}
             >
               {typeName(c)}
@@ -614,7 +615,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
       )}
       <svg
         ref={svgRef}
-        role="img"
+        role={onPointClick ? 'group' : 'img'}
         aria-label={chartLabel}
         width="100%"
         height={svgH}

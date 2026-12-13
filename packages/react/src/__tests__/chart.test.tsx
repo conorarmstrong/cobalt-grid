@@ -173,6 +173,16 @@ describe('IntegratedChart rendering', () => {
     expect(markup).toContain('Q1: 120');
   });
 
+  it('is a group when its points are buttons, and marks the chart type pressed', () => {
+    const plain = renderToStaticMarkup(<IntegratedChart data={data} series={series} type="bar" title="Results" />);
+    expect(plain).toMatch(/<svg[^>]*role="img"/);
+    const live = renderToStaticMarkup(<IntegratedChart data={data} series={series} type="bar" title="Results" onPointClick={() => {}} />);
+    expect(live).toMatch(/<svg[^>]*role="group"/);
+    expect(live).not.toMatch(/<svg[^>]*role="img"/);
+    expect(live).toMatch(/<button[^>]*aria-pressed="true"[^>]*>bar</);
+    expect(live).toMatch(/<button[^>]*aria-pressed="false"[^>]*>line</);
+  });
+
   it('gives the svg an accessible name and a text alternative', () => {
     const markup = renderToStaticMarkup(<IntegratedChart data={data} series={series} type="bar" title="Results" />);
     expect(markup).toContain('role="img"');
