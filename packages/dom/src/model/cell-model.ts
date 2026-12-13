@@ -234,29 +234,31 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
 const UTILITY_CLS: Record<'drag' | 'select' | 'rowNumber', string> = { drag: 'cg-cell-util cg-cell-drag', select: 'cg-cell-util', rowNumber: 'cg-cell-util cg-cell-rownum' };
 
 /** The cells before and after the columns of a row: drag handle, row checkbox, row number. */
-export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number): CellModel[] {
+export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, pinned = false): CellModel[] {
   const { layout, options } = env;
   const out: CellModel[] = [];
   // A totals row has no box, and a group has one only when it stands for the rows under it
   const total = row.total !== undefined;
   const groupSel = !total ? env.engine.getGroupSelection(row) : null;
+  // The number of a row of records. A pinned row, a group and a detail row have none.
+  const number = pinned ? undefined : options.rowNumberAt ? options.rowNumberAt(ri) : ri + 1;
   const box = total || (row.kind === 'group' && !groupSel) ? null : selectBox(env, row, groupSel);
   const add = (util: 'drag' | 'select' | 'rowNumber', right: boolean, width: number, inset: number, node: VNode | null) => {
     const m: CellModel = {
       ci: -1,
       colKey: null,
       utility: util,
-      role: UTILITY_ROLE,
+      role: util === 'rowNumber' ? 'rowheader' : UTILITY_ROLE,
       zone: right ? 'right' : 'left',
       cls: ['cg-cell', ...UTILITY_CLS[util].split(' '), right ? 'cg-pinned-right' : 'cg-pinned-left'],
-      attrs: {},
+      attrs: util === 'rowNumber' && number !== undefined ? { 'data-rn': '' } : {},
       style: { width, [right ? 'inset-inline-end' : 'inset-inline-start']: px(inset) },
       before: [],
-      content: node ? { kind: 'nodes', nodes: [node] } : util === 'rowNumber' ? { kind: 'text', text: String(ri + 1) } : { kind: 'empty' },
+      content: node ? { kind: 'nodes', nodes: [node] } : number !== undefined && util === 'rowNumber' ? { kind: 'nodes', nodes: [{ tag: '#text', text: number.toLocaleString(options.locale, { useGrouping: false }) }] } : { kind: 'empty' },
       after: [],
       key: '',
     };
-    m.key = keyOf(m, [util === 'select' ? String(env.selectedRowIds.has(row.id)) : '', util === 'select' ? (groupSel ?? '') : '']);
+    m.key = keyOf(m, [util === 'select' ? String(env.selectedRowIds.has(row.id)) : '', util === 'select' ? (groupSel ?? '') : '', util === 'rowNumber' ? String(number ?? '') : '']);
     out.push(m);
   };
   const leadingSelect = layout.hasRowSelect && !layout.selectRight;
@@ -265,7 +267,6 @@ export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: numb
   if (layout.rowNumberWidth > 0) add('rowNumber', false, layout.rowNumberWidth, layout.rowNumberStart, null);
   if (layout.hasRowSelect && layout.selectRight) add('select', true, layout.selectWidth, layout.hasRowDrag && layout.dragRight ? layout.dragWidth : 0, box);
   if (layout.hasRowDrag && layout.dragRight) add('drag', true, layout.dragWidth, 0, null);
-  void options;
   return out;
 }
 

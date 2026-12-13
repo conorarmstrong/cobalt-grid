@@ -56,6 +56,8 @@ function writeProps(el: Element, prev: VNode | null, next: VNode): void {
 
 /** Makes the node a `VNode` describes, with its children. */
 export function createVNode(doc: Document, v: VNode): Element {
+  // A node with the tag `#text` is bare text, which the cell of a row number is
+  if (v.tag === '#text') return doc.createTextNode(v.text ?? '') as unknown as Element;
   const el = v.ns === 'svg' ? doc.createElementNS(SVG_NS, v.tag) : doc.createElement(v.tag);
   writeProps(el, null, v);
   if (v.text !== undefined) el.textContent = v.text;
@@ -68,6 +70,10 @@ const same = (a: VNode, b: VNode): boolean => a.tag === b.tag && (a.ns ?? '') ==
 
 function patchOne(el: Element, prev: VNode, next: VNode): void {
   if (prev === next) return;
+  if (next.tag === '#text') {
+    if ((el as unknown as Text).data !== (next.text ?? '')) (el as unknown as Text).data = next.text ?? '';
+    return;
+  }
   writeProps(el, prev, next);
   if (next.text !== undefined || prev.text !== undefined) {
     if ((next.text ?? '') !== (prev.text ?? '') || el.textContent !== (next.text ?? '')) {

@@ -110,7 +110,7 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
     lead: written?.lead,
     bare: written?.bare,
     cells: keepCells ? cellsOf(env, row, ri, cellKind, pinnedZone) : [],
-    utility: keepCells ? buildUtilityCells(env, row, ri) : [],
+    utility: keepCells ? buildUtilityCells(env, row, ri, pinnedZone) : [],
     key: '',
   };
   const parts: string[] = [];

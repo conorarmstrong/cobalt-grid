@@ -36,6 +36,7 @@ export function attrProps(attrs: Readonly<Record<string, string | number | boole
     if (v === null || v === undefined || v === false) continue;
     // Property names, as React spells them: data and aria names stay, `tabindex` becomes `tabIndex`, `stroke-width` becomes `strokeWidth`
     const name = k.startsWith('data-') || k.startsWith('aria-') ? k : (RENAMED[k] ?? camel(k));
+    if (name === 'indeterminate') continue;
     if (name === 'checked') out.defaultChecked = v === true;
     else out[name] = v === true ? (BOOLEAN_ATTRS.has(name) ? true : '') : v;
   }
@@ -44,6 +45,7 @@ export function attrProps(attrs: Readonly<Record<string, string | number | boole
 
 /** A `VNode` as React elements. Keys are the node's own, or its position. */
 export function VNodeView({ node, svg }: { node: VNode; svg?: boolean }): React.ReactElement {
+  if (node.tag === '#text') return <>{node.text}</>;
   const inSvg = svg || node.ns === 'svg';
   const props: Record<string, unknown> = { ...attrProps(node.attrs) };
   if (node.cls) props.className = node.cls;

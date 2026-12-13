@@ -88,6 +88,8 @@ export interface FeatureViewOptions<T> {
   cardView?: boolean | Record<string, unknown>;
   /** The handle at the corner of the last range: 'fill' drags a fill, 'range' grows the range. False for none. Drawn by the view, worked by the gestures. */
   fillHandle?: 'fill' | 'range' | false;
+  /** The number a row shows in the row numbers column, or undefined for a row without one. Without it rows are numbered from one. Added in step 5. */
+  rowNumberAt?: (ri: number) => number | undefined;
   /** The grid's locale, for the counts a row shows. Without it the browser's is used. Added in step 5. */
   locale?: string;
   /** The app draws the whole of a group row, so the row is a full-width row. Added in step 5. */

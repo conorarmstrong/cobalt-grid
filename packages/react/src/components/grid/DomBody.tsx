@@ -26,6 +26,7 @@ import { visibleColumnRange, type ScrollEventHandlers, type ScrollPosition } fro
 import { headerSizeStyle } from './headerSizing.js';
 import { wantsRowPart } from './rowDrag.js';
 import { DetailMeasure } from './detailRows.js';
+import { buildRowNumber } from './rowNumbers.js';
 
 // The body of the grid drawn by the shared renderer, while it is opt-in through the internal `__renderer` option. It loads as its own
 // part when a grid asks for it. Rows are drawn by the view in the viewport. React draws only what the app brings: custom cells, editors.
@@ -74,7 +75,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.spans) return 'spans: cell spans and merges (step 5)';
   if (f.frozen || f.sticky) return 'frozenRows: frozen rows and sticky group blocks (step 5)';
   if (f.autoHeight) return 'autoHeight: auto row height and the scroll anchor (step 5)';
-  if (layout.rowNumberWidth > 0) return 'rowNumbers: the row numbers column (step 5)';
   if (f.footers) return 'footerRow: column footers (step 5)';
   if (f.extras) return 'rowParts: the pieces around the rows (step 5)';
   if (f.flash) return 'flash: cell flash (step 5)';
@@ -124,6 +124,7 @@ export interface DomMemo {
   rowVersion?: unknown;
   toggleExpand?: unknown;
   toggleDetail?: unknown;
+  rowNums?: { rows: unknown; processed: unknown; pagination: unknown; at: (ri: number) => number | undefined };
   isFullWidthRow?: unknown;
   hook?: unknown;
   rowCtx?: unknown;
@@ -197,7 +198,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
   const pc = state.pendingChanges;
   const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
-  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']>; toggleDetail?: NonNullable<ViewOptions<T>['toggleDetail']>; isFullWidthRow?: NonNullable<ViewOptions<T>['isFullWidthRow']> };
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']>; toggleDetail?: NonNullable<ViewOptions<T>['toggleDetail']>; rowNums?: DomMemo['rowNums']; isFullWidthRow?: NonNullable<ViewOptions<T>['isFullWidthRow']> };
   m.hook = hook;
   m.rowCtx = rowCtx;
   // These keep their identity for the life of the grid and read the latest hook and context when asked
@@ -207,6 +208,10 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   m.isFullWidthRow ??= (row) => m.rowCtx.isFullWidthRow?.(row) ?? false;
   // A formula result can change with no change of the engine, such as a new name for a range. The rows the view keeps are asked.
   m.rowVersion ??= (row) => (m.hook.formulaSeen.current ? m.hook.rowDataTick(row) : 0);
+  // The numbers of the rows, kept while the rows stay the same
+  if (layout.rowNumberWidth > 0 && (!m.rowNums || m.rowNums.rows !== state.visibleRows || m.rowNums.processed !== state.processedRows || m.rowNums.pagination !== state.pagination)) {
+    m.rowNums = { rows: state.visibleRows, processed: state.processedRows, pagination: state.pagination, at: buildRowNumber(state).at };
+  }
   const attrs: Record<string, string | undefined> = {};
   for (const k of Object.keys(i.gridAttrs)) {
     const v = i.gridAttrs[k];
@@ -246,6 +251,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       change: hasChanges ? m.change : undefined,
       rowVersion: m.rowVersion,
       locale: rowCtx.locale,
+      rowNumberAt: layout.rowNumberWidth > 0 ? m.rowNums?.at : undefined,
       toggleExpand: m.toggleExpand,
       toggleDetail: m.toggleDetail,
       isFullWidthRow: rowCtx.renderFullWidthRow ? m.isFullWidthRow : undefined,
