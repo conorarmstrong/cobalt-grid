@@ -47,11 +47,14 @@ import { useControlledGridState, type CobaltGridControlledProps } from '../hooks
 import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js';
 import { useRowOptions } from '../hooks/useRowOptions.js';
 import { useDirection } from '../hooks/useDirection.js';
+import { featureOn, useFeatureColumns, type GridFeatures } from './grid/features.js';
+import type { GroupHeaderOptions } from './grid/groupHeaders.js';
+import type { RowDragColumnOptions, RowSelectColumnOptions } from './grid/utilityColumns.js';
 import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
+import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart, columnsPart } from './lazyParts.js';
 import type { ExportHost } from './grid/exportRun.js';
 import type { PopupHost } from './grid/popupMenus.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
@@ -598,6 +601,23 @@ export interface CobaltGridProps<T = Record<string, unknown>> {
   dragToPin?: boolean;
   /** Drag a column header out of the grid and drop it to hide it. Mouse and pen only. The column menu does the same from the keyboard. */
   dragToHide?: boolean;
+  /**
+   * Switches that turn a feature off for the whole grid: menus, charts, the fill handle, find, sorting,
+   * filtering, resizing, moving, pinning, hiding and grouping. Each is on unless set to `false`. A switch
+   * only takes a feature away, and it wins over a column's own setting.
+   */
+  features?: GridFeatures;
+  /** The width and drawing of the checkbox column that `enableRowSelection` adds */
+  rowSelectColumn?: RowSelectColumnOptions<T>;
+  /** The width and drawing of the handle column that `enableRowDrag` adds */
+  rowDragColumn?: RowDragColumnOptions<T>;
+  /**
+   * `'live'` (the default) changes the width as the pointer moves. `'onRelease'` draws a guide line
+   * that follows the pointer and sets the width when the button is released.
+   */
+  columnResizeMode?: 'live' | 'onRelease';
+  /** The look and behaviour of the headers above the column names that `groupHeader` makes: your own component, icons, events and renaming */
+  groupHeaders?: GroupHeaderOptions;
 }
 
 // Row drag and row resize props are declared in `grid/rowDrag.ts` and `grid/rowResize.ts`
@@ -680,6 +700,7 @@ const loadStatus = (): LazyStatus => 'idle';
 type PopoverState<T> =
   | { kind: 'column'; x: number; y: number; column: ColumnDef<T>; tab: 'general' | 'filter' }
   | { kind: 'context'; x: number; y: number; rowIndex: number; colIndex: number }
+  | { kind: 'reader'; x: number; y: number; rowIndex: number; colIndex: number; opener?: HTMLElement }
   | { kind: 'export'; x: number; y: number; opener?: HTMLElement }
   | { kind: 'columns'; x: number; y: number; opener?: HTMLElement }
   | { kind: 'calc'; x: number; y: number; opener?: HTMLElement }
@@ -695,19 +716,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     style,
     showToolbar = true,
     showFormulaBar = false,
-    showFloatingFilters = false,
+    showFloatingFilters: showFloatingFiltersIn = false,
     showStatusBar = true,
-    showGroupPanel = false,
-    enableContextMenu = true,
-    enableColumnMenu = true,
+    showGroupPanel: showGroupPanelIn = false,
+    enableContextMenu: enableContextMenuIn = true,
+    enableColumnMenu: enableColumnMenuIn = true,
     enableColumnTotals = false,
-    enableCharts = true,
+    enableCharts: enableChartsIn = true,
     enableRowSelection = false,
     enableCellTextSelection = false,
     enableRowDrag = false,
-    enableFillHandle = true,
+    enableFillHandle: enableFillHandleIn = true,
     clipboardJson,
-    enableFind = false,
+    enableFind: enableFindIn = false,
     highlightHoveredColumn = false,
     rowHeight,
     zoom: zoomProp,
@@ -780,11 +801,26 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     groupHeaderHeight,
     floatingFilterHeight,
     autoSizeOptions,
-    dragToPin = false,
-    dragToHide = false,
+    dragToPin: dragToPinIn = false,
+    dragToHide: dragToHideIn = false,
+    features,
+    rowSelectColumn,
+    rowDragColumn,
+    columnResizeMode = 'live',
+    groupHeaders,
     initialViewportSize,
     ...restProps
   } = props;
+  const menusOn = featureOn(features, 'menus');
+  const enableContextMenu = enableContextMenuIn && menusOn && featureOn(features, 'contextMenu');
+  const enableColumnMenu = enableColumnMenuIn && menusOn && featureOn(features, 'columnMenu');
+  const enableCharts = enableChartsIn && featureOn(features, 'charts');
+  const enableFillHandle = enableFillHandleIn && featureOn(features, 'fillHandle');
+  const enableFind = enableFindIn && featureOn(features, 'find');
+  const showFloatingFilters = showFloatingFiltersIn && featureOn(features, 'filtering');
+  const showGroupPanel = showGroupPanelIn && featureOn(features, 'grouping');
+  const dragToPin = dragToPinIn && featureOn(features, 'pinning');
+  const dragToHide = dragToHideIn && featureOn(features, 'hiding');
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
   const rootProps = props.rootProps;
   const autoColsRef = useRef<CobaltGridColumn<T>[]>(EMPTY_COLUMNS as CobaltGridColumn<T>[]);
@@ -803,7 +839,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     return autoColsRef.current;
   }, [hasExplicitColumns, externalEngineWithoutColumns, gridOptions.columns, gridOptions.rows, inferColumnTypes]);
   const inferredColumns = useInferredColumns(
-    useResolvedColumns(rawColumns, defaultColumn, columnTypes),
+    useFeatureColumns(useResolvedColumns(rawColumns, defaultColumn, columnTypes), features),
     gridOptions.rows,
     inferColumnTypes
   );
@@ -892,9 +928,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   useEffect(() => {
     if (popover?.kind === 'export') textPart.request();
     if (popover?.kind === 'export' || popover?.kind === 'context') exportRunPart.request();
+    if (popover?.kind === 'reader') menusPart.request();
   }, [popover?.kind]);
   const [chartState, setChartState] = useState<{ open: boolean; type: ChartType }>({ open: false, type: 'bar' });
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [groupNames, setGroupNames] = useState<Record<string, string>>({});
   useGroupShowStart(engine, resolvedColumns, collapsedGroups);
   const [dragOverRowId, setDragOverRowId] = useState<RowId | null>(null);
   const [groupPanelOver, setGroupPanelOver] = useState(false);
@@ -1051,9 +1089,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const rowNumberWidth = rowNumberColumnWidth(rowNumbers, rowNums?.last ?? 0);
   const selectsRows = enableRowSelection || selectRowOnClick;
   const layout = useMemo(
-    () => computeColumnLayout(state, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows),
+    () => computeColumnLayout(state, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows, rowDragColumn?.width, rowSelectColumn?.width),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows]
+    [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows, rowDragColumn?.width, rowSelectColumn?.width]
   );
 
   useEffect(() => {
@@ -1971,6 +2009,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.renderFullWidthRow = props.renderFullWidthRow;
   rowCtx.measureDetail = state.masterDetail.autoDetailHeight ? (id, h) => engine.setDetailHeight(id, h) : undefined;
   rowCtx.toggleRowSelected = rowSelect.toggle;
+  rowCtx.openReader = (rowIndex, colIndex, anchor) => {
+    const r = anchor.getBoundingClientRect();
+    setPopover({ kind: 'reader', x: rtl ? r.right : r.left, y: r.bottom + 2, rowIndex, colIndex, opener: anchor });
+  };
   rowCtx.copyCell = (rowIndex, colIndex) => {
     const cell = { rowIndex, colIndex };
     const text = clipboardText({ start: cell, end: cell }, 'copy');
@@ -1982,6 +2024,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.rowResizeStart = props.enableRowResize ? rowResize.start : undefined;
   rowCtx.rowResizeClear = rowResize.clear;
   rowCtx.pinnedChoosable = (row) => engine.getRowPin(row.id) !== undefined;
+  rowCtx.renderSelectCell = rowSelectColumn?.render;
+  rowCtx.renderDragCell = rowDragColumn?.render;
   rowCtx.dragWholeRow = Boolean(props.rowDragEntireRow);
   rowCtx.openActionMenu = (anchor, items) => {
     const r = anchor.getBoundingClientRect();
@@ -2004,6 +2048,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.draggingColumn = draggingColumn;
   headerCtx.rtl = rtl;
   headerCtx.selectAllCells = rowNumbersApi.selectAllCells;
+  headerCtx.renderSelectHeader = rowSelectColumn?.renderHeader as HeaderContext<T>['renderSelectHeader'];
   headerCtx.selectColumn = selectColumnOnHeaderClick ? columnSelectApi.selectColumn : undefined;
   headerCtx.checkAll = (col, checked) => {
     const s = stateRef.current;
@@ -2015,6 +2060,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       .map((r) => ({ rowId: r.id, colKey: col.key, value: checked }));
     if (edits.length > 0) commitCellEdits(edits, 'Cell Edit', undefined, 'toggle');
   };
+  headerCtx.renameGroup = (key, name) =>
+    setGroupNames((prev) => {
+      const next = { ...prev };
+      if (name === undefined) delete next[key];
+      else next[key] = name;
+      return next;
+    });
   headerCtx.autoSize = (key) => autoSizeAsked([key]);
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
@@ -2053,9 +2105,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     let latest = startWidth;
     rootRef.current?.classList.add('cg-resizing');
     columnEvents.beginResize(col.key);
+    // On release, a guide line follows the pointer and the width is set when the button comes up
+    const columnsCode = columnsPart.get();
+    const guide =
+      columnResizeMode === 'onRelease' && columnsCode && rootRef.current
+        ? columnsCode.createResizeGuide(rootRef.current, col, { x: startX, width: startWidth, scale, rtl, rightPinned })
+        : null;
     const onMove = (ev: MouseEvent) => {
       const delta = ((ev.clientX - startX) / scale) * (rtl ? -1 : 1);
       latest = startWidth + (rightPinned ? -delta : delta);
+      if (guide) {
+        guide.move(latest);
+        return;
+      }
       if (resizeFrame.current) return;
       resizeFrame.current = requestAnimationFrame(() => {
         resizeFrame.current = 0;
@@ -2067,6 +2129,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       window.removeEventListener('mouseup', onUp);
       cancelAnimationFrame(resizeFrame.current);
       resizeFrame.current = 0;
+      guide?.remove();
       engine.setColumnWidth(col.key, latest);
       columnEvents.endResize(col.key);
       rootRef.current?.classList.remove('cg-resizing');
@@ -2578,6 +2641,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       e.preventDefault();
       return;
     }
+    if (key === 'Enter' && e.altKey && !mod && !e.shiftKey && (col as CobaltGridColumn<T> | undefined)?.longText && row && row.kind !== 'group') {
+      e.preventDefault();
+      const rect = document.getElementById(`${gridId}-active`)?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
+      setPopover({ kind: 'reader', x: rtl ? rect.right : rect.left, y: rect.bottom + 2, rowIndex: active.rowIndex, colIndex: active.colIndex });
+      return;
+    }
     if (act('startEdit', key === 'Enter' || key === 'F2')) {
       e.preventDefault();
       if (row && !row.total && (row.kind === 'group' || (row.hasChildren && active.colIndex === 0 && key === 'Enter' && !col?.editable))) {
@@ -2785,6 +2854,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- Popover content ----------
   const closePopover = useCallback(() => setPopover(null), []);
+  useEffect(() => {
+    if (columnResizeMode === 'onRelease') columnsPart.request();
+  }, [columnResizeMode]);
 
   /** Runs a clipboard action, and says so when the browser refuses or has no clipboard. */
   const withClipboard = async (action: (c: Clipboard) => Promise<unknown>): Promise<void> => {
@@ -3059,6 +3131,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                   showFloatingFilters={showFloatingFilters}
                   enableColumnMenu={enableColumnMenu}
                   collapsedGroups={collapsedGroups}
+                  groupHeaders={groupHeaders}
+                  groupNames={groupNames}
                   ctx={headerCtx}
                   gridId={gridId}
                   headerFocus={headerNav.target}
@@ -3236,6 +3310,26 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           />
         </menus.Popover>
       )}
+      {menus && popover?.kind === 'reader' && state.visibleRows[popover.rowIndex] && (
+        <menus.ReaderPopover
+          dir={direction}
+          x={popover.x}
+          y={popover.y}
+          onClose={closePopover}
+          themeClass={themeClass}
+          themeStyle={style}
+          label={state.visibleColumns[popover.colIndex]?.title}
+          returnFocus={() => (popover.opener?.isConnected ? popover.opener.focus() : focusGrid())}
+          text={String(rowCtx.getValue(popover.rowIndex, popover.colIndex) ?? '')}
+          editable={isCellEditable(state.visibleColumns[popover.colIndex], state.visibleRows[popover.rowIndex], state.treeData, state.readOnly)}
+          t={t}
+          onEdit={() => {
+            closePopover();
+            focusGrid();
+            startEditing(popover.rowIndex, popover.colIndex);
+          }}
+        />
+      )}
       {menus && popover?.kind === 'actions' && (
         <menus.Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} returnFocus={() => (popover.opener.isConnected ? popover.opener.focus() : focusGrid())}>
           <menus.MenuList items={popover.items} onDone={closePopover} />
@@ -3402,7 +3496,10 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
   );
 }
 
-export type { CellRendererParams, GroupRowRendererParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams } from './grid/GridRow.js';
+export type { CellRendererParams, GroupRowRendererParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams, HeaderButton } from './grid/GridRow.js';
+export type { GridFeatures } from './grid/features.js';
+export type { RowDragCellParams, RowDragColumnOptions, RowSelectCellParams, RowSelectColumnOptions, RowSelectHeaderParams } from './grid/utilityColumns.js';
+export type { GroupHeaderOptions, GroupHeaderParams, GroupHeaderRenderParams } from './grid/groupHeaders.js';
 export type { HeaderComponentParams } from './grid/HeaderComponent.js';
 export type { MenuEntry } from './grid/Menus.js';
 export type { ExportEventParams, ExportOptions } from './grid/exportSelection.js';

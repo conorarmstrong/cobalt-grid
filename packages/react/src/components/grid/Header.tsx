@@ -3,12 +3,9 @@ import type { ColumnDef, ColumnFilter, GridEngine, GridState, SortDirection } fr
 import { getCellValue, isCellEditable } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import { ClearButton } from './ClearButton.js';
-import {
-  ROW_DRAG_WIDTH,
-  ROW_SELECT_WIDTH,
-  isStartHalf,
-  type ColumnLayout,
-} from './layout.js';
+import { isStartHalf, utilityCellStyle, type ColumnLayout } from './layout.js';
+import type { RowSelectColumnOptions } from './utilityColumns.js';
+import type { GroupHeaderOptions } from './groupHeaders.js';
 import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
 import { filterProblemText } from './filterProblem.js';
@@ -38,6 +35,12 @@ export interface HeaderContext<T> {
   selectAllCells?: () => void;
   /** Select a column's cells from its header, for `selectColumnOnHeaderClick`. Returns true when it did. */
   selectColumn?: (colIndex: number, mods: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => boolean;
+  /** Keeps or clears a new name for a group header. `undefined` restores the original. */
+  renameGroup?: (key: string, name: string | undefined) => void;
+  /** Set by the group header row: opens a group's name for editing */
+  beginGroupRename?: (key: string) => void;
+  /** Draws the header cell of the checkbox column, from `rowSelectColumn.renderHeader` */
+  renderSelectHeader?: RowSelectColumnOptions['renderHeader'];
   /** Sets every editable cell of a boolean column in the filtered rows, from its check-all box */
   checkAll?: (col: ColumnDef<T>, checked: boolean) => void;
 }
@@ -53,6 +56,10 @@ export interface HeaderProps<T> {
   ctx: HeaderContext<T>;
   gridId: string;
   headerFocus: HeaderFocusTarget | null;
+  /** The `groupHeaders` prop */
+  groupHeaders?: GroupHeaderOptions;
+  /** The names users gave group headers, by group key, that the grid keeps */
+  groupNames?: Record<string, string>;
   /** Changes when `isRowSelectable` is replaced, so the select-all checkbox is worked out again */
   selectableVersion?: number;
 }
@@ -217,6 +224,8 @@ function HeaderInner<T>({
   ctx,
   gridId,
   headerFocus,
+  groupHeaders,
+  groupNames,
 }: HeaderProps<T>) {
   const { engine, t } = ctx;
   const [dropTarget, setDropTarget] = useState<{ key: string; side: 'before' | 'after' } | null>(null);
@@ -350,6 +359,11 @@ function HeaderInner<T>({
             />
           );
         })()}
+        {!col.headerComponent && col.headerIcon != null && (
+          <span className="cg-header-icon" aria-hidden="true">
+            {col.headerIcon}
+          </span>
+        )}
         <span className={`cg-header-label${col.wrapHeader ? ' cg-header-wrap' : ''}`}>
           {col.headerComponent
             ? customHeader(col, sortItem ? { direction: sortItem.direction, order: sortIdx + 1 } : null, hasFilter)
@@ -357,6 +371,27 @@ function HeaderInner<T>({
               ? col.headerRenderer(col)
               : col.title}
         </span>
+        {!col.headerComponent &&
+          col.headerButtons?.map(
+            (b) =>
+              !b.hidden?.(col) && (
+                <button
+                  key={b.key}
+                  type="button"
+                  className="cg-header-btn cg-header-tool"
+                  tabIndex={-1}
+                  aria-label={`${b.label}: ${col.title}`}
+                  title={b.label}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    b.onClick({ column: col, event: e });
+                  }}
+                >
+                  {b.icon}
+                </button>
+              )
+          )}
         {!col.headerComponent && sortItem && (
           <span className="cg-sort-indicator">
             <Icon name={sortItem.direction === 'asc' ? 'sortAsc' : 'sortDesc'} size={12} />
@@ -459,7 +494,7 @@ function HeaderInner<T>({
   const leading = (cellClass: string, content?: { drag?: React.ReactNode; select?: React.ReactNode; corner?: React.ReactNode }) => (
     <>
       {layout.hasRowDrag && (
-        <div className={`${cellClass} cg-cell-util cg-pinned-left`} role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'} style={{ width: ROW_DRAG_WIDTH, insetInlineStart: 0 }}>
+        <div className={`${cellClass} cg-cell-util cg-pinned-left`} role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'} style={utilityCellStyle('drag', layout)}>
           {content?.drag}
         </div>
       )}
@@ -467,7 +502,7 @@ function HeaderInner<T>({
         <div
           className={`${cellClass} cg-cell-util cg-pinned-left`}
           role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'}
-          style={{ width: ROW_SELECT_WIDTH, insetInlineStart: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
+          style={utilityCellStyle('select', layout)}
         >
           {content?.select}
         </div>
@@ -476,7 +511,7 @@ function HeaderInner<T>({
         <div
           className={`${cellClass} cg-cell-util cg-cell-rownum cg-pinned-left`}
           role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'}
-          style={{ width: layout.rowNumberWidth, insetInlineStart: layout.rowNumberStart }}
+          style={utilityCellStyle('number', layout)}
         >
           {content?.corner}
         </div>
@@ -498,6 +533,8 @@ function HeaderInner<T>({
           ctx={ctx}
           gridId={gridId}
           headerFocus={headerFocus}
+          groupHeaders={groupHeaders}
+          groupNames={groupNames}
           leading={() => leading('cg-header-cell')}
         />
       )}
@@ -506,18 +543,23 @@ function HeaderInner<T>({
           corner: (
             <button type="button" className="cg-rn-corner" tabIndex={-1} aria-label={t('rowNumbersCorner')} title={t('rowNumbersCorner')} onClick={() => ctx.selectAllCells?.()} />
           ),
-          select: single ? null : (
-            <input
-              type="checkbox"
-              className="cg-checkbox"
-              aria-label={t('selectAllRows')}
-              checked={allSelected}
-              ref={(el) => {
-                if (el) el.indeterminate = anySelected && !allSelected;
-              }}
-              onChange={(e) => engine.selectAllRows(e.target.checked)}
-            />
-          ),
+          select: single ? null : (() => {
+            const box = (
+              <input
+                type="checkbox"
+                className="cg-checkbox"
+                aria-label={t('selectAllRows')}
+                checked={allSelected}
+                ref={(el) => {
+                  if (el) el.indeterminate = anySelected && !allSelected;
+                }}
+                onChange={(e) => engine.selectAllRows(e.target.checked)}
+              />
+            );
+            return ctx.renderSelectHeader
+              ? ctx.renderSelectHeader({ allSelected, anySelected, toggleAll: (on) => engine.selectAllRows(on), checkbox: box })
+              : box;
+          })(),
         })}
         {zones(renderHeaderCell)}
       </div>

@@ -25,6 +25,7 @@ import { FORMULA_LOADING } from '../../hooks/useCobaltGrid.js';
 import { ContentCell } from './ContentCell.js';
 import type { HeaderComponentParams } from './HeaderComponent.js';
 import { DetailMeasure } from './detailRows.js';
+import type { RowDragColumnOptions, RowSelectColumnOptions } from './utilityColumns.js';
 import { Icon } from './icons.js';
 import { highlightText, type FindHighlight } from './findHighlight.js';
 import type { MenuEntry } from './Menus.js';
@@ -110,6 +111,20 @@ export interface CellEditorParams<T = Record<string, unknown>> {
   context?: unknown;
 }
 
+/** A tool button in a column header. See the column option `headerButtons`. */
+export interface HeaderButton<T = Record<string, unknown>> {
+  /** Names the button, for the React key */
+  key: string;
+  /** The content of the button, such as an icon */
+  icon: React.ReactNode;
+  /** The accessible name and the tooltip */
+  label: string;
+  /** Runs on a click. A click on the button does not sort the column. */
+  onClick: (params: { column: ColumnDef<T>; event: React.MouseEvent<HTMLButtonElement> }) => void;
+  /** Return true to leave the button out for this column */
+  hidden?: (column: ColumnDef<T>) => boolean;
+}
+
 /** What a column's `filterComponent` is given. */
 export interface FilterComponentParams<T = Record<string, unknown>> {
   column: ColumnDef<T>;
@@ -128,6 +143,16 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
   groupCellRenderer?: (params: CellRendererParams<T>) => React.ReactNode;
   cellEditor?: (params: CellEditorParams<T>) => React.ReactNode;
   headerRenderer?: (column: ColumnDef<T>) => React.ReactNode;
+  /** An icon drawn before the header text. Ignored when `headerComponent` is set. */
+  headerIcon?: React.ReactNode;
+  /** Small buttons at the end of the header text, such as a help or settings button. Ignored when `headerComponent` is set. */
+  headerButtons?: HeaderButton<T>[];
+  /**
+   * The cell keeps one line and shows a small button that opens a pop-up with the whole text. An
+   * editable column with no `editor` or `cellEditor` edits in the large text pop-up. Alt and Down
+   * Arrow opens the reader from the keyboard.
+   */
+  longText?: boolean;
   /**
    * A ready-made editor for this column, in place of the plain box. Ignored when `cellEditor` is set
    * or the column is `searchable`. `'largeText'` is a multi-line box, `'slider'` and `'stepper'` take
@@ -212,6 +237,8 @@ export interface RowContext<T = Record<string, unknown>> {
   toggleMaster: (row: GridRowModel<T>) => void;
   toggleRowSelected: (row: GridRowModel<T>, rowIndex: number, shiftKey: boolean) => void;
   setCellValue: (row: GridRowModel<T>, col: ColumnDef<T>, value: unknown) => void;
+  /** Opens the pop-up that shows a long text cell in full, for a column with `longText` */
+  openReader?: (rowIndex: number, colIndex: number, anchor: HTMLElement) => void;
   /** Copies one cell to the clipboard, for a column with `copyButton` */
   copyCell?: (rowIndex: number, colIndex: number) => void;
   /** True when the cell shows an editor because its row is being edited */
@@ -222,6 +249,10 @@ export interface RowContext<T = Record<string, unknown>> {
   onRowDragEnd: (e?: React.DragEvent) => void;
   /** False for a row that may not be dragged. Absent means every row may. */
   rowDraggable?: (row: GridRowModel<T>) => boolean;
+  /** Draws the checkbox cell of a row, from `rowSelectColumn.render` */
+  renderSelectCell?: RowSelectColumnOptions<T>['render'];
+  /** Draws the handle cell of a row, from `rowDragColumn.render` */
+  renderDragCell?: RowDragColumnOptions<T>['render'];
   /** Drag from any part of the row, not only the handle */
   dragWholeRow?: boolean;
   /** Starts a drag on a row's bottom edge to set its height. Absent when users cannot resize rows. */
@@ -873,7 +904,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         reactCol.cellEditor(params)
       ) : col.searchable || col.loadOptions ? (
         <LazyEditor part={searchPart} pick={pickSearchEditor} params={params as CellEditorParams<unknown>} t={ctx.t} />
-      ) : reactCol.editor ? (
+      ) : reactCol.editor || reactCol.longText ? (
         <LazyEditor part={editorsPart} pick={pickExtraEditor} params={params as CellEditorParams<unknown>} t={ctx.t} />
       ) : (
         <DefaultCellEditor params={params} />
@@ -1033,6 +1064,22 @@ function GridRowInner<T>(props: GridRowProps<T>) {
             <Icon name="copy" size={11} />
           </button>
         )}
+        {(col as CobaltGridColumn<T>).longText && ctx.openReader && interactive && !isEditing && !loading && !isGroup && !isTotal && (
+          <button
+            type="button"
+            className="cg-readmore-btn"
+            tabIndex={-1}
+            aria-label={`${ctx.t('showFullText')}: ${col.title}`}
+            title={ctx.t('showFullText')}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              ctx.openReader?.(rowIndex, ci, e.currentTarget);
+            }}
+          >
+            <Icon name="expand" size={11} />
+          </button>
+        )}
         {marks && RemoteCursorMarks && <RemoteCursorMarks cursors={marks} t={ctx.t} />}
         {change?.pending && <span className="cg-sr-only">{ctx.t(change.held ? 'changeUnsaved' : 'changePending')}</span>}
         {change?.rejection && (
@@ -1146,7 +1193,9 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           onDragEnd={draggableRow && !dragWhole ? ctx.onRowDragEnd : undefined}
           title={draggableRow ? ctx.t('dragRow') : undefined}
         >
-          {draggableRow && <Icon name="grip" size={14} />}
+          {ctx.renderDragCell
+            ? ctx.renderDragCell({ row, rowIndex, draggable: draggableRow, handle: draggableRow ? <Icon name="grip" size={14} /> : null })
+            : draggableRow && <Icon name="grip" size={14} />}
         </div>
       )}
       {layout.hasRowSelect && (
@@ -1155,22 +1204,35 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           className="cg-cell cg-cell-util cg-pinned-left"
           style={utilityCellStyle('select', layout)}
         >
-          {(!isGroup || partial !== undefined) && !isTotal && (!pinned || ctx.pinnedChoosable?.(row)) && (
-            <input
-              type="checkbox"
-              className="cg-checkbox"
-              checked={selected}
-              disabled={selectable === false && partial === undefined}
-              ref={partial === undefined ? undefined : (el) => {
-                if (el) el.indeterminate = partial;
-              }}
-              tabIndex={-1}
-              aria-label={ctx.t('selectRow')}
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => ctx.toggleRowSelected(row, rowIndex, pinned ? false : e.shiftKey)}
-              onChange={() => undefined}
-            />
-          )}
+          {(!isGroup || partial !== undefined) && !isTotal && (!pinned || ctx.pinnedChoosable?.(row)) && (() => {
+            const box = (
+              <input
+                type="checkbox"
+                className="cg-checkbox"
+                checked={selected}
+                disabled={selectable === false && partial === undefined}
+                ref={partial === undefined ? undefined : (el) => {
+                  if (el) el.indeterminate = partial;
+                }}
+                tabIndex={-1}
+                aria-label={ctx.t('selectRow')}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => ctx.toggleRowSelected(row, rowIndex, pinned ? false : e.shiftKey)}
+                onChange={() => undefined}
+              />
+            );
+            return ctx.renderSelectCell
+              ? ctx.renderSelectCell({
+                  row,
+                  rowIndex,
+                  selected,
+                  indeterminate: partial === true,
+                  selectable: selectable !== false,
+                  toggle: (shiftKey = false) => ctx.toggleRowSelected(row, rowIndex, pinned ? false : shiftKey),
+                  checkbox: box,
+                })
+              : box;
+          })()}
         </div>
       )}
       {layout.rowNumberWidth > 0 && (

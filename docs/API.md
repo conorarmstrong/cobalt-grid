@@ -102,6 +102,11 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `autoSizeOptions` | `AutoSizeOptions` | none | How the column menu, a double click on a resize handle, `fitColumns: 'content'` and `api.autoSizeColumns` fit columns to content. `skipHeader` leaves the header text out. `ignoreOutliers` ignores cells wider than the third quartile plus 1.5 times the spread between the quartiles. `measureCell` gives the width of one cell in pixels, or `undefined` to keep the grid's. See [AutoSizeOptions](#autosizeoptions). |
 | `dragToPin` | `boolean` | `false` | Drag a column header to within 40 px of the start or end edge of the grid and drop it to pin it there. The edge is shaded while the header is over it. A pinned column dropped on an unpinned one is unpinned, as before. Columns with `lockPinned` or `pinnable: false` are left alone. Mouse and pen only. The column menu does the same from the keyboard. |
 | `dragToHide` | `boolean` | `false` | Drag a column header out of the grid and drop it to hide it. The last visible column, and columns with `lockVisible` or `hideable: false`, stay. Mouse and pen only. The column menu does the same from the keyboard. |
+| `features` | `GridFeatures` | none | Switches that turn a feature off for the whole grid. See [Grid-wide feature switches](#grid-wide-feature-switches). |
+| `rowSelectColumn` | `RowSelectColumnOptions<T>` | none | The width and drawing of the checkbox column that `enableRowSelection` adds. See [Checkbox and drag columns](#checkbox-and-drag-columns). |
+| `rowDragColumn` | `RowDragColumnOptions<T>` | none | The width and drawing of the handle column that `enableRowDrag` adds. See [Checkbox and drag columns](#checkbox-and-drag-columns). |
+| `columnResizeMode` | `'live' \| 'onRelease'` | `'live'` | `'live'` changes the width as the pointer moves. `'onRelease'` draws a guide line that follows the pointer, kept inside `minWidth` and `maxWidth`, and sets the width when the button is released. `onColumnResized` fires as it does for a live drag, with `finished` true once. |
+| `groupHeaders` | `GroupHeaderOptions` | none | The look and behaviour of the group headers that `groupHeader` makes: your own component, icons, events and renaming. See [Group header options](#group-header-options). |
 | `getRowClass` | `(row: GridRow<T>) => string \| undefined \| null \| false` | none | A class name for a row. Runs for body, group and pinned rows. See [Row class and style](#row-class-and-style). |
 | `getRowStyle` | `(row: GridRow<T>) => React.CSSProperties \| undefined \| null` | none | An inline style for a row. Runs for body, group and pinned rows. The row keeps its own position, height and width. See [Row class and style](#row-class-and-style). |
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
@@ -746,6 +751,9 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `headerComponent` | `(params: HeaderComponentParams<T>) => React.ReactNode` | Draws the whole content of the header cell and places the sort mark, filter button and menu button itself, so the grid draws none of them. Click, drag, resize, keyboard sorting and the right-click menu stay with the cell. A click inside the component also reaches the cell and sorts, so call `stopPropagation` on controls of your own. It replaces `headerRenderer`. See [HeaderComponentParams](#headercomponentparams). |
 | `wrapHeader` | `boolean` | `false` | Lets the header text wrap onto several lines, in place of an ellipsis. Give the row room with the grid's `headerHeight`, or `'auto'`. A column spanned by a group header already shares the group's cell: see `groupHeader`. |
 | `headerOrientation` | `'horizontal' \| 'vertical'` | `'horizontal'` | `'vertical'` runs the header text from bottom to top, for narrow columns. Use `headerHeight: 'auto'` or a number tall enough for the title. |
+| `headerIcon` | `React.ReactNode` | none | An icon drawn before the header text. It is hidden from screen readers. Ignored with `headerComponent`. |
+| `headerButtons` | `HeaderButton<T>[]` | none | Small buttons after the header text, such as a help or settings button. Each has `key`, `icon`, `label` (the accessible name and tooltip), `onClick({ column, event })` and an optional `hidden(column)`. A click on a button does not sort. The buttons are for the pointer: they are not in the tab order. Ignored with `headerComponent`. |
+| `longText` | `boolean` | `false` | The cell keeps to one line and shows a small button, on hover and on the active cell, that opens a pop-up with the whole text. Alt and Enter opens it from the keyboard. An editable column with no `editor` or `cellEditor` edits in the large text pop-up. See [Long text](#long-text). |
 | `rowHeader` | `boolean` | The cells of this column name their row. They get `role="rowheader"` instead of `gridcell`, so a screen reader reads the cell as the heading of its row. The header stays a `columnheader`. |
 | `footerRenderer` | `(params: { column, value, text, context? }) => React.ReactNode` | Draws the column's footer cell. `value` is the aggregate and `text` the text the grid would show. A renderer that throws shows `text`. |
 
@@ -853,6 +861,64 @@ A `groupHeader` path puts the column under a group at each level:
 ```
 
 The header gets one row for each level of the deepest path. A band spans the neighbouring columns that share the group at its level and every group above it, and never crosses between the left pinned, centre and right pinned zones. Moving a column out of a group splits the band into two cells, and collapsing either hides the same columns, since a group is all columns that share its path. A group of more than one column has a chevron and `aria-expanded`. Collapsing it hides all its columns but the first. Collapsing a group inside another keeps its columns hidden when the outer group expands again. Each band cell is a `columnheader` with `aria-colindex` for its first column and `aria-colspan` when it spans more. The rows of bands have `aria-rowindex` from 1, the column names come after them, and the body rows and `aria-rowcount` follow on. Grids with no band keep `aria-rowindex` 2 for the first row. The helpers `groupPath`, `groupDepth`, `groupBands` and `columnsInGroup` give the same cells outside the component. Keyboard use is in [Header navigation](KEYBOARD.md#header-navigation).
+
+### Grid-wide feature switches
+
+`features` turns features off in one place. Each switch is on unless set to `false`. A switch only takes a feature away. It wins over a column's own `sortable`, `filterable` and the like, and over the `enable` props.
+
+```tsx
+<CobaltGrid features={{ sorting: false, resizing: false, charts: false }} ... />
+```
+
+| Switch | Turns off |
+| --- | --- |
+| `menus` | The column menu and the cell menu, as `columnMenu` and `contextMenu` both off |
+| `columnMenu` | The menu button on each header, and the right-click and keyboard menu on a header |
+| `contextMenu` | The right-click menu on body cells |
+| `charts` | The Chart button and the Chart selection entry |
+| `fillHandle` | The fill handle |
+| `find` | The find bar |
+| `sorting` | Sorting from the header, the keyboard and the menu. `engine.setSortModel` still sorts. |
+| `filtering` | Filtering from the header, the floating filters and the menu |
+| `resizing` | Dragging a header edge to resize, and the double click that fits the column |
+| `moving` | Moving columns by dragging and by keyboard |
+| `pinning` | Pinning from the menu, and `dragToPin` |
+| `hiding` | Hiding from the menu, and `dragToHide` |
+| `grouping` | Grouping rows from the menu and the group panel |
+
+The switches are not in the element. Use the column options and the attributes there.
+
+### Checkbox and drag columns
+
+`rowSelectColumn` and `rowDragColumn` change the two columns that `enableRowSelection` and `enableRowDrag` add at the start edge. They stay before the row numbers and pinned left. Putting them at the end edge is not supported.
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `width` | `number` | Width in pixels. 38 for the checkbox column and 30 for the drag column. |
+| `render` | function | The content of each row's cell, in place of the checkbox or the grip. The cell keeps its width, its position and, for the drag column, its drag source. |
+| `renderHeader` | function | Checkbox column only. The content of the header cell, in place of the select-all box. |
+
+`RowSelectColumnOptions.render` gets `RowSelectCellParams`: `row`, `rowIndex`, `selected`, `indeterminate`, `selectable`, `toggle(shiftKey?)` and `checkbox`, the grid's own box, ready to place. `renderHeader` gets `RowSelectHeaderParams`: `allSelected`, `anySelected`, `toggleAll(selected)` and `checkbox`. `RowDragColumnOptions.render` gets `RowDragCellParams`: `row`, `rowIndex`, `draggable` and `handle`, the grid's grip or null. A render function is read when a row is drawn, so pass one that keeps its identity.
+
+### Group header options
+
+`groupHeaders` styles the cells above the column names that `groupHeader` makes. All of it is optional.
+
+| Option | Description |
+| --- | --- |
+| `render(params)` | Draws the content of a group header cell in place of the name and arrow. `params.chevron` is the grid's arrow, ready to place. A click and the right click stay with the cell, and a click on a button or link you draw is left alone. |
+| `icon(params)` | An icon before the name. Ignored when `render` is set. |
+| `rename` | Double click, or F2 on a focused group header, opens the name for editing. Enter keeps it, Escape leaves it, and an empty name brings the original back. |
+| `names` | The names users gave, by group key. Set it to own them. Left out, the grid keeps them for its lifetime. |
+| `onRename({ key, level, name, previousName })` | A user renamed a group. |
+| `onClick(params, event)` | A click on a group header. A group that can close still closes. |
+| `onContextMenu(params, event)` | A right click. The browser menu is stopped, so open your own. |
+
+`render` gets `GroupHeaderRenderParams`, which is `GroupHeaderParams` and `chevron`. `GroupHeaderParams` holds `name`, the one shown, `originalName`, `key`, `level`, `span`, `columnKeys`, `collapsible`, `collapsed`, `toggle()` and `startRename()`. A group's `key` is its name, and for a nested group the names of it and its parents joined as the engine's `groupKeyAt` joins them. A rename changes what is drawn. It does not change `groupHeader` on the columns or the export.
+
+### Long text
+
+A column with `longText` keeps its cells to one line. The small button in the cell, or Alt and Enter on the active cell, opens a pop-up under the cell with the whole text, wrapped, that can be selected and copied. Escape and a click outside close it. An Edit button shows when the cell can be edited, and it opens the large text editor. That editor is a pop-up under the cell, as the `'largeText'` editor is, and a `longText` column uses it unless `editor` or `cellEditor` says otherwise. The names `showFullText`, `readerEdit` and `readerClose` come from `localeText`. The reader and editor load on first use. They are not in the element.
 
 ### Date and time, big integer and object columns
 
@@ -3024,7 +3090,7 @@ The element does not have these React grid features:
 - `readOnly`. Use `editable: false` on the columns. The engine accepts the option, but the element's own edit code does not read it.
 - `clipboardJson`.
 - Clear buttons in the search and filter boxes. The browser may show its own on a search box.
-- The column options `headerCheckAll` and `copyButton`, and the grid option `highlightHoveredColumn`.
+- The column options `headerCheckAll`, `copyButton`, `headerIcon`, `headerButtons` and `longText`, and the grid options `highlightHoveredColumn`, `features`, `rowSelectColumn`, `rowDragColumn`, `columnResizeMode` and `groupHeaders`.
 - From the editing tools, the audit log. Text that a number or date column cannot read is kept as text and counted in `cobalt-paste`, but the cell gets no warning mark.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
 - Charts (`enableCharts`) and the multi views.
@@ -3177,6 +3243,8 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `clearInput` | Clear text |
 | `checkAll` | Check all |
 | `copyCell` | Copy cell |
+| `showFullText` | Show all text |
+| `renameGroup` | Group name |
 | `undo` | Undo |
 | `redo` | Redo |
 | `chart` | Chart |
@@ -3465,6 +3533,8 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `editorSelectedCount` | {count} selected |
 | `editorNoOptions` | No options |
 | `editorLargeTextHint` | Enter saves. Shift and Enter adds a line. |
+| `readerEdit` | Edit |
+| `readerClose` | Close |
 | `editorMaskFormat` | Format: {mask} |
 | `filterApply` | Apply |
 | `filterReset` | Reset |
