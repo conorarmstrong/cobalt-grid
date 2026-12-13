@@ -558,10 +558,11 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
     hooks: [...staticHooks(engine, options, layout), ...rowStaticHooks(engine, options, layout, wantsRow)],
     ariaBase: options.hideHeader ? 1 : layout.bandRows + 2,
   });
-  const paramsOf = (row: GridRow<T>, ri: number) => (ci: number): CellParams<T> => {
+  // A pinned row is not among the visible rows, so its cells read their own value and have row index -1
+  const paramsOf = (row: GridRow<T>, ri: number, pinned = false) => (ci: number): CellParams<T> => {
     const col = layout.columns[ci];
-    const value = options.cellValue ? options.cellValue(ri, ci) : getCellValue(row, col);
-    return { value, formattedValue: formatCellValue(value, row, col), row, column: col, rowIndex: ri, colIndex: ci, context: options.context };
+    const value = options.cellValue && !pinned ? options.cellValue(ri, ci) : getCellValue(row, col);
+    return { value, formattedValue: formatCellValue(value, row, col), row, column: col, rowIndex: pinned ? -1 : ri, colIndex: ci, context: options.context };
   };
   // A row a server has not sent yet is a loading row (`.cg-row-loading`), drawn from a placeholder
   const rows = items.map((item) => {
@@ -571,7 +572,7 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
     return <StaticRow key={item.index} m={m} row={row} bridge={bridge} paramsOf={paramsOf(row, item.index)} />;
   });
   const pinned = (list: GridRow<T>[], zone: 'pinnedTop' | 'pinnedBottom') =>
-    list.map((row, i) => <StaticRow key={`${zone}${String(row.id)}`} m={buildRowModel(env, row, i, zone)} row={row} bridge={bridge} paramsOf={paramsOf(row, i)} />);
+    list.map((row, i) => <StaticRow key={`${zone}${String(row.id)}`} m={buildRowModel(env, row, i, zone)} row={row} bridge={bridge} paramsOf={paramsOf(row, i, true)} />);
   const w = layout.totalWidth;
   const attrs = { ...(options.hostAttrs ?? {}) };
   return (
