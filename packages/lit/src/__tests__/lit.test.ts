@@ -1,0 +1,81 @@
+import path from 'node:path';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { html, render } from 'lit';
+import { defineCobaltGrid, litCell, litDetail, type CobaltGridEvent } from '../index';
+
+const rows = [
+  { id: 1, name: 'Widgets', qty: 4 },
+  { id: 2, name: 'Gadgets', qty: 9 },
+];
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('@cobalt-grid/lit', () => {
+  it('defineCobaltGrid registers the element once and resolves', async () => {
+    await defineCobaltGrid();
+    await defineCobaltGrid();
+    expect(customElements.get('cobalt-grid')).toBeDefined();
+  });
+
+  it('works in a Lit template with typed events', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const onSort = vi.fn((e: CobaltGridEvent<'cobalt-sort-change'>) => e.detail.sortModel);
+    render(
+      html`<cobalt-grid
+        .columns=${[{ key: 'name', title: 'Name' }]}
+        .rows=${rows}
+        theme="alpine"
+        @cobalt-sort-change=${onSort}
+      ></cobalt-grid>`,
+      target,
+    );
+    const grid = target.querySelector('cobalt-grid')!;
+    expect(grid.shadowRoot?.textContent).toContain('Widgets');
+    (grid.shadowRoot!.querySelector('[role="columnheader"]') as HTMLElement).click();
+    expect(onSort).toHaveBeenCalledTimes(1);
+    expect(onSort.mock.results[0].value).toHaveLength(1);
+  });
+
+  it('litCell draws a template into the cells and litDetail into expanded rows', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    render(
+      html`<cobalt-grid
+        height="300px"
+        .columns=${[
+          { key: 'name', title: 'Name', ...litCell(({ value }) => html`<b class="pill">${value}</b>`) },
+          { key: 'qty', title: 'Qty' },
+        ]}
+        .rows=${rows}
+        .masterDetail=${{ enabled: true }}
+        .renderDetailRow=${litDetail((row) => html`<i class="more">${row.data.name}</i>`)}
+      ></cobalt-grid>`,
+      target,
+    );
+    const grid = target.querySelector('cobalt-grid')!;
+    await vi.waitFor(() => expect(grid.shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('Widgets'));
+    (grid.shadowRoot?.querySelector('.body .row .tog') as HTMLElement).click();
+    await vi.waitFor(() => expect(grid.shadowRoot?.querySelector('.row.detail i.more')?.textContent).toBe('Widgets'));
+    expect(grid.shadowRoot?.querySelector('.cell[data-ci="1"]')?.textContent).toBe('4');
+  });
+
+  it('litCell clears the cell when it is unmounted', () => {
+    const host = document.createElement('div');
+    const cell = litCell(() => html`<b>x</b>`);
+    cell.mountCell!(host, {} as never);
+    expect(host.querySelector('b')).not.toBeNull();
+    cell.unmountCell!(host);
+    expect(host.querySelector('b')).toBeNull();
+  });
+
+  it('does not import the element module at load', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(path.resolve(__dirname, '../index.ts'), 'utf8');
+    expect(src).not.toMatch(/^import\s+(\{[^}]*\}\s+from\s+)?['"]@cobalt-grid\/web-components['"]/m);
+  });
+});
