@@ -4,6 +4,11 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Changed
+
+- `@cobalt-grid/core` no longer ships its test helpers in the npm tarball: 12 fewer files, about 15 kB smaller.
+- The docs and starter READMEs give `npm install` steps in place of clone-only instructions, now that the packages are on npm.
+
 ## [2.0.0] - 2026-12-13
 
 2.0.0 makes one framework-free renderer, `@cobalt-grid/dom`, the body and header of the React grid, the custom element and the framework wrappers. Before, React and the element each drew their own rows. Now one view draws them, and React and the element feed it events and framework cells. The public API is unchanged except for one removed internal option. The markup changes in a few places that users may style or query against. Each is listed below, and `docs/MIGRATING-2.md` has the upgrade steps.
