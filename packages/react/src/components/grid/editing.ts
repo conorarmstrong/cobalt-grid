@@ -8,6 +8,7 @@ import type { CellEditorParams, EditMove } from './GridRow.js';
 import { parseEntryText } from '../../hooks/cellEditGate.js';
 import type { Translate } from './locale.js';
 import { editorsPart } from '../lazyParts.js';
+import { unreadableKey } from './richColumns.js';
 import { limitColumnNumber, type EditBlur, type EditEnterMoves, type EditTrigger } from './editOptions.js';
 
 export type { EditBlur, EditEnterMoves, EditTrigger } from './editOptions.js';
@@ -369,6 +370,31 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
     focusGrid();
   }
 
+  /** Edits a group's total by writing the rows under it. The code for it loads when it is first used. */
+  function spread(rowIndex: number, colIndex: number, row: GridRow<T>, col: ColumnDef<T>, typed: unknown, move: EditMove) {
+    const cur = open.current;
+    if (!cur) return;
+    editorsPart
+      .load()
+      .then(({ spreadGroup }) => {
+        // The edit may have ended while the code loaded
+        if (open.current !== cur) return;
+        const { engine, hook, moveAfterEdit, focusGrid, showNotice, t } = a.current;
+        const out = spreadGroup<T>({ engine, hook, row, col, value: typed, unreadable: t(unreadableKey(col)) });
+        if (out.status === 'blocked' || out.status === 'reverted') {
+          cellError.current = { rowId: row.id, colKey: col.key, message: out.message, n: ++errorCount.current };
+          showNotice(out.message);
+          bump();
+          return;
+        }
+        engine.setEditingCell(null);
+        closeCell(false, out.status === 'applied');
+        moveAfterEdit(rowIndex, colIndex, move);
+        focusGrid();
+      })
+      .catch(() => a.current.showNotice(a.current.t('loadFailed')));
+  }
+
   const commitEdit = useCallback<CellEditing<T>['commitEdit']>(
     (rowIndex, colIndex, value, move) => {
       const { engine, stateRef, hook, focusGrid, t } = a.current;
@@ -396,6 +422,11 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
         engine.setEditingCell(null);
         closeCell(true, false);
         focusGrid();
+        return;
+      }
+      // A total edited on a group row is spread over the rows under it
+      if (row.kind === 'group') {
+        spread(rowIndex, colIndex, row, col, parse(row, col, value), move);
         return;
       }
       const typed = parse(row, col, value);
@@ -492,7 +523,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       if (props.invalidEdits !== 'block') return 'close';
       // The editor commits when it loses focus. If it stays open, the entry was refused.
       const el = document.activeElement;
-      if (el instanceof HTMLElement && el.closest('.cg-cell-editing, .cg-editor-pop')) el.blur();
+      if (el instanceof HTMLElement && el.closest('.cg-cell-editing, .cg-editor-pop, .cg-editor-dialog')) el.blur();
       return engine.getState().editingCell ? 'stay' : 'close';
     },
     [saveRow]
@@ -512,7 +543,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       // The editor commits when it loses focus
       const el = document.activeElement;
       forceCommit.current = true;
-      if (el instanceof HTMLElement && el.closest('.cg-cell-editing, .cg-editor-pop')) el.blur();
+      if (el instanceof HTMLElement && el.closest('.cg-cell-editing, .cg-editor-pop, .cg-editor-dialog')) el.blur();
       forceCommit.current = false;
       return !engine.getState().editingCell;
     },

@@ -9,6 +9,7 @@ import { stepEditText } from './editOptions.js';
 import { Icon } from './icons.js';
 
 export { commitToRange } from './rangeEdit.js';
+export { spreadGroup } from './groupSpread.js';
 
 // The ready-made editors chosen by a column's `editor`. They load together, the first time one opens.
 
@@ -112,7 +113,7 @@ function usePlace(anchor: React.RefObject<HTMLElement | null>, wanted: number, a
   return place;
 }
 
-function Pop({ place, className, children }: { place: Place; className?: string; children: React.ReactNode }) {
+function Pop({ place, className, children, free }: { place: Place; className?: string; children: React.ReactNode; free?: boolean }) {
   return createPortal(
     <div
       className={`cg-vars cg-portal ${place.theme}`}
@@ -126,7 +127,7 @@ function Pop({ place, className, children }: { place: Place; className?: string;
         style={{ insetInlineStart: place.start, top: place.top, bottom: place.bottom, minWidth: place.minWidth, maxHeight: place.maxHeight }}
         onMouseDown={(e) => {
           // A click on the pop-up's own text box must place the caret. Anything else keeps focus where it is.
-          if (!(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+          if (!free && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
         }}
       >
         {children}
@@ -485,4 +486,56 @@ export function ExtraEditor({ params, t }: { params: Params; t: Translate }) {
     default:
       return null;
   }
+}
+
+// ---------- Where an editor opens ----------
+
+/**
+ * Holds a column's editor in a pop-up under the cell, or in a modal dialog, as `editorPlacement` says.
+ * The cell shows the value while it is open. A click on the backdrop leaves the editor, so it saves or cancels as `editBlur` says.
+ */
+export function PlacedEditor({ params, children }: { params: Params; t: Translate; children?: React.ReactNode }) {
+  const { column, value, error } = params;
+  const dialog = (column as CobaltGridColumn<unknown>).editorPlacement === 'dialog';
+  const anchor = useRef<HTMLSpanElement | null>(null);
+  const place = usePlace(anchor, 160, true);
+  const ghost = (
+    <span ref={anchor} className={`cg-cell-editor cg-editor-ghost${invalid(error)}`} aria-hidden="true">
+      {asText(value)}
+    </span>
+  );
+  if (!place) return ghost;
+  const portalProps = {
+    className: `cg-vars cg-portal ${place.theme}`,
+    dir: place.dir,
+    ref: (el: HTMLDivElement | null) => {
+      if (el && place.vars) el.style.cssText = place.vars;
+    },
+  };
+  if (!dialog) {
+    return (
+      <>
+        {ghost}
+        <Pop place={place} free>
+          {children}
+        </Pop>
+      </>
+    );
+  }
+  return (
+    <>
+      {ghost}
+      {createPortal(
+        <div {...portalProps}>
+          <div className="cg-editor-backdrop">
+            <div className="cg-editor-dialog cg-editor-pop" role="dialog" aria-modal="true" aria-label={column.title}>
+              <span className="cg-editor-dialog-title">{column.title}</span>
+              {children}
+            </div>
+          </div>
+        </div>,
+        portalHost()
+      )}
+    </>
+  );
 }

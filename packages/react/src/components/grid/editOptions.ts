@@ -85,3 +85,19 @@ export function stepEditText(text: string, direction: 1 | -1, col: ColumnDef<unk
   const next = Math.round((current + direction * step) * 1e10) / 1e10;
   return numberToEditText(limitNumber(next, { min: limits.min, max: limits.max, editDecimals: limits.editDecimals }), col.locale);
 }
+
+/**
+ * True when a total on this group row can be edited and spread over its rows. Row editing and
+ * totals rows have no such edit. Whether each row can take its share is decided when the edit is made.
+ */
+export function canSpreadGroup<T>(col: ColumnDef<T>, row: { kind?: string; total?: unknown; groupField?: string }, readOnly: boolean): boolean {
+  return (
+    !readOnly &&
+    row.kind === 'group' &&
+    !row.total &&
+    col.spreadGroupEdit !== undefined &&
+    col.aggFunc === 'sum' &&
+    col.key !== row.groupField &&
+    Boolean(col.editable)
+  );
+}
