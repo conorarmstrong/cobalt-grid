@@ -159,9 +159,11 @@ The status bar shows count, sum, average, minimum and maximum for a selection of
 | A printable character | Active cell | Start editing and replace the content with that character. Ignored with Ctrl, Cmd or Alt held. |
 | Enter | Active cell that cannot be edited | Move down one row. Shift + Enter moves up. |
 | Space | Editable boolean cell | Toggle the value. Booleans have no editor. |
+| 0 to 5 | Editable rating cell with `editInPlace` | Set the rating. |
+| + or - | Editable rating or progress cell with `editInPlace` | Raise or lower the value by one star, or by `step` (default 10) for progress. |
 | Delete, Backspace | Active cell or selection | Clear all editable cells in the selection. Boolean cells become `false`, others `null`. One undo step. |
 
-Editing applies only to cells whose column is `editable` and that are not on a group or detail row. Boolean and sparkline cells never open an editor.
+Editing applies only to cells whose column is `editable` and that are not on a group or detail row. The one exception is a group row's total in a column with `spreadGroupEdit`, which opens an editor and spreads the new total over the rows. Boolean and sparkline cells never open an editor.
 
 Inside the built-in editor:
 
