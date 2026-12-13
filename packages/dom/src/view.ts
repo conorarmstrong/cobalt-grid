@@ -395,8 +395,10 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         const Z = late.zoom;
         if (Z) {
           lastZoom = opts.zoom;
-          // The zoom is put on the host now, so the window on the rows is measured at its new size, which the rows are kept in place for
+          // The zoom and the canvas it asks for are put on now, so the window on the rows is measured at its new size and the scroll bar
+          // has its new length, which the rows are kept in place for
           host.style.zoom = opts.zoom !== 1 ? String(opts.zoom) : '';
+          bodyEl.style.height = `${scale.canvasHeight}px`;
           readSize();
           readChrome();
           bodyHeight = Math.max(0, size.height - headerHeight - bottomHeight);
