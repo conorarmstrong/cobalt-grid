@@ -1,5 +1,17 @@
 import type React from 'react';
-import { groupDepth, type CellRange, type ColumnDef, type GridState, type PinPosition } from '@cobalt-grid/core';
+import type { CellRange } from '@cobalt-grid/core';
+import type { ColumnLayout } from '@cobalt-grid/dom/layout';
+export {
+  computeCenterColumnRange,
+  computeColumnLayout,
+  computeRowScale,
+  ROW_DRAG_WIDTH,
+  ROW_NUMBER_WIDTH,
+  ROW_SELECT_WIDTH,
+  spanAwareStart,
+  type ColumnLayout,
+  type RowScale,
+} from '@cobalt-grid/dom/layout';
 export {
   columnStepForKey,
   detectRtlScrollType,
@@ -13,57 +25,6 @@ export {
   type RtlScrollType,
   type ScrollMetrics,
 } from '@cobalt-grid/core/internal';
-
-/** Width of the leading utility columns */
-export const ROW_DRAG_WIDTH = 30;
-export const ROW_SELECT_WIDTH = 38;
-/** Width of the row number column when `rowNumbers` gives none */
-export const ROW_NUMBER_WIDTH = 48;
-
-
-export interface ColumnLayout<T = Record<string, unknown>> {
-  columns: ColumnDef<T>[];
-  widths: number[];
-  pins: PinPosition[];
-  /** Columns [0, leftCount) are pinned left */
-  leftCount: number;
-  /** Columns [centerEnd, columns.length) are pinned right */
-  centerEnd: number;
-  /** Sticky `left` for pinned-left columns (includes leading utility columns) */
-  stickyLeft: number[];
-  /** Sticky `right` for pinned-right columns */
-  stickyRight: number[];
-  /** Offset inside the center container for center columns */
-  centerOffsets: number[];
-  leading: number;
-  /** The width the left pinned area takes. Less than its columns come to when `pinCaps` held it back. */
-  leftWidth: number;
-  centerWidth: number;
-  /** The width the right pinned area takes. Less than its columns come to when `pinCaps` held it back. */
-  rightWidth: number;
-  totalWidth: number;
-  hasRowDrag: boolean;
-  /** Width of the row drag column */
-  dragWidth: number;
-  /** Width of the checkbox column */
-  selectWidth: number;
-  /** The checkbox column is drawn */
-  hasRowSelect: boolean;
-  /** The drag column sits at the end edge */
-  dragRight: boolean;
-  /** The checkbox column sits at the end edge */
-  selectRight: boolean;
-  /** Width of the utility columns at the end edge. They sit after the right pinned columns. */
-  trailing: number;
-  /** Width of the row number column, 0 when there is none. It sits after the drag and checkbox columns. */
-  rowNumberWidth: number;
-  /** Distance from the start edge to the row number column */
-  rowNumberStart: number;
-  /** Rows can be selected, by checkbox or by click. Rows then carry `aria-selected`. */
-  selectsRows: boolean;
-  /** Rows of group headers above the column names. 0 when no column is in a group. */
-  bandRows: number;
-}
 
 /**
  * Sets the inline offset in `style` for a cell in the left, centre or right zone, as the data rows and the
@@ -90,145 +51,6 @@ export function utilityCellStyle<T>(kind: 'drag' | 'select' | 'number', layout: 
     return { width: layout.selectWidth, insetInlineStart: layout.hasRowDrag && !layout.dragRight ? layout.dragWidth : 0 };
   }
   return { width: layout.rowNumberWidth, insetInlineStart: layout.rowNumberStart };
-}
-
-export function computeColumnLayout<T>(
-  state: GridState<T>,
-  defaultWidth: number,
-  hasRowDrag: boolean,
-  hasRowSelect: boolean,
-  rowNumberWidth = 0,
-  selectsRows = hasRowSelect,
-  dragWidth = ROW_DRAG_WIDTH,
-  selectWidth = ROW_SELECT_WIDTH,
-  pinCaps?: { left?: number; right?: number },
-  dragRight = false,
-  selectRight = false
-): ColumnLayout<T> {
-  const columns = state.visibleColumns;
-  const n = columns.length;
-  const widths: number[] = new Array(n);
-  const pins: PinPosition[] = new Array(n);
-  const stickyLeft: number[] = new Array(n).fill(0);
-  const stickyRight: number[] = new Array(n).fill(0);
-  const centerOffsets: number[] = new Array(n).fill(0);
-  dragRight = dragRight && hasRowDrag;
-  selectRight = selectRight && hasRowSelect;
-  const rowNumberStart = (hasRowDrag && !dragRight ? dragWidth : 0) + (hasRowSelect && !selectRight ? selectWidth : 0);
-  const trailing = (dragRight ? dragWidth : 0) + (selectRight ? selectWidth : 0);
-  const leading = rowNumberStart + rowNumberWidth;
-
-  let leftCount = 0;
-  let centerEnd = n;
-  let leftWidth = 0;
-  let centerWidth = 0;
-  let rightWidth = 0;
-
-  for (let i = 0; i < n; i++) {
-    const col = columns[i];
-    const explicit = state.pinnedColumns[col.key];
-    const pin = explicit !== undefined ? explicit : col.pinned ?? null;
-    const w =
-      state.resolvedWidths[col.key] ?? state.columnWidths[col.key] ?? col.width ?? defaultWidth;
-    widths[i] = w;
-    pins[i] = pin;
-    if (pin === 'left') {
-      stickyLeft[i] = leading + leftWidth;
-      leftWidth += w;
-      leftCount = i + 1;
-    } else if (pin === 'right') {
-      if (centerEnd === n) centerEnd = i;
-      rightWidth += w;
-    } else {
-      centerOffsets[i] = centerWidth;
-      centerWidth += w;
-    }
-  }
-
-  let acc = trailing;
-  for (let i = n - 1; i >= centerEnd; i--) {
-    stickyRight[i] = acc;
-    acc += widths[i];
-  }
-
-  // A pinned area wider than its cap takes the cap, and its columns scroll inside it
-  if (pinCaps?.left !== undefined) leftWidth = Math.min(leftWidth, pinCaps.left);
-  if (pinCaps?.right !== undefined) rightWidth = Math.min(rightWidth, pinCaps.right);
-
-  return {
-    columns,
-    widths,
-    pins,
-    leftCount,
-    centerEnd,
-    stickyLeft,
-    stickyRight,
-    centerOffsets,
-    leading,
-    leftWidth,
-    centerWidth,
-    rightWidth,
-    totalWidth: leading + leftWidth + centerWidth + rightWidth + trailing,
-    hasRowDrag,
-    dragWidth,
-    selectWidth,
-    hasRowSelect,
-    dragRight,
-    selectRight,
-    trailing,
-    rowNumberWidth,
-    rowNumberStart,
-    selectsRows,
-    bandRows: groupDepth(columns),
-  };
-}
-
-/** Half-open range [start, end) of center columns intersecting the viewport, with overscan. */
-export function computeCenterColumnRange<T>(
-  layout: ColumnLayout<T>,
-  scrollLeft: number,
-  viewportWidth: number,
-  overscan = 2
-): [number, number] {
-  const first = layout.leftCount;
-  const last = layout.centerEnd;
-  if (last <= first) return [first, first];
-  const visibleWidth = Math.max(
-    0,
-    viewportWidth - layout.leading - layout.leftWidth - layout.rightWidth
-  );
-  const from = scrollLeft;
-  const to = scrollLeft + visibleWidth;
-
-  // Binary search for the first column whose right edge passes `from`
-  let lo = first;
-  let hi = last - 1;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (layout.centerOffsets[mid] + layout.widths[mid] <= from) lo = mid + 1;
-    else hi = mid;
-  }
-  let end = lo;
-  while (end < last && layout.centerOffsets[end] < to) end++;
-  return [Math.max(first, lo - overscan), Math.min(last, end + overscan)];
-}
-
-/**
- * The first centre column to draw in a row when cell spans are present. A cell that starts before `start` but
- * reaches into the range is drawn too, so column virtualisation stays on. `maxColSpan` bounds the look back.
- */
-export function spanAwareStart(
-  start: number,
-  floor: number,
-  rowIndex: number,
-  maxColSpan: number,
-  getSpan: (rowIndex: number, colIndex: number) => { colSpan: number; covered: boolean } | undefined
-): number {
-  for (let ci = Math.max(floor, start - maxColSpan + 1); ci < start; ci++) {
-    const span = getSpan(rowIndex, ci);
-    if (span && !span.covered && ci + span.colSpan > start) return ci;
-  }
-  return start;
 }
 
 export interface NormalizedRect {

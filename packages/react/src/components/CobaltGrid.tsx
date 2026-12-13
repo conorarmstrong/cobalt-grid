@@ -109,9 +109,9 @@ import type { MenuEntry } from './grid/Menus.js';
 import { Icon } from './grid/icons.js';
 import {
   maxCanvasHeight,
-  SCALE_REBASE_STEP,
   columnStepForKey,
   computeCenterColumnRange,
+  computeRowScale,
   computeColumnLayout,
   isNumericColumn,
   normalizeRect,
@@ -1555,14 +1555,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     zoom,
     viewportRef,
   });
-  const maxCanvas = maxCanvasHeight(zoom);
-  const scaled = totalRowsHeight > maxCanvas;
-  const canvasHeight = scaled ? maxCanvas : totalRowsHeight;
-  const maxScrollTop = Math.max(1, canvasHeight - bodyViewHeight);
-  const scaleRatio = scaled ? (totalRowsHeight - bodyViewHeight) / maxScrollTop : 1;
-  const virtualTop = scaled ? Math.min(scroll.top, maxScrollTop) * scaleRatio : scroll.top;
-  const rebase = scaled ? Math.floor(virtualTop / SCALE_REBASE_STEP) * SCALE_REBASE_STEP : 0;
-  const canvasShift = scaled ? rebase - virtualTop + Math.min(scroll.top, maxScrollTop) : 0;
+  const { scaled, canvasHeight, ratio: scaleRatio, virtualTop, rebase, shift: canvasShift } = computeRowScale(totalRowsHeight, bodyViewHeight, scroll.top, zoom);
 
   const rowRange = useMemo(
     () => virtualizer.computeViewport(virtualTop, 0, bodyViewHeight || 1, viewport.width).rowRange,
