@@ -7,6 +7,8 @@ export * from './components/IntegratedChart.js';
 export * from './components/grid/printGrid.js';
 export * from './components/MultiViews.js';
 export { PivotPanel, type PivotPanelProps } from './components/PivotPanel.js';
+export { PivotRecordsDialog, type PivotRecordsDialogProps } from './components/PivotRecordsDialog.js';
+export { PivotTreeMap, type PivotTreeMapProps } from './components/PivotTreeMap.js';
 export * from './hooks/useCobaltGrid.js';
 export { useGridSelector } from './hooks/useGridSelector.js';
 export type {
