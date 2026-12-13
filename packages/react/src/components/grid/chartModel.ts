@@ -67,7 +67,7 @@ export type ChartFormat = (value: number, series: number, index?: number) => str
  * percent columns, and columns with decimals or a valueFormatter, show as the
  * grid shows them. Other columns return undefined so the chart uses the locale.
  */
-function chartFormat<T>(cols: ColumnDef<T>[], rows: GridRow<T>[]): ChartFormat | undefined {
+export function chartFormat<T>(cols: ColumnDef<T>[], rows: GridRow<T>[]): ChartFormat | undefined {
   const own = (c: ColumnDef<T>) =>
     c.valueFormatter || c.dataType === 'currency' || c.dataType === 'percent' || c.decimals !== undefined;
   if (!cols.some(own)) return undefined;

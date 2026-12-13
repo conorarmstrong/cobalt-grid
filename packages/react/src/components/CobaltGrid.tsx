@@ -56,7 +56,8 @@ import type { RowDragColumnOptions, RowSelectColumnOptions } from './grid/utilit
 import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
-import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
+import type { ChartModel, ChartType } from './IntegratedChart.js';
+import { useChartModels, type ChartModelsChange } from '../hooks/useChartModels.js';
 import { chartPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, editorsPart } from './lazyParts.js';
 import type { BulkAction, BulkActionName, PasteMode, RangeHighlight } from './grid/selectionExtras.js';
 import type { SelectionStore } from './grid/selectionTools.js';
@@ -264,6 +265,18 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
   removeCalculatedColumn: (key: string) => void;
   /** The columns added by the user or `api.addCalculatedColumn`, and those in `defaultCalculatedColumns`. */
   getCalculatedColumns: () => CalculatedColumn[];
+  /** Adds a chart drawn from the grid's rows, and loads the chart code. Gives back the model with its `id`. See `ChartModel`. */
+  createChart: (model: ChartModel) => ChartModel;
+  /** Changes the chart with this id. False when there is none. */
+  updateChart: (id: string, changes: Partial<ChartModel>) => boolean;
+  /** Removes the chart with this id. False when there is none. */
+  removeChart: (id: string) => boolean;
+  /** The models of the charts made by `createChart` or the chart builder, as plain data that can be saved as JSON. */
+  getChartModels: () => ChartModel[];
+  /** Replaces every chart with the saved models. Fires `onChartModelsChange` with type `'restored'`. */
+  setChartModels: (models: ChartModel[]) => void;
+  /** Opens the chart builder to make a chart, or to change the chart with this id. */
+  openChartBuilder: (id?: string) => void;
   /** The grid's `context` prop, as it is now. For callbacks that are given `api` but not `context`. */
   getContext: () => unknown;
   /**
@@ -682,6 +695,10 @@ export interface CobaltGridProps<T = Record<string, unknown>> {
   defaultCalculatedColumns?: CalculatedColumn[];
   /** Fired with the whole list after the user or `api.addCalculatedColumn` adds a column, or one is removed. Keep it to restore the columns later. */
   onCalculatedColumnsChange?: (columns: CalculatedColumn[]) => void;
+  /** The charts to start with, as saved from `onChartModelsChange` or `api.getChartModels`. Not read again. Use `api.setChartModels` to restore later. */
+  defaultChartModels?: ChartModel[];
+  /** Fired with the whole list of chart models after one is created, changed or removed, or the list is restored. Keep it to restore the charts later. */
+  onChartModelsChange?: (models: ChartModel[], change: ChartModelsChange) => void;
   /**
    * A header click selects the cells of the column. Shift selects the columns from the active cell's,
    * Ctrl or Cmd adds one, and Ctrl+Space selects the active cell's column. A header click then no
@@ -944,6 +961,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     inferColumnTypes,
     enableCalculatedColumns,
     defaultCalculatedColumns,
+    defaultChartModels,
+    onChartModelsChange,
     onCalculatedColumnsChange,
     selectColumnOnHeaderClick = false,
     hideHeader = false,
@@ -1073,6 +1092,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (popover?.kind === 'reader') menusPart.request();
   }, [popover?.kind]);
   const [chartState, setChartState] = useState<{ open: boolean; type: ChartType }>({ open: false, type: 'bar' });
+  const charts = useChartModels(defaultChartModels, onChartModelsChange);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [groupNames, setGroupNames] = useState<Record<string, string>>({});
   useGroupShowStart(engine, resolvedColumns, collapsedGroups);
@@ -1117,7 +1137,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   useSyncExternalStore(chartPart.subscribe, chartPart.status, loadStatus);
   const menus = menusPart.get();
   const chartRuntime = chartPart.get();
-  const IntegratedChart = chartRuntime?.IntegratedChart;
+  const ChartStack = chartRuntime?.ChartStack;
   // Touch input has loaded by the time `touch` is true, and brings the handles with it
   const TouchHandles = touchPart.get()?.TouchHandles;
   const formulaStatus = hook.formulaStatus;
@@ -1141,7 +1161,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       showNotice(tRef.current('loadFailed'));
     });
   }, [menuOpen, showNotice]);
-  const chartOpen = chartState.open;
+  const chartOpen = chartState.open || charts.active;
   useEffect(() => {
     if (!chartOpen || chartPart.get()) return;
     chartPart.load().catch(() => {
@@ -2009,6 +2029,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       addCalculatedColumn: (column: CalculatedColumn) => calcRef.current.addAsync(column),
       removeCalculatedColumn: (key: string) => calcRef.current.remove(key),
       getCalculatedColumns: () => calcRef.current.specs,
+      ...charts.api,
       copySelectedRows: (options?: { headers?: boolean }) => copySelectedRowsRef.current(options?.headers === true),
       getCellAtPoint: (clientX: number, clientY: number): CellLocation | null => {
         const f = cellFrame();
@@ -2031,6 +2052,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return prop in obj || prop in hookRef.current;
       },
     }) as unknown as CobaltGridApi<T>;
+    // The chart methods read the list through a ref, so those of the first render stay right
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoSizeColumns, cellFrame, engine, flashCells, focusGrid, panelApi, scrollToCell, setZoom, startEditing]);
 
   const readyFired = useRef(false);
@@ -3009,12 +3032,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [exactStats, ranges, getEvaluatedValue, state.dataVersion]);
   const selectionStats = exactStats === undefined ? lateStats : exactStats;
 
-  const chartModel = useMemo<{ data: ChartDatum[]; series: ChartSeries[]; format?: (value: number, series: number, index?: number) => string }>(() => {
-    const empty = { data: [], series: [] };
-    if (!chartState.open || !chartRuntime) return empty;
-    return chartRuntime.chartModel(state.visibleRows, state.visibleColumns, currentRect, getEvaluatedValue, t) ?? empty;
-  }, [chartState.open, chartRuntime, state.visibleRows, state.visibleColumns, getEvaluatedValue, currentRect, t]);
-
   // ---------- Render rows ----------
   const slotCount = Math.max(8, Math.ceil((rowRange.items.length + 2) / 8) * 8);
   const formulasSeen = formulaSeen.current;
@@ -3490,17 +3507,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         )}
       </div>
 
-      {chartState.open && IntegratedChart && (
-        <IntegratedChart
-          data={chartModel.data}
-          series={chartModel.series.length > 1 ? chartModel.series : undefined}
-          locale={gridOptions.locale}
-          localeText={localeText}
-          formatValue={chartModel.format}
-          type={chartState.type}
-          onTypeChange={(type) => setChartState({ open: true, type })}
-          onClose={() => setChartState((c) => ({ ...c, open: false }))}
-        />
+      {ChartStack && (
+        <ChartStack charts={charts} state={state} engine={engine} getValue={getEvaluatedValue} t={t} locale={gridOptions.locale} localeText={localeText} selection={chartState} setSelection={setChartState} rect={currentRect} />
       )}
 
       {showStatusBar && replacePart(renderStatusBar, api, (

@@ -45,6 +45,22 @@
         "--cg-shadow": "0 14px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35)",
         "--cg-pin-shadow": "rgba(0, 0, 0, 0.35)",
         "--cg-skeleton": "rgba(148, 163, 184, 0.14)",
+        "--cg-chart-1": "var(--cg-accent)",
+        "--cg-chart-2": "#22c55e",
+        "--cg-chart-3": "#38bdf8",
+        "--cg-chart-4": "#f59e0b",
+        "--cg-chart-5": "#ec4899",
+        "--cg-chart-6": "#a855f7",
+        "--cg-chart-7": "#14b8a6",
+        "--cg-chart-8": "#f97316",
+        "--cg-chart-font-family": "var(--cg-font-family)",
+        "--cg-chart-text": "var(--cg-text)",
+        "--cg-chart-muted": "var(--cg-text-muted)",
+        "--cg-chart-grid": "var(--cg-border)",
+        "--cg-chart-axis": "var(--cg-border-strong)",
+        "--cg-chart-bg": "var(--cg-surface)",
+        "--cg-chart-positive": "var(--cg-success)",
+        "--cg-chart-negative": "var(--cg-danger)",
         "--cg-root-bg": "var(--cg-bg)",
         "--cg-backdrop": "none",
         "color-scheme": "dark"
@@ -52,7 +68,23 @@
       "element": {
         "omit": [
           "--cg-col-hover",
-          "--cg-pending"
+          "--cg-pending",
+          "--cg-chart-1",
+          "--cg-chart-2",
+          "--cg-chart-3",
+          "--cg-chart-4",
+          "--cg-chart-5",
+          "--cg-chart-6",
+          "--cg-chart-7",
+          "--cg-chart-8",
+          "--cg-chart-font-family",
+          "--cg-chart-text",
+          "--cg-chart-muted",
+          "--cg-chart-grid",
+          "--cg-chart-axis",
+          "--cg-chart-bg",
+          "--cg-chart-positive",
+          "--cg-chart-negative"
         ]
       }
     },

@@ -290,6 +290,8 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `enableCalculatedColumns` | `boolean` | `false` | A toolbar button that opens a form to add a column from an expression. Needs `showToolbar`. See [Calculated columns](#calculated-columns). |
 | `defaultCalculatedColumns` | `CalculatedColumn[]` | none | The calculated columns to start with. Read once. |
 | `onCalculatedColumnsChange` | `(columns: CalculatedColumn[]) => void` | none | Gets the whole list after one is added or removed, by the form or the api. Keep it to bring the columns back later. |
+| `defaultChartModels` | `ChartModel[]` | none | The charts to start with, as saved from `onChartModelsChange` or `api.getChartModels`. Read once. See [Charts from code](#charts-from-code). |
+| `onChartModelsChange` | `(models: ChartModel[], change: ChartModelsChange) => void` | none | Gets the whole list of chart models after a chart is created, changed or removed, or the list is restored. `change` is `{ type: 'created' \| 'updated' \| 'removed' \| 'restored'; id?: string }`. Keep the list to bring the charts back later. |
 | `hideHeader` | `boolean` | `false` | Omits the header row (and group header and floating filter rows) while keeping pinned top rows, layout height, ARIA row counts and keyboard navigation accurate. |
 | `enableCellTextSelection` | `boolean` | `false` | Allows native browser text selection inside grid cells (`user-select: text`) without hijacking pointer drag into range selection. |
 | `initialViewportSize` | `ViewportSize` | `{ width: 960, height: 420 }` | Starting viewport width and height used during SSR and before `ResizeObserver` measures the container. `ViewportSize` is `{ width?: number; height?: number }`. |
@@ -1140,11 +1142,19 @@ The column cannot be sorted, filtered, edited, searched, copied (it copies as an
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
-| `type` | `'line' \| 'area' \| 'bar' \| 'winloss'` | required | Chart style. |
-| `color` | `string` | `var(--cg-accent)` | Line, area and bar colour. |
-| `negativeColor` | `string` | `#ef4444` | Colour of negative bars. |
+| `type` | `'line' \| 'area' \| 'bar' \| 'winloss' \| 'bullet' \| 'pie' \| 'timeline' \| 'arrows'` | required | Chart style. `bullet` reads its values as the result, the target, and then the limits of the bands behind the bar. `pie` draws each positive value as a slice. `timeline` puts a dot at each value on a line, from the lowest to the highest. `arrows` draws an arrow up for a positive value, down for a negative one and a dash for zero. |
+| `color` | `string` | `var(--cg-accent)` | Line, area, bar, bullet and arrow colour. |
+| `negativeColor` | `string` | `#ef4444` | Colour of negative bars and down arrows. |
 | `fillOpacity` | `number` | `0.22` | Area fill opacity. |
 | `showPoints` | `boolean` | `false` | Dots on line and area charts. |
+| `tooltip` | `boolean` | `false` | Shows each value in a tooltip when the pointer is over its point, bar, slice, dot or arrow. |
+| `markers` | `Array<'min' \| 'max' \| 'first' \| 'last'>` | none | Marks these points: a dot on line and area charts, and the colour of the bar on bar and win and loss charts. Also colours the dots of a timeline. |
+| `minColor` | `string` | `#ef4444` | Colour of the `min` marker. |
+| `maxColor` | `string` | `#22c55e` | Colour of the `max` marker. `first` and `last` use `color`. |
+| `axis` | `boolean` | `false` | Draws a line at zero, or along the bottom when the values do not reach zero. For line, area, bar and win and loss charts. |
+| `max` | `number` | the largest value | For `bullet`: the value that fills the bar. |
+
+The new types, `tooltip`, `markers` and `axis` are in the React grid and `Sparkline`. The custom element draws every sparkline as a line, bar or win and loss chart and leaves these out.
 
 ### Several conditions on a column
 
@@ -1616,7 +1626,7 @@ With `pagination.enabled`, the status bar shows a pager.
 
 ### Other exported types
 
-`RemoteCursor`, `CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'xml2003' \| 'json' \| 'jsonl' \| 'arrow' \| 'parquet' \| 'pdf'`), `ExportOptions`, `GridImportOptions`, `GridImportResult`, `ImportFormat`, `ImportedWorkbook`, `CopyBeforeParams`, `PasteBeforeParams`, `DeleteBeforeParams`, `ProcessCopyParams`, `ProcessPasteParams`, `NewPasteRow`, `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
+`RemoteCursor`, `CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'xml2003' \| 'json' \| 'jsonl' \| 'arrow' \| 'parquet' \| 'pdf'`), `ExportOptions`, `GridImportOptions`, `GridImportResult`, `ImportFormat`, `ImportedWorkbook`, `CopyBeforeParams`, `PasteBeforeParams`, `DeleteBeforeParams`, `ProcessCopyParams`, `ProcessPasteParams`, `NewPasteRow`, `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `ChartModel`, `ChartTheme`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
 
 Each standalone component also exports its props type: `SparklineProps`, `IntegratedChartProps`, `KanbanViewProps`, `GanttViewProps` and `CalendarViewProps`. Their props are listed under [Standalone React components](#standalone-react-components).
 
@@ -1817,6 +1827,12 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `addCalculatedColumn` | `(column: CalculatedColumn) => Promise<AddCalculatedColumnResult>` | Adds a column from an expression. See [Calculated columns](#calculated-columns). |
 | `removeCalculatedColumn` | `(key: string) => void` | Removes a column added that way. Columns from the `columns` prop are not removed. |
 | `getCalculatedColumns` | `() => CalculatedColumn[]` | The columns added so far, and those in `defaultCalculatedColumns`. |
+| `createChart` | `(model: ChartModel) => ChartModel` | Adds a chart drawn from the grid's rows and loads the chart code. Gives back the model with its `id`. A model with an `id` already in use replaces that chart. See [Charts from code](#charts-from-code). |
+| `updateChart` | `(id: string, changes: Partial<ChartModel>) => boolean` | Changes a chart. False when there is no chart with that `id`. |
+| `removeChart` | `(id: string) => boolean` | Removes a chart. False when there is no chart with that `id`. |
+| `getChartModels` | `() => ChartModel[]` | The models of the charts made by `createChart`, the chart builder or `defaultChartModels`. Plain data, so it can be saved as JSON. Do not change the list. |
+| `setChartModels` | `(models: ChartModel[]) => void` | Replaces every chart with these models. Fires `onChartModelsChange` with type `'restored'`. |
+| `openChartBuilder` | `(id?: string) => void` | Opens the chart builder to make a chart, or to change the chart with this `id`. |
 | `copySelectedRows` | `(options?: { headers?: boolean }) => Promise<boolean>` | Copies the rows ticked in the row selection to the clipboard as tab-separated text, in view order, over the visible columns. Selected rows on other pages, and group, detail and totals rows, are left out. `onBeforeCopy` can stop it. Resolves with `true` when the text reached the clipboard. The cell menu has the same as Copy selected rows. |
 | `getCellAtPoint` | `(clientX: number, clientY: number) => CellLocation \| null` | The cell under a point on the screen, as `{ rowId, colKey, rowIndex, colIndex }`. `null` over the header, the scroll bars, a gap between rows and past the last row or column. It works for any row on show, drawn or not. See [Cell positions](#cell-positions). |
 | `getCellRect` | `(cell: { colKey } & ({ rowId } \| { rowIndex })) => DOMRect \| null` | The box of a cell on the screen, in `clientX` and `clientY` pixels. `null` for a row or column that is not shown. See [Cell positions](#cell-positions). |
@@ -3374,16 +3390,84 @@ The SVG has `role="img"`, an accessible name and a `<desc>` that lists every plo
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `data` | `ChartDatum[]` | required | `{ label: string; value: number; x?: number }`. |
+| `data` | `ChartDatum[]` | required | `{ label: string; value: number; x?: number; size?: number; key?: unknown }`. `x` is the position of a bubble, or the time in milliseconds on a time axis. `size` is the size of a bubble. `key` is what the point stands for, handed back by `onPointClick`. |
 | `series` | `ChartSeries[]` | none | `{ name: string; values: number[] }`. `values[i]` lines up with `data[i]`. When set, these are plotted in place of `data[].value`, and `data` supplies the labels. Missing or non-finite values count as 0. |
-| `type` | `ChartType` | required | `'bar' \| 'line' \| 'area' \| 'pie' \| 'scatter' \| 'stacked' \| 'donut'`. A chart has a Download picture button that saves a PNG. |
+| `type` | `ChartType` | required | `'bar' \| 'line' \| 'area' \| 'pie' \| 'scatter' \| 'stacked' \| 'donut' \| 'histogram' \| 'bubble' \| 'radar' \| 'waterfall' \| 'treemap'`. See [the chart types](#the-chart-types). A chart has a Download picture button that saves a PNG. |
 | `title` | `string` | `chartTitle` text, `'Integrated Chart'` | Drawer title. |
 | `locale` | `string` | browser locale | BCP 47 locale for numbers. |
 | `localeText` | `Partial<LocaleText>` | none | Overrides for the chart's text. See [localeText keys](#localetext-keys). |
 | `formatValue` | `(value: number, series: number, index?: number) => string` | `value.toLocaleString(locale)` | Text for a value. `index` is left out for an axis tick. |
 | `height` | `number` | `220` | SVG height in px. |
+| `theme` | `ChartTheme` | none | Colours, fonts and gridlines. See [Chart themes](#chart-themes). |
+| `timeAxis` | `boolean` | `false` | Places points by `data[].x`, a time in milliseconds, in date order, with ticks on round dates in UTC: hours, days, weeks starting on a Monday, months or years. Needs every point to have an `x`. For bar, line, area and scatter charts. Plots up to 200 points. |
+| `bins` | `number` | square root of the count | The number of bins of a histogram. |
+| `selectedIndex` | `number \| null` | `null` | The point drawn as chosen. The others fade. |
+| `onPointClick` | `(index: number, datum: ChartDatum) => void` | none | Called when a bar, slice, cell, bubble or point is clicked, or activated with Enter or Space. Makes them focusable buttons. `index` counts in the plotted order, which is date order on a time axis. |
+| `onClearSelection` | `() => void` | none | Shows a clear-filter button while `selectedIndex` is set. |
+| `onSettings` | `() => void` | none | Shows a Chart settings button. The grid uses it to open the chart builder. |
 | `onTypeChange` | `(type: ChartType) => void` | none | Called when a type button is pressed. The component does not hold the type itself. |
 | `onClose` | `() => void` | none | Shows a close button when set. |
+
+#### The chart types
+
+The first seven are as before. The others:
+
+- `histogram` counts the values of the first series, or of `data[].value`, into equal bins, `bins` of them. It reads up to 5000 values. Its axis counts values and does not use `formatValue`.
+- `bubble` reads x, y and size from the first three series. With one series it uses `data[].x` for x, the series for y and `data[].size` for size. Bubble area grows with size.
+- `radar` draws each series as a polygon on one axis for each point. Negative values count as zero. A radar needs at least three points to be a polygon.
+- `waterfall` plots the first series as steps from a running total, green for a rise and red for a fall, and closes with a bar for the total. The colours are `--cg-chart-positive` and `--cg-chart-negative`.
+- `treemap` fills the box with cells whose area follows the first series. Zero and negative values get no cell. Cells show a label when they are big enough.
+
+#### Chart themes
+
+A chart reads its look from CSS variables, so a theme or a style rule can set them. `theme` sets the same variables on the chart from an object. Fields you leave out keep the grid theme's value.
+
+| `ChartTheme` field | Variable | Default | What it sets |
+| --- | --- | --- | --- |
+| `colors` | `--cg-chart-1` to `--cg-chart-8` | accent, then green, blue, amber, pink, purple, teal and orange | Series and slice colours, in order. The first 8 are used. |
+| `fontFamily` | `--cg-chart-font-family` | `var(--cg-font-family)` | Font of the chart's text. |
+| `fontSize` | none | `10` | Size of axis and label text in px. The legend is one px larger. |
+| `textColor` | `--cg-chart-text` | `var(--cg-text)` | Legend, slice labels and the chart's own text. |
+| `mutedColor` | `--cg-chart-muted` | `var(--cg-text-muted)` | Axis labels. |
+| `gridColor` | `--cg-chart-grid` | `var(--cg-border)` | Gridlines. |
+| `axisColor` | `--cg-chart-axis` | `var(--cg-border-strong)` | The zero line and the edge above the chart. |
+| `background` | `--cg-chart-bg` | `var(--cg-surface)` | Background of the chart, and the hole of a donut. |
+| `positiveColor` | `--cg-chart-positive` | `var(--cg-success)` | Rises in a waterfall. |
+| `negativeColor` | `--cg-chart-negative` | `var(--cg-danger)` | Falls in a waterfall. |
+
+`chartThemeVars(theme)` gives the style object, for a chart you draw yourself. The picture a chart saves has the variables filled in.
+
+### Charts from code
+
+A chart model describes a chart drawn from the grid's own rows. It is plain data, so a list of them can be saved as JSON and restored. `api.createChart(model)` adds one under the grid and loads the chart code. The Chart button's drawer has a Chart settings button, and `api.openChartBuilder()` opens the same panel: a chart type, where the data comes from, a title, the category column, the series columns, how rows are combined, a time axis, and whether a click filters the grid, with a preview that follows each change. Adding the chart from the panel is the same as `createChart`.
+
+```ts
+const chart = api.createChart({ type: 'bar', category: 'region', series: ['revenue'], aggregation: 'sum', crossFilter: true });
+api.updateChart(chart.id!, { type: 'donut' });
+localStorage.charts = JSON.stringify(api.getChartModels());
+api.setChartModels(JSON.parse(localStorage.charts));
+```
+
+`ChartModel`:
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `id` | `string` | made up | Names the chart. Made up as `chart-1` and so on when missing. |
+| `type` | `ChartType` | required | The chart type. |
+| `title` | `string` | `chartTitle` text | Title. |
+| `source` | `'rows' \| 'pivot'` | `'rows'` | `'rows'` is the grid's rows after filters. `'pivot'` is the result of the pivot: its first non-pivot column is the category and its value columns, without totals, are the series. Grand total and subtotal rows are left out. Without an active pivot the chart is empty. |
+| `category` | `string` | the first text column | Column key of the category. |
+| `series` | `string[]` | the first number column | Column keys of the series, at most 8. |
+| `aggregation` | `'none' \| 'sum' \| 'avg' \| 'count' \| 'min' \| 'max'` | `'none'` | `'none'` plots a point for each row. The others combine the rows that share a category. `count` counts rows. |
+| `timeAxis` | `boolean` | `false` | With a date column as the category: places points by date. Rows with no date are left out. |
+| `bins` | `number` | square root of the count | Bins of a histogram. |
+| `crossFilter` | `boolean` | `false` | A click on a bar, slice or point filters the grid to that category with an `equals` filter on the category column, or on the pivot's first row column. The chart keeps showing every category and marks the chosen one, and a Clear chart filter button and a second click remove the filter. It replaces any other filter on that column, and lets go when the filter is cleared from elsewhere. The chart does not follow edits made while the filter is on. Not for histograms. |
+| `theme` | `ChartTheme` | none | See [Chart themes](#chart-themes). |
+| `height` | `number` | `220` | Height in px. |
+
+A chart reads the grid's rows after filters, in the visible columns, so a filter set elsewhere changes it. It plots up to 24 points, or 200 on a time axis. The saved models do not hold the selection chart, which follows the selected range. The chart models are not part of `persistState`.
+
+`ChartAggregation` is the type of `aggregation`. `ChartModelsChange` is `{ type: 'created' | 'updated' | 'removed' | 'restored'; id?: string }`. React only: the custom element has no charts.
 
 ### KanbanView
 
@@ -3702,7 +3786,7 @@ These columns draw something other than text. Pinned rows use the same cells.
 | `dataType: 'badge'` | A pill with the label of the matching `options` entry, tinted by its `color`. |
 | `dataType: 'progress'` | A bar and a percentage, from 0 to 100. |
 | `dataType: 'rating'` | Up to five stars. |
-| `dataType: 'sparkline'` | A line, area, bar or win and loss chart from an array of numbers, set by `sparkline`. |
+| `dataType: 'sparkline'` | A line, area, bar, win and loss, bullet, pie, timeline or arrows chart from an array of numbers, set by `sparkline`. |
 | `dataType: 'select'` | The label of the matching `options` entry. |
 | `cellStyle(value, row)` | Inline style properties on the cell. Layout properties such as `width` are left to the grid. |
 | `tooltip(value, row)` | The cell's `title`. A validation message wins. |
@@ -4513,6 +4597,35 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `chartTypeStacked` | stacked |
 | `chartTypeDonut` | donut |
 | `chartDownload` | Download picture |
+| `chartTypeHistogram` | histogram |
+| `chartTypeBubble` | bubble |
+| `chartTypeRadar` | radar |
+| `chartTypeWaterfall` | waterfall |
+| `chartTypeTreemap` | tree map |
+| `chartHistogramCount` | Count |
+| `chartWaterfallTotal` | Total |
+| `chartClearFilter` | Clear chart filter |
+| `chartSettings` | Chart settings |
+| `chartBuilder` | Chart builder |
+| `chartBuilderType` | Chart type |
+| `chartBuilderSource` | Data from |
+| `chartBuilderTitle` | Title |
+| `chartBuilderCategory` | Category column |
+| `chartBuilderSeries` | Series columns |
+| `chartBuilderAggregation` | Combine rows by |
+| `chartSourceRows` | Grid rows |
+| `chartSourcePivot` | Pivot result |
+| `chartAggNone` | None, one point per row |
+| `chartAggSum` | Sum |
+| `chartAggAvg` | Average |
+| `chartAggCount` | Count |
+| `chartAggMin` | Minimum |
+| `chartAggMax` | Maximum |
+| `chartTimeAxis` | Time axis |
+| `chartCrossFilter` | Click to filter the grid |
+| `chartApply` | Apply |
+| `chartAdd` | Add chart |
+| `chartCancel` | Cancel |
 | `calPrev` | Prev |
 | `calNext` | Next |
 | `itemAdd` | Add item |

@@ -38,6 +38,7 @@ export {
   type UseAutoRowHeightOptions,
 } from './hooks/useAutoRowHeight.js';
 export type { SheetToolProps } from './hooks/useSheetTools.js';
+export type { ChartModelsChange } from './hooks/useChartModels.js';
 export type { RemoteCursor } from './components/grid/remoteCursors.js';
 export type { GridOverlay, OverlayAnchor, OverlayBox, OverlayCell } from './components/grid/overlayTypes.js';
 export type { BulkAction, BulkActionName, BulkActionParams, PasteMode, RangeHighlight } from './components/grid/selectionExtras.js';
