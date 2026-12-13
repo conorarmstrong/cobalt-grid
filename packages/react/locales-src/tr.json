@@ -411,7 +411,6 @@
   "pinRowBottom": "Alta sabitle",
   "unpinRow": "Satır sabitlemesini kaldır",
   "unpinAllRows": "Tüm satır sabitlemelerini kaldır",
-  "treeLoading": "Loading",
   "treeLoadFailed": "Could not load. Select to try again.",
   "groupsPanelTitle": "Row groups",
   "groupsAddColumn": "Add a group"

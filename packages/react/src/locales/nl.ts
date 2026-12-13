@@ -163,7 +163,6 @@ export const nl: LocaleText = {
   densityStandard: 'Standaard',
   densityComfortable: 'Ruim',
   announceDensity: 'Rijdichtheid: {name}',
-  treeLoading: 'Loading',
   treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'Sortering wissen',
   pinLeft: 'Links vastzetten',

@@ -157,7 +157,6 @@
     "densityStandard",
     "densityComfortable",
     "announceDensity",
-    "treeLoading",
     "treeLoadFailed"
   ],
   "lazy": [

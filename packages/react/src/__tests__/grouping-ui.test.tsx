@@ -121,10 +121,10 @@ describe('render props', () => {
     const full = Array.from(m.container.querySelectorAll<HTMLElement>('.mine-full'));
     expect(full.map((f) => f.textContent)).toEqual(['b:3', 'a:3']);
     expect(q(m.container, '.cg-group-overlay')).toBeNull();
-    expect(q(m.container, '.cg-row-groupfull [role="gridcell"]')?.getAttribute('aria-colspan')).toBe('2');
+    expect(q(m.container, '.cg-row-fullwidth.cg-row-group [role="gridcell"]')?.getAttribute('aria-colspan')).toBe('2');
     act(() => full[0].click());
     expect(full[0].dataset.open).toBe('true');
-    expect(m.container.querySelectorAll('.cg-row-groupfull')).toHaveLength(2);
+    expect(m.container.querySelectorAll('.cg-row-fullwidth.cg-row-group')).toHaveLength(2);
     expect(m.container.querySelectorAll('.cg-row:not(.cg-row-group)')).toHaveLength(3);
   });
 
@@ -196,13 +196,13 @@ describe('render props', () => {
 });
 
 describe('tree rows', () => {
-  it('draws guide lines for nested rows only with guideLines', () => {
+  it('marks the grid for guide lines, and the depth of each row, only with guideLines', () => {
     const rows = [{ id: 1, team: 'a', parent: null }, { id: 2, team: 'b', parent: 1 }, { id: 3, team: 'c', parent: 2 }];
     const off = mount({ rows, treeData: { enabled: true, parentIdField: 'parent' } });
-    expect(q(off.container, '.cg-tree-guides')).toBeNull();
+    expect(q(off.container, '.cg-root')?.classList.contains('cg-tree-guided')).toBe(false);
     const on = mount({ rows, treeData: { enabled: true, parentIdField: 'parent', guideLines: true } });
-    const guides = Array.from(on.container.querySelectorAll<HTMLElement>('.cg-tree-guides'));
-    expect(guides.map((g) => g.style.width)).toEqual(['18px', '36px']);
+    expect(q(on.container, '.cg-root')?.classList.contains('cg-tree-guided')).toBe(true);
+    expect(Array.from(on.container.querySelectorAll<HTMLElement>('.cg-tree-cell')).map((c) => c.style.getPropertyValue('--cg-d'))).toEqual(['0', '1', '2']);
   });
 
   it('shows a spinner while children load, then the rows, and an error mark that retries', async () => {
@@ -222,12 +222,14 @@ describe('tree rows', () => {
     const open = () => act(() => q(m.container, '.cg-expand-btn')!.click());
     open();
     expect(q(m.container, '.cg-spinner')).not.toBeNull();
+    await wait();
     await act(async () => release());
     await wait();
-    expect(q(m.container, '.cg-expand-error')).not.toBeNull();
+    expect(q(m.container, '.cg-expand-btn')?.getAttribute('title')).toBe('Could not load. Select to try again.');
     fail = false;
     open();
     open();
+    await wait();
     await act(async () => release());
     await wait();
     expect(q(m.container, '.cg-spinner')).toBeNull();

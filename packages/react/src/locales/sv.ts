@@ -163,7 +163,6 @@ export const sv: LocaleText = {
   densityStandard: 'Standard',
   densityComfortable: 'Luftig',
   announceDensity: 'Radtäthet: {name}',
-  treeLoading: 'Loading',
   treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'Ta bort sortering',
   pinLeft: 'Fäst till vänster',

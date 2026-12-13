@@ -163,7 +163,6 @@ export const ar: LocaleText = {
   densityStandard: 'قياسية',
   densityComfortable: 'مريحة',
   announceDensity: 'كثافة الصفوف: {name}',
-  treeLoading: 'Loading',
   treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'إلغاء الترتيب',
   pinLeft: 'تثبيت على اليسار',

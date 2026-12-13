@@ -2030,7 +2030,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.renderGroupRow = groupRowRenderer;
   rowCtx.renderGroupRowFull = renderGroupRow;
   rowCtx.renderExpandIcon = renderExpandIcon;
-  rowCtx.treeGuideLines = state.treeData.enabled && state.treeData.guideLines === true;
   rowCtx.renderDetailRow = renderDetailRow;
   rowCtx.renderLoadingCell = renderLoadingCell;
   rowCtx.context = context;
@@ -3025,7 +3024,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {...rootProps}
       {...rootAttrs}
       ref={rootRef}
-      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${enableCellTextSelection ? ' cg-cell-text-selection' : ''}${fullScreen.className}${lineClasses(props)}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
+      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${enableCellTextSelection ? ' cg-cell-text-selection' : ''}${fullScreen.className}${lineClasses(props)}${state.treeData.guideLines ? ' cg-tree-guided' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
       style={rootStyle}
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}

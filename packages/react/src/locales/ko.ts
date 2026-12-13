@@ -163,7 +163,6 @@ export const ko: LocaleText = {
   densityStandard: '표준',
   densityComfortable: '여유 있게',
   announceDensity: '행 밀도: {name}',
-  treeLoading: 'Loading',
   treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: '정렬 해제',
   pinLeft: '왼쪽에 고정',

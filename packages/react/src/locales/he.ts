@@ -163,7 +163,6 @@ export const he: LocaleText = {
   densityStandard: 'רגילה',
   densityComfortable: 'מרווחת',
   announceDensity: 'צפיפות שורות: {name}',
-  treeLoading: 'Loading',
   treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'ניקוי המיון',
   pinLeft: 'נעיצה בצד שמאל',

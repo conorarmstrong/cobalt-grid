@@ -411,7 +411,6 @@
   "pinRowBottom": "Onderaan vastzetten",
   "unpinRow": "Rij losmaken",
   "unpinAllRows": "Alle rijen losmaken",
-  "treeLoading": "Loading",
   "treeLoadFailed": "Could not load. Select to try again.",
   "groupsPanelTitle": "Row groups",
   "groupsAddColumn": "Add a group"

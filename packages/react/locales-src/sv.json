@@ -411,7 +411,6 @@
   "pinRowBottom": "Fäst nederst",
   "unpinRow": "Lösgör rad",
   "unpinAllRows": "Lösgör alla rader",
-  "treeLoading": "Loading",
   "treeLoadFailed": "Could not load. Select to try again.",
   "groupsPanelTitle": "Row groups",
   "groupsAddColumn": "Add a group"

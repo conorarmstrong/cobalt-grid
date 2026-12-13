@@ -162,6 +162,5 @@ export const CORE_LOCALE_TEXT = {
   densityStandard: 'Standard',
   densityComfortable: 'Comfortable',
   announceDensity: 'Row density: {name}',
-  treeLoading: 'Loading',
   treeLoadFailed: 'Could not load. Select to try again.',
 } as const;

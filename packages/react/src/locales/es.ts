@@ -163,7 +163,6 @@ export const es: LocaleText = {
   densityStandard: 'Estándar',
   densityComfortable: 'Cómoda',
   announceDensity: 'Densidad de filas: {name}',
-  treeLoading: 'Loading',
   treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'Quitar ordenación',
   pinLeft: 'Fijar a la izquierda',

@@ -163,7 +163,6 @@ export const ru: LocaleText = {
   densityStandard: 'Стандартная',
   densityComfortable: 'Свободная',
   announceDensity: 'Плотность строк: {name}',
-  treeLoading: 'Loading',
   treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'Сбросить сортировку',
   pinLeft: 'Закрепить слева',

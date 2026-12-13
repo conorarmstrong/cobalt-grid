@@ -117,11 +117,26 @@ export type GridSelectorListener<R> = (next: R, prev: R) => void;
 export type GridSelectorEqualityFn<R> = (a: R, b: R) => boolean;
 export type RowsChangedListener<T = Record<string, unknown>> = (event: RowsChangedEvent<T>) => void;
 
+/** Tree work that sits in the code that loads when tree data is used, so the grid does not carry it. */
+export interface TreeOps<T = Record<string, unknown>> {
+  /** The ids of the open nodes that share a parent with `nodeId` */
+  siblings(rows: GridRow<T>[], nodeId: string): string[];
+  load(engine: GridEngine<T>, nodeId: string): Promise<void>;
+  refresh(engine: GridEngine<T>, nodeId?: string): void;
+  /** Starts the loads that open nodes are waiting for */
+  kick(engine: GridEngine<T>): void;
+  /** A node was opened: loads it, or tries again after a failure */
+  opened(engine: GridEngine<T>, nodeId: string): void;
+  stateOf(engine: GridEngine<T>, nodeId: string): { status: 'idle' | 'loading' | 'loaded' | 'error'; error?: unknown };
+}
+
 export interface RowPipelineHook<T = Record<string, unknown>> {
   transformRows?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T>[];
   /** Widens the rows a filter matched, as `treeData.filterMode` asks. Without a hook that has it, matches stay as they are. */
   treeFilter?: (all: GridRow<T>[], matched: GridRow<T>[], tree: TreeDataConfig<T>) => GridRow<T>[];
   transformColumns?: (columns: ColumnDef<T>[], state: GridState<T>) => ColumnDef<T>[];
+  /** The tree features that load later with the grouping code: accordion siblings and `treeData.getChildren`. */
+  treeOps?: TreeOps<T>;
   /** The pinned grand totals row for the rows that reach the pipeline, or null for none. */
   grandTotal?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T> | null;
   /** The pinned grand totals row for values the server worked out, by column key, or null for none. */
@@ -199,12 +214,6 @@ function normaliseSelectionLimit(value: number | undefined | null): number | nul
  * Cobalt Grid — Core Reactive Engine (100% framework-agnostic).
  * Works directly in Vanilla JS, HTMX, Angular, Vue, Svelte, Solid, and React.
  */
-const cloneGroupOrder = (order: Record<ColumnKey, string[]>): Record<ColumnKey, string[]> => {
-  const out: Record<ColumnKey, string[]> = {};
-  for (const [k, v] of Object.entries(order)) setOwn(out, k, [...v]);
-  return out;
-};
-
 export class GridEngine<T = Record<string, unknown>> {
   /** Tells Vue never to wrap the engine in a Proxy, which its private fields do not survive. */
   readonly __v_skip = true;
@@ -364,6 +373,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#holdRowsWhileEditing = options.holdRowsWhileEditing ?? true;
 
     const treeData: TreeDataConfig<T> = {
+      ...options.treeData,
       enabled: options.treeData?.enabled ?? false,
       getDataPath: options.treeData?.getDataPath,
       idField: options.treeData?.idField,
@@ -375,12 +385,6 @@ export class GridEngine<T = Record<string, unknown>> {
       expandLevel: options.treeData?.expandLevel,
       aggregate: options.treeData?.aggregate ?? false,
       filterMode: options.treeData?.filterMode,
-      accordion: options.treeData?.accordion,
-      foldersFirst: options.treeData?.foldersFirst,
-      guideLines: options.treeData?.guideLines,
-      getChildren: options.treeData?.getChildren,
-      hasChildren: options.treeData?.hasChildren,
-      loadState: {},
     };
 
     const rawRows = this.#normalizeRows(options.rows ?? [], undefined, 0, treeData);
@@ -432,14 +436,10 @@ export class GridEngine<T = Record<string, unknown>> {
         pageSize: options.pagination?.pageSize ?? 50,
       },
       grouping: {
+        ...options.grouping,
         columns: options.grouping?.columns ?? [],
         expandedGroups: options.grouping?.expandedGroups ?? {},
         defaultExpanded: options.grouping?.defaultExpanded ?? true,
-        ...(options.grouping?.expandLevel !== undefined ? { expandLevel: options.grouping.expandLevel } : null),
-        ...(options.grouping?.groupOrder ? { groupOrder: cloneGroupOrder(options.grouping.groupOrder) } : null),
-        ...(options.grouping?.groupComparator ? { groupComparator: options.grouping.groupComparator } : null),
-        ...(options.grouping?.hideSingleRowGroups ? { hideSingleRowGroups: true } : null),
-        ...(options.grouping?.allowUnbalancedGroups ? { allowUnbalancedGroups: true } : null),
       },
       treeData,
       pivot: {
@@ -1285,7 +1285,7 @@ export class GridEngine<T = Record<string, unknown>> {
     if (notify) {
       this.#emit();
     }
-    if (this.#state.treeData.getChildren && this.#state.treeData.enabled) this.#kickLazy();
+    if (this.#state.treeData.getChildren && this.#state.treeData.enabled) this.#treeOps()?.kick(this);
   }
 
   #processedIds: Set<RowId> | null = null;
@@ -2220,16 +2220,6 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#state.dataVersion++;
   }
 
-  /** New rows replace what `getChildren` loaded, so it is asked again */
-  #resetLazy(): void {
-    if (this.#lazyKids.size === 0 && this.#lazyRuns.size === 0 && Object.keys(this.#state.treeData.loadState ?? {}).length === 0) return;
-    this.#lazyGen++;
-    this.#lazyKids.clear();
-    this.#lazyRuns.clear();
-    this.#lazyErrors.clear();
-    this.#state.treeData = { ...this.#state.treeData, loadState: {} };
-  }
-
   public setRows(rows: Array<T | GridRow<T>>): void {
     const normalized = this.#normalizeRows(rows);
     this.#assertUniqueKeys(normalized);
@@ -2237,7 +2227,7 @@ export class GridEngine<T = Record<string, unknown>> {
     for (const r of normalized) keep.add(r.id);
     this.#held = null;
     this.#state.rawRows = normalized;
-    this.#resetLazy();
+    if (this.#state.treeData.getChildren) this.#state.treeData = { ...this.#state.treeData, loadState: {} };
     this.#autoRowIndex = this.#nextAutoIndex;
     const pinned = new Set<RowId>();
     for (const r of this.#state.pinnedTopRows) pinned.add(r.id);
@@ -3969,19 +3959,6 @@ export class GridEngine<T = Record<string, unknown>> {
     this.recompute(true);
   }
 
-  /**
-   * Fixes the order of the groups of a grouping column, by group label. `null` or an empty list
-   * goes back to the order the rows hold, or `groupComparator`.
-   */
-  public setGroupOrder(column: ColumnKey, labels: readonly string[] | null): void {
-    const next = { ...this.#state.grouping.groupOrder };
-    if (labels && labels.length > 0) setOwn(next, column, [...labels]);
-    else delete next[column];
-    const { groupOrder: _old, ...rest } = this.#state.grouping;
-    this.#state.grouping = Object.keys(next).length > 0 ? { ...rest, groupOrder: next } : rest;
-    this.recompute(true);
-  }
-
   public toggleGroupExpanded(groupKey: string): void {
     if (groupKey.startsWith(PIVOT_GROUP_PREFIX) && this.#state.pivot.enabled) {
       const open = this.#state.pivot.expandedGroups?.[groupKey] ?? this.#state.pivot.defaultExpanded ?? true;
@@ -4056,67 +4033,12 @@ export class GridEngine<T = Record<string, unknown>> {
       : (own(expandedIds, nodeId) ?? this.#state.processedRows.find((r) => String(r.id) === nodeId)?.isExpanded ?? this.#state.treeData.defaultExpanded ?? true);
     const next = { ...expandedIds, [nodeId]: !current };
     // One branch open at a time: opening a node closes the open nodes beside it
-    if (!current && this.#state.treeData.accordion) for (const id of this.#treeSiblingIds(nodeId)) next[id] = false;
+    const ops = this.#treeOps();
+    if (!current && this.#state.treeData.accordion) for (const id of ops?.siblings(this.#state.processedRows, nodeId) ?? []) next[id] = false;
     this.#state.treeData = { ...this.#state.treeData, expandedIds: next };
     this.recompute(true);
-    if (!current) this.#loadIfLazy(nodeId);
+    if (!current) ops?.opened(this, nodeId);
     if (serverTree && !current) this.ensureRowsLoaded(...this.#ssrmLastRange);
-  }
-
-  /** The ids of the open nodes that share a parent with `nodeId`, as the tree shows them */
-  #treeSiblingIds(nodeId: string): string[] {
-    const rows = this.#state.processedRows;
-    const row = rows.find((r) => String(r.id) === nodeId);
-    if (!row || row.depth === undefined) return [];
-    const parentOf = (r: GridRow<T>): string => (r.treePath ? r.treePath.slice(0, -1).join('\u0000') : String(r.parentId ?? ''));
-    const mine = parentOf(row);
-    const out: string[] = [];
-    for (const r of rows) {
-      if (r === row || r.depth !== row.depth || !r.hasChildren || r.isExpanded !== true || parentOf(r) !== mine) continue;
-      out.push(String(r.id));
-    }
-    return out;
-  }
-
-  // ==================== LAZY TREE CHILDREN ====================
-
-  #lazyGen = 0;
-  #lazyRuns = new Map<string, Promise<void>>();
-  #lazyErrors = new Map<string, unknown>();
-  /** The rows each node's `getChildren` added, to take back out on a refresh */
-  #lazyKids = new Map<string, RowId[]>();
-
-  /** The key a node goes by in `expandedIds` and `loadState`: the row id, or its `idField` with `parentIdField` */
-  #treeKeyOf(row: GridRow<T>): string {
-    const t = this.#state.treeData;
-    return t.parentIdField && t.idField && !t.getDataPath ? String((row.data as Record<string, unknown>)[t.idField]) : String(row.id);
-  }
-
-  #setLoadState(nodeId: string, status: 'loading' | 'loaded' | 'error' | null, recompute = true): void {
-    const t = this.#state.treeData;
-    const loadState = { ...t.loadState };
-    if (status) loadState[nodeId] = status;
-    else delete loadState[nodeId];
-    this.#state.treeData = { ...t, loadState };
-    if (recompute) this.recompute(true);
-  }
-
-  /** Starts loading a node's children when it is open, has an opener and nothing has been asked for yet */
-  #loadIfLazy(nodeId: string): void {
-    const row = this.#state.processedRows.find((r) => String(r.id) === nodeId);
-    if (row && (row.childrenError || (row.loadingChildren && !this.#lazyRuns.has(nodeId)))) void this.loadTreeChildren(nodeId);
-  }
-
-  #kickLazy(): void {
-    for (const r of this.#state.processedRows) {
-      if (!r.loadingChildren) continue;
-      const id = this.#treeKeyOf(r);
-      if (this.#lazyRuns.has(id) || this.#state.treeData.loadState?.[id] !== undefined) continue;
-      // After the pass in progress, so the state is settled when the load starts
-      queueMicrotask(() => {
-        if (!this.#lazyRuns.has(id) && this.#state.treeData.loadState?.[id] === undefined) void this.loadTreeChildren(id);
-      });
-    }
   }
 
   /**
@@ -4125,61 +4047,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * rejects: a failure shows on the row, as `childrenError`, and in `getTreeChildrenState`.
    */
   public loadTreeChildren(nodeId: string): Promise<void> {
-    const t = this.#state.treeData;
-    const getChildren = t.getChildren;
-    if (!getChildren || !t.enabled || t.getDataPath) return Promise.resolve();
-    const running = this.#lazyRuns.get(nodeId);
-    if (running) return running;
-    if (t.loadState?.[nodeId] === 'loaded') return Promise.resolve();
-    const parent = this.#state.rawRows.find((r) => this.#treeKeyOf(r) === nodeId);
-    if (!parent) return Promise.resolve();
-    const gen = this.#lazyGen;
-    this.#lazyErrors.delete(nodeId);
-    const run: Promise<void> = (async () => {
-      this.#setLoadState(nodeId, 'loading');
-      let items: readonly T[];
-      try {
-        items = await getChildren(parent);
-      } catch (err) {
-        if (gen !== this.#lazyGen) return;
-        this.#lazyErrors.set(nodeId, err);
-        this.#setLoadState(nodeId, 'error');
-        return;
-      }
-      if (gen !== this.#lazyGen) return;
-      this.batch(() => {
-        this.#addLazyChildren(nodeId, parent, Array.isArray(items) ? items : []);
-        this.#setLoadState(nodeId, 'loaded');
-      });
-    })().finally(() => {
-      if (this.#lazyRuns.get(nodeId) === run) this.#lazyRuns.delete(nodeId);
-    });
-    this.#lazyRuns.set(nodeId, run);
-    return run;
-  }
-
-  #addLazyChildren(nodeId: string, parent: GridRow<T>, items: readonly T[]): void {
-    const t = this.#state.treeData;
-    const parentField = t.parentIdField && !t.getDataPath ? t.parentIdField : undefined;
-    const link = parentField ? (t.idField ? (parent.data as Record<string, unknown>)[t.idField] : parent.id) : undefined;
-    const data = parentField ? items.map((d) => ({ ...(d as Record<string, unknown>), [parentField]: link }) as T) : items.slice();
-    const existing = this.#getRowIndexMap();
-    const made = this.#normalizeRows(data, undefined, this.#autoRowIndex, undefined, existing)
-      .filter((r) => !existing.has(r.id))
-      .map((r) => (r.parentId === undefined || r.parentId === null ? { ...r, parentId: parent.id } : r));
-    this.#autoRowIndex = Math.max(this.#autoRowIndex, this.#nextAutoIndex);
-    if (made.length === 0) return;
-    const at = this.#state.rawRows.length;
-    this.#state.rawRows = [...this.#state.rawRows, ...made];
-    this.#lazyKids.set(nodeId, made.map((r) => r.id));
-    this.#touchData();
-    this.#emitRowsChanged({ source: 'tree', added: made.map((row, i) => ({ row, index: at + i })), removed: [], moved: [], replaced: [] });
-  }
-
-  /** Where a node's `getChildren` stands: `idle` before it has been asked, then `loading`, `loaded` or `error`. */
-  public getTreeChildrenState(nodeId: string): { status: 'idle' | 'loading' | 'loaded' | 'error'; error?: unknown } {
-    const status = this.#state.treeData.loadState?.[nodeId] ?? 'idle';
-    return status === 'error' ? { status, error: this.#lazyErrors.get(nodeId) } : { status };
+    return this.#treeOps()?.load(this, nodeId) ?? Promise.resolve();
   }
 
   /**
@@ -4187,34 +4055,16 @@ export class GridEngine<T = Record<string, unknown>> {
    * is open. Without an id, every node. The rows it added go, and new rows come in their place.
    */
   public refreshTreeChildren(nodeId?: string): void {
-    const kids = this.#lazyKids;
-    const gone: string[] = [];
-    const rows: RowId[] = [];
-    const take = (id: string): void => {
-      gone.push(id);
-      for (const child of kids.get(id) ?? []) {
-        rows.push(child);
-        const row = this.getRowById(child);
-        if (row) take(this.#treeKeyOf(row));
-      }
-    };
-    if (nodeId === undefined) for (const id of Array.from(kids.keys())) take(id);
-    else take(nodeId);
-    this.#lazyGen++;
-    for (const id of gone) {
-      this.#lazyRuns.delete(id);
-      this.#lazyErrors.delete(id);
-      kids.delete(id);
-    }
-    this.batch(() => {
-      if (rows.length > 0) this.removeRows(rows, 'tree');
-      const loadState = { ...this.#state.treeData.loadState };
-      for (const id of nodeId === undefined ? Object.keys(loadState) : gone) delete loadState[id];
-      const expandedIds = { ...this.#state.treeData.expandedIds };
-      for (const id of nodeId === undefined ? [] : gone.filter((g) => g !== nodeId)) delete expandedIds[id];
-      this.#state.treeData = { ...this.#state.treeData, loadState, expandedIds };
-      this.recompute(true);
-    });
+    this.#treeOps()?.refresh(this, nodeId);
+  }
+
+  /** Where a node's `getChildren` stands: `idle` before it has been asked, then `loading`, `loaded` or `error`. */
+  public getTreeChildrenState(nodeId: string): { status: 'idle' | 'loading' | 'loaded' | 'error'; error?: unknown } {
+    return this.#treeOps()?.stateOf(this, nodeId) ?? { status: 'idle' };
+  }
+
+  #treeOps(): TreeOps<T> | undefined {
+    return this.#pipelineHooks.find((h) => h.treeOps)?.treeOps;
   }
 
   /** Opens every group, or every tree node. Not for server-side groups, whose keys are not known. */
@@ -4323,7 +4173,7 @@ export class GridEngine<T = Record<string, unknown>> {
         expandedGroups: { ...this.#state.grouping.expandedGroups },
         defaultExpanded: this.#state.grouping.defaultExpanded,
         expandLevel: this.#state.grouping.expandLevel,
-        ...(this.#state.grouping.groupOrder ? { groupOrder: cloneGroupOrder(this.#state.grouping.groupOrder) } : null),
+        groupOrder: cloneValue(this.#state.grouping.groupOrder),
       },
       treeData: cloneValue({
         expandedIds: this.#state.treeData.expandedIds,
@@ -4548,15 +4398,9 @@ export class GridEngine<T = Record<string, unknown>> {
         }
         if (g.groupOrder === null || (g.groupOrder === undefined && whole)) delete next.groupOrder;
         else if (g.groupOrder !== undefined) {
-          if (!isRecord(g.groupOrder)) drop('grouping.groupOrder', 'not an object');
-          else {
-            const order: Record<string, string[]> = {};
-            for (const [k, v] of Object.entries(g.groupOrder)) {
-              if (Array.isArray(v) && v.every((x) => typeof x === 'string')) setOwn(order, k, [...(v as string[])]);
-              else drop(`grouping.groupOrder.${k}`, 'not a list of text');
-            }
-            next.groupOrder = order;
-          }
+          const o = g.groupOrder;
+          if (isRecord(o) && Object.values(o).every((v) => Array.isArray(v) && v.every((x) => typeof x === 'string'))) next.groupOrder = cloneValue(o) as Record<string, string[]>;
+          else drop('grouping.groupOrder', 'not lists of text');
         }
         this.#state.grouping = next;
       }

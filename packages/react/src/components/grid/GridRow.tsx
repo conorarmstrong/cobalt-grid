@@ -241,8 +241,6 @@ export interface RowContext<T = Record<string, unknown>> {
   renderGroupRowFull?: (params: GroupRowRendererParams<T>) => React.ReactNode;
   /** Draws the open and close mark of a group, tree node or detail row */
   renderExpandIcon?: (params: ExpandIconParams<T>) => React.ReactNode;
-  /** Vertical lines for the indent of tree rows, from `treeData.guideLines` */
-  treeGuideLines?: boolean;
   renderDetailRow?: (row: GridRowModel<T>) => React.ReactNode;
   renderLoadingCell?: (params: { rowIndex: number; colIndex: number; column: ColumnDef<T>; context?: unknown }) => React.ReactNode;
   /** The grid's `context` prop */
@@ -782,49 +780,34 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     );
   }
 
+  const groupParams = (): GroupRowRendererParams<T> => ({
+    row,
+    rowIndex,
+    value: row.groupValue,
+    field: row.groupField,
+    title: row.groupField ? ctx.getColumnTitle(row.groupField) : '',
+    count: row.groupChildCount ?? 0,
+    depth: row.depth ?? 0,
+    expanded: row.isExpanded ?? true,
+    toggle: () => ctx.toggleExpand(row),
+    aggregates: row.data,
+  });
+
   // ---------- Full-width row: one panel in place of the cells ----------
-  if (!pinned && row.kind !== 'group' && row.kind !== 'detail' && !row.total && ctx.renderFullWidthRow && ctx.isFullWidthRow?.(row)) {
+  const wholeGroup = !pinned && row.kind === 'group' && !row.total && ctx.renderGroupRowFull;
+  if (wholeGroup || (!pinned && row.kind !== 'group' && row.kind !== 'detail' && !row.total && ctx.renderFullWidthRow && ctx.isFullWidthRow?.(row))) {
     return (
       <div
-        className={`cg-row cg-row-fullwidth${selected ? ' cg-row-selected' : ''}${extraClass ? ` ${extraClass}` : ''}`}
+        className={`cg-row cg-row-fullwidth${wholeGroup ? ' cg-row-group' : ''}${selected ? ' cg-row-selected' : ''}${extraClass ? ` ${extraClass}` : ''}`}
         style={extraStyle ? { ...extraStyle, ...rowStyle } : rowStyle}
         role="row"
         aria-rowindex={ariaRowIndex}
         aria-selected={layout.selectsRows ? selected : undefined}
+        aria-expanded={wholeGroup ? (row.isExpanded ?? true) : undefined}
         data-ri={rowIndex}
       >
         <div className="cg-fullwidth-inner" role="gridcell" aria-colspan={layout.columns.length}>
-          {ctx.renderFullWidthRow({ row, rowIndex })}
-        </div>
-      </div>
-    );
-  }
-
-  // ---------- Group row drawn whole by renderGroupRowFull ----------
-  if (!pinned && row.kind === 'group' && !row.total && ctx.renderGroupRowFull) {
-    return (
-      <div
-        className={`cg-row cg-row-group cg-row-groupfull${extraClass ? ` ${extraClass}` : ''}`}
-        style={extraStyle ? { ...extraStyle, ...rowStyle } : rowStyle}
-        role="row"
-        aria-rowindex={ariaRowIndex}
-        aria-expanded={row.isExpanded ?? true}
-        aria-level={row.depth !== undefined ? row.depth + 1 : undefined}
-        data-ri={rowIndex}
-      >
-        <div className="cg-fullwidth-inner" role="gridcell" aria-colspan={layout.columns.length}>
-          {ctx.renderGroupRowFull({
-            row,
-            rowIndex,
-            value: row.groupValue,
-            field: row.groupField,
-            title: row.groupField ? ctx.getColumnTitle(row.groupField) : '',
-            count: row.groupChildCount ?? 0,
-            depth: row.depth ?? 0,
-            expanded: row.isExpanded ?? true,
-            toggle: () => ctx.toggleExpand(row),
-            aggregates: row.data,
-          })}
+          {wholeGroup ? wholeGroup(groupParams()) : ctx.renderFullWidthRow!({ row, rowIndex })}
         </div>
       </div>
     );
@@ -861,17 +844,9 @@ function GridRowInner<T>(props: GridRowProps<T>) {
   const totalLabelCi = isTotal ? Math.max(0, layout.columns.findIndex((c) => c.aggFunc === undefined)) : -1;
 
   const expandMark = (kind: 'group' | 'tree' | 'detail', expanded: boolean): React.ReactNode => {
-    const loading = kind === 'tree' && row.loadingChildren === true;
-    const failed = kind === 'tree' && row.childrenError === true;
-    const defaultNode = loading ? (
-      <span className="cg-spinner cg-spinner-sm" role="status" aria-label={ctx.t('treeLoading')} />
-    ) : failed ? (
-      <span className="cg-expand-error" role="img" aria-label={ctx.t('treeLoadFailed')} title={ctx.t('treeLoadFailed')}>
-        <Icon name="redo" size={12} />
-      </span>
-    ) : (
-      <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={12} />
-    );
+    const loading = row.loadingChildren === true;
+    const failed = row.childrenError === true;
+    const defaultNode = loading ? <span className="cg-spinner cg-spinner-sm" /> : <Icon name={failed ? 'redo' : expanded ? 'chevronDown' : 'chevronRight'} size={12} />;
     return ctx.renderExpandIcon ? ctx.renderExpandIcon({ row, rowIndex, kind, expanded, loading, failed, defaultNode }) : defaultNode;
   };
 
@@ -1018,8 +993,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       } else if (ci === 0 && interactive && row.hasChildren) {
         const expanded = row.isExpanded ?? true;
         content = (
-          <span className="cg-tree-cell" style={{ paddingInlineStart: (row.depth ?? 0) * 18 }}>
-            {ctx.treeGuideLines && (row.depth ?? 0) > 0 && <span className="cg-tree-guides" aria-hidden="true" style={{ width: (row.depth ?? 0) * 18 }} />}
+          <span className="cg-tree-cell" style={{ paddingInlineStart: (row.depth ?? 0) * 18, '--cg-d': row.depth ?? 0 } as React.CSSProperties}>
             <button
               type="button"
               className="cg-expand-btn"
@@ -1027,6 +1001,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
               aria-label={ctx.t('toggleGroup')}
               aria-expanded={expanded}
               aria-busy={row.loadingChildren || undefined}
+              title={row.childrenError ? ctx.t('treeLoadFailed') : undefined}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
@@ -1060,8 +1035,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         );
       } else if (ci === 0 && interactive && ctx.treeEnabled) {
         content = (
-          <span className="cg-tree-cell" style={{ paddingInlineStart: (row.depth ?? 0) * 18 + 22 }}>
-            {ctx.treeGuideLines && (row.depth ?? 0) > 0 && <span className="cg-tree-guides" aria-hidden="true" style={{ width: (row.depth ?? 0) * 18 }} />}
+          <span className="cg-tree-cell" style={{ paddingInlineStart: (row.depth ?? 0) * 18 + 22, '--cg-d': row.depth ?? 0 } as React.CSSProperties}>
             {inner}
           </span>
         );
@@ -1224,18 +1198,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
               {expandMark('group', row.isExpanded ?? true)}
             </button>
             {ctx.renderGroupRow ? (
-              ctx.renderGroupRow({
-                row,
-                rowIndex,
-                value: row.groupValue,
-                field: row.groupField,
-                title: row.groupField ? ctx.getColumnTitle(row.groupField) : '',
-                count: row.groupChildCount ?? 0,
-                depth: row.depth ?? 0,
-                expanded: row.isExpanded ?? true,
-                toggle: () => ctx.toggleExpand(row),
-                aggregates: row.data,
-              })
+              ctx.renderGroupRow(groupParams())
             ) : (
               <span className="cg-group-label">
                 {row.groupField && (

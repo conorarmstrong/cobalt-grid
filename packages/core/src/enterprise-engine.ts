@@ -1,3 +1,4 @@
+import { createTreeOps } from './tree-lazy.js';
 import { plainText } from './dates.js';
 import { applyFilters, getCellValue, sortRows } from './data-pipeline.js';
 import {
@@ -1349,6 +1350,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     filtered: GridRow<T>[];
   } | null = null;
 
+  const treeOps = createTreeOps<T>();
   const pivotCache = newPivotCache<T>();
   // The pivot rows of the last build. Paging or a change that leaves the rows and the pivot as they were reuses them.
   let tableMemo: {
@@ -1395,6 +1397,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       grandMemo = null;
     },
     treeFilter: expandTreeFilterMatches,
+    treeOps,
     transformRows(rows, state) {
       if (pivotIsActive(state.pivot)) {
         const m = tableMemo;

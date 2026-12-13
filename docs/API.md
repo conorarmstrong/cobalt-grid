@@ -1787,11 +1787,11 @@ Row groups appear in the order their first row has, so they follow the sort of t
 
 - **`groupOrder`.** `{ region: ['North', 'South'] }` puts those groups first, in that order, at the level of the `region` column. It names groups by their label, as in the group key: `(Blank)` is the blank group, and a date made into a month by `groupBy` is `2024-03`. The groups it does not name follow, in the order of `groupComparator` or, without one, of the rows. The order does not depend on the rows, so it holds when rows are added, edited or replaced. It is saved by `serializeState` and read by `restoreState`.
 - **`groupComparator`.** `(a, b) => number`, given two `GroupOrderEntry` values: the column, the label, the value, the row count, the depth and the group's aggregates. It orders the groups of every level that `groupOrder` does not name, so `(a, b) => Number(b.aggregates.sales) - Number(a.aggregates.sales)` puts the biggest group first. It is a function, so it is not saved.
-- **`engine.setGroupOrder(column, labels)`.** Sets the order for one column. `null` or an empty list goes back to the order of the rows. `engine.setGrouping({ groupOrder })` sets all columns.
+- **Changing it.** `engine.setGrouping({ groupOrder })` sets the order of every column. Set it to `undefined` to go back to the order of the rows.
 - **`hideSingleRowGroups`.** A group that holds one row is not drawn. The row sits where the group would, one level in from its parent. The group's totals row goes with it.
 - **`allowUnbalancedGroups`.** A row with no value for a grouping column stops at that level, after the groups of that level, in place of a `(Blank)` group. In a grid grouped by `region` then `team`, a row with a region and no team sits under its region, beside the team groups.
 
-The `grouping` prop of `CobaltGrid` and `useCobaltGrid` reads these settings when the grid is made. To change them later, use `engine.setGrouping` or `engine.setGroupOrder`.
+The `grouping` prop of `CobaltGrid` and `useCobaltGrid` reads these settings when the grid is made. To change them later, use `engine.setGrouping`.
 
 #### Tree options
 
@@ -1947,7 +1947,7 @@ engine.setGrouping({ columns: ['region'] });
 console.log(engine.getState().visibleRows.length); // 4: two group rows and their two children
 ```
 
-`RowPipelineHook<T>` has two optional functions: `transformRows(rows, state)` and `transformColumns(columns, state)`. Hooks run in registration order after filter and sort and before pagination.
+`RowPipelineHook<T>` has two optional functions: `transformRows(rows, state)` and `transformColumns(columns, state)`. Hooks run in registration order after filter and sort and before pagination. It also has `treeOps`, a `TreeOps<T>` that the grouping code sets for accordion siblings and `treeData.getChildren`. Leave it out in your own hooks.
 
 ### Lifecycle, state and batching
 
@@ -2150,7 +2150,6 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | `loadTreeChildren` | `(nodeId: string) => Promise<void>` | Loads the children of a node with `treeData.getChildren`. Does nothing for a node that has loaded or is loading, and asks again after a failure. Never rejects. See [Lazy tree children](#lazy-tree-children). |
 | `refreshTreeChildren` | `(nodeId?: string) => void` | Takes out the rows `getChildren` loaded under a node, or under every node, and loads them again where the node is open. |
 | `getTreeChildrenState` | `(nodeId: string) => { status: 'idle' \| 'loading' \| 'loaded' \| 'error'; error?: unknown }` | Where a node's `getChildren` stands. |
-| `setGroupOrder` | `(column: ColumnKey, labels: readonly string[] \| null) => void` | Fixes the order of the groups of one grouping column, by label. `null` goes back to the order of the rows. See [Ordering and shaping groups](#ordering-and-shaping-groups). |
 | `setPivot` | `(pivot: Partial<PivotConfig>) => void` | Merges pivot settings. |
 | `setPivotRowsExpanded` | `(open: boolean) => void` | Opens or closes every row group of a pivot with `rowSubtotals`. |
 | `getPivotColumns` | `() => ColumnDef<T>[]` | Every column the pivot makes, including ones hidden by a closed column group. Empty when the pivot is off. |
@@ -3730,7 +3729,6 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `groupPanelHint` | Drag a column header here to group rows |
 | `groupsPanelTitle` | Row groups |
 | `groupsAddColumn` | Add a group |
-| `treeLoading` | Loading |
 | `treeLoadFailed` | Could not load. Select to try again. |
 | `selectAllRows` | Select all rows |
 | `selectRow` | Select row |

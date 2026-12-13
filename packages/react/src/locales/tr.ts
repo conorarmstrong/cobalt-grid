@@ -163,7 +163,6 @@ export const tr: LocaleText = {
   densityStandard: 'Standart',
   densityComfortable: 'Rahat',
   announceDensity: 'Satır yoğunluğu: {name}',
-  treeLoading: 'Loading',
   treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'Sıralamayı temizle',
   pinLeft: 'Sola sabitle',

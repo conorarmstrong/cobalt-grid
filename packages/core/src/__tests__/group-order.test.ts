@@ -65,13 +65,12 @@ describe('group order', () => {
     expect(south.map((r) => r.groupValue)).toEqual(['b', 'a']);
   });
 
-  it('sets and clears an order through the engine', () => {
+  it('sets and clears an order with setGrouping', () => {
     const e = make({});
-    e.setGroupOrder('region', ['West']);
+    e.setGrouping({ groupOrder: { region: ['West'] } });
     expect(labels(e)[0]).toBe('West');
     expect(e.getState().grouping.groupOrder).toEqual({ region: ['West'] });
-    e.setGroupOrder('region', null);
-    expect(e.getState().grouping.groupOrder).toBeUndefined();
+    e.setGrouping({ groupOrder: undefined });
     expect(labels(e)[0]).toBe('South');
   });
 

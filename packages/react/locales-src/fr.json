@@ -411,7 +411,6 @@
   "pinRowBottom": "Épingler en bas",
   "unpinRow": "Détacher la ligne",
   "unpinAllRows": "Détacher toutes les lignes",
-  "treeLoading": "Loading",
   "treeLoadFailed": "Could not load. Select to try again.",
   "groupsPanelTitle": "Row groups",
   "groupsAddColumn": "Add a group"
