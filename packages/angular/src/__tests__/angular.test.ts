@@ -46,6 +46,9 @@ afterEach(() => TestBed.resetTestingModule());
       (cobaltSortChange)="sorts.push($event)"
       (cobaltRowClick)="clicks.push($event)"
       (cobaltMenuClose)="menuCloses.push($event)"
+      (cobaltImport)="imports.push($event)"
+      [fileImport]="{ mode: 'replace' }"
+      [onBeforeExport]="beforeExport"
     />
     <ng-template #nameCell let-value><b class="pill">{{ value }}</b></ng-template>
     <ng-template #detail let-row><i class="more">{{ row.name }}</i></ng-template>
@@ -59,6 +62,8 @@ class HostComponent {
   rowHeight = signal<number | undefined>(undefined);
   hideHeader = signal(false);
   menuCloses: unknown[] = [];
+  imports: Array<{ imported: number }> = [];
+  beforeExport = vi.fn(() => false);
   sorts: Array<{ sortModel: unknown[] }> = [];
   clicks: Array<{ rowId: unknown }> = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
@@ -173,6 +178,19 @@ describe('@cobalt-grid/angular', () => {
       grid.undo();
       grid.redo();
     }).not.toThrow();
+  });
+
+  it('reaches the extra exports and the file import, and passes their inputs', async () => {
+    const { el, host } = await mountHost();
+    const grid = host.grid;
+    expect((el as unknown as { fileImport: unknown }).fileImport).toEqual({ mode: 'replace' });
+    expect((el as unknown as { onBeforeExport: unknown }).onBeforeExport).toBe(host.beforeExport);
+    expect((await grid.exportJSONL({ columns: ['name'] })).trim().split('\n')).toEqual(['{"name":"Widgets"}', '{"name":"Gadgets"}']);
+    await grid.exportAs('csv');
+    expect(host.beforeExport).toHaveBeenCalledWith(expect.objectContaining({ format: 'csv', rowCount: 2 }));
+    const result = await grid.importFile(new File(['Name,Qty\nSprockets,3'], 'in.csv'));
+    expect(result.imported).toBe(1);
+    expect(host.imports).toHaveLength(1);
   });
 
   it('does nothing on the server and throws from methods', () => {

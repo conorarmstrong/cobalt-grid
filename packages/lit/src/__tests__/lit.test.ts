@@ -40,6 +40,21 @@ describe('@cobalt-grid/lit', () => {
     expect(onSort.mock.results[0].value).toHaveLength(1);
   });
 
+  it('types the import event and the extra element methods', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const onImport = vi.fn((e: CobaltGridEvent<'cobalt-import'>) => e.detail.imported);
+    render(
+      html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} @cobalt-import=${onImport}></cobalt-grid>`,
+      target,
+    );
+    const grid = target.querySelector('cobalt-grid')!;
+    expect((await grid.exportJSONL()).trim().split('\n')).toHaveLength(rows.length);
+    await grid.importFile(new File(['Name\nSprockets'], 'in.csv'));
+    expect(onImport.mock.results[0].value).toBe(1);
+  });
+
   it('types hideHeader and nonce on the element', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

@@ -2,11 +2,11 @@ import { h, render, type ComponentChildren, type Ref, type VNode } from 'preact'
 import { forwardRef } from 'preact/compat';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ColumnDef, GridRow, MasterDetailConfig, ServerDataSource } from '@cobalt-grid/core';
-import { EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
-import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, LocaleText, MenuEntry, WebComponentTheme } from './events.js';
+import { ELEMENT_METHODS, EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
+import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, WebComponentTheme } from './events.js';
 
-export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from './events.js';
-export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle } from './events.js';
+export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from './events.js';
+export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle } from './events.js';
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
 /** `cobalt-cell-edit` becomes the callback prop `onCobaltCellEdit`. */
@@ -38,6 +38,12 @@ export interface CobaltGridProps extends Handlers {
   rowSelection?: boolean;
   contextMenu?: boolean;
   contextMenuItems?: (params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[];
+  /** Imports a file dropped on the grid. `true`, or the options of `importFile`. */
+  fileImport?: boolean | GridImportOptions<Data>;
+  /** Called before an export from a button, `exportAs` or `print`. Return `false` to stop it. */
+  onBeforeExport?: CobaltGridElement<Data>['onBeforeExport'];
+  /** Called after such an export is written. */
+  onAfterExport?: CobaltGridElement<Data>['onAfterExport'];
   formulaBar?: boolean;
   exportMenu?: boolean;
   undoButtons?: boolean;
@@ -161,6 +167,13 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
   }, [ready, props.contextMenuItems, props.localeText]);
 
   useEffect(() => {
+    if (!ready || !el.current) return;
+    el.current.fileImport = props.fileImport ?? false;
+    el.current.onBeforeExport = props.onBeforeExport;
+    el.current.onAfterExport = props.onAfterExport;
+  }, [ready, props.fileImport, props.onBeforeExport, props.onAfterExport]);
+
+  useEffect(() => {
     if (!ready || !el.current || !props.rows) return;
     // Skip the array we just published through onRowsChange. It is already in the grid.
     if (props.rows === lastPublished.current) return;
@@ -208,6 +221,7 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
       exportJSON: (o) => need().exportJSON(o),
       exportXLSX: (o) => need().exportXLSX(o),
       exportPDF: (o) => need().exportPDF(o),
+      ...(Object.fromEntries(ELEMENT_METHODS.map((n) => [n, (...a: unknown[]) => (need()[n] as (...x: unknown[]) => unknown)(...a)])) as Pick<CobaltGridHandle, (typeof ELEMENT_METHODS)[number]>),
       loadFromUrl: (url) => need().loadFromUrl(url),
       hydrateFromHtmlTable: (t) => need().hydrateFromHtmlTable(t),
       undo: () => need().undo(),
@@ -217,7 +231,7 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
   );
 
   // Anything that is not a grid prop, such as `id`, `style` or `data-*`, falls through to the element
-  const ownProps = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS, 'rows', 'columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'contextMenuItems', 'localeText', 'cells', 'detail', 'onRowsChange']);
+  const ownProps = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS, 'rows', 'columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'contextMenuItems', 'localeText', 'fileImport', 'onBeforeExport', 'onAfterExport', 'cells', 'detail', 'onRowsChange']);
   const attrs: Record<string, unknown> = { ref: el };
   for (const [key, value] of Object.entries(props)) {
     if (!ownProps.has(key) && !key.startsWith('onCobalt')) attrs[key] = value;

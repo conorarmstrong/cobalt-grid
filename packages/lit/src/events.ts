@@ -1,7 +1,7 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
 
 export type Data = Record<string, unknown>;
 
@@ -41,9 +41,20 @@ export interface RowSelectionChangeDetail {
 
 /** Detail of `cobalt-export`. CSV and JSON carry `content`, the binary formats carry `byteLength`. */
 export interface ExportDetail {
-  format: 'csv' | 'json' | 'xlsx' | 'pdf';
+  format: 'csv' | 'json' | 'jsonl' | 'xlsx' | 'xml2003' | 'arrow' | 'parquet' | 'pdf' | 'print';
   content?: string;
   byteLength?: number;
+}
+
+/** Detail of `cobalt-import`: what a file import did. */
+export interface ImportDetail {
+  fileName: string;
+  sheet?: string;
+  imported: number;
+  skipped: number;
+  warnings: Array<{ row?: number; message: string }>;
+  rows: Data[];
+  cancelled: boolean;
 }
 
 /** Detail of `cobalt-cell-click`. */
@@ -131,6 +142,14 @@ export interface CobaltGridHandle<T extends Data = Data> {
   exportJSON(options?: JsonExportOptions & ExportShape<T>): string;
   exportXLSX(options?: XlsxExportOptions<T> & ExportShape<T>): Promise<Uint8Array>;
   exportPDF(options?: PdfExportOptions & ExportShape<T>): Promise<Uint8Array>;
+  exportJSONL: CobaltGridElement<T>['exportJSONL'];
+  exportArrow: CobaltGridElement<T>['exportArrow'];
+  exportParquet: CobaltGridElement<T>['exportParquet'];
+  exportXML2003: CobaltGridElement<T>['exportXML2003'];
+  exportInBackground: CobaltGridElement<T>['exportInBackground'];
+  exportAs: CobaltGridElement<T>['exportAs'];
+  print: CobaltGridElement<T>['print'];
+  importFile: CobaltGridElement<T>['importFile'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;
@@ -145,6 +164,7 @@ export interface EventDetails {
   'cobalt-filter-change': FilterChangeDetail;
   'cobalt-rows-changed': RowsChangedEvent<Data>;
   'cobalt-export': ExportDetail;
+  'cobalt-import': ImportDetail;
   'cobalt-zoom-change': ZoomChangeDetail;
   'cobalt-paste': PasteResult;
   'cobalt-cells-changed': CellsChangedDetail;
