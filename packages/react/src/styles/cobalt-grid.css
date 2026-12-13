@@ -3948,3 +3948,9 @@
 .cg-row-drop-inside {
   box-shadow: inset 0 0 0 2px var(--cg-accent);
 }
+
+/* A file is being dragged over a grid that imports dropped files */
+.cg-file-over {
+  outline: 2px dashed var(--cg-accent);
+  outline-offset: -2px;
+}

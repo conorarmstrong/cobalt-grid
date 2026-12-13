@@ -39,6 +39,9 @@ export const remoteCursorsPart = createLazyPart('remoteCursors', () => import('.
 /** The writing of export files. Loads on the first export, and with the `export` name. Not a `GridPart` name. */
 export const exportRunPart = createLazyPart('exportRun', withLocaleText(() => import('./grid/exportRun.js')));
 
+/** The reading of import files. Loads on the first import. Not a `GridPart` name. */
+export const importRunPart = createLazyPart('importRun', withLocaleText(() => import('./grid/importRun.js')));
+
 export const rowDragPart = createLazyPart('rowDrag', withLocaleText(() => import('./grid/rowDragLogic.js')));
 
 

@@ -51,8 +51,10 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
+import { chartPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
 import type { ExportHost } from './grid/exportRun.js';
+import type { GridImportOptions, GridImportResult, ImportHost } from './grid/importRun.js';
+import { useFileDrop } from './grid/fileDrop.js';
 import type { PopupHost } from './grid/popupMenus.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
 import { heldBarPart } from './grid/heldBarPart.js';
@@ -185,6 +187,13 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
    * a file name, or `ExportOptions` to choose the rows and columns.
    */
   exportAs: (format: ExportFormat, filenameOrOptions?: string | ExportOptions) => Promise<void>;
+  /**
+   * Reads a file into the grid's rows: CSV, TSV, JSON or XLSX, and `.xls` or `.xlsb` with `options.readers`. Columns
+   * are matched by header to a column's key or title. Records are changed by `mapRecord`, then checked against the
+   * column validators and `validate`, and added as one undo step. Rejects when the file cannot be read, or the grid is
+   * read only or fed by a server. See `GridImportOptions`.
+   */
+  importFile: (file: Blob, options?: GridImportOptions<T>) => Promise<GridImportResult<T>>;
   /** Opens the editor of a cell. False when the cell cannot be edited or `onCellEditStart` refused. */
   startEditing: (rowIndex: number, colIndex: number) => boolean;
   /**
@@ -533,6 +542,13 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   onBeforeExport?: (params: ExportEventParams) => boolean | void;
   /** Called after an export has written its file. */
   onAfterExport?: (params: ExportEventParams) => void;
+  /**
+   * Import a file dropped on the grid. `true` uses the default `GridImportOptions`, or pass your own. A notice says how
+   * many rows were added and how many were left out. Not available to a read-only grid or a grid fed by a server.
+   */
+  fileImport?: boolean | GridImportOptions<T>;
+  /** An import, from `api.importFile` or a dropped file, has ended. Gets what it added, left out and warned about. */
+  onImport?: (result: GridImportResult<T>) => void;
   /** Show a toolbar button that switches between the pivot and the normal view. It shows once the pivot has a value column. */
   enablePivotSwitch?: boolean;
   /** Adds "Show records" to the menu of a pivot cell. Gets the records the cell was made from. */
@@ -1615,6 +1631,24 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     );
   }, [showNotice, t]);
 
+  // ---------- Import ----------
+  const importHost = useRef<ImportHost<T>>(null as unknown as ImportHost<T>);
+  importHost.current = { engine, state: () => stateRef.current, t, showNotice, props };
+  const importOptionsRef = useRef<GridImportOptions<T>>({});
+  importOptionsRef.current = typeof props.fileImport === 'object' ? props.fileImport : {};
+  const importFile = useCallback(async (file: Blob, options?: GridImportOptions<T>): Promise<GridImportResult<T>> => {
+    const run = importRunPart.get() ?? (await importRunPart.load());
+    return run.importFile(importHost, file, { ...importOptionsRef.current, ...options });
+  }, []);
+  const importFileRef = useRef(importFile);
+  importFileRef.current = importFile;
+  useFileDrop(rootRef, !!props.fileImport, (file) => {
+    void importRunPart.load().then(
+      (run) => run.importDropped(importHost, file, importOptionsRef.current),
+      () => showNotice(t('loadFailed'))
+    );
+  });
+
   // ---------- Panels: full screen, side bar, tooltips, saved layout ----------
   const fullScreen = useFullScreen(rootRef, enableFullScreen);
   const sideBarControl = useSideBar<T>(sideBar, () => showNotice(t('loadFailed')));
@@ -1750,6 +1784,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         else autoSizeColumns(undefined, true);
       },
       exportAs: (format: ExportFormat, filenameOrOptions?: string | ExportOptions) => exportAsRef.current(format, filenameOrOptions),
+      importFile: (file: Blob, options?: GridImportOptions<T>) => importFileRef.current(file, options),
       startEditing: (rowIndex: number, colIndex: number) => startEditing(rowIndex, colIndex),
       stopEditing: (cancel?: boolean) => editingRef.current?.stop(cancel === true) ?? true,
       getEditingCell: () => {
@@ -3410,6 +3445,7 @@ export type { CellRendererParams, GroupRowRendererParams, CellEditorParams, Coba
 export type { HeaderComponentParams } from './grid/HeaderComponent.js';
 export type { MenuEntry } from './grid/Menus.js';
 export type { ExportEventParams, ExportOptions } from './grid/exportSelection.js';
+export type { GridImportOptions, GridImportResult, ImportFormat, ImportedWorkbook } from './grid/importRun.js';
 export type { FillOperationParams } from './grid/fillRules.js';
 export type {
   CopyBeforeParams,
