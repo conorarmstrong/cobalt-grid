@@ -1604,6 +1604,8 @@ interface ServerRowModelKeyOptions<T> {
   fieldFor?: (colKey: ColumnKey) => string;
   /** Lets the engine lay edits that are still waiting for the server over rows as they load. */
   decorate?: (row: GridRow<T>) => GridRow<T>;
+  /** The grid's words for totals and blanks, read when rows arrive, for the subtotal rows of a server pivot */
+  labels?: () => EnterpriseLabels | undefined;
 }
 
 /**
@@ -2097,8 +2099,9 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         if (level > 0 && level < pivotRows.length) {
           // A subtotal row of the group that shares the first `level` row columns, shown as a totals row
           const keys = pivotRows.slice(0, level);
-          const name = String(d[keys[level - 1]] ?? '(Blank)');
-          const sub: GridRow<T> = { id: `pivot-sub::${JSON.stringify(keys.map((k) => d[k] ?? null))}`, data, kind: 'group', total: 'group', depth: level - 1, groupValue: `Total ${name}` };
+          const labels = this.#keyOptions.labels?.();
+          const name = String(d[keys[level - 1]] ?? labels?.blank ?? '(Blank)');
+          const sub: GridRow<T> = { id: `pivot-sub::${JSON.stringify(keys.map((k) => d[k] ?? null))}`, data, kind: 'group', total: 'group', depth: level - 1, groupValue: labels?.total ? labels.total(name) : `Total ${name}` };
           return this.#keyOptions.decorate ? this.#keyOptions.decorate(sub) : sub;
         }
         const row: GridRow<T> = { id: `pivot-row::${JSON.stringify(pivotRows.map((k) => d[k] ?? null))}`, data, kind: 'data' };

@@ -12,6 +12,7 @@ type RealHook<T> = ReturnType<typeof createEnterprisePipelineHook<T>>;
  */
 export function createLazyEnterpriseHook<T = Record<string, unknown>>(options: { labels?: EnterpriseLabels } = {}): RowPipelineHook<T> & {
   setLabels(labels: EnterpriseLabels | undefined): void;
+  getLabels(): EnterpriseLabels | undefined;
 } {
   let labels = options.labels;
   let real: RealHook<T> | null = null;
@@ -31,6 +32,7 @@ export function createLazyEnterpriseHook<T = Record<string, unknown>>(options: {
     else setTimeout(() => enterprisePart.request(), 500);
   }
   return {
+    getLabels: () => labels,
     setLabels(next) {
       labels = next;
       real?.setLabels(next);

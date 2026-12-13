@@ -40,7 +40,7 @@ import {
   type ChangeReason,
   type ChangeTarget,
 } from './pending-changes.js';
-import type { ServerSideRowModel } from './enterprise-engine.js';
+import type { EnterpriseLabels, ServerSideRowModel } from './enterprise-engine.js';
 import type { ServerHost } from './server-engine.js';
 import { querySignature } from './server-total.js';
 import { columnEditsPart, enterprisePart } from './internal/lazy-parts.js';
@@ -655,6 +655,7 @@ export class GridEngine<T = Record<string, unknown>> {
       strictRowKeys: this.#strictRowKeys,
       fieldFor: (colKey) => this.#state.columns.find((c) => c.key === colKey)?.field ?? colKey,
       decorate: (row) => (this.#serverEdits ? this.#serverEdits.decorate(row) : row),
+      labels: () => (this.#pipelineHooks.find((h) => 'getLabels' in h) as { getLabels?: () => EnterpriseLabels | undefined } | undefined)?.getLabels?.(),
     });
     if (source.updateRows || source.addRows || source.removeRows) this.#serverEdits = new mod.ServerEdits<T>(source, this.#serverEditHost());
     if (source.updateRows) this.#state.serverSide = { ...this.#state.serverSide, editable: true };

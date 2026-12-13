@@ -1,3 +1,4 @@
+import { createLazyEnterpriseHook } from '../enterprise-hook.js';
 import { describe, it, expect, vi } from 'vitest';
 import { GridEngine, createEnterprisePipelineHook, type ColumnDef, type ServerBlockRequest, type ServerBlockResponse } from '../index';
 
@@ -169,6 +170,31 @@ describe('server-side pivot', () => {
       ['group', 'group', 0, 'Total West'],
     ]);
     expect(new Set(rows.map((r) => r.id)).size).toBe(4);
+  });
+
+  it('labels server subtotal rows with the grid words for totals', async () => {
+    const two = { ...pivotOn, rowGroupColumns: ['region', 'year'], pivotColumns: [], rowSubtotals: 'bottom' as const };
+    const hook = createLazyEnterpriseHook<Rec>({ labels: { total: (name: string) => `Summe ${name}` } });
+    const e = new GridEngine<Rec>({
+      rows: [],
+      columns: cols,
+      getRowId: (r) => r.id,
+      pivot: two,
+      serverSide: {
+        pivotSubtotals: true,
+        blockSize: 10,
+        pivot: true,
+        getRows: async () => ({
+          rows: [{ region: 'East', year: '2023', 'pv::all': 10 }, { region: 'East', year: null, 'pv::all': 10 }] as never,
+          totalRows: 2,
+          pivotSubtotalLevels: [0, 1],
+          pivotColumns: [{ key: 'pv::all', title: 'All', valueColumn: 'sales', pivotValues: [] }],
+        }),
+      },
+    });
+    e.registerPipelineHook(hook);
+    await flush();
+    expect(e.getState().visibleRows.map((r) => r.groupValue ?? null)).toEqual([null, 'Summe East']);
   });
 
   it('ignores the pivot for a data source that does not say it can pivot', async () => {
