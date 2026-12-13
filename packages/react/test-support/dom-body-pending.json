@@ -152,16 +152,6 @@
         "selection-tools.test.tsx": 11
       }
     },
-    "wrapText": {
-      "step": 5,
-      "needs": "wrapped cells",
-      "tests": 8,
-      "files": {
-        "auto-row-height.test.tsx": 6,
-        "row-features.test.tsx": 1,
-        "dom-contract.test.tsx": 1
-      }
-    },
     "touch": {
       "step": 7,
       "needs": "touch handles",
@@ -255,14 +245,6 @@
       "tests": 2,
       "files": {
         "row-pinning.test.tsx": 2
-      }
-    },
-    "autoHeight": {
-      "step": 5,
-      "needs": "auto row height and the scroll anchor",
-      "tests": 1,
-      "files": {
-        "auto-row-height.test.tsx": 1
       }
     }
   },

@@ -72,7 +72,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (state.treeData.enabled) return 'tree: tree cells (step 5)';
   if (state.masterDetail.enabled) return 'masterDetail: detail rows (step 5)';
   if (f.frozen || f.sticky) return 'frozenRows: frozen rows and sticky group blocks (step 5)';
-  if (f.autoHeight) return 'autoHeight: auto row height and the scroll anchor (step 5)';
   if (layout.rowNumberWidth > 0) return 'rowNumbers: the row numbers column (step 5)';
   if (f.footers) return 'footerRow: column footers (step 5)';
   if (f.extras) return 'rowParts: the pieces around the rows (step 5)';
@@ -100,7 +99,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   for (const col of layout.columns) {
     const c = col as CobaltGridColumn<T>;
     if (c.flashOnChange) return 'flash: flashOnChange (step 5)';
-    if (c.wrapText ?? c.autoHeight) return 'wrapText: wrapped cells (step 5)';
     if (c.editorPlacement === 'popup' || c.editorPlacement === 'dialog') return 'editorPlacement: pop-up and dialog editors (step 6)';
     if (c.groupCellRenderer) return 'groupCells: groupCellRenderer (step 5)';
     if (c.editInPlace) return 'inPlaceEdit: rating and progress edits (step 7)';
@@ -161,7 +159,6 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
     layout,
     rowCtx,
     facts: {
-      autoHeight: Boolean((props as { autoHeight?: boolean }).autoHeight),
       footers: state.visibleColumns.some((c) => c.footer !== undefined && c.footer !== null),
       flash: i.flash.size > 0,
       find: Boolean(i.find.highlight),
