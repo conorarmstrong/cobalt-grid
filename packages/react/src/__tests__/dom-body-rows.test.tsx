@@ -296,3 +296,29 @@ describe('pinned rows with framework cells', () => {
     expect(qa(doc, '.cg-pinned-rows .own').map((n) => n.textContent)).toEqual(['Top|-1', 'Bottom|-1']);
   });
 });
+
+describe('framework cells keep their state when a neighbour stops being drawn by the app', () => {
+  // Needs the view to keep a host by the first cell it holds (packages/dom, slotRuns), as it keys hosts by their place in the row today. Enable it once that lands.
+  it.skip('does not mount the cell of a later run again', () => {
+    const mounts: string[] = [];
+    function Probe({ id }: { id: string }) {
+      React.useEffect(() => {
+        mounts.push(id);
+      }, [id]);
+      return <em className="probe">{id}</em>;
+    }
+    const first = ({ row }: { row: Rec }) => <Probe id={`n${String(row.id)}`} />;
+    const last = ({ row }: { row: Rec }) => <Probe id={`q${String(row.id)}`} />;
+    const mk = (named: boolean): CobaltGridColumn<Rec>[] => [{ ...COLUMNS[0], cellRenderer: named ? first : undefined }, COLUMNS[1], { ...COLUMNS[2], cellRenderer: last }];
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const draw = (named: boolean) => act(() => root.render(<CobaltGrid<Rec> rows={ROWS} columns={mk(named)} getRowId={(d) => d.id as number} height={300} />));
+    live.push({ root, container });
+    draw(true);
+    const before = mounts.filter((m) => m.startsWith('q')).length;
+    expect(before).toBe(4);
+    draw(false);
+    expect(mounts.filter((m) => m.startsWith('q')).length).toBe(before);
+  });
+});

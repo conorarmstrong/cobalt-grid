@@ -22,6 +22,15 @@ import { builtinContent, RowContent, userContent, wantsRowOf, type BodyBridge, t
 
 type Listener = () => void;
 
+/** The key of each host the view made, so a cell's portal keeps its state while the hosts around it come and go */
+const hostKeys = new WeakMap<HTMLElement, number>();
+let nextHostKey = 0;
+const hostKey = (host: HTMLElement): string => {
+  let key = hostKeys.get(host);
+  if (key === undefined) hostKeys.set(host, (key = nextHostKey++));
+  return String(key);
+};
+
 const BridgeContext = createContext<BodyBridge<never> | null>(null);
 const StoreContext = createContext<BodySlotStore<never> | null>(null);
 
@@ -188,7 +197,7 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
   }
   return (
     <>
-      {[...byHost].map(([host, list], i) => createPortal(list.sort((a, b) => a[0] - b[0]).map((x) => x[1]), host, String(i)))}
+      {[...byHost].map(([host, list]) => createPortal(list.sort((a, b) => a[0] - b[0]).map((x) => x[1]), host, hostKey(host)))}
       {sr.icon && sr.iconHost && !inCell ? createPortal(<ExpandIcon icon={sr.icon} rowCtx={bridge.rowCtx} />, sr.iconHost) : null}
       {sr.row && sr.rowHost ? createPortal(<RowContent row={sr.row} rowCtx={bridge.rowCtx} />, sr.rowHost) : null}
     </>
