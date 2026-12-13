@@ -10,6 +10,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
+      '@cobalt-grid/core/internal/import-file': pkg('core/src/internal/import-file.ts'),
       '@cobalt-grid/core/internal/lazy': pkg('core/src/internal/lazy.ts'),
       '@cobalt-grid/core/internal/filter-compound': pkg('core/src/internal/filter-compound.ts'),
       '@cobalt-grid/core/internal/filter-expression': pkg('core/src/internal/filter-expression.ts'),
