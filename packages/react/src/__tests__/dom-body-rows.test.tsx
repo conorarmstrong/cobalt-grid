@@ -283,7 +283,7 @@ describe('pinned rows with framework cells', () => {
   const cols: CobaltGridColumn<Rec>[] = [{ key: 'name', title: 'Name', width: 140, cellRenderer: own }, COLUMNS[1]];
   const pins = { pinnedTopRows: [{ id: 'pt', name: 'Top', team: 'T', qty: 0 }], pinnedBottomRows: [{ id: 'pb', name: 'Bottom', team: 'T', qty: 0 }] };
 
-  it('gives the pinned row its own value and row index 1 below zero, live', () => {
+  it('gives the pinned row its own value and row index -1, live', () => {
     const m = mount({ columns: cols, ...pins });
     expect(m.drawn()).toBe(true);
     expect(qa(m.container, '.cg-pinned-rows .own').map((n) => n.textContent)).toEqual(['Top|-1', 'Bottom|-1']);
