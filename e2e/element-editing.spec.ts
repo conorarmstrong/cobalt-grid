@@ -76,7 +76,7 @@ test.describe('editing in the element', () => {
     await page.keyboard.down('Shift');
     await cell(page, 1, 1).click();
     await page.keyboard.up('Shift');
-    const handle = page.locator('cobalt-grid .fill');
+    const handle = page.locator(`cobalt-grid ${S.fillHandle}`);
     await expect(handle).toBeVisible();
     const h = (await handle.boundingBox())!;
     const target = (await cell(page, 5, 1).boundingBox())!;
@@ -103,12 +103,12 @@ test.describe('editing in the element', () => {
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
-    await expect(page.locator('cobalt-grid .grid')).toBeFocused();
+    await expect(page.locator(`cobalt-grid ${S.viewport}`)).toBeFocused();
     await page.keyboard.press('Shift+F10');
     await expect(menu).toBeVisible();
     await menu.getByText('Clear cells').click();
     expect(await stored(page, 3, 'name')).toBeNull();
-    await expect(page.locator('cobalt-grid .grid')).toBeFocused();
+    await expect(page.locator(`cobalt-grid ${S.viewport}`)).toBeFocused();
   });
 
   test('the formula bar follows the cell and commits', async ({ page }) => {
@@ -121,7 +121,7 @@ test.describe('editing in the element', () => {
     await input.fill('44');
     await input.press('Enter');
     expect(await stored(page, 4, 'qty')).toBe(44);
-    await expect(page.locator('cobalt-grid .grid')).toBeFocused();
+    await expect(page.locator(`cobalt-grid ${S.viewport}`)).toBeFocused();
   });
 
   test('draws the checkbox column on the right in right to left', async ({ page }) => {

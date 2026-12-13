@@ -1,0 +1,77 @@
+import type { GridRow } from '@cobalt-grid/core';
+import type { CellSlot, SlotRow } from '../contracts/slots.js';
+import type { VNode } from '../contracts/vnode.js';
+import type { PoolRow, RowKind, RowModel } from '../contracts/model.js';
+import type { CellRec } from './cell-patch.js';
+import type { FastCell } from './fast-row.js';
+import { make } from './make.js';
+
+/** A row's framework content as the writer keeps it: the slot row of the contract, with the parts the writer changes */
+export type SlotRowState<T> = Omit<SlotRow<T>, 'cells' | 'pinnedHost' | 'version' | 'rowHost' | 'row' | 'iconHost' | 'icon'> & {
+  readonly cells: Map<string, CellSlot<T>>;
+  pinnedHost: HTMLElement | null;
+  version: number;
+  epoch: number;
+  rowHost: HTMLElement | undefined;
+  iconHost: HTMLElement | undefined;
+  icon: { params: unknown; rev: number } | undefined;
+  row: { kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption'; params: unknown; rev: number } | undefined;
+};
+
+/** Most idle cell elements a row keeps for reuse */
+export const MAX_FREE_CELLS = 24;
+
+/**
+ * One recycled row element and what the writer remembers of it. It is what the pool, the feature hooks and the slot host see
+ * as a `PoolRow`. The cells are kept by key between binds, so a bind writes only differences.
+ */
+export class RowRec<T> implements PoolRow {
+  readonly el: HTMLElement;
+  readonly center: HTMLElement;
+  model: RowModel;
+  /** The row's resize handle, and the key of what it was made from */
+  anchorEl: HTMLElement | null = null;
+  anchorKey = '';
+  cls = '';
+  attrs: Record<string, string | null> = {};
+  style: Record<string, string> = {};
+  centerWidth = '';
+  centerOrder = '';
+  readonly cells = new Map<string, CellRec>();
+  readonly free: CellRec[] = [];
+  /** Plain text cells the fast path writes, by column index, and the idle ones kept for reuse */
+  readonly fast = new Map<number, FastCell>();
+  readonly freeFast: FastCell[] = [];
+  /** Counts the binds of the fast path, so a cell that was not visited in one can be told from those that were */
+  gen = 0;
+  /** The nodes the row's `lead` made, and the model they were made from */
+  lead: ReadonlyArray<VNode> = [];
+  leadNodes: Node[] = [];
+  /** What the fast path last wrote to the row's own style */
+  h = -1;
+  t = Number.NaN;
+  w = -1;
+  slotRow: SlotRowState<T> | null = null;
+  /** The index and row this element shows, and the frame stamp it was written at. `bound` is false while it is out of the window. */
+  ri = -1;
+  row: GridRow<T> | null = null;
+  stamp = '';
+  /** What `rowVersion` said when the row was written */
+  version = 0;
+  bound = false;
+  /** A hold put on by `keepAlive`, the active cell or an editor */
+  keep = false;
+  /** True once a bind has written the row, by either path */
+  written = false;
+  constructor(
+    doc: Document,
+    readonly slotId: string,
+    readonly kind: RowKind
+  ) {
+    this.el = make(doc, 'div', 'cg-row', { role: 'row' });
+    this.center = make(doc, 'div', 'cg-center');
+    this.el.appendChild(this.center);
+    this.model = null as unknown as RowModel;
+  }
+}
+

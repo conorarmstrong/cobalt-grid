@@ -39,19 +39,19 @@ describe('validators', () => {
   it('run when rows load and mark invalid cells', () => {
     const el = mount();
     const bad = cell(el, 1, 0);
-    expect(bad.classList.contains('invalid')).toBe(true);
+    expect(bad.classList.contains('cg-cell-invalid')).toBe(true);
     expect(bad.getAttribute('aria-invalid')).toBe('true');
     expect(bad.title).toBe('Name is required');
-    expect(cell(el, 0, 0).classList.contains('invalid')).toBe(false);
+    expect(cell(el, 0, 0).classList.contains('cg-cell-invalid')).toBe(false);
     expect(cell(el, 0, 0).hasAttribute('title')).toBe(false);
   });
 
   it('run again after an edit, setting and clearing the mark', () => {
     const el = mount();
     edit(el, 0, 0, '');
-    expect(cell(el, 0, 0).classList.contains('invalid')).toBe(true);
+    expect(cell(el, 0, 0).classList.contains('cg-cell-invalid')).toBe(true);
     edit(el, 1, 0, 'Bob');
-    expect(cell(el, 1, 0).classList.contains('invalid')).toBe(false);
+    expect(cell(el, 1, 0).classList.contains('cg-cell-invalid')).toBe(false);
     expect(cell(el, 1, 0).hasAttribute('title')).toBe(false);
   });
 
@@ -59,7 +59,7 @@ describe('validators', () => {
     const el = mount();
     el.columns = [{ key: 'name', title: 'Name', validators: [() => ({ valid: false, message: 'Check this', severity: 'warning' })] }];
     expect(cell(el, 0, 0).title).toBe('Check this');
-    expect(cell(el, 0, 0).classList.contains('invalid')).toBe(false);
+    expect(cell(el, 0, 0).classList.contains('cg-cell-invalid')).toBe(false);
     expect(cell(el, 0, 0).hasAttribute('aria-invalid')).toBe(false);
   });
 });

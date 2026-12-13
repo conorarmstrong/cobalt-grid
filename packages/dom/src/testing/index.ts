@@ -1,4 +1,6 @@
 // Test kit for the renderer's streams: features, editors and gestures. Not exported from the package and left out of `dist`.
+// It registers every part of the view, as an adapter that draws synchronously does, so a test sees the whole view.
+import '../late-all.js';
 import { GridEngine, type ColumnDef, type GridOptions, type GridRow, type RowId } from '@cobalt-grid/core';
 import type { FeatureContext, FeatureHooks, RenderFeature } from '../contracts/feature.js';
 import type { RowModel } from '../contracts/model.js';

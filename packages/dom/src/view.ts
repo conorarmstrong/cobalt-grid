@@ -1,12 +1,10 @@
 import { formatCellValue, getCellValue, type GridRow, type RowId } from '@cobalt-grid/core';
-import { drawnScale, toLogicalScrollLeft, toNativeScrollLeft } from '@cobalt-grid/core/internal';
-import type { FeatureContext, FeatureHooks, FeatureRef, RenderFeature } from './contracts/feature.js';
+import { toLogicalScrollLeft } from '@cobalt-grid/core/internal';
+import type { FeatureHooks } from './contracts/feature.js';
 import type { GestureSpec } from './contracts/gesture.js';
-import { createGestureHost } from './gestures/host.js';
-import type { CellModel, CellParams } from './contracts/model.js';
+import type { CellModel, CellParams, RowModel } from './contracts/model.js';
 import {
   Dirty,
-  type CellHit,
   type DirtyMask,
   type DomEventType,
   type GridView,
@@ -17,13 +15,17 @@ import {
   type ViewOptions,
   type ViewportSnapshot,
 } from './contracts/view.js';
-import { createDispatcher, hitFromTarget, type HitResolver } from './events.js';
+import type { HitResolver } from './events.js';
 import { computeCenterColumnRange, computeColumnLayout, computeRowScale, type ColumnLayout, type RowScale } from './layout.js';
-import { alignOf, buildCellModel, buildUtilityCells, createModelEnv, type ModelEnv } from './model/cell-model.js';
-import { buildRowModel, type RowZone } from './model/row-model.js';
+import type { FeatureState } from './late/features.js';
+import type { GeoCtx } from './late/geometry.js';
+import { late, lateLoad, latePreload, type LateName } from './late.js';
+import { alignOf, createModelEnv, type ModelEnv } from './model/env.js';
+import type { RowZone } from './model/row-model.js';
 import { make, syncAttrs, syncChildren, syncOrdered, syncStyle } from './patch/dom-util.js';
 import { bindFastRow, type FastFrame } from './patch/fast-row.js';
-import { patchRowRec, releaseSlots, RowRec, type PatchContext } from './patch/row-patch.js';
+import type { PatchContext } from './patch/row-patch.js';
+import { RowRec } from './patch/row-rec.js';
 
 /** The widest and tallest the viewport is taken to be, so a grid with no height limit cannot try to draw every row */
 const MAX_VIEWPORT_PX = 8192;
@@ -66,7 +68,7 @@ function defaultEnv(host: HTMLElement): ViewEnv {
   };
 }
 
-interface Geometry<T> {
+export interface Geometry<T> {
   layout: ColumnLayout<T>;
   scale: RowScale;
   width: number;
@@ -202,75 +204,37 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
 
   // ---------- features ----------
   const installed = new Map<string, FeatureHooks<T>>();
-  const loading = new Set<string>();
   let hooks: FeatureHooks<T>[] = [];
-  const featureContext = (): FeatureContext<T> => ({
-    engine,
-    view,
-    options: () => opts,
-    invalidate: (mask, rows) => view.invalidate(mask, rows),
-    anchor: { capture: () => ({ rowId: 0, offset: 0 }), restore: () => undefined },
-    keepAlive: (id, why) => view.keepAlive(id, why),
-    layout: () => geo!.layout,
-    wantsRow: (kind) => slots?.wantsRow(kind) ?? false,
-    t: opts.t,
-  });
-  const settleFeatures = () => {
-    let changed = false;
-    for (const f of input.features) {
-      if (installed.has(f.id)) continue;
-      const state = engine.getState();
-      if (!f.needed(opts, state)) continue;
-      if ('install' in f) {
-        installed.set(f.id, install(f as RenderFeature<T>));
-        changed = true;
-      } else if (!loading.has(f.id)) {
-        loading.add(f.id);
-        const ref = f as FeatureRef<T>;
-        void ref.load().then(
-          (mod) => {
-            if (destroyed || installed.has(ref.id)) return;
-            installed.set(ref.id, install(mod));
-            rebuildHooks();
-            view.invalidate(Dirty.FEATURES);
-          },
-          () => undefined
-        );
-      }
-    }
-    if (changed) rebuildHooks();
-  };
-  const install = (f: RenderFeature<T>): FeatureHooks<T> => {
-    for (const part of f.cssParts) adoptCss(part);
-    return f.install(featureContext());
-  };
-  // ---------- gestures ----------
+  const featureState: FeatureState = { loading: new Set(), gestureLoading: new Set() };
   const gestureSpecs: GestureSpec<T>[] = [];
-  const gestureLoading = new Set<string>();
-  const addGesture = (g: GestureSpec<T>) => {
-    if (gestureSpecs.some((x) => x.id === g.id)) return;
-    for (const part of g.cssParts) adoptCss(part);
-    gestureSpecs.push(g);
-    gestureSpecs.sort((a, b) => b.priority - a.priority);
-  };
-  const settleGestures = () => {
-    for (const g of input.gestures) {
-      if ('start' in g) {
-        addGesture(g);
-        continue;
-      }
-      if (gestureLoading.has(g.id) || gestureSpecs.some((x) => x.id === g.id) || !g.needed(opts, engine.getState())) continue;
-      gestureLoading.add(g.id);
-      void g.load().then(
-        (spec) => {
-          if (!destroyed) addGesture(spec);
-        },
-        () => undefined
-      );
-    }
-  };
   const rebuildHooks = () => {
     hooks = input.features.map((f) => installed.get(f.id)).filter((h): h is FeatureHooks<T> => h !== undefined);
+  };
+  /** Installs the features the options need, and the gestures. The code is a part, so a grid with none never holds it. */
+  const settleFeatures = () => {
+    if (input.features.length === 0 && input.gestures.length === 0) return;
+    const F = late.features;
+    if (!F) {
+      askLate('features');
+      return;
+    }
+    F.settle<T>(
+      {
+        engine,
+        view: () => view,
+        opts: () => opts,
+        features: input.features,
+        gestures: input.gestures,
+        installed,
+        gestureSpecs,
+        adoptCss,
+        destroyed: () => destroyed,
+        rebuildHooks,
+        layout: () => geo!.layout,
+        slots: () => slots,
+      },
+      featureState
+    );
   };
 
   // ---------- reading ----------
@@ -312,6 +276,17 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   const mark = (mask: DirtyMask) => {
     dirty |= mask;
   };
+  /** Asks for a part the grid needs and has not got. The rows are written again when it is in. */
+  const asked = new Set<LateName>();
+  function askLate(name: LateName): void {
+    if (asked.has(name)) return;
+    asked.add(name);
+    void lateLoad(name).then((ok) => {
+      if (!ok || destroyed || (name !== 'slow' && name !== 'pinned' && name !== 'features')) return;
+      mark(Dirty.DATA | Dirty.ROWS);
+      paintSoon();
+    });
+  }
   /** Paints now, unless a dispatch is running, which flushes once at the end */
   const paintSoon = () => {
     if (shell > 0) {
@@ -397,7 +372,6 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       }
       const state = engine.getState();
       settleFeatures();
-      settleGestures();
       // ----- read
       if (dirty & (Dirty.SIZE | Dirty.OPTIONS)) {
         readSize();
@@ -420,13 +394,18 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       const bodyHeight = Math.max(0, size.height - headerHeight - bottomHeight);
       const total = rowCount === 0 ? 0 : virt.getRowOffset(rowCount - 1) + virt.getRowHeight(rowCount - 1);
       let scale = computeRowScale(total, bodyHeight, scrollTop, opts.zoom);
-      // Zooming can change how the scroll bar maps onto the rows, so the rows are put back where they were
+      // Zooming can change how the scroll bar maps onto the rows, so the rows are put back where they were. A part does it, as the first zoom asks for it.
       if (lastZoom !== opts.zoom) {
         lastZoom = opts.zoom;
-        const body = Math.max(0, host.clientHeight - headerHeight - bottomHeight);
-        host.scrollTop = scale.scaled ? (lastVirtualTop * (scale.canvasHeight - body)) / Math.max(1, total - body) : lastVirtualTop;
-        scrollTop = host.scrollTop;
-        scale = computeRowScale(total, bodyHeight, scrollTop, opts.zoom);
+        const Z = late.zoom;
+        if (Z) {
+          const back = Z.restore(host, headerHeight + bottomHeight, total, bodyHeight, opts.zoom, scale, lastVirtualTop, computeRowScale);
+          scrollTop = back.scrollTop;
+          scale = back.scale;
+        } else {
+          askLate('zoom');
+          lastVirtualTop = scale.virtualTop;
+        }
       } else lastVirtualTop = scale.virtualTop;
       const range = virt.computeViewport(scale.virtualTop, 0, bodyHeight || 1, size.width).rowRange;
       const [colStart, colEnd] = computeCenterColumnRange(layout, scrollLeft, size.width, opts.columnOverscan === Infinity ? Infinity : opts.columnOverscan);
@@ -459,13 +438,10 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         order.push(rec);
         used.add(rec);
       }
-      // Rows held by the active cell, an editor or `keepAlive` stay drawn outside the window
-      const keepers = new Set<number>();
-      if (state.activeCell && state.activeCell.rowIndex < rowCount) keepers.add(state.activeCell.rowIndex);
-      if (state.editingCell && state.editingCell.rowIndex < rowCount) keepers.add(state.editingCell.rowIndex);
-      if (held.size > 0) for (const id of held.keys()) { const i = indexOfRow(state.visibleRows, id); if (i >= 0) keepers.add(i); }
+      // Rows held by the active cell, an editor or `keepAlive` stay drawn outside the window. A part does it, which a grid that needs no holds never loads.
+      const keepers = late.keepAlive && opts.keepRows !== false ? late.keepAlive.keepers(state, rowCount, held) : null;
       let extra = false;
-      for (const ri of keepers) {
+      if (keepers) for (const ri of keepers) {
         if (ri < frozenCount || order.some((r) => r.ri === ri)) continue;
         const row = state.visibleRows[ri];
         if (!row) continue;
@@ -512,7 +488,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         const slot = key.startsWith('keep:') || key.startsWith('fz:') || key.startsWith('st:') || key.startsWith('sb:') ? Infinity : Number(key.slice(key.indexOf(':') + 1));
         if (slot >= count) {
           pool.delete(key);
-          releaseSlots(rec, slots);
+          late.slow?.releaseSlots(rec, slots);
           rec.el.remove();
         }
       }
@@ -525,6 +501,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         unsorted = true;
         scheduleSort();
       }
+      if (fast?.slowWanted) askLate('slow');
       bindPinned(menv, state, 'pinnedTop', state.pinnedTopRows, pinnedTopEl);
       bindPinned(menv, state, 'pinnedBottom', state.pinnedBottomRows, bottomEl);
       writeHost(geo);
@@ -585,11 +562,6 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     };
   }
 
-  function indexOfRow(rows: GridRow<T>[], id: RowId): number {
-    for (let i = 0; i < rows.length; i++) if (rows[i].id === id) return i;
-    return -1;
-  }
-
   /**
    * What the fast path needs of this frame, or null when a row must go through its model: a feature hook may decorate any cell, the app
    * may draw cells itself, and validation and change marks are written by the model. Only the cells of plain columns are written
@@ -632,11 +604,11 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
           const hit = shared.get(ci);
           if (hit) return hit;
         }
-        const m = buildCellModel(menv, row, ri, ci);
+        const m = late.slow!.buildCellModel(menv, row, ri, ci);
         if (shareable && m.content.kind === 'slot') shared.set(ci, m);
         return m;
       },
-      utility: (row, ri) => buildUtilityCells(menv, row, ri),
+      utility: (row, ri) => late.slow!.buildUtilityCells(menv, row, ri),
     };
   }
 
@@ -679,7 +651,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   }
 
   /** A pinned cell the framework draws sits in the row's second host, so the row's flex children are ordered by column */
-  function needsOrder(m: ReturnType<typeof buildRowModel>, pcx: PatchContext<T>): boolean {
+  function needsOrder(m: RowModel, pcx: PatchContext<T>): boolean {
     for (const c of m.cells) {
       if (c.zone === 'center') continue;
       if (c.content.kind === 'slot' || (c.content.kind === 'editor' && pcx.editorSlot(c.ci))) return true;
@@ -700,7 +672,13 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       for (const h of hooks) h.patchRow?.(rec, rec.model);
       return;
     }
-    const m = buildRowModel(menv, row, ri);
+    const S = late.slow;
+    if (!S) {
+      // The model path is a part that loads when a grid needs it. The row is written when it is in.
+      askLate('slow');
+      return;
+    }
+    const m = S.buildRowModel(menv, row, ri);
     const ordered = needsOrder(m, pcx);
     if (ordered) applyOrder(m, rec, geo!.layout);
     else if (rec.centerOrder) {
@@ -710,12 +688,12 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     rec.ri = ri;
     rec.row = row;
     rec.stamp = stamp;
-    patchRowRec(rec, m, row, pcx);
+    S.patchRowRec(rec, m, row, pcx);
     for (const h of hooks) h.patchRow?.(rec, m);
   }
 
   /** Every flex child of the row gets its place in the column flow, so cells a framework draws in a second host sit where the columns put them */
-  function applyOrder(m: ReturnType<typeof buildRowModel>, rec: RowRec<T>, layout: ColumnLayout<T>): void {
+  function applyOrder(m: RowModel, rec: RowRec<T>, layout: ColumnLayout<T>): void {
     let at = 0;
     const set = (c: { style: Record<string, string | number | undefined>; key: string }) => {
       c.style.order = at;
@@ -735,35 +713,14 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   }
 
   function bindPinned(menv: ModelEnv<T>, state: ReturnType<typeof engine.getState>, zone: RowZone, rows: GridRow<T>[], container: HTMLElement): void {
-    const list: Array<RowRec<T>> = [];
-    const keep = new Set<string>();
-    const pcx = patchContext(true);
-    rows.forEach((row, i) => {
-      const key = `${zone === 'pinnedTop' ? 'pt' : 'pb'}:${String(row.id)}`;
-      keep.add(key);
-      let rec = pinnedPool.get(key);
-      if (!rec) {
-        rec = new RowRec<T>(doc, key, zone);
-        pinnedPool.set(key, rec);
-      }
-      const stamp = `${epoch}${SEP}${menv.colStart}${SEP}${menv.colEnd}${SEP}${menv.layout.totalWidth}${SEP}${i}`;
-      if (rec.row !== row || rec.stamp !== stamp || rec.model === null) {
-        const m = buildRowModel(menv, row, i, zone);
-        if (needsOrder(m, pcx)) applyOrder(m, rec, menv.layout);
-        rec.ri = i;
-        rec.row = row;
-        rec.stamp = stamp;
-        patchRowRec(rec, m, row, pcx);
-      }
-      list.push(rec);
-    });
-    for (const [key, rec] of pinnedPool) {
-      if (!key.startsWith(zone === 'pinnedTop' ? 'pt:' : 'pb:') || keep.has(key)) continue;
-      pinnedPool.delete(key);
-      releaseSlots(rec, slots);
-      rec.el.remove();
+    if (rows.length === 0 && pinnedPool.size === 0) return;
+    const P = late.pinned;
+    // The pinned rows are a part that loads when a grid has some. They are drawn when it is in.
+    if (!P) {
+      if (rows.length > 0) askLate('pinned');
+      return;
     }
-    syncChildren(container, [...list.map((r) => r.el), ...(zone === 'pinnedBottom' && opts.bottomExtras ? [bottomHost] : [])]);
+    P.bindPinned({ doc, slots, pool: pinnedPool, epoch, pcx: patchContext(true), needsOrder, applyOrder, bottomHost: opts.bottomExtras ? bottomHost : undefined }, menv, zone, rows, container);
     void state;
   }
 
@@ -814,42 +771,54 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   }
 
   // ---------- events ----------
-  const gestureHost = createGestureHost<T>({
-    root: host,
-    engine,
-    view: () => view,
-    options: () => opts,
-    callbacks: () => callbacks,
-    specs: () => gestureSpecs,
-    raf: env.raf,
-    caf: env.caf,
-    now: env.now,
-  });
-  const dispatcher = createDispatcher<T>({
-    root: host,
-    engine,
-    view: () => view,
-    resolve,
-    isMac: typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? ''),
-    rtl,
-    headerFocused: () => Boolean(opts.activeDescendant),
-    editing: () => engine.getState().editingCell !== null,
-    hooks: () => hooks,
-    keyStages: () => ({ adapter: keyHandlers }),
-    actions: {},
-    callbacks: () => callbacks,
-    gesture: (e, hit) => gestureHost.press(e, hit),
-    drag: (type, e, hit) => (type === 'dragstart' ? gestureHost.dragStart(e, hit) : type === 'dragover' ? gestureHost.dragOver(e, hit) : gestureHost.drop(e, hit)),
-    flush: () => {
-      if (dirty) paint();
-    },
-  });
+  let gestures: ReturnType<NonNullable<typeof late.events>['createGestureHost']> | null = null;
+  let dispatcher: ((type: DomEventType, e: Event) => boolean) | null = null;
+  /** The dispatcher is a part that loads with the first event, or when the view is asked to listen */
+  const dispatcherOf = (): ((type: DomEventType, e: Event) => boolean) | null => {
+    const E = late.events;
+    if (!E) return null;
+    const gestureHost = (gestures ??= E.createGestureHost<T>({
+      root: host,
+      engine,
+      view: () => view,
+      options: () => opts,
+      callbacks: () => callbacks,
+      specs: () => gestureSpecs,
+      raf: env.raf,
+      caf: env.caf,
+      now: env.now,
+    }));
+    return (dispatcher ??= E.createDispatcher<T>({
+      root: host,
+      engine,
+      view: () => view,
+      resolve,
+      isMac: typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? ''),
+      rtl,
+      headerFocused: () => Boolean(opts.activeDescendant),
+      editing: () => engine.getState().editingCell !== null,
+      hooks: () => hooks,
+      keyStages: () => ({ adapter: keyHandlers }),
+      actions: {},
+      callbacks: () => callbacks,
+      gesture: (e, hit) => gestureHost.press(e, hit),
+      drag: (type, e, hit) => (type === 'dragstart' ? gestureHost.dragStart(e, hit) : type === 'dragover' ? gestureHost.dragOver(e, hit) : gestureHost.drop(e, hit)),
+      flush: () => {
+        if (dirty) paint();
+      },
+    }));
+  };
 
   /** An event the view reads. What it changes in the engine is drawn once, when the outermost event is done. */
   const run = (type: DomEventType, e: Event): boolean => {
+    const d = dispatcherOf();
+    if (!d) {
+      askLate('events');
+      return false;
+    }
     depth++;
     try {
-      return dispatcher(type, e);
+      return d(type, e);
     } finally {
       depth--;
       if (depth === 0 && dirty && !destroyed) paint();
@@ -859,16 +828,24 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     mark(Dirty.SCROLL);
     schedule();
   };
-  const EVENT_TYPES: DomEventType[] = ['keydown', 'copy', 'cut', 'paste', 'pointerdown', 'mousedown', 'mouseover', 'mouseout', 'click', 'dblclick', 'contextmenu', 'dragstart', 'dragover', 'drop', 'focusin', 'focusout', 'wheel'];
   const nativeListeners: Array<[string, EventListener]> = [];
-  if (input.listen) {
-    host.addEventListener('scroll', onScroll, { passive: true });
-    nativeListeners.push(['scroll', onScroll]);
-    for (const type of EVENT_TYPES) {
+  let listening = false;
+  const listen = () => {
+    const E = late.events;
+    if (listening || destroyed || !E) return;
+    listening = true;
+    for (const type of E.EVENT_TYPES) {
       const fn: EventListener = (e) => void run(type, e);
       host.addEventListener(type, fn);
       nativeListeners.push([type, fn]);
     }
+  };
+  if (input.listen) {
+    host.addEventListener('scroll', onScroll, { passive: true });
+    nativeListeners.push(['scroll', onScroll]);
+    // The dispatcher is a part. It is asked for at once, and the listeners are added when it is in.
+    if (late.events) listen();
+    else void lateLoad('events').then(listen);
   }
 
   // ---------- subscriptions ----------
@@ -898,50 +875,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   );
 
   // ---------- geometry for hit testing ----------
-  const scaleOf = () => drawnScale(host);
-
-  /** Where a column starts, from the start edge of the viewport, and its width */
-  function columnSpan(g: Geometry<T>, ci: number): { start: number; width: number } {
-    const { layout } = g;
-    if (ci < layout.leftCount) return { start: layout.stickyLeft[ci], width: layout.widths[ci] };
-    if (ci >= layout.centerEnd) return { start: g.width - layout.stickyRight[ci] - layout.widths[ci], width: layout.widths[ci] };
-    return { start: layout.leading + layout.leftWidth + layout.centerOffsets[ci] - g.scrollLeft, width: layout.widths[ci] };
-  }
-
-  function columnAt(g: Geometry<T>, x: number, clamp: boolean): number {
-    const { layout } = g;
-    const n = layout.columns.length;
-    if (n === 0) return -1;
-    const leftEdge = layout.leading + layout.leftWidth;
-    const rightEdge = g.width - layout.rightWidth - layout.trailing;
-    if (x < leftEdge && layout.leftCount > 0) {
-      for (let ci = 0; ci < layout.leftCount; ci++) if (x < layout.stickyLeft[ci] + layout.widths[ci]) return ci;
-      return layout.leftCount - 1;
-    }
-    if (x >= rightEdge && layout.centerEnd < n) {
-      for (let ci = layout.centerEnd; ci < n; ci++) if (x >= g.width - layout.stickyRight[ci] - layout.widths[ci]) return ci;
-      return n - 1;
-    }
-    if (layout.centerEnd <= layout.leftCount) return clamp ? (x < leftEdge ? 0 : n - 1) : -1;
-    const at = x - leftEdge + g.scrollLeft;
-    let lo = layout.leftCount;
-    let hi = layout.centerEnd - 1;
-    if (at <= layout.centerOffsets[lo]) return lo;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >>> 1;
-      if (layout.centerOffsets[mid] <= at) lo = mid;
-      else hi = mid - 1;
-    }
-    return lo;
-  }
-
-  function hitAt(ri: number, ci: number, zone: CellHit['zone']): CellHit | null {
-    const row = engine.getState().visibleRows[ri];
-    if (!row) return null;
-    const rec = bound.find((r) => r.ri === ri) ?? boundFrozen.find((r) => r.ri === ri);
-    const cellEl = rec ? cellElOf(rec, ci) : null;
-    return { zone, ri, ci, rowId: row.id, colKey: engine.getState().visibleColumns[ci]?.key ?? null, part: 'cell', cellEl, rowEl: rec?.el ?? bodyEl };
-  }
+  const geoCtx = (): GeoCtx<T> => ({ host, engine, geo, bound, boundFrozen, frozenCount, frozenHeight, bodyEl, rtl: rtl(), cellElOf });
 
   function cellElOf(rec: RowRec<T>, ci: number): HTMLElement | null {
     const own = rec.fast.get(ci) ?? rec.cells.get(`c${ci}`);
@@ -1005,37 +939,15 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       return () => void subscribers.delete(fn);
     },
 
-    cellAt: (target) => hitFromTarget(target, host, resolve),
+    cellAt: (target) => late.events?.hitFromTarget(target, host, resolve) ?? null,
+    // These are a part that loads when they are first called. Until it is in, a point or a rect has no answer.
     pointToCell(clientX, clientY, o: PointOptions = {}) {
-      const g = geo;
-      if (!g) return null;
-      const state = engine.getState();
-      const rowCount = state.visibleRows.length;
-      if (rowCount === 0 || g.layout.columns.length === 0) return null;
-      const rect = host.getBoundingClientRect();
-      const z = scaleOf();
-      const x0 = (rtl() ? rect.right - clientX : clientX - rect.left) / z;
-      const y0 = (clientY - rect.top) / z - g.headerHeight;
-      const inside = x0 >= 0 && x0 < g.width && y0 >= 0 && y0 < g.bodyHeight;
-      if (!o.clamp && !inside) return null;
-      const y = Math.min(Math.max(y0, 0), Math.max(0, g.bodyHeight - 1));
-      const ri = Math.min(rowCount - 1, Math.max(0, engine.getVirtualizer().getRowIndexAtOffset(y < frozenHeight ? y : g.scale.virtualTop + y)));
-      const x = Math.min(Math.max(x0, 0), g.width - 1);
-      const ci = columnAt(g, x, Boolean(o.clamp));
-      if (ci < 0) return null;
-      return hitAt(ri, ci, 'body');
+      if (!late.geometry) askLate('geometry');
+      return late.geometry?.pointToCell(geoCtx(), clientX, clientY, o) ?? null;
     },
     cellRect(ri, ci) {
-      const g = geo;
-      if (!g) return null;
-      const virt = engine.getVirtualizer();
-      if (ri < 0 || ri >= engine.getState().visibleRows.length || ci < 0 || ci >= g.layout.columns.length) return null;
-      const rect = host.getBoundingClientRect();
-      const z = scaleOf();
-      const { start, width } = columnSpan(g, ci);
-      const x = rtl() ? rect.right - (start + width) * z : rect.left + start * z;
-      const y = rect.top + (g.headerHeight + virt.getRowOffset(ri) - (ri < frozenCount ? 0 : g.scale.virtualTop)) * z;
-      return new DOMRect(x, y, width * z, virt.getRowHeight(ri) * z);
+      if (!late.geometry) askLate('geometry');
+      return late.geometry?.cellRect(geoCtx(), ri, ci) ?? null;
     },
     getCellEl(ri, ci) {
       const rec = bound.find((r) => r.ri === ri && r.kind !== 'pinnedTop' && r.kind !== 'pinnedBottom') ?? boundFrozen.find((r) => r.ri === ri);
@@ -1046,64 +958,45 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     },
 
     scrollToCell(ri, ci, align = 'nearest') {
-      const g = geo;
-      if (!g || destroyed) return;
-      const virt = engine.getVirtualizer();
-      const count = engine.getState().visibleRows.length;
-      // A frozen row is always in view, and the rows below it start under the frozen block
-      if (ri >= frozenCount && ri < count) {
-        const offset = virt.getRowOffset(ri);
-        const sz = virt.getRowHeight(ri);
-        const cur = g.scale.scaled ? g.scale.virtualTop : host.scrollTop;
-        let target: number | null = null;
-        if (align === 'start') target = offset - frozenHeight;
-        else if (align === 'end') target = offset + sz - g.bodyHeight;
-        else if (align === 'center') target = offset + sz / 2 - frozenHeight - (g.bodyHeight - frozenHeight) / 2;
-        else if (offset - frozenHeight < cur) target = offset - frozenHeight;
-        else if (offset + sz > cur + g.bodyHeight) target = offset + sz - g.bodyHeight;
-        if (target !== null) host.scrollTop = g.scale.scaled ? Math.max(0, target) / g.scale.ratio : Math.max(0, target);
+      if (destroyed) return;
+      const G = late.geometry;
+      // Called before the part is in: the scroll is made when it arrives
+      if (!G) {
+        void lateLoad('geometry').then((ok) => ok && view.scrollToCell(ri, ci, align));
+        return;
       }
-      const lay = g.layout;
-      if (ci >= lay.leftCount && ci < lay.centerEnd) {
-        const x0 = lay.centerOffsets[ci];
-        const x1 = x0 + lay.widths[ci];
-        const visible = Math.max(0, g.width - lay.leading - lay.leftWidth - lay.rightWidth - lay.trailing);
-        const current = toLogicalScrollLeft(host.scrollLeft, rtl(), host);
-        let next: number | null = null;
-        if (align === 'start') next = x0;
-        else if (align === 'end') next = x1 - visible;
-        else if (align === 'center') next = x0 + (x1 - x0) / 2 - visible / 2;
-        else if (x0 < current) next = x0;
-        else if (x1 > current + visible) next = x1 - visible;
-        if (next !== null) host.scrollLeft = toNativeScrollLeft(Math.max(0, next), rtl(), host);
-      }
+      G.scrollToCell(geoCtx(), ri, ci, align);
       mark(Dirty.SCROLL);
       paintSoon();
     },
     scrollBy(dx, dy) {
-      const g = geo;
-      if (!g || destroyed) return;
-      if (dy) host.scrollTop += dy / (g.scale.scaled ? g.scale.ratio : 1);
-      if (dx) host.scrollLeft = toNativeScrollLeft(Math.max(0, toLogicalScrollLeft(host.scrollLeft, rtl(), host) + dx), rtl(), host);
+      if (destroyed) return;
+      const G = late.geometry;
+      if (!G) {
+        void lateLoad('geometry').then((ok) => ok && view.scrollBy(dx, dy));
+        return;
+      }
+      G.scrollBy(geoCtx(), dx, dy);
       mark(Dirty.SCROLL);
       paintSoon();
     },
 
     keepAlive(rowId, reason) {
-      let set = held.get(rowId);
-      if (!set) held.set(rowId, (set = new Set()));
-      set.add(reason);
-      mark(Dirty.ROWS);
-      paintSoon();
+      let release: (() => void) | null = null;
+      let cancelled = false;
+      const changed = () => {
+        mark(Dirty.ROWS);
+        if (!destroyed) paintSoon();
+      };
+      const go = () => {
+        if (!cancelled && !destroyed && late.keepAlive) release = late.keepAlive.hold(held, rowId, reason, changed);
+      };
+      // The part loads with the first hold, so the hold takes hold when it is in
+      if (late.keepAlive) go();
+      else void lateLoad('keepAlive').then(go);
       return () => {
-        const s = held.get(rowId);
-        if (!s) return;
-        s.delete(reason);
-        if (s.size === 0) held.delete(rowId);
-        if (!destroyed) {
-          mark(Dirty.ROWS);
-          paintSoon();
-        }
+        cancelled = true;
+        release?.();
       };
     },
     invalidate(mask) {
@@ -1120,10 +1013,10 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       if (rafId) env.caf(rafId);
       if (sortTimer) clearTimeout(sortTimer);
       for (const off of unsubscribers.splice(0)) off();
-      gestureHost.destroy();
+      gestures?.destroy();
       for (const [type, fn] of nativeListeners) host.removeEventListener(type, fn);
-      for (const rec of pool.values()) releaseSlots(rec, slots);
-      for (const rec of pinnedPool.values()) releaseSlots(rec, slots);
+      for (const rec of pool.values()) late.slow?.releaseSlots(rec, slots);
+      for (const rec of pinnedPool.values()) late.slow?.releaseSlots(rec, slots);
       slots?.flush();
       for (const h of hooks) h.dispose?.();
       pool.clear();
@@ -1134,6 +1027,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   };
 
   rebuildHooks();
+  // The parts a grid is likely to need are asked for once the first frame is drawn
+  if (!late.slow || !late.geometry) latePreload('slow', 'geometry');
   // The first paint reads the chrome after it has been attached, so a second one may follow at once
   if (shell === 1) paint();
   else for (let i = 0; i < 3 && dirty && !destroyed; i++) paint();

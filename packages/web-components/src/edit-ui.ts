@@ -37,7 +37,9 @@ export interface UiHost<T extends Record<string, unknown>> {
   header: HTMLElement;
   body: HTMLElement;
   /** The pinned rows above and below the body */
-  pinned: HTMLElement[];
+  pinned(): HTMLElement[];
+  /** True while the shared view draws the grid, which draws the row boxes and the fill handle itself */
+  shared(): boolean;
   /** The toolbar group that holds the buttons */
   actions: HTMLElement;
   /** The CSV, Excel and PDF buttons, which the export menu replaces */
@@ -179,8 +181,21 @@ export class EditUi<T extends Record<string, unknown>> {
       this.#checks = on;
       wrap.classList.toggle('rsel', on);
     }
+    if (this.#h.shared()) {
+      this.#syncSelected(state, on);
+      return;
+    }
     this.#syncChecks(state, on, body);
     this.#syncFill(state);
+  }
+
+  /** Whether the fill handle is on: the view draws it, at the end of the range */
+  public fillHandleOn(): boolean {
+    return this.#fillOn();
+  }
+
+  #syncSelected(state: GridState<T>, on: boolean): void {
+    this.#selectedSpan.textContent = on && state.selectedRowIds.size > 0 ? `${this.#h.ctx.t('selected')}: ${this.#h.ctx.num(state.selectedRowIds.size)}` : '';
   }
 
   #syncChecks(state: GridState<T>, on: boolean, body: HTMLElement): void {
@@ -232,10 +247,10 @@ export class EditUi<T extends Record<string, unknown>> {
       else rowEl.removeAttribute('aria-selected');
     }
     // Pinned rows have nothing to tick, but their columns start where the others do
-    for (const part of this.#h.pinned) {
+    for (const part of this.#h.pinned()) {
       for (const rowEl of Array.from(part.querySelectorAll('.row'))) lead(rowEl, () => el('div', 'rs', { role: 'presentation' }));
     }
-    this.#selectedSpan.textContent = on && state.selectedRowIds.size > 0 ? `${t('selected')}: ${this.#h.ctx.num(state.selectedRowIds.size)}` : '';
+    this.#syncSelected(state, on);
   }
 
   #fillOn(): boolean {
@@ -285,8 +300,9 @@ export class EditUi<T extends Record<string, unknown>> {
 
   #onCheckClick(e: MouseEvent): void {
     const target = e.target instanceof Element ? e.target : null;
-    const box = target?.closest('.row .rs input');
-    const rowEl = box?.closest<HTMLElement>('.row[data-ri]');
+    const shared = this.#h.shared();
+    const box = target?.closest(shared ? '[data-cg-part="rowSelect"]' : '.row .rs input');
+    const rowEl = box?.closest<HTMLElement>(shared ? '.cg-row[data-ri]' : '.row[data-ri]');
     if (!box || !rowEl) return;
     const { engine } = this.#h.ctx;
     const s = engine.getState();
@@ -332,13 +348,14 @@ export class EditUi<T extends Record<string, unknown>> {
 
   #hit(target: EventTarget | null): { ri: number; ci: number } | null {
     if (!(target instanceof Element)) return null;
-    const cell = target.closest<HTMLElement>('.cell[data-ci]');
-    const row = target.closest<HTMLElement>('.row[data-ri]');
+    const shared = this.#h.shared();
+    const cell = target.closest<HTMLElement>(shared ? '[data-ci]' : '.cell[data-ci]');
+    const row = target.closest<HTMLElement>(shared ? '.cg-row[data-ri]' : '.row[data-ri]');
     return cell && row ? { ri: Number(row.dataset.ri), ci: Number(cell.dataset.ci) } : null;
   }
 
   #onFillDown(e: MouseEvent): void {
-    if (e.button !== 0 || !(e.target instanceof Element) || !e.target.closest('.fill')) return;
+    if (e.button !== 0 || !(e.target instanceof Element) || !e.target.closest(this.#h.shared() ? '.cg-fill-handle' : '.fill')) return;
     const range = this.#h.ctx.engine.getState().selectionRanges.at(-1);
     if (!range) return;
     e.preventDefault();

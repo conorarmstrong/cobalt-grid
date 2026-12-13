@@ -81,7 +81,7 @@ describe('@cobalt-grid/solid', () => {
     await ready();
     (el().shadowRoot!.querySelector('[role="columnheader"]') as HTMLElement).click();
     expect(onSort.mock.calls[0][0].sortModel).toHaveLength(1);
-    (el().shadowRoot!.querySelector('.body [role="gridcell"]') as HTMLElement).click();
+    (el().shadowRoot!.querySelector('.cg-body [role="gridcell"]') as HTMLElement).click();
     expect(onRow.mock.calls[0][0].rowId).toBe(2);
   });
 
@@ -111,7 +111,7 @@ describe('@cobalt-grid/solid', () => {
       onRowsChange: (next) => setData(next),
     });
     await ready();
-    const cells = el().shadowRoot!.querySelectorAll('.body [role="gridcell"]');
+    const cells = el().shadowRoot!.querySelectorAll('.cg-body [role="gridcell"]');
     cells[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     const input = el().shadowRoot!.querySelector('.cell-input') as HTMLInputElement;
     input.value = 'Sprockets';

@@ -11,7 +11,7 @@
   },
   "element, first load": {
     "minified": 248000,
-    "gzip": 87000,
+    "gzip": 88800,
     "maxLeak": 1600
   },
   "core": {
@@ -23,8 +23,8 @@
     "gzip": 458000
   },
   "web-components": {
-    "minified": 589500,
-    "gzip": 200000
+    "minified": 663000,
+    "gzip": 226700
   },
   "vue": {
     "minified": 4600,

@@ -2,14 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 import { coerceEditValue, editText } from '../editor';
-import { S } from '../../../../e2e/element-selectors';
+import { S, either } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();
 
 type Row = Record<string, unknown>;
 
 const q = (el: CobaltGridElement, sel: string) => el.shadowRoot!.querySelector(sel) as HTMLElement;
-const cell = (el: CobaltGridElement, ri: number, ci: number) => q(el, `${S.row}[data-ri="${ri}"] ${S.cell}[data-ci="${ci}"]`);
+const cell = (el: CobaltGridElement, ri: number, ci: number) => q(el, either((m) => `${m.row}[data-ri="${ri}"] ${m.cell}[data-ci="${ci}"]`));
 const press = (el: CobaltGridElement, key: string) =>
   q(el, '.grid').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 

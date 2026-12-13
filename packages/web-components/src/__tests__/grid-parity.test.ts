@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 import { parseFloatingFilter } from '../filters';
-import { S } from '../../../../e2e/element-selectors';
+import { S, O } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();
 
@@ -162,9 +162,8 @@ describe('column virtualisation and pinning', () => {
     expect(keys()).toContain('c199');
     expect(keys()).toContain('c101');
     expect(keys()).not.toContain('c1');
-    const pinnedLeft = q(el, `${S.row}[data-ri="0"] ${S.pinLeft}`);
-    expect(pinnedLeft.querySelectorAll(`${S.cell}`).length).toBe(1);
-    expect(q(el, `${S.row}[data-ri="0"] ${S.pinRight}`).querySelectorAll(`${S.cell}`).length).toBe(1);
+    expect(qa(el, `${S.row}[data-ri="0"] ${S.cell}${S.headerPinLeft}`).length).toBe(1);
+    expect(qa(el, `${S.row}[data-ri="0"] ${S.cell}${S.headerPinRight}`).length).toBe(1);
   });
 
   it('pins and unpins through the engine and moves the column to the matching zone', () => {
@@ -186,7 +185,8 @@ describe('ARIA grid semantics', () => {
     el.columns = makeColumns(3);
     el.rows = makeRows(5, 3);
     sizeViewport(el, 800, 300);
-    const grid = q(el, '.grid');
+    // The viewport is the grid, as in the React grid
+    const grid = q(el, `${S.viewport}`);
     expect(grid.getAttribute('role')).toBe('grid');
     expect(grid.getAttribute('aria-rowcount')).toBe('6');
     expect(grid.getAttribute('aria-colcount')).toBe('3');
@@ -218,7 +218,7 @@ describe('ARIA grid semantics', () => {
     mouseDown(cell(el, 2, 1));
     const active = cell(el, 2, 1);
     expect(active.getAttribute('aria-selected')).toBe('true');
-    expect(q(el, '.grid').getAttribute('aria-activedescendant')).toBe(active.id);
+    expect(q(el, `${S.viewport}`).getAttribute('aria-activedescendant')).toBe(active.id);
   });
 
   it('shows an empty message with a status role', () => {
@@ -570,7 +570,7 @@ describe('range selection, keyboard and copy', () => {
     press(el, 'ArrowDown', { ctrlKey: true });
     expect(view.vp.scrollTop).toBeGreaterThan(36 * 150);
     expect(rowIndexes(el)).toContain(199);
-    expect(cell(el, 199, 0).classList.contains('active')).toBe(true);
+    expect(cell(el, 199, 0).classList.contains(S.active.slice(1))).toBe(true);
   });
 
   it('selects everything with Ctrl+A', () => {
@@ -772,13 +772,14 @@ describe('grouping', () => {
     ];
     sizeViewport(el, 800, 300);
     el.gridEngine.setGrouping({ columns: ['team'], defaultExpanded: true });
-    const groups = qa(el, `${S.row}${S.groupRow}`);
+    const groups = qa(el, `${O.row}${S.groupRow}`);
     expect(groups.length).toBe(2);
     expect(groups[0].getAttribute('aria-expanded')).toBe('true');
-    const before = bodyRows(el).length;
+    const oldRows = () => qa(el, `${O.body} ${O.row}`);
+    const before = oldRows().length;
     (groups[0].querySelector(`${S.toggle}`) as HTMLElement).click();
-    expect(bodyRows(el).length).toBe(before - 2);
-    expect(qa(el, `${S.row}${S.groupRow}`)[0].getAttribute('aria-expanded')).toBe('false');
+    expect(oldRows().length).toBe(before - 2);
+    expect(qa(el, `${O.row}${S.groupRow}`)[0].getAttribute('aria-expanded')).toBe('false');
   });
 
   it('raises cobalt-group-close and cobalt-group-open with the key and level', () => {
@@ -797,7 +798,7 @@ describe('grouping', () => {
     for (const type of ['cobalt-group-close', 'cobalt-group-open']) {
       el.addEventListener(type, (e) => seen.push([type, (e as CustomEvent).detail]));
     }
-    const toggle = () => (qa(el, `${S.row}${S.groupRow}`)[0].querySelector(`${S.toggle}`) as HTMLElement).click();
+    const toggle = () => (qa(el, `${O.row}${S.groupRow}`)[0].querySelector(`${S.toggle}`) as HTMLElement).click();
     toggle();
     toggle();
     expect(seen).toEqual([
@@ -971,11 +972,11 @@ describe('the checkbox column', () => {
       el.engine.setPinnedTopRows([{ id: 'p', g: 'p', n: 0 }]);
       el.engine.setGrouping({ columns: ['g'] });
       await tick(20);
-      for (const row of qa(el, `${S.body} ${S.row}, ${S.pinnedBody} ${S.row}`)) {
-        expect(row.querySelectorAll(`:scope > ${S.rowSelect}`)).toHaveLength(1);
+      for (const row of qa(el, `${O.body} ${O.row}, ${O.pinnedBody} ${O.row}`)) {
+        expect(row.querySelectorAll(`:scope > ${O.rowSelect}`)).toHaveLength(1);
         expect(row.firstElementChild!.className).toBe('rs');
       }
-      expect(qa(el, `${S.pinnedBody} ${S.rowSelect}`).length).toBeGreaterThan(0);
+      expect(qa(el, `${O.pinnedBody} ${O.rowSelect}`).length).toBeGreaterThan(0);
     });
   });
 
@@ -984,7 +985,7 @@ describe('the checkbox column', () => {
     el.autoMergeColumns = ['g'];
     el.columns = columns;
     el.rows = Array.from({ length: 300 }, (_, i) => ({ id: i, g: 'same', n: i }));
-    const vp = el.shadowRoot!.querySelector(`${S.viewport}`) as HTMLElement;
+    const vp = el.shadowRoot!.querySelector(`${O.viewport}`) as HTMLElement;
     Object.defineProperty(vp, 'clientWidth', { value: 600 });
     Object.defineProperty(vp, 'clientHeight', { value: 300 });
     let top = 0;
@@ -992,7 +993,7 @@ describe('the checkbox column', () => {
     top = 4000;
     vp.dispatchEvent(new Event('scroll'));
     await tick(20);
-    const rows = qa(el, `${S.body} ${S.row}`).map((r) => Number(r.dataset.ri));
+    const rows = qa(el, `${O.body} ${O.row}`).map((r) => Number(r.dataset.ri));
     expect(rows[0]).toBe(0);
     expect(rows[1]).toBeGreaterThan(50);
     expect(rows.length).toBeLessThan(60);

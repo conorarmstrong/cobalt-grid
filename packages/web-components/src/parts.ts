@@ -12,6 +12,9 @@ export const headerPart = createLazyPart('header', () => import('./header-part.j
 /** The column menu, the columns panel and the filter panel. Loads when the grid is first used, or at the first menu. */
 export const menuPart = lazyPart(() => import('./menu-part.js'));
 
+/** The element's own body, for the grids the shared view cannot draw yet. Loads the first time a grid needs it. */
+export const oldBodyPart = lazyPart(() => import('./old-body.js'));
+
 /** The pagination bar. Loads the first time a grid turns pagination on. */
 export const pagerPart = lazyPart(() => import('./pager-part.js'));
 

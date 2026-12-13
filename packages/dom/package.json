@@ -13,7 +13,10 @@
   "author": "Conor Armstrong",
   "license": "MIT",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/late-all.js",
+    "./dist/late/*.js"
+  ],
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -26,6 +29,10 @@
       "types": "./dist/layout.d.ts",
       "import": "./dist/layout.js"
     },
+    "./layout-zones": {
+      "types": "./dist/layout-zones.d.ts",
+      "import": "./dist/layout-zones.js"
+    },
     "./classes": {
       "types": "./dist/classes.d.ts",
       "import": "./dist/classes.js"
@@ -33,6 +40,10 @@
     "./header": {
       "types": "./dist/header.d.ts",
       "import": "./dist/header.js"
+    },
+    "./body-css": {
+      "types": "./dist/body-css.d.ts",
+      "import": "./dist/body-css.js"
     },
     "./header-css": {
       "types": "./dist/header-css.d.ts",
@@ -53,6 +64,14 @@
     "./header-static": {
       "types": "./dist/header-static.d.ts",
       "import": "./dist/header-static.js"
+    },
+    "./late": {
+      "types": "./dist/late.d.ts",
+      "import": "./dist/late.js"
+    },
+    "./late-all": {
+      "types": "./dist/late-all.d.ts",
+      "import": "./dist/late-all.js"
     },
     "./view": {
       "types": "./dist/view.d.ts",
@@ -85,7 +104,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "node scripts/header-css.mjs && tsc -p tsconfig.json",
+    "build": "node scripts/header-css.mjs && node scripts/body-css.mjs && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.testing.json"
   },
   "dependencies": {

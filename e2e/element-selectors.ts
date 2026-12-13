@@ -151,12 +151,32 @@ export const REACT_MARKUP: Markup = {
 
 /**
  * The header keys of the React markup. The element draws its header with the shared renderer (roadmap 3.9, step 3), so
- * these hold for it. The body keys still hold the element's own markup until the body moves over.
+ * these hold for it.
  */
 export const HEADER_KEYS = [
   'header', 'headerRow', 'headerCell', 'band', 'bandRow', 'filterRow', 'filterCell', 'focused', 'resizer',
   'headerPinLeft', 'headerPinCentre', 'headerPinRight', 'headerRowSelect', 'filterBtn', 'menuBtn', 'headerLabel',
 ] as const satisfies ReadonlyArray<keyof Markup>;
 
-/** The markup the element tests and specs target. Each region that moves to the shared renderer takes its keys from `REACT_MARKUP`. */
-export const S: Markup = { ...ELEMENT_MARKUP, ...Object.fromEntries(HEADER_KEYS.map((k) => [k, REACT_MARKUP[k]])) };
+/**
+ * The body keys of the React markup that the element draws with the shared view, for the grids the view can draw: plain rows. The
+ * keys of what the view does not draw yet (group, detail and loading rows, the toggle, the skeleton) stay the element's own markup, and
+ * a test of those grids reads them through `ELEMENT_MARKUP`. A grid that uses one of those features is drawn by the element's own body
+ * wholly, so a test of it takes every body key from `ELEMENT_MARKUP`, `row` and `cell` included.
+ */
+export const BODY_KEYS = [
+  'viewport', 'body', 'row', 'cell', 'pinLeft', 'pinCentre', 'pinRight', 'pinnedBody', 'top', 'bottom',
+  'selected', 'active', 'rowSelect', 'cellInput', 'fillHandle',
+] as const satisfies ReadonlyArray<keyof Markup>;
+
+/** The markup the element tests and specs target for plain grids. Each region that moves to the shared renderer takes its keys from `REACT_MARKUP`. */
+export const S: Markup = { ...ELEMENT_MARKUP, ...Object.fromEntries([...HEADER_KEYS, ...BODY_KEYS].map((k) => [k, REACT_MARKUP[k]])) };
+
+/** The markup of the element's own body, which draws the grids the shared view cannot draw yet */
+export const O: Markup = ELEMENT_MARKUP;
+
+/**
+ * A selector that finds the element in either body: the shared view's, or the element's own, which draws the grids the view cannot yet.
+ * `build` is given a markup and returns a whole selector, so a compound one keeps its meaning in each.
+ */
+export const either = (build: (m: Markup) => string): string => `${build(S)}, ${build(O)}`;

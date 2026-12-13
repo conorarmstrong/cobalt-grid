@@ -8,6 +8,8 @@ async function fresh() {
   vi.resetModules();
   const core = { ...(await import('@cobalt-grid/core')), ...(await import('@cobalt-grid/core/internal')) };
   const lib = await import('../index');
+  // These tests are about the parts of the element. The shared view's own parts are in, so a cell is drawn in the turn it is asked for.
+  await import('@cobalt-grid/dom/late-all');
   // A name can be taken once for the whole file, and these are new classes each time
   const name = `lazy-grid-${tag++}`;
   customElements.define(name, class extends lib.CobaltGridElement {});
@@ -36,7 +38,8 @@ describe('<cobalt-grid> loading its parts', () => {
     const { core, mount, cell } = await fresh();
     const el = mount();
     expect(cell(el, 2).textContent).toBe('…');
-    expect(cell(el, 1).querySelector('input')).toBeNull();
+    // A boolean cell shows an unticked box until its formula is worked out, which is not a tick
+    expect(cell(el, 1).querySelector('input')?.checked).toBe(false);
     await vi.waitFor(() => expect(core.formulasPart.status()).toBe('ready'));
     expect(cell(el, 2).textContent).toBe('5');
     expect(cell(el, 1).querySelector('input')!.checked).toBe(true);

@@ -156,6 +156,8 @@ export interface HostViewOptions<T> {
   afterExtras?: boolean;
   /** The adapter draws something below the pinned bottom rows, into `dom.bottomHost`, so the bottom container stays. Added in step 5. */
   bottomExtras?: boolean;
+  /** False: the view draws only the rows of the window, and the active and the edited row go when they scroll out of it. Default true, which keeps them drawn. */
+  keepRows?: boolean;
   /** Row edit mode: true for a cell of the editing row that shows an editor, though it is not the editing cell. Asked only while a cell is being edited. */
   rowEdit?: (row: GridRow<T>, col: ColumnDef<T>) => boolean;
   /** Inline custom properties for .cg-header: the header row heights */
