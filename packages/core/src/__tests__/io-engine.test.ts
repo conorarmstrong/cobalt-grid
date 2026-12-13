@@ -15,6 +15,18 @@ import {
 } from '../index.js';
 import type { ColumnDef, GridRow } from '../types.js';
 import { ZipStreamWriter } from '../zip-writer.js';
+import { xlsxLimits } from '../xlsx-read-kit.js';
+
+/** Runs `fn` with lower reader limits, then puts them back */
+async function withLimits(limits: Partial<typeof xlsxLimits>, fn: () => Promise<unknown>): Promise<void> {
+  const old = { ...xlsxLimits };
+  Object.assign(xlsxLimits, limits);
+  try {
+    await fn();
+  } finally {
+    Object.assign(xlsxLimits, old);
+  }
+}
 
 type Rec = Record<string, unknown>;
 
@@ -679,10 +691,19 @@ describe('XLSX limits, duplicate headers and escapes', () => {
     }, 60000);
 
     it('rejects an entry that inflates past the size limit', async () => {
-      const big = new Uint8Array(300 * 1024 * 1024);
+      const big = new Uint8Array(2 * 1024 * 1024);
       const bytes = workbook(big, deflateRawSync(big, { level: 1 }));
-      await expect(importFromXlsx(bytes)).rejects.toThrow(/too large/i);
-    }, 60000);
+      await withLimits({ partBytes: 1024 * 1024 }, () => expect(importFromXlsx(bytes)).rejects.toThrow(/too large/i));
+    });
+
+    it('keeps the real limits at 256 MiB a part and 512 MiB in all', async () => {
+      expect(xlsxLimits).toEqual({ partBytes: 256 * 1024 * 1024, totalBytes: 512 * 1024 * 1024 });
+      // A part that declares 300 MiB is refused before it is inflated
+      const zip = buildZip([{ name: 'xl/workbook.xml', data: enc('x'), deflated: deflateRawSync(enc('x')) }]);
+      const at = zip.findIndex((_, i) => i + 4 <= zip.length && new DataView(zip.buffer, zip.byteOffset).getUint32(i, true) === 0x02014b50);
+      new DataView(zip.buffer, zip.byteOffset).setUint32(at + 24, 300 * 1024 * 1024, true);
+      await expect(importFromXlsx(zip)).rejects.toThrow(/too large to read/);
+    });
   });
 
   describe('audit: duplicate headers', () => {
@@ -864,7 +885,7 @@ describe('export and import review fixes', () => {
         out.push(zip.begin(name, 0), zip.track(raw, raw), zip.end());
       }
       // Zeros deflate to almost nothing, so the file stays small while each part inflates to 200 MiB
-      const big = new Uint8Array(200 * 1024 * 1024);
+      const big = new Uint8Array(1024 * 1024);
       const packed = deflateRawSync(big);
       for (let n = 1; n <= 3; n++) out.push(zip.begin(`xl/worksheets/sheet${n}.xml`, 8), zip.track(big, packed), zip.end());
       out.push(zip.finish());
@@ -875,12 +896,12 @@ describe('export and import review fixes', () => {
         at += p.length;
       }
       // Each part is under the per-part cap. Together they pass the total.
-      await expect(importFromXlsx(all)).rejects.toThrow(/parts are too large/);
+      await withLimits({ totalBytes: 2 * 1024 * 1024 }, () => expect(importFromXlsx(all)).rejects.toThrow(/parts are too large/));
     });
 
-    it('rejects a single part past 256 MiB', async () => {
+    it('rejects a single part past the part limit', async () => {
       const zip = new ZipStreamWriter();
-      const big = new Uint8Array(257 * 1024 * 1024);
+      const big = new Uint8Array(2 * 1024 * 1024);
       const out = [zip.begin('xl/workbook.xml', 8), zip.track(big, deflateRawSync(big)), zip.end(), zip.finish()];
       const all = new Uint8Array(out.reduce((n, p) => n + p.length, 0));
       let at = 0;
@@ -888,7 +909,7 @@ describe('export and import review fixes', () => {
         all.set(p, at);
         at += p.length;
       }
-      await expect(importFromXlsx(all)).rejects.toThrow(/too large to read/);
+      await withLimits({ partBytes: 1024 * 1024 }, () => expect(importFromXlsx(all)).rejects.toThrow(/too large to read/));
     });
   });
 
