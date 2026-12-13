@@ -278,7 +278,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     if (asked.has(name)) return;
     asked.add(name);
     void lateLoad(name).then((ok) => {
-      if (!ok || destroyed || (name !== 'slow' && name !== 'pinned' && name !== 'features' && name !== 'blocks')) return;
+      if (!ok || destroyed || (name !== 'slow' && name !== 'pinned' && name !== 'features' && name !== 'blocks' && name !== 'zoom')) return;
       mark(Dirty.DATA | Dirty.ROWS);
       paintSoon();
     });
@@ -387,20 +387,25 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       const layout = layoutOf();
       const virt = engine.getVirtualizer();
       const rowCount = state.visibleRows.length;
-      const bodyHeight = Math.max(0, size.height - headerHeight - bottomHeight);
+      let bodyHeight = Math.max(0, size.height - headerHeight - bottomHeight);
       const total = rowCount === 0 ? 0 : virt.getRowOffset(rowCount - 1) + virt.getRowHeight(rowCount - 1);
       let scale = computeRowScale(total, bodyHeight, scrollTop, opts.zoom);
       // Zooming can change how the scroll bar maps onto the rows, so the rows are put back where they were. A part does it, as the first zoom asks for it.
       if (lastZoom !== opts.zoom) {
-        lastZoom = opts.zoom;
         const Z = late.zoom;
         if (Z) {
+          lastZoom = opts.zoom;
+          // The zoom is put on the host now, so the window on the rows is measured at its new size, which the rows are kept in place for
+          host.style.zoom = opts.zoom !== 1 ? String(opts.zoom) : '';
+          readSize();
+          readChrome();
+          bodyHeight = Math.max(0, size.height - headerHeight - bottomHeight);
           const back = Z.restore(host, headerHeight + bottomHeight, total, bodyHeight, opts.zoom, scale, lastVirtualTop, computeRowScale);
           scrollTop = back.scrollTop;
           scale = back.scale;
         } else {
+          // The zoom stays unseen, and the position kept, until the part has loaded and puts the rows back
           askLate('zoom');
-          lastVirtualTop = scale.virtualTop;
         }
       } else lastVirtualTop = scale.virtualTop;
       const range = virt.computeViewport(scale.virtualTop, 0, bodyHeight || 1, size.width).rowRange;
