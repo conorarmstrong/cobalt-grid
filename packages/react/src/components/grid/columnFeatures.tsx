@@ -55,7 +55,9 @@ export function ColumnFeatures<T>({
 
   const capped = caps.left !== undefined || caps.right !== undefined;
   // The header the handles are drawn into. It is there once the grid has drawn.
-  const host = rootRef.current?.querySelector<HTMLElement>('.cg-header') ?? null;
+  // With the shared body the header is the view's, and what React adds goes into the host the view keeps for it
+  const header = rootRef.current?.querySelector<HTMLElement>('.cg-header') ?? null;
+  const host = header?.querySelector<HTMLElement>(':scope > [data-cg-header-slot]') ?? header;
   const over = pinnedOverflow(layout);
   const splitter = (side: PinnedSide) => {
     const left = side === 'left';
@@ -65,7 +67,7 @@ export function ColumnFeatures<T>({
         size={left ? layout.leftWidth : layout.rightWidth}
         offset={left ? layout.leading : layout.trailing}
         total={left ? layout.leftWidth + over.left : layout.rightWidth + over.right}
-        height={host?.offsetHeight ?? 0}
+        height={header?.offsetHeight ?? 0}
         collapsed={Boolean(pinned.areas[side]?.collapsed)}
         rtl={rtl}
         t={t}

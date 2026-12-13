@@ -152,14 +152,6 @@
         "selection-tools.test.tsx": 11
       }
     },
-    "columnFeatures": {
-      "step": 5,
-      "needs": "responsive columns and pinned area widths",
-      "tests": 10,
-      "files": {
-        "p3-columns-c.test.tsx": 10
-      }
-    },
     "wrapText": {
       "step": 5,
       "needs": "wrapped cells",
