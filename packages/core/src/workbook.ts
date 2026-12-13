@@ -157,6 +157,7 @@ export class Workbook {
   constructor(options: WorkbookOptions = {}) {
     const inits = options.sheets && options.sheets.length > 0 ? options.sheets : [{}];
     for (const init of inits) this.#list.push(this.#createSheet(init, this.#list));
+    this.#rebindForeign();
     const wanted = options.activeSheetId;
     this.#activeId = wanted && this.#list.some((s) => s.id === wanted) ? wanted : this.#list[0].id;
   }
@@ -218,6 +219,7 @@ export class Workbook {
     const sheet = this.#createSheet(init, this.#list);
     const at = Math.max(0, Math.min(index, this.#list.length));
     this.#list = [...this.#list.slice(0, at), sheet, ...this.#list.slice(at)];
+    this.#rebindForeign();
     this.#activeId = sheet.id;
     this.#emit({ type: 'add', sheetId: sheet.id });
     return sheet;
@@ -235,6 +237,7 @@ export class Workbook {
     this.#seenVersion.delete(id);
     if (this.#activeId === id) this.#activeId = (this.#list[at] ?? this.#list[at - 1]).id;
     this.#rewriteFormulas((name) => (sheetNameKey(name) === key ? null : undefined));
+    this.#rebindForeign();
     this.#emit({ type: 'remove', sheetId: id });
   }
 
@@ -247,6 +250,7 @@ export class Workbook {
     const oldKey = sheetNameKey(old.name);
     this.#list = this.#list.map((s) => (s.id === id ? { ...s, name } : s));
     this.#rewriteFormulas((ref) => (sheetNameKey(ref) === oldKey ? name : undefined));
+    this.#rebindForeign();
     this.#emit({ type: 'rename', sheetId: id });
   }
 
@@ -266,6 +270,7 @@ export class Workbook {
       this.#list
     );
     this.#list = [...this.#list.slice(0, at + 1), copy, ...this.#list.slice(at + 1)];
+    this.#rebindForeign();
     this.#activeId = copy.id;
     this.#emit({ type: 'add', sheetId: copy.id });
     return copy;
@@ -423,6 +428,13 @@ export class Workbook {
     engine.registerPipelineHook(createEnterprisePipelineHook<Rec>());
     // Bind the formulas now, so a row added above them later cannot shift what they read
     const formulas = new StableFormulaSheet<Rec>();
+    formulas.setForeignResolver((name) => {
+      const target = this.getSheetByName(name);
+      if (!target || target.id === id) return undefined;
+      const now = target.engine.getState();
+      target.formulas.setData(now.rawRows, now.columns);
+      return target.formulas.dataLayout();
+    });
     const first = engine.getState();
     formulas.setData(first.rawRows, first.columns);
     formulas.bindLoaded(first.rawRows);
@@ -449,6 +461,18 @@ export class Workbook {
       frozenRows: Math.max(0, Math.floor(init.frozenRows ?? 0)),
       frozenColumns: Math.max(0, Math.floor(init.frozenColumns ?? 0)),
     };
+  }
+
+  /**
+   * Binds every reference to another sheet to that sheet's row and column keys, now that the sheets
+   * it names are known. A reference that names no sheet stays text until a sheet takes the name.
+   */
+  #rebindForeign(): void {
+    for (const sheet of this.#list) {
+      sheet.formulas.refreshForeign();
+      const rows = sheet.engine.getState().rawRows.filter((r) => this.#rowSheetRefs(r).length > 0);
+      if (rows.length > 0) sheet.formulas.bindLoaded(rows);
+    }
   }
 
   #nameAmong(base: string, existing: readonly WorkbookSheet[], ignoreId?: string): string {
@@ -617,7 +641,7 @@ function inferType(values: unknown[]): CellDataType {
  * Reads an `.xlsx` file into a workbook. Sheet order and names are kept. Formulas stay
  * formulas. Column types are inferred from the values: number, boolean, date or text.
  * The file does not tell the importer about currency or percent formats, so those columns
- * come back as `number`.
+ * come back as `number`. Rows frozen under the header by a frozen pane become `frozenRows`.
  */
 export async function workbookFromXlsx(
   input: Uint8Array | ArrayBuffer,
@@ -635,6 +659,7 @@ export async function workbookFromXlsx(
         editable: true,
       })),
       rows: s.rows,
+      frozenRows: s.frozenRows,
     })),
   });
 }
@@ -646,7 +671,7 @@ export function workbookToXlsxBytes(
 ): Uint8Array {
   const sheets: XlsxSheet<Rec>[] = workbook.sheets.map((s) => {
     // A1 text in data order, never the bound form a sheet keeps
-    return { name: s.name, rows: workbook.rowsAsText(s), columns: s.engine.getState().columns, formulas: options.formulas };
+    return { name: s.name, rows: workbook.rowsAsText(s), columns: s.engine.getState().columns, formulas: options.formulas, freezeRows: s.frozenRows };
   });
   return exportWorkbookToXlsxBytes(sheets, options);
 }

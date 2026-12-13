@@ -21,7 +21,7 @@ export interface SheetReference {
 
 // A string literal is matched first so that text inside quotes is never read as a reference.
 const REF_RE =
-  /"(?:[^"]|"")*"|(?<![A-Za-z0-9_.$'])(?:(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(?!=))?(?:(\$?[A-Za-z]{1,3}):(\$?[A-Za-z]{1,3})|(\$?\d+):(\$?\d+)|(\$?[A-Za-z]{1,3}\$?\d+)(?::(\$?[A-Za-z]{1,3}\$?\d+))?)(?![A-Za-z0-9_.]|\s*\()/g;
+  /"(?:[^"]|"")*"|(?<![A-Za-z0-9_.$'])(?:(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(?!=))?(?:(\$?[A-Za-z]{1,3}):(\$?[A-Za-z]{1,3})|(\$?\d+):(\$?\d+)|(\$?[A-Za-z]{1,3}\$?\d+)(?::(\$?[A-Za-z]{1,3}\$?\d+))?)(?![A-Za-z0-9_.]|\s*\()|(?<![A-Za-z0-9_.$'])(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(\[\$?[^|\]]*\|\$?[^\]]*\])(?::(\[\$?[^|\]]*\|\$?[^\]]*\]))?/g;
 
 /** Every cell or range reference in a formula, with or without a sheet prefix */
 export function scanReferences(formula: string): SheetReference[] {
@@ -30,10 +30,11 @@ export function scanReferences(formula: string): SheetReference[] {
   const re = new RegExp(REF_RE.source, 'g');
   let m: RegExpExecArray | null;
   while ((m = re.exec(formula)) !== null) {
-    const from = m[3] ?? m[5] ?? m[7];
+    const from = m[3] ?? m[5] ?? m[7] ?? m[11];
     if (from === undefined) continue; // a string literal
-    const quoted = m[1];
-    const bare = m[2];
+    // A reference bound to row and column keys carries its sheet in groups 9 and 10
+    const quoted = m[1] ?? m[9];
+    const bare = m[2] ?? m[10];
     const sheet = quoted !== undefined ? quoted.replace(/''/g, "'") : bare;
     const prefixLen = quoted !== undefined ? quoted.length + 3 : bare !== undefined ? bare.length + 1 : 0;
     out.push({
@@ -42,7 +43,7 @@ export function scanReferences(formula: string): SheetReference[] {
       sheet,
       prefixEnd: m.index + prefixLen,
       from,
-      to: m[4] ?? m[6] ?? m[8],
+      to: m[4] ?? m[6] ?? m[8] ?? m[12],
     });
   }
   return out;
