@@ -15,6 +15,7 @@ import {
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
 import type { CellAddress } from '@cobalt-grid/core';
 import type { FormulaPreview } from '../../hooks/useCobaltGrid.js';
+export * from './formulaEntry.js';
 import type { FormulaAssistProps, FormulaPreviewProps } from './formulaPoint.js';
 
 // The lazy part of formula editing: suggestions while a name is typed, the arguments of the

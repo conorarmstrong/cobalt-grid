@@ -67,7 +67,8 @@ import {
   type ProcessPasteParams,
 } from '../components/grid/clipboardHooks.js';
 import type { FillOperationParams } from '../components/grid/fillRules.js';
-import { fillPart } from '../components/lazyParts.js';
+import { fillPart, formulaAssistPart } from '../components/lazyParts.js';
+import type { FormulaEntryContext } from '../components/grid/formulaEntry.js';
 import { normalizeRect } from '../components/grid/layout.js';
 import {
   applyChangeGate,
@@ -753,53 +754,28 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const invalidEditsRef = useRef(options.invalidEdits);
   invalidEditsRef.current = options.invalidEdits;
 
+  // Reading and working out typed formulas lives in the formula help part. Without it a formula is not read, and the check is only `validateFormula`.
+  const entryRef = useRef<FormulaEntryContext<T>>(null as unknown as FormulaEntryContext<T>);
+  entryRef.current = { formulaEngine, engine, sheet, provider, stable, options };
+  const formulaProblem = useCallback(
+    (text: string, row: GridRow<T>, col: ColumnDef<T>) => formulaAssistPart.get()?.entryProblem(entryRef.current, text, row, col) ?? null,
+    []
+  );
+  const previewFormula = useCallback(
+    (text: string, at: CellAddress | null) => formulaAssistPart.get()?.entryPreview(entryRef.current, text, at) ?? null,
+    []
+  );
+  const checksFormulas = options.invalidEdits && options.invalidEdits !== 'keep';
+  useEffect(() => {
+    if (checksFormulas) formulaAssistPart.request();
+  }, [checksFormulas]);
+
   /**
    * THE GATE. Every change a user makes goes through here before it is written: the editor, formula
    * bar, toggle, paste, cut, clear, fill, undo, redo and row edit. It runs `onBeforeCellChange`, then
    * the `invalidEdits` mode, and says which cells may be written, which were refused and which were
    * held back as invalid.
    */
-  const validateFormulaRef = useRef(options.validateFormula);
-  validateFormulaRef.current = options.validateFormula;
-  const formulaProblemRef = useRef(options.formulaProblemMessage);
-  formulaProblemRef.current = options.formulaProblemMessage;
-
-  /** Reads typed formula text, and works it out as if `col` held it in `row`. Null until formulas have loaded or when the cell takes none. */
-  const probeFormula = useCallback(
-    (text: string, row: GridRow<T> | undefined, col: ColumnDef<T> | undefined, evaluate: boolean): FormulaPreview | null => {
-      if (!formulaEngine || !row || !col || options.enableFormulas === false || col.formulas === false || !text.startsWith('=')) return null;
-      // Positional references are read against the view, where the cell has no place of its own
-      if (!stable) return formulaEngine.probe(text, provider, undefined, evaluate);
-      const s = engine.getState();
-      sheet.setData(s.rawRows, s.columns);
-      sheet.setView(s.visibleRows, s.visibleColumns);
-      return sheet.probe(text, row, col, evaluate);
-    },
-    [engine, formulaEngine, options.enableFormulas, provider, sheet, stable]
-  );
-  const previewFormula = useCallback(
-    (text: string, at: CellAddress | null) => (at ? probeFormula(text, state.visibleRows[at.rowIndex], state.visibleColumns[at.colIndex], true) : null),
-    [probeFormula, state.visibleRows, state.visibleColumns]
-  );
-
-  /** The reason typed formula text is invalid, or null. Reading it needs the formula code, so before that only `validateFormula` speaks. */
-  const formulaProblem = useCallback(
-    (text: string, row: GridRow<T>, col: ColumnDef<T>): string | null => {
-      const say = (detail: string) => formulaProblemRef.current?.(detail) ?? createTranslator()('formulaProblem', { detail }).trim();
-      const read = probeFormula(text, row, col, false);
-      if (read && !read.ok) return say(read.message);
-      let answer: string | false | null | void;
-      try {
-        answer = validateFormulaRef.current?.({ formula: text, row, column: col });
-      } catch {
-        // A check that throws cannot be trusted to have allowed this
-        answer = false;
-      }
-      return answer === false || answer === '' ? say('') : typeof answer === 'string' ? answer : null;
-    },
-    [probeFormula]
-  );
-
   const flowGate = flow.gate;
   const gateCellChanges = useCallback(
     <E extends PendingCellEdit<T>>(edits: E[], source: CellChangeSource, send = true) => {

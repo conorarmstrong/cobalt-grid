@@ -2994,7 +2994,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               }
             }}
           />
-          {formulaBarValue.startsWith('=') && props.enableFormulas !== false && (
+          {formulaBarValue.startsWith('=') && (
             <LazyFormulaPreview text={formulaBarValue} at={state.activeCell} run={hook.previewFormula} t={t} />
           )}
         </div>
