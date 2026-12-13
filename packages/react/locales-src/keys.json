@@ -598,7 +598,10 @@
     "chatEmpty",
     "chatError",
     "chatYou",
-    "chatAssistant"
+    "chatAssistant",
+    "propertyName",
+    "propertyValue",
+    "chartAuto"
   ],
   "element": {
     "keys": [

@@ -2,6 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CellMutation, GridRow } from '@cobalt-grid/core';
 import type { CobaltGrid as CobaltGridComponent, CobaltGridProps } from './CobaltGrid.js';
 import type { CellEditorParams, CellRendererParams, CobaltGridColumn } from './grid/GridRow.js';
+import { sameStrings, useValueStateLazy } from '../hooks/useValueStateLazy.js';
+import { addLocaleText, createTranslator, useLocaleText } from './grid/locale.js';
+import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
+
+// The heads of the two columns are words the grid itself does not show, so this part brings them
+addLocaleText(LAZY_LOCALE_TEXT);
 
 /** What kind of value a property holds, which picks its editor. */
 export type PropertyType = 'text' | 'number' | 'boolean' | 'select' | 'date' | 'color' | 'longText';
@@ -53,12 +59,12 @@ export interface PropertyGridProps
   onChange?: (next: Record<string, unknown>, change: PropertyChange) => void;
   /** Nothing can be edited */
   readOnly?: boolean;
-  /** The heads of the two columns. Default `Property` and `Value`. */
+  /** The heads of the two columns. Default `Property` and `Value`, in the language of `localeText`. */
   nameTitle?: string;
   valueTitle?: string;
   /** Leave out the row of column heads */
   hideHeader?: boolean;
-  /** Categories that start closed */
+  /** Categories that are closed. Set on mount and again when the list changes. The user can open and close them between. */
   collapsedCategories?: string[];
   /** The width of the name column. Default 220. */
   nameWidth?: number;
@@ -202,7 +208,7 @@ function PropertyValue({ value, row }: CellRendererParams<Row>): React.ReactElem
   const type = row.data.__type as PropertyType;
   if (type === 'boolean' && !spec.format) {
     return (
-      <span role="checkbox" aria-checked={Boolean(value)} aria-readonly="true">
+      <span role="checkbox" aria-checked={Boolean(value)} aria-readonly="true" aria-label={String(row.data.name ?? row.data.key ?? '')}>
         {value ? '☑' : '☐'}
       </span>
     );
@@ -223,8 +229,13 @@ function PropertyValue({ value, row }: CellRendererParams<Row>): React.ReactElem
  * The code of `PropertyGrid`. It loads the first time a property grid shows, with the grid it is built on.
  */
 /** The grid is given, not imported, so this part is not tied to the first load by it. */
-export function PropertyGridView({ grid: CobaltGrid, object, schema, onChange, readOnly, nameTitle = 'Property', valueTitle = 'Value', hideHeader, collapsedCategories, nameWidth = 220, ...gridProps }: PropertyGridProps & { grid: typeof CobaltGridComponent }): React.ReactElement {
-  const [closed, setClosed] = useState<Set<string>>(() => new Set(collapsedCategories));
+export function PropertyGridView({ grid: CobaltGrid, object, schema, onChange, readOnly, nameTitle, valueTitle, hideHeader, collapsedCategories, nameWidth = 220, ...gridProps }: PropertyGridProps & { grid: typeof CobaltGridComponent }): React.ReactElement {
+  const pack = useLocaleText(gridProps.localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
+  const nameHead = nameTitle ?? t('propertyName');
+  const valueHead = valueTitle ?? t('propertyValue');
+  const [shut, setShut] = useValueStateLazy<string[]>(collapsedCategories, [], false, sameStrings);
+  const closed = useMemo(() => new Set(shut), [shut]);
   const specs = useMemo<PropertySchema>(() => schema ?? Object.fromEntries(Object.keys(object).map((k) => [k, {}])), [schema, object]);
   const objectRef = useRef(object);
   objectRef.current = object;
@@ -257,7 +268,7 @@ export function PropertyGridView({ grid: CobaltGrid, object, schema, onChange, r
     () => [
       {
         key: 'name',
-        title: nameTitle,
+        title: nameHead,
         width: nameWidth,
         sortable: false,
         resizable: true,
@@ -266,7 +277,7 @@ export function PropertyGridView({ grid: CobaltGrid, object, schema, onChange, r
       },
       {
         key: 'value',
-        title: valueTitle,
+        title: valueHead,
         width: 260,
         flex: 1,
         sortable: false,
@@ -276,7 +287,7 @@ export function PropertyGridView({ grid: CobaltGrid, object, schema, onChange, r
         valueFormatter: (value, row) => (row.data.__spec ? shown(row.data.__spec as PropertySpec, row.data.__type as PropertyType, value) : ''),
       },
     ],
-    [nameTitle, valueTitle, nameWidth]
+    [nameHead, valueHead, nameWidth]
   );
 
   const changed = (changes: CellMutation[]) => {
@@ -289,12 +300,7 @@ export function PropertyGridView({ grid: CobaltGrid, object, schema, onChange, r
     }
   };
 
-  const toggle = (cat: string) =>
-    setClosed((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(cat)) next.add(cat);
-      return next;
-    });
+  const toggle = (cat: string) => setShut(closed.has(cat) ? shut.filter((c) => c !== cat) : [...shut, cat]);
 
   return (
     <CobaltGrid<Row>

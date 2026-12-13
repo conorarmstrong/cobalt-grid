@@ -439,4 +439,7 @@ export const itLazy: Readonly<Record<string, string>> = {
   chatError: 'L’assistente non ha potuto rispondere: {message}',
   chatYou: 'Tu',
   chatAssistant: 'Assistente',
+  propertyName: 'Proprietà',
+  propertyValue: 'Valore',
+  chartAuto: 'auto',
 };

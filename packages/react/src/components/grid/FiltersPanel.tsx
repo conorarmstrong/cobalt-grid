@@ -5,13 +5,13 @@ import { filterSummary as summary } from './filterOps.js';
 import { FilterExpressionBox, SavedFilters, type SavedFiltersOptions } from './filterTools.js';
 import { FilterPanel } from './Menus.js';
 import { SearchBox } from './columnPanelParts.js';
-import { createTranslator, type LocaleText, useLocaleText } from './locale.js';
+import { createTranslator, type LocalePack, type LocaleCode, useLocaleText } from './locale.js';
 
 export interface FiltersPanelProps<T> {
   /** The engine whose filters are shown and edited. */
   engine: GridEngine<T>;
   /** Words for the labels, as the grid's `localeText`. */
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
   /** BCP 47 locale for numbers and dates. */
   locale?: string;
   className?: string;

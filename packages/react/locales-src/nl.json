@@ -595,5 +595,8 @@
   "chatError": "De assistent kon niet antwoorden: {message}",
   "chatYou": "U",
   "chatAssistant": "Assistent",
-  "chartBins": "Klassen"
+  "chartBins": "Klassen",
+  "propertyName": "Eigenschap",
+  "propertyValue": "Waarde",
+  "chartAuto": "auto"
 }

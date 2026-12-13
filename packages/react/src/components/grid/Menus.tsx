@@ -56,6 +56,10 @@ export interface PopoverProps {
   label?: string;
   /** Called on close when focus should go back to the grid. A focused toolbar button is preferred. */
   returnFocus?: () => void;
+  /** Leave focus where it is when the popover opens. For a popover the pointer opened. */
+  keepFocus?: boolean;
+  /** The pointer came onto or left the popover */
+  onPointerOver?: (over: boolean) => void;
 }
 
 /**
@@ -74,6 +78,8 @@ export const Popover: React.FC<PopoverProps> = ({
   children,
   label,
   returnFocus,
+  keepFocus,
+  onPointerOver,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const returnFocusRef = useRef(returnFocus);
@@ -116,13 +122,13 @@ export const Popover: React.FC<PopoverProps> = ({
   // Move focus in once the popover is visible. A hidden element cannot take focus.
   useEffect(() => {
     const el = ref.current;
-    if (!pos.ready || !el || el.contains(document.activeElement)) return;
+    if (keepFocus || !pos.ready || !el || el.contains(document.activeElement)) return;
     const target =
       el.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)') ??
       el.querySelector<HTMLElement>('input:not([type="checkbox"]):not(:disabled), select:not(:disabled)') ??
       el.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)');
     target?.focus({ preventScroll: true });
-  }, [pos.ready]);
+  }, [pos.ready, keepFocus]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -161,6 +167,8 @@ export const Popover: React.FC<PopoverProps> = ({
         className={`cg-popover${className ? ` ${className}` : ''}`}
         style={{ left: pos.left, top: pos.top, visibility: pos.ready ? 'visible' : 'hidden' }}
         onContextMenu={(e) => e.preventDefault()}
+        onMouseEnter={onPointerOver ? () => onPointerOver(true) : undefined}
+        onMouseLeave={onPointerOver ? () => onPointerOver(false) : undefined}
       >
         {children}
       </div>

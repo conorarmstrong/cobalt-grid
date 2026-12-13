@@ -181,6 +181,16 @@ describe('time axis', () => {
   });
 });
 
+describe('standalone chart language', () => {
+  it('takes a language code in localeText and loads the pack', async () => {
+    const el = await mount(<IntegratedChart data={[{ label: 'A', value: 1, key: 'a' }]} type="bar" localeText="de" />);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent === 'Als Bild laden')).toBe(true);
+  });
+});
+
 describe('chart clicks', () => {
   it('reports a click and the datum, and shows the clear control', async () => {
     const onPointClick = vi.fn();

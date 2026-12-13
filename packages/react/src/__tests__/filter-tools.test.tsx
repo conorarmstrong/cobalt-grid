@@ -142,6 +142,21 @@ describe('SavedFilters', () => {
     expect(qa(c, '.cg-saved-name')).toHaveLength(1);
   });
 
+  it('with value alone, applies it on mount and on change and lets the user edit between', () => {
+    const e = make();
+    const mk = (name: string): SavedFilter[] => [{ name, filters: [{ colKey: 'qty', operator: 'lt', value: 25 }], compoundFilter: null, quickSearch: '' }];
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    live.push({ root, container });
+    act(() => root.render(<SavedFilters engine={e} value={mk('One')} />));
+    expect(qa(container, '.cg-saved-name').map((x) => x.textContent)).toEqual(['One']);
+    click(btn(container, 'Delete One'));
+    expect(qa(container, '.cg-saved-name')).toHaveLength(0);
+    act(() => root.render(<SavedFilters engine={e} value={mk('Two')} />));
+    expect(qa(container, '.cg-saved-name').map((x) => x.textContent)).toEqual(['Two']);
+  });
+
   it('shows in the filters panel on request', () => {
     const c = show(<FiltersPanel engine={make()} savedFilters />);
     expect(c.textContent).toContain('Saved filters');

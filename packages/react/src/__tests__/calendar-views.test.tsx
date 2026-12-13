@@ -140,6 +140,24 @@ describe('moving and resizing', () => {
     expect(ev('d').dataset.eventStart).toBe('2026-12-08T14:30');
     mouse(window, 'pointerup', { clientX: 100, clientY: 100 + SLOT });
   });
+  it('drops a drag the browser cancels, without a change', async () => {
+    const onEditItem = await setup();
+    mouse(ev('d'), 'pointerdown', { clientX: 100, clientY: 100 });
+    mouse(window, 'pointermove', { clientX: 100, clientY: 100 + SLOT });
+    mouse(window, 'pointercancel', { clientX: 100, clientY: 100 + SLOT });
+    expect(ev('d').dataset.eventStart).toBe('2026-12-08T14:00');
+    mouse(window, 'pointerup', { clientX: 100, clientY: 100 + SLOT });
+    expect(onEditItem).not.toHaveBeenCalled();
+  });
+  it('takes the window listeners away when it unmounts mid-drag', async () => {
+    const onEditItem = await setup();
+    mouse(ev('d'), 'pointerdown', { clientX: 100, clientY: 100 });
+    mouse(window, 'pointermove', { clientX: 100, clientY: 100 + SLOT });
+    await act(async () => root!.unmount());
+    root = null;
+    mouse(window, 'pointerup', { clientX: 100, clientY: 100 + SLOT });
+    expect(onEditItem).not.toHaveBeenCalled();
+  });
   it('moves to another day when dragged to another column', async () => {
     const onEditItem = await setup();
     const rect = (i: number) => ({ left: i * 100, right: i * 100 + 100, width: 100, top: 0, bottom: 0, height: 0, x: i * 100, y: 0, toJSON: () => ({}) });

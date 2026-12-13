@@ -297,6 +297,7 @@ describe('pop-ups', () => {
     await wait(30);
     expect(popup()?.textContent).toBe('y!');
     act(() => void q(m.container, '.cg-viewport')!.dispatchEvent(new MouseEvent('mouseleave')));
+    await wait(250);
     expect(popup()).toBeNull();
   });
 
@@ -325,6 +326,50 @@ describe('pop-ups', () => {
     expect(popup()?.textContent).toBe('hi');
     key(document.body, 'Escape');
     expect(popup()).toBeNull();
+  });
+
+  it('a hover pop-up stays while the pointer is on it and goes when the pointer leaves it', async () => {
+    await act(async () => preload('extras' as never));
+    const m = mount({ popups: { delay: 10, cell: (p) => (p.column.key === 'a' ? <button className="tip">{String(p.value)}</button> : null) } });
+    await act(async () => {});
+    over(q(m.container, '.cg-body [data-ri="1"] [data-ci="0"]') as HTMLElement);
+    await wait(30);
+    expect(popup()).not.toBeNull();
+    act(() => void q(m.container, '.cg-viewport')!.dispatchEvent(new MouseEvent('mouseleave')));
+    act(() => void popup()!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+    await wait(250);
+    expect(popup()).not.toBeNull();
+    act(() => void popup()!.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })));
+    await wait(250);
+    expect(popup()).toBeNull();
+  });
+
+  it('a hover pop-up does not take focus', async () => {
+    await act(async () => preload('extras' as never));
+    const m = mount({ popups: { delay: 10, cell: (p) => (p.column.key === 'a' ? <button className="tip">{String(p.value)}</button> : null) } });
+    await act(async () => {});
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+    over(q(m.container, '.cg-body [data-ri="1"] [data-ci="0"]') as HTMLElement);
+    await wait(30);
+    expect(popup()).not.toBeNull();
+    expect(document.activeElement).toBe(input);
+    input.remove();
+  });
+
+  it('closing a hover pop-up leaves a popup that api.showPopup asked for', async () => {
+    await act(async () => preload('extras' as never));
+    const m = mount({ popups: { delay: 10, cell: (p) => (p.column.key === 'a' ? <b className="tip">{String(p.value)}</b> : null) } });
+    await act(async () => {});
+    act(() => m.api.showPopup({ x: 20, y: 30 }, <span className="asked">asked</span>));
+    await act(async () => {});
+    over(q(m.container, '.cg-body [data-ri="1"] [data-ci="0"]') as HTMLElement);
+    await wait(30);
+    expect(document.querySelectorAll('.cg-popup')).toHaveLength(2);
+    act(() => void q(m.container, '.cg-viewport')!.dispatchEvent(new Event('scroll')));
+    expect(document.querySelectorAll('.cg-popup')).toHaveLength(1);
+    expect(popup()?.textContent).toBe('asked');
   });
 
   it('api.showPopup opens under an element or at a point, and hidePopup closes it', async () => {

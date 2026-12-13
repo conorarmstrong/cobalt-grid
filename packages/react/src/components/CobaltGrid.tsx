@@ -2084,7 +2084,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const persistRef = useRef(persistState);
   persistRef.current = persistState;
   const clearSavedState = () => panelsPart.get()?.clearSaved(persistRef.current);
-    const toolbarItemList = toolbarItems ?? defaultToolbarItems(enableFullScreen);
+  const toolbarItemList = toolbarItems ?? defaultToolbarItems(enableFullScreen);
   const statusItemList: StatusBarItem<T>[] = statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS;
   const live = useRef({ fullScreen, sideBar: sideBarControl, clearSavedState });
   live.current = { fullScreen, sideBar: sideBarControl, clearSavedState };
@@ -2198,7 +2198,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       addColumn: (options?: AddColumnOptions) => columnsPart.load().then((m) => m.addColumn(engine, options)),
       duplicateColumn: (colKey: ColumnKey, options?: DuplicateColumnOptions) => columnsPart.load().then((m) => m.duplicateColumn(engine, colKey, options)),
       removeColumn: (colKey: ColumnKey) => columnsPart.load().then((m) => m.removeColumn(engine, colKey)),
-      setPinnedArea: (side: 'left' | 'right', change: { width?: number | null; collapsed?: boolean }) => columnsPart.get()?.setPinnedArea(engine, side, change),
+      setPinnedArea: (side: 'left' | 'right', change: { width?: number | null; collapsed?: boolean }) => {
+        const part = columnsPart.get();
+        if (part) part.setPinnedArea(engine, side, change);
+        else void columnsPart.load().then((m) => m.setPinnedArea(engine, side, change));
+      },
       fitColumns: (mode?: 'width' | 'content') => {
         if ((mode ?? engine.getFitColumns() ?? 'width') === 'width') engine.fitColumnsToWidth();
         else autoSizeColumns(undefined, true);
@@ -2368,7 +2372,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const col = stateRef.current.activeCell?.colIndex ?? 0;
       if (idx >= 0) selectCell(idx, col);
     },
-   }, extras);
+  }, extras);
   const draggingColumn = useRef<string | null>(null);
 
   const rowCtx = useRef<RowContext<T>>({} as RowContext<T>).current;
@@ -2407,7 +2411,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.renderGroupRowFull = renderGroupRow;
   rowCtx.renderExpandIcon = renderExpandIcon;
   rowCtx.renderDetailRow =
-    hints?.detail ?? renderDetailRow ?? (detailGrid ? (row) => detailGridPanel(detailGrid, row, CobaltGrid) : undefined);
+    hints?.detail ?? renderDetailRow ?? (detailGrid ? (row) => detailGridPanel(detailGrid, row, CobaltGrid, engine) : undefined);
   rowCtx.renderLoadingCell = renderLoadingCell;
   rowCtx.context = context;
   rowCtx.treeEnabled = state.treeData.enabled;
@@ -3472,7 +3476,17 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
     >
       {(props.titleBar || props.popups || props.emptyAreaMenu || props.scrollAxisLock || props.alwaysShowScrollbars || props.onPivotChanged || popupRequest) && (
-        <Suspense fallback={props.titleBar ? <div className="cg-titlebar" aria-hidden="true" /> : null}>
+        <Suspense
+          fallback={
+            props.titleBar ? (
+              <div className="cg-titlebar">
+                <div className="cg-titlebar-text">
+                  <div className="cg-titlebar-title">{props.titleBar.title}</div>
+                </div>
+              </div>
+            ) : null
+          }
+        >
           <LazyExtras
             grid={props as ExtrasProps<unknown>['grid']}
             api={api as CobaltGridApi<unknown>}
@@ -3713,7 +3727,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               )}
             </div>
           )}
-          {sheet.lib && props.overlays?.length ? <sheet.lib.AnchoredOverlays<T> overlays={props.overlays} rows={state.visibleRows} columns={state.visibleColumns} /> : null}
+          {sheet.lib && props.overlays?.length ? <sheet.lib.AnchoredOverlays<T> overlays={props.overlays} rows={state.visibleRows} columns={state.visibleColumns} layout={layout} rowRange={rowRange} /> : null}
         </div>
         {sideBarEnd}
         {ex?.main}

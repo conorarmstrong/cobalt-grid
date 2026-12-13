@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CobaltGrid, type CobaltGridColumn } from '../components/CobaltGrid.js';
 import { createTheme, type CobaltTheme, type CreateThemeOptions, type ThemeDensity } from './createTheme.js';
 import { ICON_SET_NAMES, type IconSetName } from './iconSets.js';
@@ -115,6 +115,7 @@ export default function ThemeDesignerView({ initial, rows, columns, height = 380
   const [opts, setOpts] = useState<CreateThemeOptions>({ base: 'obsidian', ...initial, tokens: undefined });
   const [overrides, setOverrides] = useState<Partial<ThemeTokens>>(initial?.tokens ?? {});
   const [grid, setGrid] = useState<DesignerGridOptions>(GRID_DEFAULTS);
+  const uid = useId();
   const [tab, setTab] = useState<Tab>('theme');
   const [format, setFormat] = useState<Format>('css');
   const [importText, setImportText] = useState('');
@@ -170,11 +171,15 @@ export default function ThemeDesignerView({ initial, rows, columns, height = 380
   }, [tab, format, theme, options]);
 
   const copy = (id: string, text: string) => {
-    void navigator.clipboard?.writeText(text).then(() => {
-      setCopied(id);
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCopied(''), 1500);
-    });
+    void navigator.clipboard
+      ?.writeText(text)
+      .then(() => {
+        setCopied(id);
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => setCopied(''), 1500);
+      })
+      // A refused write (no permission, no focus) leaves the button as it was
+      .catch(() => undefined);
   };
 
   const runImport = () => {
@@ -235,6 +240,17 @@ export default function ThemeDesignerView({ initial, rows, columns, height = 380
     ['grid', 'Grid'],
     ['export', 'Export'],
   ];
+  const tabId = (id: Tab) => `${uid}-tab-${id}`;
+  const panelId = (id: Tab) => `${uid}-panel-${id}`;
+  const onTabKey = (e: React.KeyboardEvent) => {
+    const at = tabs.findIndex(([id]) => id === tab);
+    const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length][0];
+    setTab(next);
+    document.getElementById(tabId(next))?.focus();
+  };
 
   return (
     <div className={className} style={{ ...ui.root, ...style }}>
@@ -276,16 +292,26 @@ export default function ThemeDesignerView({ initial, rows, columns, height = 380
         </div>
 
         <div style={{ ...ui.panel, maxHeight: height + 160, overflowY: 'auto' }}>
-          <div role="tablist" aria-label="Designer" style={{ ...ui.bar, marginBottom: 10 }}>
+          <div role="tablist" aria-label="Designer" style={{ ...ui.bar, marginBottom: 10 }} onKeyDown={onTabKey}>
             {tabs.map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={tab === id} style={ui.btn(tab === id)} onClick={() => setTab(id)}>
+              <button
+                key={id}
+                id={tabId(id)}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                aria-controls={tab === id ? panelId(id) : undefined}
+                tabIndex={tab === id ? 0 : -1}
+                style={ui.btn(tab === id)}
+                onClick={() => setTab(id)}
+              >
                 {label}
               </button>
             ))}
           </div>
 
           {tab === 'theme' && (
-            <div role="tabpanel" aria-label="Theme">
+            <div role="tabpanel" id={panelId('theme')} aria-labelledby={tabId('theme')}>
               <fieldset style={{ border: 0, padding: 0, margin: '0 0 12px' }}>
                 <legend style={ui.legend}>Parts</legend>
                 {select('Base theme', opts.base, BUILT_IN_THEME_NAMES, (v) => set({ base: v }, true), (v) => THEME_TITLES[v])}
@@ -308,7 +334,7 @@ export default function ThemeDesignerView({ initial, rows, columns, height = 380
           )}
 
           {tab === 'grid' && (
-            <div role="tabpanel" aria-label="Grid">
+            <div role="tabpanel" id={panelId('grid')} aria-labelledby={tabId('grid')}>
               <fieldset style={{ border: 0, padding: 0, margin: '0 0 12px' }}>
                 <legend style={ui.legend}>Options</legend>
                 {GRID_TOGGLES.map((o) => (
@@ -343,7 +369,7 @@ export default function ThemeDesignerView({ initial, rows, columns, height = 380
           )}
 
           {tab === 'export' && (
-            <div role="tabpanel" aria-label="Export">
+            <div role="tabpanel" id={panelId('export')} aria-labelledby={tabId('export')}>
               <div style={{ ...ui.bar, marginBottom: 8 }}>
                 {FORMATS.map((f) => (
                   <button key={f.id} type="button" aria-pressed={format === f.id} style={ui.btn(format === f.id)} onClick={() => setFormat(f.id)}>

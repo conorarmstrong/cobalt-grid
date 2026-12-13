@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { pivotTreeMapLeaves, type GridEngine } from '@cobalt-grid/core';
 import { themeClassFor, type CobaltGridThemeSetting } from './autoTheme.js';
-import { createTranslator, useLocaleText, type LocaleText } from './grid/locale.js';
+import { createTranslator, useLocaleText, type LocalePack, type LocaleCode } from './grid/locale.js';
 import { layoutTreeMap } from './pivotTreeMapLayout.js';
 
 export interface PivotTreeMapProps<T = Record<string, unknown>> {
@@ -19,7 +19,7 @@ export interface PivotTreeMapProps<T = Record<string, unknown>> {
   locale?: string;
   /** Called with the labels of a cell, outermost group first, when it is clicked or chosen with Enter or Space. */
   onCellClick?: (path: string[]) => void;
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
   theme?: CobaltGridThemeSetting;
   dir?: 'ltr' | 'rtl';
   className?: string;

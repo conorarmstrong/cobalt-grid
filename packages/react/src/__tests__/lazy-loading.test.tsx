@@ -317,6 +317,7 @@ describe('menus, charts and export', () => {
     const { core, lib, parts } = await fresh();
     await lib.preload();
     expect([core.formulasPart, core.exportPart, parts.menusPart, parts.chartPart].map((p) => p.status())).toEqual(Array(4).fill('ready'));
+    expect([parts.aiPart, parts.selectionToolsPart, parts.importRunPart].map((p) => p.status())).toEqual(Array(3).fill('ready'));
   });
 });
 

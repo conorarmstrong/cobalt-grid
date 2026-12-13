@@ -595,5 +595,8 @@
   "chatError": "Assistenten kunde inte svara: {message}",
   "chatYou": "Du",
   "chatAssistant": "Assistent",
-  "chartBins": "Intervall"
+  "chartBins": "Intervall",
+  "propertyName": "Egenskap",
+  "propertyValue": "Värde",
+  "chartAuto": "auto"
 }

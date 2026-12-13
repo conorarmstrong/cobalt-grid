@@ -616,11 +616,20 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   useFilterOptions(engine, ownsEngine, options);
   // The engine we made has them already. A change after that, or an engine of your own, gets them here.
   const { sortTypes, postSort } = options;
+  // Inline values are new on every render, so the engine gets wrappers that call the latest, and a new function alone does not sort again
+  const sortKey = sortTypes ? Object.keys(sortTypes).join() : undefined;
+  const hasPostSort = typeof postSort === 'function';
   const sortSeen = useRef(false);
   useEffect(() => {
-    if (sortSeen.current || (!ownsEngine && (sortTypes || postSort))) engine.setSortOptions({ sortTypes, postSort });
+    if (sortSeen.current || (!ownsEngine && (sortKey !== undefined || hasPostSort))) {
+      const now = latestOptions.current;
+      engine.setSortOptions({
+        sortTypes: liveFunctions(now.sortTypes, () => latestOptions.current.sortTypes),
+        postSort: hasPostSort ? (rows, context) => latestOptions.current.postSort?.(rows, context) ?? rows : now.postSort,
+      });
+    }
     sortSeen.current = true;
-  }, [engine, ownsEngine, sortTypes, postSort]);
+  }, [engine, ownsEngine, sortKey, hasPostSort]);
 
   useEffect(() => {
     if (options.columns !== prevColsRef.current) {

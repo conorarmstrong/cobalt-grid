@@ -160,3 +160,24 @@ it('does nothing for a drop when fileImport is off', () => {
   root.dispatchEvent(e);
   expect(e.defaultPrevented).toBe(false);
 });
+
+it('reads a value as typed, with a warning, when a valueParser throws', async () => {
+  const { api } = mount({
+    columns: [
+      { key: 'name', title: 'Name' },
+      {
+        key: 'qty',
+        title: 'Qty',
+        dataType: 'number',
+        valueParser: (v: unknown) => {
+          if (v === '5') throw new Error('boom');
+          return undefined;
+        },
+      },
+    ],
+  });
+  const res = await act(async () => api.current!.importFile(file('Name,Qty\nCy,5\nDee,7')));
+  expect(res.imported).toBe(2);
+  expect(data(api)[2]).toMatchObject({ name: 'Cy', qty: 5 });
+  expect(res.warnings).toEqual([{ row: 2, message: expect.stringContaining('boom') }]);
+});

@@ -439,4 +439,7 @@ export const jaLazy: Readonly<Record<string, string>> = {
   chatError: 'アシスタントが回答できませんでした: {message}',
   chatYou: 'あなた',
   chatAssistant: 'アシスタント',
+  propertyName: 'プロパティ',
+  propertyValue: '値',
+  chartAuto: '自動',
 };

@@ -595,5 +595,8 @@
   "chatError": "Der Assistent konnte nicht antworten: {message}",
   "chatYou": "Sie",
   "chatAssistant": "Assistent",
-  "chartBins": "Klassen"
+  "chartBins": "Klassen",
+  "propertyName": "Eigenschaft",
+  "propertyValue": "Wert",
+  "chartAuto": "automatisch"
 }

@@ -24,7 +24,7 @@ import {
   type WorkbookSheetInit,
 } from '@cobalt-grid/core';
 import { CobaltGrid, type CobaltGridProps, type CobaltGridTheme } from './CobaltGrid.js';
-import { addLocaleText, createTranslator, type LocaleKey, type LocaleText, useLocaleText } from './grid/locale.js';
+import { addLocaleText, createTranslator, type LocaleKey, type LocalePack, type LocaleCode, useLocaleText } from './grid/locale.js';
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 
 // These components show strings the grid itself does not, so they bring them
@@ -75,7 +75,7 @@ export interface CobaltWorkbookProps {
   height?: number | string;
   className?: string;
   style?: React.CSSProperties;
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
   /** Passed to every sheet's `CobaltGrid` */
   gridProps?: Partial<
     Omit<CobaltGridProps<Rec>, 'engine' | 'formulaSheet' | 'extendFormulaProvider' | 'frozenRows' | 'columns' | 'rows' | 'theme' | 'height' | 'localeText'>

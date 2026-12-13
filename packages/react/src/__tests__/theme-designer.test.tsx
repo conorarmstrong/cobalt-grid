@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { vi, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ThemeDesigner } from '../designer';
@@ -36,6 +36,37 @@ const click = (el: Element | null | undefined) => act(async () => void (el as HT
 const tab = (el: HTMLElement, name: string) => click([...el.querySelectorAll('[role="tab"]')].find((b) => b.textContent === name));
 
 describe('ThemeDesigner', () => {
+  it('links tabs and panels, and moves between tabs with the arrow keys', async () => {
+    const el = await mount();
+    const tabs = () => [...el.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const panel = el.querySelector('[role="tabpanel"]') as HTMLElement;
+    expect(tabs()[0].getAttribute('aria-controls')).toBe(panel.id);
+    expect(panel.getAttribute('aria-labelledby')).toBe(tabs()[0].id);
+    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1]);
+    tabs()[0].focus();
+    await act(async () => void tabs()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })));
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(tabs()[1]);
+    await act(async () => void tabs()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true })));
+    expect(tabs()[2].getAttribute('aria-selected')).toBe('true');
+    await act(async () => void tabs()[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })));
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('does not throw when the clipboard refuses a copy', async () => {
+    const el = await mount();
+    const write = vi.fn(() => Promise.reject(new Error('denied')));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
+    await tab(el, 'Export');
+    const copyBtn = [...el.querySelectorAll('button')].find((b) => /copy/i.test(b.textContent ?? ''))!;
+    await click(copyBtn);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(write).toHaveBeenCalled();
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+  });
+
   it('draws a preview grid and an editor for every token', async () => {
     const el = await mount();
     expect(el.querySelector('.cg-root')).toBeTruthy();

@@ -821,7 +821,7 @@ interface RowsDragEndParams<T> { rows: GridRow<T>[]; dropEffect: 'none' | 'copy'
 `detailGrid` draws a grid in the detail panel of every master row, with its own columns, and turns master-detail on. `renderDetailRow` wins when both are given. A `DetailGridConfig` is `{ columns, getRows, detailGrid?, gridProps? }`.
 
 - `columns`: the columns of the detail grid.
-- `getRows(master)`: the rows for a master row. It gets the master row as a `GridRow`, and may return a promise. The detail grid shows its loading state until it settles, and stays empty when it rejects. It is called each time the panel is drawn, so keep your own cache for slow calls.
+- `getRows(master)`: the rows for a master row. It gets the master row as a `GridRow`, and may return a promise. The detail grid shows its loading state until it settles, and stays empty when it rejects. It is called once for each open master row. A panel that scrolls out of the window and back keeps its rows and its own sort and filters, and closing the master row drops them, so the next open calls it again.
 - `detailGrid`: the config of the next level. Every row of the detail grid then has an expand arrow, and the levels nest as deep as you write them. Limit the rows that open with `gridProps.masterDetail.isRowMaster`.
 - `gridProps`: other props for the detail grid, such as `rowHeight`, `theme`, `enableRowSelection` or `masterDetail` (for the `detailHeight` of the next level, or its `isRowMaster`).
 
@@ -1537,7 +1537,7 @@ A column sorts text and numbers in natural order unless you say otherwise. `sort
 
 Add your own with the grid's `sortTypes`, a map from name to a comparator that takes `(a, b, rowA, rowB)`. A blank value is placed before the comparator is called, as with a column `comparator`, which wins over `sortType`. An unknown name sorts as `'natural'`. Keep the `sortTypes` object steady between renders, because a new one sorts again.
 
-`postSort(rows, { sortModel, columns, quickSearch })` runs after sorting, with or without a sort, on the filtered rows and before grouping and paging. Return the rows in the order to show, for example to keep a total row last. A result that is not an array is ignored. Call `engine.setSortOptions` again after something it reads has changed. In the React grid a new function does that.
+`postSort(rows, { sortModel, columns, quickSearch })` runs after sorting, with or without a sort, on the filtered rows and before grouping and paging. Return the rows in the order to show, for example to keep a total row last. A result that is not an array is ignored. Call `engine.setSortOptions` again after something it reads has changed. In the React grid the engine gets a function that never changes and calls your latest one. Adding or removing `postSort`, or the names in `sortTypes`, sorts again. A new inline function does not, so call `engine.setSortOptions` when what it reads has changed.
 
 ```tsx
 const sortTypes = { length: (a: unknown, b: unknown) => String(a).length - String(b).length };
@@ -1627,7 +1627,7 @@ A `TitleBarAction` is `{ key, label, icon?, iconOnly?, onClick(api), disabled? }
 | `row` | `(params: { row, rowIndex, api }) => ReactNode` | Content for a row, shown over any cell that `cell` gave nothing for. |
 | `header` | `(params: HeaderPopupParams<T>) => ReactNode` | Content for a column header: `{ column, colIndex, api }`. |
 
-A pop-up sits under its target, stays inside the window, and closes on a press outside it and on Escape. Use the `click` trigger for a pop-up with buttons or links, because a hover pop-up closes when the pointer leaves the grid. For your own trigger, call `api.showPopup(target, content, { label })`. `target` is an element, or `{ x, y }` in window coordinates, and `label` names the pop-up for screen readers. `api.hidePopup()` closes it.
+A pop-up sits under its target, stays inside the window, and closes on a press outside it and on Escape. Use the `click` trigger for a pop-up with buttons or links, because a hover pop-up closes a moment after the pointer leaves the grid, unless the pointer is on the pop-up. A hover pop-up does not take focus. For your own trigger, call `api.showPopup(target, content, { label })`. `target` is an element, or `{ x, y }` in window coordinates, and `label` names the pop-up for screen readers. `api.hidePopup()` closes it.
 
 ### Menus on group rows, group headers and empty space
 
@@ -1651,7 +1651,7 @@ A right click on a group row opens the cell menu with four entries first: `group
 
 `Dialog` props: `open`, `onClose` (Escape, and a press on the backdrop), `title`, `footer`, `theme` (default `'obsidian'`), `dir`, `disableBackdropClose`, `label` (the name when there is no `title`) and `children`. It takes focus when it opens, keeps Tab inside it and gives focus back when it closes. A `data-autofocus` element inside gets the focus first.
 
-`Tree` props: `nodes` (`TreeNode[]`, each `{ id, label, children?, disabled? }`), `expanded` and `onExpandedChange` (controlled), `defaultExpanded`, `selected` and `onSelect(id, node)` (controlled), `label` and `className`. Arrow Up and Down move between nodes. Right opens a node or moves into it, Left closes it or moves to its parent, in a right-to-left layout the other way round. Home and End go to the ends, and Enter or Space chooses the node.
+`Tree` props: `nodes` (`TreeNode[]`, each `{ id, label, children?, disabled? }`), `expanded` and `onExpandedChange` (`expanded` alone sets the open nodes on mount and again when it changes, with the callback it is controlled), `defaultExpanded`, `selected` and `onSelect(id, node)` (the same rule), `label` and `className`. Arrow Up and Down move between nodes. Right opens a node or moves into it, Left closes it or moves to its parent, in a right-to-left layout the other way round. Home and End go to the ends, and Enter or Space chooses the node.
 
 ### Bundle size and loading parts
 
@@ -2442,7 +2442,7 @@ A filter on a column that is not in `rowGroupColumns`, `pivotColumns` or `filter
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `engine` | `GridEngine<T>` | required | The engine of the grid. Get it from `onGridReady` or `apiRef.current.engine`. |
-| `localeText` | `Partial<LocaleText>` | none | The same overrides as the grid. |
+| `localeText` | `Partial<LocaleText> \| LocaleCode` | none | The same as the grid: overrides, a language pack, or a code such as `'de'`. |
 | `theme` | `CobaltGridThemeSetting` | `'obsidian'` | Match the grid's `theme`. |
 | `dir` | `'ltr' \| 'rtl'` | the page's | Text direction. |
 | `className`, `style` | `string`, `React.CSSProperties` | none | Added to the panel. |
@@ -2522,9 +2522,9 @@ A click on a value opens its editor. Enter saves and moves down, Escape leaves, 
 | `schema` | `PropertySchema` | every key | The properties to show, by key, in row order. A key with dots, as `size.width`, reaches into a nested object. |
 | `onChange` | `(next, change: PropertyChange) => void` | none | An edit was saved. `next` is a copy of the object. `change` is `{ key, value, previous }`. |
 | `readOnly` | `boolean` | `false` | Nothing can be edited. |
-| `nameTitle`, `valueTitle` | `string` | Property and Value | The heads of the two columns. |
+| `nameTitle`, `valueTitle` | `string` | Property and Value | The heads of the two columns. Without them the heads are words of the `localeText` language. |
 | `hideHeader` | `boolean` | `false` | Leaves out the row of heads. |
-| `collapsedCategories` | `string[]` | none | Categories that start closed. |
+| `collapsedCategories` | `string[]` | none | Categories that are closed. It is set on mount and again when the list changes, and a click on a heading opens or closes it between. |
 | `nameWidth` | `number` | `220` | The width of the name column. |
 | `theme`, `height`, `minHeight`, `maxHeight`, `className`, `style`, `dir`, `locale`, `localeText` | as the grid | as the grid | Passed to the grid. |
 
@@ -3143,7 +3143,7 @@ The parts have only the structure and the styles they need to work: positions, s
 
 | Name | Description |
 | --- | --- |
-| `GridPartsRoot` | The scrolling container, with `role="grid"`. Props: `api` (the result of `useCobaltGrid`), `rowHeight` in pixels (default 32), `height` (default 400) and the props of a `div`. It reads its size, tracks the scroll position and gives both to the parts inside it. It sets the engine's default row height. |
+| `GridPartsRoot` | The scrolling container, with `role="grid"`. Props: `api` (the result of `useCobaltGrid`), `rowHeight` in pixels (default 32), `height` (default 400) and the props of a `div`, such as `aria-label`, which names the grid. It takes `tabIndex={0}` so the scrolling area can be reached with the keyboard, and a `tabIndex` of yours replaces it. It reads its size, tracks the scroll position and gives both to the parts inside it. It sets the engine's default row height. |
 | `GridPartsHeader` | The header row, sticky at the top. Its `children` is a function `(column) => node` that draws each header cell. The default draws a `GridPartsHeaderCell` for each visible column. |
 | `GridPartsHeaderCell` | One header cell. Props: `column` and optional `children`. A click sorts, and Shift, Ctrl or Cmd adds the column to the sort. It sets `aria-sort`. The default content is the title and a sort mark. A column with `sortable: false` does not sort. |
 | `GridPartsBody` | The rows. Only the rows in view and a few around them are drawn. Its `children` is a function `(row, index) => node`. The default draws a `GridPartsRow` for each. |
@@ -4026,7 +4026,7 @@ Two components that sit beside the grid and are driven by its engine, so they fi
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `engine` | `GridEngine<T>` | required | The engine whose filters are shown and edited. |
-| `localeText` | `Partial<LocaleText>` | English | Words for the labels. Pass the grid's `localeText`. |
+| `localeText` | `Partial<LocaleText> \| LocaleCode` | English | Words for the labels. Pass the grid's `localeText`. |
 | `locale` | `string` | none | `FiltersPanel` only. BCP 47 locale for the numbers in value counts. |
 | `className` | `string` | none | Added to the root element. |
 | `savedFilters` | `boolean \| SavedFiltersOptions` | off | `FiltersPanel` only. Shows saved filters above the columns. |
@@ -4048,7 +4048,7 @@ Three more components for the filters. They are driven by an engine as `FiltersP
 | --- | --- | --- | --- |
 | `storageKey` | `string` | none | Keeps the list under this key. It is read when the component draws and written on every change. |
 | `storage` | `StateStorage` | `window.localStorage` | Where `storageKey` is kept. |
-| `value` | `SavedFilter[]` | none | The list, for a parent that keeps it. The component shows it and asks for changes through `onChange`. |
+| `value` | `SavedFilter[]` | none | The list, for a parent that keeps it. Alone, it sets the list on mount and again when it changes, and the user can edit it between. With `onChange`, the component shows it and asks for changes through the callback. |
 | `onChange` | `(list: SavedFilter[]) => void` | none | Called with the new list after a save, rename or delete. |
 
 With none of these the list is kept in memory while the component is drawn. `<FiltersPanel savedFilters />` and the side bar option `savedFilters` show the same list inside the filters panel. Applying a saved filter uses `engine.restoreState`, so a filter on a column that no longer exists is left out.
@@ -4101,7 +4101,7 @@ The SVG has `role="img"`, an accessible name and a `<desc>` that lists every plo
 | `type` | `ChartType` | required | `'bar' \| 'line' \| 'area' \| 'pie' \| 'scatter' \| 'stacked' \| 'donut' \| 'histogram' \| 'bubble' \| 'radar' \| 'waterfall' \| 'treemap'`. See [the chart types](#the-chart-types). A chart has a Download picture button that saves a PNG. |
 | `title` | `string` | `chartTitle` text, `'Integrated Chart'` | Drawer title. |
 | `locale` | `string` | browser locale | BCP 47 locale for numbers. |
-| `localeText` | `Partial<LocaleText>` | none | Overrides for the chart's text. See [localeText keys](#localetext-keys). |
+| `localeText` | `Partial<LocaleText> \| LocaleCode` | none | Overrides for the chart's text. See [localeText keys](#localetext-keys). |
 | `formatValue` | `(value: number, series: number, index?: number) => string` | `value.toLocaleString(locale)` | Text for a value. `index` is left out for an axis tick. |
 | `height` | `number` | `220` | SVG height in px. |
 | `theme` | `ChartTheme` | none | Colours, fonts and gridlines. See [Chart themes](#chart-themes). |
@@ -4189,7 +4189,7 @@ Cards grouped into lanes by a field. The component does not change your data. Up
 | `progressField` | `ColumnKey` | none | Progress bar. |
 | `lanes` | `string[]` | in order of first appearance | Lane order. |
 | `onMoveCard` | `(rowId: RowId, nextLane: string) => void` | none | Called when a card is dropped on a lane. |
-| `localeText` | `Partial<LocaleText>` | none | Overrides for the view's text. The unassigned lane shows the `kanbanUnassigned` text. `onMoveCard` still receives `Unassigned`. |
+| `localeText` | `Partial<LocaleText> \| LocaleCode` | none | Overrides for the view's text. The unassigned lane shows the `kanbanUnassigned` text. `onMoveCard` still receives `Unassigned`. |
 
 ### GanttView
 
@@ -4216,7 +4216,7 @@ Cards grouped into lanes by a field. The component does not change your data. Up
 | `showResourceLoad` | `boolean` | `false` | Draws the hours of each resource, a day at a time, below the timeline. A day over the hours a working day holds is red. The panel loads when first used. |
 | `onSchedule` | `(changes: ScheduleChange[]) => void` | none | Called when the user presses the apply button, with the tasks whose planned dates differ from the rows. The button shows only when this is given and something differs. |
 | `locale` | `string` | none | BCP 47 locale for weekday names. Without it they are English. |
-| `localeText` | `Partial<LocaleText>` | none | Overrides for the view's text. |
+| `localeText` | `Partial<LocaleText> \| LocaleCode` | none | Overrides for the view's text. |
 | `weekStart` | `number` | from `locale`, else Monday | First day of the week, 0 (Sunday) to 6. It decides which day is labelled on the week and month scales. The default comes from `Intl.Locale` week info where the browser has it. |
 
 Zoom (`'day' \| 'week' \| 'month'`) and the critical path toggle are internal controls. Without `autoSchedule` the critical path is a heuristic: it highlights tasks that have dependencies or that end within a day of the latest end. With `autoSchedule` it is the computed one.
@@ -4246,7 +4246,7 @@ The same engine is in core, as pure functions with no DOM. See [Scheduling funct
 | `year` | `number` | Initial year. |
 | `month` | `number` | Initial month, zero based (0 is January). |
 | `locale` | `string` | BCP 47 locale for the month and weekday names. Without it they are English (en-US). |
-| `localeText` | `Partial<LocaleText>` | Overrides for the view's text. |
+| `localeText` | `Partial<LocaleText> \| LocaleCode` | Overrides for the view's text. |
 | `weekStart` | `number` | First day of the week, 0 (Sunday) to 6. The default comes from `locale` through `Intl.Locale` week info where the browser has it, else Sunday. |
 | `view` | `CalendarMode` | The view it opens in: `'month'` (default), `'week'` or `'day'`. |
 | `views` | `CalendarMode[]` | The views the user can switch between. Default only `view`, and then there is no switcher. With more than one, buttons for each and a Today button show. |
@@ -5573,9 +5573,12 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `chartAggMax` | Maximum |
 | `chartTimeAxis` | Time axis |
 | `chartBins` | Bins |
+| `chartAuto` | auto |
 | `chartCrossFilter` | Click to filter the grid |
 | `chartApply` | Apply |
 | `chartAdd` | Add chart |
+| `propertyName` | Property |
+| `propertyValue` | Value |
 | `chartCancel` | Cancel |
 | `calPrev` | Prev |
 | `calNext` | Next |

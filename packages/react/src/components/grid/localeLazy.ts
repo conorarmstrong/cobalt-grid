@@ -439,4 +439,7 @@ export const LAZY_LOCALE_TEXT = {
   chatError: 'The assistant could not answer: {message}',
   chatYou: 'You',
   chatAssistant: 'Assistant',
+  propertyName: 'Property',
+  propertyValue: 'Value',
+  chartAuto: 'auto',
 } as const;

@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { groupBands, type ColumnDef, type GridEngine, type GridState } from '@cobalt-grid/core';
 import type { ColumnLayout } from './layout.js';
 import type { Translate } from './locale.js';
@@ -72,9 +72,22 @@ function pinnedAreaCss<T>(scope: string, layout: ColumnLayout<T>, rtl: boolean):
 
 const setters = new WeakMap<object, (side: PinnedSide, change: Partial<PinnedAreaState>) => void>();
 
-/** Sets a pinned area's width or collapses it, as its handle does. For `api.setPinnedArea`. */
+/** The areas of an engine with one side changed. Leaves out what the change leaves out. */
+function nextArea(engine: GridEngine<unknown>, side: PinnedSide, c: Partial<PinnedAreaState>): PinnedAreaState {
+  const now = engine.getPinnedAreas()[side];
+  const next = { width: c.width !== undefined ? c.width : (now?.width ?? null), collapsed: c.collapsed ?? now?.collapsed ?? false };
+  engine.setPinnedAreas({ ...engine.getPinnedAreas(), [side]: next });
+  return next;
+}
+
+/**
+ * Sets a pinned area's width or collapses it, as its handle does. For `api.setPinnedArea`. Without the handles
+ * drawn, the engine's state is set directly.
+ */
 export function setPinnedArea(engine: object, side: PinnedSide, change: Partial<PinnedAreaState>): void {
-  setters.get(engine)?.(side, change);
+  const set = setters.get(engine);
+  if (set) set(side, change);
+  else nextArea(engine as GridEngine<unknown>, side, change);
 }
 
 /**
@@ -103,13 +116,12 @@ export function usePinnedAreas<T>({
 }) {
   const scope = useId();
   // The engine holds the widths, so `serializeState` saves them and `restoreState` brings them back
-  const areas = useSyncExternalStore(engine.subscribe.bind(engine), () => engine.getPinnedAreas(), () => engine.getPinnedAreas());
+  const subscribe = useCallback((listener: () => void) => engine.subscribe(listener), [engine]);
+  const areas = useSyncExternalStore(subscribe, () => engine.getPinnedAreas(), () => engine.getPinnedAreas());
   const live = useRef({ onChange });
   live.current = { onChange };
   const change = (side: PinnedSide, c: Partial<PinnedAreaState>) => {
-    const now = engine.getPinnedAreas()[side];
-    const next = { width: c.width !== undefined ? c.width : (now?.width ?? null), collapsed: c.collapsed ?? now?.collapsed ?? false };
-    engine.setPinnedAreas({ ...engine.getPinnedAreas(), [side]: next });
+    const next = nextArea(engine as GridEngine<unknown>, side, c);
     live.current.onChange?.({ side, ...next });
   };
   const changeRef = useRef(change);

@@ -595,5 +595,8 @@
   "chatError": "アシスタントが回答できませんでした: {message}",
   "chatYou": "あなた",
   "chatAssistant": "アシスタント",
-  "chartBins": "ビン"
+  "chartBins": "ビン",
+  "propertyName": "プロパティ",
+  "propertyValue": "値",
+  "chartAuto": "自動"
 }

@@ -36,7 +36,9 @@ async function mount(props: Partial<CobaltGridProps<Rec>> = {}) {
   await act(async () => {
     await aiPart.load();
   });
-  return { api: () => api as CobaltGridApi<Rec>, container };
+  const redraw = (next: Partial<CobaltGridProps<Rec>>) =>
+    act(() => root.render(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} rowHeight={30} showToolbar {...props} {...next} onGridReady={(a) => (api = a)} />));
+  return { api: () => api as CobaltGridApi<Rec>, container, redraw };
 }
 
 const type = (el: HTMLInputElement, value: string) => {
@@ -45,6 +47,26 @@ const type = (el: HTMLInputElement, value: string) => {
 };
 
 describe('plain-language filter box', () => {
+  it('survives a rebuild of the toolbar', async () => {
+    const g = await mount({ naturalLanguageFilter: true });
+    expect(g.container.querySelectorAll('.cg-toolbar .cg-ask')).toHaveLength(1);
+    g.redraw({ showToolbar: false });
+    expect(g.container.querySelector('.cg-ask')).toBeNull();
+    g.redraw({ showToolbar: true });
+    expect(g.container.querySelectorAll('.cg-toolbar .cg-ask')).toHaveLength(1);
+  });
+
+  it('moves the host to a new toolbar element without a state change', async () => {
+    const g = await mount({ naturalLanguageFilter: true });
+    const bar = g.container.querySelector('.cg-toolbar')!;
+    const fresh = bar.cloneNode(false) as HTMLElement;
+    bar.replaceWith(fresh);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(fresh.querySelectorAll('.cg-ask-host')).toHaveLength(1);
+  });
+
   it('is not there without the prop', async () => {
     const g = await mount();
     expect(g.container.querySelector('.cg-ask')).toBeNull();
@@ -214,6 +236,38 @@ describe('chat panel', () => {
     const g = await openChat(onAsk, { chat: { onAsk: onAsk as never, maxToolRounds: 2 } });
     await ask(g, 'loop');
     expect(onAsk).toHaveBeenCalledTimes(2);
+  });
+
+  it('never sends a history that starts on a tool message', async () => {
+    const seen: string[] = [];
+    const calls = Array.from({ length: 8 }, () => ({ name: 'group', arguments: { columns: [] } }));
+    const onAsk = vi.fn(async (messages: Array<{ role: string }>) => {
+      seen.push(messages[1]!.role);
+      return { toolCalls: calls };
+    });
+    const g = await openChat(onAsk as never, { chat: { onAsk: onAsk as never, maxToolRounds: 8 } });
+    await ask(g, 'loop');
+    expect(onAsk).toHaveBeenCalledTimes(8);
+    expect(seen.every((r) => r === 'user')).toBe(true);
+  });
+
+  it('keeps the conversation when the side bar shows another tab', async () => {
+    const onAsk = vi.fn().mockResolvedValue({ content: 'Hello back.' });
+    const g = await openChat(onAsk);
+    await ask(g, 'hi');
+    expect(g.container.querySelector('.cg-chat-log')!.textContent).toContain('Hello back.');
+    act(() => g.api().openSideBar('columns'));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(g.container.querySelector('.cg-chat-log')).toBeNull();
+    act(() => g.api().openSideBar('chat'));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(g.container.querySelector('.cg-chat-log')!.textContent).toContain('Hello back.');
+    await ask(g, 'again');
+    expect(onAsk.mock.calls.at(-1)![0].filter((m: { role: string }) => m.role === 'assistant')).toHaveLength(1);
   });
 
   it('adds a chat tab to a side bar and opens a grid with only the chat', async () => {

@@ -5,6 +5,7 @@ import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../compone
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
 import type { GridOverlay } from '../components/grid/overlayTypes.js';
 import { preload } from '../components/lazyParts.js';
+import { AnchoredOverlays } from '../components/grid/anchoredOverlays.js';
 
 type Rec = Record<string, unknown>;
 
@@ -184,5 +185,27 @@ describe('overlays stay inside the grid viewport', () => {
     const m = mount({ overlays: [cell('below', 1, 'b')] });
     expect(style(m, 'o').transform).toContain('translate(-100%');
     expect(style(m, 'o').left).toBe('200px');
+  });
+});
+
+describe('AnchoredOverlays measuring', () => {
+  it('measures again only when its inputs change', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const overlays: GridOverlay[] = [{ id: 'o', anchor: { type: 'header', colKey: 'a' }, content: 'x' }];
+    const rows: never[] = [];
+    const columns: never[] = [];
+    const query = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    const draw = (extra: { layout?: unknown }) => act(() => root.render(<AnchoredOverlays overlays={overlays} rows={rows} columns={columns} {...extra} />));
+    draw({ layout: 1 });
+    const after = query.mock.calls.length;
+    draw({ layout: 1 });
+    draw({ layout: 1 });
+    expect(query.mock.calls.length).toBe(after);
+    draw({ layout: 2 });
+    expect(query.mock.calls.length).toBeGreaterThan(after);
+    act(() => root.unmount());
+    container.remove();
   });
 });

@@ -154,11 +154,31 @@ describe('Tree', () => {
   });
 
   it('follows controlled props', () => {
-    const c = mount(<Tree nodes={nodes} expanded={['a']} selected="a2" />);
+    const c = mount(<Tree nodes={nodes} expanded={['a']} selected="a2" onExpandedChange={() => {}} onSelect={() => {}} />);
     expect(ids(c)).toEqual(['a', 'a1', 'a2', 'b', 'c']);
     expect(items(c)[2].getAttribute('aria-selected')).toBe('true');
     click(items(c)[3]);
     expect(items(c)[2].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('applies a value alone on mount and on change, and lets the user change it between', () => {
+    const c = document.createElement('div');
+    document.body.appendChild(c);
+    const root = createRoot(c);
+    live.push({ root, container: c });
+    const draw = (expanded: string[], selected: string) => act(() => root.render(<Tree nodes={nodes} expanded={expanded} selected={selected} />));
+    draw(['a'], 'a1');
+    expect(ids(c)).toEqual(['a', 'a1', 'a2', 'b', 'c']);
+    click(items(c)[3]);
+    expect(items(c)[3].getAttribute('aria-selected')).toBe('true');
+    click(items(c)[0].querySelector('.cg-uitree-toggle') as HTMLElement);
+    expect(ids(c)).toEqual(['a', 'b', 'c']);
+    draw(['a', 'b'], 'a2');
+    expect(ids(c)).toEqual(['a', 'a1', 'a2', 'b', 'c']);
+    expect(items(c)[2].getAttribute('aria-selected')).toBe('true');
+    draw(['a', 'b'], 'a2');
+    click(items(c)[3]);
+    expect(items(c)[3].getAttribute('aria-selected')).toBe('true');
   });
 });
 

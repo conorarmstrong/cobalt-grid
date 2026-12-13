@@ -9,11 +9,12 @@ import {
   type ExpressionToken,
 } from '@cobalt-grid/core/internal/filter-expression';
 import { useEngineState } from '../../hooks/useEngineState.js';
+import { useValueStateLazy } from '../../hooks/useValueStateLazy.js';
 import { replace, revive, type StateStorage } from '../../hooks/usePersistedState.js';
 import { ClearButton } from './ClearButton.js';
 import { filterSummary } from './filterOps.js';
 import { Icon } from './icons.js';
-import { createTranslator, useLocaleText, type LocaleText, type Translate } from './locale.js';
+import { createTranslator, useLocaleText, type LocalePack, type LocaleCode, type Translate } from './locale.js';
 import { FilterPanel } from './Menus.js';
 
 // ==================== SAVED FILTERS ====================
@@ -83,12 +84,14 @@ export function applySavedFilter<T>(engine: GridEngine<T>, saved: SavedFilter): 
 
 const sameFilters = (a: SavedFilter, b: SavedFilter) =>
   JSON.stringify([a.filters, a.compoundFilter, a.quickSearch]) === JSON.stringify([b.filters, b.compoundFilter, b.quickSearch]);
+/** A list a parent passes inline is the same list while its content is */
+const sameList = (a: SavedFilter[], b: SavedFilter[]) => a === b || JSON.stringify(a, replace) === JSON.stringify(b, replace);
 const isEmptyFilters = (f: SavedFilter) => f.filters.length === 0 && !f.compoundFilter && f.quickSearch === '';
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 export interface SavedFiltersProps<T> extends SavedFiltersOptions {
   engine: GridEngine<T>;
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
   className?: string;
 }
 
@@ -101,16 +104,16 @@ export function SavedFilters<T>({ engine, localeText, className, storageKey, sto
   const pack = useLocaleText(localeText);
   const t = useMemo(() => createTranslator(pack), [pack]);
   const state = useEngineState(engine);
-  const [own, setOwn] = useState<SavedFilter[]>(() => readStored(storageKey, storage));
-  const list = value ?? own;
+  const [initial] = useState(() => readStored(storageKey, storage));
+  const [list, setOwn] = useValueStateLazy<SavedFilter[]>(value, initial, value !== undefined && onChange !== undefined, sameList);
   const [name, setName] = useState('');
   const [renaming, setRenaming] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
   const id = useId();
 
   const commit = (next: SavedFilter[]) => {
+    setOwn(next);
     if (value === undefined) {
-      setOwn(next);
       const store = storageKey ? storeOf(storage) : null;
       if (storageKey && store) {
         try {
@@ -243,7 +246,7 @@ export interface FilterExpressionBoxProps<T> {
   /** The engine whose compound filter is typed. */
   engine: GridEngine<T>;
   /** Words for the labels, as the grid's `localeText`. */
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
   className?: string;
 }
 
@@ -447,7 +450,7 @@ export interface FilterPillsProps<T> {
   /** The engine whose filters, grouping and columns are shown. */
   engine: GridEngine<T>;
   /** Words for the labels, as the grid's `localeText`. */
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
   /** BCP 47 locale for numbers and dates in the filter editor. */
   locale?: string;
   /** Which rows of pills to show, in order. Default all three. */

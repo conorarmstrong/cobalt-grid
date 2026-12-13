@@ -4,7 +4,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { PIVOT_DATE_PARTS, pivotDateKey, type AggregationFnName, type ColumnDef, type GridEngine, type PivotConfig, type PivotDatePart } from '@cobalt-grid/core';
 import { themeClassFor, type CobaltGridThemeSetting } from './autoTheme.js';
 import { Icon } from './grid/icons.js';
-import { createTranslator, type LocaleKey, type LocaleText, useLocaleText } from './grid/locale.js';
+import { createTranslator, type LocaleKey, type LocalePack, type LocaleCode, useLocaleText } from './grid/locale.js';
 import { PivotExportButton, PivotFilterValues, PivotLayouts, PivotOptions } from './PivotPanelParts.js';
 
 export { PivotRecordsDialogView, type PivotRecordsDialogProps } from './PivotRecordsDialogView.js';
@@ -14,7 +14,7 @@ export interface PivotPanelProps<T = Record<string, unknown>> {
   /** The engine of the grid, from `onGridReady` or `apiRef.current.engine` */
   engine: GridEngine<T>;
   /** Reword or translate the panel. The same object the grid takes. */
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
   /** The theme of the grid. Default `'obsidian'`, as the grid. */
   theme?: CobaltGridThemeSetting;
   /** Text direction. Default is that of the page. */

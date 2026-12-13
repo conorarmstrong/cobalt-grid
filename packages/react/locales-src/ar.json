@@ -595,5 +595,8 @@
   "chatError": "تعذر على المساعد الرد: {message}",
   "chatYou": "أنت",
   "chatAssistant": "المساعد",
-  "chartBins": "الفئات"
+  "chartBins": "الفئات",
+  "propertyName": "الخاصية",
+  "propertyValue": "القيمة",
+  "chartAuto": "تلقائي"
 }

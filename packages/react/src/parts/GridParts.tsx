@@ -5,7 +5,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,6 +14,7 @@ import {
   type UIEvent,
 } from 'react';
 import type { ColumnDef, GridRow } from '@cobalt-grid/core';
+import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js';
 import type { UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 
 type Api<T> = UseCobaltGridResult<T>;
@@ -105,11 +105,11 @@ export function GridPartsRoot<T = Record<string, unknown>>({
   const { engine, state } = api;
 
   // The engine reads the row height when it lays rows out
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     engine.setDefaultRowHeight(rowHeight);
   }, [engine, rowHeight]);
 
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const measure = () => setViewportHeight(el.clientHeight || 400);
@@ -138,6 +138,7 @@ export function GridPartsRoot<T = Record<string, unknown>>({
   return (
     <Context.Provider value={value}>
       <div
+        tabIndex={0}
         {...rest}
         ref={ref}
         role="grid"

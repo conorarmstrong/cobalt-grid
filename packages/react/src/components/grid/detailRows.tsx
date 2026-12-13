@@ -12,7 +12,7 @@ import type { CobaltGridProps } from '../CobaltGrid.js';
 export interface DetailGridConfig {
   /** The columns of the detail grid. */
   columns: NonNullable<CobaltGridProps<any>['columns']>;
-  /** The rows of the detail grid for a master row. May return a promise, and the grid shows its loading state until it settles. Called each time the panel is drawn. */
+  /** The rows of the detail grid for a master row. May return a promise, and the grid shows its loading state until it settles. Called once for each open master row. A panel that scrolls out of the window and back keeps its rows, and closing the master row drops them. */
   getRows: (master: GridRow<any>) => any[] | Promise<any[]>;
   /** The grid below this one, for the rows of the detail grid. Every row of the detail grid then has an expand arrow, unless its `gridProps.masterDetail.isRowMaster` says otherwise. */
   detailGrid?: DetailGridConfig;
@@ -22,10 +22,14 @@ export interface DetailGridConfig {
 
 const DetailGridLazy = lazy(() => import('./detailGrid.js').then((m) => ({ default: m.DetailGrid })));
 
-/** The panel of a master row for a `detailGrid`. Its code loads with the first panel. */
-export const detailGridPanel = (config: DetailGridConfig, row: GridRow<any>, grid: unknown) => (
+/**
+ * The panel of a master row for a `detailGrid`. Its code loads with the first panel. The rows and the sort and
+ * filters of the panel are kept by master row while the row stays open, so a panel that scrolls out of the window and
+ * back does not fetch again. Closing the master row drops them.
+ */
+export const detailGridPanel = (config: DetailGridConfig, row: GridRow<any>, grid: unknown, engine: GridEngine<any>) => (
   <Suspense>
-    <DetailGridLazy config={config} row={row} grid={grid as never} />
+    <DetailGridLazy config={config} row={row} grid={grid as never} engine={engine} />
   </Suspense>
 );
 

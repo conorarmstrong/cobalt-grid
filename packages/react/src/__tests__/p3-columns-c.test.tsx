@@ -142,6 +142,18 @@ describe('user columns', () => {
     expect(m.api().engine.serializeState().columnEdits?.added.map((s) => s.key)).toEqual([key, copy]);
   });
 
+  it('still reports an edit made through the engine before the columns part has loaded', async () => {
+    const onColumnsEdited = vi.fn();
+    const m = mount({ columns: cols, rows: data, onColumnsEdited });
+    const get = vi.spyOn(columnsPart, 'get').mockReturnValue(undefined);
+    act(() => m.api().engine.setColumnEdits({ added: [], removed: ["a"] } as never));
+    get.mockRestore();
+    await act(async () => {
+      await columnsPart.load();
+    });
+    expect(onColumnsEdited).toHaveBeenCalledWith({ kind: 'removed', colKey: 'a' });
+  });
+
   it('the column menu has the entries only with userColumns', async () => {
     const open = async (m: ReturnType<typeof mount>) => {
       const h = m.container.querySelector('.cg-header-cell[data-col-key="a"]') as HTMLElement;
@@ -303,6 +315,19 @@ describe('pinned areas', () => {
     act(() => m.api().setPinnedArea('right', { width: null }));
     await tick();
     expect(css()).not.toContain('margin-inline-end:-60px');
+  });
+});
+
+describe('api.setPinnedArea without the handles', () => {
+  it('loads the part and sets the engine state when no pinned option is on', async () => {
+    const m = mount({ columns: [{ key: 'a', title: 'A', width: 100, pinned: 'left' as const }, { key: 'b', title: 'B', width: 100 }] });
+    act(() => m.api().setPinnedArea('left', { width: 120 }));
+    await act(async () => {
+      await columnsPart.load();
+    });
+    expect(m.api().engine.getPinnedAreas().left).toEqual({ width: 120, collapsed: false });
+    act(() => m.api().setPinnedArea('left', { collapsed: true }));
+    expect(m.api().engine.getPinnedAreas().left).toEqual({ width: 120, collapsed: true });
   });
 });
 
