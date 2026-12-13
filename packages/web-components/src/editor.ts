@@ -28,7 +28,9 @@ export function editText<T>(value: unknown, col: ColumnDef<T>): string {
 export function coerceEditValue<T>(col: ColumnDef<T>, text: string): unknown {
   const numeric = NUMERIC_TYPES.includes(col.dataType ?? '');
   const bool = text.trim().toLowerCase();
-  if (numeric && text.trim() !== '') {
+  // An emptied number cell holds nothing, as in the React grid
+  if (numeric && text.trim() === '') return null;
+  if (numeric) {
     const percent = col.dataType === 'percent' && !text.startsWith('=');
     // The same reading as paste: currency marks, spaces, accounting parentheses and grouping commas
     const n = coercePastedValue(percent ? text.trim().replace(/\s*%$/, '') : text, percent ? { ...col, dataType: 'number' } : col);

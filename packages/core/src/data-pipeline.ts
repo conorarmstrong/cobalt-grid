@@ -425,7 +425,8 @@ export function compileColumnFilter<T = Record<string, unknown>>(
     return (row) => {
       const raw = getCellValue(row, column);
       let hit: boolean;
-      if (isBlank(raw)) {
+      // NaN counts as blank, as facets and the number comparisons count it
+      if (isBlank(raw) || (typeof raw === 'number' && raw !== raw)) {
         hit = matchesEmpty;
       } else {
         hit = set.has(keyOf(raw));

@@ -199,7 +199,15 @@ export function useSheetTools<T>({ props, stateRef, t, gridId, rtl, fallbackAnch
     getNote: useCallback((row, col) => (notesByCell.size > 0 ? notesByCell.get(noteKey(row.id, col.key)) : undefined), [notesByCell]),
     getCellFormat: useCallback((row, col) => (format ? (format(row, col) as React.CSSProperties | undefined) : undefined), [format]),
     contextItems: (rowIndex, colIndex) => (lib ? lib.contextItems(ctx, rowIndex, colIndex) : []),
-    onKeyDown: (e) => (lib ? lib.onKeyDown(ctx, e) : false),
+    onKeyDown: (e) => {
+      if (lib) return lib.onKeyDown(ctx, e);
+      // Shift+F2 before the note code has loaded: hold the key, so it does not start an edit, and open the note once it arrives
+      if (!props.enableCellNotes || e.key !== 'F2' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false;
+      e.preventDefault();
+      const key = { key: 'F2', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => undefined };
+      sheetDialogsPart.load().then((m) => m.onKeyDown(ctx, key as unknown as React.KeyboardEvent), () => undefined);
+      return true;
+    },
     dialog,
     closeDialog: useCallback(() => setDialog(null), []),
     formats,

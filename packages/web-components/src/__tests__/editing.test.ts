@@ -245,3 +245,11 @@ describe('review fixes', () => {
     expect((el.gridEngine.getRowById(1)!.data as Row).pick).not.toBe('zzz');
   });
 });
+
+describe('review fix: an emptied number cell', () => {
+  it('stores null, as the React grid does', () => {
+    expect(coerceEditValue({ key: 'q', title: 'Q', dataType: 'number' }, '  ')).toBeNull();
+    expect(coerceEditValue({ key: 'q', title: 'Q', dataType: 'currency' }, '')).toBeNull();
+  });
+});
+

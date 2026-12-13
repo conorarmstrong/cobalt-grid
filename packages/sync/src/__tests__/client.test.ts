@@ -369,6 +369,48 @@ describe('pushed changes', () => {
     expect(keys(h)).toEqual(['r001', d.key, c.key, 'r002', 'r003', 'r004', 'r005']);
   });
 
+  it('places a chain of rows anchored on later rows, in the server order', async () => {
+    const h = makeHarness({ push: true });
+    await h.start();
+    h.server.external((api) => api.add({ name: 'C' }, 'r001'));
+    h.server.external((api) => api.add({ name: 'D' }, 'r001'));
+    h.server.external((api) => api.add({ name: 'E' }, 'r001'));
+    const [ec, ed, ee] = h.transport.eventsAfter(0);
+    const c = ec.entries[0];
+    const d = ed.entries[0];
+    const e = ee.entries[0];
+    if (c.kind !== 'add' || d.kind !== 'add' || e.kind !== 'add') throw new Error('expected adds');
+    // Server order r001, D, C, E. C waits for D, and E waits for C.
+    h.transport.pushEvent({
+      ...ee,
+      seq: 1,
+      entries: [{ ...c, afterKey: d.key }, { ...e, afterKey: c.key }, { ...d, afterKey: 'r001' }],
+    });
+    expect(keys(h).slice(0, 4)).toEqual(['r001', d.key, c.key, e.key]);
+  });
+
+  it('keeps an update queued behind its row while the row waits for its anchor', async () => {
+    const h = makeHarness({ push: true });
+    await h.start();
+    h.server.external((api) => api.add({ name: 'C' }, 'r001'));
+    h.server.external((api) => api.add({ name: 'D' }, 'r001'));
+    const [ec, ed] = h.transport.eventsAfter(0);
+    const c = ec.entries[0];
+    const d = ed.entries[0];
+    if (c.kind !== 'add' || d.kind !== 'add') throw new Error('expected adds');
+    h.transport.pushEvent({
+      ...ed,
+      seq: 1,
+      entries: [
+        { ...c, afterKey: d.key },
+        { kind: 'update', key: c.key, version: c.version + 1, fields: { name: 'C2' } },
+        { ...d, afterKey: 'r001' },
+      ],
+    });
+    expect(keys(h).slice(0, 3)).toEqual(['r001', d.key, c.key]);
+    expect(h.cell(c.key, 'name')).toBe('C2');
+  });
+
   it('does not raise a remote event for its own change', async () => {
     const h = makeHarness();
     await h.start();

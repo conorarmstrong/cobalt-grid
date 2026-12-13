@@ -1375,32 +1375,49 @@ export class SyncClient<T = Record<string, unknown>> {
   #applyEvent(ev: ChangeEvent): void {
     const own = ev.clientId === this.clientId;
     const touched = new Set<string>();
-    // An add or move anchored on an unknown row that a later entry adds waits for that row, and so do its later entries.
+    // An add or move anchored on an unknown row that a later entry adds waits for that row. Later entries
+    // for a key that is waiting queue behind it, so they never run before the row is placed.
     const later = new Set<string>();
     for (const e of ev.entries) if (e.kind === 'add' || e.kind === 'move') later.add(e.key);
+    const order = new Map<ChangeEntry, number>();
+    ev.entries.forEach((e, i) => order.set(e, i));
     const waiting = new Map<string, ChangeEntry[]>();
     const waitingKeys = new Set<string>();
-    const apply = (entry: ChangeEntry): void => {
+    const hold = (blocker: string, entry: ChangeEntry): void => {
+      waitingKeys.add(entry.key);
+      const list = waiting.get(blocker);
+      if (list) list.push(entry);
+      else waiting.set(blocker, [entry]);
+    };
+    const apply = (entry: ChangeEntry, released = false): void => {
+      // Behind an earlier entry for the same key that is still waiting
+      if (!released && waitingKeys.has(entry.key)) {
+        hold(entry.key, entry);
+        return;
+      }
       const anchor = entry.kind === 'add' || entry.kind === 'move' ? entry.afterKey : null;
-      const blocker = anchor !== null && anchor !== entry.key && later.has(anchor) && !this.rows.has(anchor) ? anchor : waitingKeys.has(entry.key) ? entry.key : null;
-      if (blocker !== null) {
-        waitingKeys.add(entry.key);
-        const list = waiting.get(blocker);
-        if (list) list.push(entry);
-        else waiting.set(blocker, [entry]);
+      if (anchor !== null && anchor !== entry.key && later.has(anchor) && !this.rows.has(anchor)) {
+        hold(anchor, entry);
         return;
       }
       this.#applyEntry(entry, own, touched);
       if (entry.kind === 'add' || entry.kind === 'move') {
         const key = entry.key;
         later.delete(key);
+        // This key is placed: entries queued behind it, and rows anchored on it, can go now
+        waitingKeys.delete(key);
         const held = waiting.get(key);
         waiting.delete(key);
-        if (held) for (const w of held) apply(w);
+        // An entry of another key here is the first one of its key that waited, so it skips the queue check
+        if (held) for (const w of held) apply(w, w.key !== key);
       }
     };
     for (const entry of ev.entries) apply(entry);
-    for (const list of waiting.values()) for (const w of list) this.#applyEntry(w, own, touched);
+    // A cycle or a missing anchor leaves entries waiting. They go in the order they arrived.
+    const leftover: ChangeEntry[] = [];
+    for (const list of waiting.values()) leftover.push(...list);
+    leftover.sort((a, b) => order.get(a)! - order.get(b)!);
+    for (const w of leftover) this.#applyEntry(w, own, touched);
     for (const key of touched) this.#refreshRow(key);
     if (!own && ev.entries.length > 0) this.#emit({ type: 'remote', event: ev });
   }

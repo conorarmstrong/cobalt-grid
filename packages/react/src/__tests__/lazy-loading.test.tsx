@@ -525,3 +525,36 @@ describe('server rendering', () => {
     expect(formulaCell(host).textContent).toBe('5');
   });
 });
+
+describe('cell notes', () => {
+  it('Shift+F2 before the note code arrives opens the note, and starts no cell edit', async () => {
+    const { React, lib, parts, host, root } = await fresh();
+    // Hold the part back until the key has been pressed
+    const request = vi.spyOn(parts.sheetDialogsPart, 'request');
+    request.mockImplementation(() => undefined);
+    await React.act(async () =>
+      root.render(
+        <lib.CobaltGrid
+          rows={[{ id: 1, a: 1 }, { id: 2, a: 2 }]}
+          columns={[{ key: 'a', title: 'A', dataType: 'number' as const, editable: true }]}
+          getRowId={(d: { id: number }) => d.id}
+          enableCellNotes
+        />
+      )
+    );
+    expect(parts.sheetDialogsPart.status()).not.toBe('ready');
+    const target = host.querySelector<HTMLElement>('.cg-body [data-ri="1"] [data-ci="0"]')!;
+    React.act(() => {
+      target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      host.querySelector('.cg-viewport')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(host.querySelector('.cg-cell-editor')).toBeNull();
+    await React.act(async () => {
+      await parts.sheetDialogsPart.load();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(document.querySelector('textarea.cg-note-text')).toBeTruthy();
+    expect(host.querySelector('.cg-cell-editor')).toBeNull();
+  });
+});

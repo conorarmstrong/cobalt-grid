@@ -82,3 +82,16 @@ describe('review fix: prototype values still read', () => {
     expect(getCellValue(row2, { key: 'toString', title: 'T' })).toBeUndefined();
   });
 });
+
+describe('review fix: NaN is blank for in and notIn', () => {
+  it('the (Blanks) choice matches a NaN number cell', async () => {
+    const { filterRows } = await import('../index.js');
+    const rows = [
+      { id: 1, kind: 'data' as const, data: { n: NaN } },
+      { id: 2, kind: 'data' as const, data: { n: 5 } },
+    ];
+    const cols = [{ key: 'n', title: 'N', dataType: 'number' as const }];
+    expect(filterRows(rows as never, cols as never, { filters: [{ colKey: 'n', operator: 'in', value: [null] }] }).map((r) => r.id)).toEqual([1]);
+    expect(filterRows(rows as never, cols as never, { filters: [{ colKey: 'n', operator: 'notIn', value: [null] }] }).map((r) => r.id)).toEqual([2]);
+  });
+});
