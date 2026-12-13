@@ -274,6 +274,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   };
   /** Asks for a part the grid needs and has not got. The rows are written again when it is in. */
   const asked = new Set<LateName>();
+  const retries = new Map<LateName, number>();
   let poolCount = 0;
   /** The centre columns drawn, as `[start, end)` */
   let colWindow: [number, number] = [0, 0];
@@ -281,6 +282,20 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     if (asked.has(name)) return;
     asked.add(name);
     void lateLoad(name).then((ok) => {
+      if (!ok && !destroyed) {
+        // Asked again after a pause, which grows with each failure, so a part that is late does not leave the grid without it
+        const tries = (retries.get(name) ?? 0) + 1;
+        retries.set(name, tries);
+        if (tries <= 4) {
+          setTimeout(() => {
+            asked.delete(name);
+            if (destroyed) return;
+            mark(Dirty.DATA | Dirty.ROWS);
+            paintSoon();
+          }, 500 * 2 ** (tries - 1));
+        }
+        return;
+      }
       if (!ok || destroyed || (name !== 'slow' && name !== 'pinned' && name !== 'features' && name !== 'blocks' && name !== 'zoom')) return;
       mark(Dirty.DATA | Dirty.ROWS);
       paintSoon();

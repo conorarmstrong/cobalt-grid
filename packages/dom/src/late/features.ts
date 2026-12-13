@@ -69,7 +69,11 @@ function settle<T>(e: FeatureEnv<T>, st: FeatureState): void {
           e.rebuildHooks();
           e.view().invalidate(Dirty.FEATURES);
         },
-        () => undefined
+        (err: unknown) => {
+          // Not kept as loading, so the next frame asks again
+          st.loading.delete(ref.id);
+          console.error(`Cobalt Grid: the feature "${ref.id}" could not be loaded`, err);
+        }
       );
     }
   }
@@ -92,7 +96,10 @@ function settle<T>(e: FeatureEnv<T>, st: FeatureState): void {
       (spec) => {
         if (!e.destroyed()) addGesture(spec);
       },
-      () => undefined
+      (err: unknown) => {
+        st.gestureLoading.delete(g.id);
+        console.error(`Cobalt Grid: the gesture "${g.id}" could not be loaded`, err);
+      }
     );
   }
 }

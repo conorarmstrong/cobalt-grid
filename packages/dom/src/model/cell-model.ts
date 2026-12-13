@@ -19,6 +19,12 @@ const SEP = '\u0001';
 /** Gives each model of a `dom` cell its own key part: what its renderer draws is not in the model, so no key can say it is unchanged */
 let domBinds = 0;
 
+/** What a node says to the reader: its tag, class, text, attributes and children, so a changed label or title changes the key */
+function nodeSig(n: VNode): string {
+  const attrs = n.attrs ? Object.keys(n.attrs).map((k) => `${k}=${String(n.attrs![k] ?? '')}`).join(SEP) : '';
+  return `${n.tag}.${n.cls ?? ''}#${n.key ?? ''}[${n.text ?? ''}${SEP}${attrs}]${n.children ? `(${n.children.map(nodeSig).join(',')})` : ''}`;
+}
+
 /** The key is built from the finished model, so a feature that changes the output changes the key even when it adds no part of its own. */
 function keyOf(m: CellModel, parts: string[]): string {
   const attrs = Object.keys(m.attrs)
@@ -28,7 +34,7 @@ function keyOf(m: CellModel, parts: string[]): string {
     .map((k) => `${k}:${m.style[k] ?? ''}`)
     .join(SEP);
   const c = m.content;
-  const content = c.kind === 'text' ? c.text : c.kind === 'slot' ? c.slotKind : c.kind === 'editor' ? c.placement : c.kind === 'nodes' ? String(c.nodes.length) : '';
+  const content = c.kind === 'text' ? c.text : c.kind === 'slot' ? c.slotKind : c.kind === 'editor' ? c.placement : c.kind === 'nodes' ? c.nodes.map(nodeSig).join(',') : '';
   const mark = (n: VNode) => `${n.tag}.${n.cls ?? ''}#${n.key ?? ''}`;
   return [m.zone, m.role, m.cls.join(' '), attrs, style, c.kind, content, m.span ? `${m.span.colSpan}x${m.span.rowSpan}` : '', m.before.map(mark).join(','), m.after.map(mark).join(','), ...parts].join(SEP);
 }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { createGridView } from '../view.js';
-import type { GridViewInput } from '../contracts/view.js';
+import { Dirty, type GridViewInput } from '../contracts/view.js';
 import type { RenderFeature } from '../contracts/feature.js';
 import { defaultViewOptions, fakeEngine, testEnv } from '../testing/index.js';
 
@@ -123,5 +123,15 @@ describe('review 2: dom', () => {
     m.view.destroy();
     expect(disposeB).toHaveBeenCalledTimes(1);
     expect(disposeA).toHaveBeenCalledTimes(1);
+  });
+
+  it('model key: translated text inside a cell node redraws on invalidate', () => {
+    let word = 'one';
+    const m = mount({ options: { rowSelect: true, t: (k: string) => `${k}-${word}` } as never });
+    const label = () => rowEls(m.host)[0].querySelector('input[data-cg-part="rowSelect"]')?.getAttribute('aria-label');
+    expect(label()).toBe('selectRow-one');
+    word = 'two';
+    m.view.invalidate(Dirty.DATA | Dirty.ROWS);
+    expect(label()).toBe('selectRow-two');
   });
 });
