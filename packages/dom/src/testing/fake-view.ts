@@ -63,6 +63,7 @@ export function fakeView<T>(engine: GridEngine<T>, layout: FakeLayout): FakeView
   const dom: ViewDom = {
     viewport: root,
     header: doc.createElement('div'),
+    headerHost: doc.createElement('div'),
     body: doc.createElement('div'),
     rows: doc.createElement('div'),
     bodyLayer: doc.createElement('div'),

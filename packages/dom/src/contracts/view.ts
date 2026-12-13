@@ -1,6 +1,6 @@
 import type { ColumnDef, ColumnKey, GridEngine, GridRow, RowId } from '@cobalt-grid/core';
 import type { ClipboardKeyHandlers, EditRules, EditSessionDeps, KeyContext as CoreKeyContext, KeyHandler as CoreKeyHandler } from '@cobalt-grid/core/internal';
-import type { RowScale } from '../layout.js';
+import type { ColumnLayout, RowScale } from '../layout.js';
 import type { EditorRef, EditorSpec } from './editor.js';
 import type { CssPartName, FeatureRef, RenderFeature } from './feature.js';
 import type { GestureRef, GestureSpec } from './gesture.js';
@@ -90,7 +90,23 @@ export interface FeatureViewOptions<T> {
   extra?: Readonly<Record<string, unknown>>;
 }
 
-export type ViewOptions<T> = CoreViewOptions & FeatureViewOptions<T>;
+/**
+ * What an adapter hands the host element and the layout. Added in step 4, append-only like the others.
+ */
+export interface HostViewOptions<T> {
+  /** The column layout, when the adapter has computed it already (React does, for its header). The view computes its own otherwise. */
+  layout?: ColumnLayout<T>;
+  /** The size to draw at until the host is measured, and where it has no layout (a server, jsdom). Default 960 by 420. */
+  initialSize?: { width: number; height: number };
+  /** Attributes the adapter wants on the host: aria-busy, data-cg-previous, a test id. The view owns every other attribute. */
+  hostAttrs?: Readonly<Record<string, string | undefined>>;
+  /** aria-activedescendant when something other than the active cell holds it, such as header focus */
+  activeDescendant?: string | null;
+  /** Inline custom properties for .cg-header: the header row heights */
+  headerStyle?: Readonly<Record<string, string>>;
+}
+
+export type ViewOptions<T> = CoreViewOptions & FeatureViewOptions<T> & HostViewOptions<T>;
 
 export interface GridViewInput<T> {
   engine: GridEngine<T>;
@@ -182,6 +198,8 @@ export interface ViewDom {
   viewport: HTMLElement;
   /** .cg-header */
   header: HTMLElement;
+  /** A host inside .cg-header that takes no box (display: contents), before its pinned rows. An adapter draws the header into it. */
+  headerHost: HTMLElement;
   /** .cg-body */
   body: HTMLElement;
   /** .cg-body-rows */

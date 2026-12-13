@@ -1,0 +1,870 @@
+import type { GridRow, RowId } from '@cobalt-grid/core';
+import { drawnScale, toLogicalScrollLeft, toNativeScrollLeft } from '@cobalt-grid/core/internal';
+import type { FeatureContext, FeatureHooks, FeatureRef, RenderFeature } from './contracts/feature.js';
+import type { CellParams } from './contracts/model.js';
+import {
+  Dirty,
+  type CellHit,
+  type DirtyMask,
+  type DomEventType,
+  type GridView,
+  type GridViewInput,
+  type PointOptions,
+  type ViewDom,
+  type ViewEnv,
+  type ViewOptions,
+  type ViewportSnapshot,
+} from './contracts/view.js';
+import { createDispatcher, hitFromTarget, type HitResolver } from './events.js';
+import { computeCenterColumnRange, computeColumnLayout, computeRowScale, type ColumnLayout, type RowScale } from './layout.js';
+import { createModelEnv, type ModelEnv } from './model/cell-model.js';
+import { buildRowModel, type RowZone } from './model/row-model.js';
+import { make, syncAttrs, syncChildren, syncStyle } from './patch/dom-util.js';
+import { patchRowRec, releaseSlots, RowRec, type PatchContext } from './patch/row-patch.js';
+
+/** The widest and tallest the viewport is taken to be, so a grid with no height limit cannot try to draw every row */
+const MAX_VIEWPORT_PX = 8192;
+const FALLBACK_SIZE = { width: 960, height: 420 };
+const SEP = '\u0001';
+/** Rows kept as spares beyond the window are destroyed. The window needs `slotCount` rows of each kind, see `slotCountFor`. */
+const MIN_POOL = 8;
+
+/** Rows drawn for a window of `items` rows: the next multiple of 8 above `items + 1`, and at least 8. It is how many row elements are recycled. */
+export const slotCountFor = (items: number): number => Math.max(MIN_POOL, Math.ceil((items + 2) / 8) * 8);
+
+function defaultEnv(host: HTMLElement): ViewEnv {
+  const win = host.ownerDocument.defaultView;
+  return {
+    raf: (cb) => (win?.requestAnimationFrame ? win.requestAnimationFrame(cb) : (setTimeout(cb, 16) as unknown as number)),
+    caf: (id) => (win?.cancelAnimationFrame ? win.cancelAnimationFrame(id) : clearTimeout(id)),
+    observeSize(el, cb) {
+      const RO = win?.ResizeObserver;
+      if (!RO) return () => undefined;
+      const ro = new RO(() => cb(el.clientWidth, el.clientHeight));
+      ro.observe(el);
+      return () => ro.disconnect();
+    },
+    now: () => (win?.performance ?? performance).now(),
+  };
+}
+
+interface Geometry<T> {
+  layout: ColumnLayout<T>;
+  scale: RowScale;
+  width: number;
+  height: number;
+  bodyHeight: number;
+  headerHeight: number;
+  bottomHeight: number;
+  scrollTop: number;
+  scrollLeft: number;
+}
+
+/**
+ * The shared body renderer's view. It draws the header container, the body rows and the pinned rows into `host`, recycles row elements
+ * through a pool and writes only what changed. Framework content (React cells, the element's `mountCell`) goes through the slot host.
+ *
+ * Pool policy: each kind of row has `slotCountFor(rows in the window)` elements, and a row at index `ri` takes element `ri % slotCount`,
+ * so a stateful cell keeps its state as rows scroll. An element whose row left the window leaves the DOM but keeps its cells and slots,
+ * ready to bind again. Elements beyond `slotCount` and elements held for a row that is no longer kept alive are destroyed.
+ */
+export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): GridView<T> {
+  const doc = host.ownerDocument;
+  const engine = input.engine;
+  const env: ViewEnv = { ...defaultEnv(host), ...input.env };
+  let opts: ViewOptions<T> = input.options;
+  let slots = input.slots;
+  let renderCell = input.renderCell;
+  let callbacks = input.callbacks;
+  let keyHandlers = input.keyHandlers;
+  const adoptCss = input.adoptCss;
+  let destroyed = false;
+
+  // ---------- containers ----------
+  const headerEl = make(doc, 'div', 'cg-header', { role: 'rowgroup' });
+  const headerHost = make(doc, 'div');
+  headerHost.style.display = 'contents';
+  headerHost.setAttribute('data-cg-header-slot', '');
+  const pinnedTopEl = make(doc, 'div', 'cg-pinned-rows cg-pinned-rows-top');
+  const bodyEl = make(doc, 'div', 'cg-body', { role: 'rowgroup' });
+  const rowsEl = make(doc, 'div', 'cg-body-rows');
+  bodyEl.appendChild(rowsEl);
+  const bottomEl = make(doc, 'div', 'cg-pinned-rows cg-pinned-rows-bottom');
+  let bodyLayer: HTMLElement | null = null;
+  let viewportLayer: HTMLElement | null = null;
+  let popupLayer: HTMLElement | null = null;
+  const dom: ViewDom = {
+    viewport: host,
+    header: headerEl,
+    headerHost,
+    body: bodyEl,
+    rows: rowsEl,
+    get bodyLayer() {
+      if (!bodyLayer) {
+        bodyLayer = make(doc, 'div', 'cg-body-layer');
+        bodyLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+        bodyEl.appendChild(bodyLayer);
+      }
+      return bodyLayer;
+    },
+    get viewportLayer() {
+      if (!viewportLayer) {
+        viewportLayer = make(doc, 'div', 'cg-viewport-layer');
+        host.appendChild(viewportLayer);
+      }
+      return viewportLayer;
+    },
+    popupLayer() {
+      if (!popupLayer) {
+        popupLayer = make(doc, 'div', 'cg-popup-layer');
+        const root = input.overlayRoot ?? doc.body;
+        root.appendChild(popupLayer);
+      }
+      return popupLayer;
+    },
+  };
+
+  // ---------- state ----------
+  let dirty: DirtyMask = Dirty.DATA | Dirty.ROWS | Dirty.COLUMNS | Dirty.SELECTION | Dirty.EDIT | Dirty.SIZE | Dirty.OPTIONS | Dirty.SCROLL;
+  let painting = false;
+  let rafId = 0;
+  let depth = 0;
+  let frame = 0;
+  /** Counts engine and option changes. A row element whose stamp is older is written again. */
+  let epoch = 0;
+  let slotEpoch = 0;
+  let size = { ...(opts.initialSize ?? FALLBACK_SIZE) };
+  let headerHeight = opts.hideHeader ? 0 : 40;
+  let bottomHeight = 0;
+  let scrollTop = 0;
+  let scrollLeft = 0;
+  let geo: Geometry<T> | null = null;
+  let snapshot: ViewportSnapshot | null = null;
+  let firstData = false;
+  let lastVirtualTop = 0;
+  let lastZoom = opts.zoom;
+  let contentBuilders: ModelEnv<T>['contentBuilders'] = new Map();
+  const pool = new Map<string, RowRec<T>>();
+  const pinnedPool = new Map<string, RowRec<T>>();
+  let bound: Array<RowRec<T>> = [];
+  const held = new Map<RowId, Set<string>>();
+  const subscribers = new Set<(v: ViewportSnapshot) => void>();
+  const hostPrev = { attrs: {} as Record<string, string | null>, style: {} as Record<string, string> };
+  const headerPrev = { style: {} as Record<string, string> };
+  const unsubscribers: Array<() => void> = [];
+
+  // ---------- features ----------
+  const installed = new Map<string, FeatureHooks<T>>();
+  const loading = new Set<string>();
+  let hooks: FeatureHooks<T>[] = [];
+  const featureContext = (): FeatureContext<T> => ({
+    engine,
+    view,
+    options: () => opts,
+    invalidate: (mask, rows) => view.invalidate(mask, rows),
+    anchor: { capture: () => ({ rowId: 0, offset: 0 }), restore: () => undefined },
+    keepAlive: (id, why) => view.keepAlive(id, why),
+    layout: () => geo!.layout,
+    t: opts.t,
+  });
+  const settleFeatures = () => {
+    let changed = false;
+    for (const f of input.features) {
+      if (installed.has(f.id)) continue;
+      const state = engine.getState();
+      if (!f.needed(opts, state)) continue;
+      if ('install' in f) {
+        installed.set(f.id, install(f as RenderFeature<T>));
+        changed = true;
+      } else if (!loading.has(f.id)) {
+        loading.add(f.id);
+        const ref = f as FeatureRef<T>;
+        void ref.load().then(
+          (mod) => {
+            if (destroyed || installed.has(ref.id)) return;
+            installed.set(ref.id, install(mod));
+            rebuildHooks();
+            view.invalidate(Dirty.FEATURES);
+          },
+          () => undefined
+        );
+      }
+    }
+    if (changed) rebuildHooks();
+  };
+  const install = (f: RenderFeature<T>): FeatureHooks<T> => {
+    for (const part of f.cssParts) adoptCss(part);
+    return f.install(featureContext());
+  };
+  const rebuildHooks = () => {
+    hooks = input.features.map((f) => installed.get(f.id)).filter((h): h is FeatureHooks<T> => h !== undefined);
+  };
+
+  // ---------- reading ----------
+  const readSize = () => {
+    const w = Math.min(host.clientWidth || (opts.initialSize ?? FALLBACK_SIZE).width, MAX_VIEWPORT_PX);
+    const h = Math.min(host.clientHeight || (opts.initialSize ?? FALLBACK_SIZE).height, MAX_VIEWPORT_PX);
+    if (w !== size.width || h !== size.height) {
+      size = { width: w, height: h };
+      return true;
+    }
+    return false;
+  };
+  const readChrome = () => {
+    const header = headerEl.parentNode ? headerEl.offsetHeight : opts.hideHeader ? 0 : 40;
+    const bottom = bottomEl.parentNode ? bottomEl.offsetHeight : 0;
+    const changed = header !== headerHeight || bottom !== bottomHeight;
+    headerHeight = header;
+    bottomHeight = bottom;
+    return changed;
+  };
+  const rtl = () => opts.dir === 'rtl';
+
+  // ---------- scheduling ----------
+  const schedule = () => {
+    if (rafId || destroyed) return;
+    rafId = env.raf(() => {
+      rafId = 0;
+      if (!destroyed) paint();
+    });
+  };
+  const mark = (mask: DirtyMask) => {
+    dirty |= mask;
+  };
+  /** Paints now, unless a dispatch is running, which flushes once at the end */
+  const paintSoon = () => {
+    if (depth > 0 || painting) return;
+    paint();
+  };
+
+  // ---------- model env ----------
+  const resolve: HitResolver = {
+    rowId(zone, ri) {
+      const s = engine.getState();
+      return (zone === 'pinnedTop' ? s.pinnedTopRows : zone === 'pinnedBottom' ? s.pinnedBottomRows : s.visibleRows)[ri]?.id;
+    },
+    colKey: (ci) => engine.getState().visibleColumns[ci]?.key ?? null,
+  };
+
+  const layoutOf = (): ColumnLayout<T> => {
+    if (opts.layout) return opts.layout;
+    const state = engine.getState();
+    let rowNumberWidth = 0;
+    if (hooks.length > 0) for (const h of hooks) rowNumberWidth = h.layout?.({ state, options: opts, viewport: snapshot ?? emptySnapshot() }).rowNumberWidth ?? rowNumberWidth;
+    return computeColumnLayout(state, opts.defaultColumnWidth, opts.rowDrag, opts.rowSelect, rowNumberWidth, opts.rowSelect, undefined, undefined, opts.pinCaps, opts.rowDragRight, opts.rowSelectRight);
+  };
+  const emptySnapshot = (): ViewportSnapshot => ({
+    scrollTop: 0, scrollLeft: 0, width: size.width, height: size.height, bodyHeight: 0, headerHeight, rowStart: 0, rowEnd: -1, colStart: 0, colEnd: 0,
+    scale: computeRowScale(0, 0, 0, opts.zoom), zoom: opts.zoom, dir: opts.dir, frame,
+  });
+
+  // ---------- painting ----------
+  const writeHost = (g: Geometry<T>) => {
+    const s = engine.getState();
+    const attrs: Record<string, string | null> = {
+      role: s.treeData.enabled || s.masterDetail.enabled || s.grouping.columns.length > 0 ? 'treegrid' : 'grid',
+      tabindex: '0',
+      'aria-rowcount': String(s.serverSide.moreRows ? -1 : s.visibleRows.length + (opts.hideHeader ? 0 : 1 + g.layout.bandRows)),
+      'aria-colcount': String(g.layout.columns.length),
+      'aria-multiselectable': String(engine.getSelectionMode() !== 'single'),
+    };
+    const extra = opts.hostAttrs;
+    if (extra) for (const k of Object.keys(extra)) attrs[k] = extra[k] ?? null;
+    const active = s.activeCell;
+    const drawn = active !== null && geoRowDrawn(active.rowIndex);
+    const descendant = opts.activeDescendant || (drawn ? `${opts.gridId}-active` : null);
+    attrs['aria-activedescendant'] = descendant || null;
+    syncAttrs(host, attrs, hostPrev.attrs);
+    const style: Record<string, string> = { '--cg-viewport-width': `${g.width}px` };
+    if (opts.zoom !== 1) style.zoom = String(opts.zoom);
+    syncStyle(host, style, hostPrev.style);
+  };
+  /** Whether the row at `ri` is among the rows drawn, or kept */
+  const geoRowDrawn = (ri: number): boolean => {
+    for (const r of bound) if (r.ri === ri && r.kind !== 'pinnedTop' && r.kind !== 'pinnedBottom') return true;
+    return false;
+  };
+
+  const paramsOf = (row: GridRow<T>, ri: number, ci: number): CellParams<T> => {
+    const col = geo!.layout.columns[ci];
+    return { value: engine.getCellValue(row, col.key), formattedValue: engine.formatCellValue(row, col.key), row, column: col, rowIndex: ri, colIndex: ci, context: opts.context };
+  };
+
+  const kindKey = (row: GridRow<T>): string => (row.total !== undefined ? 'total' : row.kind === 'data' || row.kind === undefined ? 'd' : row.kind);
+
+  function paint(): void {
+    if (destroyed || painting) return;
+    painting = true;
+    try {
+      rafId && (env.caf(rafId), (rafId = 0));
+      const state = engine.getState();
+      settleFeatures();
+      // ----- read
+      if (dirty & (Dirty.SIZE | Dirty.OPTIONS)) {
+        readSize();
+        readChrome();
+      }
+      const wantsScrollRead = dirty & (Dirty.SCROLL | Dirty.SIZE | Dirty.OPTIONS | Dirty.ROWS | Dirty.COLUMNS);
+      if (wantsScrollRead) {
+        scrollTop = host.scrollTop;
+        scrollLeft = toLogicalScrollLeft(host.scrollLeft, rtl(), host);
+      }
+      const needsEpoch = dirty & ~Dirty.SCROLL & ~Dirty.SIZE;
+      if (needsEpoch) epoch++;
+      const wasDirty = dirty;
+      dirty = 0;
+
+      // ----- compute
+      const layout = layoutOf();
+      const virt = engine.getVirtualizer();
+      const rowCount = state.visibleRows.length;
+      const bodyHeight = Math.max(0, size.height - headerHeight - bottomHeight);
+      const total = rowCount === 0 ? 0 : virt.getRowOffset(rowCount - 1) + virt.getRowHeight(rowCount - 1);
+      let scale = computeRowScale(total, bodyHeight, scrollTop, opts.zoom);
+      // Zooming can change how the scroll bar maps onto the rows, so the rows are put back where they were
+      if (lastZoom !== opts.zoom) {
+        lastZoom = opts.zoom;
+        const body = Math.max(0, host.clientHeight - headerHeight - bottomHeight);
+        host.scrollTop = scale.scaled ? (lastVirtualTop * (scale.canvasHeight - body)) / Math.max(1, total - body) : lastVirtualTop;
+        scrollTop = host.scrollTop;
+        scale = computeRowScale(total, bodyHeight, scrollTop, opts.zoom);
+      } else lastVirtualTop = scale.virtualTop;
+      const range = virt.computeViewport(scale.virtualTop, 0, bodyHeight || 1, size.width).rowRange;
+      const [colStart, colEnd] = computeCenterColumnRange(layout, scrollLeft, size.width, opts.columnOverscan === Infinity ? Infinity : opts.columnOverscan);
+      geo = { layout, scale, width: size.width, height: size.height, bodyHeight, headerHeight, bottomHeight, scrollTop, scrollLeft };
+      const ariaBase = opts.hideHeader ? 1 : layout.bandRows + 2;
+      if (wasDirty & Dirty.COLUMNS || wasDirty & Dirty.OPTIONS || wasDirty & Dirty.FEATURES) contentBuilders = new Map();
+      const menv = createModelEnv({ engine, options: opts, layout, scale, colStart, colEnd, hooks, slots, renderCell, ariaBase, contentBuilders });
+      const pinnedSlots = slots !== undefined && columnsWithSlots(layout, slots);
+      const stamp = `${epoch}${SEP}${colStart}${SEP}${colEnd}${SEP}${scale.rebase}${SEP}${layout.totalWidth}`;
+
+      // ----- write
+      const toggled = writeContainers(layout, scale, state);
+      const items = range.items;
+      const count = slotCountFor(items.length);
+      const pcx = patchContext(false);
+      const order: Array<RowRec<T>> = [];
+      const used = new Set<RowRec<T>>();
+      for (const item of items) {
+        const row = state.visibleRows[item.index];
+        if (!row) continue;
+        const rec = acquire(`${kindKey(row)}:${item.index % count}`, kindKey(row));
+        bindRow(rec, menv, row, item.index, stamp, pinnedSlots, pcx);
+        order.push(rec);
+        used.add(rec);
+      }
+      // Rows held by the active cell, an editor or `keepAlive` stay drawn outside the window
+      const keepers = new Set<number>();
+      if (state.activeCell && state.activeCell.rowIndex < rowCount) keepers.add(state.activeCell.rowIndex);
+      if (state.editingCell && state.editingCell.rowIndex < rowCount) keepers.add(state.editingCell.rowIndex);
+      if (held.size > 0) for (const id of held.keys()) { const i = indexOfRow(state.visibleRows, id); if (i >= 0) keepers.add(i); }
+      let extra = false;
+      for (const ri of keepers) {
+        if (order.some((r) => r.ri === ri)) continue;
+        const row = state.visibleRows[ri];
+        if (!row) continue;
+        const rec = acquire(`keep:${ri}`, kindKey(row));
+        rec.keep = true;
+        bindRow(rec, menv, row, ri, stamp, pinnedSlots, pcx);
+        order.push(rec);
+        used.add(rec);
+        extra = true;
+      }
+      if (extra) order.sort((a, b) => a.ri - b.ri);
+      // Elements that left the window leave the DOM. Spares and stale holds are destroyed.
+      for (const [key, rec] of pool) {
+        if (used.has(rec)) continue;
+        rec.bound = false;
+        const slot = key.startsWith('keep:') ? Infinity : Number(key.slice(key.indexOf(':') + 1));
+        if (slot >= count) {
+          pool.delete(key);
+          releaseSlots(rec, slots);
+          rec.el.remove();
+        }
+      }
+      bound = order;
+      syncChildren(rowsEl, order.map((r) => r.el));
+      bindPinned(menv, state, 'pinnedTop', state.pinnedTopRows, pinnedTopEl, pinnedSlots);
+      bindPinned(menv, state, 'pinnedBottom', state.pinnedBottomRows, bottomEl, pinnedSlots);
+      writeHost(geo);
+      if ((toggled || frame === 0) && readChrome()) mark(Dirty.SIZE);
+
+      // ----- after
+      slots?.flush();
+      for (const h of hooks) h.afterPaint?.(snapshotNow());
+      const snap = snapshotNow(range.startIndex, range.endIndex, colStart, colEnd);
+      const prev = snapshot;
+      const changed = !prev || prev.scrollTop !== snap.scrollTop || prev.scrollLeft !== snap.scrollLeft || prev.width !== snap.width || prev.height !== snap.height ||
+        prev.bodyHeight !== snap.bodyHeight || prev.headerHeight !== snap.headerHeight || prev.rowStart !== snap.rowStart || prev.rowEnd !== snap.rowEnd ||
+        prev.colStart !== snap.colStart || prev.colEnd !== snap.colEnd || prev.zoom !== snap.zoom || prev.dir !== snap.dir || prev.scale.virtualTop !== snap.scale.virtualTop || prev.scale.canvasHeight !== snap.scale.canvasHeight;
+      if (changed) {
+        snap.frame = ++frame;
+        snapshot = snap;
+      } else if (prev) prev.scale = snap.scale;
+      const v = snapshot!;
+      if (changed) {
+        if (prev && (prev.scrollTop !== v.scrollTop || prev.scrollLeft !== v.scrollLeft)) callbacks.onBodyScroll?.(v);
+        if (!prev || prev.rowStart !== v.rowStart || prev.rowEnd !== v.rowEnd || prev.colStart !== v.colStart || prev.colEnd !== v.colEnd) callbacks.onViewportChanged?.(v);
+        for (const fn of [...subscribers]) fn(v);
+      }
+      if (!firstData && rowCount > 0 && !state.serverSide.initialLoad && !engine.isLoadingParts()) {
+        firstData = true;
+        callbacks.onFirstDataRendered?.();
+      }
+    } finally {
+      painting = false;
+    }
+    // A write during the paint asked for another frame
+    if (dirty && !destroyed) schedule();
+  }
+
+  function snapshotNow(rowStart = 0, rowEnd = -1, colStart = 0, colEnd = 0): ViewportSnapshot {
+    const g = geo!;
+    return {
+      scrollTop: g.scrollTop,
+      scrollLeft: g.scrollLeft,
+      width: g.width,
+      height: g.height,
+      bodyHeight: g.bodyHeight,
+      headerHeight: g.headerHeight,
+      rowStart,
+      rowEnd,
+      colStart,
+      colEnd,
+      scale: g.scale,
+      zoom: opts.zoom,
+      dir: opts.dir,
+      frame,
+    };
+  }
+
+  function columnsWithSlots(layout: ColumnLayout<T>, host: NonNullable<typeof slots>): boolean {
+    for (let ci = 0; ci < layout.leftCount; ci++) if (host.wantsCell('cell', layout.columns[ci]) || host.wantsEditor(layout.columns[ci])) return true;
+    for (let ci = layout.centerEnd; ci < layout.columns.length; ci++) if (host.wantsCell('cell', layout.columns[ci]) || host.wantsEditor(layout.columns[ci])) return true;
+    return false;
+  }
+
+  function indexOfRow(rows: GridRow<T>[], id: RowId): number {
+    for (let i = 0; i < rows.length; i++) if (rows[i].id === id) return i;
+    return -1;
+  }
+
+  function patchContext(pinnedZone: boolean): PatchContext<T> {
+    return { doc, slots, paramsOf, pinnedZone, slotEpoch, editorSlot: (ci) => Boolean(slots && slots.wantsEditor(geo!.layout.columns[ci])) };
+  }
+
+  function acquire(key: string, kind: string): RowRec<T> {
+    let rec = pool.get(key);
+    if (!rec) {
+      rec = new RowRec<T>(doc, key, kind);
+      pool.set(key, rec);
+    }
+    rec.bound = true;
+    return rec;
+  }
+
+  function bindRow(rec: RowRec<T>, menv: ModelEnv<T>, row: GridRow<T>, ri: number, stamp: string, ordered: boolean, pcx: PatchContext<T>): void {
+    if (rec.ri === ri && rec.row === row && rec.stamp === stamp && rec.model !== null) return;
+    const m = buildRowModel(menv, row, ri);
+    if (ordered) applyOrder(m, rec, geo!.layout);
+    else if (rec.centerOrder) {
+      rec.center.style.removeProperty('order');
+      rec.centerOrder = '';
+    }
+    rec.ri = ri;
+    rec.row = row;
+    rec.stamp = stamp;
+    patchRowRec(rec, m, row, pcx);
+    for (const h of hooks) h.patchRow?.(rec, m);
+  }
+
+  /** Every flex child of the row gets its place in the column flow, so cells a framework draws in a second host sit where the columns put them */
+  function applyOrder(m: ReturnType<typeof buildRowModel>, rec: RowRec<T>, layout: ColumnLayout<T>): void {
+    let at = 0;
+    const set = (c: { style: Record<string, string | number | undefined>; key: string }) => {
+      c.style.order = at;
+      c.key += `${SEP}o${at}`;
+      at++;
+    };
+    for (const c of m.utility) if (c.zone === 'left') set(c);
+    for (const c of m.cells) if (c.zone === 'left') set(c);
+    const centerOrder = String(at++);
+    if (rec.centerOrder !== centerOrder) {
+      rec.center.style.order = centerOrder;
+      rec.centerOrder = centerOrder;
+    }
+    for (const c of m.cells) if (c.zone === 'right') set(c);
+    for (const c of m.utility) if (c.zone === 'right') set(c);
+    m.key += `${SEP}ordered${layout.leftCount}`;
+  }
+
+  function bindPinned(menv: ModelEnv<T>, state: ReturnType<typeof engine.getState>, zone: RowZone, rows: GridRow<T>[], container: HTMLElement, ordered: boolean): void {
+    const list: Array<RowRec<T>> = [];
+    const keep = new Set<string>();
+    const pcx = patchContext(true);
+    rows.forEach((row, i) => {
+      const key = `${zone === 'pinnedTop' ? 'pt' : 'pb'}:${String(row.id)}`;
+      keep.add(key);
+      let rec = pinnedPool.get(key);
+      if (!rec) {
+        rec = new RowRec<T>(doc, key, zone);
+        pinnedPool.set(key, rec);
+      }
+      const stamp = `${epoch}${SEP}${menv.colStart}${SEP}${menv.colEnd}${SEP}${menv.layout.totalWidth}${SEP}${i}`;
+      if (rec.row !== row || rec.stamp !== stamp || rec.model === null) {
+        const m = buildRowModel(menv, row, i, zone);
+        if (ordered) applyOrder(m, rec, menv.layout);
+        rec.ri = i;
+        rec.row = row;
+        rec.stamp = stamp;
+        patchRowRec(rec, m, row, pcx);
+      }
+      list.push(rec);
+    });
+    for (const [key, rec] of pinnedPool) {
+      if (!key.startsWith(zone === 'pinnedTop' ? 'pt:' : 'pb:') || keep.has(key)) continue;
+      pinnedPool.delete(key);
+      releaseSlots(rec, slots);
+      rec.el.remove();
+    }
+    syncChildren(container, list.map((r) => r.el));
+    void state;
+  }
+
+  /** Returns true when a container came or went, so the heights of the chrome need reading */
+  function writeContainers(layout: ColumnLayout<T>, scale: RowScale, state: ReturnType<typeof engine.getState>): boolean {
+    let toggled = false;
+    const width = `${layout.totalWidth}px`;
+    const wantHeader = !opts.hideHeader || state.pinnedTopRows.length > 0;
+    const wantBottom = state.pinnedBottomRows.length > 0;
+    if (wantHeader) {
+      if (headerEl.parentNode !== host) {
+        host.insertBefore(headerEl, bodyEl.parentNode === host ? bodyEl : null);
+        toggled = true;
+      }
+      const children: HTMLElement[] = [];
+      if (!opts.hideHeader) children.push(headerHost);
+      if (state.pinnedTopRows.length > 0) children.push(pinnedTopEl);
+      syncChildren(headerEl, children);
+      headerEl.style.width = width;
+      const hs: Record<string, string> = {};
+      if (!opts.hideHeader && opts.headerStyle) for (const k of Object.keys(opts.headerStyle)) hs[k] = opts.headerStyle[k];
+      syncStyle(headerEl, hs, headerPrev.style);
+    } else if (headerEl.parentNode) {
+      headerEl.remove();
+      toggled = true;
+    }
+    if (bodyEl.parentNode !== host) host.insertBefore(bodyEl, bottomEl.parentNode === host ? bottomEl : null);
+    bodyEl.style.height = `${scale.canvasHeight}px`;
+    bodyEl.style.width = width;
+    const shift = scale.shift ? `translateY(${scale.shift}px)` : '';
+    if (rowsEl.style.transform !== shift) rowsEl.style.transform = shift;
+    if (wantBottom) {
+      if (bottomEl.parentNode !== host) {
+        host.appendChild(bottomEl);
+        toggled = true;
+      }
+      bottomEl.style.width = width;
+    } else if (bottomEl.parentNode) {
+      bottomEl.remove();
+      toggled = true;
+    }
+    return toggled;
+  }
+
+  // ---------- events ----------
+  const dispatcher = createDispatcher<T>({
+    root: host,
+    engine,
+    view: () => view,
+    resolve,
+    isMac: typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? ''),
+    rtl,
+    headerFocused: () => Boolean(opts.activeDescendant),
+    editing: () => engine.getState().editingCell !== null,
+    hooks: () => hooks,
+    keyStages: () => ({ adapter: keyHandlers }),
+    actions: {},
+    callbacks: () => callbacks,
+    flush: () => {
+      if (dirty) paint();
+    },
+  });
+
+  const onScroll = () => {
+    mark(Dirty.SCROLL);
+    schedule();
+  };
+  const EVENT_TYPES: DomEventType[] = ['keydown', 'copy', 'cut', 'paste', 'pointerdown', 'mousedown', 'mouseover', 'mouseout', 'click', 'dblclick', 'contextmenu', 'dragstart', 'dragover', 'drop', 'focusin', 'focusout', 'wheel'];
+  const nativeListeners: Array<[string, EventListener]> = [];
+  if (input.listen) {
+    host.addEventListener('scroll', onScroll, { passive: true });
+    nativeListeners.push(['scroll', onScroll]);
+    for (const type of EVENT_TYPES) {
+      const fn: EventListener = (e) => void dispatcher(type, e);
+      host.addEventListener(type, fn);
+      nativeListeners.push([type, fn]);
+    }
+  }
+
+  // ---------- subscriptions ----------
+  unsubscribers.push(
+    engine.subscribe(() => {
+      mark(Dirty.DATA | Dirty.ROWS | Dirty.COLUMNS | Dirty.SELECTION | Dirty.EDIT);
+      paintSoon();
+    })
+  );
+  unsubscribers.push(
+    env.observeSize(host, () => {
+      mark(Dirty.SIZE);
+      schedule();
+    })
+  );
+  unsubscribers.push(
+    env.observeSize(headerEl, () => {
+      mark(Dirty.SIZE);
+      schedule();
+    })
+  );
+  unsubscribers.push(
+    env.observeSize(bottomEl, () => {
+      mark(Dirty.SIZE);
+      schedule();
+    })
+  );
+
+  // ---------- geometry for hit testing ----------
+  const scaleOf = () => drawnScale(host);
+
+  /** Where a column starts, from the start edge of the viewport, and its width */
+  function columnSpan(g: Geometry<T>, ci: number): { start: number; width: number } {
+    const { layout } = g;
+    if (ci < layout.leftCount) return { start: layout.stickyLeft[ci], width: layout.widths[ci] };
+    if (ci >= layout.centerEnd) return { start: g.width - layout.stickyRight[ci] - layout.widths[ci], width: layout.widths[ci] };
+    return { start: layout.leading + layout.leftWidth + layout.centerOffsets[ci] - g.scrollLeft, width: layout.widths[ci] };
+  }
+
+  function columnAt(g: Geometry<T>, x: number, clamp: boolean): number {
+    const { layout } = g;
+    const n = layout.columns.length;
+    if (n === 0) return -1;
+    const leftEdge = layout.leading + layout.leftWidth;
+    const rightEdge = g.width - layout.rightWidth - layout.trailing;
+    if (x < leftEdge && layout.leftCount > 0) {
+      for (let ci = 0; ci < layout.leftCount; ci++) if (x < layout.stickyLeft[ci] + layout.widths[ci]) return ci;
+      return layout.leftCount - 1;
+    }
+    if (x >= rightEdge && layout.centerEnd < n) {
+      for (let ci = layout.centerEnd; ci < n; ci++) if (x >= g.width - layout.stickyRight[ci] - layout.widths[ci]) return ci;
+      return n - 1;
+    }
+    if (layout.centerEnd <= layout.leftCount) return clamp ? (x < leftEdge ? 0 : n - 1) : -1;
+    const at = x - leftEdge + g.scrollLeft;
+    let lo = layout.leftCount;
+    let hi = layout.centerEnd - 1;
+    if (at <= layout.centerOffsets[lo]) return lo;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >>> 1;
+      if (layout.centerOffsets[mid] <= at) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  }
+
+  function hitAt(ri: number, ci: number, zone: CellHit['zone']): CellHit | null {
+    const row = engine.getState().visibleRows[ri];
+    if (!row) return null;
+    const rec = bound.find((r) => r.ri === ri);
+    const cellEl = rec ? cellElOf(rec, ci) : null;
+    return { zone, ri, ci, rowId: row.id, colKey: engine.getState().visibleColumns[ci]?.key ?? null, part: 'cell', cellEl, rowEl: rec?.el ?? bodyEl };
+  }
+
+  function cellElOf(rec: RowRec<T>, ci: number): HTMLElement | null {
+    const own = rec.cells.get(`c${ci}`);
+    if (own) return own.el;
+    const sr = rec.slotRow;
+    if (!sr) return null;
+    return (sr.host.querySelector(`[data-ci="${ci}"]`) ?? sr.pinnedHost?.querySelector(`[data-ci="${ci}"]`) ?? null) as HTMLElement | null;
+  }
+
+  // ---------- the view ----------
+  const view: GridView<T> = {
+    update(next) {
+      if (destroyed) return;
+      let mask: DirtyMask = 0;
+      if (next.options && next.options !== opts) {
+        const prev = opts;
+        let any = false;
+        for (const k of new Set([...Object.keys(prev), ...Object.keys(next.options)])) {
+          if (!Object.is((prev as unknown as Record<string, unknown>)[k], (next.options as unknown as Record<string, unknown>)[k])) {
+            any = true;
+            break;
+          }
+        }
+        opts = next.options;
+        if (any) mask |= Dirty.OPTIONS | Dirty.COLUMNS | Dirty.ROWS | Dirty.SIZE;
+      }
+      if ('slots' in next && next.slots !== slots) {
+        slots = next.slots;
+        slotEpoch++;
+        mask |= Dirty.OPTIONS | Dirty.DATA | Dirty.COLUMNS;
+      }
+      if ('renderCell' in next && next.renderCell !== renderCell) {
+        renderCell = next.renderCell;
+        slotEpoch++;
+        mask |= Dirty.OPTIONS | Dirty.DATA;
+      }
+      if (next.callbacks) callbacks = next.callbacks;
+      if (next.keyHandlers) keyHandlers = next.keyHandlers;
+      if (mask) {
+        mark(mask);
+        paintSoon();
+      }
+    },
+    dispatch(type, e) {
+      if (destroyed) return false;
+      if (type === 'scroll') {
+        onScroll();
+        return false;
+      }
+      return dispatcher(type, e);
+    },
+    flush() {
+      if (dirty) paint();
+    },
+    viewport: () => snapshot ?? snapshotNow(),
+    subscribeViewport(fn) {
+      subscribers.add(fn);
+      return () => void subscribers.delete(fn);
+    },
+
+    cellAt: (target) => hitFromTarget(target, host, resolve),
+    pointToCell(clientX, clientY, o: PointOptions = {}) {
+      const g = geo;
+      if (!g) return null;
+      const state = engine.getState();
+      const rowCount = state.visibleRows.length;
+      if (rowCount === 0 || g.layout.columns.length === 0) return null;
+      const rect = host.getBoundingClientRect();
+      const z = scaleOf();
+      const x0 = (rtl() ? rect.right - clientX : clientX - rect.left) / z;
+      const y0 = (clientY - rect.top) / z - g.headerHeight;
+      const inside = x0 >= 0 && x0 < g.width && y0 >= 0 && y0 < g.bodyHeight;
+      if (!o.clamp && !inside) return null;
+      const y = Math.min(Math.max(y0, 0), Math.max(0, g.bodyHeight - 1));
+      const ri = Math.min(rowCount - 1, Math.max(0, engine.getVirtualizer().getRowIndexAtOffset(g.scale.virtualTop + y)));
+      const x = Math.min(Math.max(x0, 0), g.width - 1);
+      const ci = columnAt(g, x, Boolean(o.clamp));
+      if (ci < 0) return null;
+      return hitAt(ri, ci, 'body');
+    },
+    cellRect(ri, ci) {
+      const g = geo;
+      if (!g) return null;
+      const virt = engine.getVirtualizer();
+      if (ri < 0 || ri >= engine.getState().visibleRows.length || ci < 0 || ci >= g.layout.columns.length) return null;
+      const rect = host.getBoundingClientRect();
+      const z = scaleOf();
+      const { start, width } = columnSpan(g, ci);
+      const x = rtl() ? rect.right - (start + width) * z : rect.left + start * z;
+      const y = rect.top + (g.headerHeight + virt.getRowOffset(ri) - g.scale.virtualTop) * z;
+      return new DOMRect(x, y, width * z, virt.getRowHeight(ri) * z);
+    },
+    getCellEl(ri, ci) {
+      const rec = bound.find((r) => r.ri === ri && r.kind !== 'pinnedTop' && r.kind !== 'pinnedBottom');
+      return rec ? cellElOf(rec, ci) : null;
+    },
+    getRowEl(ri) {
+      return bound.find((r) => r.ri === ri)?.el ?? null;
+    },
+
+    scrollToCell(ri, ci, align = 'nearest') {
+      const g = geo;
+      if (!g || destroyed) return;
+      const virt = engine.getVirtualizer();
+      const count = engine.getState().visibleRows.length;
+      if (ri >= 0 && ri < count) {
+        const offset = virt.getRowOffset(ri);
+        const sz = virt.getRowHeight(ri);
+        const cur = g.scale.scaled ? g.scale.virtualTop : host.scrollTop;
+        let target: number | null = null;
+        if (align === 'start') target = offset;
+        else if (align === 'end') target = offset + sz - g.bodyHeight;
+        else if (align === 'center') target = offset + sz / 2 - g.bodyHeight / 2;
+        else if (offset < cur) target = offset;
+        else if (offset + sz > cur + g.bodyHeight) target = offset + sz - g.bodyHeight;
+        if (target !== null) host.scrollTop = g.scale.scaled ? Math.max(0, target) / g.scale.ratio : Math.max(0, target);
+      }
+      const lay = g.layout;
+      if (ci >= lay.leftCount && ci < lay.centerEnd) {
+        const x0 = lay.centerOffsets[ci];
+        const x1 = x0 + lay.widths[ci];
+        const visible = Math.max(0, host.clientWidth - lay.leading - lay.leftWidth - lay.rightWidth - lay.trailing);
+        const current = toLogicalScrollLeft(host.scrollLeft, rtl(), host);
+        let next: number | null = null;
+        if (align === 'start') next = x0;
+        else if (align === 'end') next = x1 - visible;
+        else if (align === 'center') next = x0 + (x1 - x0) / 2 - visible / 2;
+        else if (x0 < current) next = x0;
+        else if (x1 > current + visible) next = x1 - visible;
+        if (next !== null) host.scrollLeft = toNativeScrollLeft(Math.max(0, next), rtl(), host);
+      }
+      mark(Dirty.SCROLL);
+      paintSoon();
+    },
+    scrollBy(dx, dy) {
+      const g = geo;
+      if (!g || destroyed) return;
+      if (dy) host.scrollTop += dy / (g.scale.scaled ? g.scale.ratio : 1);
+      if (dx) host.scrollLeft = toNativeScrollLeft(Math.max(0, toLogicalScrollLeft(host.scrollLeft, rtl(), host) + dx), rtl(), host);
+      mark(Dirty.SCROLL);
+      paintSoon();
+    },
+
+    keepAlive(rowId, reason) {
+      let set = held.get(rowId);
+      if (!set) held.set(rowId, (set = new Set()));
+      set.add(reason);
+      mark(Dirty.ROWS);
+      paintSoon();
+      return () => {
+        const s = held.get(rowId);
+        if (!s) return;
+        s.delete(reason);
+        if (s.size === 0) held.delete(rowId);
+        if (!destroyed) {
+          mark(Dirty.ROWS);
+          paintSoon();
+        }
+      };
+    },
+    invalidate(mask) {
+      if (destroyed) return;
+      mark(mask);
+      if (mask & Dirty.FEATURES) contentBuilders = new Map();
+      paintSoon();
+    },
+
+    dom,
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      if (rafId) env.caf(rafId);
+      for (const off of unsubscribers.splice(0)) off();
+      for (const [type, fn] of nativeListeners) host.removeEventListener(type, fn);
+      for (const rec of pool.values()) releaseSlots(rec, slots);
+      for (const rec of pinnedPool.values()) releaseSlots(rec, slots);
+      slots?.flush();
+      for (const h of hooks) h.dispose?.();
+      pool.clear();
+      pinnedPool.clear();
+      subscribers.clear();
+      for (const el of [headerEl, bodyEl, bottomEl, bodyLayer, viewportLayer, popupLayer]) el?.remove();
+    },
+  };
+
+  rebuildHooks();
+  // The first paint reads the chrome after it has been attached, so a second one may follow at once
+  for (let i = 0; i < 3 && dirty && !destroyed; i++) paint();
+  return view;
+}
