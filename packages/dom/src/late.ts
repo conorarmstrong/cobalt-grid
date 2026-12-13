@@ -1,3 +1,4 @@
+import type { FeaturesPath } from './late/features.js';
 import type { GeometryPath } from './late/geometry.js';
 import type { EventsPath } from './late/events.js';
 import type { KeepAlivePath } from './late/keep-alive.js';
@@ -11,6 +12,7 @@ import type { ZoomPath } from './late/zoom.js';
  * `@cobalt-grid/dom/late-all` once, which registers every part before the first paint, as the React body does.
  *
  * - slow: the model path of a row, for what the quick path leaves out: boxes, utility cells, framework content, hooks, validation and change marks
+ * - features: installing the render features and the gestures an adapter passes, which an adapter with none never needs
  * - events: the dispatcher of keys, clicks and the other events, and the native listeners that feed it
  * - pinned: the pinned top and bottom rows
  * - geometry: hit testing by point, the rect of a cell and the scroll calls
@@ -20,6 +22,7 @@ import type { ZoomPath } from './late/zoom.js';
 export interface Late {
   slow: SlowPath | null;
   events: EventsPath | null;
+  features: FeaturesPath | null;
   pinned: PinnedPath | null;
   geometry: GeometryPath | null;
   keepAlive: KeepAlivePath | null;
@@ -27,11 +30,12 @@ export interface Late {
 }
 export type LateName = keyof Late;
 
-export const late: Late = { slow: null, events: null, pinned: null, geometry: null, keepAlive: null, zoom: null };
+export const late: Late = { slow: null, events: null, features: null, pinned: null, geometry: null, keepAlive: null, zoom: null };
 
 const loaders: Record<LateName, () => Promise<unknown>> = {
   slow: () => import('./late/slow.js'),
   events: () => import('./late/events.js'),
+  features: () => import('./late/features.js'),
   pinned: () => import('./late/pinned.js'),
   geometry: () => import('./late/geometry.js'),
   keepAlive: () => import('./late/keep-alive.js'),

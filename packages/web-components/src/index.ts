@@ -48,7 +48,7 @@ import { BODY_CSS } from '@cobalt-grid/dom/body-css';
 import { HEADER_CSS } from '@cobalt-grid/dom/header-css';
 import { computeCenterColumnRange, computeColumnLayout, type ColumnLayout } from '@cobalt-grid/dom/layout';
 import { Dirty, type GridView, type ViewOptions } from '@cobalt-grid/dom/internal';
-import { createSharedView, ElementSlots, whyNot } from './shared-body.js';
+import { createSharedView, ElementSlots, needsOwnBody } from './shared-body.js';
 import type { DragState } from './group-panel.js';
 import type { GroupPanel, HeaderNav, HeaderNavHooks } from './chrome.js';
 import { lazyPart } from './parts.js';
@@ -1827,7 +1827,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       if (state.version !== before) return; // the engine notified, and the nested render painted
     }
     // The shared view draws the grids it can, and the element's own body the rest
-    if (this.#why(state) === null) {
+    if (!this.#own(state)) {
       this.#paintShared(state);
       return;
     }
@@ -1959,9 +1959,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   // ==================== THE SHARED VIEW ====================
 
-  /** Why the shared view cannot draw the grid, or null when it can */
-  #why(state: GridState<T>): string | null {
-    return whyNot({ state, merged: this.#autoMerge.length > 0 });
+  /** Whether the grid needs the element's own body, which draws what the shared view cannot yet */
+  #own(state: GridState<T>): boolean {
+    return needsOwnBody({ state, merged: this.#autoMerge.length > 0 });
   }
 
   /** What a cell shows: its value, and a formula's result */

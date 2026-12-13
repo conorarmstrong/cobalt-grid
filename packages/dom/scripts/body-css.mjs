@@ -15,7 +15,7 @@ const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/b
 /** What a plain row draws: the viewport, the body, rows, cells, marks of the range, the active cell, the editor, changes and the fill handle */
 const INCLUDE = /\.cg-(viewport|body|row|cell|pinned-rows|fill-handle|range-handle|sr-only)(?![\w])/;
 /** What only the features draw, which the element keeps in its own old body until they come over */
-const EXCLUDE = /\.cg-(row-(group|total|detail|drag|drop|resize|caption|draft|footer|pending|rejected|loading)|cell-(rownum|spanned|wrap|note|image|held|drag)|footer|viewport\[data|viewport\.cg-paged|body:has|expand-btn|readmore|copy-btn|skeleton|tags|draft|root|state-marks|frozen-rows|sticky-|swipe-on|editor-pop|cell-(pending|rejected|elsewhere)|reject-marker|elsewhere-marker)/;
+const EXCLUDE = /\.cg-(row-(group|total|detail|drag|drop|resize|caption|draft|footer|pending|rejected|loading)|cell-(rownum|spanned|wrap|note|image|held|drag)|footer|viewport\[data|viewport\.cg-paged|body:has|expand-btn|readmore|copy-btn|skeleton|tags|draft|root|state-marks|no-focus-outline|no-row-lines|no-column-lines|cell-editor-(num|check)|frozen-rows|sticky-|swipe-on|editor-pop|cell-(pending|rejected|elsewhere)|reject-marker|elsewhere-marker)/;
 
 const seen = new Set();
 for (const css of [headerCss(false), headerCss(true)]) for (const m of css.matchAll(/(^|\})([^{}]+)\{/g)) for (const s of m[2].split(',')) seen.add(s);

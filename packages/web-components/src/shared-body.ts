@@ -7,7 +7,7 @@ import type { ElementColumn } from './renderers.js';
 
 // The body of the element drawn by the shared view, for the grids it can draw. Rows, pinned columns, the range, the active cell, boxes and
 // the editor of a cell come from the view. What the view does not draw yet (group, tree and detail rows, spans, the rich cell types and
-// the like) keeps the element's own body, which `whyNot` tells apart.
+// the like) keeps the element's own body, which `needsOwnBody` tells apart.
 
 const RICH = new Set(['badge', 'progress', 'rating', 'sparkline', 'select']);
 
@@ -18,24 +18,18 @@ export interface PlainInput<T> {
 }
 
 /**
- * Why the shared view cannot draw this grid yet, or null when it can. A grid for which this says why keeps the element's own body, so the
- * view is safe to use for any grid.
+ * True when the shared view cannot draw this grid yet: group, tree and detail rows, totals, spans, rows of a server, and the cell types
+ * and decorations it does not draw. Such a grid keeps the element's own body, so the view is safe to use for any grid.
  */
-export function whyNot<T>({ state, merged }: PlainInput<T>): string | null {
-  if (state.serverSide.enabled) return 'serverSide';
-  if (state.grouping.columns.length > 0 || state.pivot.enabled) return 'grouping';
-  if (state.treeData.enabled) return 'tree';
-  if (state.masterDetail.enabled) return 'masterDetail';
-  if (state.totals.groupTotals || state.totals.grandTotal) return 'totals';
-  if (merged) return 'spans';
+export function needsOwnBody<T>({ state, merged }: PlainInput<T>): boolean {
+  if (state.serverSide.enabled || state.grouping.columns.length > 0 || state.pivot.enabled || state.treeData.enabled || state.masterDetail.enabled) return true;
+  if (state.totals.groupTotals || state.totals.grandTotal || merged) return true;
   for (const col of state.visibleColumns) {
     const c = col as ElementColumn<T>;
-    if (c.colSpan || c.rowSpan) return 'spans';
-    if (c.cellClass || c.cellStyle || c.tooltip || c.flashOnChange) return 'cellDecor';
-    if (typeof c.renderCell === 'function' || typeof c.mountCell === 'function') return 'cellRenderers';
-    if (c.dataType && RICH.has(c.dataType)) return 'richContent';
+    if (c.colSpan || c.rowSpan || c.cellClass || c.cellStyle || c.tooltip || c.flashOnChange) return true;
+    if (typeof c.renderCell === 'function' || typeof c.mountCell === 'function' || (c.dataType && RICH.has(c.dataType))) return true;
   }
-  return null;
+  return false;
 }
 
 /** What one editor cell holds: its shell, which the element makes from the cell's model, and the editor in it */

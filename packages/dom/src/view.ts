@@ -1,6 +1,6 @@
 import { formatCellValue, getCellValue, type GridRow, type RowId } from '@cobalt-grid/core';
 import { toLogicalScrollLeft } from '@cobalt-grid/core/internal';
-import type { FeatureContext, FeatureHooks, FeatureRef, RenderFeature } from './contracts/feature.js';
+import type { FeatureHooks } from './contracts/feature.js';
 import type { GestureSpec } from './contracts/gesture.js';
 import type { CellModel, CellParams, RowModel } from './contracts/model.js';
 import {
@@ -17,6 +17,7 @@ import {
 } from './contracts/view.js';
 import type { HitResolver } from './events.js';
 import { computeCenterColumnRange, computeColumnLayout, computeRowScale, type ColumnLayout, type RowScale } from './layout.js';
+import type { FeatureState } from './late/features.js';
 import type { GeoCtx } from './late/geometry.js';
 import { late, lateLoad, latePreload, type LateName } from './late.js';
 import { alignOf, createModelEnv, type ModelEnv } from './model/env.js';
@@ -180,74 +181,36 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
 
   // ---------- features ----------
   const installed = new Map<string, FeatureHooks<T>>();
-  const loading = new Set<string>();
   let hooks: FeatureHooks<T>[] = [];
-  const featureContext = (): FeatureContext<T> => ({
-    engine,
-    view,
-    options: () => opts,
-    invalidate: (mask, rows) => view.invalidate(mask, rows),
-    anchor: { capture: () => ({ rowId: 0, offset: 0 }), restore: () => undefined },
-    keepAlive: (id, why) => view.keepAlive(id, why),
-    layout: () => geo!.layout,
-    t: opts.t,
-  });
-  const settleFeatures = () => {
-    let changed = false;
-    for (const f of input.features) {
-      if (installed.has(f.id)) continue;
-      const state = engine.getState();
-      if (!f.needed(opts, state)) continue;
-      if ('install' in f) {
-        installed.set(f.id, install(f as RenderFeature<T>));
-        changed = true;
-      } else if (!loading.has(f.id)) {
-        loading.add(f.id);
-        const ref = f as FeatureRef<T>;
-        void ref.load().then(
-          (mod) => {
-            if (destroyed || installed.has(ref.id)) return;
-            installed.set(ref.id, install(mod));
-            rebuildHooks();
-            view.invalidate(Dirty.FEATURES);
-          },
-          () => undefined
-        );
-      }
-    }
-    if (changed) rebuildHooks();
-  };
-  const install = (f: RenderFeature<T>): FeatureHooks<T> => {
-    for (const part of f.cssParts) adoptCss(part);
-    return f.install(featureContext());
-  };
-  // ---------- gestures ----------
+  const featureState: FeatureState = { loading: new Set(), gestureLoading: new Set() };
   const gestureSpecs: GestureSpec<T>[] = [];
-  const gestureLoading = new Set<string>();
-  const addGesture = (g: GestureSpec<T>) => {
-    if (gestureSpecs.some((x) => x.id === g.id)) return;
-    for (const part of g.cssParts) adoptCss(part);
-    gestureSpecs.push(g);
-    gestureSpecs.sort((a, b) => b.priority - a.priority);
-  };
-  const settleGestures = () => {
-    for (const g of input.gestures) {
-      if ('start' in g) {
-        addGesture(g);
-        continue;
-      }
-      if (gestureLoading.has(g.id) || gestureSpecs.some((x) => x.id === g.id) || !g.needed(opts, engine.getState())) continue;
-      gestureLoading.add(g.id);
-      void g.load().then(
-        (spec) => {
-          if (!destroyed) addGesture(spec);
-        },
-        () => undefined
-      );
-    }
-  };
   const rebuildHooks = () => {
     hooks = input.features.map((f) => installed.get(f.id)).filter((h): h is FeatureHooks<T> => h !== undefined);
+  };
+  /** Installs the features the options need, and the gestures. The code is a part, so a grid with none never holds it. */
+  const settleFeatures = () => {
+    if (input.features.length === 0 && input.gestures.length === 0) return;
+    const F = late.features;
+    if (!F) {
+      askLate('features');
+      return;
+    }
+    F.settle<T>(
+      {
+        engine,
+        view: () => view,
+        opts: () => opts,
+        features: input.features,
+        gestures: input.gestures,
+        installed,
+        gestureSpecs,
+        adoptCss,
+        destroyed: () => destroyed,
+        rebuildHooks,
+        layout: () => geo!.layout,
+      },
+      featureState
+    );
   };
 
   // ---------- reading ----------
@@ -295,7 +258,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     if (asked.has(name)) return;
     asked.add(name);
     void lateLoad(name).then((ok) => {
-      if (!ok || destroyed || (name !== 'slow' && name !== 'pinned')) return;
+      if (!ok || destroyed || (name !== 'slow' && name !== 'pinned' && name !== 'features')) return;
       mark(Dirty.DATA | Dirty.ROWS);
       paintSoon();
     });
@@ -376,7 +339,6 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       }
       const state = engine.getState();
       settleFeatures();
-      settleGestures();
       // ----- read
       if (dirty & (Dirty.SIZE | Dirty.OPTIONS)) {
         readSize();
