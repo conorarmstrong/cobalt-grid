@@ -80,7 +80,8 @@ describe('@cobalt-grid/angular', () => {
     expect(el.getAttribute('zoom')).toBe('1.5');
     expect(el.columns).toHaveLength(2);
     expect(el.rows).toHaveLength(2);
-    expect(el.shadowRoot?.textContent).toContain('Widgets');
+    // The element draws its rows on its own schedule, so wait for them under a busy test run
+    await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('Widgets'));
   });
 
   it('updates the element when inputs change', async () => {
