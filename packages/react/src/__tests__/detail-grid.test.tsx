@@ -1,7 +1,9 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { CobaltGrid, type CobaltGridProps } from '../components/CobaltGrid.js';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
+import { DetailGrid } from '../components/grid/detailGrid.js';
+import type { DetailCache } from '../components/grid/detailRows.js';
 
 type Rec = Record<string, unknown>;
 
@@ -82,5 +84,36 @@ describe('detailGrid', () => {
     open(c, '.cg-body', 0);
     expect(c.querySelector('.mine')).not.toBeNull();
     expect(c.querySelector('.cg-detail-grid')).toBeNull();
+  });
+});
+
+describe('detailGrid cache', () => {
+  it('keeps the rows and the sort of a panel that is drawn again', async () => {
+    const getRows = vi.fn(() => [{ id: 1, item: 'b' }, { id: 2, item: 'a' }]);
+    const cache: DetailCache = new Map();
+    const row = { id: 'a-detail', masterRowId: 'a', kind: 'detail', data: { id: 'a' } } as never;
+    const config = { columns: [{ key: 'item', title: 'Item', width: 100 }], getRows };
+    let api: CobaltGridApi<Rec> | null = null;
+    const draw = async () => {
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+      await act(async () => {
+        root.render(<DetailGrid config={{ ...config, gridProps: { onGridReady: (a: CobaltGridApi<Rec>) => void (api = a) } }} row={row} grid={CobaltGrid as never} cache={cache} />);
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 10));
+      });
+      return { root, container };
+    };
+    const first = await draw();
+    expect(getRows).toHaveBeenCalledTimes(1);
+    act(() => (api as unknown as CobaltGridApi<Rec>).engine.setSortModel([{ colKey: 'item', direction: 'asc' }]));
+    await act(async () => first.root.unmount());
+    const second = await draw();
+    live.push(second);
+    expect(getRows).toHaveBeenCalledTimes(1);
+    expect((api as unknown as CobaltGridApi<Rec>).engine.getState().sortModel).toEqual([{ colKey: 'item', direction: 'asc' }]);
+    expect(second.container.textContent).toContain('a');
   });
 });

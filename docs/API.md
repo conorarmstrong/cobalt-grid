@@ -821,7 +821,7 @@ interface RowsDragEndParams<T> { rows: GridRow<T>[]; dropEffect: 'none' | 'copy'
 `detailGrid` draws a grid in the detail panel of every master row, with its own columns, and turns master-detail on. `renderDetailRow` wins when both are given. A `DetailGridConfig` is `{ columns, getRows, detailGrid?, gridProps? }`.
 
 - `columns`: the columns of the detail grid.
-- `getRows(master)`: the rows for a master row. It gets the master row as a `GridRow`, and may return a promise. The detail grid shows its loading state until it settles, and stays empty when it rejects. It is called each time the panel is drawn, so keep your own cache for slow calls.
+- `getRows(master)`: the rows for a master row. It gets the master row as a `GridRow`, and may return a promise. The detail grid shows its loading state until it settles, and stays empty when it rejects. It is called once for each open master row. A panel that scrolls out of the window and back keeps its rows and its own sort and filters, and closing the master row drops them, so the next open calls it again.
 - `detailGrid`: the config of the next level. Every row of the detail grid then has an expand arrow, and the levels nest as deep as you write them. Limit the rows that open with `gridProps.masterDetail.isRowMaster`.
 - `gridProps`: other props for the detail grid, such as `rowHeight`, `theme`, `enableRowSelection` or `masterDetail` (for the `detailHeight` of the next level, or its `isRowMaster`).
 
