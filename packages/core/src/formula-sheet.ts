@@ -25,17 +25,18 @@ export type FormulaReferenceMode = 'stable' | 'positional';
 // A stored formula holds references in two forms. `A1` text is a position in data order and
 // is bound on first sight. A bound reference is `[row|column]` with each key percent encoded,
 // and a leading `$` on either half marks it absolute. A whole column is `[*|column]:[*|column]`
-// and a whole row is `[row|*]:[row|*]`. A reference on another sheet stays text, because it
-// reads that sheet in its data order. Scanning skips strings, numbers, error literals and
-// function names, as `shiftFormulaReferences` does.
+// and a whole row is `[row|*]:[row|*]`. A reference on another sheet has the same two forms
+// after its sheet prefix, bound to that sheet's row and column keys. Scanning skips strings,
+// numbers, error literals and function names, as `shiftFormulaReferences` does.
 const SHEET_PREFIX = String.raw`(?:'(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!(?!=)`;
 const CELL_TEXT = String.raw`\$?[A-Za-z]{1,3}\$?\d+`;
+const BOUND_TEXT = String.raw`\[\$?[^|\]]*\|\$?[^\]]*\]`;
 const SCAN_RE = new RegExp(
   [
     String.raw`"(?:[^"]|"")*"`,
     String.raw`#[A-Za-z0-9/!?]+`,
     // another sheet: skipped whole, so the cell inside it is not read as one of ours
-    `${SHEET_PREFIX}(?:${CELL_TEXT}(?::${CELL_TEXT})?|\\$?[A-Za-z]{1,3}:\\$?[A-Za-z]{1,3}|\\$?\\d+:\\$?\\d+)`,
+    `${SHEET_PREFIX}(?:${CELL_TEXT}(?::${CELL_TEXT})?|${BOUND_TEXT}(?::${BOUND_TEXT})?|\\$?[A-Za-z]{1,3}:\\$?[A-Za-z]{1,3}|\\$?\\d+:\\$?\\d+)`,
     // groups 1 to 4: a bound reference
     String.raw`\[(\$?)([^|\]]*)\|(\$?)([^\]]*)\]`,
     // groups 5 to 8: a whole column in A1 text
@@ -183,11 +184,67 @@ function rewrite(
   return out + text.slice(at);
 }
 
+/** The rows and columns of another sheet in data order, with their key indexes. */
+export interface ForeignLayout {
+  rows: ReadonlyArray<{ id: RowId }>;
+  cols: ReadonlyArray<{ key: ColumnKey }>;
+  rowIndex: Map<string, number>;
+  colIndex: Map<string, number>;
+}
+
+/** Finds the layout of the sheet a formula names, or undefined for a name that is not a sheet. */
+export type ForeignResolver = (sheetName: string) => ForeignLayout | undefined;
+
+const FOREIGN_CELL = String.raw`(?:${CELL_TEXT}|${BOUND_TEXT})`;
+const FOREIGN_RE = new RegExp(
+  [
+    String.raw`"(?:[^"]|"")*"`,
+    String.raw`#[A-Za-z0-9/!?]+`,
+    String.raw`(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(?!=)(${FOREIGN_CELL}(?::${FOREIGN_CELL})?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+)`,
+  ].join('|'),
+  'g'
+);
+
+/**
+ * Rewrites the part after the `!` of every reference on another sheet. `fn` gets the sheet name as
+ * written and that part. It returns the new text, undefined to leave the reference, or null for `#REF!`.
+ */
+function rewriteForeign(text: string, fn: (sheet: string, body: string) => string | null | undefined): string {
+  if (!text.includes('!')) return text;
+  return text.replace(FOREIGN_RE, (all: string, quoted?: string, bare?: string, body?: string) => {
+    if (body === undefined) return all;
+    const name = quoted !== undefined ? quoted.replace(/''/g, "'") : (bare as string);
+    const out = fn(name, body);
+    if (out === undefined) return all;
+    return out === null ? '#REF!' : all.slice(0, all.length - body.length) + out;
+  });
+}
+
+/** Binds the references on other sheets that are still `A1` text, or with `toBound` false turns bound ones into `A1` text. */
+function mapForeign(text: string, foreign: ForeignResolver, toBound: boolean): string {
+  return rewriteForeign(text, (name, body) => {
+    const layout = body.startsWith('[') === toBound ? undefined : foreign(name);
+    if (!layout) return undefined;
+    const out = (toBound ? bindFormulaReferences('=' + body, layout.rows, layout.cols) : bindingToText('=' + body, layout, true)).slice(1);
+    return out.includes('#REF!') ? null : out;
+  });
+}
+
+function hasPlainForeign(text: string): boolean {
+  let plain = false;
+  rewriteForeign(text, (_name, body) => {
+    if (!body.startsWith('[')) plain = true;
+    return undefined;
+  });
+  return plain;
+}
+
 /** Turns `A1` text read against an ordered list of rows and columns into bound references. */
 export function bindFormulaReferences(
   text: string,
   rows: ReadonlyArray<{ id: RowId }>,
-  columns: ReadonlyArray<{ key: ColumnKey }>
+  columns: ReadonlyArray<{ key: ColumnKey }>,
+  foreign?: ForeignResolver
 ): string {
   if (!text.startsWith('=')) return text;
   const one = (r: Ref): string | null => {
@@ -226,12 +283,13 @@ export function bindFormulaReferences(
     }
     return `${boundWholeRow(at(r.a as number).id, r.absA === true)}:${boundWholeRow(at(r.b as number).id, r.absB === true)}`;
   };
-  return rewrite(text, one, pair, whole);
+  const own = rewrite(text, one, pair, whole);
+  return foreign ? mapForeign(own, foreign, true) : own;
 }
 
-/** True when a formula holds `A1` text that is not yet bound. */
+/** True when a formula holds `A1` text that is not yet bound, on this sheet or another. */
 function hasPlainRef(text: string): boolean {
-  return scanRefs(text).some((r) => r.rowKey === undefined);
+  return scanRefs(text).some((r) => r.rowKey === undefined) || hasPlainForeign(text);
 }
 
 interface DataFrame {
@@ -258,7 +316,9 @@ function ownerKey(rowId: RowId, colKey: ColumnKey): string {
 }
 
 /** Turns bound references into `A1` text for the given positions. A missing key gives `#REF!` when `strict`. */
-function bindingToText(text: string, maps: ViewMaps, strict: boolean, data?: ViewMaps): string {
+function bindingToText(input: string, maps: ViewMaps, strict: boolean, data?: ViewMaps, foreign?: ForeignResolver): string {
+  // A reference on another sheet reads that sheet in its data order, whatever its view
+  const text = foreign ? mapForeign(input, foreign, false) : input;
   return rewrite(text, (r) => {
     if (r.rowKey === undefined) return text.slice(r.start, r.end);
     const ri = r.wildRow ? 0 : maps.rowIndex.get(r.rowKey);
@@ -323,7 +383,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
   #frame: DataFrame | null = null;
   #provider: FormulaCellProvider | null = null;
   #viewMaps: ViewMaps | null = null;
-  #loaded = new Map<string, { source: string; bound: string }>();
+  #loaded = new Map<string, { source: string; bound: string; open: boolean }>();
   #plain = new Map<string, boolean>();
   #aliases = new Map<string, RowId>();
   // Results and their cache arrive with the engine
@@ -333,6 +393,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
   #extend: ((base: FormulaCellProvider) => FormulaCellProvider) | undefined;
   #extended: FormulaCellProvider | null = null;
   #positional = false;
+  #foreign: ForeignResolver | undefined;
   #epoch = 0;
   #names = new Map<string, { name: string; bound: string }>();
   #namesInput = '';
@@ -372,6 +433,8 @@ export class FormulaSheet<T = Record<string, unknown>> {
 
   /** Drops every cached result, and every row reads as changed. */
   #reset(): void {
+    // Text read from another sheet depends on that sheet's rows
+    this.#frame?.text.clear();
     this.#resets++;
     this.#evaluator?.reset();
   }
@@ -396,6 +459,30 @@ export class FormulaSheet<T = Record<string, unknown>> {
     this.#positional = on;
     this.#loaded.clear();
     this.#reset();
+  }
+
+  /**
+   * Lets references on other sheets bind to their row and column keys. `resolve` gives the layout of a
+   * sheet by name, or undefined for a name that is not a sheet. A workbook sets it. In positional mode
+   * it is not used, and a reference on another sheet stays `A1` text in that sheet's data order.
+   */
+  setForeignResolver(resolve: ForeignResolver | undefined): void {
+    this.#foreign = resolve;
+    this.#reset();
+  }
+
+  /** Reads references on other sheets again. Call it when a sheet is added, removed or renamed. */
+  refreshForeign(): void {
+    this.#reset();
+  }
+
+  /** The rows and columns in data order with their key indexes. Another sheet binds against it. */
+  dataLayout(): ForeignLayout {
+    return { rows: this.#rows, cols: this.#cols, ...this.#getFrame() };
+  }
+
+  #foreignNow(): ForeignResolver | undefined {
+    return this.#positional ? undefined : this.#foreign;
   }
 
   #locale: string | undefined;
@@ -515,10 +602,18 @@ export class FormulaSheet<T = Record<string, unknown>> {
     if (clean) return stored;
     const key = ownerKey(row.id, col.key);
     const hit = this.#loaded.get(key);
-    if (hit && hit.source === stored) return hit.bound;
+    const foreign = this.#foreignNow();
+    if (hit && hit.source === stored) {
+      if (hit.open && foreign) {
+        // A sheet it named was not there. Bind that part now, and leave what is bound as it is.
+        hit.bound = bindFormulaReferences(hit.bound, this.#rows, this.#cols, foreign);
+        hit.open = hasPlainForeign(hit.bound);
+      }
+      return hit.bound;
+    }
     // Loaded or API written text counts positions in data order and columns in definition order.
-    const bound = bindFormulaReferences(stored, this.#rows, this.#cols);
-    this.#loaded.set(key, { source: stored, bound });
+    const bound = bindFormulaReferences(stored, this.#rows, this.#cols, foreign);
+    this.#loaded.set(key, { source: stored, bound, open: hasPlainForeign(bound) });
     return bound;
   }
 
@@ -532,7 +627,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
 
   /** Reads typed `A1` text against the current view and returns the text to store. */
   bind(typed: string): string {
-    return bindFormulaReferences(typed, this.#recordRows(), this.#viewCols);
+    return bindFormulaReferences(typed, this.#recordRows(), this.#viewCols, this.#foreignNow());
   }
 
   /** The text to store for a cell that already holds a formula, for comparing with a new entry. */
@@ -544,14 +639,14 @@ export class FormulaSheet<T = Record<string, unknown>> {
   display(row: GridRow<T>, col: ColumnDef<T>): unknown {
     const bound = this.boundFormula(row, col);
     if (bound === undefined) return row.formulas?.[col.key] ?? getCellValue(row, col);
-    return bindingToText(bound, this.#getViewMaps(), false, this.#getFrame());
+    return bindingToText(bound, this.#getViewMaps(), false, this.#getFrame(), this.#foreignNow());
   }
 
   #dataText(bound: string): string {
     const frame = this.#getFrame();
     let text = frame.text.get(bound);
     if (text === undefined) {
-      text = bindingToText(bound, frame, true);
+      text = bindingToText(bound, frame, true, undefined, this.#foreignNow());
       if (this.#names.size > 0) text = this.#expandNames(text, frame);
       frame.text.set(bound, text);
     }
@@ -676,7 +771,7 @@ export class FormulaSheet<T = Record<string, unknown>> {
       for (const col of columns) {
         const bound = this.boundFormula(row, col);
         if (bound === undefined) continue;
-        let text = bindingToText(bound, maps, true);
+        let text = bindingToText(bound, maps, true, undefined, this.#foreignNow());
         // A file has no names of ours, so they go out as the ranges they stand for
         if (this.#names.size > 0) text = this.#expandNames(text, maps);
         const field = col.field ?? col.key;

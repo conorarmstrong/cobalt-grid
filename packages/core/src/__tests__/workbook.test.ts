@@ -30,7 +30,8 @@ function make(): Workbook {
 
 function cell(wb: Workbook, sheet: string, row: number, key: string): unknown {
   const s = wb.getSheetByName(sheet)!;
-  const r = s.engine.getState().rawRows[row];
+  // Formulas are stored bound to records, so read the A1 text a file would hold
+  const r = wb.rowsAsText(s)[row];
   return r.formulas?.[key] ?? r.data[key];
 }
 
@@ -235,7 +236,7 @@ describe('rename and delete rewrite formulas', () => {
       ],
     });
     wb.renameSheet(wb.sheets[1].id, 'C');
-    expect(wb.sheets[0].engine.getState().rawRows[0].formulas).toEqual({ A: '=C!A1' });
+    expect(wb.rowsAsText(wb.sheets[0])[0].formulas).toEqual({ A: '=C!A1' });
   });
 
   it('turns references to a removed sheet into #REF!', () => {
@@ -559,9 +560,9 @@ describe('whole column and row references to another sheet', () => {
     old.updateCell(old.getState().rawRows[0].id, 'A', 10);
     expect(view.getState().dataVersion).toBeGreaterThan(before);
     wb.renameSheet(wb.sheets[0].id, 'New');
-    expect(view.getState().rawRows[0].data).toEqual({ A: '=SUM(New!A:A)', B: '=SUM(New!1:2)' });
+    expect(wb.rowsAsText(wb.sheets[1])[0].data).toEqual({ A: '=SUM(New!A:A)', B: '=SUM(New!1:2)' });
     wb.removeSheet(wb.sheets[0].id);
-    expect(view.getState().rawRows[0].data).toEqual({ A: '=SUM(#REF!)', B: '=SUM(#REF!)' });
+    expect(wb.rowsAsText(wb.sheets[0])[0].data).toEqual({ A: '=SUM(#REF!)', B: '=SUM(#REF!)' });
   });
 
   it('a loop through a whole column is an error, not a hang', () => {

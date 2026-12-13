@@ -384,7 +384,7 @@ describe('rename', () => {
     dblclick(tabs(container)[0]);
     type(edit(container), 'My Data');
     key(edit(container), 'Enter');
-    expect(wb.sheets[1].engine.getState().rawRows[0].data.A).toBe("='My Data'!B1");
+    expect(wb.rowsAsText(wb.sheets[1])[0].data.A).toBe("='My Data'!B1");
   });
 
   it('keystrokes in the editor do not switch sheets', () => {
@@ -735,5 +735,39 @@ describe('whole column references in the grid', () => {
     expect(panel()).toContain('15');
     click(tabs(container)[1]);
     expect(panel()).toContain('30');
+  });
+});
+
+describe('frozen rows', () => {
+  const pinned = (wb: Workbook, i: number) => wb.sheets[i].engine.getState().pinnedTopRows.map((r) => r.data.A);
+
+  it('pins the first rows of a sheet to the top', () => {
+    const wb = new Workbook({
+      sheets: [
+        {
+          name: 'Alpha',
+          columns: cols(),
+          rows: [{ A: 'one', B: 1 }, { A: 'two', B: 2 }, { A: 'three', B: 3 }],
+          frozenRows: 2,
+        },
+        { name: 'Beta', columns: cols(), rows: [{ A: 'x', B: 1 }] },
+      ],
+    });
+    mount({ workbook: wb });
+    expect(pinned(wb, 0)).toEqual(['one', 'two']);
+    expect(wb.sheets[0].engine.getState().visibleRows.map((r) => r.data.A)).toEqual(['three']);
+    expect(pinned(wb, 1)).toEqual([]);
+  });
+
+  it('follows setFrozen, and a sort leaves the frozen rows where they are', () => {
+    const wb = makeWorkbook(['Alpha']);
+    mount({ workbook: wb });
+    expect(pinned(wb, 0)).toEqual([]);
+    act(() => wb.setFrozen(wb.sheets[0].id, { rows: 1 }));
+    expect(pinned(wb, 0)).toEqual(['Alpha one']);
+    act(() => wb.sheets[0].engine.setSortModel([{ colKey: 'B', direction: 'asc' }] as never));
+    expect(pinned(wb, 0)).toEqual(['Alpha one']);
+    act(() => wb.setFrozen(wb.sheets[0].id, { rows: 0 }));
+    expect(pinned(wb, 0)).toEqual([]);
   });
 });

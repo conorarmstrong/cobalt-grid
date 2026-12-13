@@ -209,16 +209,25 @@ describe('workbook grids share the sheet formulas', () => {
   it('keeps a formula loaded as A1 on its own record after a row is inserted above it', () => {
     const wb = new Workbook({
       sheets: [
-        { name: 'Data', columns: wbCols(), rows: [{ A: '=B1*2', B: 4 }] },
+        {
+          name: 'Data',
+          columns: wbCols(),
+          rows: [
+            { A: '=B1*2', B: 4 },
+            { A: '=B2*2', B: 5 },
+          ],
+        },
         { name: 'View', columns: wbCols(), rows: [{ A: '=Data!A2', B: 0 }] },
       ],
     });
     const c = mountWorkbook(wb);
     click(tabs(c)[1]);
+    expect(panelText(c, false)).toContain('10');
     act(() => {
       wb.sheets[0].engine.addRow({ B: 100 }, 0);
     });
-    expect(panelText(c, false)).toContain('8');
+    // Data!A2 still names the second record, and its formula still reads its own row
+    expect(panelText(c, false)).toContain('10');
     expect(panelText(c, false)).not.toContain('200');
   });
 

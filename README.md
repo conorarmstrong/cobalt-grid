@@ -283,7 +283,6 @@ The packages run on Node 22 or later. The [support policy](docs/SUPPORT.md) list
 
 - The packages are not published to npm yet.
 - The `<cobalt-grid>` custom element has its own renderer. It has virtualisation, menus, filters, paging, range selection and every theme, but it lacks charts, row drag and some newer React options.
-- A reference to another sheet counts rows in that sheet's stored order. References within a sheet follow their records.
 - `INDIRECT` reads `A1` text only, not named ranges.
 - PDF export needs a TrueType font from you for text beyond Western European. It does not shape right-to-left or complex scripts.
 - Live data, workbooks and the custom element's new renderer have not been used in production.

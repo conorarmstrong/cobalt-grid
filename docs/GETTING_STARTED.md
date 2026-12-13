@@ -911,7 +911,7 @@ workbook.renameSheet(workbook.sheets[0].id, 'Summary');
 const bytes = workbookToXlsxBytes(workbook);
 ```
 
-Formulas can name another sheet, as in `=SUM(Orders!B1:B9)` or `='Q1 Sales'!A1`. Rename a sheet and those references follow. Delete a sheet and they become `#REF!`. The formula parser does not evaluate sheet-qualified references yet, so for now they are kept and exported but show an error in the cell. Positions on another sheet count from the first stored row and the first column. See the [workbook reference](API.md#workbook) for every prop and method.
+Formulas can name another sheet, as in `=SUM(Orders!B1:B9)` or `='Q1 Sales'!A1`. Rename a sheet and those references follow. Delete a sheet and they become `#REF!`. The formula parser does not evaluate sheet-qualified references yet, so for now they are kept and exported but show an error in the cell. A reference you type counts from the first stored row and the first column of the other sheet, and is then bound to that record, so it follows it when that sheet is sorted, filtered or has rows inserted or removed. See the [workbook reference](API.md#workbook) for every prop and method.
 
 ## The custom element
 
@@ -1200,7 +1200,7 @@ The React grid renders on the server and hydrates without warnings. See [Server-
 - The packages are not published to npm yet.
 - The custom element has its own DOM renderer. It does not have row checkboxes, the context menu, undo and redo, paste, the fill handle, charts, cell renderers or the group panel. See [Not in the element](API.md#not-in-the-element).
 - Formula references bind to row and column keys by default. With `formulaReferences="positional"` they address the visible grid, and sorting changes what a reference points at.
-- Formulas have no R1C1 style references or named ranges. `OFFSET` and `INDIRECT` return values, not references. Whole-column and sheet-qualified references need the provider to implement `getUsedRange` and `resolveSheet`. In the default mode a reference to another sheet counts rows and columns in the order that sheet stores them, and it is not bound to records.
+- Formulas have no R1C1 style references or named ranges. `OFFSET` and `INDIRECT` return values, not references. Whole-column and sheet-qualified references need the provider to implement `getUsedRange` and `resolveSheet`. With `formulaReferences="positional"` a reference to another sheet counts rows and columns in the order that sheet stores them and is not bound to records.
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.
 - Server-side grids are read-only and cannot pivot or paginate. They can group when the server supports it.
 - Cells are one line tall unless a column sets `wrapText`.

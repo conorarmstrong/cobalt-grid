@@ -301,13 +301,13 @@ describe('workbook sheets own a formula sheet', () => {
     expect(data.formulas.boundFormula(rows[1], data.columns[0])).toBe('=[d2|B]*[d2|C]');
   });
 
-  it('reads the right record on another sheet after a row is inserted at the top', () => {
+  it('reads the same record on another sheet after a row is inserted at the top', () => {
     const wb = twoSheets();
     expect(evalIn(wb, 'View', 0, 0)).toBe(21);
     const data = wb.getSheetByName('Data')!;
     data.engine.addRow({ B: 100, C: 100 }, 0);
-    // Data!A2 is now the old first row, which is =B1*C1 as loaded: 2*3
-    expect(evalIn(wb, 'View', 0, 0)).toBe(6 + 1);
+    // Data!A2 was bound to the record d2 when the sheet was made, and it is still that record
+    expect(evalIn(wb, 'View', 0, 0)).toBe(20 + 1);
     // And the formula of the old second row still reads its own record
     data.engine.addRow({ B: 7, C: 7 }, 0);
     const rows = data.engine.getState().rawRows;
@@ -375,7 +375,8 @@ describe('workbook files and snapshots', () => {
     const copy = Workbook.restore(snap);
     expect(evalIn(copy, 'Data', 1, 0)).toBe(6);
     expect(evalIn(copy, 'Data', 2, 0)).toBe(20);
-    expect(evalIn(copy, 'View', 0, 0)).toBe(7);
+    // View read the record d2 and the snapshot wrote its position then, A3
+    expect(evalIn(copy, 'View', 0, 0)).toBe(21);
   });
 
   it('duplicates a sheet with working formulas', () => {
@@ -394,7 +395,7 @@ describe('workbook files and snapshots', () => {
     const data = wb.getSheetByName('Data')!;
     wb.renameSheet(data.id, 'Info');
     const stored = String(view.engine.getState().rawRows[0].data.A);
-    expect(stored).toBe('=Info!A2+[v1|B]');
+    expect(stored).toBe('=Info![d2|A]+[v1|B]');
     view.engine.addRow({ B: 9 }, 0);
     expect(evalIn(wb, 'View', 1, 0)).toBe(21);
     wb.removeSheet(wb.getSheetByName('Info')!.id);
@@ -407,8 +408,9 @@ describe('workbook files and snapshots', () => {
     const wb = twoSheets();
     const data = wb.getSheetByName('Data')!;
     data.formulas.setPositional(true);
+    wb.getSheetByName('View')!.formulas.setPositional(true);
     data.engine.addRow({ B: 100, C: 100 }, 0);
-    // Nothing is bound, so the first formula now reads the new first row
+    // Nothing is bound, so the first formula now reads the new first row, and View reads Data by position
     expect(data.formulas.formulaTextAt(1, 0)).toBe('=B1*C1');
     expect(evalIn(wb, 'View', 0, 0)).toBe(10001);
   });
