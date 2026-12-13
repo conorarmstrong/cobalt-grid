@@ -427,6 +427,7 @@ export const zh: LocaleText = {
   unpinRow: '取消固定行',
   unpinAllRows: '取消固定所有行',
   loadMore: 'Load more',
+  sortBy: '排序依据',
   loadingMore: 'Loading more',
   draftRowPlaceholder: 'New row',
   draftRowAdd: 'Add row',

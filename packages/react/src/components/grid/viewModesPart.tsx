@@ -1,0 +1,307 @@
+import React from 'react';
+import { alignGrids } from '@cobalt-grid/core/link';
+import type { ColumnDef, GridEngine, GridRow, GridState, RowId } from '@cobalt-grid/core';
+import type { CobaltGridApi } from '../CobaltGrid.js';
+import type { Translate } from './locale.js';
+
+// The part that loads when a grid sets `pageScroll`, `cardView` or `alignedGrids`: the page scroll,
+// the cards drawn for a narrow grid, and the sharing of scroll and columns between grids.
+
+/** What a grid needs of the grids it is aligned with. A `CobaltGridApi` is one. */
+// The grids may hold any rows, and only their columns and scroll are used
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AlignedGrid = Pick<CobaltGridApi<any>, 'engine' | 'getScrollPosition' | 'scrollTo'>;
+
+/** What `renderCard` is given for one row. */
+export interface CardRenderParams<T = Record<string, unknown>> {
+  row: GridRow<T>;
+  rowIndex: number;
+  /** The text of the card's title cell, as the grid shows it */
+  title: string;
+  /** The other fields, as column and the text of its cell */
+  fields: Array<{ column: ColumnDef<T>; text: string }>;
+  selected: boolean;
+}
+
+/** Options of the card view, which shows each row as a card when the grid is narrow. */
+export interface CobaltGridCardView<T = Record<string, unknown>> {
+  /** The grid shows cards when it is narrower than this, in pixels. Default 600. */
+  breakpoint?: number;
+  /** The column whose text is the card's title. Default: the first shown column. */
+  titleColumn?: string;
+  /** The columns shown on a card, in order. Default: every shown column except the title. */
+  fields?: string[];
+  /** How many cards are drawn at first, and added by each press of the more button. Default 50. */
+  pageSize?: number;
+  /** Draws the inside of a card in place of the title and fields. The card keeps its own box, keys and selection. */
+  renderCard?: (params: CardRenderParams<T>) => React.ReactNode;
+}
+
+/** The props that choose the three modes */
+export interface ViewModesOptions {
+  pageScroll?: boolean;
+  cardView?: boolean | CobaltGridCardView<never>;
+  alignedGrids?: ReadonlyArray<AlignedGrid | null | undefined>;
+}
+
+export interface ViewModesInput {
+  root: HTMLElement | null;
+  viewport: HTMLElement | null;
+  header: () => HTMLElement | null;
+  bottom: () => HTMLElement | null;
+  // The engine's rows are not read here, so any row type will do
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  engine: GridEngine<any>;
+  setCards: (cards: boolean) => void;
+}
+
+export interface ViewModesHandle {
+  update: (options: ViewModesOptions) => void;
+  dispose: () => void;
+}
+
+/**
+ * The window scrolls the grid, not the grid itself. The viewport reports the window as its height and
+ * its scroll position, so every row calculation of the grid, its keyboard moves and its scroll API work
+ * on the part of the sheet that is in the window. The header is moved down to stay under the window top.
+ */
+function attachPageScroll({ viewport: el, header, bottom }: ViewModesInput): () => void {
+  if (!el || typeof window === 'undefined') return () => undefined;
+  const top = () => Math.max(0, -Math.round(el.getBoundingClientRect().top));
+  Object.defineProperty(el, 'scrollTop', {
+    configurable: true,
+    get: top,
+    set: (value: number) => window.scrollBy(0, value - top()),
+  });
+  Object.defineProperty(el, 'clientHeight', {
+    configurable: true,
+    get: () => Math.round(window.innerHeight) + (header()?.offsetHeight ?? 0) + (bottom()?.offsetHeight ?? 0),
+  });
+  const update = () => {
+    const h = header();
+    if (h) {
+      const room = Math.max(0, el.offsetHeight - h.offsetHeight - (bottom()?.offsetHeight ?? 0));
+      const shift = Math.min(top(), room);
+      h.style.transform = shift > 0 ? `translateY(${shift}px)` : '';
+    }
+    el.dispatchEvent(new Event('scroll'));
+  };
+  window.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', update);
+  // Tells the grid to measure again, now that the viewport reports the window
+  window.dispatchEvent(new Event('resize'));
+  return () => {
+    window.removeEventListener('scroll', update);
+    window.removeEventListener('resize', update);
+    delete (el as unknown as Record<string, unknown>).scrollTop;
+    delete (el as unknown as Record<string, unknown>).clientHeight;
+    const h = header();
+    if (h) h.style.transform = '';
+    if (el.isConnected) window.dispatchEvent(new Event('resize'));
+  };
+}
+
+/** Tells the grid when it is narrower than the breakpoint. Returns a function that checks again, and one that stops. */
+function watchWidth({ root, setCards }: ViewModesInput, breakpoint: () => number): { check: () => void; stop: () => void } {
+  if (!root) return { check: () => undefined, stop: () => undefined };
+  const check = () => setCards(root.clientWidth > 0 && root.clientWidth < breakpoint());
+  check();
+  if (typeof ResizeObserver === 'undefined') {
+    window.addEventListener('resize', check);
+    return { check, stop: () => window.removeEventListener('resize', check) };
+  }
+  const ro = new ResizeObserver(check);
+  ro.observe(root);
+  return { check, stop: () => ro.disconnect() };
+}
+
+/** Shares the horizontal scroll of this grid with `others`, and the column layout of the engines. */
+function attachAligned({ viewport, engine }: ViewModesInput, others: AlignedGrid[]): () => void {
+  const stopColumns = alignGrids([engine, ...others.map((o) => o.engine)]);
+  let stopScroll = () => undefined as void;
+  if (viewport) {
+    const onScroll = () => {
+      const left = viewport.scrollLeft;
+      for (const o of others) {
+        // The write is skipped when the other grid is already there, which ends the echo
+        if (Math.abs(o.getScrollPosition().left - left) >= 1) o.scrollTo({ left });
+      }
+    };
+    viewport.addEventListener('scroll', onScroll, { passive: true });
+    stopScroll = () => viewport.removeEventListener('scroll', onScroll);
+  }
+  return () => {
+    stopColumns();
+    stopScroll();
+  };
+}
+
+export function attachViewModes(input: ViewModesInput, first: ViewModesOptions): ViewModesHandle {
+  let options = first;
+  let stopPage: (() => void) | null = null;
+  let width: ReturnType<typeof watchWidth> | null = null;
+  let stopAligned: (() => void) | null = null;
+  let aligned: AlignedGrid[] = [];
+  const breakpoint = () => (typeof options.cardView === 'object' ? options.cardView.breakpoint ?? CARD_BREAKPOINT : CARD_BREAKPOINT);
+  const update = (next: ViewModesOptions) => {
+    options = next;
+    if (next.pageScroll && !stopPage) stopPage = attachPageScroll(input);
+    if (!next.pageScroll && stopPage) {
+      stopPage();
+      stopPage = null;
+    }
+    if (next.cardView && !width) width = watchWidth(input, breakpoint);
+    else if (next.cardView) width?.check();
+    if (!next.cardView && width) {
+      width.stop();
+      width = null;
+      input.setCards(false);
+    }
+    const others = (next.alignedGrids ?? []).filter((g): g is AlignedGrid => Boolean(g) && g!.engine !== (input.engine as unknown));
+    if (others.length !== aligned.length || others.some((g, i) => g !== aligned[i])) {
+      stopAligned?.();
+      stopAligned = others.length > 0 ? attachAligned(input, others) : null;
+      aligned = others;
+    }
+  };
+  update(first);
+  return {
+    update,
+    dispose() {
+      stopPage?.();
+      width?.stop();
+      stopAligned?.();
+    },
+  };
+}
+
+const CARD_BREAKPOINT = 600;
+const CARD_PAGE_SIZE = 50;
+
+export interface CardListProps<T> {
+  engine: GridEngine<T>;
+  state: GridState<T>;
+  options: boolean | CobaltGridCardView<T>;
+  /** Rows have a checkbox, so a card can be selected */
+  selectable: boolean;
+  t: Translate;
+}
+
+/**
+ * The cards of a narrow grid: a list of the grid's own visible rows, so sort, filters, search and
+ * selection are the grid's. Up and Down Arrow, Home and End move between cards. Enter and Space select.
+ */
+export function CardList<T>({ engine, state, options, selectable, t }: CardListProps<T>): React.ReactElement {
+  const o: CobaltGridCardView<T> = typeof options === 'object' ? options : {};
+  const size = o.pageSize ?? CARD_PAGE_SIZE;
+  const [shown, setShown] = React.useState(size);
+  const [current, setCurrent] = React.useState(0);
+  const list = React.useRef<HTMLDivElement>(null);
+  const rows = state.visibleRows.filter((r) => !r.kind || r.kind === 'data');
+  const columns = state.visibleColumns.filter((c) => c.dataType !== 'actions' && c.dataType !== 'button');
+  const titleCol = (o.titleColumn ? columns.find((c) => c.key === o.titleColumn) : undefined) ?? columns[0];
+  const fieldCols = (o.fields ? o.fields.map((k) => columns.find((c) => c.key === k)).filter((c): c is ColumnDef<T> => Boolean(c)) : columns.filter((c) => c !== titleCol));
+  const sortable = state.columns.filter((c) => c.sortable !== false && !state.hiddenColumns.has(c.key) && c.dataType !== 'actions' && c.dataType !== 'button');
+  const sort = state.sortModel[0];
+  const drawn = Math.min(rows.length, shown);
+  const active = Math.min(current, Math.max(0, drawn - 1));
+
+  const move = (to: number, all = false) => {
+    const next = Math.max(0, Math.min(rows.length - 1, to));
+    if (next >= shown || all) setShown(Math.max(shown, next + 1));
+    setCurrent(next);
+    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-card="${next}"]`)?.focus());
+  };
+  const toggle = (id: RowId) => {
+    if (selectable) engine.toggleRowSelection(id);
+  };
+  const onKeyDown = (e: React.KeyboardEvent, index: number, id: RowId) => {
+    const keys: Record<string, () => void> = {
+      ArrowDown: () => move(index + 1),
+      ArrowUp: () => move(index - 1),
+      Home: () => move(0),
+      End: () => move(rows.length - 1, true),
+      Enter: () => toggle(id),
+      ' ': () => toggle(id),
+    };
+    const act = keys[e.key];
+    if (!act || e.target !== e.currentTarget) return;
+    e.preventDefault();
+    act();
+  };
+
+  return (
+    <div className="cg-cards">
+      <div className="cg-cards-bar">
+        <select
+          className="cg-input cg-cards-sort"
+          aria-label={t('sortBy')}
+          value={sort?.colKey ?? ''}
+          onChange={(e) => engine.setSortModel(e.target.value ? [{ colKey: e.target.value, direction: sort?.direction ?? 'asc' }] : [])}
+        >
+          <option value="">{t('sortBy')}</option>
+          {sortable.map((c) => (
+            <option key={c.key} value={c.key}>
+              {c.title}
+            </option>
+          ))}
+        </select>
+        {sort && (
+          <button
+            type="button"
+            className="cg-btn cg-cards-dir"
+            aria-label={sort.direction === 'asc' ? t('ascending') : t('descending')}
+            onClick={() => engine.setSortModel([{ colKey: sort.colKey, direction: sort.direction === 'asc' ? 'desc' : 'asc' }])}
+          >
+            {sort.direction === 'asc' ? '↑' : '↓'}
+          </button>
+        )}
+      </div>
+      <div ref={list} className="cg-cards-list" role="listbox" aria-label={t('rows')} aria-multiselectable={selectable || undefined} aria-rowcount={rows.length}>
+        {rows.length === 0 && <div className="cg-cards-empty">{t('noRows')}</div>}
+        {rows.slice(0, drawn).map((row, i) => {
+          const selected = state.selectedRowIds.has(row.id);
+          const title = titleCol ? engine.formatCellValue(row, titleCol.key) : '';
+          const fields = fieldCols.map((column) => ({ column, text: engine.formatCellValue(row, column.key) }));
+          return (
+            <div
+              key={String(row.id)}
+              className={`cg-card${selected ? ' cg-card-selected' : ''}`}
+              role="option"
+              data-card={i}
+              data-rid={String(row.id)}
+              aria-selected={selectable ? selected : undefined}
+              aria-posinset={i + 1}
+              aria-setsize={rows.length}
+              tabIndex={i === active ? 0 : -1}
+              onFocus={() => setCurrent(i)}
+              onClick={() => toggle(row.id)}
+              onKeyDown={(e) => onKeyDown(e, i, row.id)}
+            >
+              {o.renderCard ? (
+                o.renderCard({ row, rowIndex: i, title, fields, selected })
+              ) : (
+                <>
+                  <div className="cg-card-title">{title}</div>
+                  <dl className="cg-card-fields">
+                    {fields.map(({ column, text }) => (
+                      <React.Fragment key={column.key}>
+                        <dt>{column.title}</dt>
+                        <dd>{text}</dd>
+                      </React.Fragment>
+                    ))}
+                  </dl>
+                </>
+              )}
+            </div>
+          );
+        })}
+        {drawn < rows.length && (
+          <button type="button" className="cg-btn cg-cards-more" onClick={() => setShown(shown + size)}>
+            {t('loadMore')}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

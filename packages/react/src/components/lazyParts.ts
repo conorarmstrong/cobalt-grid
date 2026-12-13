@@ -11,7 +11,7 @@ export const findPart = createLazyPart('find', withLocaleText(() => import('./gr
 export const touchPart = createLazyPart('touch', withLocaleText(() => import('./grid/touchInput.js')));
 export const editorsPart = createLazyPart('editors', withLocaleText(() => import('./grid/ExtraEditors.js')));
 
-export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder' | 'pivotPanel' | 'formulaAssist' | 'sheetDialogs' | 'sidebar' | 'panels' | 'expression' | 'content' | 'footer' | 'infer' | 'columns' | 'rowDrag';
+export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder' | 'pivotPanel' | 'formulaAssist' | 'sheetDialogs' | 'sidebar' | 'panels' | 'expression' | 'content' | 'footer' | 'infer' | 'columns' | 'rowDrag' | 'viewModes';
 export const filtersPart = createLazyPart('filters', withLocaleText(() => import('./grid/FiltersPanel.js')));
 export const filterBuilderPart = createLazyPart('filterBuilder', withLocaleText(() => import('./grid/FilterBuilder.js')));
 
@@ -44,6 +44,7 @@ export const importRunPart = createLazyPart('importRun', withLocaleText(() => im
 
 export const rowDragPart = createLazyPart('rowDrag', withLocaleText(() => import('./grid/rowDragLogic.js')));
 
+export const viewModesPart = createLazyPart('viewModes', withLocaleText(() => import('./grid/viewModesPart.js')));
 
 const loaders: Record<GridPart | 'fill' | 'remoteCursors', () => Promise<unknown>> = {
   fill: () => fillPart.preload(),
@@ -69,6 +70,7 @@ const loaders: Record<GridPart | 'fill' | 'remoteCursors', () => Promise<unknown
   infer: () => inferPart.preload(),
   columns: () => columnsPart.preload(),
   rowDrag: () => rowDragPart.preload(),
+  viewModes: () => viewModesPart.preload(),
 };
 
 /**

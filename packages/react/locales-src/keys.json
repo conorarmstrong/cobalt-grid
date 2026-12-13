@@ -423,6 +423,7 @@
     "unpinRow",
     "unpinAllRows",
     "loadMore",
+    "sortBy",
     "loadingMore",
     "draftRowPlaceholder",
     "draftRowAdd",

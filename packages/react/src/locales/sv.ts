@@ -427,6 +427,7 @@ export const sv: LocaleText = {
   unpinRow: 'Lösgör rad',
   unpinAllRows: 'Lösgör alla rader',
   loadMore: 'Load more',
+  sortBy: 'Sortera efter',
   loadingMore: 'Loading more',
   draftRowPlaceholder: 'New row',
   draftRowAdd: 'Add row',

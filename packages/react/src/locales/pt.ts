@@ -427,6 +427,7 @@ export const pt: LocaleText = {
   unpinRow: 'Desafixar linha',
   unpinAllRows: 'Desafixar todas as linhas',
   loadMore: 'Load more',
+  sortBy: 'Ordenar por',
   loadingMore: 'Loading more',
   draftRowPlaceholder: 'New row',
   draftRowAdd: 'Add row',

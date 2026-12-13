@@ -427,6 +427,7 @@ export const es: LocaleText = {
   unpinRow: 'Soltar fila',
   unpinAllRows: 'Soltar todas las filas',
   loadMore: 'Load more',
+  sortBy: 'Ordenar por',
   loadingMore: 'Loading more',
   draftRowPlaceholder: 'New row',
   draftRowAdd: 'Add row',

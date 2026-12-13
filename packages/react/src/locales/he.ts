@@ -427,6 +427,7 @@ export const he: LocaleText = {
   unpinRow: 'ביטול הצמדת שורה',
   unpinAllRows: 'ביטול הצמדת כל השורות',
   loadMore: 'Load more',
+  sortBy: 'מיין לפי',
   loadingMore: 'Loading more',
   draftRowPlaceholder: 'New row',
   draftRowAdd: 'Add row',

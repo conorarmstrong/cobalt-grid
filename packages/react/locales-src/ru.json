@@ -433,5 +433,6 @@
   "moveRowDown": "Move row down",
   "treeLoadFailed": "Could not load. Select to try again.",
   "groupsPanelTitle": "Row groups",
-  "groupsAddColumn": "Add a group"
+  "groupsAddColumn": "Add a group",
+  "sortBy": "Сортировать по"
 }

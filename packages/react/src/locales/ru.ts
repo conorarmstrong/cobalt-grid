@@ -427,6 +427,7 @@ export const ru: LocaleText = {
   unpinRow: 'Открепить строку',
   unpinAllRows: 'Открепить все строки',
   loadMore: 'Load more',
+  sortBy: 'Сортировать по',
   loadingMore: 'Loading more',
   draftRowPlaceholder: 'New row',
   draftRowAdd: 'Add row',

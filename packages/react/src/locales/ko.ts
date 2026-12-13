@@ -427,6 +427,7 @@ export const ko: LocaleText = {
   unpinRow: '행 고정 해제',
   unpinAllRows: '모든 행 고정 해제',
   loadMore: 'Load more',
+  sortBy: '정렬 기준',
   loadingMore: 'Loading more',
   draftRowPlaceholder: 'New row',
   draftRowAdd: 'Add row',
