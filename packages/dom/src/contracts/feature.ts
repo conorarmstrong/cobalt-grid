@@ -119,7 +119,7 @@ export interface RowBand {
 export interface RowKindWriter<T> {
   kind: RowKind;
   /** Builds RowModel.body. The view still builds cls, attrs, style and cells for kinds that keep cells (total rows). */
-  model(row: GridRow<T>, ri: number): { body: RowBodyModel | null; keepCells: boolean; key: string; lead?: ReadonlyArray<VNode>; bare?: boolean };
+  model(row: GridRow<T>, ri: number, env: { colStart: number; colEnd: number; layout: ColumnLayout<T> }): { body: RowBodyModel | null; keepCells: boolean; key: string; lead?: ReadonlyArray<VNode>; bare?: boolean };
   /** Step 5 draws the body of a row from `lead` and `bare` of the model, as VNodes, so the three writers share it. The three below are not called. */
   create?(rowEl: HTMLElement): void;
   patch?(rowEl: HTMLElement, body: RowBodyModel | null): { slotParent: HTMLElement | null };

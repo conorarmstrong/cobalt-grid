@@ -326,6 +326,14 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     return { value, formattedValue: formatCellValue(value, row, col), row, column: col, rowIndex: ri, colIndex: ci, context: opts.context };
   };
 
+  // A server-side grid has holes where the rows have not come yet. Each is drawn as a loading row, from a placeholder that keeps its identity.
+  const placeholders = new Map<number, GridRow<T>>();
+  const waiting = (ri: number, serverSide: boolean): GridRow<T> | undefined => {
+    if (!serverSide) return undefined;
+    let row = placeholders.get(ri);
+    if (!row) placeholders.set(ri, (row = { id: `loading:${ri}`, data: {} as T, kind: 'loading' } as GridRow<T>));
+    return row;
+  };
   const kindKey = (row: GridRow<T>): string => (row.total !== undefined ? 'total' : row.kind === 'data' || row.kind === undefined ? 'd' : row.kind);
 
   function paint(): void {
@@ -389,7 +397,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       const order: Array<RowRec<T>> = [];
       const used = new Set<RowRec<T>>();
       for (const item of items) {
-        const row = state.visibleRows[item.index];
+        const row = state.visibleRows[item.index] ?? waiting(item.index, state.serverSide.enabled);
         if (!row) continue;
         const rec = acquire(`${kindKey(row)}:${item.index % count}`, kindKey(row));
         bindRow(rec, menv, row, item.index, stamp, pcx, fast);

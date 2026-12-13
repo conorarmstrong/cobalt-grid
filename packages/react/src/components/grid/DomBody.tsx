@@ -70,7 +70,6 @@ export const probe: { report?: (reason: string | null) => void } = {};
 function unsupported<T>(i: SupportInput<T>): string | null {
   const { engine, state, layout, rowCtx } = i;
   const f = i.facts;
-  if (state.serverSide.enabled) return 'serverSide: loading rows (step 5)';
   if (rowCtx.renderGroupRow || rowCtx.renderExpandIcon) return 'grouping: groupRowRenderer and renderExpandIcon (step 5)';
   if (f.spans) return 'spans: cell spans and merges (step 5)';
   if (f.frozen || f.sticky) return 'frozenRows: frozen rows and sticky group blocks (step 5)';

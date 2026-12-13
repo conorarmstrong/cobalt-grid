@@ -85,7 +85,7 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
 
   // As the React grid numbers them: the body rows follow the header, and the pinned rows have no number of their own
   const aria = env.ariaBase + ri;
-  const written = writer?.model(row, ri) ?? null;
+  const written = writer?.model(row, ri, env) ?? null;
   const keepCells = written ? written.keepCells : true;
   const cellKind = kind === 'loading' ? 'loading' : kind === 'group' ? 'group' : kind === 'total' ? 'total' : 'data';
 
