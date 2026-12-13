@@ -24,11 +24,13 @@ export function rowDragGesture<T>(): GestureSpec<T> {
       h.start(row, e);
       // The drag ends on the element that started it, which the grid may have drawn again by then, so the document hears it. The row stays drawn until then.
       stop?.();
-      const doc = ctx.view.dom.viewport.ownerDocument;
+      const root = ctx.view.dom.viewport;
+      const doc = root.ownerDocument;
       const release = ctx.view.keepAlive(row.id, 'drag');
       const done = (ev: Event) => {
         stop?.();
-        h.end(ev as DragEvent);
+        // A grid that has left the page has nothing to finish
+        if (root.isConnected) h.end(ev as DragEvent);
       };
       doc.addEventListener('dragend', done, { once: true, capture: true });
       stop = () => {
