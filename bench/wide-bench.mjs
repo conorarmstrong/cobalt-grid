@@ -24,7 +24,8 @@ const PORT = 5298;
 const BROWSERS = { chromium, firefox, webkit };
 const VARIANTS = ['plain', 'custom3', 'trivial', 'heavy'];
 // `proto-row` is the spike with the row bridge, `proto-cell` the spike with the bridge as the design wrote it (one portal target per cell)
-const IMPLS = ['react', 'proto-row', 'proto-cell'];
+// `dom` is the real grid drawn by the shared body (step 4). `--impls=react,dom` runs only that comparison.
+let IMPLS = ['react', 'proto-row', 'proto-cell'];
 
 const sorted = (xs) => [...xs].sort((a, b) => a - b);
 const quantile = (xs, q) => {
@@ -232,7 +233,8 @@ function summarise(runs) {
   };
 }
 
-export async function runWide({ browsers = ['chromium'], quick = false, runs = quick ? 1 : 2, json = false, modes = ['v', 'd'] }) {
+export async function runWide({ browsers = ['chromium'], quick = false, runs = quick ? 1 : 2, json = false, modes = ['v', 'd'], impls = null }) {
+  if (impls) IMPLS = impls;
   const log = (...a) => (json ? console.error(...a) : console.log(...a));
   const outDir = path.join(os.tmpdir(), 'cobalt-grid-spike-dist');
   log('Building the spike');
@@ -370,5 +372,30 @@ export function reportWide(results, log = console.log) {
   for (const g of evaluateGate(results)) {
     log(`${g.browser}, ${g.bridge}: ${g.pass ? 'PASS' : 'FAIL'}`);
     for (const c of g.checks) log(`  ${c.pass ? 'ok  ' : 'FAIL'} ${c.name}: ${c.ratio.toFixed(2)}x`);
+  }
+}
+
+/**
+ * The gate of renderer step 4: the real grid drawn by the shared body (`dom`) against the React body (`react`), frame p95 while scrolling and
+ * the time to the first render. Plain rows and every cell custom must not be slower. Run with `--impls=react,dom`.
+ */
+export function reportBody(results, log = console.log) {
+  for (const browser of new Set(results.map((r) => r.browser))) {
+    log(`\n#### ${browser}: the shared body against the React body\n`);
+    log('| Mode | Variant | Frame p95 react | Frame p95 dom | Ratio | Busy p95 react | Busy p95 dom | First render react | First render dom | Ratio | Gate |');
+    log('| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |');
+    for (const mode of ['v', 'd']) {
+      for (const variant of VARIANTS) {
+        const o = results.find((r) => r.browser === browser && r.mode === mode && r.variant === variant && r.impl === 'react');
+        const n = results.find((r) => r.browser === browser && r.mode === mode && r.variant === variant && r.impl === 'dom');
+        if (!o || !n) continue;
+        const rp = n.frameP95 / o.frameP95;
+        const rf = n.first / o.first;
+        const pass = rp <= 1 && rf <= 1;
+        log(`| ${mode === 'v' ? 'vertical' : 'diagonal'} | ${variant} | ${fixed(o.frameP95)} | ${fixed(n.frameP95)} | ${rp.toFixed(2)}x | ${fixed(o.busyP95)} | ${fixed(n.busyP95)} | ${fixed(o.first)} | ${fixed(n.first)} | ${rf.toFixed(2)}x | ${pass ? 'pass' : 'FAIL'} |`);
+      }
+    }
+    const errs = results.filter((r) => r.browser === browser && r.errors?.length);
+    if (errs.length) log(`Page errors: ${[...new Set(errs.flatMap((r) => r.errors))].slice(0, 3).join(' | ')}`);
   }
 }

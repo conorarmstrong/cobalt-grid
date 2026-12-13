@@ -91,7 +91,7 @@ function zoneName<T>(layout: ColumnLayout<T>, ci: number): 'left' | 'center' | '
   return ci < layout.leftCount ? 'left' : ci >= layout.centerEnd ? 'right' : 'center';
 }
 
-function alignOf<T>(col: ColumnDef<T>): 'left' | 'right' | 'center' {
+export function alignOf<T>(col: ColumnDef<T>): 'left' | 'right' | 'center' {
   return col.align ?? (isNumericColumn(col) || col.dataType === 'bigint' ? 'right' : col.dataType === 'boolean' ? 'center' : 'left');
 }
 

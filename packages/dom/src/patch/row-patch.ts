@@ -3,10 +3,11 @@ import type { CellModel, CellParams, PoolRow, RowKind, RowModel } from '../contr
 import type { BodySlotHost, CellSlot, SlotRow } from '../contracts/slots.js';
 import { cssValue } from '../model/css-value.js';
 import { createCellRec, patchCell, type CellRec } from './cell-patch.js';
-import { make, syncAttrs, syncChildren, syncStyle } from './dom-util.js';
+import type { FastCell } from './fast-row.js';
+import { make, syncAttrs, syncOrdered, syncStyle } from './dom-util.js';
 
 /** Most idle cell elements a row keeps for reuse */
-const MAX_FREE_CELLS = 24;
+export const MAX_FREE_CELLS = 24;
 
 /** The framework content of one pool row. The host elements are the portal targets. */
 class SlotRowImpl<T> implements SlotRow<T> {
@@ -36,6 +37,15 @@ export class RowRec<T> implements PoolRow {
   centerOrder = '';
   readonly cells = new Map<string, CellRec>();
   readonly free: CellRec[] = [];
+  /** Plain text cells the fast path writes, by column index, and the idle ones kept for reuse */
+  readonly fast = new Map<number, FastCell>();
+  readonly freeFast: FastCell[] = [];
+  /** Counts the binds of the fast path, so a cell that was not visited in one can be told from those that were */
+  gen = 0;
+  /** What the fast path last wrote to the row's own style */
+  h = -1;
+  t = Number.NaN;
+  w = -1;
   slotRow: SlotRowImpl<T> | null = null;
   /** The index and row this element shows, and the frame stamp it was written at. `bound` is false while it is out of the window. */
   ri = -1;
@@ -44,6 +54,8 @@ export class RowRec<T> implements PoolRow {
   bound = false;
   /** A hold put on by `keepAlive`, the active cell or an editor */
   keep = false;
+  /** True once a bind has written the row, by either path */
+  written = false;
   constructor(
     doc: Document,
     readonly slotId: string,
@@ -77,6 +89,7 @@ export interface PatchContext<T> {
 export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx: PatchContext<T>): void {
   const same = rec.model !== null && rec.model.key === m.key;
   rec.model = m;
+  rec.written = true;
   if (same && !rec.slotRow && !hasSlot(m, cx.slots)) return;
   if (!same) writeShell(rec, m, cx);
   // Plain cells and the cell lists of each container, in DOM order
@@ -125,8 +138,8 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
   if (rec.slotRow) centre.push(rec.slotRow.host);
   const rowKids: HTMLElement[] = [...lead, ...left, rec.center, ...right, ...trail];
   if (rec.slotRow?.pinnedHost) rowKids.push(rec.slotRow.pinnedHost);
-  syncChildren(rec.center, centre);
-  syncChildren(rec.el, rowKids);
+  syncOrdered(rec.center, centre);
+  syncOrdered(rec.el, rowKids);
 }
 
 function hasSlot<T>(m: RowModel, slots: BodySlotHost<T> | undefined): boolean {
@@ -165,7 +178,7 @@ function writeShell<T>(rec: RowRec<T>, m: RowModel, cx: PatchContext<T>): void {
 }
 
 /** Keeps the row's `SlotRow` in step with the framework cells of the model, and tells the slot host what changed */
-function syncSlotRow<T>(rec: RowRec<T>, wanted: Map<string, { model: CellModel; kind: CellSlot<T>['kind'] }>, row: GridRow<T>, cx: PatchContext<T>): void {
+export function syncSlotRow<T>(rec: RowRec<T>, wanted: Map<string, { model: CellModel; kind: CellSlot<T>['kind'] }>, row: GridRow<T>, cx: PatchContext<T>): void {
   const slots = cx.slots;
   if (!slots) return;
   if (wanted.size === 0 && !rec.slotRow) return;

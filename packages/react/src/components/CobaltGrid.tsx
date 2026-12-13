@@ -3355,6 +3355,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   if (loading || (serverSide && state.serverSide.initialLoad) || partsLoading || state.serverSide.showingPrevious) hostAttrs['aria-busy'] = 'true';
   if (state.serverSide.showingPrevious) hostAttrs['data-cg-previous'] = 'true';
   const headerStyle = hideHeader ? undefined : headerSizeStyle({ headerHeight, groupHeaderHeight, floatingFilterHeight }, autoHeaderHeight);
+  // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
+  const pendingNow = state.pendingChanges;
+  const hasChanges = Object.keys(pendingNow.cells).length > 0 || Object.keys(pendingNow.rows).length > 0 || Object.keys(pendingNow.rejections).length > 0 || Object.keys(pendingNow.elsewhere).length > 0;
+  const changeFn = useMemo(
+    () => (hasChanges ? (row: GridRow<T>, col?: ColumnDef<T>) => rowCtx.getChange(row, col) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pendingNow, hook.heldEdits, hasChanges]
+  );
   const fillHandle = rangeHandle ? 'range' : enableFillHandle && !state.readOnly ? 'fill' : false;
   const domOptions: ViewOptions<T> = {
     gridId,
@@ -3381,7 +3389,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     headerStyle: headerStyle as Record<string, string> | undefined,
     fillHandle,
     cellValue: getEvaluatedValue,
-    change: (row, col) => rowCtx.getChange(row, col),
+    change: changeFn,
   };
 
   // ---------- Render rows ----------
@@ -3436,7 +3444,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     );
   };
   const bodyRows: React.ReactNode[] = [];
-  for (const item of rowItems) bodyRows.push(bodyRow(item, item.index % slotCount, item.offset - rebase));
+  // The shared body draws the rows itself
+  if (!domBody) for (const item of rowItems) bodyRows.push(bodyRow(item, item.index % slotCount, item.offset - rebase));
   const stickyRows = extras?.stickyBlocks(sticky, bodyRow, chrome.header + frozenHeight, chrome.bottom, canvasHeight);
 
   const ex = extras?.shape({ props, engine, state, layout, colStart, colEnd, rowRange, rowHeight: effectiveRowHeight, chrome, hideHeader, rows: bodyRows, frozenCount, tools: ROW_TOOLS, api, t });

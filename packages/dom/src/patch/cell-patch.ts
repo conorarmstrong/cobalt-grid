@@ -19,10 +19,12 @@ export interface CellRec {
   after: VNode[];
   /** The nodes a `dom` cell's renderer made. Framework content (slot, editor) is not tracked, because the framework owns it. */
   region: Node[];
+  /** The bind of the fast path that last used this cell */
+  gen: number;
 }
 
 export function createCellRec(doc: Document): CellRec {
-  return { el: make(doc, 'div'), model: null, cls: '', attrs: {}, style: {}, before: [], mid: [], after: [], region: [] };
+  return { el: make(doc, 'div'), model: null, cls: '', attrs: {}, style: {}, before: [], mid: [], after: [], region: [], gen: 0 };
 }
 
 /** The node `path` leads to under `node`, as child indices */

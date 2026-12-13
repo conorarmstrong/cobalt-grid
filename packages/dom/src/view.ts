@@ -17,9 +17,10 @@ import {
 } from './contracts/view.js';
 import { createDispatcher, hitFromTarget, type HitResolver } from './events.js';
 import { computeCenterColumnRange, computeColumnLayout, computeRowScale, type ColumnLayout, type RowScale } from './layout.js';
-import { createModelEnv, type ModelEnv } from './model/cell-model.js';
+import { alignOf, buildCellModel, buildUtilityCells, createModelEnv, type ModelEnv } from './model/cell-model.js';
 import { buildRowModel, type RowZone } from './model/row-model.js';
-import { make, syncAttrs, syncChildren, syncStyle } from './patch/dom-util.js';
+import { make, syncAttrs, syncChildren, syncOrdered, syncStyle } from './patch/dom-util.js';
+import { bindFastRow, type FastFrame } from './patch/fast-row.js';
 import { patchRowRec, releaseSlots, RowRec, type PatchContext } from './patch/row-patch.js';
 
 /** The widest and tallest the viewport is taken to be, so a grid with no height limit cannot try to draw every row */
@@ -31,6 +32,18 @@ const MIN_POOL = 8;
 
 /** Rows drawn for a window of `items` rows: the next multiple of 8 above `items + 1`, and at least 8. It is how many row elements are recycled. */
 export const slotCountFor = (items: number): number => Math.max(MIN_POOL, Math.ceil((items + 2) / 8) * 8);
+
+/** An option is the same when it is the same value, or a plain object with the same entries: an adapter makes a new one on each render */
+function sameOption(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Object.getPrototypeOf(a) !== Object.prototype || Object.getPrototypeOf(b) !== Object.prototype) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  for (const k in x) if (!Object.is(x[k], y[k])) return false;
+  for (const k in y) if (!(k in x)) return false;
+  return true;
+}
 
 function defaultEnv(host: HTMLElement): ViewEnv {
   const win = host.ownerDocument.defaultView;
@@ -344,13 +357,14 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       const items = range.items;
       const count = slotCountFor(items.length);
       const pcx = patchContext(false);
+      const fast = fastFrame(menv, layout, state, colStart, colEnd);
       const order: Array<RowRec<T>> = [];
       const used = new Set<RowRec<T>>();
       for (const item of items) {
         const row = state.visibleRows[item.index];
         if (!row) continue;
         const rec = acquire(`${kindKey(row)}:${item.index % count}`, kindKey(row));
-        bindRow(rec, menv, row, item.index, stamp, pcx);
+        bindRow(rec, menv, row, item.index, stamp, pcx, fast);
         order.push(rec);
         used.add(rec);
       }
@@ -366,7 +380,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         if (!row) continue;
         const rec = acquire(`keep:${ri}`, kindKey(row));
         rec.keep = true;
-        bindRow(rec, menv, row, ri, stamp, pcx);
+        bindRow(rec, menv, row, ri, stamp, pcx, fast);
         order.push(rec);
         used.add(rec);
         extra = true;
@@ -384,7 +398,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         }
       }
       bound = order;
-      syncChildren(rowsEl, order.map((r) => r.el));
+      syncOrdered(rowsEl, order.map((r) => r.el));
       bindPinned(menv, state, 'pinnedTop', state.pinnedTopRows, pinnedTopEl);
       bindPinned(menv, state, 'pinnedBottom', state.pinnedBottomRows, bottomEl);
       writeHost(geo);
@@ -445,6 +459,41 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     return -1;
   }
 
+  /**
+   * What the fast path needs of this frame, or null when a row must go through its model: a feature hook may decorate any cell, the app
+   * may draw cells itself, and validation and change marks are written by the model. Only the cells of plain columns are written
+   * directly. Framework content, boxes, and cells with a pinned framework cell in the row go through the model.
+   */
+  function fastFrame(menv: ModelEnv<T>, layout: ColumnLayout<T>, state: ReturnType<typeof engine.getState>, colStart: number, colEnd: number): FastFrame<T> | null {
+    if (hooks.length > 0 || renderCell || opts.change) return null;
+    for (const _ in state.validationErrors) return null;
+    const fastCols: boolean[] = new Array(layout.columns.length);
+    for (let ci = 0; ci < layout.columns.length; ci++) {
+      const col = layout.columns[ci];
+      const pinned = ci < layout.leftCount || ci >= layout.centerEnd;
+      const wantsSlot = slots !== undefined && (slots.wantsCell('cell', col) || slots.wantsEditor(col));
+      if (wantsSlot && pinned) return null;
+      fastCols[ci] = !wantsSlot && col.dataType !== 'boolean' && !(col as { rowHeader?: boolean }).rowHeader;
+    }
+    const last = menv.rects[menv.rects.length - 1];
+    return {
+      layout,
+      options: opts,
+      colStart,
+      colEnd,
+      rects: menv.rects,
+      active: state.activeCell,
+      editing: state.editingCell,
+      selected: state.selectedRowIds,
+      ariaBase: menv.ariaBase,
+      fast: fastCols,
+      fillRow: opts.fillHandle && last ? last.r1 : -1,
+      fillCol: last ? last.c1 : -1,
+      modelCell: (row, ri, ci) => buildCellModel(menv, row, ri, ci),
+      utility: (row, ri) => buildUtilityCells(menv, row, ri),
+    };
+  }
+
   function patchContext(pinnedZone: boolean): PatchContext<T> {
     return { doc, slots, paramsOf, pinnedZone, slotEpoch, editorSlot: (ci) => Boolean(slots && slots.wantsEditor(geo!.layout.columns[ci])) };
   }
@@ -468,8 +517,17 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     return false;
   }
 
-  function bindRow(rec: RowRec<T>, menv: ModelEnv<T>, row: GridRow<T>, ri: number, stamp: string, pcx: PatchContext<T>): void {
-    if (rec.ri === ri && rec.row === row && rec.stamp === stamp && rec.model !== null) return;
+  function bindRow(rec: RowRec<T>, menv: ModelEnv<T>, row: GridRow<T>, ri: number, stamp: string, pcx: PatchContext<T>, fast: FastFrame<T> | null): void {
+    if (rec.ri === ri && rec.row === row && rec.stamp === stamp && rec.written) return;
+    if (fast && kindKey(row) === 'd') {
+      rec.ri = ri;
+      rec.row = row;
+      rec.stamp = stamp;
+      const virt = engine.getVirtualizer();
+      bindFastRow(rec, row, ri, fast, pcx, virt.getRowOffset(ri) - menv.scale.rebase, virt.getRowHeight(ri), alignOf);
+      for (const h of hooks) h.patchRow?.(rec, rec.model);
+      return;
+    }
     const m = buildRowModel(menv, row, ri);
     const ordered = needsOrder(m, pcx);
     if (ordered) applyOrder(m, rec, geo!.layout);
@@ -686,7 +744,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   }
 
   function cellElOf(rec: RowRec<T>, ci: number): HTMLElement | null {
-    const own = rec.cells.get(`c${ci}`);
+    const own = rec.fast.get(ci) ?? rec.cells.get(`c${ci}`);
     if (own) return own.el;
     const sr = rec.slotRow;
     if (!sr) return null;
@@ -701,12 +759,10 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       if (next.options && next.options !== opts) {
         const prev = opts;
         let any = false;
-        for (const k of new Set([...Object.keys(prev), ...Object.keys(next.options)])) {
-          if (!Object.is((prev as unknown as Record<string, unknown>)[k], (next.options as unknown as Record<string, unknown>)[k])) {
-            any = true;
-            break;
-          }
-        }
+        const a = prev as unknown as Record<string, unknown>;
+        const b = next.options as unknown as Record<string, unknown>;
+        for (const k in b) if (!sameOption(a[k], b[k])) any = true;
+        for (const k in a) if (!(k in b)) any = true;
         opts = next.options;
         if (any) mask |= Dirty.OPTIONS | Dirty.COLUMNS | Dirty.ROWS | Dirty.SIZE;
       }
