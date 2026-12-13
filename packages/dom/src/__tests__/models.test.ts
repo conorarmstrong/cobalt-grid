@@ -162,7 +162,7 @@ describe('feature hooks', () => {
     });
     const [r] = buildModels(engine(), [f], {}, [0, 0]);
     expect(r.utility.map((c) => c.utility)).toEqual(['rowNumber']);
-    expect(r.utility[0].content).toEqual({ kind: 'text', text: '1' });
+    expect(r.utility[0].content).toEqual({ kind: 'nodes', nodes: [{ tag: '#text', text: '1' }] });
     expect(r.cells.map((c) => c.colKey)).toEqual(['team', 'name', 'done']);
     expect(r.cells[1].span).toEqual({ colSpan: 2, rowSpan: 1 });
     expect(r.cells[1].style.width).toBe(210);

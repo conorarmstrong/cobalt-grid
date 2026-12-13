@@ -14,11 +14,11 @@ import type {
   ViewportSnapshot,
 } from '@cobalt-grid/dom/internal';
 import { createGridView } from '@cobalt-grid/dom/view';
-import { rowFeatures } from '@cobalt-grid/dom/row-features';
+import { rowFeatures, staticHooks } from '@cobalt-grid/dom/row-features';
 import { buildRowModel, createModelEnv } from '@cobalt-grid/dom/models';
 import { computeCenterColumnRange, computeRowScale, type ColumnLayout } from '@cobalt-grid/dom/layout';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
-import { attrProps, CellShell, styleProps } from './CellShell.js';
+import { attrProps, CellShell, renderWrap, styleProps, VNodeView } from './CellShell.js';
 import { renderCellEditor, type CellRendererParams, type CobaltGridColumn, type RowContext } from './GridRow.js';
 import type { CobaltGridProps } from '../CobaltGrid.js';
 import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
@@ -722,9 +722,21 @@ function StaticRow<T>({ m, row, bridge, paramsOf }: { m: RowModel; row: GridRow<
     delete attrs['data-ri'];
   }
   const style = styleProps(m.kind === 'pinnedTop' || m.kind === 'pinnedBottom' ? { ...m.style, top: undefined } : m.style);
-  void row;
+  // The whole-row content the app draws goes where the model says, as the view's host does
+  const slot = m.body?.slot;
+  const inner = slot ? <RowContent row={{ kind: slot.kind as 'groupRow', params: slot.params, rev: 0 }} rowCtx={bridge.rowCtx} /> : null;
+  const lead = (m.lead ?? []).map((n, j) => (slot?.into && slot.into[0] === j ? renderWrap(n, slot.into.slice(1), inner, j) : <VNodeView key={n.key ?? j} node={n} />));
+  const after = slot && !slot.into ? inner : null;
+  if (m.bare) {
+    return (
+      <div className={m.cls.join(' ')} {...attrProps(attrs)} style={style}>
+        {lead}
+      </div>
+    );
+  }
   return (
     <div className={m.cls.join(' ')} {...attrProps(attrs)} style={style}>
+      {lead}
       {of('left', m.utility)}
       {of('left', m.cells)}
       <div className="cg-center" style={{ width: m.centerWidth }}>
@@ -732,6 +744,7 @@ function StaticRow<T>({ m, row, bridge, paramsOf }: { m: RowModel; row: GridRow<
       </div>
       {of('right', m.cells)}
       {of('right', m.utility)}
+      {after}
     </div>
   );
 }
@@ -750,10 +763,14 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
   const scale = computeRowScale(total, body, 0, options.zoom);
   const items = virt.computeViewport(scale.virtualTop, 0, body || 1, width).rowRange.items;
   const [colStart, colEnd] = computeCenterColumnRange(layout, 0, width, options.columnOverscan);
+  const wantsRow = (kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption') => {
+    const c = p.rowCtx;
+    return kind === 'caption' ? Boolean(c.caption) : kind === 'groupRow' ? Boolean(c.renderGroupRow) : kind === 'detail' ? Boolean(c.renderDetailRow) : Boolean(c.renderFullWidthRow || c.renderGroupRowFull);
+  };
   const slotsWant = {
-    wantsCell: (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>) => kind === 'cell' && (Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(renderCell)),
+    wantsCell: (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>) => (kind === 'cell' && (Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(renderCell))) || (kind === 'groupCell' && Boolean((col as CobaltGridColumn<T>).groupCellRenderer)),
     wantsEditor: () => true,
-    wantsRow: () => false,
+    wantsRow,
   };
   const env = createModelEnv<T>({
     engine,
@@ -763,6 +780,7 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
     colStart,
     colEnd,
     slots: slotsWant,
+    hooks: staticHooks(engine, options, layout, wantsRow),
     ariaBase: options.hideHeader ? 1 : layout.bandRows + 2,
   });
   const paramsOf = (row: GridRow<T>, ri: number) => (ci: number): CellParams<T> => {
@@ -771,7 +789,7 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
     return { value, formattedValue: formatCellValue(value, row, col), row, column: col, rowIndex: ri, colIndex: ci, context: options.context };
   };
   const rows = items.map((item) => {
-    const row = state.visibleRows[item.index];
+    const row = state.visibleRows[item.index] ?? (state.serverSide.enabled ? ({ id: `loading:${item.index}`, data: {}, kind: 'loading' } as unknown as GridRow<T>) : undefined);
     if (!row) return null;
     const m = buildRowModel(env, row, item.index);
     return <StaticRow key={item.index} m={m} row={row} bridge={bridge} paramsOf={paramsOf(row, item.index)} />;

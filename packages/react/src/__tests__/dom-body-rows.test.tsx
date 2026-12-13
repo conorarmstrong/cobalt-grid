@@ -1,0 +1,187 @@
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
+import type { CobaltGridColumn } from '../components/grid/GridRow.js';
+import { domBodyPart } from '../components/lazyParts.js';
+import { probe } from '../components/grid/DomBody.js';
+
+// The row features of the shared body: groups and totals, trees, detail rows, full-width rows, row numbers, frozen rows, column
+// footers, loading rows and captions, drawn by the view and the features and not by React.
+
+type Rec = Record<string, unknown>;
+
+beforeAll(() => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+const live: Array<{ root: Root; container: HTMLElement }> = [];
+let reasons: Array<string | null> = [];
+afterEach(() => {
+  for (const { root, container } of live.splice(0)) {
+    act(() => root.unmount());
+    container.remove();
+  }
+  probe.report = undefined;
+});
+
+const ROWS: Rec[] = [
+  { id: 1, name: 'Ada', team: 'A', qty: 1, parent: null },
+  { id: 2, name: 'Bea', team: 'A', qty: 2, parent: 1 },
+  { id: 3, name: 'Cal', team: 'B', qty: 3, parent: null },
+  { id: 4, name: 'Dee', team: 'B', qty: 4, parent: 3 },
+];
+const COLUMNS: CobaltGridColumn<Rec>[] = [
+  { key: 'name', title: 'Name', width: 140 },
+  { key: 'team', title: 'Team', width: 100 },
+  { key: 'qty', title: 'Qty', width: 100, dataType: 'number', aggFunc: 'sum' },
+];
+
+function mount(props: Partial<CobaltGridProps<Rec>> = {}) {
+  reasons = [];
+  probe.report = (r) => reasons.push(r);
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  let api: CobaltGridApi<Rec> | null = null;
+  act(() => root.render(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} height={300} __renderer={{ body: 'dom' }} onGridReady={(a) => (api = a)} {...props} />));
+  live.push({ root, container });
+  return { container, api: () => api as CobaltGridApi<Rec>, drawn: () => reasons.at(-1) === null };
+}
+const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+const q = (c: ParentNode, s: string) => c.querySelector<HTMLElement>(s);
+const qa = (c: ParentNode, s: string) => Array.from(c.querySelectorAll<HTMLElement>(s));
+
+describe('group rows and totals', () => {
+  it('draws the label over the row, and closes the group on a click', () => {
+    const m = mount({ grouping: { columns: ['team'] } });
+    expect(m.drawn()).toBe(true);
+    const groups = qa(m.container, '.cg-row-group');
+    expect(groups.map((g) => q(g, '.cg-group-value')!.textContent)).toEqual(['A', 'B']);
+    expect(groups[0].getAttribute('aria-expanded')).toBe('true');
+    expect(groups[0].getAttribute('aria-level')).toBe('1');
+    expect(q(groups[0], '.cg-group-field')!.textContent).toBe('Team');
+    expect(qa(m.container, '.cg-body [data-ri]')).toHaveLength(6);
+    click(q(groups[0], '.cg-group-overlay-inner')!);
+    expect(qa(m.container, '.cg-row-group')[0].getAttribute('aria-expanded')).toBe('false');
+    expect(qa(m.container, '.cg-body [data-ri]')).toHaveLength(4);
+  });
+
+  it('draws a totals row with its label, and no box to tick', () => {
+    const m = mount({ grouping: { columns: ['team'] }, groupTotals: 'bottom', enableRowSelection: true });
+    expect(m.drawn()).toBe(true);
+    const total = q(m.container, '.cg-row-total-group')!;
+    expect(q(total, '.cg-total-label')!.textContent).toBe('Total A');
+    expect(total.querySelector('.cg-checkbox')).toBeNull();
+  });
+
+  it('draws the label with groupRowRenderer and the whole row with renderGroupRow', () => {
+    const label = mount({ grouping: { columns: ['team'] }, groupRowRenderer: ({ value, count }) => <b className="mine">{`${String(value)}:${count}`}</b> });
+    expect(label.drawn()).toBe(true);
+    expect(qa(label.container, '.cg-group-overlay-inner .mine').map((n) => n.textContent)).toEqual(['A:2', 'B:2']);
+    const whole = mount({ grouping: { columns: ['team'] }, renderGroupRow: ({ value }) => <i className="whole">{String(value)}</i> });
+    expect(whole.drawn()).toBe(true);
+    const rows = qa(whole.container, '.cg-row-fullwidth.cg-row-group');
+    expect(rows.map((r) => q(r, '.whole')!.textContent)).toEqual(['A', 'B']);
+    expect(rows[0].getAttribute('aria-expanded')).toBe('true');
+    expect(rows[0].querySelector('.cg-center')).toBeNull();
+  });
+
+  it('writes the group rows on a server too', () => {
+    return domBodyPart.load().then(() => {
+      const html = renderToString(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} height={300} grouping={{ columns: ['team'] }} __renderer={{ body: 'dom' }} />);
+      expect(html).toContain('cg-group-overlay');
+      expect(html).toContain('cg-group-count');
+    });
+  });
+});
+
+describe('tree cells', () => {
+  it('draws a button on a parent that opens and closes it, and indents the leaves', () => {
+    const m = mount({ treeData: { enabled: true, parentIdField: 'parent' } });
+    expect(m.drawn()).toBe(true);
+    const rows = qa(m.container, '.cg-body-rows > .cg-row');
+    expect(rows).toHaveLength(4);
+    const first = q(rows[0], '[data-ci="0"] .cg-expand-btn')!;
+    expect(first.getAttribute('aria-expanded')).toBe('true');
+    expect(q(rows[1], '[data-ci="0"] .cg-tree-cell')!.style.paddingInlineStart).toBe('40px');
+    click(first);
+    expect(qa(m.container, '.cg-body-rows > .cg-row')).toHaveLength(3);
+  });
+});
+
+describe('detail rows and full-width rows', () => {
+  it('draws the detail row under a master row with the app content, and opens it from the button', () => {
+    const m = mount({ masterDetail: { enabled: true, detailHeight: 60 }, renderDetailRow: (r) => <div className="probe">{`detail ${String(r.masterRowId ?? r.id)}`}</div> });
+    expect(m.drawn()).toBe(true);
+    expect(qa(m.container, '.cg-row-detail')).toHaveLength(0);
+    click(q(m.container, '[data-ri="1"] .cg-expand-btn')!);
+    const detail = q(m.container, '.cg-row-detail')!;
+    expect(detail.getAttribute('aria-rowindex')).toBeNull();
+    expect(q(detail, '.cg-detail-inner .probe')!.textContent).toBe('detail 2');
+    expect(detail.style.height).toBe('60px');
+  });
+
+  it('shows the data as text in a detail row when the app draws none', () => {
+    const m = mount({ masterDetail: { enabled: true, detailHeight: 60 }, expandedDetailRows: [1] });
+    expect(q(m.container, '.cg-detail-json')!.textContent).toContain('"name": "Ada"');
+  });
+
+  it('draws a full-width row in place of the cells', () => {
+    const m = mount({ isFullWidthRow: (r) => r.id === 2, renderFullWidthRow: ({ row }) => <div className="fw">{`full ${String(row.id)}`}</div> });
+    expect(m.drawn()).toBe(true);
+    const row = q(m.container, '.cg-row-fullwidth')!;
+    expect(q(row, '.cg-fullwidth-inner .fw')!.textContent).toBe('full 2');
+    expect(row.querySelector('.cg-cell')).toBeNull();
+    expect(row.getAttribute('data-ri')).toBe('1');
+  });
+});
+
+describe('row numbers, frozen rows and footers', () => {
+  it('numbers the rows and leaves the number of a group or a pinned row empty', () => {
+    const m = mount({ rowNumbers: true, grouping: { columns: ['team'] }, pinnedTopRows: [{ id: 'p', name: 'Top', team: 'T', qty: 0 }] });
+    expect(m.drawn()).toBe(true);
+    const nums = qa(m.container, '.cg-body-rows .cg-cell-rownum').map((c) => [c.getAttribute('data-rn') !== null, c.textContent]);
+    expect(nums).toEqual([[false, ''], [true, '1'], [true, '2'], [false, ''], [true, '3'], [true, '4']]);
+    expect(q(m.container, '.cg-pinned-rows-top .cg-cell-rownum')!.hasAttribute('data-rn')).toBe(false);
+  });
+
+  it('draws the first rows in a block of their own', () => {
+    const m = mount({ frozenRows: 2 });
+    expect(m.drawn()).toBe(true);
+    expect(qa(m.container, '.cg-frozen-rows .cg-row')).toHaveLength(2);
+    expect(qa(m.container, '.cg-body-rows .cg-row')).toHaveLength(2);
+  });
+
+  it('draws the column footers below the pinned rows', () => {
+    const m = mount({ columns: [COLUMNS[0], { ...COLUMNS[2], footer: 'sum' as never }] });
+    expect(m.drawn()).toBe(true);
+    expect(q(m.container, '.cg-pinned-rows-bottom .cg-row-footer')).not.toBeNull();
+  });
+
+  it('draws a row caption through the framework', () => {
+    const m = mount({ rowCaption: (r) => (r.id === 1 ? 'note' : null) });
+    expect(m.drawn()).toBe(true);
+    const row = q(m.container, '.cg-row-caption')!.closest('.cg-row') as HTMLElement;
+    expect(row.className).toContain('cg-row-caption-below');
+    expect(row.getAttribute('data-ri')).toBe('0');
+  });
+});
+
+describe('loading rows', () => {
+  it('draws a grey bar in each column of the rows a server has not sent', async () => {
+    const m = mount({
+      rows: undefined,
+      serverSide: { blockSize: 4, getRows: ((req: { startRow: number }) => (req.startRow === 0 ? Promise.resolve({ rows: ROWS, totalRows: 40 }) : new Promise<never>(() => undefined))) as never },
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 150));
+    });
+    expect(m.drawn()).toBe(true);
+    expect(qa(m.container, '.cg-row-loading').length).toBeGreaterThan(0);
+    const bar = q(m.container, '.cg-row-loading .cg-skeleton')!;
+    expect(bar.style.width).toMatch(/%$/);
+    expect(q(m.container, '.cg-row-loading')!.getAttribute('aria-busy')).toBe('true');
+  });
+});

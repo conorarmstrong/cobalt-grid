@@ -12,47 +12,10 @@
   "fallback": {
     "grouping": {
       "step": 5,
-      "needs": "group and total rows",
-      "tests": 87,
+      "needs": "renderExpandIcon",
+      "tests": 1,
       "files": {
-        "controlled-props.test.tsx": 19,
-        "edit-extras.test.tsx": 9,
-        "cobalt-grid.interaction.test.tsx": 7,
-        "cobalt-grid.interaction.strict.test.tsx": 7,
-        "grouping-ui.test.tsx": 5,
-        "events-menus-pager.test.tsx": 4,
-        "row-drag.test.tsx": 4,
-        "grouping-prop-fields.test.tsx": 4,
-        "totals.test.tsx": 4,
-        "pivot-panel.test.tsx": 3,
-        "sticky-groups.test.tsx": 3,
-        "column-totals-menu.test.tsx": 3,
-        "group-row-renderer.test.tsx": 3,
-        "dom-contract.test.tsx": 2,
-        "select-all-scope.test.tsx": 2,
-        "row-features.test.tsx": 1,
-        "selection-tools.test.tsx": 1,
-        "clipboard-hooks.test.tsx": 1,
-        "p16-charts.test.tsx": 1,
-        "p18-menus.test.tsx": 1,
-        "panels.test.tsx": 1,
-        "pivot-changed-prop.test.tsx": 1,
-        "ssr.test.tsx": 1
-      }
-    },
-    "rowParts": {
-      "step": 5,
-      "needs": "the pieces around the rows",
-      "tests": 71,
-      "files": {
-        "row-extras.test.tsx": 30,
-        "row-drag.test.tsx": 17,
-        "cell-dnd.test.tsx": 9,
-        "animate-moves.test.tsx": 6,
-        "p7-columns-a.test.tsx": 5,
-        "touch-gestures.test.tsx": 2,
-        "small-ui.test.tsx": 1,
-        "dom-contract.test.tsx": 1
+        "grouping-ui.test.tsx": 1
       }
     },
     "richContent": {
@@ -70,26 +33,6 @@
         "dom-contract.test.tsx": 1
       }
     },
-    "serverSide": {
-      "step": 5,
-      "needs": "loading rows",
-      "tests": 22,
-      "files": {
-        "server-export-all.test.tsx": 6,
-        "server-edits.test.tsx": 5,
-        "row-extras.test.tsx": 1,
-        "features-together.test.tsx": 1,
-        "events-menus-pager.test.tsx": 1,
-        "dom-contract.test.tsx": 1,
-        "auto-row-height.test.tsx": 1,
-        "render-parts.test.tsx": 1,
-        "detail-rows.test.tsx": 1,
-        "live-settings.test.tsx": 1,
-        "server-tree.test.tsx": 1,
-        "server-paging.test.tsx": 1,
-        "ssr.test.tsx": 1
-      }
-    },
     "cellButtons": {
       "step": 5,
       "needs": "copy and read-more buttons",
@@ -97,21 +40,6 @@
       "files": {
         "small-ui.test.tsx": 14,
         "p7-columns-a.test.tsx": 4
-      }
-    },
-    "tree": {
-      "step": 5,
-      "needs": "tree cells",
-      "tests": 16,
-      "files": {
-        "tree-aggregate-readonly.test.tsx": 6,
-        "grouping-ui.test.tsx": 3,
-        "live-settings.test.tsx": 2,
-        "edit-extras.test.tsx": 1,
-        "selection-tools.test.tsx": 1,
-        "row-drag.test.tsx": 1,
-        "dom-contract.test.tsx": 1,
-        "grouping-prop-fields.test.tsx": 1
       }
     },
     "rowEditing": {
@@ -122,50 +50,6 @@
         "cell-editing.test.tsx": 11,
         "edit-extras.test.tsx": 2,
         "row-features.test.tsx": 2
-      }
-    },
-    "fullWidth": {
-      "step": 5,
-      "needs": "full-width rows and detail panels",
-      "tests": 15,
-      "files": {
-        "property-grid.test.tsx": 10,
-        "row-look.test.tsx": 2,
-        "events-menus-pager.test.tsx": 1,
-        "dom-contract.test.tsx": 1,
-        "api-stable.test.tsx": 1
-      }
-    },
-    "rowNumbers": {
-      "step": 5,
-      "needs": "the row numbers column",
-      "tests": 14,
-      "files": {
-        "row-resize.test.tsx": 6,
-        "row-features.test.tsx": 5,
-        "features-together.test.tsx": 2,
-        "dom-contract.test.tsx": 1
-      }
-    },
-    "masterDetail": {
-      "step": 5,
-      "needs": "detail rows",
-      "tests": 13,
-      "files": {
-        "detail-rows.test.tsx": 4,
-        "detail-grid.test.tsx": 3,
-        "p3-columns-c.test.tsx": 2,
-        "dom-contract.test.tsx": 2,
-        "grouping-ui.test.tsx": 1,
-        "live-settings.test.tsx": 1
-      }
-    },
-    "cardView": {
-      "step": 5,
-      "needs": "page scroll, cards and aligned grids",
-      "tests": 12,
-      "files": {
-        "view-modes.test.tsx": 12
       }
     },
     "overlays": {
@@ -231,15 +115,6 @@
         "touch-and-names.test.tsx": 1
       }
     },
-    "frozenRows": {
-      "step": 5,
-      "needs": "frozen rows and sticky group blocks",
-      "tests": 7,
-      "files": {
-        "cobalt-workbook.test.tsx": 4,
-        "row-extras.test.tsx": 3
-      }
-    },
     "remoteCursors": {
       "step": 5,
       "needs": "remote cursor marks",
@@ -263,25 +138,6 @@
       "tests": 5,
       "files": {
         "edit-extras.test.tsx": 5
-      }
-    },
-    "pinnedSelect": {
-      "step": 5,
-      "needs": "checkboxes in pinned rows",
-      "tests": 4,
-      "files": {
-        "totals.test.tsx": 2,
-        "features-together.test.tsx": 1,
-        "row-pinning.test.tsx": 1
-      }
-    },
-    "footerRow": {
-      "step": 5,
-      "needs": "column footers",
-      "tests": 4,
-      "files": {
-        "column-footer.test.tsx": 3,
-        "dom-contract.test.tsx": 1
       }
     },
     "rowStyling": {
@@ -318,14 +174,6 @@
         "calculated-columns.test.tsx": 1
       }
     },
-    "rowPinning": {
-      "step": 5,
-      "needs": "the pinned row menu",
-      "tests": 2,
-      "files": {
-        "row-pinning.test.tsx": 2
-      }
-    },
     "tooltips": {
       "step": 5,
       "needs": "cell tooltips",
@@ -340,6 +188,35 @@
       "tests": 1,
       "files": {
         "auto-row-height.test.tsx": 1
+      }
+    },
+    "loadingRows": {
+      "step": 5,
+      "needs": "renderLoadingCell cells",
+      "tests": 1,
+      "files": {
+        "events-menus-pager.test.tsx": 1
+      }
+    },
+    "rowDrag": {
+      "step": 7,
+      "needs": "row drag handles and drops",
+      "tests": 32,
+      "files": {
+        "row-drag.test.tsx": 22,
+        "p7-columns-a.test.tsx": 5,
+        "touch-gestures.test.tsx": 2,
+        "row-features.test.tsx": 1,
+        "small-ui.test.tsx": 1,
+        "dom-contract.test.tsx": 1
+      }
+    },
+    "rowResize": {
+      "step": 7,
+      "needs": "row resize handles",
+      "tests": 5,
+      "files": {
+        "row-resize.test.tsx": 5
       }
     }
   },

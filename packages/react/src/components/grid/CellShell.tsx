@@ -57,7 +57,7 @@ export function VNodeView({ node, svg }: { node: VNode; svg?: boolean }): React.
   return React.createElement(node.tag, props, ...kids);
 }
 
-function renderWrap(node: VNode, path: ReadonlyArray<number>, inner: React.ReactNode, key: number): React.ReactElement {
+export function renderWrap(node: VNode, path: ReadonlyArray<number>, inner: React.ReactNode, key: number): React.ReactElement {
   if (path.length === 0) {
     const props: Record<string, unknown> = { key, ...attrProps(node.attrs) };
     if (node.cls) props.className = node.cls;
