@@ -388,6 +388,7 @@ export const LAZY_LOCALE_TEXT = {
   pillRemove: 'Remove {name}',
   pillHide: 'Hide {name}',
   pillMoveHint: 'Alt and the arrow keys move this group',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: '{name} moved to place {n}',
   pillSearch: 'Search: {text}',
   pillExpression: 'Expression',

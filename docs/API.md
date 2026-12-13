@@ -3843,7 +3843,7 @@ With none of these the list is kept in memory while the component is drawn. `<Fi
 
 - The label of a pill opens an editor under the bar. A filter pill, and a column pill, opens the same editor as the filter menu. A group pill opens a list to change its column. The search pill opens a text box and the expression pill opens the expression box. Clicking the label again, the Close button or Escape closes it.
 - The x on a pill removes the filter or grouping, or hides the column. A list at the end of the groups row adds a group, and one at the end of the columns row shows a hidden column again.
-- Group pills drag into a new order. With the keyboard, Alt and the Left or Right arrow moves the focused group pill, and a polite message says where it went. The arrows follow the reading direction.
+- Group pills and column pills drag into a new order. With the keyboard, Alt and the Left or Right arrow moves the focused pill, and a polite message says where it went. Moving a column pill moves the column, as dragging its header does, and a column that cannot move stays. The arrows follow the reading direction.
 - Every control is a button or a select in the tab order, the rows are `role="group"` with a name and the bar is a region.
 
 The expression reader and printer are not public API. The standalone components are the supported way to use them.
@@ -5104,6 +5104,7 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `pillRemove` | Remove {name} |
 | `pillHide` | Hide {name} |
 | `pillMoveHint` | Alt and the arrow keys move this group |
+| `pillMoveColumnHint` | Alt and the arrow keys move this column |
 | `pillMoved` | {name} moved to place {n} |
 | `pillSearch` | Search: {text} |
 | `pillExpression` | Expression |
