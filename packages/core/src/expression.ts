@@ -350,7 +350,7 @@ function bool(v: unknown): boolean {
     const s = v.trim().toLowerCase();
     if (s === 'true') return true;
     if (s === 'false' || s === '') return false;
-    if (v.startsWith('#')) throw new Err(v);
+    if (isError(v)) throw new Err(v);
   }
   return num(v) !== 0;
 }
@@ -365,11 +365,14 @@ function cmp(a: unknown, b: unknown): number {
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   if (typeof a === 'string' && typeof b === 'string') {
     if (isError(a)) throw new Err(a);
+    if (isError(b)) throw new Err(b);
     const x = a.toLowerCase();
     const y = b.toLowerCase();
     return x < y ? -1 : x > y ? 1 : 0;
   }
   if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
+  if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
+  if (typeof a === 'bigint' && typeof b === 'bigint') return a < b ? -1 : a > b ? 1 : 0;
   if (blank(a) && blank(b)) return 0;
   // A number and text: numbers sort before text, as a spreadsheet does
   const na = typeof a === 'number' || (typeof a === 'string' && a.trim() !== '' && !Number.isNaN(Number(a)));
@@ -377,7 +380,10 @@ function cmp(a: unknown, b: unknown): number {
   if (na && nb) return Number(a) - Number(b);
   if (blank(a)) return nb ? -Number(b) || -1 : -1;
   if (blank(b)) return na ? Number(a) || 1 : 1;
-  return na ? -1 : nb ? 1 : String(a) < String(b) ? -1 : 1;
+  if (na !== nb) return na ? -1 : 1;
+  const sa = String(a);
+  const sb = String(b);
+  return sa < sb ? -1 : sa > sb ? 1 : 0;
 }
 
 const rounder = (f: (x: number) => number) => (x: unknown, digits?: unknown) => {

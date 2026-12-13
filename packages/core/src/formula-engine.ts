@@ -578,13 +578,19 @@ const NUM_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 const GROUPED_RE = /^[+-]?\$?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
 const CURRENCY_RE = /^[+-]?\$\d+(?:\.\d+)?$/;
 
+/** Moves the decimal point of a number down by `places`, so 1.1 shifted by 2 is 0.011 and not 0.011000000000000001. */
+function shiftDown(n: number, places: number): number {
+  const m = /^(-?(?:\d+\.?\d*|\.\d+))(?:e([+-]?\d+))?$/i.exec(String(n));
+  return m ? Number(`${m[1]}e${(m[2] ? Number(m[2]) : 0) - places}`) : n / Math.pow(10, places);
+}
+
 function parseNumberText(s: string): number | null {
   const t = s.trim();
   if (t === '') return null;
   if (NUM_RE.test(t)) return Number(t);
   if (t.endsWith('%')) {
     const n = parseNumberText(t.slice(0, -1));
-    return n === null ? null : n / 100;
+    return n === null ? null : shiftDown(n, 2);
   }
   if (GROUPED_RE.test(t)) return Number(t.replace(/[$,]/g, ''));
   if (CURRENCY_RE.test(t)) return Number(t.replace('$', ''));
@@ -2206,7 +2212,7 @@ def('NUMBERVALUE', 1, 3, (a) => {
   if (grp !== '') s = s.split(grp).join('');
   if (dec !== '.') s = s.split(dec).join('.');
   if (!NUM_RE.test(s)) throw VALUE_ERR();
-  return Number(s) / Math.pow(100, pct);
+  return shiftDown(Number(s), 2 * pct);
 });
 
 function splitAround(a: unknown[], before: boolean): unknown {
@@ -3666,7 +3672,7 @@ export class FormulaEngine {
         const val = this.#evalNode(node.expr, cx);
         if (val instanceof FormulaError) return val;
         try {
-          return mapUnary(val, (x) => (x instanceof FormulaError ? x : toNum(x) / 100));
+          return mapUnary(val, (x) => (x instanceof FormulaError ? x : shiftDown(toNum(x), 2)));
         } catch (e) {
           if (e instanceof FormulaError) return e;
           throw e;

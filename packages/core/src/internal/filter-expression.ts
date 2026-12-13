@@ -3,6 +3,7 @@
 // It reads the line into a compound filter, prints a compound filter back as a line, and says what could
 // come next at a caret. Nothing here throws on text a user typed.
 
+import { toISODate } from '../dates.js';
 import type { ColumnDef, ColumnFilter, CompoundFilter, RelativeDate } from '../types.js';
 
 /** What a piece of the line is, for colouring it. */
@@ -434,7 +435,7 @@ const SYMBOL_OF: Record<string, string> = { equals: '=', notEquals: '!=', gt: '>
 function literalText(v: unknown, col: ColumnDef<never> | undefined): string {
   if (typeof v === 'number' || typeof v === 'bigint') return String(v);
   if (typeof v === 'boolean') return String(v);
-  if (v instanceof Date) return `"${v.toISOString().slice(0, 10)}"`;
+  if (v instanceof Date && !Number.isNaN(v.getTime())) return `"${toISODate(v)}"`;
   const s = String(v ?? '');
   if (col && numberLike(col) && /^-?(\d+\.?\d*|\.\d+)$/.test(s)) return s;
   return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -557,7 +558,7 @@ export function suggestFilterExpression<T>(
     const items: ExpressionSuggestion[] = [];
     for (const v of values(col)) {
       if (v === null || v === undefined || v === '') continue;
-      const label = v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
+      const label = v instanceof Date && !Number.isNaN(v.getTime()) ? (toISODate(v) as string) : String(v);
       if (seen.has(label)) continue;
       seen.add(label);
       items.push({ label, insert: literalText(v instanceof Date ? label : v, col as unknown as ColumnDef<never>), kind: 'value' });
