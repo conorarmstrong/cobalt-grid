@@ -58,6 +58,7 @@ import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
 import { chartPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, editorsPart } from './lazyParts.js';
+import { FilterPills } from './FilterPanels.js';
 import type { BulkAction, BulkActionName, PasteMode, RangeHighlight } from './grid/selectionExtras.js';
 import type { SelectionStore } from './grid/selectionTools.js';
 import type { ExportHost } from './grid/exportRun.js';
@@ -444,6 +445,11 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   groupPanelShow?: GroupPanelShow;
   /** Where the group panel is: `'top'`, above the header (default), or `'sideBar'`, as a Row groups panel in the side bar. The side bar must be on. */
   groupPanelPosition?: 'top' | 'sideBar';
+  /**
+   * A bar of pills above the header for the filters, grouped columns and shown columns. A pill's label edits it and its x
+   * removes it. Group pills drag into a new order. `true` shows all three rows, or name the rows. Default off. React only.
+   */
+  filterPills?: boolean | Array<'filters' | 'groups' | 'columns'>;
   enableContextMenu?: boolean;
   enableColumnMenu?: boolean;
   /** Adds a Total entry to the column menu, to choose the total a column shows on group rows and in totals rows */
@@ -858,6 +864,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     showGroupPanel = false,
     groupPanelShow,
     groupPanelPosition = 'top',
+    filterPills,
     enableContextMenu = true,
     enableColumnMenu = true,
     enableColumnTotals = false,
@@ -3311,6 +3318,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           )}
         </div>
       ))}
+
+      {filterPills && <FilterPills<T> engine={controlEngine} localeText={localeText} locale={gridOptions.locale} sections={filterPills === true ? undefined : filterPills} />}
 
       {groupPanelAbove && (
         <div

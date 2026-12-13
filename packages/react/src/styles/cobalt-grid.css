@@ -4626,3 +4626,284 @@
   gap: 8px;
   cursor: pointer;
 }
+
+/* ==================== SAVED FILTERS, FILTER EXPRESSION, PILLS ==================== */
+
+.cg-saved-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cg-saved-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cg-saved-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cg-saved-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--cg-border);
+}
+
+.cg-saved-item .cg-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.cg-saved-name {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 4px;
+  overflow: hidden;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--cg-text);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.cg-saved-name[aria-pressed='true'] {
+  font-weight: 600;
+  color: var(--cg-accent);
+}
+
+.cg-saved-name:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: -2px;
+}
+
+.cg-saved-add {
+  display: flex;
+  gap: 4px;
+}
+
+.cg-saved-add .cg-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.cg-expr {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--cg-text);
+}
+
+.cg-expr-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cg-expr-field {
+  position: relative;
+  display: block;
+}
+
+/* The input draws no text. The mirror under it draws the same text in colours. */
+.cg-expr-mirror,
+.cg-expr-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 28px;
+  letter-spacing: normal;
+}
+
+.cg-expr-mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--cg-text);
+  white-space: pre;
+  pointer-events: none;
+  border: 1px solid transparent;
+}
+
+.cg-expr-input {
+  position: relative;
+  color: transparent;
+  caret-color: var(--cg-text);
+  background: transparent;
+}
+
+.cg-expr-input::placeholder {
+  color: var(--cg-text-muted);
+}
+
+.cg-expr-input.cg-expr-invalid {
+  border-color: var(--cg-danger);
+}
+
+.cg-expr-column {
+  color: var(--cg-accent);
+  font-weight: 600;
+}
+
+.cg-expr-operator {
+  color: var(--cg-warning);
+}
+
+.cg-expr-keyword {
+  color: var(--cg-text-muted);
+  font-weight: 700;
+}
+
+.cg-expr-value {
+  color: var(--cg-success);
+}
+
+.cg-expr-punctuation {
+  color: var(--cg-text-muted);
+}
+
+.cg-expr-error {
+  color: var(--cg-danger);
+}
+
+span.cg-expr-error {
+  text-decoration: underline wavy var(--cg-danger);
+  text-underline-offset: 3px;
+}
+
+.cg-expr-note {
+  min-height: 16px;
+}
+
+.cg-expr-note .cg-expr-error {
+  text-decoration: none;
+}
+
+.cg-expr-list {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  z-index: 20;
+  max-height: 200px;
+  margin: 2px 0 0;
+  padding: 2px;
+  overflow: auto;
+  list-style: none;
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: 6px;
+  box-shadow: var(--cg-shadow);
+}
+
+.cg-expr-option {
+  padding: 4px 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.cg-expr-option-column {
+  font-weight: 600;
+}
+
+.cg-expr-option-active,
+.cg-expr-option:hover {
+  background: var(--cg-accent-soft);
+}
+
+.cg-pill-bar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 10px;
+  font-size: 12px;
+  color: var(--cg-text-muted);
+  background: var(--cg-surface);
+  border-bottom: 1px solid var(--cg-border);
+}
+
+.cg-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cg-pill-title {
+  min-width: 56px;
+  font-weight: 600;
+}
+
+.cg-pill {
+  padding-inline-end: 4px;
+}
+
+.cg-pill-label {
+  max-width: 280px;
+  padding: 0;
+  overflow: hidden;
+  font: inherit;
+  color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.cg-pill-label:focus-visible,
+.cg-chip-remove:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 1px;
+}
+
+.cg-pill[draggable='true'] {
+  cursor: grab;
+}
+
+.cg-pill-editing {
+  border-color: var(--cg-accent);
+}
+
+.cg-pill-over {
+  background: var(--cg-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--cg-accent);
+}
+
+.cg-pill-add {
+  width: auto;
+  max-width: 160px;
+  height: 24px;
+}
+
+.cg-pill-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 420px;
+  padding: 8px;
+  color: var(--cg-text);
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: 6px;
+}
+
+.cg-pill-editor-head {
+  display: flex;
+  justify-content: flex-end;
+}

@@ -22,7 +22,7 @@ export interface BuiltInPanel {
  */
 export const BUILT_IN_PANELS: Record<string, BuiltInPanel> = {
   columns: { title: (t) => t('columns'), icon: 'columns', render: (p) => <ColumnsToolPanel {...p} /> },
-  filters: { title: (t) => t('filter'), icon: 'filter', render: (p) => <FiltersPanel engine={p.engine} localeText={p.localeText} locale={p.locale} /> },
+  filters: { title: (t) => t('filter'), icon: 'filter', render: (p) => <FiltersPanel engine={p.engine} localeText={p.localeText} locale={p.locale} savedFilters={p.savedFilters} expression={p.filterExpression} /> },
   pivot: { title: (t) => t('pivot'), icon: 'pivot', render: (p) => <PivotPanelView engine={p.engine} localeText={p.localeText} /> },
   // Not in the default list: it is added by `groupPanelPosition="sideBar"`, or named in `panels`
   groups: { title: (t) => t('groupsPanelTitle'), icon: 'group', render: (p) => <GroupsPanel engine={p.engine} state={p.state} t={p.t} /> },
