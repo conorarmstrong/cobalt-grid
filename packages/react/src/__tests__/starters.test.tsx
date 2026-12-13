@@ -18,3 +18,21 @@ describe('react-spreadsheet starter', () => {
     container.remove();
   });
 });
+
+describe('react-parts starter', () => {
+  it('draws a window of the rows, and a click on a row selects it', async () => {
+    const { App } = await import('../../../../examples/starters/react-parts/src/App.js');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => root.render(<App />));
+    const drawn = container.querySelectorAll('[role="row"][data-row]');
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(drawn.length).toBeLessThan(60);
+    expect(container.textContent).toContain('5000 rows, 0 selected');
+    await act(async () => (drawn[0] as HTMLElement).click());
+    expect(container.textContent).toContain('5000 rows, 1 selected');
+    await act(async () => root.unmount());
+    container.remove();
+  });
+});
