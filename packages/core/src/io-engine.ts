@@ -371,6 +371,12 @@ export interface XlsxSheetOptions<T = Record<string, unknown>> {
    * column count is cut to it.
    */
   freezeColumns?: number;
+  /**
+   * Freeze this many data rows under the header, so the header and those rows stay in view. Default 0.
+   * Above 0 the header is frozen whatever `freezeHeader` says. A number above the row count is not cut.
+   * Not available to the streaming writer.
+   */
+  freezeRows?: number;
   /** Give each column an outline level from the depth of its `groupHeader`, so Excel can fold the group. Default false. */
   columnOutline?: boolean;
   /**
@@ -1136,7 +1142,8 @@ function buildSheetXml<T>(
   const sheetPr = maxLevel > 0 ? '<sheetPr><outlinePr summaryBelow="0"/></sheetPr>' : '';
   const dimension = `<dimension ref="A1:${lastCol}${Math.min(endRow, MAX_ROWS)}"/>`;
   const xSplit = Math.max(0, Math.min(columns.length, Math.floor(sheet.freezeColumns ?? 0)));
-  const ySplit = freeze && columns.length > 0 ? headerRow : 0;
+  const extraRows = Math.max(0, Math.floor(sheet.freezeRows ?? 0));
+  const ySplit = columns.length > 0 && (freeze || extraRows > 0) ? headerRow + extraRows : 0;
   let pane = '';
   if (xSplit > 0 && ySplit > 0) {
     const at = `${colIndexToLetter(xSplit)}${ySplit + 1}`;
@@ -1677,6 +1684,11 @@ export interface XlsxImportSheet {
   headers: string[];
   /** Records keyed by header. Fully empty rows are omitted. */
   rows: Record<string, unknown>[];
+  /**
+   * Rows frozen under the header by a frozen pane, 0 when there is none. Without a header row it is
+   * every frozen row. Only a pane with `state="frozen"` or `"frozenSplit"` counts.
+   */
+  frozenRows: number;
   /** Every cell from A1 to the last used cell. Empty cells are null. */
   matrix: unknown[][];
 }
@@ -2133,7 +2145,17 @@ function resolveXlsxTarget(target: string): string {
   return out.join('/');
 }
 
-function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean): XlsxImportSheet {
+/** Rows above a frozen horizontal split in a worksheet, or 0 */
+function parseFrozenSplit(xml: string): number {
+  const pane = /<pane\b([^>]*?)\/?>/.exec(xml);
+  if (!pane) return 0;
+  const a = parseAttrs(pane[1]);
+  if (a.state !== 'frozen' && a.state !== 'frozenSplit') return 0;
+  const y = Number(a.ySplit);
+  return Number.isFinite(y) && y > 0 ? Math.floor(y) : 0;
+}
+
+function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean, frozenSplit = 0): XlsxImportSheet {
   const width = matrix.reduce((w, r) => Math.max(w, r.length), 0);
   const firstIdx = matrix.findIndex((r) => r.some((v) => v !== null));
   let headers: string[];
@@ -2168,7 +2190,8 @@ function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean): Xlsx
       });
       return rec;
     });
-  return { name, headers, rows, matrix };
+  const headerRows = headerRow && firstIdx >= 0 ? firstIdx + 1 : 0;
+  return { name, headers, rows, matrix, frozenRows: Math.max(0, frozenSplit - headerRows) };
 }
 
 /**
@@ -2239,7 +2262,7 @@ export async function importFromXlsx(
     const matrix = xml
       ? parseSheetMatrix(xml, shared, dateXfs, date1904, (message) => warnings.push({ message: `Sheet "${s.name}": ${message}` }), options.formulas === 'text')
       : [];
-    sheets.push(shapeSheet(s.name, matrix, headerRow));
+    sheets.push(shapeSheet(s.name, matrix, headerRow, xml ? parseFrozenSplit(xml) : 0));
   }
   return { sheets, warnings };
 }

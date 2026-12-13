@@ -289,6 +289,24 @@ function isEditable<T>(col: ColumnDef<T>, row: GridRow<T>, s: GridState<T>): boo
   return (!s.serverSide.enabled || Boolean(s.serverSide.editable)) && isCellEditable(col, row, s.treeData, s.readOnly);
 }
 
+const viewRowsCache = new WeakMap<object, { top: unknown; bottom: unknown; out: unknown }>();
+
+/**
+ * The records in the order a person counts them for `A1`: rows pinned from the data to the top, the
+ * body, then rows pinned to the bottom. Rows given in the pinned options are not records of the data.
+ */
+function viewRows<T>(s: GridState<T>): GridRow<T>[] {
+  if (s.pinnedTopRows.length === 0 && s.pinnedBottomRows.length === 0) return s.visibleRows;
+  const hit = viewRowsCache.get(s.visibleRows);
+  if (hit && hit.top === s.pinnedTopRows && hit.bottom === s.pinnedBottomRows) return hit.out as GridRow<T>[];
+  const own = (r: GridRow<T>): boolean => r.kind !== 'pinned-top' && r.kind !== 'pinned-bottom' && !r.total;
+  const top = s.pinnedTopRows.filter(own);
+  const bottom = s.pinnedBottomRows.filter(own);
+  const out = top.length === 0 && bottom.length === 0 ? s.visibleRows : [...top, ...s.visibleRows, ...bottom];
+  viewRowsCache.set(s.visibleRows, { top: s.pinnedTopRows, bottom: s.pinnedBottomRows, out });
+  return out;
+}
+
 export function useCobaltGrid<T = Record<string, unknown>>(
   options: UseCobaltGridOptions<T>
 ): UseCobaltGridResult<T> {
@@ -360,7 +378,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   // invalidateCaches leaves the rows as they were, so the sheet has to be told
   sheet.setEpoch(engine.cacheVersion);
   sheet.setData(state.rawRows, state.columns);
-  sheet.setView(state.visibleRows, state.visibleColumns);
+  sheet.setView(viewRows(state), state.visibleColumns);
   if (!options.formulaSheet || options.namedRanges) sheet.setNames(options.namedRanges);
   // In stable mode formulas are evaluated by the sheet, so the wrapper goes there
   sheet.wrapProvider(stable ? options.extendFormulaProvider : undefined);
@@ -370,7 +388,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       if (!stable || column?.formulas === false || typeof value !== 'string' || !value.startsWith('=')) return value;
       const s = engine.getState();
       sheet.setData(s.rawRows, s.columns);
-      sheet.setView(s.visibleRows, s.visibleColumns);
+      sheet.setView(viewRows(s), s.visibleColumns);
       return sheet.bind(value);
     },
     [engine, sheet, stable]

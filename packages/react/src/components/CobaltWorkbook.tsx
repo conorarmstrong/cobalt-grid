@@ -18,6 +18,7 @@ import {
   workbookToXlsxBytes,
   type ColumnDef,
   type FormulaCellProvider,
+  type RowId,
   type SheetNameError,
   type WorkbookEvent,
   type WorkbookSheet,
@@ -506,6 +507,23 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheets, readOnly]);
+
+  // ---- a sheet's frozen rows are its first rows, pinned to the top ----
+  // They are read again when the sheet is shown, so rows added since then count.
+  const frozenApplied = useRef(new WeakMap<object, RowId[]>());
+  useIsomorphicLayoutEffect(() => {
+    for (const sheet of sheets) {
+      const had = frozenApplied.current.get(sheet.engine) ?? [];
+      const want = sheet.engine
+        .getState()
+        .rawRows.slice(0, sheet.frozenRows)
+        .map((r) => r.id);
+      if (had.length === want.length && had.every((id, i) => id === want[i])) continue;
+      sheet.engine.pinRows(had, null);
+      sheet.engine.pinRows(want, 'top');
+      frozenApplied.current.set(sheet.engine, want);
+    }
+  }, [sheets, activeId]);
 
   const tabId = (id: string) => `${baseId}-tab-${id}`;
   const panelId = (id: string) => `${baseId}-panel-${id}`;
