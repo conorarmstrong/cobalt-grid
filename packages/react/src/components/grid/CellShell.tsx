@@ -6,7 +6,7 @@ import type { CellModel, VNode } from '@cobalt-grid/dom/internal';
 // nodes. The slot cells of the shared renderer and the static body draw through it. Not used by default paths yet.
 
 const BOOLEAN_ATTRS = new Set(['disabled', 'hidden', 'readOnly', 'required', 'multiple', 'selected', 'open']);
-const RENAMED: Record<string, string> = { class: 'className', for: 'htmlFor', tabindex: 'tabIndex', readonly: 'readOnly', colspan: 'colSpan', rowspan: 'rowSpan', maxlength: 'maxLength', contenteditable: 'contentEditable' };
+const RENAMED: Record<string, string> = { class: 'className', for: 'htmlFor', tabindex: 'tabIndex', readonly: 'readOnly', colspan: 'colSpan', rowspan: 'rowSpan', maxlength: 'maxLength', contenteditable: 'contentEditable', referrerpolicy: 'referrerPolicy' };
 
 /** The same text a number or string style value has in the DOM and HTML writers */
 const UNITLESS = new Set(['order', 'z-index', 'opacity', 'flex', 'flex-grow', 'flex-shrink', 'line-height', 'font-weight', 'zoom', 'grid-row', 'grid-column', 'column-count']);
@@ -44,6 +44,7 @@ export function attrProps(attrs: Readonly<Record<string, string | number | boole
 
 /** A `VNode` as React elements. Keys are the node's own, or its position. */
 export function VNodeView({ node, svg }: { node: VNode; svg?: boolean }): React.ReactElement {
+  if (node.tag === '#text') return <>{node.text}</>;
   const inSvg = svg || node.ns === 'svg';
   const props: Record<string, unknown> = { ...attrProps(node.attrs) };
   if (node.cls) props.className = node.cls;

@@ -78,4 +78,12 @@ describe('the React shell of a cell model', () => {
     expect(html).toContain('tabindex="-1"');
     expect(html).toMatch(/<input[^>]*checked=""/);
   });
+
+  it('draws a #text node between elements, and the referrer policy of an image', () => {
+    const tree: VNode = { tag: 'span', children: [{ tag: '#text', text: 'a<b ' }, { tag: 'mark', cls: 'hit', text: 'x' }, { tag: 'img', attrs: { src: '/a.png', referrerpolicy: 'no-referrer' } }] };
+    const html = renderToString(<VNodeView node={tree} />);
+    expect(html).toContain('a&lt;b ');
+    expect(html).toContain('<mark class="hit">x</mark>');
+    expect(html).toContain('referrerPolicy="no-referrer"');
+  });
 });

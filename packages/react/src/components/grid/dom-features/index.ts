@@ -1,12 +1,12 @@
 import type { GridEngine } from '@cobalt-grid/core';
 import type { FeatureHooks, RenderFeature, ViewOptions } from '@cobalt-grid/dom/internal';
-import { cellButtons, cellDecor, flash, richContent, rowSpacing, rowStyling, spans, wrapText } from '@cobalt-grid/dom/models';
+import { cellButtons, cellDecor, findHighlight, flash, remoteCursors, richContent, rowSpacing, rowStyling, spans, wrapText } from '@cobalt-grid/dom/models';
 import type { ColumnLayout } from '@cobalt-grid/dom/layout';
 
 // The feature modules the React adapter gives the shared body. They load with the body part, so a grid that does not use the shared
 // body never carries them. Each module installs when a grid needs it, so a plain grid keeps the view's quick path.
 
-export const bodyFeatures: ReadonlyArray<RenderFeature<never>> = [richContent, cellButtons, spans, cellDecor, wrapText, rowStyling, rowSpacing, flash];
+export const bodyFeatures: ReadonlyArray<RenderFeature<never>> = [richContent, cellButtons, spans, cellDecor, wrapText, rowStyling, rowSpacing, flash, findHighlight, remoteCursors];
 
 /**
  * The hooks of the features a grid needs, for the static body, which has no view. A feature that installs here must not read the

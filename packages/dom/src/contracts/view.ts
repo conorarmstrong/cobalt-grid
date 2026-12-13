@@ -83,7 +83,8 @@ export interface FeatureViewOptions<T> {
   isFullWidthRow?: (row: GridRow<T>) => boolean;
   autoMergeColumns?: ColumnKey[] | boolean;
   tooltips?: boolean;
-  find?: { query: string; current?: { rowId: RowId; colKey: ColumnKey } } | null;
+  /** The find in progress. `re` is global and case-blind, and is what marks the hits in text the grid draws. */
+  find?: { query?: string; re?: RegExp; current?: { rowId: RowId; colKey: ColumnKey } | null } | null;
   remoteCursors?: ReadonlyArray<{ id: string; name: string; color: string; cell?: { rowId: RowId; colKey: ColumnKey } }>;
   cardView?: boolean | Record<string, unknown>;
   /** The handle at the corner of the last range: 'fill' drags a fill, 'range' grows the range. False for none. Drawn by the view, worked by the gestures. */

@@ -23,3 +23,13 @@ export const isInteractive = (attrs: Readonly<Record<string, string | undefined>
 
 /** A style property as CSS spells it: `backgroundColor` is `background-color`. Custom properties are left alone. */
 export const kebab = (name: string): string => (name.startsWith('--') ? name : name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`).replace(/^(webkit|moz|ms)-/, '-$1-'));
+
+/**
+ * Puts marks in a cell's `after` list: after the copy and read-more buttons a feature put first, and before the marks the core draws
+ * for changes and the fill handle.
+ */
+export function addMarks(after: VNode[], marks: VNode[]): void {
+  let at = 0;
+  while (at < after.length && (after[at].attrs?.['data-cg-part'] === 'copyButton' || after[at].attrs?.['data-cg-part'] === 'readMoreButton')) at++;
+  after.splice(at, 0, ...marks);
+}

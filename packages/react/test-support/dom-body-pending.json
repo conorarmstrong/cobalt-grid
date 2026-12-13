@@ -170,23 +170,6 @@
         "row-extras.test.tsx": 3
       }
     },
-    "remoteCursors": {
-      "step": 5,
-      "needs": "remote cursor marks",
-      "tests": 7,
-      "files": {
-        "remote-cursors.test.tsx": 7
-      }
-    },
-    "findHighlight": {
-      "step": 5,
-      "needs": "find marks",
-      "tests": 6,
-      "files": {
-        "find.test.tsx": 5,
-        "grouping-ui.test.tsx": 1
-      }
-    },
     "editorPlacement": {
       "step": 6,
       "needs": "pop-up and dialog editors",

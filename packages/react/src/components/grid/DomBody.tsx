@@ -25,6 +25,8 @@ import { visibleColumnRange, type ScrollEventHandlers, type ScrollPosition } fro
 import { headerSizeStyle } from './headerSizing.js';
 import { wantsRowPart } from './rowDrag.js';
 import { ContentCell } from './ContentCell.js';
+import type { FindHighlight } from './findHighlight.js';
+import type { RemoteCursor } from './remoteCursors.js';
 import { rowColumn } from './editOptions.js';
 import { bodyFeatures, frameworkContent, staticHooks } from './dom-features/index.js';
 
@@ -76,8 +78,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.footers) return 'footerRow: column footers (step 5)';
   if (f.extras) return 'rowParts: the pieces around the rows (step 5)';
   if (f.caption) return 'captions: row captions (step 5)';
-  if (f.find) return 'findHighlight: find marks (step 5)';
-  if (f.remote) return 'remoteCursors: remote cursor marks (step 5)';
   if (f.cellMarks) return 'selectionTools: range tools marks (step 7)';
   if (f.viewModes) return 'cardView: page scroll, cards and aligned grids (step 5)';
   if (f.rowDrag || layout.hasRowDrag) return 'rowDrag: row drag handles (step 7)';
@@ -113,6 +113,8 @@ export interface DomMemo {
   cellButtons?: unknown;
   spans?: { map: unknown; value: NonNullable<ViewOptions<never>['spans']> };
   sheetCells?: { note: unknown; format: unknown; value: unknown };
+  find?: { from: unknown; value: unknown };
+  remote?: { from: unknown; value: unknown };
   hook?: unknown;
   rowCtx?: unknown;
   scroll?: (v: ViewportSnapshot, o: ScrollArgs<never>) => void;
@@ -143,6 +145,22 @@ export interface DomPlanInput<T> {
   touch: boolean;
 }
 
+/** The cursors of other users as the view reads them. The same list while the prop is the same. */
+function remoteOption<T>(memo: DomMemo, cursors: readonly RemoteCursor[] | undefined): ViewOptions<T>['remoteCursors'] {
+  if (!cursors || cursors.length === 0) return undefined;
+  if (memo.remote?.from !== cursors) {
+    memo.remote = { from: cursors, value: cursors.map((c) => ({ id: c.userName, name: c.userName, color: c.color, cell: { rowId: c.rowKey, colKey: c.columnKey } })) };
+  }
+  return memo.remote.value as ViewOptions<T>['remoteCursors'];
+}
+
+/** The find as the view reads it. The same object while the find has not changed, so the view does not draw again for it. */
+function findOption<T>(memo: DomMemo, highlight: FindHighlight | undefined): ViewOptions<T>['find'] {
+  if (!highlight) return undefined;
+  if (memo.find?.from !== highlight) memo.find = { from: highlight, value: { re: highlight.re, current: highlight.current } };
+  return memo.find.value as ViewOptions<T>['find'];
+}
+
 /**
  * Decides whether the shared body draws this grid, and makes the options it draws with. `reason` is null when it can. The options
  * are only worth reading then.
@@ -156,8 +174,6 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
     rowCtx,
     facts: {
       footers: state.visibleColumns.some((c) => c.footer !== undefined && c.footer !== null),
-      find: Boolean(i.find.highlight),
-      remote: i.remote.size > 0,
       cellMarks: (i.marks?.length ?? 0) > 0,
       columnFeatures: state.columns.some((c) => c.responsive) || props.pinnedMaxWidth !== undefined || Boolean(props.resizablePinnedAreas),
       viewModes: Boolean(props.pageScroll || props.cardView || props.alignedGrids?.length),
@@ -245,6 +261,8 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       getRowClass: props.getRowClass as ViewOptions<T>['getRowClass'],
       getRowStyle: props.getRowStyle as ViewOptions<T>['getRowStyle'],
       rowGap: engine.getRowSpacing(),
+      remoteCursors: remoteOption(memo, props.remoteCursors),
+      find: findOption(memo, i.find.highlight as FindHighlight | undefined),
       flash: i.flash as ViewOptions<T>['flash'],
       sheetCells: hasSheetCells ? (m.sheetCells!.value as ViewOptions<T>['sheetCells']) : undefined,
       spans: spanMap ? (m.spans!.value as ViewOptions<T>['spans']) : undefined,
