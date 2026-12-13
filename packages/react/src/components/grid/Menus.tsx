@@ -244,7 +244,6 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
       const key = blank ? null : filterValueKey(v, column);
       return (facets.counts.get(key) ?? 0) > 0 || named.has(key);
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allValues, shrink, facets, existing, column, state.filterOptions?.isBlank]);
 
   const canUseValues = (hasOwn || distinct.length > 0) && column.dataType !== 'sparkline' && !params?.control;

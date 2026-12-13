@@ -70,9 +70,7 @@ function setValue(el: HTMLInputElement | HTMLSelectElement, value: string) {
   });
 }
 const ids = (m: ReturnType<typeof mount>) => m.api.engine.getState().visibleRows.map((r) => r.id);
-const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const pop = () => document.body.querySelector('.cg-popover') as HTMLElement;
-const button = (label: string) => qa(pop(), 'button').find((b) => b.textContent === label) as HTMLElement;
 
 function openFilter(m: ReturnType<typeof mount>, key: string) {
   click(q(m.container, `.cg-header-cell[data-col-key="${key}"] .cg-header-menu-btn`) as HTMLElement);
