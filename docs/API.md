@@ -3758,7 +3758,7 @@ A number outside `min` and `max` gets the colour of the nearer end. The text col
 | `id` | `string` | Names the overlay. |
 | `anchor` | `OverlayAnchor` | `{ type: 'cell', rowId, colKey }`, `{ type: 'range', from, to }` where `from` and `to` are an `OverlayCell` (`{ rowId, colKey }`), or `{ type: 'header', colKey }`. |
 | `content` | `ReactNode \| ((box: OverlayBox) => ReactNode)` | What to draw. A function gets `{ width, height }`, the size of the anchor. |
-| `placement` | `'cover' \| 'below' \| 'above'` | `'cover'` (default) fills the anchor. `'below'` and `'above'` sit against its edge at its start, at least as wide as it. |
+| `placement` | `'cover' \| 'below' \| 'above'` | `'cover'` (default) fills the anchor. `'below'` and `'above'` sit against its edge at its start, at least as wide as it. At the edge of the grid's viewport they flip: below to above, above to below, and start to end, when the other side has more room. |
 | `className`, `style` | | For the box that holds the content. The grid sets its position and size. |
 
 A cell or range is found by row id and column key, so it stays on its row when the grid sorts. A range that is partly off screen is drawn over the part that shows. An overlay is not drawn while its row is filtered out, scrolled out of the drawn rows, or its column is hidden. Overlays on cells go under the header, so a cell scrolled beneath it is covered. Overlays on headers go over it. Keys, copy, cut and paste in an overlay do not reach the grid, so an input in one works as it should. The box takes pointer events, so a `'cover'` overlay blocks clicks on its cells: set `pointerEvents: 'none'` in `style` to let them through.
