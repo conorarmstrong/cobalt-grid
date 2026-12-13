@@ -7,3 +7,4 @@ export { exportToHTML } from './text-io.js';
 export { exportToArrowBytes } from './arrow-export.js';
 export { exportToParquetBytes } from './parquet-export.js';
 export { exportInBackground } from './export-background.js';
+export { exportToExcelXml } from './excel-xml.js';

@@ -34,6 +34,7 @@ export * from './aggregation.js';
 export * from './audit-governance.js';
 export * from './cell-spans.js';
 export * from './io-engine.js';
+export * from './excel-xml.js';
 export * from './lazy.js';
 export * from './migrations.js';
 export * from './ai-and-formatting.js';

@@ -3,6 +3,7 @@ import { formatCellValue, getCellValue } from './data-pipeline.js';
 import { assertOptionsObject } from './internal/options-guard.js';
 import { cellText, dataColumns } from './rich-types.js';
 import type { ColumnDef, GridRow } from './types.js';
+import type { ExportExtraCell } from './export-shaping.js';
 
 // The CSV and JSON writers, apart from `text-io.ts`, because the element's `exportCSV` and
 // `exportJSON` are synchronous and so load with the grid, and the rest of that file loads later.
@@ -41,7 +42,7 @@ function escapeCsvCell(value: string, delimiter: string): string {
   return value;
 }
 
-export interface CsvExportOptions {
+export interface CsvExportOptions<T = Record<string, unknown>> {
   includeHeaders?: boolean;
   formatted?: boolean;
   delimiter?: string;
@@ -57,12 +58,17 @@ export interface CsvExportOptions {
    * group's name is in the first column it covers and the rest of its cells are empty. Default false.
    */
   groupHeaders?: boolean;
+  /**
+   * Lines to write under a row, one array per line, in the columns from the second. Called for data rows. A line
+   * that is text is quoted like any cell. Default none.
+   */
+  detailRows?: (row: GridRow<T>) => ExportExtraCell[][] | null | undefined;
 }
 
 export function exportToCSV<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
-  options: CsvExportOptions = {}
+  options: CsvExportOptions<T> = {}
 ): string {
   assertOptionsObject(options, 'exportToCSV(rows, columns, { includeHeaders, delimiter, ... })');
   columns = dataColumns(columns);
@@ -93,6 +99,18 @@ export function exportToCSV<T = Record<string, unknown>>(
       return escapeCsvCell(guard(str, numeric), delimiter);
     });
     lines.push(cells.join(delimiter));
+    if (options.detailRows && row.kind !== 'group') {
+      let extra: ExportExtraCell[][] | null | undefined;
+      try {
+        extra = options.detailRows(row);
+      } catch {
+        // A callback that fails leaves its row without lines
+      }
+      for (const line of Array.isArray(extra) ? extra : []) {
+        const text = (Array.isArray(line) ? line : []).map((v) => (v === null || v === undefined ? '' : escapeCsvCell(guard(String(v), typeof v === 'number'), delimiter)));
+        lines.push(['', ...text].join(delimiter));
+      }
+    }
   }
 
   return (options.bom ? '﻿' : '') + lines.join('\r\n');
@@ -101,10 +119,10 @@ export function exportToCSV<T = Record<string, unknown>>(
 export function exportToTSV<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
-  options: Omit<CsvExportOptions, 'delimiter'> = {}
+  options: Omit<CsvExportOptions<T>, 'delimiter'> = {}
 ): string {
   assertOptionsObject(options, 'exportToTSV(rows, columns, { includeHeaders, ... })');
-  return exportToCSV(rows, columns, { ...options, delimiter: '\t' });
+  return exportToCSV<T>(rows, columns, { ...options, delimiter: '\t' });
 }
 
 /** Sets an own property, so a key such as `__proto__` is data and does not change the prototype. */

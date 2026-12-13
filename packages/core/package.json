@@ -45,6 +45,10 @@
       "types": "./dist/internal/lazy.d.ts",
       "import": "./dist/internal/lazy.js"
     },
+    "./legacy-excel": {
+      "types": "./dist/legacy-excel.d.ts",
+      "import": "./dist/legacy-excel.js"
+    },
     "./internal/formula-edit": {
       "types": "./dist/internal/formula-edit.d.ts",
       "import": "./dist/internal/formula-edit.js"

@@ -4038,6 +4038,8 @@
 
 .cg-readmore-btn:hover {
   color: var(--cg-text);
+}
+
 /* ==================== IN-PLACE EDITS AND EDITOR PLACEMENT ==================== */
 
 .cg-rating-edit > span {
@@ -4089,4 +4091,10 @@
 
 .cg-editor-dialog-title {
   font-weight: 600;
+}
+
+/* A file is being dragged over a grid that imports dropped files */
+.cg-file-over {
+  outline: 2px dashed var(--cg-accent);
+  outline-offset: -2px;
 }
