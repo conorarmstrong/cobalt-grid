@@ -460,6 +460,7 @@ export const de: LocaleText = {
   unpinRow: 'Zeile lösen',
   unpinAllRows: 'Alle Zeilen lösen',
   loadMore: 'Load more',
+  sortBy: 'Sortieren nach',
   loadingMore: 'Loading more',
   draftRowPlaceholder: 'New row',
   draftRowAdd: 'Add row',

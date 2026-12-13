@@ -13,6 +13,7 @@ export default defineConfig({
       '@cobalt-grid/core/internal/filter-compound': path.resolve(__dirname, '../../packages/core/src/internal/filter-compound.ts'),
       '@cobalt-grid/core/internal/formula-edit': path.resolve(__dirname, '../../packages/core/src/internal/formula-edit.ts'),
       '@cobalt-grid/core/internal': path.resolve(__dirname, '../../packages/core/src/internal.ts'),
+      '@cobalt-grid/core/link': path.resolve(__dirname, '../../packages/core/src/grid-link.ts'),
       '@cobalt-grid/core': path.resolve(__dirname, '../../packages/core/src/index.ts'),
       '@cobalt-grid/react/styles.css': path.resolve(
         __dirname,

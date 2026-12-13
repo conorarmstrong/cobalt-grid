@@ -460,6 +460,7 @@ export const ar: LocaleText = {
   unpinRow: 'إلغاء تثبيت الصف',
   unpinAllRows: 'إلغاء تثبيت كل الصفوف',
   loadMore: 'Load more',
+  sortBy: 'ترتيب حسب',
   loadingMore: 'Loading more',
   draftRowPlaceholder: 'New row',
   draftRowAdd: 'Add row',

@@ -296,6 +296,7 @@ export const LAZY_LOCALE_TEXT = {
   unpinRow: 'Unpin row',
   unpinAllRows: 'Unpin all rows',
   loadMore: 'Load more',
+  sortBy: 'Sort by',
   loadingMore: 'Loading more',
   draftRowPlaceholder: 'New row',
   draftRowAdd: 'Add row',

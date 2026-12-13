@@ -460,6 +460,7 @@ export const ja: LocaleText = {
   unpinRow: '行の固定を解除',
   unpinAllRows: 'すべての行の固定を解除',
   loadMore: 'Load more',
+  sortBy: '並べ替え',
   loadingMore: 'Loading more',
   draftRowPlaceholder: 'New row',
   draftRowAdd: 'Add row',

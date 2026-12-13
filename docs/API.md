@@ -64,6 +64,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | --- | --- | --- |
 | `preload(...parts)` | all three | Loads parts before they are needed, or every part when none is named. Resolves when they are ready and rejects if one cannot be loaded. |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'editors' \| 'filters' \| 'filterBuilder' \| 'pivotPanel' \| 'formulaAssist' \| 'sheetDialogs' \| 'sidebar' \| 'panels' \| 'expression' \| 'content' \| 'footer' \| 'infer' \| 'columns' \| 'rowDrag'`. What `preload` takes in React. `'search'` is the searchable drop-down editor and `'editors'` the ready-made editors of a column's `editor`. `'filters'` and `'filterBuilder'` are the standalone [FiltersPanel and FilterBuilder](#filterspanel-and-filterbuilder). `'formulaAssist'` is the help while a formula is typed. `'sheetDialogs'` is the note editor and the conditional formatting panel. `'sidebar'` is the side bar. `'panels'` is the code behind `tooltips`, `enableFullScreen` and `persistState`. `'expression'` reads calculated columns and draws their form, `'content'` draws tags, links, pictures, avatars, buttons and Markdown, `'footer'` draws column footers and `'infer'` reads column types from the data. `'columns'` is the code for header drags that pin and hide, `selectColumnOnHeaderClick`, `headerHeight: 'auto'`, `headerComponent` and `columnGroupShow`. `'rowDrag'` is row dragging. `'extras'` is the code behind `titleBar`, `popups`, `emptyAreaMenu`, `scrollAxisLock` and `alwaysShowScrollbars`, which `preload()` with no names loads too. `'export'` also loads the code that writes export files. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'editors' \| 'filters' \| 'filterBuilder' \| 'pivotPanel' \| 'formulaAssist' \| 'sheetDialogs' \| 'sidebar' \| 'panels' \| 'expression' \| 'content' \| 'footer' \| 'infer' \| 'columns' \| 'rowDrag' \| 'viewModes' \| 'propertyGrid'`. What `preload` takes in React. `'search'` is the searchable drop-down editor and `'editors'` the ready-made editors of a column's `editor`. `'filters'` and `'filterBuilder'` are the standalone [FiltersPanel and FilterBuilder](#filterspanel-and-filterbuilder). `'formulaAssist'` is the help while a formula is typed. `'sheetDialogs'` is the note editor and the conditional formatting panel. `'sidebar'` is the side bar. `'panels'` is the code behind `tooltips`, `enableFullScreen` and `persistState`. `'expression'` reads calculated columns and draws their form, `'content'` draws tags, links, pictures, avatars, buttons and Markdown, `'footer'` draws column footers and `'infer'` reads column types from the data. `'columns'` is the code for header drags that pin and hide, `selectColumnOnHeaderClick`, `headerHeight: 'auto'`, `headerComponent` and `columnGroupShow`. `'rowDrag'` is row dragging. `'viewModes'` is the code for `pageScroll`, `cardView` and `alignedGrids`. `'propertyGrid'` is the code of `PropertyGrid`. `'export'` also loads the code that writes export files. |
 | `CorePart` | core, web-components | `'formulas' \| 'export' \| 'enterprise' \| 'text'`. What `preload` takes elsewhere. `'enterprise'` is the code for grouping, tree data, pivot, master-detail and server-side rows. It loads when an option turns one of them on. `'text'` is the CSV, JSON and Markdown writers. |
 | `ElementPart` | web-components | `CorePart \| 'themes'`. What the element's `preload` takes. `'themes'` is the variables of `paper`, `midnight`, `liquid-glass`, `compact-terminal` and `high-contrast`. It loads when a grid uses one of them, and the grid shows the default theme until it arrives. `obsidian`, `alpine` and `auto` are in the first load. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
@@ -87,6 +88,9 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `extendFormulaProvider` | `(base: FormulaCellProvider) => FormulaCellProvider` | none | Wraps the formula provider, for example to reach other sheets. Used in stable formula mode. |
 | `theme` | `CobaltGridThemeSetting` | `'obsidian'` | One of `'obsidian'`, `'alpine'`, `'liquid-glass'`, `'compact-terminal'`, `'high-contrast'`, `'midnight'`, `'paper'`. Adds the class `cg-theme-<name>` to the root. Also `'auto'`, or `{ light, dark }` with two theme names (type `CobaltGridAutoTheme`), to follow `prefers-color-scheme`. `'auto'` is `{ light: 'alpine', dark: 'obsidian' }`. See [Theming](THEMING.md#built-in-automatic-theme). |
 | `height` | `number \| string` | `540` | Root height. A number is pixels. A string is used as a CSS value. `'auto'` makes the grid as tall as its rows. See [Automatic grid height](#automatic-grid-height). |
+| `pageScroll` | `boolean` | `false` | The page scrolls the grid. See [Page scroll](#page-scroll). |
+| `cardView` | `boolean \| CobaltGridCardView<T>` | none | Shows each row as a card when the grid is narrow. See [Card view](#card-view). |
+| `alignedGrids` | `(AlignedGrid \| null \| undefined)[]` | none | Other grids that scroll sideways and change columns with this one. See [Aligned grids](#aligned-grids). |
 | `minHeight` | `number \| string` | none | Least height of the root, in pixels or as a CSS length. Meant for `height="auto"`. |
 | `maxHeight` | `number \| string` | none | Most height of the root, in pixels or as a CSS length. Meant for `height="auto"`. Past it the grid scrolls and still draws only the rows in view. |
 | `className` | `string` | `''` | Extra class names on the root element. Not applied to popovers, which render in a portal. |
@@ -797,6 +801,64 @@ With neither prop, rows are the uniform height and the virtualiser keeps its con
 `height="auto"` makes the grid as tall as its toolbar, header, rows and status bar, so a short list takes little room and the page flows on after it. `minHeight` and `maxHeight` hold it in range, as pixels or any CSS length. Past `maxHeight` the grid scrolls, and only the rows in view are drawn, as with a fixed height.
 
 Without a number of pixels in `maxHeight`, the grid stops growing at the height of its first 100 rows. This cap means a set of 200,000 rows never draws all at once. A grid with an empty set keeps the height of three rows, so its message has room. Set `maxHeight` to a pixel number to choose where it stops, or a CSS length such as `'70vh'`.
+
+### Page scroll
+
+`pageScroll` lets the page scroll the grid, in place of the grid scrolling inside a box. The grid is as tall as all its rows, and the header stays under the top of the window as the page moves. Only the rows in the window are drawn, so a long list stays quick. `height` is ignored, and `minHeight` and `maxHeight` are not.
+
+```tsx
+<CobaltGrid rows={rows} columns={columns} pageScroll />
+```
+
+- The scroll bar of the window moves the rows. Sideways scrolling stays in the grid, and its bar is at the foot of the grid.
+- The keyboard, `scrollToRow`, `scrollToCell`, `scrollTo` and `getScrollPosition` work as before. `getScrollPosition().top` is the distance of the top of the grid above the top of the window, and `scrollTo` scrolls the window.
+- The sheet is its full height, which a browser limits to about 30 million pixels. That is about a million rows at 30 pixels each, so a grid of more rows needs a fixed height.
+- The grid works out the rows in the window from the window's size and scroll. Put it in the page, not in a box of its own that scrolls.
+- The code loads as the part `'viewModes'`, the first time a grid sets `pageScroll`, `cardView` or `alignedGrids`.
+
+### Card view
+
+`cardView` draws each row as a card in place of the table when the grid is narrower than its breakpoint, 600 pixels unless set. It is for small screens. The grid is hidden, not removed, so its state is kept, and the table returns when the width grows.
+
+```tsx
+<CobaltGrid rows={rows} columns={columns} cardView />
+<CobaltGrid rows={rows} columns={columns} cardView={{ breakpoint: 480, titleColumn: 'name', fields: ['city', 'total'] }} />
+```
+
+The cards are the grid's own rows, so the toolbar search, column filters, sort and selection are the same as in the table. A sort box above the cards picks a sortable column, and a button beside it flips the direction. A card shows the first column as its title and the other shown columns as name and value, as the table would show them. Group and detail rows are not drawn.
+
+- The list is one tab stop. Up Arrow and Down Arrow move between cards, Home and End go to the first and last, and Enter and Space select the card when `enableRowSelection` is on. A card has `role="option"`, and the list has `role="listbox"`.
+- The first 50 cards are drawn, and a Load more button adds the next 50. `End` draws all of them. Cards that are not on screen are not painted.
+- A grid in the card view is measured by its own width, not the window's, so it also works in a narrow side panel.
+
+| `CobaltGridCardView` option | Description |
+| --- | --- |
+| `breakpoint` | Cards show when the grid is narrower than this, in pixels. Default 600. |
+| `titleColumn` | The key of the column whose text is the title. Default the first shown column. |
+| `fields` | The keys of the columns shown on a card, in order. Default every shown column except the title. |
+| `pageSize` | How many cards are drawn at first and added by each press of Load more. Default 50. |
+| `renderCard` | `(params: CardRenderParams<T>) => ReactNode`. Draws the inside of a card. The card keeps its box, its key handling and its selection. |
+
+`CardRenderParams<T>` is `{ row, rowIndex, title, fields, selected }`, where `fields` lists `{ column, text }` for each field. The button text uses the `sortBy` and `loadMore` keys of `localeText`. The card view is React only.
+
+### Aligned grids
+
+`alignedGrids` links grids that sit one above another, such as a main grid with a summary grid under it. They scroll sideways together and share column widths, order, visibility and pinning. A column in one grid matches a column with the same key in the other, so a summary grid may have fewer columns. The first grid in the list sets the starting layout of the others.
+
+```tsx
+const [main, setMain] = useState<CobaltGridApi<Order> | null>(null);
+const [totals, setTotals] = useState<CobaltGridApi<Total> | null>(null);
+
+<CobaltGrid rows={orders} columns={columns} alignedGrids={[totals]} onGridReady={setMain} />
+<CobaltGrid rows={sums} columns={sumColumns} alignedGrids={[main]} onGridReady={setTotals} hideHeader />
+```
+
+- Give each grid the others. The columns follow a change made in any grid that is in the link, but the scroll of a grid is passed on only by the grid that lists the others.
+- `AlignedGrid` is what an entry needs: the `engine`, `getScrollPosition` and `scrollTo` of a grid, so its `api` is one.
+- The entries are the `api` of each grid from `onGridReady`. An entry that is `null` or `undefined` is skipped, so state that is still empty is fine.
+- A grid scrolls the others only when it has moved them by a pixel or more, so they do not echo each other.
+- Row numbers, the checkbox column and a vertical scroll bar change where columns start. Hide the bar of the lower grid, or give the grids the same utility columns, so the columns line up.
+- The same linking without a grid is `alignGrids(engines, options?)` in `@cobalt-grid/core/link`. It works on engines, so it is the same for `useCobaltGrid` and the custom element's engine, though scrolling is not an engine matter. `options` is `{ widths?, order?, visibility?, pinning? }`, each on unless `false`. It returns a function that ends the link. `AlignGridsOptions` is the type of the options.
 
 ### Automatic row height
 
@@ -2210,6 +2272,54 @@ These are functions of an engine, exported from `@cobalt-grid/core`. They are no
 `PivotTreeMapProps<T>` is the type of the props. `pivotTreeMapLeaves(pivot, sourceColumns, pivotColumns, rows, valueIndex?)` gives the rows as `PivotTreeMapLeaf` values, `{ path: string[], value: number }`, for a chart of your own. Another chart type for the grid's charts is not added here.
 
 `exportPivotToXlsx(rows, columns, pivot, options?)` writes an `.xlsx` with a native Excel pivot table: a Pivot sheet, a Data sheet with the records, and the pivot cache and table parts, so Excel opens a pivot it can refresh and change. `rows` are the records before the pivot and `columns` their columns. It returns `{ bytes, warnings }`. The pivot's `filters` are applied to the records written, because Excel cannot hold a top N or a total test. Row groups, pivot columns and `filterColumns` (as page fields) become the table's fields, in order. A parts-of-a-date field becomes a column of the Data sheet. Values become data fields: `sum`, `avg`, `min`, `max`, `count`, `stdDev` and `variance` map to Excel's, and a value with another function is left out and listed in `warnings`. `layout`, `rowSubtotals` and `showRowTotals` are kept. A grand total at the top or the left, `heatMap`, `columnSubtotals` and `processColumn` are not, and `warnings` says so. Excel is told to refresh the pivot when the file opens, and the Pivot sheet holds the values from `table`, for viewers that do not build pivots. The XML was checked against the spreadsheet schema by unzipping it and testing its parts and relationships. It was not opened in Excel by this library, so open the file once in Excel before relying on it. `XlsxPivotOptions` is `{ dataSheetName?: string, pivotSheetName?: string, pivotName?: string, table?: { columns, rows }, created?: Date }`. `table` is the pivot as the grid shows it, `engine.getPivotColumns()` and the rows of `engine.getState().processedRows`, and gives the values on the Pivot sheet. Without it that sheet holds only the report filters until Excel refreshes, and `XlsxPivotExport` is `{ bytes: Uint8Array, warnings: string[] }`. The pivot panel has an Export to Excel button that writes the records the grid has after its filters.
+#### Property grid
+
+`PropertyGrid` is a React component that shows one object as rows of names and values, with an editor for each value by its type. Properties are grouped under headings that open and close. It is built on the grid, so it has the grid's look, keyboard and themes. Its code is a lazy part, `'propertyGrid'`, and loads when the component first shows.
+
+```tsx
+const [doc, setDoc] = useState({ title: 'Report', pages: 12, public: false, size: { width: 4 } });
+
+<PropertyGrid
+  object={doc}
+  onChange={(next) => setDoc(next)}
+  schema={{
+    title: { category: 'General', description: 'Shown in the header' },
+    pages: { category: 'General', min: 1, max: 99 },
+    public: { category: 'Access' },
+    'size.width': { label: 'Width', category: 'Layout' },
+  }}
+/>
+```
+
+A click on a value opens its editor. Enter saves and moves down, Escape leaves, and leaving the box saves. A flag toggles with one click. The object is never changed: `onChange` gets a copy with the edit made, so keep it in state and give it back. With no `schema`, every key of the object is shown and typed by its value, so a number is `number`, a `true` is `boolean` and a `Date` is `date`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `object` | `Record<string, unknown>` | required | The object shown. |
+| `schema` | `PropertySchema` | every key | The properties to show, by key, in row order. A key with dots, as `size.width`, reaches into a nested object. |
+| `onChange` | `(next, change: PropertyChange) => void` | none | An edit was saved. `next` is a copy of the object. `change` is `{ key, value, previous }`. |
+| `readOnly` | `boolean` | `false` | Nothing can be edited. |
+| `nameTitle`, `valueTitle` | `string` | Property and Value | The heads of the two columns. |
+| `hideHeader` | `boolean` | `false` | Leaves out the row of heads. |
+| `collapsedCategories` | `string[]` | none | Categories that start closed. |
+| `nameWidth` | `number` | `220` | The width of the name column. |
+| `theme`, `height`, `minHeight`, `maxHeight`, `className`, `style`, `dir`, `locale`, `localeText` | as the grid | as the grid | Passed to the grid. |
+
+`PropertySpec` sets one property.
+
+| Setting | Description |
+| --- | --- |
+| `label` | The name shown. Default the key, as `Max rows` for `maxRows`. |
+| `type` | `'text'`, `'number'`, `'boolean'`, `'select'`, `'date'`, `'color'` or `'longText'`. Default read from the value, or `'select'` when there are `options`. |
+| `category` | The heading it sits under. Properties with none come first, with no heading. |
+| `description` | Shown as the hint of the name. |
+| `options` | The choices of a `select`: a value, or `{ value, label }`. |
+| `min`, `max`, `step` | The limits of a `number`. |
+| `readOnly` | This property cannot be edited. |
+| `format` | `(value) => string`. The text shown for the value. |
+| `validate` | `(value) => string \| null \| undefined`. Called before a value is saved. A message refuses it, shows on the editor and keeps it open. |
+
+`PropertyType`, `PropertyOption`, `PropertySchema`, `PropertyChange` and `PropertyGridProps` are the types. A date edit keeps a `Date` as a `Date` and a string as a string. The property grid is React only.
 
 #### Tree aggregation
 
@@ -2717,11 +2827,43 @@ Tick a customer and the orders grid shows that customer's orders. Tick two and i
 | `LinkGridsOptions.channel`, `topic` | Also publishes each change to a `GridChannel`. `topic` defaults to `'cobalt-grid:selection'`. |
 | `GridLinkMessage` | What is published: `{ rows, ids }`, the selected rows of the source and their keys. |
 | `createGridView(source, options?)` | A second view of the rows of `source`. See [Two views of one dataset](#two-views-of-one-dataset). |
+| `createTransposedView(source, options?)` | A live sideways view of `source`, with records as columns. See [A live sideways grid](#a-live-sideways-grid). |
+| `TransposedView` | What it returns: `{ engine, destroy }`. |
+| `TransposedViewOptions` | `{ labelColumn?, fieldTitle?, fieldWidth?, recordWidth?, options? }`. |
+| `alignGrids(engines, options?)` | Keeps the column widths, order, visibility and pinning of several engines the same. See [Aligned grids](#aligned-grids). |
+| `AlignGridsOptions` | `{ widths?, order?, visibility?, pinning? }`. |
 | `GridView<T>` | What it returns: `{ engine, destroy }`. |
 | `createGridChannel()` | Makes a `GridChannel`. |
 | `GridChannel` | `publish(topic, payload)` and `subscribe(topic, listener)`, which returns an unsubscribe function. Topics are strings. Nothing is kept, so a subscriber hears only what is published after it joins. |
 
 A change is passed on only when the selected keys change. Editing a cell of a selected row does not run the link again. One source can have many links, and a target can have links from several sources if each uses its own column in `match`.
+
+### A live sideways grid
+
+`createTransposedView(source, options?)` makes an engine that shows the visible rows of `source` as columns and its visible columns as rows, so a record reads down the page. It is not a copy, as `transposeGrid` makes. It follows the source, and edits go back to it.
+
+```tsx
+import { createTransposedView } from '@cobalt-grid/core/link';
+
+const view = useMemo(() => createTransposedView(main.engine, { labelColumn: 'name' }), [main.engine]);
+useEffect(() => () => view.destroy(), [view]);
+
+<CobaltGrid engine={view.engine} />
+```
+
+- A change to a cell, an added or removed row, a sort, a filter or a hidden column of the source shows in the view. A record becomes a column, titled by the text of `labelColumn`, or the first shown column, or `Row n`. The column of field names is pinned left.
+- A cell of the view is editable where the source cell is. The text typed is read as the source column reads it, so a number column takes `12`. The write is a cell edit of the source, which goes through its `valueSetter`, so the source's own undo and events apply. The view has no undo of its own.
+- Cells are shown as the source shows them, with its formatter. Every cell opens the plain text editor, since a row mixes field types.
+- Group, detail, action and button columns are left out. Group rows of the source are not shown.
+- Each change to the source sets the rows of the view, so keep it to a few hundred records. Use `engine.batch` for many edits.
+
+| Option | Description |
+| --- | --- |
+| `labelColumn` | The key of the column whose text titles each record column. |
+| `fieldTitle` | The title of the column of field names. Default Field. |
+| `fieldWidth` | Its width. Default 170. |
+| `recordWidth` | The width of each record column. Default 145. |
+| `options` | Other `GridOptions` of the view's engine, except `rows` and `columns`. `readOnly` follows the source unless set. |
 
 ### Two views of one dataset
 
@@ -4085,6 +4227,8 @@ The element does not have these React grid features:
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
 - Charts (`enableCharts`) and the multi views.
 - `PivotPanel`, `PivotRecordsDialog`, `PivotTreeMap`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, layouts, date parts, the heat map, saved layouts (`savePivotLayout` and the rest), `onPivotChanged`, `exportPivotToXlsx`, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
+- `PropertyGrid`, `pageScroll`, `cardView` and `alignedGrids`. The engine side works in the element: `alignGrids` and `createTransposedView` take its engine.
+- `PivotPanel`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
 - Formula help, formula previews and checks (`validateFormula`), cell notes, merging cells by hand, `namedRanges`, conditional formatting rules, colour scales, `overlays`, and the `cellClassRules` and `editableWhen` column settings. See [Sheet tools](#sheet-tools).
 - The column option `floatingFilterComponent`, the filter settings `valuesFollowFilters` and `valueTree`, and `AND` and `OR` typed in a floating filter box. The element's filter menu has no such value lists, and its floating filter box reads one condition. The element has no `searchOptions`, so no fuzzy search; call `engine.setFilterOptions` on its engine.
 - `onFilterOpened` and `onFilterClosed`. The filter box is part of the column menu, so use `cobalt-menu-open` with `menu: 'column'` and `cobalt-menu-close`. The element has no side bar.
@@ -4551,6 +4695,7 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `unpinRow` | Unpin row |
 | `unpinAllRows` | Unpin all rows |
 | `loadMore` | Load more |
+| `sortBy` | Sort by |
 | `loadingMore` | Loading more |
 | `draftRowPlaceholder` | New row |
 | `draftRowAdd` | Add row |

@@ -460,6 +460,7 @@ export const nl: LocaleText = {
   unpinRow: 'Rij losmaken',
   unpinAllRows: 'Alle rijen losmaken',
   loadMore: 'Load more',
+  sortBy: 'Sorteren op',
   loadingMore: 'Loading more',
   draftRowPlaceholder: 'New row',
   draftRowAdd: 'Add row',

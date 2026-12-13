@@ -4965,3 +4965,151 @@
   color: var(--cg-text-muted);
   flex: none;
 }
+
+/* ==================== PAGE SCROLL, CARDS AND PROPERTY GRID ==================== */
+
+/* `pageScroll`: the grid is as tall as its rows and the page scrolls it. Script adds `cg-paged` and moves the header. */
+.cg-root:has(.cg-paged) {
+  height: auto !important;
+}
+
+.cg-main:has(.cg-paged) {
+  flex: none;
+}
+
+.cg-viewport.cg-paged {
+  flex: none;
+  overflow-y: hidden;
+}
+
+.cg-cards {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--cg-bg);
+}
+
+.cg-cards-bar {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--cg-border);
+}
+
+.cg-cards-sort {
+  flex: 1;
+  min-width: 0;
+}
+
+.cg-cards-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  overscroll-behavior: contain;
+}
+
+.cg-card {
+  flex: none;
+  padding: 10px 12px;
+  border: 1px solid var(--cg-border);
+  border-radius: var(--cg-radius);
+  background: var(--cg-root-bg);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+  outline: none;
+  cursor: default;
+}
+
+.cg-card:focus-visible {
+  box-shadow: 0 0 0 2px var(--cg-accent-soft);
+  border-color: var(--cg-accent);
+}
+
+.cg-card-selected {
+  border-color: var(--cg-accent);
+  background: var(--cg-accent-soft);
+}
+
+.cg-card-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.cg-card-fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 0;
+}
+
+.cg-card-fields dt {
+  color: var(--cg-text-muted);
+}
+
+.cg-card-fields dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cg-cards-empty {
+  padding: 24px;
+  text-align: center;
+  opacity: 0.7;
+}
+
+.cg-cards-more {
+  align-self: center;
+  flex: none;
+}
+
+.cg-props-category {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 0 10px;
+  font-weight: 600;
+  background: var(--cg-header-bg);
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cg-props-name {
+  opacity: 0.85;
+}
+
+.cg-props-edit {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+  background: var(--cg-bg);
+  border: 1px solid var(--cg-accent);
+  padding: 0 6px;
+}
+
+.cg-props-edit[aria-invalid='true'] {
+  border-color: var(--cg-danger);
+}
+
+.cg-props-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-inline-end: 6px;
+  vertical-align: -1px;
+  border: 1px solid var(--cg-border-strong);
+  border-radius: 2px;
+}

@@ -460,6 +460,7 @@ export const tr: LocaleText = {
   unpinRow: 'Satır sabitlemesini kaldır',
   unpinAllRows: 'Tüm satır sabitlemelerini kaldır',
   loadMore: 'Load more',
+  sortBy: 'Sırala',
   loadingMore: 'Loading more',
   draftRowPlaceholder: 'New row',
   draftRowAdd: 'Add row',

@@ -58,7 +58,7 @@ import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartModel, ChartType } from './IntegratedChart.js';
 import { useChartModels, type ChartModelsChange } from '../hooks/useChartModels.js';
-import { chartPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, extrasPart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, editorsPart } from './lazyParts.js';
+import { chartPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, extrasPart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, editorsPart, viewModesPart } from './lazyParts.js';
 import type { BulkAction, BulkActionName, PasteMode, RangeHighlight } from './grid/selectionExtras.js';
 import type { SelectionStore } from './grid/selectionTools.js';
 import type { ExportHost } from './grid/exportRun.js';
@@ -140,6 +140,7 @@ import { resetGroupShow, toggleGroupShow, useColumnDragActions, useColumnSelect,
 import type { DragHooks } from './grid/columnDragActions.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
 import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.js';
+import type { AlignedGrid, CobaltGridCardView } from './grid/viewModesPart.js';
 import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
 import { cellBox, cellIndexAt, type CellFrame, type CellLocation } from './grid/cellGeometry.js';
 import { useColumnEvents, type ColumnEventHandlers } from '../hooks/useColumnEvents.js';
@@ -441,6 +442,25 @@ export interface CobaltGridProps<T = Record<string, unknown>>
    * grid scrolls and draws only the rows in view. Default 540.
    */
   height?: number | string;
+  /**
+   * The page scrolls the grid, not the grid itself. The grid is as tall as its rows, the header stays under
+   * the top of the window, and only the rows in the window are drawn. `height` is ignored. Meant for a grid
+   * that fills the page, up to about a million rows.
+   */
+  pageScroll?: boolean;
+  /**
+   * Shows each row as a card, in place of the table, when the grid is narrower than 600 pixels. `true` takes
+   * the defaults, or give `CobaltGridCardView` to choose the breakpoint, the fields and the look. The cards
+   * are the grid's own rows, so sort, filters, search and selection are the same. Group and detail rows
+   * are not drawn as cards.
+   */
+  cardView?: boolean | CobaltGridCardView<T>;
+  /**
+   * Other grids that scroll sideways and change columns with this one. Give each grid the others. A column
+   * is matched by its key. Width, order, visibility and pinning are shared. Use the `api` of the others
+   * from `onGridReady`, and `null` while it is not there yet.
+   */
+  alignedGrids?: ReadonlyArray<AlignedGrid | null | undefined>;
   /** The least height of the grid, in pixels or as a CSS length. Useful with `height="auto"`. */
   minHeight?: number | string;
   /** The most height of the grid, in pixels or as a CSS length. Useful with `height="auto"`. */
@@ -1248,6 +1268,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // The pieces around the rows are a part that loads when a prop asks for one
   const extras = useRowPart(props);
+  // Page scroll, cards and aligned grids are one part, which loads when a prop asks for one
+  const wantsModes = Boolean(props.pageScroll || props.cardView || props.alignedGrids?.length);
+  useSyncExternalStore(viewModesPart.subscribe, viewModesPart.status, loadStatus);
+  if (wantsModes) viewModesPart.request();
+  const ViewModes = wantsModes ? viewModesPart.get()?.ViewModes : undefined;
 
   // ---------- Measure viewport and sticky chrome ----------
   useIsomorphicLayoutEffect(() => {
@@ -1264,15 +1289,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       setChrome((prev) => (prev.header === header && prev.bottom === bottom ? prev : { header, bottom }));
     };
     measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    if (headerRef.current) ro.observe(headerRef.current);
-    if (bottomRef.current) ro.observe(bottomRef.current);
-    return () => ro.disconnect();
+    // The window sizes a grid that the page scrolls
+    if (props.pageScroll) window.addEventListener('resize', measure);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    if (headerRef.current) ro?.observe(headerRef.current);
+    if (bottomRef.current) ro?.observe(bottomRef.current);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
     // The boolean is the intended trigger, so the expression stays inline.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hideHeader, state.pinnedTopRows.length > 0, state.pinnedBottomRows.length > 0, hasFooters, props.draftRow, state.readOnly, extras, fallbackViewport.width, fallbackViewport.height]);
+  }, [hideHeader, state.pinnedTopRows.length > 0, state.pinnedBottomRows.length > 0, hasFooters, props.draftRow, state.readOnly, extras, props.pageScroll, fallbackViewport.width, fallbackViewport.height]);
 
   // ---------- Layout ----------
   const defaultColW = gridOptions.defaultColumnWidth ?? 150;
@@ -3421,6 +3450,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </div>
       )}
 
+      {ViewModes && <ViewModes<T> engine={engine} state={state} options={{ pageScroll: props.pageScroll, cardView: props.cardView as CobaltGridCardView<never> | boolean | undefined, alignedGrids: props.alignedGrids }} selectable={Boolean(enableRowSelection)} t={t} root={rootRef} viewport={viewportRef} header={headerRef} bottom={bottomRef} />}
       <div className="cg-main" style={autoHeightStyle}>
         {sideBarStart}
         <div
@@ -3833,6 +3863,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
   );
 }
 
+export type { CardRenderParams, CobaltGridCardView, AlignedGrid } from './grid/viewModesPart.js';
 export type { CellRendererParams, GroupRowRendererParams, ExpandIconParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams, FloatingFilterComponentParams, HeaderButton } from './grid/GridRow.js';
 export type { GridFeatures } from './grid/features.js';
 export type { RowDragCellParams, RowDragColumnOptions, RowSelectCellParams, RowSelectColumnOptions } from './grid/utilityColumns.js';
