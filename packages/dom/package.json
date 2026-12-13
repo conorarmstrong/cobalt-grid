@@ -54,6 +54,10 @@
       "types": "./dist/view.d.ts",
       "import": "./dist/view.js"
     },
+    "./models": {
+      "types": "./dist/models.d.ts",
+      "import": "./dist/models.js"
+    },
     "./internal": {
       "types": "./dist/internal.d.ts",
       "import": "./dist/internal.js"

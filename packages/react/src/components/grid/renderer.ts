@@ -4,6 +4,8 @@
  */
 export interface RendererOptions {
   header?: 'dom' | 'react';
+  /** The rows, pinned rows and the viewport. Grids with features the shared body does not draw yet keep the React body. */
+  body?: 'dom' | 'react';
 }
 
 /** A test run sets this global to drive every grid with the shared renderer, so the suites run in both modes. */

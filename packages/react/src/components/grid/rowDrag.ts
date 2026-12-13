@@ -108,8 +108,12 @@ const plain = (row: GridRow<unknown>): boolean => row.kind !== 'group' && row.ki
  * The code behind row dragging, row actions and the pieces around the rows, once it has loaded. It
  * loads when a prop of one of them is set, so a grid that uses none never loads it.
  */
+export function wantsRowPart<T>(p: CobaltGridRowExtrasProps<T> & { enableRowDrag?: boolean }): boolean {
+  return Boolean(p.enableRowDrag || p.enableRowActions || p.frozenRows || p.stickyGroupRows || p.stickyGroupTotals || p.enableCellDragOut || p.animateRows || p.animateColumns || p.enableCellDrop || p.rowCaption || p.onLoadMore || p.draftRow || p.indexBar || p.onAddColumn || p.endPanel || p.overscrollX || p.overscrollY);
+}
+
 export function useRowPart<T>(p: CobaltGridRowExtrasProps<T> & { enableRowDrag?: boolean }) {
-  const wanted = p.enableRowDrag || p.enableRowActions || p.frozenRows || p.stickyGroupRows || p.stickyGroupTotals || p.enableCellDragOut || p.animateRows || p.animateColumns || p.enableCellDrop || p.rowCaption || p.onLoadMore || p.draftRow || p.indexBar || p.onAddColumn || p.endPanel || p.overscrollX || p.overscrollY;
+  const wanted = wantsRowPart(p);
   useEffect(() => {
     if (wanted) rowDragPart.request();
   }, [wanted]);

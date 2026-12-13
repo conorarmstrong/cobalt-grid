@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:dom-header": "CG_RENDERER_HEADER=dom vitest run packages/react",
+    "test:dom-body": "CG_RENDERER_BODY=dom vitest run packages/react",
     "typecheck": "npm run typecheck --workspace=@cobalt-grid/core && npm run typecheck --workspace=@cobalt-grid/dom && npm run typecheck --workspace=@cobalt-grid/react && npm run typecheck --workspace=@cobalt-grid/web-components && npm run typecheck --workspace=@cobalt-grid/vue && npm run typecheck --workspace=@cobalt-grid/svelte && npm run typecheck --workspace=@cobalt-grid/solid && npm run typecheck --workspace=@cobalt-grid/preact && npm run typecheck --workspace=@cobalt-grid/lit && npm run typecheck --workspace=@cobalt-grid/angular && npm run typecheck --workspace=@cobalt-grid/sync && npm run typecheck --workspace=@cobalt-grid/codemod && npm run typecheck --workspace=@cobalt-grid/mcp && npm run typecheck --workspace=@cobalt-grid/demos",
     "bench": "node scripts/benchmark.mjs",
     "bench:compare": "node scripts/bench-compare.mjs",

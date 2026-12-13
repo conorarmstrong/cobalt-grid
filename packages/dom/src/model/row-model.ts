@@ -91,6 +91,7 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
     cls,
     attrs: {
       'data-ri': String(ri),
+      'data-row-id': options.testIds ? String(row.id) : undefined,
       'aria-selected': layout.selectsRows && !pinnedZone ? String(selected) : undefined,
     },
     style: { height, top, width: layout.totalWidth },

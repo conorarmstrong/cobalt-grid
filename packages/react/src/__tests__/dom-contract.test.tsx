@@ -72,7 +72,7 @@ function dump(node: Node, depth: number, out: string[]): void {
   }
   const kids = Array.from(el.childNodes).filter((n) => n.nodeType === Node.ELEMENT_NODE || (n.textContent ?? '').trim() !== '');
   // The shared renderer draws into hosts that take no box of their own. Their children count as the parent's.
-  if (el.hasAttribute('data-cg-header-host') || el.classList.contains('cg-slot-row')) {
+  if (el.hasAttribute('data-cg-header-host') || el.hasAttribute('data-cg-header-slot') || el.classList.contains('cg-slot-row') || el.classList.contains('cg-row-slots') || el.classList.contains('cg-row-slots-pinned')) {
     for (const k of kids) dump(k, depth, out);
     return;
   }

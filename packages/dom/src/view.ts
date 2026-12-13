@@ -1,4 +1,4 @@
-import type { GridRow, RowId } from '@cobalt-grid/core';
+import { formatCellValue, getCellValue, type GridRow, type RowId } from '@cobalt-grid/core';
 import { drawnScale, toLogicalScrollLeft, toNativeScrollLeft } from '@cobalt-grid/core/internal';
 import type { FeatureContext, FeatureHooks, FeatureRef, RenderFeature } from './contracts/feature.js';
 import type { CellParams } from './contracts/model.js';
@@ -98,6 +98,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     header: headerEl,
     headerHost,
     body: bodyEl,
+    bottom: bottomEl,
     rows: rowsEl,
     get bodyLayer() {
       if (!bodyLayer) {
@@ -254,7 +255,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     return computeColumnLayout(state, opts.defaultColumnWidth, opts.rowDrag, opts.rowSelect, rowNumberWidth, opts.rowSelect, undefined, undefined, opts.pinCaps, opts.rowDragRight, opts.rowSelectRight);
   };
   const emptySnapshot = (): ViewportSnapshot => ({
-    scrollTop: 0, scrollLeft: 0, width: size.width, height: size.height, bodyHeight: 0, headerHeight, rowStart: 0, rowEnd: -1, colStart: 0, colEnd: 0,
+    scrollTop: 0, scrollLeft: 0, width: size.width, height: size.height, bodyHeight: 0, headerHeight, bottomHeight, rowStart: 0, rowEnd: -1, colStart: 0, colEnd: 0,
     scale: computeRowScale(0, 0, 0, opts.zoom), zoom: opts.zoom, dir: opts.dir, frame,
   });
 
@@ -287,7 +288,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
 
   const paramsOf = (row: GridRow<T>, ri: number, ci: number): CellParams<T> => {
     const col = geo!.layout.columns[ci];
-    return { value: engine.getCellValue(row, col.key), formattedValue: engine.formatCellValue(row, col.key), row, column: col, rowIndex: ri, colIndex: ci, context: opts.context };
+    const value = opts.cellValue ? opts.cellValue(ri, ci) : getCellValue(row, col);
+    return { value, formattedValue: formatCellValue(value, row, col), row, column: col, rowIndex: ri, colIndex: ci, context: opts.context };
   };
 
   const kindKey = (row: GridRow<T>): string => (row.total !== undefined ? 'total' : row.kind === 'data' || row.kind === undefined ? 'd' : row.kind);
@@ -395,7 +397,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       const snap = snapshotNow(range.startIndex, range.endIndex, colStart, colEnd);
       const prev = snapshot;
       const changed = !prev || prev.scrollTop !== snap.scrollTop || prev.scrollLeft !== snap.scrollLeft || prev.width !== snap.width || prev.height !== snap.height ||
-        prev.bodyHeight !== snap.bodyHeight || prev.headerHeight !== snap.headerHeight || prev.rowStart !== snap.rowStart || prev.rowEnd !== snap.rowEnd ||
+        prev.bodyHeight !== snap.bodyHeight || prev.headerHeight !== snap.headerHeight || prev.bottomHeight !== snap.bottomHeight || prev.rowStart !== snap.rowStart || prev.rowEnd !== snap.rowEnd ||
         prev.colStart !== snap.colStart || prev.colEnd !== snap.colEnd || prev.zoom !== snap.zoom || prev.dir !== snap.dir || prev.scale.virtualTop !== snap.scale.virtualTop || prev.scale.canvasHeight !== snap.scale.canvasHeight;
       if (changed) {
         snap.frame = ++frame;
@@ -427,6 +429,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       height: g.height,
       bodyHeight: g.bodyHeight,
       headerHeight: g.headerHeight,
+      bottomHeight: g.bottomHeight,
       rowStart,
       rowEnd,
       colStart,

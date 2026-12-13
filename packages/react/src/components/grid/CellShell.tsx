@@ -18,7 +18,7 @@ const cssText = (name: string, v: string | number | null | undefined): string | 
 
 const camel = (s: string): string => s.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
 
-function styleProps(style: Readonly<Record<string, string | number | null | undefined>> | undefined): React.CSSProperties | undefined {
+export function styleProps(style: Readonly<Record<string, string | number | null | undefined>> | undefined): React.CSSProperties | undefined {
   if (!style) return undefined;
   const out: Record<string, string> = {};
   for (const k of Object.keys(style)) {
@@ -28,7 +28,7 @@ function styleProps(style: Readonly<Record<string, string | number | null | unde
   return out as React.CSSProperties;
 }
 
-function attrProps(attrs: Readonly<Record<string, string | number | boolean | null | undefined>> | undefined): Record<string, unknown> {
+export function attrProps(attrs: Readonly<Record<string, string | number | boolean | null | undefined>> | undefined): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (!attrs) return out;
   for (const k of Object.keys(attrs)) {

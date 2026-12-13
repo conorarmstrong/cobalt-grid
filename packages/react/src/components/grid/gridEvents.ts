@@ -64,6 +64,8 @@ interface Options<T> {
   headerFocused: () => boolean;
   /** Whether the header element is in the DOM. Its listeners are put on again when it comes back. */
   headerMounted: boolean;
+  /** Changes when the viewport element does, so the listeners go on the new one */
+  viewportKey?: unknown;
 }
 
 type Hit = { ri: number; ci: number } | null;
@@ -206,5 +208,5 @@ export function useGridEvents<T>(options: Options<T>): void {
 
     return () => cleanups.forEach((fn) => fn());
     // The booleans are the triggers. Everything else is read when an event fires.
-  }, [has.click, has.dblclick, has.contextmenu, has.keydown, has.hover, has.headerClick, has.headerContext, options.headerMounted]);
+  }, [has.click, has.dblclick, has.contextmenu, has.keydown, has.hover, has.headerClick, has.headerContext, options.headerMounted, options.viewportKey]);
 }

@@ -5,7 +5,7 @@ import type { EditorRef, EditorSpec } from './editor.js';
 import type { CssPartName, FeatureRef, RenderFeature } from './feature.js';
 import type { GestureRef, GestureSpec } from './gesture.js';
 import type { CellParams } from './model.js';
-import type { GridSlotHost } from './slots.js';
+import type { BodySlotHost } from './slots.js';
 
 /** Dirty bits. One frame clears all of them. */
 export const Dirty = {
@@ -86,6 +86,8 @@ export interface FeatureViewOptions<T> {
   find?: { query: string; current?: { rowId: RowId; colKey: ColumnKey } } | null;
   remoteCursors?: ReadonlyArray<{ id: string; name: string; color: string; cell?: { rowId: RowId; colKey: ColumnKey } }>;
   cardView?: boolean | Record<string, unknown>;
+  /** The handle at the corner of the last range: 'fill' drags a fill, 'range' grows the range. False for none. Drawn by the view, worked by the gestures. */
+  fillHandle?: 'fill' | 'range' | false;
   /** Anything a feature needs that has no typed key yet. Not for adapters to rely on. */
   extra?: Readonly<Record<string, unknown>>;
 }
@@ -102,6 +104,8 @@ export interface HostViewOptions<T> {
   hostAttrs?: Readonly<Record<string, string | undefined>>;
   /** aria-activedescendant when something other than the active cell holds it, such as header focus */
   activeDescendant?: string | null;
+  /** The value a cell shows, when the adapter evaluates more than the row holds (formulas). It gets the row and column index. */
+  cellValue?: (ri: number, ci: number) => unknown;
   /** Inline custom properties for .cg-header: the header row heights */
   headerStyle?: Readonly<Record<string, string>>;
 }
@@ -112,7 +116,7 @@ export interface GridViewInput<T> {
   engine: GridEngine<T>;
   options: ViewOptions<T>;
   /** Framework content. React: portals. Element: mountCell. */
-  slots?: GridSlotHost<T>;
+  slots?: BodySlotHost<T>;
   /** DOM-level renderer, the element's contract: a string, a Node or null. Checked after `slots.wantsCell()`. */
   renderCell?: (p: CellParams<T>) => string | Node | null;
   /** Where popups and dialogs go. document.body by default. The element passes its shadow root. */
@@ -150,6 +154,8 @@ export interface ViewportSnapshot {
   height: number;
   bodyHeight: number;
   headerHeight: number;
+  /** Height of the pinned bottom rows */
+  bottomHeight: number;
   /** Inclusive row range drawn, overscan included */
   rowStart: number;
   rowEnd: number;
@@ -202,6 +208,8 @@ export interface ViewDom {
   headerHost: HTMLElement;
   /** .cg-body */
   body: HTMLElement;
+  /** .cg-pinned-rows-bottom. In the host only while the grid has pinned bottom rows. */
+  bottom: HTMLElement;
   /** .cg-body-rows */
   rows: HTMLElement;
   /** An absolutely positioned layer over the body that scrolls with it, for range edges, drop marks and handles */
