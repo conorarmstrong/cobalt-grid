@@ -17,8 +17,6 @@ export interface CobaltGridRowResizeProps {
 }
 
 /** The shortest and tallest height a person can give a row, in pixels. */
-export const ROW_RESIZE_MIN = 16;
-export const ROW_RESIZE_MAX = 800;
 
 export interface RowResize<T> {
   /** Changes whenever a height is set, so row offsets are worked out again */

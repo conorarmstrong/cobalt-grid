@@ -1,9 +1,10 @@
 import { drawnScale } from '@cobalt-grid/core/internal';
+import { clampRowHeight, draggedRowHeight, ROW_RESIZE_STEP } from '@cobalt-grid/core/internal/lazy';
 import type { RowId } from '@cobalt-grid/core';
-import { ROW_RESIZE_MAX, ROW_RESIZE_MIN, type Input, type RowResize } from './rowResize.js';
+import type { Input, RowResize } from './rowResize.js';
 
-const STEP = 10;
-const clamp = (h: number) => Math.min(ROW_RESIZE_MAX, Math.max(ROW_RESIZE_MIN, Math.round(h)));
+const STEP = ROW_RESIZE_STEP;
+const clamp = clampRowHeight;
 
 /** Setting a row's height by dragging its edge or from the keyboard. `bump` says a height was set. */
 export function createRowResize<T>(live: () => Input<T>, bump: () => void): Omit<RowResize<T>, 'version'> {
@@ -35,7 +36,7 @@ export function createRowResize<T>(live: () => Input<T>, bump: () => void): Omit
       const target = e.currentTarget;
       const move = (ev: PointerEvent) => {
         const d = drag.current;
-        if (d) d.el.style.height = `${clamp(d.h + (ev.clientY - d.y) / d.scale)}px`;
+        if (d) d.el.style.height = `${draggedRowHeight(d.h, ev.clientY - d.y, d.scale)}px`;
       };
       const stop = (ev: PointerEvent) => {
         target.removeEventListener('pointermove', move);
