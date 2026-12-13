@@ -95,6 +95,7 @@ export const AIGovernanceMigrationDemo: React.FC = () => {
    * the schema and prompt to an LLM and map its reply into the same `changes` shape.
    */
   const registry = useMemo(() => {
+    // snippet:start
     const reg = new AIPromptActionRegistry<PricingRow>();
     reg.register({
       id: 'reprice',
@@ -114,6 +115,7 @@ export const AIGovernanceMigrationDemo: React.FC = () => {
         };
       },
     });
+    // snippet:end
     return reg;
   }, []);
 
@@ -130,11 +132,13 @@ export const AIGovernanceMigrationDemo: React.FC = () => {
     const api = apiRef.current;
     if (!api) return;
     const s = api.engine.getState();
+    // snippet:start
     await registry.execute(
       'reprice',
       { prompt: 'Raise prices by 8%', rows: s.rawRows, columns: s.columns, selectedRowIds: s.selectedRowIds },
       api.audit
     );
+    // snippet:end
     refresh();
   };
 
@@ -142,6 +146,7 @@ export const AIGovernanceMigrationDemo: React.FC = () => {
     apiRef.current?.engine.updateCell(rowId, colKey, value);
   };
 
+  // snippet:start
   const approve = (id: string) => {
     apiRef.current?.audit.approveProposal(id, applyCell);
     refresh();
@@ -154,6 +159,7 @@ export const AIGovernanceMigrationDemo: React.FC = () => {
     apiRef.current?.audit.rollbackProposal(id, applyCell);
     refresh();
   };
+  // snippet:end
 
   const migration = useMemo(() => {
     if (source === 'ag') {

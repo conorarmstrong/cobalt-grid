@@ -160,10 +160,12 @@ const PAIRS: Array<{ label: string; fg: string; bg: string }> = [
 const AA = 4.5;
 const HEX6 = /^#[0-9a-f]{6}$/i;
 
+// snippet:start
 const toCss = (vars: Vars) =>
   `.my-grid {\n${Object.entries(vars)
     .map(([k, v]) => `  ${k}: ${v};`)
     .join('\n')}\n}`;
+// snippet:end
 
 const toObject = (vars: Vars, theme: CobaltGridTheme) =>
   `// <CobaltGrid theme="${theme}" style={gridStyle} />\nconst gridStyle = {\n${Object.entries(vars)
@@ -259,6 +261,7 @@ export const ThemeBuilderDemo: React.FC = () => {
       <div className="builder-layout">
         <div className="demo-card builder-preview">
           <div className={theme === 'liquid-glass' ? 'glass-stage' : undefined}>
+            {/* snippet:start */}
             <CobaltGrid<TeamRow>
               theme={theme}
               rows={ROWS}
@@ -267,6 +270,7 @@ export const ThemeBuilderDemo: React.FC = () => {
               height={460}
               showStatusBar
             />
+            {/* snippet:end */}
           </div>
 
           <div className="builder-contrast" role="status" aria-live="polite">

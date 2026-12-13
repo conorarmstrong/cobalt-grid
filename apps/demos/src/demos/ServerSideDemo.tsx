@@ -233,6 +233,7 @@ export const ServerSideDemo: React.FC = () => {
     };
   }, []);
 
+  // snippet:start
   const dataSource = useMemo<ServerDataSource<OrderRow>>(
     () => ({
       blockSize: BLOCK_SIZE,
@@ -265,6 +266,7 @@ export const ServerSideDemo: React.FC = () => {
     }),
     []
   );
+  // snippet:end
 
   const jump = useCallback((row: number) => {
     const api = apiRef.current;

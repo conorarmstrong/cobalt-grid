@@ -132,6 +132,7 @@ export const TradingDemo: React.FC = () => {
       const now = performance.now();
       carry += (rate * (now - last)) / 1000;
       last = now;
+      // snippet:start
       const n = Math.floor(carry);
       const engine = apiRef.current?.engine;
       if (n > 0 && engine) {
@@ -145,6 +146,7 @@ export const TradingDemo: React.FC = () => {
         windowCount += n;
         totalRef.current += n;
       }
+      // snippet:end
       if (now - windowStart >= 500) {
         const ups = (windowCount * 1000) / (now - windowStart);
         setStats({ ups, total: totalRef.current, txMs });

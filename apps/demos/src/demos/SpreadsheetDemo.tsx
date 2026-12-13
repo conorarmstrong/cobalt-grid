@@ -24,7 +24,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const MUTED = '#94a3b8';
 const INPUT_STYLE: StyleMap = { color: '#1d4ed8', background: 'rgba(37, 99, 235, 0.07)' };
 
+// snippet:start
 const calc = new FormulaEngine();
+// snippet:end
 
 // ---------- Value helpers ----------
 
@@ -330,6 +332,7 @@ export const SpreadsheetDemo: React.FC = () => {
     if (sheet === 'plan') bump();
   }, [sheet, bump]);
 
+  // snippet:start
   const applyScenario = (label: string, values: Partial<Record<'churn' | 'newGrowth' | 'uplift', number>>): void => {
     const api = planApi.current;
     if (!api) return;
@@ -347,6 +350,7 @@ export const SpreadsheetDemo: React.FC = () => {
     api.history.push(label, mutations);
     bump();
   };
+  // snippet:end
 
   const undo = (): void => {
     const api = sheet === 'plan' ? planApi.current : galleryApi.current;

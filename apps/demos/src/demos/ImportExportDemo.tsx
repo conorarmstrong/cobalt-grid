@@ -288,6 +288,7 @@ export const ImportExportDemo: React.FC = () => {
       if (file.size > MAX_BYTES) throw new Error(`${file.name} is ${(file.size / 1048576).toFixed(1)} MB. This demo reads files up to 40 MB.`);
       const t0 = performance.now();
       let sheets: ParsedSheet[];
+      // snippet:start
       if (lower.endsWith('.xlsx')) {
         const result = await importFromXlsx(await file.arrayBuffer());
         sheets = result.sheets.map((s) => ({ name: s.name, headers: s.headers, records: s.rows }));
@@ -300,6 +301,7 @@ export const ImportExportDemo: React.FC = () => {
       } else {
         throw new Error(`${file.name} is not a spreadsheet. Drop an .xlsx, .csv or .tsv file.`);
       }
+      // snippet:end
       const usable = sheets.filter((s) => s.headers.length > 0);
       if (usable.length === 0) throw new Error(`${file.name} has no rows to show.`);
       const first = datasetFromSheet(file.name, usable[0]);
@@ -373,6 +375,7 @@ export const ImportExportDemo: React.FC = () => {
 
   const fileStem = baseName(dataset.isSample ? 'order-book' : dataset.name);
 
+  // snippet:start
   const exportXlsx = (): void =>
     withGrid((api, snap) => {
       const bytes = exportToXlsxBytes(snap.rows.map(shiftSheetFormulas), snap.columns, {
@@ -391,6 +394,7 @@ export const ImportExportDemo: React.FC = () => {
       download(bytes as BlobPart, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `${fileStem}.xlsx`);
       showNotice({ kind: 'ok', text: `Exported ${snap.rows.length.toLocaleString()} rows to ${fileStem}.xlsx` });
     });
+  // snippet:end
 
   const exportCsv = (): void =>
     withGrid((api, snap) => {
