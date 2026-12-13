@@ -57,6 +57,10 @@
       "types": "./dist/internal/filter-compound.d.ts",
       "import": "./dist/internal/filter-compound.js"
     },
+    "./internal/filter-expression": {
+      "types": "./dist/internal/filter-expression.d.ts",
+      "import": "./dist/internal/filter-expression.js"
+    },
     "./internal/formula-edit": {
       "types": "./dist/internal/formula-edit.d.ts",
       "import": "./dist/internal/formula-edit.js"
