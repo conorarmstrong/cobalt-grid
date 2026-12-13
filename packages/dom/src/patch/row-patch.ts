@@ -16,7 +16,7 @@ class SlotRowImpl<T> implements SlotRow<T> {
   readonly cells = new Map<string, CellSlot<T>>();
   pinnedHost: HTMLElement | null = null;
   rowHost: HTMLElement | undefined;
-  row: { kind: 'groupRow' | 'detail' | 'fullWidth'; params: unknown; rev: number } | undefined;
+  row: { kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption'; params: unknown; rev: number } | undefined;
   version = 0;
   epoch = -1;
   constructor(
@@ -153,6 +153,7 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
   if (rec.slotRow && rec.slotRow.cells.size > 0) centre.push(rec.slotRow.host);
   const rowKids: Node[] = m.bare ? [...rec.leadNodes] : [...rec.leadNodes, ...lead, ...left, rec.center, ...right, ...trail];
   if (rec.slotRow?.pinnedHost) rowKids.push(rec.slotRow.pinnedHost);
+  if (m.body?.slot && !m.body.slot.into && rec.slotRow?.rowHost) rowKids.push(rec.slotRow.rowHost);
   syncOrdered(rec.center, centre);
   syncOrdered(rec.el, rowKids);
 }
@@ -288,12 +289,15 @@ function syncRowSlot<T>(rec: RowRec<T>, m: RowModel, cx: PatchContext<T>): void 
       sr.rowHost = make(cx.doc, 'div', 'cg-row-slots');
       sr.rowHost.style.display = 'contents';
     }
-    let target: Node | undefined = rec.leadNodes[want.into?.[0] ?? 0];
-    for (const i of (want.into ?? []).slice(1)) target = target?.childNodes[i];
-    if (target && sr.rowHost.parentNode !== target) target.appendChild(sr.rowHost);
+    // Without a path the host is a child of the row itself, after everything else
+    if (want.into) {
+      let target: Node | undefined = rec.leadNodes[want.into[0]];
+      for (const i of want.into.slice(1)) target = target?.childNodes[i];
+      if (target && sr.rowHost.parentNode !== target) target.appendChild(sr.rowHost);
+    }
     const have = sr.row;
     if (!have || have.kind !== want.kind || !sameParams(have.params, want.params) || cx.slotEpoch !== sr.epoch) {
-      sr.row = { kind: want.kind as 'groupRow' | 'detail' | 'fullWidth', params: want.params, rev: (have?.rev ?? 0) + 1 };
+      sr.row = { kind: want.kind as 'groupRow' | 'detail' | 'fullWidth' | 'caption', params: want.params, rev: (have?.rev ?? 0) + 1 };
       changed = true;
     }
   } else if (sr.row) {

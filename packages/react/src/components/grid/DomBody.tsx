@@ -73,10 +73,8 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.spans) return 'spans: cell spans and merges (step 5)';
   if (f.frozen || f.sticky) return 'frozenRows: frozen rows and sticky group blocks (step 5)';
   if (f.autoHeight) return 'autoHeight: auto row height and the scroll anchor (step 5)';
-  if (f.extras) return 'rowParts: the pieces around the rows (step 5)';
   if (f.flash) return 'flash: cell flash (step 5)';
   if (f.rowStyling) return 'rowStyling: getRowClass and getRowStyle (step 5)';
-  if (f.caption) return 'captions: row captions (step 5)';
   if (f.notes || f.cellFormat) return 'notes: notes and conditional formats (step 5)';
   if (f.find) return 'findHighlight: find marks (step 5)';
   if (f.remote) return 'remoteCursors: remote cursor marks (step 5)';
@@ -118,6 +116,7 @@ export interface DomMemo {
   rowVersion?: unknown;
   toggleExpand?: unknown;
   toggleDetail?: unknown;
+  caption?: unknown;
   rowNums?: { rows: unknown; processed: unknown; pagination: unknown; at: (ri: number) => number | undefined };
   isFullWidthRow?: unknown;
   hook?: unknown;
@@ -192,7 +191,6 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       rowSpacing: engine.getRowSpacing() > 0,
       frozen: Boolean(props.frozenRows),
       sticky: Boolean(props.stickyGroupRows || props.stickyGroupTotals),
-      extras: Boolean(props.rowCaption),
       rowStyling: Boolean(props.getRowClass || props.getRowStyle),
       caption: Boolean(props.rowCaption),
       overlays: Boolean(props.overlays?.length),
@@ -208,13 +206,17 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
   const pc = state.pendingChanges;
   const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
-  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']>; toggleDetail?: NonNullable<ViewOptions<T>['toggleDetail']>; rowNums?: DomMemo['rowNums']; isFullWidthRow?: NonNullable<ViewOptions<T>['isFullWidthRow']> };
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']>; toggleDetail?: NonNullable<ViewOptions<T>['toggleDetail']>; rowNums?: DomMemo['rowNums']; caption?: ViewOptions<T>['caption']; isFullWidthRow?: NonNullable<ViewOptions<T>['isFullWidthRow']> };
   m.hook = hook;
   m.rowCtx = rowCtx;
   // These keep their identity for the life of the grid and read the latest hook and context when asked
   m.change ??= (row, col) => m.rowCtx.getChange(row, col);
   m.toggleExpand ??= (row) => m.rowCtx.toggleExpand(row);
   m.toggleDetail ??= (row) => m.rowCtx.toggleMaster(row);
+  m.caption ??= (row) => {
+    const c = m.rowCtx.caption?.(row);
+    return c ? { cls: c.cls.trim(), style: c.style as Record<string, string> } : null;
+  };
   m.isFullWidthRow ??= (row) => m.rowCtx.isFullWidthRow?.(row) ?? false;
   // A formula result can change with no change of the engine, such as a new name for a range. The rows the view keeps are asked.
   m.rowVersion ??= (row) => (m.hook.formulaSeen.current ? m.hook.rowDataTick(row) : 0);
@@ -265,6 +267,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       rowNumberAt: layout.rowNumberWidth > 0 ? m.rowNums?.at : undefined,
       toggleExpand: m.toggleExpand,
       toggleDetail: m.toggleDetail,
+      caption: rowCtx.caption ? m.caption : undefined,
       isFullWidthRow: rowCtx.renderFullWidthRow ? m.isFullWidthRow : undefined,
       groupRowFull: Boolean(rowCtx.renderGroupRowFull),
     },
@@ -348,8 +351,8 @@ export class BodySlotStore<T> implements BodySlotHost<T> {
 
   wantsCell = (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>): boolean => (kind === 'cell' ? this.wantCell(col) : false);
   /** Which whole-row content the grid draws itself, set by the adapter */
-  wantRow: (kind: 'groupRow' | 'detail' | 'fullWidth') => boolean = () => false;
-  wantsRow = (kind: 'groupRow' | 'detail' | 'fullWidth'): boolean => this.wantRow(kind);
+  wantRow: (kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption') => boolean = () => false;
+  wantsRow = (kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption'): boolean => this.wantRow(kind);
   wantsEditor = (): boolean => true;
 
   attachRow(row: SlotRow<T>): void {
@@ -470,6 +473,7 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
 /** The whole-row content the app draws: a group label, a full-width row or a detail panel. It runs in this component's render, so hooks in it work. */
 function RowContent<T>({ row: slot, rowCtx }: { row: NonNullable<SlotRow<T>['row']>; rowCtx: RowContext<T> }) {
   const { row, rowIndex } = slot.params as { row: GridRow<T>; rowIndex: number };
+  if (slot.kind === 'caption') return <>{rowCtx.caption?.(row)?.node}</>;
   if (slot.kind === 'detail') {
     const body = rowCtx.renderDetailRow ? rowCtx.renderDetailRow(row) : null;
     return rowCtx.measureDetail && row.masterRowId !== undefined ? <DetailMeasure onHeight={(h) => rowCtx.measureDetail?.(row.masterRowId as RowId, h)}>{body}</DetailMeasure> : <>{body}</>;
@@ -568,6 +572,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
   if (rev.current.fn !== renderCell) rev.current = { fn: renderCell, n: rev.current.n + 1 };
   store.wantCell = (col) => Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(latest.current.rowCtx.renderCell);
   store.wantRow = (kind) => {
+    if (kind === 'caption') return Boolean(latest.current.rowCtx.caption);
     const c = latest.current.rowCtx;
     return kind === 'groupRow' ? Boolean(c.renderGroupRow) : kind === 'detail' ? Boolean(c.renderDetailRow) : Boolean(c.renderFullWidthRow || c.renderGroupRowFull);
   };
