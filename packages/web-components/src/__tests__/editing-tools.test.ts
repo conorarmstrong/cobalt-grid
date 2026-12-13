@@ -3,6 +3,7 @@ import type { ColumnDef } from '@cobalt-grid/core';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 import { editingPart, extrasPart } from '../parts';
 import { parseFloatingFilter, filterToText } from '../filters';
+import { S } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();
 
@@ -13,7 +14,7 @@ type Row = Record<string, unknown>;
 
 const q = (el: CobaltGridElement, sel: string) => el.shadowRoot!.querySelector(sel) as HTMLElement;
 const qa = (el: CobaltGridElement, sel: string) => Array.from(el.shadowRoot!.querySelectorAll(sel)) as HTMLElement[];
-const cell = (el: CobaltGridElement, ri: number, ci: number) => q(el, `.row[data-ri="${ri}"] .cell[data-ci="${ci}"]`);
+const cell = (el: CobaltGridElement, ri: number, ci: number) => q(el, `${S.row}[data-ri="${ri}"] ${S.cell}[data-ci="${ci}"]`);
 const press = (el: CobaltGridElement, key: string, init: KeyboardEventInit = {}) =>
   q(el, '.grid').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
 const click = (el: CobaltGridElement, ri: number, ci: number) => {
@@ -265,10 +266,10 @@ describe('fill', () => {
 });
 
 describe('row selection', () => {
-  const ticks = (el: CobaltGridElement) => qa(el, '.body .row .rs input') as HTMLInputElement[];
+  const ticks = (el: CobaltGridElement) => qa(el, `${S.body} ${S.row} ${S.rowSelect} input`) as HTMLInputElement[];
 
   it('draws no checkboxes unless asked', () => {
-    expect(mount().shadowRoot!.querySelector('.rs')).toBeNull();
+    expect(mount().shadowRoot!.querySelector(`${S.rowSelect}`)).toBeNull();
   });
 
   it('selects with checkboxes, the header box and Space, and reports it', () => {
@@ -278,14 +279,14 @@ describe('row selection', () => {
     ticks(el)[1].click();
     expect([...el.selectedRowIds]).toEqual(['b']);
     expect(seen.at(-1)).toEqual(['b']);
-    expect(cell(el, 1, 0).closest('.row')!.getAttribute('aria-selected')).toBe('true');
+    expect(cell(el, 1, 0).closest(`${S.row}`)!.getAttribute('aria-selected')).toBe('true');
     expect(ticks(el)[1].checked).toBe(true);
-    const head = q(el, '.hrow .rs input') as HTMLInputElement;
+    const head = q(el, `${S.headerRow} ${S.rowSelect} input`) as HTMLInputElement;
     expect(head.indeterminate).toBe(true);
     head.checked = true;
     head.dispatchEvent(new Event('change'));
     expect(el.selectedRowIds.size).toBe(4);
-    expect((q(el, '.hrow .rs input') as HTMLInputElement).checked).toBe(true);
+    expect((q(el, `${S.headerRow} ${S.rowSelect} input`) as HTMLInputElement).checked).toBe(true);
     head.checked = false;
     head.dispatchEvent(new Event('change'));
     expect(el.selectedRowIds.size).toBe(0);
@@ -324,9 +325,9 @@ describe('row selection', () => {
 
   it('shifts the columns right and removes the column when the attribute goes', () => {
     const el = mount(['row-selection']);
-    expect(q(el, '.row').firstElementChild!.classList.contains('rs')).toBe(true);
+    expect(q(el, `${S.row}`).firstElementChild!.classList.contains('rs')).toBe(true);
     el.removeAttribute('row-selection');
-    expect(el.shadowRoot!.querySelector('.rs')).toBeNull();
+    expect(el.shadowRoot!.querySelector(`${S.rowSelect}`)).toBeNull();
   });
 });
 
@@ -539,7 +540,7 @@ describe('percent filters', () => {
   it('filter rows from the floating filter', () => {
     const el = mount(['floating-filters']);
     // Name, Qty, then Rate
-    const input = qa(el, '.frow .fc input')[2] as HTMLInputElement;
+    const input = qa(el, `${S.filterRow} ${S.filterCell} input`)[2] as HTMLInputElement;
     input.value = '>25';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     expect(el.gridEngine.getState().visibleRows.map((r) => r.id)).toEqual(['c', 'd']);

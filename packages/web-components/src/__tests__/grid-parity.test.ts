@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 import { parseFloatingFilter } from '../filters';
+import { S } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();
 
@@ -9,7 +10,7 @@ type Row = Record<string, unknown>;
 
 /** jsdom has no layout, so give the scroll viewport a size and a settable scroll position. */
 function sizeViewport(el: CobaltGridElement, width: number, height: number) {
-  const vp = el.shadowRoot!.querySelector('.viewport') as HTMLElement;
+  const vp = el.shadowRoot!.querySelector(`${S.viewport}`) as HTMLElement;
   let top = 0;
   let left = 0;
   Object.defineProperty(vp, 'clientWidth', { configurable: true, get: () => width });
@@ -50,10 +51,10 @@ function mount(attrs: Record<string, string> = {}): CobaltGridElement<Row> {
 
 const q = (el: CobaltGridElement, sel: string) => el.shadowRoot!.querySelector(sel) as HTMLElement;
 const qa = (el: CobaltGridElement, sel: string) => Array.from(el.shadowRoot!.querySelectorAll(sel)) as HTMLElement[];
-const bodyRows = (el: CobaltGridElement) => qa(el, '.body .row');
+const bodyRows = (el: CobaltGridElement) => qa(el, `${S.body} ${S.row}`);
 const rowIndexes = (el: CobaltGridElement) => bodyRows(el).map((r) => Number(r.dataset.ri));
 const cell = (el: CobaltGridElement, ri: number, ci: number) =>
-  q(el, `.row[data-ri="${ri}"] .cell[data-ci="${ci}"]`);
+  q(el, `${S.row}[data-ri="${ri}"] ${S.cell}[data-ci="${ci}"]`);
 const press = (el: CobaltGridElement, key: string, init: KeyboardEventInit = {}) =>
   q(el, '.grid').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
 const mouseDown = (target: HTMLElement, init: MouseEventInit = {}) =>
@@ -89,7 +90,7 @@ describe('row virtualisation', () => {
     const after = bodyRows(el);
     expect(after.filter((r) => first.includes(r)).length).toBeGreaterThan(0);
     expect(after.length).toBeLessThan(40);
-    expect(q(el, '.body').style.height).toBe(`${36 * 10_000}px`);
+    expect(q(el, `${S.body}`).style.height).toBe(`${36 * 10_000}px`);
     expect(cell(el, 5000, 0).textContent).toBe('5000');
   });
 
@@ -112,7 +113,7 @@ describe('row virtualisation', () => {
     const view = sizeViewport(el, 600, 400);
 
     // 1,000,000 x 36 px is 36M px, past the 10M px canvas cap
-    expect(q(el, '.body').style.height).toBe('10000000px');
+    expect(q(el, `${S.body}`).style.height).toBe('10000000px');
     expect(bodyRows(el).length).toBeLessThan(40);
 
     view.scrollTo(10_000_000 - (400 - 38));
@@ -148,22 +149,22 @@ describe('column virtualisation and pinning', () => {
     el.rows = makeRows(20, 200);
     const view = sizeViewport(el, 800, 300);
 
-    const keys = () => qa(el, '.hrow:first-child [role="columnheader"]').map((h) => h.dataset.colKey);
+    const keys = () => qa(el, `${S.headerRow}:first-child [role="columnheader"]`).map((h) => h.dataset.colKey);
     expect(keys().length).toBeLessThan(25);
     expect(keys()).toContain('c0');
     expect(keys()).toContain('c199');
     expect(keys()).toContain('c1');
     expect(keys()).not.toContain('c100');
-    expect(qa(el, '.row[data-ri="0"] .cell').length).toBe(keys().length);
+    expect(qa(el, `${S.row}[data-ri="0"] ${S.cell}`).length).toBe(keys().length);
 
     view.scrollTo(0, 100 * 100);
     expect(keys()).toContain('c0');
     expect(keys()).toContain('c199');
     expect(keys()).toContain('c101');
     expect(keys()).not.toContain('c1');
-    const pinnedLeft = q(el, '.row[data-ri="0"] .pl');
-    expect(pinnedLeft.querySelectorAll('.cell').length).toBe(1);
-    expect(q(el, '.row[data-ri="0"] .pr').querySelectorAll('.cell').length).toBe(1);
+    const pinnedLeft = q(el, `${S.row}[data-ri="0"] ${S.pinLeft}`);
+    expect(pinnedLeft.querySelectorAll(`${S.cell}`).length).toBe(1);
+    expect(q(el, `${S.row}[data-ri="0"] ${S.pinRight}`).querySelectorAll(`${S.cell}`).length).toBe(1);
   });
 
   it('pins and unpins through the engine and moves the column to the matching zone', () => {
@@ -172,10 +173,10 @@ describe('column virtualisation and pinning', () => {
     el.rows = makeRows(3, 4);
     sizeViewport(el, 800, 300);
     el.gridEngine.setColumnPinned('c2', 'right');
-    expect(q(el, '.hrow .pr [data-col-key="c2"]')).toBeTruthy();
+    expect(q(el, `${S.headerRow} ${S.pinRight} [data-col-key="c2"]`)).toBeTruthy();
     el.gridEngine.setColumnPinned('c2', null);
-    expect(q(el, '.hrow .pr [data-col-key="c2"]')).toBeNull();
-    expect(q(el, '.hrow .pc [data-col-key="c2"]')).toBeTruthy();
+    expect(q(el, `${S.headerRow} ${S.pinRight} [data-col-key="c2"]`)).toBeNull();
+    expect(q(el, `${S.headerRow} ${S.pinCentre} [data-col-key="c2"]`)).toBeTruthy();
   });
 });
 
@@ -196,9 +197,9 @@ describe('ARIA grid semantics', () => {
     const headers = qa(el, '[role="columnheader"]');
     expect(headers.map((h) => h.getAttribute('aria-colindex'))).toEqual(['1', '2', '3']);
     expect(headers[0].getAttribute('aria-sort')).toBe('none');
-    expect(q(el, '.hrow').getAttribute('aria-rowindex')).toBe('1');
-    expect(q(el, '.row[data-ri="0"]').getAttribute('aria-rowindex')).toBe('2');
-    expect(q(el, '.row[data-ri="4"]').getAttribute('aria-rowindex')).toBe('6');
+    expect(q(el, `${S.headerRow}`).getAttribute('aria-rowindex')).toBe('1');
+    expect(q(el, `${S.row}[data-ri="0"]`).getAttribute('aria-rowindex')).toBe('2');
+    expect(q(el, `${S.row}[data-ri="4"]`).getAttribute('aria-rowindex')).toBe('6');
     expect(cell(el, 0, 2).getAttribute('role')).toBe('gridcell');
     expect(cell(el, 0, 2).getAttribute('aria-colindex')).toBe('3');
 
@@ -417,30 +418,30 @@ describe('filters', () => {
     el.columns = statusColumns();
     el.rows = statusRows();
     sizeViewport(el, 800, 300);
-    const inputs = qa(el, '.frow input') as HTMLInputElement[];
+    const inputs = qa(el, `${S.filterRow} input`) as HTMLInputElement[];
     expect(inputs).toHaveLength(2);
-    expect(qa(el, '.frow select')).toHaveLength(1);
+    expect(qa(el, `${S.filterRow} select`)).toHaveLength(1);
 
     const name = inputs[0];
     name.value = '^A';
     name.dispatchEvent(new Event('input'));
     expect(el.gridEngine.getState().filters[0]).toEqual({ colKey: 'name', operator: 'startsWith', value: 'A' });
     // The input element survives the re-render, so typing keeps its focus
-    expect(qa(el, '.frow input')[0]).toBe(name);
+    expect(qa(el, `${S.filterRow} input`)[0]).toBe(name);
 
     const qty = inputs[1];
     qty.value = '>=8';
     qty.dispatchEvent(new Event('input'));
     expect(el.gridEngine.getState().filters.find((f) => f.colKey === 'qty')).toEqual({ colKey: 'qty', operator: 'gte', value: '8' });
 
-    const status = q(el, '.frow select') as HTMLSelectElement;
+    const status = q(el, `${S.filterRow} select`) as HTMLSelectElement;
     status.value = 'done';
     status.dispatchEvent(new Event('change'));
     expect(el.gridEngine.getState().filters.find((f) => f.colKey === 'status')).toEqual({ colKey: 'status', operator: 'in', value: ['done'] });
 
     el.gridEngine.clearFilters();
-    expect((qa(el, '.frow input')[0] as HTMLInputElement).value).toBe('');
-    expect((qa(el, '.frow input')[1] as HTMLInputElement).value).toBe('');
+    expect((qa(el, `${S.filterRow} input`)[0] as HTMLInputElement).value).toBe('');
+    expect((qa(el, `${S.filterRow} input`)[1] as HTMLInputElement).value).toBe('');
   });
 
   it('has a floating filter row only when asked for', () => {
@@ -448,11 +449,11 @@ describe('filters', () => {
     el.columns = statusColumns();
     el.rows = statusRows();
     sizeViewport(el, 800, 300);
-    expect(q(el, '.frow')).toBeNull();
+    expect(q(el, `${S.filterRow}`)).toBeNull();
     el.setAttribute('floating-filters', '');
-    expect(q(el, '.frow')).toBeTruthy();
+    expect(q(el, `${S.filterRow}`)).toBeTruthy();
     el.removeAttribute('floating-filters');
-    expect(q(el, '.frow')).toBeNull();
+    expect(q(el, `${S.filterRow}`)).toBeNull();
   });
 });
 
@@ -521,8 +522,8 @@ describe('range selection, keyboard and copy', () => {
     const range = el.gridEngine.getState().selectionRanges[0];
     expect(range.start).toMatchObject({ rowIndex: 1, colIndex: 1 });
     expect(range.end).toMatchObject({ rowIndex: 3, colIndex: 2 });
-    expect(qa(el, '.cell.sel').length).toBe(6);
-    expect(qa(el, '.cell.active').length).toBe(1);
+    expect(qa(el, `${S.cell}${S.selected}`).length).toBe(6);
+    expect(qa(el, `${S.cell}${S.active}`).length).toBe(1);
     expect(q(el, '.status').textContent).toContain('Selected: 6');
     expect(events).toHaveBeenCalled();
 
@@ -530,10 +531,10 @@ describe('range selection, keyboard and copy', () => {
     mouseDown(cell(el, 5, 0));
     cell(el, 7, 1).dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-    expect(qa(el, '.cell.sel').length).toBe(6);
+    expect(qa(el, `${S.cell}${S.selected}`).length).toBe(6);
     // After the drag ends, hovering does not extend
     cell(el, 9, 3).dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    expect(qa(el, '.cell.sel').length).toBe(6);
+    expect(qa(el, `${S.cell}${S.selected}`).length).toBe(6);
   });
 
   it('moves with the arrow keys, extends with shift and jumps with ctrl', () => {
@@ -621,19 +622,19 @@ describe('range selection, keyboard and copy', () => {
 
     mouseDown(cell(el, 0, 0));
     press(el, 'Enter');
-    let input = q(el, 'input.cell-input') as HTMLInputElement;
+    let input = q(el, `input${S.cellInput}`) as HTMLInputElement;
     expect(input.value).toBe('one');
     input.value = 'uno';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(edits).toHaveBeenCalledWith({ rowId: 'a', colKey: 'c0', value: 'uno' });
-    expect(q(el, 'input.cell-input')).toBeNull();
+    expect(q(el, `input${S.cellInput}`)).toBeNull();
 
     mouseDown(cell(el, 0, 1));
     press(el, 'x');
-    input = q(el, 'input.cell-input') as HTMLInputElement;
+    input = q(el, `input${S.cellInput}`) as HTMLInputElement;
     expect(input.value).toBe('x');
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    expect(q(el, 'input.cell-input')).toBeNull();
+    expect(q(el, `input${S.cellInput}`)).toBeNull();
     expect(edits).toHaveBeenCalledTimes(1);
     expect(cell(el, 0, 1).textContent).toBe('two');
   });
@@ -645,7 +646,7 @@ describe('range selection, keyboard and copy', () => {
     sizeViewport(el, 800, 300);
     mouseDown(cell(el, 0, 0));
     press(el, 'Enter');
-    expect(q(el, 'input.cell-input')).toBeNull();
+    expect(q(el, `input${S.cellInput}`)).toBeNull();
   });
 });
 
@@ -730,9 +731,9 @@ describe('themes and locale', () => {
     el.columns = makeColumns(1);
     el.rows = makeRows(5, 1);
     sizeViewport(el, 800, 300);
-    expect(q(el, '.row').style.height).toBe('28px');
+    expect(q(el, `${S.row}`).style.height).toBe('28px');
     el.setAttribute('row-height', '44');
-    expect(q(el, '.row').style.height).toBe('44px');
+    expect(q(el, `${S.row}`).style.height).toBe('44px');
   });
 
   it('keeps the legacy variable names working from outside', () => {
@@ -771,13 +772,13 @@ describe('grouping', () => {
     ];
     sizeViewport(el, 800, 300);
     el.gridEngine.setGrouping({ columns: ['team'], defaultExpanded: true });
-    const groups = qa(el, '.row.group');
+    const groups = qa(el, `${S.row}${S.groupRow}`);
     expect(groups.length).toBe(2);
     expect(groups[0].getAttribute('aria-expanded')).toBe('true');
     const before = bodyRows(el).length;
-    (groups[0].querySelector('.tog') as HTMLElement).click();
+    (groups[0].querySelector(`${S.toggle}`) as HTMLElement).click();
     expect(bodyRows(el).length).toBe(before - 2);
-    expect(qa(el, '.row.group')[0].getAttribute('aria-expanded')).toBe('false');
+    expect(qa(el, `${S.row}${S.groupRow}`)[0].getAttribute('aria-expanded')).toBe('false');
   });
 
   it('raises cobalt-group-close and cobalt-group-open with the key and level', () => {
@@ -796,7 +797,7 @@ describe('grouping', () => {
     for (const type of ['cobalt-group-close', 'cobalt-group-open']) {
       el.addEventListener(type, (e) => seen.push([type, (e as CustomEvent).detail]));
     }
-    const toggle = () => (qa(el, '.row.group')[0].querySelector('.tog') as HTMLElement).click();
+    const toggle = () => (qa(el, `${S.row}${S.groupRow}`)[0].querySelector(`${S.toggle}`) as HTMLElement).click();
     toggle();
     toggle();
     expect(seen).toEqual([
@@ -893,7 +894,7 @@ describe('audit fixes', () => {
     const editCell = (el: CobaltGridElement, value: string) => {
       const td = el.shadowRoot!.querySelector('[role="gridcell"]') as HTMLElement;
       td.dispatchEvent(new Event('dblclick', { bubbles: true }));
-      const inp = el.shadowRoot!.querySelector('input.cell-input') as HTMLInputElement;
+      const inp = el.shadowRoot!.querySelector(`input${S.cellInput}`) as HTMLInputElement;
       inp.value = value;
       inp.dispatchEvent(new Event('blur'));
     };
@@ -966,15 +967,15 @@ describe('the checkbox column', () => {
       const el = mount({ 'row-selection': '' });
       el.columns = columns;
       el.rows = [1, 2, 3].map((id) => ({ id, g: 'a', n: id }));
-      await vi.waitFor(() => expect(qa(el, '.body .rs')).toHaveLength(3), { timeout: 5000 });
+      await vi.waitFor(() => expect(qa(el, `${S.body} ${S.rowSelect}`)).toHaveLength(3), { timeout: 5000 });
       el.engine.setPinnedTopRows([{ id: 'p', g: 'p', n: 0 }]);
       el.engine.setGrouping({ columns: ['g'] });
       await tick(20);
-      for (const row of qa(el, '.body .row, .pbody .row')) {
-        expect(row.querySelectorAll(':scope > .rs')).toHaveLength(1);
+      for (const row of qa(el, `${S.body} ${S.row}, ${S.pinnedBody} ${S.row}`)) {
+        expect(row.querySelectorAll(`:scope > ${S.rowSelect}`)).toHaveLength(1);
         expect(row.firstElementChild!.className).toBe('rs');
       }
-      expect(qa(el, '.pbody .rs').length).toBeGreaterThan(0);
+      expect(qa(el, `${S.pinnedBody} ${S.rowSelect}`).length).toBeGreaterThan(0);
     });
   });
 
@@ -983,7 +984,7 @@ describe('the checkbox column', () => {
     el.autoMergeColumns = ['g'];
     el.columns = columns;
     el.rows = Array.from({ length: 300 }, (_, i) => ({ id: i, g: 'same', n: i }));
-    const vp = el.shadowRoot!.querySelector('.viewport') as HTMLElement;
+    const vp = el.shadowRoot!.querySelector(`${S.viewport}`) as HTMLElement;
     Object.defineProperty(vp, 'clientWidth', { value: 600 });
     Object.defineProperty(vp, 'clientHeight', { value: 300 });
     let top = 0;
@@ -991,7 +992,7 @@ describe('the checkbox column', () => {
     top = 4000;
     vp.dispatchEvent(new Event('scroll'));
     await tick(20);
-    const rows = qa(el, '.body .row').map((r) => Number(r.dataset.ri));
+    const rows = qa(el, `${S.body} ${S.row}`).map((r) => Number(r.dataset.ri));
     expect(rows[0]).toBe(0);
     expect(rows[1]).toBeGreaterThan(50);
     expect(rows.length).toBeLessThan(60);

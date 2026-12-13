@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { activate, activePos, cell, centre, header, mouseDrag, openDemo, viewport } from './helpers';
+import { S } from './element-selectors';
 
 const reset = (page: Page) => page.locator('.cg-zoom button').first();
 
@@ -116,16 +117,16 @@ test('the custom element zooms, and reaches the last of a million rows', async (
   );
   await page.goto('/wc/index.html');
   await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true);
-  const row = page.locator('cobalt-grid .body .row[data-ri="0"]');
+  const row = page.locator(`cobalt-grid ${S.body} ${S.row}[data-ri="0"]`);
   await expect.poll(async () => (await row.boundingBox())?.height).toBeCloseTo(72, 0);
-  await page.locator('cobalt-grid .viewport').evaluate((el) => (el.scrollTop = 1e9));
-  const last = page.locator('cobalt-grid .body .row[data-ri="999999"]');
+  await page.locator(`cobalt-grid ${S.viewport}`).evaluate((el) => (el.scrollTop = 1e9));
+  const last = page.locator(`cobalt-grid ${S.body} ${S.row}[data-ri="999999"]`);
   await expect(last).toBeVisible();
-  const view = (await page.locator('cobalt-grid .viewport').boundingBox())!;
+  const view = (await page.locator(`cobalt-grid ${S.viewport}`).boundingBox())!;
   const box = (await last.boundingBox())!;
   expect(box.y + box.height).toBeLessThanOrEqual(view.y + view.height + 2);
 
-  const head = page.locator('cobalt-grid .hrow:first-child [data-col-key="id"]');
+  const head = page.locator(`cobalt-grid ${S.headerRow}:first-child [data-col-key="id"]`);
   const before = (await head.boundingBox())!.width;
   const grip = await centre(head.locator('.rz'));
   await mouseDrag(page, grip, { x: grip.x + 50, y: grip.y });

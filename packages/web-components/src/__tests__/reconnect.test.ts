@@ -1,16 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
+import { S } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();
 
 type Row = Record<string, unknown>;
 
 const q = (el: CobaltGridElement, sel: string) => el.shadowRoot!.querySelector(sel) as HTMLElement;
-const cell = (el: CobaltGridElement, ri: number, ci: number) => q(el, `.row[data-ri="${ri}"] .cell[data-ci="${ci}"]`);
+const cell = (el: CobaltGridElement, ri: number, ci: number) => q(el, `${S.row}[data-ri="${ri}"] ${S.cell}[data-ci="${ci}"]`);
 
 function edit(el: CobaltGridElement, ri: number, ci: number, text: string): void {
   cell(el, ri, ci).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-  const input = cell(el, ri, ci).querySelector('.cell-input') as HTMLInputElement;
+  const input = cell(el, ri, ci).querySelector(`${S.cellInput}`) as HTMLInputElement;
   input.value = text;
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 }

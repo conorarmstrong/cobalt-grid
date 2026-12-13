@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
+import { S } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();
 
@@ -21,7 +22,7 @@ function mount(): CobaltGridElement<Row> {
 }
 
 const cell = (el: CobaltGridElement<Row>, ri: number, ci: number) =>
-  el.shadowRoot!.querySelector<HTMLElement>(`.row[data-ri="${ri}"] .cell[data-ci="${ci}"]`)!;
+  el.shadowRoot!.querySelector<HTMLElement>(`${S.row}[data-ri="${ri}"] ${S.cell}[data-ci="${ci}"]`)!;
 
 function edit(el: CobaltGridElement<Row>, ri: number, ci: number, text: string): void {
   cell(el, ri, ci).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));

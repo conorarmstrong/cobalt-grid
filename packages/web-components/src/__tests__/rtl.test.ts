@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 import { columnStepForKey, resolveDirection, toLogicalScrollLeft, toNativeScrollLeft } from '../layout';
+import { S } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();
 
@@ -24,7 +25,7 @@ function mount(attrs: Record<string, string> = {}, parent: HTMLElement = documen
 }
 
 function sizeViewport(el: CobaltGridElement, width: number, height: number) {
-  const vp = q(el, '.viewport');
+  const vp = q(el, `${S.viewport}`);
   let left = 0;
   Object.defineProperty(vp, 'clientWidth', { configurable: true, get: () => width });
   Object.defineProperty(vp, 'clientHeight', { configurable: true, get: () => height });
@@ -41,7 +42,7 @@ function sizeViewport(el: CobaltGridElement, width: number, height: number) {
   };
 }
 
-const headerKeys = (el: CobaltGridElement) => qa(el, '.hrow:not(.frow) .pc .hc').map((h) => h.dataset.colKey);
+const headerKeys = (el: CobaltGridElement) => qa(el, `${S.headerRow}:not(${S.filterRow}) ${S.pinCentre} ${S.headerCell}`).map((h) => h.dataset.colKey);
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -117,7 +118,7 @@ describe('right to left', () => {
   it('mirrors the arrow keys', () => {
     const el = mount({ dir: 'rtl' });
     sizeViewport(el, 500, 300);
-    q(el, '.row[data-ri="0"] .cell[data-ci="2"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    q(el, `${S.row}[data-ri="0"] ${S.cell}[data-ci="2"]`).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
     press(el, 'ArrowRight');
     expect(el.gridEngine.getState().activeCell?.colIndex).toBe(1);
     press(el, 'ArrowLeft');
@@ -128,7 +129,7 @@ describe('right to left', () => {
   it('keeps the arrow keys in left-to-right', () => {
     const el = mount();
     sizeViewport(el, 500, 300);
-    q(el, '.row[data-ri="0"] .cell[data-ci="2"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    q(el, `${S.row}[data-ri="0"] ${S.cell}[data-ci="2"]`).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
     press(el, 'ArrowRight');
     expect(el.gridEngine.getState().activeCell?.colIndex).toBe(3);
   });
@@ -136,7 +137,7 @@ describe('right to left', () => {
   it('widens a column by dragging towards the end, which is leftwards', () => {
     const rtl = mount({ dir: 'rtl' });
     const grab = (el: CobaltGridElement, from: number, to: number) => {
-      q(el, '.hc[data-col-key="c0"] .rz').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: from }));
+      q(el, `${S.headerCell}[data-col-key="c0"] ${S.resizer}`).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: from }));
       document.dispatchEvent(new MouseEvent('mousemove', { clientX: to }));
       document.dispatchEvent(new MouseEvent('mouseup'));
     };
