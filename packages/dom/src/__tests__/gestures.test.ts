@@ -98,6 +98,21 @@ describe('the gesture host', () => {
     expect(t.host.active()).toBe(true);
   });
 
+  it('ends a gesture as cancelled when the element that holds the pointer loses it', () => {
+    const cancel = vi.fn();
+    const spec: GestureSpec<Rec> = { id: 'x', cssParts: [], priority: 1, pointerTypes: ['mouse'], start: () => ({ autoScroll: false, move: () => undefined, end: () => undefined, cancel }) };
+    const t = setup([spec]);
+    const cell = document.createElement('div');
+    t.root.appendChild(cell);
+    t.host.press(pointer('pointerdown', 50, 60, {}, cell), t.hitOf(0, 0));
+    expect(t.host.active()).toBe(true);
+    const lost = new Event('lostpointercapture');
+    Object.defineProperty(lost, 'pointerId', { value: 1 });
+    cell.dispatchEvent(lost);
+    expect(t.host.active()).toBe(false);
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it('skips specs for another pointer type, and a press on a control inside a framework cell', () => {
     const start = vi.fn(() => null);
     const t = setup([{ id: 'x', cssParts: [], priority: 1, pointerTypes: ['mouse'], start }]);
