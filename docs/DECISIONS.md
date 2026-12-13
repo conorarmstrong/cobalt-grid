@@ -1,6 +1,6 @@
 # Decisions: Phase 6
 
-> **Status.** Decision 6.1 was accepted by the project owner on 13 December 2026. Decision 6.3 was accepted earlier. The other sections, 6.2 and 6.4 to 6.7, are still proposals. The project owner decides each one. When a decision is made, mark it here as accepted or rejected, with the date, and update the roadmap.
+> **Status.** Decision 6.1 was accepted by the project owner on 13 December 2026 and is implemented in 2.0.0. Decision 6.3 was accepted earlier. The other sections, 6.2 and 6.4 to 6.7, are still proposals. The project owner decides each one. When a decision is made, mark it here as accepted or rejected, with the date, and update the roadmap.
 
 Every number on this page was measured on 13 December 2026, at release 1.6.5. Sizes come from `npm run build` and `node scripts/size.mjs`, which bundle with esbuild, minify and treat React as external. The extra breakdowns used the same esbuild settings on a single import. Line counts are `wc -l`. Test counts are lines that open an `it` or `test` call. 1 kB is 1,000 bytes, as in the README.
 
@@ -74,7 +74,7 @@ Two findings shape several answers:
 
 ## 6.1 How should the two renderers converge?
 
-**Status: accepted on 13 December 2026.** The owner chose to build a new framework-free DOM renderer that both the React grid and the custom element mount. It is option A below. The renderer is new code. It is not a port of either existing renderer. The work is roadmap item 3.9, and it needs items 3.5 and 3.8 first. The rest of this section keeps the reasoning, with the numbers brought up to date.
+**Status: accepted on 13 December 2026, and implemented in 2.0.0.** The owner chose to build a new framework-free DOM renderer that both the React grid and the custom element mount. It is option A below. The renderer is new code. It is not a port of either old renderer. It is `@cobalt-grid/dom`, and it is the only body and header of the React grid and the custom element. The old React body and the element's old body are deleted. The rest of this section keeps the reasoning from before the build. The numbers, the file layout and the sizes in it are those of 1.6.5, not of 2.0.0.
 
 **Decision:** pick the way the React grid and `<cobalt-grid>` come to share one implementation, or decide that they will not.
 

@@ -5,8 +5,6 @@ import type { CobaltGridColumn } from '@cobalt-grid/react';
 export type Rec = Record<string, unknown>;
 export type Variant = 'plain' | 'custom3' | 'trivial' | 'heavy';
 
-export const VARIANTS: Variant[] = ['plain', 'custom3', 'trivial', 'heavy'];
-
 /** 200 columns of 50 px. At zoom 0.5 on a 2560 by 1440 screen about 100 columns and 100 rows are visible. */
 export const COLUMN_COUNT = 200;
 export const COLUMN_WIDTH = 50;

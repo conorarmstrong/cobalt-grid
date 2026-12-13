@@ -1252,7 +1252,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const domViewRef = useRef<GridView<T> | null>(null);
   const [domView, setDomView] = useState<GridView<T> | null>(null);
   domViewRef.current = domView;
-  // The centre columns the shared body draws, which the header follows. Null while the React body draws.
+  // The centre columns the shared body draws, which the header follows. Null until the view has drawn.
   // The last row it draws too, for the load more row, which asks when the end is in view
   const [domCols, setDomCols] = useState<[number, number, number] | null>(null);
   // The rows the shared body drew, for what measures them (anchored overlays)

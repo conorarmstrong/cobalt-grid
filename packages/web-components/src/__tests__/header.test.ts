@@ -20,7 +20,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-// What the element's header does now that the shared renderer draws it. Each test is a behaviour the old header did not have.
+// What the element's header does now that the shared renderer draws it. Each test is a behaviour of that header.
 describe('the header drawn by the shared renderer', () => {
   const columns = (): ColumnDef<Row>[] => [
     { key: 'a', title: 'A', width: 100 },

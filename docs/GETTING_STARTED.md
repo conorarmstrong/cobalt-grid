@@ -917,7 +917,7 @@ Formulas can name another sheet, as in `=SUM(Orders!B1:B9)` or `='Q1 Sales'!A1`.
 
 ## The custom element
 
-`<cobalt-grid>` is a Shadow DOM element for pages that are not React. It has its own DOM renderer on top of the same engine. It virtualises rows and columns, so it stays fast with a million rows. It has pinned columns, a column menu with sort, pin, hide and autosize, condition and set filters, an optional floating filter row, page controls, range selection with keyboard navigation and copy, header-click sorting (Shift for several columns), double-click editing, formulas, CSV, XLSX and PDF export buttons, and the same seven themes as the React grid. Use the React component when you need row checkboxes, the context menu, undo and redo, paste, the fill handle, charts, cell renderers or the group panel. The full list is in [Not in the element](API.md#not-in-the-element).
+`<cobalt-grid>` is a Shadow DOM element for pages that are not React. It draws with the same renderer as the React grid, on top of the same engine. It virtualises rows and columns, so it stays fast with a million rows. It has pinned columns, a column menu with sort, pin, hide and autosize, condition and set filters, an optional floating filter row, page controls, range selection with keyboard navigation and copy, header-click sorting (Shift for several columns), double-click editing, formulas, CSV, XLSX and PDF export buttons, and the same seven themes as the React grid. Use the React component when you need row checkboxes, the context menu, undo and redo, paste, the fill handle, charts, cell renderers or the group panel. The full list is in [Not in the element](API.md#not-in-the-element).
 
 Importing the package registers the element. Attributes, properties, methods and events are listed in the [API reference](API.md#the-custom-element).
 
@@ -1269,7 +1269,7 @@ The React grid renders on the server and hydrates without warnings. See [Server-
 ## Known limits
 
 - The packages are not published to npm yet.
-- The custom element has its own DOM renderer. It has row checkboxes, a context menu, undo and redo, paste, the fill handle, cell renderers and a group panel, each switched on by an attribute where there is one. It does not have charts and some other React features. See [Not in the element](API.md#not-in-the-element).
+- The custom element draws with the same renderer as the React grid. It has row checkboxes, a context menu, undo and redo, paste, the fill handle, cell renderers and a group panel, each switched on by an attribute where there is one. It does not have charts and some other React features. See [Not in the element](API.md#not-in-the-element).
 - Formula references bind to row and column keys by default. With `formulaReferences="positional"` they address the visible grid, and sorting changes what a reference points at.
 - Formulas have no R1C1 style references or named ranges. `OFFSET` and `INDIRECT` return values, not references. Whole-column and sheet-qualified references need the provider to implement `getUsedRange` and `resolveSheet`. With `formulaReferences="positional"` a reference to another sheet counts rows and columns in the order that sheet stores them and is not bound to records.
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.
