@@ -204,11 +204,11 @@ describe('@cobalt-grid/vue slots', () => {
     });
     await ready();
     const el = w.element as GridEl;
-    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('.cell[data-ci="0"] b.slotted')?.textContent).toBe('v:Widgets'));
-    (el.shadowRoot?.querySelector('.body .row .tog') as HTMLElement).click();
-    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('.row.detail i.detail')?.textContent).toBe('d:Widgets'));
+    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('.cg-cell[data-ci="0"] b.slotted')?.textContent).toBe('v:Widgets'));
+    (el.shadowRoot?.querySelector('.cg-body .cg-row .cg-expand-btn') as HTMLElement).click();
+    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('.cg-row-detail i.detail')?.textContent).toBe('d:Widgets'));
     // Other columns stay plain
-    expect(el.shadowRoot?.querySelector('.cell[data-ci="1"]')?.textContent).toBe('4');
+    expect(el.shadowRoot?.querySelector('.cg-cell[data-ci="1"]')?.textContent).toBe('4');
     w.unmount();
   });
 

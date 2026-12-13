@@ -70,10 +70,10 @@ describe('@cobalt-grid/lit', () => {
       target,
     );
     const grid = target.querySelector('cobalt-grid')!;
-    await vi.waitFor(() => expect(grid.shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('Widgets'));
-    (grid.shadowRoot?.querySelector('.body .row .tog') as HTMLElement).click();
-    await vi.waitFor(() => expect(grid.shadowRoot?.querySelector('.row.detail i.more')?.textContent).toBe('Widgets'));
-    expect(grid.shadowRoot?.querySelector('.cell[data-ci="1"]')?.textContent).toBe('4');
+    await vi.waitFor(() => expect(grid.shadowRoot?.querySelector('.cg-cell[data-ci="0"] b.pill')?.textContent).toBe('Widgets'));
+    (grid.shadowRoot?.querySelector('.cg-body .cg-row .cg-expand-btn') as HTMLElement).click();
+    await vi.waitFor(() => expect(grid.shadowRoot?.querySelector('.cg-row-detail i.more')?.textContent).toBe('Widgets'));
+    expect(grid.shadowRoot?.querySelector('.cg-cell[data-ci="1"]')?.textContent).toBe('4');
   });
 
   it('litCell clears the cell when it is unmounted', () => {

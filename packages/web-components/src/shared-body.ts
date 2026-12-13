@@ -99,12 +99,20 @@ export class ElementSlots<T> implements BodySlotHost<T> {
       let m = mine.get(key);
       if (!m) {
         const rec = S.createCellRec(row.host.ownerDocument);
-        S.patchCell(rec, slot.model);
-        const inner = slot.kind === 'editor' ? this.#kit.makeEditor(p.row, p.column, p.rowIndex, p.colIndex) : this.#host(rec);
-        rec.el.appendChild(inner);
+        const inner = kind === 'editor' ? this.#kit.makeEditor(p.row, p.column, p.rowIndex, p.colIndex) : this.#host(rec);
         m = { rec, kind, inner, row: p.row as unknown as GridRow<never>, ri: p.rowIndex, ci: p.colIndex, col: null, rev: -1, params: null };
         mine.set(key, m);
-      } else S.patchCell(m.rec, slot.model);
+      }
+      const inner = m.inner;
+      if (kind === 'editor') {
+        // The cell shows the editor alone, as the editor of a cell always has, so the marks around its content are left out
+        const first = m.rec.model === null;
+        S.patchCell(m.rec, { ...slot.model, wrap: undefined, before: [], after: [] });
+        if (first) m.rec.el.appendChild(inner);
+      } else {
+        // The content is placed as the renderer of a `dom` cell is, so the wrap, the marks before and the marks after it stay where the model puts them
+        S.patchCell(m.rec, { ...slot.model, content: { kind: 'dom', render: () => inner } });
+      }
       if (slot.kind !== 'editor' && m.rev !== slot.paramsRev) {
         m.rev = slot.paramsRev;
         m.params = p as unknown as CellSlot<never>['params'];
@@ -183,10 +191,26 @@ export class ElementSlots<T> implements BodySlotHost<T> {
     host.appendChild(box);
     panel = { row: params.row, box, done: null };
     this.#panels.set(row.id, panel);
-    const out = (render as unknown as (r: GridRow<never>, el: HTMLElement) => string | Node | null | void | (() => void))(params.row, box);
+    this.#fill(panel, render);
+  }
+
+  /** Runs the app's renderer into the box of a panel */
+  #fill(panel: Panel, render: NonNullable<ReturnType<SlotKit<T>['detail']>>): void {
+    const out = (render as unknown as (r: GridRow<never>, el: HTMLElement) => string | Node | null | void | (() => void))(panel.row, panel.box);
     if (typeof out === 'function') panel.done = out;
-    else if (typeof out === 'string') box.textContent = out;
-    else if (out) box.appendChild(out);
+    else if (typeof out === 'string') panel.box.textContent = out;
+    else if (out) panel.box.appendChild(out);
+  }
+
+  /** The app gave another renderer, so the panels on show are drawn again */
+  redrawPanels(): void {
+    const render = this.#kit.detail();
+    for (const panel of this.#panels.values()) {
+      panel.done?.();
+      panel.done = null;
+      panel.box.replaceChildren();
+      if (render) this.#fill(panel, render);
+    }
   }
 
   #dropPanel(id: string): void {

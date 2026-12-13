@@ -611,8 +611,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#detailRenderer = fn ?? null;
     if (this.#detailConfig?.enabled === undefined) this.engine.setMasterDetail({ ...this.#detailConfig, enabled: this.#detailRenderer !== null });
     if (this.#shellMounted) {
-      // The rows the app drew a panel in are drawn again
-      this.#slots?.releaseAll();
+      // The panels on show are drawn again, and the rows are asked again whether the app draws them
+      this.#slots?.redrawPanels();
       this.#view?.invalidate(Dirty.OPTIONS | Dirty.DATA | Dirty.ROWS | Dirty.COLUMNS);
       this.#paint();
     }

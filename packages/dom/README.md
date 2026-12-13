@@ -41,8 +41,10 @@ The body renderer is in `@cobalt-grid/dom/view`. It draws the header container, 
 | `late`, `lateLoad`, `latePreload`, `LateName`, `Late` | The parts of the view that only some grids use: the model path of a row (boxes, utility cells, framework content), the events, the pinned rows, hit testing and scrolling by cell, keep-alive, zoom, and the features and gestures. The view asks for a part when a grid needs it and draws the rows again when it is in, and `latePreload` asks for the likely ones after the first frame. `@cobalt-grid/dom/late-all` registers every part at once, which the React body does because it draws in the same turn. The element leaves it out, so its first load holds the quick path of plain text rows only. |
 | `Geometry` | What the geometry part reads of the view: the layout, the scale and the sizes of the last frame. |
 | `BODY_CSS` | The rules the shared body draws plain rows with, in `@cobalt-grid/dom/body-css`. The element adopts them next to `HEADER_CSS`. `keepRows: false` in the view options turns off holding the active and the edited row outside the window, which the element does.
+| `ROW_FEATURES_CSS` | The rules of group, totals, tree, detail and loading rows, in `@cobalt-grid/dom/feature-css`. The element adopts them when a grid has one of those rows. |
+| `CELL_FEATURES_CSS` | The rules of the rich cell types, flash, spans and wrapped text, in `@cobalt-grid/dom/feature-css`. The element adopts them when a grid uses one. |
 
-The view keeps the active row and the editing row drawn when they leave the window. Plain text cells are written without a model, which is what makes scrolling cheap. A hook of a feature, a framework cell, a validation mark or a pending change sends the row through its model.
+The view keeps the active row and the editing row drawn when they leave the window. Plain text cells are written without a model, which is what makes scrolling cheap. A framework cell, a validation mark or a pending change sends the row through its model. So does a hook of a feature, except one that says with `columns` which columns it touches and has no hook on the row: the cells of the other columns stay on the quick path.
 
 `@cobalt-grid/dom/models` holds the pure builders of the row and cell models, which a server render draws from.
 

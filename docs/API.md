@@ -4632,11 +4632,11 @@ These columns draw something other than text. Pinned rows use the same cells.
 | `tooltip(value, row)` | The cell's `title`. A validation message wins. |
 | `flashOnChange` | A short colour wash when the value changes while the row stays. Green for up and red for down. It is off with `prefers-reduced-motion`. |
 | `renderCell(params)` | Text, a `Node`, or `null` for an empty cell. Returning `undefined` draws the default. It runs again when the cell shows new data. |
-| `mountCell(el, params)` and `unmountCell(el)` | A framework owns the cell. `mountCell` runs when the cell first shows the column and again each time it shows new data. `unmountCell` runs when the cell stops showing the column, because the columns changed or the row went away. |
+| `mountCell(el, params)` and `unmountCell(el)` | A framework owns the cell. `el` is a box inside the cell that takes no layout of its own. `mountCell` runs when the cell first shows the column and again each time it shows new data. `unmountCell` runs when the cell stops showing the column, because the columns changed or the row went away. |
 
 `params` is `{ value, formattedValue, row, column, rowIndex, colIndex }`, the same as the React grid's renderer params. Strings go in as text, never as HTML, so data cannot add markup. A cell with none of these settings is drawn as plain text, as before. Group rows ignore custom renderers.
 
-The code for the built-in cells, `renderCell`, `cellStyle` and the flash loads the first time a column needs it, so a grid of plain text columns does not download it. Until it arrives, those cells show their formatted text. If it cannot load, they keep showing text and the grid works as before.
+The code for the built-in cells, `cellStyle`, `tooltip`, the flash, spans and wrapped text loads the first time a grid has a column that uses one, and the code for `renderCell` and the sparkline loads the first time a column has one. A grid of plain text columns downloads none of it. A grid that needs a feature is drawn when its code has arrived. Custom cells show their formatted text until theirs arrives. If a part cannot load, the grid shows a notice and draws without it.
 
 The Vue wrapper turns a `cell-<key>` slot into `mountCell` for you, and a `detail` slot into `renderDetailRow`. The [Angular guide](guides/angular.md#angular-templates-in-cells) does the same with `cellTemplates`.
 
@@ -4644,9 +4644,9 @@ Types: `ElementColumn<T>` is `ColumnDef<T>` with `renderCell`, `mountCell` and `
 
 ### Spans, pinned rows, detail rows and bands
 
-- A column's `colSpan(row, rowIndex)` and `rowSpan(row, rowIndex)` merge cells, and `autoMergeColumns` merges equal neighbours. The covered cells are not drawn. A grid with spans draws every centre column, not only the ones in view. Spans are not worked out for server-side rows.
+- A column's `colSpan(row, rowIndex)` and `rowSpan(row, rowIndex)` merge cells, and `autoMergeColumns` merges equal neighbours. The covered cells are not drawn. A span that starts before the rows or columns in view is still drawn while any of its cells is in view. Spans are not worked out for server-side rows.
 - `gridEngine.setPinnedTopRows(rows)` and `setPinnedBottomRows(rows)` draw rows that stay in view. Pinned top rows sit under the header. Pinned bottom rows sit at the foot of the scrolling area. Their cells are not selectable or editable, and formulas in them are shown as typed.
-- Group rows draw their label once, held at the start edge while the rows scroll sideways. The toggle and label are in `.gov`, not in a cell.
+- Group rows draw their label once, held at the start edge while the rows scroll sideways. The toggle and label are in `.cg-group-overlay`, not in a cell.
 - A column with `groupHeader` gets a band above the header row. Neighbouring columns with the same name share one band, and a band does not cross a pinned edge. A band over more than one column collapses to its first column when clicked, and opens again. A `groupHeader` that is an array of names uses its first name.
 - Drag a header onto another to move the column. A line shows where it will land. The drop goes before or after the target by which half the pointer is over, mirrored in right to left. A column with `reorderable: false` does not drag.
 
