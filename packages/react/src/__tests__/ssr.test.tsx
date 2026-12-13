@@ -89,6 +89,12 @@ describe('server-side rendering', () => {
     await act(async () => root.unmount());
   });
 
+  it('renders the title bar text on the server', () => {
+    const html = renderToString(<CobaltGrid<Row> rows={ROWS} columns={COLUMNS} titleBar={{ title: 'Quarter report', subtitle: 'Draft' }} />);
+    expect(html).toContain('Quarter report');
+    expect(html).toContain('Draft');
+  });
+
   it('does not leave the grid hidden when persistState hydrates with the panels part already loaded', async () => {
     const { panelsPart } = await import('../components/lazyParts');
     // The server has not loaded the part, so its markup is hidden

@@ -3476,7 +3476,18 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
     >
       {(props.titleBar || props.popups || props.emptyAreaMenu || props.scrollAxisLock || props.alwaysShowScrollbars || props.onPivotChanged || popupRequest) && (
-        <Suspense fallback={props.titleBar ? <div className="cg-titlebar" aria-hidden="true" /> : null}>
+        <Suspense
+          fallback={
+            props.titleBar ? (
+              <div className="cg-titlebar">
+                <div className="cg-titlebar-text">
+                  {props.titleBar.title !== undefined && <div className="cg-titlebar-title">{props.titleBar.title}</div>}
+                  {props.titleBar.subtitle !== undefined && <div className="cg-titlebar-subtitle">{props.titleBar.subtitle}</div>}
+                </div>
+              </div>
+            ) : null
+          }
+        >
           <LazyExtras
             grid={props as ExtrasProps<unknown>['grid']}
             api={api as CobaltGridApi<unknown>}
