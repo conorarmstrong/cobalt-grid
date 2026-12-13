@@ -2,6 +2,7 @@ import type { ColumnDef, GridState, PinPosition } from '@cobalt-grid/core';
 import { maxCanvasHeight, SCALE_REBASE_STEP } from '@cobalt-grid/core/internal';
 
 export {
+  columnStepForKey,
   detectRtlScrollType,
   isNumericColumn,
   MAX_CANVAS_HEIGHT,
@@ -110,10 +111,4 @@ export type GridDirection = 'ltr' | 'rtl';
 export function resolveDirection(value: string | null | undefined, inherited: string | null | undefined): GridDirection {
   if (value === 'rtl' || value === 'ltr') return value;
   return inherited === 'rtl' ? 'rtl' : 'ltr';
-}
-
-/** Which way a physical arrow key moves along the column axis: 1 towards the end, -1 towards the start, 0 for other keys. */
-export function columnStepForKey(key: string, rtl: boolean): 1 | -1 | 0 {
-  if (key !== 'ArrowLeft' && key !== 'ArrowRight') return 0;
-  return (key === 'ArrowRight') !== rtl ? 1 : -1;
 }

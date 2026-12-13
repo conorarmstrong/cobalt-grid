@@ -1,4 +1,5 @@
 import { getCellValue, numberToEditText, serializeRangeToTSV, type CellAddress, type CellRange } from '@cobalt-grid/core';
+import { escapeHtml } from '@cobalt-grid/core/internal';
 import type { GridContext } from './context.js';
 import { columnStepForKey, type Rect } from './layout.js';
 
@@ -14,10 +15,6 @@ export function normalizeRect(range: CellRange): Rect {
     c0: Math.min(range.start.colIndex, range.end.colIndex),
     c1: Math.max(range.start.colIndex, range.end.colIndex),
   };
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 export function isFormField(target: EventTarget | null): boolean {

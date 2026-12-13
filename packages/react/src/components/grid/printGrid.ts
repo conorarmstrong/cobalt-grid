@@ -1,4 +1,4 @@
-import { textPart } from '@cobalt-grid/core/internal';
+import { escapeHtml, textPart } from '@cobalt-grid/core/internal';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import { chooseExport, type ExportEventParams, type ExportOptions } from './exportSelection.js';
 import { createTranslator, type LocaleText } from './locale.js';
@@ -7,10 +7,6 @@ const STYLE =
   'body{font:12px/1.4 system-ui,sans-serif;color:#000;margin:16px}h1{font-size:16px;margin:0 0 12px}' +
   'table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:3px 6px;text-align:start;vertical-align:top}' +
   'th{background:#eee}thead{display:table-header-group}tr{break-inside:avoid}@page{margin:12mm}';
-
-function escapeText(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
 
 /**
  * Prints an HTML table through the browser's print dialog, from a hidden frame so the page itself is
@@ -33,8 +29,8 @@ function printTable(table: string, title: string, rtl: boolean): void {
     setTimeout(remove, 60000);
   });
   frame.srcdoc =
-    `<!DOCTYPE html><html dir="${dir}"><head><meta charset="utf-8"><title>${escapeText(title)}</title>` +
-    `<style>${STYLE}</style></head><body><h1>${escapeText(title)}</h1>${table}</body></html>`;
+    `<!DOCTYPE html><html dir="${dir}"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>` +
+    `<style>${STYLE}</style></head><body><h1>${escapeHtml(title)}</h1>${table}</body></html>`;
   document.body.appendChild(frame);
 }
 

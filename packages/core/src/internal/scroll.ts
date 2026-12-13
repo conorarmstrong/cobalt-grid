@@ -87,3 +87,18 @@ export function toNativeScrollLeft(
   if (type === 'positive-from-end') return metrics.scrollWidth - metrics.clientWidth - logical;
   return logical;
 }
+
+/** Which way a physical arrow key moves along the column axis: 1 towards the end, -1 towards the start, 0 for other keys. */
+export function columnStepForKey(key: string, rtl: boolean): 1 | -1 | 0 {
+  if (key !== 'ArrowLeft' && key !== 'ArrowRight') return 0;
+  return (key === 'ArrowRight') !== rtl ? 1 : -1;
+}
+
+/** Escapes text for HTML element content. */
+export function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
