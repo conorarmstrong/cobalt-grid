@@ -388,6 +388,7 @@ export const plLazy: Readonly<Record<string, string>> = {
   pillRemove: 'Usuń: {name}',
   pillHide: 'Ukryj: {name}',
   pillMoveHint: 'Alt i klawisze strzałek przesuwają tę grupę',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: '{name} przeniesiono na pozycję {n}',
   pillSearch: 'Szukaj: {text}',
   pillExpression: 'Wyrażenie',

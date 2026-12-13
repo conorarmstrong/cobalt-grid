@@ -477,6 +477,8 @@ export function FilterPills<T>({ engine, localeText, locale, sections = ALL_SECT
   const [announce, setAnnounce] = useState('');
   const dragFrom = useRef<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
+  const colDrag = useRef<string | null>(null);
+  const [overCol, setOverCol] = useState<string | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const bar = useRef<HTMLDivElement | null>(null);
 
@@ -507,10 +509,21 @@ export function FilterPills<T>({ engine, localeText, locale, sections = ALL_SECT
     setAnnounce(t('pillMoved', { name: byKey.get(one)?.title ?? one, n: to + 1 }));
   };
 
+  /** Moves a shown column to the place of another, as its header does. The pill shows where it went. */
+  const moveColumn = (from: string, to: string) => {
+    if (from === to) return false;
+    const side = shown.findIndex((c) => c.key === from) < shown.findIndex((c) => c.key === to) ? 'after' : 'before';
+    if (!engine.canMoveColumn(from, to, side)) return false;
+    engine.moveColumn(from, to, side);
+    const n = engine.getState().visibleColumns.filter((c) => c.dataType !== 'actions').findIndex((c) => c.key === from) + 1;
+    setAnnounce(t('pillMoved', { name: byKey.get(from)?.title ?? from, n }));
+    return true;
+  };
+
   const edit = (e: Editing) => setEditing((now) => (now && JSON.stringify(now) === JSON.stringify(e) ? null : e));
   const isEditing = (e: Editing) => editing !== null && JSON.stringify(editing) === JSON.stringify(e);
 
-  const pill = (key: string, label: string, opts: { onEdit: () => void; onRemove: () => void; removeLabel: string; editing: boolean; extra?: React.HTMLAttributes<HTMLSpanElement> & { 'data-group-pill'?: string }; labelProps?: React.ButtonHTMLAttributes<HTMLButtonElement> }) => (
+  const pill = (key: string, label: string, opts: { onEdit: () => void; onRemove: () => void; removeLabel: string; editing: boolean; extra?: React.HTMLAttributes<HTMLSpanElement> & { 'data-group-pill'?: string; 'data-column-pill'?: string }; labelProps?: React.ButtonHTMLAttributes<HTMLButtonElement> }) => (
     <span key={key} className={`cg-chip cg-pill${opts.editing ? ' cg-pill-editing' : ''}`} {...opts.extra}>
       <button
         type="button"
@@ -639,12 +652,56 @@ export function FilterPills<T>({ engine, localeText, locale, sections = ALL_SECT
   const columnRow = (
     <div key="columns" className="cg-pill-row" role="group" aria-label={t('pillsColumns')}>
       <span className="cg-pill-title cg-muted">{t('pillsColumns')}</span>
-      {shown.map((col) =>
+      {shown.map((col, i) =>
         pill(`c:${col.key}`, col.title, {
           onEdit: () => edit({ kind: 'filter', colKey: col.key }),
           onRemove: () => engine.setColumnHidden(col.key, true),
           removeLabel: t('pillHide', { name: col.title }),
           editing: isEditing({ kind: 'filter', colKey: col.key }) && !filterKeys.includes(col.key),
+          extra: {
+            draggable: col.reorderable !== false && !col.lockPosition,
+            'data-column-pill': '',
+            className: `cg-chip cg-pill${overCol === col.key ? ' cg-pill-over' : ''}${isEditing({ kind: 'filter', colKey: col.key }) && !filterKeys.includes(col.key) ? ' cg-pill-editing' : ''}`,
+            onDragStart: (e) => {
+              colDrag.current = col.key;
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', col.key);
+            },
+            onDragOver: (e) => {
+              if (colDrag.current === null) return;
+              e.preventDefault();
+              if (overCol !== col.key) setOverCol(col.key);
+            },
+            onDragLeave: () => setOverCol(null),
+            onDrop: (e) => {
+              e.preventDefault();
+              const from = colDrag.current;
+              colDrag.current = null;
+              setOverCol(null);
+              if (from !== null) moveColumn(from, col.key);
+            },
+            onDragEnd: () => {
+              colDrag.current = null;
+              setOverCol(null);
+            },
+          },
+          labelProps: {
+            title: t('pillMoveColumnHint'),
+            onKeyDown: (e) => {
+              if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+              e.preventDefault();
+              // The arrows follow the reading direction
+              const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
+              const target = shown[i + ((e.key === 'ArrowRight') !== rtl ? 1 : -1)];
+              if (target && moveColumn(col.key, target.key)) {
+                // The pill is drawn again in its new place, so the focus follows it
+                requestAnimationFrame(() => {
+                  const pills = Array.from(bar.current?.querySelectorAll<HTMLElement>('[data-column-pill] .cg-pill-label') ?? []);
+                  pills.find((el) => el.getAttribute('aria-label') === t('pillEdit', { name: col.title }))?.focus();
+                });
+              }
+            },
+          },
         })
       )}
       {hidden.length > 0 && (

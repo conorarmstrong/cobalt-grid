@@ -305,3 +305,79 @@ describe('pinned areas', () => {
     expect(css()).not.toContain('margin-inline-end:-60px');
   });
 });
+
+describe('pinned areas: saved state, right to left and group bands', () => {
+  const cols = [
+    { key: 'p1', title: 'P1', width: 100, pinned: 'left' as const, groupHeader: 'G' },
+    { key: 'p2', title: 'P2', width: 100, pinned: 'left' as const, groupHeader: 'G' },
+    { key: 'c1', title: 'C1', width: 100 },
+    { key: 'r1', title: 'R1', width: 100, pinned: 'right' as const },
+  ];
+  const data = [{ id: 1, p1: 1, p2: 2, c1: 3, r1: 4 }];
+  const load = () => act(async () => { await columnsPart.load(); });
+  const css = () => Array.from(document.querySelectorAll('style')).map((s) => s.textContent).join('');
+
+  it('serializeState saves a width the user set and restoreState brings it back', async () => {
+    const m = mount({ columns: cols, rows: data, resizablePinnedAreas: true });
+    await load();
+    await tick();
+    act(() => m.api().setPinnedArea('left', { width: 120 }));
+    const saved = m.api().engine.serializeState();
+    expect(saved.pinnedAreas).toEqual({ left: { width: 120, collapsed: false } });
+    expect(css()).toContain('margin-inline-start:-80px');
+    act(() => m.api().setPinnedArea('left', { width: null }));
+    await tick();
+    expect(m.api().engine.serializeState().pinnedAreas).toBeUndefined();
+    expect(css()).not.toContain('margin-inline-start:-80px');
+    act(() => {
+      m.api().engine.restoreState(saved);
+    });
+    await tick();
+    expect(m.api().engine.getPinnedAreas()).toEqual({ left: { width: 120, collapsed: false } });
+    expect(css()).toContain('margin-inline-start:-80px');
+  });
+
+  it('restoreState drops a bad area and clears one a whole snapshot leaves out', () => {
+    const e = new GridEngine<Rec>({ rows: data, columns: cols, getRowId: (r) => r.id as number });
+    const none = e.serializeState();
+    const report = e.restoreState({ ...none, pinnedAreas: { left: { width: -5, collapsed: false }, right: { width: 40, collapsed: true } } });
+    expect(report.dropped.map((d) => d.path)).toEqual(['pinnedAreas.left']);
+    expect(e.getPinnedAreas()).toEqual({ right: { width: 40, collapsed: true } });
+    e.restoreState(none);
+    expect(e.getPinnedAreas()).toEqual({});
+  });
+
+  it('works in a right-to-left grid: handles, caps and mirrored rules', async () => {
+    const m = mount({ columns: cols, rows: data, resizablePinnedAreas: true, pinnedMaxWidth: { left: 150 }, dir: 'rtl' });
+    await load();
+    await tick();
+    expect(m.container.querySelectorAll('.cg-pin-splitter')).toHaveLength(2);
+    expect(css()).toContain('.cg-center{margin-inline-start:-50px');
+    // A start area shifts toward the end edge, which is left on screen when the page is right to left
+    expect(css()).toContain('translateX(calc(var(--cg-pin-l,0)*1px))');
+    const onChange = vi.fn();
+    m.rerender({ onPinnedAreaChange: onChange });
+    const left = m.container.querySelector<HTMLElement>('.cg-pin-splitter')!;
+    // On screen the start area is on the right, so the right arrow narrows it
+    act(() => {
+      left.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    await tick();
+    expect(onChange).toHaveBeenLastCalledWith({ side: 'left', width: 134, collapsed: false });
+    const cell = m.container.querySelector('.cg-body [data-ri="0"] [data-ci="0"]') as HTMLElement;
+    const root = m.container.querySelector('.cg-root') as HTMLElement;
+    act(() => {
+      cell.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: -20 }));
+    });
+    expect(root.style.getPropertyValue('--cg-pin-l')).toBe('20');
+  });
+
+  it('cuts a group header band over a pinned area to the area and moves it with the columns', async () => {
+    const m = mount({ columns: cols, rows: data, pinnedMaxWidth: { left: 150 } });
+    await load();
+    await tick();
+    const band = m.container.querySelector('.cg-header-band[data-band="0:0"]');
+    expect(band).not.toBeNull();
+    expect(css()).toMatch(/\.cg-header-band\[data-band="0:0"\]\{transform:translateX\(calc\(var\(--cg-pin-l,0\)\*-1px\)\);clip-path:inset\(0 max\(0px,calc\(50px - /);
+  });
+});

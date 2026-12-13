@@ -565,5 +565,6 @@
   "calToday": "Bugün",
   "calAllDay": "Tüm gün",
   "calRepeats": "Tekrarlar",
-  "calUnassigned": "Atanmamış"
+  "calUnassigned": "Atanmamış",
+  "pillMoveColumnHint": "Alt and the arrow keys move this column"
 }

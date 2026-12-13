@@ -565,5 +565,6 @@
   "calToday": "Idag",
   "calAllDay": "Heldag",
   "calRepeats": "Upprepas",
-  "calUnassigned": "Ej tilldelade"
+  "calUnassigned": "Ej tilldelade",
+  "pillMoveColumnHint": "Alt and the arrow keys move this column"
 }

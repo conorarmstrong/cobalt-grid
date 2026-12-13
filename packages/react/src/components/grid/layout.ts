@@ -49,6 +49,12 @@ export interface ColumnLayout<T = Record<string, unknown>> {
   selectWidth: number;
   /** The checkbox column is drawn */
   hasRowSelect: boolean;
+  /** The drag column sits at the end edge */
+  dragRight: boolean;
+  /** The checkbox column sits at the end edge */
+  selectRight: boolean;
+  /** Width of the utility columns at the end edge. They sit after the right pinned columns. */
+  trailing: number;
   /** Width of the row number column, 0 when there is none. It sits after the drag and checkbox columns. */
   rowNumberWidth: number;
   /** Distance from the start edge to the row number column */
@@ -78,11 +84,12 @@ export function pinnedCellStyle<T>(zone: 'left' | 'center' | 'right', layout: Co
 
 /** The width and inline offset of a leading utility cell: the row drag handle, the row checkbox or the row number. */
 export function utilityCellStyle<T>(kind: 'drag' | 'select' | 'number', layout: ColumnLayout<T>): React.CSSProperties {
-  return kind === 'drag'
-    ? { width: layout.dragWidth, insetInlineStart: 0 }
-    : kind === 'select'
-      ? { width: layout.selectWidth, insetInlineStart: layout.hasRowDrag ? layout.dragWidth : 0 }
-      : { width: layout.rowNumberWidth, insetInlineStart: layout.rowNumberStart };
+  if (kind === 'drag') return layout.dragRight ? { width: layout.dragWidth, insetInlineEnd: 0 } : { width: layout.dragWidth, insetInlineStart: 0 };
+  if (kind === 'select') {
+    if (layout.selectRight) return { width: layout.selectWidth, insetInlineEnd: layout.hasRowDrag && layout.dragRight ? layout.dragWidth : 0 };
+    return { width: layout.selectWidth, insetInlineStart: layout.hasRowDrag && !layout.dragRight ? layout.dragWidth : 0 };
+  }
+  return { width: layout.rowNumberWidth, insetInlineStart: layout.rowNumberStart };
 }
 
 export function computeColumnLayout<T>(
@@ -94,7 +101,9 @@ export function computeColumnLayout<T>(
   selectsRows = hasRowSelect,
   dragWidth = ROW_DRAG_WIDTH,
   selectWidth = ROW_SELECT_WIDTH,
-  pinCaps?: { left?: number; right?: number }
+  pinCaps?: { left?: number; right?: number },
+  dragRight = false,
+  selectRight = false
 ): ColumnLayout<T> {
   const columns = state.visibleColumns;
   const n = columns.length;
@@ -103,7 +112,10 @@ export function computeColumnLayout<T>(
   const stickyLeft: number[] = new Array(n).fill(0);
   const stickyRight: number[] = new Array(n).fill(0);
   const centerOffsets: number[] = new Array(n).fill(0);
-  const rowNumberStart = (hasRowDrag ? dragWidth : 0) + (hasRowSelect ? selectWidth : 0);
+  dragRight = dragRight && hasRowDrag;
+  selectRight = selectRight && hasRowSelect;
+  const rowNumberStart = (hasRowDrag && !dragRight ? dragWidth : 0) + (hasRowSelect && !selectRight ? selectWidth : 0);
+  const trailing = (dragRight ? dragWidth : 0) + (selectRight ? selectWidth : 0);
   const leading = rowNumberStart + rowNumberWidth;
 
   let leftCount = 0;
@@ -133,7 +145,7 @@ export function computeColumnLayout<T>(
     }
   }
 
-  let acc = 0;
+  let acc = trailing;
   for (let i = n - 1; i >= centerEnd; i--) {
     stickyRight[i] = acc;
     acc += widths[i];
@@ -156,11 +168,14 @@ export function computeColumnLayout<T>(
     leftWidth,
     centerWidth,
     rightWidth,
-    totalWidth: leading + leftWidth + centerWidth + rightWidth,
+    totalWidth: leading + leftWidth + centerWidth + rightWidth + trailing,
     hasRowDrag,
     dragWidth,
     selectWidth,
     hasRowSelect,
+    dragRight,
+    selectRight,
+    trailing,
     rowNumberWidth,
     rowNumberStart,
     selectsRows,

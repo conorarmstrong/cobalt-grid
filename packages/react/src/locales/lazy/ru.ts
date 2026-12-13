@@ -388,6 +388,7 @@ export const ruLazy: Readonly<Record<string, string>> = {
   pillRemove: 'Удалить {name}',
   pillHide: 'Скрыть {name}',
   pillMoveHint: 'Alt и клавиши со стрелками перемещают эту группу',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: '{name} перемещено на место {n}',
   pillSearch: 'Поиск: {text}',
   pillExpression: 'Выражение',

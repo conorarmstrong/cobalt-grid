@@ -388,6 +388,7 @@ export const arLazy: Readonly<Record<string, string>> = {
   pillRemove: 'إزالة {name}',
   pillHide: 'إخفاء {name}',
   pillMoveHint: 'Alt وأسهم الاتجاه تنقل هذه المجموعة',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: 'تم نقل {name} إلى الموضع {n}',
   pillSearch: 'بحث: {text}',
   pillExpression: 'تعبير',

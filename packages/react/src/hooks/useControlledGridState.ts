@@ -97,6 +97,8 @@ interface Slice<T> {
   equal: (a: unknown, b: unknown) => boolean;
   /** Shape handed to the callback */
   out: (value: unknown) => unknown;
+  /** Tells whether two values look the same to the callback, so a change it cannot show is not reported */
+  reported?: (a: unknown, b: unknown) => boolean;
 }
 
 interface SliceSpec<T, V, P> {
@@ -108,6 +110,7 @@ interface SliceSpec<T, V, P> {
   write: (e: GridEngine<T>, target: V) => void;
   equal?: (a: V, b: V) => boolean;
   out?: (value: V) => unknown;
+  reported?: (a: V, b: V) => boolean;
 }
 
 function slice<T, V, P = V>(spec: SliceSpec<T, V, P>): Slice<T> {
@@ -120,7 +123,19 @@ function slice<T, V, P = V>(spec: SliceSpec<T, V, P>): Slice<T> {
     write: spec.write as Slice<T>['write'],
     equal: (spec.equal ?? valueEqual) as Slice<T>['equal'],
     out: (spec.out ?? ((v: V) => v)) as Slice<T>['out'],
+    reported: spec.reported as Slice<T>['reported'],
   };
+}
+
+/** The grouping fields besides `columns` and `defaultExpanded` that the `grouping` prop sets. The callback does not report them. */
+const GROUPING_EXTRAS = ['groupOrder', 'groupComparator', 'groupFilter', 'groupFilterFn', 'hideSingleRowGroups', 'allowUnbalancedGroups'] as const;
+type GroupingValue = CobaltGroupingChange & Pick<GroupingState, (typeof GROUPING_EXTRAS)[number]>;
+
+/** A function in both is equal whichever it is, since the engine calls the latest one the app passed */
+function groupingEqual(a: GroupingValue, b: GroupingValue): boolean {
+  const x = a as unknown as Record<string, unknown>;
+  const y = b as unknown as Record<string, unknown>;
+  return ['columns', 'defaultExpanded', ...GROUPING_EXTRAS].every((k) => (typeof x[k] === 'function' ? typeof y[k] === 'function' : valueEqual(x[k], y[k])));
 }
 
 /** Structural equality for the plain data the grid state is made of. */
@@ -200,7 +215,12 @@ function locate<T>(state: GridState<T>, a: CobaltCellAddress): CellAddress | nul
   return rowIndex < 0 || colIndex < 0 ? null : { rowIndex, colIndex, rowId: a.rowId, colKey: a.colKey };
 }
 
-function buildSlices<T>(props: ControlledProps<T>): Slice<T>[] {
+function pick(o: object, keys: readonly string[], present = false): Record<string, unknown> {
+  const r = o as Record<string, unknown>;
+  return Object.fromEntries(keys.filter((k) => !present || k in r).map((k) => [k, r[k]]));
+}
+
+function buildSlices<T>(props: ControlledProps<T>, latest: () => ControlledProps<T>): Slice<T>[] {
   return [
     slice<T, SortModelItem[]>({
       prop: props.sortModel,
@@ -223,16 +243,21 @@ function buildSlices<T>(props: ControlledProps<T>): Slice<T>[] {
       read: (s) => s.quickSearch,
       write: (e, v) => e.setQuickSearch(v),
     }),
-    slice<T, CobaltGroupingChange, Partial<GroupingState>>({
+    slice<T, GroupingValue, Partial<GroupingState>>({
       prop: props.grouping,
       onChange: props.onGroupingChange,
-      deps: (s) => [s.grouping.columns, s.grouping.defaultExpanded],
-      read: (s) => ({ columns: s.grouping.columns, defaultExpanded: s.grouping.defaultExpanded ?? true }),
-      complete: (p, cur) => ({
-        columns: p.columns ?? cur.columns,
-        defaultExpanded: p.defaultExpanded ?? cur.defaultExpanded,
-      }),
-      write: (e, v) => e.setGrouping({ columns: v.columns, defaultExpanded: v.defaultExpanded }),
+      deps: (s) => [s.grouping.columns, s.grouping.defaultExpanded, ...GROUPING_EXTRAS.map((k) => s.grouping[k])],
+      read: (s) => ({ ...pick(s.grouping, GROUPING_EXTRAS), columns: s.grouping.columns, defaultExpanded: s.grouping.defaultExpanded ?? true }),
+      // A field the prop leaves out is not controlled. One set to `undefined` is cleared.
+      complete: (p, cur) => ({ ...cur, ...pick(p, GROUPING_EXTRAS, true), columns: p.columns ?? cur.columns, defaultExpanded: p.defaultExpanded ?? cur.defaultExpanded }),
+      write: (e, v) => {
+        // The engine calls the latest function, so an inline one is not stale
+        const live = (k: (typeof GROUPING_EXTRAS)[number]) => (...args: unknown[]) => (latest().grouping?.[k] as ((...a: unknown[]) => unknown) | undefined)?.(...args);
+        e.setGrouping({ ...v, ...Object.fromEntries(GROUPING_EXTRAS.filter((k) => typeof v[k] === 'function').map((k) => [k, live(k)])) });
+      },
+      equal: groupingEqual,
+      out: (v) => ({ columns: v.columns, defaultExpanded: v.defaultExpanded }),
+      reported: (a, b) => valueEqual(a.columns, b.columns) && a.defaultExpanded === b.defaultExpanded,
     }),
     slice<T, Record<string, boolean>>({
       prop: props.expandedGroups,
@@ -354,7 +379,9 @@ function sameDeps(a: readonly unknown[] | undefined, b: readonly unknown[]): boo
  * A new but equal prop (compared by value) does nothing to the engine.
  */
 export function useControlledGridState<T>(engine: GridEngine<T>, props: ControlledProps<T>): void {
-  const slices = buildSlices(props);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const slices = buildSlices(props, () => propsRef.current);
   const slicesRef = useRef(slices);
   slicesRef.current = slices;
   const trackRef = useRef<Track | null>(null);
@@ -455,16 +482,19 @@ export function useControlledGridState<T>(engine: GridEngine<T>, props: Controll
       if (track.busy) return;
       const current = slicesRef.current;
       const changes: Array<{ s: Slice<T>; value: unknown }> = [];
+      let drifted = false;
       current.forEach((s, i) => {
         const d = s.deps(state);
         if (sameDeps(track.deps[i], d)) return;
         track.deps[i] = d;
+        if (isControlled(s)) drifted = true;
         const value = s.read(state);
-        const moved = !s.equal(value, track.last[i]);
+        const before = track.last[i];
+        const moved = !s.equal(value, before) && !s.reported?.(value, before);
         track.last[i] = value;
         if (moved && s.onChange) changes.push({ s, value });
       });
-      if (changes.length === 0) return;
+      if (changes.length === 0 && !drifted) return;
       track.busy = true;
       try {
         reconcile(track);

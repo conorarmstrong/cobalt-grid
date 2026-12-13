@@ -388,6 +388,7 @@ export const nlLazy: Readonly<Record<string, string>> = {
   pillRemove: '{name} verwijderen',
   pillHide: '{name} verbergen',
   pillMoveHint: 'Alt en de pijltoetsen verplaatsen deze groep',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: '{name} verplaatst naar positie {n}',
   pillSearch: 'Zoeken: {text}',
   pillExpression: 'Expressie',

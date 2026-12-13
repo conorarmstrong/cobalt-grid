@@ -388,6 +388,7 @@ export const svLazy: Readonly<Record<string, string>> = {
   pillRemove: 'Ta bort {name}',
   pillHide: 'Dölj {name}',
   pillMoveHint: 'Alt och piltangenterna flyttar den här gruppen',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: '{name} flyttades till plats {n}',
   pillSearch: 'Sök: {text}',
   pillExpression: 'Uttryck',

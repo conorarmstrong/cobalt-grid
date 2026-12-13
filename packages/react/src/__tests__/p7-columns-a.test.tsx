@@ -213,6 +213,59 @@ describe('rowSelectColumn and rowDragColumn', () => {
     expect(qa(m.container, '.my-pick')[0].textContent).toBe('1:on');
     expect(state(m).selectedRowIds.size).toBe(1);
   });
+
+  it('places the columns at the end edge, after the right pinned columns', () => {
+    const m = mount({
+      enableRowSelection: true,
+      enableRowDrag: true,
+      rowSelectColumn: { width: 60, position: 'right' },
+      rowDragColumn: { width: 40, position: 'right' },
+      columns: [COLS[0], { ...COLS[1], pinned: 'right' }],
+    });
+    const util = qa(m.container, '.cg-header-row .cg-cell-util');
+    // Checkbox column next to the columns, the handle at the very edge
+    expect(util[0].style.insetInlineEnd).toBe('40px');
+    expect(util[0].style.width).toBe('60px');
+    expect(parseFloat(util[1].style.insetInlineEnd)).toBe(0);
+    expect(util.every((e) => e.classList.contains('cg-pinned-right'))).toBe(true);
+    const pinned = qa(m.container, '.cg-header-row .cg-header-cell').find((e) => e.dataset.colKey === 'n') as HTMLElement;
+    expect(pinned.style.insetInlineEnd).toBe('100px');
+    const row = q(m.container, '.cg-row[aria-rowindex]') as HTMLElement;
+    expect(row.style.width).toBe('300px');
+    // No room taken at the start edge
+    const a = qa(m.container, '.cg-header-row .cg-header-cell').find((e) => e.dataset.colKey === 'a') as HTMLElement;
+    expect(parseFloat(a.style.insetInlineStart)).toBe(0);
+    expect(qa(m.container, '.cg-row .cg-cell-util.cg-pinned-right').length).toBeGreaterThan(0);
+  });
+
+  it('keeps one column at each edge and works in right-to-left', () => {
+    const m = mount({ enableRowSelection: true, enableRowDrag: true, rowSelectColumn: { position: 'right' }, dir: 'rtl' });
+    const header = qa(m.container, '.cg-header-row .cg-cell-util');
+    const drag = header.find((e) => e.style.insetInlineStart !== '' && parseFloat(e.style.insetInlineStart) === 0);
+    const select = header.find((e) => e.style.insetInlineEnd !== '' && parseFloat(e.style.insetInlineEnd) === 0);
+    expect(drag).toBeTruthy();
+    expect(select).toBeTruthy();
+    expect(select?.querySelector('input.cg-checkbox')).not.toBeNull();
+  });
+
+  it('draws the select column header with renderHeader', () => {
+    const m = mount({
+      enableRowSelection: true,
+      rowSelectColumn: {
+        renderHeader: ({ allSelected, selectAll }) => (
+          <button className="my-all" onClick={() => selectAll(!allSelected)}>
+            {allSelected ? 'all' : 'some'}
+          </button>
+        ),
+      },
+    });
+    const btn = () => q(m.container, '.my-all') as HTMLElement;
+    expect(btn().textContent).toBe('some');
+    expect(q(m.container, '.cg-header-row input.cg-checkbox')).toBeNull();
+    click(btn());
+    expect(state(m).selectedRowIds.size).toBe(3);
+    expect(btn().textContent).toBe('all');
+  });
 });
 
 describe('header icons and buttons', () => {

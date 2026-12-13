@@ -212,6 +212,73 @@ describe('valueTree', () => {
     expect(boxes().map((b) => b.indeterminate)).toEqual([true, false, false, false, false, false]);
   });
 
+  describe('keyboard', () => {
+    const item = (label: string) => qa(pop(), '[role="treeitem"]').find((r) => r.querySelector('.cg-check-label')?.textContent === label) as HTMLElement;
+    const press = (el: Element, key: string) =>
+      act(() => {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      });
+    const focused = () => (document.activeElement as HTMLElement | null)?.querySelector('.cg-check-label')?.textContent;
+    const open = () => {
+      const m = mount({ columns: cols({ day: { filterParams: { valueTree: true } } }) });
+      openFilter(m, 'day');
+      tab('Values');
+      return m;
+    };
+
+    it('has one tab stop, and arrows move through the open items', () => {
+      open();
+      expect(qa(pop(), '[role="treeitem"][tabindex="0"]')).toHaveLength(1);
+      expect(qa(pop(), '.cg-value-tree input, .cg-value-tree button').every((e) => e.getAttribute('tabindex') === '-1')).toBe(true);
+      const year = item('2024');
+      act(() => year.focus());
+      press(year, 'ArrowRight');
+      expect(labels()).toEqual(['2024', 'March', 'April', 'May']);
+      expect(year.getAttribute('aria-expanded')).toBe('true');
+      // Right on an open branch goes to its first child, Down and Up walk the list
+      press(year, 'ArrowRight');
+      expect(focused()).toBe('March');
+      press(item('March'), 'ArrowDown');
+      expect(focused()).toBe('April');
+      press(item('April'), 'ArrowUp');
+      expect(focused()).toBe('March');
+      press(item('March'), 'End');
+      expect(focused()).toBe('May');
+      press(item('May'), 'Home');
+      expect(focused()).toBe('2024');
+      expect(qa(pop(), '[role="treeitem"][tabindex="0"]')).toEqual([item('2024')]);
+    });
+
+    it('Left closes an open branch, then goes to the parent', () => {
+      open();
+      const year = item('2024');
+      act(() => year.focus());
+      press(year, 'ArrowRight');
+      press(year, 'ArrowRight');
+      press(item('March'), 'ArrowRight');
+      expect(labels()).toEqual(['2024', 'March', '4', '12', 'April', 'May']);
+      press(item('4'), 'ArrowLeft');
+      expect(focused()).toBe('March');
+      press(item('March'), 'ArrowLeft');
+      expect(labels()).toEqual(['2024', 'March', 'April', 'May']);
+      press(item('March'), 'ArrowLeft');
+      expect(focused()).toBe('2024');
+    });
+
+    it('Space ticks or unticks the item and what is under it', () => {
+      const m = open();
+      const year = item('2024');
+      act(() => year.focus());
+      press(year, 'ArrowRight');
+      press(item('March'), ' ');
+      expect(m.api.engine.getState().filters).toEqual([{ colKey: 'day', operator: 'in', value: ['2024-04-01', '2024-05-20'] }]);
+      expect(item('March').getAttribute('aria-checked')).toBe('false');
+      expect(year.getAttribute('aria-checked')).toBe('mixed');
+      press(item('March'), ' ');
+      expect(m.api.engine.getState().filters).toEqual([]);
+    });
+  });
+
   it('opens the tree while searching', () => {
     const m = mount({ columns: cols({ day: { filterParams: { valueTree: true } } }) });
     openFilter(m, 'day');

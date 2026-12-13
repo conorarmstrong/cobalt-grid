@@ -388,6 +388,7 @@ export const trLazy: Readonly<Record<string, string>> = {
   pillRemove: '{name} kaldır',
   pillHide: '{name} gizle',
   pillMoveHint: 'Alt ve ok tuşları bu grubu taşır',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: '{name} {n}. sıraya taşındı',
   pillSearch: 'Arama: {text}',
   pillExpression: 'İfade',

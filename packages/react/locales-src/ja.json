@@ -565,5 +565,6 @@
   "calToday": "今日",
   "calAllDay": "終日",
   "calRepeats": "繰り返し",
-  "calUnassigned": "未割り当て"
+  "calUnassigned": "未割り当て",
+  "pillMoveColumnHint": "Alt and the arrow keys move this column"
 }

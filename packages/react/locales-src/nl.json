@@ -565,5 +565,6 @@
   "calToday": "Vandaag",
   "calAllDay": "Hele dag",
   "calRepeats": "Herhaalt",
-  "calUnassigned": "Niet toegewezen"
+  "calUnassigned": "Niet toegewezen",
+  "pillMoveColumnHint": "Alt and the arrow keys move this column"
 }

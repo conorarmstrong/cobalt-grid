@@ -65,9 +65,11 @@ export interface CobaltGridRowExtrasProps<T = Record<string, unknown>> {
   /**
    * An inline row for a new record, at the top or bottom of the grid. Type in its cells, then press Enter or the
    * add button. The values are read as pasted text is, checked by the column validators, and added as a row that
-   * undo takes away. Only editable columns have a cell. Nothing is added from an empty draft.
+   * undo takes away. Only editable columns have a cell. Nothing is added from an empty draft. An object sets the
+   * place and when the row is added: `{ position: 'bottom', commit: 'onLeave' }` adds it when focus leaves the row
+   * with something typed, with no Enter. The default `commit` is `'enter'`.
    */
-  draftRow?: 'top' | 'bottom';
+  draftRow?: 'top' | 'bottom' | { position: 'top' | 'bottom'; commit?: 'enter' | 'onLeave' };
   /** Values a draft row starts every new record with, under what is typed. */
   draftRowDefaults?: Partial<T>;
   /** Called with the record before it is added. Return `false` to refuse, or a record to add that one. */

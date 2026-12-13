@@ -95,6 +95,7 @@ import {
   TreeFilterMode,
   ValidationResult,
   isGridRow,
+  type PinnedAreas,
 } from './types.js';
 import { GridVirtualizer } from './virtualizer.js';
 import {
@@ -125,12 +126,13 @@ export type RowsChangedListener<T = Record<string, unknown>> = (event: RowsChang
 export interface TreeOps<T = Record<string, unknown>> {
   /** The ids of the open nodes that share a parent with `nodeId` */
   siblings(rows: GridRow<T>[], nodeId: string): string[];
-  load(engine: GridEngine<T>, nodeId: string): Promise<void>;
+  /** `getRowId` is the grid's own, which names the rows that load */
+  load(engine: GridEngine<T>, nodeId: string, getRowId?: (data: T, index: number) => RowId): Promise<void>;
   refresh(engine: GridEngine<T>, nodeId?: string): void;
   /** Starts the loads that open nodes are waiting for */
-  kick(engine: GridEngine<T>): void;
+  kick(engine: GridEngine<T>, getRowId?: (data: T, index: number) => RowId): void;
   /** A node was opened: loads it, or tries again after a failure */
-  opened(engine: GridEngine<T>, nodeId: string): void;
+  opened(engine: GridEngine<T>, nodeId: string, getRowId?: (data: T, index: number) => RowId): void;
   stateOf(engine: GridEngine<T>, nodeId: string): { status: 'idle' | 'loading' | 'loaded' | 'error'; error?: unknown };
 }
 /** The part of the grid options that sort rows. */
@@ -255,6 +257,8 @@ export class GridEngine<T = Record<string, unknown>> {
   #aggOverrides = new Map<ColumnKey, AggregationFnName | null>();
   /** Titles the user typed, by column. Replaced, never changed, so a reader can compare it by identity. */
   #titles: ReadonlyMap<ColumnKey, string> = new Map();
+  /** The widths the user gave pinned areas. Replaced, never changed. */
+  #pinnedAreas: PinnedAreas = {};
   /** Rows after filter and sort, before grouping, and what the group runs were built from */
   #sortedRows: GridRow<T>[] = [];
   #groupMembers: { key: GroupMembersKey<T>; members: GroupMembers<T> } | null = null;
@@ -1310,7 +1314,7 @@ export class GridEngine<T = Record<string, unknown>> {
     if (notify) {
       this.#emit();
     }
-    if (this.#state.treeData.getChildren && this.#state.treeData.enabled) this.#treeOps()?.kick(this);
+    if (this.#state.treeData.getChildren && this.#state.treeData.enabled) this.#treeOps()?.kick(this, this.#getRowId);
   }
 
   #processedIds: Set<RowId> | null = null;
@@ -3249,6 +3253,26 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#refreshColumns();
   }
 
+  /** The width and collapsed state the user gave each pinned area. The same object until one changes. */
+  public getPinnedAreas(): PinnedAreas {
+    return this.#pinnedAreas;
+  }
+
+  /**
+   * Sets the width and collapsed state of the pinned areas, as the handles on them do. A side left out has none.
+   * Saved by `serializeState` as `pinnedAreas`. React grids with `pinnedMaxWidth` or `resizablePinnedAreas` follow it.
+   */
+  public setPinnedAreas(areas: PinnedAreas): void {
+    const clean: PinnedAreas = {};
+    for (const side of ['left', 'right'] as const) {
+      const a = areas[side];
+      if (a && (a.collapsed || a.width !== null)) clean[side] = { width: a.width, collapsed: Boolean(a.collapsed) };
+    }
+    if (JSON.stringify(clean) === JSON.stringify(this.#pinnedAreas)) return;
+    this.#pinnedAreas = clean;
+    this.#emit();
+  }
+
   /** The titles users typed for columns, by column. The same map until one changes. */
   public getColumnTitles(): ReadonlyMap<ColumnKey, string> {
     return this.#titles;
@@ -4171,7 +4195,7 @@ export class GridEngine<T = Record<string, unknown>> {
     if (!current && this.#state.treeData.accordion) for (const id of ops?.siblings(this.#state.processedRows, nodeId) ?? []) next[id] = false;
     this.#state.treeData = { ...this.#state.treeData, expandedIds: next };
     this.recompute(true);
-    if (!current) ops?.opened(this, nodeId);
+    if (!current) ops?.opened(this, nodeId, this.#getRowId);
     if (serverTree && !current) this.ensureRowsLoaded(...this.#ssrmLastRange);
   }
 
@@ -4181,7 +4205,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * rejects: a failure shows on the row, as `childrenError`, and in `getTreeChildrenState`.
    */
   public loadTreeChildren(nodeId: string): Promise<void> {
-    return this.#treeOps()?.load(this, nodeId) ?? Promise.resolve();
+    return this.#treeOps()?.load(this, nodeId, this.#getRowId) ?? Promise.resolve();
   }
 
   /**
@@ -4323,6 +4347,7 @@ export class GridEngine<T = Record<string, unknown>> {
       }))(this.#state.pivot),
       columnTotals: Object.fromEntries(this.#aggOverrides),
       columnTitles: Object.fromEntries(this.#titles),
+      ...(this.#pinnedAreas.left || this.#pinnedAreas.right ? { pinnedAreas: cloneValue(this.#pinnedAreas) } : {}),
       ...(this.#columnEdits && { columnEdits: cloneValue(this.#columnEdits) }),
       ...(this.#state.hiddenRowIds.size > 0 ? { hiddenRowIds: Array.from(this.#state.hiddenRowIds) } : {}),
     };
@@ -4606,6 +4631,18 @@ export class GridEngine<T = Record<string, unknown>> {
     if (snapshot.columnTitles !== undefined) {
       this.#titles = new Map(Object.entries(snapshot.columnTitles).filter(([k, v]) => known.has(k) && typeof v === 'string' && v));
       this.#applyColumnsInternal(this.#baseColumns);
+    }
+
+    if (snapshot.pinnedAreas !== undefined || (whole && !options?.only && (this.#pinnedAreas.left || this.#pinnedAreas.right))) {
+      const next: PinnedAreas = {};
+      for (const side of ['left', 'right'] as const) {
+        const a = (snapshot.pinnedAreas as Record<string, unknown> | undefined)?.[side] as { width?: unknown; collapsed?: unknown } | undefined;
+        if (a === undefined) continue;
+        const w = a?.width ?? null;
+        if (isRecord(a) && (w === null || (typeof w === 'number' && w >= 0)) && (a.collapsed === undefined || typeof a.collapsed === 'boolean')) next[side] = { width: w, collapsed: a.collapsed === true };
+        else drop(`pinnedAreas.${side}`, 'not a width and a collapsed flag');
+      }
+      this.setPinnedAreas(next);
     }
 
     if (snapshot.pivot !== undefined) {

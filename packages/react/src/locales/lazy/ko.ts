@@ -388,6 +388,7 @@ export const koLazy: Readonly<Record<string, string>> = {
   pillRemove: '{name} 제거',
   pillHide: '{name} 숨기기',
   pillMoveHint: 'Alt와 방향키로 이 그룹을 이동',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: '{name}을(를) {n}번째로 이동했습니다',
   pillSearch: '검색: {text}',
   pillExpression: '식',

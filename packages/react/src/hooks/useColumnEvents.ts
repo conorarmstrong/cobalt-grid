@@ -28,7 +28,7 @@ export interface ColumnVisibilityEvent {
   visible: boolean;
 }
 
-/** A column's title changed: the user renamed it, `setColumnTitle` was called, or new columns came with another title. */
+/** A column's title changed: the user renamed it, `setColumnTitle` was called, or the box was used. A new title in the columns prop is not reported. */
 export interface ColumnRenamedEvent {
   colKey: ColumnKey;
   /** The new title. It is the column's own title when a name was cleared. */
@@ -117,6 +117,7 @@ export function useColumnEvents<T>(engine: GridEngine<T>, handlers: ColumnEventH
   useEffect(() => {
     let last = snapshot(engine.getState());
     let edits = engine.getColumnEdits();
+    let titles = engine.getColumnTitles();
     return engine.subscribe((s) => {
       const h = ref.current;
       const nowEdits = engine.getColumnEdits();
@@ -129,12 +130,17 @@ export function useColumnEvents<T>(engine: GridEngine<T>, handlers: ColumnEventH
       const prev = last;
       const next = snapshot(s);
       last = next;
+      // Only titles the user or `setColumnTitle` changed are renames, not a new title in the columns prop
+      const nowTitles = engine.getColumnTitles();
+      const was = titles;
+      titles = nowTitles;
       // A new set of columns is a new grid, not a change the user made
       if (prev.columns !== next.columns && !sameKeys(prev.order, next.order)) return;
-      if (next.columns !== prev.columns && h.onColumnRenamed) {
+      if (was !== nowTitles && next.columns !== prev.columns && h.onColumnRenamed) {
         for (const c of s.columns) {
-          const was = (prev.columns as GridState<T>['columns']).find((p) => p.key === c.key);
-          if (was && was.title !== c.title) h.onColumnRenamed({ colKey: c.key, title: c.title, previousTitle: was.title });
+          if (was.get(c.key) === nowTitles.get(c.key)) continue;
+          const old = (prev.columns as GridState<T>['columns']).find((p) => p.key === c.key);
+          if (old && old.title !== c.title) h.onColumnRenamed({ colKey: c.key, title: c.title, previousTitle: old.title });
         }
       }
       if (next.order !== prev.order && h.onColumnMoved) {

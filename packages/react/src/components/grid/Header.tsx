@@ -1,6 +1,6 @@
 import type { MenuEntry } from './menuTree.js';
 import React, { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ColumnDef, ColumnFilter, GridEngine, GridState, SortDirection } from '@cobalt-grid/core';
+import type { ColumnDef, ColumnFilter, GridEngine, GridState, SortDirection, SortModelItem } from '@cobalt-grid/core';
 import { getCellValue, headerClassOf, headerStyleOf, headerTooltipOf, isCellEditable } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import { ClearButton } from './ClearButton.js';
@@ -8,6 +8,7 @@ import { isStartHalf, utilityCellStyle, type ColumnLayout } from './layout.js';
 import type { GroupHeaderOptions } from './groupHeaders.js';
 import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
+import type { RowSelectHeaderParams } from './utilityColumns.js';
 import { filterProblemText } from './filterProblem.js';
 import { COMPONENT_FILTER_OPERATOR, filterConditions, filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
@@ -48,6 +49,8 @@ export interface HeaderContext<T> {
   context?: unknown;
   /** Turns a header title into a box, for a `renameable` column, or with `null` takes it back. Called by a double click, the menu and the box. */
   startRename?: (colKey: string | null) => void;
+  /** Draws the header cell of the checkbox column, from `rowSelectColumn.renderHeader` */
+  renderSelectHeader?: (params: RowSelectHeaderParams) => React.ReactNode;
   /** Replaces the box of a floating filter. `api` is added by the grid. */
   renderFloatingFilter?: (params: Omit<FloatingFilterParams<T>, 'api'>) => React.ReactNode;
 }
@@ -241,6 +244,8 @@ function HeaderInner<T>({
 }: HeaderProps<T>) {
   const { engine, t } = ctx;
   const [dropTarget, setDropTarget] = useState<{ key: string; side: 'before' | 'after' } | null>(null);
+  // The sort model before the first click of a possible double click, to put back when a rename starts
+  const beforeClick = useRef<{ key: string; model: SortModelItem[]; at: number } | null>(null);
   const n = layout.columns.length;
 
   const zoneStyle = (ci: number): { style: React.CSSProperties; cls: string } => {
@@ -312,7 +317,16 @@ function HeaderInner<T>({
         title={headerTooltipOf(col, ctx.context) ?? col.title}
         data-col-key={col.key}
         draggable={col.reorderable !== false && !col.lockPosition && !renaming}
-        onDoubleClick={col.renameable ? () => ctx.startRename?.(col.key) : undefined}
+        onDoubleClick={
+          col.renameable
+            ? () => {
+                const was = beforeClick.current;
+                beforeClick.current = null;
+                if (was && was.key === col.key) engine.setSortModel(was.model);
+                ctx.startRename?.(col.key);
+              }
+            : undefined
+        }
         onDragStart={(e) => {
           ctx.draggingColumn.current = col.key;
           e.dataTransfer.effectAllowed = 'move';
@@ -350,7 +364,14 @@ function HeaderInner<T>({
           const inner = e.target instanceof Element ? e.target.closest('button, a, input, select, textarea, [role="button"]') : null;
           if (inner && inner !== e.currentTarget && e.currentTarget.contains(inner)) return;
           if (ctx.selectColumn?.(ci, e)) return;
-          if (sortable) engine.toggleSort(col.key, engine.isMultiSortGesture(e));
+          if (sortable) {
+            if (col.renameable) {
+              const was = beforeClick.current;
+              if (!was || was.key !== col.key || e.timeStamp - was.at > 600) beforeClick.current = { key: col.key, model: engine.getState().sortModel, at: e.timeStamp };
+              else was.at = e.timeStamp;
+            }
+            engine.toggleSort(col.key, engine.isMultiSortGesture(e));
+          }
         }}
         onContextMenu={(e) => {
           if (!enableColumnMenu || col.suppressMenu) return;
@@ -520,12 +541,12 @@ function HeaderInner<T>({
 
   const leading = (cellClass: string, content?: { drag?: React.ReactNode; select?: React.ReactNode; corner?: React.ReactNode }) => (
     <>
-      {layout.hasRowDrag && (
+      {layout.hasRowDrag && !layout.dragRight && (
         <div className={`${cellClass} cg-cell-util cg-pinned-left`} role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'} style={utilityCellStyle('drag', layout)}>
           {content?.drag}
         </div>
       )}
-      {layout.hasRowSelect && (
+      {layout.hasRowSelect && !layout.selectRight && (
         <div
           className={`${cellClass} cg-cell-util cg-pinned-left`}
           role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'}
@@ -546,9 +567,48 @@ function HeaderInner<T>({
     </>
   );
 
+  /** The drag and checkbox columns at the end edge, after the right pinned columns */
+  const trailing = (cellClass: string, content?: { select?: React.ReactNode }) => (
+    <>
+      {layout.hasRowSelect && layout.selectRight && (
+        <div
+          className={`${cellClass} cg-cell-util${layout.selectRight ? ' cg-pinned-right' : ' cg-pinned-left'}`}
+          role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'}
+          style={utilityCellStyle('select', layout)}
+        >
+          {content?.select}
+        </div>
+      )}
+      {layout.hasRowDrag && layout.dragRight && (
+        <div className={`${cellClass} cg-cell-util${layout.dragRight ? ' cg-pinned-right' : ' cg-pinned-left'}`} role={cellClass === 'cg-header-cell' ? 'columnheader' : 'gridcell'} style={utilityCellStyle('drag', layout)} />
+      )}
+    </>
+  );
+
   // Mirrors the rows selectAllRows picks, so ids selected before a filter do not count.
   const { allSelected, anySelected } = selectionSummary(engine, state);
   const single = engine.getSelectionMode() === 'single';
+  const selectBox = single ? null : (
+    <input
+      type="checkbox"
+      className="cg-checkbox"
+      aria-label={t('selectAllRows')}
+      checked={allSelected}
+      ref={(el) => {
+        if (el) el.indeterminate = anySelected && !allSelected;
+      }}
+      onChange={(e) => engine.selectAllRows(e.target.checked)}
+    />
+  );
+  const selectHeader = ctx.renderSelectHeader
+    ? ctx.renderSelectHeader({
+        allSelected,
+        indeterminate: anySelected && !allSelected,
+        single,
+        selectAll: (selected = true) => engine.selectAllRows(selected),
+        checkbox: selectBox,
+      })
+    : selectBox;
 
   return (
     <>
@@ -563,6 +623,7 @@ function HeaderInner<T>({
           groupHeaders={groupHeaders}
           groupNames={groupNames}
           leading={() => leading('cg-header-cell')}
+          trailing={() => trailing('cg-header-cell')}
         />
       )}
       <div className="cg-header-row" role="row" aria-rowindex={layout.bandRows + 1}>
@@ -570,25 +631,16 @@ function HeaderInner<T>({
           corner: (
             <button type="button" className="cg-rn-corner" tabIndex={-1} aria-label={t('rowNumbersCorner')} title={t('rowNumbersCorner')} onClick={() => ctx.selectAllCells?.()} />
           ),
-          select: single ? null : (
-            <input
-              type="checkbox"
-              className="cg-checkbox"
-              aria-label={t('selectAllRows')}
-              checked={allSelected}
-              ref={(el) => {
-                if (el) el.indeterminate = anySelected && !allSelected;
-              }}
-              onChange={(e) => engine.selectAllRows(e.target.checked)}
-            />
-          ),
+          select: selectHeader,
         })}
         {zones(renderHeaderCell)}
+        {trailing('cg-header-cell', { select: selectHeader })}
       </div>
       {showFloatingFilters && (
         <div className="cg-header-row cg-floating-filter-row" role="row">
           {leading('cg-floating-filter-cell')}
           {zones(renderFilterCell)}
+          {trailing('cg-floating-filter-cell')}
         </div>
       )}
     </>

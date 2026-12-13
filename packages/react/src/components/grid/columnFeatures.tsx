@@ -44,8 +44,8 @@ export function ColumnFeatures<T>({
 }) {
   const { pinnedMaxWidth, resizablePinnedAreas, onPinnedAreaChange, renderDetailRow } = props;
   const detail = useResponsiveColumns({ engine, state, gridWidth, leading: layout.leading, defaultWidth: props.defaultColumnWidth ?? 150, render: renderDetailRow, appDetail: Boolean(props.masterDetail?.enabled) });
-  const pinned = usePinnedAreas({ engine, rootRef, layout, state, max: rtl ? undefined : pinnedMaxWidth, onChange: onPinnedAreaChange });
-  const caps: ColumnHints<T>['caps'] = rtl ? {} : pinned.caps;
+  const pinned = usePinnedAreas({ engine, rootRef, layout, state, max: pinnedMaxWidth, rtl, onChange: onPinnedAreaChange });
+  const caps: ColumnHints<T>['caps'] = pinned.caps;
   useEffect(() => {
     setHints((prev) => (prev && prev.detail === detail && prev.caps.left === caps.left && prev.caps.right === caps.right ? prev : { caps, detail }));
     // The caps are compared by value
@@ -63,10 +63,11 @@ export function ColumnFeatures<T>({
       <PinnedSplitter
         side={side}
         size={left ? layout.leftWidth : layout.rightWidth}
-        offset={left ? layout.leading : 0}
+        offset={left ? layout.leading : layout.trailing}
         total={left ? layout.leftWidth + over.left : layout.rightWidth + over.right}
         height={host?.offsetHeight ?? 0}
         collapsed={Boolean(pinned.areas[side]?.collapsed)}
+        rtl={rtl}
         t={t}
         onChange={(c) => pinned.change(side, c)}
       />
@@ -74,8 +75,8 @@ export function ColumnFeatures<T>({
   };
   return (
     <>
-      {capped && !rtl && <style>{pinned.css}</style>}
-      {resizablePinnedAreas && !rtl && host && createPortal(
+      {capped && <style>{pinned.css}</style>}
+      {resizablePinnedAreas && host && createPortal(
         <>
           {layout.leftCount > 0 && splitter('left')}
           {layout.centerEnd < layout.columns.length && splitter('right')}

@@ -169,3 +169,80 @@ describe('suggestFilterExpression', () => {
     expect(labels('[Region] = x AND [Price] > 1', 3)).toEqual(['Region']);
   });
 });
+
+describe('NOT', () => {
+  it('turns a condition around', () => {
+    expect(parse('NOT [Price] > 100').filter?.conditions).toEqual([{ colKey: 'price', operator: 'lte', value: 100 }]);
+    expect(parse('not [Region] contains "ea"').filter?.conditions).toEqual([{ colKey: 'region', operator: 'notContains', value: 'ea' }]);
+    expect(parse('![Region] = "x"').filter?.conditions).toEqual([{ colKey: 'region', operator: 'notEquals', value: 'x' }]);
+    expect(parse('NOT [Region] is empty').filter?.conditions).toEqual([{ colKey: 'region', operator: 'isNotEmpty' }]);
+    expect(parse('NOT NOT [Price] > 1').filter?.conditions).toEqual([{ colKey: 'price', operator: 'gt', value: 1 }]);
+  });
+
+  it('turns a bracket around by De Morgan and binds tighter than AND', () => {
+    expect(parse('NOT ([Price] > 1 AND [Region] = a)').filter).toEqual({
+      logic: 'OR',
+      conditions: [{ colKey: 'price', operator: 'lte', value: 1 }, { colKey: 'region', operator: 'notEquals', value: 'a' }],
+    });
+    expect(parse('NOT [Price] > 1 AND [Region] = a').filter).toEqual({
+      logic: 'AND',
+      conditions: [{ colKey: 'price', operator: 'lte', value: 1 }, { colKey: 'region', operator: 'equals', value: 'a' }],
+    });
+    expect(parse('NOT [Price] between 1 and 5').filter).toEqual({
+      logic: 'OR',
+      conditions: [{ colKey: 'price', operator: 'lt', value: 1 }, { colKey: 'price', operator: 'gt', value: 5 }],
+    });
+  });
+
+  it('says so when a condition has no opposite, and needs something after it', () => {
+    expect(parse('NOT [Region] starts with a').errors[0].message).toContain('NOT cannot turn around');
+    expect(parse('NOT').errors[0].message).toBe('Expected a condition');
+    expect(parse('NOT [Nope] = 1').errors[0].message).toContain('Unknown column');
+  });
+
+  it('keeps a column called Not working', () => {
+    const r = parseFilterExpression('not = 3', [{ key: 'n', title: 'Not', dataType: 'number' }]);
+    expect(r.errors).toEqual([]);
+    expect(r.filter?.conditions).toEqual([{ colKey: 'n', operator: 'equals', value: 3 }]);
+  });
+});
+
+describe('relative dates', () => {
+  it('reads named ranges', () => {
+    expect(parse('[Due date] is today').filter?.conditions).toEqual([{ colKey: 'due', operator: 'relative', value: 'today' }]);
+    expect(parse('due is this week').filter?.conditions[0]).toMatchObject({ value: 'thisWeek' });
+    expect(parse('[Due date] is Last Month').filter?.conditions[0]).toMatchObject({ value: 'lastMonth' });
+    expect(parse('[Due date] = next quarter').filter?.conditions[0]).toMatchObject({ value: 'nextQuarter' });
+    expect(parse('[Due date] is last 7 days AND [Price] > 1').filter?.conditions[0]).toMatchObject({ value: 'last7Days' });
+    expect(parse('[Due date] is next 30 days').filter?.conditions[0]).toMatchObject({ value: 'next30Days' });
+  });
+
+  it('negates with NOT only as a plain error, and rejects text columns and unknown ranges', () => {
+    expect(parse('NOT [Due date] is today').errors[0].message).toContain('date range');
+    expect(parse('[Region] is today').errors[0].message).toBe('Region is not a date column');
+    expect(parse('[Due date] is this decade').errors[0].message).toContain('Unknown date range');
+    expect(parse('[Due date] is last 7').errors[0].message).toBe('Expected days');
+  });
+
+  it('prints and reads back, and the filter runs', () => {
+    const f = parse('[Due date] is this week').filter;
+    expect(filterExpressionText(f, columns)).toBe('[Due date] is this week');
+    expect(filterExpressionText(parse('[Due date] is last 30 days').filter, columns)).toBe('[Due date] is last 30 days');
+    const e = new GridEngine<Rec>({
+      columns,
+      rows: [
+        { id: 1, due: '2026-03-10' },
+        { id: 2, due: '2026-01-01' },
+      ],
+      getRowId: (r) => r.id as number,
+    });
+    e.setCompoundFilter(parse('[Due date] is this year').filter);
+    expect(e.getState().compoundFilter?.conditions).toEqual([{ colKey: 'due', operator: 'relative', value: 'thisYear' }]);
+    e.setCompoundFilter(parse('[Due date] is today').filter);
+    expect(e.getState().visibleRows).toHaveLength(0);
+  });
+
+  it('suggests ranges for a date column', () => {
+    expect(suggestFilterExpression('[Due date] ', 11, columns).items.map((i) => i.label)).toContain('is today');
+  });
+});

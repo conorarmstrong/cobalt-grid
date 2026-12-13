@@ -81,13 +81,15 @@ export interface DraftRowProps<T> {
   colEnd: number;
   height: number;
   position: 'top' | 'bottom';
+  /** `'onLeave'` adds the row when focus leaves it with something typed, without Enter */
+  commitOn?: 'enter' | 'onLeave';
   defaults?: Partial<T>;
   onCommit?: (record: T) => T | false | void;
   t: Translate;
 }
 
 /** The draft row. Its inputs are plain text, read like pasted text when the row is added. */
-export function DraftRow<T>({ tools, engine, layout, colStart, colEnd, height, position, defaults, onCommit, t }: DraftRowProps<T>) {
+export function DraftRow<T>({ tools, engine, layout, colStart, colEnd, height, position, commitOn, defaults, onCommit, t }: DraftRowProps<T>) {
   const [text, setText] = useState<Record<string, string>>({});
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -100,7 +102,7 @@ export function DraftRow<T>({ tools, engine, layout, colStart, colEnd, height, p
     setError(null);
   };
 
-  const commit = () => {
+  const commit = (leaving = false) => {
     let data = { ...(defaults ?? {}) } as T;
     let filled = false;
     const values: Array<[ColumnDef<T>, unknown]> = [];
@@ -119,7 +121,8 @@ export function DraftRow<T>({ tools, engine, layout, colStart, colEnd, height, p
       const message = tools.unreadable(value, col) ? `${col.title}: ${t('draftRowUnreadable')}` : !res.valid && res.severity !== 'warning' ? res.message || col.title : null;
       if (message) {
         setError({ key: col.key, message });
-        Array.from(root.current?.querySelectorAll<HTMLInputElement>('input') ?? []).find((el) => el.dataset.col === col.key)?.focus();
+        // Focus is on its way elsewhere when the user is leaving, and is not pulled back
+        if (!leaving) Array.from(root.current?.querySelectorAll<HTMLInputElement>('input') ?? []).find((el) => el.dataset.col === col.key)?.focus();
         return;
       }
     }
@@ -136,7 +139,7 @@ export function DraftRow<T>({ tools, engine, layout, colStart, colEnd, height, p
       return;
     }
     clear();
-    root.current?.querySelector<HTMLInputElement>('input')?.focus();
+    if (!leaving) root.current?.querySelector<HTMLInputElement>('input')?.focus();
   };
 
   const firstEditable = columns.findIndex(editable);
@@ -173,7 +176,7 @@ export function DraftRow<T>({ tools, engine, layout, colStart, colEnd, height, p
           />
         )}
         {ci === firstEditable && (
-          <button type="button" className="cg-draft-add" aria-label={t('draftRowAdd')} title={t('draftRowAdd')} onClick={commit}>
+          <button type="button" className="cg-draft-add" aria-label={t('draftRowAdd')} title={t('draftRowAdd')} onClick={() => commit()}>
             +
           </button>
         )}
@@ -189,15 +192,31 @@ export function DraftRow<T>({ tools, engine, layout, colStart, colEnd, height, p
   for (let ci = layout.centerEnd; ci < layout.columns.length; ci++) right.push(cell(ci, 'right'));
 
   return (
-    <div ref={root} className={`cg-row cg-row-pinned cg-row-draft cg-row-draft-${position}`} role="row" aria-label={t('draftRowPlaceholder')} style={{ height, width: layout.totalWidth }}>
-      {layout.hasRowDrag && <div role="gridcell" className="cg-cell cg-cell-util cg-pinned-left" style={utilityCellStyle('drag', layout)} />}
-      {layout.hasRowSelect && <div role="gridcell" className="cg-cell cg-cell-util cg-pinned-left" style={utilityCellStyle('select', layout)} />}
+    <div
+      ref={root}
+      className={`cg-row cg-row-pinned cg-row-draft cg-row-draft-${position}`}
+      role="row"
+      aria-label={t('draftRowPlaceholder')}
+      style={{ height, width: layout.totalWidth }}
+      onBlur={
+        commitOn === 'onLeave'
+          ? (e) => {
+              // Moving between the boxes of the row, or to its add button, is not leaving it
+              if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) commit(true);
+            }
+          : undefined
+      }
+    >
+      {layout.hasRowDrag && !layout.dragRight && <div role="gridcell" className="cg-cell cg-cell-util cg-pinned-left" style={utilityCellStyle('drag', layout)} />}
+      {layout.hasRowSelect && !layout.selectRight && <div role="gridcell" className="cg-cell cg-cell-util cg-pinned-left" style={utilityCellStyle('select', layout)} />}
       {layout.rowNumberWidth > 0 && <div role="rowheader" className="cg-cell cg-cell-util cg-cell-rownum cg-pinned-left" style={utilityCellStyle('number', layout)} />}
       {left}
       <div className="cg-center" style={{ width: layout.centerWidth }}>
         {center}
       </div>
       {right}
+      {layout.selectRight && <div role="gridcell" className={`cg-cell cg-cell-util${layout.selectRight ? ' cg-pinned-right' : ' cg-pinned-left'}`} style={utilityCellStyle('select', layout)} />}
+      {layout.dragRight && <div role="gridcell" className={`cg-cell cg-cell-util${layout.dragRight ? ' cg-pinned-right' : ' cg-pinned-left'}`} style={utilityCellStyle('drag', layout)} />}
       {error && (
         <div className="cg-draft-error" role="alert">
           {error.message}
@@ -341,7 +360,8 @@ export interface ExtrasContext<T> {
 /** Where the draft row goes, or undefined when it is off, the grid is read-only or a server cannot add. */
 export function draftAt<T>(c: ExtrasContext<T>): 'top' | 'bottom' | undefined {
   const { props, state, engine } = c;
-  return props.draftRow && !state.readOnly && !(state.serverSide.enabled && !engine.serverEditing().add) ? props.draftRow : undefined;
+  const draft = props.draftRow;
+  return draft && !state.readOnly && !(state.serverSide.enabled && !engine.serverEditing().add) ? (typeof draft === 'string' ? draft : draft.position) : undefined;
 }
 
 const ADD_COLUMN_WIDTH = 40;
@@ -608,7 +628,8 @@ function draftPiece<T>(c: ExtrasContext<T>): React.ReactNode {
       colStart={c.colStart}
       colEnd={c.colEnd}
       height={c.rowHeight}
-      position={props.draftRow!}
+      position={draftAt(c)!}
+      commitOn={typeof props.draftRow === 'object' ? props.draftRow.commit : undefined}
       defaults={props.draftRowDefaults}
       onCommit={props.onDraftRowCommit}
       t={c.t}

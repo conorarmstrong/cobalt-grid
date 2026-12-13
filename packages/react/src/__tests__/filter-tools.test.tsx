@@ -312,6 +312,29 @@ describe('FilterPills', () => {
     expect(e.getState().grouping.columns).toEqual(['qty', 'name', 'city']);
   });
 
+  it('reorders column pills by the keyboard and by dragging, and moves the column', () => {
+    const e = make();
+    const c = show(<FilterPills engine={e} sections={['columns']} />);
+    const labels = () => qa(c, '[data-column-pill] .cg-pill-label').map((x) => x.textContent);
+    const order = () => e.getState().visibleColumns.map((x) => x.key);
+    expect(labels()).toEqual(['Name', 'Qty', 'City']);
+    key(qa(c, '.cg-pill-label')[0], 'ArrowRight', { altKey: true });
+    expect(order()).toEqual(['qty', 'name', 'city']);
+    expect(labels()).toEqual(['Qty', 'Name', 'City']);
+    expect(q(c, '[role="status"]')?.textContent).toBe('Name moved to place 2');
+    // Without Alt, or past the end, nothing moves
+    key(qa(c, '.cg-pill-label')[0], 'ArrowRight');
+    key(qa(c, '.cg-pill-label')[2], 'ArrowRight', { altKey: true });
+    expect(order()).toEqual(['qty', 'name', 'city']);
+    const pills = qa(c, '[data-column-pill]');
+    const dt = { effectAllowed: '', setData: () => undefined, getData: () => '' };
+    const fire = (el: Element, type: string) => act(() => void el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer: dt })));
+    fire(pills[2], 'dragstart');
+    fire(pills[0], 'dragover');
+    fire(pills[0], 'drop');
+    expect(order()).toEqual(['city', 'qty', 'name']);
+  });
+
   it('has a label for the region and takes its words from localeText', () => {
     const c = show(<FilterPills engine={make()} localeText={{ pillsColumns: 'Spalten' }} sections={['columns']} />);
     expect(q(c, '[role="region"]')?.getAttribute('aria-label')).toBe('Filters, groups and columns');

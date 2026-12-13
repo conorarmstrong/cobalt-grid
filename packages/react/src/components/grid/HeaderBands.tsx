@@ -18,6 +18,7 @@ interface HeaderBandsProps<T> {
   groupNames?: Record<string, string>;
   /** The cells at the start of a header row: the drag and select columns. */
   leading: () => React.ReactNode;
+  trailing: () => React.ReactNode;
 }
 
 /**
@@ -25,7 +26,7 @@ interface HeaderBandsProps<T> {
  * spans the neighbouring columns that share the group. A group of more than one column can be
  * collapsed to its first column.
  */
-export function HeaderBands<T>({ layout, collapsedGroups, ctx, gridId, headerFocus, groupHeaders, groupNames, leading }: HeaderBandsProps<T>) {
+export function HeaderBands<T>({ layout, collapsedGroups, ctx, gridId, headerFocus, groupHeaders, groupNames, leading, trailing }: HeaderBandsProps<T>) {
   const n = layout.columns.length;
   // With `groupHeaders`, the code for icons, your own component, events and renaming loads on first use
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export function HeaderBands<T>({ layout, collapsedGroups, ctx, gridId, headerFoc
         <div
           key={`${b.key}-${b.start}`}
           id={headerCellId(gridId, levelName, b.start)}
+          data-band={`${level}:${b.start}`}
           role="columnheader"
           aria-colindex={b.start + 1}
           aria-colspan={b.span > 1 ? b.span : undefined}
@@ -88,6 +90,7 @@ export function HeaderBands<T>({ layout, collapsedGroups, ctx, gridId, headerFoc
           const lastCi = (right[i + 1] ? right[i + 1].start : n) - 1;
           return renderBand(b, { insetInlineEnd: layout.stickyRight[lastCi] }, ` cg-pinned-right${i === 0 ? ' cg-pinned-right-first' : ''}`);
         })}
+        {trailing()}
       </div>
     );
   }

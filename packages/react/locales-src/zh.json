@@ -565,5 +565,6 @@
   "calToday": "今天",
   "calAllDay": "全天",
   "calRepeats": "重复",
-  "calUnassigned": "未分配"
+  "calUnassigned": "未分配",
+  "pillMoveColumnHint": "Alt and the arrow keys move this column"
 }

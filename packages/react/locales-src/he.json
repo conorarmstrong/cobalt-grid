@@ -565,5 +565,6 @@
   "calToday": "היום",
   "calAllDay": "כל היום",
   "calRepeats": "חוזר",
-  "calUnassigned": "לא משויך"
+  "calUnassigned": "לא משויך",
+  "pillMoveColumnHint": "Alt and the arrow keys move this column"
 }

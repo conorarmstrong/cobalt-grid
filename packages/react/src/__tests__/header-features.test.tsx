@@ -194,3 +194,39 @@ it('offers Rename in the column menu of a renameable column only', async () => {
   await act(async () => {});
   expect(el.querySelector('.cg-header-rename')).not.toBeNull();
 });
+
+it('a double click that renames a column leaves the sort as it was', async () => {
+  const { el, api } = await mount([{ key: 'code', title: 'Code', renameable: true }, { key: 'amount', title: 'Amount' }]);
+  act(() => api().engine.setSortModel([{ colKey: 'amount', direction: 'desc' }]));
+  const h = header(el, 'code');
+  act(() => {
+    h.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    h.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    h.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  });
+  expect(api().engine.getState().sortModel).toEqual([{ colKey: 'amount', direction: 'desc' }]);
+  expect(el.querySelector('.cg-header-rename')).not.toBeNull();
+});
+
+it('a double click on an unsorted renameable column leaves it unsorted', async () => {
+  const { el, api } = await mount([{ key: 'code', title: 'Code', renameable: true }]);
+  const h = header(el, 'code');
+  act(() => {
+    h.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    h.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    h.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  });
+  expect(api().engine.getState().sortModel).toEqual([]);
+});
+
+it('reports a rename from setColumnTitle but not a new title in the columns prop', async () => {
+  const onColumnRenamed = vi.fn();
+  const { api, render } = await mount([{ key: 'code', title: 'Code' }], { onColumnRenamed });
+  act(() => api().engine.setColumnTitle('code', 'Status'));
+  expect(onColumnRenamed).toHaveBeenCalledTimes(1);
+  expect(onColumnRenamed).toHaveBeenCalledWith({ colKey: 'code', title: 'Status', previousTitle: 'Code' });
+  onColumnRenamed.mockClear();
+  const fresh: CobaltGridColumn<Rec>[] = [{ key: 'code', title: 'Other' }];
+  render({ columns: fresh });
+  expect(onColumnRenamed).not.toHaveBeenCalled();
+});

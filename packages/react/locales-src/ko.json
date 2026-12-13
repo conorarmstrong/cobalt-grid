@@ -565,5 +565,6 @@
   "calToday": "오늘",
   "calAllDay": "하루 종일",
   "calRepeats": "반복",
-  "calUnassigned": "할당 안 됨"
+  "calUnassigned": "할당 안 됨",
+  "pillMoveColumnHint": "Alt and the arrow keys move this column"
 }

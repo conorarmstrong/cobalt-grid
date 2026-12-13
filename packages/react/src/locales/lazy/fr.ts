@@ -388,6 +388,7 @@ export const frLazy: Readonly<Record<string, string>> = {
   pillRemove: 'Retirer {name}',
   pillHide: 'Masquer {name}',
   pillMoveHint: 'Alt et les flèches déplacent ce groupe',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: '{name} déplacé à la position {n}',
   pillSearch: 'Recherche : {text}',
   pillExpression: 'Expression',

@@ -565,5 +565,6 @@
   "calToday": "Heute",
   "calAllDay": "Ganztägig",
   "calRepeats": "Wiederholt sich",
-  "calUnassigned": "Nicht zugewiesen"
+  "calUnassigned": "Nicht zugewiesen",
+  "pillMoveColumnHint": "Alt and the arrow keys move this column"
 }

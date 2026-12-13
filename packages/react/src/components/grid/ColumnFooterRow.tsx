@@ -62,8 +62,8 @@ export function ColumnFooterRow<T>({ layout, colStart, colEnd, rows, dataVersion
 
   return (
     <div className="cg-row cg-row-pinned cg-row-footer" role="row" aria-label={t('columnFooter')} style={{ height, width: layout.totalWidth }}>
-      {layout.hasRowDrag && <div role="gridcell" className="cg-cell cg-cell-util cg-pinned-left" style={utilityCellStyle('drag', layout)} />}
-      {layout.hasRowSelect && (
+      {layout.hasRowDrag && !layout.dragRight && <div role="gridcell" className="cg-cell cg-cell-util cg-pinned-left" style={utilityCellStyle('drag', layout)} />}
+      {layout.hasRowSelect && !layout.selectRight && (
         <div
           role="gridcell"
           className="cg-cell cg-cell-util cg-pinned-left"
@@ -82,6 +82,8 @@ export function ColumnFooterRow<T>({ layout, colStart, colEnd, rows, dataVersion
         {center}
       </div>
       {right}
+      {layout.selectRight && <div role="gridcell" className={`cg-cell cg-cell-util${layout.selectRight ? ' cg-pinned-right' : ' cg-pinned-left'}`} style={utilityCellStyle('select', layout)} />}
+      {layout.dragRight && <div role="gridcell" className={`cg-cell cg-cell-util${layout.dragRight ? ' cg-pinned-right' : ' cg-pinned-left'}`} style={utilityCellStyle('drag', layout)} />}
     </div>
   );
 }

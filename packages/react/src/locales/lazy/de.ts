@@ -388,6 +388,7 @@ export const deLazy: Readonly<Record<string, string>> = {
   pillRemove: '{name} entfernen',
   pillHide: '{name} ausblenden',
   pillMoveHint: 'Alt und die Pfeiltasten verschieben diese Gruppe',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: '{name} an Position {n} verschoben',
   pillSearch: 'Suche: {text}',
   pillExpression: 'Ausdruck',

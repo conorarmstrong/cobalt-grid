@@ -388,6 +388,7 @@ export const zhLazy: Readonly<Record<string, string>> = {
   pillRemove: '移除 {name}',
   pillHide: '隐藏 {name}',
   pillMoveHint: '按 Alt 和方向键移动此分组',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: '{name} 已移至第 {n} 位',
   pillSearch: '搜索：{text}',
   pillExpression: '表达式',

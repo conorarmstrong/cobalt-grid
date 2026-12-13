@@ -388,6 +388,7 @@ export const heLazy: Readonly<Record<string, string>> = {
   pillRemove: 'הסרת {name}',
   pillHide: 'הסתרת {name}',
   pillMoveHint: 'Alt וחצים מזיזים את הקבוצה הזאת',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: '{name} הועברה למקום {n}',
   pillSearch: 'חיפוש: {text}',
   pillExpression: 'ביטוי',

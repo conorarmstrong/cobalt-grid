@@ -388,6 +388,7 @@ export const itLazy: Readonly<Record<string, string>> = {
   pillRemove: 'Rimuovi {name}',
   pillHide: 'Nascondi {name}',
   pillMoveHint: 'Alt e i tasti freccia spostano questo gruppo',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: '{name} spostato in posizione {n}',
   pillSearch: 'Cerca: {text}',
   pillExpression: 'Espressione',

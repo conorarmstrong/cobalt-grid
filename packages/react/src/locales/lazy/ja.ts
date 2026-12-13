@@ -388,6 +388,7 @@ export const jaLazy: Readonly<Record<string, string>> = {
   pillRemove: '{name} を削除',
   pillHide: '{name} を非表示',
   pillMoveHint: 'Alt と矢印キーでこのグループを移動',
+  pillMoveColumnHint: 'Alt and the arrow keys move this column',
   pillMoved: '{name} を {n} 番目に移動しました',
   pillSearch: '検索: {text}',
   pillExpression: '式',

@@ -565,5 +565,6 @@
   "calToday": "Сегодня",
   "calAllDay": "Весь день",
   "calRepeats": "Повторяется",
-  "calUnassigned": "Не назначено"
+  "calUnassigned": "Не назначено",
+  "pillMoveColumnHint": "Alt and the arrow keys move this column"
 }

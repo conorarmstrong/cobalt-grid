@@ -1416,11 +1416,23 @@ export interface SerializedGridState {
   columnTotals?: Record<ColumnKey, AggregationFnName | null>;
   /** Titles the user typed for `renameable` columns, by column. See `setColumnTitle`. */
   columnTitles?: Record<ColumnKey, string>;
+  /** Pinned area widths the user set, and whether an area is collapsed. Absent when none is. See `setPinnedAreas`. */
+  pinnedAreas?: PinnedAreas;
   /** Columns users added, duplicated and removed. Absent when there are none. See `addColumn`. */
   columnEdits?: ColumnEdits;
   /** Row ids hidden without a filter. Absent when none are hidden. */
   hiddenRowIds?: RowId[];
 }
+
+/** The width the user gave a pinned area, and whether they collapsed it. See `setPinnedAreas`. */
+export interface PinnedAreaSetting {
+  /** Pixels. `null` leaves the width to `pinnedMaxWidth`. */
+  width: number | null;
+  collapsed: boolean;
+}
+
+/** The settings of the left and right pinned areas. A side that is left out has none. */
+export type PinnedAreas = { left?: PinnedAreaSetting; right?: PinnedAreaSetting };
 
 export interface GridState<T = Record<string, unknown>> {
   rawRows: GridRow<T>[];

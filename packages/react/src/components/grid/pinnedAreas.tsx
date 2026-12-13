@@ -1,5 +1,5 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
-import type { GridState } from '@cobalt-grid/core';
+import React, { useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { groupBands, type ColumnDef, type GridEngine, type GridState } from '@cobalt-grid/core';
 import type { ColumnLayout } from './layout.js';
 import type { Translate } from './locale.js';
 
@@ -25,26 +25,46 @@ const quote = (v: string) => `"${v.replace(/["\\]/g, '\\$&')}"`;
  * and cut to the area's window, and the centre is pulled over the part of the area that is out of sight. All of it is
  * CSS, so scrolling the area changes one variable on the grid and nothing is drawn again.
  */
-function pinnedAreaCss<T>(scope: string, layout: ColumnLayout<T>): string {
+function pinnedAreaCss<T>(scope: string, layout: ColumnLayout<T>, rtl: boolean): string {
   const { leading, leftWidth, rightWidth, columns } = layout;
   const { left: leftOverflow, right: rightOverflow } = pinnedOverflow(layout);
   const root = `[data-cg-pin=${quote(scope)}]`;
+  // The clip is in physical sides and the shift is physical, so a right-to-left grid mirrors both
+  const mirror = rtl ? -1 : 1;
+  const clip = (end: string, start: string) => (rtl ? `clip-path:inset(0 ${start} 0 ${end})` : `clip-path:inset(0 ${end} 0 ${start})`);
   let css = '';
-  const cell = (ci: number, rule: string) => {
-    css += `${root} .cg-pinned-${ci < layout.leftCount ? 'left' : 'right'}[data-ci="${ci}"],${root} .cg-header-cell[data-col-key=${quote(columns[ci].key)}]{${rule}}`;
+  const rule = (selector: string, side: 'l' | 'r', from: number, width: number) => {
+    // `from` is how far the cell starts from its area's outer edge, and `width` how wide it is
+    if (side === 'l') {
+      const to = from + width - leftWidth;
+      css += `${selector}{transform:translateX(calc(var(--cg-pin-l,0)*${-mirror}px));${clip(`max(0px,calc(${to}px - var(--cg-pin-l,0)*1px))`, `max(0px,calc(var(--cg-pin-l,0)*1px - ${from}px))`)}}`;
+    } else {
+      css += `${selector}{transform:translateX(calc(var(--cg-pin-r,0)*${mirror}px));${clip(`max(0px,calc(var(--cg-pin-r,0)*1px - ${from}px))`, `max(0px,calc(${from + width - rightWidth}px - var(--cg-pin-r,0)*1px))`)}}`;
+    }
+  };
+  const cell = (ci: number, side: 'l' | 'r', from: number) => {
+    const zone = side === 'l' ? 'left' : 'right';
+    rule(`${root} .cg-pinned-${zone}[data-ci="${ci}"],${root} .cg-header-cell[data-col-key=${quote(columns[ci].key)}]`, side, from, layout.widths[ci]);
+  };
+  // A group header over pinned columns moves and is cut with them
+  const zoneOf = (ci: number) => (ci < layout.leftCount ? 0 : ci >= layout.centerEnd ? 2 : 1);
+  const bandRules = (side: 'l' | 'r') => {
+    for (let level = 0; level < layout.bandRows; level++) {
+      for (const b of groupBands(columns as ColumnDef<T>[], level, zoneOf)) {
+        const last = b.start + b.span - 1;
+        if (side === 'l' ? last >= layout.leftCount : b.start < layout.centerEnd) continue;
+        const width = layout.widths.slice(b.start, last + 1).reduce((x, y) => x + y, 0);
+        rule(`${root} .cg-header-band[data-band="${level}:${b.start}"]`, side, side === 'l' ? layout.stickyLeft[b.start] - leading : layout.stickyRight[last] - layout.trailing, width);
+      }
+    }
   };
   if (leftOverflow > 0) {
-    for (let ci = 0; ci < layout.leftCount; ci++) {
-      const from = layout.stickyLeft[ci] - leading;
-      const to = from + layout.widths[ci] - leftWidth;
-      cell(ci, `transform:translateX(calc(var(--cg-pin-l,0)*-1px));clip-path:inset(0 max(0px,calc(${to}px - var(--cg-pin-l,0)*1px)) 0 max(0px,calc(var(--cg-pin-l,0)*1px - ${from}px)))`);
-    }
+    for (let ci = 0; ci < layout.leftCount; ci++) cell(ci, 'l', layout.stickyLeft[ci] - leading);
+    bandRules('l');
   }
   if (rightOverflow > 0) {
-    for (let ci = layout.centerEnd; ci < columns.length; ci++) {
-      const near = layout.stickyRight[ci];
-      cell(ci, `transform:translateX(calc(var(--cg-pin-r,0)*1px));clip-path:inset(0 max(0px,calc(var(--cg-pin-r,0)*1px - ${near}px)) 0 max(0px,calc(${near + layout.widths[ci] - rightWidth}px - var(--cg-pin-r,0)*1px)))`);
-    }
+    for (let ci = layout.centerEnd; ci < columns.length; ci++) cell(ci, 'r', layout.stickyRight[ci] - layout.trailing);
+    bandRules('r');
   }
   if (leftOverflow > 0 || rightOverflow > 0) css += `${root} .cg-center{margin-inline-start:-${leftOverflow}px;margin-inline-end:-${rightOverflow}px}`;
   return css;
@@ -68,25 +88,28 @@ export function usePinnedAreas<T>({
   layout,
   state,
   max,
+  rtl = false,
   onChange,
 }: {
-  engine: object;
+  engine: GridEngine<T>;
   rootRef: React.RefObject<HTMLElement | null>;
   layout: ColumnLayout<T>;
   state: GridState<T>;
   /** The `pinnedMaxWidth` prop, as one number for both areas or one for each */
   max: number | { left?: number; right?: number } | undefined;
+  /** The grid reads right to left */
+  rtl?: boolean;
   onChange?: (event: { side: PinnedSide; width: number | null; collapsed: boolean }) => void;
 }) {
   const scope = useId();
-  const [areas, setAreas] = useState<{ left?: PinnedAreaState; right?: PinnedAreaState }>({});
-  const live = useRef({ areas, onChange });
-  live.current = { areas, onChange };
+  // The engine holds the widths, so `serializeState` saves them and `restoreState` brings them back
+  const areas = useSyncExternalStore(engine.subscribe.bind(engine), () => engine.getPinnedAreas(), () => engine.getPinnedAreas());
+  const live = useRef({ onChange });
+  live.current = { onChange };
   const change = (side: PinnedSide, c: Partial<PinnedAreaState>) => {
-    const now = live.current.areas[side];
+    const now = engine.getPinnedAreas()[side];
     const next = { width: c.width !== undefined ? c.width : (now?.width ?? null), collapsed: c.collapsed ?? now?.collapsed ?? false };
-    live.current.areas = { ...live.current.areas, [side]: next };
-    setAreas(live.current.areas);
+    engine.setPinnedAreas({ ...engine.getPinnedAreas(), [side]: next });
     live.current.onChange?.({ side, ...next });
   };
   const changeRef = useRef(change);
@@ -127,7 +150,7 @@ export function usePinnedAreas<T>({
       const target = e.target as Element | null;
       const side = target?.closest('.cg-pinned-left') ? 'l' : target?.closest('.cg-pinned-right') ? 'r' : null;
       if (!side || !(side === 'l' ? over.left : over.right)) return;
-      const dx = e.deltaX || (e.shiftKey ? e.deltaY : 0);
+      const dx = (e.deltaX || (e.shiftKey ? e.deltaY : 0)) * (rtl ? -1 : 1);
       if (!dx) return;
       const before = at.current[side];
       set(side, before + (side === 'l' ? dx : -dx));
@@ -136,7 +159,7 @@ export function usePinnedAreas<T>({
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rootRef, layout]);
+  }, [rootRef, layout, rtl]);
 
   // Bring the active cell into the window of its area
   const col = state.activeCell?.colIndex ?? -1;
@@ -146,14 +169,14 @@ export function usePinnedAreas<T>({
       if (from < at.current.l) set('l', from);
       else if (from + layout.widths[col] > at.current.l + layout.leftWidth) set('l', from + layout.widths[col] - layout.leftWidth);
     } else if (col >= layout.centerEnd && over.right > 0) {
-      const near = layout.stickyRight[col];
+      const near = layout.stickyRight[col] - layout.trailing;
       if (near < at.current.r) set('r', near);
       else if (near + layout.widths[col] > at.current.r + layout.rightWidth) set('r', near + layout.widths[col] - layout.rightWidth);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [col]);
 
-  return { caps, css: pinnedAreaCss(scope, layout), areas, change };
+  return { caps, css: pinnedAreaCss(scope, layout, rtl), areas, change };
 }
 
 /**
@@ -167,26 +190,29 @@ export function PinnedSplitter({
   total,
   height,
   collapsed,
+  rtl = false,
   t,
   onChange,
 }: {
   side: PinnedSide;
   /** The width the area takes now */
   size: number;
-  /** The width of what comes before the area: the row number and checkbox columns on the left, nothing on the right */
+  /** The width of what comes before the area: the row number and checkbox columns on the left, the end edge columns on the right */
   offset: number;
   /** The most the area can show: all of its columns */
   total: number;
   height: number;
   collapsed: boolean;
+  rtl?: boolean;
   t: Translate;
   onChange: (change: Partial<PinnedAreaState>) => void;
 }) {
-  const sign = side === 'left' ? 1 : -1;
+  // Along the screen, a start area grows toward the end edge. Right to left turns that around.
+  const sign = (side === 'left' ? 1 : -1) * (rtl ? -1 : 1);
   const start = useRef<{ x: number; width: number } | null>(null);
   const clamp = (w: number) => Math.round(Math.max(0, Math.min(total, w)));
   // The handle keeps its place while the grid scrolls sideways
-  const place: React.CSSProperties = side === 'left' ? { insetInlineStart: offset + size } : { insetInlineEnd: size, marginInlineStart: 'auto', marginInlineEnd: 0 };
+  const place: React.CSSProperties = side === 'left' ? { insetInlineStart: offset + size } : { insetInlineEnd: offset + size, marginInlineStart: 'auto', marginInlineEnd: 0 };
   return (
     <div className="cg-pin-splitter-anchor" style={place}>
       <div
