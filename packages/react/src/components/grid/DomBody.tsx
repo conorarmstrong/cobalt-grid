@@ -304,6 +304,8 @@ export interface BodyBridge<T> {
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
   /** Counts up when a renderer the cells run changed identity, so they run again */
   rev: number;
+  /** Counts up when the grid's read-only state, translation, locale or tree setting changed, so the cells that read them run again */
+  ctxRev: number;
   /** Counts up when an editor has to draw again */
   editTick: number;
 }
@@ -530,7 +532,7 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
   const state = engine.getState();
   const layout = options.layout as ColumnLayout<T>;
   const renderCell = p.rowCtx.renderCell;
-  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: 0, editTick: 0, engine };
+  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: 0, ctxRev: 0, editTick: 0, engine };
   // The first draw is the one the React body makes before it has measured: the starting size, at the top, with the header's starting height
   const width = options.initialSize?.width ?? 960;
   const body = Math.max(0, (options.initialSize?.height ?? 420) - (options.hideHeader ? 0 : 40));

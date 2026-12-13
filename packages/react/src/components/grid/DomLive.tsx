@@ -120,6 +120,8 @@ interface CellViewProps<T> {
   mrev: number;
   prev: number;
   bridgeRev: number;
+  /** Counts up when the context the cells read changed */
+  ctxRev: number;
   tick: number;
   /** The app's mark for the expand button in this cell's wrap */
   icon?: React.ReactNode;
@@ -174,6 +176,7 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
         mrev={s.modelRev}
         prev={s.paramsRev}
         bridgeRev={bridge.rev}
+        ctxRev={bridge.ctxRev}
         tick={s.kind === 'editor' ? bridge.editTick : 0}
         icon={inCell && s.model.ci === 0 && sr.icon ? <ExpandIcon icon={sr.icon} rowCtx={bridge.rowCtx} /> : undefined}
       />
@@ -311,7 +314,11 @@ export function LiveViewport<T>(p: DomViewportProps<T>) {
     };
   }, []);
 
-  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: rev.current.n, editTick: p.editTick };
+  // The row context is one object that changes in place, so the cells that read it run again when what they read changed
+  const { readOnly, t, locale, treeEnabled } = p.rowCtx;
+  const ctx = useRef({ readOnly, t, locale, treeEnabled, n: 0 });
+  if (ctx.current.readOnly !== readOnly || ctx.current.t !== t || ctx.current.locale !== locale || ctx.current.treeEnabled !== treeEnabled) ctx.current = { readOnly, t, locale, treeEnabled, n: ctx.current.n + 1 };
+  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: rev.current.n, ctxRev: ctx.current.n, editTick: p.editTick };
   const fwd = (type: DomEventType, legacy?: (e: never) => void) => (e: React.SyntheticEvent) => {
     viewRef.current?.dispatch(type, e.nativeEvent);
     legacy?.(e as never);
