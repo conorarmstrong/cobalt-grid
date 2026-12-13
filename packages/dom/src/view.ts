@@ -918,6 +918,13 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       // A grid that came to need a feature has it added. The ones it needs are installed on the next frame.
       if (next.features && next.features !== input.features) {
         input.features = next.features;
+        // A feature that is no longer asked for is let go
+        for (const [id, h] of installed) {
+          if (next.features.some((f) => f.id === id)) continue;
+          h.dispose?.();
+          installed.delete(id);
+          featureState.loading.delete(id);
+        }
         rebuildHooks();
         mask |= Dirty.FEATURES | Dirty.DATA | Dirty.COLUMNS | Dirty.ROWS;
       }
@@ -1029,7 +1036,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       for (const rec of pool.values()) late.slow?.releaseSlots(rec, slots);
       for (const rec of pinnedPool.values()) late.slow?.releaseSlots(rec, slots);
       slots?.flush();
-      for (const h of hooks) h.dispose?.();
+      for (const h of installed.values()) h.dispose?.();
       pool.clear();
       pinnedPool.clear();
       subscribers.clear();

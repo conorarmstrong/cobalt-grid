@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { createGridView } from '../view.js';
 import type { GridViewInput } from '../contracts/view.js';
+import type { RenderFeature } from '../contracts/feature.js';
 import { defaultViewOptions, fakeEngine, testEnv } from '../testing/index.js';
 
 type Rec = Record<string, unknown>;
@@ -105,5 +106,22 @@ describe('review 2: dom', () => {
     expect(m.host.getAttribute('aria-activedescendant')).toBeNull();
     m.engine.setActiveCell({ rowIndex: 1, colIndex: 1 });
     expect(m.host.getAttribute('aria-activedescendant')).toBe('gid-active');
+  });
+
+  it('10: a feature that leaves the list is disposed, and destroy disposes the rest', () => {
+    const disposeA = vi.fn();
+    const disposeB = vi.fn();
+    const feat = (id: string, dispose: () => void): RenderFeature<Rec> => ({ id, part: id, cssParts: [], needed: () => true, deps: 0 as never, install: () => ({ dispose }) });
+    const a = feat('a', disposeA);
+    const b = feat('b', disposeB);
+    const m = mount({ input: { features: [a, b] } });
+    m.view.flush();
+    m.view.update({ features: [b] });
+    m.view.flush();
+    expect(disposeA).toHaveBeenCalledTimes(1);
+    expect(disposeB).not.toHaveBeenCalled();
+    m.view.destroy();
+    expect(disposeB).toHaveBeenCalledTimes(1);
+    expect(disposeA).toHaveBeenCalledTimes(1);
   });
 });
