@@ -1812,7 +1812,7 @@ These are functions of an engine, exported from `@cobalt-grid/core`. They are no
 | `setPivotLayouts(engine, layouts)` | Replaces the saved layouts with these, for example ones you stored. Returns a `RestoreReport` for entries that are not objects. |
 | `onPivotChanged(engine, listener)` | Calls `listener` with a `PivotChangedEvent` after the pivot settings change by any means, such as `setPivot`, `setPivotLayout` or `restoreState` (`type: 'config'`), and after a layout is saved, deleted or replaced (`type: 'layouts'`). `pivot` holds the settings now and `layouts` the names. Returns a function that stops listening. A listener that throws does not stop the others or undo the change. |
 
-The saved layouts belong to the engine and are not part of `serializeState`, so `persistState` does not keep them. Keep them with `getPivotLayouts` and `setPivotLayouts`. The pivot panel has a saved layouts list that uses them.
+`restoreState` reads a date part such as `when::year` as a field of its column, and keeps `layout`, `grandTotalRow`, `grandTotalColumn`, `filterColumns` and `heatMap` as given, without checking their values. The saved layouts belong to the engine and are not part of `serializeState`, so `persistState` does not keep them. Keep them with `getPivotLayouts` and `setPivotLayouts`. The pivot panel has a saved layouts list that uses them.
 
 #### Records behind a cell, tree map and Excel export
 
