@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { CellRange, GridRow, RowId } from '@cobalt-grid/core';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import type { PreviewChange } from '../../hooks/useCobaltGrid.js';
@@ -41,19 +40,4 @@ export interface PendingPreview {
   changes: PreviewChange[];
   apply: () => void;
   cancel?: () => void;
-}
-
-export interface SelectionExtras {
-  /** Highlights added with `api.addRangeHighlight` */
-  added: RangeHighlight[];
-  /** The range of the last copy or cut, while `copyOutline` draws it */
-  copied: CellRange | null;
-  preview: PendingPreview | null;
-}
-
-const NONE: SelectionExtras = { added: [], copied: null, preview: null };
-
-/** The state of the opt-in selection features. They are drawn by a lazy part, so this stays small. */
-export function useSelectionExtras() {
-  return useState<SelectionExtras>(NONE);
 }

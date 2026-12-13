@@ -239,12 +239,12 @@ describe('paste modes (7.234)', () => {
     expect(data(m, 1).name).toBe('Alice');
   });
 
-  it('insert is refused where rows cannot be added', async () => {
+  it('insert skips the rows where rows cannot be added', async () => {
     const onPasteResult = vi.fn();
     const m = await mount({ pasteMode: 'insert', grouping: { columns: ['note'] }, onPasteResult });
     select(m, 1, 0);
     clip(viewport(m), 'paste', { 'text/plain': 'Dan\t40' });
-    expect(onPasteResult).toHaveBeenCalledWith(expect.objectContaining({ applied: 0, refused: expect.any(String) }));
+    expect(onPasteResult).toHaveBeenCalledWith(expect.objectContaining({ applied: 0, skipped: 2 }));
     expect(state(m).rawRows).toHaveLength(3);
   });
 
@@ -396,8 +396,8 @@ describe('pasteMatrixAt options', () => {
     let seen: PreviewChange[] = [];
     r.current.pasteMatrixAt(0, 1, [['5'], ['6']], { preview: (c) => (seen = c) });
     expect(seen).toEqual([
-      { rowIndex: 0, colIndex: 1, rowId: 1, colKey: 'qty', before: 10, after: 5 },
-      { rowIndex: 1, colIndex: 1, rowId: 2, colKey: 'qty', before: 20, after: 6 },
+      { rowIndex: 0, colIndex: 1, colKey: 'qty', before: 10, after: 5 },
+      { rowIndex: 1, colIndex: 1, colKey: 'qty', before: 20, after: 6 },
     ]);
     expect(r.current.engine.getRowById(1)?.data.qty).toBe(10);
   });
@@ -412,11 +412,11 @@ describe('pasteMatrixAt options', () => {
     expect([1, 2, 3].map((id) => r.current.engine.getRowById(id)?.data.qty)).toEqual([7, 20, 5]);
   });
 
-  it('insert reports a new row without an id in a preview', () => {
+  it('addRows reports a row past the last one in a preview', () => {
     const r = hook();
     let seen: PreviewChange[] = [];
-    r.current.pasteMatrixAt(0, 0, [['Dan']], { insert: true, preview: (c) => (seen = c) });
-    expect(seen).toEqual([{ rowIndex: 3, colIndex: 0, rowId: undefined, colKey: 'name', before: undefined, after: 'Dan' }]);
+    r.current.pasteMatrixAt(3, 0, [['Dan']], { addRows: true, preview: (c) => (seen = c) });
+    expect(seen).toEqual([{ rowIndex: 3, colIndex: 0, colKey: 'name', before: undefined, after: 'Dan' }]);
     expect(r.current.engine.getState().rawRows).toHaveLength(3);
   });
 });

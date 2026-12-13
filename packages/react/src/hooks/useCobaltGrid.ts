@@ -102,12 +102,10 @@ export interface PasteResult {
 export interface PreviewChange {
   rowIndex: number;
   colIndex: number;
-  /** Absent for a row a paste would add */
-  rowId?: RowId;
   colKey: string;
-  /** The cell now. Absent for a row a paste would add. */
+  /** The cell now. Absent for a row a paste would add, which has a `rowIndex` past the last row on show. */
   before: unknown;
-  /** What the cell would hold */
+  /** What the cell would hold, before the column reads it */
   after: unknown;
 }
 
@@ -115,15 +113,19 @@ export interface PreviewChange {
 export interface PasteOptions {
   /** The row each pasted row goes to, as an index into the rows on show. -1 skips that row. Without it the rows go in order from the start row. */
   rowIndexes?: number[];
-  /** Adds every pasted row as a new row, as `pasteAddsRows` does for the rows past the end */
-  insert?: boolean;
+  /** Adds rows for the pasted rows that run past the last row on show, as `pasteAddsRows` does, even when that is off */
+  addRows?: boolean;
   /** Called with the cells that would change. Nothing is written. */
   preview?: (changes: PreviewChange[]) => void;
 }
 
-function previewOf<T>(e: PendingCellEdit<T> & { rowIndex: number; colIndex: number; draft?: number }, after: unknown): PreviewChange {
-  return { rowIndex: e.rowIndex, colIndex: e.colIndex, rowId: e.draft === undefined ? e.row.id : undefined, colKey: e.col.key, before: e.before, after };
-}
+const previewOf = <T>(e: PendingCellEdit<T> & { rowIndex: number; colIndex: number }): PreviewChange => ({
+  rowIndex: e.rowIndex,
+  colIndex: e.colIndex,
+  colKey: e.col.key,
+  before: e.before,
+  after: e.value,
+});
 
 /** What `commitCellEdit` did. `blocked` and `reverted` carry the reason, from `invalidEdits`. */
 export type EditOutcome =
@@ -951,7 +953,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         pending.push({ row, col, before, value: item.value, rowIndex: item.rowIndex, colIndex: item.colIndex });
       }
       if (preview) {
-        preview(pending.map((e) => previewOf(e, bindEntry(e.value, e.col))));
+        preview(pending.map(previewOf));
         return result;
       }
       const gated = gateCellChanges(pending, 'fill');
@@ -1064,13 +1066,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const pending: (PendingCellEdit<T> & { draft?: number; rowIndex: number; colIndex: number })[] = [];
       const result: PasteResult = { applied: 0, skipped: 0, unparsed: 0 };
       const process = processPasteRef.current;
-      const { rowIndexes, insert, preview } = paste;
-      const adds = pasteAddsRef.current || insert;
+      const { rowIndexes, preview } = paste;
+      const adds = pasteAddsRef.current || paste.addRows;
       const mayAdd = !!adds && !s.readOnly && canPasteAddRows(s);
-      if (insert && !mayAdd) {
-        const total = matrix.reduce((n, cells) => n + cells.length, 0);
-        return { applied: 0, skipped: total, unparsed: 0, refused: 'rows cannot be added to this view' };
-      }
       // Rows the paste adds, as drafts that fill up cell by cell
       const drafts: GridRow<T>[] = [];
 
@@ -1084,7 +1082,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       };
 
       matrix.forEach((rowCells, dr) => {
-        const at = rowIndexes ? (rowIndexes[dr] ?? -1) : startRowIndex + dr + (insert ? s.visibleRows.length - startRowIndex : 0);
+        const at = rowIndexes ? rowIndexes[dr] : startRowIndex + dr;
         let row: GridRow<T> | undefined = s.visibleRows[at];
         const newIndex = at - s.visibleRows.length;
         if (!row && mayAdd && newIndex >= 0) {
@@ -1115,7 +1113,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         });
       });
       if (preview) {
-        preview(pending.map((e) => previewOf(e, bindEntry(e.value, e.col))));
+        preview(pending.map(previewOf));
         return result;
       }
       const gated = gateCellChanges(pending, 'paste');

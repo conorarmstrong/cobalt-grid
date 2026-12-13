@@ -3,7 +3,7 @@ import { getCellValue, type CellRange, type GridRow, type GridState, type RowId 
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import type { PasteOptions, PasteResult, PreviewChange } from '../../hooks/useCobaltGrid.js';
 import type { Translate } from './locale.js';
-import type { BulkAction, BulkActionName, PasteMode, PendingPreview, RangeHighlight, SelectionExtras } from './selectionExtras.js';
+import type { BulkAction, BulkActionName, PasteMode, PendingPreview, RangeHighlight } from './selectionExtras.js';
 
 // What `selectionToolsPart` in `lazyParts.ts` loads, the first time one of the opt-in selection features is used:
 // range highlights, the copy outline, the paste preview, the bulk bar and the paste modes.
@@ -64,7 +64,7 @@ export function buildMarks<T>(
   }
   if (changes) {
     for (const c of changes.slice(0, MAX_PREVIEW_MARKS)) {
-      if (c.rowId !== undefined && c.rowIndex < s.visibleRows.length) marks.push({ r0: c.rowIndex, r1: c.rowIndex, c0: c.colIndex, c1: c.colIndex, kind: 'p', color: '', label: '' });
+      if (c.rowIndex < s.visibleRows.length) marks.push({ r0: c.rowIndex, r1: c.rowIndex, c0: c.colIndex, c1: c.colIndex, kind: 'p', color: '', label: '' });
     }
   }
   return marks;
@@ -148,40 +148,97 @@ export interface PasteHost<T> {
   state: () => GridState<T>;
   pasteKey: string | undefined;
   preview: boolean;
-  ask: (changes: PreviewChange[], apply: () => void, cancel?: () => void) => void;
   /** Reports what a paste did */
   report: (result: PasteResult) => void;
 }
 
-/** Pastes `matrix` at the start of `rect` in a mode, and asks first when `preview` is on. */
-export function pasteWith<T>(h: PasteHost<T>, rect: { r0: number; c0: number }, matrix: string[][], mode: PasteMode): void {
-  const options: PasteOptions = {};
-  if (mode === 'insert') options.insert = true;
-  else if (mode === 'update') {
-    const s = h.state();
-    const key = h.pasteKey === undefined ? rect.c0 : s.visibleColumns.findIndex((c) => c.key === h.pasteKey);
-    options.rowIndexes = matchRows(s, matrix, key, rect.c0);
-  }
-  const apply = () => h.report(h.pasteMatrixAt(rect.r0, rect.c0, matrix, options));
-  if (!h.preview) return apply();
-  let changes: PreviewChange[] = [];
-  h.pasteMatrixAt(rect.r0, rect.c0, matrix, { ...options, preview: (c) => (changes = c) });
-  if (changes.length === 0) apply();
-  else h.ask(changes, apply);
+/** The state of the opt-in selection features of one grid. The grid draws again when it calls `tick`. */
+export function createStore<T>(tick: () => void) {
+  let added: RangeHighlight[] = [];
+  let copied: CellRange | null = null;
+  let preview: PendingPreview | null = null;
+  let marks: Mark[] = [];
+  let seen: unknown[] = [];
+
+  const store = {
+    get preview() {
+      return preview;
+    },
+    /** Adds, replaces, removes or clears the highlights that the API made */
+    highlight(op: 'add' | 'remove' | 'clear', arg?: RangeHighlight | string) {
+      added = op === 'clear' ? [] : op === 'remove' ? added.filter((h) => h.id !== arg) : [...added.filter((h) => h.id !== (arg as RangeHighlight).id), arg as RangeHighlight];
+      tick();
+    },
+    copy(range: CellRange) {
+      copied = range;
+      tick();
+    },
+    clearCopy() {
+      if (!copied) return;
+      copied = null;
+      tick();
+    },
+    /** Holds a paste or fill for the user to confirm */
+    ask(changes: PreviewChange[], apply: () => void, cancel?: () => void) {
+      copied = null;
+      preview = { changes, apply, cancel };
+      tick();
+    },
+    done(apply: boolean) {
+      const pending = preview;
+      preview = null;
+      tick();
+      if (apply) pending?.apply();
+      else pending?.cancel?.();
+    },
+    /** The boxes to draw now. Worked out again only when something they come from changed. */
+    marks(s: GridState<T>, highlights: readonly RangeHighlight[] | undefined): readonly Mark[] {
+      const now = [highlights, added, copied, preview, s.visibleRows, s.visibleColumns];
+      if (now.some((v, i) => v !== seen[i])) {
+        seen = now;
+        marks = buildMarks(s, [...(highlights ?? []), ...added], copied, preview?.changes);
+      }
+      return marks;
+    },
+    /** What one row draws, for the boxes of the last call to `marks` */
+    rowMarks: (rowIndex: number) => (marks.length > 0 ? rowMarks(marks, rowIndex) : undefined),
+    /** Pastes `matrix` at the start of `rect` in a mode, and asks first when `preview` is on */
+    paste(h: PasteHost<T>, rect: { r0: number; c0: number }, matrix: string[][], mode?: PasteMode) {
+      const options: PasteOptions = {};
+      let row = rect.r0;
+      if (mode === 'insert') {
+        options.addRows = true;
+        row = h.state().visibleRows.length;
+      } else if (mode === 'update') {
+        const state = h.state();
+        const key = h.pasteKey === undefined ? rect.c0 : state.visibleColumns.findIndex((c) => c.key === h.pasteKey);
+        options.rowIndexes = matchRows(state, matrix, key, rect.c0);
+      }
+      const apply = () => h.report(h.pasteMatrixAt(row, rect.c0, matrix, options));
+      if (!h.preview) return apply();
+      let changes: PreviewChange[] = [];
+      h.pasteMatrixAt(row, rect.c0, matrix, { ...options, preview: (c) => (changes = c) });
+      if (changes.length === 0) apply();
+      else store.ask(changes, apply);
+    },
+    /** Runs a fill, or asks first when `preview` is on. `revert` runs if the user declines. */
+    fill(
+      preview: boolean,
+      dry: (preview: (changes: PreviewChange[]) => void) => PasteResult,
+      go: () => void,
+      revert?: () => void
+    ) {
+      if (!preview) return go();
+      let changes: PreviewChange[] = [];
+      dry((c) => (changes = c));
+      if (changes.length === 0) go();
+      else store.ask(changes, go, revert);
+    },
+  };
+  return store;
 }
 
-/** Runs a fill, or asks first when `preview` is on. `revert` runs if the user declines. */
-export function fillWith(
-  h: { preview: boolean; ask: PasteHost<never>['ask']; fill: (preview?: (changes: PreviewChange[]) => void) => PasteResult },
-  go: () => void,
-  revert?: () => void
-): void {
-  if (!h.preview) return go();
-  let changes: PreviewChange[] = [];
-  h.fill((c) => (changes = c));
-  if (changes.length === 0) go();
-  else h.ask(changes, go, revert);
-}
+export type SelectionStore<T> = ReturnType<typeof createStore<T>>;
 
 const SHOWN_CHANGES = 8;
 
@@ -194,10 +251,13 @@ function show(v: unknown): string {
 export function ChangePreview({
   preview,
   titles,
+  rowCount,
   t,
   onDone,
 }: {
   preview: PendingPreview;
+  /** Rows on show. A change past them is in a row the paste adds. */
+  rowCount: number;
   /** Column titles by key */
   titles: ReadonlyMap<string, string>;
   t: Translate;
@@ -242,7 +302,7 @@ export function ChangePreview({
         <tbody>
           {changes.slice(0, SHOWN_CHANGES).map((c, i) => (
             <tr key={i}>
-              <td>{c.rowId === undefined ? '+' : c.rowIndex + 1}</td>
+              <td>{c.rowIndex >= rowCount ? '+' : c.rowIndex + 1}</td>
               <td>{titles.get(c.colKey) ?? c.colKey}</td>
               <td>{show(c.before)}</td>
               <td>{show(c.after)}</td>
@@ -306,41 +366,38 @@ export function BulkBar<T>({
 
 /** The paste preview and the bulk bar. One element for the grid to render, so its own code stays small. */
 export function Overlays<T>({
-  extras,
-  setExtras,
+  store,
   state,
   api,
   bulkActions,
   focus,
   t,
 }: {
-  extras: SelectionExtras;
-  setExtras: React.Dispatch<React.SetStateAction<SelectionExtras>>;
+  store: SelectionStore<T>;
   state: GridState<T>;
   api: CobaltGridApi<T>;
   bulkActions: boolean | readonly (BulkActionName | BulkAction<T>)[] | undefined;
   focus: () => void;
   t: Translate;
 }) {
-  const pending = extras.preview;
+  const pending = store.preview;
+  // The outline goes when the rows change, which a paste, an edit, a sort and a filter all do
+  useEffect(() => store.clearCopy(), [store, state.visibleRows, state.dataVersion]);
   return (
     <>
       {pending && (
         <ChangePreview
           preview={pending}
           titles={new Map(state.visibleColumns.map((c) => [c.key, c.title]))}
+          rowCount={state.visibleRows.length}
           t={t}
           onDone={(apply) => {
-            setExtras((o) => ({ ...o, preview: null }));
             focus();
-            if (apply) pending.apply();
-            else pending.cancel?.();
+            store.done(apply);
           }}
         />
       )}
-      {bulkActions && state.selectedRowIds.size > 0 && (
-        <BulkBar<T> actions={bulkActions === true ? true : bulkActions} rowIds={state.selectedRowIds} api={api} readOnly={state.readOnly} t={t} />
-      )}
+      {bulkActions && state.selectedRowIds.size > 0 && <BulkBar<T> actions={bulkActions} rowIds={state.selectedRowIds} api={api} readOnly={state.readOnly} t={t} />}
     </>
   );
 }
