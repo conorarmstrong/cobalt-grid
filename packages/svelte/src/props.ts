@@ -40,6 +40,10 @@ export interface CobaltGridProps extends Handlers {
   currency?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
   floatingFilters?: boolean;
+  /** Hides the header row. */
+  hideHeader?: boolean;
+  /** A CSP nonce for the element's styles. */
+  nonce?: string;
   rowHeight?: number;
   localeText?: Partial<LocaleText>;
   serverSide?: ServerDataSource<Data>;

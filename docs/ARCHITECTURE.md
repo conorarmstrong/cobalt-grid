@@ -34,6 +34,13 @@ Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [
               \                         /
                v                       v
         +---------------------------------------+
+        | @cobalt-grid/dom                      |
+        | column layout, row scale maths,       |
+        | class names, base stylesheet          |
+        +---------------------------------------+
+                           |
+                           v
+        +---------------------------------------+
         | @cobalt-grid/core                     |
         | GridEngine, data pipeline, virtualiser|
         | formulas, grouping, pivot, tree, SSRM |
@@ -42,7 +49,7 @@ Related pages: [API reference](API.md), [Getting started](GETTING_STARTED.md), [
         +---------------------------------------+
 ```
 
-Core holds every decision about data: what rows are visible, in what order, with what widths. It has no DOM dependency and runs under Node. The two UI packages are thin. They create a `GridEngine`, register `createEnterprisePipelineHook()`, subscribe to it, and turn `GridState` into elements.
+Core holds every decision about data: what rows are visible, in what order, with what widths. It has no DOM dependency and runs under Node. `@cobalt-grid/dom` sits between core and the two UI packages. It has no framework and holds what both draw from: column and zone layout, the row scale maths, the class names and the base stylesheet. The two UI packages are thin. They create a `GridEngine`, register `createEnterprisePipelineHook()`, subscribe to it, and turn `GridState` into elements.
 
 The split has two consequences. Anything the engine can do is available to every front end, and the engine can be tested without a browser. The cost is that the React component and the custom element do not share a renderer, so they drift apart. The custom element has its own virtualised renderer and lacks some of the React grid's features. They are listed in [Not in the element](API.md#not-in-the-element).
 
@@ -333,7 +340,7 @@ With `PdfExportOptions.font` the writer embeds a TrueType font instead. `pdf-fon
 
 These are the places where a choice has a cost you should know about.
 
-- **Two renderers.** The custom element does not share the React renderer. It has its own dependency-free DOM renderer in `packages/web-components/src`, split into modules for the header, the recycled body rows, menus and filters, the pager and selection. It uses the core `GridVirtualizer` for rows and `AxisVirtualizer` for centre columns, so the engine does the layout and the element only draws. Features still have to be built twice, and the element lacks some of the React grid's (see the API reference). Theme values are copied from `cobalt-grid.css` into `theme-vars.ts` and `theme-vars-late.ts`, so a change to a theme must be made in both.
+- **Two renderers.** The custom element does not share the React renderer. It has its own dependency-free DOM renderer in `packages/web-components/src`, split into modules for the header, the recycled body rows, menus and filters, the pager and selection. It uses the core `GridVirtualizer` for rows and `AxisVirtualizer` for centre columns, so the engine does the layout and the element only draws. Features still have to be built twice, and the element lacks some of the React grid's (see the API reference). The layout maths, class names and stylesheet are shared through `@cobalt-grid/dom`. Theme values are generated: `scripts/themes.mjs` writes them from `scripts/theme-tokens.json` into the stylesheet, `theme-vars.ts`, `theme-vars-late.ts` and the React token list, and `npm run check:themes` fails in CI when a file is stale. Change a theme in the JSON table and run `node scripts/themes.mjs`.
 - **Bound formulas.** Stable references need unique row keys and cost a row and column index map each time data changes, built only when a formula is read. Display text for a range shows its two corners, so in a reordered view `A4:A2` can appear, and it still covers the records between the corners in data order. A group row has a key that is not in the data, so a reference to one gives `#REF!`. A whole column binds to the column key only and a whole row to the row key only, so rows added later join a whole column. A reference to another sheet binds the same way, to that sheet's row and column keys, through a resolver the workbook gives each sheet, and is turned back into a position in the other sheet's data order when it is evaluated or exported. A name that is no sheet yet stays text until a sheet takes it. Positional mode is kept for anyone who depends on it.
 - **Controlled state is reconciled after the fact.** The React component builds its engine once. Sort, filters, quick search, grouping, pivot, pagination, column state, selected rows and expanded groups can be controlled when you pass the value and its `onChange` callback. `useControlledGridState` subscribes to the engine. When a controlled slice changes it calls the callback and writes the prop back, so the engine briefly holds the requested value before it is reverted in the same task. React batches both notifications, so the screen never shows the request. Prop changes are compared by value to avoid resetting engine state. The cost is one extra pipeline pass per refused change. A value without a callback is applied on mount and again when it changes by value. Every other option such as `treeData`, `masterDetail`, `maxUndoHistory` and `serverSide` is still initial only, apart from the live ones listed in the API reference.
 - **Whole cache reset on structure changes.** Inserting or removing a row discards cached formula results, because positions in data order move. Value edits stay incremental. Tracking inserts through the graph would avoid the reset but means shifting every key.

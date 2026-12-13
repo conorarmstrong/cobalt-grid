@@ -18,8 +18,12 @@ You need Node 20.19, 22.13, or 24 and later. The browser tests need 22.13 or lat
 | Path | Contents |
 | --- | --- |
 | `packages/core` | The engine. No dependencies, no DOM. |
+| `packages/dom` | The layout maths, class names and base stylesheet that React and the element share. |
 | `packages/react` | The React component, hook, themes and charts. |
 | `packages/web-components` | The `<cobalt-grid>` custom element. |
+| `packages/vue`, `svelte`, `solid`, `preact`, `lit`, `angular` | Typed wrappers over the custom element. |
+| `packages/sync` | The live data client. |
+| `packages/codemod` | The AG Grid and MUI DataGrid converter. |
 | `apps/demos` | The demo site. |
 | `docs` | Guides and references. |
 | `scripts/benchmark.mjs` | Engine benchmarks. |

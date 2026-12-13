@@ -37,11 +37,15 @@ afterEach(() => TestBed.resetTestingModule());
       pagination
       pageSize="10"
       [zoom]="1.5"
+      [rowHeight]="rowHeight()"
+      [hideHeader]="hideHeader()"
+      nonce="abc"
       [masterDetail]="{ enabled: true }"
       [cellTemplates]="{ name: nameCell }"
       [detailTemplate]="detail"
       (cobaltSortChange)="sorts.push($event)"
       (cobaltRowClick)="clicks.push($event)"
+      (cobaltMenuClose)="menuCloses.push($event)"
     />
     <ng-template #nameCell let-value><b class="pill">{{ value }}</b></ng-template>
     <ng-template #detail let-row><i class="more">{{ row.name }}</i></ng-template>
@@ -52,6 +56,9 @@ class HostComponent {
   data = signal<unknown[]>(rows);
   theme = signal('alpine');
   editable = signal(true);
+  rowHeight = signal<number | undefined>(undefined);
+  hideHeader = signal(false);
+  menuCloses: unknown[] = [];
   sorts: Array<{ sortModel: unknown[] }> = [];
   clicks: Array<{ rowId: unknown }> = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
@@ -82,6 +89,28 @@ describe('@cobalt-grid/angular', () => {
     expect(el.rows).toHaveLength(2);
     // The element draws its rows on its own schedule, so wait for them under a busy test run
     await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('Widgets'));
+  });
+
+  it('sets hide-header and nonce, and leaves unset numbers off', async () => {
+    const { fixture, el, host } = await mountHost();
+    expect(el.hasAttribute('hide-header')).toBe(false);
+    host.hideHeader.set(true);
+    fixture.detectChanges();
+    expect(el.hasAttribute('hide-header')).toBe(true);
+    expect(el.getAttribute('nonce')).toBe('abc');
+    expect(el.hasAttribute('row-height')).toBe(false);
+    host.rowHeight.set(40);
+    fixture.detectChanges();
+    expect(el.getAttribute('row-height')).toBe('40');
+    host.rowHeight.set(undefined);
+    fixture.detectChanges();
+    expect(el.hasAttribute('row-height')).toBe(false);
+  });
+
+  it('emits cobaltMenuClose', async () => {
+    const { el, host } = await mountHost();
+    el.dispatchEvent(new CustomEvent('cobalt-menu-close', { detail: {} }));
+    expect(host.menuCloses).toEqual([{}]);
   });
 
   it('updates the element when inputs change', async () => {

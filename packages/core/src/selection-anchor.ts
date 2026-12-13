@@ -5,13 +5,6 @@ interface KeyedColumn {
   key: ColumnKey;
 }
 
-export interface AnchorResult<A> {
-  /** The re-resolved value, or null if it was dropped. */
-  value: A | null;
-  /** True if the value is not the same object that went in. */
-  changed: boolean;
-}
-
 interface Lookup {
   rows: GridRow<unknown>[];
   cols: KeyedColumn[];

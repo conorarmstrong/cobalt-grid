@@ -40,6 +40,18 @@ describe('@cobalt-grid/lit', () => {
     expect(onSort.mock.results[0].value).toHaveLength(1);
   });
 
+  it('types hideHeader and nonce on the element', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    render(html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} .hideHeader=${true} nonce="abc"></cobalt-grid>`, target);
+    const grid = target.querySelector('cobalt-grid')!;
+    const hidden: boolean = grid.hideHeader;
+    expect(hidden).toBe(true);
+    expect(grid.hasAttribute('hide-header')).toBe(true);
+    expect(grid.getAttribute('nonce')).toBe('abc');
+  });
+
   it('litCell draws a template into the cells and litDetail into expanded rows', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

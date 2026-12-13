@@ -252,6 +252,16 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('declares hideHeader and nonce', async () => {
+    const w = mount(CobaltGrid, { props: { columns, rows, hideHeader: true, nonce: 'abc' }, attachTo: document.body });
+    await ready();
+    expect(w.element.hasAttribute('hide-header')).toBe(true);
+    expect(w.element.getAttribute('nonce')).toBe('abc');
+    await w.setProps({ hideHeader: false });
+    expect(w.element.hasAttribute('hide-header')).toBe(false);
+    w.unmount();
+  });
+
   it('declares locale, currency, dir, floatingFilters, rowHeight and localeText', async () => {
     const w = mount(CobaltGrid, {
       props: { columns, rows, locale: 'de-DE', currency: 'EUR', dir: 'rtl', floatingFilters: false, rowHeight: 40, localeText: { undo: 'Zurueck' } },

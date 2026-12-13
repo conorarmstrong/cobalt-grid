@@ -29,6 +29,8 @@ jobs:
       - run: npm run check:docs
       - run: npm run check:llms
       - run: npm run check:themes
+      - run: npm run check:shadcn
+      - run: npm run check:versions
       - run: npm run typecheck
       - run: npm run test:coverage
       # Dates must not shift a day west or east of UTC

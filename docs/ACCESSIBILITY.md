@@ -2,7 +2,7 @@
 
 This is what the checks in this repository show against WCAG 2.2 level AA, and what they do not. It is not a conformance claim. Nobody has audited Cobalt Grid against the full standard.
 
-The date of the figures is the 1.3.0 code plus the work on the `integration/roadmap` branch. Re-run the commands in [How to repeat the checks](#how-to-repeat-the-checks) before you rely on a number.
+The figures come from the code on the `integration/roadmap` branch. Re-run the commands in [How to repeat the checks](#how-to-repeat-the-checks) before you rely on a number.
 
 ## Short version
 

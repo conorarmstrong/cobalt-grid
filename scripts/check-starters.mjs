@@ -8,7 +8,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writ
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { packAll } from './pack-packages.mjs';
+import { PACKAGES, packAll } from './pack-packages.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const startersDir = path.join(root, 'examples/starters');
@@ -68,7 +68,7 @@ try {
       if (!key.startsWith('@cobalt-grid/')) continue;
       pkg.dependencies[key] = `file:${tarballFor(key.slice('@cobalt-grid/'.length))}`;
     }
-    for (const pkgName of ['core', 'react', 'web-components', 'sync']) {
+    for (const pkgName of PACKAGES) {
       overrides[`@cobalt-grid/${pkgName}`] = `file:${tarballFor(pkgName)}`;
     }
     pkg.overrides = overrides;

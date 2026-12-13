@@ -26,6 +26,7 @@ Cobalt Grid is one headless core with packages built on it:
 | Package | What it gives you |
 | --- | --- |
 | [`@cobalt-grid/core`](packages/core) | The engine: sorting, filtering, grouping, pivoting, tree data, formulas, virtualisation, undo history, server-side row model, and CSV, XLSX and PDF input and output. Plain TypeScript with no runtime dependencies. |
+| [`@cobalt-grid/dom`](packages/dom) | The DOM layer that React and the custom element share: column layout, row scale maths, class names and the base stylesheet. It has no framework. |
 | [`@cobalt-grid/react`](packages/react) | `<CobaltGrid />` for React 18 and 19, the `useCobaltGrid` hook, seven themes, charts, sparklines, and Kanban, Gantt and calendar views. |
 | [`@cobalt-grid/web-components`](packages/web-components) | A `<cobalt-grid>` custom element for Vue, Angular, Svelte, Solid, Preact, Lit, HTMX, Dash and plain HTML, with or without a bundler. It has its own renderer and fewer features than the React grid. See [known limits](#known-limits). |
 | [`@cobalt-grid/sync`](packages/sync) | Keeps a grid in step with a server and with other browsers over HTTP polling, SSE or WebSocket. Implements the [live data protocol](docs/PROTOCOL.md). |

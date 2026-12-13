@@ -48,6 +48,10 @@ export interface CobaltGridProps extends Handlers {
   currency?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
   floatingFilters?: boolean;
+  /** Hides the header row. */
+  hideHeader?: boolean;
+  /** A CSP nonce for the element's styles. */
+  nonce?: string;
   rowHeight?: number;
   localeText?: Partial<LocaleText>;
   serverSide?: ServerDataSource<Data>;
@@ -72,6 +76,7 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
   const latest = useRef(props);
   latest.current = props;
   const lastPublished = useRef<unknown>(null);
+  const detailSet = useRef(false);
   const setSources = useRef<{ merge?: unknown; server?: unknown; detail?: unknown }>({});
 
   useEffect(() => {
@@ -120,8 +125,11 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
   useEffect(() => {
     if (!ready || !el.current || !props.columns) return;
     const cells = props.cells;
+    // The component is read when it draws, so a changed `cells` reaches cells that are already mounted
     el.current.columns = props.columns.map((c) =>
-      cells?.[c.key] ? { ...c, mountCell: own('cell-' + c.key, (p) => cells[c.key](p as CellRendererParams)), unmountCell: disown } : c,
+      cells?.[c.key]
+        ? { ...c, mountCell: own('cell-' + c.key, (p) => latest.current.cells?.[c.key]?.(p as CellRendererParams) ?? null), unmountCell: disown }
+        : c,
     ) as ColumnDef<Data>[];
   }, [ready, props.columns, props.cells]);
 
@@ -134,12 +142,15 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
     if (props.serverSide !== was.server) grid.serverSide = props.serverSide ?? null;
     if (props.masterDetail !== was.detail) grid.masterDetail = props.masterDetail;
     setSources.current = { merge: props.autoMergeColumns, server: props.serverSide, detail: props.masterDetail };
-    const Detail = props.detail;
-    if (Detail) {
+    if (props.detail) {
       grid.renderDetailRow = (row, host) => {
-        own('detail', (r: GridRow<Data>) => h(Detail, { row: r }))(host, row);
+        own('detail', (r: GridRow<Data>) => (latest.current.detail ? h(latest.current.detail, { row: r }) : null))(host, row);
         return () => disown(host);
       };
+      detailSet.current = true;
+    } else if (detailSet.current) {
+      grid.renderDetailRow = null;
+      detailSet.current = false;
     }
   }, [ready, props.autoMergeColumns, props.serverSide, props.masterDetail, props.detail]);
 

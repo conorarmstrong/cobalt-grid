@@ -46,6 +46,11 @@ export interface DetailContext {
   gridRow: GridRow<Data>;
 }
 
+/** Like `numberAttribute`, but a missing value stays missing instead of becoming NaN. */
+function optionalNumber(value: unknown): number | undefined {
+  return value === undefined || value === null ? undefined : numberAttribute(value);
+}
+
 /** The event name and the output that carries it. `cobalt-cell-edit` is the output `cobaltCellEdit`. */
 const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-cell-edit', 'cobaltCellEdit'],
@@ -72,6 +77,7 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-load', 'cobaltLoad'],
   ['cobalt-load-error', 'cobaltLoadError'],
   ['cobalt-menu-open', 'cobaltMenuOpen'],
+  ['cobalt-menu-close', 'cobaltMenuClose'],
 ];
 
 @Component({
@@ -89,15 +95,17 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   /** A CSS length such as `420px`. */
   @Input() height: string | undefined;
   @Input() quickSearch: string | undefined;
-  @Input({ transform: numberAttribute }) pageSize: number | undefined;
+  @Input({ transform: optionalNumber }) pageSize: number | undefined;
   /** URL the element loads rows from. */
   @Input() src: string | undefined;
-  @Input({ transform: numberAttribute }) rowHeight: number | undefined;
+  @Input({ transform: optionalNumber }) rowHeight: number | undefined;
+  /** A CSP nonce for the element's styles. */
+  @Input() nonce: string | undefined;
   @Input() locale: string | undefined;
   @Input() currency: string | undefined;
   @Input() dir: 'ltr' | 'rtl' | 'auto' | undefined;
   /** How large the sheet is drawn, from `0.5` to `2`. */
-  @Input({ transform: numberAttribute }) zoom: number | undefined;
+  @Input({ transform: optionalNumber }) zoom: number | undefined;
   @Input({ transform: booleanAttribute }) pagination = false;
   @Input({ transform: booleanAttribute }) editable = false;
   @Input({ transform: booleanAttribute }) zoomControl = false;
@@ -109,6 +117,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input({ transform: booleanAttribute }) noFillHandle = false;
   @Input({ transform: booleanAttribute }) groupPanel = false;
   @Input({ transform: booleanAttribute }) floatingFilters = false;
+  @Input({ transform: booleanAttribute }) hideHeader = false;
   /** Columns, by key, whose equal neighbouring cells are merged. */
   @Input() autoMergeColumns: string[] | undefined;
   /** Replaces the context menu. It gets the cell and the default entries, and returns the whole list. */
@@ -147,6 +156,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltLoad = new EventEmitter<EventDetails['cobalt-load']>();
   @Output() cobaltLoadError = new EventEmitter<EventDetails['cobalt-load-error']>();
   @Output() cobaltMenuOpen = new EventEmitter<EventDetails['cobalt-menu-open']>();
+  @Output() cobaltMenuClose = new EventEmitter<EventDetails['cobalt-menu-close']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;
 
