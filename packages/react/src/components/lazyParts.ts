@@ -94,3 +94,9 @@ export async function preload(...parts: GridPart[]): Promise<void> {
   const names = parts.length > 0 ? parts : (Object.keys(loaders) as (GridPart | 'fill' | 'remoteCursors' | 'extras')[]);
   await Promise.all(names.map((name) => loaders[name]()));
 }
+
+/**
+ * The header drawn by the shared renderer, while it is opt-in through the internal `__renderer` option. It loads when a grid asks for it,
+ * so grids that do not ask never download it. Not a `GridPart`: it goes when the renderer becomes the default.
+ */
+export const domHeaderPart = createLazyPart('domHeader', () => import('./grid/DomHeader.js'));

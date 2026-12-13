@@ -12,7 +12,20 @@ if (/packages\/(react|web-components|vue)\//.test(file)) {
   const { preload } = await import('@cobalt-grid/core');
   await preload();
 }
+if (/packages\/(web-components|dom|react|vue|lit|svelte|solid|preact|angular)\//.test(file)) {
+  // The header of the element is its own download. The tests draw and look at once, so it is in first.
+  const { headerPart } = await import('./packages/web-components/src/parts');
+  await headerPart.load();
+}
 if (/packages\/react\//.test(file)) {
-  const { preload } = await import('./packages/react/src/components/lazyParts');
+  const { preload, domHeaderPart } = await import('./packages/react/src/components/lazyParts');
   await preload();
+  // The shared header is its own download. The tests that ask for it find it loaded, as an app that preloads it would.
+  await domHeaderPart.load();
+}
+
+// `CG_RENDERER_HEADER=dom` drives every React grid with the shared header renderer, so the React suites run in both modes
+// (`npm run test:dom-header`). It sets the default the internal `__renderer` option falls back to.
+if (process.env.CG_RENDERER_HEADER === 'dom') {
+  (globalThis as { __COBALT_RENDERER__?: unknown }).__COBALT_RENDERER__ = { header: 'dom' };
 }

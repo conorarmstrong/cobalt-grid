@@ -113,7 +113,7 @@ function LazyFloatingOperator<T>({ col, filter, ctx }: { col: ColumnDef<T>; filt
 }
 
 /** How many editable cells of the filtered rows are checked, out of how many are editable. */
-function checkTally<T>(state: GridState<T>, col: ColumnDef<T>): { on: number; total: number } {
+export function checkTally<T>(state: GridState<T>, col: ColumnDef<T>): { on: number; total: number } {
   let on = 0;
   let total = 0;
   for (const r of state.processedRows) {
@@ -124,7 +124,7 @@ function checkTally<T>(state: GridState<T>, col: ColumnDef<T>): { on: number; to
   return { on, total };
 }
 
-function FloatingFilter<T>({
+export function FloatingFilter<T>({
   col,
   filter,
   filters,

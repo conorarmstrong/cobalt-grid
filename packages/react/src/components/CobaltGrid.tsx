@@ -61,7 +61,7 @@ import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartModel, ChartType } from './IntegratedChart.js';
 import { useChartModels, type ChartModelsChange } from '../hooks/useChartModels.js';
-import { aiPart, chartPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, extrasPart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, editorsPart, viewModesPart } from './lazyParts.js';
+import { aiPart, chartPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, extrasPart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, domHeaderPart, editorsPart, viewModesPart } from './lazyParts.js';
 import { FilterPills } from './FilterPanels.js';
 import type { BulkAction, BulkActionName, PasteMode, RangeHighlight } from './grid/selectionExtras.js';
 import type { SelectionStore } from './grid/selectionTools.js';
@@ -89,6 +89,7 @@ import { hasCellControls } from './grid/cellControls.js';
 import { unreadableKey } from './grid/richColumns.js';
 import { columnsToToggle } from './grid/groupCollapse.js';
 import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
+import { defaultRenderer, type RendererOptions } from './grid/renderer.js';
 import { useHeaderFocus } from './grid/headerFocus.js';
 import { escapeHtml, formulaBarText, formulasPart, percentToRatio, textPart } from '@cobalt-grid/core/internal';
 import { useSheetTools, type SheetToolProps } from '../hooks/useSheetTools.js';
@@ -852,6 +853,8 @@ export interface CobaltGridProps<T = Record<string, unknown>> {
    * Defaults to `false`.
    */
   hideHeader?: boolean;
+  /** Internal. Picks the renderer of a region while the shared renderer is rolled out. Not part of the public API. */
+  __renderer?: RendererOptions;
   /**
    * The height of the column name row in pixels. Without it the theme's `--cg-header-height`.
    * `'auto'` grows the row to fit columns with `wrapHeader` or a vertical `headerOrientation`, and never below the theme's height.
@@ -1001,6 +1004,7 @@ const densityKey = (d: 'compact' | 'standard' | 'comfortable') =>
   d === 'compact' ? 'densityCompact' : d === 'comfortable' ? 'densityComfortable' : 'densityStandard';
 
 const loadStatus = (): LazyStatus => 'idle';
+const noopSubscribe = () => () => undefined;
 
 /** The voice buttons, the plain-language filter box and the focus outline you draw. A failed load draws nothing. */
 const LazyAi = lazy<React.ComponentType<AiLayerProps<unknown>>>(() =>
@@ -1138,6 +1142,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onCalculatedColumnsChange,
     selectColumnOnHeaderClick = false,
     hideHeader = false,
+    __renderer,
     headerHeight,
     groupHeaderHeight,
     floatingFilterHeight,
@@ -1252,6 +1257,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const themeClass = themeClassFor(theme);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const wantsDomHeader = (__renderer ?? defaultRenderer()).header === 'dom';
+  useSyncExternalStore(domHeaderPart.subscribe, domHeaderPart.status, loadStatus);
+  if (wantsDomHeader) domHeaderPart.request();
+  // On a server and while hydrating, the shared header counts only when the app preloaded it for both sides. Until it has loaded, the React header draws the same markup.
+  const domReady = useSyncExternalStore(noopSubscribe, () => true, () => domHeaderPart.preloaded());
+  const HeaderImpl = ((wantsDomHeader && domReady && domHeaderPart.get()?.DomHeader) || Header) as typeof Header;
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -3642,7 +3653,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           {(!hideHeader || state.pinnedTopRows.length > 0 || ex?.draft === 'top') && (
             <div ref={headerRef} className="cg-header" role="rowgroup" style={{ width: contentWidth, ...(hideHeader ? null : headerSizeStyle({ headerHeight, groupHeaderHeight, floatingFilterHeight }, autoHeaderHeight)) }}>
               {!hideHeader && (
-                <Header<T>
+                <HeaderImpl<T>
                   layout={layout}
                   colStart={colStart}
                   colEnd={colEnd}
