@@ -31,6 +31,9 @@ const MAX_STREAM_BYTES = 256 * 1024 * 1024;
 const MAX_XLSB_TOTAL_BYTES = 512 * 1024 * 1024;
 /** Cells held across the sheets of one file. */
 const MAX_CELLS = 25_000_000;
+/** The sheet grid of Excel: 1048576 rows by 16384 columns. */
+const MAX_ROWS = 1_048_576;
+const MAX_COLS = 16_384;
 
 const ERRORS: Record<number, string> = { 0: '#NULL!', 7: '#DIV/0!', 15: '#VALUE!', 23: '#REF!', 29: '#NAME?', 36: '#NUM!', 42: '#N/A' };
 const errorText = (code: number): string => ERRORS[code] ?? '#VALUE!';
@@ -195,12 +198,18 @@ function formulaText(t: Uint8Array, wide: boolean, at?: { r: number; c: number }
 class Cells {
   rows: unknown[][] = [];
   width = 0;
+  private outside = false;
   constructor(
     private readonly budget: { left: number },
     private readonly warn: (message: string) => void
   ) {}
   set(r: number, c: number, value: unknown): void {
     if (value === null || value === undefined) return;
+    if (r >= MAX_ROWS || c >= MAX_COLS) {
+      if (!this.outside) this.warn('a cell lies outside the sheet grid, so it was left out');
+      this.outside = true;
+      return;
+    }
     if (this.budget.left <= 0) {
       if (this.budget.left === 0) this.warn('the file has too many cells, so the rest were left out');
       this.budget.left = -1;
@@ -213,6 +222,10 @@ class Cells {
   /** Every cell from A1 to the last used one, with null for the empty ones */
   matrix(): unknown[][] {
     const out: unknown[][] = [];
+    if (this.rows.length * this.width > MAX_CELLS) {
+      this.warn('the used area is too large to read as a block, so the sheet was read as empty');
+      return out;
+    }
     for (let r = 0; r < this.rows.length; r++) {
       const row = this.rows[r] ?? [];
       const full: unknown[] = new Array<unknown>(this.width);
@@ -269,14 +282,18 @@ function oleStream(bytes: Uint8Array, names: string[]): Uint8Array | null {
   // The sectors of the allocation table, from the header and from the extra table sectors
   const fatSectors: number[] = [];
   for (let i = 0; i < 109 && fatSectors.length < v.getUint32(0x2c, true); i++) fatSectors.push(v.getUint32(0x4c + i * 4, true));
+  const fatCount = v.getUint32(0x2c, true);
   let dif = v.getUint32(0x44, true);
-  for (let n = v.getUint32(0x48, true); n > 0 && dif < FREE && at(dif) + size <= bytes.length; n--) {
-    for (let i = 0; i < size / 4 - 1 && fatSectors.length < v.getUint32(0x2c, true); i++) fatSectors.push(v.getUint32(at(dif) + i * 4, true));
+  const seenDif = new Set<number>();
+  for (let n = v.getUint32(0x48, true); n > 0 && dif < FREE && at(dif) + size <= bytes.length && fatSectors.length < fatCount; n--) {
+    if (seenDif.has(dif)) throw new Error('Invalid XLS: the allocation table sectors loop');
+    seenDif.add(dif);
+    for (let i = 0; i < size / 4 - 1 && fatSectors.length < fatCount; i++) fatSectors.push(v.getUint32(at(dif) + i * 4, true));
     dif = v.getUint32(at(dif) + size - 4, true);
   }
   const fat: number[] = [];
   for (const s of fatSectors) {
-    if (s >= sectors) throw new Error('Invalid XLS: bad allocation table');
+    if (s >= sectors || at(s) + size > bytes.length) throw new Error('Invalid XLS: bad allocation table');
     for (let i = 0; i < size / 4; i++) fat.push(v.getUint32(at(s) + i * 4, true));
   }
   const chain = (start: number, table: number[]): number[] => {
@@ -288,9 +305,10 @@ function oleStream(bytes: Uint8Array, names: string[]): Uint8Array | null {
     return out;
   };
   const read = (start: number, length: number): Uint8Array => {
+    const list = chain(start, fat);
+    length = Math.min(length, list.length * size);
     if (length > MAX_STREAM_BYTES) throw new Error('Invalid XLS: a stream is too large to read');
     const out = new Uint8Array(length);
-    const list = chain(start, fat);
     for (let i = 0; i < list.length && i * size < length; i++) {
       out.set(bytes.subarray(at(list[i]), at(list[i]) + size).subarray(0, Math.min(size, length - i * size)), i * size);
     }
@@ -320,10 +338,10 @@ function oleStream(bytes: Uint8Array, names: string[]): Uint8Array | null {
   const mv = new DataView(miniFatBytes.buffer, miniFatBytes.byteOffset, miniFatBytes.byteLength);
   const miniFat: number[] = [];
   for (let i = 0; i + 4 <= miniFatBytes.length; i += 4) miniFat.push(mv.getUint32(i, true));
-  const out = new Uint8Array(target.length);
   const list = chain(target.start, miniFat);
-  for (let i = 0; i < list.length && i * miniSize < target.length; i++) {
-    out.set(mini.subarray(list[i] * miniSize, list[i] * miniSize + miniSize).subarray(0, Math.min(miniSize, target.length - i * miniSize)), i * miniSize);
+  const out = new Uint8Array(Math.min(target.length, list.length * miniSize));
+  for (let i = 0; i < list.length && i * miniSize < out.length; i++) {
+    out.set(mini.subarray(list[i] * miniSize, list[i] * miniSize + miniSize).subarray(0, Math.min(miniSize, out.length - i * miniSize)), i * miniSize);
   }
   return out;
 }
@@ -521,10 +539,15 @@ function readBiff8(book: Uint8Array, options: LegacyExcelOptions, warnings: Impo
 export async function importFromXls(input: Uint8Array | ArrayBuffer, options: LegacyExcelOptions = {}): Promise<LegacyExcelResult> {
   const bytes = toBytes(input);
   if (!isOle(bytes)) throw new Error('Invalid XLS: not an Excel 97 to 2003 file');
-  const book = oleStream(bytes, ['Workbook', 'Book']);
-  if (!book) throw new Error('Invalid XLS: the file holds no workbook');
   const warnings: ImportWarning[] = [];
-  return { sheets: readBiff8(book, options, warnings), warnings };
+  try {
+    const book = oleStream(bytes, ['Workbook', 'Book']);
+    if (!book) throw new Error('Invalid XLS: the file holds no workbook');
+    return { sheets: readBiff8(book, options, warnings), warnings };
+  } catch (e) {
+    if (e instanceof RangeError) throw new Error('Invalid XLS: the file is cut short or damaged');
+    throw e;
+  }
 }
 
 // ==================== BIFF12 (.xlsb) ====================
