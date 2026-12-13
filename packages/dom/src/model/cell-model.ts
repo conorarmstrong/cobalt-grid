@@ -16,6 +16,8 @@ function zoneName<T>(layout: ColumnLayout<T>, ci: number): 'left' | 'center' | '
 }
 
 const SEP = '\u0001';
+/** Gives each model of a `dom` cell its own key part: what its renderer draws is not in the model, so no key can say it is unchanged */
+let domBinds = 0;
 
 /** The key is built from the finished model, so a feature that changes the output changes the key even when it adds no part of its own. */
 function keyOf(m: CellModel, parts: string[]): string {
@@ -150,6 +152,7 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
   if (builder && content.kind === 'nodes') parts.push(builder.key(params));
   // The state of a box is in its node, which the key does not see, so a cell whose value or editability changed is written again
   if (col.dataType === 'boolean' && content.kind === 'nodes') parts.push(`${value === true}${boxEditable}`);
+  if (content.kind === 'dom') parts.push(`d${domBinds++}`);
   for (const h of env.hooks) {
     const part = h.cellModel?.(m, params, ri);
     if (part) parts.push(part);

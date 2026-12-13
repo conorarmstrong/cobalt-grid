@@ -274,6 +274,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   };
   /** Asks for a part the grid needs and has not got. The rows are written again when it is in. */
   const asked = new Set<LateName>();
+  let poolCount = 0;
   function askLate(name: LateName): void {
     if (asked.has(name)) return;
     asked.add(name);
@@ -425,7 +426,10 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       const afterShell = shell === 2;
       shell = drawShell ? 2 : 0;
       const items = drawShell ? [] : range.items;
-      const count = slotCountFor(items.length);
+      // The pool grows with the window and shrinks only when the window is well under it, so a window that flips between two sizes does not remake the rows
+      const want = slotCountFor(items.length);
+      if (want > poolCount || items.length + 2 <= poolCount - 16) poolCount = want;
+      const count = poolCount;
       const pcx = patchContext(false);
       const fast = fastFrame(menv, layout, state, colStart, colEnd);
       const order: Array<RowRec<T>> = [];
