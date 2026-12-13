@@ -139,3 +139,27 @@ describe('persistence', () => {
     expect(keys(e)).toEqual(['name', 'ok']);
   });
 });
+
+describe('column edits and the engine caches', () => {
+  it('keeps added and removed columns unchanged through invalidateCaches', async () => {
+    const e = make();
+    await addColumn(e, { key: 'n', after: 'name' });
+    await removeColumn(e, 'qty');
+    const before = keys(e);
+    expect(before).toEqual(['name', 'n']);
+    e.invalidateCaches();
+    expect(keys(e)).toEqual(before);
+    // The edits stay reversible: a state with none brings the app columns back
+    e.restoreState({ version: 2, columnEdits: undefined } as never);
+    expect(keys(e)).toEqual(['name', 'qty']);
+  });
+  it('keeps edits when columns are renamed by a restore', async () => {
+    const e = make();
+    await addColumn(e, { key: 'n', after: 'name' });
+    e.restoreState({ columnTitles: { name: 'Label' } });
+    expect(keys(e)).toEqual(['name', 'n', 'qty']);
+    expect(e.getState().columns.filter((c) => c.key === 'n')).toHaveLength(1);
+    e.setColumnEdits(null);
+    expect(keys(e)).toEqual(['name', 'qty']);
+  });
+});

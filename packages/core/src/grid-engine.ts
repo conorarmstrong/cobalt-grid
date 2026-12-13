@@ -47,6 +47,7 @@ import { columnEditsPart, enterprisePart } from './internal/lazy-parts.js';
 
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
+import { parsePivotDateKey } from './pivot-dates.js';
 import type { ServerEdits, ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
 import { TransactionQueue } from './transaction-queue.js';
@@ -685,7 +686,7 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public invalidateCaches(): void {
     this.#cacheEpoch++;
-    this.#applyColumnsInternal(this.#baseColumns);
+    this.#applyColumnsInternal(this.#propColumns);
     this.#stageCache = {};
     this.#held = null;
     this.#searchCache = new WeakMap();
@@ -4446,7 +4447,16 @@ export class GridEngine<T = Record<string, unknown>> {
       else if (snapshot.version > STATE_SCHEMA_VERSION) drop('version', 'saved by a newer version, so only the parts this version knows were applied');
     }
     // What a throw while recomputing puts back. Every part of the state is replaced, not changed, so a shallow copy is enough.
-    const backup = { state: { ...this.#state }, userSized: this.#userSizedColumns, aggOverrides: this.#aggOverrides };
+    const backup = {
+      state: { ...this.#state },
+      userSized: this.#userSizedColumns,
+      aggOverrides: this.#aggOverrides,
+      titles: this.#titles,
+      pinnedAreas: this.#pinnedAreas,
+      columnEdits: this.#columnEdits,
+      baseColumns: this.#baseColumns,
+      propColumns: this.#propColumns,
+    };
     if (snapshot.columnEdits !== undefined || (whole && !options?.only && this.#columnEdits)) {
       // Reading saved edits needs a part that loads on demand. A grid that has not loaded it applies them once it has.
       const edits = snapshot.columnEdits;
@@ -4466,7 +4476,10 @@ export class GridEngine<T = Record<string, unknown>> {
     };
     const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
     // A field of a pivot is a column, or a part of a date column
-    const field = (k: string): boolean => (known.has(k) || known.has(k.split('::')[0])) && this.#baseColumns.find((c) => c.key === k.split('::')[0])?.pivotable !== false;
+    const field = (k: string): boolean => {
+      const base = known.has(k) ? k : parsePivotDateKey(k)?.colKey;
+      return base !== undefined && known.has(base) && this.#baseColumns.find((c) => c.key === base)?.pivotable !== false;
+    };
 
     const order = snapshot.columnOrder !== undefined ? keyList('columnOrder', snapshot.columnOrder) : undefined;
     // A column the saved order does not name, such as one added since, goes last so it can still be moved
@@ -4674,8 +4687,17 @@ export class GridEngine<T = Record<string, unknown>> {
     }
 
     if (snapshot.columnTitles !== undefined) {
-      this.#titles = new Map(Object.entries(snapshot.columnTitles).filter(([k, v]) => known.has(k) && typeof v === 'string' && v));
-      this.#applyColumnsInternal(this.#baseColumns);
+      if (!isRecord(snapshot.columnTitles)) drop('columnTitles', 'not an object');
+      else {
+        const titles = new Map<ColumnKey, string>();
+        for (const [k, v] of Object.entries(snapshot.columnTitles)) {
+          if (!known.has(k)) drop(`columnTitles.${k}`, 'unknown column');
+          else if (typeof v !== 'string' || !v) drop(`columnTitles.${k}`, 'not a title');
+          else titles.set(k, v);
+        }
+        this.#titles = titles;
+        this.#applyColumnsInternal(this.#propColumns);
+      }
     }
 
     if (snapshot.pinnedAreas !== undefined || (whole && !options?.only && (this.#pinnedAreas.left || this.#pinnedAreas.right))) {
@@ -4784,6 +4806,11 @@ export class GridEngine<T = Record<string, unknown>> {
       Object.assign(this.#state, backup.state);
       this.#userSizedColumns = backup.userSized;
       this.#aggOverrides = backup.aggOverrides;
+      this.#titles = backup.titles;
+      this.#pinnedAreas = backup.pinnedAreas;
+      this.#columnEdits = backup.columnEdits;
+      this.#baseColumns = backup.baseColumns;
+      this.#propColumns = backup.propColumns;
       this.recompute(true);
       drop('state', `could not be applied: ${err instanceof Error ? err.message : String(err)}`);
       return { dropped };

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { GridEngine, formatCellValue, headerClassOf, headerStyleOf, headerTooltipOf, trackColumnHistory, type ColumnDef, type GridRow } from '../index';
 import { startExport } from '../export-start';
 import { exportToCSV } from '../text-writers';
@@ -39,6 +39,32 @@ describe('renaming columns', () => {
     expect(f.serializeState().columnTitles).toEqual({ qty: 'Count' });
     f.restoreState({ ...saved, columnTitles: {} });
     expect(f.getState().columns[1].title).toBe('Qty');
+  });
+  it('reports titles that are not valid, and a titles field that is not an object', () => {
+    const e = make();
+    e.setColumnTitle('code', 'Status');
+    const r1 = e.restoreState({ columnTitles: { qty: 'Count', nope: 'x', x: 5 } } as never);
+    expect(r1.dropped.map((d) => d.path).sort()).toEqual(['columnTitles.nope', 'columnTitles.x']);
+    expect(e.getState().columns[1].title).toBe('Count');
+    const r2 = e.restoreState({ columnTitles: ['a'] } as never);
+    expect(r2.dropped.map((d) => d.path)).toEqual(['columnTitles']);
+    expect(e.getState().columns[1].title).toBe('Count');
+    const r3 = e.restoreState({ columnTitles: null } as never);
+    expect(r3.dropped.map((d) => d.path)).toEqual(['columnTitles']);
+  });
+  it('puts back titles and pinned areas when a restore cannot be shown', () => {
+    const e = make();
+    e.setColumnTitle('code', 'Status');
+    e.setPinnedAreas({ left: { width: 120, collapsed: false } });
+    const spy = vi.spyOn(e, 'recompute').mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    const r = e.restoreState({ columnTitles: { code: 'Other' }, pinnedAreas: { left: { width: 300, collapsed: true } } } as never);
+    spy.mockRestore();
+    expect(r.dropped.some((d) => d.path === 'state')).toBe(true);
+    expect(e.getState().columns[0].title).toBe('Status');
+    expect(e.getColumnTitles().get('code')).toBe('Status');
+    expect(e.getPinnedAreas()).toEqual({ left: { width: 120, collapsed: false } });
   });
   it('ignores unknown columns and leaves no key when none are renamed', () => {
     const e = make();

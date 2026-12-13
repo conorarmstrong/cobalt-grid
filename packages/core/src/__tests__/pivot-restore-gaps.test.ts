@@ -27,6 +27,12 @@ const pv = (extra: Record<string, unknown>) =>
   ({ pivot: { enabled: true, rowGroupColumns: ['region'], pivotColumns: ['country'], valueColumns: [{ colKey: 'revenue', aggFunc: 'sum' }], ...extra } }) as unknown as Partial<SerializedGridState>;
 
 describe('restoreState pivot settings', () => {
+  it('drops a date part key that is not a part', () => {
+    const engine = make();
+    const report = engine.restoreState(pv({ rowGroupColumns: ['region', 'region::year', 'region::bogus', 'ghost::year'] }));
+    expect(report.dropped.map((d) => d.path)).toEqual(['pivot.rowGroupColumns']);
+    expect(engine.getState().pivot.rowGroupColumns).toEqual(['region', 'region::year']);
+  });
   it('drops a layout, grand total places, filterColumns and heatMap that are not valid', () => {
     const engine = make();
     const report = engine.restoreState(
