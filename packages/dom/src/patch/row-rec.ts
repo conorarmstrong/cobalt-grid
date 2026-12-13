@@ -24,16 +24,36 @@ export type SlotRowState<T> = Omit<SlotRow<T>, 'cells' | 'pinnedHost' | 'version
  * run in two. The hosts sit among the plain cells in the row, so the reading order of the row is the order of its columns. A host is a
  * portal target, which costs a framework its listeners, and that is why the cells of a run share one.
  */
-export function slotRuns(rec: { slotHosts: Map<string, HTMLElement> }, doc: Document) {
+export function slotRuns(rec: { slotHosts: Map<string, HTMLElement>; cellHost: Map<string, string> }, doc: Document) {
   const used = new Map<string, HTMLElement>();
+  const was = rec.cellHost;
+  let now: Map<string, string> | null = null;
   let into: unknown = null;
   let host: HTMLElement | null = null;
+  let hostKey = '';
   return {
     used,
-    /** The host for the framework cell `cellKey` that goes into the list `list`. It is pushed on the list when the run starts, and is kept by the first cell of the run, so it survives while that cell does. */
+    /**
+     * The host for the framework cell `cellKey` that goes into the list `list`. It is pushed on the list when the run starts. A run keeps
+     * the host of a cell it held before, or else the first host that no run has taken, so a run keeps its host while the columns scroll
+     * and a plain cell that appears or goes between two runs does not remake the cells of the later one.
+     */
     slot(list: HTMLElement[], cellKey: string): HTMLElement {
-      if (host && into === list) return host;
-      const key = `r:${cellKey}`;
+      if (!now) rec.cellHost = now = new Map();
+      if (host && into === list) {
+        now.set(cellKey, hostKey);
+        return host;
+      }
+      let key = was.get(cellKey);
+      if (key === undefined || used.has(key) || !rec.slotHosts.has(key)) {
+        key = undefined;
+        for (const k of rec.slotHosts.keys()) {
+          if (used.has(k)) continue;
+          key = k;
+          break;
+        }
+        key ??= `r:${cellKey}`;
+      }
       let h = rec.slotHosts.get(key);
       if (!h) {
         h = make(doc, 'div', 'cg-row-slots');
@@ -44,6 +64,8 @@ export function slotRuns(rec: { slotHosts: Map<string, HTMLElement> }, doc: Docu
       list.push(h);
       into = list;
       host = h;
+      hostKey = key;
+      now.set(cellKey, key);
       return h;
     },
     /** A plain cell ends the run */
@@ -90,6 +112,8 @@ export class RowRec<T> implements PoolRow {
   slotRow: SlotRowState<T> | null = null;
   /** The host of each cell a framework draws, by cell key. They sit among the row's cells in column order. */
   readonly slotHosts = new Map<string, HTMLElement>();
+  /** The key of the host each framework cell was last drawn in, so a run keeps its host as the columns scroll */
+  cellHost = new Map<string, string>();
   /** The index and row this element shows, and the frame stamp it was written at. `bound` is false while it is out of the window. */
   ri = -1;
   row: GridRow<T> | null = null;

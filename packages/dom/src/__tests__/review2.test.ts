@@ -3,7 +3,7 @@ import type { ColumnDef } from '@cobalt-grid/core';
 import { createGridView } from '../view.js';
 import { Dirty, type GridViewInput } from '../contracts/view.js';
 import type { RenderFeature } from '../contracts/feature.js';
-import { defaultViewOptions, fakeEngine, testEnv } from '../testing/index.js';
+import { defaultViewOptions, fakeEngine, recordingSlots, testEnv } from '../testing/index.js';
 
 type Rec = Record<string, unknown>;
 const COLS: ColumnDef<Rec>[] = [
@@ -188,5 +188,20 @@ describe('review 2: dom', () => {
     version = 2;
     view.invalidate(0 as never);
     expect(top()).toBe('Changed');
+  });
+
+  it('R4: a run of framework cells keeps its host while the columns scroll', () => {
+    const cols: ColumnDef<Rec>[] = Array.from({ length: 40 }, (_, i) => ({ key: `c${i}`, title: `C${i}`, width: 100 }));
+    const data = Array.from({ length: 3 }, (_, i) => ({ id: i, ...Object.fromEntries(cols.map((c) => [c.key, `${c.key}-${i}`])) }));
+    const m = mount({ columns: cols, rows: data, listen: true, input: { slots: recordingSlots<Rec>({ cell: () => true }) as never } });
+    const hostOf = () => rowEls(m.host)[0].querySelector('.cg-row-slots');
+    const before = hostOf();
+    expect(before).not.toBeNull();
+    for (const x of [250, 600, 1500]) {
+      m.host.scrollLeft = x;
+      m.host.dispatchEvent(new Event('scroll'));
+      m.env.tick();
+      expect(hostOf()).toBe(before);
+    }
   });
 });
