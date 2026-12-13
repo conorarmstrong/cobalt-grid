@@ -5748,7 +5748,7 @@ Types exported from `@cobalt-grid/core` that appear in the signatures above.
 | `ChangesOptions` | `{ wait?, limit?, clientId? }` for `getChanges`. `wait` is a long-poll time in seconds. `clientId` names the client for a viewport. |
 | `PushHandlers` | `onChange`, `onReset`, `onHeartbeat`, `onClose` and optional `onOpen`. |
 | `PushSubscription` | `{ close() }`. |
-| `SubscribeContext` | `{ clientId }`. |
+| `SubscribeContext` | `{ clientId, viewport? }`. `viewport: false` says the server holds no viewports, so an SSE transport leaves `clientId` out of the request. A WebSocket always sends it. |
 
 ### Errors, timing and constants
 

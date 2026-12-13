@@ -1267,7 +1267,7 @@ export class SyncClient<T = Record<string, unknown>> {
             this.#reconnect(gen, err);
           },
         },
-        this.#info?.features.viewport === true ? { clientId: this.clientId } : {}
+        { clientId: this.clientId, viewport: this.#info?.features.viewport === true }
       );
     } catch (err) {
       this.#closeSession();

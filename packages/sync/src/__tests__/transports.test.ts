@@ -222,6 +222,15 @@ const change = (seq: number): ChangeEvent => ({
   entries: [],
 });
 
+describe('SseTransport without viewports', () => {
+  it('leaves the client id out when the context says the server holds none', () => {
+    FakeEventSource.all = [];
+    const t = new SseTransport({ baseUrl: 'https://x.test/grid', table: 'orders', fetch: async () => json({}), eventSource: FakeEventSource });
+    t.subscribe(5, recorder().handlers, { clientId: 'c', viewport: false });
+    expect(FakeEventSource.all[0].url).toBe('https://x.test/grid/tables/orders/events?since=5');
+  });
+});
+
 describe('SseTransport', () => {
   it('opens the events URL from a seq and passes on change, heartbeat and open', () => {
     FakeEventSource.all = [];

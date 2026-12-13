@@ -5,11 +5,12 @@ import { FakeTransport } from './harness.js';
 import { ReferenceServer } from './reference-server.js';
 import { Sim } from './sim.js';
 
-async function setup(opts: { viewport?: boolean; serverViewport?: boolean; pivot?: boolean } = {}) {
+async function setup(opts: { viewport?: boolean; serverViewport?: boolean; pivot?: boolean; push?: boolean } = {}) {
   const sim = new Sim();
   const server = new ReferenceServer({ rows: 12, viewport: opts.serverViewport ?? true, ...(opts.pivot ? { pivot: true } : {}) });
   const transport = new FakeTransport(server);
   const client = new SyncClient({ transport, table: 'items', mode: 'blocks', clientId: 'me', timers: sim.timers, random: () => 0.5, pollIntervalMs: 1000 });
+  if (opts.push) transport.enablePush();
   const p = client.start();
   await sim.runFor(50);
   await p;
@@ -56,6 +57,15 @@ describe('viewport', () => {
     expect(transport.changeClientIds.length).toBeGreaterThan(0);
     expect(transport.changeClientIds.every((id) => id === undefined)).toBe(true);
     engine.destroy();
+  });
+
+  it('tells the transport whether the server holds viewports when it subscribes', async () => {
+    const a = await setup({ push: true });
+    expect(a.transport.subscribeContexts.at(-1)).toMatchObject({ clientId: 'me', viewport: true });
+    a.engine.destroy();
+    const b = await setup({ serverViewport: false, push: true });
+    expect(b.transport.subscribeContexts.at(-1)).toMatchObject({ clientId: 'me', viewport: false });
+    b.engine.destroy();
   });
 
   it('does not watch a window for a pivot, and clears the one it had', async () => {

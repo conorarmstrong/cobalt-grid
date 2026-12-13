@@ -545,7 +545,7 @@ export async function importFromXls(input: Uint8Array | ArrayBuffer, options: Le
     if (!book) throw new Error('Invalid XLS: the file holds no workbook');
     return { sheets: readBiff8(book, options, warnings), warnings };
   } catch (e) {
-    if (e instanceof RangeError) throw new Error('Invalid XLS: the file is cut short or damaged');
+    if (e instanceof RangeError) throw new Error('Invalid XLS: the file is cut short or damaged', { cause: e });
     throw e;
   }
 }
