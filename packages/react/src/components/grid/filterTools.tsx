@@ -13,7 +13,7 @@ import { replace, revive, type StateStorage } from '../../hooks/usePersistedStat
 import { ClearButton } from './ClearButton.js';
 import { filterSummary } from './filterOps.js';
 import { Icon } from './icons.js';
-import { createTranslator, type LocaleText, type Translate } from './locale.js';
+import { createTranslator, useLocaleText, type LocaleText, type Translate } from './locale.js';
 import { FilterPanel } from './Menus.js';
 
 // ==================== SAVED FILTERS ====================
@@ -98,7 +98,8 @@ export interface SavedFiltersProps<T> extends SavedFiltersOptions {
  * replaces it.
  */
 export function SavedFilters<T>({ engine, localeText, className, storageKey, storage, value, onChange }: SavedFiltersProps<T>) {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const state = useEngineState(engine);
   const [own, setOwn] = useState<SavedFilter[]>(() => readStored(storageKey, storage));
   const list = value ?? own;
@@ -271,7 +272,8 @@ function Highlighted({ text, tokens }: { text: string; tokens: ExpressionToken[]
  * underlined and explained, and leaves the filter as it was.
  */
 export function FilterExpressionBox<T>({ engine, localeText, className }: FilterExpressionBoxProps<T>) {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const state = useEngineState(engine);
   const id = useId();
   const input = useRef<HTMLInputElement | null>(null);
@@ -467,7 +469,8 @@ const ALL_SECTIONS: Array<'filters' | 'groups' | 'columns'> = ['filters', 'group
  * new order, or move with Alt and the left and right arrows. Every control is a button in the tab order.
  */
 export function FilterPills<T>({ engine, localeText, locale, sections = ALL_SECTIONS, className }: FilterPillsProps<T>) {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const state = useEngineState(engine);
   const id = useId();
   const [editing, setEditing] = useState<Editing | null>(null);

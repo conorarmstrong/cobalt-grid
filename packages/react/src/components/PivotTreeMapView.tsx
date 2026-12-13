@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { pivotTreeMapLeaves, type GridEngine } from '@cobalt-grid/core';
 import { themeClassFor, type CobaltGridThemeSetting } from './autoTheme.js';
-import { createTranslator, type LocaleText } from './grid/locale.js';
+import { createTranslator, useLocaleText, type LocaleText } from './grid/locale.js';
 import { layoutTreeMap } from './pivotTreeMapLayout.js';
 
 export interface PivotTreeMapProps<T = Record<string, unknown>> {
@@ -45,7 +45,8 @@ export function PivotTreeMapView<T = Record<string, unknown>>({
   className,
   style,
 }: PivotTreeMapProps<T>) {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const [state, setState] = useState(() => engine.getState());
   useEffect(() => {
     setState((prev) => (prev === engine.getState() ? prev : engine.getState()));

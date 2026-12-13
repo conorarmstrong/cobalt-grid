@@ -3,7 +3,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { getCellValue, isCellEditable, type ColumnDef, type GridEngine, type GridRow } from '@cobalt-grid/core';
 import { themeClassFor, type CobaltGridThemeSetting } from './autoTheme.js';
-import { createTranslator, type LocaleText } from './grid/locale.js';
+import { createTranslator, useLocaleText, type LocaleText } from './grid/locale.js';
 
 export interface PivotRecordsDialogProps<T = Record<string, unknown>> {
   /** The engine of the grid */
@@ -55,7 +55,8 @@ export function PivotRecordsDialogView<T = Record<string, unknown>>({
   className,
   style,
 }: PivotRecordsDialogProps<T>) {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const uid = useId();
   const [state, setState] = useState(() => engine.getState());
   useEffect(() => {
