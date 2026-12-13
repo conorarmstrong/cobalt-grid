@@ -43,6 +43,14 @@
       "types": "./dist/devtools.d.ts",
       "import": "./dist/devtools.js"
     },
+    "./theme": {
+      "types": "./dist/theme.d.ts",
+      "import": "./dist/theme.js"
+    },
+    "./designer": {
+      "types": "./dist/designer.d.ts",
+      "import": "./dist/designer.js"
+    },
     "./locales/de": {
       "types": "./dist/locales/de.d.ts",
       "import": "./dist/locales/de.js"
