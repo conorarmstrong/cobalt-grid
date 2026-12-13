@@ -1149,12 +1149,15 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     return base;
   }, [autoMergeColumns, state.visibleRows, state.visibleColumns, state.serverSide.enabled, sheetMerges, applySheetMerges]);
 
+  const maxColSpan = useMemo(() => {
+    let max = 1;
+    if (spanMap) for (const v of spanMap.values()) if (v.colSpan > max) max = v.colSpan;
+    return max;
+  }, [spanMap]);
+
   const [colStart, colEnd] = useMemo(
-    () =>
-      spanMap
-        ? [layout.leftCount, layout.centerEnd]
-        : computeCenterColumnRange(layout, scroll.left, viewport.width, props.columnOverscan === 'all' ? Infinity : props.columnOverscan),
-    [layout, scroll.left, viewport.width, spanMap, props.columnOverscan]
+    () => computeCenterColumnRange(layout, scroll.left, viewport.width, props.columnOverscan === 'all' ? Infinity : props.columnOverscan),
+    [layout, scroll.left, viewport.width, props.columnOverscan]
   );
 
   // ---------- Vertical virtualization (with scaling for very tall grids) ----------
@@ -2028,6 +2031,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       held: key in pc.cells && hook.isEditHeld(row.id, col.key),
     };
   };
+  rowCtx.maxColSpan = maxColSpan;
   rowCtx.getSpan = spanMap ? (r, c) => spanMap.get(`${r}:${c}`) : () => undefined;
   rowCtx.getColumnTitle = (key) => state.columns.find((c) => c.key === key)?.title ?? key;
   rowCtx.renderCell = renderCell;

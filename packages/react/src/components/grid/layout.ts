@@ -191,6 +191,24 @@ export function computeCenterColumnRange<T>(
   return [Math.max(first, lo - overscan), Math.min(last, end + overscan)];
 }
 
+/**
+ * The first centre column to draw in a row when cell spans are present. A cell that starts before `start` but
+ * reaches into the range is drawn too, so column virtualisation stays on. `maxColSpan` bounds the look back.
+ */
+export function spanAwareStart(
+  start: number,
+  floor: number,
+  rowIndex: number,
+  maxColSpan: number,
+  getSpan: (rowIndex: number, colIndex: number) => { colSpan: number; covered: boolean } | undefined
+): number {
+  for (let ci = Math.max(floor, start - maxColSpan + 1); ci < start; ci++) {
+    const span = getSpan(rowIndex, ci);
+    if (span && !span.covered && ci + span.colSpan > start) return ci;
+  }
+  return start;
+}
+
 export interface NormalizedRect {
   r0: number;
   r1: number;
