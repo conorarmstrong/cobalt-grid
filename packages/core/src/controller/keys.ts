@@ -81,7 +81,7 @@ export const KEY_STAGES = ['adapter', 'editor', 'header', 'feature', 'gesture', 
 export type KeyStage = (typeof KEY_STAGES)[number];
 
 /** Stages a key from inside a framework's cell content may reach. Everything else belongs to the content. */
-const SLOT_STAGES: ReadonlySet<KeyStage> = new Set(['adapter', 'clipboard']);
+const inSlot = (stage: KeyStage): boolean => stage === 'adapter' || stage === 'clipboard';
 
 /**
  * Runs the handlers stage by stage and returns `handled` as soon as one consumes the key. A key from a slot's own content
@@ -94,7 +94,7 @@ export function runKeyChain<T, V>(
   ctx: KeyContext<T, V>
 ): KeyResult {
   for (const stage of KEY_STAGES) {
-    if (k.target === 'slotContent' && !SLOT_STAGES.has(stage)) continue;
+    if (k.target === 'slotContent' && !inSlot(stage)) continue;
     const handlers = stages[stage];
     if (!handlers) continue;
     for (const h of handlers) {
