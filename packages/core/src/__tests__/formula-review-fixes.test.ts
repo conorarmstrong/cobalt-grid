@@ -58,6 +58,8 @@ describe('dates before 1900', () => {
   it('EDATE and EOMONTH going before serial 1 are #NUM!', () => {
     expect(ev('=EDATE(DATE(1900,1,1),-1)')).toBe('#NUM!');
     expect(ev('=EOMONTH(DATE(1900,1,1),-2)')).toBe('#NUM!');
+    // Checked in Excel: the end of the month before serial 1 is serial 0, which Excel refuses
+    expect(ev('=EOMONTH(1,-1)')).toBe('#NUM!');
   });
 
   it('DATE still adds 1900 to a year below 1900', () => {
