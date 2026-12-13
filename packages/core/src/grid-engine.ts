@@ -118,7 +118,7 @@ export type GridSelectorEqualityFn<R> = (a: R, b: R) => boolean;
 export type RowsChangedListener<T = Record<string, unknown>> = (event: RowsChangedEvent<T>) => void;
 
 /** The part of the grid options that sort rows. */
-type SortOptions<T> = Pick<GridOptions<T>, 'sortTypes' | 'postSort'>;
+type SortOptions<T> = Pick<GridOptions<T>, 'sortTypes' | 'postSort' | 'sortWorker'>;
 
 export interface RowPipelineHook<T = Record<string, unknown>> {
   transformRows?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T>[];
@@ -130,7 +130,7 @@ export interface RowPipelineHook<T = Record<string, unknown>> {
   /** The pinned grand totals row for values the server worked out, by column key, or null for none. */
   serverGrandTotal?: (values: Record<ColumnKey, unknown>, state: GridState<T>) => GridRow<T> | null;
   /** Sorts with named sort types, orders by search match and runs `postSort`. Gives nothing while its code loads. */
-  sortRows?: (rows: GridRow<T>[], state: GridState<T>, options: SortOptions<T>) => GridRow<T>[] | undefined;
+  sortRows?: (rows: GridRow<T>[], state: GridState<T>, options: SortOptions<T>, refresh: () => void) => GridRow<T>[] | undefined;
   /** For a hook that loads its code later: calls `notify` when it has, and returns a way to stop. */
   onReady?: (notify: () => void) => () => void;
   /** True while the hook is waiting for its code, so the rows are not yet the ones to show */
@@ -297,6 +297,11 @@ export class GridEngine<T = Record<string, unknown>> {
   /** `sortTypes` and `postSort`, for the hook that sorts with them. `#sortVer` changes when they or the hook do. */
   #sortOptions: SortOptions<T> = {};
   #sortVer = 0;
+  /** Sorts again, for a hook whose answer arrived later */
+  #refreshSort = (): void => {
+    this.#sortVer++;
+    this.recompute(true);
+  };
   #searchCache: QuickSearchCache = new WeakMap();
   #facetMemo: {
     rawRows: GridRow<T>[];
@@ -945,7 +950,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public registerPipelineHook(hook: RowPipelineHook<T>): () => void {
     this.#pipelineHooks.push(hook);
-    const stopReady = hook.onReady?.(() => (this.#sortVer++, this.recompute(true)));
+    const stopReady = hook.onReady?.(this.#refreshSort);
     this.#sortVer++;
     try {
       this.recompute(true);
@@ -1520,7 +1525,7 @@ export class GridEngine<T = Record<string, unknown>> {
     if (c.sorted && c.sIn === filtered && c.sModel === s.sortModel && c.sCols === s.columns && c.sVer === this.#sortVer) {
       sorted = c.sorted;
     } else {
-      sorted = this.#pipelineHooks.find((h) => h.sortRows)?.sortRows?.(filtered, s, this.#sortOptions) ?? sortRows(filtered, s.columns, s.sortModel);
+      sorted = this.#pipelineHooks.find((h) => h.sortRows)?.sortRows?.(filtered, s, this.#sortOptions, this.#refreshSort) ?? sortRows(filtered, s.columns, s.sortModel);
       c.sIn = filtered;
       c.sModel = s.sortModel;
       c.sCols = s.columns;

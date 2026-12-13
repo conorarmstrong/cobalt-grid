@@ -2,7 +2,8 @@ import { foldCase, getCellValue, sortRows, type FilterRowsOptions } from '../dat
 import { foldAccents, parseSearchTerms } from '../filter-match.js';
 import { cellText } from '../rich-types.js';
 import type { ColumnDef, GridOptions, GridRow, GridState } from '../types.js';
-import { resolveSortType, type SortTypeComparator } from './sort-types.js';
+import { sortInWorker } from './worker-sort.js';
+import { resolveSortType } from './sort-types.js';
 
 /**
  * Orders rows that passed a quick search by how well they match, best first. Each search word scores
@@ -63,10 +64,13 @@ export function rankBySearch<T>(
 export function sortWithExtras<T>(
   rows: GridRow<T>[],
   state: GridState<T>,
-  options: Pick<GridOptions<T>, 'sortTypes' | 'postSort'>
+  options: Pick<GridOptions<T>, 'sortTypes' | 'postSort' | 'sortWorker'>,
+  refresh?: () => void
 ): GridRow<T>[] {
-  const { sortTypes, postSort } = options;
-  let sorted = sortRows(rows, state.columns, state.sortModel, (name) => resolveSortType(name, sortTypes));
+  const { sortTypes, postSort, sortWorker } = options;
+  let sorted =
+    (sortWorker && refresh && sortInWorker(sortWorker, rows, state.columns, state.sortModel, refresh)) ||
+    sortRows(rows, state.columns, state.sortModel, (name) => resolveSortType(name, sortTypes));
   if (state.filterOptions?.search?.rank) sorted = rankBySearch(sorted, state.columns, state.quickSearch, state.filterOptions);
   const out = postSort?.(sorted, { sortModel: state.sortModel, columns: state.columns, quickSearch: state.quickSearch });
   return Array.isArray(out) ? out : sorted;

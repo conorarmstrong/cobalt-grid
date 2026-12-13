@@ -77,14 +77,6 @@ const click = (el: Element, init: MouseEventInit = {}) =>
   act(() => {
     el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
   });
-const dblclick = (el: Element) =>
-  act(() => {
-    el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
-  });
-const mouse = (target: EventTarget, type: string, clientX: number) =>
-  act(() => {
-    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX }));
-  });
 const key = (el: Element, k: string, init: KeyboardEventInit = {}) =>
   act(() => {
     el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }));

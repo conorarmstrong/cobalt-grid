@@ -1894,7 +1894,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return prop in obj || prop in hookRef.current;
       },
     }) as unknown as CobaltGridApi<T>;
-  }, [autoSizeColumns, cellFrame, engine, flashCells, focusGrid, panelApi, scrollToCell, setZoom, startEditing]);
+  }, [autoSizeColumns, cellFrame, engine, flashCells, focusGrid, hidePopup, panelApi, scrollToCell, setZoom, startEditing]);
 
   const readyFired = useRef(false);
   useEffect(() => {

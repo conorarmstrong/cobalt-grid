@@ -37,6 +37,10 @@
       "types": "./dist/internal.d.ts",
       "import": "./dist/internal.js"
     },
+    "./data-worker": {
+      "types": "./dist/data-worker.d.ts",
+      "import": "./dist/data-worker.js"
+    },
     "./export-worker": {
       "types": "./dist/export-worker.d.ts",
       "import": "./dist/export-worker.js"

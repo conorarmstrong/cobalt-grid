@@ -600,6 +600,14 @@ export interface FilterParams<T = Record<string, unknown>> {
   valueCounts?: boolean;
 }
 
+/** See `GridOptions.sortWorker`. */
+export interface SortWorkerOptions {
+  /** A worker running `@cobalt-grid/core/data-worker`, or a function that makes one. */
+  worker: Worker | (() => Worker);
+  /** The fewest rows worth sending away. Default 50000. */
+  minRows?: number;
+}
+
 /** A built-in sort type, or the name of one you registered in `GridOptions.sortTypes`. */
 export type SortTypeName = 'natural' | 'caseInsensitive' | 'alphanumeric' | (string & {});
 
@@ -1520,6 +1528,13 @@ export interface GridOptions<T = Record<string, unknown>> {
    * `ColumnDef.comparator`. Live, with `engine.setSortOptions`.
    */
   sortTypes?: Record<string, (a: unknown, b: unknown, rowA: GridRow<T>, rowB: GridRow<T>) => number>;
+  /**
+   * Sorts large row sets in a Web Worker, so the page keeps responding. Opt in with a worker that runs
+   * `@cobalt-grid/core/data-worker`. Only a sort on columns that read a field with the built-in order goes to the
+   * worker, and only with at least `minRows` rows. Any other sort runs on the page as before. The result arrives
+   * later: until then the rows stay in their last order, and the grid draws again when it comes.
+   */
+  sortWorker?: SortWorkerOptions;
   /**
    * Runs after sorting and gives back the rows in the order to show, for example to keep totals last.
    * Return the same rows. It runs on the filtered rows, before grouping and paging, even with no sort.
