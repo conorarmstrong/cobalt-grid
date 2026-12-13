@@ -36,11 +36,11 @@ export type EditStart = { kind: 'key'; text: string } | { kind: 'f2' } | { kind:
 
 /** Does this key, on this active cell, start an edit? Typing, F2 and Enter do, in every mode, when the cell can be edited. */
 export function editStartFor(key: EditKey, editable: boolean): EditStart | null {
-  if (!editable) return null;
+  if (!editable || key.ctrl || key.meta || key.alt) return null;
   if (key.key === 'F2') return { kind: 'f2' };
   if (key.key === 'Enter') return { kind: 'enter' };
-  if (key.ctrl || key.meta || key.alt) return null;
-  if (key.key.length === 1) return { kind: 'key', text: key.key };
+  // One character, counted by code point, so an emoji or a rare CJK character starts an edit too
+  if ([...key.key].length === 1) return { kind: 'key', text: key.key };
   return key.ime ? { kind: 'key', text: '' } : null;
 }
 
