@@ -288,14 +288,15 @@ export function parseTrueType(data: Uint8Array): ParsedTrueType {
 
 const hex4 = (n: number) => n.toString(16).toUpperCase().padStart(4, '0');
 
-function utf16Hex(cp: number): string {
+function utf16Hex(cp: number | string): string {
+  if (typeof cp === 'string') return [...cp].map((c) => utf16Hex(c.codePointAt(0)!)).join('');
   if (cp <= 0xffff) return hex4(cp);
   const c = cp - 0x10000;
   return hex4(0xd800 + (c >> 10)) + hex4(0xdc00 + (c & 0x3ff));
 }
 
 /** A ToUnicode CMap for 2-byte glyph codes. */
-export function buildToUnicode(map: Map<number, number>): string {
+export function buildToUnicode(map: Map<number, number | string>): string {
   const entries = [...map].sort((a, b) => a[0] - b[0]);
   let s =
     '/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n' +
