@@ -56,7 +56,10 @@ export const viewModesPart = createLazyPart('viewModes', withLocaleText(() => im
 /** The title bar, pop-ups, the menu on empty space and the one-direction wheel. Loads when a grid asks for one. Not a `GridPart` name. */
 export const extrasPart = createLazyPart('extras', withLocaleText(() => import('./grid/extras.js')));
 
-const loaders: Record<GridPart | 'fill' | 'remoteCursors' | 'extras', () => Promise<unknown>> = {
+const loaders: Record<GridPart | 'fill' | 'remoteCursors' | 'extras' | 'ai' | 'selectionTools' | 'importRun', () => Promise<unknown>> = {
+  ai: () => aiPart.preload(),
+  selectionTools: () => selectionToolsPart.preload(),
+  importRun: () => importRunPart.preload(),
   extras: () => extrasPart.preload(),
   fill: () => fillPart.preload(),
   remoteCursors: () => remoteCursorsPart.preload(),
@@ -88,9 +91,10 @@ const loaders: Record<GridPart | 'fill' | 'remoteCursors' | 'extras', () => Prom
 
 /**
  * Loads parts of the grid before they are needed, so the user never waits for them. With no names
- * it loads them all. The promise rejects when a part cannot be loaded.
+ * it loads them all, including the parts that have no name to give: the smart fill, the title bar and pop-ups, the voice
+ * and plain-language filter code, the selection tools and the import reader. The promise rejects when a part cannot be loaded.
  */
 export async function preload(...parts: GridPart[]): Promise<void> {
-  const names = parts.length > 0 ? parts : (Object.keys(loaders) as (GridPart | 'fill' | 'remoteCursors' | 'extras')[]);
+  const names = parts.length > 0 ? parts : (Object.keys(loaders) as (keyof typeof loaders)[]);
   await Promise.all(names.map((name) => loaders[name]()));
 }
