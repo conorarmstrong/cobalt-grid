@@ -77,6 +77,7 @@ import {
   type CellRendererParams,
   type GroupRowRendererParams,
   type ExpandIconParams,
+  type FocusOutlineParams,
   type CobaltGridColumn,
   type EditMove,
   type RowContext,
@@ -607,6 +608,22 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   renderGroupRow?: (params: GroupRowRendererParams<T>) => React.ReactNode;
   /** Draws the open and close mark of a row group, a tree node and a master-detail row, in place of the chevron. The button around it stays. */
   renderExpandIcon?: (params: ExpandIconParams<T>) => React.ReactNode;
+  /**
+   * Draws the outline of the active cell yourself. The result sits inside the cell, over its content, in a
+   * box that ignores the pointer and is hidden from assistive tech. Pair it with `hideFocusOutline` to
+   * replace the built-in outline. Not drawn for header cells.
+   */
+  renderFocusOutline?: (params: FocusOutlineParams<T>) => React.ReactNode;
+  /** Hides the built-in outline of the active cell, the focused header cell and the grid itself. Style your own with `renderFocusOutline` or the `--cg-focus-*` variables. */
+  hideFocusOutline?: boolean;
+  /**
+   * Shows selection, errors, warnings, pending changes, live-data flashes, sort and filter state with
+   * patterns, lines, arrows and shapes as well as colour, so none depends on colour alone (WCAG 1.4.1). It works
+   * with every theme. Selected rows get a hatch and a bar at the start edge, ranges a dashed edge, errors a wavy
+   * underline, flashes an arrow and an edge line, the sorted title an underline and the filter button a
+   * double border. Not in the custom element.
+   */
+  stateMarks?: boolean;
   /** Replaces the find bar. Gets the find's state and its controls. Shows while find is open. */
   renderFindBar?: (params: FindBarRenderParams<T>) => React.ReactNode;
   /** Replaces the filter box of a column in the floating filter row. */
@@ -692,6 +709,12 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   focusCellControls?: boolean;
   /** Decide where an arrow key, Home, End, Page Up, Page Down or Tab moves. Return a cell, or `false` to stay. */
   navigateToNextCell?: (params: NavigateParams<T>) => NavigateResult;
+  /**
+   * What Tab does in the body. `'cells'` (the default) moves to the next cell, wrapping to the next row, and
+   * leaves the grid after the last cell. `'leave'` never takes Tab: it moves focus to the next control on the
+   * page, and the arrow keys move between cells. `navigateToNextCell` is not asked about Tab then.
+   */
+  tabBehavior?: 'cells' | 'leave';
   /** Change the cell menu. Gets the built-in entries, each with a `key`, and returns the whole list. */
   contextMenuItems?: (params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[];
   /** Change the general tab of the column menu. Gets the built-in entries and returns the whole list. */
@@ -1039,6 +1062,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onFirstDataRendered,
     keyboardShortcuts,
     navigateToNextCell,
+    tabBehavior = 'cells',
     onBeforeAction,
     focusCellControls = false,
     exportAllFromServer,
@@ -2395,6 +2419,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.renderDragCell = rowDragColumn?.render;
   rowCtx.caption = props.rowCaption ? extras?.captionOf(props) : undefined;
   rowCtx.dragWholeRow = Boolean(props.rowDragEntireRow);
+  rowCtx.renderFocusOutline = props.renderFocusOutline;
   rowCtx.openActionMenu = (anchor, items) => {
     const r = anchor.getBoundingClientRect();
     setPopover({ kind: 'actions', x: rtl ? r.right : r.left, y: r.bottom + 2, items, opener: anchor });
@@ -2983,6 +3008,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
 
     if (key === 'Tab') {
+      if (tabBehavior === 'leave') return; // focus moves on as it does for any control
       const dc = e.shiftKey ? -1 : 1;
       let r = active.rowIndex;
       let c = active.colIndex + dc;
@@ -3381,7 +3407,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {...rootProps}
       {...rootAttrs}
       ref={rootRef}
-      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${enableCellTextSelection ? ' cg-cell-text-selection' : ''}${fullScreen.className}${lineClasses(props)}${state.treeData.guideLines ? ' cg-tree-guided' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
+      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${props.hideFocusOutline ? ' cg-no-focus-outline' : ''}${props.stateMarks ? ' cg-state-marks' : ''}${enableCellTextSelection ? ' cg-cell-text-selection' : ''}${fullScreen.className}${lineClasses(props)}${state.treeData.guideLines ? ' cg-tree-guided' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
       style={rootStyle}
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
@@ -3945,7 +3971,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
 }
 
 export type { CardRenderParams, CobaltGridCardView, AlignedGrid } from './grid/viewModesPart.js';
-export type { CellRendererParams, GroupRowRendererParams, ExpandIconParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams, FloatingFilterComponentParams, HeaderButton } from './grid/GridRow.js';
+export type { CellRendererParams, GroupRowRendererParams, ExpandIconParams, FocusOutlineParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams, FloatingFilterComponentParams, HeaderButton } from './grid/GridRow.js';
 export type { GridFeatures } from './grid/features.js';
 export type { RowDragCellParams, RowDragColumnOptions, RowSelectCellParams, RowSelectColumnOptions } from './grid/utilityColumns.js';
 export type { GroupHeaderOptions, GroupHeaderParams, GroupHeaderRenderParams } from './grid/groupHeaders.js';

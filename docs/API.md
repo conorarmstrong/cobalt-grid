@@ -272,6 +272,10 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onCellKeyDown` | `(params: CellKeyEventParams<T>) => void` | none | A key pressed while the grid has focus, for its active cell. Runs before the grid's own keys. `event.preventDefault()` stops them. |
 | `keyboardShortcuts` | `KeyboardShortcuts` | none | Moves or switches off the grid's own keys. See [Changing keys](#changing-keys). |
 | `navigateToNextCell` | `(params: NavigateParams<T>) => NavigateResult` | none | Decides where an arrow key, Home, End, Page Up, Page Down, a Ctrl combination of those, or Tab moves. See [Changing keys](#changing-keys). |
+| `tabBehavior` | `'cells' \| 'leave'` | `'cells'` | What Tab does in the body. `'cells'` moves to the next cell, wrapping to the first cell of the next row, and leaves the grid after the last cell, as before. `'leave'` never takes Tab: focus moves on to the next control on the page, and the arrow keys move between cells. `navigateToNextCell` is not asked about Tab then. Tab inside an editor is not changed. See [Changing keys](#changing-keys). |
+| `hideFocusOutline` | `boolean` | `false` | Hides the built-in outline of the active cell, the focused header cell and the focused body. Draw your own with `renderFocusOutline`, or restyle the built-in one with the `--cg-focus-width`, `--cg-focus-style`, `--cg-focus-color` and `--cg-focus-offset` variables. See [Drawing the focus outline](#drawing-the-focus-outline). |
+| `renderFocusOutline` | `(params: FocusOutlineParams<T>) => ReactNode` | none | Draws the outline of the active cell yourself. The result sits inside the cell, over its content, in a box that ignores the pointer and is hidden from assistive tech. `FocusOutlineParams` has `rowIndex`, `colIndex`, `column`, `row` and `editing`. It is not called for header cells. React only. |
+| `stateMarks` | `boolean` | `false` | Shows selection, errors, warnings, pending changes, live-data flashes, sort and filter state with patterns, lines, arrows and shapes as well as colour, so none depends on colour alone (WCAG 1.4.1). It works with every theme. See [State without colour alone](#state-without-colour-alone). React only. |
 | `focusCellControls` | `boolean` | `false` | Enter on a cell that holds a link, button or input drawn by `renderCell` or `cellRenderer` moves focus to the first one, and Escape returns focus to the grid with the cell still active. Tab and Shift + Tab then move between the cell's controls and on. A cell you can edit still opens its editor, and group rows still toggle. Controls with `tabindex="-1"` are skipped. |
 | `onCellMouseEnter` | `(params: CellEventParams<T>) => void` | none | The pointer moves onto a cell. |
 | `onCellMouseLeave` | `(params: CellEventParams<T>) => void` | none | The pointer leaves a cell, for another cell, other parts of the grid, or outside it. |
@@ -1857,7 +1861,40 @@ The toolbar and empty-grid Clear filters buttons ask as `'filter'`. Grouping by 
 
 Write a key as modifiers and a key joined by `+`. The modifiers are Ctrl, Cmd, Meta and Mod, which all mean Ctrl or Cmd as everywhere else in the grid, then `Shift` and `Alt`. The key is a `KeyboardEvent.key` value, or a letter, not case sensitive. Space, Esc, Del, Up, Down, Left and Right are accepted as names for those keys. Modifiers must match exactly, so `'Ctrl+K'` does not fire for Ctrl + Shift + K. A set action replaces its default keys. To keep one and add another, list both. A key that has no action does nothing. Copy, cut and paste follow the browser's own clipboard events and cannot be changed here. Arrow keys, Home, End, Page Up, Page Down and Tab are steered with `navigateToNextCell`. Keys in an editor, the find bar and menus are not changed.
 
+`tabBehavior: 'leave'` stops the grid taking Tab, so `navigateToNextCell` is not asked about it and Shift + Tab leaves too. Use it where the grid is one stop in a form and the arrow keys are enough.
+
 `navigateToNextCell` gets `NavigateParams`: `key`, `previousCell`, `nextCell`, `event` and `api`. `nextCell` is where the grid would go, which is `previousCell` at an edge, and `null` for Tab at the last cell or Shift + Tab at the first, where focus would leave the grid. Return a `{ rowIndex, colIndex }` to go there instead. Return `false` or `null` to stay, which for Tab keeps focus in the grid. Return nothing to let the grid go on. Shift extends the selection to the cell you return, as it does for the grid's own move. The result type is `NavigateResult`. To handle other keys, use `onCellKeyDown`.
+
+### Drawing the focus outline
+
+The active cell has the class `cg-cell-active`, a focused header cell has `cg-header-focused`, and the root has `cg-no-focus-outline` when `hideFocusOutline` is set. The built-in outline reads four variables, each with the old look as its fallback:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `--cg-focus-width` | `2px` | Outline width. |
+| `--cg-focus-style` | `solid` | Outline style. |
+| `--cg-focus-color` | `var(--cg-accent)` | Outline colour. |
+| `--cg-focus-offset` | `-2px` | Outline offset. A negative value draws it inside the cell. |
+
+For a look CSS cannot make, set `hideFocusOutline` and return your own element from `renderFocusOutline`. The element fills the cell and ignores the pointer, so it does not change how cells are clicked. Keep a clear visible cue for keyboard users: WCAG 2.4.7 asks for a visible focus.
+
+### State without colour alone
+
+`stateMarks` adds the class `cg-state-marks` to the root. Each state then has a second cue:
+
+| State | Cue besides colour |
+| --- | --- |
+| Selected row | A diagonal hatch over its cells, and a bar at the start edge. |
+| Selected range | A dashed edge on every cell. |
+| Invalid or rejected cell | A wavy underline under the text, a dashed outline and a larger corner mark. |
+| Warning cell | A dotted underline, a dotted outline and a larger corner mark. |
+| Pending change | A dashed outline, with the italic text it already had. |
+| Flash up or down | An up or down arrow and a line at the top or bottom edge. |
+| Sorted column | A bold, underlined title beside the arrow. |
+| Filtered column | A heavy double border on the filter button. |
+| Active cell | A thicker outline. |
+
+It is a variant of the stylesheet, not a ninth theme, so it works with all seven. Under `forced-colors: active` the system colours apply as before. The custom element does not have it.
 
 ### Announcements
 

@@ -49,6 +49,8 @@ With no active cell, an arrow key activates the first rendered row, first column
 
 Tab at the very last cell, and Shift + Tab at the first, are not intercepted, so focus leaves the grid. Moving the active cell scrolls it into view.
 
+With `tabBehavior="leave"` the grid never takes Tab or Shift + Tab. Focus moves to the next or previous control on the page from any cell, and the arrow keys are the way between cells. The default, `"cells"`, is the table above. A grid with `navigateToNextCell` can still send Tab where it likes in `"cells"` mode.
+
 Arrow Up from the first row moves into the header. See [Header navigation](#header-navigation).
 
 ### Right-to-left grids

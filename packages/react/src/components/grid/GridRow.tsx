@@ -83,6 +83,16 @@ export interface GroupRowRendererParams<T = Record<string, unknown>> {
 }
 
 /** What `renderExpandIcon` is given for the mark that opens and closes a group, tree node or detail row. */
+/** What `renderFocusOutline` is given for the active cell. */
+export interface FocusOutlineParams<T = Record<string, unknown>> {
+  rowIndex: number;
+  colIndex: number;
+  column: ColumnDef<T>;
+  row: GridRowModel<T>;
+  /** True while the cell holds an editor */
+  editing: boolean;
+}
+
 export interface ExpandIconParams<T = Record<string, unknown>> {
   row: GridRowModel<T>;
   rowIndex: number;
@@ -283,6 +293,8 @@ export interface RowContext<T = Record<string, unknown>> {
   renderGroupRowFull?: (params: GroupRowRendererParams<T>) => React.ReactNode;
   /** Draws the open and close mark of a group, tree node or detail row */
   renderExpandIcon?: (params: ExpandIconParams<T>) => React.ReactNode;
+  /** Draws the outline of the active cell, from `renderFocusOutline` */
+  renderFocusOutline?: (params: FocusOutlineParams<T>) => React.ReactNode;
   renderDetailRow?: (row: GridRowModel<T>) => React.ReactNode;
   renderLoadingCell?: (params: { rowIndex: number; colIndex: number; column: ColumnDef<T>; context?: unknown }) => React.ReactNode;
   /** The grid's `context` prop */
@@ -1163,6 +1175,11 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         data-col-key={ctx.testIds ? col.key : undefined}
       >
         {flash}
+        {isActive && interactive && ctx.renderFocusOutline && (
+          <span className="cg-focus-draw" aria-hidden="true">
+            {ctx.renderFocusOutline({ rowIndex, colIndex: ci, column: col, row, editing: isEditing })}
+          </span>
+        )}
         {manual && (
           <span
             key={`m${manual.seq}`}
