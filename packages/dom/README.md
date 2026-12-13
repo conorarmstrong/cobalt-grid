@@ -49,6 +49,19 @@ The view keeps the active row and the editing row drawn when they leave the wind
 | `buildRowModel`, `buildRowModels`, `RowZone` | The model of one row, or of a run of rows, of the body or of a pinned zone. |
 | `buildCellModel`, `buildUtilityCells` | The model of one data cell, and the models of the drag, checkbox and row number cells of a row. |
 
+`@cobalt-grid/dom/gestures` holds the pointer gestures of the body. An adapter passes them to `createGridView` in `gestures`. On a press the view asks them in priority order, the first to take it owns the pointer, and the view captures the pointer, scrolls the body while the pointer is near or past an edge, and removes its listeners when the gesture ends, is cancelled with `pointercancel` or Escape, or the view is destroyed.
+
+| Export | What it is |
+| --- | --- |
+| `rangeDragGesture`, `RangeDragOptions` | A drag over cells grows the last range from the active cell, with auto-scroll. With `press: true` it also selects the pressed cell, with shift to extend and ctrl or meta to add. With `press: false` the adapter selects on the press and the gesture only follows the pointer. |
+| `fillHandleGesture` | A drag on the handle at the corner of the selection. The selection grows along the axis the pointer is further from, and on release `callbacks.onFill` gets the source and target ranges. The `range` handle grows the selection and fills nothing. |
+| `rowResizeGesture` | A drag on the edge of a row sets its height with `engine.setRowHeight`, and reports it through `callbacks.onRowResized`. |
+| `rowDragGesture` | The browser's drag and drop of rows, so rows can go to another grid. The adapter's rules arrive as `callbacks.rowDrag`. |
+| `createGestureHost`, `GestureHost`, `GestureHostDeps` | What the view uses to run the gestures. |
+| `edgeDepth`, `edgeSpeed`, `signedSpeed`, `scrollStep`, `EDGE_ZONE`, `MAX_SPEED`, `ScrollArea` | The auto-scroll maths: how far into an edge zone the pointer is, how fast to scroll for it, and how far one frame goes. |
+
+`@cobalt-grid/dom/selection-marks` holds `selectionMarks`, the feature that draws the boxes of the `marks` option over cells (range highlights, the copy outline and paste previews), and `marksOfCell`, the pure part that works out the boxes of one cell. The feature loads only for a grid that has marks.
+
 `@cobalt-grid/dom/internal` holds the contracts of the shared body renderer: the view, the row and cell models, the slots, the feature, editor and gesture interfaces, and the `VNode` type. Nothing in it is public API yet.
 
 The stylesheet source of the grid lives in `src/css`. `@cobalt-grid/react/styles.css` is built from it.

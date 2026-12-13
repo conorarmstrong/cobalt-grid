@@ -1,7 +1,7 @@
 import type { GridRow } from '@cobalt-grid/core';
 import type { RowKindWriter } from '../contracts/feature.js';
 import type { CellModel, RowKind, RowModel } from '../contracts/model.js';
-import { buildCellModel, buildUtilityCells, type ModelEnv } from './cell-model.js';
+import { buildCellModel, buildUtilityCells, rowDraggable, type ModelEnv } from './cell-model.js';
 
 const SEP = '\u0001';
 
@@ -77,6 +77,9 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
   if (selected) cls.push('cg-row-selected');
   if (kind === 'group') cls.push('cg-row-group');
   if (kind === 'total') cls.push('cg-row-total', `cg-row-total-${row.total}`);
+  if (options.dragOverRowId !== undefined && options.dragOverRowId !== null && options.dragOverRowId === row.id) cls.push('cg-row-drag-over');
+  const mark = options.dropMark;
+  if (mark && mark.id === row.id) cls.push(`cg-row-drop-${mark.position}`);
   const change = pinnedZone || kind !== 'data' ? undefined : options.change?.(row);
   if (change?.pending) cls.push('cg-row-pending');
   if (change?.rejection) cls.push('cg-row-rejected');
@@ -87,6 +90,8 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
   const keepCells = written ? written.keepCells : true;
   const cellKind = kind === 'loading' ? 'loading' : kind === 'group' ? 'group' : kind === 'total' ? 'total' : 'data';
 
+  const dragWhole = options.dragWholeRow === true && layout.hasRowDrag && rowDraggable(env, row, pinnedZone) && env.state.editingCell?.rowIndex !== ri;
+  const resizable = options.rowResize === true && !pinnedZone && kind !== 'group' && kind !== 'total';
   const m: RowModel = {
     kind,
     rowId: row.id,
@@ -99,6 +104,7 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
       'aria-selected': layout.selectsRows && !pinnedZone ? String(selected) : undefined,
       'aria-busy': change?.pending ? 'true' : undefined,
       title: change?.rejection?.message,
+      draggable: dragWhole ? 'true' : undefined,
     },
     style: { height, top, width: layout.totalWidth },
     top,
@@ -106,7 +112,8 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
     centerWidth: layout.centerWidth,
     body: written?.body ?? null,
     cells: keepCells ? cellsOf(env, row, ri, cellKind, pinnedZone) : [],
-    utility: keepCells ? buildUtilityCells(env, row, ri) : [],
+    anchor: resizable ? { tag: 'div', cls: 'cg-row-resize-anchor', key: 'resize', children: [{ tag: 'div', cls: 'cg-row-resize', attrs: { title: options.t('resizeRow'), 'data-cg-part': 'rowResizeEdge' }, style: { width: layout.leading > 0 ? layout.leading : 16 } }] } : undefined,
+    utility: keepCells ? buildUtilityCells(env, row, ri, pinnedZone) : [],
     key: '',
   };
   const parts: string[] = [];
@@ -124,6 +131,7 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
     m.centerWidth,
     m.cells.map((c) => c.key).join(SEP + SEP),
     m.utility.map((c) => c.key).join(SEP + SEP),
+    m.anchor ? `anchor${m.anchor.children![0].style!.width}` : '',
     ...parts,
   ].join(SEP);
   return m;

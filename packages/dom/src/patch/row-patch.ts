@@ -5,6 +5,7 @@ import { cssValue } from '../model/css-value.js';
 import { createCellRec, patchCell, type CellRec } from './cell-patch.js';
 import type { FastCell } from './fast-row.js';
 import { make, syncAttrs, syncOrdered, syncStyle } from './dom-util.js';
+import { createVNode } from './vnode-patch.js';
 
 /** Most idle cell elements a row keeps for reuse */
 export const MAX_FREE_CELLS = 24;
@@ -30,6 +31,9 @@ export class RowRec<T> implements PoolRow {
   readonly el: HTMLElement;
   readonly center: HTMLElement;
   model: RowModel;
+  /** The row's resize handle, and the key of what it was made from */
+  anchorEl: HTMLElement | null = null;
+  anchorKey = '';
   cls = '';
   attrs: Record<string, string | null> = {};
   style: Record<string, string> = {};
@@ -138,10 +142,20 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
   }
   syncSlotRow(rec, wanted, row, cx);
   if (rec.slotRow) centre.push(rec.slotRow.host);
-  const rowKids: HTMLElement[] = [...lead, ...left, rec.center, ...right, ...trail];
+  const anchor = syncAnchor(rec, m, cx.doc);
+  const rowKids: HTMLElement[] = [...lead, ...(anchor ? [anchor] : []), ...left, rec.center, ...right, ...trail];
   if (rec.slotRow?.pinnedHost) rowKids.push(rec.slotRow.pinnedHost);
   syncOrdered(rec.center, centre);
   syncOrdered(rec.el, rowKids);
+}
+
+/** The node that holds the row's resize handle. It is made again when its model changes, which is rare. */
+function syncAnchor<T>(rec: RowRec<T>, m: RowModel, doc: Document): HTMLElement | null {
+  const key = m.anchor ? JSON.stringify(m.anchor) : '';
+  if (key === rec.anchorKey) return rec.anchorEl;
+  rec.anchorKey = key;
+  rec.anchorEl = m.anchor ? (createVNode(doc, m.anchor) as HTMLElement) : null;
+  return rec.anchorEl;
 }
 
 function hasSlot<T>(m: RowModel, slots: BodySlotHost<T> | undefined): boolean {
