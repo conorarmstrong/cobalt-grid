@@ -1,7 +1,19 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { toWallClockMs, type ColumnKey, type GridRow, type RowId } from '@cobalt-grid/core';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  baselineVariance,
+  isWorkingDay,
+  parseLinks,
+  parseResources,
+  toWallClockMs,
+  type ColumnKey,
+  type GridRow,
+  type ResourceAssignment,
+  type RowId,
+  type WorkCalendar,
+} from '@cobalt-grid/core';
+import { planGantt, type ScheduleChange } from './ganttPlan.js';
 import { addLocaleText, createTranslator, type LocaleText, type Translate } from './grid/locale.js';
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 import { ItemEditor, type EditorField } from './ItemEditor.js';
@@ -10,6 +22,11 @@ import { ItemEditor, type EditorField } from './ItemEditor.js';
 addLocaleText(LAZY_LOCALE_TEXT);
 
 const DAY_MS = 86_400_000;
+
+export type { ScheduleChange } from './ganttPlan.js';
+
+// The resource load loads when a Gantt asks for it
+const GanttResources = lazy(() => import('./GanttResources.js'));
 
 /** Props the three views share for text and locale. */
 export interface ViewLocaleProps {
@@ -540,6 +557,31 @@ export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleP
   /** First day of the week, 0 (Sunday) to 6. Default from `locale`, else Monday. */
   weekStart?: number;
   onShiftTask?: (rowId: RowId, nextStart: string, nextEnd: string) => void;
+  /** Which days are worked. Without it the weekends are only shaded, and no duration counts working days. */
+  calendar?: WorkCalendar;
+  /**
+   * Plan the dates from the links: a task with predecessors starts as soon as they allow, on a working
+   * day, and the critical path is worked out. The view draws the plan and does not change your rows.
+   */
+  autoSchedule?: boolean;
+  /** Holds the constraint of a task: `asap`, `snet`, `fnet`, `snlt`, `fnlt`, `mso` or `mfo`. Used with `autoSchedule`. */
+  constraintField?: ColumnKey;
+  /** Holds the date a constraint refers to. */
+  constraintDateField?: ColumnKey;
+  /** Holds the planned start the task had when the baseline was set. Drawn as a thin bar under the task. */
+  baselineStartField?: ColumnKey;
+  /** Holds the planned end the task had when the baseline was set. */
+  baselineEndField?: ColumnKey;
+  /** Holds the people or things a task needs: `Ann, Bob:50%`, or an array. Used by `showResourceLoad`. */
+  resourceField?: ColumnKey;
+  /** Draw the load of each resource, a day at a time, below the timeline. */
+  showResourceLoad?: boolean;
+  /** Called when the user applies the plan, with the tasks whose dates differ from the rows. Shows the button only when given. */
+  onSchedule?: (changes: ScheduleChange[]) => void;
+}
+
+function signed(n: number): string {
+  return n > 0 ? `+${n}` : String(n);
 }
 
 /** Midnight today on the user's calendar, as milliseconds whose UTC fields hold it. */
@@ -611,6 +653,15 @@ function GanttTimeline<T = Record<string, unknown>>({
   milestoneField,
   todayDate = new Date(localToday()).toISOString().slice(0, 10),
   onShiftTask,
+  calendar,
+  autoSchedule,
+  constraintField,
+  constraintDateField,
+  baselineStartField,
+  baselineEndField,
+  resourceField,
+  showResourceLoad,
+  onSchedule,
   locale,
   localeText,
   weekStart,
@@ -629,12 +680,24 @@ function GanttTimeline<T = Record<string, unknown>>({
 
   const dataRows = useMemo(() => rows.filter((r) => !r.kind || r.kind === 'data'), [rows]);
 
+  const plan = useMemo(
+    () =>
+      autoSchedule
+        ? planGantt(dataRows, { startField, endField, dependencyField, milestoneField, constraintField, constraintDateField }, calendar)
+        : null,
+    [autoSchedule, dataRows, startField, endField, dependencyField, milestoneField, constraintField, constraintDateField, calendar]
+  );
+  const planned = plan?.result ?? null;
+
   const parsed = useMemo(() => {
     const groupColorIdx = new Map<string, number>();
+    const known = new Set(dataRows.map((r) => String(r.id)));
     return dataRows.map((row, idx) => {
       const rec = row.data as Record<string, unknown>;
-      const startMs = toWallClockMs(rec[startField]);
-      const endMs = toWallClockMs(rec[endField]);
+      const sched = planned?.byId.get(String(row.id));
+      const startMs = sched ? sched.start * DAY_MS : toWallClockMs(rec[startField]);
+      // A planned task covers its last day, so its bar ends at the end of that day
+      const endMs = sched ? (sched.duration === 0 ? sched.start : sched.finish + 1) * DAY_MS : toWallClockMs(rec[endField]);
       // A row with no readable start has no place on the timeline, so it gets no bar
       const dated = startMs !== null;
       const sMs = startMs === null ? 0 : startMs;
@@ -644,13 +707,24 @@ function GanttTimeline<T = Record<string, unknown>>({
         groupColorIdx.set(groupName, groupColorIdx.size);
       }
       const palette = BAR_PALETTE[(groupColorIdx.get(groupName) ?? idx) % BAR_PALETTE.length];
-      const depsRaw = dependencyField ? rec[dependencyField] : undefined;
-      const deps: string[] = Array.isArray(depsRaw)
-        ? depsRaw.map(String)
-        : typeof depsRaw === 'string' && depsRaw
-          ? depsRaw.split(',').map((s) => s.trim())
-          : [];
-      const isMilestone = dated && (milestoneField ? Boolean(rec[milestoneField]) : sMs === eMs);
+      const links = dependencyField ? parseLinks(rec[dependencyField], known) : [];
+      const deps = links.map((l) => l.id);
+      const isMilestone = dated && (milestoneField ? Boolean(rec[milestoneField]) : sched ? false : sMs === eMs);
+      const lastMs = sched ? sched.finish * DAY_MS : eMs;
+      const bStart = baselineStartField ? toWallClockMs(rec[baselineStartField]) : null;
+      const bEnd = baselineEndField ? toWallClockMs(rec[baselineEndField]) : null;
+      const baseline =
+        dated && bStart !== null
+          ? { startMs: Math.floor(bStart / DAY_MS) * DAY_MS, endMs: (sched ? Math.floor((bEnd ?? bStart) / DAY_MS) + 1 : Math.floor((bEnd ?? bStart) / DAY_MS)) * DAY_MS }
+          : null;
+      const variance = baseline
+        ? baselineVariance(
+            { start: baseline.startMs / DAY_MS, finish: Math.max(baseline.startMs, baseline.endMs - (sched ? DAY_MS : 0)) / DAY_MS },
+            { start: sMs / DAY_MS, finish: Math.max(sMs, lastMs) / DAY_MS },
+            calendar
+          )
+        : null;
+      const resources = resourceField ? parseResources(rec[resourceField]) : [];
 
       return {
         row,
@@ -661,13 +735,20 @@ function GanttTimeline<T = Record<string, unknown>>({
         dated,
         startMs: sMs,
         endMs: eMs,
+        lastMs,
+        baseline,
+        variance,
+        resources,
+        critical: sched?.critical ?? false,
+        conflict: plan?.conflicts.some((c) => c.id === String(row.id)) ?? false,
         progress: progressField ? Math.max(0, Math.min(100, Number(rec[progressField]) || 0)) : 100,
         palette,
         deps,
+        links,
         isMilestone,
       };
     });
-  }, [dataRows, startField, endField, titleField, groupField, ownerField, progressField, dependencyField, milestoneField, t]);
+  }, [dataRows, planned, plan, startField, endField, titleField, groupField, ownerField, progressField, dependencyField, milestoneField, baselineStartField, baselineEndField, resourceField, calendar, t]);
 
   // Build display list with phase summary rows when groupField is provided
   const displayItems = useMemo(() => {
@@ -733,12 +814,12 @@ function GanttTimeline<T = Record<string, unknown>>({
       list.push({
         date: d,
         x: i * pxPerDay,
-        isWeekend: dow === 0 || dow === 6,
+        isWeekend: calendar ? !isWorkingDay(minMs / DAY_MS + i, calendar) : dow === 0 || dow === 6,
         label: String(d.getUTCDate()),
       });
     }
     return list;
-  }, [minMs, totalDays, pxPerDay]);
+  }, [minMs, totalDays, pxPerDay, calendar]);
 
   // Map visible task IDs to their (rowIndex, xStart, xEnd) for SVG dependency arrows
   const taskCoords = useMemo(() => {
@@ -756,6 +837,10 @@ function GanttTimeline<T = Record<string, unknown>>({
   const latestEnd = Math.max(...datedTasks.map((p) => p.endMs));
   const criticalIds = useMemo(() => {
     const set = new Set<string>();
+    if (planned) {
+      for (const task of datedTasks) if (task.critical) set.add(task.id);
+      return set;
+    }
     for (const task of datedTasks) {
       if (task.endMs >= latestEnd - DAY_MS || task.deps.length > 0) {
         set.add(task.id);
@@ -763,12 +848,27 @@ function GanttTimeline<T = Record<string, unknown>>({
       }
     }
     return set;
-  }, [datedTasks, latestEnd]);
+  }, [datedTasks, latestEnd, planned]);
+
+  const resourceAssignments = useMemo<ResourceAssignment[]>(
+    () =>
+      showResourceLoad
+        ? datedTasks.flatMap((task) =>
+            task.resources.map((r) => ({
+              resource: r.name,
+              start: Math.round(task.startMs / DAY_MS),
+              finish: Math.round(Math.max(task.startMs, task.lastMs) / DAY_MS),
+              units: r.units,
+            }))
+          )
+        : [],
+    [datedTasks, showResourceLoad]
+  );
 
   const shiftByDays = (task: (typeof parsed)[number], deltaDays: number) => {
     if (!onShiftTask || deltaDays === 0) return;
     const nextStart = new Date(task.startMs + deltaDays * DAY_MS).toISOString().slice(0, 10);
-    const nextEnd = new Date(task.endMs + deltaDays * DAY_MS).toISOString().slice(0, 10);
+    const nextEnd = new Date(task.lastMs + deltaDays * DAY_MS).toISOString().slice(0, 10);
     onShiftTask(task.row.id, nextStart, nextEnd);
   };
 
@@ -821,6 +921,11 @@ function GanttTimeline<T = Record<string, unknown>>({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11.5 }}>
           {addButton}
+          {onSchedule && plan && plan.changes.length > 0 && (
+            <button type="button" className="cg-btn" onClick={() => onSchedule(plan.changes)}>
+              {t('ganttApplySchedule', { n: plan.changes.length })}
+            </button>
+          )}
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
             <input
               type="checkbox"
@@ -832,6 +937,17 @@ function GanttTimeline<T = Record<string, unknown>>({
           <span style={{ color: 'var(--cg-danger, #f43f5e)', fontWeight: 600 }}>│ {t('ganttToday', { date: todayDate })}</span>
         </div>
       </div>
+
+      {plan?.cycle && (
+        <div role="alert" style={{ padding: '6px 12px', fontSize: 12, color: 'var(--cg-danger, #f43f5e)' }}>
+          {t('ganttCycle', { path: plan.cycle.map((id) => parsed.find((p) => p.id === id)?.title ?? id).join(' → ') })}
+        </div>
+      )}
+      {plan && plan.conflicts.length > 0 && (
+        <div role="status" style={{ padding: '6px 12px', fontSize: 12, color: 'var(--cg-warning, #f59e0b)' }}>
+          {t('ganttConflicts', { n: plan.conflicts.length, tasks: plan.conflicts.map((c) => parsed.find((p) => p.id === c.id)?.title ?? c.id).join(', ') })}
+        </div>
+      )}
 
       {/* Synchronized Split-Pane: Left Task Table + Right Virtualized Timeline */}
       <div style={{ display: 'flex', maxHeight: 460, overflow: 'hidden' }}>
@@ -1099,18 +1215,30 @@ function GanttTimeline<T = Record<string, unknown>>({
                   if (item.kind !== 'task') return null;
                   const to = taskCoords.get(item.task.id);
                   if (!to) return null;
-                  return item.task.deps.map((depId) => {
+                  return item.task.links.map((link) => {
+                    const depId = link.id;
                     const from = taskCoords.get(depId);
                     if (!from) return null;
-                    const midX = Math.max(from.x2 + 10, to.x1 - 10);
-                    const path = `M ${from.x2} ${from.y} L ${midX} ${from.y} L ${midX} ${to.y} L ${to.x1 - 2} ${to.y}`;
+                    const fromEnd = link.type === 'FS' || link.type === 'FF';
+                    const toEnd = link.type === 'FF' || link.type === 'SF';
+                    const fx = fromEnd ? from.x2 : from.x1;
+                    const tx = toEnd ? to.x2 : to.x1;
+                    const out = fromEnd ? 1 : -1;
+                    const into = toEnd ? 1 : -1;
+                    const p1 = fx + out * 10;
+                    const p2 = tx + into * 10;
+                    const vx = out > 0 ? Math.max(p1, p2) : Math.min(p1, p2);
+                    const path = `M ${fx} ${from.y} L ${vx} ${from.y} L ${vx} ${to.y} L ${tx + into * 2} ${to.y}`;
+                    const both = !planned || (criticalIds.has(depId) && item.task.critical);
                     return (
                       <path
                         key={`${depId}->${item.task.id}`}
+                        data-link={`${depId}>${item.task.id}`}
+                        data-link-type={link.type}
                         d={path}
                         fill="none"
-                        stroke={showCriticalPath ? '#f59e0b' : 'rgba(148,163,184,0.45)'}
-                        strokeWidth={showCriticalPath ? 1.8 : 1.2}
+                        stroke={showCriticalPath && both ? '#f59e0b' : 'rgba(148,163,184,0.45)'}
+                        strokeWidth={showCriticalPath && both ? 1.8 : 1.2}
                         markerEnd="url(#cg-arrow)"
                       />
                     );
@@ -1192,10 +1320,17 @@ function GanttTimeline<T = Record<string, unknown>>({
                 const width = Math.max(18, ((task.endMs - task.startMs) / DAY_MS) * pxPerDay);
                 const durationDays = Math.max(1, Math.round((task.endMs - task.startMs) / DAY_MS));
                 const isCritical = showCriticalPath && criticalIds.has(task.id);
+                const base = task.baseline;
+                const late = task.variance ? Math.max(task.variance.start, task.variance.finish) : 0;
+                const varianceText = task.variance
+                  ? t('ganttVariance', { start: signed(task.variance.start), finish: signed(task.variance.finish) })
+                  : '';
 
                 return (
                   <div
                     key={`bar-${task.id}`}
+                    data-task-bar={task.id}
+                    data-critical={criticalIds.has(task.id) ? 'true' : undefined}
                     style={{
                       position: 'absolute',
                       top,
@@ -1224,7 +1359,8 @@ function GanttTimeline<T = Record<string, unknown>>({
                       />
                     ) : (
                       <div
-                        title={t('ganttBarTitle', { title: task.title, days: t('ganttDays', { n: durationDays }), pct: task.progress })}
+                        data-conflict={task.conflict ? 'true' : undefined}
+                        title={t('ganttBarTitle', { title: task.title, days: t('ganttDays', { n: durationDays }), pct: task.progress }) + (varianceText ? `. ${varianceText}` : '')}
                         onMouseDown={(e) => handleBarDragStart(e, task)}
                         onDoubleClick={(e) => {
                           if ((e.target as HTMLElement).tagName !== 'BUTTON') onOpen?.(task.row);
@@ -1238,7 +1374,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                           borderRadius: 7,
                           cursor: onShiftTask ? 'grab' : 'default',
                           background: task.palette.soft,
-                          border: `1.5px solid ${isCritical ? '#f59e0b' : task.palette.solid}`,
+                          border: `1.5px solid ${task.conflict ? 'var(--cg-danger, #f43f5e)' : isCritical ? '#f59e0b' : task.palette.solid}`,
                           boxShadow: isCritical
                             ? '0 0 14px rgba(245, 158, 11, 0.4)'
                             : `0 4px 12px ${task.palette.glow}`,
@@ -1324,6 +1460,40 @@ function GanttTimeline<T = Record<string, unknown>>({
                         </div>
                       </div>
                     )}
+                    {base && (
+                      <div
+                        data-baseline={task.id}
+                        title={`${t('ganttBaseline')}${varianceText ? `: ${varianceText}` : ''}`}
+                        style={{
+                          position: 'absolute',
+                          left: ((base.startMs - minMs) / DAY_MS) * pxPerDay,
+                          width: Math.max(4, ((base.endMs - base.startMs) / DAY_MS) * pxPerDay),
+                          top: 34,
+                          height: 4,
+                          borderRadius: 2,
+                          background: 'var(--cg-text-muted, #94a3b8)',
+                          opacity: 0.7,
+                          pointerEvents: 'none',
+                        }}
+                      />
+                    )}
+                    {base && late !== 0 && (
+                      <span
+                        data-variance={task.id}
+                        style={{
+                          position: 'absolute',
+                          left: left + width + 6,
+                          top: 12,
+                          fontSize: 10.5,
+                          fontWeight: 600,
+                          whiteSpace: 'nowrap',
+                          color: late > 0 ? 'var(--cg-danger, #f43f5e)' : 'var(--cg-success, #22c55e)',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        {t('ganttDays', { n: signed(late) })}
+                      </span>
+                    )}
                   </div>
                 );
               })}
@@ -1331,6 +1501,18 @@ function GanttTimeline<T = Record<string, unknown>>({
           </div>
         </div>
       </div>
+      {showResourceLoad && resourceField && (
+        <Suspense fallback={null}>
+          <GanttResources
+            assignments={resourceAssignments}
+            calendar={calendar}
+            minMs={minMs}
+            totalDays={totalDays}
+            pxPerDay={pxPerDay}
+            t={t}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
