@@ -647,6 +647,22 @@ export function createServer(options = {}) {
         // Presence is lossy, so a caller over the limit is ignored rather than answered.
         if (limiter?.take(authenticate ? `user:${acc.user.id}` : address)) return;
         presence.set(t.name, acc.user, msg);
+      } else if (msg.type === 'viewport') {
+        // The same as POST /viewport. The reply, or an error without a mutation id, is sent back in order.
+        try {
+          if (msg.table !== t.name) throw badRequest('table in the message does not match the socket');
+          if (typeof msg.clientId !== 'string' || !ID_PATTERN.test(msg.clientId)) throw badRequest('clientId is required and must be a valid client id');
+          if (msg.window !== null && !isObject(msg.window)) throw badRequest('window must be an object or null');
+          const wait = limiter?.take(authenticate ? `user:${acc.user.id}` : address);
+          if (wait) throw rateLimited(wait);
+          send(await store.setViewport(t, msg.clientId, msg.window, acc));
+        } catch (err) {
+          if (err instanceof RequestError) send(errorBody(err.code, err.message));
+          else {
+            log('internal error', err);
+            send(errorBody('internal', 'internal error'));
+          }
+        }
       } else if (msg.type === 'mutation') {
         const mutationId = typeof msg.mutationId === 'string' ? msg.mutationId : undefined;
         try {

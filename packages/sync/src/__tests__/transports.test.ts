@@ -372,6 +372,43 @@ describe('WebSocketTransport', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('sends a viewport message over the open socket and takes the acks in order', async () => {
+    const { t, calls } = make();
+    t.subscribe(0, recorder().handlers, { clientId: 'c' });
+    const ws = FakeWebSocket.all[0];
+    ws.open();
+    const msg = (n: number) => ({ type: 'viewport' as const, table: 'orders', clientId: 'c', window: { startRow: n, endRow: n + 10, sortModel: [], filters: [], quickSearch: '' } });
+    const p1 = t.setViewport(msg(0));
+    const p2 = t.setViewport(msg(10)).catch((e: unknown) => e);
+    expect(ws.sent.slice(1).map((m) => (m as { type: string }).type)).toEqual(['viewport', 'viewport']);
+    ws.receive({ type: 'viewportAck', table: 'orders', clientId: 'c', seq: 5, window: msg(0).window });
+    ws.receive({ type: 'error', code: 'bad_request', message: 'bad window' });
+    expect((await p1).seq).toBe(5);
+    expect(await p2).toMatchObject({ code: 'bad_request', status: 400 });
+    expect(ws.readyState).toBe(1);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('sends a viewport message over HTTP when no socket is open, and fails a waiting one when the socket closes', async () => {
+    const seen: Seen[] = [];
+    const { t } = make({
+      fetch: async (url, init = {}) => {
+        seen.push({ url, init });
+        return json({ type: 'viewportAck', table: 'orders', clientId: 'c', seq: 1, window: null });
+      },
+    });
+    const none = { type: 'viewport' as const, table: 'orders', clientId: 'c', window: null };
+    await t.setViewport(none);
+    expect(seen[0].url).toBe('https://x.test/grid/tables/orders/viewport');
+    t.subscribe(0, recorder().handlers, { clientId: 'c' });
+    const ws = FakeWebSocket.all[0];
+    ws.open();
+    const waiting = t.setViewport(none).catch((e: unknown) => e);
+    ws.serverClose(1006);
+    expect(await waiting).toMatchObject({ code: 'closed' });
+    expect(seen).toHaveLength(1);
+  });
+
   it('sends over HTTP when no socket is open', async () => {
     const { t, calls } = make();
     await t.sendMutation(mutation('1'));

@@ -505,6 +505,8 @@ The client sends `viewport` to set, move or clear its window:
 
 The server reads the window once, as for a `blockRequest` with no group columns, and answers `viewportAck` with `table`, `clientId`, `seq` (the `seq` of that read), and `window` (as sent). It keeps the keys of the rows in the window and the row count, as read. A new `viewport` for the same client replaces the old. A server forgets a viewport after a fixture reset and after a long time with no request from the client. A request that is not valid is `400 bad_request`, and leaves the old viewport as it was.
 
+Over a WebSocket the client MAY send the same `viewport` message as a text frame on the socket, and the server answers on the socket with `viewportAck`. Replies come in the order the messages were sent. A message that is not valid is answered with an `error` message that has no `mutationId`, and the socket stays open. A server that supports `viewport` and WebSocket SHOULD accept it there. A client falls back to `POST` while no socket is open.
+
 From then on, the server narrows the events it sends to that client, whether in a `changes` reply, over SSE or over a WebSocket. The client is named by the `clientId` of the `changes` or events request, or the `subscribe` message.
 
 - An event with a `seq` up to the one in the `viewportAck` is not narrowed. Neither is an event made by the client's own mutation.
