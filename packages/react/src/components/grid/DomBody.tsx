@@ -1,5 +1,6 @@
 import React, { createContext, memo, useContext, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { drawnScale } from '@cobalt-grid/core/internal';
 import { formatCellValue, getCellValue, type ColumnDef, type GridEngine, type GridRow, type GridState, type GridVirtualizer, type RowId } from '@cobalt-grid/core';
 import type {
   BodySlotHost,
@@ -24,9 +25,6 @@ import type { CobaltGridProps } from '../CobaltGrid.js';
 import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import { visibleColumnRange, type ScrollEventHandlers, type ScrollPosition } from './scrollEvents.js';
 import { headerSizeStyle } from './headerSizing.js';
-import { DetailMeasure } from './detailRows.js';
-import { buildRowNumber } from './rowNumbers.js';
-import { rowDragPart } from '../lazyParts.js';
 
 // The body of the grid drawn by the shared renderer, while it is opt-in through the internal `__renderer` option. It loads as its own
 // part when a grid asks for it. Rows are drawn by the view in the viewport. React draws only what the app brings: custom cells, editors.
@@ -117,7 +115,6 @@ export interface DomMemo {
   caption?: unknown;
   sticky?: { props: unknown; engine: unknown; extras: unknown };
   stickyOf?: unknown;
-  rowNums?: { rows: unknown; processed: unknown; pagination: unknown; at: (ri: number) => number | undefined };
   isFullWidthRow?: unknown;
   hook?: unknown;
   rowCtx?: unknown;
@@ -147,6 +144,10 @@ export interface DomPlanInput<T> {
   remote: ReadonlyMap<unknown, unknown>;
   marks?: readonly unknown[];
   touch: boolean;
+  /** The number of each row, with the row numbers column on */
+  rowNums?: (ri: number) => number | undefined;
+  /** The extras part, once it has loaded: it works out the sticky group rows */
+  extras?: { stickyOf: (...args: never[]) => unknown } | null;
 }
 
 /**
@@ -206,7 +207,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
   const pc = state.pendingChanges;
   const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
-  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']>; toggleDetail?: NonNullable<ViewOptions<T>['toggleDetail']>; stickyOf?: ViewOptions<T>['stickyOf']; sticky?: { props: unknown; engine: unknown; extras: unknown }; rowNums?: DomMemo['rowNums']; caption?: ViewOptions<T>['caption']; isFullWidthRow?: NonNullable<ViewOptions<T>['isFullWidthRow']> };
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']>; toggleDetail?: NonNullable<ViewOptions<T>['toggleDetail']>; stickyOf?: ViewOptions<T>['stickyOf']; sticky?: { props: unknown; engine: unknown; extras: unknown };  caption?: ViewOptions<T>['caption']; isFullWidthRow?: NonNullable<ViewOptions<T>['isFullWidthRow']> };
   m.hook = hook;
   m.rowCtx = rowCtx;
   // These keep their identity for the life of the grid and read the latest hook and context when asked
@@ -214,7 +215,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   m.toggleExpand ??= (row) => m.rowCtx.toggleExpand(row);
   m.toggleDetail ??= (row) => m.rowCtx.toggleMaster(row);
   // The sticky rows read the latest props and state when the view asks, so the function keeps its identity
-  m.sticky = { props, engine, extras: rowDragPart.get() };
+  m.sticky = { props, engine, extras: i.extras };
   m.stickyOf ??= (top: number, bodyHeight: number, frozenHeight: number) => {
     const s = m.sticky as { props: CobaltGridProps<T>; engine: GridEngine<T>; extras: { stickyOf: (...a: unknown[]) => unknown } | null };
     return s.extras?.stickyOf(s.props, s.engine.getState(), s.engine.getVirtualizer(), top, bodyHeight, frozenHeight) as ReturnType<NonNullable<ViewOptions<T>['stickyOf']>>;
@@ -227,9 +228,6 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   // A formula result can change with no change of the engine, such as a new name for a range. The rows the view keeps are asked.
   m.rowVersion ??= (row) => (m.hook.formulaSeen.current ? m.hook.rowDataTick(row) : 0);
   // The numbers of the rows, kept while the rows stay the same
-  if (layout.rowNumberWidth > 0 && (!m.rowNums || m.rowNums.rows !== state.visibleRows || m.rowNums.processed !== state.processedRows || m.rowNums.pagination !== state.pagination)) {
-    m.rowNums = { rows: state.visibleRows, processed: state.processedRows, pagination: state.pagination, at: buildRowNumber(state).at };
-  }
   const attrs: Record<string, string | undefined> = {};
   for (const k of Object.keys(i.gridAttrs)) {
     const v = i.gridAttrs[k];
@@ -270,11 +268,11 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       rowVersion: m.rowVersion,
       locale: rowCtx.locale,
       ...pieceFlags(props, state, engine, layout, hideHeader),
-      rowNumberAt: layout.rowNumberWidth > 0 ? m.rowNums?.at : undefined,
+      rowNumberAt: i.rowNums,
       toggleExpand: m.toggleExpand,
       toggleDetail: m.toggleDetail,
       frozenRows: props.frozenRows,
-      stickyOf: (props.stickyGroupRows || props.stickyGroupTotals) && state.grouping.columns.length > 0 && rowDragPart.get() ? m.stickyOf : undefined,
+      stickyOf: (props.stickyGroupRows || props.stickyGroupTotals) && state.grouping.columns.length > 0 && i.extras ? m.stickyOf : undefined,
       caption: rowCtx.caption ? m.caption : undefined,
       isFullWidthRow: rowCtx.renderFullWidthRow ? m.isFullWidthRow : undefined,
       groupRowFull: Boolean(rowCtx.renderGroupRowFull),
@@ -487,13 +485,46 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
   );
 });
 
+/**
+ * Wraps a detail panel and reports its height, so the row can be as tall as its content. Its own copy of `DetailMeasure`, because the
+ * panel sits in the host of the row's framework content, and the padding to add is the detail row's, one element further up.
+ */
+function RowMeasure({ onHeight, children }: { onHeight: (height: number) => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const report = useRef(onHeight);
+  report.current = onHeight;
+  useIsomorphicLayoutEffect(() => {
+    const el = ref.current;
+    const inner = el?.closest('.cg-detail-inner');
+    if (!el || !inner) return;
+    const measure = () => {
+      const view = el.ownerDocument.defaultView;
+      const pad = view ? view.getComputedStyle(inner) : null;
+      const row = inner.parentElement && view ? view.getComputedStyle(inner.parentElement) : null;
+      const extra = (pad ? (parseFloat(pad.paddingTop) || 0) + (parseFloat(pad.paddingBottom) || 0) : 0) + (row ? parseFloat(row.borderBottomWidth) || 0 : 0);
+      const h = el.getBoundingClientRect().height / drawnScale(el);
+      if (h > 0) report.current(h + extra);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className="cg-detail-measure">
+      {children}
+    </div>
+  );
+}
+
 /** The whole-row content the app draws: a group label, a full-width row or a detail panel. It runs in this component's render, so hooks in it work. */
 function RowContent<T>({ row: slot, rowCtx }: { row: NonNullable<SlotRow<T>['row']>; rowCtx: RowContext<T> }) {
   const { row, rowIndex } = slot.params as { row: GridRow<T>; rowIndex: number };
   if (slot.kind === 'caption') return <>{rowCtx.caption?.(row)?.node}</>;
   if (slot.kind === 'detail') {
     const body = rowCtx.renderDetailRow ? rowCtx.renderDetailRow(row) : null;
-    return rowCtx.measureDetail && row.masterRowId !== undefined ? <DetailMeasure onHeight={(h) => rowCtx.measureDetail?.(row.masterRowId as RowId, h)}>{body}</DetailMeasure> : <>{body}</>;
+    return rowCtx.measureDetail && row.masterRowId !== undefined ? <RowMeasure onHeight={(h) => rowCtx.measureDetail?.(row.masterRowId as RowId, h)}>{body}</RowMeasure> : <>{body}</>;
   }
   if (slot.kind === 'fullWidth' && !(row.kind === 'group' && !row.total)) return <>{rowCtx.renderFullWidthRow?.({ row, rowIndex })}</>;
   const params = {

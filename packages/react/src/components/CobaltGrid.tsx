@@ -3306,6 +3306,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     remote: remoteByRow,
     marks: toolMarks,
     touch: Boolean(touch),
+    rowNums: rowNums?.at,
+    extras: extras as never,
   });
   const domBody = domPlan !== undefined && domPlan.reason === null;
   const domOptions = domPlan?.options as ViewOptions<T>;
