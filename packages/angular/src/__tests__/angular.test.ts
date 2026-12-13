@@ -1,0 +1,163 @@
+import '@angular/compiler';
+import path from 'node:path';
+import { afterEach, beforeAll, describe, it, expect, vi } from 'vitest';
+import { Component, PLATFORM_ID, provideZonelessChangeDetection, signal, ViewChild } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
+import { CobaltGridComponent } from '../index';
+
+const columns = [
+  { key: 'name', title: 'Name' },
+  { key: 'qty', title: 'Qty', dataType: 'number' as const },
+];
+const rows = [
+  { id: 1, name: 'Widgets', qty: 4 },
+  { id: 2, name: 'Gadgets', qty: 9 },
+];
+
+type GridEl = HTMLElement & { rows: Array<{ id: unknown; data: Record<string, unknown> }>; columns: unknown[] };
+
+beforeAll(() => {
+  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+});
+afterEach(() => TestBed.resetTestingModule());
+
+@Component({
+  selector: 'test-host',
+  standalone: true,
+  imports: [CobaltGridComponent],
+  template: `
+    <cobalt-grid-ng
+      #grid
+      [columns]="columns"
+      [(rows)]="data"
+      [theme]="theme()"
+      height="300px"
+      [editable]="editable()"
+      pagination
+      pageSize="10"
+      [zoom]="1.5"
+      [masterDetail]="{ enabled: true }"
+      [cellTemplates]="{ name: nameCell }"
+      [detailTemplate]="detail"
+      (cobaltSortChange)="sorts.push($event)"
+      (cobaltRowClick)="clicks.push($event)"
+    />
+    <ng-template #nameCell let-value><b class="pill">{{ value }}</b></ng-template>
+    <ng-template #detail let-row><i class="more">{{ row.name }}</i></ng-template>
+  `,
+})
+class HostComponent {
+  columns = columns;
+  data = signal<unknown[]>(rows);
+  theme = signal('alpine');
+  editable = signal(true);
+  sorts: Array<{ sortModel: unknown[] }> = [];
+  clicks: Array<{ rowId: unknown }> = [];
+  @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
+}
+
+async function mountHost() {
+  TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  const fixture = TestBed.createComponent(HostComponent);
+  document.body.append(fixture.nativeElement);
+  fixture.detectChanges();
+  await customElements.whenDefined('cobalt-grid');
+  await new Promise((r) => setTimeout(r, 40));
+  fixture.detectChanges();
+  const el = fixture.nativeElement.querySelector('cobalt-grid') as GridEl;
+  return { fixture, el, host: fixture.componentInstance };
+}
+
+describe('@cobalt-grid/angular', () => {
+  it('maps inputs to attributes and element properties', async () => {
+    const { el } = await mountHost();
+    expect(el.getAttribute('theme')).toBe('alpine');
+    expect(el.getAttribute('height')).toBe('300px');
+    expect(el.hasAttribute('editable')).toBe(true);
+    expect(el.hasAttribute('pagination')).toBe(true);
+    expect(el.getAttribute('page-size')).toBe('10');
+    expect(el.getAttribute('zoom')).toBe('1.5');
+    expect(el.columns).toHaveLength(2);
+    expect(el.rows).toHaveLength(2);
+    expect(el.shadowRoot?.textContent).toContain('Widgets');
+  });
+
+  it('updates the element when inputs change', async () => {
+    const { fixture, el, host } = await mountHost();
+    host.data.set([...rows, { id: 3, name: 'Gizmos', qty: 1 }]);
+    host.theme.set('obsidian');
+    host.editable.set(false);
+    fixture.detectChanges();
+    expect(el.rows).toHaveLength(3);
+    expect(el.getAttribute('theme')).toBe('obsidian');
+    expect(el.hasAttribute('editable')).toBe(false);
+  });
+
+  it('emits typed outputs with the event detail', async () => {
+    const { el, host } = await mountHost();
+    (el.shadowRoot!.querySelector('[role="columnheader"]') as HTMLElement).click();
+    expect(host.sorts).toHaveLength(1);
+    expect(host.sorts[0].sortModel).toHaveLength(1);
+    (el.shadowRoot!.querySelector('.body [role="gridcell"]') as HTMLElement).click();
+    expect(host.clicks[0].rowId).toBe(2);
+  });
+
+  it('supports [(rows)] without resetting the grid', async () => {
+    const { fixture, el, host } = await mountHost();
+    const cells = el.shadowRoot!.querySelectorAll('.body [role="gridcell"]');
+    cells[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const input = el.shadowRoot!.querySelector('.cell-input') as HTMLInputElement;
+    input.value = 'Sprockets';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    expect((host.data() as Array<{ data: { name: string } }>)[0].data.name).toBe('Sprockets');
+    const kept = el.rows;
+    el.dispatchEvent(new CustomEvent('cobalt-cells-changed', { detail: { changes: [], source: 'edit' } }));
+    fixture.detectChanges();
+    expect(el.rows).toBe(kept);
+  });
+
+  it('draws cell and detail templates into the element', async () => {
+    const { el } = await mountHost();
+    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('Widgets'));
+    (el.shadowRoot?.querySelector('.body .row .tog') as HTMLElement).click();
+    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('.row.detail i.more')?.textContent).toBe('Widgets'));
+    expect(el.shadowRoot?.querySelector('.cell[data-ci="1"]')?.textContent).toBe('4');
+  });
+
+  it('gives the component the element methods', async () => {
+    const { el, host } = await mountHost();
+    const grid = host.grid;
+    expect(grid.element).toBe(el);
+    expect(grid.exportCSV()).toContain('Name,Qty');
+    expect(JSON.parse(grid.exportJSON())).toHaveLength(2);
+    grid.setQuickSearch('Gadgets');
+    expect(grid.exportCSV()).not.toContain('Widgets');
+    grid.setQuickSearch('');
+    expect(grid.exportCSV({ delimiter: ';' })).toContain('Name;Qty');
+    grid.selectedRowIds = new Set([2]);
+    expect([...grid.selectedRowIds]).toEqual([2]);
+    expect(() => {
+      grid.undo();
+      grid.redo();
+    }).not.toThrow();
+  });
+
+  it('does nothing on the server and throws from methods', () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), { provide: PLATFORM_ID, useValue: 'server' }] });
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    const grid = fixture.componentInstance.grid;
+    expect(grid.element).toBeNull();
+    expect([...grid.selectedRowIds]).toEqual([]);
+    expect(() => grid.undo()).toThrow(/not ready/);
+    expect(fixture.nativeElement.querySelector('cobalt-grid')).not.toBeNull();
+  });
+
+  it('does not import the element module at load', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(path.resolve(__dirname, '../component.ts'), 'utf8');
+    expect(src).not.toMatch(/^import\s+(\{[^}]*\}\s+from\s+)?['"]@cobalt-grid\/web-components['"]/m);
+  });
+});
