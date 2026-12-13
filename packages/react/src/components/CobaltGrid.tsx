@@ -51,7 +51,7 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, exportRunPart, fillPart, findPart, overlaysPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
+import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
 import type { ExportHost } from './grid/exportRun.js';
 import type { PopupHost } from './grid/popupMenus.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
@@ -728,7 +728,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     loading = false,
     localeText,
     remoteCursors,
-    overlays,
     toolbarExtras,
     renderToolbar,
     renderFormulaBar,
@@ -889,9 +888,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   if (remoteCursors?.length) remoteCursorsPart.request();
   useSyncExternalStore(remoteCursorsPart.subscribe, remoteCursorsPart.status, loadStatus);
   const RemoteCursorAnnouncer = remoteCursorsPart.get()?.RemoteCursorAnnouncer;
-  if (overlays?.length) overlaysPart.request();
-  useSyncExternalStore(overlaysPart.subscribe, overlaysPart.status, loadStatus);
-  const AnchoredOverlays = overlaysPart.get()?.AnchoredOverlays;
+
   const themeClass = themeClassFor(theme);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -3146,7 +3143,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               )}
             </div>
           )}
-          {AnchoredOverlays && overlays && overlays.length > 0 && <AnchoredOverlays<T> overlays={overlays} rows={state.visibleRows} columns={state.visibleColumns} />}
+          {sheet.lib && props.overlays?.length ? <sheet.lib.AnchoredOverlays<T> overlays={props.overlays} rows={state.visibleRows} columns={state.visibleColumns} /> : null}
         </div>
         {sideBarEnd}
 

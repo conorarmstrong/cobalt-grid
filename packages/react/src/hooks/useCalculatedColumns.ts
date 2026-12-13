@@ -40,10 +40,7 @@ export function useCalculatedColumns<T, C extends ColumnDef<T>>(columns: C[], { 
     const added = specs
       .filter((x) => !columns.some((c) => c.key === x.key))
       .map((x) => ({ key: x.key, title: x.title, dataType: x.dataType ?? 'number', editable: false, expression: x.expression }) as unknown as C);
-    return [...columns, ...added].map((c) => {
-      const open = c.expression !== undefined && !c.valueGetter ? { ...c, editable: false, valueGetter: () => undefined } : c;
-      return open.editableWhen !== undefined ? { ...open, editable: false } : open;
-    });
+    return [...columns, ...added].map((c) => (c.expression !== undefined && !c.valueGetter ? { ...c, editable: false, valueGetter: () => undefined } : c));
   }, [columns, specs, mod, needs]);
 
   const add = useCallback(

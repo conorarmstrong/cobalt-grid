@@ -8,8 +8,11 @@ import {
   type CellBlock,
   type CellMerge,
   type CellNote,
+  type ColourScale,
+  type ColumnDef,
   type ColumnKey,
   type ConditionalFormat,
+  type GridRow,
   type GridState,
   type RowId,
 } from '@cobalt-grid/core';
@@ -21,7 +24,28 @@ import { normalizeRect } from './layout.js';
 // What notes, merged cells and conditional formats do, for `useSheetTools`. It loads only when a grid
 // uses one of them, so it is kept out of the first load.
 
-export { applyCellMerges, compileColourScales, compileConditionalFormats };
+export { applyCellMerges };
+
+/**
+ * One function that gives the inline style of a cell from conditional formats and colour scales, or
+ * null when there are none. A conditional format that matches wins over a scale. Scales read every row
+ * of their columns, so build it again when the rows change.
+ */
+export function compileCellFormats<T>(
+  formats: readonly ConditionalFormat[],
+  scales: readonly ColourScale[],
+  columns: ReadonlyArray<ColumnDef<T>>,
+  rows: ReadonlyArray<GridRow<T>>
+): ((row: GridRow<T>, column: ColumnDef<T>) => Record<string, string> | undefined) | null {
+  const rule = formats.length > 0 ? compileConditionalFormats(formats, columns) : null;
+  const scale = scales.length > 0 ? compileColourScales(scales, columns, rows) : null;
+  if (!rule || !scale) return rule ?? scale;
+  return (row, column) => {
+    const a = rule(row, column);
+    const b = scale(row, column);
+    return a && b ? { ...b, ...a } : (a ?? b);
+  };
+}
 
 /** What the logic needs from the grid, kept current by the hook */
 export interface SheetCtx<T> {

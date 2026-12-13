@@ -763,20 +763,23 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const formulaProblemRef = useRef(options.formulaProblemMessage);
   formulaProblemRef.current = options.formulaProblemMessage;
 
-  const previewFormula = useCallback(
-    (text: string, rowIndex: number, colIndex: number): FormulaPreview | null => {
-      const row = state.visibleRows[rowIndex];
-      const col = state.visibleColumns[colIndex];
+  /** Reads typed formula text, and works it out as if `col` held it in `row`. Null until formulas have loaded or when the cell takes none. */
+  const probeFormula = useCallback(
+    (text: string, row: GridRow<T> | undefined, col: ColumnDef<T> | undefined, evaluate: boolean): FormulaPreview | null => {
       if (!formulaEngine || !row || !col || options.enableFormulas === false || col.formulas === false || !text.startsWith('=')) return null;
-      if (stable) {
-        const s = engine.getState();
-        sheet.setData(s.rawRows, s.columns);
-        sheet.setView(s.visibleRows, s.visibleColumns);
-        return sheet.probe(text, row, col);
+      if (!stable) {
+        return formulaEngine.probe(text, provider, { row: state.visibleRows.indexOf(row), col: state.visibleColumns.indexOf(col) }, evaluate);
       }
-      return formulaEngine.probe(text, provider, { row: rowIndex, col: colIndex });
+      const s = engine.getState();
+      sheet.setData(s.rawRows, s.columns);
+      sheet.setView(s.visibleRows, s.visibleColumns);
+      return sheet.probe(text, row, col, evaluate);
     },
     [engine, formulaEngine, options.enableFormulas, provider, sheet, stable, state.visibleRows, state.visibleColumns]
+  );
+  const previewFormula = useCallback(
+    (text: string, rowIndex: number, colIndex: number) => probeFormula(text, state.visibleRows[rowIndex], state.visibleColumns[colIndex], true),
+    [probeFormula, state.visibleRows, state.visibleColumns]
   );
 
   /** The reason typed formula text is invalid, or null. Reading it needs the formula code, so before that only `validateFormula` speaks. */
@@ -784,31 +787,18 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     (text: string, row: GridRow<T>, col: ColumnDef<T>): string | null => {
       if (options.enableFormulas === false || col.formulas === false) return null;
       const say = (detail: string) => formulaProblemRef.current?.(detail) ?? createTranslator()(detail ? 'formulaProblem' : 'formulaRefused', { detail });
-      if (formulaEngine) {
-        let read: FormulaPreview;
-        if (stable) {
-          const s = engine.getState();
-          sheet.setData(s.rawRows, s.columns);
-          sheet.setView(s.visibleRows, s.visibleColumns);
-          read = sheet.probe(text, row, col, false);
-        } else {
-          read = formulaEngine.probe(text, provider, undefined, false);
-        }
-        if (!read.ok) return say(read.message);
-      }
-      const ask = validateFormulaRef.current;
-      if (!ask) return null;
+      const read = probeFormula(text, row, col, false);
+      if (read && !read.ok) return say(read.message);
       let answer: string | false | null | void;
       try {
-        answer = ask({ formula: text, row, column: col });
+        answer = validateFormulaRef.current?.({ formula: text, row, column: col });
       } catch {
         // A check that throws cannot be trusted to have allowed this
         answer = false;
       }
-      if (answer === false || answer === '') return say('');
-      return typeof answer === 'string' ? answer : null;
+      return answer === false || answer === '' ? say('') : typeof answer === 'string' ? answer : null;
     },
-    [engine, formulaEngine, options.enableFormulas, provider, sheet, stable]
+    [options.enableFormulas, probeFormula]
   );
 
   const flowGate = flow.gate;
