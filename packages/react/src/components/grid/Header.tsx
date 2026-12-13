@@ -1,6 +1,6 @@
 import type { MenuEntry } from './menuTree.js';
 import React, { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ColumnDef, ColumnFilter, GridEngine, GridState, SortDirection } from '@cobalt-grid/core';
+import type { ColumnDef, ColumnFilter, GridEngine, GridState, SortDirection, SortModelItem } from '@cobalt-grid/core';
 import { getCellValue, headerClassOf, headerStyleOf, headerTooltipOf, isCellEditable } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import { ClearButton } from './ClearButton.js';
@@ -241,6 +241,8 @@ function HeaderInner<T>({
 }: HeaderProps<T>) {
   const { engine, t } = ctx;
   const [dropTarget, setDropTarget] = useState<{ key: string; side: 'before' | 'after' } | null>(null);
+  // The sort model before the first click of a possible double click, to put back when a rename starts
+  const beforeClick = useRef<{ key: string; model: SortModelItem[]; at: number } | null>(null);
   const n = layout.columns.length;
 
   const zoneStyle = (ci: number): { style: React.CSSProperties; cls: string } => {
@@ -312,7 +314,16 @@ function HeaderInner<T>({
         title={headerTooltipOf(col, ctx.context) ?? col.title}
         data-col-key={col.key}
         draggable={col.reorderable !== false && !col.lockPosition && !renaming}
-        onDoubleClick={col.renameable ? () => ctx.startRename?.(col.key) : undefined}
+        onDoubleClick={
+          col.renameable
+            ? () => {
+                const was = beforeClick.current;
+                beforeClick.current = null;
+                if (was && was.key === col.key) engine.setSortModel(was.model);
+                ctx.startRename?.(col.key);
+              }
+            : undefined
+        }
         onDragStart={(e) => {
           ctx.draggingColumn.current = col.key;
           e.dataTransfer.effectAllowed = 'move';
@@ -350,7 +361,14 @@ function HeaderInner<T>({
           const inner = e.target instanceof Element ? e.target.closest('button, a, input, select, textarea, [role="button"]') : null;
           if (inner && inner !== e.currentTarget && e.currentTarget.contains(inner)) return;
           if (ctx.selectColumn?.(ci, e)) return;
-          if (sortable) engine.toggleSort(col.key, engine.isMultiSortGesture(e));
+          if (sortable) {
+            if (col.renameable) {
+              const was = beforeClick.current;
+              if (!was || was.key !== col.key || e.timeStamp - was.at > 600) beforeClick.current = { key: col.key, model: engine.getState().sortModel, at: e.timeStamp };
+              else was.at = e.timeStamp;
+            }
+            engine.toggleSort(col.key, engine.isMultiSortGesture(e));
+          }
         }}
         onContextMenu={(e) => {
           if (!enableColumnMenu || col.suppressMenu) return;

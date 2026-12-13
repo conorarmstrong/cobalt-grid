@@ -289,7 +289,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onColumnResized` | `(event: ColumnResizedEvent) => void` | none | A column changes width. |
 | `onColumnPinned` | `(event: ColumnPinnedEvent) => void` | none | A column is pinned or unpinned. |
 | `onColumnVisibilityChanged` | `(event: ColumnVisibilityEvent) => void` | none | A column is hidden or shown. |
-| `onColumnRenamed` | `(event: ColumnRenamedEvent) => void` | none | A column's title changes: the user renames it, `engine.setColumnTitle` is called, or new `columns` come with another title. The event is `{ colKey, title, previousTitle }`. See [Renaming columns](#renaming-columns). |
+| `onColumnRenamed` | `(event: ColumnRenamedEvent) => void` | none | A column's title changes: the user renames it, `engine.setColumnTitle` is called, or the rename box is used. A new title in the `columns` prop is not reported. The event is `{ colKey, title, previousTitle }`. See [Renaming columns](#renaming-columns). |
 | `onColumnsEdited` | `(event: ColumnsEditedEvent) => void` | none | A user column was added, duplicated or removed, from the menu, the api or by undo and redo. The event is `{ kind: 'added' \| 'duplicated' \| 'removed', colKey, copyOf? }`. See [Adding, duplicating and removing columns](#adding-duplicating-and-removing-columns). |
 | `onColumnDragOutside` | `(event: ColumnDragOutsideEvent) => void` | none | A column header is dropped outside the grid. The event is `{ colKey, clientX, clientY }`. It is sent with or without `dragToHide`. Mouse and pen only. |
 | `columnDragImage` | `(params: { column: ColumnDef<T> }) => HTMLElement \| string \| null \| undefined` | none | The picture shown under the pointer while a header is dragged, in place of the browser's. Text is drawn in a small label. An element is used as it is, and does not need to be in the page. `null` keeps the browser's picture. Mouse and pen only. |
@@ -1966,7 +1966,7 @@ expect(getGridCellText(container, 7, 'name')).toBe('Ada');
 
 ### Renaming columns
 
-A column with `renameable: true` turns its header title into a box on a double click, and its menu gets Rename column. Enter or leaving the box saves, Escape cancels, and empty text goes back to the column's own title. The name is the column's `title` everywhere, which includes the header, menus, aria labels and exports. It is kept when `columns` change and is saved by `serializeState` as `columnTitles`. `onColumnRenamed` reports it. `onBeforeAction` is asked first, as `'columnRename'`. A double click also sorts twice, because it is two clicks, so give a renameable column `sortable: false` or use the menu where that matters. `engine.setColumnTitle` renames any column from code.
+A column with `renameable: true` turns its header title into a box on a double click, and its menu gets Rename column. Enter or leaving the box saves, Escape cancels, and empty text goes back to the column's own title. The name is the column's `title` everywhere, which includes the header, menus, aria labels and exports. It is kept when `columns` change and is saved by `serializeState` as `columnTitles`. `onColumnRenamed` reports it. `onBeforeAction` is asked first, as `'columnRename'`. A double click that starts a rename puts the sort back as it was before its clicks. `engine.setColumnTitle` renames any column from code.
 
 ### Adding, duplicating and removing columns
 
