@@ -222,7 +222,7 @@ export function filterInWorker<T>(
     options: options && ({ ...options, external: undefined } as FilterRowsOptions),
   }));
   if (!r) return undefined;
-  return (r.now?.out ?? r.last?.out ?? rows) as GridRow<T>[];
+  return (r.now?.out ?? (r.last?.rows === rows ? r.last.out : undefined) ?? rows) as GridRow<T>[];
 }
 
 /**
