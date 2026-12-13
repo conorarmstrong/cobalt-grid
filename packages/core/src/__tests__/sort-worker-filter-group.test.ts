@@ -109,6 +109,19 @@ describe('sortWorker filtering', () => {
   });
 });
 
+describe('sortWorker filtering while rows change', () => {
+  it('does not show a removed row while the worker works on the new rows', async () => {
+    const { e } = make();
+    e.setFilters([{ colKey: 'n', operator: 'gt', value: 60 }]);
+    await settle();
+    const gone = ids(e)[0];
+    e.removeRows([gone]);
+    expect(ids(e)).not.toContain(gone);
+    await settle();
+    expect(ids(e)).not.toContain(gone);
+  });
+});
+
 describe('sortWorker grouping', () => {
   it('groups in the worker and gives the groups, counts and totals the page would', async () => {
     const { e, w } = make();
