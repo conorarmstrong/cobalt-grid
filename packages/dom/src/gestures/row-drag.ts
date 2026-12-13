@@ -6,6 +6,8 @@ import type { GestureSpec } from '../contracts/gesture.js';
  * `canRowDrop` rule, belongs to the adapter and arrives as `callbacks.rowDrag`. This gesture finds the row, and forwards the events.
  */
 export function rowDragGesture<T>(): GestureSpec<T> {
+  /** Stops listening for the end of the drag that is under way */
+  let stop: (() => void) | null = null;
   return {
     id: 'rowDrag',
     cssParts: [],
@@ -20,13 +22,20 @@ export function rowDragGesture<T>(): GestureSpec<T> {
       const row = ctx.engine.getRowById(hit.rowId);
       if (!row || !h.canDrag(row)) return false;
       h.start(row, e);
-      // The drag ends on the element that started it, which the grid may have drawn again by then. The viewport hears it either way.
-      const root = ctx.view.dom.viewport;
+      // The drag ends on the element that started it, which the grid may have drawn again by then, so the document hears it. The row stays drawn until then.
+      stop?.();
+      const doc = ctx.view.dom.viewport.ownerDocument;
+      const release = ctx.view.keepAlive(row.id, 'drag');
       const done = (ev: Event) => {
-        root.removeEventListener('dragend', done);
+        stop?.();
         h.end(ev as DragEvent);
       };
-      root.addEventListener('dragend', done);
+      doc.addEventListener('dragend', done, { once: true, capture: true });
+      stop = () => {
+        doc.removeEventListener('dragend', done, true);
+        release();
+        stop = null;
+      };
       return true;
     },
     dragOver(e, _hit, ctx) {

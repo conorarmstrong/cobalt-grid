@@ -392,6 +392,17 @@ describe('row drag', () => {
     expect(h.end).toHaveBeenCalledTimes(1);
   });
 
+  it('hears the end of a drag on the document, once, even when a drag started before the last one ended', () => {
+    const h = { canDrag: vi.fn(() => true), start: vi.fn(), over: vi.fn(), drop: vi.fn(), end: vi.fn() };
+    const t = setup([rowDragGesture<Rec>()], { callbacks: { rowDrag: h } });
+    t.host.dragStart(dragEvent('dragstart', handle()), t.hitOf(2, 0));
+    t.host.dragStart(dragEvent('dragstart', handle()), t.hitOf(3, 0));
+    document.dispatchEvent(new Event('dragend'));
+    expect(h.end).toHaveBeenCalledTimes(1);
+    document.dispatchEvent(new Event('dragend'));
+    expect(h.end).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves a drag that starts elsewhere, a row that may not move, and a grid with no row drag', () => {
     const h = { canDrag: vi.fn(() => false), start: vi.fn(), over: vi.fn(), drop: vi.fn(), end: vi.fn() };
     const t = setup([rowDragGesture<Rec>()], { callbacks: { rowDrag: h } });
