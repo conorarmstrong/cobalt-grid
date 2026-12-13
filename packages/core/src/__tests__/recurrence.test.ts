@@ -140,3 +140,11 @@ describe('count, exceptions and windows', () => {
     expect(run('2026-03-28T09:00', 'FREQ=DAILY;COUNT=3')).toEqual(['2026-03-28 09:00', '2026-03-29 09:00', '2026-03-30 09:00']);
   });
 });
+
+describe('numbers', () => {
+  it('takes wall clock milliseconds for the start, the window and the exceptions', () => {
+    const start = Date.UTC(2026, 11, 7, 9);
+    const got = expandRecurrence({ start, rule: 'FREQ=DAILY;COUNT=4', from: start + 86_400_000, to: start + 3 * 86_400_000, exceptions: [start + 2 * 86_400_000] });
+    expect(dates(got)).toEqual(['2026-12-08 09:00']);
+  });
+});

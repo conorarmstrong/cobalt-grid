@@ -542,9 +542,7 @@
     "calToday",
     "calAllDay",
     "calRepeats",
-    "calUnassigned",
-    "calAddAt",
-    "calResize"
+    "calUnassigned"
   ],
   "element": {
     "keys": [

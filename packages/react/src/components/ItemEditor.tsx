@@ -11,7 +11,7 @@ addLocaleText(LAZY_LOCALE_TEXT);
 export interface EditorField {
   key: string;
   label: string;
-  type: 'text' | 'date' | 'number' | 'select';
+  type: 'text' | 'date' | 'datetime-local' | 'number' | 'select';
   value: string;
   /** Choices, for `select`, or suggestions, for `text` */
   options?: Array<{ value: string; label: string }>;

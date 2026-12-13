@@ -13,7 +13,9 @@ import {
   type RowId,
   type WorkCalendar,
 } from '@cobalt-grid/core';
+import type { CalendarTimeGridProps } from './CalendarTimeGrid.js';
 import { planGantt, type ScheduleChange } from './ganttPlan.js';
+import { DAY_MS as CAL_DAY, formatLike, hasTime, occurrencesIn, wallToLocalText } from './calendarTime.js';
 import { addLocaleText, createTranslator, type LocaleText, type Translate } from './grid/locale.js';
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 import { ItemEditor, type EditorField } from './ItemEditor.js';
@@ -27,6 +29,8 @@ export type { ScheduleChange } from './ganttPlan.js';
 
 // The resource load loads when a Gantt asks for it
 const GanttResources = lazy(() => import('./GanttResources.js'));
+// So does the day and week calendar
+const CalendarTimeGrid = lazy(() => import('./CalendarTimeGrid.js')) as unknown as <U>(props: CalendarTimeGridProps<U>) => React.ReactElement;
 
 /** Props the three views share for text and locale. */
 export interface ViewLocaleProps {
@@ -98,6 +102,9 @@ function editorFields(specs: FieldSpec[], rec: Rec, labels: Record<string, strin
     if (rest.type === 'date') {
       const day = dayOf(raw);
       value = day === null ? '' : isoDay(day);
+    } else if (rest.type === 'datetime-local') {
+      const ms = toWallClockMs(raw);
+      value = ms === null ? '' : wallToLocalText(ms);
     }
     return [{ key: field, label: labelFor(field, labels), value, ...rest }];
   });
@@ -111,6 +118,7 @@ function editorChanges(fields: EditorField[], text: Record<string, string>, rec:
     const now = f.type === 'text' ? text[f.key].trim() : text[f.key];
     if (now === '') out[f.key] = null;
     else if (f.type === 'number') out[f.key] = Math.max(0, Math.min(100, Number(now) || 0));
+    else if (f.type === 'datetime-local') out[f.key] = formatLike(rec[f.key] ?? now, Date.parse(`${now}Z`));
     else if (f.type === 'date' && f.value) out[f.key] = moveDate(rec[f.key], Math.round((Date.parse(now) - Date.parse(f.value)) / DAY_MS));
     else out[f.key] = now;
   }
@@ -1529,7 +1537,29 @@ export interface CalendarViewProps<T = Record<string, unknown>> extends ViewLoca
   month: number; // 0-indexed (0 = Jan)
   /** First day of the week, 0 (Sunday) to 6. Default from `locale`, else Sunday. */
   weekStart?: number;
+  /** The view it opens in. Default `'month'`. */
+  view?: CalendarMode;
+  /** The views the user can switch between. Default only `view`, with no switcher. */
+  views?: CalendarMode[];
+  /** The day the week and day views open on, as `YYYY-MM-DD`. Default the first of `month`. */
+  date?: string;
+  /** Minutes in one slot of the week and day views. Events snap to it. Default 30. */
+  slotMinutes?: number;
+  /** First hour shown in the week and day views, 0 to 23. Default 0. */
+  dayStartHour?: number;
+  /** Last hour shown in the week and day views, 1 to 24. Default 24. */
+  dayEndHour?: number;
+  /** Holds the resource of an event, such as a person or a room. The day view gets a column for each. */
+  resourceField?: ColumnKey;
+  /** The resources, in the order of their columns. Default those the events name, in the order met. */
+  resources?: string[];
+  /** Holds a repeat rule as RRULE text, as `FREQ=WEEKLY;BYDAY=MO,WE`. */
+  recurrenceField?: ColumnKey;
+  /** Holds the occurrences of a repeating event to leave out, as an array or a comma separated string of dates. */
+  exceptionField?: ColumnKey;
 }
+
+export type CalendarMode = 'month' | 'week' | 'day';
 
 interface CalEvent<T> {
   row: GridRow<T>;
@@ -1537,6 +1567,7 @@ interface CalEvent<T> {
   color: string;
   start: number;
   end: number;
+  recurring?: boolean;
 }
 
 export function CalendarView<T = Record<string, unknown>>({
@@ -1549,6 +1580,16 @@ export function CalendarView<T = Record<string, unknown>>({
   locale,
   localeText,
   weekStart,
+  view = 'month',
+  views,
+  date,
+  slotMinutes = 30,
+  dayStartHour = 0,
+  dayEndHour = 24,
+  resourceField,
+  resources,
+  recurrenceField,
+  exceptionField,
   onEditItem,
   onCreateItem,
   onDeleteItem,
@@ -1556,6 +1597,9 @@ export function CalendarView<T = Record<string, unknown>>({
 }: CalendarViewProps<T>) {
   const t = useMemo(() => createTranslator(localeText), [localeText]);
   const first = resolveWeekStart(locale, weekStart) ?? 0;
+  const modes = views && views.length > 0 ? views : [view];
+  const [mode, setMode] = useState<CalendarMode>(view);
+  const [cursor, setCursor] = useState(() => dayOf(date) ?? Date.UTC(year, month, 1));
   const names = weekdayNames(locale);
   const [curYear, setCurYear] = useState(year);
   const [curMonth, setCurMonth] = useState(month);
@@ -1565,6 +1609,12 @@ export function CalendarView<T = Record<string, unknown>>({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const refocus = useRefocus(rootRef);
   const canOpen = Boolean(onEditItem || onDeleteItem);
+  // Times are edited in the week and day views, for an event that has one
+  const editRec = editing ? (editing.row ? (editing.row.data as Rec) : editing.values) : null;
+  const timeEdit = mode !== 'month' && editRec !== null && (!editing?.row || hasTime(editRec[dateField]));
+  const resourceNames = resourceField
+    ? (resources ?? Array.from(new Set(rows.map((r) => String((r.data as Rec)?.[resourceField] ?? '').trim()).filter(Boolean))))
+    : [];
 
   const monthStart = Date.UTC(curYear, curMonth, 1);
   const daysInMonth = new Date(Date.UTC(curYear, curMonth + 1, 0)).getUTCDate();
@@ -1585,7 +1635,16 @@ export function CalendarView<T = Record<string, unknown>>({
       start: start ?? 0,
       end: Math.max(start ?? 0, end ?? 0),
     };
-    (start === null ? undated : events).push(event);
+    if (start === null) undated.push(event);
+    else if (recurrenceField && String(rec[recurrenceField] ?? '').trim()) {
+      // A repeating event is drawn on each day it falls on in this month
+      const length = event.end - event.start;
+      const found = occurrencesIn([row], { dateField, endField, recurrenceField, exceptionField }, monthStart, monthEnd + CAL_DAY);
+      for (const o of found) {
+        const day = Math.floor(o.startMs / CAL_DAY) * CAL_DAY;
+        events.push({ ...event, start: day, end: day + length, recurring: o.recurring });
+      }
+    } else events.push(event);
   });
   events.sort((a, b) => a.start - b.start);
 
@@ -1627,6 +1686,28 @@ export function CalendarView<T = Record<string, unknown>>({
     setCurMonth(d.getUTCMonth());
   };
   const stepMonth = (delta: number) => showMonthOf(Date.UTC(curYear, curMonth + delta, 1));
+  const step = (delta: number) => (mode === 'month' ? stepMonth(delta) : setCursor((c) => c + delta * (mode === 'week' ? 7 : 1) * DAY_MS));
+  const switchTo = (next: CalendarMode) => {
+    if (next === mode) return;
+    if (next === 'month') showMonthOf(cursor);
+    else if (mode === 'month') {
+      // A day of the month shown: today when it is in it, else the first
+      const today = localToday();
+      setCursor(today >= monthStart && today <= monthEnd ? today : monthStart);
+    }
+    setMode(next);
+  };
+  const goToday = () => {
+    setCursor(localToday());
+    showMonthOf(localToday());
+  };
+  const weekFirstDay = cursor - ((new Date(cursor).getUTCDay() - first + 7) % 7) * DAY_MS;
+  const heading =
+    mode === 'month'
+      ? monthName
+      : mode === 'day'
+        ? dateText(cursor)
+        : `${dateText(weekFirstDay)} - ${dateText(weekFirstDay + 6 * DAY_MS)}`;
 
   /** Moves an event by whole days. One with no date is put on `day`. */
   const move = (row: GridRow<T>, days: number, day: number) => {
@@ -1666,6 +1747,7 @@ export function CalendarView<T = Record<string, unknown>>({
   /** What makes an event one the user can open and drag. `day` is the day it is drawn on, if any. */
   const handles = (ev: CalEvent<T>, day: number | null, reach: boolean) => ({
     'data-item-id': String(ev.row.id),
+    'data-recurring': ev.recurring ? 'true' : undefined,
     // Or a click would reach the day behind, and add an event
     onClick: (e: React.MouseEvent) => e.stopPropagation(),
     ...(canOpen
@@ -1703,17 +1785,76 @@ export function CalendarView<T = Record<string, unknown>>({
   return (
     <div ref={rootRef} style={{ padding: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-        <strong style={{ fontSize: 15 }}>{monthName}</strong>
-        <div style={{ display: 'flex', gap: 6 }}>
-          <button type="button" className="cg-btn" onClick={() => stepMonth(-1)}>
+        <strong style={{ fontSize: 15 }}>{heading}</strong>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {modes.length > 1 && (
+            <>
+              <div role="group" style={{ display: 'inline-flex', gap: 2 }}>
+                {modes.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`cg-btn ${mode === m ? 'cg-btn-primary' : ''}`}
+                    aria-pressed={mode === m}
+                    data-view-mode={m}
+                    onClick={() => switchTo(m)}
+                  >
+                    {t(m === 'month' ? 'calViewMonth' : m === 'week' ? 'calViewWeek' : 'calViewDay')}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="cg-btn" onClick={goToday}>
+                {t('calToday')}
+              </button>
+            </>
+          )}
+          {mode !== 'month' && onCreateItem && (
+            <button type="button" className="cg-btn" onClick={() => setEditing({ values: newTimed(cursor + 9 * 60 * 60_000, cursor + (9 * 60 + slotMinutes) * 60_000) })}>
+              + {t('itemAdd')}
+            </button>
+          )}
+          <button type="button" className="cg-btn" onClick={() => step(-1)}>
             ‹ {t('calPrev')}
           </button>
-          <button type="button" className="cg-btn" onClick={() => stepMonth(1)}>
+          <button type="button" className="cg-btn" onClick={() => step(1)}>
             {t('calNext')} ›
           </button>
         </div>
       </div>
 
+      {mode !== 'month' && (
+        <Suspense fallback={null}>
+          <CalendarTimeGrid<T>
+            rows={rows}
+            mode={mode}
+            cursor={cursor}
+            weekStart={first}
+            titleField={titleField}
+            dateField={dateField}
+            endField={endField}
+            resourceField={resourceField}
+            resources={resources}
+            recurrenceField={recurrenceField}
+            exceptionField={exceptionField}
+            slotMinutes={slotMinutes}
+            dayStartHour={dayStartHour}
+            dayEndHour={dayEndHour}
+            locale={locale}
+            t={t}
+            canEdit={Boolean(onEditItem)}
+            canOpen={canOpen}
+            canCreate={Boolean(onCreateItem)}
+            onOpen={(row) => setEditing({ row })}
+            onCreate={(slot) => setEditing({ values: newTimed(slot.startMs, slot.endMs, slot.resource) })}
+            onChange={(id, changes) => onEditItem?.(id, changes)}
+            refocus={refocus}
+            colors={BAR_PALETTE.map((p) => p.solid)}
+          />
+        </Suspense>
+      )}
+
+      {mode === 'month' && (
+      <>
       <div
         style={{
           display: 'grid',
@@ -1831,6 +1972,8 @@ export function CalendarView<T = Record<string, unknown>>({
           );
         })}
       </div>
+      </>
+      )}
       {undated.length > 0 && (
         <div style={{ marginTop: 12 }}>
           <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--cg-text-muted, #94a3b8)', marginBottom: 4 }}>
@@ -1854,13 +1997,23 @@ export function CalendarView<T = Record<string, unknown>>({
         range={endField ? [dateField, endField] : undefined}
         specs={[
           { field: titleField, type: 'text', required: true },
-          { field: dateField, type: 'date' },
-          { field: endField, type: 'date' },
+          { field: dateField, type: timeEdit ? 'datetime-local' : 'date' },
+          { field: endField, type: timeEdit ? 'datetime-local' : 'date' },
+          { field: resourceField, type: 'text', options: resourceNames.map((r) => ({ value: r, label: r })) },
+          { field: recurrenceField, type: 'text' },
         ]}
         {...{ onEditItem, onCreateItem, onDeleteItem, fieldLabels }}
       />
     </div>
   );
+
+  function newTimed(startMs: number, endMs: number, resource?: string): Rec {
+    return {
+      [dateField]: wallToLocalText(startMs),
+      ...(endField ? { [endField]: wallToLocalText(endMs) } : null),
+      ...(resourceField && resource ? { [resourceField]: resource } : null),
+    };
+  }
 
   function newItem(ms: number): Rec {
     return { [dateField]: isoDay(ms), ...(endField ? { [endField]: isoDay(ms) } : null) };

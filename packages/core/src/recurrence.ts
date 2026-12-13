@@ -98,7 +98,7 @@ function untilMs(until: string | Date | number): number | null {
 }
 
 export interface ExpandRecurrenceOptions {
-  /** The first occurrence, a date and time. The time of day repeats. */
+  /** The first occurrence, a date and time, or wall clock milliseconds. The time of day repeats. */
   start: unknown;
   rule: RecurrenceRule | string;
   /** Occurrences to leave out, by their start. A day with no time leaves out every occurrence on it. */
@@ -111,6 +111,11 @@ export interface ExpandRecurrenceOptions {
   durationMinutes?: number;
   /** The most occurrences returned. Default 1000. */
   limit?: number;
+}
+
+/** A date, or a number taken as wall clock milliseconds. */
+function wall(value: unknown): number | null {
+  return typeof value === 'number' ? (Number.isFinite(value) ? value : null) : toWallClockMs(value);
 }
 
 function ymd(ms: number): [number, number, number] {
@@ -216,14 +221,14 @@ function candidates(rule: RecurrenceRule, startDay: number, index: number, inter
  * start is not a date.
  */
 export function expandRecurrence(options: ExpandRecurrenceOptions): number[] {
-  const startMs = toWallClockMs(options.start);
+  const startMs = wall(options.start);
   if (startMs === null) return [];
   const rule = typeof options.rule === 'string' ? parseRecurrenceRule(options.rule) : options.rule;
   const interval = Math.max(1, Math.floor(rule.interval ?? 1));
   const limit = options.limit ?? 1000;
   const lengthMs = Math.max(0, options.durationMinutes ?? 0) * MIN_MS;
-  const fromMs = options.from === undefined ? startMs : toWallClockMs(options.from);
-  const toMs = options.to === undefined ? Infinity : toWallClockMs(options.to);
+  const fromMs = options.from === undefined ? startMs : wall(options.from);
+  const toMs = options.to === undefined ? Infinity : wall(options.to);
   const until = rule.until === undefined ? Infinity : (untilMs(rule.until) ?? Infinity);
   if (fromMs === null || toMs === null) return [];
   const timeOfDay = startMs - Math.floor(startMs / DAY_MS) * DAY_MS;
@@ -232,7 +237,7 @@ export function expandRecurrence(options: ExpandRecurrenceOptions): number[] {
   const skipDays = new Set<number>();
   const skipTimes = new Set<number>();
   for (const e of options.exceptions ?? []) {
-    const ms = toWallClockMs(e);
+    const ms = wall(e);
     if (ms === null) continue;
     if (ms % DAY_MS === 0 && timeOfDay !== 0) skipDays.add(ms / DAY_MS);
     else skipTimes.add(ms);

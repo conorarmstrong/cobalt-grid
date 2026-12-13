@@ -547,6 +547,4 @@ export const sv: LocaleText = {
   calAllDay: 'All day',
   calRepeats: 'Repeats',
   calUnassigned: 'Unassigned',
-  calAddAt: 'Add an event at {time}',
-  calResize: 'Resize {title}',
 };
