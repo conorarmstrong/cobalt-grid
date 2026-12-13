@@ -79,6 +79,7 @@ function featureContext<T>(engine: GridEngine<T>, options: ViewOptions<T>, view:
     anchor: { capture: () => ({ rowId: 0, offset: 0 }), restore: () => undefined },
     keepAlive: view.keepAlive,
     layout: layoutOf,
+    wantsRow: () => false,
     t: options.t,
   };
 }

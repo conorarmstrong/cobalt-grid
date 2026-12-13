@@ -30,7 +30,7 @@ function labelNodes<T>(o: ViewOptions<T>, row: GridRow<T>, title: string): VNode
 }
 
 /** The label of a group row, drawn once over the row as a sticky overlay */
-export function groupOverlay<T>(o: ViewOptions<T>, row: GridRow<T>, inset: number, title: string): VNode {
+export function groupOverlay<T>(o: ViewOptions<T>, row: GridRow<T>, inset: number, title: string, framework: boolean): VNode {
   const expanded = row.isExpanded ?? true;
   return {
     tag: 'div',
@@ -43,7 +43,7 @@ export function groupOverlay<T>(o: ViewOptions<T>, row: GridRow<T>, inset: numbe
         cls: 'cg-group-overlay-inner',
         style: { 'padding-inline-start': px((row.depth ?? 0) * 18) },
         attrs: { 'data-cg-action': 'toggle-group' },
-        children: [expandButton(o, row, expanded, 'toggleGroup', null, false), labelNodes(o, row, title)],
+        children: framework ? [expandButton(o, row, expanded, 'toggleGroup', null, false)] : [expandButton(o, row, expanded, 'toggleGroup', null, false), labelNodes(o, row, title)],
       },
     ],
   };
@@ -59,13 +59,15 @@ export const groupFeature = <T>(): RenderFeature<T> => ({
   install(ctx): FeatureHooks<T> {
     const toggle = (row: GridRow<T>) => (ctx.options().toggleExpand ?? ((r) => toggleExpand(ctx.engine, r)))(row);
     return {
-      rowModel(m, row) {
+      rowModel(m, row, ri) {
         const level = levelAttrs(m.attrs, row);
-        if (!isGroup(row)) return level;
+        if (!isGroup(row) || m.kind === 'fullWidth') return level;
         const o = ctx.options();
         const title = row.groupField ? (ctx.engine.getState().columns.find((c) => c.key === row.groupField)?.title ?? row.groupField) : '';
-        m.lead = [groupOverlay(o, row, ctx.layout().leading, title)];
-        return `${level}|g|${row.groupValue}|${row.groupField}|${row.groupChildCount}|${ctx.layout().leading}|${title}|${o.locale ?? ''}`;
+        const framework = ctx.wantsRow('groupRow');
+        m.lead = [groupOverlay(o, row, ctx.layout().leading, title, framework)];
+        if (framework) m.body = { feature: 'groupRows', data: null, slot: { kind: 'groupRow', params: { row, rowIndex: ri }, into: [0, 0] } };
+        return `${level}|${framework}|g|${row.groupValue}|${row.groupField}|${row.groupChildCount}|${ctx.layout().leading}|${title}|${o.locale ?? ''}`;
       },
       cellModel(m: CellModel, p: CellParams<T>) {
         const row = p.row;

@@ -61,8 +61,8 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
   const virtualizer = env.engine.getVirtualizer();
   const height = pinnedZone ? options.rowHeight : virtualizer.getRowHeight(ri);
   const top = pinnedZone ? ri * options.rowHeight : virtualizer.getRowOffset(ri) - env.scale.rebase;
-  // A group is selected when all of its rows are, with `groupSelectsChildren`
-  const groupSel = !pinnedZone && row.kind === 'group' && row.total === undefined ? env.engine.getGroupSelection(row) : null;
+  // A group or a tree parent is selected when all of its rows are, with `groupSelectsChildren`
+  const groupSel = !pinnedZone && row.total === undefined ? env.engine.getGroupSelection(row) : null;
   const selected = !pinnedZone && (groupSel ? groupSel === 'all' : env.selectedRowIds.has(row.id));
 
   let kind = kindOf(row, zone);

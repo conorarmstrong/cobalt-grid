@@ -1,6 +1,6 @@
 import React, { createContext, memo, useContext, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { formatCellValue, getCellValue, type ColumnDef, type GridEngine, type GridRow, type GridState, type GridVirtualizer } from '@cobalt-grid/core';
+import { formatCellValue, getCellValue, type ColumnDef, type GridEngine, type GridRow, type GridState, type GridVirtualizer, type RowId } from '@cobalt-grid/core';
 import type {
   BodySlotHost,
   CellModel,
@@ -25,6 +25,7 @@ import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import { visibleColumnRange, type ScrollEventHandlers, type ScrollPosition } from './scrollEvents.js';
 import { headerSizeStyle } from './headerSizing.js';
 import { wantsRowPart } from './rowDrag.js';
+import { DetailMeasure } from './detailRows.js';
 
 // The body of the grid drawn by the shared renderer, while it is opt-in through the internal `__renderer` option. It loads as its own
 // part when a grid asks for it. Rows are drawn by the view in the viewport. React draws only what the app brings: custom cells, editors.
@@ -70,8 +71,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   const f = i.facts;
   if (state.serverSide.enabled) return 'serverSide: loading rows (step 5)';
   if (rowCtx.renderGroupRow || rowCtx.renderExpandIcon) return 'grouping: groupRowRenderer and renderExpandIcon (step 5)';
-  if (state.treeData.enabled) return 'tree: tree cells (step 5)';
-  if (state.masterDetail.enabled) return 'masterDetail: detail rows (step 5)';
   if (f.spans) return 'spans: cell spans and merges (step 5)';
   if (f.frozen || f.sticky) return 'frozenRows: frozen rows and sticky group blocks (step 5)';
   if (f.autoHeight) return 'autoHeight: auto row height and the scroll anchor (step 5)';
@@ -94,7 +93,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.pinChoosable) return 'rowPinning: the pinned row menu (step 5)';
   if (f.rowSpacing) return 'rowSpacing: gaps between rows (step 5)';
   if (f.draft) return 'draftRow: the draft row (step 5)';
-  if (rowCtx.renderFullWidthRow || rowCtx.isFullWidthRow || rowCtx.renderGroupRowFull || rowCtx.renderDetailRow) return 'fullWidth: full-width rows and detail panels (step 5)';
   if (f.columnFeatures) return 'columnFeatures: responsive columns and pinned area widths (step 5)';
   if (f.pinnedSelect) return 'pinnedSelect: checkboxes in pinned rows (step 5)';
   if (f.customSelect) return 'rowSelect: custom checkbox cells (step 5)';
@@ -125,6 +123,8 @@ export interface DomMemo {
   change?: unknown;
   rowVersion?: unknown;
   toggleExpand?: unknown;
+  toggleDetail?: unknown;
+  isFullWidthRow?: unknown;
   hook?: unknown;
   rowCtx?: unknown;
   scroll?: (v: ViewportSnapshot, o: ScrollArgs<never>) => void;
@@ -197,12 +197,14 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
   const pc = state.pendingChanges;
   const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
-  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']> };
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']>; toggleDetail?: NonNullable<ViewOptions<T>['toggleDetail']>; isFullWidthRow?: NonNullable<ViewOptions<T>['isFullWidthRow']> };
   m.hook = hook;
   m.rowCtx = rowCtx;
   // These keep their identity for the life of the grid and read the latest hook and context when asked
   m.change ??= (row, col) => m.rowCtx.getChange(row, col);
   m.toggleExpand ??= (row) => m.rowCtx.toggleExpand(row);
+  m.toggleDetail ??= (row) => m.rowCtx.toggleMaster(row);
+  m.isFullWidthRow ??= (row) => m.rowCtx.isFullWidthRow?.(row) ?? false;
   // A formula result can change with no change of the engine, such as a new name for a range. The rows the view keeps are asked.
   m.rowVersion ??= (row) => (m.hook.formulaSeen.current ? m.hook.rowDataTick(row) : 0);
   const attrs: Record<string, string | undefined> = {};
@@ -245,6 +247,9 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       rowVersion: m.rowVersion,
       locale: rowCtx.locale,
       toggleExpand: m.toggleExpand,
+      toggleDetail: m.toggleDetail,
+      isFullWidthRow: rowCtx.renderFullWidthRow ? m.isFullWidthRow : undefined,
+      groupRowFull: Boolean(rowCtx.renderGroupRowFull),
     },
   };
 }
@@ -325,7 +330,9 @@ export class BodySlotStore<T> implements BodySlotHost<T> {
   public wantCell: (col: ColumnDef<T>) => boolean = () => false;
 
   wantsCell = (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>): boolean => (kind === 'cell' ? this.wantCell(col) : false);
-  wantsRow = (): boolean => false;
+  /** Which whole-row content the grid draws itself, set by the adapter */
+  wantRow: (kind: 'groupRow' | 'detail' | 'fullWidth') => boolean = () => false;
+  wantsRow = (kind: 'groupRow' | 'detail' | 'fullWidth'): boolean => this.wantRow(kind);
   wantsEditor = (): boolean => true;
 
   attachRow(row: SlotRow<T>): void {
@@ -438,9 +445,33 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
     <>
       {createPortal(centre, sr.host)}
       {sr.pinnedHost ? createPortal(pinned, sr.pinnedHost) : null}
+      {sr.row && sr.rowHost ? createPortal(<RowContent row={sr.row} rowCtx={bridge.rowCtx} />, sr.rowHost) : null}
     </>
   );
 });
+
+/** The whole-row content the app draws: a group label, a full-width row or a detail panel. It runs in this component's render, so hooks in it work. */
+function RowContent<T>({ row: slot, rowCtx }: { row: NonNullable<SlotRow<T>['row']>; rowCtx: RowContext<T> }) {
+  const { row, rowIndex } = slot.params as { row: GridRow<T>; rowIndex: number };
+  if (slot.kind === 'detail') {
+    const body = rowCtx.renderDetailRow ? rowCtx.renderDetailRow(row) : null;
+    return rowCtx.measureDetail && row.masterRowId !== undefined ? <DetailMeasure onHeight={(h) => rowCtx.measureDetail?.(row.masterRowId as RowId, h)}>{body}</DetailMeasure> : <>{body}</>;
+  }
+  if (slot.kind === 'fullWidth' && !(row.kind === 'group' && !row.total)) return <>{rowCtx.renderFullWidthRow?.({ row, rowIndex })}</>;
+  const params = {
+    row,
+    rowIndex,
+    value: row.groupValue,
+    field: row.groupField,
+    title: row.groupField ? rowCtx.getColumnTitle(row.groupField) : '',
+    count: row.groupChildCount ?? 0,
+    depth: row.depth ?? 0,
+    expanded: row.isExpanded ?? true,
+    toggle: () => rowCtx.toggleExpand(row),
+    aggregates: row.data,
+  };
+  return <>{slot.kind === 'groupRow' ? rowCtx.renderGroupRow?.(params as never) : rowCtx.renderGroupRowFull?.(params as never)}</>;
+}
 
 /** Draws every portal target of a view. It renders no element of its own. */
 function SlotLayer<T>({ store, bridge }: { store: BodySlotStore<T>; bridge: BodyBridge<T> }) {
@@ -512,6 +543,10 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
   const rev = useRef({ fn: renderCell, n: 0 });
   if (rev.current.fn !== renderCell) rev.current = { fn: renderCell, n: rev.current.n + 1 };
   store.wantCell = (col) => Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(latest.current.rowCtx.renderCell);
+  store.wantRow = (kind) => {
+    const c = latest.current.rowCtx;
+    return kind === 'groupRow' ? Boolean(c.renderGroupRow) : kind === 'detail' ? Boolean(c.renderDetailRow) : Boolean(c.renderFullWidthRow || c.renderGroupRowFull);
+  };
 
   useIsomorphicLayoutEffect(() => {
     const host = hostRef.current;

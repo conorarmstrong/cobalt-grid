@@ -46,7 +46,7 @@ export interface RowBodyModel {
   /** Opaque to the view. The feature's `RowKindWriter` reads it. */
   data: unknown;
   /** Framework content for the whole row (group row, detail, full-width slots) */
-  slot?: { kind: BodySlotKind; params: unknown };
+  slot?: { kind: BodySlotKind; params: unknown; /** Where the framework's host goes: child indices from the row's `lead`, the first being the index in `lead`. Added in step 5. */ into?: ReadonlyArray<number> };
 }
 
 export type CellContent =

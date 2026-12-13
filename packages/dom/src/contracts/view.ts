@@ -90,6 +90,8 @@ export interface FeatureViewOptions<T> {
   fillHandle?: 'fill' | 'range' | false;
   /** The grid's locale, for the counts a row shows. Without it the browser's is used. Added in step 5. */
   locale?: string;
+  /** The app draws the whole of a group row, so the row is a full-width row. Added in step 5. */
+  groupRowFull?: boolean;
   /** Opens or closes a group or a tree node. Without it the view's own rule is used. Must keep its identity. Added in step 5. */
   toggleExpand?: (row: GridRow<T>) => void;
   /** Opens or closes the detail row of a master row. Must keep its identity. Added in step 5. */

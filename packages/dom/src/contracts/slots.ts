@@ -36,6 +36,8 @@ export interface SlotRow<T> {
   /** Cells whose zone is 'center' go to `host`, 'left' and 'right' to `pinnedHost` */
   readonly cells: ReadonlyMap<string, CellSlot<T>>;
   /** Whole-row content (group row, detail, full-width). Its host is `host`, placed by the row-kind writer. */
+  /** Draws the whole-row content (`row`) into it. A different element from `host`, which holds the cells. Added in step 5. */
+  readonly rowHost?: HTMLElement;
   readonly row?: { kind: 'groupRow' | 'detail' | 'fullWidth'; params: unknown; rev: number };
   /** Counts up on any change. React's `useSyncExternalStore` snapshot. */
   version: number;

@@ -187,6 +187,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     anchor: { capture: () => ({ rowId: 0, offset: 0 }), restore: () => undefined },
     keepAlive: (id, why) => view.keepAlive(id, why),
     layout: () => geo!.layout,
+    wantsRow: (kind) => slots?.wantsRow(kind) ?? false,
     t: opts.t,
   });
   const settleFeatures = () => {

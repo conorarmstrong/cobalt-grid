@@ -53,6 +53,8 @@ export interface FeatureContext<T> {
   keepAlive(rowId: RowId, reason: string): () => void;
   /** Layout contributions are read by the view. Features may read the computed layout. */
   layout(): ColumnLayout<T>;
+  /** Whether the framework draws this kind of whole-row content. When it does not, the feature draws a default. Added in step 5. */
+  wantsRow(kind: 'groupRow' | 'detail' | 'fullWidth'): boolean;
   t: ViewOptions<T>['t'];
 }
 

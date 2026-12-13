@@ -239,7 +239,7 @@ export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: numb
   const out: CellModel[] = [];
   // A totals row has no box, and a group has one only when it stands for the rows under it
   const total = row.total !== undefined;
-  const groupSel = row.kind === 'group' && !total ? env.engine.getGroupSelection(row) : null;
+  const groupSel = !total ? env.engine.getGroupSelection(row) : null;
   const box = total || (row.kind === 'group' && !groupSel) ? null : selectBox(env, row, groupSel);
   const add = (util: 'drag' | 'select' | 'rowNumber', right: boolean, width: number, inset: number, node: VNode | null) => {
     const m: CellModel = {

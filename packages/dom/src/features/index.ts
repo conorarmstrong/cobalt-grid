@@ -1,11 +1,14 @@
 // The row features of the shared body. React hands the ones that are first-load in its own body over directly. The element loads them
 // lazily by part.
 import type { RenderFeature } from '../contracts/feature.js';
+import { detailFeature } from './detail.js';
+import { fullWidthFeature } from './fullWidth.js';
 import { groupFeature } from './group.js';
+import { treeFeature } from './tree.js';
 
-export { groupFeature };
+export { detailFeature, fullWidthFeature, groupFeature, treeFeature };
 
 /** The structural row features, in hook order */
 export function rowFeatures<T>(): RenderFeature<T>[] {
-  return [groupFeature<T>()];
+  return [groupFeature<T>(), fullWidthFeature<T>(), treeFeature<T>(), detailFeature<T>()];
 }

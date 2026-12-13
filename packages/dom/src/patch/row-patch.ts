@@ -15,6 +15,8 @@ export const MAX_FREE_CELLS = 24;
 class SlotRowImpl<T> implements SlotRow<T> {
   readonly cells = new Map<string, CellSlot<T>>();
   pinnedHost: HTMLElement | null = null;
+  rowHost: HTMLElement | undefined;
+  row: { kind: 'groupRow' | 'detail' | 'fullWidth'; params: unknown; rev: number } | undefined;
   version = 0;
   epoch = -1;
   constructor(
@@ -138,6 +140,7 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
   if (same && rec.cells.size === live.size) {
     // Nothing about the plain cells changed, only the framework cells may have
     syncSlotRow(rec, wanted, row, cx);
+    syncRowSlot(rec, m, cx);
     return;
   }
   for (const [key, cr] of rec.cells) {
@@ -146,7 +149,8 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
     if (rec.free.length < MAX_FREE_CELLS) rec.free.push(cr);
   }
   syncSlotRow(rec, wanted, row, cx);
-  if (rec.slotRow) centre.push(rec.slotRow.host);
+  syncRowSlot(rec, m, cx);
+  if (rec.slotRow && rec.slotRow.cells.size > 0) centre.push(rec.slotRow.host);
   const rowKids: Node[] = m.bare ? [...rec.leadNodes] : [...rec.leadNodes, ...lead, ...left, rec.center, ...right, ...trail];
   if (rec.slotRow?.pinnedHost) rowKids.push(rec.slotRow.pinnedHost);
   syncOrdered(rec.center, centre);
@@ -155,6 +159,7 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
 
 function hasSlot<T>(m: RowModel, slots: BodySlotHost<T> | undefined): boolean {
   if (!slots) return false;
+  if (m.body?.slot) return true;
   for (const c of m.cells) if (c.content.kind === 'slot' || c.content.kind === 'editor') return true;
   return false;
 }
@@ -250,6 +255,62 @@ export function syncSlotRow<T>(rec: RowRec<T>, wanted: Map<string, { model: Cell
   }
 }
 
+const sameParams = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const kx = Object.keys(x);
+  if (kx.length !== Object.keys(y).length) return false;
+  for (const k of kx) if (!Object.is(x[k], y[k])) return false;
+  return true;
+};
+
+/**
+ * The whole-row content the framework draws (a group label, a detail panel, a full-width row). It goes in its own host, which sits
+ * where the model says, below the row's `lead`. The content is asked for again when its params changed.
+ */
+function syncRowSlot<T>(rec: RowRec<T>, m: RowModel, cx: PatchContext<T>): void {
+  const slots = cx.slots;
+  const want = m.body?.slot;
+  let sr = rec.slotRow;
+  if (!slots || (!want && !sr?.row)) return;
+  let fresh = false;
+  if (!sr) {
+    sr = new SlotRowImpl<T>(rec.slotId, rec.kind, make(cx.doc, 'div', 'cg-row-slots'));
+    sr.host.style.display = 'contents';
+    rec.slotRow = sr;
+    fresh = true;
+  }
+  let changed = false;
+  if (want) {
+    if (!sr.rowHost) {
+      sr.rowHost = make(cx.doc, 'div', 'cg-row-slots');
+      sr.rowHost.style.display = 'contents';
+    }
+    let target: Node | undefined = rec.leadNodes[want.into?.[0] ?? 0];
+    for (const i of (want.into ?? []).slice(1)) target = target?.childNodes[i];
+    if (target && sr.rowHost.parentNode !== target) target.appendChild(sr.rowHost);
+    const have = sr.row;
+    if (!have || have.kind !== want.kind || !sameParams(have.params, want.params) || cx.slotEpoch !== sr.epoch) {
+      sr.row = { kind: want.kind as 'groupRow' | 'detail' | 'fullWidth', params: want.params, rev: (have?.rev ?? 0) + 1 };
+      changed = true;
+    }
+  } else if (sr.row) {
+    sr.row = undefined;
+    sr.rowHost?.remove();
+    changed = true;
+  }
+  if (cx.slotEpoch !== sr.epoch) sr.epoch = cx.slotEpoch;
+  if (fresh) {
+    sr.version++;
+    slots.attachRow(sr);
+  } else if (changed) {
+    sr.version++;
+    slots.updateRow(sr, new Set(['*row']));
+  }
+}
+
 /** Hands the row's framework content back and removes its hosts */
 export function releaseSlots<T>(rec: RowRec<T>, slots: BodySlotHost<T> | undefined): void {
   const sr = rec.slotRow;
@@ -258,4 +319,5 @@ export function releaseSlots<T>(rec: RowRec<T>, slots: BodySlotHost<T> | undefin
   slots?.detachRow(sr);
   sr.host.remove();
   sr.pinnedHost?.remove();
+  sr.rowHost?.remove();
 }
