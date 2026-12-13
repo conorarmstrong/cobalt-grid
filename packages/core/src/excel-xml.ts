@@ -33,7 +33,7 @@ export interface ExcelXmlSheet<T = Record<string, unknown>> extends ExcelXmlShee
 }
 
 const MAX_CELL_CHARS = 32767;
-// eslint-disable-next-line no-control-regex -- XML 1.0 has no place for these
+// XML 1.0 has no place for these characters
 const BAD_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g;
 const esc = (s: string): string =>
   s.replace(BAD_XML, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

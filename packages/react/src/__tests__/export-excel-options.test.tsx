@@ -75,7 +75,7 @@ it('writes a table, protection and print setup in an XLSX file', async () => {
 it('writes detail rows in CSV and XLSX, from values', async () => {
   const detailRows = (row: { data: unknown }) => [[`about ${(row.data as Rec).name}`]];
   const csv = await fileOf(mount(), 'csv', { detailRows });
-  expect((await text(csv.blob)).replace(/^﻿/, '').trim().split('\r\n')).toEqual(['Name,Amount', 'Ann,10', ',about Ann', 'Bob,20', ',about Bob']);
+  expect((await text(csv.blob)).replace(/^\uFEFF/, '').trim().split('\r\n')).toEqual(['Name,Amount', 'Ann,10', ',about Ann', 'Bob,20', ',about Bob']);
   const x = await fileOf(mount(), 'xlsx', { detailRows });
   const out = await importFromXlsx(await bytes(x.blob), { headerRow: false });
   expect(out.sheets[0].matrix.map((r) => r[1])).toEqual(['Amount', 10, 'about Ann', 20, 'about Bob']);

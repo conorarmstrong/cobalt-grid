@@ -97,7 +97,7 @@ function formatOf(name: string, bytes: Uint8Array): ImportFormat {
   if (byName) return byName;
   if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) return 'xls';
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) return 'xlsx';
-  const first = new TextDecoder().decode(bytes.subarray(0, 64)).replace(/^﻿/, '').trimStart()[0];
+  const first = new TextDecoder().decode(bytes.subarray(0, 64)).replace(/^\uFEFF/, '').trimStart()[0];
   return first === '[' || first === '{' ? 'json' : 'csv';
 }
 
