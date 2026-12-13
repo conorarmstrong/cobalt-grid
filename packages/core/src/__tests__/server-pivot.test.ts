@@ -1,0 +1,116 @@
+import { describe, it, expect, vi } from 'vitest';
+import { GridEngine, type ColumnDef, type ServerBlockRequest, type ServerBlockResponse } from '../index';
+
+interface Rec {
+  id: string;
+  region: string;
+  year: string;
+  sales: number;
+}
+const cols: ColumnDef<Rec>[] = [
+  { key: 'region', title: 'Region' },
+  { key: 'year', title: 'Year' },
+  { key: 'sales', title: 'Sales', dataType: 'number' },
+];
+const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+
+const PIVOT_COLUMNS = [
+  { key: 'pv::2023::sales', title: '2023', groupHeader: '2023', valueColumn: 'sales', pivotValues: ['2023'] },
+  { key: 'pv::2024::sales', title: '2024', groupHeader: '2024', valueColumn: 'sales', pivotValues: ['2024'] },
+  { key: 'pv::TOTAL::sales', title: 'Total Sales', valueColumn: 'sales', kind: 'total' as const },
+];
+
+function make(extra: Record<string, unknown> = {}, source: Record<string, unknown> = {}) {
+  const calls: ServerBlockRequest[] = [];
+  const getRows = vi.fn(async (req: ServerBlockRequest): Promise<ServerBlockResponse<Rec>> => {
+    calls.push(req);
+    if (req.pivot) {
+      const rows = [
+        { region: 'East', 'pv::2023::sales': 10, 'pv::2024::sales': 20, 'pv::TOTAL::sales': 30 },
+        { region: 'West', 'pv::2023::sales': 5, 'pv::2024::sales': null, 'pv::TOTAL::sales': 5 },
+      ];
+      return { rows: rows.slice(req.startRow, req.endRow) as never, totalRows: rows.length, pivotColumns: PIVOT_COLUMNS };
+    }
+    return { rows: [{ id: 'a', region: 'East', year: '2023', sales: 10 }], totalRows: 1 };
+  });
+  const e = new GridEngine<Rec>({
+    rows: [],
+    columns: cols,
+    getRowId: (r) => r.id,
+    serverSide: { getRows, blockSize: 10, pivot: true, ...source },
+    ...extra,
+  });
+  return { e, calls, getRows };
+}
+
+const pivotOn = { enabled: true, rowGroupColumns: ['region'], pivotColumns: ['year'], valueColumns: [{ colKey: 'sales', aggFunc: 'sum' as const }], showRowTotals: true };
+
+describe('server-side pivot', () => {
+  it('asks for pivoted rows and shows the columns the server made', async () => {
+    const { e, calls } = make({ pivot: pivotOn });
+    await flush();
+    expect(calls[0].pivot).toEqual({
+      rowColumns: ['region'],
+      pivotColumns: ['year'],
+      valueColumns: [{ colKey: 'sales', fn: 'sum' }],
+      rowTotals: true,
+      sortColumns: 'asc',
+    });
+    expect(calls[0].groupColumns).toEqual([]);
+    expect(e.getState().visibleColumns.map((c) => c.key)).toEqual(['region', 'pv::2023::sales', 'pv::2024::sales', 'pv::TOTAL::sales']);
+    const total = e.getState().visibleColumns.at(-1);
+    expect(total).toMatchObject({ title: 'Total Sales', pinned: 'right' });
+    expect(e.getState().visibleColumns[1]).toMatchObject({ title: '2023', groupHeader: '2023', align: 'right' });
+    const rows = e.getState().visibleRows;
+    expect(rows.map((r) => r.id)).toEqual(['pivot-row::["East"]', 'pivot-row::["West"]']);
+    expect(rows[0].data).toMatchObject({ region: 'East', 'pv::2023::sales': 10 });
+    expect(e.getState().totalRowCount).toBe(2);
+  });
+
+  it('sends the sort on a generated column to the server and asks again', async () => {
+    const { e, calls } = make({ pivot: pivotOn });
+    await flush();
+    calls.length = 0;
+    e.setSortModel([{ colKey: 'pv::2023::sales', direction: 'desc' }]);
+    await flush();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].sortModel).toEqual([{ colKey: 'pv::2023::sales', direction: 'desc' }]);
+  });
+
+  it('asks again when the pivot changes, and goes back to plain rows when it is turned off', async () => {
+    const { e, calls } = make({ pivot: pivotOn });
+    await flush();
+    calls.length = 0;
+    e.setPivot({ showRowTotals: false });
+    await flush();
+    expect(calls[0].pivot?.rowTotals).toBeUndefined();
+    e.setPivot({ enabled: false });
+    await flush();
+    expect(calls.at(-1)?.pivot).toBeUndefined();
+    expect(e.getState().visibleColumns.map((c) => c.key)).toEqual(['region', 'year', 'sales']);
+  });
+
+  it('applies filters and search to the pivot request', async () => {
+    const { e, calls } = make({ pivot: pivotOn });
+    await flush();
+    calls.length = 0;
+    e.setColumnFilter({ colKey: 'region', operator: 'equals', value: 'East' });
+    e.setQuickSearch('e');
+    await flush();
+    expect(calls.at(-1)).toMatchObject({ filters: [{ colKey: 'region', operator: 'equals', value: 'East' }], quickSearch: 'e', pivot: { rowColumns: ['region'] } });
+  });
+
+  it('ignores the pivot for a data source that does not say it can pivot', async () => {
+    const { e, calls } = make({ pivot: pivotOn }, { pivot: undefined });
+    await flush();
+    expect(calls[0].pivot).toBeUndefined();
+    expect(e.getState().visibleColumns.map((c) => c.key)).toEqual(['region', 'year', 'sales']);
+  });
+
+  it('ignores group columns while the server pivots', async () => {
+    const { e, calls } = make({ pivot: pivotOn, grouping: { columns: ['region'] } });
+    await flush();
+    expect(calls[0].groupColumns).toEqual([]);
+    expect(e.getState().visibleRows.every((r) => r.kind !== 'group')).toBe(true);
+  });
+});

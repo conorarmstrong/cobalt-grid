@@ -34,6 +34,10 @@ export interface TableFeatures {
   regex: boolean;
   /** Optional. Absent means false. Server-side grouping. */
   grouping?: boolean;
+  /** Optional. Absent means false. Live updates only for the rows in a window the client names. */
+  viewport?: boolean;
+  /** Optional. Absent means false. Server-side pivot. */
+  pivot?: boolean;
 }
 
 export interface TableInfo {
@@ -74,6 +78,53 @@ export interface BlockRequest {
   groupKeys?: WireScalar[];
   /** Only with `features.grouping`. */
   aggregates?: Array<{ colKey: string; fn: 'sum' | 'avg' | 'min' | 'max' | 'count' }>;
+  /** Only with `features.pivot`. Then `groupColumns` is empty and the answer is pivoted rows. */
+  pivot?: WirePivot;
+}
+
+export interface WirePivot {
+  rowColumns: string[];
+  pivotColumns: string[];
+  valueColumns: Array<{ colKey: string; fn: 'sum' | 'avg' | 'min' | 'max' | 'count' }>;
+  rowTotals?: boolean;
+  sortColumns?: 'asc' | 'desc';
+}
+
+/** A column the server made for a pivot. */
+export interface WirePivotColumn {
+  key: string;
+  title: string;
+  groupHeader?: string | string[];
+  valueColumn: string;
+  fn: string;
+  kind: 'value' | 'total';
+  pivotValues: WireScalar[];
+}
+
+/** The rows a client has on show, for a server with `features.viewport`. */
+export interface ViewportWindow {
+  startRow: number;
+  endRow: number;
+  sortModel: WireSortItem[];
+  filters: WireFilter[];
+  quickSearch: string;
+}
+
+/** Sent to register, move or clear the viewport. `window: null` clears it. */
+export interface ViewportMessage {
+  type: 'viewport';
+  table: string;
+  clientId: string;
+  window: ViewportWindow | null;
+}
+
+export interface ViewportAck {
+  type: 'viewportAck';
+  table: string;
+  clientId: string;
+  /** Changes with a `seq` up to this one are never filtered. */
+  seq: number;
+  window: ViewportWindow | null;
 }
 
 export interface WireGroup {
@@ -98,6 +149,10 @@ export interface BlockResponse {
   rows: WireRow[];
   /** Set when the request asked for a group level. Then `rows` is empty. */
   groups?: WireGroup[];
+  /** Set when the request had `pivot`. Then `rows` is empty. One object for each pivoted row, by column key. */
+  pivotRows?: Array<Record<string, WireScalar>>;
+  /** Set when the request had `pivot`. The columns the pivoted rows have besides the row columns. */
+  pivotColumns?: WirePivotColumn[];
 }
 
 export type Operation =
@@ -179,6 +234,11 @@ export interface ChangeEvent {
   mutationId: string | null;
   at?: string;
   entries: ChangeEntry[];
+  /**
+   * Only for a client with a viewport. True when what the window shows, or the row count, is not what
+   * it was when the viewport was set. The client should read the window again.
+   */
+  shifted?: true;
 }
 
 export interface ChangesReply {

@@ -308,6 +308,10 @@ function cg_block(array $t, string $body): string
         || !isset($r->groupColumns) || !is_array($r->groupColumns)) {
         throw cg_bad('sortModel, filters, quickSearch and groupColumns are required');
     }
+    if (property_exists($r, 'pivot')) {
+        // An optional part of the protocol this server does not have. The protocol asks it to refuse.
+        throw cg_bad('This server does not support pivots');
+    }
     if ($end - $start > $s['maxBlockSize']) {
         throw new HttpError(413, 'too_large', "endRow - startRow is " . ($end - $start) . "; maxBlockSize is {$s['maxBlockSize']}");
     }

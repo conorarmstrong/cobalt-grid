@@ -39,7 +39,7 @@ export class SseTransport extends HttpTransport {
     this.#token = options.token;
   }
 
-  subscribe(since: number, handlers: PushHandlers, _context?: SubscribeContext): PushSubscription {
+  subscribe(since: number, handlers: PushHandlers, context?: SubscribeContext): PushSubscription {
     const Ctor =
       this.#EventSourceCtor ??
       (globalThis as { EventSource?: EventSourceConstructor }).EventSource;
@@ -48,6 +48,7 @@ export class SseTransport extends HttpTransport {
     let url = `${this.tableUrl}/events?since=${since}`;
     const token = typeof this.#token === 'function' ? this.#token() : this.#token;
     if (token) url += `&token=${encodeURIComponent(token)}`;
+    if (context?.clientId) url += `&clientId=${encodeURIComponent(context.clientId)}`;
 
     const es = new Ctor(url);
     let done = false;

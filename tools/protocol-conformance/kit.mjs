@@ -1,5 +1,5 @@
 // Conformance checklist from docs/PROTOCOL.md, "Checklist". One test per number.
-// Only the baseline HTTP polling binding is used. Tests 84 to 92 are optional presence checks.
+// Only the baseline HTTP polling binding is used. Tests 84 to 92 are optional presence checks. Tests 93 to 102 are optional viewport checks. Tests 103 to 112 are optional pivot checks.
 
 import { isDeepStrictEqual } from 'node:util';
 import { TABLE, COLUMNS, COLUMN_KEYS, seedValues, range, where } from './fixture.mjs';
@@ -1156,6 +1156,268 @@ test(92, 'optional presence: an entry expires 30 seconds after it was last recei
   eq((await getPresenceOk(c, c.clientId)).entries.map((e) => e.clientId).sort(), [stale, fresh].sort(), 'after 20 seconds');
   await sleep(11000);
   eq((await getPresenceOk(c, c.clientId)).entries.map((e) => e.clientId), [fresh], 'after 31 seconds');
+});
+
+// Optional viewport checks, numbers 93 to 102. They need `features.viewport: true`. Test 94 runs only without it.
+
+const SKIP_VIEWPORT = 'skipped, features.viewport is not true';
+const viewportOn = async (c) => (await c.info()).features.viewport === true;
+const viewport = (fn) => async (c, run) => ((await viewportOn(c)) ? fn(c, run) : SKIP_VIEWPORT);
+const vpWindow = (extra = {}) => ({ startRow: 0, endRow: 10, sortModel: [], filters: [], quickSearch: '', ...extra });
+const vpBody = (clientId, window, extra = {}) => ({ type: 'viewport', table: TABLE, clientId, window, ...extra });
+const postViewport = (c, body) => c.http('POST', `/tables/${TABLE}/viewport`, { json: body });
+
+async function postViewportOk(c, clientId, window) {
+  const res = await postViewport(c, vpBody(clientId, window));
+  eq(res.status, 200, 'viewport status');
+  eq(res.json?.type, 'viewportAck', 'viewportAck type');
+  return res.json;
+}
+
+const changesFor = async (c, since, clientId) => (await c.changesOk(`since=${since}${clientId === undefined ? '' : `&clientId=${clientId}`}`)).events;
+const otherClient = (c) => `${c.clientId}-b`;
+
+test(93, 'optional viewport: a window is acknowledged with the current seq', viewport(async (c) => {
+  const ack = await postViewportOk(c, c.clientId, vpWindow());
+  subset(ack, { table: TABLE, clientId: c.clientId, seq: c.S }, 'viewportAck');
+}));
+
+test(94, 'optional viewport: a server without it answers a viewport message with 400 bad_request', async (c) => {
+  if (await viewportOn(c)) return 'skipped, features.viewport is true';
+  expectError(await postViewport(c, vpBody(c.clientId, vpWindow())), 400, 'bad_request', 'viewport');
+});
+
+test(95, 'optional viewport: a change outside the window keeps its event with no entries and no shifted', viewport(async (c) => {
+  await postViewportOk(c, c.clientId, vpWindow());
+  await c.mutateOk([set('r030', 'name', 'Far', 'ROW 030')], { clientId: otherClient(c) });
+  const [e, ...rest] = await changesFor(c, c.S, c.clientId);
+  eq(rest, [], 'further events');
+  subset(e, { seq: c.S + 1, entries: [] }, 'event');
+  eq(e.shifted, undefined, 'shifted');
+}));
+
+test(96, 'optional viewport: a change inside the window arrives whole', viewport(async (c) => {
+  await postViewportOk(c, c.clientId, vpWindow());
+  await c.mutateOk([set('r003', 'name', 'Near', 'Row 003')], { clientId: otherClient(c) });
+  const [e] = await changesFor(c, c.S, c.clientId);
+  eq(e.entries, [{ kind: 'update', key: 'r003', version: 2, fields: { name: 'Near' } }], 'entries');
+  eq(e.shifted, undefined, 'shifted');
+}));
+
+test(97, 'optional viewport: a change that moves rows in the window says shifted', viewport(async (c) => {
+  await postViewportOk(c, c.clientId, vpWindow({ sortModel: [{ colKey: 'qty', direction: 'asc' }] }));
+  await c.mutateOk([set('r001', 'qty', 999, 1)], { clientId: otherClient(c) });
+  const [e] = await changesFor(c, c.S, c.clientId);
+  eq(e.shifted, true, 'shifted');
+  eq(e.entries.map((x) => x.key), ['r001'], 'entry keys');
+}));
+
+test(98, 'optional viewport: a remove in the window and an add past it both say shifted', viewport(async (c) => {
+  await postViewportOk(c, c.clientId, vpWindow());
+  await c.mutateOk([{ op: 'remove', key: 'r003', baseVersion: 1 }], { clientId: otherClient(c), mutationId: 'v1' });
+  await c.mutateOk([add('k-1', { name: 'New' })], { clientId: otherClient(c), mutationId: 'v2' });
+  const [a, b] = await changesFor(c, c.S, c.clientId);
+  eq(a.shifted, true, 'remove shifted');
+  eq(a.entries.map((x) => x.key), ['r003'], 'remove entries');
+  eq(b.shifted, true, 'add shifted');
+  eq(b.entries, [], 'add entries');
+}));
+
+test(99, 'optional viewport: the client own changes are never narrowed', viewport(async (c) => {
+  await postViewportOk(c, c.clientId, vpWindow());
+  await c.mutateOk([set('r030', 'name', 'Mine', 'ROW 030')]);
+  const [e] = await changesFor(c, c.S, c.clientId);
+  eq(e.entries.map((x) => x.key), ['r030'], 'entries');
+}));
+
+test(100, 'optional viewport: changes asked for without the client id, or for another, are whole', viewport(async (c) => {
+  await postViewportOk(c, c.clientId, vpWindow());
+  await c.mutateOk([set('r030', 'name', 'Far', 'ROW 030')], { clientId: otherClient(c) });
+  eq((await changesFor(c, c.S))[0].entries.length, 1, 'no client id');
+  eq((await changesFor(c, c.S, `${c.clientId}-c`))[0].entries.length, 1, 'another client id');
+}));
+
+test(101, 'optional viewport: a change made before the window was set is whole, and a null window clears it', viewport(async (c) => {
+  await c.mutateOk([set('r030', 'name', 'Early', 'ROW 030')], { clientId: otherClient(c), mutationId: 'v1' });
+  await postViewportOk(c, c.clientId, vpWindow());
+  eq((await changesFor(c, c.S, c.clientId))[0].entries.length, 1, 'before the window');
+  const ack = await postViewportOk(c, c.clientId, null);
+  eq(ack.window, null, 'cleared window');
+  await c.mutateOk([set('r040', 'name', 'Late', 'ROW 040')], { clientId: otherClient(c), mutationId: 'v2' });
+  eq((await changesFor(c, c.S, c.clientId))[1].entries.length, 1, 'after clearing');
+}));
+
+test(102, 'optional viewport: a malformed message or client id is 400 bad_request', viewport(async (c) => {
+  const cases = [
+    ['empty window', vpBody(c.clientId, vpWindow({ endRow: 0 }))],
+    ['negative start', vpBody(c.clientId, vpWindow({ startRow: -1 }))],
+    ['unknown sort column', vpBody(c.clientId, vpWindow({ sortModel: [{ colKey: 'nope', direction: 'asc' }] }))],
+    ['bad client id', vpBody('bad id!', vpWindow())],
+    ['window not an object', vpBody(c.clientId, 'no')],
+    ['wrong table', vpBody(c.clientId, vpWindow(), { table: 'other' })],
+    ['wrong type', vpBody(c.clientId, vpWindow(), { type: 'presence' })],
+  ];
+  const failures = [];
+  for (const [label, body] of cases) {
+    try {
+      expectError(await postViewport(c, body), 400, 'bad_request', label);
+    } catch (e) {
+      failures.push(e.message);
+    }
+  }
+  try {
+    expectError(await c.changes('since=0&clientId=bad%20id!'), 400, 'bad_request', 'changes clientId');
+  } catch (e) {
+    failures.push(e.message);
+  }
+  if (failures.length) fail(failures.join(' | '));
+}));
+
+// Optional pivot checks, numbers 103 to 112. They need `features.pivot: true`. Test 112 runs only without it.
+
+const SKIP_PIVOT = 'skipped, features.pivot is not true';
+const pivotOn = async (c) => (await c.info()).features.pivot === true;
+const pivotTest = (fn) => async (c, run) => ((await pivotOn(c)) ? fn(c, run) : SKIP_PIVOT);
+const QTY_SUM = { colKey: 'qty', fn: 'sum' };
+const pivotOf = (extra = {}) => ({ rowColumns: ['status'], pivotColumns: ['active'], valueColumns: [QTY_SUM], sortColumns: 'asc', ...extra });
+
+async function pivotOk(c, pivot = {}, block = {}) {
+  const res = await c.block(block.startRow ?? 0, block.endRow ?? 50, { ...block.extra, pivot: pivotOf(pivot) });
+  eq(res.status, 200, 'pivot status');
+  eq(res.json?.type, 'blockResponse', 'pivot blockResponse type');
+  eq(res.json.rows, [], 'rows of a pivot');
+  ok(Array.isArray(res.json.pivotRows), `pivotRows is an array, got ${show(res.json.pivotRows)}`);
+  ok(Array.isArray(res.json.pivotColumns), `pivotColumns is an array, got ${show(res.json.pivotColumns)}`);
+  eq(new Set(res.json.pivotColumns.map((x) => x.key)).size, res.json.pivotColumns.length, 'column keys are unique');
+  return res.json;
+}
+
+/** The generated column for a pivot value, a value column and a function. */
+function colFor(b, pivotValues, valueColumn = 'qty', fn = 'sum', kind = 'value') {
+  const col = b.pivotColumns.find((x) => x.kind === kind && x.valueColumn === valueColumn && x.fn === fn && isDeepStrictEqual(x.pivotValues, pivotValues));
+  if (!col) fail(`no ${kind} column for ${show(pivotValues)} ${valueColumn} ${fn} in ${show(b.pivotColumns)}`);
+  return col;
+}
+
+const statusOf = (b) => b.pivotRows.map((r) => r.status);
+
+test(103, 'optional pivot: rows are the row column values, columns the pivot column values', pivotTest(async (c) => {
+  const b = await pivotOk(c);
+  eq(b.totalRows, 4, 'totalRows');
+  eq(b.seq, c.S, 'seq');
+  eq(b.pivotColumns.map((x) => [x.pivotValues, x.valueColumn, x.fn, x.kind]), [[[false], 'qty', 'sum', 'value'], [[true], 'qty', 'sum', 'value']], 'columns');
+  eq(statusOf(b), ['closed', 'held', 'open', null], 'row order');
+  const [f, t] = [colFor(b, [false]), colFor(b, [true])];
+  eq(b.pivotRows.map((r) => [r[f.key], r[t.key]]), [[150, 225], [164, 208], [186, 192], [150, null]], 'cells');
+}));
+
+test(104, 'optional pivot: row totals add a column for each value, after the others', pivotTest(async (c) => {
+  const b = await pivotOk(c, { rowTotals: true, valueColumns: [QTY_SUM, { colKey: 'amount', fn: 'avg' }] });
+  eq(b.pivotColumns.map((x) => [x.kind, x.pivotValues, x.valueColumn]), [
+    ['value', [false], 'qty'], ['value', [false], 'amount'], ['value', [true], 'qty'], ['value', [true], 'amount'],
+    ['total', [], 'qty'], ['total', [], 'amount'],
+  ], 'columns');
+  const closed = b.pivotRows[0];
+  eq(closed.status, 'closed', 'first row');
+  eq(closed[colFor(b, [], 'qty', 'sum', 'total').key], 375, 'total qty');
+  eq(closed[colFor(b, [], 'amount', 'avg', 'total').key], 62.5, 'total amount');
+}));
+
+test(105, 'optional pivot: without pivot columns there is one column, without row columns one row', pivotTest(async (c) => {
+  const a = await pivotOk(c, { pivotColumns: [] });
+  eq(a.pivotColumns.map((x) => x.pivotValues), [[]], 'columns');
+  eq(a.pivotRows[0][a.pivotColumns[0].key], 375, 'closed');
+  const b = await pivotOk(c, { rowColumns: [], pivotColumns: [] });
+  eq(b.totalRows, 1, 'totalRows');
+  eq(b.pivotRows.length, 1, 'rows');
+  eq(b.pivotRows[0][b.pivotColumns[0].key], 1275, 'every qty');
+}));
+
+test(106, 'optional pivot: filters and quick search narrow the rows before they are pivoted', pivotTest(async (c) => {
+  const a = await pivotOk(c, {}, { extra: { filters: [{ colKey: 'qty', operator: 'lte', value: 10 }] } });
+  const open = a.pivotRows.find((r) => r.status === 'open');
+  eq([open[colFor(a, [false]).key], open[colFor(a, [true]).key]], [6, 12], 'open cells');
+  const b = await pivotOk(c, {}, { extra: { quickSearch: 'held' } });
+  eq(statusOf(b), ['held'], 'search');
+}));
+
+test(107, 'optional pivot: rows are ordered by a row column or a column the pivot made', pivotTest(async (c) => {
+  const a = await pivotOk(c, {}, { extra: { sortModel: [{ colKey: 'status', direction: 'desc' }] } });
+  eq(statusOf(a), ['open', 'held', 'closed', null], 'status desc');
+  const t = colFor(a, [true]);
+  const b = await pivotOk(c, {}, { extra: { sortModel: [{ colKey: t.key, direction: 'desc' }] } });
+  eq(statusOf(b), ['closed', 'held', 'open', null], 'by the true column');
+  const d = await pivotOk(c, { sortColumns: 'desc' });
+  eq(d.pivotColumns.map((x) => x.pivotValues), [[true], [false]], 'sortColumns desc');
+}));
+
+test(108, 'optional pivot: rows are paged and every block carries the columns', pivotTest(async (c) => {
+  const a = await pivotOk(c, {}, { startRow: 1, endRow: 3 });
+  eq(statusOf(a), ['held', 'open'], 'rows');
+  eq(a.totalRows, 4, 'totalRows');
+  const b = await pivotOk(c, {}, { startRow: 10, endRow: 20 });
+  eq(b.pivotRows, [], 'past the end');
+  eq(b.pivotColumns.length, 2, 'columns');
+  eq(b.totalRows, 4, 'totalRows past the end');
+}));
+
+test(109, 'optional pivot: it reads the table as of its seq, and a change shows in the next pivot', pivotTest(async (c) => {
+  await c.mutateOk([set('r001', 'qty', 1001, 1)]);
+  const b = await pivotOk(c);
+  eq(b.seq, c.S + 1, 'seq');
+  eq(b.pivotRows[0][colFor(b, [true]).key], 225 - 1 + 1001, 'closed, true');
+}));
+
+test(110, 'optional pivot: min, max, count and avg work on the columns that allow them', pivotTest(async (c) => {
+  const b = await pivotOk(c, {
+    pivotColumns: [],
+    valueColumns: [{ colKey: 'due', fn: 'min' }, { colKey: 'due', fn: 'max' }, { colKey: 'name', fn: 'count' }, { colKey: 'amount', fn: 'avg' }],
+  });
+  const closed = b.pivotRows[0];
+  eq(
+    [colFor(b, [], 'due', 'min'), colFor(b, [], 'due', 'max'), colFor(b, [], 'name', 'count'), colFor(b, [], 'amount', 'avg')].map((x) => closed[x.key]),
+    ['2026-03-01', '2026-03-28', 15, 62.5],
+    'closed'
+  );
+}));
+
+test(111, 'optional pivot: a malformed pivot is 400 bad_request', pivotTest(async (c) => {
+  const cases = [
+    ['unknown row column', { rowColumns: ['nope'] }],
+    ['pivot columns not an array', { pivotColumns: 'active' }],
+    ['row column twice', { rowColumns: ['status', 'status'] }],
+    ['no value columns', { valueColumns: [] }],
+    ['sum on text', { valueColumns: [{ colKey: 'name', fn: 'sum' }] }],
+    ['unknown function', { valueColumns: [{ colKey: 'qty', fn: 'median' }] }],
+    ['same value twice', { valueColumns: [QTY_SUM, QTY_SUM] }],
+    ['sortColumns up', { sortColumns: 'up' }],
+    ['rowTotals not a boolean', { rowTotals: 'yes' }],
+  ];
+  const failures = [];
+  for (const [label, extra] of cases) {
+    try {
+      expectError(await c.block(0, 10, { pivot: pivotOf(extra) }), 400, 'bad_request', label);
+    } catch (e) {
+      failures.push(e.message);
+    }
+  }
+  for (const [label, extra] of [
+    ['with groupColumns', { groupColumns: ['status'], pivot: pivotOf() }],
+    ['sorted by a column that is not in the pivot', { sortModel: [{ colKey: 'qty', direction: 'asc' }], pivot: pivotOf() }],
+    ['pivot not an object', { pivot: 'no' }],
+  ]) {
+    try {
+      expectError(await c.block(0, 10, extra), 400, 'bad_request', label);
+    } catch (e) {
+      failures.push(e.message);
+    }
+  }
+  if (failures.length) fail(failures.join(' | '));
+}));
+
+test(112, 'optional pivot: a server without it answers a pivot request with 400 bad_request', async (c) => {
+  if (await pivotOn(c)) return 'skipped, features.pivot is true';
+  expectError(await c.block(0, 10, { pivot: pivotOf() }), 400, 'bad_request', 'pivot');
 });
 
 // ---------- runner ----------

@@ -1273,6 +1273,34 @@ export class GridEngine<T = Record<string, unknown>> {
     return explicit !== undefined ? explicit : col.pinned ?? null;
   }
 
+  /** The columns of a pivot the server made: the row columns, then what the server said it made. */
+  #serverPivotColumns(ordered: ColumnDef<T>[]): ColumnDef<T>[] {
+    const p = this.#state.pivot;
+    const own = new Map(this.#state.columns.map((c) => [c.key, c]));
+    const out: ColumnDef<T>[] = p.rowGroupColumns.map((key) => {
+      const src = own.get(key);
+      return { key, title: src?.title ?? key, width: src?.width ?? 160, pinned: 'left' as const, sortable: true };
+    });
+    const made = this.#ssrm?.getPivotColumns() ?? [];
+    for (const c of made) {
+      const src = own.get(c.valueColumn);
+      const value = p.valueColumns.find((v) => v.colKey === c.valueColumn);
+      out.push({
+        key: c.key,
+        title: c.title,
+        ...(c.groupHeader !== undefined ? { groupHeader: c.groupHeader } : {}),
+        dataType: value?.aggFunc === 'count' || value?.aggFunc === 'distinctCount' || src?.dataType === undefined ? 'number' : src.dataType,
+        currency: src?.currency,
+        locale: src?.locale,
+        width: c.kind === 'total' ? 140 : 130,
+        align: 'right',
+        ...(c.kind === 'total' ? { pinned: 'right' as const } : {}),
+        sortable: true,
+      });
+    }
+    return ordered.length === 0 && out.length === 0 ? ordered : out;
+  }
+
   #recomputeColumns(): void {
     const s = this.#state;
     const colMap = new Map<ColumnKey, ColumnDef<T>>();
@@ -1293,9 +1321,13 @@ export class GridEngine<T = Record<string, unknown>> {
     }
 
     let visibleColumns = ordered;
-    for (const hook of this.#pipelineHooks) {
-      if (hook.transformColumns) {
-        visibleColumns = hook.transformColumns(visibleColumns, s);
+    if (this.#isServerPivot()) {
+      visibleColumns = this.#serverPivotColumns(ordered);
+    } else {
+      for (const hook of this.#pipelineHooks) {
+        if (hook.transformColumns) {
+          visibleColumns = hook.transformColumns(visibleColumns, s);
+        }
       }
     }
     // Hiding a column the pivot made, as a closed column group does
@@ -1773,6 +1805,7 @@ export class GridEngine<T = Record<string, unknown>> {
       emit: () => e.#emit(),
       recompute: (notify, scope) => e.recompute(notify, scope),
       isServerGrouped: () => e.#isServerGrouped(),
+      isServerPivot: () => e.#isServerPivot(),
       isServerGroupOpen: (k) => e.#isServerGroupOpen(k),
       setServerMore: (m) => e.#setServerMore(m),
       setServerPrevious: (o) => e.#setServerPrevious(o),
@@ -1789,9 +1822,15 @@ export class GridEngine<T = Record<string, unknown>> {
     return this.#ssrm !== null && this.#serverSource?.tree !== undefined && this.#state.treeData.enabled;
   }
 
+  /** Server-side mode with a pivot the server works out: the data source says it can, and the pivot has values. */
+  #isServerPivot(): boolean {
+    const p = this.#state.pivot;
+    return this.#ssrm !== null && this.#serverSource?.pivot === true && p.enabled && p.valueColumns.length > 0;
+  }
+
   /** Server-side mode with group columns or tree data: levels load lazily, one for each open group or row. */
   #isServerGrouped(): boolean {
-    return this.#ssrm !== null && (this.#state.grouping.columns.length > 0 || this.#isServerTree());
+    return this.#ssrm !== null && !this.#isServerPivot() && (this.#state.grouping.columns.length > 0 || this.#isServerTree());
   }
 
   /**

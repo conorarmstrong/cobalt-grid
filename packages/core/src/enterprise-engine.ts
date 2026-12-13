@@ -35,6 +35,7 @@ import type {
   SortModelItem,
   ServerBlockRequest,
   ServerBlockResponse,
+  ServerPivotColumn,
   ServerDataSource,
   TotalsPosition,
   TreeDataConfig,
@@ -1452,6 +1453,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   #grandTotal: Record<ColumnKey, unknown> | null = null;
   /** Bumped by a refresh: blocks are cached under it, so entries from before the refresh are never read. 0 until the first refresh. */
   #generation = 0;
+  /** With a server-side pivot: the columns the server made, from the last answer that had them. */
+  #pivotColumns: ServerPivotColumn[] = [];
+  /** With a server-side pivot: the columns the rows are grouped by, which make a row's key. */
+  #pivotRowColumns: ColumnKey[] | null = null;
   /** Lazy groups, used when the query has group columns. Each group has its own block cache. */
   public readonly groups: ServerGroupTree<T>;
 
@@ -1530,6 +1535,11 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
     return this.#blockSize;
   }
 
+  /** With a server-side pivot: the columns the server made. */
+  public getPivotColumns(): ServerPivotColumn[] {
+    return this.#pivotColumns;
+  }
+
   /** Change the rows in a block, for pages. Everything cached is dropped. Does not notify: the caller recomputes. */
   public resize(blockSize: number): void {
     const next = Number.isFinite(blockSize) && blockSize >= 1 ? Math.floor(blockSize) : this.#blockSize;
@@ -1603,6 +1613,8 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
 
   /** Set the query the rows are for. A change drops the cache, keeping its rows on show when asked. */
   public setQuery(query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>): void {
+    this.#pivotRowColumns = query.pivot ? query.pivot.rowColumns : null;
+    if (!query.pivot) this.#pivotColumns = [];
     const sig = querySignature(query);
     if (sig === this.#querySignature) return;
     this.#querySignature = sig;
@@ -1742,6 +1754,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         );
         if (epoch !== this.#epoch) return; // stale: invalidated or query changed while in flight
         if (res.grandTotal) this.#grandTotal = res.grandTotal;
+        if (res.pivotColumns && this.#pivotRowColumns) this.#pivotColumns = res.pivotColumns;
         const hasNext = cursorMode && res.nextCursor !== undefined && res.nextCursor !== null;
         if (cursorMode) this.#takeCursor(b, hasNext ? res.nextCursor : undefined);
         this.#sized = true;
@@ -1804,6 +1817,15 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
 
   /** Wrap a block of records as rows. Keys come from `getRowId`, then `id`, then `ssrm-N`. */
   #normalizeBlock(records: T[], blockStart: number): GridRow<T>[] {
+    const pivotRows = this.#pivotRowColumns;
+    if (pivotRows) {
+      // A pivoted row is a combination of values, so that is its key. The grid's own key function is for records.
+      return records.map((data, index) => {
+        const d = data as Record<string, unknown>;
+        const row: GridRow<T> = { id: `pivot-row::${JSON.stringify(pivotRows.map((k) => d[k] ?? null))}`, data, kind: 'data' };
+        return this.#keyOptions.decorate ? this.#keyOptions.decorate(row) : row;
+      });
+    }
     const { getRowId, strictRowKeys } = this.#keyOptions;
     const seen = strictRowKeys ? new Set<RowId>() : null;
     return records.map((data, i) => {

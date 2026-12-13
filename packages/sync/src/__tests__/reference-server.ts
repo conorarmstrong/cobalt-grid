@@ -12,6 +12,9 @@ import type {
   ResetReply,
   TableColumn,
   TableInfo,
+  ViewportAck,
+  ViewportMessage,
+  ViewportWindow,
   WireScalar,
   WireValues,
 } from '../protocol.js';
@@ -50,6 +53,10 @@ export interface ReferenceServerOptions {
   grouping?: boolean;
   /** The `note` of seed row i, from 1. Default null. Handy as a group column. */
   seedNote?: (i: number) => string | null;
+  /** Hold a viewport for a client and send it only the changes its window needs. Default false. */
+  viewport?: boolean;
+  /** Answer pivot requests, with one column that counts the rows of each row group. Default false. */
+  pivot?: boolean;
 }
 
 export class RequestError extends Error {
@@ -78,6 +85,9 @@ export class ReferenceServer {
   private removedKeys = new Set<string>();
   private readonly seedCount: number;
   private readonly grouping: boolean;
+  private readonly viewport: boolean;
+  private readonly pivot: boolean;
+  private viewports = new Map<string, { window: ViewportWindow; keys: string[]; total: number; seq: number }>();
   private readonly seedNote: (i: number) => string | null;
   /** Every block request received, so tests can see what the grid asked for. */
   blockLog: BlockRequest[] = [];
@@ -95,6 +105,8 @@ export class ReferenceServer {
     this.retain = options.retain ?? 1000;
     this.seedCount = options.rows ?? 0;
     this.grouping = options.grouping ?? false;
+    this.viewport = options.viewport ?? false;
+    this.pivot = options.pivot ?? false;
     this.seedNote = options.seedNote ?? (() => null);
     this.rows = this.seedRows();
   }
@@ -124,7 +136,7 @@ export class ReferenceServer {
         maxChanges: this.maxChanges,
         maxWait: 0,
       },
-      features: { longPoll: false, sse: true, websocket: true, presence: false, regex: false, ...(this.grouping ? { grouping: true } : {}) },
+      features: { longPoll: false, sse: true, websocket: true, presence: false, regex: false, ...(this.grouping ? { grouping: true } : {}), ...(this.viewport ? { viewport: true } : {}), ...(this.pivot ? { pivot: true } : {}) },
     };
   }
 
@@ -133,6 +145,24 @@ export class ReferenceServer {
     if (!(req.endRow > req.startRow) || req.startRow < 0) throw new RequestError('bad_request', 400, 'bad range');
     if (req.endRow - req.startRow > this.maxBlockSize) throw new RequestError('too_large', 413, 'block too large');
     this.blockLog.push(req);
+    if (req.pivot) {
+      if (!this.pivot) throw new RequestError('bad_request', 400, 'no pivot');
+      const field = req.pivot.rowColumns[0];
+      const counts = new Map<WireScalar, number>();
+      for (const r of this.rows) counts.set(r.values[field] ?? null, (counts.get(r.values[field] ?? null) ?? 0) + 1);
+      const all = [...counts.entries()].map(([k, n]) => ({ [field]: k, 'pv:all': n }));
+      return {
+        type: 'blockResponse',
+        table: this.table,
+        startRow: req.startRow,
+        endRow: req.endRow,
+        totalRows: all.length,
+        seq: this.seq,
+        rows: [],
+        pivotRows: all.slice(req.startRow, req.endRow),
+        pivotColumns: [{ key: 'pv:all', title: 'All', valueColumn: req.pivot.valueColumns[0].colKey, fn: 'count', kind: 'value', pivotValues: [] }],
+      };
+    }
     let list = this.rows;
     if (req.groupColumns.length > 0) {
       if (!this.grouping) throw new RequestError('bad_request', 400, 'no grouping');
@@ -185,10 +215,34 @@ export class ReferenceServer {
     };
   }
 
-  changes(since: number, limit = this.maxChanges): ChangesReply | ResetReply {
+  setViewport(msg: ViewportMessage): ViewportAck {
+    if (!this.viewport) throw new RequestError('bad_request', 400, 'no viewport');
+    if (msg.window === null) this.viewports.delete(msg.clientId);
+    else {
+      const keys = this.rows.slice(msg.window.startRow, msg.window.endRow).map((r) => r.key);
+      this.viewports.set(msg.clientId, { window: msg.window, keys, total: this.rows.length, seq: this.seq });
+    }
+    return { type: 'viewportAck', table: this.table, clientId: msg.clientId, seq: this.seq, window: msg.window };
+  }
+
+  /** Narrow events to a client's window: others' entries for rows outside it go, and `shifted` says it moved. */
+  private scope(events: ChangeEvent[], clientId: string): ChangeEvent[] {
+    const vp = this.viewports.get(clientId);
+    if (!vp) return events;
+    const now = this.rows.slice(vp.window.startRow, vp.window.endRow).map((r) => r.key);
+    const keep = new Set([...vp.keys, ...now]);
+    const shifted = now.length !== vp.keys.length || now.some((k, i) => k !== vp.keys[i]) || this.rows.length !== vp.total;
+    return events.map((e) => {
+      if (e.seq <= vp.seq || e.clientId === clientId) return e;
+      return { ...e, entries: e.entries.filter((en) => keep.has(en.key)), ...(shifted ? { shifted: true as const } : {}) };
+    });
+  }
+
+  changes(since: number, limit = this.maxChanges, clientId?: string): ChangesReply | ResetReply {
     if (since < this.retainedFrom) return { type: 'reset', table: this.table, seq: this.seq, reason: 'expired' };
     if (since > this.seq) return { type: 'reset', table: this.table, seq: this.seq, reason: 'ahead' };
-    const events = this.history.filter((e) => e.seq > since).slice(0, Math.min(limit, this.maxChanges));
+    let events = this.history.filter((e) => e.seq > since).slice(0, Math.min(limit, this.maxChanges));
+    if (clientId !== undefined) events = this.scope(events, clientId);
     const last = events.length > 0 ? events[events.length - 1].seq : since;
     return {
       type: 'changes',

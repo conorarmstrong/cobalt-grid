@@ -37,6 +37,7 @@ export interface ServerHost<T> {
   emit(): void;
   recompute(notify?: boolean, scope?: 'all' | 'rows' | 'columns'): void;
   isServerGrouped(): boolean;
+  isServerPivot(): boolean;
   isServerGroupOpen(groupKey: string): boolean;
   setServerMore(more: boolean): void;
   setServerPrevious(on: boolean): void;
@@ -54,6 +55,24 @@ export function serverQuery<T>(h: ServerHost<T>): Omit<ServerBlockRequest, 'star
     else parts.push({ logic: f.extraLogic === 'OR' ? 'OR' : 'AND', conditions: list });
   }
   if (s.compoundFilter && s.compoundFilter.conditions.length > 0) parts.push(s.compoundFilter);
+  if (h.isServerPivot()) {
+    // The server pivots, so there are no groups to open, and the grid's columns are the pivot's
+    const p = s.pivot;
+    return {
+      sortModel: s.sortModel,
+      filters: single,
+      ...(parts.length > 0 ? { compoundFilter: parts.length === 1 && 'logic' in parts[0] ? parts[0] : { logic: 'AND' as const, conditions: parts } } : {}),
+      quickSearch: s.quickSearch,
+      groupColumns: [],
+      pivot: {
+        rowColumns: p.rowGroupColumns,
+        pivotColumns: p.pivotColumns,
+        valueColumns: p.valueColumns.map((v) => ({ colKey: v.colKey, fn: typeof v.aggFunc === 'function' ? ('custom' as const) : v.aggFunc })),
+        ...(p.showRowTotals ? { rowTotals: true } : {}),
+        sortColumns: p.sortColumns === 'desc' ? 'desc' : 'asc',
+      },
+    };
+  }
   const query: Omit<ServerBlockRequest, 'startRow' | 'endRow'> = {
     sortModel: s.sortModel,
     filters: single,

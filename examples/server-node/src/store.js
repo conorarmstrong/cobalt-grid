@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { RequestError, badRequest, notFound, tooLarge } from './errors.js';
 import { openDatabase } from './db/index.js';
 import { Access, ANONYMOUS } from './policy.js';
+import { pivotBlocks } from './pivot.js';
 import { buildBlockQuery, groupRows } from './query.js';
 import { limits as defaultLimits } from './tables.js';
 import { charLength, isProtocolInt, isScalar, matchesType, valuesEqual } from './values.js';
@@ -17,7 +18,7 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isTemp = (k) => k.startsWith('tmp:');
 const keyLength = (k) => charLength(k);
 
-export const FEATURES = Object.freeze({ longPoll: true, sse: true, websocket: true, presence: true, regex: false, grouping: true });
+export const FEATURES = Object.freeze({ longPoll: true, sse: true, websocket: true, presence: true, regex: false, grouping: true, viewport: true, pivot: true });
 
 export class Store {
   /**
@@ -37,6 +38,8 @@ export class Store {
     this.historyKeep = historyKeep;
     this.resultTtlMs = resultTtlMs;
     this.listeners = new Set();
+    // Viewports by table, user and client: the window a client has on show and the keys in it when it was set.
+    this.viewports = new Map();
     this.path = path;
     this.databaseUrl = databaseUrl;
     this.db = null;
@@ -176,6 +179,7 @@ export class Store {
   // Reads
 
   async blocks(t, body, acc = this.accessFor(t)) {
+    if (body.pivot !== undefined) return this.pivotRows(t, body, acc);
     const q = buildBlockQuery(acc.view, body, this.limits, this.d);
     if (q.group) return this.groupBlocks(t, body, q, acc);
     const page = (r) => ({ key: r.key, version: r.version, values: acc.project(this.valuesFromRow(t, r)) });
@@ -204,6 +208,27 @@ export class Store {
           rows,
         };
       },
+      { readOnly: true },
+    );
+  }
+
+  // Pivoted rows. The database groups and aggregates, unless a row hook decides what the caller may see.
+  async pivotRows(t, body, acc) {
+    if (!FEATURES.pivot) throw badRequest('this server does not support pivots');
+    return this.db.transaction(
+      async (tx) =>
+        pivotBlocks({
+          t,
+          view: acc.view,
+          body,
+          limits: this.limits,
+          dialect: this.d,
+          read: (sql, params) => tx.all(sql, params),
+          rowRules: acc.rowRules,
+          allowedRows: async (q) => (await tx.all(`SELECT * FROM ${t.sqlTable}${q.where}${q.order}`, q.params)).map((r) => this.valuesFromRow(t, r)).filter((v) => acc.canRead(v)),
+          fromDb: (type, v) => this.d.fromDb(type, v),
+          seq: (await this.state(t.name, tx)).seq,
+        }),
       { readOnly: true },
     );
   }
@@ -612,14 +637,62 @@ export class Store {
 
   // Changes
 
+  // Viewports
+
+  #viewportKey(t, acc, clientId) {
+    return `${t.name}\0${acc.user.id}\0${clientId}`;
+  }
+
+  /**
+   * Set, move or clear a client's viewport. `window` is a block request without the group fields, or null.
+   * It is read once now, which checks it and records the keys and the row count it shows.
+   */
+  async setViewport(t, clientId, window, acc) {
+    const id = this.#viewportKey(t, acc, clientId);
+    if (window === null) {
+      this.viewports.delete(id);
+      return { type: 'viewportAck', table: t.name, clientId, seq: (await this.state(t.name)).seq, window: null };
+    }
+    const block = await this.blocks(t, { ...window, type: 'blockRequest', table: t.name, groupColumns: [] }, acc);
+    this.viewports.delete(id);
+    this.viewports.set(id, { window, keys: block.rows.map((r) => r.key), total: block.totalRows, seq: block.seq, touched: Date.now() });
+    // Newest last. The oldest go when there are too many, or a client has gone quiet.
+    const stale = Date.now() - 10 * 60 * 1000;
+    for (const [k, v] of this.viewports) {
+      if (this.viewports.size <= 2000 && v.touched > stale) break;
+      this.viewports.delete(k);
+    }
+    return { type: 'viewportAck', table: t.name, clientId, seq: block.seq, window };
+  }
+
+  /**
+   * Narrow events to the window a client set. Entries about other clients' changes to rows outside the
+   * window, and outside what it showed when it was set, are dropped, and the events stay so seq has no gap.
+   * An event carries `shifted` when the window shows other rows now, or the row count moved.
+   */
+  async scopeToViewport(t, events, clientId, acc) {
+    const vp = this.viewports.get(this.#viewportKey(t, acc, clientId));
+    if (!vp || events.every((e) => e.seq <= vp.seq || e.clientId === clientId)) return events;
+    vp.touched = Date.now();
+    const now = await this.blocks(t, { ...vp.window, type: 'blockRequest', table: t.name, groupColumns: [] }, acc);
+    const keys = now.rows.map((r) => r.key);
+    const keep = new Set([...vp.keys, ...keys]);
+    const shifted = now.totalRows !== vp.total || keys.length !== vp.keys.length || keys.some((k, i) => k !== vp.keys[i]);
+    return events.map((e) => {
+      if (e.seq <= vp.seq || e.clientId === clientId) return e;
+      return { ...e, entries: e.entries.filter((en) => keep.has(en.key)), ...(shifted ? { shifted: true } : {}) };
+    });
+  }
+
   /** Events after `since`, a `changes` message or a `reset`. Validity of since and limit is the caller's job. */
-  async changesSince(t, since, limit, acc = this.accessFor(t)) {
+  async changesSince(t, since, limit, acc = this.accessFor(t), clientId) {
     const { seq, retainedFrom } = await this.state(t.name);
     if (since > seq) return { type: 'reset', table: t.name, seq, reason: 'ahead' };
     if (since < retainedFrom) return { type: 'reset', table: t.name, seq, reason: 'expired' };
     const rows = await this.db.all('SELECT event FROM cg_history WHERE tbl = ? AND seq > ? ORDER BY seq LIMIT ?', [t.name, since, limit + 1]);
     const events = [];
     for (const r of rows.slice(0, limit)) events.push(await this.eventFor(t, JSON.parse(r.event), acc));
+    if (clientId !== undefined && this.viewports.size > 0) events.splice(0, events.length, ...(await this.scopeToViewport(t, events, clientId, acc)));
     return {
       type: 'changes',
       table: t.name,
@@ -644,6 +717,7 @@ export class Store {
       await q.run('DELETE FROM cg_history WHERE tbl = ?', [t.name]);
       await q.run('DELETE FROM cg_results WHERE tbl = ?', [t.name]);
       await q.run('DELETE FROM cg_retired WHERE tbl = ?', [t.name]);
+      for (const k of this.viewports.keys()) if (k.startsWith(`${t.name}\0`)) this.viewports.delete(k);
       await q.run('UPDATE cg_meta SET seq = ?, retained_from = ? WHERE tbl = ?', [next, next, t.name]);
       return next;
     });
