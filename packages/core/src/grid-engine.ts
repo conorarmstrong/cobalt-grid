@@ -3090,7 +3090,8 @@ export class GridEngine<T = Record<string, unknown>> {
    * goes back to none. Call it again after something `postSort` reads has changed.
    */
   public setSortOptions(options: { sortTypes?: GridOptions<T>['sortTypes']; postSort?: GridOptions<T>['postSort'] }): void {
-    this.#sortOptions = options;
+    // The worker is set with the grid, not here
+    this.#sortOptions = { ...options, sortWorker: this.#sortOptions.sortWorker };
     this.#sortVer++;
     this.recompute(true);
   }

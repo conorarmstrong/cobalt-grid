@@ -109,6 +109,16 @@ describe('sortWorker filtering', () => {
   });
 });
 
+describe('sortWorker with setSortOptions', () => {
+  it('keeps using the worker when the sort types are set', async () => {
+    const { e, w } = make();
+    e.setSortOptions({ sortTypes: { shout: (a, b) => String(a).localeCompare(String(b)) } });
+    e.setFilters([{ colKey: 'n', operator: 'gt', value: 60 }]);
+    await settle();
+    expect(w.log.some((m) => m.type === 'filter')).toBe(true);
+  });
+});
+
 describe('sortWorker filtering while rows change', () => {
   it('does not show a removed row while the worker works on the new rows', async () => {
     const { e } = make();
