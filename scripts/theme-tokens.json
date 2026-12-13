@@ -50,9 +50,6 @@
         "color-scheme": "dark"
       },
       "element": {
-        "set": {
-          "--cg-accent-contrast": "#ffffff"
-        },
         "omit": [
           "--cg-col-hover",
           "--cg-pending"
@@ -92,9 +89,6 @@
         "color-scheme": "light"
       },
       "element": {
-        "set": {
-          "--cg-text-muted": "#667085"
-        },
         "omit": [
           "--cg-accent-contrast",
           "--cg-pending"
@@ -137,9 +131,6 @@
         "color-scheme": "light"
       },
       "element": {
-        "set": {
-          "--cg-text-muted": "#7a7260"
-        },
         "omit": [
           "--cg-accent-contrast",
           "--cg-pending"
