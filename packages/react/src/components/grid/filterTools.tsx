@@ -131,6 +131,8 @@ export function SavedFilters<T>({ engine, localeText, className, storageKey, sto
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
 
+  // `state` is read so the saved form follows the engine
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const now = useMemo(() => captureFilters(engine, ''), [engine, state.filters, state.compoundFilter, state.quickSearch]);
   const trimmed = name.trim();
   const save = () => {
@@ -488,9 +490,10 @@ export function FilterPills<T>({ engine, localeText, locale, sections = ALL_SECT
   const addable = state.columns.filter((c) => !grouped.includes(c.key) && canGroupColumn(c));
 
   // The editor takes the focus when it opens
+  const editingId = editing ? JSON.stringify(editing) : '';
   useEffect(() => {
-    if (editing) body.current?.querySelector<HTMLElement>('input, select, button')?.focus();
-  }, [editing?.kind, (editing as { colKey?: string } | null)?.colKey, (editing as { index?: number } | null)?.index]);
+    if (editingId) body.current?.querySelector<HTMLElement>('input, select, button')?.focus();
+  }, [editingId]);
 
   const move = (from: number, to: number) => {
     if (to < 0 || to >= grouped.length || from === to) return;

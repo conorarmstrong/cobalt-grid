@@ -3,7 +3,7 @@
 // It reads the line into a compound filter, prints a compound filter back as a line, and says what could
 // come next at a caret. Nothing here throws on text a user typed.
 
-import type { ColumnDef, ColumnFilter, CompoundFilter, FilterCondition } from '../types.js';
+import type { ColumnDef, ColumnFilter, CompoundFilter } from '../types.js';
 
 /** What a piece of the line is, for colouring it. */
 export type ExpressionTokenKind = 'column' | 'operator' | 'keyword' | 'value' | 'punctuation' | 'error';
@@ -127,7 +127,6 @@ export function parseFilterExpression<T>(text: string, columns: ReadonlyArray<Co
   let p = 0;
   let expecting: ExpressionExpecting = 'operand';
   let current: ColumnDef<never> | undefined;
-  let depth = 0;
   let stopped = false;
 
   const fail = (message: string, at?: Raw): never => {
@@ -278,7 +277,6 @@ export function parseFilterExpression<T>(text: string, columns: ReadonlyArray<Co
     if (t && t.text === '(') {
       p++;
       mark(t, 'punctuation');
-      depth++;
       const inner = orExpr();
       if (atEnd()) {
         expecting = 'join';
@@ -287,7 +285,6 @@ export function parseFilterExpression<T>(text: string, columns: ReadonlyArray<Co
       const c = take();
       if (c.text !== ')') return fail('Expected )', c);
       mark(c, 'punctuation');
-      depth--;
       expecting = 'join';
       return inner;
     }
