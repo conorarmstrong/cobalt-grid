@@ -43,16 +43,10 @@
     "rowParts": {
       "step": 5,
       "needs": "the pieces around the rows",
-      "tests": 71,
+      "tests": 36,
       "files": {
         "row-extras.test.tsx": 30,
-        "row-drag.test.tsx": 17,
-        "cell-dnd.test.tsx": 9,
-        "animate-moves.test.tsx": 6,
-        "p7-columns-a.test.tsx": 5,
-        "touch-gestures.test.tsx": 2,
-        "small-ui.test.tsx": 1,
-        "dom-contract.test.tsx": 1
+        "animate-moves.test.tsx": 6
       }
     },
     "richContent": {
@@ -176,14 +170,6 @@
         "overlays.test.tsx": 12
       }
     },
-    "selectionTools": {
-      "step": 7,
-      "needs": "range tools marks",
-      "tests": 11,
-      "files": {
-        "selection-tools.test.tsx": 11
-      }
-    },
     "spans": {
       "step": 5,
       "needs": "cell spans and merges",
@@ -220,15 +206,6 @@
         "auto-row-height.test.tsx": 6,
         "row-features.test.tsx": 1,
         "dom-contract.test.tsx": 1
-      }
-    },
-    "touch": {
-      "step": 7,
-      "needs": "touch handles",
-      "tests": 8,
-      "files": {
-        "touch-gestures.test.tsx": 7,
-        "touch-and-names.test.tsx": 1
       }
     },
     "frozenRows": {
@@ -345,7 +322,7 @@
   },
   "totals": {
     "testsWithAGrid": 1537,
-    "testsDrawnByTheSharedBodyOnly": 1110,
-    "testsThatKeptTheReactBody": 427
+    "testsDrawnByTheSharedBodyOnly": 1163,
+    "testsThatKeptTheReactBody": 374
   }
 }

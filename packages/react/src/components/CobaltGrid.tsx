@@ -3305,6 +3305,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     remote: remoteByRow,
     marks: toolMarks,
     touch: Boolean(touch),
+    dragOver: dragOverRowId,
+    dropMark: rowDrag.dropMark,
   });
   const domBody = domPlan !== undefined && domPlan.reason === null;
   const domOptions = domPlan?.options as ViewOptions<T>;
@@ -3744,6 +3746,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             bottomRef={bottomRef}
             onView={onDomView}
             onFrame={onDomFrame}
+            gestures={{
+              rowDrag: enableRowDrag ? rowDrag : undefined,
+              onFill: enableFillHandle && !rangeHandle ? (source, target, revert) => whenFillLoaded(() => runFill(source, target, revert)) : undefined,
+              onRowResized: props.onRowResized,
+            }}
             handlers={{
               onKeyDown,
               onCopy: (e) => onCopy(e),

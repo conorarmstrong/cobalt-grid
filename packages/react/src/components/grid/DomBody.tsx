@@ -1,6 +1,6 @@
-import React, { createContext, memo, useContext, useRef, useState, useSyncExternalStore } from 'react';
+import React, { createContext, memo, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { formatCellValue, getCellValue, type ColumnDef, type GridEngine, type GridRow, type GridState, type GridVirtualizer } from '@cobalt-grid/core';
+import { formatCellValue, getCellValue, type CellRange, type ColumnDef, type GridEngine, type GridRow, type GridState, type GridVirtualizer, type RowId } from '@cobalt-grid/core';
 import type {
   BodySlotHost,
   CellModel,
@@ -9,15 +9,18 @@ import type {
   DomEventType,
   GridView,
   RowModel,
+  SelectionMark,
   SlotRow,
   ViewOptions,
   ViewportSnapshot,
 } from '@cobalt-grid/dom/internal';
 import { createGridView } from '@cobalt-grid/dom/view';
+import { fillHandleGesture, rangeDragGesture, rowDragGesture, rowResizeGesture } from '@cobalt-grid/dom/gestures';
+import { selectionMarks } from '@cobalt-grid/dom/selection-marks';
 import { buildRowModel, createModelEnv } from '@cobalt-grid/dom/models';
 import { computeCenterColumnRange, computeRowScale, type ColumnLayout } from '@cobalt-grid/dom/layout';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
-import { attrProps, CellShell, styleProps } from './CellShell.js';
+import { attrProps, CellShell, styleProps, VNodeView } from './CellShell.js';
 import { renderCellEditor, type CellRendererParams, type CobaltGridColumn, type RowContext } from './GridRow.js';
 import type { CobaltGridProps } from '../CobaltGrid.js';
 import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
@@ -83,13 +86,8 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.notes || f.cellFormat) return 'notes: notes and conditional formats (step 5)';
   if (f.find) return 'findHighlight: find marks (step 5)';
   if (f.remote) return 'remoteCursors: remote cursor marks (step 5)';
-  if (f.cellMarks) return 'selectionTools: range tools marks (step 7)';
   if (f.overlays) return 'overlays: anchored overlays (step 5)';
   if (f.viewModes) return 'cardView: page scroll, cards and aligned grids (step 5)';
-  if (f.rowDrag || layout.hasRowDrag) return 'rowDrag: row drag handles (step 7)';
-  if (f.rowResize) return 'rowResize: row resize handles (step 7)';
-  if (f.fill) return 'fillHandle: the fill and range handle (step 7)';
-  if (f.touch) return 'touch: touch handles (step 7)';
   if (f.pinChoosable) return 'rowPinning: the pinned row menu (step 5)';
   if (f.rowSpacing) return 'rowSpacing: gaps between rows (step 5)';
   if (f.draft) return 'draftRow: the draft row (step 5)';
@@ -124,6 +122,7 @@ function unsupported<T>(i: SupportInput<T>): string | null {
 export interface DomMemo {
   change?: unknown;
   rowVersion?: unknown;
+  rowDraggable?: unknown;
   hook?: unknown;
   rowCtx?: unknown;
   scroll?: (v: ViewportSnapshot, o: ScrollArgs<never>) => void;
@@ -150,8 +149,11 @@ export interface DomPlanInput<T> {
   sheet: { notes: unknown[]; formats: unknown[] };
   find: { highlight?: unknown };
   remote: ReadonlyMap<unknown, unknown>;
-  marks?: readonly unknown[];
+  marks?: readonly SelectionMark[];
   touch: boolean;
+  /** The row a row drag is over, and where a drop would land */
+  dragOver?: RowId | null;
+  dropMark?: { id: RowId; position: 'before' | 'after' | 'inside' } | null;
 }
 
 /**
@@ -173,19 +175,16 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       notes: i.sheet.notes.length > 0 || i.sheet.formats.length > 0 || Boolean(props.colourScales?.length),
       find: Boolean(i.find.highlight),
       remote: i.remote.size > 0,
-      cellMarks: (i.marks?.length ?? 0) > 0,
       columnFeatures: state.columns.some((c) => c.responsive) || props.pinnedMaxWidth !== undefined || Boolean(props.resizablePinnedAreas),
       viewModes: Boolean(props.pageScroll || props.cardView || props.alignedGrids?.length),
-      touch: i.touch,
       rowSpacing: engine.getRowSpacing() > 0,
       frozen: Boolean(props.frozenRows),
       sticky: Boolean(props.stickyGroupRows || props.stickyGroupTotals),
-      extras: wantsRowPart(props as never),
+      // Row drag and the cell drops are the shared body's own, so they do not keep the React body
+      extras: wantsRowPart({ ...props, enableRowDrag: false, enableCellDragOut: false, enableCellDrop: false } as never),
       rowStyling: Boolean(props.getRowClass || props.getRowStyle),
       caption: Boolean(props.rowCaption),
       overlays: Boolean(props.overlays?.length),
-      rowDrag: layout.hasRowDrag,
-      rowResize: Boolean(props.enableRowResize),
       pinChoosable: Boolean(props.enableRowPinning),
       draft: Boolean(props.draftRow),
       customSelect: Boolean(props.rowSelectColumn?.render || props.rowDragColumn?.render),
@@ -196,11 +195,12 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
   const pc = state.pendingChanges;
   const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
-  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']> };
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; rowDraggable?: NonNullable<ViewOptions<T>['rowDraggable']> };
   m.hook = hook;
   m.rowCtx = rowCtx;
   // These keep their identity for the life of the grid and read the latest hook and context when asked
   m.change ??= (row, col) => m.rowCtx.getChange(row, col);
+  m.rowDraggable ??= (row) => m.rowCtx.rowDraggable?.(row) ?? true;
   // A formula result can change with no change of the engine, such as a new name for a range. The rows the view keeps are asked.
   m.rowVersion ??= (row) => (m.hook.formulaSeen.current ? m.hook.rowDataTick(row) : 0);
   const attrs: Record<string, string | undefined> = {};
@@ -241,6 +241,12 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       cellValue: rowCtx.getValue,
       change: hasChanges ? m.change : undefined,
       rowVersion: m.rowVersion,
+      marks: i.marks,
+      rowDraggable: layout.hasRowDrag ? m.rowDraggable : undefined,
+      dragWholeRow: Boolean(props.rowDragEntireRow),
+      dragOverRowId: i.dragOver ?? null,
+      dropMark: i.dropMark ?? null,
+      rowResize: Boolean(props.enableRowResize),
     },
   };
 }
@@ -470,6 +476,18 @@ export interface DomViewportProps<T> {
   onView: (view: GridView<T> | null) => void;
   /** Called with the snapshot after every frame that moved or resized anything */
   onFrame: (v: ViewportSnapshot) => void;
+  /** What the gestures hand back to the grid: row drag with its rules, a fill, a set row height */
+  gestures?: {
+    rowDrag?: {
+      canDrag(row: GridRow<T>): boolean;
+      start(row: GridRow<T>, e: React.DragEvent): void;
+      over(e: React.DragEvent): void;
+      drop(e: React.DragEvent): void;
+      end(e?: React.DragEvent): void;
+    };
+    onFill?: (source: CellRange, target: CellRange, revert: () => void) => void;
+    onRowResized?: (p: { rowId: RowId; height: number | null }) => void;
+  };
   handlers: {
     onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void;
     onCopy: (e: React.ClipboardEvent<HTMLDivElement>) => void;
@@ -517,10 +535,23 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       slots: store,
       listen: false,
       deferFirstPaint: hasLayout,
-      callbacks: { editDeps: () => ({}) as never, clipboard: () => ({}) as never },
-      features: [],
+      callbacks: {
+        editDeps: () => ({}) as never,
+        clipboard: () => ({}) as never,
+        onFill: (source, target, revert) => latest.current.gestures?.onFill?.(source, target, revert),
+        onRowResized: (r) => latest.current.gestures?.onRowResized?.(r),
+        rowDrag: {
+          canDrag: (row) => latest.current.gestures?.rowDrag?.canDrag(row) ?? false,
+          start: (row, e) => latest.current.gestures?.rowDrag?.start(row, e as unknown as React.DragEvent),
+          over: (e) => latest.current.gestures?.rowDrag?.over(e as unknown as React.DragEvent),
+          drop: (e) => latest.current.gestures?.rowDrag?.drop(e as unknown as React.DragEvent),
+          end: (e) => latest.current.gestures?.rowDrag?.end(e as unknown as React.DragEvent),
+        },
+      },
+      features: [selectionMarks<T>()],
       editors: [],
-      gestures: [],
+      // React selects the pressed cell in its own mouse handlers, so the range drag only follows the pointer
+      gestures: [rangeDragGesture<T>({ press: false }), fillHandleGesture<T>(), rowResizeGesture<T>(), rowDragGesture<T>()],
       keyHandlers: [],
       adoptCss: () => undefined,
     });
@@ -549,6 +580,20 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
     viewRef.current?.update({ options: p.options });
   });
 
+  // A press a gesture took is the gesture's, so the grid's own mouse handlers stand down for it until the pointer is released
+  const taken = useRef(false);
+  useEffect(() => {
+    const release = () => {
+      taken.current = false;
+    };
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    return () => {
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+    };
+  }, []);
+
   const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: rev.current.n, editTick: p.editTick };
   const fwd = (type: DomEventType, legacy?: (e: never) => void) => (e: React.SyntheticEvent) => {
     viewRef.current?.dispatch(type, e.nativeEvent);
@@ -560,7 +605,10 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
   };
   const onMouseDown = (e: React.MouseEvent) => {
     // A box the grid drew in a cell works on its own, and starts no selection
-    if (markOf(e)?.getAttribute('data-cg-part') === 'rowSelect' && inBody(e)) return;
+    const part = markOf(e)?.getAttribute('data-cg-part');
+    if (part === 'rowSelect' && inBody(e)) return;
+    // The row's resize edge is a gesture's. A press a gesture took, such as a fill, is too.
+    if (part === 'rowResizeEdge' || taken.current) return;
     body(h.onMouseDown)(e);
   };
   const onClick = (e: React.MouseEvent) => {
@@ -583,6 +631,16 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
     }
     if (h.onClick) body(h.onClick)(e);
   };
+  const onDoubleClick = (e: React.MouseEvent) => {
+    // Twice on a row's resize edge sets the height back
+    if (markOf(e)?.getAttribute('data-cg-part') === 'rowResizeEdge' && inBody(e)) {
+      const ri = Number(markOf(e)?.closest<HTMLElement>('[data-ri]')?.dataset.ri ?? -1);
+      const row = latest.current.engine.getState().visibleRows[ri];
+      if (row) p.rowCtx.rowResizeClear?.(row);
+      return;
+    }
+    body(h.onDoubleClick)(e);
+  };
   return (
     <div
       ref={hostRef}
@@ -592,10 +650,16 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       onCopy={fwd('copy', h.onCopy)}
       onCut={fwd('cut', h.onCut)}
       onPaste={fwd('paste', h.onPaste)}
+      onPointerDown={(e) => {
+        if (inBody(e) && viewRef.current?.dispatch('pointerdown', e.nativeEvent)) taken.current = true;
+      }}
       onMouseDown={fwd('mousedown', onMouseDown)}
+      onDragStart={fwd('dragstart')}
+      onDragOver={fwd('dragover')}
+      onDrop={fwd('drop')}
       onMouseOver={fwd('mouseover', body(h.onMouseOver))}
       onClick={fwd('click', onClick)}
-      onDoubleClick={fwd('dblclick', body(h.onDoubleClick))}
+      onDoubleClick={fwd('dblclick', onDoubleClick)}
       onContextMenu={fwd('contextmenu', body(h.onContextMenu))}
     >
       <SlotLayer store={store} bridge={bridge} />
@@ -628,6 +692,7 @@ function StaticRow<T>({ m, row, bridge, paramsOf }: { m: RowModel; row: GridRow<
   return (
     <div className={m.cls.join(' ')} {...attrProps(attrs)} style={style}>
       {of('left', m.utility)}
+      {m.anchor && <VNodeView node={m.anchor} />}
       {of('left', m.cells)}
       <div className="cg-center" style={{ width: m.centerWidth }}>
         {of('center', m.cells)}
