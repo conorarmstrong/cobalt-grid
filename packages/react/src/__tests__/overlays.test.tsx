@@ -8,6 +8,9 @@ import { preload } from '../components/lazyParts.js';
 
 type Rec = Record<string, unknown>;
 
+const fitBox: { viewport?: DOMRect; overlay?: DOMRect } = {};
+const box = (left: number, top: number, w: number, h: number) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+
 beforeAll(async () => {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   await preload('columns');
@@ -26,6 +29,8 @@ beforeAll(async () => {
       return rect(i * 100, 60, 100, 40);
     }
     if (el.classList.contains('cg-overlay-anchors')) return rect(0, 100, 0, 0);
+    if (el.classList.contains('cg-viewport') && fitBox.viewport) return fitBox.viewport;
+    if (el.dataset.overlayId && fitBox.overlay) return fitBox.overlay;
     return rect(0, 0, 0, 0);
   });
 });
@@ -137,5 +142,47 @@ describe('overlays', () => {
       ],
     });
     expect(m.container.querySelectorAll('[data-overlay-id]').length).toBe(0);
+  });
+});
+
+describe('overlays stay inside the grid viewport', () => {
+  afterEach(() => {
+    fitBox.viewport = undefined;
+    fitBox.overlay = undefined;
+  });
+  const style = (m: ReturnType<typeof mount>, id: string) => (m.container.querySelector(`[data-overlay-id="${id}"]`) as HTMLElement).style;
+  const cell = (placement: 'below' | 'above', rowId: number, colKey = 'a'): GridOverlay => ({ id: 'o', anchor: { type: 'cell', rowId, colKey }, content: 'x', placement });
+
+  it('flips below to above when there is no room under the cell and more above', () => {
+    // The viewport ends at 220, the cell of row 4 ends at 220, and the overlay is 60 tall
+    fitBox.viewport = box(0, 60, 400, 160);
+    fitBox.overlay = box(0, 0, 100, 60);
+    const m = mount({ overlays: [cell('below', 4)] });
+    expect(style(m, 'o').transform).toContain('-100%');
+    expect(style(m, 'o').top).toBe('90px');
+  });
+
+  it('stays below when there is room', () => {
+    fitBox.viewport = box(0, 60, 400, 400);
+    fitBox.overlay = box(0, 0, 100, 60);
+    const m = mount({ overlays: [cell('below', 1)] });
+    expect(style(m, 'o').transform).toBe('');
+    expect(style(m, 'o').top).toBe('30px');
+  });
+
+  it('flips above to below at the top edge', () => {
+    fitBox.viewport = box(0, 100, 400, 300);
+    fitBox.overlay = box(0, 0, 100, 60);
+    const m = mount({ overlays: [cell('above', 1)] });
+    expect(style(m, 'o').transform).toBe('');
+    expect(style(m, 'o').top).toBe('30px');
+  });
+
+  it('aligns to the end of the cell when it would pass the right edge', () => {
+    fitBox.viewport = box(0, 60, 250, 400);
+    fitBox.overlay = box(0, 0, 200, 40);
+    const m = mount({ overlays: [cell('below', 1, 'b')] });
+    expect(style(m, 'o').transform).toContain('translate(-100%');
+    expect(style(m, 'o').left).toBe('200px');
   });
 });

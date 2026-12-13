@@ -354,6 +354,7 @@ export const koLazy: Readonly<Record<string, string>> = {
   chartAggMin: '최소',
   chartAggMax: '최대',
   chartTimeAxis: '시간 축',
+  chartBins: 'Bins',
   chartCrossFilter: '클릭하여 그리드 필터링',
   chartApply: '적용',
   chartAdd: '차트 추가',

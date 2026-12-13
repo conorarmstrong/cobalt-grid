@@ -88,6 +88,10 @@ export interface WirePivot {
   valueColumns: Array<{ colKey: string; fn: 'sum' | 'avg' | 'min' | 'max' | 'count' }>;
   rowTotals?: boolean;
   sortColumns?: 'asc' | 'desc';
+  /** Ask for the grand total row, in `pivotGrandTotal` of the answer. */
+  grandTotal?: boolean;
+  /** Keep the rows whose label in a text column is one of `values`. `(Blank)` is the empty cell. */
+  filters?: Array<{ colKey: string; values: string[] }>;
 }
 
 /** A column the server made for a pivot. */
@@ -153,6 +157,8 @@ export interface BlockResponse {
   pivotRows?: Array<Record<string, WireScalar>>;
   /** Set when the request had `pivot`. The columns the pivoted rows have besides the row columns. */
   pivotColumns?: WirePivotColumn[];
+  /** With `pivotRows` and a request for `grandTotal`: the grand total row, by the `key` of each column of `pivotColumns`. */
+  pivotGrandTotal?: Record<string, WireScalar>;
 }
 
 export type Operation =

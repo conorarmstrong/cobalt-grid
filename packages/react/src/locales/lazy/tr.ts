@@ -354,6 +354,7 @@ export const trLazy: Readonly<Record<string, string>> = {
   chartAggMin: 'En düşük',
   chartAggMax: 'En yüksek',
   chartTimeAxis: 'Zaman ekseni',
+  chartBins: 'Bins',
   chartCrossFilter: 'Tabloyu filtrelemek için tıklayın',
   chartApply: 'Uygula',
   chartAdd: 'Grafik ekle',

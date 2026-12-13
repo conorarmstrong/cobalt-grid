@@ -354,6 +354,7 @@ export const jaLazy: Readonly<Record<string, string>> = {
   chartAggMin: '最小',
   chartAggMax: '最大',
   chartTimeAxis: '時間軸',
+  chartBins: 'Bins',
   chartCrossFilter: 'クリックでグリッドを絞り込み',
   chartApply: '適用',
   chartAdd: 'グラフを追加',

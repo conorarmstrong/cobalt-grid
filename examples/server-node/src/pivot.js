@@ -46,7 +46,30 @@ export function readPivot(t, body) {
   });
   if (p.rowTotals !== undefined && typeof p.rowTotals !== 'boolean') throw badRequest('rowTotals must be a boolean');
   if (p.sortColumns !== undefined && p.sortColumns !== 'asc' && p.sortColumns !== 'desc') throw badRequest('sortColumns must be asc or desc');
-  return { rowCols, pivotCols, values, rowTotals: p.rowTotals === true, desc: p.sortColumns === 'desc' };
+  if (p.grandTotal !== undefined && typeof p.grandTotal !== 'boolean') throw badRequest('grandTotal must be a boolean');
+  // Keep the rows whose label in a text column is one of the values. `(Blank)` is the empty cell.
+  if (p.filters !== undefined && !Array.isArray(p.filters)) throw badRequest('filters must be an array');
+  const filters = (p.filters ?? []).map((f) => {
+    const c = isObject(f) && typeof f.colKey === 'string' ? t.byKey.get(f.colKey) : undefined;
+    if (!c) throw badRequest('filters names an unknown column');
+    if (c.type !== 'text') throw badRequest(`a pivot filter needs a text column, and ${c.key} is ${c.type}`);
+    if (!Array.isArray(f.values) || f.values.length > 1000 || f.values.some((v) => typeof v !== 'string')) throw badRequest('a pivot filter needs values, a list of up to 1000 texts');
+    return { col: c, values: f.values };
+  });
+  return { rowCols, pivotCols, values, rowTotals: p.rowTotals === true, desc: p.sortColumns === 'desc', grandTotal: p.grandTotal === true, filters };
+}
+
+/** The condition and parameters that keep the rows a pivot filter lets through */
+function filterCondition({ col, values }) {
+  const real = values.filter((v) => v !== '(Blank)');
+  const parts = [];
+  const params = [];
+  if (real.length) {
+    parts.push(`${col.sql} IN (${real.map(() => '?').join(', ')})`);
+    params.push(...real);
+  }
+  if (real.length !== values.length) parts.push(`(${col.sql} IS NULL OR ${col.sql} = '')`);
+  return { sql: parts.length ? `(${parts.join(' OR ')})` : '1 = 0', params };
 }
 
 const cmpScalar = (a, b) => {
@@ -89,10 +112,17 @@ export async function pivotBlocks({ t, view, body, limits, dialect, read, rowRul
   const pivot = readPivot(view, body);
   const { rowCols, pivotCols, values } = pivot;
   const q = buildBlockQuery(view, { ...body, groupColumns: [], groupKeys: undefined, aggregates: undefined, sortModel: [] }, limits, dialect);
+  for (const f of pivot.filters) {
+    const c = filterCondition(f);
+    q.where = q.where ? `${q.where} AND ${c.sql}` : ` WHERE ${c.sql}`;
+    q.params.push(...c.params);
+  }
 
   // Each cell: one row tuple, one pivot tuple, its aggregates. Each total: one row tuple, its aggregates.
   let cells;
   let totals = null;
+  // The cells of the grand total row: one for each pivot combination and one for each value across all of them
+  let grand = null;
   if (rowRules) {
     const rows = await allowedRows(q);
     const group = (cols) => {
@@ -106,6 +136,16 @@ export async function pivotBlocks({ t, view, body, limits, dialect, read, rowRul
       return map;
     };
     const aggs = (list) => values.map((v) => aggregateCells(list.map((r) => r[v.col.key]), v.fn));
+    if (pivot.grandTotal) {
+      const byPivot = new Map();
+      for (const r of rows) {
+        const tp = pivotCols.map((c) => (isEmptyCell(r[c.key]) ? null : r[c.key]));
+        const id = tupleId(tp);
+        if (!byPivot.has(id)) byPivot.set(id, { tuple: tp, rows: [] });
+        byPivot.get(id).rows.push(r);
+      }
+      grand = { cells: [...byPivot.values()].map(({ tuple, rows: inCell }) => ({ pivotTuple: tuple, aggregates: aggs(inCell) })), all: rows.length ? aggs(rows) : values.map(() => null) };
+    }
     cells = [];
     for (const { tuple: rowTuple, rows: inRow } of group(rowCols).values()) {
       for (const { tuple: pivotTuple, rows: inCell } of (function* () {
@@ -136,6 +176,17 @@ export async function pivotBlocks({ t, view, body, limits, dialect, read, rowRul
       pivotTuple: pivotCols.map((c, i) => back(c, r[`p${i}`])),
       aggregates: values.map((v) => num(v, r[v.alias])),
     }));
+    if (pivot.grandTotal) {
+      const keysP = pivotCols.length;
+      const groupP = keysP ? ` GROUP BY ${Array.from({ length: keysP }, (_, i) => i + 1).join(', ')}` : '';
+      const sqlP = `SELECT ${[...select(pivotCols).map((x, i) => x.replace(` AS g${i}`, ` AS p${i}`)), ...aggSql].join(', ')} FROM ${t.sqlTable}${q.where}${groupP}`;
+      const sqlAll = `SELECT ${aggSql.join(', ')} FROM ${t.sqlTable}${q.where}`;
+      const all = (await read(sqlAll, q.params))[0] ?? {};
+      grand = {
+        cells: (await read(sqlP, q.params)).map((r) => ({ pivotTuple: pivotCols.map((c, i) => back(c, r[`p${i}`])), aggregates: values.map((v) => num(v, r[v.alias])) })),
+        all: values.map((v) => num(v, all[v.alias])),
+      };
+    }
     if (pivot.rowTotals) {
       const keysR = rowCols.length;
       const groupR = keysR ? ` GROUP BY ${Array.from({ length: keysR }, (_, i) => i + 1).join(', ')}` : '';
@@ -215,7 +266,15 @@ export async function pivotBlocks({ t, view, body, limits, dialect, read, rowRul
   });
   const total = list.length;
   list = list.slice(body.startRow, body.endRow);
-  return { type: 'blockResponse', table: t.name, startRow: body.startRow, endRow: body.endRow, totalRows: total, seq, rows: [], pivotRows: list.map((r) => r.values), pivotColumns };
+  // The grand total row, by the key of each column the pivot made
+  let grandTotal;
+  if (grand && total > 0) {
+    grandTotal = {};
+    for (const col of pivotColumns) grandTotal[col.key] = null;
+    for (const c of grand.cells) values.forEach((_, vi) => (grandTotal[keyOf.get(`${tupleId(c.pivotTuple)}\0${vi}`)] = c.aggregates[vi]));
+    if (pivot.rowTotals) values.forEach((_, vi) => (grandTotal[keyOf.get(`total\0${vi}`)] = grand.all[vi]));
+  }
+  return { type: 'blockResponse', table: t.name, startRow: body.startRow, endRow: body.endRow, totalRows: total, seq, rows: [], pivotRows: list.map((r) => r.values), pivotColumns, ...(grandTotal ? { pivotGrandTotal: grandTotal } : {}) };
 }
 
 function c2nonEmpty(c) {

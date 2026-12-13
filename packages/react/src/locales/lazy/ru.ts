@@ -354,6 +354,7 @@ export const ruLazy: Readonly<Record<string, string>> = {
   chartAggMin: 'Минимум',
   chartAggMax: 'Максимум',
   chartTimeAxis: 'Ось времени',
+  chartBins: 'Bins',
   chartCrossFilter: 'Нажмите, чтобы отфильтровать таблицу',
   chartApply: 'Применить',
   chartAdd: 'Добавить диаграмму',

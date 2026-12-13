@@ -393,6 +393,57 @@ describe('charts in the grid', () => {
     expect(bars()[0].getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('draws the chart live from the rows the filter left out, so an edit shows', async () => {
+    const { el, api } = await grid({ defaultChartModels: [{ id: 'c', type: 'bar', category: 'region', series: ['revenue'], aggregation: 'sum', crossFilter: true }] });
+    await settle();
+    const label = () => el.querySelector('.cg-chart-drawer svg desc')!.textContent!;
+    click(el.querySelectorAll('.cg-chart-drawer svg rect[role="button"]')[1]);
+    expect(label()).toContain('125');
+    act(() => api.current!.engine.updateCell('2', 'revenue', 70));
+    await settle();
+    expect(label()).toContain('70');
+    // A row of the other category changes too, and the chart follows
+    act(() => api.current!.engine.updateCell('1', 'revenue', 300));
+    await settle();
+    expect(label()).toContain('325');
+  });
+
+  it('sets the histogram bins from the builder', async () => {
+    const { el, api } = await grid();
+    act(() => api.current!.openChartBuilder());
+    await settle();
+    const builder = el.querySelector('.cg-chart-builder') as HTMLElement;
+    expect(builder.querySelector('input[id$="-bins"]')).toBeNull();
+    const type = builder.querySelector('select[id$="-type"]') as HTMLSelectElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(type, 'histogram');
+      type.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const bins = builder.querySelector('input[id$="-bins"]') as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(bins, '3');
+      bins.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    click(Array.from(builder.querySelectorAll('button')).find((b) => b.textContent === 'Add chart')!);
+    expect(api.current!.getChartModels()[0]).toMatchObject({ type: 'histogram', bins: 3 });
+  });
+
+  it('puts chart models in serializeState and takes them back from restoreState', async () => {
+    const { api } = await grid({ defaultChartModels: [{ id: 'c', type: 'bar', category: 'region' }] });
+    await settle();
+    const saved = JSON.parse(JSON.stringify(api.current!.engine.serializeState()));
+    expect(saved.chartModels).toEqual([{ id: 'c', type: 'bar', category: 'region' }]);
+    const other = await grid();
+    expect(other.api.current!.getChartModels()).toEqual([]);
+    expect(other.api.current!.engine.serializeState().chartModels).toBeUndefined();
+    act(() => void other.api.current!.engine.restoreState({ ...saved, chartModels: [...saved.chartModels, { nope: 1 }] }));
+    await settle();
+    expect(other.api.current!.getChartModels().map((m) => m.id)).toEqual(['c']);
+    act(() => other.api.current!.removeChart('c'));
+    await settle();
+    expect(other.api.current!.engine.serializeState().chartModels).toBeUndefined();
+  });
+
   it('lets go of the selection when the filter is cleared elsewhere', async () => {
     const { el, api } = await grid({ defaultChartModels: [{ id: 'c', type: 'bar', category: 'region', series: ['revenue'], aggregation: 'sum', crossFilter: true }] });
     await settle();

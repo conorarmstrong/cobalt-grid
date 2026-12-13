@@ -155,3 +155,58 @@ describe('importFromExcelFile', () => {
     expect((await importFromExcelFile(xlsx)).sheets[0].name).toBe('C');
   });
 });
+
+describe('formulas as text', () => {
+  const u16 = (n: number): number[] => [n & 255, (n >> 8) & 255];
+  const f64 = (n: number): number[] => [...new Uint8Array(new Float64Array([n]).buffer)];
+  const ref = (row: number, col: number, abs = false): number[] => [0x44, ...u16(row), ...u16(col | (abs ? 0 : 0xc000))];
+  const area = (r1: number, r2: number, c1: number, c2: number): number[] => [0x45, ...u16(r1), ...u16(r2), ...u16(c1 | 0xc000), ...u16(c2 | 0xc000)];
+  // SUM(A1:A3) is ptgArea then ptgFuncVar with one argument, index 4
+  const sum = [...area(0, 2, 0, 0), 0x42, 1, ...u16(4)];
+  const xls = (cells: Array<Record<string, unknown>>) =>
+    makeXls({ sheets: [{ name: 'S', cells: [{ r: 0, c: 0, label: 'H' }, { r: 0, c: 1, label: 'F' }, ...cells] as never }] });
+
+  it('reads references, operators, text, functions and the sum shortcut of an .xls', async () => {
+    const book = xls([
+      { r: 1, c: 0, formulaTokens: sum, value: 6 },
+      { r: 2, c: 0, formulaTokens: [...ref(0, 1), 0x1e, ...u16(2), 0x05, 0x15], value: 4 },
+      { r: 3, c: 0, formulaTokens: [0x17, 2, 0, 0x68, 0x69, 0x1f, ...f64(1.5), 0x08], value: 0 },
+      // IF(A2>1, "a", "b") with the hints Excel writes around the branches
+      { r: 4, c: 0, formulaTokens: [...ref(1, 0), 0x1e, ...u16(1), 0x0d, 0x19, 2, 0, 0, 0x17, 1, 0, 0x61, 0x19, 8, 0, 0, 0x17, 1, 0, 0x62, 0x42, 3, ...u16(1)], value: 0 },
+      { r: 5, c: 0, formulaTokens: [0x1e, ...u16(2), 0x14, 0x42, 1, ...u16(26)], value: 0 },
+    ]);
+    const { sheets, warnings } = await importFromXls(book, { formulas: 'text', headerRow: false });
+    expect(warnings).toEqual([]);
+    const col = sheets[0].matrix.map((r) => r[0]);
+    expect(col.slice(1, 6)).toEqual(['=SUM(A1:A3)', '=(B1*2)', '="hi"&1.5', '=IF(A2>1,"a","b")', '=SIGN(2%)']);
+  });
+
+  it('reads a shared formula relative to each cell, and keeps the result of one it cannot read', async () => {
+    // A1 (row 1) holds =B1*2 as the first of a shared range of two rows. The shared tokens are ptgRefN: row offset 0, column offset -1, relative.
+    const shared = [0x4c, ...u16(0), ...u16(0xc000 | 0xff), 0x1e, ...u16(2), 0x05];
+    const book = xls([
+      { r: 1, c: 1, formulaTokens: [0x01, ...u16(1), ...u16(1)], value: 10 },
+      { r: 1, c: 1, record: 0x4bc, data: [...u16(1), ...u16(2), 1, 1, 0, 2, ...u16(shared.length), ...shared] },
+      { r: 2, c: 1, formulaTokens: [0x01, ...u16(1), ...u16(1)], value: 20 },
+      // A name is not read
+      { r: 3, c: 1, formulaTokens: [0x23, 1, 0, 0, 0], value: 7 },
+    ]);
+    const { sheets, warnings } = await importFromXls(book, { formulas: 'text', headerRow: false });
+    expect(sheets[0].matrix.map((r) => r[1]).slice(1)).toEqual(['=A2*2', '=A3*2', 7]);
+    expect(warnings.map((w) => w.message)).toEqual(['Sheet "S": 1 formulas use something that is not read as text, so they give their stored results']);
+  });
+
+  it('gives stored results without the option, and reads an .xlsb formula as text', async () => {
+    const tokens = [...area(0, 2, 0, 0), 0x42, 1, ...u16(4)];
+    const book = xls([{ r: 1, c: 0, formulaTokens: tokens, value: 6 }]);
+    expect((await importFromXls(book, { headerRow: false })).sheets[0].matrix[1][0]).toBe(6);
+    // The same sum in the layout of an .xlsb file: 32-bit rows
+    const u32 = (n: number): number[] => [...u16(n & 0xffff), ...u16(n >>> 16)];
+    const wideTokens = [0x45, ...u32(0), ...u32(2), ...u16(0xc000), ...u16(0xc000), 0x42, 1, ...u16(4)];
+    const xlsb = makeXlsb({ sheets: [{ name: 'S', rows: [{ r: 0, cells: [{ c: 0, formulaTokens: wideTokens, value: 6 }, { c: 1, formulaTokens: [0x23, 0, 0, 0, 0], value: 3 }] }] }] });
+    const text = await importFromXlsb(xlsb, { formulas: 'text', headerRow: false });
+    expect(text.sheets[0].matrix[0]).toEqual(['=SUM(A1:A3)', 3]);
+    expect(text.warnings).toHaveLength(1);
+    expect((await importFromXlsb(xlsb, { headerRow: false })).sheets[0].matrix[0]).toEqual([6, 3]);
+  });
+});

@@ -354,6 +354,7 @@ export const arLazy: Readonly<Record<string, string>> = {
   chartAggMin: 'الحد الأدنى',
   chartAggMax: 'الحد الأقصى',
   chartTimeAxis: 'المحور الزمني',
+  chartBins: 'Bins',
   chartCrossFilter: 'انقر للتصفية في الشبكة',
   chartApply: 'تطبيق',
   chartAdd: 'إضافة مخطط',

@@ -10,6 +10,7 @@ import {
   rememberPivotRow,
   type OutlineLeaf,
 } from './pivot-view.js';
+import { warnOnce } from './internal/dev.js';
 import { withPivotDateColumns } from './pivot-dates.js';
 import { applyHeatMap, effectiveRowSubtotals, layoutColumns, layoutRows } from './pivot-extras.js';
 import type { RowPipelineHook } from './grid-engine.js';
@@ -1189,6 +1190,25 @@ export function buildPivotTable<T = Record<string, unknown>>(
   return buildPivot(rows, sourceColumns, pivot, labels, sortModel);
 }
 
+/** The pivot without the columns that have `pivotable: false`, which are left out with a warning in development. */
+export function withoutUnpivotable<T>(pivot: PivotConfig, columns: ColumnDef<T>[]): PivotConfig {
+  const barred = new Set(columns.filter((c) => c.pivotable === false).map((c) => c.key));
+  if (barred.size === 0) return pivot;
+  const left: string[] = [];
+  const ok = (k: string): boolean => !barred.has(k.split('::')[0]) || !left.push(k);
+  const next = {
+    ...pivot,
+    rowGroupColumns: pivot.rowGroupColumns.filter(ok),
+    pivotColumns: pivot.pivotColumns.filter(ok),
+    valueColumns: pivot.valueColumns.filter((v) => ok(v.colKey)),
+    ...(pivot.filterColumns && { filterColumns: pivot.filterColumns.filter(ok) }),
+    ...(pivot.filters && { filters: pivot.filters.filter((f) => ok(f.colKey)) }),
+  };
+  if (left.length === 0) return pivot;
+  warnOnce(`pivotable:${left}`, `The pivot left out ${left.map((k) => `"${k}"`).join(', ')}: the column has pivotable: false.`);
+  return next;
+}
+
 function buildPivot<T>(
   rows: GridRow<T>[],
   sourceColumns: ColumnDef<T>[],
@@ -1514,11 +1534,17 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       return row;
     },
     serverGrandTotal(values, state) {
-      const at = state.totals?.grandTotal;
+      // A server pivot's total row is where the pivot says, with a value for each column it made
+      const serverPivot = state.pivot.enabled && state.serverSide.enabled && state.pivot.valueColumns.length > 0;
+      const at = serverPivot ? (state.pivot.showGrandTotal === false ? null : (state.pivot.grandTotalRow ?? 'bottom')) : state.totals?.grandTotal;
       if (!at) return null;
       if (serverGrandMemo && serverGrandMemo.values === values && serverGrandMemo.columns === state.columns && serverGrandMemo.at === at) return serverGrandMemo.row;
       const data: Record<string, unknown> = {};
-      for (const col of state.columns) if (col.key in values) data[col.field ?? col.key] = values[col.key];
+      if (serverPivot) {
+        Object.assign(data, values);
+        const first = state.pivot.rowGroupColumns[0];
+        if (first) data[first] = labels?.grandTotal ?? 'Grand Total';
+      } else for (const col of state.columns) if (col.key in values) data[col.field ?? col.key] = values[col.key];
       const row: GridRow<T> = {
         id: 'total::grand',
         data: data as T,

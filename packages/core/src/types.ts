@@ -293,7 +293,10 @@ export interface ColumnDef<T = Record<string, unknown>> {
   /**
    * Lets a user edit this column's total on a group row, and spreads the new total over the rows in
    * the group. `'proportional'` keeps each row's share of the old total, or splits evenly when the old
-   * total is zero. `'even'` gives each row the same amount. Needs `aggFunc: 'sum'` and `editable`.
+   * total is zero. `'even'` gives each row the same amount. Needs `aggFunc: 'sum'` or `'avg'`, and `editable`.
+   * With `'avg'` the rows are spread so that their average becomes the new value, and rows with a blank
+   * cell are left out. A `'count'` total cannot be edited. A tree parent can be edited too, when the tree
+   * has `aggregate` on: its leaf descendants take the spread. Totals rows cannot be edited.
    * Rows that cannot be edited keep their value and the rest take what is left.
    */
   spreadGroupEdit?: 'proportional' | 'even';
@@ -1120,6 +1123,17 @@ export interface ServerPivotRequest {
   rowTotals?: boolean;
   /** The order of the pivot's columns by their labels. From `pivot.sortColumns`, `'asc'` by default. */
   sortColumns: 'asc' | 'desc';
+  /**
+   * Ask for the grand total row. The answer's `grandTotal` has a value for each column the pivot made, by its
+   * key. Set when the pivot's `showGrandTotal` is not `false`. The grid pins the row where `grandTotalRow` says.
+   */
+  grandTotal?: boolean;
+  /**
+   * Keep the rows whose label in a text column is one of `values`, where `(Blank)` is an empty cell. From the
+   * `values` of `pivot.filters`. A filter by label test, total or top N is not sent, because a server pivot
+   * leaves those out.
+   */
+  filters?: Array<{ colKey: ColumnKey; values: string[] }>;
 }
 
 /** One column the server made for a pivot, sent with a block of pivoted rows. */
@@ -1179,7 +1193,8 @@ export interface ServerBlockResponse<T = Record<string, unknown>> {
   groups?: ServerGroup[];
   /**
    * The grand totals row, by column key, over every row that passes the filters and search.
-   * Used when the grid's `grandTotal` is on. The request's `aggregates` says which columns. A
+   * Used when the grid's `grandTotal` is on. The request's `aggregates` says which columns. For a
+   * server-side pivot it is the grand total row, with a value for each column the pivot made, by its key. A
    * response without it leaves the last value as it was. Grouped grids read it from the response
    * for the outermost level.
    */
@@ -1422,6 +1437,10 @@ export interface SerializedGridState {
   columnEdits?: ColumnEdits;
   /** Row ids hidden without a filter. Absent when none are hidden. */
   hiddenRowIds?: RowId[];
+  /** The named pivot layouts. Absent when there are none. See `savePivotLayout`. */
+  pivotLayouts?: Record<string, SerializedPivotConfig>;
+  /** The charts made from models, as `CobaltGrid` keeps them. Absent when there are none. */
+  chartModels?: Array<Record<string, unknown>>;
 }
 
 /** The width the user gave a pinned area, and whether they collapsed it. See `setPinnedAreas`. */
@@ -1433,6 +1452,8 @@ export interface PinnedAreaSetting {
 
 /** The settings of the left and right pinned areas. A side that is left out has none. */
 export type PinnedAreas = { left?: PinnedAreaSetting; right?: PinnedAreaSetting };
+/** The data of parts outside the engine that `serializeState` includes. See `getStateExtra`. */
+export type StateExtraKey = 'pivotLayouts' | 'chartModels';
 
 export interface GridState<T = Record<string, unknown>> {
   rawRows: GridRow<T>[];

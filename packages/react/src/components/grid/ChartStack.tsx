@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import type { ColumnDef, ColumnFilter, GridEngine, GridRow, GridState } from '@cobalt-grid/core';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { applyFilters } from '@cobalt-grid/core/internal';
+import { getCellValue, type ColumnDef, type ColumnFilter, type GridEngine, type GridRow, type GridState } from '@cobalt-grid/core';
 import { IntegratedChart, type ChartAggregation, type ChartModel, type ChartType } from '../IntegratedChart.js';
 import type { ChartModelsHook } from '../../hooks/useChartModels.js';
 import { buildChartData, type ChartData } from './chartData.js';
@@ -25,6 +26,23 @@ export interface ChartStackProps<T> {
   rect: { r0: number; r1: number; c0: number; c1: number } | null;
 }
 
+/**
+ * Keeps the chart models in the engine's saved state, so `serializeState` and `persistState` have them, and takes
+ * models back when `restoreState` sets them. A model needs a `type` text. What is not a model is left out.
+ */
+function useChartState<T>(engine: GridEngine<T>, charts: ChartModelsHook, version: number): void {
+  const synced = useRef<unknown>(undefined);
+  const { models, api } = charts;
+  useEffect(() => {
+    const saved = engine.getStateExtra('chartModels');
+    if (saved !== synced.current) {
+      synced.current = saved;
+      if (saved) api.setChartModels(JSON.parse(JSON.stringify(Array.isArray(saved) ? saved.filter((m) => typeof m?.type === 'string') : [])) as ChartModel[]);
+    } else if ((models.length > 0 ? models : undefined) !== saved) engine.setStateExtra('chartModels', (synced.current = models.length > 0 ? models : undefined) as Array<Record<string, unknown>> | undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, models, version]);
+}
+
 /** What each chart and the builder read from the stack's props */
 interface Host<T> {
   models: ChartModel[];
@@ -47,18 +65,36 @@ interface Selection {
   index: number;
   colKey: string;
   value: unknown;
-  /** What the chart showed before the filter, so the other points stay in view */
-  frozen: ChartData;
 }
 
 function ChartCard<T>({ model, p }: { model: ChartModel; p: Host<T> }) {
-  const live = useMemo(() => buildChartData(model, p.rows, p.columns, p.getValue, p.t), [model, p.rows, p.columns, p.getValue, p.t]);
   const [sel, setSel] = useState<Selection | null>(null);
   const active = sel !== null && p.filters.some((f) => f.colKey === sel.colKey && f.operator === 'equals' && f.value === sel.value);
   useEffect(() => {
     if (sel && !active) setSel(null);
   }, [sel, active]);
-  const shown = sel && active ? sel.frozen : live;
+  // With a point picked, the chart is drawn from the rows that pass every filter but the one it set, so the other points stay in view and edits show
+  const state = p.engine.getState();
+  const rows = useMemo(
+    () =>
+      sel && active
+        ? applyFilters(
+            state.hiddenRowIds.size > 0 ? state.rawRows.filter((r) => !state.hiddenRowIds.has(r.id)) : state.rawRows,
+            state.columns,
+            state.filters.filter((f) => !(f.colKey === sel.colKey && f.operator === 'equals' && f.value === sel.value)),
+            state.compoundFilter,
+            state.quickSearch
+          )
+        : p.rows,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sel, active, p.rows, p.columns, state.rawRows, state.hiddenRowIds, state.filters, state.compoundFilter, state.quickSearch, state.dataVersion]
+  );
+  const own = rows !== p.rows;
+  const shown = useMemo(
+    // Rows the grid does not show have no evaluated cells to read by position, so they are read from the row
+    () => buildChartData(model, rows, p.columns, own ? (r, c) => getCellValue(rows[r], p.columns[c]) : p.getValue, p.t),
+    [model, rows, own, p.columns, p.getValue, p.t]
+  );
   const pivotKey = p.engine.getState().pivot.rowGroupColumns[0];
   const filterKey = model.source === 'pivot' ? pivotKey : shown.categoryKey;
   const canFilter = model.crossFilter === true && filterKey !== undefined && model.type !== 'histogram';
@@ -71,7 +107,7 @@ function ChartCard<T>({ model, p }: { model: ChartModel; p: Host<T> }) {
     }
     const value = model.source === 'pivot' ? datum.label : datum.key;
     p.engine.setColumnFilter({ colKey: filterKey, operator: 'equals', value } as ColumnFilter);
-    setSel({ index, colKey: filterKey, value, frozen: sel && active ? sel.frozen : live });
+    setSel({ index, colKey: filterKey, value });
   };
   const clear = () => {
     if (sel) p.engine.setColumnFilter(null, sel.colKey);
@@ -195,6 +231,20 @@ function ChartBuilder<T>({ p, existing }: { p: Host<T>; existing: ChartModel | u
             <input type="checkbox" checked={draft.timeAxis === true} onChange={(e) => set({ timeAxis: e.target.checked })} /> {t('chartTimeAxis')}
           </label>
         )}
+        {draft.type === 'histogram' &&
+          field('bins', t('chartBins'), (
+            <input
+              id={`${id}-bins`}
+              className="cg-input"
+              type="number"
+              min={1}
+              max={200}
+              step={1}
+              value={draft.bins ?? ''}
+              placeholder="auto"
+              onChange={(e) => set({ bins: e.target.value === '' || !(Number(e.target.value) >= 1) ? undefined : Math.min(200, Math.floor(Number(e.target.value))) })}
+            />
+          ))}
         <label>
           <input type="checkbox" checked={draft.crossFilter === true} onChange={(e) => set({ crossFilter: e.target.checked })} /> {t('chartCrossFilter')}
         </label>
@@ -231,6 +281,7 @@ function ChartBuilder<T>({ p, existing }: { p: Host<T>; existing: ChartModel | u
 export function ChartStack<T>(props: ChartStackProps<T>) {
   const { charts, state, selection, setSelection } = props;
   const { t, getValue, rect } = props;
+  useChartState(props.engine, charts, state.version);
   const points = useMemo<Pick<ChartData, 'data' | 'series' | 'format'>>(() => (selection.open ? chartModel(state.visibleRows, state.visibleColumns, rect, getValue, t) : undefined) ?? { data: [], series: [] }, [selection.open, state.visibleRows, state.visibleColumns, getValue, rect, t]);
   const p: Host<T> = {
     models: charts.models,

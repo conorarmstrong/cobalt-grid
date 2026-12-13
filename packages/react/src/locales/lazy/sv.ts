@@ -354,6 +354,7 @@ export const svLazy: Readonly<Record<string, string>> = {
   chartAggMin: 'Minimum',
   chartAggMax: 'Maximum',
   chartTimeAxis: 'Tidsaxel',
+  chartBins: 'Bins',
   chartCrossFilter: 'Klicka för att filtrera rutnätet',
   chartApply: 'Tillämpa',
   chartAdd: 'Lägg till diagram',

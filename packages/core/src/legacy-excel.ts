@@ -19,8 +19,12 @@ export interface LegacyExcelResult {
   warnings: ImportWarning[];
 }
 
-/** Options of the legacy readers. `formulas` is not read: a formula cell always gives its stored result. */
-export type LegacyExcelOptions = Pick<XlsxImportOptions, 'headerRow' | 'sheet'>;
+/**
+ * Options of the legacy readers. A formula cell gives its stored result, or with `formulas: 'text'` its formula as
+ * text, such as `=SUM(A1:A3)`, when the formula uses only the tokens and functions the readers know. A formula that
+ * does not keeps its stored result, and a warning says how many did.
+ */
+export type LegacyExcelOptions = Pick<XlsxImportOptions, 'headerRow' | 'sheet' | 'formulas'>;
 
 /** The largest stream the `.xls` reader will build, and the most sectors it will follow. */
 const MAX_STREAM_BYTES = 256 * 1024 * 1024;
@@ -30,6 +34,162 @@ const MAX_CELLS = 25_000_000;
 
 const ERRORS: Record<number, string> = { 0: '#NULL!', 7: '#DIV/0!', 15: '#VALUE!', 23: '#REF!', 29: '#NAME?', 36: '#NUM!', 42: '#N/A' };
 const errorText = (code: number): string => ERRORS[code] ?? '#VALUE!';
+
+
+// ==================== FORMULA TOKENS ====================
+
+/** The functions of the function table of BIFF, by index, with the number of arguments of those that always take the same number. */
+const FUNCTIONS: Record<number, [name: string, args?: number]> = {
+  0: ['COUNT'], 1: ['IF'], 2: ['ISNA', 1], 3: ['ISERROR', 1], 4: ['SUM'], 5: ['AVERAGE'], 6: ['MIN'], 7: ['MAX'], 8: ['ROW'], 9: ['COLUMN'], 10: ['NA', 0],
+  15: ['SIN', 1], 16: ['COS', 1], 17: ['TAN', 1], 18: ['ATAN', 1], 19: ['PI', 0], 20: ['SQRT', 1], 21: ['EXP', 1], 22: ['LN', 1], 23: ['LOG10', 1],
+  24: ['ABS', 1], 25: ['INT', 1], 26: ['SIGN', 1], 27: ['ROUND', 2], 28: ['LOOKUP'], 29: ['INDEX'], 30: ['REPT', 2], 31: ['MID', 3], 32: ['LEN', 1],
+  33: ['VALUE', 1], 34: ['TRUE', 0], 35: ['FALSE', 0], 36: ['AND'], 37: ['OR'], 38: ['NOT', 1], 39: ['MOD', 2], 48: ['TEXT', 2], 63: ['RAND', 0],
+  64: ['MATCH'], 65: ['DATE', 3], 66: ['TIME', 3], 67: ['DAY', 1], 68: ['MONTH', 1], 69: ['YEAR', 1], 70: ['WEEKDAY'], 71: ['HOUR', 1], 72: ['MINUTE', 1],
+  73: ['SECOND', 1], 74: ['NOW', 0], 82: ['SEARCH'], 97: ['ATAN2', 2], 98: ['ASIN', 1], 99: ['ACOS', 1], 100: ['CHOOSE'], 101: ['HLOOKUP'], 102: ['VLOOKUP'],
+  109: ['LOG'], 111: ['CHAR', 1], 112: ['LOWER', 1], 113: ['UPPER', 1], 114: ['PROPER', 1], 115: ['LEFT'], 116: ['RIGHT'], 117: ['EXACT', 2], 118: ['TRIM', 1],
+  119: ['REPLACE', 4], 120: ['SUBSTITUTE'], 121: ['CODE', 1], 124: ['FIND'], 126: ['ISERR', 1], 127: ['ISTEXT', 1], 128: ['ISNUMBER', 1], 129: ['ISBLANK', 1],
+  169: ['COUNTA'], 183: ['PRODUCT'], 184: ['FACT', 1], 197: ['TRUNC'], 212: ['ROUNDUP', 2], 213: ['ROUNDDOWN', 2], 221: ['TODAY', 0], 227: ['MEDIAN'],
+  228: ['SUMPRODUCT'], 345: ['SUMIF'], 346: ['COUNTIF', 2], 347: ['COUNTBLANK', 1],
+};
+const BINARY: Record<number, string> = { 3: '+', 4: '-', 5: '*', 6: '/', 7: '^', 8: '&', 9: '<', 10: '<=', 11: '=', 12: '>=', 13: '>', 14: '<>', 15: ' ', 16: ',', 17: ':' };
+const colName = (c: number): string => {
+  let out = '';
+  for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) out = String.fromCharCode(65 + ((n - 1) % 26)) + out;
+  return out;
+};
+const cellRef = (row: number, col: number, relRow: boolean, relCol: boolean): string => `${relCol ? '' : '$'}${colName(col)}${relRow ? '' : '$'}${row + 1}`;
+
+/**
+ * Turns the tokens of a formula into its text. `wide` is the BIFF12 layout of references (32-bit rows) and strings
+ * (16-bit lengths, UTF-16). `at` is the cell of the formula, which a shared formula's relative references count from.
+ * Returns null for a token it does not know, such as a name, a reference to another sheet or an array, or a function
+ * that is not in the table: the formula is then not read.
+ */
+function formulaText(t: Uint8Array, wide: boolean, at?: { r: number; c: number }): string | null {
+  const d = new DataView(t.buffer, t.byteOffset, t.byteLength);
+  const stack: string[] = [];
+  let p = 0;
+  const ref = (rel: boolean): string | null => {
+    // A shared formula keeps relative references as offsets from its cell
+    let row: number;
+    let colWord: number;
+    if (wide) {
+      row = d.getUint32(p, true);
+      colWord = d.getUint16(p + 4, true);
+      p += 6;
+    } else {
+      row = d.getUint16(p, true);
+      colWord = d.getUint16(p + 2, true);
+      p += 4;
+    }
+    const relRow = (colWord & 0x8000) !== 0;
+    const relCol = (colWord & 0x4000) !== 0;
+    if (!rel) return cellRef(row, colWord & 0x3fff, relRow, relCol);
+    if (!at) return null;
+    const r = relRow ? at.r + (wide ? (row | 0) : (row << 16) >> 16) : row;
+    const c = relCol ? at.c + (((colWord & 0xff) << 24) >> 24) : colWord & 0xff;
+    return r < 0 || c < 0 ? null : cellRef(r, c, relRow, relCol);
+  };
+  const area = (rel: boolean): string | null => {
+    let r1: number, r2: number, w1: number, w2: number;
+    if (wide) {
+      [r1, r2, w1, w2] = [d.getUint32(p, true), d.getUint32(p + 4, true), d.getUint16(p + 8, true), d.getUint16(p + 10, true)];
+      p += 12;
+    } else {
+      [r1, r2, w1, w2] = [d.getUint16(p, true), d.getUint16(p + 2, true), d.getUint16(p + 4, true), d.getUint16(p + 6, true)];
+      p += 8;
+    }
+    const one = (row: number, word: number): string | null => {
+      const relRow = (word & 0x8000) !== 0;
+      const relCol = (word & 0x4000) !== 0;
+      if (!rel) return cellRef(row, word & 0x3fff, relRow, relCol);
+      if (!at) return null;
+      const r = relRow ? at.r + (wide ? (row | 0) : (row << 16) >> 16) : row;
+      const c = relCol ? at.c + (((word & 0xff) << 24) >> 24) : word & 0xff;
+      return r < 0 || c < 0 ? null : cellRef(r, c, relRow, relCol);
+    };
+    const [a, b] = [one(r1, w1), one(r2, w2)];
+    return a === null || b === null ? null : `${a}:${b}`;
+  };
+  try {
+    while (p < t.length) {
+      const id = t[p++];
+      const type = id >= 0x20 ? (id & 0x1f) | 0x20 : id;
+      if (id === 0x1e) {
+        stack.push(String(d.getUint16(p, true)));
+        p += 2;
+      } else if (id === 0x1f) {
+        stack.push(String(d.getFloat64(p, true)));
+        p += 8;
+      } else if (id === 0x1d) stack.push(t[p++] ? 'TRUE' : 'FALSE');
+      else if (id === 0x1c) stack.push(errorText(t[p++]));
+      else if (id === 0x16) stack.push('');
+      else if (id === 0x17) {
+        let text: string;
+        if (wide) {
+          const n = d.getUint16(p, true);
+          text = new TextDecoder('utf-16le').decode(t.subarray(p + 2, p + 2 + n * 2));
+          p += 2 + n * 2;
+        } else {
+          const n = t[p];
+          const two = (t[p + 1] & 1) === 1;
+          text = two ? new TextDecoder('utf-16le').decode(t.subarray(p + 2, p + 2 + n * 2)) : String.fromCharCode(...t.subarray(p + 2, p + 2 + n));
+          p += 2 + (two ? n * 2 : n);
+        }
+        stack.push(`"${text.replace(/"/g, '""')}"`);
+      } else if (id === 0x15) stack.push(`(${stack.pop()})`);
+      else if (id === 0x12) stack.push(`+${stack.pop()}`);
+      else if (id === 0x13) stack.push(`-${stack.pop()}`);
+      else if (id === 0x14) stack.push(`${stack.pop()}%`);
+      else if (BINARY[id]) {
+        const b = stack.pop();
+        const a = stack.pop();
+        if (a === undefined || b === undefined) return null;
+        stack.push(`${a}${BINARY[id]}${b}`);
+      } else if (id === 0x24 || id === 0x44 || id === 0x64) {
+        const r = ref(false);
+        if (r === null) return null;
+        stack.push(r);
+      } else if (id === 0x25 || id === 0x45 || id === 0x65) {
+        const r = area(false);
+        if (r === null) return null;
+        stack.push(r);
+      } else if (id === 0x2c || id === 0x4c || id === 0x6c) {
+        const r = ref(true);
+        if (r === null) return null;
+        stack.push(r);
+      } else if (id === 0x2d || id === 0x4d || id === 0x6d) {
+        const r = area(true);
+        if (r === null) return null;
+        stack.push(r);
+      } else if (type === 0x21 || type === 0x22) {
+        // A function of fixed argument count, or of a count the token gives
+        const var_ = type === 0x22;
+        const argc = var_ ? t[p++] & 0x7f : -1;
+        const index = d.getUint16(p, true) & 0x7fff;
+        p += 2;
+        const f = FUNCTIONS[index];
+        if (!f) return null;
+        const n = var_ ? argc : f[1];
+        if (n === undefined || stack.length < n) return null;
+        const args = n === 0 ? [] : stack.splice(stack.length - n, n);
+        stack.push(`${f[0]}(${args.join(',')})`);
+      } else if (id === 0x19) {
+        // A hint for the calculation, except the one that sums the cell range before it
+        const kind = t[p];
+        if (kind === 0x10) {
+          p += 3;
+          stack.push(`SUM(${stack.pop()})`);
+        } else if (kind === 0x04) p += 3 + (d.getUint16(p + 1, true) + 1) * 2;
+        else p += 3;
+      } else if (id === 0x29 || id === 0x49 || id === 0x69) p += 2;
+      else return null;
+    }
+  } catch {
+    return null;
+  }
+  return stack.length === 1 ? stack[0] : null;
+}
 
 /** Cells being gathered for one sheet, with the room they take counted against the file's limit. */
 class Cells {
@@ -297,6 +457,10 @@ function readBiff8(book: Uint8Array, options: LegacyExcelOptions, warnings: Impo
     const number = (r: number, c: number, xf: number, n: number): void => cells.set(r, c, isDate[xf] ? serialToIso(n, date1904) : n);
     let last: { r: number; c: number } | null = null;
     let level = 0;
+    // Formulas read as text, set once the sheet is read because a string result and a shared formula come after the cell
+    const asText = options.formulas === 'text';
+    const formulaCells: Array<{ r: number; c: number; tokens: Uint8Array }> = [];
+    const sharedTokens = new Map<string, Uint8Array>();
     for (const rec of records(sheet.offset)) {
       const d = dv(rec.data);
       if (rec.id === 0x809) level++;
@@ -317,7 +481,9 @@ function readBiff8(book: Uint8Array, options: LegacyExcelOptions, warnings: Impo
           const length = r2.u16();
           cells.set(r, c, r2.chars(length, (r2.u8() & 1) === 1));
         } else if (rec.id === 0x205) cells.set(r, c, rec.data[7] ? errorText(rec.data[6]) : rec.data[6] !== 0);
+        else if (rec.id === 0x4bc) sharedTokens.set(`${d.getUint16(0, true)}:${rec.data[4]}`, rec.data.subarray(10, 10 + d.getUint16(8, true)));
         else if (rec.id === 0x06) {
+          if (asText) formulaCells.push({ r, c, tokens: rec.data.subarray(22, 22 + d.getUint16(20, true)) });
           // The result: a number, unless its last two bytes are 0xFFFF, when the first says what it is
           if (d.getUint16(12, true) !== 0xffff) number(r, c, xf, d.getFloat64(6, true));
           else if (rec.data[6] === 0) last = { r, c };
@@ -331,6 +497,17 @@ function readBiff8(book: Uint8Array, options: LegacyExcelOptions, warnings: Impo
         }
       }
     }
+    if (asText) {
+      let missed = 0;
+      for (const f of formulaCells) {
+        const exp = f.tokens[0] === 0x01 && f.tokens.length >= 5;
+        const tokens = exp ? sharedTokens.get(`${(f.tokens[1] | (f.tokens[2] << 8)).toString()}:${f.tokens[3] | (f.tokens[4] << 8)}`) : f.tokens;
+        const text = tokens ? formulaText(tokens, false, exp ? { r: f.r, c: f.c } : undefined) : null;
+        if (text === null) missed++;
+        else (cells.rows[f.r] ??= [])[f.c] = `=${text}`;
+      }
+      if (missed > 0) warnings.push({ message: `Sheet "${sheet.name}": ${missed} formulas use something that is not read as text, so they give their stored results` });
+    }
     return shapeSheet(sheet.name, cells.matrix(), options.headerRow ?? true);
   });
 }
@@ -338,7 +515,7 @@ function readBiff8(book: Uint8Array, options: LegacyExcelOptions, warnings: Impo
 /**
  * Reads an `.xls` workbook, the Excel 97 to 2003 binary format. Gives each sheet as `importFromXlsx` does, with
  * cell values, text, numbers, booleans and dates. Dates are told by their number format, as in an `.xlsx` file.
- * A formula cell gives its stored result. It does not read styles, merged cells, notes, pictures or charts.
+ * A formula cell gives its stored result, or with `formulas: 'text'` its formula as text. It does not read styles, merged cells, notes, pictures or charts.
  * Rejects a file that is password protected, or from Excel 5 or 95.
  */
 export async function importFromXls(input: Uint8Array | ArrayBuffer, options: LegacyExcelOptions = {}): Promise<LegacyExcelResult> {
@@ -382,7 +559,8 @@ function wide(d: Uint8Array, at: number): { text: string; end: number } {
 
 /**
  * Reads an `.xlsb` workbook, the Excel binary format that sits in a ZIP. Gives each sheet as `importFromXlsx`
- * does, with cell values, text, numbers, booleans and dates. A formula cell gives its stored result. It does
+ * does, with cell values, text, numbers, booleans and dates. A formula cell gives its stored result, or with
+ * `formulas: 'text'` its formula as text. It does
  * not read styles, merged cells, notes, pictures or charts. Needs `DecompressionStream` for deflated entries.
  */
 export async function importFromXlsb(input: Uint8Array | ArrayBuffer, options: LegacyExcelOptions = {}): Promise<LegacyExcelResult> {
@@ -436,6 +614,7 @@ export async function importFromXlsb(input: Uint8Array | ArrayBuffer, options: L
     if (!data) warnings.push({ message: `Sheet "${name}": its part ${path} is missing from the file, so the sheet was read as empty` });
     const cells = new Cells(cellBudget, (m) => warnings.push({ message: `Sheet "${name}": ${m}` }));
     let row = 0;
+    let missed = 0;
     for (const rec of data ? biff12(data) : []) {
       const d = new DataView(rec.data.buffer, rec.data.byteOffset, rec.data.byteLength);
       if (rec.id === 0) row = d.getUint32(0, true);
@@ -449,8 +628,17 @@ export async function importFromXlsb(input: Uint8Array | ArrayBuffer, options: L
         else if (rec.id === 5 || rec.id === 9) num(d.getFloat64(8, true));
         else if (rec.id === 6 || rec.id === 8) cells.set(row, col, wide(rec.data, 8).text);
         else if (rec.id === 7) cells.set(row, col, shared[d.getUint32(8, true)] ?? null);
+        if (options.formulas === 'text' && rec.id >= 8 && rec.id <= 11) {
+          // The formula follows the result and a flags word: its length, then its tokens
+          const at = rec.id === 9 ? 18 : rec.id === 8 ? wide(rec.data, 8).end + 2 : 11;
+          const n = at + 4 <= rec.data.length ? d.getUint32(at, true) : 0;
+          const text = n > 0 && at + 4 + n <= rec.data.length ? formulaText(rec.data.subarray(at + 4, at + 4 + n), true) : null;
+          if (text === null) missed++;
+          else (cells.rows[row] ??= [])[col] = `=${text}`;
+        }
       }
     }
+    if (missed > 0) warnings.push({ message: `Sheet "${name}": ${missed} formulas use something that is not read as text, so they give their stored results` });
     sheets.push(shapeSheet(name, cells.matrix(), options.headerRow ?? true));
   }
   return { sheets, warnings };

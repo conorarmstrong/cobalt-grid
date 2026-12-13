@@ -354,6 +354,7 @@ export const heLazy: Readonly<Record<string, string>> = {
   chartAggMin: 'מינימום',
   chartAggMax: 'מקסימום',
   chartTimeAxis: 'ציר זמן',
+  chartBins: 'Bins',
   chartCrossFilter: 'לחצו כדי לסנן את הטבלה',
   chartApply: 'החלה',
   chartAdd: 'הוספת תרשים',

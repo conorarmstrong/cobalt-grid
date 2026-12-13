@@ -354,6 +354,7 @@ export const zhLazy: Readonly<Record<string, string>> = {
   chartAggMin: '最小值',
   chartAggMax: '最大值',
   chartTimeAxis: '时间轴',
+  chartBins: 'Bins',
   chartCrossFilter: '点击以筛选表格',
   chartApply: '应用',
   chartAdd: '添加图表',

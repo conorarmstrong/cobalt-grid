@@ -589,5 +589,6 @@
   "chatEmpty": "Ask for a filter, a sort, a group, a selection, a summary or a chart.",
   "chatError": "The assistant could not answer: {message}",
   "chatYou": "You",
-  "chatAssistant": "Assistant"
+  "chatAssistant": "Assistant",
+  "chartBins": "Bins"
 }

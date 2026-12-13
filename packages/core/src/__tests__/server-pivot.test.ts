@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { GridEngine, type ColumnDef, type ServerBlockRequest, type ServerBlockResponse } from '../index';
+import { GridEngine, createEnterprisePipelineHook, type ColumnDef, type ServerBlockRequest, type ServerBlockResponse } from '../index';
 
 interface Rec {
   id: string;
@@ -55,6 +55,7 @@ describe('server-side pivot', () => {
       valueColumns: [{ colKey: 'sales', fn: 'sum' }],
       rowTotals: true,
       sortColumns: 'asc',
+      grandTotal: true,
     });
     expect(calls[0].groupColumns).toEqual([]);
     expect(e.getState().visibleColumns.map((c) => c.key)).toEqual(['region', 'pv::2023::sales', 'pv::2024::sales', 'pv::TOTAL::sales']);
@@ -65,6 +66,34 @@ describe('server-side pivot', () => {
     expect(rows.map((r) => r.id)).toEqual(['pivot-row::["East"]', 'pivot-row::["West"]']);
     expect(rows[0].data).toMatchObject({ region: 'East', 'pv::2023::sales': 10 });
     expect(e.getState().totalRowCount).toBe(2);
+  });
+
+  it('asks for no grand total with showGrandTotal off, and sends a filter by label values on a text column', async () => {
+    const { calls } = make({ pivot: { ...pivotOn, showGrandTotal: false, filters: [{ colKey: 'region', values: ['East'] }, { colKey: 'year', label: { operator: 'equals', value: '2023' } }, { colKey: 'sales', values: ['1'] }] } });
+    await flush();
+    expect(calls[0].pivot?.grandTotal).toBeUndefined();
+    expect(calls[0].pivot?.filters).toEqual([{ colKey: 'region', values: ['East'] }]);
+  });
+
+  it('pins the grand total row the server gave, where grandTotalRow says', async () => {
+    const getRows = vi.fn(async (req: ServerBlockRequest): Promise<ServerBlockResponse<Rec>> => {
+      const rows = [{ region: 'East', 'pv::2023::sales': 10, 'pv::2024::sales': 20, 'pv::TOTAL::sales': 30 }];
+      return { rows: rows as never, totalRows: 1, pivotColumns: PIVOT_COLUMNS, grandTotal: { 'pv::2023::sales': 10, 'pv::2024::sales': 20, 'pv::TOTAL::sales': 30 }, ...(req.pivot ? {} : {}) };
+    });
+    const e = new GridEngine<Rec>({ rows: [], columns: cols, getRowId: (r) => r.id, serverSide: { getRows, blockSize: 10, pivot: true }, pivot: pivotOn });
+    e.registerPipelineHook(createEnterprisePipelineHook<Rec>());
+    await flush();
+    const bottom = e.getState().pinnedBottomRows;
+    expect(bottom).toHaveLength(1);
+    expect(bottom[0].total).toBe('grand');
+    expect(bottom[0].data).toMatchObject({ region: 'Grand Total', 'pv::2023::sales': 10, 'pv::TOTAL::sales': 30 });
+    e.setPivot({ grandTotalRow: 'top' });
+    await flush();
+    expect(e.getState().pinnedTopRows[0]?.total).toBe('grand');
+    expect(e.getState().pinnedBottomRows).toHaveLength(0);
+    e.setPivot({ showGrandTotal: false });
+    await flush();
+    expect(e.getState().pinnedTopRows).toHaveLength(0);
   });
 
   it('sends the sort on a generated column to the server and asks again', async () => {

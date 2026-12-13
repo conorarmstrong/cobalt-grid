@@ -11,6 +11,8 @@ import {
   type ResetReply,
   type ServerPresence,
   type SubscribeMessage,
+  type ViewportAck,
+  type ViewportMessage,
 } from './protocol.js';
 import type { PushHandlers, PushSubscription, SubscribeContext } from './transport.js';
 
@@ -51,6 +53,12 @@ const CLOSE_CODES: Record<number, { code: TransportErrorCode; fatal: boolean }> 
 /** Error codes that, with no mutation id, mean the connection or the server and not one request. */
 const WHOLE_SOCKET_ERRORS = new Set(['rate_limited', 'internal', 'unavailable', 'unauthorized', 'forbidden']);
 
+interface PendingViewport {
+  resolve: (a: ViewportAck) => void;
+  reject: (e: TransportError) => void;
+  timer: unknown;
+}
+
 interface PendingMutation {
   resolve: (r: MutationResult) => void;
   reject: (e: TransportError) => void;
@@ -69,6 +77,8 @@ export class WebSocketTransport extends HttpTransport {
   readonly #mutationTimeoutMs: number;
   #socket: WebSocketLike | null = null;
   #pending = new Map<string, PendingMutation>();
+  /** `viewport` messages waiting for their `viewportAck`. The server answers them in the order they were sent. */
+  #viewports: PendingViewport[] = [];
 
   constructor(options: WebSocketTransportOptions) {
     super(options);
@@ -95,6 +105,7 @@ export class WebSocketTransport extends HttpTransport {
       if (this.#socket === ws) {
         this.#socket = null;
         this.#failPending(new TransportError('closed', 'The socket closed'));
+        this.#failViewports(new TransportError('closed', 'The socket closed'));
       }
     };
 
@@ -136,6 +147,9 @@ export class WebSocketTransport extends HttpTransport {
         case 'heartbeat':
           handlers.onHeartbeat((msg as { seq: number }).seq);
           break;
+        case 'viewportAck':
+          this.#settleViewport((p) => p.resolve(msg as ViewportAck));
+          break;
         case 'mutationResult': {
           const r = msg as MutationResult;
           this.#settle(r.mutationId, (p) => p.resolve(r));
@@ -147,12 +161,16 @@ export class WebSocketTransport extends HttpTransport {
             this.#settle(e.mutationId, (p) =>
               p.reject(new TransportError(e.code, e.message, { status: statusFor(e.code) }))
             );
+          } else if (!WHOLE_SOCKET_ERRORS.has(e.code) && this.#viewports.length > 0) {
+            // An error with no mutation id that is not about the whole socket answers the oldest viewport message
+            this.#settleViewport((p) => p.reject(new TransportError(e.code, e.message, { status: statusFor(e.code) })));
           } else if (WHOLE_SOCKET_ERRORS.has(e.code)) {
             // No mutation id: the failure covers every request waiting on this socket. A retryable
             // one makes the client resend the same mutation id, which is safe. Other codes, such as
             // a bad_request about a presence message, say nothing about the mutations, so they stay.
             const err = new TransportError(e.code, e.message, { status: statusFor(e.code) });
             this.#failPending(err);
+            this.#failViewports(err);
           }
           break;
         }
@@ -203,6 +221,31 @@ export class WebSocketTransport extends HttpTransport {
     });
   }
 
+  /** Over the socket when it is open, where the reply is the next `viewportAck`. Otherwise over HTTP. */
+  override setViewport(message: ViewportMessage): Promise<ViewportAck> {
+    const ws = this.#socket;
+    if (!ws || ws.readyState !== OPEN) return super.setViewport(message);
+    return new Promise<ViewportAck>((resolve, reject) => {
+      const entry: PendingViewport = {
+        resolve,
+        reject,
+        timer: this.timers.setTimeout(() => {
+          const at = this.#viewports.indexOf(entry);
+          if (at >= 0) this.#viewports.splice(at, 1);
+          reject(new TransportError('timeout', 'The viewport message timed out'));
+        }, this.#mutationTimeoutMs),
+      };
+      this.#viewports.push(entry);
+      try {
+        ws.send(JSON.stringify(message));
+      } catch (err) {
+        this.#viewports.pop();
+        this.timers.clearTimeout(entry.timer);
+        reject(new TransportError('network', err instanceof Error ? err.message : 'Send failed'));
+      }
+    });
+  }
+
   /** Over the socket when it is open, which has no reply. Otherwise over HTTP. */
   override sendPresence(presence: ClientPresence): Promise<PresenceList | null> {
     const ws = this.#socket;
@@ -219,6 +262,7 @@ export class WebSocketTransport extends HttpTransport {
     this.#socket?.close(1000);
     this.#socket = null;
     this.#failPending(new TransportError('closed', 'The transport is closed'));
+    this.#failViewports(new TransportError('closed', 'The transport is closed'));
     super.close();
   }
 
@@ -228,6 +272,17 @@ export class WebSocketTransport extends HttpTransport {
     this.#pending.delete(mutationId);
     this.timers.clearTimeout(p.timer);
     fn(p);
+  }
+
+  #settleViewport(fn: (p: PendingViewport) => void): void {
+    const p = this.#viewports.shift();
+    if (!p) return;
+    this.timers.clearTimeout(p.timer);
+    fn(p);
+  }
+
+  #failViewports(error: TransportError): void {
+    while (this.#viewports.length > 0) this.#settleViewport((p) => p.reject(error));
   }
 
   #failPending(error: TransportError): void {

@@ -102,7 +102,9 @@ export type XlsCell =
   | { r: number; c: number; formula: number; xf?: number }
   | { r: number; c: number; formulaText: string }
   | { r: number; c: number; formulaBool: boolean }
-  | { r: number; c: number; blank: true };
+  | { r: number; c: number; blank: true }
+  | { r: number; c: number; formulaTokens: number[]; value: number }
+  | { r: number; c: number; record: number; data: number[] };
 
 /** An RK value for an integer of up to 30 bits, or for hundredths of one */
 export const rkInt = (n: number): number => ((n << 2) | 2) >>> 0;
@@ -162,6 +164,8 @@ function cellRecords(c: XlsCell): number[] {
     return [...f, ...rec(0x207, [...u16(c.formulaText.length), 0, ...[...c.formulaText].map((ch) => ch.charCodeAt(0))])];
   }
   if ('formulaBool' in c) return rec(0x06, [...at, ...u16(0), 1, 0, c.formulaBool ? 1 : 0, 0, 0, 0, 0xff, 0xff, ...u16(0), ...u32(0), ...u16(0)]);
+  if ('formulaTokens' in c) return rec(0x06, [...at, ...u16(0), ...f64(c.value), ...u16(0), ...u32(0), ...u16(c.formulaTokens.length), ...c.formulaTokens]);
+  if ('record' in c) return rec(c.record, c.data);
   return rec(0x201, [...at, ...u16(0)]);
 }
 
@@ -226,6 +230,7 @@ export type XlsbCell =
   | { c: number; error: number }
   | { c: number; formulaReal: number; xf?: number }
   | { c: number; formulaText: string }
+  | { c: number; formulaTokens: number[]; value: number }
   | { c: number; blank: true };
 
 export interface XlsbBook {
@@ -245,6 +250,7 @@ export function makeXlsb(book: XlsbBook): Uint8Array {
     if ('bool' in c) return brt(4, [...base(), c.bool ? 1 : 0]);
     if ('error' in c) return brt(3, [...base(), c.error]);
     if ('formulaReal' in c) return brt(9, [...base(c.xf), ...f64(c.formulaReal), ...u16(0), ...u32(0)]);
+    if ('formulaTokens' in c) return brt(9, [...base(), ...f64(c.value), ...u16(0), ...u32(c.formulaTokens.length), ...c.formulaTokens, ...u32(0)]);
     if ('formulaText' in c) return brt(8, [...base(), ...wide(c.formulaText), ...u16(0), ...u32(0)]);
     return brt(1, base());
   };

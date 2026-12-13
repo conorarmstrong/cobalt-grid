@@ -354,6 +354,7 @@ export const esLazy: Readonly<Record<string, string>> = {
   chartAggMin: 'Mínimo',
   chartAggMax: 'Máximo',
   chartTimeAxis: 'Eje de tiempo',
+  chartBins: 'Bins',
   chartCrossFilter: 'Haga clic para filtrar la cuadrícula',
   chartApply: 'Aplicar',
   chartAdd: 'Añadir gráfico',

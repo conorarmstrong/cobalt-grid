@@ -129,6 +129,23 @@ describe('pivot', () => {
     assert.equal((await s.block({ pivot: 'no' })).status, 400);
   });
 
+  test('grandTotal gives the total row by column key, and a filter narrows it', async () => {
+    const r = await pivot({ grandTotal: true, rowTotals: true });
+    const [f, t] = r.body.pivotColumns;
+    const total = r.body.pivotColumns.find((c) => c.kind === 'total');
+    assert.equal(r.body.pivotGrandTotal[f.key], sum(seed.filter((x) => !x.active), 'qty'));
+    assert.equal(r.body.pivotGrandTotal[t.key], sum(seed.filter((x) => x.active), 'qty'));
+    assert.equal(r.body.pivotGrandTotal[total.key], sum(seed, 'qty'));
+    assert.equal((await pivot()).body.pivotGrandTotal, undefined);
+    const some = await pivot({ grandTotal: true, filters: [{ colKey: 'status', values: ['closed', '(Blank)'] }] });
+    assert.deepEqual(some.body.pivotRows.map((x) => x.status), ['closed', null]);
+    const kept = seed.filter((x) => x.status === 'closed' || x.status === null);
+    assert.equal(some.body.pivotGrandTotal[some.body.pivotColumns[1].key], sum(kept.filter((x) => x.active), 'qty'));
+    for (const bad of [{ grandTotal: 1 }, { filters: 'x' }, { filters: [{ colKey: 'qty', values: ['1'] }] }, { filters: [{ colKey: 'status', values: [1] }] }]) {
+      assert.equal((await pivot(bad)).status, 400, JSON.stringify(bad));
+    }
+  });
+
   test('a pivot with too many columns is refused as too large', async () => {
     const r = await pivot({ pivotColumns: ['code'], rowColumns: [] });
     assert.equal(r.status, 200);
@@ -163,6 +180,17 @@ describe('pivot under row and column rules', () => {
     assert.deepEqual(b.body.pivotRows.map((r) => r.status), ['closed', 'open', null]);
     const key = b.body.pivotColumns[0].key;
     assert.equal(b.body.pivotRows[0][key], a.body.pivotRows[0][key]);
+  });
+
+  test('the grand total and a filter use only the rows the caller may read', async () => {
+    await p.call('POST', '/conformance/reset', undefined, as('alice'));
+    const a = await ask('alice', { grandTotal: true });
+    const b = await ask('bob', { grandTotal: true });
+    const key = a.body.pivotColumns[0].key;
+    const held = seed.filter((x) => x.status === 'held');
+    assert.equal(a.body.pivotGrandTotal[key] - b.body.pivotGrandTotal[key], sum(held, 'qty'));
+    const f = await ask('bob', { filters: [{ colKey: 'status', values: ['held', 'open'] }], grandTotal: true });
+    assert.deepEqual(f.body.pivotRows.map((r) => r.status), ['open']);
   });
 
   test('a column the caller may not read cannot be pivoted', async () => {

@@ -706,6 +706,7 @@ export class SyncClient<T = Record<string, unknown>> {
           return {
             rows: res.pivotRows as unknown as T[],
             totalRows: res.totalRows,
+            ...(res.pivotGrandTotal ? { grandTotal: res.pivotGrandTotal } : {}),
             pivotColumns: res.pivotColumns.map((c) => ({
               key: c.key,
               title: c.title,
@@ -1671,6 +1672,8 @@ export class SyncClient<T = Record<string, unknown>> {
       valueColumns: valueColumns.map((v) => ({ colKey: String(v.colKey), fn: v.fn })),
       ...(p.rowTotals ? { rowTotals: true } : {}),
       sortColumns: p.sortColumns,
+      ...(p.grandTotal ? { grandTotal: true } : {}),
+      ...(p.filters && p.filters.length > 0 ? { filters: p.filters.map((f) => ({ colKey: String(f.colKey), values: f.values })) } : {}),
     };
   }
 

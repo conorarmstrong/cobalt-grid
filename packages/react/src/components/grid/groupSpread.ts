@@ -34,7 +34,7 @@ export function splitTotal(total: number, weights: number[], decimals: number): 
 }
 
 /**
- * Edits a group row's total by writing the rows under it, as one undo step. Rows the user cannot
+ * Edits a group row's total, or a tree parent's, by writing the rows under it, as one undo step. Rows the user cannot
  * edit keep their value, and the editable rows take what is left. Every row goes through the usual
  * checks with source `'spread'`, and one refusal stops the whole edit.
  */
@@ -42,13 +42,15 @@ export function spreadGroup<T>(host: SpreadHost<T>): SpreadOutcome {
   const { engine, hook, row, col, value: total } = host;
   if (typeof total !== 'number' || !Number.isFinite(total)) return { status: 'blocked', message: host.unreadable };
   const s = engine.getState();
-  const leaves = engine.getGroupRows(row);
+  const avg = col.aggFunc === 'avg';
+  // An average leaves out blank cells, so they are not written to
+  const leaves = engine.getGroupRows(row).filter((r) => !avg || (getCellValue(r, col) ?? '') !== '');
   const open = leaves.filter((r) => isCellEditable(col, r, s.treeData, s.readOnly));
   if (open.length === 0) return { status: 'refused' };
   const num = (r: GridRow<T>) => Number(getCellValue(r, col)) || 0;
   const current = open.map(num);
   // What the rows the user cannot edit hold stays, and the rest take what is left
-  const target = total - leaves.reduce((a, r) => (open.includes(r) ? a : a + num(r)), 0);
+  const target = (avg ? total * leaves.length : total) - leaves.reduce((a, r) => (open.includes(r) ? a : a + num(r)), 0);
   const decimals = (col as { editDecimals?: number }).editDecimals ?? Math.max(places(total), ...current.map(places));
   // Shares of a total with a negative row are meaningless, so that group splits evenly
   const proportional = col.spreadGroupEdit !== 'even' && current.every((v) => v >= 0);

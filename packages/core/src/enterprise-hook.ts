@@ -64,7 +64,7 @@ export function createLazyEnterpriseHook<T = Record<string, unknown>>(options: {
       return take()?.grandTotal?.(rows, state) ?? null;
     },
     serverGrandTotal(values, state) {
-      if (!state.totals?.grandTotal) return null;
+      if (!state.totals?.grandTotal && !pivotOn(state)) return null;
       return take()?.serverGrandTotal?.(values, state) ?? null;
     },
     transformColumns(columns, state) {

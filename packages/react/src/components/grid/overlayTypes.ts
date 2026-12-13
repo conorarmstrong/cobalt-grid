@@ -29,7 +29,7 @@ export interface GridOverlay {
   anchor: OverlayAnchor;
   /** What to draw. A function gets the size of the anchor. */
   content: React.ReactNode | ((box: OverlayBox) => React.ReactNode);
-  /** `'cover'` (default) fills the anchor. `'below'` and `'above'` sit against its edge, at its start, at least as wide as it. */
+  /** `'cover'` (default) fills the anchor. `'below'` and `'above'` sit against its edge, at its start, at least as wide as it. An overlay that would leave the grid's viewport goes to the other side: below to above, above to below, and from the start of the anchor to its end. */
   placement?: 'cover' | 'below' | 'above';
   className?: string;
   /** Extra style for the box that holds the content. Its position and size are set by the grid. */

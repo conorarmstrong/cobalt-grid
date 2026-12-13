@@ -85,6 +85,28 @@ describe('createTransposedView', () => {
     v.destroy();
   });
 
+  it('records an edit in the source history, and undo and redo of the view are the source\'s', async () => {
+    const src = make();
+    const v = createTransposedView(src, { labelColumn: 'name' });
+    expect(v.engine.canUndo()).toBe(false);
+    v.engine.updateCell('field:qty', 'rec:2', '12');
+    await Promise.resolve();
+    expect(src.canUndo()).toBe(true);
+    expect(src.getHistory().getUndoCount()).toBe(1);
+    expect(v.engine.canUndo()).toBe(true);
+    expect(v.engine.getHistory().getUndoCount()).toBe(0);
+    v.engine.undo();
+    expect(src.getState().rawRows[1].data.qty).toBe(5);
+    expect(rowsOf(v)[1]['rec:2']).toBe(5);
+    expect(v.engine.canRedo()).toBe(true);
+    v.engine.redo();
+    expect(src.getState().rawRows[1].data.qty).toBe(12);
+    // An undo from the source's own side takes the edit back in the view too
+    src.undo();
+    expect(rowsOf(v)[1]['rec:2']).toBe(5);
+    v.destroy();
+  });
+
   it('allows an edit only where the source column does', async () => {
     const src = make();
     const v = createTransposedView(src, { labelColumn: 'name' });

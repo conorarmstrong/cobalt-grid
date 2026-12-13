@@ -354,6 +354,7 @@ export const deLazy: Readonly<Record<string, string>> = {
   chartAggMin: 'Minimum',
   chartAggMax: 'Maximum',
   chartTimeAxis: 'Zeitachse',
+  chartBins: 'Bins',
   chartCrossFilter: 'Klicken, um die Tabelle zu filtern',
   chartApply: 'Anwenden',
   chartAdd: 'Diagramm hinzufügen',

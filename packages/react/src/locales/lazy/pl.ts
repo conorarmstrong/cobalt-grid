@@ -354,6 +354,7 @@ export const plLazy: Readonly<Record<string, string>> = {
   chartAggMin: 'Minimum',
   chartAggMax: 'Maksimum',
   chartTimeAxis: 'Oś czasu',
+  chartBins: 'Bins',
   chartCrossFilter: 'Kliknij, aby filtrować siatkę',
   chartApply: 'Zastosuj',
   chartAdd: 'Dodaj wykres',

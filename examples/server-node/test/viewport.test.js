@@ -1,5 +1,6 @@
 import { after, before, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { WebSocket } from 'ws';
 import { start, set } from './helpers.js';
 
 let s;
@@ -111,5 +112,59 @@ describe('viewport', () => {
 
   test('a bad client id on changes is refused', async () => {
     assert.equal((await s.changes(0, '&clientId=bad id!')).status, 400);
+  });
+
+  describe('over the WebSocket', () => {
+    const open = async () => {
+      const ws = new WebSocket(`${s.base.replace('http', 'ws')}/tables/${T}/socket`, 'cobalt-grid.v1');
+      const got = [];
+      let wake = () => {};
+      ws.on('message', (d) => {
+        got.push(JSON.parse(d.toString()));
+        wake();
+      });
+      await new Promise((r) => ws.on('open', r));
+      const next = async (type) => {
+        for (let n = 0; n < 100; n += 1) {
+          const at = got.findIndex((m) => m.type === type || m.type === 'error');
+          if (at >= 0) return got.splice(at, 1)[0];
+          await new Promise((r) => {
+            wake = r;
+            setTimeout(r, 50);
+          });
+        }
+        throw new Error(`no ${type}`);
+      };
+      return { ws, next };
+    };
+
+    test('a viewport message is acknowledged, in order, and narrows later changes', async () => {
+      const S = await s.reset();
+      const { ws, next } = await open();
+      ws.send(JSON.stringify({ type: 'subscribe', table: T, clientId: 'ws-a', since: S }));
+      ws.send(JSON.stringify({ type: 'viewport', table: T, clientId: 'ws-a', window: win() }));
+      const ack = await next('viewportAck');
+      assert.equal(ack.type, 'viewportAck');
+      assert.equal(ack.clientId, 'ws-a');
+      assert.equal(ack.seq, S);
+      await s.mutate([set('r030', 'name', 'Far', 'ROW 030')], { clientId: 'other' });
+      const change = await next('change');
+      assert.deepEqual(change.entries, []);
+      ws.send(JSON.stringify({ type: 'viewport', table: T, clientId: 'ws-a', window: null }));
+      assert.equal((await next('viewportAck')).window, null);
+      ws.close();
+    });
+
+    test('a bad viewport message gets an error and keeps the socket', async () => {
+      await s.reset();
+      const { ws, next } = await open();
+      ws.send(JSON.stringify({ type: 'viewport', table: T, clientId: 'ws-a', window: win({ endRow: 0 }) }));
+      assert.equal((await next('viewportAck')).code, 'bad_request');
+      ws.send(JSON.stringify({ type: 'viewport', table: T, clientId: 'bad id!', window: null }));
+      assert.equal((await next('viewportAck')).code, 'bad_request');
+      ws.send(JSON.stringify({ type: 'viewport', table: T, clientId: 'ws-a', window: null }));
+      assert.equal((await next('viewportAck')).type, 'viewportAck');
+      ws.close();
+    });
   });
 });

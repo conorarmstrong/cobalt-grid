@@ -354,6 +354,7 @@ export const nlLazy: Readonly<Record<string, string>> = {
   chartAggMin: 'Minimum',
   chartAggMax: 'Maximum',
   chartTimeAxis: 'Tijdas',
+  chartBins: 'Bins',
   chartCrossFilter: 'Klik om het raster te filteren',
   chartApply: 'Toepassen',
   chartAdd: 'Grafiek toevoegen',

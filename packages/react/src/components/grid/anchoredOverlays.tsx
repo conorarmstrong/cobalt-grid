@@ -82,6 +82,35 @@ export function AnchoredOverlays<T>({ overlays, rows, columns }: { overlays: Gri
   // After every draw: sorting, filtering, resizing and moving columns all draw again
   useIsomorphicLayoutEffect(measure);
 
+  // An overlay that would leave the grid's viewport at an edge goes to the other side: below to above, above to below,
+  // and from the start of its cells to their end. It stays where it was when the other side has less room.
+  const [fits, setFits] = useState<Map<string, { flip: boolean; end: boolean }>>(new Map());
+  useIsomorphicLayoutEffect(() => {
+    const el = host.current;
+    const viewport = el?.parentElement;
+    if (!el || !viewport) return;
+    const scale = drawnScale(el);
+    const frame = el.getBoundingClientRect();
+    const v = viewport.getBoundingClientRect();
+    if (v.width === 0 || v.height === 0) return;
+    const [vTop, vBottom, vLeft, vRight] = [(v.top - frame.top) / scale, (v.bottom - frame.top) / scale, (v.left - frame.left) / scale, (v.right - frame.left) / scale];
+    const next = new Map<string, { flip: boolean; end: boolean }>();
+    for (const o of overlays) {
+      const p = places.get(o.id);
+      const placement = o.placement ?? 'cover';
+      const node = Array.from(el.children).find((c) => (c as HTMLElement).dataset.overlayId === o.id);
+      if (!p || !node || placement === 'cover') continue;
+      const size = node.getBoundingClientRect();
+      const [w, h] = [size.width / scale, size.height / scale];
+      const spaceBelow = vBottom - (p.top + p.height);
+      const spaceAbove = p.top - vTop;
+      const flip = placement === 'below' ? h > spaceBelow && spaceAbove > spaceBelow : h > spaceAbove && spaceBelow > spaceAbove;
+      const end = p.left + w > vRight && p.left + p.width - w >= vLeft;
+      if (flip || end) next.set(o.id, { flip, end });
+    }
+    setFits((prev) => (prev.size === next.size && [...next].every(([k, f]) => prev.get(k)?.flip === f.flip && prev.get(k)?.end === f.end) ? prev : next));
+  }, [overlays, places]);
+
   // A scroll moves the pinned columns and the header against the content
   useEffect(() => {
     const viewport = host.current?.parentElement;
@@ -112,12 +141,17 @@ export function AnchoredOverlays<T>({ overlays, rows, columns }: { overlays: Gri
         const p = places.get(o.id);
         if (!p) return null;
         const placement = o.placement ?? 'cover';
+        const fit = fits.get(o.id);
+        const above = (placement === 'above') !== (fit?.flip === true);
         const box: React.CSSProperties =
           placement === 'cover'
             ? { left: p.left, top: p.top, width: p.width, height: p.height }
-            : placement === 'below'
-              ? { left: p.left, top: p.top + p.height, minWidth: p.width }
-              : { left: p.left, top: p.top, minWidth: p.width, transform: 'translateY(-100%)' };
+            : {
+                left: fit?.end ? p.left + p.width : p.left,
+                top: above ? p.top : p.top + p.height,
+                minWidth: p.width,
+                ...(above || fit?.end ? { transform: `translate(${fit?.end ? '-100%' : '0'}, ${above ? '-100%' : '0'})` } : {}),
+              };
         return (
           <div
             key={o.id}

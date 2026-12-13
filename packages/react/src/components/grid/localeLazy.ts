@@ -354,6 +354,7 @@ export const LAZY_LOCALE_TEXT = {
   chartAggMin: 'Minimum',
   chartAggMax: 'Maximum',
   chartTimeAxis: 'Time axis',
+  chartBins: 'Bins',
   chartCrossFilter: 'Click to filter the grid',
   chartApply: 'Apply',
   chartAdd: 'Add chart',

@@ -31,7 +31,7 @@ export interface CobaltGridCardView<T = Record<string, unknown>> {
   titleColumn?: string;
   /** The columns shown on a card, in order. Default: every shown column except the title. */
   fields?: string[];
-  /** How many cards are drawn at first, and added by each press of the more button. Default 50. */
+  /** No longer used. The list draws only the cards in view, so there is no page of them. */
   pageSize?: number;
   /** Draws the inside of a card in place of the title and fields. The card keeps its own box, keys and selection. */
   renderCard?: (params: CardRenderParams<T>) => React.ReactNode;
@@ -179,7 +179,9 @@ export function attachViewModes(input: ViewModesInput, first: ViewModesOptions):
 }
 
 const CARD_BREAKPOINT = 600;
-const CARD_PAGE_SIZE = 50;
+/** The space between cards, and how many cards are drawn beyond the ones in view on each side */
+const CARD_GAP = 8;
+const CARD_OVERSCAN = 4;
 
 export interface CardListProps<T> {
   engine: GridEngine<T>;
@@ -196,9 +198,10 @@ export interface CardListProps<T> {
  */
 export function CardList<T>({ engine, state, options, selectable, t }: CardListProps<T>): React.ReactElement {
   const o: CobaltGridCardView<T> = typeof options === 'object' ? options : {};
-  const size = o.pageSize ?? CARD_PAGE_SIZE;
-  const [shown, setShown] = React.useState(size);
   const [current, setCurrent] = React.useState(0);
+  // Only the cards in view are drawn. The list is as tall as all of them, from the height of the ones drawn.
+  const [view, setView] = React.useState({ top: 0, height: 0 });
+  const [unit, setUnit] = React.useState(96 + CARD_GAP);
   const list = React.useRef<HTMLDivElement>(null);
   const rows = state.visibleRows.filter((r) => !r.kind || r.kind === 'data');
   const columns = state.visibleColumns.filter((c) => c.dataType !== 'actions' && c.dataType !== 'button');
@@ -206,12 +209,32 @@ export function CardList<T>({ engine, state, options, selectable, t }: CardListP
   const fieldCols = (o.fields ? o.fields.map((k) => columns.find((c) => c.key === k)).filter((c): c is ColumnDef<T> => Boolean(c)) : columns.filter((c) => c !== titleCol));
   const sortable = state.columns.filter((c) => c.sortable !== false && !state.hiddenColumns.has(c.key) && c.dataType !== 'actions' && c.dataType !== 'button');
   const sort = state.sortModel[0];
-  const drawn = Math.min(rows.length, shown);
-  const active = Math.min(current, Math.max(0, drawn - 1));
+  const first = Math.max(0, Math.min(rows.length - 1, Math.floor(view.top / unit)) - CARD_OVERSCAN);
+  const last = Math.min(rows.length, first + Math.ceil((view.height || 600) / unit) + 1 + CARD_OVERSCAN * 2);
+  const active = Math.min(current, Math.max(0, rows.length - 1));
 
-  const move = (to: number, all = false) => {
+  React.useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    if (el.clientHeight !== view.height) setView((v) => ({ ...v, height: el.clientHeight }));
+    const heights = [...el.querySelectorAll<HTMLElement>('.cg-card')].map((c) => c.offsetHeight).filter((h) => h > 0);
+    if (heights.length > 0) {
+      const next = Math.round(heights.reduce((a, b) => a + b, 0) / heights.length) + CARD_GAP;
+      if (Math.abs(next - unit) > 1) setUnit(next);
+    }
+    // After each draw that changes which cards are shown or how many there are
+  }, [view.height, unit, first, last, rows.length]);
+
+  const move = (to: number) => {
     const next = Math.max(0, Math.min(rows.length - 1, to));
-    if (next >= shown || all) setShown(Math.max(shown, next + 1));
+    const el = list.current;
+    if (el) {
+      // Scroll just far enough that the card is in view, so it is drawn
+      const y = next * unit;
+      const top = y < view.top ? y : y + unit > view.top + el.clientHeight ? y + unit - el.clientHeight : view.top;
+      el.scrollTop = top;
+      setView({ top, height: el.clientHeight });
+    }
     setCurrent(next);
     requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-card="${next}"]`)?.focus());
   };
@@ -223,7 +246,7 @@ export function CardList<T>({ engine, state, options, selectable, t }: CardListP
       ArrowDown: () => move(index + 1),
       ArrowUp: () => move(index - 1),
       Home: () => move(0),
-      End: () => move(rows.length - 1, true),
+      End: () => move(rows.length - 1),
       Enter: () => toggle(id),
       ' ': () => toggle(id),
     };
@@ -260,9 +283,19 @@ export function CardList<T>({ engine, state, options, selectable, t }: CardListP
           </button>
         )}
       </div>
-      <div ref={list} className="cg-cards-list" role="listbox" aria-label={t('rows')} aria-multiselectable={selectable || undefined} aria-rowcount={rows.length}>
+      <div
+        ref={list}
+        className="cg-cards-list"
+        role="listbox"
+        aria-label={t('rows')}
+        aria-multiselectable={selectable || undefined}
+        aria-rowcount={rows.length}
+        onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
+      >
         {rows.length === 0 && <div className="cg-cards-empty">{t('noRows')}</div>}
-        {rows.slice(0, drawn).map((row, i) => {
+        {first > 0 && <div aria-hidden="true" className="cg-cards-spacer" style={{ height: first * unit - CARD_GAP }} />}
+        {rows.slice(first, last).map((row, k) => {
+          const i = first + k;
           const selected = state.selectedRowIds.has(row.id);
           const title = titleCol ? engine.formatCellValue(row, titleCol.key) : '';
           const fields = fieldCols.map((column) => ({ column, text: engine.formatCellValue(row, column.key) }));
@@ -276,7 +309,7 @@ export function CardList<T>({ engine, state, options, selectable, t }: CardListP
               aria-selected={selectable ? selected : undefined}
               aria-posinset={i + 1}
               aria-setsize={rows.length}
-              tabIndex={i === active ? 0 : -1}
+              tabIndex={i === (active >= first && active < last ? active : first) ? 0 : -1}
               onFocus={() => setCurrent(i)}
               onClick={() => toggle(row.id)}
               onKeyDown={(e) => onKeyDown(e, i, row.id)}
@@ -299,11 +332,7 @@ export function CardList<T>({ engine, state, options, selectable, t }: CardListP
             </div>
           );
         })}
-        {drawn < rows.length && (
-          <button type="button" className="cg-btn cg-cards-more" onClick={() => setShown(shown + size)}>
-            {t('loadMore')}
-          </button>
-        )}
+        {last < rows.length && <div aria-hidden="true" className="cg-cards-spacer" style={{ height: (rows.length - last) * unit - CARD_GAP }} />}
       </div>
     </div>
   );

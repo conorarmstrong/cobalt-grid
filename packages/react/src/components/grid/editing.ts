@@ -9,7 +9,7 @@ import { parseEntryText } from '../../hooks/cellEditGate.js';
 import type { Translate } from './locale.js';
 import { editorsPart } from '../lazyParts.js';
 import { unreadableKey } from './richColumns.js';
-import { limitColumnNumber, type EditBlur, type EditEnterMoves, type EditTrigger } from './editOptions.js';
+import { canSpreadGroup, limitColumnNumber, type EditBlur, type EditEnterMoves, type EditTrigger } from './editOptions.js';
 
 export type { EditBlur, EditEnterMoves, EditTrigger } from './editOptions.js';
 
@@ -429,8 +429,9 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
         focusGrid();
         return;
       }
-      // A total edited on a group row is spread over the rows under it
-      if (row.kind === 'group') {
+      // A total edited on a group row, or an aggregated tree parent, is spread over the rows under it
+      const tree = engine.getState().treeData;
+      if (row.kind === 'group' || canSpreadGroup(col, row, false, tree.enabled && tree.aggregate === true)) {
         spread(rowIndex, colIndex, row, col, parse(row, col, value), move);
         return;
       }

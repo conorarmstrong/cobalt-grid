@@ -354,6 +354,7 @@ export const itLazy: Readonly<Record<string, string>> = {
   chartAggMin: 'Minimo',
   chartAggMax: 'Massimo',
   chartTimeAxis: 'Asse temporale',
+  chartBins: 'Bins',
   chartCrossFilter: 'Clicca per filtrare la griglia',
   chartApply: 'Applica',
   chartAdd: 'Aggiungi grafico',

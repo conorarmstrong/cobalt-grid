@@ -354,6 +354,7 @@ export const ptLazy: Readonly<Record<string, string>> = {
   chartAggMin: 'Mínimo',
   chartAggMax: 'Máximo',
   chartTimeAxis: 'Eixo de tempo',
+  chartBins: 'Bins',
   chartCrossFilter: 'Clique para filtrar a grade',
   chartApply: 'Aplicar',
   chartAdd: 'Adicionar gráfico',

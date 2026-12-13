@@ -77,12 +77,17 @@ export function createTransposedView<T = Record<string, unknown>>(source: GridEn
             const fieldKey = String(row.data[SOURCE_KEY]);
             const col = source.getColumn(fieldKey);
             const typed = typeof value === 'string' && col ? coercePastedValue(value, col) : value;
+            const before = source.getRowById(rec.id) ? source.getCellValue(source.getRowById(rec.id) as GridRow<T>, fieldKey) : undefined;
             writing = true;
             try {
               source.updateCell(rec.id, fieldKey, typed);
             } finally {
               writing = false;
             }
+            // The step is the source's own, so its undo takes it back. The view's history is left empty, and its undo is the source's.
+            const after = source.getRowById(rec.id) ? source.getCellValue(source.getRowById(rec.id) as GridRow<T>, fieldKey) : undefined;
+            if (!Object.is(before, after)) source.getHistory().push('Edit', [{ rowId: rec.id, colKey: fieldKey, before, after }]);
+            queueMicrotask(() => view.getHistory().clear());
             // The edit may have changed other cells, such as a total. They catch up once this write is done.
             queueMicrotask(sync);
             const src = source.getRowById(rec.id);
@@ -108,6 +113,10 @@ export function createTransposedView<T = Record<string, unknown>>(source: GridEn
     columns: buildColumns(),
     rows: buildRows(),
   });
+  view.canUndo = () => source.canUndo();
+  view.canRedo = () => source.canRedo();
+  view.undo = (isStale) => source.undo(isStale);
+  view.redo = (isStale) => source.redo(isStale);
   const shape = () => JSON.stringify([fieldsOf().map((c) => c.key), recordsOf().map((r, i) => [r.id, titleOf(r, i, fieldsOf())])]);
   let lastShape = shape();
   let lastRows = source.getState().rawRows;
