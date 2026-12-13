@@ -153,10 +153,10 @@ describe('@cobalt-grid/preact', () => {
       detail: ({ row }) => h('i', { class: 'more' }, String(row.data.name)),
     });
     await ready();
-    await vi.waitFor(() => expect(el(t).shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('Widgets'));
-    (el(t).shadowRoot?.querySelector('.body .row .tog') as HTMLElement).click();
-    await vi.waitFor(() => expect(el(t).shadowRoot?.querySelector('.row.detail i.more')?.textContent).toBe('Widgets'));
-    expect(el(t).shadowRoot?.querySelector('.cell[data-ci="1"]')?.textContent).toBe('4');
+    await vi.waitFor(() => expect(el(t).shadowRoot?.querySelector('.cg-cell[data-ci="0"] b.pill')?.textContent).toBe('Widgets'));
+    (el(t).shadowRoot?.querySelector('.cg-body .cg-row .cg-expand-btn') as HTMLElement).click();
+    await vi.waitFor(() => expect(el(t).shadowRoot?.querySelector('.cg-row-detail i.more')?.textContent).toBe('Widgets'));
+    expect(el(t).shadowRoot?.querySelector('.cg-cell[data-ci="1"]')?.textContent).toBe('4');
   });
 
   it('draws a changed cell component in mounted cells and clears the detail panel when detail is removed', async () => {
@@ -171,9 +171,9 @@ describe('@cobalt-grid/preact', () => {
     const t = target();
     act(() => render(h(CobaltGrid, props('A ', true)), t));
     await ready();
-    await vi.waitFor(() => expect(el(t).shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('A Widgets'));
+    await vi.waitFor(() => expect(el(t).shadowRoot?.querySelector('.cg-cell[data-ci="0"] b.pill')?.textContent).toBe('A Widgets'));
     act(() => render(h(CobaltGrid, props('B ', true)), t));
-    await vi.waitFor(() => expect(el(t).shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('B Widgets'));
+    await vi.waitFor(() => expect(el(t).shadowRoot?.querySelector('.cg-cell[data-ci="0"] b.pill')?.textContent).toBe('B Widgets'));
     expect((el(t) as GridEl & { renderDetailRow: unknown }).renderDetailRow).not.toBeNull();
     act(() => render(h(CobaltGrid, props('B ', false)), t));
     await vi.waitFor(() => expect((el(t) as GridEl & { renderDetailRow: unknown }).renderDetailRow).toBeNull());

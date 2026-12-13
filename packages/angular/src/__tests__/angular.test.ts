@@ -129,14 +129,15 @@ describe('@cobalt-grid/angular', () => {
     (el.shadowRoot!.querySelector('[role="columnheader"]') as HTMLElement).click();
     expect(host.sorts).toHaveLength(1);
     expect(host.sorts[0].sortModel).toHaveLength(1);
-    (el.shadowRoot!.querySelector('.body [role="gridcell"]') as HTMLElement).click();
+    (el.shadowRoot!.querySelector('.cg-body [role="gridcell"]') as HTMLElement).click();
     expect(host.clicks[0].rowId).toBe(2);
   });
 
   it('supports [(rows)] without resetting the grid', async () => {
     const { fixture, el, host } = await mountHost();
-    const cells = el.shadowRoot!.querySelectorAll('.body [role="gridcell"]');
-    cells[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    // The cells a template draws come after the plain ones in the row, so the first column is asked for by its index
+    const first = await vi.waitFor(() => el.shadowRoot!.querySelector('.cg-body [data-ri="0"] [data-ci="0"]')!);
+    first.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     const input = el.shadowRoot!.querySelector('.cell-input') as HTMLInputElement;
     input.value = 'Sprockets';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
@@ -150,10 +151,10 @@ describe('@cobalt-grid/angular', () => {
 
   it('draws cell and detail templates into the element', async () => {
     const { el } = await mountHost();
-    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('Widgets'));
-    (el.shadowRoot?.querySelector('.body .row .tog') as HTMLElement).click();
-    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('.row.detail i.more')?.textContent).toBe('Widgets'));
-    expect(el.shadowRoot?.querySelector('.cell[data-ci="1"]')?.textContent).toBe('4');
+    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('.cg-cell[data-ci="0"] b.pill')?.textContent).toBe('Widgets'));
+    (el.shadowRoot?.querySelector('.cg-body .cg-row .cg-expand-btn') as HTMLElement).click();
+    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('.cg-row-detail i.more')?.textContent).toBe('Widgets'));
+    expect(el.shadowRoot?.querySelector('.cg-cell[data-ci="1"]')?.textContent).toBe('4');
   });
 
   it('gives the component the element methods', async () => {

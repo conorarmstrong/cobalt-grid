@@ -12,11 +12,6 @@ const NOTICE_MS = 8000;
 
 /** Styles for the parts in this file. The menus and the formula bar bring their own with them. */
 export const EDIT_CSS = `
-.rs{position:sticky;inset-inline-start:0;flex:none;width:${ROW_SELECT_WIDTH}px;display:flex;align-items:center;justify-content:center;z-index:4;background:var(--cg-pinned-bg);border-inline-end:1px solid var(--cg-border)}
-.wrap.rsel .pl{inset-inline-start:${ROW_SELECT_WIDTH}px}
-.rs input{margin:0}
-.row[aria-selected=true]{background:var(--cg-row-selected)}
-.fill{position:absolute;inset-inline-end:0;bottom:0;width:8px;height:8px;background:var(--cg-accent);border:1px solid var(--cg-bg);cursor:crosshair;z-index:2}
 .notice{position:absolute;inset-inline-end:12px;bottom:12px;z-index:30;display:flex;align-items:flex-start;gap:8px;max-width:min(420px,calc(100% - 24px));padding:8px 8px 8px 12px;color:var(--cg-text);background:var(--cg-surface-elevated);border:1px solid var(--cg-border-strong);border-inline-start:3px solid var(--cg-warning);border-radius:var(--cg-radius-sm);box-shadow:var(--cg-shadow);user-select:text}
 .notice[hidden]{display:none}
 .notice span{flex:1;min-width:0}
@@ -36,10 +31,6 @@ export interface UiHost<T extends Record<string, unknown>> {
   viewport: HTMLElement;
   header: HTMLElement;
   body: HTMLElement;
-  /** The pinned rows above and below the body */
-  pinned(): HTMLElement[];
-  /** True while the shared view draws the grid, which draws the row boxes and the fill handle itself */
-  shared(): boolean;
   /** The toolbar group that holds the buttons */
   actions: HTMLElement;
   /** The CSV, Excel and PDF buttons, which the export menu replaces */
@@ -75,7 +66,6 @@ export class EditUi<T extends Record<string, unknown>> {
   #noticeText: HTMLSpanElement;
   #noticeClose: HTMLButtonElement;
   #noticeTimer: ReturnType<typeof setTimeout> | null = null;
-  #fillEl: HTMLDivElement;
   #fillSource: CellRange | null = null;
   #lastIndex: number | null = null;
   #checks = false;
@@ -106,7 +96,6 @@ export class EditUi<T extends Record<string, unknown>> {
     this.#noticeEl.append(this.#noticeText, this.#noticeClose);
     h.wrap.appendChild(this.#noticeEl);
 
-    this.#fillEl = el('div', 'fill', { 'data-fill': '', 'aria-hidden': 'true' });
 
     const handlers: ClipboardKeyHandlers = {
       onFail: () => this.notify(ctx.t('clipboardFailed')),
@@ -173,20 +162,11 @@ export class EditUi<T extends Record<string, unknown>> {
     return this.#h.host.hasAttribute('row-selection') ? ROW_SELECT_WIDTH : 0;
   }
 
-  /** Called after the rows are drawn. */
+  /** Called after the rows are drawn. The view draws the row boxes and the fill handle. */
   public paint(state: GridState<T>): void {
-    const { host, wrap, body } = this.#h;
-    const on = host.hasAttribute('row-selection');
-    if (on !== this.#checks) {
-      this.#checks = on;
-      wrap.classList.toggle('rsel', on);
-    }
-    if (this.#h.shared()) {
-      this.#syncSelected(state, on);
-      return;
-    }
-    this.#syncChecks(state, on, body);
-    this.#syncFill(state);
+    const on = this.#h.host.hasAttribute('row-selection');
+    this.#checks = on;
+    this.#selectedSpan.textContent = on && state.selectedRowIds.size > 0 ? `${this.#h.ctx.t('selected')}: ${this.#h.ctx.num(state.selectedRowIds.size)}` : '';
   }
 
   /** Whether the fill handle is on: the view draws it, at the end of the range */
@@ -194,83 +174,8 @@ export class EditUi<T extends Record<string, unknown>> {
     return this.#fillOn();
   }
 
-  #syncSelected(state: GridState<T>, on: boolean): void {
-    this.#selectedSpan.textContent = on && state.selectedRowIds.size > 0 ? `${this.#h.ctx.t('selected')}: ${this.#h.ctx.num(state.selectedRowIds.size)}` : '';
-  }
-
-  #syncChecks(state: GridState<T>, on: boolean, body: HTMLElement): void {
-    const t = this.#h.ctx.t;
-    const lead = (row: Element, make: () => HTMLElement): HTMLElement | null => {
-      const have = (Array.from(row.children).find((n) => n.classList.contains('rs')) as HTMLElement | undefined) ?? null;
-      if (!on) {
-        have?.remove();
-        return null;
-      }
-      if (have) {
-        // A row reused for a group has its label put in front
-        if (row.firstChild !== have) row.insertBefore(have, row.firstChild);
-        return have;
-      }
-      const node = make();
-      row.insertBefore(node, row.firstChild);
-      return node;
-    };
-    for (const rowEl of Array.from(body.querySelectorAll<HTMLElement>('.row[data-ri]'))) {
-      const ri = Number(rowEl.dataset.ri);
-      const row = state.visibleRows[ri];
-      // A detail panel is as wide as the view, and has no room for one
-      if (rowEl.classList.contains('detail')) {
-        rowEl.querySelector(':scope > .rs')?.remove();
-        rowEl.removeAttribute('aria-selected');
-        continue;
-      }
-      const cell = lead(rowEl, () => el('div', 'rs', { role: 'gridcell' }));
-      if (!cell) {
-        rowEl.removeAttribute('aria-selected');
-        continue;
-      }
-      const selectable = isSelectable(row) && row?.kind !== 'loading';
-      let box = cell.querySelector('input');
-      if (selectable && !box) {
-        box = el('input', undefined, { type: 'checkbox', tabindex: '-1' });
-        cell.appendChild(box);
-      } else if (!selectable && box) {
-        box.remove();
-        box = null;
-      }
-      const picked = selectable && state.selectedRowIds.has(row.id);
-      if (box) {
-        box.checked = picked;
-        box.setAttribute('aria-label', t('selectRow'));
-      }
-      if (picked) rowEl.setAttribute('aria-selected', 'true');
-      else rowEl.removeAttribute('aria-selected');
-    }
-    // Pinned rows have nothing to tick, but their columns start where the others do
-    for (const part of this.#h.pinned()) {
-      for (const rowEl of Array.from(part.querySelectorAll('.row'))) lead(rowEl, () => el('div', 'rs', { role: 'presentation' }));
-    }
-    this.#syncSelected(state, on);
-  }
-
   #fillOn(): boolean {
     return !this.#h.host.hasAttribute('no-fill-handle') && this.#h.anyEditable();
-  }
-
-  #syncFill(state: GridState<T>): void {
-    const range = state.selectionRanges.at(-1);
-    const cell = range && this.#fillOn() && !this.#h.isEditing() && (!state.serverSide.enabled || state.serverSide.editable) ? this.#cellAt(range) : null;
-    if (!cell) {
-      this.#fillEl.remove();
-      return;
-    }
-    if (this.#fillEl.parentElement !== cell) cell.appendChild(this.#fillEl);
-  }
-
-  /** The last cell of a range, which carries the fill handle */
-  #cellAt(range: CellRange): HTMLElement | null {
-    const n = normalizeRect(range);
-    return this.#h.getCellEl(n.r1, n.c1);
   }
 
   /** Buttons that depend on what can be done now, and on attributes */
@@ -300,9 +205,8 @@ export class EditUi<T extends Record<string, unknown>> {
 
   #onCheckClick(e: MouseEvent): void {
     const target = e.target instanceof Element ? e.target : null;
-    const shared = this.#h.shared();
-    const box = target?.closest(shared ? '[data-cg-part="rowSelect"]' : '.row .rs input');
-    const rowEl = box?.closest<HTMLElement>(shared ? '.cg-row[data-ri]' : '.row[data-ri]');
+    const box = target?.closest('[data-cg-part="rowSelect"]');
+    const rowEl = box?.closest<HTMLElement>('.cg-row[data-ri]');
     if (!box || !rowEl) return;
     const { engine } = this.#h.ctx;
     const s = engine.getState();
@@ -348,14 +252,13 @@ export class EditUi<T extends Record<string, unknown>> {
 
   #hit(target: EventTarget | null): { ri: number; ci: number } | null {
     if (!(target instanceof Element)) return null;
-    const shared = this.#h.shared();
-    const cell = target.closest<HTMLElement>(shared ? '[data-ci]' : '.cell[data-ci]');
-    const row = target.closest<HTMLElement>(shared ? '.cg-row[data-ri]' : '.row[data-ri]');
+    const cell = target.closest<HTMLElement>('[data-ci]');
+    const row = target.closest<HTMLElement>('.cg-row[data-ri]');
     return cell && row ? { ri: Number(row.dataset.ri), ci: Number(cell.dataset.ci) } : null;
   }
 
   #onFillDown(e: MouseEvent): void {
-    if (e.button !== 0 || !(e.target instanceof Element) || !e.target.closest(this.#h.shared() ? '.cg-fill-handle' : '.fill')) return;
+    if (e.button !== 0 || !(e.target instanceof Element) || !e.target.closest('.cg-fill-handle')) return;
     const range = this.#h.ctx.engine.getState().selectionRanges.at(-1);
     if (!range) return;
     e.preventDefault();

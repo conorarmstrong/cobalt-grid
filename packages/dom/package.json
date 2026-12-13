@@ -49,6 +49,10 @@
       "types": "./dist/body-css.d.ts",
       "import": "./dist/body-css.js"
     },
+    "./feature-css": {
+      "types": "./dist/feature-css.d.ts",
+      "import": "./dist/feature-css.js"
+    },
     "./header-css": {
       "types": "./dist/header-css.d.ts",
       "import": "./dist/header-css.js"
@@ -112,7 +116,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "node scripts/header-css.mjs && node scripts/body-css.mjs && tsc -p tsconfig.json",
+    "build": "node scripts/header-css.mjs && node scripts/body-css.mjs && node scripts/feature-css.mjs && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.testing.json"
   },
   "dependencies": {

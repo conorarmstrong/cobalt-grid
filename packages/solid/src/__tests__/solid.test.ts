@@ -165,10 +165,10 @@ describe('@cobalt-grid/solid', () => {
       },
     });
     await ready();
-    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('Widgets'));
-    (el().shadowRoot?.querySelector('.body .row .tog') as HTMLElement).click();
-    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.row.detail i.more')?.textContent).toBe('Widgets'));
-    expect(el().shadowRoot?.querySelector('.cell[data-ci="1"]')?.textContent).toBe('4');
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cg-cell[data-ci="0"] b.pill')?.textContent).toBe('Widgets'));
+    (el().shadowRoot?.querySelector('.cg-body .cg-row .cg-expand-btn') as HTMLElement).click();
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cg-row-detail i.more')?.textContent).toBe('Widgets'));
+    expect(el().shadowRoot?.querySelector('.cg-cell[data-ci="1"]')?.textContent).toBe('4');
   });
 
   it('draws a changed cell component in mounted cells and clears the detail panel when detail is removed', async () => {
@@ -193,9 +193,9 @@ describe('@cobalt-grid/solid', () => {
       },
     });
     await ready();
-    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('A Widgets'));
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cg-cell[data-ci="0"] b.pill')?.textContent).toBe('A Widgets'));
     setTag('B ');
-    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('B Widgets'));
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cg-cell[data-ci="0"] b.pill')?.textContent).toBe('B Widgets'));
     expect((el() as GridEl & { renderDetailRow: unknown }).renderDetailRow).not.toBeNull();
     setDetail(undefined);
     await vi.waitFor(() => expect((el() as GridEl & { renderDetailRow: unknown }).renderDetailRow).toBeNull());

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { serveElementPage } from './element-fixture';
-import { S, O } from './element-selectors';
+import { S } from './element-selectors';
 
 /**
  * Runs the <cobalt-grid> bundle in a plain HTML page. The page and the bundle are served
@@ -16,14 +16,14 @@ async function openPlain(page: Page, query = ''): Promise<void> {
   await serveElementPage(page, '**/wc/**', readFileSync(PAGE));
   await page.goto(`/wc/index.html${query}`);
   await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true);
-  await page.locator(`cobalt-grid ${O.body} ${O.row}[data-ri]`).first().waitFor();
+  await page.locator(`cobalt-grid ${S.body} ${S.row}[data-ri]`).first().waitFor();
 }
 
-const viewport = (page: Page): Locator => page.locator(`cobalt-grid ${O.viewport}`);
+const viewport = (page: Page): Locator => page.locator(`cobalt-grid ${S.viewport}`);
 const cell = (page: Page, ri: number, ci: number): Locator =>
-  page.locator(`cobalt-grid ${O.row}[data-ri="${ri}"] ${O.cell}[data-ci="${ci}"]`);
+  page.locator(`cobalt-grid ${S.row}[data-ri="${ri}"] ${S.cell}[data-ci="${ci}"]`);
 const rowIndexes = (page: Page): Promise<number[]> =>
-  page.locator(`cobalt-grid ${O.body} ${O.row}[data-ri]`).evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-ri'))).sort((a, b) => a - b));
+  page.locator(`cobalt-grid ${S.body} ${S.row}[data-ri]`).evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-ri'))).sort((a, b) => a - b));
 const header = (page: Page, key: string): Locator => page.locator(`cobalt-grid ${S.headerRow}:first-child [data-col-key="${key}"]`);
 
 async function scrollTo(page: Page, pos: { top?: number; left?: number }): Promise<void> {
@@ -47,19 +47,19 @@ test.describe('custom element in a plain HTML page', () => {
     await expect(page.locator('cobalt-grid [role="grid"]')).toHaveAttribute('aria-rowcount', '100001');
     await expect(cell(page, 0, 1)).toHaveText('Item 1');
 
-    const before = await page.locator(`cobalt-grid ${O.body} ${O.row}`).elementHandles();
+    const before = await page.locator(`cobalt-grid ${S.body} ${S.row}`).elementHandles();
     await scrollTo(page, { top: 36 * 60_000 });
     const idx2 = await rowIndexes(page);
     expect(idx2[0]).toBeGreaterThan(59_900);
     expect(idx2.length).toBeLessThan(40);
     await expect(cell(page, 60_010, 1)).toHaveText('Item 60011');
-    expect(await page.locator(`cobalt-grid ${O.body} ${O.row}`).count()).toBeLessThan(40);
+    expect(await page.locator(`cobalt-grid ${S.body} ${S.row}`).count()).toBeLessThan(40);
     expect(before.length).toBeGreaterThan(0);
   });
 
   test('scrolls a million rows through a capped canvas', async ({ page }) => {
     await openPlain(page, '?rows=1000000&cols=10');
-    const canvas = await page.locator(`cobalt-grid ${O.body}`).evaluate((el) => el.getBoundingClientRect().height);
+    const canvas = await page.locator(`cobalt-grid ${S.body}`).evaluate((el) => el.getBoundingClientRect().height);
     expect(canvas).toBe(10_000_000);
     await scrollTo(page, { top: 10_000_000 });
     const idx = await rowIndexes(page);
@@ -213,7 +213,7 @@ test.describe('custom element in a plain HTML page', () => {
     await expect(cell(page, 3, 2)).toHaveClass(/active/);
     await page.keyboard.press('Shift+ArrowDown');
     await page.keyboard.press('Shift+ArrowRight');
-    await expect(page.locator(`cobalt-grid ${O.cell}${O.selected}`)).toHaveCount(4);
+    await expect(page.locator(`cobalt-grid ${S.cell}${S.selected}`)).toHaveCount(4);
     await page.keyboard.press('ControlOrMeta+c');
     const copied = await page.evaluate(() => (window as unknown as { __copied: Array<{ text: string }> }).__copied);
     expect(copied).toHaveLength(1);
@@ -259,7 +259,7 @@ test.describe('custom element in a plain HTML page', () => {
     expect(seen.get('high-contrast')).toBe('rgb(0, 0, 0)');
     expect(new Set(seen.values()).size).toBeGreaterThanOrEqual(5);
     await page.evaluate(() => document.getElementById('grid')!.setAttribute('theme', 'compact-terminal'));
-    await expect.poll(() => page.locator(`cobalt-grid ${O.row}`).first().evaluate((el) => el.getBoundingClientRect().height)).toBe(28);
+    await expect.poll(() => page.locator(`cobalt-grid ${S.row}`).first().evaluate((el) => el.getBoundingClientRect().height)).toBe(28);
   });
 
   test('existing table hydration still works in the bundle', async ({ page }) => {

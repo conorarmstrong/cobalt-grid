@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CobaltGridElement } from '../index';
-import { O, S } from '../../../../e2e/element-selectors';
+import { S } from '../../../../e2e/element-selectors';
 
 type Row = Record<string, unknown>;
 let tag = 0;
@@ -12,7 +12,9 @@ async function fresh(withParts: boolean) {
   const lib = await import('../index');
   if (withParts) {
     await import('@cobalt-grid/dom/late-all');
-    await (await import('../parts')).oldBodyPart.load();
+    const parts = await import('../parts');
+    await parts.rowFeaturesPart.load();
+    await parts.cellFeaturesPart.load();
   }
   const name = `shared-view-${tag++}`;
   customElements.define(name, class extends lib.CobaltGridElement {});
@@ -38,21 +40,31 @@ describe('the element drawn by the shared view', () => {
     expect(q(el, `${S.body} ${S.row}[data-ri="0"] ${S.cell}`)?.textContent).toBe('one');
     expect(q(el, S.viewport)?.getAttribute('role')).toBe('grid');
     expect(q(el, '.grid')?.getAttribute('role')).toBe('presentation');
-    expect(q(el, O.body)).toBeNull();
   });
 
-  it('gives the viewport to the element body for a grid the view cannot draw, and takes it back', async () => {
+  it('draws group rows with the same view, and plain rows again when the grouping goes', async () => {
     const el = await fresh(true);
     el.columns = [{ key: 'team', title: 'Team' }, { key: 'name', title: 'Name' }];
     el.rows = rows;
     expect(q(el, S.body)).not.toBeNull();
     el.gridEngine.setGrouping({ columns: ['team'], defaultExpanded: true });
-    expect(q(el, S.body)).toBeNull();
-    expect(q(el, `${O.body} ${O.row}${O.groupRow}`)).not.toBeNull();
-    expect(q(el, '.grid')?.getAttribute('role')).toBe('grid');
+    expect(q(el, `${S.body} ${S.row}${S.groupRow}`)).not.toBeNull();
+    // A grouped grid is a tree grid, as in the React grid
+    expect(q(el, S.viewport)?.getAttribute('role')).toBe('treegrid');
     el.gridEngine.setGrouping({ columns: [], defaultExpanded: true });
+    expect(q(el, `${S.body} ${S.row}${S.groupRow}`)).toBeNull();
     expect(q(el, `${S.body} ${S.row}[data-ri="0"]`)).not.toBeNull();
-    expect(q(el, S.viewport)?.getAttribute('role')).toBe('grid');
+  });
+
+  it('loads the code of a feature when a grid first uses it, and draws the grid once it is in', async () => {
+    const el = await fresh(false);
+    el.columns = [{ key: 'team', title: 'Team' }, { key: 'name', title: 'Name' }];
+    el.rows = rows;
+    expect(q(el, `${S.row}[data-ri="0"]`)).not.toBeNull();
+    el.gridEngine.setGrouping({ columns: ['team'], defaultExpanded: true });
+    await vi.waitFor(() => expect(q(el, `${S.row}${S.groupRow}`)).not.toBeNull());
+    // No data row was drawn as a group in the meantime: a group row has the group's label
+    expect(q(el, `${S.row}${S.groupRow} ${S.groupOverlay}`)?.textContent).toContain('A');
   });
 
   it('draws plain text in the turn it is asked for, with no part of the view loaded, and boxes when the model path is in', async () => {

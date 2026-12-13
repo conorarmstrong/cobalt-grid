@@ -14,15 +14,16 @@ if (/packages\/(react|web-components|vue)\//.test(file)) {
 }
 if (/packages\/(web-components|dom|react|vue|lit|svelte|solid|preact|angular)\//.test(file)) {
   // The interactive header of the element is its own download. The names draw without it, but the tests click and drag, so it is in first.
-  const { headerPart, menuPart, oldBodyPart, pagerPart, selectionPart, toolsPart } = await import('./packages/web-components/src/parts');
+  const { cellFeaturesPart, headerPart, menuPart, pagerPart, rowFeaturesPart, selectionPart, toolsPart } = await import('./packages/web-components/src/parts');
   await headerPart.load();
   // The menus and the pagination bar are downloads too, loaded at first use. The tests open them in the same turn.
   await menuPart.load();
   await pagerPart.load();
   await selectionPart.load();
   await toolsPart.load();
-  // The element's own body, for the grids the shared view cannot draw yet, is a download too
-  await oldBodyPart.load();
+  // The features of the shared view that the element draws a grid with are downloads too
+  await rowFeaturesPart.load();
+  await cellFeaturesPart.load();
   // The shared view's own parts (the model path, the pinned rows and the rest) load at first use too, and a test reads the rows in the same turn
   await import('@cobalt-grid/dom/late-all');
 }

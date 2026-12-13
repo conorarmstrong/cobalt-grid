@@ -42,6 +42,8 @@ export interface HeaderNavHooks<T> {
   changed(): void;
   idOf(level: Level, colIndex: number): string;
   byId(id: string): HTMLElement | null;
+  /** True for the element that holds the focus while the body has it */
+  isGrid(target: EventTarget | null): boolean;
 }
 
 /**
@@ -103,7 +105,8 @@ export class HeaderNav<T extends Record<string, unknown>> {
     if (!layout || layout.columns.length === 0) return false;
     const key = e.key;
 
-    if (e.target !== e.currentTarget) {
+    // A key from inside the grid, such as a floating filter, is not the grid's own. The grid's own come from the viewport, which has the focus.
+    if (e.target !== e.currentTarget && !this.#hooks.isGrid(e.target)) {
       // Escape inside a floating filter input returns focus to its cell
       const cell = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-filter-col]') : null;
       if (key === 'Escape' && cell?.dataset.filterCol) {

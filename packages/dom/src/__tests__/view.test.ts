@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { createGridView } from '../view.js';
-import type { GridViewInput } from '../contracts/view.js';
+import { Dirty, type GridViewInput } from '../contracts/view.js';
+import type { RenderFeature } from '../contracts/feature.js';
 import type { SlotRow } from '../contracts/slots.js';
 import { defaultViewOptions, fakeEngine, recordingSlots, testEnv } from '../testing/index.js';
 
@@ -207,6 +208,34 @@ describe('createGridView', () => {
     expect(row.querySelector(':scope > .cg-row-slots-pinned')).not.toBeNull();
     const centre = row.querySelector<HTMLElement>(':scope > .cg-center')!;
     expect(centre.style.order).toBe('1');
+  });
+
+  it('installs a feature added with update, and not before', () => {
+    const wrap: RenderFeature<Rec> = { id: 'tagAll', part: 'tagAll', cssParts: [], needed: () => true, deps: Dirty.DATA, install: () => ({ cellModel: (m) => (m.cls.push('late-tag'), 'x') }) };
+    const { host, view } = mount();
+    expect(host.querySelector('.late-tag')).toBeNull();
+    view.update({ features: [wrap] });
+    view.flush();
+    expect(host.querySelector('.late-tag')).not.toBeNull();
+  });
+
+  it('keeps the first row of a cell that spans rows drawn while the cell is in view', async () => {
+    const { spans } = await import('../features/spans.js');
+    const covered = (ri: number, ci: number) => (ci === 0 ? (ri === 0 ? { colSpan: 1, rowSpan: 50, covered: false } : ri < 50 ? { colSpan: 1, rowSpan: 1, covered: true } : undefined) : undefined);
+    const m = mount({ options: { spans: { get: covered, maxColSpan: 1 } }, input: { features: [spans as never] } });
+    m.host.scrollTop = 36 * 40;
+    m.view.dispatch('scroll', new Event('scroll'));
+    m.env.tick();
+    m.view.flush();
+    const drawn = rowEls(m.host).map((r) => Number(r.getAttribute('data-ri')));
+    expect(drawn).toContain(0);
+    expect(Math.max(...drawn)).toBeGreaterThan(40);
+    // Scrolled past the end of the span, the first row goes
+    m.host.scrollTop = 36 * 60;
+    m.view.dispatch('scroll', new Event('scroll'));
+    m.env.tick();
+    m.view.flush();
+    expect(rowEls(m.host).map((r) => Number(r.getAttribute('data-ri')))).not.toContain(0);
   });
 
   it('detaches every slot row on destroy, and a second destroy does nothing', () => {

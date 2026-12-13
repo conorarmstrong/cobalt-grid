@@ -14,6 +14,7 @@ export const wrapText: RenderFeature<never> = {
   needed: (_options, state) => state.visibleColumns.some((c) => isWrapColumn(c)),
   install(): FeatureHooks<never> {
     return {
+      columns: (col) => isWrapColumn(col),
       cellModel(m, p) {
         if (!isWrapColumn(p.column)) return '';
         m.cls.push('cg-cell-wrap');

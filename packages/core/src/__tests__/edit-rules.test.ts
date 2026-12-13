@@ -11,6 +11,16 @@ const key = (k: string, extra: Partial<Parameters<typeof toKeyDesc>[0]> = {}): K
   toKeyDesc({ key: k, code: '', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, repeat: false, ...extra }, false, false, 'body');
 
 describe('editStartFor', () => {
+  it('does not start an edit for Enter or F2 with a modifier held', () => {
+    expect(editStartFor({ ...key('Enter'), ctrl: true }, true)).toBeNull();
+    expect(editStartFor({ ...key('Enter'), alt: true }, true)).toBeNull();
+    expect(editStartFor({ ...key('F2'), meta: true }, true)).toBeNull();
+    expect(editStartFor({ ...key('Enter'), shift: true }, true)).toEqual({ kind: 'enter' });
+  });
+  it('starts an edit for a character outside the basic plane', () => {
+    expect(editStartFor(key('😀'), true)).toEqual({ kind: 'key', text: '😀' });
+    expect(editStartFor(key('𠀋'), true)).toEqual({ kind: 'key', text: '𠀋' });
+  });
   it('starts on a printable key, F2 and Enter', () => {
     expect(editStartFor(key('a'), true)).toEqual({ kind: 'key', text: 'a' });
     expect(editStartFor(key('F2'), true)).toEqual({ kind: 'f2' });

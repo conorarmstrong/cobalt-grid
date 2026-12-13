@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 import { parseFloatingFilter } from '../filters';
-import { S, O } from '../../../../e2e/element-selectors';
+import { S } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();
 
@@ -772,14 +772,14 @@ describe('grouping', () => {
     ];
     sizeViewport(el, 800, 300);
     el.gridEngine.setGrouping({ columns: ['team'], defaultExpanded: true });
-    const groups = qa(el, `${O.row}${S.groupRow}`);
+    const groups = qa(el, `${S.row}${S.groupRow}`);
     expect(groups.length).toBe(2);
     expect(groups[0].getAttribute('aria-expanded')).toBe('true');
-    const oldRows = () => qa(el, `${O.body} ${O.row}`);
+    const oldRows = () => qa(el, `${S.body} ${S.row}`);
     const before = oldRows().length;
     (groups[0].querySelector(`${S.toggle}`) as HTMLElement).click();
     expect(oldRows().length).toBe(before - 2);
-    expect(qa(el, `${O.row}${S.groupRow}`)[0].getAttribute('aria-expanded')).toBe('false');
+    expect(qa(el, `${S.row}${S.groupRow}`)[0].getAttribute('aria-expanded')).toBe('false');
   });
 
   it('raises cobalt-group-close and cobalt-group-open with the key and level', () => {
@@ -798,7 +798,7 @@ describe('grouping', () => {
     for (const type of ['cobalt-group-close', 'cobalt-group-open']) {
       el.addEventListener(type, (e) => seen.push([type, (e as CustomEvent).detail]));
     }
-    const toggle = () => (qa(el, `${O.row}${S.groupRow}`)[0].querySelector(`${S.toggle}`) as HTMLElement).click();
+    const toggle = () => (qa(el, `${S.row}${S.groupRow}`)[0].querySelector(`${S.toggle}`) as HTMLElement).click();
     toggle();
     toggle();
     expect(seen).toEqual([
@@ -972,11 +972,10 @@ describe('the checkbox column', () => {
       el.engine.setPinnedTopRows([{ id: 'p', g: 'p', n: 0 }]);
       el.engine.setGrouping({ columns: ['g'] });
       await tick(20);
-      for (const row of qa(el, `${O.body} ${O.row}, ${O.pinnedBody} ${O.row}`)) {
-        expect(row.querySelectorAll(`:scope > ${O.rowSelect}`)).toHaveLength(1);
-        expect(row.firstElementChild!.className).toBe('rs');
+      for (const row of qa(el, `${S.body} ${S.row}, ${S.pinnedBody} ${S.row}`)) {
+        expect(row.querySelectorAll(`:scope > ${S.rowSelect}`)).toHaveLength(1);
       }
-      expect(qa(el, `${O.pinnedBody} ${O.rowSelect}`).length).toBeGreaterThan(0);
+      expect(qa(el, `${S.pinnedBody} ${S.rowSelect}`).length).toBeGreaterThan(0);
     });
   });
 
@@ -985,7 +984,7 @@ describe('the checkbox column', () => {
     el.autoMergeColumns = ['g'];
     el.columns = columns;
     el.rows = Array.from({ length: 300 }, (_, i) => ({ id: i, g: 'same', n: i }));
-    const vp = el.shadowRoot!.querySelector(`${O.viewport}`) as HTMLElement;
+    const vp = el.shadowRoot!.querySelector(`${S.viewport}`) as HTMLElement;
     Object.defineProperty(vp, 'clientWidth', { value: 600 });
     Object.defineProperty(vp, 'clientHeight', { value: 300 });
     let top = 0;
@@ -993,7 +992,7 @@ describe('the checkbox column', () => {
     top = 4000;
     vp.dispatchEvent(new Event('scroll'));
     await tick(20);
-    const rows = qa(el, `${O.body} ${O.row}`).map((r) => Number(r.dataset.ri));
+    const rows = qa(el, `${S.body} ${S.row}`).map((r) => Number(r.dataset.ri)).sort((a, b) => a - b);
     expect(rows[0]).toBe(0);
     expect(rows[1]).toBeGreaterThan(50);
     expect(rows.length).toBeLessThan(60);

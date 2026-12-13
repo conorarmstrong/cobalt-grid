@@ -2,8 +2,7 @@
  * Second mount for `cobalt-grid.interaction.test.tsx`: the same tests, driving `<cobalt-grid>` instead of `<CobaltGrid>`.
  *
  * `cobalt-grid.interaction.element.test.tsx` switches the mode on and imports the interaction file. Every test then
- * mounts the element, and the selectors the tests write for the React markup are translated to the element's markup
- * through the selector map in `e2e/element-selectors.ts`. Tests that cannot pass yet are listed in
+ * mounts the element, and the selectors the tests write for the React popovers are translated to the element's. Tests that cannot pass yet are listed in
  * `element-parity.json` and run as `it.fails`, so the suite stays green, a test that starts to pass turns red until
  * it is taken off the list, and the length of the list is the parity score. Regenerate it with
  * `node scripts/element-parity.mjs --update`.
@@ -13,7 +12,6 @@
 import { describe as baseDescribe, it as baseIt, type TestFunction } from 'vitest';
 import { act } from 'react';
 import { CobaltGridElement, defineCobaltGridElement } from '@cobalt-grid/web-components';
-import { REACT_MARKUP, S } from '../../../e2e/element-selectors';
 import expectedFailures from './element-parity.json';
 
 type Rec = Record<string, unknown>;
@@ -36,12 +34,8 @@ export const isElementMode = (): boolean => elementMode;
 
 // ---------- selector translation ----------
 
-const PAIRS: Array<[string, string]> = [
-  ...(Object.keys(REACT_MARKUP) as Array<keyof typeof REACT_MARKUP>)
-    .filter((k) => REACT_MARKUP[k] && S[k])
-    .map((k): [string, string] => [REACT_MARKUP[k], S[k]]),
-  ['.cg-popover', '.popover'],
-].sort((a, b) => b[0].length - a[0].length) as Array<[string, string]>;
+// The element draws the React markup, so only the popovers have another class
+const PAIRS: Array<[string, string]> = [['.cg-popover', '.popover']];
 
 /** Rewrite the React class names in a selector to the element's. Unknown classes are left, so they match nothing. */
 export function translate(sel: string): string {

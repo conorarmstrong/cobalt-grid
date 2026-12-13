@@ -82,6 +82,7 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
   for (const k of Object.keys(z.style)) if (k !== 'width') style[k] = z.style[k];
 
   let content: CellContent;
+  let boxEditable = false;
   if (rowKind === 'loading') content = env.slots?.wantsCell('loadingCell', col) ? { kind: 'slot', slotKind: 'loadingCell' } : { kind: 'skeleton' };
   else if (isEditing) content = { kind: 'editor', placement: ((col as { editorPlacement?: 'cell' | 'popup' | 'dialog' }).editorPlacement ?? 'cell') };
   else if (env.slots?.wantsCell(rowKind === 'group' ? 'groupCell' : 'cell', col)) content = { kind: 'slot', slotKind: rowKind === 'group' ? 'groupCell' : 'cell' };
@@ -97,7 +98,10 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
       env.contentBuilders.set(col.key, builder);
     }
     if (builder) content = builder.build(params, true);
-    else if (col.dataType === 'boolean') content = pinned ? { kind: 'text', text: value ? '\u2713' : '' } : { kind: 'nodes', nodes: [checkbox(col as ColumnDef<unknown>, value, isCellEditable(col, row, { enabled: state.treeData.enabled, aggregate: state.treeData.aggregate }, state.readOnly))] };
+    else if (col.dataType === 'boolean') {
+      boxEditable = options.cellEditable ? options.cellEditable(row, col) : isCellEditable(col, row, { enabled: state.treeData.enabled, aggregate: state.treeData.aggregate }, state.readOnly);
+      content = pinned ? { kind: 'text', text: value ? '\u2713' : '' } : { kind: 'nodes', nodes: [checkbox(col as ColumnDef<unknown>, value, boxEditable)] };
+    }
     else content = { kind: 'text', text: formatted };
   }
 
@@ -144,8 +148,8 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
   const parts: string[] = [];
   const builder = env.contentBuilders.get(col.key);
   if (builder && content.kind === 'nodes') parts.push(builder.key(params));
-  // The state of a box is in its node, which the key does not see, so a cell whose value changed is written again
-  if (col.dataType === 'boolean' && content.kind === 'nodes') parts.push(String(value === true));
+  // The state of a box is in its node, which the key does not see, so a cell whose value or editability changed is written again
+  if (col.dataType === 'boolean' && content.kind === 'nodes') parts.push(`${value === true}${boxEditable}`);
   for (const h of env.hooks) {
     const part = h.cellModel?.(m, params, ri);
     if (part) parts.push(part);

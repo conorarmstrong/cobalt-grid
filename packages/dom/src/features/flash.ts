@@ -25,6 +25,7 @@ export const flash: RenderFeature<never> = {
   install(ctx): FeatureHooks<never> {
     const seen = new Map<string, Seen>();
     return {
+      columns: (col) => (ctx.options().flash?.size ?? 0) > 0 || col.flashOnChange === true,
       cellModel(m, p) {
         const col = p.column;
         if (!isInteractive(m.attrs)) return '';

@@ -819,7 +819,7 @@ Prefer the new names. The old ones may be removed in a later major version.
 
 ### Parts of the element you can target
 
-Inside the shadow root the classes are `.wrap`, `.toolbar`, `.grid`, `.header`, `.hc` (header cell), `.row`, `.cell`, `.cell.sel` (in a range), `.cell.active`, `.pager`, `.status` and `.popover`. They are not part of a stable API, and page CSS cannot reach them because they sit inside the shadow root. Use the variables.
+Inside the shadow root the classes of the grid are the React grid's: `.cg-viewport`, `.cg-header`, `.cg-header-cell`, `.cg-row`, `.cg-cell`, `.cg-cell-in-range`, `.cg-cell-active`. The chrome has `.wrap`, `.toolbar`, `.grid`, `.pager`, `.status` and `.popover`. They are not part of a stable API, and page CSS cannot reach them because they sit inside the shadow root. Use the variables.
 
 ## Themes in code
 

@@ -1,4 +1,11 @@
 import { computeAutoMergeSpans, resolveCellSpans, type CellSpanInfo, type GridState } from '@cobalt-grid/core';
+import { cellDecor, flash, richContent, spans, wrapText } from '@cobalt-grid/dom/models';
+import { CELL_FEATURES_CSS } from '@cobalt-grid/dom/feature-css';
+
+// The cell features of the shared view, for the grids that have a rich cell type, cell decoration, spans, wrapped text or a flash. A
+// part, so a plain grid never downloads them. The element has no find, remote cursors, row styling or copy buttons to draw.
+export const cellFeatures = [richContent, spans, cellDecor, wrapText, flash];
+export { CELL_FEATURES_CSS };
 
 /** Works out merged and spanned cells, and keeps the answer until the rows, columns or merge list change. */
 export class SpanCache<T extends Record<string, unknown>> {
@@ -7,6 +14,8 @@ export class SpanCache<T extends Record<string, unknown>> {
   #merge: unknown = null;
   #server = false;
   #map: Map<string, CellSpanInfo> | null = null;
+  #max = 1;
+  #opt: { get(ri: number, ci: number): CellSpanInfo | undefined; maxColSpan: number } | undefined;
 
   /** Spans by `row:col`, or null when nothing spans. Server-side rows are never spanned. */
   public get(state: GridState<T>, merge: string[]): Map<string, CellSpanInfo> | null {
@@ -16,7 +25,9 @@ export class SpanCache<T extends Record<string, unknown>> {
     this.#cols = state.visibleColumns;
     this.#merge = merge;
     this.#server = server;
+    this.#opt = undefined;
     const hasDefs = state.visibleColumns.some((c) => c.colSpan || c.rowSpan);
+    this.#max = 1;
     if (merge.length === 0 && !hasDefs) return (this.#map = null);
     const rows = server ? [] : state.visibleRows;
     const base = resolveCellSpans(rows, state.visibleColumns);
@@ -25,6 +36,14 @@ export class SpanCache<T extends Record<string, unknown>> {
         if (!base.has(k)) base.set(k, { colSpan: 1, rowSpan: v.rowSpan, covered: v.covered });
       }
     }
+    for (const v of base.values()) if (v.colSpan > this.#max) this.#max = v.colSpan;
     return (this.#map = base);
+  }
+
+  /** The spans as the view reads them, or undefined when nothing spans */
+  public option(state: GridState<T>, merge: string[]): { get(ri: number, ci: number): CellSpanInfo | undefined; maxColSpan: number } | undefined {
+    const map = this.get(state, merge);
+    // The same object while the spans are the same, so the view does not see a changed option on every frame
+    return map ? (this.#opt ??= { get: (ri, ci) => map.get(`${ri}:${ci}`), maxColSpan: this.#max }) : undefined;
   }
 }

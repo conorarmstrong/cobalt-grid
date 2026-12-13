@@ -15,6 +15,7 @@ export const cellDecor: RenderFeature<never> = {
   needed: (options, state) => options.sheetCells !== undefined || state.visibleColumns.some((c) => Boolean((c as Decor).cellClass || (c as Decor).cellStyle || (c as Decor).tooltip)),
   install(ctx): FeatureHooks<never> {
     return {
+      columns: (col) => ctx.options().sheetCells !== undefined || Boolean((col as Decor).cellClass || (col as Decor).cellStyle || (col as Decor).tooltip),
       cellModel(m, p) {
         const col = p.column as Decor;
         const interactive = isInteractive(m.attrs);
