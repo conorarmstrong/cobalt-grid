@@ -46,6 +46,8 @@ interface Column {
   day: number;
   resource: string | null;
   label: string;
+  /** In the week with resources: the label of the day this column sits under. */
+  dayLabel?: string;
 }
 
 interface Drag {
@@ -113,7 +115,7 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
   );
 
   const columns = useMemo<Column[]>(() => {
-    if (mode === 'week' || !resourceField) return days.map((day) => ({ key: String(day), day, resource: null, label: fmt.head.format(new Date(day)) }));
+    if (!resourceField) return days.map((day) => ({ key: String(day), day, resource: null, label: fmt.head.format(new Date(day)) }));
     const seen: string[] = [];
     for (const r of props.resources ?? []) if (!seen.includes(r)) seen.push(r);
     let unassigned = false;
@@ -122,10 +124,21 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
       if (!r) unassigned = true;
       else if (!seen.includes(r) && !props.resources) seen.push(r);
     }
-    const cols = seen.map((r) => ({ key: `r:${r}`, day: cursor, resource: r, label: r }));
-    if (unassigned || cols.length === 0) cols.push({ key: 'r:', day: cursor, resource: '', label: t('calUnassigned') });
-    return cols;
-  }, [mode, resourceField, days, occs, cursor, props.resources, fmt, t]);
+    const names: Array<string | null> = [...seen];
+    if (unassigned || names.length === 0) names.push(null);
+    // The day view has a column for each resource. The week view has them for each day, side by side.
+    return days.flatMap((day) =>
+      names.map((r) => ({
+        key: `${day}:r:${r ?? ''}`,
+        day,
+        resource: r ?? '',
+        label: r ?? t('calUnassigned'),
+        dayLabel: mode === 'week' ? fmt.head.format(new Date(day)) : undefined,
+      }))
+    );
+  }, [mode, resourceField, days, occs, props.resources, fmt, t]);
+  const weekWithResources = mode === 'week' && !!resourceField;
+  const perDay = weekWithResources ? columns.filter((c) => c.day === days[0]).length : 1;
 
   // Scrolls to the working morning when it opens
   useEffect(() => {
@@ -201,7 +214,7 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
         next = { ...d, moved: true, endMs: Math.max(d.occ.startMs + slot * MIN_MS, snapToSlot(d.occ.endMs + delta, slot)) };
       } else {
         const col = columnAt(ev.clientX, d.col);
-        const dayShift = mode === 'week' ? columns[col].day - columns[d.fromCol].day : 0;
+        const dayShift = columns[col].day - columns[d.fromCol].day;
         const startMs = snapToSlot(d.occ.startMs + delta, slot) + dayShift;
         next = { ...d, moved: true, startMs, endMs: startMs + (d.occ.endMs - d.occ.startMs), col };
       }
@@ -220,7 +233,7 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
         return;
       }
       props.refocus(o.row.id);
-      const resource = resourceField && mode === 'day' ? (columns[d.col]?.resource ?? undefined) : undefined;
+      const resource = resourceField ? (columns[d.col]?.resource ?? undefined) : undefined;
       commit(o, d.startMs, d.endMs, resource ?? undefined);
     };
     window.addEventListener('pointermove', move as EventListener);
@@ -263,15 +276,22 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
   };
 
   const hours = Array.from({ length: Math.ceil((endMin - startMin) / 60) }, (_, i) => startMin / 60 + i);
-  const template = `${GUTTER_PX}px repeat(${columns.length}, minmax(${mode === 'day' ? 120 : 90}px, 1fr))`;
+  const template = `${GUTTER_PX}px repeat(${columns.length}, minmax(${mode === 'day' ? 120 : weekWithResources ? 64 : 90}px, 1fr))`;
 
   return (
     <div ref={rootRef} data-time-grid={mode} style={{ border: '1px solid var(--cg-border, rgba(148,163,184,0.16))', borderRadius: 8, overflow: 'hidden' }}>
       <div ref={scrollRef} style={{ maxHeight: 560, overflow: 'auto', position: 'relative' }}>
         <div style={{ display: 'grid', gridTemplateColumns: template, position: 'sticky', top: 0, zIndex: 5, background: 'var(--cg-header-bg, #141a29)', borderBottom: '1px solid var(--cg-border-strong, rgba(148,163,184,0.28))' }}>
-          <div />
+          <div style={weekWithResources ? { gridRow: 'span 2' } : undefined} />
+          {weekWithResources
+            ? days.map((day) => (
+                <div key={day} data-day-head={new Date(day).toISOString().slice(0, 10)} style={{ gridColumn: `span ${perDay}`, height: HEADER_PX * 0.75, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11.5, fontWeight: 600, borderInlineStart: '1px solid var(--cg-border)' }}>
+                  {fmt.head.format(new Date(day))}
+                </div>
+              ))
+            : null}
           {columns.map((c) => (
-            <div key={c.key} data-col-head={c.key} style={{ height: HEADER_PX, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11.5, fontWeight: 600, borderInlineStart: '1px solid var(--cg-border)' }}>
+            <div key={c.key} data-col-head={c.key} style={{ height: weekWithResources ? HEADER_PX * 0.75 : HEADER_PX, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: weekWithResources ? 10.5 : 11.5, fontWeight: weekWithResources ? 500 : 600, borderInlineStart: '1px solid var(--cg-border)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {c.label}
             </div>
           ))}

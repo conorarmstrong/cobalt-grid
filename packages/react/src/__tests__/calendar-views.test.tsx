@@ -265,6 +265,33 @@ describe('day view with resources', () => {
   });
 });
 
+describe('week view with resources', () => {
+  const props = { ...base, view: 'week' as const, resourceField: 'who' };
+  const rect = (i: number) => ({ left: i * 100, right: i * 100 + 100, width: 100, top: 0, bottom: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) });
+  it('puts a column for each resource under each day', async () => {
+    await mount(<CalendarView {...props} />);
+    const days = [...host.querySelectorAll('[data-day-head]')].map((h) => h.getAttribute('data-day-head'));
+    expect(days).toEqual(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13']);
+    // Ann, Bob and the unassigned column of the all day event, for each of seven days
+    expect(host.querySelectorAll('[data-col]')).toHaveLength(21);
+    const tue = [...host.querySelectorAll<HTMLElement>('[data-col-day="2026-12-08"]')];
+    expect(tue.map((c) => c.getAttribute('data-col-resource'))).toEqual(['Ann', 'Bob', '']);
+    expect(tue[0].querySelector('[data-item-id="a"]')).not.toBeNull();
+    expect(tue[1].querySelector('[data-item-id="b"]')).not.toBeNull();
+    expect(tue[1].querySelector('[data-item-id="a"]')).toBeNull();
+  });
+  it('changes the day and the resource when an event is dragged to another column', async () => {
+    const onEditItem = vi.fn();
+    await mount(<CalendarView {...props} onEditItem={onEditItem} />);
+    host.querySelectorAll<HTMLElement>('[data-col]').forEach((c, i) => (c.getBoundingClientRect = () => rect(i) as DOMRect));
+    // Columns are Mon Ann, Mon Bob, Mon none, Tue Ann, Tue Bob. Take Tue Ann to Wed Bob, the 8th column
+    mouse(ev('d'), 'pointerdown', { clientX: 350, clientY: 100 });
+    mouse(window, 'pointermove', { clientX: 750, clientY: 100 });
+    mouse(window, 'pointerup', { clientX: 750, clientY: 100 });
+    expect(onEditItem).toHaveBeenLastCalledWith('d', { start: '2026-12-09T14:00', end: '2026-12-09T15:00', who: 'Bob' });
+  });
+});
+
 describe('repeating events', () => {
   const weekly = [{ id: 'r', title: 'Sync', start: '2026-11-30T10:00', end: '2026-11-30T11:00', rule: 'FREQ=WEEKLY;BYDAY=MO,WE,FR', skip: ['2026-12-09T10:00'] }];
   const rrows = weekly.map((d) => ({ id: d.id, data: d }));
