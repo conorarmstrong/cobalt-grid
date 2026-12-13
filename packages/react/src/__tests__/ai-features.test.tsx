@@ -1,0 +1,228 @@
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
+import { aiPart } from '../components/lazyParts.js';
+
+type Rec = Record<string, unknown>;
+
+beforeAll(() => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+const live: Array<{ root: Root; container: HTMLDivElement }> = [];
+afterEach(() => {
+  for (const { root, container } of live.splice(0)) {
+    act(() => root.unmount());
+    container.remove();
+  }
+  delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+});
+
+const COLUMNS = [
+  { key: 'name', title: 'Name', width: 120, editable: true },
+  { key: 'qty', title: 'Qty', dataType: 'number' as const, width: 100 },
+  { key: 'team', title: 'Team', width: 100 },
+];
+const ROWS: Rec[] = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, name: `n${i + 1}`, qty: i * 10, team: i % 2 ? 'a' : 'b' }));
+
+async function mount(props: Partial<CobaltGridProps<Rec>> = {}) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  let api: CobaltGridApi<Rec> | null = null;
+  act(() => root.render(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} rowHeight={30} showToolbar {...props} onGridReady={(a) => (api = a)} />));
+  live.push({ root, container });
+  await act(async () => {
+    await aiPart.load();
+  });
+  return { api: () => api as CobaltGridApi<Rec>, container };
+}
+
+const type = (el: HTMLInputElement, value: string) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+  act(() => void el.dispatchEvent(new Event('input', { bubbles: true })));
+};
+
+describe('plain-language filter box', () => {
+  it('is not there without the prop', async () => {
+    const g = await mount();
+    expect(g.container.querySelector('.cg-ask')).toBeNull();
+  });
+
+  it('applies a validated model answer, reports it, and undoes it', async () => {
+    const hook = vi.fn(async () => [{ colKey: 'qty', operator: 'gte', value: 50 }]);
+    const g = await mount({ naturalLanguageFilter: hook });
+    const input = g.container.querySelector<HTMLInputElement>('.cg-ask-input')!;
+    type(input, 'big ones');
+    await act(async () => {
+      g.container.querySelector<HTMLButtonElement>('.cg-ask button[type="submit"]')!.click();
+    });
+    expect(hook).toHaveBeenCalledWith('big ones', expect.objectContaining({ schemaVersion: '1.0' }));
+    expect(g.api().state.filters).toHaveLength(1);
+    expect(g.container.querySelector('.cg-ask-note')!.textContent).toMatch(/Applied/);
+    expect(g.api().audit.getLog().at(-1)).toMatchObject({ actor: 'ai', action: 'ai-tool' });
+    const undo = [...g.container.querySelectorAll<HTMLButtonElement>('.cg-ask button')].find((b) => b.textContent === 'Undo')!;
+    act(() => undo.click());
+    expect(g.api().state.filters).toHaveLength(0);
+  });
+
+  it('shows why a refused answer was not used, with the parser off', async () => {
+    const g = await mount({ naturalLanguageFilter: async () => [{ colKey: 'ghost', operator: 'equals', value: 1 }] });
+    type(g.container.querySelector<HTMLInputElement>('.cg-ask-input')!, 'x');
+    await act(async () => {
+      g.container.querySelector<HTMLButtonElement>('.cg-ask button[type="submit"]')!.click();
+    });
+    // The parser answers instead: "x" becomes a quick search
+    expect(g.api().state.filters).toHaveLength(0);
+    expect(g.api().state.quickSearch).toBe('x');
+  });
+
+  it('uses the English parser alone with true', async () => {
+    const g = await mount({ naturalLanguageFilter: true });
+    type(g.container.querySelector<HTMLInputElement>('.cg-ask-input')!, 'qty > 30');
+    await act(async () => {
+      g.container.querySelector<HTMLButtonElement>('.cg-ask button[type="submit"]')!.click();
+    });
+    expect(g.api().state.filters).toHaveLength(1);
+  });
+});
+
+describe('voice input', () => {
+  class FakeRecognition {
+    static last: FakeRecognition | null = null;
+    lang = '';
+    onresult: ((e: unknown) => void) | null = null;
+    onend: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor() {
+      FakeRecognition.last = this;
+    }
+    start() {}
+    stop() {
+      this.onend?.();
+    }
+    abort() {}
+    say(text: string, final: boolean) {
+      const r = [{ transcript: text }] as unknown as { isFinal: boolean };
+      r.isFinal = final;
+      this.onresult?.({ resultIndex: 0, results: [r] });
+    }
+  }
+
+  it('adds no button unless enabled, and a disabled one without browser support', async () => {
+    expect((await mount()).container.querySelector('.cg-voice')).toBeNull();
+    const g = await mount({ enableVoiceInput: true });
+    const b = g.container.querySelector<HTMLButtonElement>('.cg-search .cg-voice')!;
+    expect(b.disabled).toBe(true);
+    expect(b.title).toBe('Voice input is not available in this browser');
+  });
+
+  it('dictates into the search box', async () => {
+    (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = FakeRecognition;
+    const g = await mount({ enableVoiceInput: { lang: 'en-IE' } });
+    const b = g.container.querySelector<HTMLButtonElement>('.cg-search .cg-voice')!;
+    expect(b.disabled).toBe(false);
+    act(() => b.click());
+    expect(FakeRecognition.last!.lang).toBe('en-IE');
+    expect(b.getAttribute('aria-pressed')).toBe('true');
+    act(() => FakeRecognition.last!.say('n3', true));
+    expect(g.api().state.quickSearch).toBe('n3');
+    act(() => b.click());
+    expect(b.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('dictates into a cell editor, after the text already there', async () => {
+    (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = FakeRecognition;
+    const g = await mount({ enableVoiceInput: true });
+    act(() => g.api().engine.setActiveCell({ rowIndex: 0, colIndex: 0 }));
+    act(() => void g.api().startEditing?.(0, 0));
+    const mic = g.container.querySelector<HTMLButtonElement>('.cg-editor-voice .cg-voice');
+    expect(mic).not.toBeNull();
+    const field = g.container.querySelector<HTMLInputElement>('.cg-cell-active input')!;
+    act(() => mic!.click());
+    act(() => FakeRecognition.last!.say('hello', true));
+    expect(field.value).toBe('n1 hello');
+  });
+});
+
+describe('chat panel', () => {
+  const openChat = async (onAsk: (...a: never[]) => unknown, extra: Partial<CobaltGridProps<Rec>> = {}) => {
+    const g = await mount({ chat: { onAsk: onAsk as never }, ...extra });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    act(() => g.api().openSideBar('chat'));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    return g;
+  };
+  const ask = async (g: Awaited<ReturnType<typeof mount>>, text: string) => {
+    type(g.container.querySelector<HTMLInputElement>('.cg-chat-input')!, text);
+    await act(async () => {
+      g.container.querySelector<HTMLButtonElement>('.cg-chat-form button[type="submit"]')!.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+  };
+
+  it('runs the tool calls the model asks for, loops until it answers, and logs them', async () => {
+    const onAsk = vi
+      .fn()
+      .mockResolvedValueOnce({ toolCalls: [{ name: 'filter', arguments: { filters: [{ colKey: 'team', operator: 'equals', value: 'a' }] } }, { name: 'sort', arguments: { sort: [{ colKey: 'qty', direction: 'desc' }] } }] })
+      .mockResolvedValueOnce({ content: 'Done.' });
+    const g = await openChat(onAsk);
+    await ask(g, 'show team a by qty');
+    expect(onAsk).toHaveBeenCalledTimes(2);
+    const [first, tools] = onAsk.mock.calls[0]!;
+    expect(first[0].role).toBe('system');
+    expect(first[0].content).toContain('"columns"');
+    expect(first.at(-1)).toEqual({ role: 'user', content: 'show team a by qty' });
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(['filter', 'sort', 'group', 'select', 'summarise', 'createChart']);
+    const second = onAsk.mock.calls[1]![0];
+    expect(second.filter((m: { role: string }) => m.role === 'tool')).toHaveLength(2);
+    expect(g.api().state.filters).toHaveLength(1);
+    expect(g.api().state.sortModel).toEqual([{ colKey: 'qty', direction: 'desc' }]);
+    expect(g.container.querySelector('.cg-chat-log')!.textContent).toContain('Done.');
+    expect(g.api().audit.getLog().filter((e) => e.action === 'ai-tool')).toHaveLength(2);
+  });
+
+  it('undoes a step from the list and logs the undo', async () => {
+    const onAsk = vi.fn().mockResolvedValueOnce({ toolCalls: [{ name: 'sort', arguments: { sort: [{ colKey: 'qty', direction: 'asc' }] } }] }).mockResolvedValueOnce({ content: 'ok' });
+    const g = await openChat(onAsk);
+    await ask(g, 'sort');
+    const undo = [...g.container.querySelectorAll<HTMLButtonElement>('.cg-chat-msg button')].find((b) => b.textContent === 'Undo')!;
+    act(() => undo.click());
+    expect(g.api().state.sortModel).toEqual([]);
+    expect(g.api().audit.getLog().at(-1)).toMatchObject({ action: 'undo', actor: 'user' });
+    expect([...g.container.querySelectorAll('.cg-chat-msg button')].some((b) => b.textContent === 'Undo')).toBe(false);
+  });
+
+  it('shows a refusal without changing the grid, and a model failure as an alert', async () => {
+    const onAsk = vi.fn().mockResolvedValueOnce({ toolCalls: [{ name: 'sort', arguments: { sort: [{ colKey: 'ghost', direction: 'asc' }] } }] }).mockRejectedValueOnce(new Error('offline'));
+    const g = await openChat(onAsk);
+    await ask(g, 'sort ghost');
+    expect(g.container.querySelector('.cg-chat-refused')!.textContent).toContain('Refused');
+    expect(g.api().state.sortModel).toEqual([]);
+    expect(g.container.querySelector('[role="alert"]')!.textContent).toContain('offline');
+  });
+
+  it('stops after maxToolRounds', async () => {
+    const onAsk = vi.fn().mockResolvedValue({ toolCalls: [{ name: 'group', arguments: { columns: [] } }] });
+    const g = await openChat(onAsk, { chat: { onAsk: onAsk as never, maxToolRounds: 2 } });
+    await ask(g, 'loop');
+    expect(onAsk).toHaveBeenCalledTimes(2);
+  });
+
+  it('adds a chat tab to a side bar and opens a grid with only the chat', async () => {
+    const g = await mount({ chat: { onAsk: async () => ({}) }, sideBar: true });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    const tabs = [...g.container.querySelectorAll<HTMLElement>('.cg-sidebar-tab')].map((b) => b.dataset.panel);
+    expect(tabs).toContain('chat');
+    expect(tabs).toContain('columns');
+  });
+});

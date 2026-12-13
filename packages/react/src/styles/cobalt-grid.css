@@ -1352,6 +1352,10 @@
   box-shadow: inset 0 0 0 2px var(--cg-accent-soft);
 }
 
+.cg-no-focus-outline .cg-viewport:focus-visible {
+  box-shadow: none;
+}
+
 /* alwaysShowScrollbars: bars that stay on screen, drawn by the grid so the system's fading ones do not apply */
 .cg-viewport[data-cg-scrollbars='always'] {
   overflow: scroll;
@@ -1941,15 +1945,27 @@
 }
 
 .cg-cell-active {
-  outline: 2px solid var(--cg-accent);
-  outline-offset: -2px;
+  outline: var(--cg-focus-width, 2px) var(--cg-focus-style, solid) var(--cg-focus-color, var(--cg-accent));
+  outline-offset: var(--cg-focus-offset, -2px);
   z-index: 4;
 }
 
 .cg-header-focused {
-  outline: 2px solid var(--cg-accent);
-  outline-offset: -2px;
+  outline: var(--cg-focus-width, 2px) var(--cg-focus-style, solid) var(--cg-focus-color, var(--cg-accent));
+  outline-offset: var(--cg-focus-offset, -2px);
   z-index: 4;
+}
+
+.cg-no-focus-outline .cg-cell-active,
+.cg-no-focus-outline .cg-header-focused {
+  outline: none;
+}
+
+/* The box renderFocusOutline draws in */
+.cg-focus-draw {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .cg-cell-active.cg-pinned-left,
@@ -5188,6 +5204,293 @@
   vertical-align: -1px;
   border: 1px solid var(--cg-border-strong);
   border-radius: 2px;
+}
+
+/* ==================== STATE WITHOUT COLOUR ALONE (stateMarks) ==================== */
+/* Selection, errors, flashes, sort and filter each get a pattern, line or shape as well as a colour (WCAG 1.4.1). */
+
+/* Selected rows: a hatch over the cells and a bar at the start edge */
+.cg-state-marks .cg-row-selected > .cg-cell:not(.cg-cell-in-range) {
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--cg-text) 18%, transparent) 5px 7px);
+}
+
+.cg-state-marks .cg-row-selected > .cg-cell:first-child {
+  box-shadow: inset calc(4px * var(--cg-dir-sign, 1)) 0 0 var(--cg-text);
+}
+
+/* Selected ranges: a dashed edge on every cell */
+.cg-state-marks .cg-cell-in-range {
+  outline: 1px dashed var(--cg-text);
+  outline-offset: -2px;
+}
+
+/* Errors and warnings: a wavy line under the text, a larger corner mark, and a dash in the cell */
+.cg-state-marks .cg-cell-invalid .cg-cell-text,
+.cg-state-marks .cg-cell-rejected .cg-cell-text {
+  text-decoration: underline wavy var(--cg-danger);
+  text-underline-offset: 3px;
+}
+
+.cg-state-marks .cg-cell-warning .cg-cell-text {
+  text-decoration: underline dotted var(--cg-warning);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.cg-state-marks .cg-cell-invalid::after,
+.cg-state-marks .cg-cell-warning::after {
+  border-width: 7px;
+}
+
+.cg-state-marks .cg-cell-invalid,
+.cg-state-marks .cg-cell-rejected {
+  outline: 2px dashed var(--cg-danger);
+  outline-offset: -2px;
+}
+
+.cg-state-marks .cg-cell-warning {
+  outline: 2px dotted var(--cg-warning);
+  outline-offset: -2px;
+}
+
+.cg-state-marks .cg-cell-pending {
+  outline: 1px dashed var(--cg-pending);
+  outline-offset: -2px;
+}
+
+/* Flashes: an arrow and an edge line say which way the value moved */
+.cg-state-marks .cg-flash-up,
+.cg-state-marks .cg-flash-down {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding-inline-end: 3px;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--cg-text);
+}
+
+.cg-state-marks .cg-flash-up {
+  border-top: 2px solid var(--cg-text);
+}
+
+.cg-state-marks .cg-flash-down {
+  border-bottom: 2px solid var(--cg-text);
+}
+
+.cg-state-marks .cg-flash-up::before {
+  content: '\25B2';
+}
+
+.cg-state-marks .cg-flash-down::before {
+  content: '\25BC';
+}
+
+/* Sort: the column title is underlined and bold beside the arrow */
+.cg-state-marks .cg-header-sorted .cg-header-label {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.cg-state-marks .cg-sort-indicator {
+  font-weight: 700;
+}
+
+/* Filter: the filter button gets a heavy double border */
+.cg-state-marks .cg-header-btn-active {
+  border: 3px double currentColor;
+  border-radius: 3px;
+}
+
+/* Focus: a thicker outline for the active cell and the focused header cell */
+.cg-state-marks .cg-cell-active,
+.cg-state-marks .cg-header-focused {
+  outline-width: var(--cg-focus-width, 3px);
+}
+
+/* ==================== SWIPE ACTIONS AND PULL TO REFRESH ==================== */
+
+/* With swipe actions on, a row keeps horizontal drags for itself and the browser scrolls up and down */
+.cg-swipe-on .cg-body .cg-row {
+  touch-action: pan-y;
+}
+
+.cg-swipe-actions {
+  position: absolute;
+  z-index: 35;
+  display: flex;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.cg-swipe-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  font: inherit;
+  font-weight: 600;
+  color: var(--cg-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--cg-surface-elevated);
+  border: 0;
+  border-inline-start: 1px solid var(--cg-border-strong);
+}
+
+.cg-swipe-btn-primary {
+  color: var(--cg-accent-contrast);
+  background: var(--cg-accent);
+}
+
+.cg-swipe-btn-danger {
+  color: #fff;
+  background: var(--cg-danger);
+  text-decoration: underline;
+}
+
+.cg-swipe-btn:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: -3px;
+}
+
+.cg-pull-refresh {
+  position: absolute;
+  z-index: 35;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cg-text);
+  text-align: center;
+  pointer-events: none;
+  background: var(--cg-surface-elevated);
+  border-bottom: 1px solid var(--cg-border-strong);
+}
+
+.cg-pull-ready {
+  color: var(--cg-accent);
+}
+
+.cg-pull-busy::after {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-start: 8px;
+  vertical-align: -1px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: cg-pull-spin 0.8s linear infinite;
+}
+
+@keyframes cg-pull-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cg-touch-ghost-out {
+  opacity: 0.45;
+  border-style: dashed;
+}
+
+/* ==================== VOICE, ASK BOX AND CHAT ==================== */
+
+.cg-editor-voice {
+  position: absolute;
+  z-index: 36;
+  display: flex;
+  align-items: center;
+  transform: translateX(-100%);
+}
+
+.cg-voice-on {
+  color: var(--cg-accent);
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.cg-ask {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cg-ask-input,
+.cg-chat-input {
+  min-width: 0;
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+  font: inherit;
+  color: var(--cg-text);
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: var(--cg-radius-sm);
+}
+
+.cg-ask-note {
+  font-size: 12px;
+  color: var(--cg-text-muted);
+}
+
+.cg-chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cg-chat-log {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow: auto;
+}
+
+.cg-chat-empty,
+.cg-chat-pending {
+  font-size: 12px;
+  color: var(--cg-text-muted);
+}
+
+.cg-chat-msg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--cg-border);
+}
+
+.cg-chat-who {
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.cg-chat-text {
+  flex: 1 1 100%;
+  overflow-wrap: anywhere;
+}
+
+.cg-chat-tool .cg-chat-text {
+  font-family: var(--cg-font-mono);
+  font-size: 12px;
+}
+
+.cg-chat-refused .cg-chat-text {
+  text-decoration: underline wavy var(--cg-danger);
+}
+
+.cg-chat-form {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid var(--cg-border);
 }
 
 /* ==================== SAVED FILTERS, FILTER EXPRESSION, PILLS ==================== */

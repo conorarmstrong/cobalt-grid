@@ -7,6 +7,7 @@ import type { StatusBarItem, ToolbarItem } from './Toolbar.js';
 import type { TooltipOptions } from './tooltips.js';
 import type { SavedFiltersOptions } from './filterTools.js';
 import type { PersistStateOptions } from '../../hooks/usePersistedState.js';
+import type { ChatOptions } from './chatTypes.js';
 
 /** What a side bar panel is told when it draws. */
 export interface SideBarPanelParams<T = Record<string, unknown>> {
@@ -22,6 +23,12 @@ export interface SideBarPanelParams<T = Record<string, unknown>> {
   /** The side bar's `savedFilters` and `filterExpression` options, for the built-in filters panel */
   savedFilters?: boolean | SavedFiltersOptions;
   filterExpression?: boolean;
+  /** The grid's `chat` prop, for the chat panel */
+  chat?: ChatOptions;
+  /** Set when `enableVoiceInput` is on, with its language */
+  voice?: { lang?: string } | null;
+  /** The grid's `aiSampleRows` */
+  sampleRows?: number;
 }
 
 /** A panel of your own. `icon` is a built-in icon name, or any element. */

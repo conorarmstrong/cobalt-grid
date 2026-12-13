@@ -49,6 +49,8 @@ With no active cell, an arrow key activates the first rendered row, first column
 
 Tab at the very last cell, and Shift + Tab at the first, are not intercepted, so focus leaves the grid. Moving the active cell scrolls it into view.
 
+With `tabBehavior="leave"` the grid never takes Tab or Shift + Tab. Focus moves to the next or previous control on the page from any cell, and the arrow keys are the way between cells. The default, `"cells"`, is the table above. A grid with `navigateToNextCell` can still send Tab where it likes in `"cells"` mode.
+
 Arrow Up from the first row moves into the header. See [Header navigation](#header-navigation).
 
 ### Right-to-left grids
@@ -99,6 +101,8 @@ Arrow Up from the first body row, with no modifier, moves to the last of these r
 | Escape | Inside a floating filter input | Return focus to the floating filter cell. The filter stays applied. |
 | Escape | Any header row | Return to the active cell. |
 | Tab, Shift + Tab | Any header row | Leave the grid. Focus returns to the body cells. |
+
+Pinning and hiding a column from the keyboard goes through the column menu. Focus the header cell, press Alt + Down (or Shift + F10 or the Menu key), and pick Pin left, Pin right, Unpin or Hide column with the arrow keys and Enter. This is the keyboard path for what `dragToPin` and `dragToHide` do with a pointer or a finger. Ctrl or Cmd + Shift + Left or Right moves the column.
 
 Focus follows a column that you move, so a repeated Ctrl + Shift + Right keeps moving the same column. Resizing and moving scroll the cell into view.
 

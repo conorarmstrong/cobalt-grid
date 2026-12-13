@@ -3,13 +3,55 @@ import type { CellRange, GridEngine, GridState, RowId } from '@cobalt-grid/core'
 import { createAutoScroller, type AutoScroller, type Insets } from './autoScroll.js';
 import type { HeaderContext } from './Header.js';
 import { isStartHalf, normalizeRect, type ColumnLayout } from './layout.js';
-import { canGroupColumn, drawnScale } from '@cobalt-grid/core/internal';
+import { canGroupColumn, canHideColumn, canPinColumn, drawnScale } from '@cobalt-grid/core/internal';
+import type { GridRow } from '@cobalt-grid/core';
+import type { Translate } from './locale.js';
 
 type Ref<V> = { current: V };
 
 export { TouchHandles } from './touchHandles.js';
 
+/** What a swipe action is told when its button is pressed. */
+export interface SwipeActionParams<T = Record<string, unknown>> {
+  row: GridRow<T>;
+  rowIndex: number;
+}
+
+/** A button revealed by swiping a row. See `swipeActions`. */
+export interface SwipeAction<T = Record<string, unknown>> {
+  /** Names the button, in its `data-swipe-action` attribute */
+  key: string;
+  /** The button's text, and its accessible name */
+  label: string;
+  /** `'danger'` for a destructive action, `'primary'` for the main one. Default `'default'`. */
+  tone?: 'default' | 'danger' | 'primary';
+  /** Return `false` to leave the button out for a row */
+  visible?: (params: SwipeActionParams<T>) => boolean;
+  /** Runs when the button is pressed. The row closes after it. */
+  onAction: (params: SwipeActionParams<T>) => void;
+}
+
+/** The buttons a row shows when swiped. The names are the direction of the swipe, not the side of the grid they appear on. */
+export interface SwipeActions<T = Record<string, unknown>> {
+  /** Shown at the right edge when a row is swiped to the left */
+  left?: SwipeAction<T>[];
+  /** Shown at the left edge when a row is swiped to the right */
+  right?: SwipeAction<T>[];
+}
+
 export interface TouchInputOptions<T> {
+  t: Translate;
+  /** The grid's props that touch reads: `swipeActions`, `onRefresh`, `dragToPin`, `dragToHide`, `enableRowDrag` and `rowDragEntireRow` */
+  grid: {
+    swipeActions?: SwipeActions<T>;
+    onRefresh?: () => void | Promise<unknown>;
+    dragToPin?: boolean;
+    dragToHide?: boolean;
+    enableRowDrag?: boolean;
+    rowDragEntireRow?: boolean;
+    isRowLocked?: (row: GridRow<T>) => boolean;
+  };
+
   viewportRef: Ref<HTMLDivElement | null>;
   rootRef: Ref<HTMLDivElement | null>;
   engine: GridEngine<T>;
@@ -32,6 +74,12 @@ const SLOP = 9;
 const DOUBLE_TAP_MS = 350;
 /** The touch zone at the end of a header that resizes the column, in drawn pixels. The grip is only 7px wide. */
 const RESIZE_ZONE = 22;
+/** How close to the start or end edge a dragged header must be to pin, in drawn pixels. More than the mouse needs, for a finger. */
+const PIN_EDGE = 48;
+/** How far the grid is pulled down before a release refreshes, in drawn pixels */
+const PULL_AT = 64;
+/** The widest a swipe action button is, in drawn pixels */
+const SWIPE_BTN = 84;
 /** How long the events a browser sends after a long press are held back, in milliseconds */
 const AFTER_PRESS_MS = 500;
 
@@ -143,6 +191,9 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
         onFrame,
       });
 
+    // Rows keep horizontal drags for themselves while swipe actions are on
+    viewport.closest('.cg-root')?.classList.toggle('cg-swipe-on', !!o().grid.swipeActions);
+
     // ---------- Pointer type ----------
     const onAnyDown = (e: PointerEvent) => {
       lastType = e.pointerType || 'mouse';
@@ -219,6 +270,98 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
     viewport.addEventListener('click', onClick, true);
     cleanups.push(() => viewport.removeEventListener('click', onClick, true));
 
+    // ---------- Pull down at the top to refresh ----------
+    // Touch events, not pointer events: at the top of the sheet the browser takes a downward drag for its own
+    // overscroll and cancels the pointer, but a touch move can still be claimed while nothing has scrolled.
+    let pull: { y0: number; dist: number; bar: HTMLElement | null } | null = null;
+    let refreshing = false;
+    const placeBar = (bar: HTMLElement, lift: number) => {
+      const root = o().rootRef.current;
+      if (!root) return;
+      const vr = viewport.getBoundingClientRect();
+      const r = root.getBoundingClientRect();
+      bar.style.top = `${vr.top - r.top - root.clientTop}px`;
+      bar.style.left = `${vr.left - r.left - root.clientLeft}px`;
+      bar.style.width = `${vr.width}px`;
+      bar.style.transform = `translateY(${lift - 100}%)`;
+    };
+    const makeBar = (): HTMLElement | null => {
+      const root = o().rootRef.current;
+      if (!root) return null;
+      const bar = document.createElement('div');
+      bar.className = 'cg-pull-refresh';
+      bar.setAttribute('role', 'status');
+      root.appendChild(bar);
+      return bar;
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      if (!o().grid.onRefresh || refreshing || e.touches.length !== 1 || viewport.scrollTop > 0) {
+        pull = null;
+        return;
+      }
+      pull = { y0: e.touches[0]!.clientY, dist: 0, bar: null };
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!pull || e.touches.length !== 1) return;
+      const dy = e.touches[0]!.clientY - pull.y0;
+      if (viewport.scrollTop > 0 || dy < -SLOP) {
+        // The sheet scrolls: this is not a pull
+        pull.bar?.remove();
+        pull = null;
+        return;
+      }
+      if (dy <= SLOP) return;
+      if (e.cancelable) e.preventDefault();
+      pull.dist = Math.min((dy - SLOP) * 0.5, PULL_AT * 1.6);
+      pull.bar ??= makeBar();
+      if (!pull.bar) return;
+      const ready = pull.dist >= PULL_AT * drawnScale(viewport);
+      pull.bar.textContent = o().t(ready ? 'releaseToRefresh' : 'pullToRefresh');
+      pull.bar.classList.toggle('cg-pull-ready', ready);
+      placeBar(pull.bar, Math.min(100, (pull.dist / PULL_AT) * 100));
+    };
+    const onTouchEnd = () => {
+      const p = pull;
+      pull = null;
+      if (!p?.bar) return;
+      const { bar } = p;
+      if (p.dist < PULL_AT * drawnScale(viewport) || refreshing) {
+        bar.remove();
+        return;
+      }
+      refreshing = true;
+      bar.textContent = o().t('refreshing');
+      bar.classList.add('cg-pull-busy');
+      bar.setAttribute('aria-busy', 'true');
+      placeBar(bar, 100);
+      const done = () => {
+        refreshing = false;
+        bar.remove();
+      };
+      let result: void | Promise<unknown>;
+      try {
+        result = o().grid.onRefresh?.();
+      } catch {
+        return done();
+      }
+      Promise.resolve(result).then(done, done);
+    };
+    viewport.addEventListener('touchstart', onTouchStart, { passive: true });
+    viewport.addEventListener('touchmove', onTouchMove, { passive: false });
+    viewport.addEventListener('touchend', onTouchEnd, { passive: true });
+    const onTouchCancel = () => {
+      pull?.bar?.remove();
+      pull = null;
+    };
+    viewport.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    cleanups.push(() => {
+      viewport.removeEventListener('touchstart', onTouchStart);
+      viewport.removeEventListener('touchmove', onTouchMove);
+      viewport.removeEventListener('touchend', onTouchEnd);
+      viewport.removeEventListener('touchcancel', onTouchCancel);
+      pull?.bar?.remove();
+    });
+
     // ---------- Gestures ----------
     const begin = (e: PointerEvent, g: Omit<Gesture, 'id'>) => {
       gesture?.cancel();
@@ -257,7 +400,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
     });
 
     /** A floating label that follows the finger while a column or row is carried */
-    const makeGhost = (label: string): { move: (x: number, y: number) => void; remove: () => void } => {
+    const makeGhost = (label: string): { move: (x: number, y: number) => void; remove: () => void; fade: (on: boolean) => void } => {
       const root = o().rootRef.current;
       const ghost = document.createElement('div');
       ghost.className = 'cg-touch-ghost';
@@ -272,35 +415,147 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
           ghost.style.top = `${y - r.top - root.clientTop}px`;
         },
         remove: () => ghost.remove(),
+        fade: (on) => ghost.classList.toggle('cg-touch-ghost-out', on),
       };
     };
 
-    // ---------- Long press on a cell: the context menu ----------
+    // ---------- Swipe a row sideways to show its action buttons ----------
+    let openSwipe: { el: HTMLElement; close: () => void } | null = null;
+    const closeSwipe = () => {
+      openSwipe?.close();
+      openSwipe = null;
+    };
+    const onAnyPress = (e: Event) => {
+      if (openSwipe && !(e.target instanceof Element && openSwipe.el.contains(e.target))) closeSwipe();
+    };
+    document.addEventListener('pointerdown', onAnyPress, { capture: true, passive: true });
+    viewport.addEventListener('scroll', closeSwipe, { passive: true });
+    cleanups.push(() => {
+      document.removeEventListener('pointerdown', onAnyPress, true);
+      viewport.removeEventListener('scroll', closeSwipe);
+      closeSwipe();
+    });
+
+    /** Draws the buttons under the finger. Returns the controls of the swipe, or null when this row has none on that side. */
+    const makeSwipe = (rowEl: HTMLElement, row: GridRow<T>, ri: number, dir: 'left' | 'right') => {
+      const root = o().rootRef.current;
+      const all = o().grid.swipeActions?.[dir] ?? [];
+      const params = { row: row as GridRow<T>, rowIndex: ri };
+      const actions = all.filter((a) => a.visible?.(params) !== false);
+      if (!root || actions.length === 0) return null;
+      const scale = drawnScale(viewport);
+      const full = Math.min(actions.length * SWIPE_BTN * scale, viewport.getBoundingClientRect().width * 0.8);
+      const panel = document.createElement('div');
+      panel.className = `cg-swipe-actions cg-swipe-${dir}`;
+      panel.setAttribute('role', 'group');
+      panel.setAttribute('aria-label', o().t('swipeActionsLabel'));
+      for (const a of actions) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `cg-swipe-btn cg-swipe-btn-${a.tone ?? 'default'}`;
+        btn.dataset.swipeAction = a.key;
+        btn.textContent = a.label;
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          closeSwipe();
+          a.onAction(params);
+        });
+        panel.appendChild(btn);
+      }
+      root.appendChild(panel);
+      let shown = 0;
+      const place = (reveal: number) => {
+        const vr = viewport.getBoundingClientRect();
+        const rr = rowEl.getBoundingClientRect();
+        const r = root.getBoundingClientRect();
+        const width = Math.max(0, Math.min(full, reveal));
+        shown = width;
+        panel.style.top = `${rr.top - r.top - root.clientTop}px`;
+        panel.style.height = `${rr.height}px`;
+        panel.style.width = `${width}px`;
+        panel.style.left = `${(dir === 'left' ? vr.right - width : vr.left) - r.left - root.clientLeft}px`;
+        return width;
+      };
+      place(0);
+      const close = () => panel.remove();
+      return {
+        move: (dx: number) => place(dir === 'left' ? -dx : dx),
+        /** Opens fully past 40 percent of the way, or closes */
+        settle: () => {
+          if (full > 0 && shown >= full * 0.4) {
+            place(full);
+            openSwipe = { el: panel, close };
+          } else close();
+        },
+        cancel: close,
+      };
+    };
+
+    // ---------- Long press on a cell: the context menu, or lifting the row to drag it ----------
     const startCellPress = (e: PointerEvent, cell: HTMLElement) => {
       const x0 = e.clientX;
       const y0 = e.clientY;
       let x = x0;
       let y = y0;
       let fired = false;
+      const rowEl = cell.closest<HTMLElement>('[data-ri]');
+      const ri = rowEl ? Number(rowEl.dataset.ri) : -1;
+      const row = ri >= 0 ? o().stateRef.current.visibleRows[ri] : undefined;
+      const plain = !!row && row.kind !== 'group' && row.kind !== 'detail' && !row.total && !rowEl?.classList.contains('cg-row-pinned');
+      const lifts = plain && !!(o().grid.enableRowDrag && o().grid.rowDragEntireRow) && o().grid.isRowLocked?.(row) !== true && !o().stateRef.current.readOnly;
+      let swipe: ReturnType<typeof makeSwipe> = null;
+      let swiping = false;
       const timer = window.setTimeout(() => {
         fired = true;
         hold();
+        if (lifts && rowEl && row) {
+          // Held, then dragged: the row moves. Held and let go: the cell menu, as before.
+          carryRow(e, rowEl, row, x, y, () => {
+            fireMouse('mousedown', cell, x, y, 2);
+            fireMouse('contextmenu', cell, x, y, 2);
+          });
+          return;
+        }
         // The right button first, so the cell under the finger is chosen as it is for a right click
         fireMouse('mousedown', cell, x, y, 2);
         fireMouse('contextmenu', cell, x, y, 2);
       }, LONG_PRESS_MS);
       const end = () => {
         window.clearTimeout(timer);
-        if (fired) release();
+        if (swiping) {
+          swipe?.settle();
+          release();
+        } else if (fired) release();
       };
       begin(e, {
         move(nx, ny) {
           x = nx;
           y = ny;
-          if (Math.hypot(nx - x0, ny - y0) > SLOP) window.clearTimeout(timer);
+          if (swiping) {
+            swipe?.move(nx - x0);
+            return;
+          }
+          const dx = nx - x0;
+          const dy = ny - y0;
+          if (plain && rowEl && row && o().grid.swipeActions && Math.abs(dx) > SLOP && Math.abs(dx) > Math.abs(dy) * 1.5) {
+            window.clearTimeout(timer);
+            closeSwipe();
+            swipe = makeSwipe(rowEl, row, ri, dx < 0 ? 'left' : 'right');
+            swiping = true;
+            hold();
+            swipe?.move(dx);
+            return;
+          }
+          if (Math.hypot(dx, dy) > SLOP) window.clearTimeout(timer);
         },
         up: end,
-        cancel: end,
+        cancel() {
+          window.clearTimeout(timer);
+          if (swiping) {
+            swipe?.cancel();
+            release();
+          } else if (fired) release();
+        },
       });
     };
 
@@ -380,19 +635,20 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       });
     };
 
-    // ---------- Move a row by its handle ----------
-    const startRowDrag = (e: PointerEvent, grip: Element) => {
-      const rowEl = grip.closest<HTMLElement>('[data-ri]');
-      const row = rowEl ? o().stateRef.current.visibleRows[Number(rowEl.dataset.ri)] : undefined;
-      if (!rowEl || !row || row.kind === 'group' || row.kind === 'detail') return;
-      e.preventDefault();
+    // ---------- Move a row by its handle, or by holding it ----------
+    /**
+     * Carries a row: a label follows the finger and the row under it takes the drop. `still` runs when the
+     * finger lets go without having moved, which is how a held row asks for its menu.
+     */
+    const carryRow = (e: PointerEvent, rowEl: HTMLElement, row: GridRow<T>, x0: number, y0: number, still?: () => void) => {
       o().dragRowId.current = row.id;
       const label = rowEl.querySelector('[data-ci]')?.textContent?.trim() || String(row.id);
       const ghost = makeGhost(label);
-      ghost.move(e.clientX, e.clientY);
+      ghost.move(x0, y0);
       let over: RowId | null = null;
-      let px = e.clientX;
-      let py = e.clientY;
+      let px = x0;
+      let py = y0;
+      let travelled = false;
       const hover = (x: number, y: number) => {
         let id: RowId | null = null;
         for (const el of document.elementsFromPoint(x, y)) {
@@ -423,12 +679,13 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
         dragRowId.current = null;
         setDragOverRowId(null);
         release();
+        if (drop && still && !travelled) still();
       };
-      hold();
       begin(e, {
         move(x, y) {
           px = x;
           py = y;
+          if (Math.hypot(x - x0, y - y0) > SLOP) travelled = true;
           ghost.move(x, y);
           auto.move(x, y);
           hover(x, y);
@@ -436,6 +693,15 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
         up: () => end(true),
         cancel: () => end(false),
       });
+      // After `begin`, which ends a press that was held before this carried the row
+      hold();
+    };
+    const startRowDrag = (e: PointerEvent, grip: Element) => {
+      const rowEl = grip.closest<HTMLElement>('[data-ri]');
+      const row = rowEl ? o().stateRef.current.visibleRows[Number(rowEl.dataset.ri)] : undefined;
+      if (!rowEl || !row || row.kind === 'group' || row.kind === 'detail') return;
+      e.preventDefault();
+      carryRow(e, rowEl, row, e.clientX, e.clientY);
     };
 
     // ---------- Headers: resize at the edge, long press to move or open the menu, drag to scroll ----------
@@ -490,17 +756,39 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       let dropPanel: Element | null = null;
       let target: { key: string; side: 'before' | 'after' } | null = null;
       let toPanel = false;
+      let edge: 'start' | 'end' | null = null;
+      let away = false;
       let auto: AutoScroller | null = null;
       const clearMarks = () => {
         dropCell?.classList.remove('cg-touch-drop-before', 'cg-touch-drop-after');
         dropPanel?.classList.remove('cg-group-panel-over');
         dropCell = null;
         dropPanel = null;
+        o().rootRef.current?.classList.remove('cg-drag-pin-start', 'cg-drag-pin-end');
+      };
+      /** The edge of the grid a point is near, for pinning, and whether it is outside the grid, for hiding */
+      const place = (x: number, y: number) => {
+        const r = o().rootRef.current?.getBoundingClientRect();
+        const vr = viewport.getBoundingClientRect();
+        const { grid: { dragToPin, dragToHide }, rtl: dir } = o();
+        away = !!dragToHide && !!r && (x < r.left || x > r.right || y < r.top || y > r.bottom);
+        ghost?.fade(away && canHideColumn(col));
+        edge = null;
+        if (!dragToPin || !canPinColumn(col) || y < vr.top - 80 || y > vr.bottom || x < vr.left || x > vr.right) return;
+        const reach = PIN_EDGE * drawnScale(viewport);
+        const fromStart = dir ? vr.right - x : x - vr.left;
+        const fromEnd = dir ? x - vr.left : vr.right - x;
+        edge = fromStart <= reach ? 'start' : fromEnd <= reach ? 'end' : null;
       };
       const probe = (x: number, y: number) => {
         clearMarks();
         target = null;
         toPanel = false;
+        place(x, y);
+        if (edge) {
+          o().rootRef.current?.classList.add(edge === 'start' ? 'cg-drag-pin-start' : 'cg-drag-pin-end');
+          return;
+        }
         for (const el of document.elementsFromPoint(x, y)) {
           const panel = el.closest('.cg-group-panel');
           if (panel) {
@@ -569,6 +857,8 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
           const wasLifted = lifted;
           const hit = target;
           const panel = toPanel;
+          const pinAt = edge;
+          const hideIt = away;
           finish();
           release();
           if (!wasLifted) return;
@@ -576,6 +866,10 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
           if (!travelled) {
             // Held and let go: the column menu, as a right click would give
             fireMouse('contextmenu', head, x, y, 2);
+          } else if (pinAt && canPinColumn(col)) {
+            engine.setColumnPinned(key, pinAt === 'start' ? 'left' : 'right');
+          } else if (hideIt && canHideColumn(col) && sr.current.visibleColumns.length > 1 && !sr.current.hiddenColumns.has(key)) {
+            engine.setColumnHidden(key, true);
           } else if (movable && panel) {
             const grouped = sr.current.grouping.columns;
             if (!grouped.includes(key) && canGroupColumn(col)) engine.setGrouping({ columns: [...grouped, key] });
@@ -699,6 +993,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
     cleanups.push(() => viewport.removeEventListener('pointerdown', onDown, true));
 
     return () => {
+      viewport.closest('.cg-root')?.classList.remove('cg-swipe-on');
       for (const fn of cleanups) fn();
     };
 }

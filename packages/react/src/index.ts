@@ -143,3 +143,5 @@ export type { CobaltGridDensityProps, GridDensity } from './components/grid/dens
 export type { CobaltGridRowPinningProps } from './components/grid/rowPinning.js';
 export type { CobaltGridRowExtrasProps } from './components/grid/rowExtrasProps.js';
 export type { CobaltGridDetailRowProps, DetailGridConfig } from './components/grid/detailRows.js';
+export type { SwipeAction, SwipeActions, SwipeActionParams } from './components/grid/touchInput.js';
+export type { ChatMessage, ChatOptions, ChatReply, ChatToolCall } from './components/grid/chatTypes.js';

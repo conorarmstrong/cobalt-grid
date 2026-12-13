@@ -60,7 +60,7 @@ import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartModel, ChartType } from './IntegratedChart.js';
 import { useChartModels, type ChartModelsChange } from '../hooks/useChartModels.js';
-import { chartPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, extrasPart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, editorsPart, viewModesPart } from './lazyParts.js';
+import { aiPart, chartPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, extrasPart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, editorsPart, viewModesPart } from './lazyParts.js';
 import { FilterPills } from './FilterPanels.js';
 import type { BulkAction, BulkActionName, PasteMode, RangeHighlight } from './grid/selectionExtras.js';
 import type { SelectionStore } from './grid/selectionTools.js';
@@ -78,6 +78,7 @@ import {
   type CellRendererParams,
   type GroupRowRendererParams,
   type ExpandIconParams,
+  type FocusOutlineParams,
   type CobaltGridColumn,
   type EditMove,
   type RowContext,
@@ -157,6 +158,10 @@ import type { EmptyAreaMenu, GridPopupOptions, GridTitleBar, PopupRequest, Popup
 import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
 import { useTouchInput } from './grid/useTouchInput.js';
+import type { SwipeActions } from './grid/touchInput.js';
+import type { ChatOptions } from './grid/chatTypes.js';
+import type { NaturalLanguageFilterHook } from '@cobalt-grid/core';
+import type { AiLayerProps } from './grid/aiPart.js';
 import { focusCellControl, inBodyCell } from './grid/cellControls.js';
 import { guardEngine, type BeforeActionHandler, type BeforeActionParams } from './grid/beforeAction.js';
 import { askNavigate, type NavigateParams, type NavigateResult } from './grid/navigateCallback.js';
@@ -613,6 +618,53 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   renderGroupRow?: (params: GroupRowRendererParams<T>) => React.ReactNode;
   /** Draws the open and close mark of a row group, a tree node and a master-detail row, in place of the chevron. The button around it stays. */
   renderExpandIcon?: (params: ExpandIconParams<T>) => React.ReactNode;
+  /**
+   * Draws the outline of the active cell yourself. The result sits inside the cell, over its content, in a
+   * box that ignores the pointer and is hidden from assistive tech. Pair it with `hideFocusOutline` to
+   * replace the built-in outline. Not drawn for header cells.
+   */
+  renderFocusOutline?: (params: FocusOutlineParams<T>) => React.ReactNode;
+  /** Hides the built-in outline of the active cell, the focused header cell and the grid itself. Style your own with `renderFocusOutline` or the `--cg-focus-*` variables. */
+  hideFocusOutline?: boolean;
+  /**
+   * Buttons a row shows when a finger or pen swipes it sideways. `left` shows at the right edge after a swipe to
+   * the left, and `right` at the left edge after a swipe to the right. Swiping past 40 percent of the buttons'
+   * width opens them, and a press elsewhere, a scroll or a button closes them. Touch and pen only, so a mouse user
+   * needs another way to the same actions, such as `enableRowActions`. While set, rows take horizontal
+   * drags: scroll a wide grid sideways by dragging its header. Group, detail, total and pinned rows do not swipe.
+   */
+  swipeActions?: SwipeActions<T>;
+  /**
+   * Called when a finger pulls the grid down while it is scrolled to the top and lets go past a short distance.
+   * The grid shows a busy mark until the returned promise settles. Touch only.
+   */
+  onRefresh?: () => void | Promise<unknown>;
+  /**
+   * Shows selection, errors, warnings, pending changes, live-data flashes, sort and filter state with
+   * patterns, lines, arrows and shapes as well as colour, so none depends on colour alone (WCAG 1.4.1). It works
+   * with every theme. Selected rows get a hatch and a bar at the start edge, ranges a dashed edge, errors a wavy
+   * underline, flashes an arrow and an edge line, the sorted title an underline and the filter button a
+   * double border. Not in the custom element.
+   */
+  stateMarks?: boolean;
+  /**
+   * Adds a microphone to the search box and to cell editors that hold text, for dictation with the browser's
+   * speech recognition. Off by default, and the button is disabled in a browser without it. The grid sends
+   * nothing anywhere: the browser may send audio to its own speech service, so tell your users. `{ lang }` sets
+   * the language, such as `'en-IE'`. React only.
+   */
+  enableVoiceInput?: boolean | { lang?: string };
+  /**
+   * Adds a box to the toolbar for filters written in plain words. Give your own model as
+   * `(text, schema) => FilterModel`: the answer is checked against the columns and applied only if every filter
+   * passes, and the built-in English parser answers when it fails. `true` uses the parser alone. The grid ships no
+   * model and no key. React only.
+   */
+  naturalLanguageFilter?: NaturalLanguageFilterHook | true;
+  /** A side panel chat that drives the grid through your own model, with tools for filter, sort, group, select, summarise and charts. Adds a Chat panel to the side bar. React only. */
+  chat?: ChatOptions;
+  /** How many rows of sample values go to your model in the schema, 0 to 5. Default 5. Use 0 to send none. */
+  aiSampleRows?: number;
   /** Replaces the find bar. Gets the find's state and its controls. Shows while find is open. */
   renderFindBar?: (params: FindBarRenderParams<T>) => React.ReactNode;
   /** Replaces the filter box of a column in the floating filter row. */
@@ -698,6 +750,12 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   focusCellControls?: boolean;
   /** Decide where an arrow key, Home, End, Page Up, Page Down or Tab moves. Return a cell, or `false` to stay. */
   navigateToNextCell?: (params: NavigateParams<T>) => NavigateResult;
+  /**
+   * What Tab does in the body. `'cells'` (the default) moves to the next cell, wrapping to the next row, and
+   * leaves the grid after the last cell. `'leave'` never takes Tab: it moves focus to the next control on the
+   * page, and the arrow keys move between cells. `navigateToNextCell` is not asked about Tab then.
+   */
+  tabBehavior?: 'cells' | 'leave';
   /** Change the cell menu. Gets the built-in entries, each with a `key`, and returns the whole list. */
   contextMenuItems?: (params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[];
   /** Change the general tab of the column menu. Gets the built-in entries and returns the whole list. */
@@ -937,6 +995,14 @@ const densityKey = (d: 'compact' | 'standard' | 'comfortable') =>
   d === 'compact' ? 'densityCompact' : d === 'comfortable' ? 'densityComfortable' : 'densityStandard';
 
 const loadStatus = (): LazyStatus => 'idle';
+
+/** The voice buttons, the plain-language filter box and the focus outline you draw. A failed load draws nothing. */
+const LazyAi = lazy<React.ComponentType<AiLayerProps<unknown>>>(() =>
+  aiPart.load().then(
+    (m) => ({ default: m.AiLayer as React.ComponentType<AiLayerProps<unknown>> }),
+    () => ({ default: () => null })
+  )
+);
 
 /** The title bar, pop-ups, empty space menu and scroll options. A failed load draws nothing. */
 const LazyExtras = lazy<React.ComponentType<ExtrasProps<unknown>>>(() =>
@@ -1998,7 +2064,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- Panels: full screen, side bar, tooltips, saved layout ----------
   const fullScreen = useFullScreen(rootRef, enableFullScreen);
-  const sideBarControl = useSideBar<T>(sideBar, () => showNotice(t('loadFailed')));
+  const sideBarControl = useSideBar<T>(sideBar ?? (props.chat ? { panels: [] } : undefined), () => showNotice(t('loadFailed')));
   const filtersShown = sideBarControl.enabled && sideBarControl.open === 'filters';
   useEffect(() => {
     if (!filtersShown) return;
@@ -2018,7 +2084,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const persistRef = useRef(persistState);
   persistRef.current = persistState;
   const clearSavedState = () => panelsPart.get()?.clearSaved(persistRef.current);
-  const toolbarItemList = toolbarItems ?? defaultToolbarItems(enableFullScreen);
+    const toolbarItemList = toolbarItems ?? defaultToolbarItems(enableFullScreen);
   const statusItemList: StatusBarItem<T>[] = statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS;
   const live = useRef({ fullScreen, sideBar: sideBarControl, clearSavedState });
   live.current = { fullScreen, sideBar: sideBarControl, clearSavedState };
@@ -2558,6 +2624,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     dragRowId,
     setDragOverRowId,
     dropRow: rowDrag.dropRow,
+    t,
+    grid: props,
   });
 
   // ---------- Pointer interaction (delegated from the body) ----------
@@ -2992,6 +3060,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
 
     if (key === 'Tab') {
+      if (props.tabBehavior === 'leave') return; // focus moves on as it does for any control
       const dc = e.shiftKey ? -1 : 1;
       let r = active.rowIndex;
       let c = active.colIndex + dc;
@@ -3353,6 +3422,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     .map((k) => state.columns.find((c) => c.key === k))
     .filter((c): c is ColumnDef<T> => Boolean(c));
 
+  const onSearch = (text: string) => {
+    engine.setQuickSearch(text);
+    // The box keeps what was typed, so the caret stays put. The effect below corrects it if a controlled parent refused.
+    searchTyped.current = true;
+    setSearchText(text);
+  };
   const groupPanelMode: GroupPanelShow = groupPanelShow ?? (showGroupPanel || groupPanelPosition === 'sideBar' ? 'always' : 'never');
   const groupPanelAbove = groupPanelPosition === 'top' && (groupPanelMode === 'always' || (groupPanelMode === 'onlyWhenGrouping' && groupedColumns.length > 0));
   const SideBarView = sideBarControl.part?.SideBar;
@@ -3370,6 +3445,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           localeText={localeText}
           locale={gridOptions.locale}
           groupPanel={groupPanelPosition === 'sideBar' ? groupPanelMode : undefined}
+          grid={props}
         />
       ) : (
         // Holds the strip's place while the part loads
@@ -3390,7 +3466,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {...rootProps}
       {...rootAttrs}
       ref={rootRef}
-      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${enableCellTextSelection ? ' cg-cell-text-selection' : ''}${fullScreen.className}${lineClasses(props)}${state.treeData.guideLines ? ' cg-tree-guided' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
+      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${props.hideFocusOutline ? ' cg-no-focus-outline' : ''}${props.stateMarks ? ' cg-state-marks' : ''}${enableCellTextSelection ? ' cg-cell-text-selection' : ''}${fullScreen.className}${lineClasses(props)}${state.treeData.guideLines ? ' cg-tree-guided' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
       style={rootStyle}
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
@@ -3416,12 +3492,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           api={api}
           t={t}
           searchText={searchText}
-          onSearch={(text) => {
-            engine.setQuickSearch(text);
-            // The box keeps what was typed, so the caret stays put. The effect below corrects it if a controlled parent refused.
-            searchTyped.current = true;
-            setSearchText(text);
-          }}
+          onSearch={onSearch}
           filterCount={filterCount}
           onClearFilters={() => controlEngine.clearFilters()}
           pivot={enablePivotSwitch && state.pivot.valueColumns.length > 0 ? { on: state.pivot.enabled, toggle: () => engine.setPivot({ enabled: !engine.getState().pivot.enabled }) } : null}
@@ -3444,6 +3515,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           extras={toolbarExtras}
         />
       ))}
+
+      {(props.enableVoiceInput || props.naturalLanguageFilter || props.renderFocusOutline) && (
+        <Suspense fallback={null}>
+          <LazyAi api={api as CobaltGridApi<unknown>} t={t} grid={props as AiLayerProps<unknown>['grid']} rootRef={rootRef} state={state as GridState<unknown>} onSearch={onSearch} />
+        </Suspense>
+      )}
 
       {showFormulaBar && replacePart(renderFormulaBar, api, (
         <div className="cg-formula-bar">
@@ -3956,7 +4033,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
 }
 
 export type { CardRenderParams, CobaltGridCardView, AlignedGrid } from './grid/viewModesPart.js';
-export type { CellRendererParams, GroupRowRendererParams, ExpandIconParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams, FloatingFilterComponentParams, HeaderButton } from './grid/GridRow.js';
+export type { CellRendererParams, GroupRowRendererParams, ExpandIconParams, FocusOutlineParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams, FloatingFilterComponentParams, HeaderButton } from './grid/GridRow.js';
 export type { GridFeatures } from './grid/features.js';
 export type { RowDragCellParams, RowDragColumnOptions, RowSelectCellParams, RowSelectColumnOptions, RowSelectHeaderParams } from './grid/utilityColumns.js';
 export type { GroupHeaderOptions, GroupHeaderParams, GroupHeaderRenderParams } from './grid/groupHeaders.js';

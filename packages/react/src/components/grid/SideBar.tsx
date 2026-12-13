@@ -4,6 +4,7 @@ import type { GridEngine, GridState } from '@cobalt-grid/core';
 import { Icon, isIconName } from './icons.js';
 import type { LocaleText, Translate } from './locale.js';
 import type { SideBarOptions } from './panelTypes.js';
+import type { ChatOptions } from './chatTypes.js';
 import { resolvePanels } from './sideBarRegistry.js';
 
 export interface SideBarProps<T> {
@@ -20,14 +21,18 @@ export interface SideBarProps<T> {
   locale?: string;
   /** With `groupPanelPosition="sideBar"`: when the Row groups panel shows */
   groupPanel?: 'always' | 'onlyWhenGrouping' | 'never';
+  /** The grid's props: `chat` adds the chat panel, and `enableVoiceInput` and `aiSampleRows` go to it */
+  grid: { chat?: ChatOptions; enableVoiceInput?: boolean | { lang?: string }; aiSampleRows?: number };
 }
 
 /** The strip of buttons and the open panel. It is a separate part, so the first paint does not carry it. */
-export function SideBar<T>({ options, open, onOpen, api, engine, state, t, localeText, locale, groupPanel }: SideBarProps<T>) {
+export function SideBar<T>({ options, open, onOpen, api, engine, state, t, localeText, locale, groupPanel, grid }: SideBarProps<T>) {
   const id = useId();
   const stripRef = useRef<HTMLDivElement | null>(null);
   const grouped = state.grouping.columns.length > 0;
-  const panels = useMemo(() => resolvePanels(options.panels, t, groupPanel, grouped), [options.panels, t, groupPanel, grouped]);
+  const chat = grid.chat;
+  const voice = grid.enableVoiceInput;
+  const panels = useMemo(() => resolvePanels(options.panels, t, groupPanel, grouped, chat !== undefined), [options.panels, t, groupPanel, grouped, chat]);
   const current = panels.find((p) => p.key === open) ?? null;
   const start = options.position === 'start';
 
@@ -83,7 +88,7 @@ export function SideBar<T>({ options, open, onOpen, api, engine, state, t, local
           <Icon name="close" />
         </button>
       </div>
-      <div className="cg-sidebar-body">{current.render({ api, engine, state, t, close, localeText, locale, savedFilters: options.savedFilters, filterExpression: options.filterExpression })}</div>
+      <div className="cg-sidebar-body">{current.render({ api, engine, state, t, close, localeText, locale, savedFilters: options.savedFilters, filterExpression: options.filterExpression, chat, voice: voice ? (typeof voice === 'object' ? voice : {}) : null, sampleRows: grid.aiSampleRows })}</div>
     </div>
   );
 

@@ -9,6 +9,8 @@ export const chartPart = createLazyPart('chart', withLocaleText(() => import('./
 export const searchPart = createLazyPart('search', withLocaleText(() => import('./grid/SearchSelectEditor.js')));
 export const findPart = createLazyPart('find', withLocaleText(() => import('./grid/FindBar.js')));
 export const touchPart = createLazyPart('touch', withLocaleText(() => import('./grid/touchInput.js')));
+/** The voice button, the plain-language filter box and dictation into a cell editor. Loads when a grid sets `enableVoiceInput` or `naturalLanguageFilter`. */
+export const aiPart = createLazyPart('ai', withLocaleText(() => import('./grid/aiPart.js')));
 export const editorsPart = createLazyPart('editors', withLocaleText(() => import('./grid/ExtraEditors.js')));
 
 export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder' | 'filterTools' | 'pivotPanel' | 'formulaAssist' | 'sheetDialogs' | 'sidebar' | 'panels' | 'expression' | 'content' | 'footer' | 'infer' | 'columns' | 'rowDrag' | 'viewModes' | 'propertyGrid';

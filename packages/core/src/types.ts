@@ -1378,7 +1378,7 @@ export interface AuditEntry {
   timestamp: number;
   actor: 'user' | 'ai' | 'system';
   actorLabel?: string;
-  action: 'cell-edit' | 'batch-edit' | 'row-add' | 'row-delete' | 'row-move' | 'formula-edit' | 'paste' | 'fill' | 'undo' | 'redo' | 'ai-proposal' | 'ai-approved' | 'ai-rejected' | 'ai-rolled-back';
+  action: 'cell-edit' | 'batch-edit' | 'row-add' | 'row-delete' | 'row-move' | 'formula-edit' | 'paste' | 'fill' | 'undo' | 'redo' | 'ai-proposal' | 'ai-approved' | 'ai-rejected' | 'ai-rolled-back' | 'ai-tool';
   summary: string;
   changes: Array<{
     rowId: RowId;

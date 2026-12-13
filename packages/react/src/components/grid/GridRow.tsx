@@ -83,6 +83,16 @@ export interface GroupRowRendererParams<T = Record<string, unknown>> {
 }
 
 /** What `renderExpandIcon` is given for the mark that opens and closes a group, tree node or detail row. */
+/** What `renderFocusOutline` is given for the active cell. */
+export interface FocusOutlineParams<T = Record<string, unknown>> {
+  rowIndex: number;
+  colIndex: number;
+  column: ColumnDef<T>;
+  row: GridRowModel<T>;
+  /** True while the cell holds an editor */
+  editing: boolean;
+}
+
 export interface ExpandIconParams<T = Record<string, unknown>> {
   row: GridRowModel<T>;
   rowIndex: number;
