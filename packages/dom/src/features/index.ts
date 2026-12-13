@@ -1,0 +1,2 @@
+// The feature modules of the shared body. An adapter passes the ones it wants in `GridViewInput.features`, eagerly or through a lazy part.
+export { richContent, RICH_TYPES, safeSrc } from './rich-content.js';

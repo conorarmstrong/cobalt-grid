@@ -55,21 +55,6 @@
         "dom-contract.test.tsx": 1
       }
     },
-    "richContent": {
-      "step": 5,
-      "needs": "actions cells",
-      "tests": 32,
-      "files": {
-        "theme-designer.test.tsx": 9,
-        "edit-extras.test.tsx": 6,
-        "content-cells.test.tsx": 6,
-        "features-together.test.tsx": 5,
-        "column-features.test.tsx": 3,
-        "edit-options.test.tsx": 1,
-        "ui-locale.test.tsx": 1,
-        "dom-contract.test.tsx": 1
-      }
-    },
     "serverSide": {
       "step": 5,
       "needs": "loading rows",

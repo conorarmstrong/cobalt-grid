@@ -694,7 +694,7 @@ function renderBuiltIn<T>(
           <span className="cg-progress-track">
             <span className="cg-progress-fill" style={{ width: `${pct}%` }} />
           </span>
-          <span className="cg-progress-label">{pct}%</span>
+          <span className="cg-progress-label">{`${pct}%`}</span>
         </span>
       );
       return interactive && (col as CobaltGridColumn<T>).editInPlace && isCellEditable(col, row, { enabled: ctx.treeEnabled, aggregate: ctx.treeAggregate }, ctx.readOnly) ? (

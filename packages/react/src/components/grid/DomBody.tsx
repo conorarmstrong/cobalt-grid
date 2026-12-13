@@ -24,6 +24,9 @@ import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import { visibleColumnRange, type ScrollEventHandlers, type ScrollPosition } from './scrollEvents.js';
 import { headerSizeStyle } from './headerSizing.js';
 import { wantsRowPart } from './rowDrag.js';
+import { ContentCell } from './ContentCell.js';
+import { rowColumn } from './editOptions.js';
+import { bodyFeatures, frameworkContent, staticHooks } from './dom-features/index.js';
 
 // The body of the grid drawn by the shared renderer, while it is opt-in through the internal `__renderer` option. It loads as its own
 // part when a grid asks for it. Rows are drawn by the view in the viewport. React draws only what the app brings: custom cells, editors.
@@ -47,9 +50,6 @@ export interface SupportInput<T> {
   /** Features the grid has loaded or switched on, as the names the old body knows them by */
   facts: Partial<Record<string, unknown>>;
 }
-
-/** Columns whose cells need more than the formatted text the shared body draws */
-const RICH = new Set(['select', 'badge', 'progress', 'rating', 'sparkline', 'tags', 'link', 'image', 'avatar', 'button', 'markdown', 'actions']);
 
 /**
  * Why the shared body cannot draw this grid yet, or null when it can. Each answer names the step of the renderer plan that ports the
@@ -108,7 +108,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
     if (c.copyButton || c.longText) return 'cellButtons: copy and read-more buttons (step 5)';
     if (c.flashOnChange) return 'flash: flashOnChange (step 5)';
     if (c.wrapText ?? c.autoHeight) return 'wrapText: wrapped cells (step 5)';
-    if (c.dataType && RICH.has(c.dataType)) return `richContent: ${c.dataType} cells (step 5)`;
     if (c.editorPlacement === 'popup' || c.editorPlacement === 'dialog') return 'editorPlacement: pop-up and dialog editors (step 6)';
     if (c.groupCellRenderer) return 'groupCells: groupCellRenderer (step 5)';
     if (c.editInPlace) return 'inPlaceEdit: rating and progress edits (step 7)';
@@ -372,11 +371,19 @@ export class BodySlotStore<T> implements BodySlotHost<T> {
 }
 
 /** What a column's cell draws when the framework owns it: the column's own renderer, or the grid's `renderCell` */
-function userContent<T>(params: CellParams<T>, renderCell: BodyBridge<T>['renderCell']): React.ReactNode {
+function userContent<T>(params: CellParams<T>, renderCell: BodyBridge<T>['renderCell'], rowCtx?: RowContext<T>): React.ReactNode {
   const col = params.column as CobaltGridColumn<T>;
   const p = params as CellRendererParams<T>;
   if (col.cellRenderer) return col.cellRenderer(p);
-  return renderCell ? renderCell(p) : null;
+  if (renderCell) return renderCell(p);
+  return rowCtx ? builtinContent(params, rowCtx) : null;
+}
+
+/** The built-in content the framework draws: link, button, actions, sparkline and markdown cells, from the code the React body has */
+function builtinContent<T>(params: CellParams<T>, rowCtx: RowContext<T>): React.ReactNode {
+  const col = rowColumn(params.column, params.row);
+  const type = col.dataType;
+  return <ContentCell col={col} value={params.value} formatted={type === 'sparkline' || type === 'actions' ? '' : params.formattedValue} row={params.row} t={rowCtx.t} openMenu={rowCtx.openActionMenu} />;
 }
 
 interface UserCellProps<T> {
@@ -408,7 +415,15 @@ interface CellViewProps<T> {
 
 /** One cell the framework draws: its element from the model, and its content from the user's renderer or editor. */
 const CellSlotView = memo(function CellSlotView<T>({ slot, rowCtx, renderCell, bridgeRev, tick }: CellViewProps<T>) {
-  const content = slot.kind === 'editor' ? <EditorBody params={slot.params} rowCtx={rowCtx} tick={tick} /> : <UserCell params={slot.params} renderCell={renderCell} rev={slot.paramsRev} bridgeRev={bridgeRev} />;
+  const builtin = slot.kind !== 'editor' && !(slot.params.column as CobaltGridColumn<T>).cellRenderer && !renderCell;
+  const content =
+    slot.kind === 'editor' ? (
+      <EditorBody params={slot.params} rowCtx={rowCtx} tick={tick} />
+    ) : builtin ? (
+      builtinContent(slot.params, rowCtx)
+    ) : (
+      <UserCell params={slot.params} renderCell={renderCell} rev={slot.paramsRev} bridgeRev={bridgeRev} />
+    );
   return <CellShell model={slot.model}>{content}</CellShell>;
 }) as <T>(p: CellViewProps<T>) => React.ReactElement;
 
@@ -505,7 +520,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
   const renderCell = p.rowCtx.renderCell;
   const rev = useRef({ fn: renderCell, n: 0 });
   if (rev.current.fn !== renderCell) rev.current = { fn: renderCell, n: rev.current.n + 1 };
-  store.wantCell = (col) => Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(latest.current.rowCtx.renderCell);
+  store.wantCell = (col) => Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(latest.current.rowCtx.renderCell) || frameworkContent(col);
 
   useIsomorphicLayoutEffect(() => {
     const host = hostRef.current;
@@ -518,7 +533,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       listen: false,
       deferFirstPaint: hasLayout,
       callbacks: { editDeps: () => ({}) as never, clipboard: () => ({}) as never },
-      features: [],
+      features: bodyFeatures as never,
       editors: [],
       gestures: [],
       keyHandlers: [],
@@ -613,7 +628,7 @@ function StaticRow<T>({ m, row, bridge, paramsOf }: { m: RowModel; row: GridRow<
     const framework = c.content.kind === 'slot';
     return (
       <CellShell key={key} model={c}>
-        {framework ? userContent(paramsOf(c.ci), bridge.renderCell) : null}
+        {framework ? userContent(paramsOf(c.ci), bridge.renderCell, bridge.rowCtx) : null}
       </CellShell>
     );
   };
@@ -653,7 +668,7 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
   const items = virt.computeViewport(scale.virtualTop, 0, body || 1, width).rowRange.items;
   const [colStart, colEnd] = computeCenterColumnRange(layout, 0, width, options.columnOverscan);
   const slotsWant = {
-    wantsCell: (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>) => kind === 'cell' && (Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(renderCell)),
+    wantsCell: (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>) => kind === 'cell' && (Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(renderCell) || frameworkContent(col)),
     wantsEditor: () => true,
     wantsRow: () => false,
   };
@@ -665,6 +680,7 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
     colStart,
     colEnd,
     slots: slotsWant,
+    hooks: staticHooks(engine, options, layout),
     ariaBase: options.hideHeader ? 1 : layout.bandRows + 2,
   });
   const paramsOf = (row: GridRow<T>, ri: number) => (ci: number): CellParams<T> => {
