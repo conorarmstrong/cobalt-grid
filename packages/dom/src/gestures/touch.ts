@@ -751,12 +751,13 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
         let moved = false;
         const x0 = e.clientX;
         const stop = (x: number, y: number) => {
-          window.dispatchEvent(new MouseEvent('mouseup', { clientX: x, clientY: y }));
+          // On the document, bubbling to the window: the grids listen on one or the other
+          document.dispatchEvent(new MouseEvent('mouseup', { clientX: x, clientY: y, bubbles: true }));
         };
         begin(e, {
           move(x, y) {
             if (Math.abs(x - x0) > SLOP) moved = true;
-            window.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y }));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true }));
           },
           up(x, y) {
             stop(x, y);
