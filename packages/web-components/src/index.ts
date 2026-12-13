@@ -39,7 +39,7 @@ import type { EditUi } from './edit-ui.js';
 import type { EditController } from './edit.js';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
 import type { Extras } from './extras.js';
-import { cellFeaturesPart, editingPart, editorHostPart, extrasPart, gesturesPart, headerPart, menuPart, pagerPart, rowFeaturesPart, selectionPart, themesPart, toolsPart } from './parts.js';
+import { cellFeaturesPart, editingPart, editorHostPart, extrasPart, gesturesPart, headerPart, inPlacePart, menuPart, pagerPart, rowFeaturesPart, selectionPart, themesPart, toolsPart } from './parts.js';
 import { cellsNeeded, rowsNeeded } from './feature-needs.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { columnsInGroup } from '@cobalt-grid/core';
@@ -85,7 +85,7 @@ export type { LocaleText } from './locale.js';
 export type { ContextMenuParams, MenuEntry } from './extras-types.js';
 export type { PasteResult } from './edit.js';
 export type { CellRendererParams, ElementColumn } from './renderers.js';
-import type { DetailRenderer, EditingState } from './renderers.js';
+import type { DetailRenderer, EditingState, ElementColumn } from './renderers.js';
 export type { DetailRenderer } from './renderers.js';
 export type { CorePart };
 
@@ -178,6 +178,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** The shared editors, once their code is in and the grid has its editing code. Until then an edit opens the element's own editor. */
   #editorHost: ReturnType<typeof import('./editor-host.js').createElementEditorHost<T>> | null = null;
   #editorHostMod: typeof import('./editor-host.js') | null = null;
+  /** Setting a rating or a progress bar by a click, once a column asks for it */
+  #inPlace: import('./in-place.js').InPlace<T> | null = null;
+  #inPlacePending = false;
   /** The pointer gestures are in the view, which they are from the first time a pointer is over it */
   #gesturesOn = false;
   /** A gesture took the press that is going on, so the cell was selected by it */
@@ -1354,6 +1357,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (!row || !col || !this.#isEditable(col, row)) return false;
     // A box in a cell toggles, and never opens an editor
     if (col.dataType === 'boolean' || col.dataType === 'sparkline') return false;
+    // A key that sets a rating or a progress bar in place opens no editor
+    if (initial !== undefined && this.#inPlace?.key(rowIndex, colIndex, initial)) return true;
     const host = this.#editorHost;
     // The shared editors take it once they are in. Before that the element's own editor opens at once, so a typed number is not lost.
     if (host) return host.begin(rowIndex, colIndex, initial !== undefined ? { kind: 'key', text: initial } : { kind: trigger });
@@ -1545,6 +1550,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#ui.relabel();
     this.#render();
     this.#preloadEditorHost();
+    this.#syncInPlace(this.engine.getState());
   }
 
   /** The shared editors download at idle, once the grid has its editing code and has drawn */
@@ -1562,6 +1568,23 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     });
     if (idle) idle(load);
     else setTimeout(load, 0);
+  }
+
+  /** Loads the code that sets ratings and progress bars in place, when a column has `editInPlace` and the grid can be edited */
+  #syncInPlace(state: GridState<T>): void {
+    if (this.#inPlace || this.#inPlacePending || !this.edit || !state.visibleColumns.some((c) => (c as ElementColumn<T>).editInPlace)) return;
+    this.#inPlacePending = true;
+    void inPlacePart.load().then((mod) => {
+      this.#inPlacePending = false;
+      if (!mod || this.#inPlace) return;
+      this.#inPlace = new mod.InPlace<T>({
+        viewport: this.#viewportEl,
+        engine: this.engine,
+        edit: () => this.edit,
+        isEditable: (col, row) => this.#isEditable(col, row),
+        isRtl: () => this.#rtl,
+      });
+    });
   }
 
   /** Puts the shared editors in the view, when no editor is open: an open one is the element's own, and finishes first */
@@ -2164,6 +2187,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (this.#editing) queueMicrotask(() => this.#checkEditor());
     this.#loadVisible(state);
     this.#tryAttachHost();
+    this.#syncInPlace(state);
     const pending = this.#pendingScroll;
     if (pending) {
       this.#pendingScroll = null;

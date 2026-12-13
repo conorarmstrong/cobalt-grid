@@ -22,6 +22,12 @@ export type ElementColumn<T = Record<string, unknown>> = ColumnDef<T> & {
   renderCell?: (params: CellRendererParams<T>) => string | Node | null | undefined;
   mountCell?: (el: HTMLElement, params: CellRendererParams<T>) => void;
   unmountCell?: (el: HTMLElement) => void;
+  /** For `rating` and `progress` columns: the stars or bar are set by a click, a drag or a key, with no editor */
+  editInPlace?: boolean;
+  /** The size of a `+` or `-` step in a progress cell with `editInPlace`. Default 10. */
+  step?: number;
+  /** Where the editor opens: in the cell, in a pop-up under it or in a dialog. Default `'cell'`. */
+  editorPlacement?: 'cell' | 'popup' | 'dialog';
 };
 
 /** What `renderDetailRow` may return: text or a node to place, or a function that cleans up. */
