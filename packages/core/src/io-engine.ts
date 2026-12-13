@@ -1689,6 +1689,8 @@ export interface XlsxImportSheet {
    * every frozen row. Only a pane with `state="frozen"` or `"frozenSplit"` counts.
    */
   frozenRows: number;
+  /** Columns frozen at the left by a frozen pane (its `xSplit`), 0 when there is none. */
+  frozenColumns: number;
   /** Every cell from A1 to the last used cell. Empty cells are null. */
   matrix: unknown[][];
 }
@@ -2145,17 +2147,18 @@ function resolveXlsxTarget(target: string): string {
   return out.join('/');
 }
 
-/** Rows above a frozen horizontal split in a worksheet, or 0 */
-function parseFrozenSplit(xml: string): number {
+/** Rows above, and columns left of, the frozen split of a worksheet, or 0 for each */
+function parseFrozenSplit(xml: string): { rows: number; columns: number } {
   const pane = /<pane\b([^>]*?)\/?>/.exec(xml);
-  if (!pane) return 0;
+  if (!pane) return { rows: 0, columns: 0 };
   const a = parseAttrs(pane[1]);
-  if (a.state !== 'frozen' && a.state !== 'frozenSplit') return 0;
-  const y = Number(a.ySplit);
-  return Number.isFinite(y) && y > 0 ? Math.floor(y) : 0;
+  if (a.state !== 'frozen' && a.state !== 'frozenSplit') return { rows: 0, columns: 0 };
+  const count = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : 0);
+  return { rows: count(a.ySplit), columns: count(a.xSplit) };
 }
 
-function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean, frozenSplit = 0): XlsxImportSheet {
+function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean, frozen = { rows: 0, columns: 0 }): XlsxImportSheet {
+  const frozenSplit = frozen.rows;
   const width = matrix.reduce((w, r) => Math.max(w, r.length), 0);
   const firstIdx = matrix.findIndex((r) => r.some((v) => v !== null));
   let headers: string[];
@@ -2191,7 +2194,7 @@ function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean, froze
       return rec;
     });
   const headerRows = headerRow && firstIdx >= 0 ? firstIdx + 1 : 0;
-  return { name, headers, rows, matrix, frozenRows: Math.max(0, frozenSplit - headerRows) };
+  return { name, headers, rows, matrix, frozenRows: Math.max(0, frozenSplit - headerRows), frozenColumns: frozen.columns };
 }
 
 /**
@@ -2262,7 +2265,7 @@ export async function importFromXlsx(
     const matrix = xml
       ? parseSheetMatrix(xml, shared, dateXfs, date1904, (message) => warnings.push({ message: `Sheet "${s.name}": ${message}` }), options.formulas === 'text')
       : [];
-    sheets.push(shapeSheet(s.name, matrix, headerRow, xml ? parseFrozenSplit(xml) : 0));
+    sheets.push(shapeSheet(s.name, matrix, headerRow, xml ? parseFrozenSplit(xml) : undefined));
   }
   return { sheets, warnings };
 }

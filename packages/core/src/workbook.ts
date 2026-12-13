@@ -641,7 +641,7 @@ function inferType(values: unknown[]): CellDataType {
  * Reads an `.xlsx` file into a workbook. Sheet order and names are kept. Formulas stay
  * formulas. Column types are inferred from the values: number, boolean, date or text.
  * The file does not tell the importer about currency or percent formats, so those columns
- * come back as `number`. Rows frozen under the header by a frozen pane become `frozenRows`.
+ * come back as `number`. Rows frozen under the header by a frozen pane become `frozenRows`, and columns frozen at the left become `frozenColumns`.
  */
 export async function workbookFromXlsx(
   input: Uint8Array | ArrayBuffer,
@@ -660,6 +660,7 @@ export async function workbookFromXlsx(
       })),
       rows: s.rows,
       frozenRows: s.frozenRows,
+      frozenColumns: s.frozenColumns,
     })),
   });
 }
@@ -671,7 +672,7 @@ export function workbookToXlsxBytes(
 ): Uint8Array {
   const sheets: XlsxSheet<Rec>[] = workbook.sheets.map((s) => {
     // A1 text in data order, never the bound form a sheet keeps
-    return { name: s.name, rows: workbook.rowsAsText(s), columns: s.engine.getState().columns, formulas: options.formulas, freezeRows: s.frozenRows };
+    return { name: s.name, rows: workbook.rowsAsText(s), columns: s.engine.getState().columns, formulas: options.formulas, freezeRows: s.frozenRows, freezeColumns: s.frozenColumns };
   });
   return exportWorkbookToXlsxBytes(sheets, options);
 }
