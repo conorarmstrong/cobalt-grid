@@ -5572,9 +5572,12 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `chartAggMax` | Maximum |
 | `chartTimeAxis` | Time axis |
 | `chartBins` | Bins |
+| `chartAuto` | auto |
 | `chartCrossFilter` | Click to filter the grid |
 | `chartApply` | Apply |
 | `chartAdd` | Add chart |
+| `propertyName` | Property |
+| `propertyValue` | Value |
 | `chartCancel` | Cancel |
 | `calPrev` | Prev |
 | `calNext` | Next |
