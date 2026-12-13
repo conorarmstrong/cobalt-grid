@@ -43,6 +43,10 @@ describe('working hours', () => {
     expect(workingMinutesBetween(at('2024-01-09T09:00'), at('2024-01-08T09:00'), cal)).toBe(-420);
     expect(workingMinutesBetween(at('2024-01-08T11:00'), at('2024-01-08T14:00'), cal)).toBe(120);
   });
+  it('throws a RangeError when no working day lies within range', () => {
+    expect(() => addWorkingMinutes(0, 1e12, cal)).toThrow(RangeError);
+    expect(() => addWorkingMinutes(0, -1e12, cal)).toThrow(RangeError);
+  });
   it('round trips before 1970 too', () => {
     const ms = at('1969-12-30T10:00');
     expect(workingInstant(workingPosition(ms, cal), 'start', cal)).toBe(ms);
